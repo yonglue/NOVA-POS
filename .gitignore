@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+
+# 证书与密钥
+*.pem
+*.key
+
+# 本地数据库/日志
+*.db
+*.sqlite3
+*.log
+logs/
+pytest_report.log
+
+# 临时文件
+print_temp.bin
+tree.txt
+tree_after.txt
+
+# 敏感文件（绝不入仓库）
+.env
+.env.*
+!.env.example
+.jwt_secret
+*.secret
+
+# 运行时数据
+backups/
+uploads/
+.archive/
+
+# macOS / IDE
+.DS_Store
+**/.DS_Store
+.vscode/
+
+# 备份脚本产物
+*.bak
+*~
+
+# Playwright 根目录输出
+test-results/
+playwright-report/

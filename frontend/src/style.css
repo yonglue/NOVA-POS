@@ -1,0 +1,343 @@
+@import "tailwindcss";
+
+/* 告诉 Tailwind v4 使用 class 来切换深色模式 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   1. 🎨 全局设计令牌（Design Tokens）—— 修改全站颜色的唯一入口
+   ========================================================================== 
+   说明：
+   这里是整个系统的“调色板”。所有新重构的组件（POS、Supplier、BaseModal 等）
+   都只认这些变量名，不认具体的色值。
+   如果你想换肤（比如换成高贵紫、护眼绿），只需修改这里的十六进制色值即可！
+*/
+
+/* 🌞 浅色模式调色板 */
+@theme {
+  /* 背景层级 */
+  --color-surface:        #ffffff; /* 页面/卡片主底色 */
+  --color-surface-raised: #f8fafc; /* 浅一级的底色（如输入框、按钮底） */
+  --color-surface-muted:  #f1f5f9; /* 更深的底色（如悬浮态、表头） */
+
+  /* 文字层级 */
+  --color-primary:        #0f172a; /* 主文字（黑灰） */
+  --color-secondary:      #475569; /* 次要文字（深灰） */
+  --color-muted:          #64748b; /* 弱化文字/占位符（浅灰） */
+
+  /* 边框层级 */
+  --color-line:           #e2e8f0; /* 普通边框 */
+  --color-line-strong:    #cbd5e1; /* 强调边框 */
+
+  /* 品牌色（按钮、高亮、聚焦） */
+  --color-accent:         #1d4ed8; /* Tailwind blue-700 */
+  --color-accent-hover:   #1e40af; /* 悬浮态稍微深一点，用原来的 blue-800 */
+
+  /* 状态色 */
+  --color-danger:         #dc2626; /* 错误/危险（红） */
+  --color-success:        #059669; /* 成功/结账（绿） */
+  --color-warning:        #d97706; /* 警告（黄） */
+  --color-info:           #0284c7; /* 信息（蓝） */
+}
+
+/* 🌙 深色模式调色板 */
+.dark {
+  /* 注意：surface 系列在深色模式下由下方的历史样式接替，若需自定义可在此覆盖 */
+  
+  /* 文字层级 */
+  --color-primary:      #f1f5f9; /* 主文字变亮 */
+  --color-secondary:    #cbd5e1; 
+  --color-muted:        #94a3b8; 
+  
+  /* 边框层级 */
+  --color-line:         #334155; 
+  --color-line-strong:  #475569; 
+  
+  /* 品牌色（深色下通常需要提亮） */
+  --color-accent:       #3b82f6; 
+  --color-accent-hover: #60a5fa; 
+  
+  /* 状态色 */
+  --color-danger:       #ef4444; 
+  --color-success:      #10b981; 
+  --color-warning:      #f59e0b; 
+  --color-info:         #38bdf8; 
+}
+
+
+/* ==========================================================================
+   2. 📦 全局基础排版与滚动条
+   ========================================================================== */
+@layer base {
+  :root {
+    --background: 210 40% 98%; 
+    --foreground: 222.2 84% 4.9%;
+    --border: 214.3 31.8% 91.4%;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+  }
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.3s ease, color 0.3s ease;
+  letter-spacing: -0.011em;
+  font-variant-numeric: tabular-nums; /* 数字等宽对齐，适合 ERP 金额 */
+}
+
+/* 滚动条美化 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+.dark ::-webkit-scrollbar-thumb { background: #475569; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+
+/* ==========================================================================
+   3. 🛠️ 历史遗留样式与 ERP 高密度补丁
+   （这部分主要是为了兼容尚未重构的老旧页面，保证全站视觉统一，原则上不用动）
+   ========================================================================== */
+
+/* ----- 3.1 旧版 CSS 变量 (V1) ----- */
+:root {
+  --color-surface: #ffffff;
+  --color-surface-raised: #f8fafc;
+  --color-surface-sunken: #f1f5f9;
+  --color-content-primary: #0f172a;
+  --color-content-secondary: #475569;
+  --color-content-muted: #64748b;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-brand: #1e40af;
+  --color-brand-hover: #1e3a8a;
+  --radius-table: 6px;
+  --radius-control: 8px;
+  --radius-card: 10px;
+  --row-height: 32px;
+}
+.dark {
+  --color-surface: #0f172a;
+  --color-surface-raised: #1e293b;
+  --color-surface-sunken: #020617;
+  --color-content-primary: #f1f5f9;
+  --color-content-secondary: #cbd5e1;
+  --color-content-muted: #94a3b8;
+  --color-border: #334155;
+  --color-border-strong: #475569;
+  --color-brand: #3b82f6;
+  --color-brand-hover: #60a5fa;
+}
+
+/* ----- 3.2 强压 Tailwind 的大圆角（ERP 工业风） ----- */
+.rounded-xl { border-radius: 8px !important; }
+.rounded-2xl { border-radius: 10px !important; }
+.rounded-3xl { border-radius: 12px !important; }
+.rounded-lg { border-radius: 6px !important; }
+
+/* ----- 3.3 暴力修复暗色模式下的写死白底 ----- */
+.dark .bg-white,
+.dark [class*="bg-white/"],
+html.dark .bg-white {
+  background-color: var(--color-surface-raised) !important;
+  border-color: var(--color-border) !important;
+  color: var(--color-content-primary) !important;
+}
+.dark .bg-slate-50, .dark [class*="bg-slate-50/"],
+.dark .bg-slate-100, .dark [class*="bg-slate-100/"],
+.dark .bg-gray-50, .dark .bg-gray-100,
+.dark .bg-blue-50, .dark [class*="bg-blue-50/"],
+.dark .bg-indigo-50, .dark .bg-rose-50, .dark .bg-emerald-50, .dark .bg-amber-50 {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 特殊修复：打印小票预览区必须保留纯白底 */
+.dark .bg-white.text-black,
+.dark [class*="bg-white"][class*="text-black"],
+.dark .w-\[80mm\] {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+
+/* ----- 3.4 全局表单（输入框/下拉框）高密度瘦身 ----- */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), 
+select, 
+textarea {
+  background-color: var(--color-surface-raised) !important;
+  border: 1px solid var(--color-border) !important;
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  min-height: 34px;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  color: var(--color-content-primary) !important;
+}
+
+/* 聚焦光晕 */
+input:focus, select:focus, textarea:focus {
+  outline: none !important;
+  background-color: var(--color-surface) !important;
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 15%, transparent) !important;
+}
+.dark input:focus, .dark select:focus, .dark textarea:focus {
+  background-color: var(--color-surface-sunken) !important;
+}
+
+/* ----- 3.5 全局表格（ERP 高密度 32px） ----- */
+table { border-collapse: collapse; width: 100%; }
+table thead th {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px;
+  background-color: var(--color-surface-sunken) !important;
+  border-bottom: 1px solid var(--color-border) !important;
+}
+table tbody td {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  font-size: 13px !important;
+  border-bottom: 1px solid var(--color-border) !important;
+}
+table tbody tr {
+  height: var(--row-height) !important;
+  transition: background-color 0.1s;
+}
+table tbody tr:hover td {
+  background-color: var(--color-surface-raised) !important;
+}
+
+/* ----- 3.6 按钮点击微反馈 ----- */
+button:not(:disabled) {
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+button:active:not(:disabled) {
+  transform: scale(0.96) !important; 
+}
+
+/* 搜索框图标留白 */
+.relative > input[type='text'] { padding-left: 2.5rem !important; }
+
+/* ----- 3.7 移动端 Vant 变量统一（对齐工业灰） ----- */
+:root {
+  --van-primary-color: var(--color-brand);
+  --van-success-color: var(--color-status-success);
+  --van-danger-color: var(--color-status-danger);
+  --van-warning-color: var(--color-status-warning);
+  --van-text-color: var(--color-content-primary);
+  --van-text-color-2: var(--color-content-secondary);
+  --van-text-color-3: var(--color-content-muted);
+  --van-border-color: var(--color-border);
+  --van-active-color: var(--color-surface-raised);
+  --van-background: var(--color-surface);
+  --van-background-2: var(--color-surface-raised);
+  --van-radius-md: 8px;
+}
+
+.dark {
+  --van-primary-color: var(--color-brand);
+  --van-success-color: var(--color-status-success);
+  --van-danger-color: var(--color-status-danger);
+  --van-warning-color: var(--color-status-warning);
+  --van-text-color: var(--color-content-primary);
+  --van-text-color-2: var(--color-content-secondary);
+  --van-text-color-3: var(--color-content-muted);
+  --van-border-color: var(--color-border);
+  --van-active-color: var(--color-surface-sunken);
+  --van-background: var(--color-surface);
+  --van-background-2: var(--color-surface-raised);
+}
+
+
+/* ==========================================================================
+   4. ✨ 动画与特效（弹窗、暗黑切换、错误提示等）
+   ========================================================================== */
+
+/* 弹窗入场微动画 (苹果风) */
+@keyframes modalFadeIn {
+  from { opacity: 0; transform: scale(0.96) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.erp-modal-content {
+  animation: modalFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 弹窗遮罩加深与高级毛玻璃 */
+.erp-modal-overlay {
+  background-color: rgba(15, 23, 42, 0.6) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+/* 主题切换圆形扩散动画 */
+html { background-color: #f8fafc; }
+html.dark { background-color: #0f172a; }
+html.view-transition-active, html.view-transition-active body { overflow: hidden !important; }
+::view-transition-old(root), ::view-transition-new(root) {
+  animation: none; mix-blend-mode: normal; position: fixed; inset: 0; width: 100vw; height: 100vh;
+}
+.transition-to-dark::view-transition-old(root) { z-index: 1; }
+.transition-to-dark::view-transition-new(root) { z-index: 2; animation: expand 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.transition-to-light::view-transition-old(root) { z-index: 2; animation: shrink 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.transition-to-light::view-transition-new(root) { z-index: 1; }
+@keyframes expand { from { clip-path: circle(0% at var(--x) var(--y)); } to { clip-path: circle(var(--r) at var(--x) var(--y)); } }
+@keyframes shrink { from { clip-path: circle(var(--r) at var(--x) var(--y)); } to { clip-path: circle(0% at var(--x) var(--y)); } }
+
+/* 正在出单进度条动画 */
+@keyframes progress-fill {
+  0% { width: 0%; }
+  70% { width: 90%; }
+  85% { width: 90%; }
+  100% { width: 100%; }
+}
+.animate-progress {
+  animation: progress-fill 1.4s steps(10, end) forwards !important;
+}
+
+
+/* ==========================================================================
+   5. 🛠️ 暗黑模式终极修复：文字对比度与发光
+   ========================================================================== */
+
+/* 1. 拯救暗黑模式下的灰色文字（表头、副标题等） */
+.dark .text-slate-500, 
+.dark .text-slate-400,
+.dark .text-slate-300 {
+  color: #94a3b8 !important; /* 提亮到 slate-400，清晰可见 */
+}
+.dark .text-slate-600,
+.dark .text-slate-700 {
+  color: #cbd5e1 !important; /* 提亮到 slate-300 */
+}
+
+/* 2. 干掉输入框的“刺眼发光”光晕 */
+/* 只保留边框变色，去掉 box-shadow 发光 */
+input:focus, select:focus, textarea:focus {
+  outline: none !important;
+  border-color: var(--color-accent) !important;
+  box-shadow: none !important; /* 干掉原有的强光晕 */
+}
+/* 但保留一点点极其微弱的底光，给暗黑模式增加质感 */
+.dark input:focus, .dark select:focus, .dark textarea:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 30%, transparent) !important;
+}
+
+/* 3. 干掉全局某些卡片在暗黑模式下过亮的问题 */
+.dark .bg-slate-100\/50, 
+.dark .bg-slate-50\/80,
+.dark .bg-white\/80 {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+}
+
