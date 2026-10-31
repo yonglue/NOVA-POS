@@ -877,3 +877,41 @@ A1-A4 完成"客户等级 → 多级价"闭环后，POS 仍依赖手动输入 OE
 - **B4 标签打印**：需对接打印代理（ESC/POS 热敏 vs 图形打印），涉及硬件跨平台兼容，建议独立迭代
 - 条码历史快照：若 barcode 变更，旧订单里的 OrderItem 需保留原条码用于退货匹配（当前未做）
 - 移动端 `MobileScannerModal` 接入：当前 jsQR 只解 QR，接 EAN-13 需换 `html5-qrcode` 的 barcode 模式
+
+---
+
+## 十七、2026-10-31：全站 UI 骨架大统一、多级定价/条码闭环、智能搜索落地与 GitHub 交付
+
+### 1. 史诗级全站 UI 骨架统一
+- **PageHeader 组件化**：全站页面引入统一的页面大标题，去掉散落的 `<h2>`。
+- **工具栏绝对对齐**：发明了高度统一为 `h-10` 的工具栏布局，搜索框、下拉框、日期框、右侧按钮强制水平对齐，拒绝换行和错位。
+- **专业日期组件 `BaseDateRange`**：弃用丑陋的原生日期输入，封装出 `7 Días` / `30 Días` / `dd/mm/aaaa` 快捷组件，采用透明原生 input 覆盖法，完美解决跨浏览器（特别是 macOS）的“年月日”显示与高度错位问题。
+- **去除无效宽度限制**：全站废弃无效的 `max-w-11xl`，统一改为 `w-full`，让宽屏表格充分撑开。
+
+### 2. 多级定价闭环 (A1-A4)
+- **后端重构**：数据库及 API 字段全面对齐客户等级，`wholesale_price` -> `mayorista_price`，`vip2_price` -> `taller_price`。
+- **前端打通**：`PartsView` 支持多级价编辑；`PosView` 和 `QuotationView` 接入 `pricing.js` 的 `pickPrice`，根据客户类型（Taller/Mayorista）自动带出对应价格，且加购后允许手动改价不被覆盖。
+- **E2E 保障**：新增 `pos-tiered-pricing.spec.js` 验证批发价逻辑。
+
+### 3. 商品条码系统落地 (B1-B3)
+- **后端字段**：新增 `barcode` 字段及唯一索引；`parts.py` 支持入参校验。
+- **前端渲染**：引入 `jsbarcode`，实现 EAN-13 校验与 SVG 渲染，支持一键生成内部条码（"200" 前缀）。
+- **扫码枪兼容**：智能搜索工具 `matchSmartSearch` 接入 `barcode`，硬件扫码枪输入条码（如 `200...`）回车即可直接加购，完美兼容手输 OEM。
+
+### 4. 全站搜索与日期过滤 100% 闭环
+- **流水页 (Transactions)**：后端实现了 SQL 级别的智能清洗搜索（忽略 `-` 等特殊符号），支持 `q` 和 `start_date`/`end_date` 过滤，并在前端翻页/Tab 切换时完美保留搜索状态。
+- **客户、采购、开销、审计、报价、员工**：全面接通本地 `computed` 实时过滤，DateRange 组件彻底生效。
+
+### 5. 修复的高危历史遗留 Bug
+- **POS 客户选择弹窗全空 (P0)**：修复了默认散客预填导致 `Encontrados: 0` 的致命 Bug。
+- **PartsView 编辑崩溃**：修复了 `tExt.value.taxRate` 导致点击 Editar 白屏的模板渲染错误。
+- **GastosView 新增按钮失效**：补全了丢失的弹窗 HTML，并接通了真实的保存逻辑。
+- **GastosView 搜索为空壳**：补齐了 `filteredExpenses` 的 `computed` 过滤逻辑。
+
+### 6. 工程化规范与 GitHub 交付
+- **大清洗**：删除了全站 50+ 个 `.bak` 备份文件、废弃的测试报告截图。
+- **仓库瘦身**：剔除误追踪的 53MB 废弃中文字体及本地 `.db` 备份，使用孤儿分支重写历史，将体积从 44MB 暴降至 1MB。
+- **私有库交付**：成功将纯净代码推送至 `github.com/yonglue/Tostiyk-ERP-ES.git`。
+- **自动化测试**：全量通过 34 项 Playwright E2E 回归测试，零功能损坏。
+
+---

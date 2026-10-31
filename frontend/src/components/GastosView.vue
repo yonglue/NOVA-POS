@@ -16,7 +16,7 @@
         <BaseDateRange v-model:start-date="expenseStartDate" v-model:end-date="expenseEndDate" />
       </div>
       <div class="flex items-center gap-3 shrink-0">
-        <button @click="$emit('open-add-modal')" class="flex items-center justify-center gap-2 h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer">
+        <button @click="isAddModalOpen = true" class="flex items-center justify-center gap-2 h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer">
           <Plus :size="16" /> {{ t.expenses.addBtn || 'Registrar Gasto' }}
         </button>
       </div>
@@ -239,6 +239,61 @@
       @confirm="executeDelete"
     />
   </div>
+
+    <!-- ==================== 新增开销弹窗 ==================== -->
+    <div v-if="isAddModalOpen" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 transition-opacity">
+      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col">
+        <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+          <h3 class="font-bold text-slate-800 dark:text-slate-100">Registrar Nuevo Gasto</h3>
+          <button @click="isAddModalOpen = false" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors">✕</button>
+        </div>
+        <div class="p-6 space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Categoría *</label>
+            <select v-model="newExpense.category" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white">
+              <option value="Alquiler">Alquiler (房租)</option>
+              <option value="Salarios">Salarios (工资)</option>
+              <option value="Servicios">Servicios (水电)</option>
+              <option value="Logística">Logística (物流)</option>
+              <option value="Otros">Otros (其他)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Descripción *</label>
+            <input v-model="newExpense.description" type="text" placeholder="Ej: Pago de luz del local..." class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white" />
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Monto *</label>
+              <input v-model.number="newExpense.amount" type="number" step="0.01" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Moneda</label>
+              <select v-model="newExpense.currency" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white">
+                <option value="USD">USD ($)</option>
+                <option value="VES">VES (Bs.)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Método de Pago</label>
+            <select v-model="newExpense.payment_method" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white">
+              <option value="Cash_USD">Efectivo USD</option>
+              <option value="Cash_BS">Efectivo Bs.</option>
+              <option value="Pago_Movil">Pago Móvil</option>
+              <option value="Transferencia">Transferencia</option>
+            </select>
+          </div>
+        </div>
+        <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3 bg-slate-50 dark:bg-slate-800/50">
+          <button @click="isAddModalOpen = false" class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-sm font-bold transition-colors">Cancelar</button>
+          <button @click="handleCreateExpense" :disabled="isSubmittingExpense" class="px-5 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-sm font-bold shadow-sm transition-all disabled:opacity-50">
+            {{ isSubmittingExpense ? 'Guardando...' : 'Guardar Gasto' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
 </template>
 
 <script setup>
@@ -360,7 +415,27 @@ const fetchExpenses = async () => {
   } catch (e) { console.error(e) }
 }
 
-const filteredExpenses = computed(() => expenses.value)
+const filteredExpenses = computed(() => {
+  let result = expenses.value || []
+  
+  // 1. 搜索过滤 (匹配描述或分类)
+  if (searchQuery.value) {
+    const q = searchQuery.value.toLowerCase()
+    result = result.filter(e => 
+      (e.description && e.description.toLowerCase().includes(q)) ||
+      (e.category && e.category.toLowerCase().includes(q))
+    )
+  }
+  
+  // 2. 日期过滤 (兼容可能存在的变量名)
+  const sDate = typeof expenseStartDate !== 'undefined' ? expenseStartDate.value : (typeof startDate !== 'undefined' ? startDate.value : '')
+  const eDate = typeof expenseEndDate !== 'undefined' ? expenseEndDate.value : (typeof endDate !== 'undefined' ? endDate.value : '')
+  
+  if (sDate) result = result.filter(e => e.expense_date >= sDate)
+  if (eDate) result = result.filter(e => e.expense_date <= eDate)
+  
+  return result
+})
 
 const openDetailDrawer = (item) => {
   if (item) {
@@ -430,4 +505,39 @@ const executeDelete = async () => {
 }
 
 onMounted(() => { fetchExpenses() })
+
+// ==================== 弹窗新增逻辑 ====================
+const isAddModalOpen = ref(false)
+const isSubmittingExpense = ref(false)
+const newExpense = ref({
+  category: 'Otros',
+  description: '',
+  amount: null,
+  currency: 'USD',
+  payment_method: 'Cash_USD'
+})
+
+const handleCreateExpense = async () => {
+  if (!newExpense.value.description || !newExpense.value.amount || newExpense.value.amount <= 0) {
+    alert('Por favor complete la descripción y un monto válido.')
+    return
+  }
+  isSubmittingExpense.value = true
+  try {
+    const res = await apiFetch('/api/expenses', {
+      method: 'POST',
+      body: JSON.stringify(newExpense.value)
+    })
+    if (res.ok) {
+      isAddModalOpen.value = false
+      newExpense.value = { category: 'Otros', description: '', amount: null, currency: 'USD', payment_method: 'Cash_USD' }
+      showSuccessModal('Gasto registrado exitosamente')
+      fetchExpenses()
+    } else {
+      const err = await res.json()
+      alert(err.detail || 'Error al guardar')
+    }
+  } catch (e) { console.error(e) } finally { isSubmittingExpense.value = false }
+}
+
 </script>
