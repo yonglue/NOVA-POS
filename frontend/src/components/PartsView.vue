@@ -16,9 +16,9 @@
 
     <!-- ==================== 一级导航 Tabs ==================== -->
     <div class="flex items-center gap-6 border-b border-slate-200 dark:border-slate-700 pb-px mt-2 mb-4">
-      <button @click="mainTab = 'inventory'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'inventory' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Inventario</button>
-      <button @click="mainTab = 'audit'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'audit' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Auditoría</button>
-      <button @click="mainTab = 'restock'; fetchRestockSuggestions()" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'restock' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Reabastecimiento</button>
+      <button data-testid="tab-inventory" @click="mainTab = 'inventory'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'inventory' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Inventario</button>
+      <button data-testid="tab-audit" @click="mainTab = 'audit'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'audit' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Auditoría</button>
+      <button data-testid="tab-restock" @click="mainTab = 'restock'; fetchRestockSuggestions()" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'restock' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Reabastecimiento</button>
     </div>
 
     <!-- ==================== 主列表区 ==================== -->

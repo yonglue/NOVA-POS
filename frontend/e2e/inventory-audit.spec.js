@@ -21,12 +21,12 @@ test.describe('库存盘点 B1', () => {
   test.beforeEach(async ({ page }) => {
     await login(page)
     await page.locator('[data-testid="nav-parts"]').click()
-    await page.locator('[data-testid="btn-open-audit"]').click()
+    await page.locator('[data-testid="tab-audit"]').click()
   })
 
   test('提交盘点差异并生成历史流水', async ({ page }) => {
     // 定位行
-    const row = page.locator('tr', { hasText: 'TK-12345' })
+    const row = page.locator('[data-testid="audit-table"] tr', { hasText: 'TK-12345' })
     await expect(row).toBeVisible({ timeout: 10000 })
 
     // 填实盘数字
@@ -44,13 +44,13 @@ test.describe('库存盘点 B1', () => {
 
     // 切到历史 Tab
     const historyTab = page.locator('button').filter({ hasText: /Historial/i }).first()
-    await await expect(historyTab).toBeVisible(); await historyTab.click()
+    await expect(historyTab).toBeVisible(); await historyTab.click()
 
     // 强制刷新
     await page.waitForTimeout(1000)
     const refreshBtn = page.locator('button').filter({ hasText: /Actualizar/i }).first()
     if (await refreshBtn.isVisible()) {
-      await await expect(refreshBtn).toBeVisible(); await refreshBtn.click()
+      await expect(refreshBtn).toBeVisible(); await refreshBtn.click()
       await page.waitForTimeout(1500)
     }
 

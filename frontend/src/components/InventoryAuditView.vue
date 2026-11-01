@@ -76,7 +76,7 @@
     <!-- 盘点明细表 -->
     <div v-if="activeTab === 'audit'" class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[900px] audit-table">
+        <table data-testid="audit-table" class="w-full text-left border-collapse min-w-[900px] audit-table">
           <thead>
             <tr class="bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               <th class="py-4 px-6">{{ 'Info Producto' }}</th>
@@ -173,7 +173,7 @@
     <!-- 历史盘点表 -->
     <div v-if="activeTab === 'history'" class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[800px] audit-table">
+        <table data-testid="history-table" class="w-full text-left border-collapse min-w-[800px] audit-table">
           <thead>
             <tr class="bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               <th class="py-4 px-6">{{ 'Fecha / Lote / Op.' }}</th>
