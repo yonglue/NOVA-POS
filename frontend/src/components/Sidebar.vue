@@ -75,7 +75,7 @@
             ]"
           >
             <!-- 激活态左侧小竖条 -->
-            <div v-if="activeTab === item.key" class="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-white dark:bg-accent/100 rounded-r-full pointer-events-none hidden dark:block"></div>
+            <div v-if="activeTab === item.key" class="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-white dark:bg-accent rounded-r-full pointer-events-none hidden dark:block"></div>
             
             <component :is="item.icon" :size="18" :class="['shrink-0 transition-colors', activeTab === item.key ? 'text-white dark:text-accent' : 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300']" />
             <span v-show="!isCollapsed" class="truncate leading-tight text-left whitespace-nowrap ml-3">

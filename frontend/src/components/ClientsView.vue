@@ -92,7 +92,7 @@
             <tr 
               v-for="c in paginatedClients" 
               :key="c.id" 
-              class="hover:bg-accent/10/30 dark:hover:bg-slate-700/50 transition-colors cursor-pointer group h-16"
+              class="hover:bg-accent/10 dark:hover:bg-slate-700/50 transition-colors cursor-pointer group h-16"
               @click="openDetailDrawer(c)"
             >
               <!-- 单选框 -->
@@ -344,7 +344,7 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between bg-accent/10/50 dark:bg-blue-900/20 p-3 rounded-xl border border-blue-100 dark:border-blue-900/50">
+          <div class="flex items-center justify-between bg-accent/10 dark:bg-blue-900/20 p-3 rounded-xl border border-blue-100 dark:border-blue-900/50">
             <span class="text-xs text-accent dark:text-accent font-semibold">{{ tExt.usdEquivalent }}:</span>
             <span class="text-sm font-black text-accent dark:text-accent font-mono">
               $ {{ repayForm.currency === 'USD' ? (repayForm.amount_paid || 0).toFixed(2) : ((repayForm.amount_paid || 0) / bcvRate).toFixed(2) }}

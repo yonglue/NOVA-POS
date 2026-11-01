@@ -89,7 +89,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-sm">
-            <tr v-for="(r, i) in shiftRecords" :key="i" class="hover:bg-accent/10/30 transition-colors">
+            <tr v-for="(r, i) in shiftRecords" :key="i" class="hover:bg-accent/10 transition-colors">
               <td class="py-4 px-6 font-mono text-xs text-slate-500">{{ r.closed_at }}</td>
               <td class="py-4 px-6 font-bold text-slate-800">{{ r.operator }}</td>
               <td class="py-4 px-6 font-mono text-slate-600">$ {{ formatNum(r.system_cash_usd) }}</td>

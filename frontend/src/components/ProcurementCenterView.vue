@@ -105,7 +105,7 @@
               @click="openOrderDrawer(order)"
               :class="[
                 'transition-colors cursor-pointer',
-                selectedOrderIds.includes(order.id) ? 'bg-accent/10/60 border-blue-200' : 'hover:bg-slate-50/80'
+                selectedOrderIds.includes(order.id) ? 'bg-accent/10 border-blue-200' : 'hover:bg-slate-50/80'
               ]"
             >
               <td class="py-2 px-3 text-center" @click.stop>
@@ -156,18 +156,10 @@
             <button @click="handleJumpOrdersPage" class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ tExt.jumpBtn }}</button>
           </div>
 
-          <div class="flex items-center gap-3">
-            <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2 py-1 shadow-2xs">
-              <span class="text-slate-400 text-[11px]">{{ 'Ir a' }}</span>
-              <input type="number" min="1" :max="ordersTotalPages" v-model.number="jumpPageInput" @keyup.enter="handleJumpOrdersPage" class="w-12 text-center font-mono font-bold text-accent bg-slate-50 rounded-lg py-1 outline-none border border-slate-200 focus:border-accent text-xs" />
-              <span class="text-slate-400 text-[11px]">/ {{ ordersTotalPages }} {{ 'Pág' }}</span>
-              <button @click="handleJumpOrdersPage" class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ 'Ir' }}</button>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button @click="ordersCurrentPage--" :disabled="ordersCurrentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
-              <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span>
-              <button @click="ordersCurrentPage++" :disabled="ordersCurrentPage === ordersTotalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
-            </div>
+          <div class="flex items-center gap-1.5">
+            <button @click="ordersCurrentPage--" :disabled="ordersCurrentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
+            <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span>
+            <button @click="ordersCurrentPage++" :disabled="ordersCurrentPage === ordersTotalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
           </div>
         </div>
       </div>
@@ -259,18 +251,10 @@
             <button @click="handleJumpSuggestionsPage" class="bg-amber-50 hover:bg-amber-100 text-amber-600 px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ tExt.jumpBtn }}</button>
           </div>
 
-          <div class="flex items-center gap-3">
-            <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2 py-1 shadow-2xs">
-              <span class="text-slate-400 text-[11px]">{{ 'Ir a' }}</span>
-              <input type="number" min="1" :max="ordersTotalPages" v-model.number="jumpPageInput" @keyup.enter="handleJumpOrdersPage" class="w-12 text-center font-mono font-bold text-accent bg-slate-50 rounded-lg py-1 outline-none border border-slate-200 focus:border-accent text-xs" />
-              <span class="text-slate-400 text-[11px]">/ {{ ordersTotalPages }} {{ 'Pág' }}</span>
-              <button @click="handleJumpOrdersPage" class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ 'Ir' }}</button>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button @click="ordersCurrentPage--" :disabled="ordersCurrentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
-              <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span>
-              <button @click="ordersCurrentPage++" :disabled="ordersCurrentPage === ordersTotalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
-            </div>
+          <div class="flex items-center gap-1.5">
+            <button @click="ordersCurrentPage--" :disabled="ordersCurrentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
+            <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span>
+            <button @click="ordersCurrentPage++" :disabled="ordersCurrentPage === ordersTotalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
           </div>
         </div>
       </div>

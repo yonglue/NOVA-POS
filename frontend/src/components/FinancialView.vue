@@ -122,7 +122,7 @@
           <h3 class="font-bold text-slate-800 dark:text-slate-200 text-base flex items-center gap-2">
             <span></span> {{ tExt.paymentBreakdown }}
           </h3>
-          <span class="text-xs bg-accent/100/10 dark:bg-accent/100/20 text-accent dark:text-accent border border-blue-200/60 dark:border-blue-500/30 px-3 py-1 rounded-xl font-mono font-bold shadow-2xs">
+          <span class="text-xs bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border border-blue-200/60 dark:border-blue-500/30 px-3 py-1 rounded-xl font-mono font-bold shadow-2xs">
             BCV: {{ bcvRate }}
           </span>
         </div>
@@ -156,14 +156,14 @@
             <tr 
               v-for="row in dailyAuditList" 
               :key="row.id" 
-              class="hover:bg-accent/10/60 dark:hover:bg-blue-900/20 transition-all duration-200 cursor-pointer group border-l-4 border-transparent hover:border-blue-500"
+              class="hover:bg-accent/10 dark:hover:bg-blue-900/20 transition-all duration-200 cursor-pointer group border-l-4 border-transparent hover:border-blue-500"
             >
               <td class="py-2 px-3 font-mono font-bold text-accent dark:text-accent group-hover:text-accent dark:group-hover:text-blue-300 transition-colors">
                 #{{ row.id }}
               </td>
               <td class="py-2 px-3 text-xs text-slate-500 dark:text-slate-400 font-mono">{{ row.date }}</td>
               <td class="py-2 px-3">
-                <span class="bg-accent/100/10 dark:bg-accent/100/20 text-accent dark:text-accent border border-blue-200/60 dark:border-blue-500/30 px-2.5 py-1 rounded-lg text-xs font-bold font-mono shadow-2xs group-hover:bg-accent dark:group-hover:bg-accent/100 group-hover:text-white transition-colors">
+                <span class="bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border border-blue-200/60 dark:border-blue-500/30 px-2.5 py-1 rounded-lg text-xs font-bold font-mono shadow-2xs group-hover:bg-accent dark:group-hover:bg-accent group-hover:text-white transition-colors">
                   {{ getPaymentMethodLabel(row.payment_method) }}
                 </span>
               </td>

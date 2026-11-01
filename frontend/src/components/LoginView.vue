@@ -1,6 +1,6 @@
 <template>
-  <div class="h-[100dvh] w-full overflow-y-auto flex bg-slate-50 dark:bg-[#0b1120] transition-colors duration-300 relative selection:bg-accent/100/30">
-    <div class="fixed -top-32 -left-32 w-[500px] h-[500px] bg-accent/100/20 dark:bg-accent/15 rounded-full blur-[120px] pointer-events-none animate-pulse-slow"></div>
+  <div class="h-[100dvh] w-full overflow-y-auto flex bg-slate-50 dark:bg-[#0b1120] transition-colors duration-300 relative selection:bg-accent/30">
+    <div class="fixed -top-32 -left-32 w-[500px] h-[500px] bg-accent/20 dark:bg-accent/15 rounded-full blur-[120px] pointer-events-none animate-pulse-slow"></div>
     <div class="fixed -bottom-32 -right-32 w-[500px] h-[500px] bg-indigo-500/20 dark:bg-indigo-600/15 rounded-full blur-[120px] pointer-events-none animate-pulse-slow" style="animation-delay: 2s"></div>
 
     <div class="fixed top-6 right-6 z-50">

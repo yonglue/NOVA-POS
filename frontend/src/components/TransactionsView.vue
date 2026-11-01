@@ -84,7 +84,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-sm">
-            <tr v-for="tx in transactionsList" :key="tx.id" class="hover:bg-accent/10/30 transition-colors cursor-pointer group" @click="openDetailDrawer(tx)">
+            <tr v-for="tx in transactionsList" :key="tx.id" class="hover:bg-accent/10 transition-colors cursor-pointer group" @click="openDetailDrawer(tx)">
               <td class="py-2 px-3 text-center" @click.stop>
                 <input type="checkbox" class="rounded border-slate-300 text-accent w-4 h-4" />
               </td>
@@ -138,7 +138,7 @@
             :key="p"
             :data-testid="`tx-page-${p}`"
             @click="gotoPage(p)"
-            :class="p === (meta.page || 1) ? 'bg-accent text-white border-blue-600 dark:bg-accent/100 dark:border-blue-500 shadow-sm' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'"
+            :class="p === (meta.page || 1) ? 'bg-accent text-white border-blue-600 dark:bg-accent dark:border-blue-500 shadow-sm' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'"
             class="min-w-[34px] px-2 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer"
           >
             {{ p }}

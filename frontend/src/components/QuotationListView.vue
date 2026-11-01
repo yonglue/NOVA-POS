@@ -37,7 +37,7 @@
               v-for="q in safeFilteredList" 
               :key="q.id" 
               @click="openDrawer(q)"
-              class="border-b border-slate-100 hover:bg-accent/10/40 transition-colors cursor-pointer group"
+              class="border-b border-slate-100 hover:bg-accent/10 transition-colors cursor-pointer group"
             >
               <td class="py-4 px-6 font-mono font-black text-accent group-hover:text-accent transition-colors">
                 {{ q.quotation_no }}

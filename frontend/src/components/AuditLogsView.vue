@@ -49,10 +49,10 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-xs">
-            <tr v-for="log in paginatedLogs" :key="log.id" class="hover:bg-accent/10/30 dark:hover:bg-slate-700/50 transition-colors">
+            <tr v-for="log in paginatedLogs" :key="log.id" class="hover:bg-accent/10 dark:hover:bg-slate-700/50 transition-colors">
               <td class="px-6 py-4 font-mono text-slate-400 dark:text-slate-500">#{{ log.id }}</td>
               <td class="px-6 py-4 font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-accent/100"></span>
+                <span class="w-2 h-2 rounded-full bg-accent"></span>
                 {{ log.username }}
               </td>
               <td class="px-6 py-4">

@@ -117,7 +117,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-xs">
-            <tr v-for="s in staffList" :key="s.id" class="hover:bg-accent/10/30 dark:hover:bg-slate-700/50 transition-colors">
+            <tr v-for="s in staffList" :key="s.id" class="hover:bg-accent/10 dark:hover:bg-slate-700/50 transition-colors">
               <td class="px-6 py-4 font-mono text-slate-400 dark:text-slate-500">#{{ s.id }}</td>
               <td class="px-6 py-4 font-bold text-slate-800 dark:text-slate-200 text-sm">{{ s.username }}</td>
               <td class="px-6 py-4">

@@ -316,7 +316,7 @@
     />
 
     <!-- Auditoría 视图 -->
-    <InventoryAuditView v-if="mainTab === 'audit'" />
+    <InventoryAuditView v-show="mainTab === 'audit'" />
 
     <!-- Reabastecimiento 视图 -->
     <div v-if="mainTab === 'restock'" class="space-y-4 mt-2">

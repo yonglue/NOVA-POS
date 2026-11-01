@@ -42,7 +42,7 @@
             <tr 
               v-for="item in filteredExpenses" 
               :key="item.id" 
-              class="hover:bg-accent/10/30 transition-colors cursor-pointer group"
+              class="hover:bg-accent/10 transition-colors cursor-pointer group"
               @click="openDetailDrawer(item)"
             >
               <td class="py-4 px-6 font-mono font-bold text-slate-700">{{ item.expense_date }}</td>

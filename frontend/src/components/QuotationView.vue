@@ -61,7 +61,7 @@
         </button>
 
         <div class="flex items-center gap-2.5 pl-2.5 border-l border-slate-200 dark:border-slate-700/60">
-          <div class="flex items-center gap-2 bg-white dark:bg-slate-800/70 hover:bg-accent/10/90 border border-slate-200 dark:border-slate-700 hover:border-blue-300 pl-2 pr-3.5 py-1.5 rounded-xl shadow-2xs backdrop-blur-md cursor-pointer transition-all hover:scale-[1.02]">
+          <div class="flex items-center gap-2 bg-white dark:bg-slate-800/70 hover:bg-accent/10 border border-slate-200 dark:border-slate-700 hover:border-blue-300 pl-2 pr-3.5 py-1.5 rounded-xl shadow-2xs backdrop-blur-md cursor-pointer transition-all hover:scale-[1.02]">
             <div class="relative flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-xs uppercase shrink-0 shadow-sm">
               {{ currentUser?.username ? currentUser.username.charAt(0) : 'U' }}
               <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></span>
@@ -165,8 +165,8 @@
                 :key="item.oem" 
                 @click="selectedCartIndex = index"
                 :class="[
-                  selectedCartIndex === index ? 'bg-accent/100/15 border-blue-400 ring-1 ring-blue-400' : (index % 2 === 0 ? 'bg-white dark:bg-slate-800/80' : 'bg-slate-50 dark:bg-slate-900/70'),
-                  'border-b border-slate-200 dark:border-slate-700/70 hover:bg-accent/10/50 transition-all shadow-2xs cursor-pointer'
+                  selectedCartIndex === index ? 'bg-accent/15 border-blue-400 ring-1 ring-blue-400' : (index % 2 === 0 ? 'bg-white dark:bg-slate-800/80' : 'bg-slate-50 dark:bg-slate-900/70'),
+                  'border-b border-slate-200 dark:border-slate-700/70 hover:bg-accent/10 transition-all shadow-2xs cursor-pointer'
                 ]"
               >
                 <td class="py-3 px-3 font-mono font-black text-accent text-sm">{{ item.oem }}</td>
@@ -265,7 +265,7 @@
                 <Download :size="18" />
                 {{ tExt.guardarBtn }}
               </button>
-              <button @click="printQuotationReceipt" :disabled="cartItems.length === 0 || isSubmitting || !isConnected" class="flex-1 py-3 bg-accent hover:bg-accent/100 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white rounded-xl font-black text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2">
+              <button @click="printQuotationReceipt" :disabled="cartItems.length === 0 || isSubmitting || !isConnected" class="flex-1 py-3 bg-accent hover:bg-accent disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white rounded-xl font-black text-sm shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2">
                 <Printer :size="18" />
                 {{ tExt.printBtn }}
               </button>
@@ -279,13 +279,13 @@
     <!-- 底部快捷键导航栏 -->
     <footer class="absolute bottom-0 left-0 right-0 h-11 bg-white dark:bg-slate-800/75 backdrop-blur-xl border-t border-white/60 px-3 flex items-center justify-between z-30 shadow-md">
       <div class="grid grid-cols-6 gap-2 w-full">
-        <div @click="focusSearch" class="bg-white dark:bg-slate-800/70 hover:bg-accent/100/10 border border-slate-200 dark:border-slate-700 hover:border-blue-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs">
+        <div @click="focusSearch" class="bg-white dark:bg-slate-800/70 hover:bg-accent/10 border border-slate-200 dark:border-slate-700 hover:border-blue-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs">
           <span class="text-slate-800 dark:text-slate-200 font-bold">{{ t.pos.keyFocus }} [/]</span>
-          <span class="bg-accent/100/15 text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]">{{ 'Buscar' }}</span>
+          <span class="bg-accent/15 text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]">{{ 'Buscar' }}</span>
         </div>
-        <div @click="openClientSearchModal" class="bg-white dark:bg-slate-800/70 hover:bg-accent/100/10 border border-slate-200 dark:border-slate-700 hover:border-blue-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs">
+        <div @click="openClientSearchModal" class="bg-white dark:bg-slate-800/70 hover:bg-accent/10 border border-slate-200 dark:border-slate-700 hover:border-blue-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs">
           <span class="text-slate-800 dark:text-slate-200 font-bold">{{ t.pos.keyClient }}</span>
-          <span class="bg-accent/100/15 text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]">Ctrl+F</span>
+          <span class="bg-accent/15 text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]">Ctrl+F</span>
         </div>
         <div @click="generateQuotationPDF" class="bg-white dark:bg-slate-800/70 hover:bg-amber-500/10 border border-slate-200 dark:border-slate-700 hover:border-amber-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs">
           <span class="text-slate-800 dark:text-slate-200 font-bold">{{ 'Guardar' }}</span>

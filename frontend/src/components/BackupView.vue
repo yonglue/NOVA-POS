@@ -78,7 +78,7 @@
       </div>
       <div class="pt-1 max-w-xl">
         <!-- 汇率配置专区 -->
-        <div class="bg-accent/10/40 dark:bg-blue-900/20 p-5 rounded-2xl border border-blue-100 dark:border-blue-800/50 flex flex-col justify-between">
+        <div class="bg-accent/10 dark:bg-blue-900/20 p-5 rounded-2xl border border-blue-100 dark:border-blue-800/50 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-3">
               <label class="block text-sm font-black text-blue-900 dark:text-blue-300">{{ tExt.rateTitle }}</label>

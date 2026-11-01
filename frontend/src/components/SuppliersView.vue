@@ -96,7 +96,7 @@
               @click="openDetailDrawer(s)"
               :class="[
                 'transition-colors cursor-pointer',
-                selectedIds.includes(s.id) ? 'bg-accent/10/60 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800' : 'hover:bg-slate-50/80 dark:hover:bg-slate-700/50'
+                selectedIds.includes(s.id) ? 'bg-accent/10 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800' : 'hover:bg-slate-50/80 dark:hover:bg-slate-700/50'
               ]"
             >
               <td class="py-4 px-4 text-center" @click.stop>

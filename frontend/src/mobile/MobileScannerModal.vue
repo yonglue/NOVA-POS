@@ -47,7 +47,7 @@
           <div class="absolute -top-0.5 -right-0.5 w-8 h-8 border-t-4 border-r-4 border-blue-500 rounded-tr-3xl"></div>
           <div class="absolute -bottom-0.5 -left-0.5 w-8 h-8 border-b-4 border-l-4 border-blue-500 rounded-bl-3xl"></div>
           <div class="absolute -bottom-0.5 -right-0.5 w-8 h-8 border-b-4 border-r-4 border-blue-500 rounded-br-3xl"></div>
-          <div class="absolute top-0 left-0 w-full h-1 bg-accent/100 shadow-[0_0_15px_3px_rgba(59,130,246,0.8)] animate-[scan_2.5s_ease-in-out_infinite]"></div>
+          <div class="absolute top-0 left-0 w-full h-1 bg-accent shadow-[0_0_15px_3px_rgba(59,130,246,0.8)] animate-[scan_2.5s_ease-in-out_infinite]"></div>
         </div>
         <p class="text-white/60 text-xs mt-6 tracking-widest">{{ t.scanner.placeBarcodeInFrame }}</p>
       </div>
