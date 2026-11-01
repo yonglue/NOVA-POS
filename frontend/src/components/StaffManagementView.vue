@@ -1,6 +1,6 @@
 <!-- src/components/StaffManagementView.vue -->
 <template>
-  <div class="space-y-6 max-w-11xl mx-auto pb-12">
+  <div class="space-y-6 max-w-[96rem] mx-auto pb-12">
     
         <!-- 第一层：页面大标题 -->
     <PageHeader :icon="ShieldCheck" :title="t.staff.title" :subtitle="t.staff.subtitle" variant="page" />

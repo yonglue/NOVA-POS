@@ -1,6 +1,6 @@
 <!-- src/components/BackupView.vue -->
 <template>
-  <div class="space-y-6 max-w-11xl mx-auto pb-12 relative">
+  <div class="space-y-6 max-w-[96rem] mx-auto pb-12 relative">
     
     <!-- ==================== 第一层：页面大标题 ==================== -->
     <PageHeader
@@ -9,8 +9,25 @@
       :subtitle="'Configurar sistema, respaldos y optimización.'"
     />
 
+    <!-- ==================== 一级导航 Tabs ==================== -->
+    <div class="flex items-center gap-6 border-b border-slate-200 dark:border-slate-700 pb-px mt-2 mb-6">
+      <button @click="activeTab = 'empresa'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'empresa' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+        Empresa
+      </button>
+      <button @click="activeTab = 'tasas'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'tasas' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+        Tasas BCV
+      </button>
+      <button @click="activeTab = 'respaldos'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'respaldos' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+        Respaldos
+      </button>
+      <button @click="activeTab = 'exportar'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'exportar' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+        Exportación
+      </button>
+    </div>
+
+
     <!-- ==================== 系统参数与汇率配置（全宽） ==================== -->
-    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5">
+    <div v-if="activeTab === 'empresa'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5">
       <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
         <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-lg shadow-sm"></div>
         <div>
@@ -19,7 +36,7 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-1">
+      <div class="grid grid-cols-1 gap-6 pt-1">
         <!-- 公司基础信息 -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="md:col-span-2">
@@ -40,6 +57,26 @@
           </div>
         </div>
 
+        
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-700">
+        <button @click="saveSettings" class="bg-amber-600 hover:bg-amber-700 text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2">
+          {{ tExt.btnSaveSettings }}
+        </button>
+      </div>
+
+    <!-- ==================== BCV 汇率配置（独立Tab） ==================== -->
+    <div v-if="activeTab === 'tasas'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5 lg:col-span-2">
+      <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-lg shadow-sm"><TrendingUp :size="20" /></div>
+        <div>
+          <h3 class="font-bold text-slate-800 dark:text-slate-200 text-base">Configuración de Tasa</h3>
+          <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Gestione la tasa de cambio local.</p>
+        </div>
+      </div>
+      <div class="pt-1 max-w-xl">
         <!-- 汇率配置专区 -->
         <div class="bg-accent/10/40 dark:bg-blue-900/20 p-5 rounded-2xl border border-blue-100 dark:border-blue-800/50 flex flex-col justify-between">
           <div>
@@ -73,21 +110,17 @@
               <span v-else>{{ tExt.btnFetchOnline }}</span>
             </button>
           </div>
-        </div>
       </div>
+    </div>
 
-      <div class="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-700">
-        <button @click="saveSettings" class="bg-amber-600 hover:bg-amber-700 text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2">
-          {{ tExt.btnSaveSettings }}
-        </button>
-      </div>
+
     </div>
 
     <!-- ==================== 2x2 网格：数据维护区 ==================== -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       
       <!-- 模块 1：自动备份系统 -->
-      <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5">
+      <div v-if="activeTab === 'respaldos'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5 lg:col-span-2">
         <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
           <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shadow-sm"><ShieldCheck :size="20" /></div>
           <div>
@@ -116,7 +149,7 @@
       </div>
 
       <!-- 模块 2：数据导出与备份 -->
-      <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5">
+      <div v-if="activeTab === 'exportar'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
           <div class="w-10 h-10 rounded-xl bg-accent/10 dark:bg-blue-900/30 text-accent dark:text-accent flex items-center justify-center font-bold text-lg shadow-sm"></div>
           <div>
@@ -140,7 +173,7 @@
       </div>
 
       <!-- 模块 3：批量导入商品 -->
-      <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-4">
+      <div v-if="activeTab === 'exportar'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-4">
         <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
           <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg shadow-sm"></div>
           <div>
@@ -176,7 +209,7 @@
       </div>
 
       <!-- 模块 4：数据库清理与优化 -->
-      <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-rose-200/60 dark:border-rose-900/50 shadow-sm space-y-4">
+      <div v-if="activeTab === 'empresa'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-rose-200/60 dark:border-rose-900/50 shadow-sm space-y-4 lg:col-span-2">
         <div class="flex items-center gap-3 border-b border-rose-100 dark:border-rose-900/50 pb-4">
           <div class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-lg shadow-sm"><Eraser :size="20" /></div>
           <div>
@@ -262,6 +295,7 @@
 </template>
 
 <script setup>
+const activeTab = ref('empresa');
 
 import { ref, onMounted, reactive, computed, watch } from 'vue'
 import { FileSpreadsheet, Package, AlertTriangle, Settings, XCircle, Rocket, Download, CheckCircle2, Zap, Database, ShieldCheck, Eraser } from 'lucide-vue-next';

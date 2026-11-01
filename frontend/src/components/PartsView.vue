@@ -1,6 +1,6 @@
 <!-- src/components/PartsView.vue -->
 <template>
-  <div class="space-y-6 max-w-11xl mx-auto pb-24">
+  <div class="space-y-6 max-w-[96rem] mx-auto pb-24">
     
     <!-- ==================== 第一层：页面大标题 ==================== -->
     <div class="flex flex-wrap items-center justify-between gap-4">
@@ -13,13 +13,24 @@
       </div>
     </div>
 
+
+    <!-- ==================== 一级导航 Tabs ==================== -->
+    <div class="flex items-center gap-6 border-b border-slate-200 dark:border-slate-700 pb-px mt-2 mb-4">
+      <button @click="mainTab = 'inventory'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'inventory' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Inventario</button>
+      <button @click="mainTab = 'audit'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'audit' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Auditoría</button>
+      <button @click="mainTab = 'restock'; fetchRestockSuggestions()" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'restock' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Reabastecimiento</button>
+    </div>
+
+    <!-- ==================== 主列表区 ==================== -->
+    <div v-show="mainTab === 'inventory'">
+    
     <!-- ==================== 第二层：操作工具栏 ==================== -->
     <div class="bg-white p-3 md:p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
       
       <!-- 左侧：搜索与筛选 -->
-      <div class="flex items-center gap-3 flex-1 min-w-0">
+      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         <!-- 搜索框 -->
-        <div class="w-full md:w-52 shrink-0">
+        <div class="w-full md:w-48 shrink-0">
           <BaseSearchInput 
             :model-value="searchQuery" 
             @update:model-value="$emit('update:searchQuery', $event)" 
@@ -64,22 +75,9 @@
           <span>{{ tExt.batchDelete }} ({{ selectedIds.length }})</span>
         </button>
 
-        <!-- 库存盘点按钮 -->
-        <button 
-          @click="$emit('open-audit')" 
-          data-testid="btn-open-audit"
-          class="flex items-center justify-center gap-2 h-10 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
-        >
-          {{ 'Auditoría' }}
-        </button>
+        
 
-        <!-- 智能补货按钮 -->
-        <button 
-          @click="openRestockModal" 
-          class="flex items-center justify-center gap-2 h-10 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
-        >
-          {{ 'Reabastecimiento' }}
-        </button>
+        
 
         <button
           @click="$emit('open-add-modal')"
@@ -112,7 +110,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-sm">
-            <tr v-for="item in paginatedParts" :key="item.id || item.oem" class="hover:bg-accent/10/50 dark:hover:bg-blue-900/20 transition-colors cursor-pointer group border-b border-slate-100 dark:border-slate-800" @click="openDetailDrawer(item)">
+            <tr v-for="item in paginatedParts" :key="item.id || item.oem" class="hover:bg-accent/10 dark:hover:bg-blue-900/20 transition-colors cursor-pointer group border-b border-slate-100 dark:border-slate-800" @click="openDetailDrawer(item)">
               <td class="py-2.5 px-3 text-center" @click.stop>
                 <input type="checkbox" :checked="selectedIds.includes(item.id)" @change="toggleSelect(item.id)" class="rounded border-slate-300 text-accent focus:ring-0 w-4 h-4 cursor-pointer" />
               </td>
@@ -123,8 +121,7 @@
                       <img :src="parseImages(item.image_url)[0].startsWith('http') ? parseImages(item.image_url)[0] : apiUrl(parseImages(item.image_url)[0])" class="w-full h-full object-cover" />
                       <div v-if="parseImages(item.image_url).length > 1" class="absolute bottom-0 right-0 bg-slate-900/70 text-white text-[8px] px-1 rounded-tl font-mono">+{{ parseImages(item.image_url).length - 1 }}</div>
                     </div>
-
-</template>
+                  </template>
                   <div v-else class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-[10px] font-bold">{{ t.inventory.noImage }}</div>
                 </div>
               </td>
@@ -164,22 +161,16 @@
             <span class="text-slate-400 text-[11px]">/ {{ totalPages }} {{ tExt.page }}</span>
             <button @click="handleJumpPage" class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ tExt.jumpBtn }}</button>
           </div>
-          <div class="flex items-center gap-3">
-            <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2 py-1 shadow-2xs">
-              <span class="text-slate-400 text-[11px]">{{ 'Ir a' }}</span>
-              <input type="number" min="1" :max="totalPages" v-model.number="jumpPageInput" @keyup.enter="handleJumpPage" class="w-12 text-center font-mono font-bold text-accent bg-slate-50 rounded-lg py-1 outline-none border border-slate-200 focus:border-accent text-xs" />
-              <span class="text-slate-400 text-[11px]">/ {{ totalPages }} {{ 'Pág' }}</span>
-              <button @click="handleJumpPage" class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ 'Ir' }}</button>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button @click="currentPage--" :disabled="currentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
-              <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ currentPage }} / {{ totalPages }}</span>
-              <button @click="currentPage++" :disabled="currentPage === totalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
-            </div>
+          <div class="flex items-center gap-1.5">
+            <button @click="currentPage--" :disabled="currentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
+            <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ currentPage }} / {{ totalPages }}</span>
+            <button @click="currentPage++" :disabled="currentPage === totalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
           </div>
         </div>
       </div>
     </div>
+
+    </div> <!-- 闭合主列表区 -->
 
     <!-- ==================== 通用右侧 Drawer 详情/编辑 ==================== -->
     <SideDrawer :visible="detailDrawerVisible" :title="drawerMode === 'read' ? t.inventory.detailTitle : tExt.editTitle" :icon="drawerMode === 'read' ? '📋' : '✏️'" @close="closeDrawer">
@@ -253,7 +244,7 @@
 
           <div>
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ 'Código de barras' }}</p>
-            <div v-if="editingPart.barcode && isValidEan13(editingPart.barcode)" class="bg-white rounded-xl p-3 flex justify-center">
+            <div v-if="editingPart.barcode && isValidEan13(editingPart.barcode)" class="barcode-paper rounded-xl p-3 flex justify-center">
               <BarcodeSvg :value="editingPart.barcode" />
             </div>
             <p v-else-if="editingPart.barcode" class="text-xs font-mono text-slate-700 bg-slate-50 rounded-xl p-3">{{ editingPart.barcode }} <span class="text-rose-500">(inválido)</span></p>
@@ -323,78 +314,59 @@
       @cancel="batchDeleteModalVisible = false"
       @confirm="confirmBatchDelete"
     />
-  </div>
 
-                  
-  <!-- 智能补货弹窗 -->
-  <div v-if="restockModalVisible" @click.self="restockModalVisible = false" class="fixed inset-0 bg-slate-900/40 backdrop-blur-md flex items-center justify-center z-50 p-6 cursor-pointer">
-    <div class="bg-white rounded-3xl shadow-2xl max-w-4xl w-full h-[80vh] overflow-hidden border border-white/80 flex flex-col cursor-default">
-      <div class="p-5 border-b border-slate-200/60 flex items-center justify-between bg-white/50 shrink-0">
-        <h3 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
-          <span>{{ 'Sugerencias de Reabastecimiento' }}</span>
-        </h3>
-        <button @click="restockModalVisible = false" class="text-slate-400 hover:text-slate-700 text-base font-bold p-1 cursor-pointer">✕</button>
-      </div>
-      
-      <div class="p-4 border-b border-slate-200/60 bg-amber-50/50 flex items-center justify-between shrink-0">
-        <p class="text-xs text-amber-700 font-bold">{{ 'Los productos con stock bajo aparecerán aquí. Selecciónelos para generar una orden.' }}</p>
-        <button @click="fetchRestockSuggestions" class="text-xs bg-white border border-slate-200 hover:bg-slate-50 px-3 py-1.5 rounded-lg font-bold text-slate-600 transition-colors">{{ 'Actualizar' }}</button>
-      </div>
+    <!-- Auditoría 视图 -->
+    <InventoryAuditView v-if="mainTab === 'audit'" />
 
-      <div class="flex-1 overflow-y-auto p-0 custom-scrollbar">
-        <table class="w-full text-left border-collapse">
-          <thead class="sticky top-0 bg-white shadow-sm z-10">
-            <tr class="border-b border-slate-200 text-xs font-black text-slate-500 uppercase tracking-wider">
-              <th class="py-3 px-4 w-12 text-center"><input type="checkbox" :checked="isAllSuggestionsSelected" @change="toggleSelectAllSuggestions" class="rounded border-slate-300 text-amber-500 w-4 h-4 cursor-pointer" /></th>
-              <th class="py-3 px-4">{{ 'Producto' }}</th>
-              <th class="py-3 px-4">{{ 'Stock Actual' }}</th>
-              <th class="py-3 px-4 text-emerald-600">{{ 'Reponer' }}</th>
-              <th class="py-3 px-4">{{ 'Costo' }}</th>
-              <th class="py-3 px-4">{{ 'Total Estimado' }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 text-sm">
-            <tr v-if="restockSuggestions.length === 0">
-              <td colspan="6" class="py-16 text-center text-slate-400 text-xs font-bold">
-                {{ 'Inventario saludable, sin sugerencias.' }}
-              </td>
-            </tr>
-            <tr v-for="item in restockSuggestions" :key="item.oem" :class="['cursor-pointer transition-colors', selectedSuggestionIds.includes(item.oem) ? 'bg-amber-50/60' : 'hover:bg-slate-50']">
-              <td class="py-3 px-4 text-center" @click.stop>
-                <input type="checkbox" :checked="selectedSuggestionIds.includes(item.oem)" @change="toggleSuggestionSelect(item.oem)" class="rounded border-slate-300 text-amber-500 w-4 h-4 cursor-pointer" />
-              </td>
-              <td class="py-3 px-4">
-                <div class="font-bold text-slate-800">{{ item.name }}</div>
-                <div class="text-xs text-accent font-mono">{{ item.oem }}</div>
-              </td>
-              <td class="py-3 px-4"><span class="bg-rose-50 text-rose-600 px-2 py-1 rounded-md text-xs font-bold">{{ item.current_stock }}</span></td>
-              <td class="py-3 px-4 font-mono font-bold text-emerald-600">+ {{ item.suggested_qty }}</td>
-              <td class="py-3 px-4 font-mono text-slate-600">$ {{ Number(item.unit_price).toFixed(2) }}</td>
-              <td class="py-3 px-4 font-mono font-bold text-slate-800">$ {{ Number(item.estimated_cost).toFixed(2) }}</td>
-            </tr>
-          </tbody>
-        </table>
+    <!-- Reabastecimiento 视图 -->
+    <div v-if="mainTab === 'restock'" class="space-y-4 mt-2">
+      <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <p class="text-xs text-amber-700 dark:text-amber-400 font-bold">Los productos con stock bajo aparecerán aquí. Selecciónelos para generar una orden.</p>
+        <button @click="fetchRestockSuggestions" class="text-xs bg-white border border-slate-200 hover:bg-slate-50 h-[38px] px-4 rounded-md font-bold text-slate-600 transition-colors shadow-sm dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer">Actualizar</button>
       </div>
-
-      <div class="p-4 border-t border-slate-200/60 bg-white flex items-center justify-between shrink-0">
-        <span class="text-xs font-bold text-slate-500">
-          {{ 'Seleccionados' }} <strong class="text-amber-600">{{ selectedSuggestionIds.length }}</strong> {{ 'productos' }}
-        </span>
-        <div class="flex gap-2">
-          <button @click="restockModalVisible = false" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-colors">
-            {{ 'Cancelar' }}
-          </button>
-          <button @click="generatePOFromSuggestions" :disabled="selectedSuggestionIds.length === 0" class="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white rounded-xl text-xs font-bold shadow-sm transition-colors">
-            {{ 'Generar Orden' }}
-          </button>
+      <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs flex flex-col overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 dark:bg-slate-900/50 shadow-sm z-10">
+              <tr class="border-b border-slate-200 dark:border-slate-700 text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <th class="py-3 px-4 w-12 text-center"><input type="checkbox" :checked="isAllSuggestionsSelected" @change="toggleSelectAllSuggestions" class="rounded border-slate-300 text-amber-500 w-4 h-4 cursor-pointer" /></th>
+                <th class="py-3 px-4">Producto</th>
+                <th class="py-3 px-4">Stock Actual</th>
+                <th class="py-3 px-4 text-emerald-600">Reponer</th>
+                <th class="py-3 px-4">Costo</th>
+                <th class="py-3 px-4">Total Estimado</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
+              <tr v-if="restockSuggestions.length === 0">
+                <td colspan="6" class="py-16 text-center text-slate-400 text-xs font-bold">Inventario saludable, sin sugerencias.</td>
+              </tr>
+              <tr v-for="item in restockSuggestions" :key="item.oem" :class="['cursor-pointer transition-colors', selectedSuggestionIds.includes(item.oem) ? 'bg-amber-50/60 dark:bg-amber-900/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50']">
+                <td class="py-3 px-4 text-center" @click.stop><input type="checkbox" :checked="selectedSuggestionIds.includes(item.oem)" @change="toggleSuggestionSelect(item.oem)" class="rounded border-slate-300 text-amber-500 w-4 h-4 cursor-pointer" /></td>
+                <td class="py-3 px-4"><div class="font-bold text-slate-800 dark:text-slate-200">{{ item.name }}</div><div class="text-xs text-accent font-mono">{{ item.oem }}</div></td>
+                <td class="py-3 px-4"><span class="bg-rose-50 text-rose-600 px-2 py-1 rounded-md text-xs font-bold">{{ item.current_stock }}</span></td>
+                <td class="py-3 px-4 font-mono font-bold text-emerald-600">+ {{ item.suggested_qty }}</td>
+                <td class="py-3 px-4 font-mono text-slate-600 dark:text-slate-400">$ {{ Number(item.unit_price).toFixed(2) }}</td>
+                <td class="py-3 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">$ {{ Number(item.estimated_cost).toFixed(2) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="p-4 border-t border-slate-200/60 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between shrink-0">
+          <span class="text-xs font-bold text-slate-500 dark:text-slate-400">Seleccionados <strong class="text-amber-600">{{ selectedSuggestionIds.length }}</strong> productos</span>
+          <button @click="generatePOFromSuggestions" :disabled="selectedSuggestionIds.length === 0" class="px-5 h-[38px]  bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 dark:disabled:bg-slate-700 disabled:text-slate-400 text-white rounded-md text-xs font-bold shadow-sm transition-colors cursor-pointer">Generar Orden</button>
         </div>
       </div>
     </div>
-  </div>
 
+  </div>
 </template>
 
 <script setup>
+
+import InventoryAuditView from './InventoryAuditView.vue'
+const mainTab = ref('inventory')
+
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Package, XCircle, Trash2, Plus, PackageX } from 'lucide-vue-next';
 import { useI18n } from '../composables/useI18n'
@@ -779,7 +751,7 @@ const generatePOFromSuggestions = () => {
   
   // 跳转到采购页面并带上建议数据
   emit('create-po-from-suggestions', selectedItems)
-  restockModalVisible.value = false
+  mainTab.value = 'inventory'
 }
 
 </script>

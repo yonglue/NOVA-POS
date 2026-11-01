@@ -42,6 +42,7 @@
 /* 🌙 深色模式调色板 */
 .dark {
   /* 注意：surface 系列在深色模式下由下方的历史样式接替，若需自定义可在此覆盖 */
+  --color-surface-muted: #334155;
   
   /* 文字层级 */
   --color-primary:      #f1f5f9; /* 主文字变亮 */
@@ -125,7 +126,7 @@ body {
   --row-height: 32px;
 }
 .dark {
-  --color-surface: #0f172a;
+  --color-surface: #1e293b;         /* 与 bg-white 卡片统一：抽屉/弹窗底 */
   --color-surface-raised: #1e293b;
   --color-surface-sunken: #020617;
   --color-content-primary: #f1f5f9;
@@ -137,32 +138,43 @@ body {
   --color-brand-hover: #60a5fa;
 }
 
-/* ----- 3.2 强压 Tailwind 的大圆角（ERP 工业风） ----- */
-.rounded-xl { border-radius: 8px !important; }
-.rounded-2xl { border-radius: 10px !important; }
-.rounded-3xl { border-radius: 12px !important; }
-.rounded-lg { border-radius: 6px !important; }
+/* ----- 3.2 统一圆角层级（6 / 10 / 14 / 18，仍偏工业但分出层次） ----- */
+.rounded-lg  { border-radius: 6px !important; }
+.rounded-xl  { border-radius: 10px !important; }
+.rounded-2xl { border-radius: 14px !important; }
+.rounded-3xl { border-radius: 18px !important; }
 
 /* ----- 3.3 暴力修复暗色模式下的写死白底 ----- */
-.dark .bg-white,
-.dark [class*="bg-white/"],
-html.dark .bg-white {
+.dark .bg-white:not([class*="dark:bg-"]),
+.dark [class*="bg-white/"]:not([class*="dark:bg-"]),
+html.dark .bg-white:not([class*="dark:bg-"]) {
   background-color: var(--color-surface-raised) !important;
   border-color: var(--color-border) !important;
   color: var(--color-content-primary) !important;
 }
-.dark .bg-slate-50, .dark [class*="bg-slate-50/"],
-.dark .bg-slate-100, .dark [class*="bg-slate-100/"],
-.dark .bg-gray-50, .dark .bg-gray-100,
-.dark .bg-blue-50, .dark [class*="bg-blue-50/"],
-.dark .bg-indigo-50, .dark .bg-rose-50, .dark .bg-emerald-50, .dark .bg-amber-50 {
+.dark .bg-slate-50:not([class*="dark:bg-"]), .dark [class*="bg-slate-50/"]:not([class*="dark:bg-"]),
+.dark .bg-slate-100:not([class*="dark:bg-"]), .dark [class*="bg-slate-100/"]:not([class*="dark:bg-"]),
+.dark .bg-gray-50:not([class*="dark:bg-"]), .dark .bg-gray-100:not([class*="dark:bg-"]),
+.dark .bg-blue-50:not([class*="dark:bg-"]), .dark [class*="bg-blue-50/"]:not([class*="dark:bg-"]),
+.dark .bg-indigo-50:not([class*="dark:bg-"]), .dark .bg-rose-50:not([class*="dark:bg-"]),
+.dark .bg-emerald-50:not([class*="dark:bg-"]), .dark .bg-amber-50:not([class*="dark:bg-"]) {
   background-color: rgba(255, 255, 255, 0.06) !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 补：暗色下 divide-slate-* 分隔线（表格行间） */
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--color-border) !important;
 }
 
 /* 特殊修复：打印小票预览区必须保留纯白底 */
 .dark .bg-white.text-black,
 .dark [class*="bg-white"][class*="text-black"],
+.dark .barcode-paper {
+  background-color: #ffffff !important;
+}
+
 .dark .w-\[80mm\] {
   background-color: #ffffff !important;
   color: #000000 !important;
@@ -175,10 +187,10 @@ textarea {
   background-color: var(--color-surface-raised) !important;
   border: 1px solid var(--color-border) !important;
   border-radius: 6px !important;
-  font-size: 13px !important;
+  font-size: 13px;
   min-height: 34px;
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
+  padding-top: 4px;
+  padding-bottom: 4px;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
   color: var(--color-content-primary) !important;
 }
@@ -216,6 +228,10 @@ table tbody tr {
   height: var(--row-height) !important;
   transition: background-color 0.1s;
 }
+/* 例外：含输入框的表格行不再被 32px 压扁（盘点/审计页） */
+.audit-table tbody tr {
+  height: auto !important;
+}
 table tbody tr:hover td {
   background-color: var(--color-surface-raised) !important;
 }
@@ -225,7 +241,8 @@ button:not(:disabled) {
   transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 button:active:not(:disabled) {
-  transform: scale(0.96) !important; 
+  /* P2-17: 撤销全局点击缩放，避免整站抖动 */
+  /* transform: scale(0.96) !important; */
 }
 
 /* 搜索框图标留白 */
@@ -312,15 +329,13 @@ html.view-transition-active, html.view-transition-active body { overflow: hidden
    ========================================================================== */
 
 /* 1. 拯救暗黑模式下的灰色文字（表头、副标题等） */
-.dark .text-slate-500, 
-.dark .text-slate-400,
-.dark .text-slate-300 {
-  color: #94a3b8 !important; /* 提亮到 slate-400，清晰可见 */
-}
-.dark .text-slate-600,
-.dark .text-slate-700 {
-  color: #cbd5e1 !important; /* 提亮到 slate-300 */
-}
+.dark .text-slate-300 { color: #cbd5e1 !important; } /* 最亮 */
+.dark .text-slate-400 { color: #94a3b8 !important; } /* 中 */
+.dark .text-slate-500 { color: #7d8a99 !important; } /* 略暗，保留与 400 的区分 */
+.dark .text-slate-600 { color: #a8b4c0 !important; } /* 反转层：比 400 略亮 */
+.dark .text-slate-700 { color: #cbd5e1 !important; }
+.dark .text-slate-800 { color: #e2e8f0 !important; }
+.dark .text-slate-900 { color: #f1f5f9 !important; }
 
 /* 2. 干掉输入框的“刺眼发光”光晕 */
 /* 只保留边框变色，去掉 box-shadow 发光 */

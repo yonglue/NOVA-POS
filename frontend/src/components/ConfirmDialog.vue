@@ -24,6 +24,7 @@ defineEmits(['cancel', 'confirm'])
     :title="title" 
     size="sm" 
     :closable="false"
+    :overlay-class="overlayClass"
     @close="$emit('cancel')"
   >
     <div class="px-6 py-8 flex flex-col items-center text-center gap-4">

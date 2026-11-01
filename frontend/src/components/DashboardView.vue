@@ -1,6 +1,6 @@
 <!-- src/components/DashboardView.vue -->
 <template>
-  <div class="space-y-6 max-w-11xl mx-auto">
+  <div class="space-y-6 max-w-[96rem] mx-auto">
     
     <!-- 欢迎横幅 (恢复经典的蓝紫渐变，与系统主色调完美统一) -->
     <div class="bg-gradient-to-r from-blue-700 to-indigo-800 dark:from-blue-900 dark:to-indigo-900 rounded-xl p-5 sm:p-6 text-white shadow-sm border border-transparent dark:border-slate-700 flex flex-col justify-center transition-colors">

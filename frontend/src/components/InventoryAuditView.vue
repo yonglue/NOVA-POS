@@ -1,28 +1,16 @@
 <!-- src/components/InventoryAuditView.vue -->
 <template>
-  <div class="space-y-6 max-w-11xl mx-auto pb-24">
+  <div class="max-w-[96rem] mx-auto pb-12 mt-2">
     
     <!-- ==================== 第一层：页面大标题与 Tab 切换 ==================== -->
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <PageHeader
-        :icon="ClipboardCheck"
-        :title="'Auditoría (Conteo)'"
-        :subtitle="'Ingrese cantidad real. Vacíos ignorados.'"
-      />
-
-      <!-- Tab 切换 -->
-      <div class="flex bg-slate-200/60 dark:bg-slate-800 p-1 rounded-xl shrink-0">
-        <button 
-          @click="activeTab = 'audit'"
-          :class="activeTab === 'audit' ? 'bg-white dark:bg-slate-700 text-accent dark:text-accent shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'"
-          class="px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
-        >{{ 'Operación' }}</button>
-        <button 
-          @click="activeTab = 'history'; fetchHistory()"
-          :class="activeTab === 'history' ? 'bg-white dark:bg-slate-700 text-accent dark:text-accent shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'"
-          class="px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
-        >{{ 'Historial' }}</button>
-      </div>
+    <!-- 二级导航 Tabs -->
+    <div class="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 mt-2 mb-4">
+      <button @click="activeTab = 'audit'" :class="['px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer', activeTab === 'audit' ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+        Operación
+      </button>
+      <button @click="activeTab = 'history'; fetchHistory()" :class="['px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer', activeTab === 'history' ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+        Historial
+      </button>
     </div>
 
     <!-- ==================== 第二层：操作工具栏（根据 Tab 切换） ==================== -->
@@ -88,7 +76,7 @@
     <!-- 盘点明细表 -->
     <div v-if="activeTab === 'audit'" class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[900px]">
+        <table class="w-full text-left border-collapse min-w-[900px] audit-table">
           <thead>
             <tr class="bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               <th class="py-4 px-6">{{ 'Info Producto' }}</th>
@@ -99,7 +87,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
-            <tr v-for="item in paginatedParts" :key="item.id" class="hover:bg-accent/10/30 dark:hover:bg-slate-700/50 transition-colors">
+            <tr v-for="item in paginatedParts" :key="item.id" class="hover:bg-accent/10 dark:hover:bg-slate-700/50 transition-colors">
               <td class="py-4 px-6">
                 <div class="font-bold text-slate-800 dark:text-slate-200">{{ item.name }}</div>
                 <div class="text-xs font-mono text-accent dark:text-accent mt-1">{{ item.oem }} <span class="text-slate-400 dark:text-slate-500 ml-1">| {{ item.brand }}</span></div>
@@ -185,7 +173,7 @@
     <!-- 历史盘点表 -->
     <div v-if="activeTab === 'history'" class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[800px]">
+        <table class="w-full text-left border-collapse min-w-[800px] audit-table">
           <thead>
             <tr class="bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               <th class="py-4 px-6">{{ 'Fecha / Lote / Op.' }}</th>
@@ -202,7 +190,7 @@
             <tr v-else-if="historyList.length === 0" class="text-center">
               <td colspan="5" class="py-16 text-slate-400 text-xs font-bold"><ClipboardList :size="40" class="mx-auto text-slate-300 dark:text-slate-600 mb-3" stroke-width="1.5" />{{ 'Sin historial de inventario' }}</td>
             </tr>
-            <tr v-for="tx in historyList" :key="tx.id" class="hover:bg-accent/10/30 dark:hover:bg-slate-700/50 transition-colors">
+            <tr v-for="tx in historyList" :key="tx.id" class="hover:bg-accent/10 dark:hover:bg-slate-700/50 transition-colors">
               <td class="py-4 px-6">
                 <div class="font-mono text-xs text-slate-600 dark:text-slate-400">{{ tx.timestamp }}</div>
                 <div class="text-[10px] text-accent dark:text-accent font-bold mt-1">{{ tExt.batchLabel }}: {{ parseTxInfo(tx.customer_or_supplier).batch }}</div>
@@ -232,7 +220,15 @@
 </template>
 
 <script setup>
+
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import PageHeader from './ui/PageHeader.vue';
+import { ClipboardList, Search, AlertTriangle, Download, XCircle, CheckCircle2, RefreshCw, ClipboardCheck } from 'lucide-vue-next';
+import { apiFetch } from '../utils/api'
 import { useI18n } from '../composables/useI18n'
+import { useNotifications } from '../composables/useNotifications'
+
+
 
 const { t } = useI18n()
 
@@ -261,11 +257,11 @@ const tExt = computed(() => {
 })
 
 
-import { ref, computed, onMounted, reactive, watch } from 'vue'
-import { ClipboardList, Search, AlertTriangle, Download, XCircle, CheckCircle2, RefreshCw, ClipboardCheck } from 'lucide-vue-next';
-import PageHeader from './ui/PageHeader.vue';
-import { apiFetch } from '../utils/api'
-import { useNotifications } from '../composables/useNotifications'
+
+
+
+
+
 
 const { showSuccessModal } = useNotifications()
 
@@ -496,4 +492,5 @@ onMounted(() => {
   fetchParts()
   fetchHistory() 
 })
+
 </script>

@@ -1,6 +1,6 @@
 <!-- src/components/QuotationListView.vue -->
 <template>
-  <div class="max-w-11xl mx-auto space-y-6 animate-in fade-in duration-300 pb-24">
+  <div class="max-w-[96rem] mx-auto space-y-6 animate-in fade-in duration-300 pb-24">
     
         <!-- 第一层：页面大标题 -->
     <PageHeader :icon="FileText" :title="tExt.title" :subtitle="tExt.subtitle" variant="page" />

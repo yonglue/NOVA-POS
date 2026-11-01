@@ -102,7 +102,7 @@
             @open-gallery="openGallery"
             @delete-part="openDeletePartModal"
             @refresh-data="fetchParts"
-            @open-audit="activeTab = 'inventory_audit'"
+            
           />
           
           <ClientsView 
@@ -132,7 +132,7 @@
             @search-change="onTransactionsSearchChange"
           />
           
-          <InventoryAuditView v-else-if="activeTab === 'inventory_audit' && isPluginEnabled('auto_parts') && hasPermission('parts:manage')" />
+          
           
           <QuotationListView v-else-if="activeTab === 'quotations' && hasPermission('pos:access')" @convert-to-pos="handleConvertToPos" @delete-quote="openDeleteModal" @show-toast="(msg, type) => showSuccessModal(msg)" />
 
@@ -476,7 +476,6 @@ const AuditLogsView = defineAsyncComponent(() => import('./components/AuditLogsV
 const PurchaseOrdersView = defineAsyncComponent(() => import('./components/ProcurementCenterView.vue'))
 const QuotationListView = defineAsyncComponent(() => import('./components/QuotationListView.vue'))
 const GastosView = defineAsyncComponent(() => import('./components/GastosView.vue'))
-const InventoryAuditView = defineAsyncComponent(() => import('./components/InventoryAuditView.vue'))
 
 import { apiFetch, apiUrl } from './utils/api'
 import { useExports } from './composables/useExports'

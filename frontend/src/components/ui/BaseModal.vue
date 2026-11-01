@@ -11,6 +11,7 @@ const props = defineProps({
   title: { type: String, default: '' },
   size: { type: String, default: 'md' },          // sm | md | lg | xl
   closable: { type: Boolean, default: true },
+  overlayClass: { type: String, default: '' },   // 自定义遮罩类，留空则用 erp-modal-overlay
 })
 const emit = defineEmits(['update:visible', 'close'])
 
@@ -27,7 +28,7 @@ function setOpen(v) {
 <template>
   <DialogRoot :open="visible" @update:open="setOpen">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-[100] erp-modal-overlay" />
+      <DialogOverlay :class="['fixed inset-0 z-[100]', overlayClass || 'erp-modal-overlay']" />
       <DialogContent
         :class="[
           'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[101]',
