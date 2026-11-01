@@ -223,73 +223,7 @@
       </div>
     </div>
 
-    <!-- 弹窗组件：录入新汽配 -->
-    <div v-if="dialogVisible" @click.self="dialogVisible = false" class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4 transition-all">
-      <div class="erp-modal-content bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full md:w-[70vw] md:max-w-[70vw] overflow-hidden border border-slate-200/60 dark:border-slate-700/60 p-0 flex flex-col">
-        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/60 px-6 py-4 bg-slate-50/50 dark:bg-slate-900/20">
-          <div class="flex items-center gap-2">
-            <span class="text-xl"></span>
-            <h3 class="font-bold text-slate-800 text-base">{{ tExt.dialogAddPartTitle }}</h3>
-          </div>
-          <button @click="dialogVisible = false" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
-        </div>
-
-        <form @submit.prevent="handleAddPart(tExt, t)" class="space-y-5 max-h-[70vh] overflow-y-auto px-6 py-5">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <BaseInput v-model="newPart.oem" :label="t.inventory.colOem" :placeholder="tExt.placeholderOem" />
-            <BaseInput v-model="newPart.name" :label="t.inventory.colName" :placeholder="tExt.placeholderName" />
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-5">
-            <BaseInput v-model="newPart.category" :label="t.inventory.colCategory" :placeholder="tExt.placeholderCategory" />
-            <BaseInput v-model="newPart.brand" :label="t.inventory.colBrand" :placeholder="tExt.placeholderBrand" />
-            <BaseSelect 
-              v-model.number="newPart.tax_rate" 
-              :label="t.inventory.taxRate"
-              :options="[
-                { label: t.inventory.tax16, value: 0.16 },
-                { label: t.inventory.tax8, value: 0.08 },
-                { label: t.inventory.tax0, value: 0 }
-              ]" 
-            />
-            <BaseInput v-model="newPart.bin_location" :label="t.inventory.colBin" :placeholder="t.inventory.binPlaceholder" />
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-5">
-            <BaseInput v-model.number="newPart.stock" type="number" min="0" :allow-calc="true" :label="t.inventory.colStock" />
-            <BaseInput v-model.number="newPart.cost_price" type="number" step="0.5" min="0" :allow-calc="true" :label="t.inventory.costPrice" />
-            <BaseInput :model-value="newPartMargin ?? ''" @update:model-value="onNewPartMarginInput"
-                       type="number" :label="t.inventory.profitMargin"
-                       :hint="'Ej: 30 → auto-calcula'" />
-            <BaseInput v-model.number="newPart.price" type="number" step="0.5" min="0" :allow-calc="true" :label="t.inventory.colPriceUsd" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-slate-500 mb-1">{{ tExt.labelCrossRef }}</label>
-            <textarea 
-              v-model="newPart.cross_references" 
-              rows="2" 
-              :placeholder="tExt.placeholderCrossRef" 
-              class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs outline-none focus:border-accent font-mono leading-relaxed resize-none"
-            ></textarea>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-slate-500 mb-1">{{ tExt.labelImages }}</label>
-            <input type="file" @change="handleFileChange" accept="image/*" multiple class="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-accent/10 file:text-accent hover:file:bg-blue-100 cursor-pointer border border-slate-200 rounded-xl p-1.5" />
-          </div>
-
-          <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/20">
-            <button type="button" @click="dialogVisible = false" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-colors cursor-pointer">
-              {{ t.common.cancel }} (ESC)
-            </button>
-            <button type="submit" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer">
-              {{ t.common.save }} (Enter)
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    
 
     <!-- 新增客户弹窗 -->
     <div v-if="clientDialogVisible" class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4">

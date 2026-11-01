@@ -28,10 +28,10 @@ function setOpen(v) {
 <template>
   <DialogRoot :open="visible" @update:open="setOpen">
     <DialogPortal>
-      <DialogOverlay :class="['fixed inset-0 z-[100]', overlayClass || 'erp-modal-overlay']" />
+      <DialogOverlay :class="['fixed inset-0 z-[200]', overlayClass || 'erp-modal-overlay']" />
       <DialogContent
         :class="[
-          'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[101]',
+          'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[201]',
           'w-[calc(100vw-2rem)] max-h-[90vh] flex flex-col',
           'bg-surface text-primary rounded-xl border border-line shadow-2xl erp-modal-content',
           sizeClass,

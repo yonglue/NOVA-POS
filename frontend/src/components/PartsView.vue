@@ -80,7 +80,7 @@
         
 
         <button
-          @click="$emit('open-add-modal')"
+          @click.stop="openCreateDrawer"
           class="flex items-center justify-center gap-2 h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
         >
           <Plus :size="16" />
@@ -173,134 +173,122 @@
     </div> <!-- 闭合主列表区 -->
 
     <!-- ==================== 通用右侧 Drawer 详情/编辑 ==================== -->
-    <SideDrawer :visible="detailDrawerVisible" :title="drawerMode === 'read' ? t.inventory.detailTitle : tExt.editTitle" :icon="drawerMode === 'read' ? '📋' : '✏️'" @close="closeDrawer">
+    <SideDrawer :overlay="false" :visible="detailDrawerVisible" :title="drawerMode === 'read' ? t.inventory.detailTitle : (drawerMode === 'create' ? 'Nuevo Producto' : tExt.editTitle)" :icon="drawerMode === 'read' ? '📋' : (drawerMode === 'create' ? '✨' : '✏️')" @close="closeDrawer">
       <template #header-actions>
-        <template v-if="drawerMode === 'read'">
-          <button @click="switchToEdit" class="text-xs bg-accent/10 hover:bg-blue-100 text-accent px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer">{{ t.common.edit }}</button>
-          <button @click="onDeleteFromDrawer" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer">{{ t.common.delete }}</button>
-        </template>
+        <div class="flex items-center gap-2 mr-2">
+          <template v-if="drawerMode === 'read'">
+            <button @click.stop="switchToEdit" class="text-xs bg-accent/10 hover:bg-accent/20 text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ t.common.edit }}</button>
+            <button @click.stop="onDeleteFromDrawer" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ t.common.delete }}</button>
+          </template>
+          <template v-else-if="drawerMode === 'edit' || drawerMode === 'create'">
+            <button @click.stop="cancelEditOrCreate" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
+            <button @click.stop="savePart" class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer">{{ drawerMode === 'create' ? 'Crear' : tExt.saveChanges }}</button>
+          </template>
+        </div>
       </template>
 
       <div class="p-6">
-        <!-- 只读态 -->
-        <div v-if="drawerMode === 'read'" class="space-y-5">
-          <div v-if="parseImages(editingPart.image_url).length > 0" class="flex flex-wrap gap-2">
-            <div v-for="(img, idx) in parseImages(editingPart.image_url)" :key="idx" @click="$emit('open-gallery', parseImages(editingPart.image_url), idx)" class="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 cursor-pointer hover:scale-105 transition-transform">
-              <img :src="img.startsWith('http') ? img : apiUrl(img)" class="w-full h-full object-cover" />
+        <Transition name="fade-slide" mode="out-in">
+          <div :key="drawerMode + '-' + (editingPart.id || 'new')" class="w-full">
+            <div v-if="drawerMode === 'read'" class="space-y-5">
+              <div v-if="parseImages(editingPart.image_url).length > 0" class="flex flex-wrap gap-2">
+                <div v-for="(img, idx) in parseImages(editingPart.image_url)" :key="idx" @click="$emit('open-gallery', parseImages(editingPart.image_url), idx)" class="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 cursor-pointer hover:scale-105 transition-transform">
+                  <img :src="img.startsWith('http') ? img : apiUrl(img)" class="w-full h-full object-cover" />
+                </div>
+              </div>
+              <div v-else class="w-full h-24 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 text-xs">{{ t.inventory.noImage }}</div>
+
+              <div class="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colOem }}</p>
+                  <p class="font-mono font-bold text-slate-800 dark:text-slate-200">{{ editingPart.oem }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colName }}</p>
+                  <p class="font-medium text-slate-900 dark:text-slate-100">{{ editingPart.name }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colStock }}</p>
+                  <p class="font-bold font-mono" :class="editingPart.stock <= 5 ? 'text-rose-600' : 'text-slate-800 dark:text-slate-200'">{{ editingPart.stock }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colBin }}</p>
+                  <p class="font-mono text-slate-800 dark:text-slate-200">{{ editingPart.bin_location || '—' }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colPriceUsd }}</p>
+                  <p class="font-bold text-accent">$ {{ Number(editingPart.price || 0).toFixed(2) }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.costPrice }}</p>
+                  <p class="font-bold text-amber-600">$ {{ Number(editingPart.cost_price || 0).toFixed(2) }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.labelTierTaller }}</p>
+                  <p class="font-bold text-purple-600">$ {{ Number(editingPart.taller_price || 0).toFixed(2) }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.labelTierMayorista }}</p>
+                  <p class="font-bold text-orange-600">$ {{ Number(editingPart.mayorista_price || 0).toFixed(2) }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.profit }}</p>
+                  <p class="font-black" :class="(editingPart.price - (editingPart.cost_price || 0)) > 0 ? 'text-emerald-600' : 'text-rose-500'">$ {{ Number((editingPart.price || 0) - (editingPart.cost_price || 0)).toFixed(2) }}<span v-if="formatMarginPct(editingPart.price, editingPart.cost_price) !== null" class="text-[11px] text-slate-400 font-normal ml-2">({{ formatMarginPct(editingPart.price, editingPart.cost_price).toFixed(1) }}%)</span></p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.taxRate }}</p>
+                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ editingPart.tax_rate === 0.16 ? t.inventory.tax16 : (editingPart.tax_rate === 0.08 ? t.inventory.tax8 : t.inventory.tax0) }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colCategory }}</p>
+                  <p class="text-slate-700 dark:text-slate-300">{{ editingPart.category || tExt.uncategorized }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colBrand }}</p>
+                  <p class="text-slate-700 dark:text-slate-300">{{ editingPart.brand || '—' }}</p>
+                </div>
+              </div>
+
+              <div>
+                <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ 'Código de barras' }}</p>
+                <div v-if="editingPart.barcode && isValidEan13(editingPart.barcode)" class="barcode-paper rounded-xl p-3 flex justify-center">
+                  <BarcodeSvg :value="editingPart.barcode" />
+                </div>
+                <p v-else-if="editingPart.barcode" class="text-xs font-mono text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3">{{ editingPart.barcode }} <span class="text-rose-500">(inválido)</span></p>
+                <p v-else class="text-xs font-mono text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3">—</p>
+              </div>
+
+              <div>
+                <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.crossRef }}</p>
+                <p class="text-xs font-mono text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 whitespace-pre-wrap min-h-[48px]">{{ editingPart.cross_references || '—' }}</p>
+              </div>
+            </div>
+
+            <div v-else-if="drawerMode === 'edit' || drawerMode === 'create'" class="space-y-4">
+              <BaseInput v-model="editingPart.oem" :label="t.inventory.colOem + ' *'" :placeholder="'Ingrese OEM...'" />
+              <BaseInput v-model="editingPart.name" :label="t.inventory.colName + ' *'" :placeholder="'Ingrese nombre...'" />
+              <div>
+                <BaseInput v-model="editingPart.barcode" :label="'Código de barras'" :placeholder="'Ej. 7591234567890 (opcional)'" />
+                <div class="flex items-center gap-2 mt-1.5">
+                  <button type="button" @click="editingPart.barcode = autoGenerateBarcode(editingPart.oem || editingPart.name)" class="text-xs bg-accent/10 hover:bg-accent/20 text-accent px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer">{{ 'Generar' }}</button>
+                  <span v-if="editingPart.barcode && !isValidEan13(editingPart.barcode)" class="text-xs text-rose-600 font-bold">EAN-13 inválido</span>
+                  <span v-else-if="editingPart.barcode" class="text-xs text-emerald-600 font-bold">EAN-13 válido</span>
+                </div>
+              </div>
+              <BaseInput v-model="editingPart.category" :label="t.inventory.colCategory" />
+              <BaseInput v-model="editingPart.brand" :label="t.inventory.colBrand" />
+              <BaseInput v-model.number="editingPart.cost_price" type="number" :allow-calc="true" :label="t.inventory.costPrice" />
+              <BaseInput :model-value="marginPct ?? ''" @update:model-value="onMarginInput" type="number" :label="t.inventory.profitMargin" :hint="'Ej: 30 → calcula precio'" />
+              <BaseInput v-model.number="editingPart.price" type="number" :allow-calc="true" :label="t.inventory.colPriceUsd" />
+              <BaseInput v-model.number="editingPart.taller_price" type="number" :allow-calc="true" :label="tExt.labelTierTaller" />
+              <BaseInput v-model.number="editingPart.mayorista_price" type="number" :allow-calc="true" :label="tExt.labelTierMayorista" />
+              <BaseInput v-model.number="editingPart.stock" type="number" :allow-calc="true" :label="t.inventory.colStock" />
+              <BaseSelect v-model.number="editingPart.tax_rate" :label="tExt.labelTaxRate" :options="[{ label: tExt.taxRateStd, value: 0.16 }, { label: tExt.taxRateReduced, value: 0.08 }, { label: tExt.taxRateExempt, value: 0 }]" />
+              <BaseInput v-model="editingPart.bin_location" :label="t.inventory.colBin" :placeholder="'Ej. A-01'" />
             </div>
           </div>
-          <div v-else class="w-full h-24 rounded-xl bg-slate-50 border border-dashed border-slate-200 flex items-center justify-center text-slate-400 text-xs">{{ t.inventory.noImage }}</div>
-
-          <div class="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colOem }}</p>
-              <p class="font-mono font-bold text-slate-800">{{ editingPart.oem }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colName }}</p>
-              <p class="font-medium text-slate-900">{{ editingPart.name }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colStock }}</p>
-              <p class="font-bold font-mono" :class="editingPart.stock <= 5 ? 'text-rose-600' : 'text-slate-800'">{{ editingPart.stock }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colBin }}</p>
-              <p class="font-mono text-slate-800">{{ editingPart.bin_location || '—' }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colPriceUsd }}</p>
-              <p class="font-bold text-accent">$ {{ Number(editingPart.price || 0).toFixed(2) }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.costPrice }}</p>
-              <p class="font-bold text-amber-600">$ {{ Number(editingPart.cost_price || 0).toFixed(2) }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.labelTierTaller }}</p>
-              <p class="font-bold text-purple-600">$ {{ Number(editingPart.taller_price || 0).toFixed(2) }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.labelTierMayorista }}</p>
-              <p class="font-bold text-orange-600">$ {{ Number(editingPart.mayorista_price || 0).toFixed(2) }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.profit }}</p>
-              <p class="font-black" :class="(editingPart.price - (editingPart.cost_price || 0)) > 0 ? 'text-emerald-600' : 'text-rose-500'">$ {{ Number((editingPart.price || 0) - (editingPart.cost_price || 0)).toFixed(2) }}<span v-if="formatMarginPct(editingPart.price, editingPart.cost_price) !== null" class="text-[11px] text-slate-400 font-normal ml-2">({{ formatMarginPct(editingPart.price, editingPart.cost_price).toFixed(1) }}%)</span></p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.taxRate }}</p>
-              <p class="font-bold text-slate-800">{{ editingPart.tax_rate === 0.16 ? t.inventory.tax16 : (editingPart.tax_rate === 0.08 ? t.inventory.tax8 : t.inventory.tax0) }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colCategory }}</p>
-              <p class="text-slate-700">{{ editingPart.category || tExt.uncategorized }}</p>
-            </div>
-            <div>
-              <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colBrand }}</p>
-              <p class="text-slate-700">{{ editingPart.brand || '—' }}</p>
-            </div>
-          </div>
-
-          <div>
-            <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ 'Código de barras' }}</p>
-            <div v-if="editingPart.barcode && isValidEan13(editingPart.barcode)" class="barcode-paper rounded-xl p-3 flex justify-center">
-              <BarcodeSvg :value="editingPart.barcode" />
-            </div>
-            <p v-else-if="editingPart.barcode" class="text-xs font-mono text-slate-700 bg-slate-50 rounded-xl p-3">{{ editingPart.barcode }} <span class="text-rose-500">(inválido)</span></p>
-            <p v-else class="text-xs font-mono text-slate-400 bg-slate-50 rounded-xl p-3">—</p>
-          </div>
-
-          <div>
-            <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.crossRef }}</p>
-            <p class="text-xs font-mono text-slate-600 bg-slate-50 rounded-xl p-3 whitespace-pre-wrap min-h-[48px]">{{ editingPart.cross_references || '—' }}</p>
-          </div>
-        </div>
-
-        <!-- 编辑态 -->
-        <div v-else class="space-y-4">
-          <BaseInput v-model="editingPart.oem" :label="t.inventory.colOem + ' *'" :placeholder="'Ingrese OEM...'" />
-          <BaseInput v-model="editingPart.name" :label="t.inventory.colName + ' *'" :placeholder="'Ingrese nombre...'" />
-          <div>
-            <BaseInput v-model="editingPart.barcode" :label="'Código de barras'" :placeholder="'Ej. 7591234567890 (opcional)'" />
-            <div class="flex items-center gap-2 mt-1.5">
-              <button type="button" @click="editingPart.barcode = autoGenerateBarcode(editingPart.oem || editingPart.name)" class="text-xs bg-accent/10 hover:bg-accent/20 text-accent px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer">{{ 'Generar' }}</button>
-              <span v-if="editingPart.barcode && !isValidEan13(editingPart.barcode)" class="text-xs text-rose-600 font-bold">EAN-13 inválido</span>
-              <span v-else-if="editingPart.barcode" class="text-xs text-emerald-600 font-bold">EAN-13 válido</span>
-            </div>
-          </div>
-          <BaseInput v-model="editingPart.category" :label="t.inventory.colCategory" />
-          <BaseInput v-model="editingPart.brand" :label="t.inventory.colBrand" />
-          <BaseInput v-model.number="editingPart.cost_price" type="number" :allow-calc="true" :label="t.inventory.costPrice" />
-          <BaseInput :model-value="marginPct ?? ''" @update:model-value="onMarginInput"
-                     type="number" :label="t.inventory.profitMargin"
-                     :hint="'Ej: 30 → calcula precio'" />
-          <BaseInput v-model.number="editingPart.price" type="number" :allow-calc="true" :label="t.inventory.colPriceUsd" />
-          <BaseInput v-model.number="editingPart.taller_price" type="number" :allow-calc="true" :label="tExt.labelTierTaller" />
-          <BaseInput v-model.number="editingPart.mayorista_price" type="number" :allow-calc="true" :label="tExt.labelTierMayorista" />
-          <BaseInput v-model.number="editingPart.stock" type="number" :allow-calc="true" :label="t.inventory.colStock" />
-          
-          <BaseSelect 
-            v-model.number="editingPart.tax_rate" 
-            :label="tExt.labelTaxRate"
-            :options="[
-              { label: tExt.taxRateStd, value: 0.16 },
-              { label: tExt.taxRateReduced, value: 0.08 },
-              { label: tExt.taxRateExempt, value: 0 }
-            ]" 
-          />
-
-          <BaseInput v-model="editingPart.bin_location" :label="t.inventory.colBin" :placeholder="'Ej. A-01'" />
-        </div>
+        </Transition>
       </div>
-
-      <!-- 底部操作区 -->
-      <template #footer>
-        <div v-if="drawerMode === 'edit'" class="px-6 py-4 border-t border-slate-100 flex items-center justify-end gap-3">
-          <button @click="switchToRead" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
-          <button @click="saveEditedPart" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer">{{ tExt.saveChanges }}</button>
-        </div>
-      </template>
     </SideDrawer>
 
     <!-- 批量删除确认 -->
@@ -359,6 +347,19 @@
       </div>
     </div>
 
+  
+    <!-- 防丢失温馨提示弹窗 -->
+    <ConfirmDialog
+      :visible="unsavedModalVisible"
+      title="Cambios sin guardar"
+      message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
+      icon="⚠️"
+      :cancel-text="t.common.cancel"
+      confirm-text="Salir sin guardar"
+      :is-danger="true"
+      @cancel="unsavedModalVisible = false; pendingAction = null"
+      @confirm="executePendingAction"
+    />
   </div>
 </template>
 
@@ -447,12 +448,29 @@ const categoriesList = computed(() => {
 })
 
 const detailDrawerVisible = ref(false)
+
+
+
+
 const drawerMode = ref('read')
 
 const editingPart = ref({ 
   id: null, oem: '', name: '', brand: '', category: '', stock: 0, 
   price: 0, cost_price: 0, taller_price: 0, mayorista_price: 0, barcode: '', tax_rate: 0.16, bin_location: '', cross_references: '', image_url: ''
 })
+
+const isDirty = ref(false)
+const pendingAction = ref(null)
+const unsavedModalVisible = ref(false)
+let initFlag = false
+
+watch(editingPart, () => {
+  if (initFlag) return
+  if (drawerMode.value === 'edit' || drawerMode.value === 'create') {
+    isDirty.value = true
+  }
+}, { deep: true })
+
 
 // 利润率 (%) 双向联动（Margin 口径：售价 = 成本 / (1 − 利润率/100)）
 const marginPct = ref(null)
@@ -594,7 +612,32 @@ const confirmBatchDelete = async () => {
   }
 }
 
-const openDetailDrawer = (item) => {
+const openCreateDrawer = () => {
+  initFlag = true
+  isDirty.value = false
+  editingPart.value = { 
+    id: null, oem: '', name: '', brand: '', category: '', stock: 0, 
+    price: 0, cost_price: 0, taller_price: 0, mayorista_price: 0, barcode: '', tax_rate: 0.16, bin_location: '', cross_references: '', image_url: ''
+  }
+  editFiles.value = []
+  drawerMode.value = 'create'
+  detailDrawerVisible.value = true
+  nextTick(() => { initFlag = false })
+}
+
+const openDetailDrawer = (item, force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => {
+      drawerMode.value = 'read'
+      openDetailDrawer(item, true)
+    }
+    unsavedModalVisible.value = true
+    return
+  }
+  
+  initFlag = true
+  isDirty.value = false
+  drawerMode.value = 'read'
   editingPart.value = { 
     ...item, 
     cost_price: item.cost_price ?? 0,
@@ -607,12 +650,14 @@ const openDetailDrawer = (item) => {
     image_url: item.image_url || ''
   }
   editFiles.value = []
-  drawerMode.value = 'read'
   detailDrawerVisible.value = true
+  nextTick(() => { initFlag = false })
 }
 
 const switchToEdit = () => {
+  initFlag = true
   drawerMode.value = 'edit'
+  nextTick(() => { initFlag = false })
 }
 
 const switchToRead = () => {
@@ -632,12 +677,35 @@ const switchToRead = () => {
   }
   editFiles.value = []
   drawerMode.value = 'read'
+  isDirty.value = false
 }
 
-const closeDrawer = () => {
+const cancelEditOrCreate = () => {
+  if (drawerMode.value === 'create') {
+    closeDrawer()
+  } else {
+    switchToRead()
+  }
+}
+
+const closeDrawer = (force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => closeDrawer(true)
+    unsavedModalVisible.value = true
+    return
+  }
   detailDrawerVisible.value = false
   editFiles.value = []
   drawerMode.value = 'read'
+  isDirty.value = false
+}
+
+const executePendingAction = () => {
+  unsavedModalVisible.value = false
+  if (pendingAction.value) {
+    pendingAction.value()
+    pendingAction.value = null
+  }
 }
 
 const onDeleteFromDrawer = () => {
@@ -645,12 +713,12 @@ const onDeleteFromDrawer = () => {
   closeDrawer()
 }
 
-const handleEditFileChange = (e) => {
-  editFiles.value = Array.from(e.target.files).slice(0, 5)
-}
-
-const saveEditedPart = async () => {
+const savePart = async () => {
   try {
+    const isCreate = drawerMode.value === 'create'
+    const url = isCreate ? '/api/parts' : `/api/parts/${editingPart.value.id}`
+    const method = isCreate ? 'POST' : 'PUT'
+
     const formData = new FormData()
     formData.append('oem', editingPart.value.oem)
     formData.append('name', editingPart.value.name)
@@ -668,15 +736,20 @@ const saveEditedPart = async () => {
 
     editFiles.value.forEach(f => formData.append('files', f))
 
-    const res = await apiFetch(`/api/parts/${editingPart.value.id}`, {
-      method: 'PUT',
-      body: formData
-    })
+    const res = await apiFetch(url, { method: method, body: formData })
 
     if (res.ok) {
       editFiles.value = []
-      drawerMode.value = 'read'
-      showSuccessModal(t.value.common.success)
+      isDirty.value = false
+      if (isCreate) {
+        closeDrawer(true)
+        showSuccessModal(t.value.common.success || 'Creado con éxito')
+      } else {
+        drawerMode.value = 'read'
+        showSuccessModal(t.value.common.success)
+        const updatedData = await res.json()
+        editingPart.value = { ...editingPart.value, ...updatedData }
+      }
       emit('refresh-data')
     } else {
       const err = await res.json()
@@ -688,28 +761,14 @@ const saveEditedPart = async () => {
   }
 }
 
-const handleKeydown = (e) => {
-  if (!detailDrawerVisible.value && !batchDeleteModalVisible.value) return
-  if (e.key === 'Escape') {
-    if (detailDrawerVisible.value) {
-      if (drawerMode.value === 'edit') {
-        switchToRead()
-      } else {
-        closeDrawer()
-      }
-    }
-    if (batchDeleteModalVisible.value) {
-      batchDeleteModalVisible.value = false
-    }
-  }
-}
+
 
 onMounted(() => {
-  window.addEventListener('keydown', handleKeydown)
+  
 })
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeydown)
+  
 })
 
 // 智能补货逻辑
@@ -722,6 +781,22 @@ const openRestockModal = () => {
   restockModalVisible.value = true
   fetchRestockSuggestions()
 }
+
+
+
+
+
+
+onMounted(() => {
+  
+  
+})
+
+onUnmounted(() => {
+  
+  
+})
+
 
 const fetchRestockSuggestions = async () => {
   try {
@@ -753,5 +828,34 @@ const generatePOFromSuggestions = () => {
   emit('create-po-from-suggestions', selectedItems)
   mainTab.value = 'inventory'
 }
+
+
+// ================= 全局事件监听 =================
+const handleDocumentClick = (e) => {
+  if (!detailDrawerVisible.value) return
+  // 排除点击抽屉内部
+  if (e.target.closest('#side-drawer-panel')) return
+  // 排除点击表格行、按钮、输入框等
+  if (e.target.closest('tr') || e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return
+  
+  closeDrawer()
+}
+
+const handleKeydown = (e) => {
+  if (e.key === 'Escape') {
+    if (detailDrawerVisible.value) closeDrawer()
+    if (batchDeleteModalVisible.value) batchDeleteModalVisible.value = false
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  document.addEventListener('mousedown', handleDocumentClick)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  document.removeEventListener('mousedown', handleDocumentClick)
+})
 
 </script>
