@@ -23,11 +23,7 @@
           />
         </div>
         
-        <div class="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1.5 focus-within:border-accent">
-          <input type="date" lang="es" v-model="clientStartDate" class="bg-transparent border-none text-xs outline-none font-mono font-bold text-slate-700 dark:text-slate-300 cursor-pointer" />
-          <span class="text-slate-400 text-xs">~</span>
-          <input type="date" lang="es" v-model="clientEndDate" class="bg-transparent border-none text-xs outline-none font-mono font-bold text-slate-700 dark:text-slate-300 cursor-pointer" />
-        </div>
+        <BaseDateRange v-model:start-date="clientStartDate" v-model:end-date="clientEndDate" />
       </div>
 
       <!-- 右侧：操作按钮组 -->
