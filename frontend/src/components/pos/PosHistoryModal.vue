@@ -8,13 +8,13 @@
         <h3 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
           <span>{{ tExt.title }}</span>
         </h3>
-        <button @click="$emit('close')" class="text-slate-400 hover:text-slate-700 text-base font-bold p-1 cursor-pointer">✕</button>
+        <button @click="$emit('close')" class="text-slate-400 dark:text-slate-400 hover:text-slate-700 text-base font-bold p-1 cursor-pointer">✕</button>
       </div>
 
       <!-- 工具栏 (搜索与日期) -->
       <div class="p-4 border-b border-slate-200/60 bg-white/40 shrink-0 flex flex-wrap gap-4 items-center">
         <div class="relative flex-1 min-w-[200px]">
-          <Search class="absolute left-3.5 top-3 text-slate-400" :size="16" />
+          <Search class="absolute left-3.5 top-3 text-slate-400 dark:text-slate-400" :size="16" />
           <input v-model="searchQuery" type="text" :placeholder="'Buscar Nro. / Cliente...'" class="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs outline-none focus:border-accent font-bold text-slate-900 transition-colors" />
         </div>
         
@@ -53,40 +53,40 @@
         >
           <div class="space-y-1">
             <div class="font-black text-sm text-slate-900 flex items-center gap-2 flex-wrap">
-              <span :class="['font-mono', order.status === 'REFUNDED' ? 'text-slate-400 line-through' : 'text-accent']">{{ order.orderId }}</span>
+              <span :class="['font-mono', order.status === 'REFUNDED' ? 'text-slate-400 dark:text-slate-400 line-through' : 'text-accent']">{{ order.orderId }}</span>
               <span v-if="order.status === 'REFUNDED'" class="px-2 py-0.5 bg-rose-100 text-rose-700 text-[10px] font-black rounded border border-rose-200">{{ '【Devuelto】' }}</span>
               <span>{{ order.clientName }}</span>
             </div>
-            <div class="text-xs text-slate-500 font-mono flex items-center gap-3">
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-mono flex items-center gap-3">
               <span>{{ order.time }}</span>
-              <span class="text-slate-400">|</span>
+              <span class="text-slate-400 dark:text-slate-400">|</span>
               <span>{{ 'Operador' }}: <span class="font-bold text-slate-700">{{ order.operator || 'Admin' }}</span></span>
             </div>
           </div>
           
           <div class="flex items-center gap-6">
             <div class="text-right">
-              <div :class="['text-sm font-black font-mono', order.status === 'REFUNDED' ? 'text-slate-400 line-through' : 'text-emerald-600']">$ {{ Number(order.totalUsd || 0).toFixed(2) }}</div>
-              <div class="text-[10px] text-slate-500 font-bold uppercase">{{ getPaymentMethodLabel(order.paymentMethod) }}</div>
+              <div :class="['text-sm font-black font-mono', order.status === 'REFUNDED' ? 'text-slate-400 dark:text-slate-400 line-through' : 'text-emerald-600']">$ {{ Number(order.totalUsd || 0).toFixed(2) }}</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">{{ getPaymentMethodLabel(order.paymentMethod) }}</div>
             </div>
             <div class="flex items-center gap-2">
               <button @click="$emit('preview', order)" class="px-3 py-1.5 border border-slate-300 text-slate-700 rounded-md text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer">{{ 'Mostrar recibo' }}</button>
               <button @click="$emit('reprint', order)" class="px-3 py-1.5 border border-slate-300 text-slate-700 rounded-md text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer">{{ 'Reimprimir' }}</button>
               <button v-if="order.status !== 'REFUNDED'" @click="openReturnModal(order.dbId)" class="px-3 py-1.5 border border-rose-600 text-rose-600 rounded-md text-xs font-bold hover:bg-rose-50 transition-colors cursor-pointer">{{ 'Devolver' }}</button>
-              <span v-else class="px-3 py-1.5 text-xs font-bold text-slate-400 bg-slate-100 border border-slate-200 rounded-md">{{ 'Devuelto' }}</span>
+              <span v-else class="px-3 py-1.5 text-xs font-bold text-slate-400 dark:text-slate-400 bg-slate-100 border border-slate-200 rounded-md">{{ 'Devuelto' }}</span>
             </div>
           </div>
         </div>
 
-        <div v-if="filteredOrders.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400">
+        <div v-if="filteredOrders.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400 dark:text-slate-400">
           <span class="text-sm font-bold">{{ startDate ? `${startDate} ~ ${endDate} ${'Sin registros de ventas'}` : ('Sin registros de ventas') }}</span>
         </div>
       </div>
 
       <!-- 底部 -->
-      <div class="p-5 border-t border-slate-200/60 bg-white/80 flex items-center justify-between shrink-0">
-        <span class="text-xs text-slate-500 font-bold">{{ 'Encontrados' }} <strong class="text-slate-900">{{ filteredOrders.length }}</strong> {{ 'pedidos' }}</span>
-        <button @click="$emit('close')" class="px-6 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ 'Cerrar' }}</button>
+      <div class="p-5 border-t border-slate-200/60 dark:border-slate-700/60 bg-white/80 dark:bg-slate-800/80 flex items-center justify-between shrink-0">
+        <span class="text-xs text-slate-500 dark:text-slate-400 dark:text-slate-400 font-bold">{{ 'Encontrados' }} <strong class="text-slate-900 dark:text-white">{{ filteredOrders.length }}</strong> {{ 'pedidos' }}</span>
+        <button @click="$emit('close')" class="px-6 py-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ 'Cerrar' }}</button>
       </div>
 
     </div>

@@ -444,7 +444,8 @@
   </div>
 
   <!-- 历史报价弹窗 -->
-  <div v-if="quoteHistoryModalVisible" @click.self="quoteHistoryModalVisible = false" class="fixed inset-0 bg-slate-900/40 backdrop-blur-md flex items-center justify-center z-50 p-6 cursor-pointer">
+  <Teleport to="body">
+    <div v-if="quoteHistoryModalVisible" @click.self="quoteHistoryModalVisible = false" class="fixed inset-0 bg-slate-900/40 backdrop-blur-md flex items-center justify-center z-[100] p-6 cursor-pointer">
     <div class="bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default">
       
       <!-- 头部 -->
@@ -535,14 +536,15 @@
       </div>
       
       <!-- 底部 -->
-      <div class="p-5 border-t border-slate-200/60 bg-white/80 flex items-center justify-between shrink-0">
-        <span class="text-xs text-slate-500 font-bold">{{ 'Encontrados' }} <strong class="text-slate-900">{{ filteredHistoryList.length }}</strong> {{ 'cotizaciones' }}</span>
-        <button @click="quoteHistoryModalVisible = false" class="px-6 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+      <div class="p-5 border-t border-slate-200/60 dark:border-slate-700/60 bg-white/80 dark:bg-slate-800/80 flex items-center justify-between shrink-0">
+        <span class="text-xs text-slate-500 dark:text-slate-400 font-bold">{{ 'Encontrados' }} <strong class="text-slate-900 dark:text-white">{{ filteredHistoryList.length }}</strong> {{ 'cotizaciones' }}</span>
+        <button @click="quoteHistoryModalVisible = false" class="px-6 py-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors cursor-pointer">
           {{ 'Cerrar' }}
         </button>
       </div>
     </div>
-  </div>
+    </div>
+  </Teleport>
 </template> 
 
 <script setup>
