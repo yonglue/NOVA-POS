@@ -45,7 +45,7 @@
           <span>{{ tExt.exportClients }}</span>
         </button>
         <button
-          @click="$emit('open-add-client')"
+          @click.stop="openCreateDrawer"
           class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
         >
           <Plus :size="16" />
@@ -88,8 +88,13 @@
             <tr 
               v-for="c in paginatedClients" 
               :key="c.id" 
-              class="hover:bg-accent/10 dark:hover:bg-slate-700/50 transition-colors cursor-pointer group h-16"
-              @click="openDetailDrawer(c)"
+              :class="[
+                'transition-colors cursor-pointer group h-16 border-l-4',
+                (detailDrawerVisible && currentClient?.id === c.id) 
+                  ? 'bg-accent/5 dark:bg-accent/10 border-l-accent' 
+                  : 'hover:bg-accent/10 dark:hover:bg-slate-700/50 border-l-transparent'
+              ]"
+              @click.stop="openDetailDrawer(c)"
             >
               <!-- 单选框 -->
               <td class="py-2.5 px-3 text-center" @click.stop>
@@ -214,12 +219,25 @@
 
     <!-- ==================== 通用右侧 Drawer ==================== -->
     <SideDrawer 
+      :overlay="false"
       :visible="detailDrawerVisible" 
-      :title="drawerMode === 'read' ? t.clients.title : (drawerMode === 'repay' ? tExt.repayTitle : tExt.editTitle)" 
-      :icon="drawerMode === 'read' ? '👤' : (drawerMode === 'repay' ? '💰' : '✏️')"
+      :title="drawerMode === 'read' ? t.clients.title : (drawerMode === 'create' ? 'Nuevo Cliente' : (drawerMode === 'repay' ? tExt.repayTitle : tExt.editTitle))" 
+      :icon="drawerMode === 'read' ? '👤' : (drawerMode === 'create' ? '✨' : (drawerMode === 'repay' ? '💰' : '✏️'))"
       @close="closeDrawer"
     >
-      <!-- 头部操作按钮已移至底部 -->
+      <template #header-actions>
+        <div class="flex items-center gap-2 mr-2">
+          <template v-if="drawerMode === 'read'">
+            <button @click.stop="switchToEdit" class="text-xs bg-accent/10 hover:bg-accent/20 text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ t.common.edit }}</button>
+            <button @click.stop="switchToRepay" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ tExt.repayBtn }}</button>
+            <button @click.stop="onDeleteFromDrawer" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ t.common.delete }}</button>
+          </template>
+          <template v-else-if="drawerMode === 'edit' || drawerMode === 'create'">
+            <button @click.stop="cancelEditOrCreate" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
+            <button @click.stop="saveClient" class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer">{{ drawerMode === 'create' ? 'Crear' : tExt.saveChanges }}</button>
+          </template>
+        </div>
+      </template>
 
       <!-- 内容区 -->
       <div class="p-6 pb-24">
@@ -277,7 +295,7 @@
         </div>
 
         <!-- 编辑态 -->
-        <div v-else-if="drawerMode === 'edit'" class="space-y-4">
+        <div v-else-if="drawerMode === 'edit' || drawerMode === 'create'" class="space-y-4" @input="isDirty = true">
           <BaseInput v-model="editForm.name" :label="t.clients.colName + ' *'" />
           <BaseInput v-model="editForm.store_name" :label="'Tienda'" />
           <BaseInput v-model="editForm.phone" :label="t.clients.colPhone" />
@@ -301,10 +319,7 @@
             ]" 
           />
 
-          <div class="grid grid-cols-2 gap-4">
-  <BaseInput v-model.number="editForm.credit_limit" type="number" :label="'Límite de Crédito ($)'" />
-  <BaseInput v-model.number="editForm.payment_terms" type="number" :label="'Plazo (Días)'" placeholder="30" />
-</div>
+          
 
         </div>
 
@@ -487,6 +502,20 @@
       </div>
     </div>
 
+  
+    <!-- 防丢失弹窗 -->
+    <ConfirmDialog
+      :visible="unsavedModalVisible"
+      title="Cambios sin guardar"
+      message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
+      icon="⚠️"
+      :cancel-text="t.common.cancel"
+      confirm-text="Salir sin guardar"
+      :is-danger="true"
+      @cancel="unsavedModalVisible = false; pendingAction = null"
+      @confirm="executePendingAction"
+    />
+
   </div>
 </template>
 
@@ -497,7 +526,7 @@ import { matchSmartSearch } from '../utils/searchUtils'
 import BaseSearchInput from './ui/BaseSearchInput.vue'
 import BaseInput from './ui/BaseInput.vue'
 import BaseSelect from './ui/BaseSelect.vue'
-import { ref, computed, watch, toRefs } from 'vue'
+import { ref, computed, watch, toRefs , onMounted, onUnmounted } from 'vue'
 import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3 } from 'lucide-vue-next';
 import PageHeader from './ui/PageHeader.vue';
 import { useI18n } from '../composables/useI18n'
@@ -716,11 +745,6 @@ const repayForm = ref({
   notes: ''
 })
 
-const openDetailDrawer = (client) => {
-  currentClient.value = { ...client }
-  drawerMode.value = 'read'
-  detailDrawerVisible.value = true
-}
 
 // 切换到编辑态 (加入 store_name)
 const switchToEdit = () => {
@@ -787,10 +811,6 @@ const switchToRead = () => {
   drawerMode.value = 'read'
 }
 
-const closeDrawer = () => {
-  detailDrawerVisible.value = false
-  drawerMode.value = 'read'
-}
 
 const onDeleteFromDrawer = () => {
   emit('delete-client', currentClient.value)
@@ -869,6 +889,85 @@ const openStatementModal = async () => {
 const printStatement = () => {
   window.print()
 }
+
+// ================= 客户抽屉核心拦截逻辑 =================
+const isDirty = ref(false)
+const pendingAction = ref(null)
+const unsavedModalVisible = ref(false)
+
+const openCreateDrawer = () => {
+  isDirty.value = false
+  currentClient.value = { id: null }
+  editForm.value = { id: null, name: '', store_name: '', client_type: 'Regular', phone: '', address: '', rif_or_cedula: '', credit_limit: 0, payment_terms: 0 }
+  drawerMode.value = 'create'
+  detailDrawerVisible.value = true
+}
+
+const openDetailDrawer = (client, force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => openDetailDrawer(client, true)
+    unsavedModalVisible.value = true
+    return
+  }
+  isDirty.value = false
+  currentClient.value = { ...client }
+  editForm.value = { ...client }
+  drawerMode.value = 'read'
+  detailDrawerVisible.value = true
+}
+
+const cancelEditOrCreate = () => {
+  if (drawerMode.value === 'create') {
+    closeDrawer()
+  } else {
+    drawerMode.value = 'read'
+    isDirty.value = false
+  }
+}
+
+const closeDrawer = (force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => closeDrawer(true)
+    unsavedModalVisible.value = true
+    return
+  }
+  detailDrawerVisible.value = false
+  drawerMode.value = 'read'
+  isDirty.value = false
+}
+
+const executePendingAction = () => {
+  unsavedModalVisible.value = false
+  if (pendingAction.value) {
+    pendingAction.value()
+    pendingAction.value = null
+  }
+}
+
+const handleDocumentClick = (e) => {
+  if (!detailDrawerVisible.value) return
+  if (e.target.closest('#side-drawer-panel')) return
+  if (e.target.closest('tr') || e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return
+  closeDrawer()
+}
+
+const handleKeydown = (e) => {
+  if (e.key === 'Escape') {
+    if (detailDrawerVisible.value) closeDrawer()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  document.addEventListener('mousedown', handleDocumentClick)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  document.removeEventListener('mousedown', handleDocumentClick)
+})
+// =======================================================
+
 </script>
 
 <style scoped>

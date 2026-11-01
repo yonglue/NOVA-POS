@@ -84,7 +84,14 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-sm">
-            <tr v-for="tx in transactionsList" :key="tx.id" class="hover:bg-accent/10 transition-colors cursor-pointer group" @click="openDetailDrawer(tx)">
+            <tr v-for="tx in transactionsList" :key="tx.id" 
+              :class="[
+                'transition-colors cursor-pointer group border-l-4',
+                (detailDrawerVisible && String(currentTx?.id) === String(tx.id)) 
+                  ? 'bg-accent/5 dark:bg-accent/10 border-l-accent' 
+                  : 'hover:bg-accent/10 dark:hover:bg-slate-700/50 border-l-transparent'
+              ]"
+              @click.stop="openDetailDrawer(tx)">
               <td class="py-2 px-3 text-center" @click.stop>
                 <input type="checkbox" class="rounded border-slate-300 text-accent w-4 h-4" />
               </td>
@@ -157,6 +164,7 @@
 
     <!-- ==================== 通用右侧 Drawer（保持原样） ==================== -->
     <SideDrawer
+      :overlay="false"
       :visible="detailDrawerVisible"
       :title="tExt.detailTitle"
       icon="🧾"
@@ -237,7 +245,7 @@ import { ClipboardList, Trash2, Download, Plus, History } from 'lucide-vue-next'
 import PageHeader from './ui/PageHeader.vue';
 
 
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch , onMounted, onUnmounted} from 'vue'
 import { useI18n } from '../composables/useI18n'
 import SideDrawer from './SideDrawer.vue'
 
@@ -358,4 +366,28 @@ const handleDeleteFromDrawer = () => {
   emit('delete-tx', currentTx.value)
   closeDrawer()
 }
+
+const handleDocumentClick = (e) => {
+  if (!detailDrawerVisible.value) return
+  if (e.target.closest('#side-drawer-panel')) return
+  if (e.target.closest('tr') || e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return
+  closeDrawer()
+}
+
+const handleKeydown = (e) => {
+  if (e.key === 'Escape' && detailDrawerVisible.value) {
+    closeDrawer()
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', handleDocumentClick)
+  window.addEventListener('keydown', handleKeydown)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('mousedown', handleDocumentClick)
+  window.removeEventListener('keydown', handleKeydown)
+})
+
 </script>

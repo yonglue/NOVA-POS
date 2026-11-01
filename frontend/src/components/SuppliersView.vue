@@ -93,10 +93,12 @@
             <tr 
               v-for="s in paginatedSuppliers" 
               :key="s.id" 
-              @click="openDetailDrawer(s)"
+              @click.stop="openDetailDrawer(s)"
               :class="[
-                'transition-colors cursor-pointer',
-                selectedIds.includes(s.id) ? 'bg-accent/10 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800' : 'hover:bg-slate-50/80 dark:hover:bg-slate-700/50'
+                'transition-colors cursor-pointer border-l-4',
+                (detailDrawerVisible && currentSupplier?.id === s.id) 
+                  ? 'bg-accent/5 dark:bg-accent/10 border-l-accent' 
+                  : (selectedIds.includes(s.id) ? 'bg-accent/10 dark:bg-blue-900/20 border-transparent' : 'hover:bg-slate-50/80 dark:hover:bg-slate-700/50 border-transparent')
               ]"
             >
               <td class="py-4 px-4 text-center" @click.stop>
@@ -161,6 +163,7 @@
 
     <!-- 通用右侧 Drawer -->
     <SideDrawer 
+      :overlay="false"
       :visible="detailDrawerVisible" 
       :title="drawerTitle" 
       :icon="drawerMode === 'read' ? '🏢' : (drawerMode === 'edit' ? '✏️' : '💰')"
@@ -168,6 +171,11 @@
     >
       <!-- 只读态：头部操作 -->
       <template #header-actions>
+        <!-- 统一编辑/新增按钮 -->
+        <div v-if="drawerMode === 'edit'" @input="isDirty = true" class="flex items-center gap-2 mr-2">
+          <button @click.stop="cancelEditOrCreate" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
+          <button @click.stop="saveSupplier" class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer">{{ currentSupplier?.id ? 'Guardar Cambios' : 'Crear' }}</button>
+        </div>
         <template v-if="drawerMode === 'read' && currentSupplier?.id">
           <!-- 增加权限判断 -->
           <template v-if="hasPermission('procurement:manage')">
@@ -258,7 +266,7 @@
           <button @click="switchToRead" class="px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer">
             {{ t.common.cancel }}
           </button>
-          <button v-if="drawerMode === 'edit'" @click="saveSupplier" :disabled="isSubmitting" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer disabled:opacity-50">
+          <button v-if="drawerMode === 'edit'" @input="isDirty = true" @click="saveSupplier" :disabled="isSubmitting" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer disabled:opacity-50">
             {{ isSubmitting ? tExt.saving : t.common.save }}
           </button>
           <button v-if="drawerMode === 'pay'" @click="submitPay" :disabled="isSubmittingPay" class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer disabled:opacity-50">
@@ -308,6 +316,19 @@
       @cancel="isSingleDeleteVisible = false"
       @confirm="executeSingleDelete"
     />
+  
+    <ConfirmDialog
+      :visible="unsavedModalVisible"
+      title="Cambios sin guardar"
+      message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
+      icon="⚠️"
+      :cancel-text="t.common.cancel"
+      confirm-text="Salir sin guardar"
+      :is-danger="true"
+      @cancel="unsavedModalVisible = false; pendingAction = null"
+      @confirm="executePendingAction"
+    />
+
   </div>
 </template>
 
@@ -552,17 +573,6 @@ const executeSingleDelete = async () => {
 }
 
 // ================= Drawer 逻辑 =================
-const openDetailDrawer = (sup) => {
-  if (sup) {
-    currentSupplier.value = { ...sup }
-    drawerMode.value = 'read'
-  } else {
-    currentSupplier.value = {}
-    formData.value = { name: '', contact_person: '', phone: '', address: '' }
-    drawerMode.value = 'edit'
-  }
-  detailDrawerVisible.value = true
-}
 
 const openDrawerEditMode = (sup) => {
   currentSupplier.value = { ...sup }
@@ -602,30 +612,6 @@ const downloadStatement = async (supplier) => {
 
 const switchToPay = () => { payForm.value = { amount_paid: currentSupplier.value?.debt_usd || 0, payment_method: 'Cash_USD', reference_no: '' }; drawerMode.value = 'pay' }
 const switchToRead = () => { drawerMode.value = 'read' }
-const closeDrawer = () => { detailDrawerVisible.value = false; drawerMode.value = 'read' }
-
-const saveSupplier = async () => {
-  if (!formData.value.name?.trim()) return showSuccessModal('' + tExt.value.toastNoName)
-  isSubmitting.value = true
-  const isEdit = !!currentSupplier.value?.id
-  try {
-    const res = await apiFetch(isEdit ? `/api/suppliers/${currentSupplier.value.id}` : '/api/suppliers', {
-      method: isEdit ? 'PUT' : 'POST',
-      body: JSON.stringify(formData.value)
-    })
-    if (res.ok) {
-      showSuccessModal('' + tExt.value.toastSaved)
-      const savedData = await res.json()
-      currentSupplier.value = isEdit ? { ...currentSupplier.value, ...formData.value } : savedData
-      drawerMode.value = 'read'
-      fetchSuppliers()
-    } else if (res.status !== 403) {
-      const err = await res.json()
-      showSuccessModal(`${tExt.value.toastSaveFailed}: ${err.detail}`)
-    }
-  } catch (e) { showSuccessModal('' + tExt.value.toastNetworkError) }
-  finally { isSubmitting.value = false }
-}
 
 const confirmBatchDelete = async () => {
   let errs = []
@@ -675,4 +661,76 @@ const submitPay = async () => {
 }
 
 onMounted(() => { fetchSuppliers() })
+
+const isDirty = ref(false)
+const pendingAction = ref(null)
+const unsavedModalVisible = ref(false)
+
+const openDetailDrawer = (sup, force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => openDetailDrawer(sup, true)
+    unsavedModalVisible.value = true
+    return
+  }
+  isDirty.value = false
+  if (sup) {
+    currentSupplier.value = { ...sup }
+    drawerMode.value = 'read'
+  } else {
+    currentSupplier.value = {}
+    formData.value = { name: '', contact_person: '', phone: '', address: '' }
+    drawerMode.value = 'edit'
+  }
+  detailDrawerVisible.value = true
+}
+
+const cancelEditOrCreate = () => {
+  if (!currentSupplier.value?.id) {
+    closeDrawer()
+  } else {
+    drawerMode.value = 'read'
+    isDirty.value = false
+  }
+}
+
+const closeDrawer = (force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => closeDrawer(true)
+    unsavedModalVisible.value = true
+    return
+  }
+  detailDrawerVisible.value = false
+  drawerMode.value = 'read'
+  isDirty.value = false
+}
+
+const executePendingAction = () => {
+  unsavedModalVisible.value = false
+  if (pendingAction.value) {
+    pendingAction.value()
+    pendingAction.value = null
+  }
+}
+
+const handleDocumentClick = (e) => {
+  if (!detailDrawerVisible.value) return
+  if (e.target.closest('#side-drawer-panel')) return
+  if (e.target.closest('tr') || e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return
+  closeDrawer()
+}
+
+const handleKeydown = (e) => {
+  if (e.key === 'Escape' && detailDrawerVisible.value) closeDrawer()
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', handleDocumentClick)
+  window.addEventListener('keydown', handleKeydown)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('mousedown', handleDocumentClick)
+  window.removeEventListener('keydown', handleKeydown)
+})
+
 </script>

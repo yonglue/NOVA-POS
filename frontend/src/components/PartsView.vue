@@ -392,7 +392,7 @@ const props = defineProps({
   bcvRate: Number
 })
 
-const emit = defineEmits(['open-add-modal', 'open-gallery', 'delete-part', 'refresh-data', 'create-po-from-suggestions', 'open-audit'])
+const emit = defineEmits(['update:dirty', 'open-add-modal', 'open-gallery', 'delete-part', 'refresh-data', 'create-po-from-suggestions', 'open-audit'])
 const { t } = useI18n()
 const { showSuccessModal } = useNotifications()
 
@@ -460,6 +460,7 @@ const editingPart = ref({
 })
 
 const isDirty = ref(false)
+watch(isDirty, (val) => emit('update:dirty', val))
 const pendingAction = ref(null)
 const unsavedModalVisible = ref(false)
 let initFlag = false

@@ -19,7 +19,7 @@
         :currentDateTime="currentDateTime"
         @update:isCollapsed="isSidebarCollapsed = $event"
         @update:is-collapsed="isSidebarCollapsed = $event"
-        @update:activeTab="activeTab = $event"
+        @update:activeTab="handleTabChange"
         @update:mobileMenuOpen="mobileMenuOpen = $event"
         @menu-click="handleMenuClick"
       />
@@ -91,6 +91,7 @@
           <CashRegisterView v-else-if="activeTab === 'cash_register' && hasPermission('shift:report')" />
           
           <PartsView 
+            @update:dirty="partsIsDirty = $event"
             @create-po-from-suggestions="handleCreatePoFromSuggestions"
             v-else-if="activeTab === 'parts' && isPluginEnabled('auto_parts') && hasPermission('parts:view')"
             :partsList="partsList"
@@ -193,35 +194,35 @@
       </div>
     </div>
 
-    <!-- 手工录入进销存单据弹窗 -->
-    <div v-if="txDialogVisible" @click.self="txDialogVisible = false" class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4 transition-all">
-      <div class="erp-modal-content bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200/60 dark:border-slate-700/60 p-0 flex flex-col">
-        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/60 px-6 py-4 bg-slate-50/50 dark:bg-slate-900/20">
-          <div class="flex items-center gap-2">
-            <span class="text-xl"></span>
-            <h3 class="font-bold text-slate-800 text-base">{{ tExt.dialogAddTxTitle }}</h3>
-          </div>
-          <button @click="txDialogVisible = false" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
+    <!-- 手工录入进销存单据抽屉 -->
+    <SideDrawer
+      :overlay="false"
+      :visible="txDialogVisible"
+      title="Registrar Movimiento"
+      icon="📝"
+      @close="txDialogVisible = false"
+    >
+      <template #header-actions>
+        <div class="flex items-center gap-2 mr-2">
+          <button @click.stop="txDialogVisible = false" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">
+            {{ t.common.cancel }}
+          </button>
+          <button @click.stop="handleAddTx" :disabled="isSubmittingTx" class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50">
+            {{ isSubmittingTx ? '...' : t.common.save }}
+          </button>
         </div>
+      </template>
 
-        <form @submit.prevent="handleAddTx" class="space-y-4 px-6 py-5 overflow-y-auto max-h-[70vh]">
+      <div class="p-6">
+        <form @submit.prevent="handleAddTx" class="space-y-4">
           <BaseInput v-model="newTx.part_oem" :label="tExt.labelOemNo" :placeholder="tExt.placeholderOem" />
           <BaseInput v-model="newTx.part_name" :label="tExt.labelPartName" :placeholder="tExt.placeholderPartName" />
           <BaseInput v-model.number="newTx.quantity" type="number" min="1" :label="tExt.labelQuantity" />
           <BaseInput v-model.number="newTx.unit_price" type="number" step="0.01" min="0" :label="tExt.labelUnitPrice" />
           <BaseInput v-model="newTx.customer_or_supplier" :label="tExt.labelCustomerSupplier" :placeholder="tExt.placeholderCustomerSupplier" />
-
-          <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/20">
-            <button type="button" @click="txDialogVisible = false" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-colors cursor-pointer">
-              {{ t.common.cancel }}
-            </button>
-            <button type="submit" :disabled="isSubmittingTx" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50">
-              {{ isSubmittingTx ? '...' : t.common.save }}
-            </button>
-          </div>
         </form>
       </div>
-    </div>
+    </SideDrawer>
 
     
 
@@ -390,6 +391,7 @@ setOfflineEnqueue(enqueueToOffline)
 import { useI18n } from './composables/useI18n'
 
 import Sidebar from './components/Sidebar.vue'
+import SideDrawer from './components/SideDrawer.vue'
 import ThemeSwitcher from './components/ThemeSwitcher.vue'
 import LoginView from './components/LoginView.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -434,6 +436,9 @@ const searchQuery = ref('')
 const clientSearchQuery = ref('')
 const selectedBrand = ref('ALL')
 const isGlobalSearchVisible = ref(false)
+const partsIsDirty = ref(false)
+const pendingTab = ref(null)
+const globalUnsavedModalVisible = ref(false)
 const deleteModalVisible = ref(false)
 const targetQuote = ref(null)
 
@@ -552,7 +557,22 @@ const checkAndSwitchTab = (tab) => {
   activeTab.value = tab
 }
 
+
+const handleTabChange = (newTab) => {
+  if (activeTab.value === 'parts' && partsIsDirty.value && newTab !== 'parts') {
+    pendingTab.value = newTab
+    globalUnsavedModalVisible.value = true
+    return
+  }
+  activeTab.value = newTab
+}
+
 const handleMenuClick = (key) => {
+  if (activeTab.value === 'parts' && partsIsDirty.value && key !== 'parts') {
+    pendingTab.value = key
+    globalUnsavedModalVisible.value = true
+    return
+  }
   if (key === 'dashboard') fetchDashboardStats()
   if (key === 'clients' || key === 'pos') fetchClients()
   if (key === 'quotations') fetchQuotations()
@@ -637,39 +657,6 @@ watch(currentUserObj, (newUser) => {
   }
 }, { deep: true })
 
-const handleGlobalKeydown = (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault()
-    isGlobalSearchVisible.value = true
-    return
-  }
-
-  if (galleryModalVisible.value) {
-    if (e.key === 'Escape') { e.preventDefault(); galleryModalVisible.value = false; return; }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); prevGalleryImage(); return; }
-    if (e.key === 'ArrowRight') { e.preventDefault(); nextGalleryImage(); return; }
-  }
-
-  if (e.key === 'Escape') {
-    if (dialogVisible.value) { dialogVisible.value = false; return; }
-    if (isGlobalSearchVisible.value) { isGlobalSearchVisible.value = false; return; }
-  }
-
-  if (e.key !== 'Enter') return
-
-  if (successModalVisible.value) { e.preventDefault(); successModalVisible.value = false; return; }
-  if (dialogVisible.value) {
-      const tag = e.target.tagName;
-      // 如果在输入框内按回车，不触发全局的保存操作（交给组件内部去计算）
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      e.preventDefault(); handleAddPart(tExt, t); return; 
-    }
-  if (clientDialogVisible.value) { e.preventDefault(); handleAddClient(tExt); return; }
-  if (deletePartModalVisible.value) { e.preventDefault(); confirmDeletePart(); return; }
-  if (deleteClientModalVisible.value) { e.preventDefault(); confirmDeleteClient(tExt); return; }
-  if (deleteModalVisible.value) { e.preventDefault(); confirmDeleteQuotation(); return; }
-  if (deleteTxModalVisible.value) { e.preventDefault(); confirmDeleteTx(); return; }
-}
 
 const handleGlobalSelect = ({ type, item }) => {
   if (type === 'part') {
@@ -733,6 +720,34 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
 })
+
+// ================= 全局抽屉监听 (针对手工录入进销存) =================
+const handleGlobalClick = (e) => {
+  if (!txDialogVisible.value) return
+  // 点击抽屉内部、按钮、输入框不关闭
+  if (e.target.closest('#side-drawer-panel')) return
+  if (e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return
+  
+  txDialogVisible.value = false
+}
+
+const handleGlobalKeydown = (e) => {
+  if (e.key === 'Escape' && txDialogVisible.value) {
+    txDialogVisible.value = false
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', handleGlobalClick)
+  window.addEventListener('keydown', handleGlobalKeydown)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('mousedown', handleGlobalClick)
+  window.removeEventListener('keydown', handleGlobalKeydown)
+})
+// ====================================================================
+
 </script>
 
 <style>
