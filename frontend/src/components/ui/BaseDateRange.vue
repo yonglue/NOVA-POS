@@ -6,34 +6,53 @@
       <button type="button" @click="setQuick(30)" :class="['px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer', activeQuick === 30 ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300']">30 Días</button>
     </div>
 
-    <!-- 自定义日期框（伪装成输入框的外观） -->
-    <div class="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 h-10 shadow-2xs relative focus-within:border-accent transition-colors shrink-0">
+    <!-- 自定义日期框 -->
+    <div class="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2 h-10 shadow-2xs relative focus-within:border-accent transition-colors shrink-0">
       
       <!-- 开始日期 -->
-      <div class="relative h-full flex items-center cursor-pointer w-[92px] group">
+      <div @click="triggerPicker('start')" class="relative h-full flex items-center cursor-pointer px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors group">
+        <CalendarIcon class="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0 group-hover:text-accent transition-colors" />
         <span class="text-xs font-mono font-bold" :class="localStart ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'">
-          {{ localStart || 'dd/mm/aaaa' }}
+          {{ localStart ? formatDisplayDate(localStart) : 'dd/mm/aaaa' }}
         </span>
-        <input type="date" lang="es" v-model="localStart" @change="onManualChange" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+        <input 
+          ref="startInputRef" 
+          type="date" 
+          lang="es" 
+          v-model="localStart" 
+          @change="onManualChange" 
+          class="absolute inset-0 w-full h-full opacity-0 pointer-events-none" 
+          tabindex="-1"
+        />
       </div>
 
-      <span class="text-slate-400 text-xs mx-1">~</span>
+      <span class="text-slate-400 text-xs mx-0.5">~</span>
 
       <!-- 结束日期 -->
-      <div class="relative h-full flex items-center cursor-pointer w-[92px] group">
+      <div @click="triggerPicker('end')" class="relative h-full flex items-center cursor-pointer px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors group">
+        <CalendarIcon class="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0 group-hover:text-accent transition-colors" />
         <span class="text-xs font-mono font-bold" :class="localEnd ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'">
-          {{ localEnd || 'dd/mm/aaaa' }}
+          {{ localEnd ? formatDisplayDate(localEnd) : 'dd/mm/aaaa' }}
         </span>
-        <input type="date" lang="es" v-model="localEnd" @change="onManualChange" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+        <input 
+          ref="endInputRef" 
+          type="date" 
+          lang="es" 
+          v-model="localEnd" 
+          @change="onManualChange" 
+          class="absolute inset-0 w-full h-full opacity-0 pointer-events-none" 
+          tabindex="-1"
+        />
       </div>
 
-      <button v-if="localStart || localEnd" @click="clear" class="text-xs text-rose-500 hover:text-rose-600 px-1 ml-1 z-20 shrink-0 cursor-pointer">✕</button>
+      <button v-if="localStart || localEnd" @click="clear" class="text-slate-400 hover:text-rose-500 px-1.5 ml-1 shrink-0 cursor-pointer transition-colors text-xs font-bold" title="Limpiar fechas">✕</button>
     </div>
   </div>
 </template>
 
 <script setup>
 import { ref, watch } from 'vue'
+import { Calendar as CalendarIcon } from 'lucide-vue-next'
 
 const props = defineProps({
   startDate: { type: String, default: '' },
@@ -45,6 +64,9 @@ const localStart = ref(props.startDate)
 const localEnd = ref(props.endDate)
 const activeQuick = ref(0)
 
+const startInputRef = ref(null)
+const endInputRef = ref(null)
+
 watch(() => props.startDate, (val) => { localStart.value = val; checkQuick() })
 watch(() => props.endDate, (val) => { localEnd.value = val; checkQuick() })
 
@@ -54,6 +76,13 @@ function checkQuick() {
   if (diff === 6) activeQuick.value = 7
   else if (diff === 29) activeQuick.value = 30
   else activeQuick.value = 0
+}
+
+function formatDisplayDate(dateStr) {
+  if (!dateStr) return ''
+  const parts = dateStr.split('-')
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`
+  return dateStr
 }
 
 function formatDate(date) {
@@ -86,5 +115,22 @@ function clear() {
   activeQuick.value = 0
   emit('update:startDate', '')
   emit('update:endDate', '')
+}
+
+function triggerPicker(type) {
+  const inputRef = type === 'start' ? startInputRef : endInputRef
+  const el = inputRef.value
+  if (!el) return
+  
+  if (typeof el.showPicker === 'function') {
+    try {
+      el.showPicker()
+    } catch (err) {
+      console.warn('showPicker failed:', err)
+    }
+  } else {
+    el.focus()
+    el.click()
+  }
 }
 </script>
