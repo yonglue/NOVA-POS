@@ -463,11 +463,7 @@
         </div>
         
         <div class="flex items-center gap-2 flex-wrap">
-          <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2 py-1 focus-within:border-accent transition-colors">
-            <input type="date" lang="es" v-model="historyStartDate" class="bg-transparent border-none text-xs outline-none font-mono font-bold text-slate-700 cursor-pointer" />
-            <span class="text-slate-400 text-xs font-bold px-1">~</span>
-            <input type="date" lang="es" v-model="historyEndDate" class="bg-transparent border-none text-xs outline-none font-mono font-bold text-slate-700 cursor-pointer" />
-          </div>
+          <BaseDateRange v-model:start-date="historyStartDate" v-model:end-date="historyEndDate" />
           <button @click="setHistoryDateToday" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ 'Hoy' }}</button>
           <button @click="setHistoryDateAll" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ 'Todo el Historial' }}</button>
         </div>
@@ -564,6 +560,7 @@ import { localeDateTime } from '../utils/date'
 import ConfirmDialog from './ConfirmDialog.vue'
 import PosHelpModal from './pos/PosHelpModal.vue'
 import PosHistoryModal from './pos/PosHistoryModal.vue'
+import BaseDateRange from './ui/BaseDateRange.vue'
 
 const { t } = useI18n()
 

@@ -19,11 +19,7 @@
         </div>
         
         <div class="flex items-center gap-2 flex-wrap">
-          <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2 py-1 focus-within:border-accent transition-colors">
-            <input type="date" lang="es" v-model="startDate" class="bg-transparent border-none text-xs outline-none font-mono font-bold text-slate-700 cursor-pointer" />
-            <span class="text-slate-400 text-xs font-bold px-1">~</span>
-            <input type="date" lang="es" v-model="endDate" class="bg-transparent border-none text-xs outline-none font-mono font-bold text-slate-700 cursor-pointer" />
-          </div>
+          <BaseDateRange v-model:start-date="startDate" v-model:end-date="endDate" />
           <button @click="setDateToday" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ 'Hoy' }}</button>
           <button @click="setDateAll" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ 'Todo el Historial' }}</button>
         </div>
@@ -201,4 +197,5 @@ const executeReturn = () => {
   targetReturnId.value = null
 }
 import AppButton from '../ui/AppButton.vue'
+import BaseDateRange from '../ui/BaseDateRange.vue'
 </script>
