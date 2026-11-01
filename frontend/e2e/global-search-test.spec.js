@@ -34,6 +34,18 @@ test.describe('全站列表搜索真实联动测试', () => {
       if (!sRes.ok()) throw new Error(`❌ 供应商注入失败: ${await sRes.text()}`)
     }
 
+    // 注入开销数据用于搜索测试
+    const eRes = await request.post(`${API_BASE}/api/expenses`, { 
+      headers, 
+      data: { 
+        description: 'ZZ_Gasto_Filtro', 
+        amount: 10, 
+        expense_date: new Date().toISOString().slice(0, 10), 
+        category: 'Test' 
+      } 
+    })
+    if (!eRes.ok()) throw new Error(`❌ 开销注入失败: ${await eRes.text()}`)
+
     const exps = await (await request.get(`${API_BASE}/api/expenses`, { headers })).json()
     if (!exps.find(e => e.description === 'ZZ_Gasto_Filtro')) {
       const eRes = await request.post(`${API_BASE}/api/expenses`, { headers, data: { category: 'Test', description: 'ZZ_Gasto_Filtro', amount: 100, currency: 'USD' } })
