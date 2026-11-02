@@ -32,3 +32,4 @@ python-multipart
 openpyxl
 bcrypt
 pandas
+httpx2==2.13.0

@@ -1,18 +1,20 @@
-# 📚 TOSTIYK ERP 内部文档索引
+# Tostiyk ERP 文档中心
 
-欢迎来到内部开发者知识库。请根据你的需求点击对应文档：
+欢迎来到 Tostiyk ERP 的开发文档。为了保持清晰，文档已按模块分类：
 
-## 🚀 0. 快速接手（AI 与新人必读）
-- [**ONBOARDING.md**](./ONBOARDING.md) - 当前项目背景、最近重构、核心开发铁律与下一步计划。
+## 🏗️ 架构与设计 (architecture/)
+- [系统架构设计](architecture/architecture.md) - 整体技术栈、模块划分、数据流。
+- [深度架构分析](architecture/architecture-analysis.md) - 核心业务逻辑与技术选型细节。
 
-## 🏗️ 1. 架构与设计
-- [**architecture.md**](./architecture.md) - 系统架构总览（技术栈、插件化设计、离线同步方案）。
-- [**architecture-analysis.md**](./architecture-analysis.md) - 深度架构分析（包含完整 ER 图、演进痕迹与代码考古）。
+## 🚀 开发与部署指南 (guides/)
+- [新手入门指南 (ONBOARDING)](guides/ONBOARDING.md) - 环境配置、依赖安装、快速启动。
+- [打印代理交付说明](guides/print-agent-delivery.md) - 打印服务与桌面端交互逻辑。
 
-## 🗄️ 2. 数据库与测试
-- [**migration-history.md**](./migration-history.md) - Alembic 迁移链历史与异常记录（⚠️ 改库前必读）。
-- [**e2e-baseline.md**](./e2e-baseline.md) - 前端 Playwright E2E 测试基线记录。
+## 📝 历史记录与日志 (history/)
+- [开发日志 (DEVLOG)](history/DEVLOG.md) - 每一天的开发进度与踩坑记录（**最新记录请写在最上方**）。
+- [版本更新说明 (CHANGELOG)](history/CHANGELOG.md) - 发布版本的变更历史。
+- [数据库迁移历史](history/migration-history.md) - Alembic 迁移与数据结构演变。
 
-## 📝 3. 开发与运维
-- [**DEVLOG.md**](./DEVLOG.md) - 核心维护交接与重构纪实（记录历次重大更新与踩坑）。
-- [**print-agent-delivery.md**](./print-agent-delivery.md) - 打印代理客户交付及安装说明。
+## 📋 开发计划与测试 (plans/)
+- [国际化改造计划 (i18n)](plans/i18n-overhaul-plan.md) - 多语言支持方案。
+- [端到端测试基线 (E2E)](plans/e2e-baseline.md) - 测试覆盖范围与基准用例。
