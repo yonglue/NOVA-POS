@@ -150,11 +150,11 @@ def generate_client_statement(client: Client, orders: list[Order], payments: lis
         unpaid_amt = o.total_usd - o.paid_amount_usd
         due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else "-"
         created_str = o.created_at.strftime("%Y-%m-%d")
-        dias_vencidos_str = "0 d"
+        dias_vencidos_str = "0"
         if o.due_date:
             days = (now - o.due_date).days
             if days > 0:
-                dias_vencidos_str = f"<font color='red'><b>{days} d</b></font>"
+                dias_vencidos_str = f"<font color='red'><b>{days}</b></font>"
                 
         table_data.append([
             Paragraph(o.order_no, row_style),
