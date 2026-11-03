@@ -1,5 +1,5 @@
 // src/composables/useI18n.js
-import { computed } from 'vue'
+import { computed } from "vue";
 
 // 单语部署：仅西班牙语（委内瑞拉市场）
 
@@ -9,20 +9,40 @@ import { computed } from 'vue'
 const translations = {
   es: {
     common: {
-      save: "Guardar", cancel: "Cancelar", delete: "Eliminar", edit: "Editar",
-      search: "Buscar", refresh: "Actualizar", confirm: "Confirmar", logout: "Salir",
-      loading: "Cargando...", success: "Éxito", error: "Error",
-      exportCsv: "Exportar CSV", exportExcel: "Exportar Excel", actions: "Acciones",
-      status: "Estado", all: "Todos", selectAll: "Todo", clearAll: "Limpiar",
-      date: "Fecha", time: "Hora",
-      themeLight: "Claro", themeDark: "Oscuro", themeSystem: "Sistema",
-      backToHome: "Volver al inicio", expand: "Expandir", collapse: "Colapsar",
-      operationError: "Operación bloqueada", operationSuccess: "Operación exitosa",
+      save: "Guardar",
+      cancel: "Cancelar",
+      delete: "Eliminar",
+      edit: "Editar",
+      search: "Buscar",
+      refresh: "Actualizar",
+      confirm: "Confirmar",
+      logout: "Salir",
+      loading: "Cargando...",
+      success: "Éxito",
+      error: "Error",
+      exportCsv: "Exportar CSV",
+      exportExcel: "Exportar Excel",
+      actions: "Acciones",
+      status: "Estado",
+      all: "Todos",
+      selectAll: "Todo",
+      clearAll: "Limpiar",
+      date: "Fecha",
+      time: "Hora",
+      themeLight: "Claro",
+      themeDark: "Oscuro",
+      themeSystem: "Sistema",
+      backToHome: "Volver al inicio",
+      expand: "Expandir",
+      collapse: "Colapsar",
+      operationError: "Operación bloqueada",
+      operationSuccess: "Operación exitosa",
       operationErrorTitle: "Operación bloqueada / Aviso",
       noRif: "Sin RIF",
       stockLabel: "Stock",
       debtLabel: "Deuda",
-      initSuccess: "🎉 ¡Sistema inicializado! Inicie sesión con su nueva cuenta.",
+      initSuccess:
+        "🎉 ¡Sistema inicializado! Inicie sesión con su nueva cuenta.",
       initFailed: "Error de inicialización",
       noSearchResults: 'No se encontraron productos o clientes para "{query}"',
       mobileNoStoreName: "Sin tienda",
@@ -45,7 +65,8 @@ const translations = {
       continuousMode: "Escaneo continuo",
       scanBarcode: "Escanear código de barras",
       cameraErrorTitle: "No se puede abrir la cámara",
-      cameraErrorDesc: "Entorno no compatible (sin HTTPS o permiso denegado). Use la entrada manual.",
+      cameraErrorDesc:
+        "Entorno no compatible (sin HTTPS o permiso denegado). Use la entrada manual.",
       takePhotoScan: "Tomar foto",
       placeBarcodeInFrame: "Coloque el código en el marco",
       gallery: "Álbum",
@@ -67,9 +88,12 @@ const translations = {
       imageUnrecognized: "No se pudo reconocer el código. Verifique la imagen.",
     },
     menu: {
-      groupCore: "Principal", groupWarehouse: "Almacén", groupSales: "Ventas",
-      groupSystem: "Sistema", groupFmcg: "Retail",
-      
+      groupCore: "Principal",
+      groupWarehouse: "Almacén",
+      groupSales: "Ventas",
+      groupSystem: "Sistema",
+      groupFmcg: "Retail",
+
       fmcgWallet: "Monedero",
       dashboard: "Resumen",
       financial: "Finanzas",
@@ -86,7 +110,7 @@ const translations = {
       staff: "Personal",
       auditLogs: "Auditoría",
       backup: "Respaldos",
-      suppliers: "Proveedores"
+      suppliers: "Proveedores",
     },
     dashboard: {
       title: "TOS ERP - Resumen",
@@ -104,7 +128,7 @@ const translations = {
       navClients: "Clientes",
       navQuote: "Presupuestos",
     },
-    expenses: { 
+    expenses: {
       title: "Gastos",
       subtitle: "Registre gastos operativos para calcular la ganancia.",
       addBtn: "Registrar Gasto",
@@ -162,7 +186,7 @@ const translations = {
       profitMargin: "Margen (%)",
       noImage: "Sin foto",
       detailTitle: "Detalle",
-      binPlaceholder: "Ej. A-1"
+      binPlaceholder: "Ej. A-1",
     },
     clients: {
       title: "Clientes",
@@ -222,9 +246,11 @@ const translations = {
       cartBelowCost: "Atención: precio de venta por debajo del costo {price}",
       printerConnected: "Impresora conectada",
       printerOffline: "Servicio de impresión offline, clic para reparar",
-      printerOfflineAlert: "⚠️ ¡Servicio de impresión offline! Verifique el agente en segundo plano.",
+      printerOfflineAlert:
+        "⚠️ ¡Servicio de impresión offline! Verifique el agente en segundo plano.",
       goToQuote: "Ir a cotizar",
-      creditLimitWarn: "Límite de crédito del cliente excedido, se requiere autorización",
+      creditLimitWarn:
+        "Límite de crédito del cliente excedido, se requiere autorización",
       fiadoBtn: "Fiar",
       creditLimitExceeded: "Límite de crédito excedido",
       enterManagerPin: "Ingrese el PIN de seguridad del gerente",
@@ -235,14 +261,14 @@ const translations = {
       staffSuccessMsg: "¡Empleado creado!",
       confirmDeleteStaff: "¿Eliminar cuenta permanentemente?",
       exportEmptyError: "No hay datos",
-    }
-  }
-}
+    },
+  },
+};
 
 export function useI18n() {
-  const t = computed(() => translations.es)
+  const t = computed(() => translations.es);
 
   return {
     t,
-  }
+  };
 }

@@ -14,59 +14,66 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted } from 'vue'
-import { Wifi, WifiOff, RefreshCw } from 'lucide-vue-next'
-import { useI18n } from '../composables/useI18n'
-import { useOfflineQueue, enqueueToOffline } from '../composables/useOfflineQueue'
-import { setOfflineEnqueue } from '../utils/api'
+import { computed, onMounted, onUnmounted } from "vue";
+import { Wifi, WifiOff, RefreshCw } from "lucide-vue-next";
+import { useI18n } from "../composables/useI18n";
+import {
+  useOfflineQueue,
+  enqueueToOffline,
+} from "../composables/useOfflineQueue";
+import { setOfflineEnqueue } from "../utils/api";
 
-
-const { isOnline, pendingCount, syncing, flush, init, destroy } = useOfflineQueue()
+const { isOnline, pendingCount, syncing, flush, init, destroy } =
+  useOfflineQueue();
 
 onMounted(() => {
-  setOfflineEnqueue(enqueueToOffline)
-  init()
-})
-onUnmounted(() => { destroy() })
+  setOfflineEnqueue(enqueueToOffline);
+  init();
+});
+onUnmounted(() => {
+  destroy();
+});
 
 const iconEl = computed(() => {
-  if (syncing.value) return RefreshCw
-  if (!isOnline.value) return WifiOff
-  return Wifi
-})
+  if (syncing.value) return RefreshCw;
+  if (!isOnline.value) return WifiOff;
+  return Wifi;
+});
 
 const pillClass = computed(() => {
-  const base = 'flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer select-none'
-  if (syncing.value) return base + ' bg-accent/10 text-accent /30 dark:text-accent'
-  if (!isOnline.value) return base + ' bg-rose-50 text-rose-700 /30 '
-  if (pendingCount.value > 0) return base + ' bg-amber-50 text-amber-700 /30 '
-  return base + ' hover:bg-surface-muted dark:hover:bg-slate-800 text-muted '
-})
+  const base =
+    "flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer select-none";
+  if (syncing.value)
+    return base + " bg-accent/10 text-accent /30 dark:text-accent";
+  if (!isOnline.value) return base + " bg-rose-50 text-rose-700 /30 ";
+  if (pendingCount.value > 0) return base + " bg-amber-50 text-amber-700 /30 ";
+  return base + " hover:bg-surface-muted hover:bg-surface-raised text-muted ";
+});
 
 const label = computed(() => {
-  if (syncing.value) return 'Sincronizando'
+  if (syncing.value) return "Sincronizando";
   if (!isOnline.value) {
-    const n = pendingCount.value
-    if (n > 0) return `Offline ${n}`
-    return 'Offline'
+    const n = pendingCount.value;
+    if (n > 0) return `Offline ${n}`;
+    return "Offline";
   }
   if (pendingCount.value > 0) {
-    return `Pendiente ${pendingCount.value}`
+    return `Pendiente ${pendingCount.value}`;
   }
-  return ''
-})
+  return "";
+});
 
 const titleText = computed(() => {
-  if (syncing.value) return 'Syncing offline queue'
-  if (!isOnline.value) return 'Offline: new orders will be queued'
-  if (pendingCount.value > 0) return `Click to sync ${pendingCount.value}`
-  return 'Online'
-})
+  if (syncing.value) return "Syncing offline queue";
+  if (!isOnline.value) return "Offline: new orders will be queued";
+  if (pendingCount.value > 0) return `Click to sync ${pendingCount.value}`;
+  return "Online";
+});
 
 const onClick = async () => {
-  if (!isOnline.value) return
+  if (!isOnline.value) return;
   if (pendingCount.value > 0 && !syncing.value) {
-    await flush()
+    await flush();
   }
-}
+};
 </script>

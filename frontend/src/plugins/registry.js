@@ -10,33 +10,33 @@
 
 export const PLUGINS = Object.freeze({
   core: {
-    code: 'core',
-    label: '核心',
-    description: '通用 POS/ERP 核心：汇率、双币、多通道支付、SENAT 小票、Cierre',
+    code: "core",
+    label: "核心",
+    description:
+      "通用 POS/ERP 核心：汇率、双币、多通道支付、SENAT 小票、Cierre",
     enabled: true,
   },
   auto_parts: {
-    code: 'auto_parts',
-    label: '汽配',
-    description: 'OEM 交叉检索、车型适配、修理厂挂账',
+    code: "auto_parts",
+    label: "汽配",
+    description: "OEM 交叉检索、车型适配、修理厂挂账",
     enabled: true,
   },
   fmcg: {
-    code: 'fmcg',
-    label: '超市/快消',
-    description: '多包装单位、称重码、组合包、找零钱包',
+    code: "fmcg",
+    label: "超市/快消",
+    description: "多包装单位、称重码、组合包、找零钱包",
     enabled: true,
   },
-})
+});
 
 export function isPluginEnabled(code) {
-  return PLUGINS[code]?.enabled === true
+  return PLUGINS[code]?.enabled === true;
 }
 
 export function listEnabledPlugins() {
-  return Object.values(PLUGINS).filter((p) => p.enabled)
+  return Object.values(PLUGINS).filter((p) => p.enabled);
 }
-
 
 /**
  * 桌面端侧边栏 tab 分组清单。
@@ -48,62 +48,102 @@ export function listEnabledPlugins() {
  */
 export const DESKTOP_TAB_GROUPS = Object.freeze([
   {
-    plugin: 'core',
-    titleKey: 'groupCore',
+    plugin: "core",
+    titleKey: "groupCore",
     items: [
-      { key: 'dashboard', iconName: 'LayoutDashboard' },
-      { key: 'financial', iconName: 'TrendingUp', requiredPerm: 'financial:view' },
-      { key: 'expenses', iconName: 'TrendingDown', requiredPerm: 'financial:view' },
+      { key: "dashboard", iconName: "LayoutDashboard" },
+      {
+        key: "financial",
+        iconName: "TrendingUp",
+        requiredPerm: "financial:view",
+      },
+      {
+        key: "expenses",
+        iconName: "TrendingDown",
+        requiredPerm: "financial:view",
+      },
     ],
   },
   {
-    plugin: 'auto_parts',
-    titleKey: 'groupWarehouse',
+    plugin: "auto_parts",
+    titleKey: "groupWarehouse",
     items: [
-      { key: 'parts', iconName: 'Package', requiredPerm: 'parts:view' },
-      { key: 'procurement', iconName: 'ShoppingCart', requiredPerm: 'procurement:view' }, // 从销售移入仓储
+      { key: "parts", iconName: "Package", requiredPerm: "parts:view" },
+      {
+        key: "procurement",
+        iconName: "ShoppingCart",
+        requiredPerm: "procurement:view",
+      }, // 从销售移入仓储
     ],
   },
   {
-    plugin: 'core',
-    titleKey: 'groupSales',
+    plugin: "core",
+    titleKey: "groupSales",
     items: [
-      { key: 'pos', iconName: 'Calculator', requiredPerm: 'pos:access' }, // POS 置顶并高亮
-      { key: 'clients', iconName: 'Users', requiredPerm: 'clients:view' },
-      { key: 'transactions', iconName: 'History', requiredPerm: 'transactions:history' },
-      { key: 'quotation', labelKey: 'quotation', iconName: 'FileText', requiredPerm: 'pos:access' },
-      { key: 'quotations', labelKey: 'quotations', iconName: 'History', requiredPerm: 'pos:access' },
-      { key: 'cash_register', labelKey: 'cashRegister', iconName: 'FileText', requiredPerm: 'shift:report' },
+      { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // POS 置顶并高亮
+      { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
+      {
+        key: "transactions",
+        iconName: "History",
+        requiredPerm: "transactions:history",
+      },
+      {
+        key: "quotation",
+        labelKey: "quotation",
+        iconName: "FileText",
+        requiredPerm: "pos:access",
+      },
+      {
+        key: "quotations",
+        labelKey: "quotations",
+        iconName: "History",
+        requiredPerm: "pos:access",
+      },
+      {
+        key: "cash_register",
+        labelKey: "cashRegister",
+        iconName: "FileText",
+        requiredPerm: "shift:report",
+      },
     ],
   },
   {
-    plugin: 'fmcg',
-    titleKey: 'groupFmcg',
+    plugin: "fmcg",
+    titleKey: "groupFmcg",
     items: [
-      { key: 'fmcg_wallet', labelKey: 'fmcgWallet', iconName: 'Wallet', requiredPerm: 'financial:view' },
+      {
+        key: "fmcg_wallet",
+        labelKey: "fmcgWallet",
+        iconName: "Wallet",
+        requiredPerm: "financial:view",
+      },
     ],
   },
   {
-    plugin: 'core',
-    titleKey: 'groupSystem',
+    plugin: "core",
+    titleKey: "groupSystem",
     items: [
-      { key: 'staff', iconName: 'ShieldCheck', requiredPerm: 'users:manage' },
-      { key: 'audit_logs', labelKey: 'auditLogs', iconName: 'ShieldAlert', requiredPerm: 'users:manage' },
-      { key: 'backup', iconName: 'Database', requiredPerm: 'settings:manage' },
+      { key: "staff", iconName: "ShieldCheck", requiredPerm: "users:manage" },
+      {
+        key: "audit_logs",
+        labelKey: "auditLogs",
+        iconName: "ShieldAlert",
+        requiredPerm: "users:manage",
+      },
+      { key: "backup", iconName: "Database", requiredPerm: "settings:manage" },
     ],
   },
-])
+]);
 
 /**
  * 返回经过插件开关过滤后的 tab 分组。
  * @param {(code: string) => boolean} isPluginEnabled
  */
 export function getDesktopTabGroups(isPluginEnabled) {
-  return DESKTOP_TAB_GROUPS
-    .filter((g) => isPluginEnabled(g.plugin))
-    .map((g) => ({ titleKey: g.titleKey, items: g.items }))
+  return DESKTOP_TAB_GROUPS.filter((g) => isPluginEnabled(g.plugin)).map(
+    (g) => ({ titleKey: g.titleKey, items: g.items }),
+  );
 }
-
 
 /**
  * 移动端底部 tab 清单。
@@ -115,13 +155,43 @@ export function getDesktopTabGroups(isPluginEnabled) {
  * - plugin 字段决定该 tab 是否需要插件启用
  */
 export const MOBILE_TAB_GROUPS = Object.freeze([
-  { plugin: 'core',       key: 'home',         labelKey: 'home',         iconName: 'Home',           componentKey: 'MobileDashboardView' },
-  { plugin: 'auto_parts', key: 'products',     labelKey: 'products',     iconName: 'Package',        componentKey: 'MobileProductsView' },
-  { plugin: 'core',       key: 'transactions', labelKey: 'transactions', iconName: 'ArrowRightLeft', componentKey: 'MobileTransactionsView' },
-  { plugin: 'core',       key: 'clients',      labelKey: 'clients',      iconName: 'Users',          componentKey: 'MobileClientsView' },
-  { plugin: 'core',       key: 'mine',         labelKey: 'mine',         iconName: 'Settings',       componentKey: 'MobileSettingsView' },
-])
+  {
+    plugin: "core",
+    key: "home",
+    labelKey: "home",
+    iconName: "Home",
+    componentKey: "MobileDashboardView",
+  },
+  {
+    plugin: "auto_parts",
+    key: "products",
+    labelKey: "products",
+    iconName: "Package",
+    componentKey: "MobileProductsView",
+  },
+  {
+    plugin: "core",
+    key: "transactions",
+    labelKey: "transactions",
+    iconName: "ArrowRightLeft",
+    componentKey: "MobileTransactionsView",
+  },
+  {
+    plugin: "core",
+    key: "clients",
+    labelKey: "clients",
+    iconName: "Users",
+    componentKey: "MobileClientsView",
+  },
+  {
+    plugin: "core",
+    key: "mine",
+    labelKey: "mine",
+    iconName: "Settings",
+    componentKey: "MobileSettingsView",
+  },
+]);
 
 export function getMobileTabs(isPluginEnabled) {
-  return MOBILE_TAB_GROUPS.filter((t) => isPluginEnabled(t.plugin))
+  return MOBILE_TAB_GROUPS.filter((t) => isPluginEnabled(t.plugin));
 }

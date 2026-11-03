@@ -1,86 +1,121 @@
 <!-- src/components/QuotationListView.vue -->
 <template>
-  <div class="max-w-[96rem] mx-auto space-y-6 animate-in fade-in duration-300 pb-24">
-    
-        <!-- 第一层：页面大标题 -->
-    <PageHeader :icon="FileText" :title="tExt.title" :subtitle="tExt.subtitle" variant="page" />
+  <div
+    class="max-w-[96rem] mx-auto space-y-6 animate-in fade-in duration-300 pb-24"
+  >
+    <!-- 第一层：页面大标题 -->
+    <PageHeader
+      :icon="FileText"
+      :title="tExt.title"
+      :subtitle="tExt.subtitle"
+      variant="page"
+    />
 
     <!-- 第二层：统一操作栏 -->
-    <div class="bg-surface p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+    <div
+      class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
+    >
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         <div class="w-56 shrink-0">
-          <BaseSearchInput v-model="quoteSearchQuery" placeholder="Buscar cotización..." />
+          <BaseSearchInput
+            v-model="quoteSearchQuery"
+            placeholder="Buscar cotización..."
+          />
         </div>
-        <BaseDateRange v-model:start-date="quoteStartDate" v-model:end-date="quoteEndDate" />
+        <BaseDateRange
+          v-model:start-date="quoteStartDate"
+          v-model:end-date="quoteEndDate"
+        />
       </div>
-      <div class="flex items-center gap-3 shrink-0">
-      </div>
+      <div class="flex items-center gap-3 shrink-0"></div>
     </div>
 
     <!-- 数据表格 -->
-    <div class="bg-surface rounded-xl shadow-lg border border-line overflow-hidden">
+    <div
+      class="bg-surface rounded-xl shadow-lg border border-line overflow-hidden"
+    >
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[900px]">
           <thead>
-            <tr class="bg-surface-raised border-b border-line text-muted text-xs font-extrabold uppercase tracking-wider">
+            <tr
+              class="bg-surface-raised border-b border-line text-muted text-xs font-extrabold uppercase tracking-wider"
+            >
               <th class="py-4 px-6">{{ tExt.colQuoteNo }}</th>
               <th class="py-4 px-6">{{ tExt.colClient }}</th>
               <th class="py-4 px-6 text-right">{{ tExt.colTotalUsd }}</th>
               <th class="py-4 px-6 text-right">{{ tExt.colTotalBs }}</th>
               <!-- 新增：时间列 -->
-              <th class="py-4 px-6">{{ 'Fecha' }}</th>
+              <th class="py-4 px-6">{{ "Fecha" }}</th>
               <th class="py-4 px-6 text-center">{{ t.common.actions }}</th>
             </tr>
           </thead>
           <tbody class="text-sm font-medium">
-            <tr 
-              v-for="q in safeFilteredList" 
-              :key="q.id" 
+            <tr
+              v-for="q in safeFilteredList"
+              :key="q.id"
               @click="openDrawer(q)"
-              class="border-b border-slate-100 hover:bg-accent/10 transition-colors cursor-pointer group"
+              class="border-b border-line hover:bg-accent/10 transition-colors cursor-pointer group"
             >
-              <td class="py-4 px-6 font-mono font-black text-accent group-hover:text-accent transition-colors">
+              <td
+                class="py-4 px-6 font-mono font-black text-accent group-hover:text-accent transition-colors"
+              >
                 {{ q.quotation_no }}
               </td>
-              <td class="py-4 px-6 text-primary font-bold">{{ q.client_name }}</td>
-              <td class="py-4 px-6 text-right font-mono font-black text-emerald-600">
+              <td class="py-4 px-6 text-primary font-bold">
+                {{ q.client_name }}
+              </td>
+              <td
+                class="py-4 px-6 text-right font-mono font-black text-emerald-600"
+              >
                 ${{ Number(q.total_usd || 0).toFixed(2) }}
               </td>
-              <td class="py-4 px-6 text-right font-mono font-bold text-slate-600">
+              <td
+                class="py-4 px-6 text-right font-mono font-bold text-secondary"
+              >
                 Bs. {{ Number(q.total_bs || 0).toFixed(2) }}
               </td>
               <!-- 时间列数据 -->
               <td class="py-4 px-6 font-mono text-muted">
-                {{ (q.timestamp || q.created_at || '').replace('T', ' ').substring(0, 16) }}
+                {{
+                  (q.timestamp || q.created_at || "")
+                    .replace("T", " ")
+                    .substring(0, 16)
+                }}
               </td>
               <!-- 操作列 -->
               <td class="py-4 px-6 text-center" @click.stop>
                 <div class="flex items-center justify-center gap-2">
-                  <button 
+                  <button
                     @click="openDrawer(q)"
-                    class="px-3 py-1.5 bg-surface-muted hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                    class="px-3 py-1.5 bg-surface-muted hover:bg-slate-200 text-primary rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
                   >
                     {{ tExt.btnDetail }}
                   </button>
-                  <button 
+                  <button
                     @click="downloadPdf(q.quotation_no)"
                     class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/60 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
                   >
                     {{ tExt.btnDownload }}
                   </button>
-                  <button 
+                  <button
                     @click="convertToPos(q)"
                     :disabled="q.converted_order_id"
-                    :class="{ 'opacity-40 cursor-not-allowed': q.converted_order_id }"
+                    :class="{
+                      'opacity-40 cursor-not-allowed': q.converted_order_id,
+                    }"
                     class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1 cursor-pointer"
                   >
-                    {{ q.converted_order_id ? `${tExt.btnConvert} #${q.converted_order_id}` : tExt.btnConvert }}
+                    {{
+                      q.converted_order_id
+                        ? `${tExt.btnConvert} #${q.converted_order_id}`
+                        : tExt.btnConvert
+                    }}
                   </button>
                 </div>
               </td>
             </tr>
             <tr v-if="quotations.length === 0">
-              <td colspan="6" class="text-center py-20 text-slate-400 font-bold">
+              <td colspan="6" class="text-center py-20 text-muted font-bold">
                 {{ tExt.emptyData }}
               </td>
             </tr>
@@ -90,55 +125,88 @@
     </div>
 
     <!-- 右侧报价单详情 Drawer -->
-    <SideDrawer 
-      :visible="drawerVisible" 
-      :title="tExt.drawerTitle" 
+    <SideDrawer
+      :visible="drawerVisible"
+      :title="tExt.drawerTitle"
       icon="📄"
       @close="closeDrawer"
     >
       <div class="p-6 space-y-6" v-if="currentQuote">
         <!-- 基本信息卡片 (重构为规整网格) -->
-        <div class="bg-slate-50/50 p-4 rounded-xl border border-slate-100 grid grid-cols-2 gap-4 text-sm">
-          <div class="col-span-2 pb-3 border-b border-slate-200/60">
-            <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colQuoteNo }}</p>
-            <p class="font-mono text-lg font-black text-accent">{{ currentQuote.quotation_no }}</p>
+        <div
+          class="bg-surface-raised/50 p-4 rounded-xl border border-line grid grid-cols-2 gap-4 text-sm"
+        >
+          <div class="col-span-2 pb-3 border-b border-line/60">
+            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              {{ tExt.colQuoteNo }}
+            </p>
+            <p class="font-mono text-lg font-black text-accent">
+              {{ currentQuote.quotation_no }}
+            </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colClient }}</p>
+            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              {{ tExt.colClient }}
+            </p>
             <p class="font-bold text-primary">{{ currentQuote.client_name }}</p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colTotalUsd }}</p>
-            <p class="font-mono text-xl font-black text-emerald-600">$ {{ Number(currentQuote.total_usd || 0).toFixed(2) }}</p>
+            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              {{ tExt.colTotalUsd }}
+            </p>
+            <p class="font-mono text-xl font-black text-emerald-600">
+              $ {{ Number(currentQuote.total_usd || 0).toFixed(2) }}
+            </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colTotalBs }}</p>
-            <p class="font-mono text-lg font-black text-slate-700">Bs. {{ Number(currentQuote.total_bs || 0).toFixed(2) }}</p>
+            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              {{ tExt.colTotalBs }}
+            </p>
+            <p class="font-mono text-lg font-black text-primary">
+              Bs. {{ Number(currentQuote.total_bs || 0).toFixed(2) }}
+            </p>
           </div>
         </div>
 
         <!-- 商品明细 -->
         <div class="space-y-3">
-          <h4 class="text-sm font-bold text-primary border-b border-line pb-2 flex justify-between">
+          <h4
+            class="text-sm font-bold text-primary border-b border-line pb-2 flex justify-between"
+          >
             <span>{{ tExt.itemsTitle }}</span>
-            <span class="text-xs text-slate-400 font-normal">{{ parsedItems.length }} SKUs</span>
+            <span class="text-xs text-muted font-normal"
+              >{{ parsedItems.length }} SKUs</span
+            >
           </h4>
           <div class="space-y-2 max-h-[40vh] overflow-y-auto pr-1">
-            <div 
-              v-for="(item, idx) in parsedItems" 
-              :key="idx" 
-              class="flex justify-between items-center bg-surface border border-slate-100 p-3 rounded-xl shadow-2xs hover:border-blue-200 transition-colors"
+            <div
+              v-for="(item, idx) in parsedItems"
+              :key="idx"
+              class="flex justify-between items-center bg-surface border border-line p-3 rounded-xl shadow-2xs hover:border-blue-200 transition-colors"
             >
               <div class="flex-1 min-w-0 pr-3">
-                <p class="font-bold text-primary text-sm truncate">{{ item.name }}</p>
-                <p class="text-[11px] font-mono text-muted mt-0.5">{{ item.oem }}</p>
+                <p class="font-bold text-primary text-sm truncate">
+                  {{ item.name }}
+                </p>
+                <p class="text-[11px] font-mono text-muted mt-0.5">
+                  {{ item.oem }}
+                </p>
               </div>
               <div class="text-right shrink-0">
-                <p class="font-mono text-xs text-muted">{{ item.quantity }} × ${{ Number(item.price || 0).toFixed(2) }}</p>
-                <p class="font-mono font-bold text-primary text-sm mt-0.5">${{ (item.quantity * item.price).toFixed(2) }}</p>
+                <p class="font-mono text-xs text-muted">
+                  {{ item.quantity }} × ${{
+                    Number(item.price || 0).toFixed(2)
+                  }}
+                </p>
+                <p class="font-mono font-bold text-primary text-sm mt-0.5">
+                  ${{ (item.quantity * item.price).toFixed(2) }}
+                </p>
               </div>
             </div>
-            <div v-if="parsedItems.length === 0" class="text-center py-6 text-slate-400 text-xs">
+            <div
+              v-if="parsedItems.length === 0"
+              class="text-center py-6 text-muted text-xs"
+            >
               {{ tExt.noItems }}
             </div>
           </div>
@@ -147,40 +215,50 @@
 
       <!-- Drawer 底部操作区 (统一排版) -->
       <template #footer>
-        <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50/50">
+        <div
+          class="px-6 py-4 border-t border-line flex items-center justify-between gap-3 bg-surface-raised/50"
+        >
           <!-- 左侧删除 -->
-          <button 
-            @click="onDeleteFromDrawer" 
+          <button
+            @click="onDeleteFromDrawer"
             class="px-5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors cursor-pointer"
           >
             {{ t.common.delete }}
           </button>
-          
+
           <!-- 右侧操作组 -->
           <div class="flex items-center gap-3">
-            <button 
-              @click="downloadPdf(currentQuote.quotation_no)" 
-              class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+            <button
+              @click="downloadPdf(currentQuote.quotation_no)"
+              class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
             >
               {{ tExt.btnDownload }}
             </button>
-            <button 
-              @click="printA4Quotation(currentQuote)" 
+            <button
+              @click="printA4Quotation(currentQuote)"
               class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer flex items-center gap-1"
-            >{{ 'Imprimir Cotización A4' }}</button>
-            <button 
-              @click="convertToPos(currentQuote)" 
+            >
+              {{ "Imprimir Cotización A4" }}
+            </button>
+            <button
+              @click="convertToPos(currentQuote)"
               :disabled="currentQuote.converted_order_id"
-              :class="{ 'opacity-40 cursor-not-allowed': currentQuote.converted_order_id }"
+              :class="{
+                'opacity-40 cursor-not-allowed':
+                  currentQuote.converted_order_id,
+              }"
               class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition-colors cursor-pointer flex items-center gap-1"
             >
-              {{ currentQuote.converted_order_id ? `${tExt.btnConvert} #${currentQuote.converted_order_id}` : tExt.btnConvert }}
+              {{
+                currentQuote.converted_order_id
+                  ? `${tExt.btnConvert} #${currentQuote.converted_order_id}`
+                  : tExt.btnConvert
+              }}
             </button>
           </div>
         </div>
       </template>
     </SideDrawer>
-
   </div>
 
   <!-- ==================================================== -->
@@ -196,17 +274,29 @@
           <p>Tel: +58 412-0000000</p>
         </div>
         <div class="document-info">
-          <h2>{{ 'Cotización' }}</h2>
-          <p><strong>{{ 'Nro:' }}</strong> {{ a4PrintData.quotation_no }}</p>
-          <p><strong>{{ 'Fecha:' }}</strong> {{ (a4PrintData.timestamp || '').replace('T', ' ').substring(0, 16) }}</p>
+          <h2>{{ "Cotización" }}</h2>
+          <p>
+            <strong>{{ "Nro:" }}</strong> {{ a4PrintData.quotation_no }}
+          </p>
+          <p>
+            <strong>{{ "Fecha:" }}</strong>
+            {{
+              (a4PrintData.timestamp || "").replace("T", " ").substring(0, 16)
+            }}
+          </p>
         </div>
       </div>
 
       <div class="a4-parties">
         <div class="client-box">
-          <h3>{{ 'Info Cliente' }}</h3>
-          <p><strong>{{ 'Nombre:' }}</strong> {{ a4PrintData.client_name }}</p>
-          <p><strong>{{ 'Estado de cotización:' }}</strong>{{ 'Cotización válida' }}</p>
+          <h3>{{ "Info Cliente" }}</h3>
+          <p>
+            <strong>{{ "Nombre:" }}</strong> {{ a4PrintData.client_name }}
+          </p>
+          <p>
+            <strong>{{ "Estado de cotización:" }}</strong
+            >{{ "Cotización válida" }}
+          </p>
         </div>
       </div>
 
@@ -214,9 +304,9 @@
         <thead>
           <tr>
             <th width="5%">#</th>
-            <th width="40%">{{ 'Nombre / Descripción' }}</th>
-            <th width="20%">{{ 'Código OEM' }}</th>
-            <th width="10%">{{ 'Cantidad' }}</th>
+            <th width="40%">{{ "Nombre / Descripción" }}</th>
+            <th width="20%">{{ "Código OEM" }}</th>
+            <th width="10%">{{ "Cantidad" }}</th>
             <th width="12%">{{ tExt.colUnitPrice }}</th>
             <th width="13%">{{ tExt.colSubtotal }}</th>
           </tr>
@@ -228,29 +318,39 @@
             <td>{{ item.oem }}</td>
             <td>{{ item.quantity }}</td>
             <td>${{ Number(item.price || 0).toFixed(2) }}</td>
-            <td>${{ Number((item.quantity * item.price) || 0).toFixed(2) }}</td>
+            <td>${{ Number(item.quantity * item.price || 0).toFixed(2) }}</td>
           </tr>
         </tbody>
       </table>
 
       <div class="a4-totals">
         <div class="total-box">
-          <p>{{ 'Monto total (USD):' }}<strong>${{ Number(a4PrintData.total_usd || 0).toFixed(2) }}</strong></p>
-          <p>{{ 'Monto total (VES):' }}<strong>Bs. {{ Number(a4PrintData.total_bs || 0).toFixed(2) }}</strong></p>
+          <p>
+            {{ "Monto total (USD):"
+            }}<strong
+              >${{ Number(a4PrintData.total_usd || 0).toFixed(2) }}</strong
+            >
+          </p>
+          <p>
+            {{ "Monto total (VES):"
+            }}<strong
+              >Bs. {{ Number(a4PrintData.total_bs || 0).toFixed(2) }}</strong
+            >
+          </p>
         </div>
       </div>
 
       <div class="a4-footer-note">
-        <p>{{ 'Válido por 7 días. Precios sujetos a cambio.' }}</p>
+        <p>{{ "Válido por 7 días. Precios sujetos a cambio." }}</p>
       </div>
 
       <div class="a4-signatures">
         <div class="sign-box">
-          <p>{{ 'Firma Cliente:' }}</p>
+          <p>{{ "Firma Cliente:" }}</p>
           <div class="sign-line"></div>
         </div>
         <div class="sign-box">
-          <p>{{ 'Firma / Sello Vendedor:' }}</p>
+          <p>{{ "Firma / Sello Vendedor:" }}</p>
           <div class="sign-line"></div>
         </div>
       </div>
@@ -259,154 +359,182 @@
 </template>
 
 <script setup>
-const quoteStartDate = ref('')
-const quoteEndDate = ref('')
-const quoteSearchQuery = ref('')
+const quoteStartDate = ref("");
+const quoteEndDate = ref("");
+const quoteSearchQuery = ref("");
 
-import BaseDateRange from './ui/BaseDateRange.vue'
+import BaseDateRange from "./ui/BaseDateRange.vue";
 
-import BaseSearchInput from './ui/BaseSearchInput.vue'
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
 
-import { XCircle, Trash2, Printer, CheckCircle2, Rocket, FileText } from 'lucide-vue-next';
-import PageHeader from './ui/PageHeader.vue';
+import {
+  XCircle,
+  Trash2,
+  Printer,
+  CheckCircle2,
+  Rocket,
+  FileText,
+} from "lucide-vue-next";
+import PageHeader from "./ui/PageHeader.vue";
 
+import { ref, computed, onMounted } from "vue";
+import { apiFetch } from "../utils/api";
+import { useI18n } from "../composables/useI18n";
+import SideDrawer from "./SideDrawer.vue";
 
-import { ref, computed, onMounted } from 'vue'
-import { apiFetch } from '../utils/api'
-import { useI18n } from '../composables/useI18n'
-import SideDrawer from './SideDrawer.vue'
-
-const emit = defineEmits(['convert-to-pos', 'show-toast', 'delete-quote'])
-const { t } = useI18n()
+const emit = defineEmits(["convert-to-pos", "show-toast", "delete-quote"]);
+const { t } = useI18n();
 
 const tExt = computed(() => {
   return {
-    title: 'Historial de Cotizaciones',
-    subtitle: 'Vea detalles o convierta a Caja POS.',
-    colQuoteNo: 'Nro. Cotización',
-    colClient: 'Cliente',
-    colTotalUsd: 'Total (USD)',
-    colTotalBs: 'Total (Bs.)',
-    emptyData: 'No hay cotizaciones registradas',
-    btnDetail: 'Detalle',
-    btnDownload: 'Descargar PDF',
-    btnConvert: 'A Caja POS',
-    drawerTitle: 'Detalle de Cotización',
-    itemsTitle: 'Detalle de Productos',
-    noItems: 'Sin detalles de productos',
-    toastDownloadSuccess: 'PDF descargado con éxito',
-    toastDownloadFail: 'Error al obtener PDF',
-    toastParseFail: 'Error al analizar datos',
-    colUnitPrice: 'P. Unitario (USD)',
-    colSubtotal: 'Subtotal (USD)',
-    pdfFetchFailed: 'Error al obtener PDF',
-  }
-})
+    title: "Historial de Cotizaciones",
+    subtitle: "Vea detalles o convierta a Caja POS.",
+    colQuoteNo: "Nro. Cotización",
+    colClient: "Cliente",
+    colTotalUsd: "Total (USD)",
+    colTotalBs: "Total (Bs.)",
+    emptyData: "No hay cotizaciones registradas",
+    btnDetail: "Detalle",
+    btnDownload: "Descargar PDF",
+    btnConvert: "A Caja POS",
+    drawerTitle: "Detalle de Cotización",
+    itemsTitle: "Detalle de Productos",
+    noItems: "Sin detalles de productos",
+    toastDownloadSuccess: "PDF descargado con éxito",
+    toastDownloadFail: "Error al obtener PDF",
+    toastParseFail: "Error al analizar datos",
+    colUnitPrice: "P. Unitario (USD)",
+    colSubtotal: "Subtotal (USD)",
+    pdfFetchFailed: "Error al obtener PDF",
+  };
+});
 
-const quotations = ref([])
-const drawerVisible = ref(false)
-const currentQuote = ref(null)
+const quotations = ref([]);
+const drawerVisible = ref(false);
+const currentQuote = ref(null);
 
 // A4 打印专用状态
-const a4PrintData = ref(null)
+const a4PrintData = ref(null);
 
 const parsedItems = computed(() => {
-  if (!currentQuote.value?.items_json) return []
-  try { return JSON.parse(currentQuote.value.items_json) } catch (e) { return [] }
-})
+  if (!currentQuote.value?.items_json) return [];
+  try {
+    return JSON.parse(currentQuote.value.items_json);
+  } catch (e) {
+    return [];
+  }
+});
 
 const parsedA4Items = computed(() => {
-  if (!a4PrintData.value?.items_json) return []
-  try { return JSON.parse(a4PrintData.value.items_json) } catch (e) { return [] }
-})
+  if (!a4PrintData.value?.items_json) return [];
+  try {
+    return JSON.parse(a4PrintData.value.items_json);
+  } catch (e) {
+    return [];
+  }
+});
 
 const fetchQuotations = async () => {
   try {
-    const res = await apiFetch('/api/quotations')
+    const res = await apiFetch("/api/quotations");
     if (res.ok) {
-      quotations.value = await res.json()
+      quotations.value = await res.json();
     }
   } catch (e) {
-    console.error('获取报价单列表失败', e)
+    console.error("获取报价单列表失败", e);
   }
-}
+};
 
 const openDrawer = (q) => {
-  currentQuote.value = q
-  drawerVisible.value = true
-}
+  currentQuote.value = q;
+  drawerVisible.value = true;
+};
 
 const closeDrawer = () => {
-  drawerVisible.value = false
-  currentQuote.value = null
-}
+  drawerVisible.value = false;
+  currentQuote.value = null;
+};
 
 const downloadPdf = async (quotationNo) => {
   try {
-    const res = await apiFetch(`/api/quotation/pdf/download?quotation_no=${quotationNo}&lang=es`)
-    if (!res.ok) throw new Error(tExt.value.pdfFetchFailed)
-    
-    const blob = await res.blob()
-    const url = window.URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `Quotation_${quotationNo}.pdf`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    window.URL.revokeObjectURL(url)
-    emit('show-toast', '' + tExt.value.toastDownloadSuccess, 'success')
+    const res = await apiFetch(
+      `/api/quotation/pdf/download?quotation_no=${quotationNo}&lang=es`,
+    );
+    if (!res.ok) throw new Error(tExt.value.pdfFetchFailed);
+
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Quotation_${quotationNo}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+    emit("show-toast", "" + tExt.value.toastDownloadSuccess, "success");
   } catch (err) {
-    console.error(err)
-    emit('show-toast', '' + tExt.value.toastDownloadFail, 'error')
+    console.error(err);
+    emit("show-toast", "" + tExt.value.toastDownloadFail, "error");
   }
-}
+};
 
 const convertToPos = (q) => {
   try {
-    const items = JSON.parse(q.items_json)
-    emit('convert-to-pos', { id: q.id, client_name: q.client_name, items })
-    closeDrawer()
+    const items = JSON.parse(q.items_json);
+    emit("convert-to-pos", { id: q.id, client_name: q.client_name, items });
+    closeDrawer();
   } catch (e) {
-    console.error('解析报价单明细失败', e)
-    emit('show-toast', '' + tExt.value.toastParseFail, 'error')
+    console.error("解析报价单明细失败", e);
+    emit("show-toast", "" + tExt.value.toastParseFail, "error");
   }
-}
+};
 
 const onDeleteFromDrawer = () => {
-  emit('delete-quote', currentQuote.value)
-  closeDrawer()
-}
+  emit("delete-quote", currentQuote.value);
+  closeDrawer();
+};
 
 // A4 打印触发逻辑
 const printA4Quotation = (quote) => {
-  if (!quote) return
-  a4PrintData.value = quote
+  if (!quote) return;
+  a4PrintData.value = quote;
   setTimeout(() => {
-    window.print()
-    setTimeout(() => { a4PrintData.value = null }, 1000)
-  }, 100)
-}
+    window.print();
+    setTimeout(() => {
+      a4PrintData.value = null;
+    }, 1000);
+  }, 100);
+};
 
 onMounted(() => {
-  fetchQuotations()
-})
+  fetchQuotations();
+});
 
 // ================= 安全注入的过滤逻辑 =================
 const safeFilteredList = computed(() => {
-  let result = quotations.value || []
+  let result = quotations.value || [];
   if (quoteSearchQuery.value) {
-    const q = quoteSearchQuery.value.toLowerCase()
-    result = result.filter(item => {
-      return (item.client_name && item.client_name.toLowerCase().includes(q)) || (item.quotation_no && item.quotation_no.toLowerCase().includes(q))
-    })
+    const q = quoteSearchQuery.value.toLowerCase();
+    result = result.filter((item) => {
+      return (
+        (item.client_name && item.client_name.toLowerCase().includes(q)) ||
+        (item.quotation_no && item.quotation_no.toLowerCase().includes(q))
+      );
+    });
   }
-  if (quoteStartDate.value) result = result.filter(item => item.timestamp && item.timestamp.slice(0, 10) >= quoteStartDate.value)
-  if (quoteEndDate.value) result = result.filter(item => item.timestamp && item.timestamp.slice(0, 10) <= quoteEndDate.value)
-  return result
-})
+  if (quoteStartDate.value)
+    result = result.filter(
+      (item) =>
+        item.timestamp && item.timestamp.slice(0, 10) >= quoteStartDate.value,
+    );
+  if (quoteEndDate.value)
+    result = result.filter(
+      (item) =>
+        item.timestamp && item.timestamp.slice(0, 10) <= quoteEndDate.value,
+    );
+  return result;
+});
 // ====================================================
-
 </script>
 
 <style>
@@ -422,7 +550,7 @@ const safeFilteredList = computed(() => {
   body > * {
     display: none !important;
   }
-  
+
   #a4-print-section {
     display: block !important;
     position: absolute;
@@ -431,7 +559,7 @@ const safeFilteredList = computed(() => {
     width: 100%;
     padding: 20mm;
     background: white;
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
     color: #000;
   }
 
@@ -446,24 +574,55 @@ const safeFilteredList = computed(() => {
     padding-bottom: 10px;
     margin-bottom: 20px;
   }
-  .company-info h1 { font-size: 24px; margin: 0 0 5px 0; }
-  .company-info p { font-size: 12px; margin: 2px 0; color: #555; }
-  
-  .document-info { text-align: right; }
-  .document-info h2 { font-size: 20px; margin: 0 0 10px 0; text-transform: uppercase; }
-  .document-info p { font-size: 13px; margin: 4px 0; }
+  .company-info h1 {
+    font-size: 24px;
+    margin: 0 0 5px 0;
+  }
+  .company-info p {
+    font-size: 12px;
+    margin: 2px 0;
+    color: #555;
+  }
 
-  .a4-parties { margin-bottom: 20px; }
-  .client-box { border: 1px solid #ccc; padding: 10px; border-radius: 4px; }
-  .client-box h3 { font-size: 14px; margin: 0 0 8px 0; border-bottom: 1px solid #eee; padding-bottom: 4px; }
-  .client-box p { font-size: 13px; margin: 4px 0; }
+  .document-info {
+    text-align: right;
+  }
+  .document-info h2 {
+    font-size: 20px;
+    margin: 0 0 10px 0;
+    text-transform: uppercase;
+  }
+  .document-info p {
+    font-size: 13px;
+    margin: 4px 0;
+  }
+
+  .a4-parties {
+    margin-bottom: 20px;
+  }
+  .client-box {
+    border: 1px solid #ccc;
+    padding: 10px;
+    border-radius: 4px;
+  }
+  .client-box h3 {
+    font-size: 14px;
+    margin: 0 0 8px 0;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 4px;
+  }
+  .client-box p {
+    font-size: 13px;
+    margin: 4px 0;
+  }
 
   .a4-table {
     width: 100%;
     border-collapse: collapse;
     margin-bottom: 20px;
   }
-  .a4-table th, .a4-table td {
+  .a4-table th,
+  .a4-table td {
     border: 1px solid #333;
     padding: 8px;
     font-size: 12px;
@@ -473,7 +632,7 @@ const safeFilteredList = computed(() => {
     font-weight: bold;
     text-align: left;
   }
-  
+
   .a4-totals {
     display: flex;
     justify-content: flex-end;
@@ -508,7 +667,13 @@ const safeFilteredList = computed(() => {
     width: 200px;
     text-align: center;
   }
-  .sign-box p { font-size: 13px; font-weight: bold; margin-bottom: 40px; }
-  .sign-line { border-bottom: 1px solid #333; }
+  .sign-box p {
+    font-size: 13px;
+    font-weight: bold;
+    margin-bottom: 40px;
+  }
+  .sign-line {
+    border-bottom: 1px solid #333;
+  }
 }
 </style>

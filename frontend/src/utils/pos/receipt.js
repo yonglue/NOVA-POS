@@ -1,23 +1,36 @@
 // src/utils/pos/receipt.js
-import { localeDateTime } from '../date'
+import { localeDateTime } from "../date";
 export function generateReceiptHtml(data) {
-  const fmt = (v) => (Number(v) || 0).toFixed(2)
-  
-  const itemsHtml = (data.items || []).map(item => `
+  const fmt = (v) => (Number(v) || 0).toFixed(2);
+
+  const itemsHtml = (data.items || [])
+    .map(
+      (item) => `
     <tr>
-      <td style="padding: 4px 0; text-align: left;">${item.name || item.oem || '商品'}</td>
+      <td style="padding: 4px 0; text-align: left;">${item.name || item.oem || "商品"}</td>
       <td style="padding: 4px 0; text-align: center;">${item.quantity}</td>
       <td style="padding: 4px 0; text-align: right;">$${fmt(item.price)}</td>
       <td style="padding: 4px 0; text-align: right;">$${fmt(item.price * item.quantity)}</td>
     </tr>
-  `).join('')
+  `,
+    )
+    .join("");
 
-  const payHtml = Object.entries(data.payment || {}).map(([key, val]) => {
-    if (!val) return ''
-    const labels = { cardPos: 'Punto de Venta', pagoMovil: 'Pago Movil', cashBs: 'Efectivo Bs', cashUsd: 'Efectivo USD', zelle: 'Zelle', usdt: 'USDT' }
-    const isBs = ['cardPos', 'pagoMovil', 'cashBs'].includes(key)
-    return `<div style="display: flex; justify-content: space-between;"><span> - ${labels[key] || key}</span> <span>${isBs ? 'Bs.' : '$'}${fmt(val)}</span></div>`
-  }).join('')
+  const payHtml = Object.entries(data.payment || {})
+    .map(([key, val]) => {
+      if (!val) return "";
+      const labels = {
+        cardPos: "Punto de Venta",
+        pagoMovil: "Pago Movil",
+        cashBs: "Efectivo Bs",
+        cashUsd: "Efectivo USD",
+        zelle: "Zelle",
+        usdt: "USDT",
+      };
+      const isBs = ["cardPos", "pagoMovil", "cashBs"].includes(key);
+      return `<div style="display: flex; justify-content: space-between;"><span> - ${labels[key] || key}</span> <span>${isBs ? "Bs." : "$"}${fmt(val)}</span></div>`;
+    })
+    .join("");
 
   return `
     <html>
@@ -41,7 +54,7 @@ export function generateReceiptHtml(data) {
           <span>Fecha:</span> <span>${localeDateTime(new Date(), undefined, data.lang)}</span>
         </div>
         <div style="display: flex; justify-content: space-between;">
-          <span>Cliente:</span> <span>${data.client_name || 'Contado'}</span>
+          <span>Cliente:</span> <span>${data.client_name || "Contado"}</span>
         </div>
         
         <div class="divider"></div>
@@ -72,7 +85,7 @@ export function generateReceiptHtml(data) {
         
         ${payHtml}
         
-        ${data.change > 0 ? `<div style="display: flex; justify-content: space-between;" class="font-bold"><span>Cambio:</span> <span>$${fmt(data.change)}</span></div>` : ''}
+        ${data.change > 0 ? `<div style="display: flex; justify-content: space-between;" class="font-bold"><span>Cambio:</span> <span>$${fmt(data.change)}</span></div>` : ""}
         
         <div class="divider"></div>
         
@@ -82,5 +95,5 @@ export function generateReceiptHtml(data) {
         </div>
       </body>
     </html>
-  `
+  `;
 }

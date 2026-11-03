@@ -5,17 +5,17 @@
  * 4.1.2 起逐步改为从 usePlugins().listDesktopTabs() / .listMobileTabs() 读取。
  * 现在只提供 isEnabled 查询，方便有条件渲染时使用。
  */
-import { computed } from 'vue'
+import { computed } from "vue";
 import {
   PLUGINS,
   isPluginEnabled,
   listEnabledPlugins,
   getMobileTabs,
-} from '../plugins/registry'
+} from "../plugins/registry";
 
 export function usePlugins() {
-  const enabledPlugins = computed(() => listEnabledPlugins())
-  const enabledCodes = computed(() => enabledPlugins.value.map((p) => p.code))
+  const enabledPlugins = computed(() => listEnabledPlugins());
+  const enabledCodes = computed(() => enabledPlugins.value.map((p) => p.code));
 
   return {
     plugins: PLUGINS,
@@ -23,5 +23,5 @@ export function usePlugins() {
     enabledCodes,
     isPluginEnabled,
     getMobileTabs: () => getMobileTabs(isPluginEnabled),
-  }
+  };
 }

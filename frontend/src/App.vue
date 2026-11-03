@@ -7,14 +7,17 @@
   <MobileLayout v-else-if="isMobile" />
 
   <!-- 优先级 3：已登录 且 是 PC 端 -->
-  <div v-else class="h-screen w-screen overflow-hidden bg-surface-raised  text-primary  transition-colors duration-300">
-    
-    <div class="flex flex-col md:flex-row h-full w-full overflow-hidden bg-surface-raised  text-primary ">
-      
-      <Sidebar 
+  <div
+    v-else
+    class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300"
+  >
+    <div
+      class="flex flex-col md:flex-row h-full w-full overflow-hidden bg-surface-raised text-primary"
+    >
+      <Sidebar
         v-model:is-collapsed="isSidebarCollapsed"
         v-if="activeTab !== 'pos'"
-        :activeTab="activeTab" 
+        :activeTab="activeTab"
         :mobileMenuOpen="mobileMenuOpen"
         :currentDateTime="currentDateTime"
         @update:isCollapsed="isSidebarCollapsed = $event"
@@ -26,21 +29,43 @@
 
       <!-- 右侧主工作区 -->
       <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
-        
-        <header v-if="activeTab !== 'pos'" class="h-16 bg-surface/30 /30 backdrop-blur-md border-b border-slate-200/20 /20 px-6 flex items-center justify-between shrink-0 z-10 transition-all">
+        <header
+          v-if="activeTab !== 'pos'"
+          class="h-16 bg-surface/30 /30 backdrop-blur-md border-b border-line/20 /20 px-6 flex items-center justify-between shrink-0 z-10 transition-all"
+        >
           <div class="flex items-center space-x-4">
-            <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 text-slate-600 hover:bg-accent/10 rounded-xl transition-colors cursor-pointer">
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            <button
+              @click="mobileMenuOpen = !mobileMenuOpen"
+              class="md:hidden p-2 text-secondary hover:bg-accent/10 rounded-xl transition-colors cursor-pointer"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="w-5 h-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M4 6h16M4 12h16M4 18h16"
+                />
+              </svg>
             </button>
           </div>
 
           <!-- 右上角模块与图标 (顺序：BCV -> 语言 -> 主题 -> 用户 -> 退出 -> 离线指示) -->
           <div class="flex items-center gap-3 h-full">
-            
             <!-- 1. BCV 汇率 -->
             <div class="hidden sm:flex items-center gap-1.5 px-2">
-              <span class="text-slate-400 text-[11px] font-bold tracking-wider uppercase">BCV</span>
-              <span class="text-slate-700  font-bold font-mono text-sm">{{ bcvRate }}</span>
+              <span
+                class="text-muted text-[11px] font-bold tracking-wider uppercase"
+                >BCV</span
+              >
+              <span class="text-primary font-bold font-mono text-sm">{{
+                bcvRate
+              }}</span>
             </div>
 
             <div class="h-4 w-[1px] bg-slate-200/40 /40"></div>
@@ -48,31 +73,77 @@
             <div class="flex items-center gap-2">
               <!-- 2. 语言切换 -->
               <!-- 3. 主题切换 -->
-              <div class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface/50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-muted  hover:text-primary dark:hover:text-slate-200 [&>button]:!w-full [&>button]:!h-full [&>button]:!p-0 [&>button]:!bg-transparent [&>button]:!border-0 [&>button]:!shadow-none [&>button>svg]:!w-4 [&>button>svg]:!h-4" title="Theme">
+              <div
+                class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface/50 hover:bg-surface-raised/50 transition-colors cursor-pointer text-muted hover:text-primary dark:hover:text-slate-200 [&>button]:!w-full [&>button]:!h-full [&>button]:!p-0 [&>button]:!bg-transparent [&>button]:!border-0 [&>button]:!shadow-none [&>button>svg]:!w-4 [&>button>svg]:!h-4"
+                title="Theme"
+              >
                 <ThemeSwitcher />
               </div>
             </div>
 
             <!-- 4. 用户头像与名称 -->
-            <div class="flex items-center gap-2 pl-3 border-l border-slate-200/40 /40 h-5">
-              <div class="relative flex items-center justify-center w-7 h-7 rounded-full bg-accent text-white font-bold text-xs uppercase shadow-sm cursor-default" title="User">
-                {{ currentUserObj.username ? currentUserObj.username.charAt(0) : 'U' }}
-                <span class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 ring-2 ring-white dark:ring-slate-900 rounded-full"></span>
+            <div
+              class="flex items-center gap-2 pl-3 border-l border-line/40 /40 h-5"
+            >
+              <div
+                class="relative flex items-center justify-center w-7 h-7 rounded-full bg-accent text-white font-bold text-xs uppercase shadow-sm cursor-default"
+                title="User"
+              >
+                {{
+                  currentUserObj.username
+                    ? currentUserObj.username.charAt(0)
+                    : "U"
+                }}
+                <span
+                  class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 ring-2 ring-white dark:ring-slate-900 rounded-full"
+                ></span>
               </div>
-              <span class="text-xs font-bold text-slate-700  cursor-default">{{ currentUserObj.username }}</span>
+              <span class="text-xs font-bold text-primary cursor-default">{{
+                currentUserObj.username
+              }}</span>
             </div>
 
             <!-- 修改密码按钮 -->
-            <button @click="showChangePwd = true" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted  hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer" title="修改密码">
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            <button
+              @click="showChangePwd = true"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+              title="修改密码"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+                />
               </svg>
             </button>
 
             <!-- 5. 退出登录按钮 -->
-            <button @click="handleLogout" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted  hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer" title="Logout">
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            <button
+              @click="handleLogout"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+              title="Logout"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+                />
               </svg>
             </button>
 
@@ -81,7 +152,7 @@
           </div>
         </header>
 
-        <GlobalSearchModal 
+        <GlobalSearchModal
           :visible="isGlobalSearchVisible"
           :partsList="partsList"
           :clientsList="clientsList"
@@ -89,18 +160,49 @@
           @select="handleGlobalSelect"
         />
 
-        <main ref="mainScrollRef" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6" @scroll="handleScroll">
-          <DashboardView v-if="activeTab === 'dashboard'" :stats="stats" :bcvRate="bcvRate" @navigate="(tab) => checkAndSwitchTab(tab)" />
-          <FinancialView v-else-if="activeTab === 'financial' && hasPermission('financial:view')" />
-          <GastosView v-else-if="activeTab === 'expenses' && hasPermission('financial:view')" />
-          <StaffManagementView v-else-if="activeTab === 'staff' && hasPermission('users:manage')" />
-          <AuditLogsView v-else-if="activeTab === 'audit_logs' && hasPermission('users:manage')" />
-          <CashRegisterView v-else-if="activeTab === 'cash_register' && hasPermission('shift:report')" />
-          
-          <PartsView 
+        <main
+          ref="mainScrollRef"
+          class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6"
+          @scroll="handleScroll"
+        >
+          <DashboardView
+            v-if="activeTab === 'dashboard'"
+            :stats="stats"
+            :bcvRate="bcvRate"
+            @navigate="(tab) => checkAndSwitchTab(tab)"
+          />
+          <FinancialView
+            v-else-if="
+              activeTab === 'financial' && hasPermission('financial:view')
+            "
+          />
+          <GastosView
+            v-else-if="
+              activeTab === 'expenses' && hasPermission('financial:view')
+            "
+          />
+          <StaffManagementView
+            v-else-if="activeTab === 'staff' && hasPermission('users:manage')"
+          />
+          <AuditLogsView
+            v-else-if="
+              activeTab === 'audit_logs' && hasPermission('users:manage')
+            "
+          />
+          <CashRegisterView
+            v-else-if="
+              activeTab === 'cash_register' && hasPermission('shift:report')
+            "
+          />
+
+          <PartsView
             @update:dirty="partsIsDirty = $event"
             @create-po-from-suggestions="handleCreatePoFromSuggestions"
-            v-else-if="activeTab === 'parts' && isPluginEnabled('auto_parts') && hasPermission('parts:view')"
+            v-else-if="
+              activeTab === 'parts' &&
+              isPluginEnabled('auto_parts') &&
+              hasPermission('parts:view')
+            "
             :partsList="partsList"
             v-model:searchQuery="searchQuery"
             v-model:selectedBrand="selectedBrand"
@@ -110,10 +212,9 @@
             @open-gallery="openGallery"
             @delete-part="openDeletePartModal"
             @refresh-data="fetchParts"
-            
           />
-          
-          <ClientsView 
+
+          <ClientsView
             v-else-if="activeTab === 'clients' && hasPermission('clients:view')"
             :clientsList="clientsList"
             v-model:clientSearchQuery="clientSearchQuery"
@@ -122,14 +223,21 @@
             @delete-client="openDeleteClientModal"
             @refresh-data="fetchClients"
           />
-          
-          <PurchaseOrdersView v-else-if="activeTab === 'procurement' && hasPermission('procurement:view')" 
+
+          <PurchaseOrdersView
+            v-else-if="
+              activeTab === 'procurement' && hasPermission('procurement:view')
+            "
             :prefill-items="pendingPoItems"
             @clear-prefill="pendingPoItems = null"
-            @navigate="checkAndSwitchTab" />          
-          
-          <TransactionsView 
-            v-else-if="activeTab === 'transactions' && hasPermission('transactions:history')"
+            @navigate="checkAndSwitchTab"
+          />
+
+          <TransactionsView
+            v-else-if="
+              activeTab === 'transactions' &&
+              hasPermission('transactions:history')
+            "
             :transactionsList="transactionsList"
             :meta="transactionsMeta"
             @export-transactions="exportTransactionsExcel"
@@ -139,12 +247,17 @@
             @change-page="onTransactionsChangePage"
             @search-change="onTransactionsSearchChange"
           />
-          
-          
-          
-          <QuotationListView v-else-if="activeTab === 'quotations' && hasPermission('pos:access')" @convert-to-pos="handleConvertToPos" @delete-quote="openDeleteModal" @show-toast="(msg, type) => showSuccessModal(msg)" />
 
-          <PosView 
+          <QuotationListView
+            v-else-if="
+              activeTab === 'quotations' && hasPermission('pos:access')
+            "
+            @convert-to-pos="handleConvertToPos"
+            @delete-quote="openDeleteModal"
+            @show-toast="(msg, type) => showSuccessModal(msg)"
+          />
+
+          <PosView
             v-else-if="activeTab === 'pos' && hasPermission('pos:access')"
             :partsList="partsList"
             :clientsList="clientsList"
@@ -155,14 +268,19 @@
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
             @add-to-cart="addToCart"
-            @generate-quote="fetchTransactions(); fetchParts(); fetchDashboardStats(); fetchClients()"
-            @exit-pos="handleExitPos" 
+            @generate-quote="
+              fetchTransactions();
+              fetchParts();
+              fetchDashboardStats();
+              fetchClients();
+            "
+            @exit-pos="handleExitPos"
             @clear-cart="cartItems = []"
             @refresh-clients="fetchClients"
             @go-to-quote="activeTab = 'quotation'"
           />
 
-          <QuotationView 
+          <QuotationView
             v-else-if="activeTab === 'quotation' && hasPermission('pos:access')"
             :partsList="partsList"
             :clientsList="clientsList"
@@ -171,8 +289,13 @@
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
             @add-to-cart="addToCart"
-            @generate-quote="fetchTransactions(); fetchParts(); fetchDashboardStats(); fetchClients()"
-            @exit-pos="handleExitPos" 
+            @generate-quote="
+              fetchTransactions();
+              fetchParts();
+              fetchDashboardStats();
+              fetchClients();
+            "
+            @exit-pos="handleExitPos"
             @clear-cart="cartItems = []"
             @refresh-clients="fetchClients"
             @go-to-pos="activeTab = 'pos'"
@@ -180,24 +303,61 @@
             @show-toast="(msg) => showSuccessModal(msg)"
           />
 
-          <BackupView 
-            v-else-if="activeTab === 'backup' && hasPermission('settings:manage')"
+          <BackupView
+            v-else-if="
+              activeTab === 'backup' && hasPermission('settings:manage')
+            "
             @export-parts="exportPartsExcel"
             @import-parts="handleImportParts"
             @export-clients="exportClientsExcel"
             @download-db="downloadDatabaseBackup"
           />
 
-          <FmcgWalletView v-else-if="activeTab === 'fmcg_wallet' && isPluginEnabled('fmcg') && hasPermission('financial:view')" />
+          <FmcgWalletView
+            v-else-if="
+              activeTab === 'fmcg_wallet' &&
+              isPluginEnabled('fmcg') &&
+              hasPermission('financial:view')
+            "
+          />
         </main>
 
         <Transition name="fade">
-          <button v-if="showFab" @click="scrollToTop" class="fixed bottom-10 right-8 z-40 bg-accent hover:bg-accent-hover text-white shadow-sm flex items-center justify-center overflow-hidden transition-all duration-300 ease-in-out cursor-pointer active:scale-95 group" :class="isFabExpanded ? 'w-32 h-12 rounded-xl px-4' : 'w-12 h-12 rounded-full'">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:-translate-y-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
-            <span class="whitespace-nowrap font-bold text-sm ml-2 transition-all duration-300" :class="isFabExpanded ? 'opacity-100 translate-x-0 w-auto' : 'opacity-0 translate-x-4 w-0'">{{ 'Volver arriba' }}</span>
+          <button
+            v-if="showFab"
+            @click="scrollToTop"
+            class="fixed bottom-10 right-8 z-40 bg-accent hover:bg-accent-hover text-white shadow-sm flex items-center justify-center overflow-hidden transition-all duration-300 ease-in-out cursor-pointer active:scale-95 group"
+            :class="
+              isFabExpanded
+                ? 'w-32 h-12 rounded-xl px-4'
+                : 'w-12 h-12 rounded-full'
+            "
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              class="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:-translate-y-1"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="3"
+                d="M5 10l7-7m0 0l7 7m-7-7v18"
+              />
+            </svg>
+            <span
+              class="whitespace-nowrap font-bold text-sm ml-2 transition-all duration-300"
+              :class="
+                isFabExpanded
+                  ? 'opacity-100 translate-x-0 w-auto'
+                  : 'opacity-0 translate-x-4 w-0'
+              "
+              >{{ "Volver arriba" }}</span
+            >
           </button>
         </Transition>
-
       </div>
     </div>
 
@@ -211,93 +371,184 @@
     >
       <template #header-actions>
         <div class="flex items-center gap-2 mr-2">
-          <button @click.stop="txDialogVisible = false" class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">
+          <button
+            @click.stop="txDialogVisible = false"
+            class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-secondary rounded-lg text-xs font-bold transition-colors cursor-pointer"
+          >
             {{ t.common.cancel }}
           </button>
-          <button @click.stop="handleAddTx" :disabled="isSubmittingTx" class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50">
-            {{ isSubmittingTx ? '...' : t.common.save }}
+          <button
+            @click.stop="handleAddTx"
+            :disabled="isSubmittingTx"
+            class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50"
+          >
+            {{ isSubmittingTx ? "..." : t.common.save }}
           </button>
         </div>
       </template>
 
       <div class="p-6">
         <form @submit.prevent="handleAddTx" class="space-y-4">
-          <BaseInput v-model="newTx.part_oem" :label="tExt.labelOemNo" :placeholder="tExt.placeholderOem" />
-          <BaseInput v-model="newTx.part_name" :label="tExt.labelPartName" :placeholder="tExt.placeholderPartName" />
-          <BaseInput v-model.number="newTx.quantity" type="number" min="1" :label="tExt.labelQuantity" />
-          <BaseInput v-model.number="newTx.unit_price" type="number" step="0.01" min="0" :label="tExt.labelUnitPrice" />
-          <BaseInput v-model="newTx.customer_or_supplier" :label="tExt.labelCustomerSupplier" :placeholder="tExt.placeholderCustomerSupplier" />
+          <BaseInput
+            v-model="newTx.part_oem"
+            :label="tExt.labelOemNo"
+            :placeholder="tExt.placeholderOem"
+          />
+          <BaseInput
+            v-model="newTx.part_name"
+            :label="tExt.labelPartName"
+            :placeholder="tExt.placeholderPartName"
+          />
+          <BaseInput
+            v-model.number="newTx.quantity"
+            type="number"
+            min="1"
+            :label="tExt.labelQuantity"
+          />
+          <BaseInput
+            v-model.number="newTx.unit_price"
+            type="number"
+            step="0.01"
+            min="0"
+            :label="tExt.labelUnitPrice"
+          />
+          <BaseInput
+            v-model="newTx.customer_or_supplier"
+            :label="tExt.labelCustomerSupplier"
+            :placeholder="tExt.placeholderCustomerSupplier"
+          />
         </form>
       </div>
     </SideDrawer>
 
-    
-
     <!-- 新增客户弹窗 -->
-    <div v-if="clientDialogVisible" class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4">
-      <div class="bg-surface  rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100 ">
-        <div class="px-6 py-5 border-b border-slate-100 ">
-          <h3 class="font-bold text-base text-primary ">{{ t.clients.addBtn }}</h3>
+    <div
+      v-if="clientDialogVisible"
+      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4"
+    >
+      <div
+        class="bg-surface rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-line"
+      >
+        <div class="px-6 py-5 border-b border-line">
+          <h3 class="font-bold text-base text-primary">
+            {{ t.clients.addBtn }}
+          </h3>
         </div>
         <div class="p-6 space-y-4">
           <div class="grid grid-cols-2 gap-4">
-            <BaseInput v-model="newClient.name" :label="'Nombre (Contacto)'" placeholder="Ej: Juan Pérez" />
-            <BaseInput v-model="newClient.store_name" :label="'Tienda'" placeholder="Ej: Auto Taller Valencia" />
+            <BaseInput
+              v-model="newClient.name"
+              :label="'Nombre (Contacto)'"
+              placeholder="Ej: Juan Pérez"
+            />
+            <BaseInput
+              v-model="newClient.store_name"
+              :label="'Tienda'"
+              placeholder="Ej: Auto Taller Valencia"
+            />
           </div>
 
           <div class="grid grid-cols-2 gap-4">
-            <BaseSelect 
-              v-model="newClient.client_type" 
+            <BaseSelect
+              v-model="newClient.client_type"
               :label="t.clients.colType"
               :options="[
                 { label: tExt.optRegular, value: 'Regular' },
                 { label: tExt.optTaller, value: 'Taller' },
-                { label: tExt.optMayorista, value: 'Mayorista' }
-              ]" 
+                { label: tExt.optMayorista, value: 'Mayorista' },
+              ]"
             />
-            <BaseInput v-model="newClient.phone" :label="t.clients.colPhone" placeholder="+58 412..." />
+            <BaseInput
+              v-model="newClient.phone"
+              :label="t.clients.colPhone"
+              placeholder="+58 412..."
+            />
           </div>
 
           <div class="grid grid-cols-2 gap-4">
-            <BaseInput v-model="newClient.address" :label="t.clients.colAddress" placeholder="Caracas / Valencia" />
-            <BaseInput v-model="newClient.rif_or_cedula" :label="t.clients.colRif" placeholder="J-31234567-8" />
+            <BaseInput
+              v-model="newClient.address"
+              :label="t.clients.colAddress"
+              placeholder="Caracas / Valencia"
+            />
+            <BaseInput
+              v-model="newClient.rif_or_cedula"
+              :label="t.clients.colRif"
+              placeholder="J-31234567-8"
+            />
           </div>
-          
+
           <div class="grid grid-cols-2 gap-4">
-            <BaseInput v-model.number="newClient.credit_limit" type="number" :label="'Límite de Crédito (USD)'" placeholder="500.00" />
-            <BaseInput v-model.number="newClient.payment_terms" type="number" :label="'Plazo (Días)'" placeholder="30" />
+            <BaseInput
+              v-model.number="newClient.credit_limit"
+              type="number"
+              :label="'Límite de Crédito (USD)'"
+              placeholder="500.00"
+            />
+            <BaseInput
+              v-model.number="newClient.payment_terms"
+              type="number"
+              :label="'Plazo (Días)'"
+              placeholder="30"
+            />
           </div>
         </div>
-        
-        <div class="px-6 py-4 bg-surface-raised  border-t border-slate-100  flex justify-end gap-3">
-          <button @click="clientDialogVisible = false" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600  hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors">{{ t.common.cancel }}</button>
-          <button @click="handleAddClient(tExt)" class="px-5 py-2 rounded-xl text-sm font-medium bg-accent text-white hover:bg-accent-hover shadow-md">{{ t.common.save }}</button>
+
+        <div
+          class="px-6 py-4 bg-surface-raised border-t border-line flex justify-end gap-3"
+        >
+          <button
+            @click="clientDialogVisible = false"
+            class="px-4 py-2 rounded-xl text-sm font-medium text-secondary hover:bg-slate-200/60 hover:bg-surface-raised transition-colors"
+          >
+            {{ t.common.cancel }}
+          </button>
+          <button
+            @click="handleAddClient(tExt)"
+            class="px-5 py-2 rounded-xl text-sm font-medium bg-accent text-white hover:bg-accent-hover shadow-md"
+          >
+            {{ t.common.save }}
+          </button>
         </div>
       </div>
     </div>
 
     <!-- 安全密钥验证弹窗 -->
-    <div v-if="resetModalVisible" class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4">
-      <div class="erp-modal-content bg-surface  rounded-xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200/60 /60 p-6 flex flex-col gap-4">
+    <div
+      v-if="resetModalVisible"
+      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4"
+    >
+      <div
+        class="erp-modal-content bg-surface rounded-xl shadow-2xl max-w-sm w-full overflow-hidden border border-line/60 /60 p-6 flex flex-col gap-4"
+      >
         <div class="text-center space-y-1.5">
-          <div class="w-12 h-12 rounded-xl bg-amber-500 mx-auto flex items-center justify-center text-white shadow-sm">
-            </div>
-          <h3 class="font-bold text-base text-primary">{{ tExt.resetPinTitle }}</h3>
-          <p class="text-xs text-slate-400">{{ tExt.resetPinDesc }}</p>
+          <div
+            class="w-12 h-12 rounded-xl bg-amber-500 mx-auto flex items-center justify-center text-white shadow-sm"
+          ></div>
+          <h3 class="font-bold text-base text-primary">
+            {{ tExt.resetPinTitle }}
+          </h3>
+          <p class="text-xs text-muted">{{ tExt.resetPinDesc }}</p>
         </div>
 
-        <BaseInput 
-          v-model="resetPinInput" 
-          type="password" 
-          :placeholder="tExt.resetPinPlace" 
-          @keyup.enter="submitResetPassword" 
+        <BaseInput
+          v-model="resetPinInput"
+          type="password"
+          :placeholder="tExt.resetPinPlace"
+          @keyup.enter="submitResetPassword"
         />
 
         <div class="flex gap-3 pt-1">
-          <button @click="resetModalVisible = false" class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-surface-muted text-slate-600 hover:bg-slate-200 transition-colors">
+          <button
+            @click="resetModalVisible = false"
+            class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-surface-muted text-secondary hover:bg-slate-200 transition-colors"
+          >
             {{ t.common.cancel }}
           </button>
-          <button @click="submitResetPassword" class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 shadow-md transition-colors">
+          <button
+            @click="submitResetPassword"
+            class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 shadow-md transition-colors"
+          >
             {{ tExt.btnConfirmReset }}
           </button>
         </div>
@@ -361,416 +612,559 @@
       :is-error="isErrorMessage"
       @close="closeSuccessModal"
     />
-
   </div>
   <UpdateBanner :visible="isLoggedIn" />
   <ChangePasswordModal v-model="showChangePwd" />
 </template>
 
 <script setup>
-import ChangePasswordModal from './components/ChangePasswordModal.vue'
-const showChangePwd = ref(false)
-
+import ChangePasswordModal from "./components/ChangePasswordModal.vue";
+const showChangePwd = ref(false);
 
 const handleCreatePoFromSuggestions = (items) => {
-  pendingPoItems.value = items
-  activeTab.value = 'procurement'
-}
+  pendingPoItems.value = items;
+  activeTab.value = "procurement";
+};
 
-import { FileText, Lock, Plus, XCircle } from 'lucide-vue-next';
+import { FileText, Lock, Plus, XCircle } from "lucide-vue-next";
 
-import BaseInput from './components/ui/BaseInput.vue'
-import BaseSelect from './components/ui/BaseSelect.vue'
-import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue'
-import { useTheme } from './composables/useTheme'
+import BaseInput from "./components/ui/BaseInput.vue";
+import BaseSelect from "./components/ui/BaseSelect.vue";
+import {
+  ref,
+  computed,
+  defineAsyncComponent,
+  onMounted,
+  onUnmounted,
+  watch,
+} from "vue";
+import { useTheme } from "./composables/useTheme";
 
-useTheme()
+useTheme();
 
-const isMobile = ref(window.innerWidth < 768)
-window.addEventListener('resize', () => {
-  isMobile.value = window.innerWidth < 768
-})
+const isMobile = ref(window.innerWidth < 768);
+window.addEventListener("resize", () => {
+  isMobile.value = window.innerWidth < 768;
+});
 
-const StaffManagementView = defineAsyncComponent(() => import('./components/StaffManagementView.vue'))
-const CashRegisterView = defineAsyncComponent(() => import('./components/CashRegisterView.vue'))
-const FmcgWalletView = defineAsyncComponent(() => import('./components/FmcgWalletView.vue'))
-import OfflineIndicator from './components/OfflineIndicator.vue'
-import { setOfflineEnqueue } from './utils/api'
-import { enqueueToOffline } from './composables/useOfflineQueue'
+const StaffManagementView = defineAsyncComponent(
+  () => import("./components/StaffManagementView.vue"),
+);
+const CashRegisterView = defineAsyncComponent(
+  () => import("./components/CashRegisterView.vue"),
+);
+const FmcgWalletView = defineAsyncComponent(
+  () => import("./components/FmcgWalletView.vue"),
+);
+import OfflineIndicator from "./components/OfflineIndicator.vue";
+import { setOfflineEnqueue } from "./utils/api";
+import { enqueueToOffline } from "./composables/useOfflineQueue";
 
-setOfflineEnqueue(enqueueToOffline)
-import { useI18n } from './composables/useI18n'
+setOfflineEnqueue(enqueueToOffline);
+import { useI18n } from "./composables/useI18n";
 
-import Sidebar from './components/Sidebar.vue'
-import SideDrawer from './components/SideDrawer.vue'
-import ThemeSwitcher from './components/ThemeSwitcher.vue'
-import LoginView from './components/LoginView.vue'
-import ConfirmDialog from './components/ConfirmDialog.vue'
-import ImageGalleryModal from './components/ImageGalleryModal.vue'
-import GlobalNoticeModal from './components/GlobalNoticeModal.vue'
-import GlobalSearchModal from './components/GlobalSearchModal.vue'
-import MobileLayout from './mobile/MobileLayout.vue'
+import Sidebar from "./components/Sidebar.vue";
+import SideDrawer from "./components/SideDrawer.vue";
+import ThemeSwitcher from "./components/ThemeSwitcher.vue";
+import LoginView from "./components/LoginView.vue";
+import ConfirmDialog from "./components/ConfirmDialog.vue";
+import ImageGalleryModal from "./components/ImageGalleryModal.vue";
+import GlobalNoticeModal from "./components/GlobalNoticeModal.vue";
+import GlobalSearchModal from "./components/GlobalSearchModal.vue";
+import MobileLayout from "./mobile/MobileLayout.vue";
 
-const DashboardView = defineAsyncComponent(() => import('./components/DashboardView.vue'))
-const FinancialView = defineAsyncComponent(() => import('./components/FinancialView.vue'))
-const PartsView = defineAsyncComponent(() => import('./components/PartsView.vue'))
-const ClientsView = defineAsyncComponent(() => import('./components/ClientsView.vue'))
-const TransactionsView = defineAsyncComponent(() => import('./components/TransactionsView.vue'))
-const PosView = defineAsyncComponent(() => import('./components/PosView.vue'))
-const QuotationView = defineAsyncComponent(() => import('./components/QuotationView.vue'))
-const BackupView = defineAsyncComponent(() => import('./components/BackupView.vue'))
-const AuditLogsView = defineAsyncComponent(() => import('./components/AuditLogsView.vue'))
-const PurchaseOrdersView = defineAsyncComponent(() => import('./components/ProcurementCenterView.vue'))
-const QuotationListView = defineAsyncComponent(() => import('./components/QuotationListView.vue'))
-const GastosView = defineAsyncComponent(() => import('./components/GastosView.vue'))
+const DashboardView = defineAsyncComponent(
+  () => import("./components/DashboardView.vue"),
+);
+const FinancialView = defineAsyncComponent(
+  () => import("./components/FinancialView.vue"),
+);
+const PartsView = defineAsyncComponent(
+  () => import("./components/PartsView.vue"),
+);
+const ClientsView = defineAsyncComponent(
+  () => import("./components/ClientsView.vue"),
+);
+const TransactionsView = defineAsyncComponent(
+  () => import("./components/TransactionsView.vue"),
+);
+const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
+const QuotationView = defineAsyncComponent(
+  () => import("./components/QuotationView.vue"),
+);
+const BackupView = defineAsyncComponent(
+  () => import("./components/BackupView.vue"),
+);
+const AuditLogsView = defineAsyncComponent(
+  () => import("./components/AuditLogsView.vue"),
+);
+const PurchaseOrdersView = defineAsyncComponent(
+  () => import("./components/ProcurementCenterView.vue"),
+);
+const QuotationListView = defineAsyncComponent(
+  () => import("./components/QuotationListView.vue"),
+);
+const GastosView = defineAsyncComponent(
+  () => import("./components/GastosView.vue"),
+);
 
-import { apiFetch, apiUrl } from './utils/api'
-import { useExports } from './composables/useExports'
-import { usePlugins } from './composables/usePlugins'
-import { useTxActions } from './composables/useTxActions'
-import { usePartActions } from './composables/usePartActions'
-import { useClientActions } from './composables/useClientActions'
-import { useAuth } from './composables/useAuth'
-import { usePermissions } from './composables/usePermissions'
-import { useNotifications } from './composables/useNotifications'
-import { useInventory } from './composables/useInventory'
-import { usePosCart } from './composables/usePosCart'
-import { useClock } from './composables/useClock'
-import { useGallery } from './composables/useGallery'
-import UpdateBanner from './components/UpdateBanner.vue'
+import { apiFetch, apiUrl } from "./utils/api";
+import { useExports } from "./composables/useExports";
+import { usePlugins } from "./composables/usePlugins";
+import { useTxActions } from "./composables/useTxActions";
+import { usePartActions } from "./composables/usePartActions";
+import { useClientActions } from "./composables/useClientActions";
+import { useAuth } from "./composables/useAuth";
+import { usePermissions } from "./composables/usePermissions";
+import { useNotifications } from "./composables/useNotifications";
+import { useInventory } from "./composables/useInventory";
+import { usePosCart } from "./composables/usePosCart";
+import { useClock } from "./composables/useClock";
+import { useGallery } from "./composables/useGallery";
+import UpdateBanner from "./components/UpdateBanner.vue";
 
-const { t } = useI18n()
+const { t } = useI18n();
 
-const mobileMenuOpen = ref(false)
-const isSidebarCollapsed = ref(false)
-const searchQuery = ref('')
-const clientSearchQuery = ref('')
-const selectedBrand = ref('ALL')
-const isGlobalSearchVisible = ref(false)
-const partsIsDirty = ref(false)
-const pendingTab = ref(null)
-const globalUnsavedModalVisible = ref(false)
-const deleteModalVisible = ref(false)
-const targetQuote = ref(null)
+const mobileMenuOpen = ref(false);
+const isSidebarCollapsed = ref(false);
+const searchQuery = ref("");
+const clientSearchQuery = ref("");
+const selectedBrand = ref("ALL");
+const isGlobalSearchVisible = ref(false);
+const partsIsDirty = ref(false);
+const pendingTab = ref(null);
+const globalUnsavedModalVisible = ref(false);
+const deleteModalVisible = ref(false);
+const targetQuote = ref(null);
 
 const {
-  bcvRate, partsList, clientsList, transactionsList, transactionsMeta, quotationsList,
-  stats, brandsList,
-  fetchParts, fetchClients, fetchTransactions, fetchQuotations,
-  fetchDashboardStats, fetchBcvRate, updateBcvRate, refreshAll
-} = useInventory()
-
-const { cartItems, quoteClientName, quoteClientId, selectedPaymentMethod, paymentReference, addToCart } = usePosCart()
-
-const { successModalVisible, successModalMessage, isErrorMessage, showSuccessModal, closeSuccessModal } = useNotifications()
+  bcvRate,
+  partsList,
+  clientsList,
+  transactionsList,
+  transactionsMeta,
+  quotationsList,
+  stats,
+  brandsList,
+  fetchParts,
+  fetchClients,
+  fetchTransactions,
+  fetchQuotations,
+  fetchDashboardStats,
+  fetchBcvRate,
+  updateBcvRate,
+  refreshAll,
+} = useInventory();
 
 const {
-  isLoggedIn, currentAdminUser, currentUserObj,
-  loginForm, loginError, resetMessage,
-  resetModalVisible, resetPinInput,
-  handleLogin, handleLogout, openResetModal, submitResetPassword, validateSession
-} = useAuth()
+  cartItems,
+  quoteClientName,
+  quoteClientId,
+  selectedPaymentMethod,
+  paymentReference,
+  addToCart,
+} = usePosCart();
 
-const { hasPermission, getDefaultAllowedTab } = usePermissions()
+const {
+  successModalVisible,
+  successModalMessage,
+  isErrorMessage,
+  showSuccessModal,
+  closeSuccessModal,
+} = useNotifications();
 
-const { isPluginEnabled } = usePlugins()
-const pendingPoItems = ref(null)
-const activeTab = ref(getDefaultAllowedTab())
+const {
+  isLoggedIn,
+  currentAdminUser,
+  currentUserObj,
+  loginForm,
+  loginError,
+  resetMessage,
+  resetModalVisible,
+  resetPinInput,
+  handleLogin,
+  handleLogout,
+  openResetModal,
+  submitResetPassword,
+  validateSession,
+} = useAuth();
 
-const { 
-  txDialogVisible, isSubmittingTx, newTx, 
-  deleteTxModalVisible, targetTxForDelete, 
-  handleAddTx, openDeleteTxModal, confirmDeleteTx, handleConvertToPos 
-} = useTxActions({ activeTab })
+const { hasPermission, getDefaultAllowedTab } = usePermissions();
 
-const { 
-  dialogVisible, deletePartModalVisible, targetPartForDelete, newPart, newPartMargin, onNewPartMarginInput, selectedFiles,
-  handleFileChange, handleAddPart, openDeletePartModal, confirmDeletePart
-} = usePartActions()
+const { isPluginEnabled } = usePlugins();
+const pendingPoItems = ref(null);
+const activeTab = ref(getDefaultAllowedTab());
 
-const { 
-  clientDialogVisible, deleteClientModalVisible, targetClient, newClient,
-  handleAddClient, openDeleteClientModal, confirmDeleteClient
-} = useClientActions()
+const {
+  txDialogVisible,
+  isSubmittingTx,
+  newTx,
+  deleteTxModalVisible,
+  targetTxForDelete,
+  handleAddTx,
+  openDeleteTxModal,
+  confirmDeleteTx,
+  handleConvertToPos,
+} = useTxActions({ activeTab });
 
-const { galleryModalVisible, currentGalleryImages, currentGalleryIndex, openGallery, prevGalleryImage, nextGalleryImage } = useGallery()
-const { exportTransactionsExcel, exportPartsExcel, exportClientsExcel, downloadDatabaseBackup, downloadPartsTemplate } = useExports()
-const { currentDateTime } = useClock()
+const {
+  dialogVisible,
+  deletePartModalVisible,
+  targetPartForDelete,
+  newPart,
+  newPartMargin,
+  onNewPartMarginInput,
+  selectedFiles,
+  handleFileChange,
+  handleAddPart,
+  openDeletePartModal,
+  confirmDeletePart,
+} = usePartActions();
+
+const {
+  clientDialogVisible,
+  deleteClientModalVisible,
+  targetClient,
+  newClient,
+  handleAddClient,
+  openDeleteClientModal,
+  confirmDeleteClient,
+} = useClientActions();
+
+const {
+  galleryModalVisible,
+  currentGalleryImages,
+  currentGalleryIndex,
+  openGallery,
+  prevGalleryImage,
+  nextGalleryImage,
+} = useGallery();
+const {
+  exportTransactionsExcel,
+  exportPartsExcel,
+  exportClientsExcel,
+  downloadDatabaseBackup,
+  downloadPartsTemplate,
+} = useExports();
+const { currentDateTime } = useClock();
 
 const tExt = computed(() => {
   return {
-    welcomeUser: 'Bienvenido',
-    noPermissionMsg1: 'La cuenta (',
-    noPermissionMsg2: ') no tiene permiso de acceso. Redirigiendo a su área de trabajo.',
-    goToWorkspace: 'Ir a mi área de trabajo',
-    dialogAddPartTitle: 'Registrar Nuevo Producto',
-    placeholderOem: 'Ej: 17801-74060',
-    placeholderName: 'Ej: Filtro de aire',
-    placeholderCategory: 'Filtros / Suspensión',
-    placeholderBrand: 'Toyota / Mack / GENERAL',
-    labelCrossRef: 'Referencias Cruzadas / Notas',
-    placeholderCrossRef: 'Ej: WIX: 51348 / Donaldson: P550020...',
-    labelImages: 'Fotos del producto (Máx. 5)',
-    placeholderClientName: 'Ej: Auto Taller Valencia C.A.',
-    optRegular: 'Regular (Minorista)',
-    optTaller: 'Taller (Mecánico)',
-    optMayorista: 'Mayorista (Distribuidor)',
-    resetPinTitle: 'Verificación de PIN',
-    resetPinDesc: 'Ingrese el PIN de seguridad para restablecer la contraseña del administrador',
-    resetPinPlace: 'Ingresar PIN...',
-    btnConfirmReset: 'Confirmar',
-    confirmDeleteQuote: 'Confirmar eliminación de cotización',
-    confirmDeleteQuoteMsg: '¿Eliminar permanentemente esta cotización?',
-    confirmDeletePart: 'Confirmar eliminación de repuesto',
-    confirmDeleteClient: 'Confirmar eliminación de cliente',
-    confirmDeleteTxTitle: 'Confirmar eliminación de transacción',
-    confirmDeleteTxMsg: 'Se restaurará automáticamente el inventario.',
-    toastPosExit: 'Solo tiene permisos de caja. Cerrando sesión de forma segura.',
-    toastClientDeleted: '¡Cliente eliminado con éxito!',
-    toastPartAdded: '¡Producto registrado con éxito!',
-    toastClientAdded: '¡Cliente creado con éxito!',
-    toastErrorUnknown: 'Error desconocido',
-    toastServerError: '¡Error de conexión al servidor!',
-    dialogAddTxTitle: 'Registrar Movimiento',
-    toastTxAdded: 'Registro guardado',    labelOemNo: 'Nro. OEM',
-    placeholderOem: 'Ingrese OEM',
-    labelPartName: 'Nombre Producto',
-    placeholderPartName: 'Ingrese nombre',
-    labelQuantity: 'Cantidad',
-    labelUnitPrice: 'Precio Unitario',
-    labelCustomerSupplier: 'Cliente/Proveedor',
-    placeholderCustomerSupplier: 'Entidad vinculada',
-    permissionDenied: 'Permiso denegado',
-    serverUnknownError: 'Error desconocido del servidor',
-
-  }
-})
+    welcomeUser: "Bienvenido",
+    noPermissionMsg1: "La cuenta (",
+    noPermissionMsg2:
+      ") no tiene permiso de acceso. Redirigiendo a su área de trabajo.",
+    goToWorkspace: "Ir a mi área de trabajo",
+    dialogAddPartTitle: "Registrar Nuevo Producto",
+    placeholderOem: "Ej: 17801-74060",
+    placeholderName: "Ej: Filtro de aire",
+    placeholderCategory: "Filtros / Suspensión",
+    placeholderBrand: "Toyota / Mack / GENERAL",
+    labelCrossRef: "Referencias Cruzadas / Notas",
+    placeholderCrossRef: "Ej: WIX: 51348 / Donaldson: P550020...",
+    labelImages: "Fotos del producto (Máx. 5)",
+    placeholderClientName: "Ej: Auto Taller Valencia C.A.",
+    optRegular: "Regular (Minorista)",
+    optTaller: "Taller (Mecánico)",
+    optMayorista: "Mayorista (Distribuidor)",
+    resetPinTitle: "Verificación de PIN",
+    resetPinDesc:
+      "Ingrese el PIN de seguridad para restablecer la contraseña del administrador",
+    resetPinPlace: "Ingresar PIN...",
+    btnConfirmReset: "Confirmar",
+    confirmDeleteQuote: "Confirmar eliminación de cotización",
+    confirmDeleteQuoteMsg: "¿Eliminar permanentemente esta cotización?",
+    confirmDeletePart: "Confirmar eliminación de repuesto",
+    confirmDeleteClient: "Confirmar eliminación de cliente",
+    confirmDeleteTxTitle: "Confirmar eliminación de transacción",
+    confirmDeleteTxMsg: "Se restaurará automáticamente el inventario.",
+    toastPosExit:
+      "Solo tiene permisos de caja. Cerrando sesión de forma segura.",
+    toastClientDeleted: "¡Cliente eliminado con éxito!",
+    toastPartAdded: "¡Producto registrado con éxito!",
+    toastClientAdded: "¡Cliente creado con éxito!",
+    toastErrorUnknown: "Error desconocido",
+    toastServerError: "¡Error de conexión al servidor!",
+    dialogAddTxTitle: "Registrar Movimiento",
+    toastTxAdded: "Registro guardado",
+    labelOemNo: "Nro. OEM",
+    placeholderOem: "Ingrese OEM",
+    labelPartName: "Nombre Producto",
+    placeholderPartName: "Ingrese nombre",
+    labelQuantity: "Cantidad",
+    labelUnitPrice: "Precio Unitario",
+    labelCustomerSupplier: "Cliente/Proveedor",
+    placeholderCustomerSupplier: "Entidad vinculada",
+    permissionDenied: "Permiso denegado",
+    serverUnknownError: "Error desconocido del servidor",
+  };
+});
 
 const handleExitPos = () => {
-  const role = currentUserObj.value?.role || 'staff'
-  const hasBackendAccess = hasPermission('parts:view') || 
-                           hasPermission('clients:view') || 
-                           hasPermission('financial:view') || 
-                           hasPermission('settings:manage') || 
-                           hasPermission('users:manage') ||
-                           role === 'admin' || 
-                           role === 'super_admin'
+  const role = currentUserObj.value?.role || "staff";
+  const hasBackendAccess =
+    hasPermission("parts:view") ||
+    hasPermission("clients:view") ||
+    hasPermission("financial:view") ||
+    hasPermission("settings:manage") ||
+    hasPermission("users:manage") ||
+    role === "admin" ||
+    role === "super_admin";
 
   if (!hasBackendAccess) {
-    showSuccessModal(tExt.value.toastPosExit)
-    setTimeout(() => { handleLogout() }, 1500)
+    showSuccessModal(tExt.value.toastPosExit);
+    setTimeout(() => {
+      handleLogout();
+    }, 1500);
   } else {
-    activeTab.value = getDefaultAllowedTab()
+    activeTab.value = getDefaultAllowedTab();
   }
-}
+};
 
 const checkAndSwitchTab = (tab) => {
-  activeTab.value = tab
-}
-
+  activeTab.value = tab;
+};
 
 const handleTabChange = (newTab) => {
-  if (activeTab.value === 'parts' && partsIsDirty.value && newTab !== 'parts') {
-    pendingTab.value = newTab
-    globalUnsavedModalVisible.value = true
-    return
+  if (activeTab.value === "parts" && partsIsDirty.value && newTab !== "parts") {
+    pendingTab.value = newTab;
+    globalUnsavedModalVisible.value = true;
+    return;
   }
-  activeTab.value = newTab
-}
+  activeTab.value = newTab;
+};
 
 const handleMenuClick = (key) => {
-  if (activeTab.value === 'parts' && partsIsDirty.value && key !== 'parts') {
-    pendingTab.value = key
-    globalUnsavedModalVisible.value = true
-    return
+  if (activeTab.value === "parts" && partsIsDirty.value && key !== "parts") {
+    pendingTab.value = key;
+    globalUnsavedModalVisible.value = true;
+    return;
   }
-  if (key === 'dashboard') fetchDashboardStats()
-  if (key === 'clients' || key === 'pos') fetchClients()
-  if (key === 'quotations') fetchQuotations()
-  if (key === 'transactions') {
-    txCurrentTab.value = 'ALL'
-    fetchTransactions({ page: 1, type: '' })
+  if (key === "dashboard") fetchDashboardStats();
+  if (key === "clients" || key === "pos") fetchClients();
+  if (key === "quotations") fetchQuotations();
+  if (key === "transactions") {
+    txCurrentTab.value = "ALL";
+    fetchTransactions({ page: 1, type: "" });
   }
-}
+};
 
-const txCurrentTab = ref('ALL')
+const txCurrentTab = ref("ALL");
 
-const txSearchQuery = ref('')
-const txStartDate = ref('')
-const txEndDate = ref('')
+const txSearchQuery = ref("");
+const txStartDate = ref("");
+const txEndDate = ref("");
 
 const onTransactionsChangeTab = (tab) => {
-  txCurrentTab.value = tab
-  fetchTransactions({ 
-    page: 1, 
-    type: tab === 'ALL' ? '' : tab,
+  txCurrentTab.value = tab;
+  fetchTransactions({
+    page: 1,
+    type: tab === "ALL" ? "" : tab,
     q: txSearchQuery.value,
     startDate: txStartDate.value,
-    endDate: txEndDate.value
-  })
-}
+    endDate: txEndDate.value,
+  });
+};
 
 const onTransactionsChangePage = (page) => {
   fetchTransactions({
     page,
-    type: txCurrentTab.value === 'ALL' ? '' : txCurrentTab.value,
+    type: txCurrentTab.value === "ALL" ? "" : txCurrentTab.value,
     q: txSearchQuery.value,
     startDate: txStartDate.value,
-    endDate: txEndDate.value
-  })
-}
+    endDate: txEndDate.value,
+  });
+};
 
 const onTransactionsSearchChange = (params) => {
-  txSearchQuery.value = params.q
-  txStartDate.value = params.startDate
-  txEndDate.value = params.endDate
+  txSearchQuery.value = params.q;
+  txStartDate.value = params.startDate;
+  txEndDate.value = params.endDate;
   fetchTransactions({
     page: 1,
-    type: txCurrentTab.value === 'ALL' ? '' : txCurrentTab.value,
+    type: txCurrentTab.value === "ALL" ? "" : txCurrentTab.value,
     q: txSearchQuery.value,
     startDate: txStartDate.value,
-    endDate: txEndDate.value
-  })
-}
+    endDate: txEndDate.value,
+  });
+};
 
 const handleImportParts = async (e) => {
-  const file = e.target.files[0]
-  if (!file) return
-  const formData = new FormData()
-  formData.append('file', file)
-  const res = await apiFetch('/api/import/parts', { method: 'POST', body: formData })
-  if (res.ok) { fetchParts(); fetchDashboardStats(); }
-}
-
-const openDeleteModal = (q) => { targetQuote.value = q; deleteModalVisible.value = true }
-const confirmDeleteQuotation = async () => {
-  if (!targetQuote.value) return
-  if ((await apiFetch(`/api/quotations/${targetQuote.value.id}`, { method: 'DELETE' })).ok) {
-    deleteModalVisible.value = false; targetQuote.value = null; fetchQuotations()
+  const file = e.target.files[0];
+  if (!file) return;
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await apiFetch("/api/import/parts", {
+    method: "POST",
+    body: formData,
+  });
+  if (res.ok) {
+    fetchParts();
+    fetchDashboardStats();
   }
-}
+};
+
+const openDeleteModal = (q) => {
+  targetQuote.value = q;
+  deleteModalVisible.value = true;
+};
+const confirmDeleteQuotation = async () => {
+  if (!targetQuote.value) return;
+  if (
+    (
+      await apiFetch(`/api/quotations/${targetQuote.value.id}`, {
+        method: "DELETE",
+      })
+    ).ok
+  ) {
+    deleteModalVisible.value = false;
+    targetQuote.value = null;
+    fetchQuotations();
+  }
+};
 
 watch(isLoggedIn, (newVal) => {
   if (newVal) {
-    activeTab.value = getDefaultAllowedTab()
-    refreshAll()
+    activeTab.value = getDefaultAllowedTab();
+    refreshAll();
   } else {
-    activeTab.value = 'dashboard' 
+    activeTab.value = "dashboard";
   }
-})
+});
 
-watch(currentUserObj, (newUser) => {
-  if (isLoggedIn.value && newUser && newUser.username) {
-    const defaultTab = getDefaultAllowedTab()
-    if (defaultTab !== 'dashboard' || !newUser.permissions || newUser.permissions.length === 0) {
-       activeTab.value = defaultTab
+watch(
+  currentUserObj,
+  (newUser) => {
+    if (isLoggedIn.value && newUser && newUser.username) {
+      const defaultTab = getDefaultAllowedTab();
+      if (
+        defaultTab !== "dashboard" ||
+        !newUser.permissions ||
+        newUser.permissions.length === 0
+      ) {
+        activeTab.value = defaultTab;
+      }
     }
-  }
-}, { deep: true })
-
+  },
+  { deep: true },
+);
 
 const handleGlobalSelect = ({ type, item }) => {
-  if (type === 'part') {
-    activeTab.value = 'parts'
-    searchQuery.value = item.oem || item.name
-    selectedBrand.value = 'ALL'
-  } else if (type === 'client') {
-    activeTab.value = 'clients'
-    clientSearchQuery.value = item.name
+  if (type === "part") {
+    activeTab.value = "parts";
+    searchQuery.value = item.oem || item.name;
+    selectedBrand.value = "ALL";
+  } else if (type === "client") {
+    activeTab.value = "clients";
+    clientSearchQuery.value = item.name;
   }
-}
+};
 
-let _forbiddenDebounce = null
+let _forbiddenDebounce = null;
 const _onForbidden = (e) => {
-  clearTimeout(_forbiddenDebounce)
+  clearTimeout(_forbiddenDebounce);
   _forbiddenDebounce = setTimeout(() => {
-    showSuccessModal('' + (e.detail?.message || tExt.value.permissionDenied))
-  }, 100)
-}
+    showSuccessModal("" + (e.detail?.message || tExt.value.permissionDenied));
+  }, 100);
+};
 
 const _onGlobalApiError = (e) => {
-  const msg = e.detail?.message || tExt.value.serverUnknownError
-  showSuccessModal('' + msg) 
-}
+  const msg = e.detail?.message || tExt.value.serverUnknownError;
+  showSuccessModal("" + msg);
+};
 
-onMounted(() => window.addEventListener('api:global-error', _onGlobalApiError))
-onUnmounted(() => window.removeEventListener('api:global-error', _onGlobalApiError))
+onMounted(() => window.addEventListener("api:global-error", _onGlobalApiError));
+onUnmounted(() =>
+  window.removeEventListener("api:global-error", _onGlobalApiError),
+);
 
-onMounted(() => window.addEventListener('auth:forbidden', _onForbidden))
-onUnmounted(() => window.removeEventListener('auth:forbidden', _onForbidden))
+onMounted(() => window.addEventListener("auth:forbidden", _onForbidden));
+onUnmounted(() => window.removeEventListener("auth:forbidden", _onForbidden));
 
-
-const mainScrollRef = ref(null)
-const isFabExpanded = ref(true)
-const showFab = ref(false)
-let lastScrollTop = 0
+const mainScrollRef = ref(null);
+const isFabExpanded = ref(true);
+const showFab = ref(false);
+let lastScrollTop = 0;
 
 const handleScroll = (e) => {
-  const scrollTop = e.target.scrollTop
-  showFab.value = scrollTop > 200
+  const scrollTop = e.target.scrollTop;
+  showFab.value = scrollTop > 200;
   if (scrollTop > lastScrollTop) {
-    isFabExpanded.value = false
+    isFabExpanded.value = false;
   } else if (scrollTop < lastScrollTop) {
-    isFabExpanded.value = true
+    isFabExpanded.value = true;
   }
-  lastScrollTop = scrollTop <= 0 ? 0 : scrollTop
-}
+  lastScrollTop = scrollTop <= 0 ? 0 : scrollTop;
+};
 
 const scrollToTop = () => {
-  if (mainScrollRef.value) mainScrollRef.value.scrollTo({ top: 0, behavior: 'smooth' })
-}
+  if (mainScrollRef.value)
+    mainScrollRef.value.scrollTo({ top: 0, behavior: "smooth" });
+};
 
 onMounted(async () => {
-  window.addEventListener('keydown', handleGlobalKeydown)
-  if (!isLoggedIn.value) return
+  window.addEventListener("keydown", handleGlobalKeydown);
+  if (!isLoggedIn.value) return;
   if (await validateSession()) {
-    refreshAll()
+    refreshAll();
   }
-})
+});
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleGlobalKeydown)
-})
+  window.removeEventListener("keydown", handleGlobalKeydown);
+});
 
 // ================= 全局抽屉监听 (针对手工录入进销存) =================
 const handleGlobalClick = (e) => {
-  if (!txDialogVisible.value) return
+  if (!txDialogVisible.value) return;
   // 点击抽屉内部、按钮、输入框不关闭
-  if (e.target.closest('#side-drawer-panel')) return
-  if (e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return
-  
-  txDialogVisible.value = false
-}
+  if (e.target.closest("#side-drawer-panel")) return;
+  if (
+    e.target.closest("button") ||
+    e.target.closest("input") ||
+    e.target.closest("select")
+  )
+    return;
+
+  txDialogVisible.value = false;
+};
 
 const handleGlobalKeydown = (e) => {
-  if (e.key === 'Escape' && txDialogVisible.value) {
-    txDialogVisible.value = false
+  if (e.key === "Escape" && txDialogVisible.value) {
+    txDialogVisible.value = false;
   }
-}
+};
 
 onMounted(() => {
-  document.addEventListener('mousedown', handleGlobalClick)
-  window.addEventListener('keydown', handleGlobalKeydown)
-})
+  document.addEventListener("mousedown", handleGlobalClick);
+  window.addEventListener("keydown", handleGlobalKeydown);
+});
 
 onUnmounted(() => {
-  document.removeEventListener('mousedown', handleGlobalClick)
-  window.removeEventListener('keydown', handleGlobalKeydown)
-})
+  document.removeEventListener("mousedown", handleGlobalClick);
+  window.removeEventListener("keydown", handleGlobalKeydown);
+});
 // ====================================================================
-
 </script>
 
 <style>
 @media print {
-  body, html, #app, .fixed, main, header, footer, nav {
+  body,
+  html,
+  #app,
+  .fixed,
+  main,
+  header,
+  footer,
+  nav {
     visibility: hidden !important;
     background: white !important;
     height: auto !important;
     overflow: visible !important;
   }
-  
-  #print-section, #print-section * {
+
+  #print-section,
+  #print-section * {
     visibility: visible !important;
   }
 
@@ -782,14 +1176,14 @@ onUnmounted(() => {
     margin: 0 !important;
     padding: 2mm !important;
     display: block !important;
-    font-family: 'Courier New', Courier, monospace !important;
+    font-family: "Courier New", Courier, monospace !important;
     font-size: 12px !important;
     color: #000 !important;
   }
 
   @page {
     size: auto;
-    margin: 0mm; 
+    margin: 0mm;
   }
 }
 </style>
