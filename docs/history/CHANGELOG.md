@@ -7,7 +7,22 @@
 ## [Unreleased] - 待发布
 *(开发中的新功能)*
 
-## [4.5.0] - 2026-10-30
+## [4.5.0] - 2026-11-03
+
+### 🚀 重大更新 (BREAKING CHANGES)
+- **品牌全面升级**：系统名称由 `Tostiyk ERP` 正式更名为 `TOS ERP`。
+- **数据库重命名**：底层数据库文件由 `tostiyk_erp.db` 更改为 `tos_erp.db`。
+- **前端缓存刷新**：PWA Service Worker 缓存名修改为 `tos-erp-*`，旧版客户端需刷新一次以清理缓存。
+
+### 修复 (Fixed)
+- 修复了历史遗留的 UI 拼写错误（`TOSTIKYK` -> `TOS`），涉及侧边栏、主看板标题、客户对账单及小票打印。
+
+### 保留 (Preserved)
+- 为保持向后兼容，以下硬编码标识保持不变：
+  - 桌面端加密盐 `Tostiyk_ERP_Secret_2026` 及数据目录 `TostiykERP_Data`（保证旧版用户激活与数据正常）。
+  - 打印代理程序 `TostiykPrintAgent.exe`（已交付客户，不改名）。
+  - 前端 localStorage 登录 Token 及 IndexedDB 名称（避免用户强制掉线与离线订单丢失）。
+  - 实体公司名称及邮箱（如 `AUTOPARTES VENEZUELA`，用于抬头和小票）。
 
 ### 新增 (Added)
 - **财务账龄分析 (AR/AP)**：新增客户应收与供应商应付的账龄报表接口，支持导出带“未逾期 / 逾期 1-30 天 / 逾期 30 天以上”分桶的 CSV 文件。
