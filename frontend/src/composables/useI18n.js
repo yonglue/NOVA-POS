@@ -89,7 +89,7 @@ const translations = {
       suppliers: "Proveedores"
     },
     dashboard: {
-      title: "TOSTIKYK ERP - Resumen",
+      title: "TOS ERP - Resumen",
       subtitle: "Sistema de gestión de inventario y ventas",
       bcvLabel: "Tasa BCV:",
       assetTitle: "Valor de Inventario (USD)",

@@ -33,7 +33,7 @@ export function generateReceiptHtml(data) {
         </style>
       </head>
       <body>
-        <div class="text-center font-bold" style="font-size: 16px; margin-bottom: 4px;">TOSTIKYK ERP</div>
+        <div class="text-center font-bold" style="font-size: 16px; margin-bottom: 4px;">TOS ERP</div>
         <div class="text-center" style="margin-bottom: 10px;">RIF: J-12345678-9</div>
         <div class="divider"></div>
         

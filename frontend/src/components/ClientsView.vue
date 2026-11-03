@@ -462,7 +462,7 @@
         <div class="flex-1 overflow-y-auto p-6" id="statement-print-area">
           
           <div class="text-center pb-4 border-b border-line  mb-4">
-            <h2 class="text-xl font-black text-primary ">{{ 'TOSTIKYK ERP - Estado de Cuenta' }}</h2>
+            <h2 class="text-xl font-black text-primary ">{{ 'TOS ERP - Estado de Cuenta' }}</h2>
             <p class="text-xs text-muted  mt-1">{{ tExt.generatedTime }} {{ localeDateTime(new Date()) }}</p>
           </div>
 

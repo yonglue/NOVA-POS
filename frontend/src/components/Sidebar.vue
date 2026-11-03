@@ -23,7 +23,7 @@
           <Cpu :size="20" />
         </div>
         <div class="whitespace-nowrap transition-opacity duration-300">
-          <h1 class="font-bold text-sm tracking-tight text-primary ">TOSTIKYK ERP</h1>
+          <h1 class="font-bold text-sm tracking-tight text-primary ">TOS ERP</h1>
           <p class="text-[10px] text-slate-400 dark:text-muted font-medium tracking-wide">Automotive Parts System</p>
         </div>
       </div>
