@@ -6,7 +6,7 @@
     <PageHeader :icon="TrendingDown" :title="tExt.title" :subtitle="tExt.subtitle" />
 
     <!-- 统一工具栏 -->
-    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+    <div class="bg-surface p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         <div class="w-56 shrink-0">
           <BaseSearchInput 
@@ -23,11 +23,11 @@
     </div>
 
     <!-- ==================== 第三层：数据表格 ==================== -->
-    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div class="bg-surface rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[900px]">
           <thead>
-            <tr class="bg-slate-50 border-b border-slate-100 text-xs font-bold text-slate-500 uppercase tracking-wider">
+            <tr class="bg-surface-raised border-b border-slate-100 text-xs font-bold text-muted uppercase tracking-wider">
               <th class="py-4 px-6">{{ tExt.colDate }}</th>
               <th class="py-4 px-6">{{ tExt.colCategory }}</th>
               <th class="py-4 px-6">{{ tExt.colDesc }}</th>
@@ -51,17 +51,17 @@
                   {{ getCategoryLabel(item.category) }}
                 </span>
               </td>
-              <td class="py-4 px-6 font-medium text-slate-900">{{ item.description || '-' }}</td>
+              <td class="py-4 px-6 font-medium text-primary">{{ item.description || '-' }}</td>
               <td class="py-4 px-6 font-mono font-black" :class="item.currency === 'USD' ? 'text-emerald-600' : 'text-accent'">
                 {{ item.currency === 'USD' ? '$' : 'Bs.' }} {{ Number(item.amount).toFixed(2) }}
               </td>
-              <td class="py-4 px-6 font-mono font-bold text-slate-500">
+              <td class="py-4 px-6 font-mono font-bold text-muted">
                 $ {{ (item.currency === 'USD' ? item.amount : item.amount / item.exchange_rate).toFixed(2) }}
               </td>
-              <td class="py-4 px-6 text-xs font-semibold text-slate-500">
+              <td class="py-4 px-6 text-xs font-semibold text-muted">
                 {{ getPaymentMethodLabel(item.payment_method) }}
               </td>
-              <td class="py-4 px-6 text-xs text-slate-500">
+              <td class="py-4 px-6 text-xs text-muted">
                 {{ item.created_by }}
               </td>
               <td class="py-4 px-6 text-center" @click.stop>
@@ -104,7 +104,7 @@
             <div class="font-black text-rose-600 text-2xl font-mono">
               {{ currentExpense?.currency === 'USD' ? '$' : 'Bs.' }} {{ Number(currentExpense?.amount || 0).toFixed(2) }}
             </div>
-            <div class="text-xs text-slate-500 font-mono mt-1">
+            <div class="text-xs text-muted font-mono mt-1">
               ≈ ${{ (currentExpense?.currency === 'USD' ? currentExpense?.amount : currentExpense?.amount / currentExpense?.exchange_rate || 0).toFixed(2) }}
             </div>
           </div>
@@ -112,11 +112,11 @@
           <div class="grid grid-cols-2 gap-4 text-sm">
             <div>
               <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colDate }}</p>
-              <p class="font-mono font-bold text-slate-800">{{ currentExpense?.expense_date }}</p>
+              <p class="font-mono font-bold text-primary">{{ currentExpense?.expense_date }}</p>
             </div>
             <div>
               <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colCategory }}</p>
-              <p class="font-bold text-slate-800">{{ getCategoryLabel(currentExpense?.category) }}</p>
+              <p class="font-bold text-primary">{{ getCategoryLabel(currentExpense?.category) }}</p>
             </div>
             <div class="col-span-2">
               <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colDesc }}</p>
@@ -189,7 +189,7 @@
               :label="tExt.exchangeRate" 
             />
             <div class="flex items-end pb-3">
-              <span class="text-xs text-slate-500 font-bold">≈ ${{ (formData.amount / formData.exchange_rate || 0).toFixed(2) }}</span>
+              <span class="text-xs text-muted font-bold">≈ ${{ (formData.amount / formData.exchange_rate || 0).toFixed(2) }}</span>
             </div>
           </div>
 
@@ -217,7 +217,7 @@
       <!-- 底部操作区 -->
       <template #footer>
         <div v-if="drawerMode !== 'read'" class="px-6 py-4 border-t border-slate-100 flex items-center justify-end gap-3">
-          <button @click="switchToRead" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+          <button @click="switchToRead" class="px-5 py-2.5 bg-surface-muted hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-colors cursor-pointer">
             {{ t.common.cancel }}
           </button>
           <button @click="saveExpense" :disabled="isSubmitting" class="px-6 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:bg-rose-300 text-white rounded-xl text-xs font-bold shadow-md transition-all cursor-pointer">
@@ -242,15 +242,15 @@
 
     <!-- ==================== 新增开销弹窗 ==================== -->
     <div v-if="isAddModalOpen" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 transition-opacity">
-      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col">
-        <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
-          <h3 class="font-bold text-slate-800 dark:text-slate-100">Registrar Nuevo Gasto</h3>
+      <div class="bg-surface  rounded-xl shadow-xl w-full max-w-lg overflow-hidden border border-line  flex flex-col">
+        <div class="px-6 py-4 border-b border-slate-100  flex justify-between items-center bg-surface-raised /50">
+          <h3 class="font-bold text-primary ">Registrar Nuevo Gasto</h3>
           <button @click="isAddModalOpen = false" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors">✕</button>
         </div>
         <div class="p-6 space-y-4">
           <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Categoría *</label>
-            <select v-model="newExpense.category" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white">
+            <label class="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Categoría *</label>
+            <select v-model="newExpense.category" class="w-full bg-surface-raised  border border-line  rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent ">
               <option value="Alquiler">Alquiler (房租)</option>
               <option value="Salarios">Salarios (工资)</option>
               <option value="Servicios">Servicios (水电)</option>
@@ -259,25 +259,25 @@
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Descripción *</label>
-            <input v-model="newExpense.description" type="text" placeholder="Ej: Pago de luz del local..." class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white" />
+            <label class="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Descripción *</label>
+            <input v-model="newExpense.description" type="text" placeholder="Ej: Pago de luz del local..." class="w-full bg-surface-raised  border border-line  rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent " />
           </div>
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Monto *</label>
-              <input v-model.number="newExpense.amount" type="number" step="0.01" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white" />
+              <label class="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Monto *</label>
+              <input v-model.number="newExpense.amount" type="number" step="0.01" class="w-full bg-surface-raised  border border-line  rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent " />
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Moneda</label>
-              <select v-model="newExpense.currency" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white">
+              <label class="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Moneda</label>
+              <select v-model="newExpense.currency" class="w-full bg-surface-raised  border border-line  rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent ">
                 <option value="USD">USD ($)</option>
                 <option value="VES">VES (Bs.)</option>
               </select>
             </div>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Método de Pago</label>
-            <select v-model="newExpense.payment_method" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent dark:text-white">
+            <label class="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Método de Pago</label>
+            <select v-model="newExpense.payment_method" class="w-full bg-surface-raised  border border-line  rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent ">
               <option value="Cash_USD">Efectivo USD</option>
               <option value="Cash_BS">Efectivo Bs.</option>
               <option value="Pago_Movil">Pago Móvil</option>
@@ -285,7 +285,7 @@
             </select>
           </div>
         </div>
-        <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3 bg-slate-50 dark:bg-slate-800/50">
+        <div class="px-6 py-4 border-t border-slate-100  flex justify-end gap-3 bg-surface-raised /50">
           <button @click="isAddModalOpen = false" class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-sm font-bold transition-colors">Cancelar</button>
           <button @click="handleCreateExpense" :disabled="isSubmittingExpense" class="px-5 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-sm font-bold shadow-sm transition-all disabled:opacity-50">
             {{ isSubmittingExpense ? 'Guardando...' : 'Guardar Gasto' }}

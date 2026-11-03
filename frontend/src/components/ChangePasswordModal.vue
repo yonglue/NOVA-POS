@@ -1,9 +1,9 @@
 <template>
   <div v-if="visible" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="close">
-    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+    <div class="bg-surface  rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100">修改密码</h3>
-        <button @click="close" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500">
+        <h3 class="text-lg font-bold text-primary ">修改密码</h3>
+        <button @click="close" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-muted dark:hover:bg-slate-700 text-muted">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
@@ -12,24 +12,24 @@
 
       <form class="space-y-3" @submit.prevent="submit">
         <div>
-          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">原密码</label>
+          <label class="block text-xs font-semibold text-slate-600  mb-1">原密码</label>
           <input v-model="form.old_password" type="password" autocomplete="current-password"
-                 class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm" />
+                 class="w-full px-3 py-2 rounded-lg border border-line-strong  bg-surface  text-sm" />
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">新密码（至少 8 位）</label>
+          <label class="block text-xs font-semibold text-slate-600  mb-1">新密码（至少 8 位）</label>
           <input v-model="form.new_password" type="password" autocomplete="new-password"
-                 class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm" />
+                 class="w-full px-3 py-2 rounded-lg border border-line-strong  bg-surface  text-sm" />
         </div>
         <div>
-          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">确认新密码</label>
+          <label class="block text-xs font-semibold text-slate-600  mb-1">确认新密码</label>
           <input v-model="form.confirm" type="password" autocomplete="new-password"
-                 class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm" />
+                 class="w-full px-3 py-2 rounded-lg border border-line-strong  bg-surface  text-sm" />
         </div>
       </form>
 
       <div class="flex justify-end gap-2 pt-2">
-        <button @click="close" class="px-4 py-2 rounded-lg text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700">取消</button>
+        <button @click="close" class="px-4 py-2 rounded-lg text-sm text-slate-600  hover:bg-surface-muted dark:hover:bg-slate-700">取消</button>
         <button type="submit" :disabled="loading"
                 class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50">
           {{ loading ? '提交中…' : '确认' }}

@@ -10,7 +10,7 @@
   >
     <!-- 顶部状态栏 -->
     <header class="absolute top-0 left-0 right-0 z-20 px-5 py-4 flex items-center justify-between pt-safe bg-gradient-to-b from-black/80 to-transparent">
-      <button @click="closeScanner" class="p-2 rounded-full bg-white/10 text-white backdrop-blur-md">
+      <button @click="closeScanner" class="p-2 rounded-full bg-surface/10 text-white backdrop-blur-md">
         <X :size="24" />
       </button>
       <h2 class="font-bold text-sm text-white">
@@ -19,7 +19,7 @@
       <button
         v-if="mode === 'continuous'"
         @click="cartOpen = true"
-        class="relative p-2 rounded-full bg-white/10 text-white backdrop-blur-md"
+        class="relative p-2 rounded-full bg-surface/10 text-white backdrop-blur-md"
       >
         <ShoppingCart :size="22" />
         <span v-if="totalQty > 0" class="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 bg-accent rounded-full text-[10px] font-bold flex items-center justify-center">
@@ -42,7 +42,7 @@
       </div>
 
       <div v-show="isCameraReady && !hasCameraError" class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center">
-        <div class="w-64 h-64 border border-white/20 rounded-3xl relative shadow-[0_0_0_9999px_rgba(0,0,0,0.7)] overflow-hidden">
+        <div class="w-64 h-64 border border-white/20 rounded-xl relative shadow-[0_0_0_9999px_rgba(0,0,0,0.7)] overflow-hidden">
           <div class="absolute -top-0.5 -left-0.5 w-8 h-8 border-t-4 border-l-4 border-blue-500 rounded-tl-3xl"></div>
           <div class="absolute -top-0.5 -right-0.5 w-8 h-8 border-t-4 border-r-4 border-blue-500 rounded-tr-3xl"></div>
           <div class="absolute -bottom-0.5 -left-0.5 w-8 h-8 border-b-4 border-l-4 border-blue-500 rounded-bl-3xl"></div>
@@ -72,7 +72,7 @@
 
       <!-- 手电筒 (右下) -->
       <button v-if="hasTorch" @click="toggleTorch" class="flex flex-col items-center gap-2 text-white">
-        <div :class="['w-12 h-12 rounded-full border shadow-lg flex items-center justify-center active:scale-95 transition-all', isTorchOn ? 'bg-amber-400 border-amber-300 text-slate-900 shadow-amber-500/50' : 'bg-slate-700/80 border-slate-600 backdrop-blur']">
+        <div :class="['w-12 h-12 rounded-full border shadow-lg flex items-center justify-center active:scale-95 transition-all', isTorchOn ? 'bg-amber-400 border-amber-300 text-primary shadow-amber-500/50' : 'bg-slate-700/80 border-slate-600 backdrop-blur']">
           <Zap :size="20" :class="isTorchOn ? 'fill-current' : ''" />
         </div>
         <span class="text-[10px] opacity-80">{{ t.scanner.torch }}</span>
@@ -88,19 +88,19 @@
     <!-- 结果面板（single 模式 / 多匹配时使用） -->
     <Transition name="slide-up">
       <div v-if="showResult" class="fixed inset-0 z-[110] bg-black/60 backdrop-blur-sm flex flex-col justify-end" @click.self="resetResult">
-         <div class="bg-slate-50 dark:bg-slate-900 w-full rounded-t-3xl overflow-hidden pb-safe shadow-2xl p-5">
+         <div class="bg-surface-raised  w-full rounded-t-3xl overflow-hidden pb-safe shadow-2xl p-5">
             <h3 v-if="selectedItem" class="font-bold text-lg text-center mb-4">{{ t.scanner.foundItem.replace('{name}', selectedItem.name) }}</h3>
             <h3 v-else-if="matchedItems.length === 0" class="font-bold text-lg text-center mb-4">{{ t.scanner.noMatch }}</h3>
             <h3 v-else class="font-bold text-lg text-center mb-4">{{ t.scanner.multipleMatches }}</h3>
 
             <div v-if="mode === 'continuous' && matchedItems.length > 1" class="max-h-64 overflow-y-auto space-y-2 mb-4">
-              <button v-for="p in matchedItems" :key="p.id" @click="pickItem(p)" class="w-full p-3 bg-white dark:bg-slate-800 rounded-xl text-left border border-slate-200 dark:border-slate-700 active:scale-[0.98] transition-transform">
-                <p class="font-bold text-sm text-slate-800 dark:text-slate-100">{{ p.name }}</p>
+              <button v-for="p in matchedItems" :key="p.id" @click="pickItem(p)" class="w-full p-3 bg-surface  rounded-xl text-left border border-line  active:scale-[0.98] transition-transform">
+                <p class="font-bold text-sm text-primary ">{{ p.name }}</p>
                 <p class="text-xs text-slate-400 font-mono">{{ p.oem }} · {{ t.common.stockLabel }} {{ p.stock }}</p>
               </button>
             </div>
 
-            <button @click="resetResult" class="w-full py-3.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold rounded-xl">{{ t.scanner.continueScan }}</button>
+            <button @click="resetResult" class="w-full py-3.5 bg-slate-200  text-slate-700  font-bold rounded-xl">{{ t.scanner.continueScan }}</button>
          </div>
       </div>
     </Transition>
@@ -118,10 +118,10 @@
     <!-- 购物车抽屉（连续模式专用） -->
     <Transition name="slide-up">
       <div v-if="cartOpen" class="fixed inset-0 z-[110] bg-black/60 backdrop-blur-sm flex flex-col justify-end" @click.self="cartOpen = false">
-        <div class="bg-slate-50 dark:bg-slate-900 w-full rounded-t-3xl overflow-hidden pb-safe shadow-2xl max-h-[80vh] flex flex-col">
-          <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-            <h3 class="font-bold text-lg text-slate-800 dark:text-slate-100">{{ t.scanner.cartTitle.replace('{items}', cartItems.length).replace('{qty}', totalQty) }}</h3>
-            <button @click="cartOpen = false" class="p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800">
+        <div class="bg-surface-raised  w-full rounded-t-3xl overflow-hidden pb-safe shadow-2xl max-h-[80vh] flex flex-col">
+          <div class="p-5 border-b border-line  flex items-center justify-between shrink-0">
+            <h3 class="font-bold text-lg text-primary ">{{ t.scanner.cartTitle.replace('{items}', cartItems.length).replace('{qty}', totalQty) }}</h3>
+            <button @click="cartOpen = false" class="p-1 rounded-full hover:bg-surface-muted dark:hover:bg-slate-800">
               </button>
           </div>
 
@@ -129,15 +129,15 @@
             <div v-if="cartItems.length === 0" class="text-center py-12 text-slate-400 text-sm">
               {{ t.scanner.cartEmpty }}
             </div>
-            <div v-for="(item, idx) in cartItems" :key="item.part.id" class="bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-200 dark:border-slate-700 flex items-center gap-2">
+            <div v-for="(item, idx) in cartItems" :key="item.part.id" class="bg-surface  rounded-xl p-3 border border-line  flex items-center gap-2">
               <div class="flex-1 min-w-0">
-                <p class="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">{{ item.part.name }}</p>
+                <p class="font-bold text-sm text-primary  truncate">{{ item.part.name }}</p>
                 <p class="text-xs text-slate-400 font-mono truncate">{{ item.part.oem }}</p>
               </div>
-              <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 rounded-lg p-0.5">
-                <button @click="changeQty(idx, -1)" class="w-7 h-7 rounded-md bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold">−</button>
-                <input v-model.number="item.quantity" type="number" min="1" class="w-10 text-center text-sm font-bold bg-transparent outline-none dark:text-white" />
-                <button @click="changeQty(idx, 1)" class="w-7 h-7 rounded-md bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold">+</button>
+              <div class="flex items-center gap-1 bg-surface-muted  rounded-lg p-0.5">
+                <button @click="changeQty(idx, -1)" class="w-7 h-7 rounded-md bg-surface  text-slate-700  font-bold">−</button>
+                <input v-model.number="item.quantity" type="number" min="1" class="w-10 text-center text-sm font-bold bg-transparent outline-none " />
+                <button @click="changeQty(idx, 1)" class="w-7 h-7 rounded-md bg-surface  text-slate-700  font-bold">+</button>
               </div>
               <button @click="removeItem(idx)" class="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30">
                 <Trash2 :size="16" />
@@ -145,8 +145,8 @@
             </div>
           </div>
 
-          <div class="p-4 border-t border-slate-200 dark:border-slate-800 flex gap-3 shrink-0">
-            <button @click="clearCart" :disabled="cartItems.length === 0" class="px-4 py-3 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold rounded-xl disabled:opacity-40">{{ t.scanner.clearCart }}</button>
+          <div class="p-4 border-t border-line  flex gap-3 shrink-0">
+            <button @click="clearCart" :disabled="cartItems.length === 0" class="px-4 py-3 bg-slate-200  text-slate-700  font-bold rounded-xl disabled:opacity-40">{{ t.scanner.clearCart }}</button>
             <button @click="submitCart" :disabled="cartItems.length === 0 || isSubmitting" class="flex-1 py-3 bg-accent text-white font-bold rounded-xl disabled:opacity-40 active:scale-[0.98] transition-transform">
               {{ isSubmitting ? t.scanner.submitting : t.scanner.submitCart.replace('{qty}', totalQty) }}
             </button>

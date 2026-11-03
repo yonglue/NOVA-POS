@@ -5,7 +5,7 @@
     <PageHeader :icon="ShieldAlert" :title="tExt.title" :subtitle="tExt.subtitle" variant="page" />
 
     <!-- 第二层：统一操作栏 -->
-    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+    <div class="bg-surface p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         <div class="w-56 shrink-0">
           <BaseSearchInput v-model="filterUsername" placeholder="Buscar usuario..." />
@@ -25,21 +25,21 @@
         <button @click="exportAuditLogsCsv" class="flex items-center justify-center gap-2 h-10 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer">
           {{ tExt.exportBtn }}
         </button>
-        <button @click="fetchLogs" class="flex items-center justify-center gap-2 h-10 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer">
+        <button @click="fetchLogs" class="flex items-center justify-center gap-2 h-10 bg-surface border border-line hover:bg-surface-raised text-slate-700 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer">
           {{ t.common.refresh }}
         </button>
       </div>
     </div>
 
     <!-- 日志表格 -->
-    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-700 overflow-hidden">
-      <div class="px-6 py-3 bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-        <span>{{ tExt.showing }} <strong class="text-slate-800 dark:text-slate-200">{{ filteredLogs.length }}</strong> / {{ tExt.total }} {{ logsList.length }} {{ tExt.records }}</span>
+    <div class="bg-surface  rounded-xl shadow-xs border border-slate-200/80  overflow-hidden">
+      <div class="px-6 py-3 bg-slate-50/50 /50 border-b border-slate-100  flex items-center justify-between text-xs text-muted ">
+        <span>{{ tExt.showing }} <strong class="text-primary ">{{ filteredLogs.length }}</strong> / {{ tExt.total }} {{ logsList.length }} {{ tExt.records }}</span>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[900px]">
           <thead>
-            <tr class="bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <tr class="bg-surface-raised  border-b border-slate-100  text-[11px] font-bold text-muted  uppercase tracking-wider">
               <th class="px-6 py-3 w-16">{{ tExt.colId }}</th>
               <th class="px-6 py-3">{{ tExt.colUser }}</th>
               <th class="px-6 py-3">{{ tExt.colRole }}</th>
@@ -50,8 +50,8 @@
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-xs">
             <tr v-for="log in paginatedLogs" :key="log.id" class="hover:bg-accent/10 dark:hover:bg-slate-700/50 transition-colors">
-              <td class="px-6 py-4 font-mono text-slate-400 dark:text-slate-500">#{{ log.id }}</td>
-              <td class="px-6 py-4 font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+              <td class="px-6 py-4 font-mono text-slate-400 dark:text-muted">#{{ log.id }}</td>
+              <td class="px-6 py-4 font-bold text-primary  flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-accent"></span>
                 {{ log.username }}
               </td>
@@ -60,20 +60,20 @@
                   {{ (log.role || '').toUpperCase() }}
                 </span>
               </td>
-              <td class="px-6 py-4 font-mono font-semibold text-slate-700 dark:text-slate-300">
+              <td class="px-6 py-4 font-mono font-semibold text-slate-700 ">
                 <span class="px-2.5 py-1 rounded-md text-[11px] border" :class="getActionColorClass(log.action)">
                   {{ getActionLabel(log.action) }}
                 </span>
               </td>
-              <td class="px-6 py-4 text-slate-600 dark:text-slate-400 max-w-xs truncate" :title="log.details">
+              <td class="px-6 py-4 text-slate-600  max-w-xs truncate" :title="log.details">
                 {{ log.details }}
               </td>
-              <td class="px-6 py-4 text-right font-mono text-slate-400 dark:text-slate-500">
+              <td class="px-6 py-4 text-right font-mono text-slate-400 dark:text-muted">
                 {{ log.created_at }}
               </td>
             </tr>
             <tr v-if="paginatedLogs.length === 0 && !loading">
-              <td colspan="6" class="px-6 py-16 text-center text-slate-400 dark:text-slate-500 font-bold">
+              <td colspan="6" class="px-6 py-16 text-center text-slate-400 dark:text-muted font-bold">
                 
                 {{ tExt.emptyData }}
               </td>
@@ -83,13 +83,13 @@
       </div>
 
       <!-- 新增：分页组件 -->
-      <div v-if="totalPages > 1" class="px-6 py-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-4 text-xs">
-        <span class="text-slate-500 dark:text-slate-400 font-medium">
-          {{ 'Mostrando' }} <strong class="text-slate-800 dark:text-slate-200">{{ (currentPage - 1) * pageSize + 1 }}</strong> {{ 'a' }} <strong class="text-slate-800 dark:text-slate-200">{{ Math.min(currentPage * pageSize, filteredLogs.length) }}</strong> {{ 'de' }} <strong class="text-slate-800 dark:text-slate-200">{{ filteredLogs.length }}</strong> {{ 'registros' }}
+      <div v-if="totalPages > 1" class="px-6 py-4 bg-surface-raised  border-t border-slate-100  flex flex-wrap items-center justify-between gap-4 text-xs">
+        <span class="text-muted  font-medium">
+          {{ 'Mostrando' }} <strong class="text-primary ">{{ (currentPage - 1) * pageSize + 1 }}</strong> {{ 'a' }} <strong class="text-primary ">{{ Math.min(currentPage * pageSize, filteredLogs.length) }}</strong> {{ 'de' }} <strong class="text-primary ">{{ filteredLogs.length }}</strong> {{ 'registros' }}
         </span>
         
         <div class="flex items-center gap-3">
-          <div class="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-2 py-1 shadow-2xs">
+          <div class="flex items-center gap-1.5 bg-surface  border border-line  rounded-xl px-2 py-1 shadow-2xs">
             <span class="text-slate-400 text-[11px]">{{ 'Ir a' }}</span>
             <input 
               type="number" 
@@ -97,12 +97,12 @@
               :max="totalPages" 
               v-model.number="jumpPageInput" 
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-slate-50 dark:bg-slate-900 rounded-lg py-1 outline-none border border-slate-200 dark:border-slate-600 focus:border-accent text-xs" 
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised  rounded-lg py-1 outline-none border border-line  focus:border-accent text-xs" 
             />
             <span class="text-slate-400 text-[11px]">/ {{ totalPages }} {{ tExt.pageSuffix }}</span>
             <button 
               @click="handleJumpPage" 
-              class="bg-accent/10 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >{{ 'Ir' }}</button>
           </div>
 
@@ -110,15 +110,15 @@
             <button 
               @click="currentPage--" 
               :disabled="currentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 font-semibold text-slate-600 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line  bg-surface  font-semibold text-slate-600  disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >{{ 'Anterior' }}</button>
-            <span class="px-3 py-1 font-mono font-bold text-slate-700 dark:text-slate-300">
+            <span class="px-3 py-1 font-mono font-bold text-slate-700 ">
               {{ currentPage }} / {{ totalPages }}
             </span>
             <button 
               @click="currentPage++" 
               :disabled="currentPage === totalPages"
-              class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 font-semibold text-slate-600 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line  bg-surface  font-semibold text-slate-600  disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >{{ 'Siguiente' }}</button>
           </div>
         </div>
@@ -127,14 +127,14 @@
 
     <!-- 精美现代提示弹窗 -->
     <div v-if="warningModalVisible" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-100 dark:border-slate-700 p-6 space-y-5 text-center animate-in fade-in zoom-in-95 duration-150">
-        <div class="w-12 h-12 rounded-2xl bg-amber-500 mx-auto flex items-center justify-center text-white shadow-sm text-xl font-bold">
+      <div class="bg-surface  rounded-xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-100  p-6 space-y-5 text-center animate-in fade-in zoom-in-95 duration-150">
+        <div class="w-12 h-12 rounded-xl bg-amber-500 mx-auto flex items-center justify-center text-white shadow-sm text-xl font-bold">
           </div>
         <div class="space-y-1">
-          <h3 class="font-bold text-base text-slate-900 dark:text-slate-100">{{ tExt.tipTitle }}</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{{ warningMessage }}</p>
+          <h3 class="font-bold text-base text-primary ">{{ tExt.tipTitle }}</h3>
+          <p class="text-xs text-muted  leading-relaxed">{{ warningMessage }}</p>
         </div>
-        <button @click="warningModalVisible = false" class="w-full py-3 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer">
+        <button @click="warningModalVisible = false" class="w-full py-3 bg-slate-900  hover:bg-slate-800 dark:hover:bg-slate-600 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer">
           {{ t.common.confirm }}
         </button>
       </div>
@@ -243,23 +243,23 @@ const getActionLabel = (code) => {
 // 动作标签配色
 const getActionColorClass = (code) => {
   if (['CREATE_QUOTATION', 'RECEIVE_PURCHASE_ORDER', 'CREATE_PURCHASE_ORDER', 'CREATE_CLIENT', 'CREATE_PART'].includes(code)) {
-    return 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+    return 'bg-emerald-50 /30 text-emerald-700  border-emerald-200 '
   }
   if (['DELETE_PART', 'DELETE_CLIENT', 'DELETE_STAFF'].includes(code)) {
-    return 'bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800'
+    return 'bg-rose-50 /30 text-rose-700  border-rose-200 '
   }
   if (['UPDATE_STOCK', 'CLIENT_REPAYMENT', 'UPDATE_CLIENT'].includes(code)) {
-    return 'bg-accent/10 dark:bg-blue-900/30 text-accent dark:text-accent border-blue-200 dark:border-blue-800'
+    return 'bg-accent/10 /30 text-accent dark:text-accent border-blue-200 '
   }
-  return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+  return 'bg-surface-muted  text-slate-700  border-line '
 }
 
 // 角色标签配色
 const getRoleColorClass = (role) => {
-  if (role === 'super_admin') return 'bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-800'
-  if (role === 'admin') return 'bg-accent/10 dark:bg-blue-900/30 text-accent dark:text-accent border-blue-200 dark:border-blue-800'
-  if (role === 'cashier') return 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800'
-  return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+  if (role === 'super_admin') return 'bg-purple-50 /30 text-purple-700  border-purple-200 '
+  if (role === 'admin') return 'bg-accent/10 /30 text-accent dark:text-accent border-blue-200 '
+  if (role === 'cashier') return 'bg-amber-50 /30 text-amber-700  border-amber-200 '
+  return 'bg-surface-muted  text-slate-700  border-line '
 }
 
 const showWarning = (msg) => {

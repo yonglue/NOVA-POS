@@ -3,14 +3,14 @@
   <button
     data-testid="theme-toggle"
     @click="toggleThemeWithTransition($event)"
-    class="group relative flex items-center justify-center w-10 h-10 rounded-2xl
-           border border-slate-200/80 dark:border-slate-700/60
+    class="group relative flex items-center justify-center w-10 h-10 rounded-xl
+           border border-slate-200/80 /60
            shadow-2xs backdrop-blur-md
            transition-all duration-300 ease-out hover:scale-105 active:scale-95"
     :class="{
-      'bg-amber-50/80 hover:bg-amber-100 dark:bg-slate-800/70 dark:hover:bg-slate-700/80': theme === 'light',
-      'bg-indigo-50/80 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:hover:bg-indigo-800/60': theme === 'dark',
-      'bg-sky-50/80 hover:bg-sky-100 dark:bg-slate-800/70 dark:hover:bg-slate-700/80': theme === 'system'
+      'bg-amber-50/80 hover:bg-amber-100 /70 dark:hover:bg-slate-700/80': theme === 'light',
+      'bg-indigo-50/80 hover:bg-indigo-100 /40 dark:hover:bg-indigo-800/60': theme === 'dark',
+      'bg-sky-50/80 hover:bg-sky-100 /70 dark:hover:bg-slate-700/80': theme === 'system'
     }"
     :title="`${currentOption.label} →`"
   >
@@ -22,7 +22,7 @@
         :key="currentOption.value"
         :class="{
           'text-amber-500': theme === 'light',
-          'text-indigo-500 dark:text-indigo-400': theme === 'dark',
+          'text-indigo-500 ': theme === 'dark',
           'text-sky-500': theme === 'system'
         }"
       />

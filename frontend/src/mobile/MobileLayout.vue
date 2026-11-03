@@ -1,6 +1,6 @@
 <template>
   <!-- 修复：把 h-screen 换成 h-[100dvh]，解决地址栏伸缩导致的溢出 -->
-  <div class="h-[100dvh] w-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
+  <div class="h-[100dvh] w-screen flex flex-col bg-surface-raised  text-primary  overflow-hidden">
     
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
@@ -14,12 +14,12 @@
 
     <!-- 底部导航 (5 个 Tab) -->
     <!-- 修复：给底部加上 pb-safe，避免被 iOS 的底部横条遮挡 -->
-    <nav class="fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-800 flex items-center justify-around z-50 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))]">
+    <nav class="fixed bottom-0 left-0 right-0 bg-surface/95 /95 backdrop-blur-xl border-t border-slate-100  flex items-center justify-around z-50 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))]">
       <button
         v-for="tab in tabs" :key="tab.key"
         @click="activeTab = tab.key"
         class="flex flex-col items-center justify-center w-full h-[68px] gap-1 transition-colors"
-        :class="activeTab === tab.key ? 'text-accent dark:text-accent' : 'text-slate-400 dark:text-slate-500'"
+        :class="activeTab === tab.key ? 'text-accent dark:text-accent' : 'text-slate-400 dark:text-muted'"
       >
         <component :is="tab.icon" :size="20" :stroke-width="activeTab === tab.key ? 2.4 : 1.8" />
         <span class="text-[10px] font-semibold">{{ tab.label }}</span>

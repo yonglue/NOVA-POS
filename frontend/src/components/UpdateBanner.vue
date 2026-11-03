@@ -1,15 +1,15 @@
 <!-- src/components/UpdateBanner.vue -->
 <template>
   <Transition name="slide-down">
-    <div v-if="visible && updateAvailable" class="fixed top-0 left-0 right-0 z-[200] bg-amber-50 dark:bg-amber-900/40 border-b border-amber-200 dark:border-amber-800 shadow-md">
+    <div v-if="visible && updateAvailable" class="fixed top-0 left-0 right-0 z-[200] bg-amber-50 /40 border-b border-amber-200  shadow-md">
       <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
-          <Sparkles :size="18" class="text-amber-600 dark:text-amber-400 shrink-0" />
+          <Sparkles :size="18" class="text-amber-600  shrink-0" />
           <div class="min-w-0">
-            <p class="text-sm font-bold text-amber-900 dark:text-amber-100 truncate">
+            <p class="text-sm font-bold text-amber-900  truncate">
               {{ tExt.title.replace('{v}', serverVersion) }}
             </p>
-            <p v-if="buildDate" class="text-[10px] text-amber-700/80 dark:text-amber-300/80">
+            <p v-if="buildDate" class="text-[10px] text-amber-700/80 /80">
               {{ tExt.buildDate }} {{ buildDate }}
             </p>
           </div>
@@ -24,7 +24,7 @@
           </button>
           <button
             @click="dismiss"
-            class="px-3 py-1.5 bg-transparent hover:bg-amber-100/60 dark:hover:bg-amber-900/30 text-amber-900 dark:text-amber-100 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+            class="px-3 py-1.5 bg-transparent hover:bg-amber-100/60 dark:hover:bg-amber-900/30 text-amber-900  rounded-lg text-xs font-semibold transition-colors cursor-pointer"
           >
             {{ tExt.dismissBtn }}
           </button>

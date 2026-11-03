@@ -2,16 +2,16 @@
 <template>
   <Transition name="fade">
     <div v-if="visible" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4" @click.self="$emit('close')">
-      <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden border border-slate-100 dark:border-slate-700 flex flex-col">
+      <div class="bg-surface  rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden border border-slate-100  flex flex-col">
         
         <!-- 头部 -->
-        <div class="p-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
+        <div class="p-5 border-b border-slate-100  flex items-center justify-between bg-slate-50/50 /50 shrink-0">
           <div>
-            <h3 class="font-extrabold text-base text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <h3 class="font-extrabold text-base text-primary  flex items-center gap-2">
               <ClipboardList :size="20" class="text-accent" />
               {{ title }}
             </h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            <p class="text-xs text-muted  mt-1">
               {{ supplier?.name }} · {{ tExt.paymentTerms }} {{ supplier?.payment_terms || 0 }} {{ tExt.days }}
             </p>
           </div>
@@ -33,26 +33,26 @@
             
             <!-- 三色账龄块 -->
             <div class="grid grid-cols-3 gap-3">
-              <div class="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200/60 dark:border-emerald-800 p-3 rounded-xl">
-                <div class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1">{{ tExt.bucketCurrent }}</div>
-                <div class="font-mono font-black text-emerald-700 dark:text-emerald-400 text-lg">${{ (data.current_due || 0).toFixed(2) }}</div>
+              <div class="bg-emerald-50 /20 border border-emerald-200/60  p-3 rounded-xl">
+                <div class="text-[10px] font-bold text-emerald-700  uppercase tracking-wider mb-1">{{ tExt.bucketCurrent }}</div>
+                <div class="font-mono font-black text-emerald-700  text-lg">${{ (data.current_due || 0).toFixed(2) }}</div>
               </div>
-              <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200/60 dark:border-amber-800 p-3 rounded-xl">
-                <div class="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider mb-1">{{ tExt.bucket1to30 }}</div>
-                <div class="font-mono font-black text-amber-700 dark:text-amber-400 text-lg">${{ (data.overdue_1_30 || 0).toFixed(2) }}</div>
+              <div class="bg-amber-50 /20 border border-amber-200/60  p-3 rounded-xl">
+                <div class="text-[10px] font-bold text-amber-700  uppercase tracking-wider mb-1">{{ tExt.bucket1to30 }}</div>
+                <div class="font-mono font-black text-amber-700  text-lg">${{ (data.overdue_1_30 || 0).toFixed(2) }}</div>
               </div>
-              <div class="bg-rose-50 dark:bg-rose-900/20 border border-rose-200/60 dark:border-rose-800 p-3 rounded-xl">
-                <div class="text-[10px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider mb-1">{{ tExt.bucket30plus }}</div>
-                <div class="font-mono font-black text-rose-700 dark:text-rose-400 text-lg">${{ (data.overdue_31_plus || 0).toFixed(2) }}</div>
+              <div class="bg-rose-50 /20 border border-rose-200/60  p-3 rounded-xl">
+                <div class="text-[10px] font-bold text-rose-700  uppercase tracking-wider mb-1">{{ tExt.bucket30plus }}</div>
+                <div class="font-mono font-black text-rose-700  text-lg">${{ (data.overdue_31_plus || 0).toFixed(2) }}</div>
               </div>
             </div>
 
             <!-- 明细表 -->
-            <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div class="bg-surface  rounded-xl border border-line  overflow-hidden">
               <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                   <thead>
-                    <tr class="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+                    <tr class="bg-surface-raised  border-b border-line  text-[10px] font-bold text-slate-600  uppercase tracking-wider">
                       <th class="py-3 px-3">{{ tExt.colPoNo }}</th>
                       <th class="py-3 px-3">{{ tExt.colDueDate }}</th>
                       <th class="py-3 px-3 text-right">{{ tExt.colPoTotal }}</th>
@@ -62,19 +62,19 @@
                   </thead>
                   <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
                     <tr v-for="d in data.details" :key="d.po_no" class="hover:bg-slate-50/80 dark:hover:bg-slate-700/50 transition-colors">
-                      <td class="py-3 px-3 font-mono font-bold text-slate-800 dark:text-slate-200">{{ d.po_no }}</td>
+                      <td class="py-3 px-3 font-mono font-bold text-primary ">{{ d.po_no }}</td>
                       <td class="py-3 px-3">
-                        <div class="text-slate-700 dark:text-slate-300 text-xs">{{ d.due_date }}</div>
+                        <div class="text-slate-700  text-xs">{{ d.due_date }}</div>
                         <div v-if="d.overdue_days > 0" class="text-[10px] font-bold mt-0.5"
-                             :class="d.overdue_days > 30 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'">
+                             :class="d.overdue_days > 30 ? 'text-rose-600 ' : 'text-amber-600 '">
                           {{ tExt.overduePrefix }} {{ d.overdue_days }} {{ tExt.days }}
                         </div>
-                        <div v-else class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">{{ tExt.notOverdue }}</div>
+                        <div v-else class="text-[10px] text-emerald-600  font-bold mt-0.5">{{ tExt.notOverdue }}</div>
                       </td>
-                      <td class="py-3 px-3 text-right font-mono text-slate-700 dark:text-slate-300">${{ (d.total || 0).toFixed(2) }}</td>
-                      <td class="py-3 px-3 text-right font-mono text-slate-500 dark:text-slate-400">${{ (d.paid || 0).toFixed(2) }}</td>
+                      <td class="py-3 px-3 text-right font-mono text-slate-700 ">${{ (d.total || 0).toFixed(2) }}</td>
+                      <td class="py-3 px-3 text-right font-mono text-muted ">${{ (d.paid || 0).toFixed(2) }}</td>
                       <td class="py-3 px-3 text-right font-mono font-bold"
-                          :class="(d.unpaid || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'">
+                          :class="(d.unpaid || 0) > 0 ? 'text-rose-600 ' : 'text-slate-400'">
                         ${{ (d.unpaid || 0).toFixed(2) }}
                       </td>
                     </tr>
@@ -86,14 +86,14 @@
 
           <!-- 空状态 -->
           <div v-else class="text-center py-10">
-            <PackageX :size="48" class="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
-            <p class="text-sm text-slate-400 dark:text-slate-500">{{ tExt.noUnpaidDocs }}</p>
+            <PackageX :size="48" class="mx-auto text-slate-300  mb-3" />
+            <p class="text-sm text-slate-400 dark:text-muted">{{ tExt.noUnpaidDocs }}</p>
           </div>
         </div>
 
         <!-- 底部 -->
-        <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
-          <button @click="$emit('close')" class="px-5 py-2.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+        <div class="px-6 py-4 border-t border-slate-100  flex justify-end gap-3 shrink-0 bg-slate-50/50 /50">
+          <button @click="$emit('close')" class="px-5 py-2.5 bg-surface-muted  hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700  rounded-xl text-xs font-bold transition-colors cursor-pointer">
             {{ tExt.closeBtn }}
           </button>
         </div>

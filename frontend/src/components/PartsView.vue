@@ -5,27 +5,27 @@
     <!-- ==================== 第一层：页面大标题 ==================== -->
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="text-xl font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+        <h2 class="text-xl font-bold text-primary  flex items-center gap-2">
           <Package :size="20" class="text-accent" />
           {{ t.inventory.title }}
         </h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ 'Gestión de entradas, salidas y precios.' }}</p>
+        <p class="text-xs text-muted  mt-1">{{ 'Gestión de entradas, salidas y precios.' }}</p>
       </div>
     </div>
 
 
     <!-- ==================== 一级导航 Tabs ==================== -->
-    <div class="flex items-center gap-6 border-b border-slate-200 dark:border-slate-700 pb-px mt-2 mb-4">
-      <button data-testid="tab-inventory" @click="mainTab = 'inventory'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'inventory' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Inventario</button>
-      <button data-testid="tab-audit" @click="mainTab = 'audit'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'audit' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Auditoría</button>
-      <button data-testid="tab-restock" @click="mainTab = 'restock'; fetchRestockSuggestions()" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'restock' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">Reabastecimiento</button>
+    <div class="flex items-center gap-6 border-b border-line  pb-px mt-2 mb-4">
+      <button data-testid="tab-inventory" @click="mainTab = 'inventory'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'inventory' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']">Inventario</button>
+      <button data-testid="tab-audit" @click="mainTab = 'audit'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'audit' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']">Auditoría</button>
+      <button data-testid="tab-restock" @click="mainTab = 'restock'; fetchRestockSuggestions()" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', mainTab === 'restock' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']">Reabastecimiento</button>
     </div>
 
     <!-- ==================== 主列表区 ==================== -->
     <div v-show="mainTab === 'inventory'">
     
     <!-- ==================== 第二层：操作工具栏 ==================== -->
-    <div class="bg-white p-3 md:p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+    <div class="bg-surface p-3 md:p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
       
       <!-- 左侧：搜索与筛选 -->
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
@@ -90,13 +90,13 @@
     </div>
 
     <!-- ==================== 第三层：数据表格 ==================== -->
-    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div class="bg-surface rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[900px]">
           <thead>
-            <tr class="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <tr class="bg-surface-raised /80 border-b border-slate-100  text-xs font-bold text-muted  uppercase tracking-wider">
               <th class="py-2.5 px-3 w-12 text-center">
-                <input type="checkbox" :checked="isAllSelected" @change="toggleSelectAll" class="rounded border-slate-300 text-accent focus:ring-0 w-4 h-4 cursor-pointer" />
+                <input type="checkbox" :checked="isAllSelected" @change="toggleSelectAll" class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer" />
               </th>
               <th class="py-2.5 px-3">{{ t.inventory.colImage }}</th>
               <th class="py-2.5 px-3">{{ t.inventory.colOem }}</th>
@@ -110,27 +110,27 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-sm">
-            <tr v-for="item in paginatedParts" :key="item.id || item.oem" class="hover:bg-accent/10 dark:hover:bg-blue-900/20 transition-colors cursor-pointer group border-b border-slate-100 dark:border-slate-800" @click="openDetailDrawer(item)">
+            <tr v-for="item in paginatedParts" :key="item.id || item.oem" class="hover:bg-accent/10 dark:hover:bg-blue-900/20 transition-colors cursor-pointer group border-b border-slate-100 " @click="openDetailDrawer(item)">
               <td class="py-2.5 px-3 text-center" @click.stop>
-                <input type="checkbox" :checked="selectedIds.includes(item.id)" @change="toggleSelect(item.id)" class="rounded border-slate-300 text-accent focus:ring-0 w-4 h-4 cursor-pointer" />
+                <input type="checkbox" :checked="selectedIds.includes(item.id)" @change="toggleSelect(item.id)" class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer" />
               </td>
               <td class="py-2.5 px-3" @click.stop>
                 <div class="flex items-center gap-1.5">
                   <template v-if="parseImages(item.image_url).length > 0">
-                    <div @click="$emit('open-gallery', parseImages(item.image_url), 0)" class="w-10 h-10 rounded-xl overflow-hidden border border-slate-200 cursor-pointer hover:scale-105 transition-transform shadow-2xs relative group/img">
+                    <div @click="$emit('open-gallery', parseImages(item.image_url), 0)" class="w-10 h-10 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 transition-transform shadow-2xs relative group/img">
                       <img :src="parseImages(item.image_url)[0].startsWith('http') ? parseImages(item.image_url)[0] : apiUrl(parseImages(item.image_url)[0])" class="w-full h-full object-cover" />
                       <div v-if="parseImages(item.image_url).length > 1" class="absolute bottom-0 right-0 bg-slate-900/70 text-white text-[8px] px-1 rounded-tl font-mono">+{{ parseImages(item.image_url).length - 1 }}</div>
                     </div>
                   </template>
-                  <div v-else class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-[10px] font-bold">{{ t.inventory.noImage }}</div>
+                  <div v-else class="w-10 h-10 rounded-xl bg-surface-muted border border-line flex items-center justify-center text-slate-400 text-[10px] font-bold">{{ t.inventory.noImage }}</div>
                 </div>
               </td>
-              <td class="py-2.5 px-3 font-mono font-bold text-slate-800">{{ item.oem }}</td>
-              <td class="py-2.5 px-3 font-medium text-slate-900">{{ item.name }}</td>
+              <td class="py-2.5 px-3 font-mono font-bold text-primary">{{ item.oem }}</td>
+              <td class="py-2.5 px-3 font-medium text-primary">{{ item.name }}</td>
               <td class="py-2.5 px-3">
                 <span class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono border border-emerald-200/60">{{ item.bin_location || '—' }}</span>
               </td>
-              <td class="py-2.5 px-3 font-bold" :class="item.stock <= 5 ? 'text-rose-600' : 'text-slate-800'">{{ item.stock }}</td>
+              <td class="py-2.5 px-3 font-bold" :class="item.stock <= 5 ? 'text-rose-600' : 'text-primary'">{{ item.stock }}</td>
               <td class="py-2.5 px-3 font-bold text-accent">$ {{ Number(item.price || 0).toFixed(2) }}</td>
               <td class="py-2.5 px-3 font-bold text-amber-600">$ {{ Number(item.cost_price || 0).toFixed(2) }}</td>
               <td class="py-2.5 px-3 font-black">
@@ -150,21 +150,21 @@
       </div>
 
       <!-- 分页 -->
-      <div v-if="totalPages > 1" class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
-        <span class="text-slate-500 font-medium">
-          {{ tExt.showing }} <strong class="text-slate-800">{{ (currentPage - 1) * pageSize + 1 }}</strong> {{ tExt.to }} <strong class="text-slate-800">{{ Math.min(currentPage * pageSize, filteredParts.length) }}</strong> {{ tExt.of }} <strong class="text-slate-800">{{ filteredParts.length }}</strong> {{ tExt.products }}
+      <div v-if="totalPages > 1" class="px-6 py-4 bg-surface-raised border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <span class="text-muted font-medium">
+          {{ tExt.showing }} <strong class="text-primary">{{ (currentPage - 1) * pageSize + 1 }}</strong> {{ tExt.to }} <strong class="text-primary">{{ Math.min(currentPage * pageSize, filteredParts.length) }}</strong> {{ tExt.of }} <strong class="text-primary">{{ filteredParts.length }}</strong> {{ tExt.products }}
         </span>
         <div class="flex items-center gap-3">
-          <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2 py-1 shadow-2xs">
+          <div class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs">
             <span class="text-slate-400 text-[11px]">{{ tExt.jumpTo }}</span>
-            <input type="number" min="1" :max="totalPages" v-model.number="jumpPageInput" @keyup.enter="handleJumpPage" class="w-12 text-center font-mono font-bold text-accent bg-slate-50 rounded-lg py-1 outline-none border border-slate-200 focus:border-accent text-xs" />
+            <input type="number" min="1" :max="totalPages" v-model.number="jumpPageInput" @keyup.enter="handleJumpPage" class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs" />
             <span class="text-slate-400 text-[11px]">/ {{ totalPages }} {{ tExt.page }}</span>
             <button @click="handleJumpPage" class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ tExt.jumpBtn }}</button>
           </div>
           <div class="flex items-center gap-1.5">
-            <button @click="currentPage--" :disabled="currentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
+            <button @click="currentPage--" :disabled="currentPage === 1" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer">{{ 'Anterior' }}</button>
             <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ currentPage }} / {{ totalPages }}</span>
-            <button @click="currentPage++" :disabled="currentPage === totalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
+            <button @click="currentPage++" :disabled="currentPage === totalPages" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
           </div>
         </div>
       </div>
@@ -181,7 +181,7 @@
             <button @click.stop="onDeleteFromDrawer" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ t.common.delete }}</button>
           </template>
           <template v-else-if="drawerMode === 'edit' || drawerMode === 'create'">
-            <button @click.stop="cancelEditOrCreate" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
+            <button @click.stop="cancelEditOrCreate" class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
             <button @click.stop="savePart" class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer">{{ drawerMode === 'create' ? 'Crear' : tExt.saveChanges }}</button>
           </template>
         </div>
@@ -192,28 +192,28 @@
           <div :key="drawerMode + '-' + (editingPart.id || 'new')" class="w-full">
             <div v-if="drawerMode === 'read'" class="space-y-5">
               <div v-if="parseImages(editingPart.image_url).length > 0" class="flex flex-wrap gap-2">
-                <div v-for="(img, idx) in parseImages(editingPart.image_url)" :key="idx" @click="$emit('open-gallery', parseImages(editingPart.image_url), idx)" class="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 cursor-pointer hover:scale-105 transition-transform">
+                <div v-for="(img, idx) in parseImages(editingPart.image_url)" :key="idx" @click="$emit('open-gallery', parseImages(editingPart.image_url), idx)" class="w-20 h-20 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 transition-transform">
                   <img :src="img.startsWith('http') ? img : apiUrl(img)" class="w-full h-full object-cover" />
                 </div>
               </div>
-              <div v-else class="w-full h-24 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 text-xs">{{ t.inventory.noImage }}</div>
+              <div v-else class="w-full h-24 rounded-xl bg-surface-raised /50 border border-dashed border-line  flex items-center justify-center text-slate-400 text-xs">{{ t.inventory.noImage }}</div>
 
               <div class="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colOem }}</p>
-                  <p class="font-mono font-bold text-slate-800 dark:text-slate-200">{{ editingPart.oem }}</p>
+                  <p class="font-mono font-bold text-primary ">{{ editingPart.oem }}</p>
                 </div>
                 <div>
                   <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colName }}</p>
-                  <p class="font-medium text-slate-900 dark:text-slate-100">{{ editingPart.name }}</p>
+                  <p class="font-medium text-primary ">{{ editingPart.name }}</p>
                 </div>
                 <div>
                   <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colStock }}</p>
-                  <p class="font-bold font-mono" :class="editingPart.stock <= 5 ? 'text-rose-600' : 'text-slate-800 dark:text-slate-200'">{{ editingPart.stock }}</p>
+                  <p class="font-bold font-mono" :class="editingPart.stock <= 5 ? 'text-rose-600' : 'text-primary '">{{ editingPart.stock }}</p>
                 </div>
                 <div>
                   <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colBin }}</p>
-                  <p class="font-mono text-slate-800 dark:text-slate-200">{{ editingPart.bin_location || '—' }}</p>
+                  <p class="font-mono text-primary ">{{ editingPart.bin_location || '—' }}</p>
                 </div>
                 <div>
                   <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colPriceUsd }}</p>
@@ -237,15 +237,15 @@
                 </div>
                 <div>
                   <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.taxRate }}</p>
-                  <p class="font-bold text-slate-800 dark:text-slate-200">{{ editingPart.tax_rate === 0.16 ? t.inventory.tax16 : (editingPart.tax_rate === 0.08 ? t.inventory.tax8 : t.inventory.tax0) }}</p>
+                  <p class="font-bold text-primary ">{{ editingPart.tax_rate === 0.16 ? t.inventory.tax16 : (editingPart.tax_rate === 0.08 ? t.inventory.tax8 : t.inventory.tax0) }}</p>
                 </div>
                 <div>
                   <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colCategory }}</p>
-                  <p class="text-slate-700 dark:text-slate-300">{{ editingPart.category || tExt.uncategorized }}</p>
+                  <p class="text-slate-700 ">{{ editingPart.category || tExt.uncategorized }}</p>
                 </div>
                 <div>
                   <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ t.inventory.colBrand }}</p>
-                  <p class="text-slate-700 dark:text-slate-300">{{ editingPart.brand || '—' }}</p>
+                  <p class="text-slate-700 ">{{ editingPart.brand || '—' }}</p>
                 </div>
               </div>
 
@@ -254,13 +254,13 @@
                 <div v-if="editingPart.barcode && isValidEan13(editingPart.barcode)" class="barcode-paper rounded-xl p-3 flex justify-center">
                   <BarcodeSvg :value="editingPart.barcode" />
                 </div>
-                <p v-else-if="editingPart.barcode" class="text-xs font-mono text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3">{{ editingPart.barcode }} <span class="text-rose-500">(inválido)</span></p>
-                <p v-else class="text-xs font-mono text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3">—</p>
+                <p v-else-if="editingPart.barcode" class="text-xs font-mono text-slate-700  bg-surface-raised /50 rounded-xl p-3">{{ editingPart.barcode }} <span class="text-rose-500">(inválido)</span></p>
+                <p v-else class="text-xs font-mono text-slate-400 bg-surface-raised /50 rounded-xl p-3">—</p>
               </div>
 
               <div>
                 <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.crossRef }}</p>
-                <p class="text-xs font-mono text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 whitespace-pre-wrap min-h-[48px]">{{ editingPart.cross_references || '—' }}</p>
+                <p class="text-xs font-mono text-slate-600  bg-surface-raised /50 rounded-xl p-3 whitespace-pre-wrap min-h-[48px]">{{ editingPart.cross_references || '—' }}</p>
               </div>
             </div>
 
@@ -308,16 +308,16 @@
 
     <!-- Reabastecimiento 视图 -->
     <div v-if="mainTab === 'restock'" class="space-y-4 mt-2">
-      <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <p class="text-xs text-amber-700 dark:text-amber-400 font-bold">Los productos con stock bajo aparecerán aquí. Selecciónelos para generar una orden.</p>
-        <button @click="fetchRestockSuggestions" class="text-xs bg-white border border-slate-200 hover:bg-slate-50 h-[38px] px-4 rounded-md font-bold text-slate-600 transition-colors shadow-sm dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer">Actualizar</button>
+      <div class="bg-surface  p-4 rounded-xl border border-slate-200/80  shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <p class="text-xs text-amber-700  font-bold">Los productos con stock bajo aparecerán aquí. Selecciónelos para generar una orden.</p>
+        <button @click="fetchRestockSuggestions" class="text-xs bg-surface border border-line hover:bg-surface-raised h-[38px] px-4 rounded-md font-bold text-slate-600 transition-colors shadow-sm    dark:hover:bg-slate-700 cursor-pointer">Actualizar</button>
       </div>
-      <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs flex flex-col overflow-hidden">
+      <div class="bg-surface  rounded-xl border border-slate-200/80  shadow-xs flex flex-col overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
-            <thead class="bg-slate-50 dark:bg-slate-900/50 shadow-sm z-10">
-              <tr class="border-b border-slate-200 dark:border-slate-700 text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                <th class="py-3 px-4 w-12 text-center"><input type="checkbox" :checked="isAllSuggestionsSelected" @change="toggleSelectAllSuggestions" class="rounded border-slate-300 text-amber-500 w-4 h-4 cursor-pointer" /></th>
+            <thead class="bg-surface-raised /50 shadow-sm z-10">
+              <tr class="border-b border-line  text-xs font-black text-muted  uppercase tracking-wider">
+                <th class="py-3 px-4 w-12 text-center"><input type="checkbox" :checked="isAllSuggestionsSelected" @change="toggleSelectAllSuggestions" class="rounded border-line-strong text-amber-500 w-4 h-4 cursor-pointer" /></th>
                 <th class="py-3 px-4">Producto</th>
                 <th class="py-3 px-4">Stock Actual</th>
                 <th class="py-3 px-4 text-emerald-600">Reponer</th>
@@ -329,19 +329,19 @@
               <tr v-if="restockSuggestions.length === 0">
                 <td colspan="6" class="py-16 text-center text-slate-400 text-xs font-bold">Inventario saludable, sin sugerencias.</td>
               </tr>
-              <tr v-for="item in restockSuggestions" :key="item.oem" :class="['cursor-pointer transition-colors', selectedSuggestionIds.includes(item.oem) ? 'bg-amber-50/60 dark:bg-amber-900/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50']">
-                <td class="py-3 px-4 text-center" @click.stop><input type="checkbox" :checked="selectedSuggestionIds.includes(item.oem)" @change="toggleSuggestionSelect(item.oem)" class="rounded border-slate-300 text-amber-500 w-4 h-4 cursor-pointer" /></td>
-                <td class="py-3 px-4"><div class="font-bold text-slate-800 dark:text-slate-200">{{ item.name }}</div><div class="text-xs text-accent font-mono">{{ item.oem }}</div></td>
+              <tr v-for="item in restockSuggestions" :key="item.oem" :class="['cursor-pointer transition-colors', selectedSuggestionIds.includes(item.oem) ? 'bg-amber-50/60 /10' : 'hover:bg-surface-raised dark:hover:bg-slate-800/50']">
+                <td class="py-3 px-4 text-center" @click.stop><input type="checkbox" :checked="selectedSuggestionIds.includes(item.oem)" @change="toggleSuggestionSelect(item.oem)" class="rounded border-line-strong text-amber-500 w-4 h-4 cursor-pointer" /></td>
+                <td class="py-3 px-4"><div class="font-bold text-primary ">{{ item.name }}</div><div class="text-xs text-accent font-mono">{{ item.oem }}</div></td>
                 <td class="py-3 px-4"><span class="bg-rose-50 text-rose-600 px-2 py-1 rounded-md text-xs font-bold">{{ item.current_stock }}</span></td>
                 <td class="py-3 px-4 font-mono font-bold text-emerald-600">+ {{ item.suggested_qty }}</td>
-                <td class="py-3 px-4 font-mono text-slate-600 dark:text-slate-400">$ {{ Number(item.unit_price).toFixed(2) }}</td>
-                <td class="py-3 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">$ {{ Number(item.estimated_cost).toFixed(2) }}</td>
+                <td class="py-3 px-4 font-mono text-slate-600 ">$ {{ Number(item.unit_price).toFixed(2) }}</td>
+                <td class="py-3 px-4 font-mono font-bold text-primary ">$ {{ Number(item.estimated_cost).toFixed(2) }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div class="p-4 border-t border-slate-200/60 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between shrink-0">
-          <span class="text-xs font-bold text-slate-500 dark:text-slate-400">Seleccionados <strong class="text-amber-600">{{ selectedSuggestionIds.length }}</strong> productos</span>
+        <div class="p-4 border-t border-slate-200/60  bg-slate-50/50 /50 flex items-center justify-between shrink-0">
+          <span class="text-xs font-bold text-muted ">Seleccionados <strong class="text-amber-600">{{ selectedSuggestionIds.length }}</strong> productos</span>
           <button @click="generatePOFromSuggestions" :disabled="selectedSuggestionIds.length === 0" class="px-5 h-[38px]  bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 dark:disabled:bg-slate-700 disabled:text-slate-400 text-white rounded-md text-xs font-bold shadow-sm transition-colors cursor-pointer">Generar Orden</button>
         </div>
       </div>

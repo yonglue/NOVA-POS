@@ -1,7 +1,7 @@
 <!-- src/components/GlobalSearchModal.vue -->
 <template>
   <div v-if="visible" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-start justify-center pt-[15vh] z-[100]" @click.self="$emit('close')">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200/80 flex flex-col animate-in zoom-in-95 duration-150 mx-4">
+    <div class="bg-surface rounded-xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200/80 flex flex-col animate-in zoom-in-95 duration-150 mx-4">
       
       <!-- 搜索输入框 -->
       <div class="flex items-center px-4 py-3 border-b border-slate-100">
@@ -11,12 +11,12 @@
           v-model="searchQuery"
           type="text"
           :placeholder="'Buscar producto o cliente...'"
-          class="w-full bg-transparent text-slate-800 text-base outline-none placeholder:text-slate-400 font-medium"
+          class="w-full bg-transparent text-primary text-base outline-none placeholder:text-slate-400 font-medium"
           @keydown.down.prevent="moveSelection(1)"
           @keydown.up.prevent="moveSelection(-1)"
           @keydown.enter.prevent="executeSelection"
         />
-        <kbd class="hidden sm:inline-flex items-center gap-1 px-2 py-1 bg-slate-100 border border-slate-200 rounded text-[10px] font-mono text-slate-500 font-bold ml-2">
+        <kbd class="hidden sm:inline-flex items-center gap-1 px-2 py-1 bg-surface-muted border border-line rounded text-[10px] font-mono text-muted font-bold ml-2">
           ESC
         </kbd>
       </div>
@@ -34,7 +34,7 @@
             @mouseenter="selectedIndex = index"
             :class="[
               'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors',
-              selectedIndex === index ? 'bg-accent/10 border border-blue-100' : 'border border-transparent hover:bg-slate-50'
+              selectedIndex === index ? 'bg-accent/10 border border-blue-100' : 'border border-transparent hover:bg-surface-raised'
             ]"
           >
             <div class="flex items-center gap-3">
@@ -42,8 +42,8 @@
                 <Package :size="16" />
               </div>
               <div>
-                <p class="text-sm font-bold text-slate-800">{{ part.name }}</p>
-                <p class="text-xs font-mono text-slate-500">{{ part.oem }} <span class="text-slate-300 mx-1">|</span> {{ t.common.stockLabel }}: {{ part.stock }}</p>
+                <p class="text-sm font-bold text-primary">{{ part.name }}</p>
+                <p class="text-xs font-mono text-muted">{{ part.oem }} <span class="text-slate-300 mx-1">|</span> {{ t.common.stockLabel }}: {{ part.stock }}</p>
               </div>
             </div>
             <span class="text-sm font-mono font-bold text-accent">${{ Number(part.price || 0).toFixed(2) }}</span>
@@ -60,7 +60,7 @@
             @mouseenter="selectedIndex = filteredParts.length + index"
             :class="[
               'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors',
-              selectedIndex === (filteredParts.length + index) ? 'bg-accent/10 border border-blue-100' : 'border border-transparent hover:bg-slate-50'
+              selectedIndex === (filteredParts.length + index) ? 'bg-accent/10 border border-blue-100' : 'border border-transparent hover:bg-surface-raised'
             ]"
           >
             <div class="flex items-center gap-3">
@@ -68,8 +68,8 @@
                 <User :size="16" />
               </div>
               <div>
-                <p class="text-sm font-bold text-slate-800">{{ client.name }}</p>
-                <p class="text-xs font-mono text-slate-500">{{ client.rif_or_cedula || t.common.noRif }}</p>
+                <p class="text-sm font-bold text-primary">{{ client.name }}</p>
+                <p class="text-xs font-mono text-muted">{{ client.rif_or_cedula || t.common.noRif }}</p>
               </div>
             </div>
             <span class="text-xs font-bold" :class="(client.debt || 0) > 0 ? 'text-rose-500' : 'text-slate-400'">
@@ -88,10 +88,10 @@
       </div>
 
       <!-- 底部提示 -->
-      <div class="bg-slate-50 px-4 py-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+      <div class="bg-surface-raised px-4 py-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-muted font-medium">
         <div class="flex items-center gap-4">
-          <span class="flex items-center gap-1"><kbd class="bg-white border px-1.5 py-0.5 rounded">↑</kbd> <kbd class="bg-white border px-1.5 py-0.5 rounded">↓</kbd>{{ 'Seleccionar' }}</span>
-          <span class="flex items-center gap-1"><kbd class="bg-white border px-1.5 py-0.5 rounded">↵</kbd>{{ 'Confirmar' }}</span>
+          <span class="flex items-center gap-1"><kbd class="bg-surface border px-1.5 py-0.5 rounded">↑</kbd> <kbd class="bg-surface border px-1.5 py-0.5 rounded">↓</kbd>{{ 'Seleccionar' }}</span>
+          <span class="flex items-center gap-1"><kbd class="bg-surface border px-1.5 py-0.5 rounded">↵</kbd>{{ 'Confirmar' }}</span>
         </div>
         <span>{{ 'Búsqueda global (Ctrl + K)' }}</span>
       </div>

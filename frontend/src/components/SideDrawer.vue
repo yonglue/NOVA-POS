@@ -15,7 +15,7 @@
           id="side-drawer-panel"
           @mousedown.stop
           @click.stop
-          class="absolute right-0 top-0 h-full w-full bg-surface border-l border-slate-200 dark:border-slate-800 shadow-[-20px_0_40px_-10px_rgba(0,0,0,0.1)] flex flex-col pointer-events-auto"
+          class="absolute right-0 top-0 h-full w-full bg-surface border-l border-line  shadow-[-20px_0_40px_-10px_rgba(0,0,0,0.1)] flex flex-col pointer-events-auto"
           :class="widthClass"
         >
       <!-- 头部 -->

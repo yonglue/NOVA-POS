@@ -7,9 +7,9 @@
   <MobileLayout v-else-if="isMobile" />
 
   <!-- 优先级 3：已登录 且 是 PC 端 -->
-  <div v-else class="h-screen w-screen overflow-hidden bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 transition-colors duration-300">
+  <div v-else class="h-screen w-screen overflow-hidden bg-surface-raised  text-primary  transition-colors duration-300">
     
-    <div class="flex flex-col md:flex-row h-full w-full overflow-hidden bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+    <div class="flex flex-col md:flex-row h-full w-full overflow-hidden bg-surface-raised  text-primary ">
       
       <Sidebar 
         v-model:is-collapsed="isSidebarCollapsed"
@@ -27,9 +27,9 @@
       <!-- 右侧主工作区 -->
       <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
         
-        <header v-if="activeTab !== 'pos'" class="h-16 bg-white/30 dark:bg-slate-900/30 backdrop-blur-md border-b border-slate-200/20 dark:border-slate-800/20 px-6 flex items-center justify-between shrink-0 z-10 transition-all">
+        <header v-if="activeTab !== 'pos'" class="h-16 bg-surface/30 /30 backdrop-blur-md border-b border-slate-200/20 /20 px-6 flex items-center justify-between shrink-0 z-10 transition-all">
           <div class="flex items-center space-x-4">
-            <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 text-slate-600 hover:bg-accent/10 rounded-2xl transition-colors cursor-pointer">
+            <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 text-slate-600 hover:bg-accent/10 rounded-xl transition-colors cursor-pointer">
               <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
           </div>
@@ -40,37 +40,37 @@
             <!-- 1. BCV 汇率 -->
             <div class="hidden sm:flex items-center gap-1.5 px-2">
               <span class="text-slate-400 text-[11px] font-bold tracking-wider uppercase">BCV</span>
-              <span class="text-slate-700 dark:text-slate-200 font-bold font-mono text-sm">{{ bcvRate }}</span>
+              <span class="text-slate-700  font-bold font-mono text-sm">{{ bcvRate }}</span>
             </div>
 
-            <div class="h-4 w-[1px] bg-slate-200/40 dark:bg-slate-700/40"></div>
+            <div class="h-4 w-[1px] bg-slate-200/40 /40"></div>
 
             <div class="flex items-center gap-2">
               <!-- 2. 语言切换 -->
               <!-- 3. 主题切换 -->
-              <div class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 [&>button]:!w-full [&>button]:!h-full [&>button]:!p-0 [&>button]:!bg-transparent [&>button]:!border-0 [&>button]:!shadow-none [&>button>svg]:!w-4 [&>button>svg]:!h-4" title="Theme">
+              <div class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface/50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-muted  hover:text-primary dark:hover:text-slate-200 [&>button]:!w-full [&>button]:!h-full [&>button]:!p-0 [&>button]:!bg-transparent [&>button]:!border-0 [&>button]:!shadow-none [&>button>svg]:!w-4 [&>button>svg]:!h-4" title="Theme">
                 <ThemeSwitcher />
               </div>
             </div>
 
             <!-- 4. 用户头像与名称 -->
-            <div class="flex items-center gap-2 pl-3 border-l border-slate-200/40 dark:border-slate-700/40 h-5">
+            <div class="flex items-center gap-2 pl-3 border-l border-slate-200/40 /40 h-5">
               <div class="relative flex items-center justify-center w-7 h-7 rounded-full bg-accent text-white font-bold text-xs uppercase shadow-sm cursor-default" title="User">
                 {{ currentUserObj.username ? currentUserObj.username.charAt(0) : 'U' }}
                 <span class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 ring-2 ring-white dark:ring-slate-900 rounded-full"></span>
               </div>
-              <span class="text-xs font-bold text-slate-700 dark:text-slate-200 cursor-default">{{ currentUserObj.username }}</span>
+              <span class="text-xs font-bold text-slate-700  cursor-default">{{ currentUserObj.username }}</span>
             </div>
 
             <!-- 修改密码按钮 -->
-            <button @click="showChangePwd = true" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer" title="修改密码">
+            <button @click="showChangePwd = true" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted  hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer" title="修改密码">
               <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
               </svg>
             </button>
 
             <!-- 5. 退出登录按钮 -->
-            <button @click="handleLogout" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer" title="Logout">
+            <button @click="handleLogout" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted  hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer" title="Logout">
               <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
               </svg>
@@ -192,7 +192,7 @@
         </main>
 
         <Transition name="fade">
-          <button v-if="showFab" @click="scrollToTop" class="fixed bottom-10 right-8 z-40 bg-accent hover:bg-accent-hover text-white shadow-sm flex items-center justify-center overflow-hidden transition-all duration-300 ease-in-out cursor-pointer active:scale-95 group" :class="isFabExpanded ? 'w-32 h-12 rounded-2xl px-4' : 'w-12 h-12 rounded-full'">
+          <button v-if="showFab" @click="scrollToTop" class="fixed bottom-10 right-8 z-40 bg-accent hover:bg-accent-hover text-white shadow-sm flex items-center justify-center overflow-hidden transition-all duration-300 ease-in-out cursor-pointer active:scale-95 group" :class="isFabExpanded ? 'w-32 h-12 rounded-xl px-4' : 'w-12 h-12 rounded-full'">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:-translate-y-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
             <span class="whitespace-nowrap font-bold text-sm ml-2 transition-all duration-300" :class="isFabExpanded ? 'opacity-100 translate-x-0 w-auto' : 'opacity-0 translate-x-4 w-0'">{{ 'Volver arriba' }}</span>
           </button>
@@ -211,7 +211,7 @@
     >
       <template #header-actions>
         <div class="flex items-center gap-2 mr-2">
-          <button @click.stop="txDialogVisible = false" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">
+          <button @click.stop="txDialogVisible = false" class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">
             {{ t.common.cancel }}
           </button>
           <button @click.stop="handleAddTx" :disabled="isSubmittingTx" class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50">
@@ -235,9 +235,9 @@
 
     <!-- 新增客户弹窗 -->
     <div v-if="clientDialogVisible" class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4">
-      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100 dark:border-slate-700">
-        <div class="px-6 py-5 border-b border-slate-100 dark:border-slate-700">
-          <h3 class="font-bold text-base text-slate-800 dark:text-slate-200">{{ t.clients.addBtn }}</h3>
+      <div class="bg-surface  rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100 ">
+        <div class="px-6 py-5 border-b border-slate-100 ">
+          <h3 class="font-bold text-base text-primary ">{{ t.clients.addBtn }}</h3>
         </div>
         <div class="p-6 space-y-4">
           <div class="grid grid-cols-2 gap-4">
@@ -269,8 +269,8 @@
           </div>
         </div>
         
-        <div class="px-6 py-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3">
-          <button @click="clientDialogVisible = false" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors">{{ t.common.cancel }}</button>
+        <div class="px-6 py-4 bg-surface-raised  border-t border-slate-100  flex justify-end gap-3">
+          <button @click="clientDialogVisible = false" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600  hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors">{{ t.common.cancel }}</button>
           <button @click="handleAddClient(tExt)" class="px-5 py-2 rounded-xl text-sm font-medium bg-accent text-white hover:bg-accent-hover shadow-md">{{ t.common.save }}</button>
         </div>
       </div>
@@ -278,11 +278,11 @@
 
     <!-- 安全密钥验证弹窗 -->
     <div v-if="resetModalVisible" class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4">
-      <div class="erp-modal-content bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200/60 dark:border-slate-700/60 p-6 flex flex-col gap-4">
+      <div class="erp-modal-content bg-surface  rounded-xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200/60 /60 p-6 flex flex-col gap-4">
         <div class="text-center space-y-1.5">
           <div class="w-12 h-12 rounded-xl bg-amber-500 mx-auto flex items-center justify-center text-white shadow-sm">
             </div>
-          <h3 class="font-bold text-base text-slate-900">{{ tExt.resetPinTitle }}</h3>
+          <h3 class="font-bold text-base text-primary">{{ tExt.resetPinTitle }}</h3>
           <p class="text-xs text-slate-400">{{ tExt.resetPinDesc }}</p>
         </div>
 
@@ -294,7 +294,7 @@
         />
 
         <div class="flex gap-3 pt-1">
-          <button @click="resetModalVisible = false" class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">
+          <button @click="resetModalVisible = false" class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-surface-muted text-slate-600 hover:bg-slate-200 transition-colors">
             {{ t.common.cancel }}
           </button>
           <button @click="submitResetPassword" class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 shadow-md transition-colors">
@@ -391,9 +391,9 @@ window.addEventListener('resize', () => {
   isMobile.value = window.innerWidth < 768
 })
 
-import StaffManagementView from './components/StaffManagementView.vue'
-import CashRegisterView from './components/CashRegisterView.vue'
-import FmcgWalletView from './components/FmcgWalletView.vue'
+const StaffManagementView = defineAsyncComponent(() => import('./components/StaffManagementView.vue'))
+const CashRegisterView = defineAsyncComponent(() => import('./components/CashRegisterView.vue'))
+const FmcgWalletView = defineAsyncComponent(() => import('./components/FmcgWalletView.vue'))
 import OfflineIndicator from './components/OfflineIndicator.vue'
 import { setOfflineEnqueue } from './utils/api'
 import { enqueueToOffline } from './composables/useOfflineQueue'

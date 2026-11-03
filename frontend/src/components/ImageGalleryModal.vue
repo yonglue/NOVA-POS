@@ -8,7 +8,7 @@
     <!-- 顶部控制工具栏 -->
     <div class="absolute top-6 right-6 flex items-center gap-3 z-10">
       <!-- 缩放控制按钮组 -->
-      <div class="flex items-center bg-slate-800/80 border border-slate-700/80 rounded-2xl px-3 py-1.5 backdrop-blur-md text-white text-xs gap-2 shadow-lg">
+      <div class="flex items-center bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-1.5 backdrop-blur-md text-white text-xs gap-2 shadow-lg">
         <button 
           @click="zoomOut" 
           :title="tExt.zoomOut" 
@@ -36,7 +36,7 @@
       <button 
         @click="close" 
         :title="tExt.close"
-        class="w-9 h-9 rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:bg-slate-700 text-white flex items-center justify-center text-base font-bold transition-all cursor-pointer shadow-lg"
+        class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-slate-700 text-white flex items-center justify-center text-base font-bold transition-all cursor-pointer shadow-lg"
       >
         ✕
       </button>
@@ -51,7 +51,7 @@
         v-if="images && images.length > 0"
         :src="images[index]" 
         :style="{ transform: `scale(${scale})` }"
-        class="max-w-full max-h-[80vh] object-contain transition-transform duration-150 ease-out rounded-2xl shadow-2xl border border-slate-800/60"
+        class="max-w-full max-h-[80vh] object-contain transition-transform duration-150 ease-out rounded-xl shadow-2xl border border-slate-800/60"
         :alt="tExt.previewAlt"
       />
     </div>
@@ -60,14 +60,14 @@
     <template v-if="images && images.length > 1">
       <button 
         @click="prev" 
-        class="absolute left-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:bg-accent text-white flex items-center justify-center text-xl font-bold transition-all cursor-pointer shadow-lg backdrop-blur-md"
+        class="absolute left-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-accent text-white flex items-center justify-center text-xl font-bold transition-all cursor-pointer shadow-lg backdrop-blur-md"
       >
         ❮
       </button>
 
       <button 
         @click="next" 
-        class="absolute right-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:bg-accent text-white flex items-center justify-center text-xl font-bold transition-all cursor-pointer shadow-lg backdrop-blur-md"
+        class="absolute right-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-accent text-white flex items-center justify-center text-xl font-bold transition-all cursor-pointer shadow-lg backdrop-blur-md"
       >
         ❯
       </button>

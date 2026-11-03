@@ -6,10 +6,10 @@
     <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
       <div class="lg:col-span-3 space-y-4">
         <!-- 统一工具栏 -->
-        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+        <div class="bg-surface p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
             <div class="w-56 shrink-0">
-              <input v-model="queryPhone" @keyup.enter="doQuery" type="text" :placeholder="phonePlaceholder" class="w-full h-10 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm rounded-xl px-3 outline-none focus:border-accent font-bold dark:text-white" />
+              <input v-model="queryPhone" @keyup.enter="doQuery" type="text" :placeholder="phonePlaceholder" class="w-full h-10 bg-surface  border border-line  text-sm rounded-xl px-3 outline-none focus:border-accent font-bold " />
             </div>
             <div class="w-36 shrink-0">
               <BaseSelect v-model="queryCurrency" :options="[{label:'USD',value:'USD'}, {label:'VES',value:'VES'}, {label:'USDT',value:'USDT'}]" />
@@ -24,7 +24,7 @@
           </div>
         </div>
 
-        <div v-if="wallet" data-testid="fmcg-wallet-balance-card" class="bg-gradient-to-br from-blue-600 to-blue-700 text-white p-6 rounded-2xl shadow-lg">
+        <div v-if="wallet" data-testid="fmcg-wallet-balance-card" class="bg-gradient-to-br from-blue-600 to-blue-700 text-white p-6 rounded-xl shadow-lg">
           <div class="flex items-start justify-between">
             <div>
               <div class="text-[11px] font-bold uppercase tracking-wider text-blue-100">{{ balanceLabel }}</div>
@@ -35,18 +35,18 @@
           </div>
         </div>
 
-        <div v-else-if="queryDone" data-testid="fmcg-wallet-empty" class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 text-sm">
+        <div v-else-if="queryDone" data-testid="fmcg-wallet-empty" class="bg-surface  p-6 rounded-xl border border-amber-200  text-amber-700  text-sm">
           {{ notFoundLabel }}
         </div>
 
-        <div v-if="wallet && wallet.recent_ledger && wallet.recent_ledger.length > 0" class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs overflow-hidden">
-          <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700">
-            <h3 class="text-sm font-bold text-slate-700 dark:text-slate-200">{{ ledgerLabel }}</h3>
+        <div v-if="wallet && wallet.recent_ledger && wallet.recent_ledger.length > 0" class="bg-surface  rounded-xl border border-slate-200/80  shadow-xs overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 ">
+            <h3 class="text-sm font-bold text-slate-700 ">{{ ledgerLabel }}</h3>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[600px]">
               <thead>
-                <tr class="bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <tr class="bg-surface-raised  border-b border-slate-100  text-xs font-bold text-muted  uppercase tracking-wider">
                   <th class="py-3 px-4">{{ timeLabel }}</th>
                   <th class="py-3 px-4">{{ typeLabel }}</th>
                   <th class="py-3 px-4 text-right">{{ amountLabel }}</th>
@@ -55,10 +55,10 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
-                <tr v-for="row in wallet.recent_ledger" :key="row.id" class="text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/50">
+                <tr v-for="row in wallet.recent_ledger" :key="row.id" class="text-sm text-slate-700  hover:bg-surface-raised dark:hover:bg-slate-900/50">
                   <td class="py-3 px-4 text-xs font-mono">{{ formatTime(row.created_at) }}</td>
                   <td class="py-3 px-4">
-                    <span :class="row.tx_type === 'credit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'" class="font-bold text-xs">
+                    <span :class="row.tx_type === 'credit' ? 'text-emerald-600 ' : 'text-rose-600 '" class="font-bold text-xs">
                       {{ row.tx_type === 'credit' ? 'IN' : 'OUT' }}
                     </span>
                   </td>
@@ -73,26 +73,26 @@
       </div>
 
       <div class="lg:col-span-2">
-        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs space-y-4">
-          <h3 class="text-sm font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+        <div class="bg-surface  p-6 rounded-xl border border-slate-200/80  shadow-xs space-y-4">
+          <h3 class="text-sm font-bold text-slate-700  flex items-center gap-2">
             <span></span> {{ creditTitle }}
           </h3>
           <div class="space-y-3">
             <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">{{ phoneLabel }}</label>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-muted  mb-1">{{ phoneLabel }}</label>
               <input v-model="form.phone" type="text" :placeholder="phonePlaceholder"
-                class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold dark:text-white" />
+                class="w-full bg-surface-raised  border border-line  text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold " />
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">{{ amountLabel }}</label>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted  mb-1">{{ amountLabel }}</label>
                 <input v-model="form.amount" type="number" step="0.0001" min="0.0001"
-                  class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-mono font-bold dark:text-white" />
+                  class="w-full bg-surface-raised  border border-line  text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-mono font-bold " />
               </div>
               <div>
-                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">{{ currencyLabel }}</label>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted  mb-1">{{ currencyLabel }}</label>
                 <select v-model="form.currency"
-                  class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold dark:text-white">
+                  class="w-full bg-surface-raised  border border-line  text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold ">
                   <option value="USD">USD</option>
                   <option value="VES">VES</option>
                   <option value="USDT">USDT</option>
@@ -100,28 +100,28 @@
               </div>
             </div>
             <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">{{ refTypeLabel }}</label>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-muted  mb-1">{{ refTypeLabel }}</label>
               <input v-model="form.ref_type" type="text" :placeholder="refTypePlaceholder"
-                class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold dark:text-white" />
+                class="w-full bg-surface-raised  border border-line  text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold " />
             </div>
             <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">{{ refIdLabel }}</label>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-muted  mb-1">{{ refIdLabel }}</label>
               <input v-model="form.ref_id" type="text" :placeholder="refIdPlaceholder"
-                class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold dark:text-white" />
+                class="w-full bg-surface-raised  border border-line  text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold " />
             </div>
             <div>
-              <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">{{ noteLabel }}</label>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-muted  mb-1">{{ noteLabel }}</label>
               <input v-model="form.note" type="text" :placeholder="notePlaceholder"
-                class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold dark:text-white" />
+                class="w-full bg-surface-raised  border border-line  text-sm rounded-xl px-4 py-2.5 outline-none focus:border-accent font-bold " />
             </div>
             <button @click="doCredit" :disabled="creditLoading" data-testid="fmcg-wallet-credit"
               class="w-full px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold shadow-sm transition-all">
               {{ creditLoading ? loadingLabel : creditBtnLabel }}
             </button>
-            <div v-if="creditResult" class="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 rounded-lg p-3">
+            <div v-if="creditResult" class="text-xs text-emerald-700  bg-emerald-50 /30 rounded-lg p-3">
               ✓ {{ creditResult }}
             </div>
-            <div v-if="creditError" class="text-xs text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30 rounded-lg p-3">
+            <div v-if="creditError" class="text-xs text-rose-700  bg-rose-50 /30 rounded-lg p-3">
               {{ creditError }}
             </div>
           </div>

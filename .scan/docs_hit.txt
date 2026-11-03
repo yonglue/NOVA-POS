@@ -1,8 +1,0 @@
-docs/plans/business-and-architecture-plan.md
-docs/plans/i18n-overhaul-plan.md
-docs/plans/e2e-baseline.md
-docs/architecture/architecture-analysis.md
-docs/architecture/handover.md
-docs/guides/ONBOARDING.md
-docs/history/CHANGELOG.md
-docs/history/DEVLOG.md

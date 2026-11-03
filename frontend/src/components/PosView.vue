@@ -1,16 +1,16 @@
 <!-- src/components/PosView.vue -->
 <template>
-  <div class="fixed inset-0 bg-slate-950/25 backdrop-blur-md z-40 flex flex-col overflow-hidden text-slate-900 dark:text-white font-sans transition-all">
+  <div class="fixed inset-0 bg-slate-950/25 backdrop-blur-md z-40 flex flex-col overflow-hidden text-primary  font-sans transition-all">
     
     <!-- 正在出单的进度条遮罩层 -->
     <Teleport to="body">
       <div v-if="isProcessingCheckout" class="fixed inset-0 z-[999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center">
-        <div class="bg-white dark:bg-slate-800 p-8 rounded-2xl shadow-2xl flex flex-col items-center gap-4 border border-slate-200 dark:border-slate-700 animate-in zoom-in-95 duration-200">
+        <div class="bg-surface  p-8 rounded-xl shadow-2xl flex flex-col items-center gap-4 border border-line  animate-in zoom-in-95 duration-200">
           <div class="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-          <div class="text-slate-900 dark:text-white font-black text-lg">
+          <div class="text-primary  font-black text-lg">
             {{ 'Emitiendo factura...' }}
           </div>
-          <div class="w-56 h-2.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden mt-2">
+          <div class="w-56 h-2.5 bg-surface-muted  rounded-full overflow-hidden mt-2">
             <div class="h-full bg-emerald-500 rounded-full animate-progress"></div>
           </div>
         </div>
@@ -54,10 +54,10 @@
     <div class="flex-1 flex overflow-hidden p-2 gap-2 pb-12">
       
       <!-- 左侧：商品搜索与购物车 -->
-      <div class="flex-1 flex flex-col bg-white dark:bg-slate-800/75 backdrop-blur-xl rounded-xl border border-white/60 overflow-hidden shadow-lg">
+      <div class="flex-1 flex flex-col bg-surface /75 backdrop-blur-xl rounded-xl border border-white/60 overflow-hidden shadow-lg">
         
         <!-- 搜索框与客户框完美对齐 70/30 -->
-        <div class="p-2.5 border-b border-slate-200 dark:border-slate-700/60 flex gap-3 bg-white dark:bg-slate-800/40 backdrop-blur-md items-stretch w-full">
+        <div class="p-2.5 border-b border-line /60 flex gap-3 bg-surface /40 backdrop-blur-md items-stretch w-full">
           
           <!-- 1. 搜索框 (70%) -->
           <div class="flex-[7] relative flex items-center min-w-0">
@@ -71,7 +71,7 @@
               @keydown="handleSearchKeydown"
               type="text" 
               :placeholder="t.pos.searchPlaceholder" 
-              class="w-full h-12 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-900 focus:bg-white dark:focus:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
+              class="w-full h-12 bg-surface-raised /50 hover:bg-surface-muted dark:hover:bg-slate-900 focus:bg-surface dark:focus:bg-slate-900 border border-line  focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-primary  placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
             />
           </div>
           
@@ -83,17 +83,17 @@
               data-testid="pos-client-btn"
               @click="openClientSearchModal"
               type="button"
-              class="w-full h-12 flex items-center justify-between bg-blue-50/60 dark:bg-blue-900/20 hover:bg-blue-100/80 dark:hover:bg-blue-900/40 border border-blue-200/60 dark:border-blue-700/50 px-3.5 rounded-xl shadow-sm transition-all group overflow-hidden cursor-pointer"
+              class="w-full h-12 flex items-center justify-between bg-blue-50/60 /20 hover:bg-blue-100/80 dark:hover:bg-blue-900/40 border border-blue-200/60 /50 px-3.5 rounded-xl shadow-sm transition-all group overflow-hidden cursor-pointer"
             >
               <div class="flex items-center gap-3 truncate w-full">
-                <div class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-800/50 flex items-center justify-center shrink-0">
-                  <User :size="16" class="text-blue-600 dark:text-blue-400" />
+                <div class="w-8 h-8 rounded-full bg-blue-100 /50 flex items-center justify-center shrink-0">
+                  <User :size="16" class="text-blue-600 " />
                 </div>
                 <div class="flex flex-col text-left truncate leading-tight flex-1">
-                  <div class="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
+                  <div class="text-sm font-bold text-primary  truncate">
                     {{ selectedClientDetails?.store_name || quoteClientName }}
                   </div>
-                  <div class="text-[10px] text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-2 mt-0.5 truncate">
+                  <div class="text-[10px] text-muted  font-semibold flex items-center gap-2 mt-0.5 truncate">
                     <span v-if="selectedClientDetails?.store_name" class="truncate">{{ quoteClientName }}</span>
                     <span v-if="selectedClientDetails?.phone" class="truncate">{{ selectedClientDetails.phone }}</span>
                     <span v-if="selectedClientDetails?.debt > 0" class="text-rose-500 font-bold shrink-0">
@@ -113,7 +113,7 @@
               data-testid="pos-client-btn"
               @click="openClientSearchModal" 
               type="button"
-              class="w-full h-12 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50 border border-dashed border-slate-300 dark:border-slate-600 hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
+              class="w-full h-12 flex items-center justify-between bg-surface-raised /50 border border-dashed border-line-strong  hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-slate-800 text-muted  rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
             >
               <div class="flex items-center gap-2 truncate">
                 <Search :size="16" />
@@ -202,13 +202,13 @@
 
     <!-- 小票预览 Modal -->
     <div v-if="previewModalVisible" @click.self="previewModalVisible = false" class="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-50 p-6 cursor-pointer">
-      <div class="bg-white dark:bg-slate-800/90 backdrop-blur-2xl rounded-3xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default">
-        <div class="p-5 border-b border-slate-200 dark:border-slate-700/60 flex items-center justify-between bg-white dark:bg-slate-800/50 shrink-0">
-          <h3 class="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2"><span>{{ tExt.ticketTitle }}</span></h3>
-          <button @click="previewModalVisible = false" class="text-slate-400 hover:text-slate-700 dark:text-slate-300 text-base font-bold p-1 cursor-pointer">✕</button>
+      <div class="bg-surface /90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default">
+        <div class="p-5 border-b border-line /60 flex items-center justify-between bg-surface /50 shrink-0">
+          <h3 class="font-extrabold text-base text-primary  flex items-center gap-2"><span>{{ tExt.ticketTitle }}</span></h3>
+          <button @click="previewModalVisible = false" class="text-slate-400 hover:text-slate-700  text-base font-bold p-1 cursor-pointer">✕</button>
         </div>
-        <div id="receipt-preview-content" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 dark:bg-slate-900/50">
-          <div class="w-[300px] mx-auto bg-white text-black font-mono text-[11px] leading-tight pb-6 pt-4 px-2 shadow-md border border-slate-200">
+        <div id="receipt-preview-content" class="flex-1 overflow-y-auto p-4 sm:p-6 bg-surface-raised /50">
+          <div class="w-[300px] mx-auto bg-surface text-black font-mono text-[11px] leading-tight pb-6 pt-4 px-2 shadow-md border border-line">
             <div class="text-center mb-2">
               <div class="text-[15px] font-black uppercase tracking-tight">{{ printData.company_name }}</div>
               <div class="text-[10px] mt-0.5">RIF: {{ printData.rif || 'J-00000000-0' }}</div>
@@ -278,8 +278,8 @@
           </div>
         </div>
         
-        <div class="p-5 bg-white dark:bg-slate-800/80 backdrop-blur-md border-t border-slate-200 dark:border-slate-700/60 flex gap-4 shrink-0">
-          <button @click="previewModalVisible = false" :disabled="isSubmitting" class="flex-1 py-3 bg-slate-200/80 hover:bg-slate-300 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer">{{ t.pos.backToEdit }}</button>
+        <div class="p-5 bg-surface /80 backdrop-blur-md border-t border-line /60 flex gap-4 shrink-0">
+          <button @click="previewModalVisible = false" :disabled="isSubmitting" class="flex-1 py-3 bg-slate-200/80 hover:bg-slate-300 text-slate-700  rounded-xl text-xs font-bold transition-all cursor-pointer">{{ t.pos.backToEdit }}</button>
           <button @click="confirmAndPrint" :disabled="isSubmitting" class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 text-white rounded-xl text-sm font-black shadow-sm transition-all cursor-pointer">{{ isSubmitting ? tExt.ticketPrinting : t.pos.confirmAndPrint }}</button>
         </div>
       </div>
@@ -289,21 +289,21 @@
 
     <!-- 客户快速搜索 Modal -->
     <div v-if="clientModalVisible" @click.self="clientModalVisible = false" class="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-[60] p-6 cursor-pointer">
-      <div class="bg-white dark:bg-slate-800/90 backdrop-blur-2xl rounded-3xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default">
+      <div class="bg-surface /90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default">
         
         <!-- 弹窗头部 -->
-        <div class="p-5 border-b border-slate-200 dark:border-slate-700/60 flex items-center justify-between bg-white dark:bg-slate-800/50 shrink-0">
+        <div class="p-5 border-b border-line /60 flex items-center justify-between bg-surface /50 shrink-0">
           <div class="flex items-center gap-3">
-            <h3 class="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2"><span>{{ tExt.clientModalTitle }}</span></h3>
-            <span class="text-[11px] bg-slate-100 dark:bg-slate-700 text-slate-500 px-2.5 py-0.5 rounded-full font-mono">
+            <h3 class="font-extrabold text-base text-primary  flex items-center gap-2"><span>{{ tExt.clientModalTitle }}</span></h3>
+            <span class="text-[11px] bg-surface-muted  text-muted px-2.5 py-0.5 rounded-full font-mono">
               {{ '↑↓ Navegar | Enter Seleccionar | Esc Cerrar' }}
             </span>
           </div>
-          <button @click="clientModalVisible = false" class="text-slate-400 hover:text-slate-700 dark:text-slate-300 text-base font-bold p-1 cursor-pointer">✕</button>
+          <button @click="clientModalVisible = false" class="text-slate-400 hover:text-slate-700  text-base font-bold p-1 cursor-pointer">✕</button>
         </div>
 
         <!-- 弹窗内容 -->
-        <div class="flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-900/20 p-5">
+        <div class="flex-1 flex flex-col overflow-hidden bg-surface-raised /20 p-5">
           <div class="space-y-4 shrink-0">
             <!-- 搜索框 -->
             <div class="relative">
@@ -316,7 +316,7 @@
                 @keydown="handleClientModalKeydown" 
                 type="text" 
                 :placeholder="tExt.clientModalSearch" 
-                class="w-full h-12 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-11 pr-4 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-sm font-bold text-slate-900 dark:text-white transition-all" 
+                class="w-full h-12 bg-surface  border border-line  rounded-xl pl-11 pr-4 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-sm font-bold text-primary  transition-all" 
               />
             </div>
             
@@ -325,16 +325,16 @@
               <button 
                 @click="selectClient(null)" 
                 type="button"
-                class="px-4 py-2 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-700/50 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                class="px-4 py-2 bg-emerald-50 /30 hover:bg-emerald-100 border border-emerald-200 /50 text-emerald-700  rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
               >
                 <span>{{ 'Cliente General / Contado' }}</span>
               </button>
 
               <div v-if="quoteClientId" class="flex items-center gap-2 text-sm">
-                <span class="text-slate-500 font-medium">
-                  {{ 'Seleccionado:' }} <strong class="text-slate-800 dark:text-slate-200">{{ quoteClientName }}</strong>
+                <span class="text-muted font-medium">
+                  {{ 'Seleccionado:' }} <strong class="text-primary ">{{ quoteClientName }}</strong>
                 </span>
-                <button @click="clearClient()" class="text-rose-500 hover:text-rose-600 font-bold flex items-center gap-1 transition-colors text-xs px-2 py-1 bg-rose-50 dark:bg-rose-900/20 rounded-lg">
+                <button @click="clearClient()" class="text-rose-500 hover:text-rose-600 font-bold flex items-center gap-1 transition-colors text-xs px-2 py-1 bg-rose-50 /20 rounded-lg">
                   <XCircle :size="14" /> {{ 'Limpiar' }}
                 </button>
               </div>
@@ -350,18 +350,18 @@
               @click="selectClient(c)" 
               @mouseenter="modalSelectedIndex = idx"
               :class="[
-                modalSelectedIndex === idx ? 'border-accent ring-2 ring-accent/20 bg-accent/5' : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800',
-                isClientOverLimit(c) ? 'border-rose-300 bg-rose-50/40 dark:bg-rose-900/10' : '',
+                modalSelectedIndex === idx ? 'border-accent ring-2 ring-accent/20 bg-accent/5' : 'border-line /80 bg-surface ',
+                isClientOverLimit(c) ? 'border-rose-300 bg-rose-50/40 /10' : '',
                 'p-4 rounded-xl border cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6'
               ]"
             >
               <div class="flex items-center gap-4 w-[35%] shrink-0">
-                <div class="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center shrink-0">
-                  <Building2 :size="20" class="text-slate-500 dark:text-slate-400" />
+                <div class="w-12 h-12 rounded-full bg-surface-muted  flex items-center justify-center shrink-0">
+                  <Building2 :size="20" class="text-muted " />
                 </div>
                 <div class="flex flex-col truncate">
-                  <span class="font-bold text-base text-slate-900 dark:text-white truncate">{{ c.store_name || c.name }}</span>
-                  <span class="text-xs text-slate-500 font-medium flex flex-wrap gap-2 mt-1">
+                  <span class="font-bold text-base text-primary  truncate">{{ c.store_name || c.name }}</span>
+                  <span class="text-xs text-muted font-medium flex flex-wrap gap-2 mt-1">
                     <span v-if="c.store_name" class="truncate">{{ c.name }}</span>
                     <span v-if="c.phone" class="truncate">{{ c.phone }}</span>
                     <span v-if="c.rif" class="truncate font-mono">ID: {{ c.rif }}</span>
@@ -369,12 +369,12 @@
                 </div>
               </div>
 
-              <div class="flex-1 flex flex-col min-w-0 border-l border-slate-100 dark:border-slate-700/50 pl-6">
+              <div class="flex-1 flex flex-col min-w-0 border-l border-slate-100 /50 pl-6">
                 <div class="flex flex-wrap gap-1.5 mb-1">
-                  <span class="px-2 py-0.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-bold rounded">
+                  <span class="px-2 py-0.5 bg-surface-muted  text-slate-600  text-[10px] font-bold rounded">
                     {{ c.client_type || 'Regular' }}
                   </span>
-                  <span v-if="c.is_special_taxpayer" class="px-2 py-0.5 bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded border border-amber-200 dark:border-amber-800">
+                  <span v-if="c.is_special_taxpayer" class="px-2 py-0.5 bg-amber-100 /40 text-amber-700  text-[10px] font-bold rounded border border-amber-200 ">
                     {{ 'Contribuyente Especial' }}
                   </span>
                   <span v-if="isClientOverLimit(c)" class="px-2 py-0.5 bg-rose-100 text-rose-700 text-[10px] font-black rounded border border-rose-200 animate-pulse">
@@ -384,7 +384,7 @@
                 <span class="text-xs text-slate-400 truncate">{{ c.address || ('No hay dirección') }}</span>
               </div>
 
-              <div class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-slate-100 dark:border-slate-700/50 pl-6">
+              <div class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-slate-100 /50 pl-6">
                 <div class="flex flex-col items-end gap-0.5">
                   <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{{ 'Deuda Actual' }}</span>
                   <span :class="Number(c.debt) > 0 ? 'text-rose-500' : 'text-slate-400'" class="font-black font-mono text-base">
@@ -392,7 +392,7 @@
                   </span>
                   <span class="text-[9px] text-slate-400 font-medium">{{ 'Límite' }}: ${{ Number(c.credit_limit || 500).toFixed(2) }}</span>
                 </div>
-                <button class="px-5 py-2.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg text-sm font-bold shadow-sm hover:bg-blue-100 transition-colors shrink-0">
+                <button class="px-5 py-2.5 bg-blue-50 /30 text-blue-600  rounded-lg text-sm font-bold shadow-sm hover:bg-blue-100 transition-colors shrink-0">
                   {{ modalSelectedIndex === idx ? ('⏎ Elegir') : tExt.clientSelectBtn }}
                 </button>
               </div>
@@ -407,11 +407,11 @@
           </div>
         </div>
 
-        <div class="p-5 bg-white dark:bg-slate-800/80 backdrop-blur-md border-t border-slate-200 dark:border-slate-700/60 flex items-center justify-between shrink-0">
-          <span class="text-xs text-slate-600 dark:text-slate-400 font-mono font-bold">
-            {{ 'Encontrados:' }} <strong class="text-slate-900 dark:text-white">{{ filteredModalClients.length }}</strong>
+        <div class="p-5 bg-surface /80 backdrop-blur-md border-t border-line /60 flex items-center justify-between shrink-0">
+          <span class="text-xs text-slate-600  font-mono font-bold">
+            {{ 'Encontrados:' }} <strong class="text-primary ">{{ filteredModalClients.length }}</strong>
           </span>
-          <button @click="clientModalVisible = false" class="px-6 py-2 bg-slate-200/80 hover:bg-slate-300 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+          <button @click="clientModalVisible = false" class="px-6 py-2 bg-slate-200/80 hover:bg-slate-300 text-slate-700  rounded-xl text-xs font-bold transition-colors cursor-pointer">
             {{ t.common.cancel }} (Esc)
           </button>
         </div>
@@ -420,34 +420,34 @@
 
     <!-- 新建客户 Modal -->
     <div v-if="newClientModalVisible" @click.self="newClientModalVisible = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-md flex items-center justify-center z-[60] p-6">
-      <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100 dark:border-slate-800 flex flex-col animate-in zoom-in-95 duration-150">
-        <div class="p-5 border-b border-slate-200 dark:border-slate-700/60 flex items-center justify-between bg-white dark:bg-slate-800/50 shrink-0">
-          <h3 class="font-extrabold text-base text-slate-900 dark:text-white">{{ tExt.createClientTitle }}</h3>
-          <button @click="newClientModalVisible = false" class="text-slate-400 hover:text-slate-700 dark:text-slate-300 font-bold text-base p-1">✕</button>
+      <div class="bg-surface  rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-100  flex flex-col animate-in zoom-in-95 duration-150">
+        <div class="p-5 border-b border-line /60 flex items-center justify-between bg-surface /50 shrink-0">
+          <h3 class="font-extrabold text-base text-primary ">{{ tExt.createClientTitle }}</h3>
+          <button @click="newClientModalVisible = false" class="text-slate-400 hover:text-slate-700  font-bold text-base p-1">✕</button>
         </div>
         <div class="p-5 space-y-4">
-          <div><label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ t.clients.colName }} *</label><input v-model="newClientForm.name" type="text" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-bold text-slate-900 dark:text-white" placeholder="Ej: Auto Taller Valencia" /></div>
+          <div><label class="block text-xs font-semibold text-muted  mb-1">{{ t.clients.colName }} *</label><input v-model="newClientForm.name" type="text" class="w-full bg-surface-raised  border border-line  rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary " placeholder="Ej: Auto Taller Valencia" /></div>
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ t.clients.colRif }}</label>
+              <label class="block text-xs font-semibold text-muted  mb-1">{{ t.clients.colRif }}</label>
               <div class="flex gap-2">
-                <select v-model="newClientForm.rif_type" class="w-16 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-2.5 text-sm outline-none focus:border-accent font-bold text-slate-900 dark:text-white cursor-pointer"><option value="V">V</option><option value="E">E</option><option value="J">J</option><option value="G">G</option></select>
-                <input v-model="newClientForm.rif_number" @input="formatRifNumber" type="text" maxlength="9" class="flex-1 w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-slate-900 dark:text-white" placeholder="12345678" />
+                <select v-model="newClientForm.rif_type" class="w-16 bg-surface-raised  border border-line  rounded-xl px-2 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary  cursor-pointer"><option value="V">V</option><option value="E">E</option><option value="J">J</option><option value="G">G</option></select>
+                <input v-model="newClientForm.rif_number" @input="formatRifNumber" type="text" maxlength="9" class="flex-1 w-full bg-surface-raised  border border-line  rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary " placeholder="12345678" />
               </div>
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ t.clients.colPhone }}</label>
+              <label class="block text-xs font-semibold text-muted  mb-1">{{ t.clients.colPhone }}</label>
               <div class="flex">
-                <span class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-sm font-mono font-bold">+58</span>
-                <input v-model="newClientForm.phone" @input="formatPhoneNumber" type="text" maxlength="10" class="flex-1 w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-r-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-slate-900 dark:text-white" placeholder="4121234567" />
+                <span class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-line  bg-surface-muted  text-muted  text-sm font-mono font-bold">+58</span>
+                <input v-model="newClientForm.phone" @input="formatPhoneNumber" type="text" maxlength="10" class="flex-1 w-full bg-surface-raised  border border-line  rounded-r-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary " placeholder="4121234567" />
               </div>
             </div>
           </div>
-          <div><label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ t.clients.colType }}</label><select v-model="newClientForm.client_type" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-slate-900 dark:text-white cursor-pointer"><option value="Regular">{{ tExt.clientTypeRegular }}</option><option value="Taller">{{ tExt.clientTypeTaller }}</option><option value="Mayorista">{{ tExt.clientTypeMayorista }}</option></select></div>
-          <div class="flex items-center gap-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 p-3 rounded-xl"><input type="checkbox" id="specialTax" v-model="newClientForm.is_special_taxpayer" class="w-4 h-4 text-amber-600 rounded border-amber-300 focus:ring-0 cursor-pointer" /><label for="specialTax" class="text-xs font-bold text-amber-900 cursor-pointer">{{ tExt.isSpecialTaxpayer }}</label></div>
+          <div><label class="block text-xs font-semibold text-muted  mb-1">{{ t.clients.colType }}</label><select v-model="newClientForm.client_type" class="w-full bg-surface-raised  border border-line  rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary  cursor-pointer"><option value="Regular">{{ tExt.clientTypeRegular }}</option><option value="Taller">{{ tExt.clientTypeTaller }}</option><option value="Mayorista">{{ tExt.clientTypeMayorista }}</option></select></div>
+          <div class="flex items-center gap-3 bg-amber-50 /30 border border-amber-200 p-3 rounded-xl"><input type="checkbox" id="specialTax" v-model="newClientForm.is_special_taxpayer" class="w-4 h-4 text-amber-600 rounded border-amber-300 focus:ring-0 cursor-pointer" /><label for="specialTax" class="text-xs font-bold text-amber-900 cursor-pointer">{{ tExt.isSpecialTaxpayer }}</label></div>
         </div>
-        <div class="p-5 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3 bg-slate-50 dark:bg-slate-900/50">
-          <button @click="newClientModalVisible = false" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-200 text-slate-600 dark:text-slate-400 hover:bg-slate-300 transition-colors cursor-pointer">{{ t.common.cancel }}</button>
+        <div class="p-5 border-t border-slate-100  flex justify-end gap-3 bg-surface-raised /50">
+          <button @click="newClientModalVisible = false" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-200 text-slate-600  hover:bg-slate-300 transition-colors cursor-pointer">{{ t.common.cancel }}</button>
           <button @click="saveNewClient" :disabled="isSavingClient" class="px-6 py-2.5 rounded-xl text-xs font-bold bg-accent text-white hover:bg-accent-hover shadow-md transition-colors cursor-pointer disabled:opacity-50">{{ isSavingClient ? '...' : t.common.save }}</button>
         </div>
       </div>
@@ -457,7 +457,7 @@
 
     <!-- 打印区域 -->
     <div v-if="printData" class="print-only hidden" id="print-section">
-      <div class="font-mono text-xs w-[80mm] text-black mx-auto p-4 bg-white">
+      <div class="font-mono text-xs w-[80mm] text-black mx-auto p-4 bg-surface">
         <div class="text-center mb-2">
           <h2 class="text-base font-black">{{ systemConfig.company_name || 'TOSTIYK (TK)' }}</h2>
           <p class="text-[10px]">RIF: {{ systemConfig.rif || 'J-00000000-0' }}</p>
@@ -508,16 +508,16 @@
     <!-- 小票预览弹窗 (iframe) -->
     <Transition name="fade">
       <div v-if="receiptPreviewVisible" class="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-slate-100 rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden h-[85vh]">
-          <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-white shrink-0">
-            <h3 class="font-bold text-slate-800 flex items-center gap-2"><span></span>{{ 'Vista previa de recibo (80mm)' }}</h3>
+        <div class="bg-surface-muted rounded-xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden h-[85vh]">
+          <div class="p-4 border-b border-line flex justify-between items-center bg-surface shrink-0">
+            <h3 class="font-bold text-primary flex items-center gap-2"><span></span>{{ 'Vista previa de recibo (80mm)' }}</h3>
             <button @click="receiptPreviewVisible = false" class="text-slate-400 hover:text-rose-500 text-2xl leading-none font-bold">&times;</button>
           </div>
           <div class="flex-1 overflow-y-auto p-6 flex justify-center bg-slate-200/50">
-            <iframe ref="previewIframe" class="bg-white shadow-xl border border-slate-300 rounded-sm" style="width: 320px; min-height: 100%; height: max-content;"></iframe>
+            <iframe ref="previewIframe" class="bg-surface shadow-xl border border-line-strong rounded-sm" style="width: 320px; min-height: 100%; height: max-content;"></iframe>
           </div>
-          <div class="p-4 border-t border-slate-200 flex gap-3 bg-white shrink-0">
-            <button @click="receiptPreviewVisible = false" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-700 transition">{{ 'Cerrar' }}</button>
+          <div class="p-4 border-t border-line flex gap-3 bg-surface shrink-0">
+            <button @click="receiptPreviewVisible = false" class="flex-1 py-3 bg-surface-muted hover:bg-slate-200 rounded-xl font-bold text-slate-700 transition">{{ 'Cerrar' }}</button>
             <button @click="printFromPreview" class="flex-1 py-3 bg-accent hover:bg-accent-hover rounded-xl font-bold text-white shadow-sm transition flex items-center justify-center gap-2"><span></span>{{ 'Imprimir' }}</button>
           </div>
         </div>
@@ -526,17 +526,17 @@
 
     <!-- 店长授权超额挂账弹窗 -->
     <div v-if="showPinModal" class="fixed inset-0 z-[999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-200/80 dark:border-slate-700">
+      <div class="bg-surface  rounded-xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200 border border-slate-200/80 ">
         <div class="p-6">
-          <div class="w-14 h-14 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce">
+          <div class="w-14 h-14 bg-rose-100 /30 text-rose-600  rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
           </div>
-          <h3 class="text-xl font-black text-center text-slate-800 dark:text-white mb-2">
+          <h3 class="text-xl font-black text-center text-primary  mb-2">
             {{ 'Límite Excedido' }}
           </h3>
-          <p class="text-xs text-center text-slate-500 dark:text-slate-400 mb-6 leading-relaxed px-2">
+          <p class="text-xs text-center text-muted  mb-6 leading-relaxed px-2">
             {{ pendingOverrideError }}
           </p>
           <div class="relative mb-6">
@@ -544,12 +544,12 @@
               v-model="pinInput" 
               type="password" 
               :placeholder="'Ingrese PIN de gerente'"
-              class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3.5 text-center tracking-[0.3em] font-mono text-lg text-slate-800 dark:text-white outline-none focus:border-accent focus:ring-0 transition-all placeholder:tracking-normal placeholder:font-sans placeholder:text-sm placeholder:text-slate-400 dark:placeholder:text-slate-500"
+              class="w-full bg-surface-raised  border border-line  rounded-xl px-4 py-3.5 text-center tracking-[0.3em] font-mono text-lg text-primary  outline-none focus:border-accent focus:ring-0 transition-all placeholder:tracking-normal placeholder:font-sans placeholder:text-sm placeholder:text-slate-400 dark:placeholder:text-muted"
               @keyup.enter="submitOverridePin"
             />
           </div>
           <div class="flex gap-3">
-            <button @click="showPinModal = false" class="flex-1 py-3 rounded-xl font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors cursor-pointer">
+            <button @click="showPinModal = false" class="flex-1 py-3 rounded-xl font-bold text-slate-600  bg-surface-muted  hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors cursor-pointer">
               {{ 'Cancelar' }}
             </button>
             <button @click="submitOverridePin" class="flex-1 py-3 rounded-xl font-bold text-white bg-accent hover:bg-accent-hover shadow-sm transition-all active:scale-95 cursor-pointer">

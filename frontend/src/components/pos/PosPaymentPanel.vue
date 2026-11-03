@@ -160,9 +160,9 @@ const toggleCurrency = () => {
 
       <div class="p-3 bg-surface border-t border-line shrink-0">
         <!-- 超额警告 -->
-        <div v-if="isOverCreditLimit" class="mb-3 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 p-2 rounded-lg flex items-start gap-1.5 animate-pulse">
+        <div v-if="isOverCreditLimit" class="mb-3 bg-rose-50 /30 border border-rose-200 p-2 rounded-lg flex items-start gap-1.5 animate-pulse">
           <svg class="w-4 h-4 text-rose-500 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-          <span class="text-[11px] text-rose-700 dark:text-rose-400 font-bold leading-tight">
+          <span class="text-[11px] text-rose-700  font-bold leading-tight">
             {{ t.pos.creditLimitWarn }}
           </span>
         </div>
@@ -174,7 +174,7 @@ const toggleCurrency = () => {
             type="button"
             @click="$emit('checkout-fiado')"
             :disabled="cartItems.length === 0 || !hasClient || isProcessingCheckout"
-            class="flex-1 h-14 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-100 disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 text-white rounded-lg font-black text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer flex items-center justify-center active:scale-[0.98]"
+            class="flex-1 h-14 bg-amber-500 hover:bg-amber-600 disabled:bg-surface-muted disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-muted text-white rounded-lg font-black text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer flex items-center justify-center active:scale-[0.98]"
           >
             <span class="flex items-center gap-1">
               <FileText :size="18" />
@@ -187,7 +187,7 @@ const toggleCurrency = () => {
             data-testid="pos-checkout-btn"  
             @click="$emit('checkout')"
             :disabled="!isFullyPaid || cartItems.length === 0 || isProcessingCheckout"
-            class="flex-1 h-14 bg-success hover:bg-success/90 disabled:bg-slate-100 disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 text-white rounded-lg font-black text-base shadow-lg shadow-success/20 transition-all cursor-pointer flex items-center justify-center active:scale-[0.98]"
+            class="flex-1 h-14 bg-success hover:bg-success/90 disabled:bg-surface-muted disabled:text-slate-400 dark:disabled:bg-slate-800 dark:disabled:text-muted text-white rounded-lg font-black text-base shadow-lg shadow-success/20 transition-all cursor-pointer flex items-center justify-center active:scale-[0.98]"
           >
             <span v-if="isProcessingCheckout" class="animate-spin mr-2">
               <svg class="w-5 h-5 text-current" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>

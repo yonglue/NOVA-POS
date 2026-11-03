@@ -2,7 +2,7 @@
   <div class="flex-1 overflow-y-auto p-2.5">
     <table data-testid="cart-table" class="w-full text-left border-collapse">
       <thead>
-        <tr class="border-b-2 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 text-xs font-extrabold uppercase bg-slate-100 dark:bg-slate-800/50">
+        <tr class="border-b-2 border-line  text-slate-600  text-xs font-extrabold uppercase bg-surface-muted /50">
           <th class="py-3 px-3">{{ tExt.cartOem }}</th>
           <th class="py-3 px-3">{{ tExt.cartName }}</th>
           <th class="py-3 px-3 text-right">{{ tExt.cartPrice }}</th>
@@ -17,21 +17,21 @@
           :key="item.oem" 
           @click="$emit('select-item', index)"
           :class="[
-            selectedCartIndex === index ? 'bg-accent/10 dark:bg-blue-900/30 border-l-4 border-l-blue-500' : (index % 2 === 0 ? 'bg-white dark:bg-slate-800/80' : 'bg-slate-50 dark:bg-slate-900/70 border-l-4 border-l-transparent'),
-            'border-b border-slate-200 dark:border-slate-700/70 hover:bg-accent/10 transition-all shadow-2xs cursor-pointer'
+            selectedCartIndex === index ? 'bg-accent/10 /30 border-l-4 border-l-blue-500' : (index % 2 === 0 ? 'bg-surface /80' : 'bg-surface-raised /70 border-l-4 border-l-transparent'),
+            'border-b border-line /70 hover:bg-accent/10 transition-all shadow-2xs cursor-pointer'
           ]"
         >
           <td class="py-3 px-3 font-mono font-black text-accent text-sm">{{ item.oem }}</td>
-          <td class="py-3 px-3 text-slate-900 dark:text-white font-bold">{{ item.name }}</td>
-          <td class="py-3 px-3 text-right font-mono text-slate-700 dark:text-slate-300 font-bold relative group">
+          <td class="py-3 px-3 text-primary  font-bold">{{ item.name }}</td>
+          <td class="py-3 px-3 text-right font-mono text-slate-700  font-bold relative group">
             <div class="flex items-center justify-end gap-1">
               <span class="text-slate-400 text-sm">$</span>
               <input
                 v-model.number="item.price"
                 type="number"
                 step="0.01"
-                class="w-20 text-right bg-transparent border border-transparent hover:border-slate-300 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 rounded px-1 py-0.5 outline-none transition-all"
-                :class="{ 'text-rose-600 border-rose-400 dark:border-rose-700': item.price < item.cost_price }"
+                class="w-20 text-right bg-transparent border border-transparent hover:border-line-strong focus:border-blue-500 focus:bg-surface dark:focus:bg-slate-800 rounded px-1 py-0.5 outline-none transition-all"
+                :class="{ 'text-rose-600 border-rose-400 ': item.price < item.cost_price }"
                 @focus="$event.target.select()"
                 @blur="(e) => { item.price = Number(Number(e.target.value).toFixed(2)) }"
                 @keyup.enter="(e) => { item.price = Number(Number(e.target.value).toFixed(2)); e.target.blur() }"
@@ -44,17 +44,17 @@
           </td>
           <td class="py-3 px-3 text-center" @click.stop>
             <!-- 数量加减器 -->
-            <div class="inline-flex items-center h-8 border border-slate-300 dark:border-slate-600 rounded-md overflow-hidden bg-white dark:bg-slate-800 shadow-sm focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500">
-              <button @click="item.quantity > 1 ? (item.quantity--, $emit('update-qty', index, item.quantity)) : null" class="w-8 h-full flex items-center justify-center text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-red-500 transition-colors font-bold text-lg select-none cursor-pointer">-</button>
+            <div class="inline-flex items-center h-8 border border-line-strong  rounded-md overflow-hidden bg-surface  shadow-sm focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500">
+              <button @click="item.quantity > 1 ? (item.quantity--, $emit('update-qty', index, item.quantity)) : null" class="w-8 h-full flex items-center justify-center text-slate-600  hover:bg-surface-muted dark:hover:bg-slate-700 hover:text-red-500 transition-colors font-bold text-lg select-none cursor-pointer">-</button>
               <input 
                 v-model="itemInputQuantities[index]" 
                 @focus="$event.target.select()"
                 @blur="$emit('apply-qty', index)"
                 @keydown.enter="$emit('apply-qty', index)"
                 type="text" 
-                class="w-10 h-full text-center bg-transparent text-slate-900 dark:text-white text-sm font-mono outline-none font-black border-x border-slate-200 dark:border-slate-700" 
+                class="w-10 h-full text-center bg-transparent text-primary  text-sm font-mono outline-none font-black border-x border-line " 
               />
-              <button @click="item.quantity++; itemInputQuantities[index] = item.quantity; $emit('update-qty', index, item.quantity)" class="w-8 h-full flex items-center justify-center text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-emerald-500 transition-colors font-bold text-lg select-none cursor-pointer">+</button>
+              <button @click="item.quantity++; itemInputQuantities[index] = item.quantity; $emit('update-qty', index, item.quantity)" class="w-8 h-full flex items-center justify-center text-slate-600  hover:bg-surface-muted dark:hover:bg-slate-700 hover:text-emerald-500 transition-colors font-bold text-lg select-none cursor-pointer">+</button>
             </div>
           </td>
           <td class="py-3 px-3 text-right font-mono font-black text-emerald-600">

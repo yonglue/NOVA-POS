@@ -10,7 +10,7 @@
     />
 
     <!-- ==================== 第二层：操作工具栏 ==================== -->
-    <div class="bg-white dark:bg-slate-800 p-4 md:p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs flex flex-wrap items-center justify-between gap-4">
+    <div class="bg-surface  p-4 md:p-6 rounded-xl border border-slate-200/80  shadow-xs flex flex-wrap items-center justify-between gap-4">
       
       <!-- 左侧：搜索框 -->
       <div class="flex items-center gap-3 w-full md:w-auto">
@@ -32,14 +32,14 @@
         <button 
           v-if="selectedIds.length > 0" 
           @click="batchDeleteModalVisible = true" 
-          class="flex items-center gap-2 bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center gap-2 bg-rose-50 /30 hover:bg-rose-100 text-rose-600  border border-rose-200/80  px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           <span>{{ tExt.batchDelete }} ({{ tExt.batchSelected }} {{ selectedIds.length }})</span>
         </button>
 
         <button
           @click="$emit('export-clients')"
-          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800 px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
+          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-50 /30 hover:bg-emerald-100 text-emerald-700  border border-emerald-200/80  px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
         >
           <FileSpreadsheet :size="16" />
           <span>{{ tExt.exportClients }}</span>
@@ -55,17 +55,17 @@
     </div>
 
     <!-- ==================== 第三层：数据表格 ==================== -->
-    <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700 shadow-xs overflow-hidden">
+    <div class="bg-surface  rounded-xl border border-slate-200/80  shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[900px]">
           <thead>
-            <tr class="bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            <tr class="bg-surface-raised  border-b border-slate-100  text-xs font-bold text-muted  uppercase tracking-wider">
               <th class="py-2.5 px-3 w-12 text-center">
                 <input 
                   type="checkbox" 
                   :checked="isAllSelected" 
                   @change="toggleSelectAll" 
-                  class="rounded border-slate-300 dark:border-slate-600 text-accent focus:ring-0 w-4 h-4 cursor-pointer" 
+                  class="rounded border-line-strong  text-accent focus:ring-0 w-4 h-4 cursor-pointer" 
                 />
               </th>
               <th class="py-4 px-6 w-1/4">{{ 'Cliente / Tienda' }}</th>
@@ -80,7 +80,7 @@
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
             <tr v-if="paginatedClients.length === 0">
-              <td colspan="8" class="text-center py-16 text-slate-400 dark:text-slate-500 text-xs font-bold">
+              <td colspan="8" class="text-center py-16 text-slate-400 dark:text-muted text-xs font-bold">
                 
                 {{ t.clients.empty }}
               </td>
@@ -102,16 +102,16 @@
                   type="checkbox" 
                   :checked="selectedIds.includes(c.id)" 
                   @change="toggleSelect(c.id)" 
-                  class="rounded border-slate-300 dark:border-slate-600 text-accent focus:ring-0 w-4 h-4 cursor-pointer" 
+                  class="rounded border-line-strong  text-accent focus:ring-0 w-4 h-4 cursor-pointer" 
                 />
               </td>
               
               <!-- 优化名称显示：主显店铺名，副显联系人 -->
               <td class="py-4 px-6">
-                <div class="font-bold text-slate-900 dark:text-slate-200 truncate" :title="c.store_name || c.name">
+                <div class="font-bold text-primary  truncate" :title="c.store_name || c.name">
                   {{ c.store_name || c.name }}
                 </div>
-                <div v-if="c.store_name" class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5" :title="c.name">
+                <div v-if="c.store_name" class="text-xs text-muted  truncate mt-0.5" :title="c.name">
                   {{ c.name }}
                 </div>
               </td>
@@ -119,30 +119,30 @@
               <!-- 类型：固定不换行 -->
               <td class="py-2.5 px-3 whitespace-nowrap">
                 <span :class="['inline-flex px-2.5 py-1 rounded-md text-xs font-semibold',
-                  c.client_type === 'Mayorista' ? 'bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400' : (c.client_type === 'Taller' ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'bg-accent/10 dark:bg-blue-900/30 text-accent dark:text-accent')]">
+                  c.client_type === 'Mayorista' ? 'bg-purple-50 /30 text-purple-600 ' : (c.client_type === 'Taller' ? 'bg-amber-50 /30 text-amber-600 ' : 'bg-accent/10 /30 text-accent dark:text-accent')]">
                   {{ getClientTypeLabel(c.client_type) }}
                 </span>
               </td>
 
               <!-- 电话 -->
-              <td class="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">{{ c.phone || '-' }}</td>
+              <td class="py-2.5 px-3 font-mono text-slate-600  whitespace-nowrap">{{ c.phone || '-' }}</td>
               
               <!-- 地址：两行截断 -->
-              <td class="py-2.5 px-3 text-slate-600 dark:text-slate-400 text-xs">
+              <td class="py-2.5 px-3 text-slate-600  text-xs">
                 <div class="line-clamp-2" :title="c.address">{{ c.address || '-' }}</div>
               </td>
 
               <!-- RIF -->
-              <td class="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">{{ c.rif_or_cedula || '-' }}</td>
+              <td class="py-2.5 px-3 font-mono text-slate-600  whitespace-nowrap">{{ c.rif_or_cedula || '-' }}</td>
 
               <!-- 账期 -->
               <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                <span class="font-mono font-bold text-slate-600 dark:text-slate-400">{{ c.payment_terms || 30 }}</span>
+                <span class="font-mono font-bold text-slate-600 ">{{ c.payment_terms || 30 }}</span>
               </td>
 
               <!-- 欠款：强制单行，右对齐 -->
               <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                <span class="font-bold font-mono text-sm" :class="(c.debt || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'">
+                <span class="font-bold font-mono text-sm" :class="(c.debt || 0) > 0 ? 'text-rose-600 ' : 'text-slate-400 dark:text-muted'">
                   $ {{ (c.debt || 0).toFixed(2) }}
                 </span>
               </td>
@@ -150,10 +150,10 @@
               <!-- 操作列 -->
               <td class="py-2.5 px-3 text-center whitespace-nowrap" @click.stop>
                 <div class="flex items-center justify-center gap-1.5">
-                  <button @click="downloadStatement(c)" class="text-xs bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-800 px-2.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer" :title="'Descargar estado'">
+                  <button @click="downloadStatement(c)" class="text-xs bg-indigo-50 /30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600  border border-indigo-200/80  px-2.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer" :title="'Descargar estado'">
                     <FileText :size="14" />
                   </button>
-                  <button @click="$emit('delete-client', c)" class="text-xs bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 px-2.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer">
+                  <button @click="$emit('delete-client', c)" class="text-xs bg-rose-50 /30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600  px-2.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer">
                     {{ t.common.delete }}
                   </button>
                 </div>
@@ -164,12 +164,12 @@
       </div>
 
       <!-- 第四层：分页组件 -->
-      <div v-if="totalPages > 1" class="px-6 py-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-4 text-xs">
-        <span class="text-slate-500 dark:text-slate-400 font-medium">
-          {{ 'Mostrando' }} <strong class="text-slate-800 dark:text-slate-200">{{ (currentPage - 1) * pageSize + 1 }}</strong> {{ 'a' }} <strong class="text-slate-800 dark:text-slate-200">{{ Math.min(currentPage * pageSize, filteredClients.length) }}</strong> {{ 'de' }} <strong class="text-slate-800 dark:text-slate-200">{{ filteredClients.length }}</strong>{{ 'Clientes' }}</span>
+      <div v-if="totalPages > 1" class="px-6 py-4 bg-surface-raised  border-t border-slate-100  flex flex-wrap items-center justify-between gap-4 text-xs">
+        <span class="text-muted  font-medium">
+          {{ 'Mostrando' }} <strong class="text-primary ">{{ (currentPage - 1) * pageSize + 1 }}</strong> {{ 'a' }} <strong class="text-primary ">{{ Math.min(currentPage * pageSize, filteredClients.length) }}</strong> {{ 'de' }} <strong class="text-primary ">{{ filteredClients.length }}</strong>{{ 'Clientes' }}</span>
         
         <div class="flex items-center gap-3">
-          <div class="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-2 py-1 shadow-2xs">
+          <div class="flex items-center gap-1.5 bg-surface  border border-line  rounded-xl px-2 py-1 shadow-2xs">
             <span class="text-slate-400 text-[11px]">{{ 'Ir a' }}</span>
             <input 
               type="number" 
@@ -177,12 +177,12 @@
               :max="totalPages" 
               v-model.number="jumpPageInput" 
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-slate-50 dark:bg-slate-900 rounded-lg py-1 outline-none border border-slate-200 dark:border-slate-600 focus:border-accent text-xs" 
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised  rounded-lg py-1 outline-none border border-line  focus:border-accent text-xs" 
             />
             <span class="text-slate-400 text-[11px]">/ {{ totalPages }} {{ tExt.pageSuffix }}</span>
             <button 
               @click="handleJumpPage" 
-              class="bg-accent/10 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >{{ 'Ir' }}</button>
           </div>
 
@@ -190,15 +190,15 @@
             <button 
               @click="currentPage--" 
               :disabled="currentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 font-semibold text-slate-600 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line  bg-surface  font-semibold text-slate-600  disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >{{ 'Anterior' }}</button>
-            <span class="px-3 py-1 font-mono font-bold text-slate-700 dark:text-slate-300">
+            <span class="px-3 py-1 font-mono font-bold text-slate-700 ">
               {{ currentPage }} / {{ totalPages }}
             </span>
             <button 
               @click="currentPage++" 
               :disabled="currentPage === totalPages"
-              class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 font-semibold text-slate-600 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line  bg-surface  font-semibold text-slate-600  disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >{{ 'Siguiente' }}</button>
           </div>
         </div>
@@ -233,7 +233,7 @@
             <button @click.stop="onDeleteFromDrawer" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ t.common.delete }}</button>
           </template>
           <template v-else-if="drawerMode === 'edit' || drawerMode === 'create'">
-            <button @click.stop="cancelEditOrCreate" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
+            <button @click.stop="cancelEditOrCreate" class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
             <button @click.stop="saveClient" class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer">{{ drawerMode === 'create' ? 'Crear' : tExt.saveChanges }}</button>
           </template>
         </div>
@@ -243,53 +243,53 @@
       <div class="p-6 pb-24">
         <!-- 只读详情态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
-          <div class="bg-rose-50/50 dark:bg-rose-900/20 p-4 rounded-xl border border-rose-100 dark:border-rose-900/50 space-y-1">
-            <div class="text-xs text-rose-500 dark:text-rose-400 font-semibold">{{ tExt.currentDebt }}</div>
+          <div class="bg-rose-50/50 /20 p-4 rounded-xl border border-rose-100 /50 space-y-1">
+            <div class="text-xs text-rose-500  font-semibold">{{ tExt.currentDebt }}</div>
             <div class="flex items-baseline gap-2">
-              <span class="font-black text-rose-600 dark:text-rose-400 text-2xl font-mono">$ {{ (currentClient?.debt || 0).toFixed(2) }}</span>
-              <span class="text-rose-400 dark:text-rose-500 font-medium text-xs"> (Bs. {{ ((currentClient?.debt || 0) * bcvRate).toFixed(2) }})</span>
+              <span class="font-black text-rose-600  text-2xl font-mono">$ {{ (currentClient?.debt || 0).toFixed(2) }}</span>
+              <span class="text-rose-400  font-medium text-xs"> (Bs. {{ ((currentClient?.debt || 0) * bcvRate).toFixed(2) }})</span>
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-4 text-sm">
             <div v-if="currentClient?.store_name">
-              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase mb-1">{{ 'Tienda' }}</p>
-              <p class="font-bold text-slate-800 dark:text-slate-200">{{ currentClient?.store_name }}</p>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-muted uppercase mb-1">{{ 'Tienda' }}</p>
+              <p class="font-bold text-primary ">{{ currentClient?.store_name }}</p>
             </div>
             <div :class="currentClient?.store_name ? '' : 'col-span-2'">
-              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase mb-1">{{ 'Nombre (Contacto)' }}</p>
-              <p class="font-bold text-slate-800 dark:text-slate-200">{{ currentClient?.name }}</p>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-muted uppercase mb-1">{{ 'Nombre (Contacto)' }}</p>
+              <p class="font-bold text-primary ">{{ currentClient?.name }}</p>
             </div>
             <div>
-              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase mb-1">{{ t.clients.colType }}</p>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-muted uppercase mb-1">{{ t.clients.colType }}</p>
               <span :class="['inline-flex px-2.5 py-1 rounded-md text-xs font-semibold',
-                currentClient?.client_type === 'Mayorista' ? 'bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400' : (currentClient?.client_type === 'Taller' ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'bg-accent/10 dark:bg-blue-900/30 text-accent dark:text-accent')]">
+                currentClient?.client_type === 'Mayorista' ? 'bg-purple-50 /30 text-purple-600 ' : (currentClient?.client_type === 'Taller' ? 'bg-amber-50 /30 text-amber-600 ' : 'bg-accent/10 /30 text-accent dark:text-accent')]">
                 {{ getClientTypeLabel(currentClient?.client_type) }}
               </span>
             </div>
             <div>
-              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase mb-1">{{ t.clients.colPhone }}</p>
-              <p class="font-mono text-slate-800 dark:text-slate-200">{{ currentClient?.phone || '-' }}</p>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-muted uppercase mb-1">{{ t.clients.colPhone }}</p>
+              <p class="font-mono text-primary ">{{ currentClient?.phone || '-' }}</p>
             </div>
             <div class="col-span-2">
-              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase mb-1">{{ t.clients.colRif }}</p>
-              <p class="font-mono text-slate-800 dark:text-slate-200">{{ currentClient?.rif_or_cedula || '-' }}</p>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-muted uppercase mb-1">{{ t.clients.colRif }}</p>
+              <p class="font-mono text-primary ">{{ currentClient?.rif_or_cedula || '-' }}</p>
             </div>
             <div class="col-span-2">
-              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase mb-1">{{ t.clients.colAddress }}</p>
-              <p class="text-slate-700 dark:text-slate-300">{{ currentClient?.address || '-' }}</p>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-muted uppercase mb-1">{{ t.clients.colAddress }}</p>
+              <p class="text-slate-700 ">{{ currentClient?.address || '-' }}</p>
             </div>
-            <div class="col-span-2 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
-              <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">{{ 'Plazo de Pago' }}</p>
-              <p class="text-base font-black text-slate-700 dark:text-slate-300">{{ currentClient?.payment_terms || 30 }} {{ 'Días' }}</p>
+            <div class="col-span-2 bg-surface-raised /50 p-3 rounded-xl border border-line ">
+              <p class="text-[11px] font-semibold text-muted  uppercase mb-1">{{ 'Plazo de Pago' }}</p>
+              <p class="text-base font-black text-slate-700 ">{{ currentClient?.payment_terms || 30 }} {{ 'Días' }}</p>
             </div>
-            <div class="col-span-2 bg-accent/10 dark:bg-blue-900/20 p-3 rounded-xl border border-blue-100 dark:border-blue-800/30">
+            <div class="col-span-2 bg-accent/10 /20 p-3 rounded-xl border border-blue-100 /30">
               <p class="text-[11px] font-semibold text-blue-500 dark:text-accent uppercase mb-1">{{ 'Límite de Crédito' }}</p>
-              <p class="text-lg font-black text-accent dark:text-blue-300">$ {{ (currentClient?.credit_limit || 0).toFixed(2) }}</p>
+              <p class="text-lg font-black text-accent ">$ {{ (currentClient?.credit_limit || 0).toFixed(2) }}</p>
             </div>
             <div class="col-span-2" v-if="currentClient?.notes">
-              <p class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase mb-1">{{ 'Notas' }}</p>
-              <p class="text-slate-700 dark:text-slate-300 text-xs">{{ currentClient?.notes }}</p>
+              <p class="text-[11px] font-semibold text-slate-400 dark:text-muted uppercase mb-1">{{ 'Notas' }}</p>
+              <p class="text-slate-700  text-xs">{{ currentClient?.notes }}</p>
             </div>
           </div>
         </div>
@@ -327,27 +327,27 @@
         <div v-else-if="drawerMode === 'repay'" class="space-y-5">
           <div class="flex items-end gap-3">
             <div class="flex-1">
-              <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ tExt.amountPaid }}</label>
+              <label class="block text-xs font-semibold text-muted  mb-1">{{ tExt.amountPaid }}</label>
               <input 
                 data-testid="input-repay-amount"
                 v-model.number="repayForm.amount_paid" 
                 type="number" 
                 step="0.01" 
                 min="0"
-                class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-1.5 text-lg font-black font-mono text-slate-800 dark:text-white outline-none focus:border-accent  focus:ring-0 transition-colors" 
+                class="w-full bg-surface  border border-line-strong  rounded-md px-3 py-1.5 text-lg font-black font-mono text-primary  outline-none focus:border-accent  focus:ring-0 transition-colors" 
               />
             </div>
-            <div class="flex bg-slate-100 dark:bg-slate-900 p-1 rounded-xl shrink-0 mb-0.5">
+            <div class="flex bg-surface-muted  p-1 rounded-xl shrink-0 mb-0.5">
               <button 
                 @click="repayForm.currency = 'USD'"
-                :class="repayForm.currency === 'USD' ? 'bg-white dark:bg-slate-700 shadow-sm text-accent dark:text-accent' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                :class="repayForm.currency === 'USD' ? 'bg-surface  shadow-sm text-accent dark:text-accent' : 'text-muted  hover:text-slate-700 dark:hover:text-slate-200'"
                 class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer"
               >
                 USD ($)
               </button>
               <button 
                 @click="repayForm.currency = 'BS'"
-                :class="repayForm.currency === 'BS' ? 'bg-white dark:bg-slate-700 shadow-sm text-accent dark:text-accent' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+                :class="repayForm.currency === 'BS' ? 'bg-surface  shadow-sm text-accent dark:text-accent' : 'text-muted  hover:text-slate-700 dark:hover:text-slate-200'"
                 class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer"
               >
                 Bs.
@@ -355,7 +355,7 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between bg-accent/10 dark:bg-blue-900/20 p-3 rounded-xl border border-blue-100 dark:border-blue-900/50">
+          <div class="flex items-center justify-between bg-accent/10 /20 p-3 rounded-xl border border-blue-100 /50">
             <span class="text-xs text-accent dark:text-accent font-semibold">{{ tExt.usdEquivalent }}:</span>
             <span class="text-sm font-black text-accent dark:text-accent font-mono">
               $ {{ repayForm.currency === 'USD' ? (repayForm.amount_paid || 0).toFixed(2) : ((repayForm.amount_paid || 0) / bcvRate).toFixed(2) }}
@@ -378,12 +378,12 @@
               />
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">{{ tExt.referenceNo }}</label>
+              <label class="block text-xs font-semibold text-muted  mb-1">{{ tExt.referenceNo }}</label>
               <input 
                 v-model="repayForm.reference_no" 
                 type="text" 
                 :placeholder="tExt.optional"
-                class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-3 py-1.5 text-sm font-mono outline-none focus:border-accent  focus:ring-0 dark:text-white" 
+                class="w-full bg-surface-raised  border border-line  rounded-md px-3 py-1.5 text-sm font-mono outline-none focus:border-accent  focus:ring-0 " 
               />
             </div>
           </div>
@@ -396,8 +396,8 @@
 
       <template #footer>
         <!-- 收款 -->
-        <div v-if="drawerMode === 'repay'" class="px-6 py-4 border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3">
-          <button @click="switchToRead" class="px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+        <div v-if="drawerMode === 'repay'" class="px-6 py-4 border-t border-slate-100  flex items-center justify-end gap-3">
+          <button @click="switchToRead" class="px-5 py-2.5 bg-surface-muted  hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600  rounded-xl text-xs font-bold transition-colors cursor-pointer">
             {{ t.common.cancel }}
           </button>
           <button 
@@ -411,8 +411,8 @@
         </div>
         
         <!-- 编辑保存按钮 -->
-        <div v-if="drawerMode === 'edit'" class="px-6 py-4 border-t border-slate-100 dark:border-slate-700 flex items-center justify-end gap-3">
-          <button @click="switchToRead" class="px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+        <div v-if="drawerMode === 'edit'" class="px-6 py-4 border-t border-slate-100  flex items-center justify-end gap-3">
+          <button @click="switchToRead" class="px-5 py-2.5 bg-surface-muted  hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600  rounded-xl text-xs font-bold transition-colors cursor-pointer">
             {{ t.common.cancel }}
           </button>
           <button 
@@ -429,12 +429,12 @@
       <!-- 优化后的单排底部操作舱 -->
       
       <!-- 终极单排操作舱 -->
-      <div v-if="drawerMode === 'read'" class="absolute bottom-0 inset-x-0 p-3 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 z-50">
-        <button @click="switchToEdit" class="flex-1 h-10 flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-bold text-xs transition-colors cursor-pointer">
+      <div v-if="drawerMode === 'read'" class="absolute bottom-0 inset-x-0 p-3 pb-safe bg-surface/95 /95 backdrop-blur-md border-t border-line  flex items-center gap-2 z-50">
+        <button @click="switchToEdit" class="flex-1 h-10 flex items-center justify-center gap-1 bg-surface-muted hover:bg-slate-200  dark:hover:bg-slate-700 text-slate-700  rounded-xl font-bold text-xs transition-colors cursor-pointer">
           <Edit3 :size="14" />{{ 'Editar' }}</button>
-        <button @click="onDeleteFromDrawer" class="flex-1 h-10 flex items-center justify-center gap-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 rounded-xl font-bold text-xs transition-colors cursor-pointer">
+        <button @click="onDeleteFromDrawer" class="flex-1 h-10 flex items-center justify-center gap-1 bg-rose-50 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600  rounded-xl font-bold text-xs transition-colors cursor-pointer">
           <Trash2 :size="14" />{{ 'Eliminar' }}</button>
-        <button @click="downloadStatement(currentClient)" class="flex-1 h-10 flex items-center justify-center gap-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-xl font-bold text-xs border border-indigo-100 dark:border-indigo-800 transition-colors cursor-pointer">
+        <button @click="downloadStatement(currentClient)" class="flex-1 h-10 flex items-center justify-center gap-1 bg-indigo-50 hover:bg-indigo-100 /30 dark:hover:bg-indigo-900/50 text-indigo-600  rounded-xl font-bold text-xs border border-indigo-100  transition-colors cursor-pointer">
           <FileText :size="14" />{{ 'Estado de cuenta' }}</button>
         <button v-if="(currentClient?.debt || 0) > 0" @click="switchToRepay" class="flex-[1.2] h-10 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs shadow-sm transition-colors cursor-pointer">
           <Banknote :size="16" data-testid="btn-open-repay" />{{ 'Cobro' }}</button>
@@ -444,13 +444,13 @@
 
     <!-- 新增：客户历史对账单弹窗 -->
     <div v-if="statementModalVisible" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-      <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-3xl w-full overflow-hidden border border-slate-100 dark:border-slate-700 flex flex-col max-h-[90vh]">
+      <div class="bg-surface  rounded-xl shadow-2xl max-w-3xl w-full overflow-hidden border border-slate-100  flex flex-col max-h-[90vh]">
         
         <!-- 头部 -->
-        <div class="p-5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
+        <div class="p-5 border-b border-slate-100  flex items-center justify-between bg-slate-50/50 /50 shrink-0">
           <div>
-            <h3 class="font-extrabold text-base text-slate-900 dark:text-slate-100">{{ 'Estado de cuenta histórico' }}</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Cliente: {{ currentClient?.store_name || currentClient?.name }} | RIF: {{ currentClient?.rif_or_cedula || ('Ninguno') }}</p>
+            <h3 class="font-extrabold text-base text-primary ">{{ 'Estado de cuenta histórico' }}</h3>
+            <p class="text-xs text-muted  mt-0.5">Cliente: {{ currentClient?.store_name || currentClient?.name }} | RIF: {{ currentClient?.rif_or_cedula || ('Ninguno') }}</p>
           </div>
           <div class="flex items-center gap-2">
             <button @click="printStatement" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold shadow-md transition-colors cursor-pointer">{{ 'Imprimir estado' }}</button>
@@ -461,14 +461,14 @@
         <!-- 对账单内容区 -->
         <div class="flex-1 overflow-y-auto p-6" id="statement-print-area">
           
-          <div class="text-center pb-4 border-b border-slate-200 dark:border-slate-700 mb-4">
-            <h2 class="text-xl font-black text-slate-800 dark:text-slate-200">{{ 'TOSTIKYK ERP - Estado de Cuenta' }}</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ tExt.generatedTime }} {{ localeDateTime(new Date()) }}</p>
+          <div class="text-center pb-4 border-b border-line  mb-4">
+            <h2 class="text-xl font-black text-primary ">{{ 'TOSTIKYK ERP - Estado de Cuenta' }}</h2>
+            <p class="text-xs text-muted  mt-1">{{ tExt.generatedTime }} {{ localeDateTime(new Date()) }}</p>
           </div>
 
           <table class="w-full text-left border-collapse text-sm">
             <thead>
-              <tr class="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-400">
+              <tr class="bg-surface-muted  border-b border-line  text-xs font-bold text-slate-600 ">
                 <th class="py-2 px-3">{{ 'Fecha' }}</th>
                 <th class="py-2 px-3">{{ 'Nro.' }}</th>
                 <th class="py-2 px-3">{{ tExt.payMethodHeader }}</th>
@@ -476,25 +476,25 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
-              <tr v-for="tx in clientStatementList" :key="tx.orderId || tx.dbId" class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                <td class="py-2 px-3 font-mono text-xs text-slate-500 dark:text-slate-400">{{ tx.time ? tx.time.split(' ')[0] : '-' }}</td>
+              <tr v-for="tx in clientStatementList" :key="tx.orderId || tx.dbId" class="hover:bg-surface-raised dark:hover:bg-slate-800/50">
+                <td class="py-2 px-3 font-mono text-xs text-muted ">{{ tx.time ? tx.time.split(' ')[0] : '-' }}</td>
                 <td class="py-2 px-3 font-mono font-bold text-accent dark:text-accent">{{ tx.orderId || tx.dbId }}</td>
-                <td class="py-2 px-3 text-xs dark:text-slate-300">{{ tx.paymentMethod }}</td>
-                <td class="py-2 px-3 text-right font-mono font-bold" :class="tx.paymentMethod.includes('Fiado') ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'">
+                <td class="py-2 px-3 text-xs ">{{ tx.paymentMethod }}</td>
+                <td class="py-2 px-3 text-right font-mono font-bold" :class="tx.paymentMethod.includes('Fiado') ? 'text-rose-600 ' : 'text-emerald-600 '">
                   $ {{ Number(tx.totalUsd || 0).toFixed(2) }}
                 </td>
               </tr>
               <tr v-if="clientStatementList.length === 0">
-                <td colspan="4" class="py-10 text-center text-slate-400 dark:text-slate-500 text-xs">{{ 'Sin historial de transacciones' }}</td>
+                <td colspan="4" class="py-10 text-center text-slate-400 dark:text-muted text-xs">{{ 'Sin historial de transacciones' }}</td>
               </tr>
             </tbody>
           </table>
 
           <!-- 底部汇总 -->
-          <div class="mt-6 pt-4 border-t-2 border-dashed border-slate-300 dark:border-slate-600 flex justify-end">
+          <div class="mt-6 pt-4 border-t-2 border-dashed border-line-strong  flex justify-end">
             <div class="text-right space-y-2">
-              <p class="text-sm text-slate-600 dark:text-slate-400">{{ 'Deuda actual:' }}<span class="font-black text-rose-600 dark:text-rose-400 text-lg font-mono">$ {{ (currentClient?.debt || 0).toFixed(2) }}</span></p>
-              <p class="text-xs text-slate-400 dark:text-slate-500 font-mono">{{ tExt.bcvEquivalent }}: Bs. {{ ((currentClient?.debt || 0) * bcvRate).toFixed(2) }}</p>
+              <p class="text-sm text-slate-600 ">{{ 'Deuda actual:' }}<span class="font-black text-rose-600  text-lg font-mono">$ {{ (currentClient?.debt || 0).toFixed(2) }}</span></p>
+              <p class="text-xs text-slate-400 dark:text-muted font-mono">{{ tExt.bcvEquivalent }}: Bs. {{ ((currentClient?.debt || 0) * bcvRate).toFixed(2) }}</p>
             </div>
           </div>
         </div>

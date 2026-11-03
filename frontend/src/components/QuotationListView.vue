@@ -6,7 +6,7 @@
     <PageHeader :icon="FileText" :title="tExt.title" :subtitle="tExt.subtitle" variant="page" />
 
     <!-- 第二层：统一操作栏 -->
-    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+    <div class="bg-surface p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         <div class="w-56 shrink-0">
           <BaseSearchInput v-model="quoteSearchQuery" placeholder="Buscar cotización..." />
@@ -18,11 +18,11 @@
     </div>
 
     <!-- 数据表格 -->
-    <div class="bg-white rounded-3xl shadow-lg border border-slate-200 overflow-hidden">
+    <div class="bg-surface rounded-xl shadow-lg border border-line overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[900px]">
           <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-extrabold uppercase tracking-wider">
+            <tr class="bg-surface-raised border-b border-line text-muted text-xs font-extrabold uppercase tracking-wider">
               <th class="py-4 px-6">{{ tExt.colQuoteNo }}</th>
               <th class="py-4 px-6">{{ tExt.colClient }}</th>
               <th class="py-4 px-6 text-right">{{ tExt.colTotalUsd }}</th>
@@ -42,7 +42,7 @@
               <td class="py-4 px-6 font-mono font-black text-accent group-hover:text-accent transition-colors">
                 {{ q.quotation_no }}
               </td>
-              <td class="py-4 px-6 text-slate-900 font-bold">{{ q.client_name }}</td>
+              <td class="py-4 px-6 text-primary font-bold">{{ q.client_name }}</td>
               <td class="py-4 px-6 text-right font-mono font-black text-emerald-600">
                 ${{ Number(q.total_usd || 0).toFixed(2) }}
               </td>
@@ -50,7 +50,7 @@
                 Bs. {{ Number(q.total_bs || 0).toFixed(2) }}
               </td>
               <!-- 时间列数据 -->
-              <td class="py-4 px-6 font-mono text-slate-500">
+              <td class="py-4 px-6 font-mono text-muted">
                 {{ (q.timestamp || q.created_at || '').replace('T', ' ').substring(0, 16) }}
               </td>
               <!-- 操作列 -->
@@ -58,7 +58,7 @@
                 <div class="flex items-center justify-center gap-2">
                   <button 
                     @click="openDrawer(q)"
-                    class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                    class="px-3 py-1.5 bg-surface-muted hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer"
                   >
                     {{ tExt.btnDetail }}
                   </button>
@@ -98,14 +98,14 @@
     >
       <div class="p-6 space-y-6" v-if="currentQuote">
         <!-- 基本信息卡片 (重构为规整网格) -->
-        <div class="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 grid grid-cols-2 gap-4 text-sm">
+        <div class="bg-slate-50/50 p-4 rounded-xl border border-slate-100 grid grid-cols-2 gap-4 text-sm">
           <div class="col-span-2 pb-3 border-b border-slate-200/60">
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colQuoteNo }}</p>
             <p class="font-mono text-lg font-black text-accent">{{ currentQuote.quotation_no }}</p>
           </div>
           <div>
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colClient }}</p>
-            <p class="font-bold text-slate-800">{{ currentQuote.client_name }}</p>
+            <p class="font-bold text-primary">{{ currentQuote.client_name }}</p>
           </div>
           <div>
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colTotalUsd }}</p>
@@ -119,7 +119,7 @@
 
         <!-- 商品明细 -->
         <div class="space-y-3">
-          <h4 class="text-sm font-bold text-slate-800 border-b border-slate-200 pb-2 flex justify-between">
+          <h4 class="text-sm font-bold text-primary border-b border-line pb-2 flex justify-between">
             <span>{{ tExt.itemsTitle }}</span>
             <span class="text-xs text-slate-400 font-normal">{{ parsedItems.length }} SKUs</span>
           </h4>
@@ -127,15 +127,15 @@
             <div 
               v-for="(item, idx) in parsedItems" 
               :key="idx" 
-              class="flex justify-between items-center bg-white border border-slate-100 p-3 rounded-xl shadow-2xs hover:border-blue-200 transition-colors"
+              class="flex justify-between items-center bg-surface border border-slate-100 p-3 rounded-xl shadow-2xs hover:border-blue-200 transition-colors"
             >
               <div class="flex-1 min-w-0 pr-3">
-                <p class="font-bold text-slate-800 text-sm truncate">{{ item.name }}</p>
-                <p class="text-[11px] font-mono text-slate-500 mt-0.5">{{ item.oem }}</p>
+                <p class="font-bold text-primary text-sm truncate">{{ item.name }}</p>
+                <p class="text-[11px] font-mono text-muted mt-0.5">{{ item.oem }}</p>
               </div>
               <div class="text-right shrink-0">
-                <p class="font-mono text-xs text-slate-500">{{ item.quantity }} × ${{ Number(item.price || 0).toFixed(2) }}</p>
-                <p class="font-mono font-bold text-slate-900 text-sm mt-0.5">${{ (item.quantity * item.price).toFixed(2) }}</p>
+                <p class="font-mono text-xs text-muted">{{ item.quantity }} × ${{ Number(item.price || 0).toFixed(2) }}</p>
+                <p class="font-mono font-bold text-primary text-sm mt-0.5">${{ (item.quantity * item.price).toFixed(2) }}</p>
               </div>
             </div>
             <div v-if="parsedItems.length === 0" class="text-center py-6 text-slate-400 text-xs">

@@ -1,18 +1,18 @@
 <template>
   <div class="flex items-center gap-2 shrink-0 h-10">
     <!-- 快捷按钮组 -->
-    <div class="flex items-center bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-1 h-10 shrink-0">
-      <button type="button" @click="setQuick(7)" :class="['px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer', activeQuick === 7 ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300']">7 Días</button>
-      <button type="button" @click="setQuick(30)" :class="['px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer', activeQuick === 30 ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300']">30 Días</button>
+    <div class="flex items-center bg-surface-raised  border border-line  rounded-xl px-1 h-10 shrink-0">
+      <button type="button" @click="setQuick(7)" :class="['px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer', activeQuick === 7 ? 'bg-surface  text-accent shadow-sm' : 'text-muted hover:text-slate-700 dark:hover:text-slate-300']">7 Días</button>
+      <button type="button" @click="setQuick(30)" :class="['px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer', activeQuick === 30 ? 'bg-surface  text-accent shadow-sm' : 'text-muted hover:text-slate-700 dark:hover:text-slate-300']">30 Días</button>
     </div>
 
     <!-- 自定义日期框 -->
-    <div class="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2 h-10 shadow-2xs relative focus-within:border-accent transition-colors shrink-0">
+    <div class="flex items-center bg-surface  border border-line  rounded-xl px-2 h-10 shadow-2xs relative focus-within:border-accent transition-colors shrink-0">
       
       <!-- 开始日期 -->
-      <div @click="triggerPicker('start')" class="relative h-full flex items-center cursor-pointer px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors group">
+      <div @click="triggerPicker('start')" class="relative h-full flex items-center cursor-pointer px-2 rounded-lg hover:bg-surface-raised dark:hover:bg-slate-700/50 transition-colors group">
         <CalendarIcon class="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0 group-hover:text-accent transition-colors" />
-        <span class="text-xs font-mono font-bold" :class="localStart ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'">
+        <span class="text-xs font-mono font-bold" :class="localStart ? 'text-slate-700 ' : 'text-slate-400'">
           {{ localStart ? formatDisplayDate(localStart) : 'dd/mm/aaaa' }}
         </span>
         <input 
@@ -29,9 +29,9 @@
       <span class="text-slate-400 text-xs mx-0.5">~</span>
 
       <!-- 结束日期 -->
-      <div @click="triggerPicker('end')" class="relative h-full flex items-center cursor-pointer px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors group">
+      <div @click="triggerPicker('end')" class="relative h-full flex items-center cursor-pointer px-2 rounded-lg hover:bg-surface-raised dark:hover:bg-slate-700/50 transition-colors group">
         <CalendarIcon class="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0 group-hover:text-accent transition-colors" />
-        <span class="text-xs font-mono font-bold" :class="localEnd ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'">
+        <span class="text-xs font-mono font-bold" :class="localEnd ? 'text-slate-700 ' : 'text-slate-400'">
           {{ localEnd ? formatDisplayDate(localEnd) : 'dd/mm/aaaa' }}
         </span>
         <input 

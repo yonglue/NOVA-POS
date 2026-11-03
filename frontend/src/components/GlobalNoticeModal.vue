@@ -24,8 +24,8 @@ defineEmits(['close'])
     <div class="px-6 py-10 flex flex-col items-center text-center gap-5">
       <div 
         :class="[
-          'w-16 h-16 rounded-2xl flex items-center justify-center text-3xl',
-          isError ? 'bg-rose-50 dark:bg-rose-900/30 text-rose-500' : 'bg-blue-50 dark:bg-blue-900/30 text-blue-500'
+          'w-16 h-16 rounded-xl flex items-center justify-center text-3xl',
+          isError ? 'bg-rose-50 /30 text-rose-500' : 'bg-blue-50 /30 text-blue-500'
         ]"
       >
         <span v-if="isError">✕</span>

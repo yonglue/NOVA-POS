@@ -10,29 +10,29 @@
     />
 
     <!-- ==================== 一级导航 Tabs ==================== -->
-    <div class="flex items-center gap-6 border-b border-slate-200 dark:border-slate-700 pb-px mt-2 mb-6">
-      <button @click="activeTab = 'empresa'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'empresa' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+    <div class="flex items-center gap-6 border-b border-line  pb-px mt-2 mb-6">
+      <button @click="activeTab = 'empresa'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'empresa' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']">
         Empresa
       </button>
-      <button @click="activeTab = 'tasas'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'tasas' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+      <button @click="activeTab = 'tasas'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'tasas' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']">
         Tasas BCV
       </button>
-      <button @click="activeTab = 'respaldos'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'respaldos' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+      <button @click="activeTab = 'respaldos'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'respaldos' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']">
         Respaldos
       </button>
-      <button @click="activeTab = 'exportar'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'exportar' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']">
+      <button @click="activeTab = 'exportar'" :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'exportar' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']">
         Exportación
       </button>
     </div>
 
 
     <!-- ==================== 系统参数与汇率配置（全宽） ==================== -->
-    <div v-if="activeTab === 'empresa'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5">
-      <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
-        <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-lg shadow-sm"></div>
+    <div v-if="activeTab === 'empresa'" class="bg-surface/80 /80 backdrop-blur-xl p-6 rounded-xl border border-slate-200/80  shadow-sm space-y-5">
+      <div class="flex items-center gap-3 border-b border-slate-100  pb-4">
+        <div class="w-10 h-10 rounded-xl bg-amber-50 /30 text-amber-600  flex items-center justify-center font-bold text-lg shadow-sm"></div>
         <div>
-          <h3 class="font-bold text-slate-800 dark:text-slate-200 text-base">{{ tExt.settingsTitle }}</h3>
-          <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{{ tExt.settingsSub }}</p>
+          <h3 class="font-bold text-primary  text-base">{{ tExt.settingsTitle }}</h3>
+          <p class="text-xs text-slate-400 dark:text-muted mt-0.5">{{ tExt.settingsSub }}</p>
         </div>
       </div>
 
@@ -40,20 +40,20 @@
         <!-- 公司基础信息 -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="md:col-span-2">
-            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">{{ tExt.labelCompanyName }}</label>
-            <input v-model="settings.company_name" type="text" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 font-semibold transition-colors dark:text-white" />
+            <label class="block text-xs font-bold text-muted  mb-1.5">{{ tExt.labelCompanyName }}</label>
+            <input v-model="settings.company_name" type="text" class="w-full bg-surface-raised  border border-line  rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 font-semibold transition-colors " />
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">{{ tExt.labelRif }}</label>
-            <input v-model="settings.rif" type="text" placeholder="J-31234567-8" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 font-mono transition-colors dark:text-white" />
+            <label class="block text-xs font-bold text-muted  mb-1.5">{{ tExt.labelRif }}</label>
+            <input v-model="settings.rif" type="text" placeholder="J-31234567-8" class="w-full bg-surface-raised  border border-line  rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 font-mono transition-colors " />
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">{{ tExt.labelPhone }}</label>
-            <input v-model="settings.phone" type="text" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 font-mono transition-colors dark:text-white" />
+            <label class="block text-xs font-bold text-muted  mb-1.5">{{ tExt.labelPhone }}</label>
+            <input v-model="settings.phone" type="text" class="w-full bg-surface-raised  border border-line  rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 font-mono transition-colors " />
           </div>
           <div class="md:col-span-2">
-            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">{{ tExt.labelAddress }}</label>
-            <input v-model="settings.address" type="text" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition-colors dark:text-white" />
+            <label class="block text-xs font-bold text-muted  mb-1.5">{{ tExt.labelAddress }}</label>
+            <input v-model="settings.address" type="text" class="w-full bg-surface-raised  border border-line  rounded-xl px-4 py-2.5 text-sm outline-none focus:border-amber-500 transition-colors " />
           </div>
         </div>
 
@@ -61,28 +61,28 @@
         </div>
       </div>
 
-      <div class="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-700">
+      <div class="flex justify-end pt-2 border-t border-slate-100 ">
         <button @click="saveSettings" class="bg-amber-600 hover:bg-amber-700 text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2">
           {{ tExt.btnSaveSettings }}
         </button>
       </div>
 
     <!-- ==================== BCV 汇率配置（独立Tab） ==================== -->
-    <div v-if="activeTab === 'tasas'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5 lg:col-span-2">
-      <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
-        <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-lg shadow-sm"><TrendingUp :size="20" /></div>
+    <div v-if="activeTab === 'tasas'" class="bg-surface/80 /80 backdrop-blur-xl p-6 rounded-xl border border-slate-200/80  shadow-sm space-y-5 lg:col-span-2">
+      <div class="flex items-center gap-3 border-b border-slate-100  pb-4">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 /30 text-blue-600  flex items-center justify-center font-bold text-lg shadow-sm"><TrendingUp :size="20" /></div>
         <div>
-          <h3 class="font-bold text-slate-800 dark:text-slate-200 text-base">Configuración de Tasa</h3>
-          <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Gestione la tasa de cambio local.</p>
+          <h3 class="font-bold text-primary  text-base">Configuración de Tasa</h3>
+          <p class="text-xs text-slate-400 dark:text-muted mt-0.5">Gestione la tasa de cambio local.</p>
         </div>
       </div>
       <div class="pt-1 max-w-xl">
         <!-- 汇率配置专区 -->
-        <div class="bg-accent/10 dark:bg-blue-900/20 p-5 rounded-2xl border border-blue-100 dark:border-blue-800/50 flex flex-col justify-between">
+        <div class="bg-accent/10 /20 p-5 rounded-xl border border-blue-100 /50 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-3">
-              <label class="block text-sm font-black text-blue-900 dark:text-blue-300">{{ tExt.rateTitle }}</label>
-              <span class="bg-blue-100 dark:bg-blue-800 text-accent dark:text-blue-300 px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-wider uppercase">{{ tExt.offlineMode }}</span>
+              <label class="block text-sm font-black text-blue-900 ">{{ tExt.rateTitle }}</label>
+              <span class="bg-blue-100  text-accent  px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-wider uppercase">{{ tExt.offlineMode }}</span>
             </div>
             <p class="text-xs text-accent/80 dark:text-accent/80 mb-4 leading-relaxed">
               {{ tExt.rateDesc }}
@@ -94,18 +94,18 @@
                   v-model.number="rateInput" 
                   type="number" 
                   step="0.01" 
-                  class="w-full bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-700 rounded-xl pl-12 pr-4 py-2.5 text-lg outline-none focus:border-accent font-black font-mono text-blue-900 dark:text-blue-300 transition-colors" 
+                  class="w-full bg-surface  border border-blue-200  rounded-xl pl-12 pr-4 py-2.5 text-lg outline-none focus:border-accent font-black font-mono text-blue-900  transition-colors" 
                 />
               </div>
-              <div class="text-xs font-bold text-slate-400 dark:text-slate-500">/ 1 USD</div>
+              <div class="text-xs font-bold text-slate-400 dark:text-muted">/ 1 USD</div>
             </div>
           </div>
           
-          <div class="flex gap-2 mt-4 pt-4 border-t border-blue-100 dark:border-blue-800/50">
+          <div class="flex gap-2 mt-4 pt-4 border-t border-blue-100 /50">
             <button @click="saveRate" class="flex-1 bg-accent hover:bg-accent-hover text-white py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer">
               {{ tExt.btnSaveRate }}
             </button>
-            <button @click="autoFetchRate" :disabled="isFetchingRate" class="bg-white dark:bg-slate-800 hover:bg-accent/10 dark:hover:bg-slate-700 text-accent dark:text-accent border border-blue-200 dark:border-blue-700 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+            <button @click="autoFetchRate" :disabled="isFetchingRate" class="bg-surface  hover:bg-accent/10 dark:hover:bg-slate-700 text-accent dark:text-accent border border-blue-200  py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer">
               <span v-if="isFetchingRate">⏳ {{ tExt.fetching }}</span>
               <span v-else>{{ tExt.btnFetchOnline }}</span>
             </button>
@@ -120,83 +120,83 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       
       <!-- 模块 1：自动备份系统 -->
-      <div v-if="activeTab === 'respaldos'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5 lg:col-span-2">
-        <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
-          <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shadow-sm"><ShieldCheck :size="20" /></div>
+      <div v-if="activeTab === 'respaldos'" class="bg-surface/80 /80 backdrop-blur-xl p-6 rounded-xl border border-slate-200/80  shadow-sm space-y-5 lg:col-span-2">
+        <div class="flex items-center gap-3 border-b border-slate-100  pb-4">
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 /30 text-emerald-600  flex items-center justify-center font-bold text-lg shadow-sm"><ShieldCheck :size="20" /></div>
           <div>
-            <h3 class="font-bold text-slate-800 dark:text-slate-200 text-base">{{ 'Sistema de respaldo' }}</h3>
-            <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{{ 'Respaldo automático cada 24h' }}</p>
+            <h3 class="font-bold text-primary  text-base">{{ 'Sistema de respaldo' }}</h3>
+            <p class="text-xs text-slate-400 dark:text-muted mt-0.5">{{ 'Respaldo automático cada 24h' }}</p>
           </div>
         </div>
         
         <div class="flex justify-between items-center">
-          <p class="text-xs text-slate-500 dark:text-slate-400">{{ 'Se conservan 30 días de respaldo' }}</p>
+          <p class="text-xs text-muted ">{{ 'Se conservan 30 días de respaldo' }}</p>
           <button @click="triggerBackup" :disabled="isBackingUp" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50">
             {{ isBackingUp ? tExt.backingUp : tExt.manualBackupBtn }}
           </button>
         </div>
 
         <div class="space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-2">
-          <div v-for="bf in backupList" :key="bf.filename" class="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-100 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <div v-for="bf in backupList" :key="bf.filename" class="flex items-center justify-between bg-surface-raised  p-3 rounded-xl border border-slate-100  hover:bg-surface-muted dark:hover:bg-slate-800 transition-colors">
             <div>
-              <p class="font-mono text-xs font-bold text-slate-800 dark:text-slate-200">{{ bf.filename }}</p>
-              <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{{ bf.created_at }} | {{ bf.size_mb }} MB</p>
+              <p class="font-mono text-xs font-bold text-primary ">{{ bf.filename }}</p>
+              <p class="text-[10px] text-muted  mt-1">{{ bf.created_at }} | {{ bf.size_mb }} MB</p>
             </div>
-            <button @click="downloadBackup(bf.filename)" class="text-xs text-accent dark:text-accent hover:text-blue-800 font-bold px-2 py-1 bg-accent/10 dark:bg-blue-900/30 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer">{{ 'Descargar' }}</button>
+            <button @click="downloadBackup(bf.filename)" class="text-xs text-accent dark:text-accent hover:text-blue-800 font-bold px-2 py-1 bg-accent/10 /30 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer">{{ 'Descargar' }}</button>
           </div>
           <div v-if="backupList.length === 0" class="text-center py-6 text-slate-400 text-xs">{{ 'Sin copias de seguridad' }}</div>
         </div>
       </div>
 
       <!-- 模块 2：数据导出与备份 -->
-      <div v-if="activeTab === 'exportar'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-5">
-        <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
-          <div class="w-10 h-10 rounded-xl bg-accent/10 dark:bg-blue-900/30 text-accent dark:text-accent flex items-center justify-center font-bold text-lg shadow-sm"></div>
+      <div v-if="activeTab === 'exportar'" class="bg-surface/80 /80 backdrop-blur-xl p-6 rounded-xl border border-slate-200/80  shadow-sm space-y-5">
+        <div class="flex items-center gap-3 border-b border-slate-100  pb-4">
+          <div class="w-10 h-10 rounded-xl bg-accent/10 /30 text-accent dark:text-accent flex items-center justify-center font-bold text-lg shadow-sm"></div>
           <div>
-            <h3 class="font-bold text-slate-800 dark:text-slate-200 text-base">{{ tExt.exportTitle }}</h3>
-            <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{{ tExt.exportSub }}</p>
+            <h3 class="font-bold text-primary  text-base">{{ tExt.exportTitle }}</h3>
+            <p class="text-xs text-slate-400 dark:text-muted mt-0.5">{{ tExt.exportSub }}</p>
           </div>
         </div>
         
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button @click="$emit('export-parts')" class="bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
+          <button @click="$emit('export-parts')" class="bg-surface-raised  hover:bg-surface-muted dark:hover:bg-slate-700 border border-line  text-slate-700  py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
             <FileSpreadsheet :size="16" /> {{ tExt.btnExportParts }}
           </button>
-          <button @click="$emit('export-clients')" class="bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
+          <button @click="$emit('export-clients')" class="bg-surface-raised  hover:bg-surface-muted dark:hover:bg-slate-700 border border-line  text-slate-700  py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
             <FileSpreadsheet :size="16" /> {{ tExt.btnExportClients }}
           </button>
         </div>
 
-        <button @click="$emit('download-db')" class="w-full bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer mt-2">
+        <button @click="$emit('download-db')" class="w-full bg-slate-900 hover:bg-slate-800  dark:hover:bg-slate-600 text-white py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer mt-2">
           {{ tExt.btnDownloadDb }}
         </button>
       </div>
 
       <!-- 模块 3：批量导入商品 -->
-      <div v-if="activeTab === 'exportar'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-slate-200/80 dark:border-slate-700 shadow-sm space-y-4">
-        <div class="flex items-center gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
-          <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg shadow-sm"></div>
+      <div v-if="activeTab === 'exportar'" class="bg-surface/80 /80 backdrop-blur-xl p-6 rounded-xl border border-slate-200/80  shadow-sm space-y-4">
+        <div class="flex items-center gap-3 border-b border-slate-100  pb-4">
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 /30 text-indigo-600  flex items-center justify-center font-bold text-lg shadow-sm"></div>
           <div>
-            <h3 class="font-bold text-slate-800 dark:text-slate-200 text-base">{{ tExt.importTitle }}</h3>
-            <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{{ tExt.importSub }}</p>
+            <h3 class="font-bold text-primary  text-base">{{ tExt.importTitle }}</h3>
+            <p class="text-xs text-slate-400 dark:text-muted mt-0.5">{{ tExt.importSub }}</p>
           </div>
         </div>
         
         <div class="flex gap-2">
-          <button @click="downloadTemplate" class="flex-1 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
+          <button @click="downloadTemplate" class="flex-1 bg-emerald-50 /30 hover:bg-emerald-100 text-emerald-700  border border-emerald-200  py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
             {{ tExt.btnDownloadTemplate }}
           </button>
         </div>
 
-        <div class="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl p-4 text-center hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+        <div class="border-2 border-dashed border-line  rounded-xl p-4 text-center hover:bg-surface-raised dark:hover:bg-slate-800 transition-colors">
           <input 
             type="file" 
             ref="fileInputRef"
             accept=".csv, .xlsx, .xls" 
             @change="handleFileSelect" 
-            class="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-accent/10 dark:file:bg-slate-700 file:text-accent dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer" 
+            class="w-full text-xs text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-accent/10 dark:file:bg-slate-700 file:text-accent dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer" 
           />
-          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2">{{ tExt.fileHint }}</p>
+          <p class="text-[11px] text-slate-400 dark:text-muted mt-2">{{ tExt.fileHint }}</p>
         </div>
         
         <button 
@@ -209,17 +209,17 @@
       </div>
 
       <!-- 模块 4：数据库清理与优化 -->
-      <div v-if="activeTab === 'empresa'" class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl p-6 rounded-3xl border border-rose-200/60 dark:border-rose-900/50 shadow-sm space-y-4 lg:col-span-2">
-        <div class="flex items-center gap-3 border-b border-rose-100 dark:border-rose-900/50 pb-4">
-          <div class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-lg shadow-sm"><Eraser :size="20" /></div>
+      <div v-if="activeTab === 'empresa'" class="bg-surface/80 /80 backdrop-blur-xl p-6 rounded-xl border border-rose-200/60 /50 shadow-sm space-y-4 lg:col-span-2">
+        <div class="flex items-center gap-3 border-b border-rose-100 /50 pb-4">
+          <div class="w-10 h-10 rounded-xl bg-rose-50 /30 text-rose-600  flex items-center justify-center font-bold text-lg shadow-sm"><Eraser :size="20" /></div>
           <div>
-            <h3 class="font-bold text-rose-800 dark:text-rose-300 text-base">{{ tExt.cleanupTitle }}</h3>
-            <p class="text-xs text-rose-500/80 dark:text-rose-400/80 mt-0.5">{{ tExt.cleanupSub }}</p>
+            <h3 class="font-bold text-rose-800  text-base">{{ tExt.cleanupTitle }}</h3>
+            <p class="text-xs text-rose-500/80 /80 mt-0.5">{{ tExt.cleanupSub }}</p>
           </div>
         </div>
 
-        <div class="bg-rose-50/50 dark:bg-rose-900/20 p-4 rounded-xl border border-rose-100 dark:border-rose-900/50 flex-1">
-          <p class="text-[11px] text-rose-700 dark:text-rose-300 leading-relaxed font-medium">
+        <div class="bg-rose-50/50 /20 p-4 rounded-xl border border-rose-100 /50 flex-1">
+          <p class="text-[11px] text-rose-700  leading-relaxed font-medium">
             {{ tExt.cleanupWarning }}
           </p>
         </div>
@@ -233,7 +233,7 @@
 
     <!-- 通知提示浮窗 -->
     <transition name="fade">
-      <div v-if="toast.show" class="fixed bottom-8 right-8 z-50 flex items-center gap-3 bg-slate-900 dark:bg-slate-700 text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-slate-800 dark:border-slate-600">
+      <div v-if="toast.show" class="fixed bottom-8 right-8 z-50 flex items-center gap-3 bg-slate-900  text-white px-5 py-3.5 rounded-xl shadow-2xl border border-slate-800 ">
         <span class="text-lg">{{ toast.icon }}</span>
         <span class="text-xs font-bold">{{ toast.message }}</span>
       </div>
@@ -253,41 +253,41 @@
 
     <!-- 导入进度遮罩 -->
     <div v-if="isImporting" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex flex-col items-center justify-center">
-      <div class="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-2xl w-96 text-center space-y-4">
+      <div class="bg-surface  p-8 rounded-xl shadow-2xl w-96 text-center space-y-4">
         <div class="text-4xl animate-bounce"></div>
-        <h3 class="font-bold text-lg dark:text-white">{{ 'Subiendo y analizando datos' }}</h3>
-        <div class="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-4 overflow-hidden">
+        <h3 class="font-bold text-lg ">{{ 'Subiendo y analizando datos' }}</h3>
+        <div class="w-full bg-surface-muted  rounded-full h-4 overflow-hidden">
           <div class="bg-indigo-600 h-4 rounded-full transition-all duration-300" :style="{ width: importProgress + '%' }"></div>
         </div>
-        <p class="text-sm text-slate-500 dark:text-slate-400">{{ importProgress }}% {{ tExt.uploadProgressSuffix }}</p>
+        <p class="text-sm text-muted ">{{ importProgress }}% {{ tExt.uploadProgressSuffix }}</p>
       </div>
     </div>
 
     <!-- 导入结果报告弹窗 -->
     <div v-if="showImportReport" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div class="bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-2xl max-w-lg w-full space-y-4">
-        <h3 class="font-bold text-lg dark:text-white flex items-center gap-2">
+      <div class="bg-surface  p-6 rounded-xl shadow-2xl max-w-lg w-full space-y-4">
+        <h3 class="font-bold text-lg  flex items-center gap-2">
           <span>{{ importStats.imported > 0 ? '' : '' }}</span>{{ 'Reporte de importación' }}</h3>
         
         <div class="grid grid-cols-2 gap-4">
-          <div class="bg-emerald-50 dark:bg-emerald-900/20 p-4 rounded-xl text-center">
+          <div class="bg-emerald-50 /20 p-4 rounded-xl text-center">
             <p class="text-xs text-emerald-600 font-bold">{{ 'Importado con éxito' }}</p>
-            <p class="text-2xl font-black text-emerald-700 dark:text-emerald-400">{{ importStats.imported }}</p>
+            <p class="text-2xl font-black text-emerald-700 ">{{ importStats.imported }}</p>
           </div>
-          <div class="bg-rose-50 dark:bg-rose-900/20 p-4 rounded-xl text-center">
+          <div class="bg-rose-50 /20 p-4 rounded-xl text-center">
             <p class="text-xs text-rose-600 font-bold">{{ 'Omitidos / Fallidos' }}</p>
-            <p class="text-2xl font-black text-rose-700 dark:text-rose-400">{{ importStats.skipped }}</p>
+            <p class="text-2xl font-black text-rose-700 ">{{ importStats.skipped }}</p>
           </div>
         </div>
 
         <div v-if="importErrorDetails.length > 0" class="space-y-2">
-          <p class="text-xs font-bold text-slate-500">{{ 'Detalles del error (máx. 5):' }}</p>
-          <ul class="text-xs text-rose-500 bg-rose-50 dark:bg-rose-900/20 p-3 rounded-xl max-h-32 overflow-y-auto">
+          <p class="text-xs font-bold text-muted">{{ 'Detalles del error (máx. 5):' }}</p>
+          <ul class="text-xs text-rose-500 bg-rose-50 /20 p-3 rounded-xl max-h-32 overflow-y-auto">
             <li v-for="(err, i) in importErrorDetails" :key="i" class="mb-1">{{ err }}</li>
           </ul>
         </div>
 
-        <button @click="closeImportReport" class="w-full bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white py-3 rounded-xl font-bold transition-all cursor-pointer">{{ 'Entendido' }}</button>
+        <button @click="closeImportReport" class="w-full bg-slate-900 hover:bg-slate-800  dark:hover:bg-slate-600 text-white py-3 rounded-xl font-bold transition-all cursor-pointer">{{ 'Entendido' }}</button>
       </div>
     </div>
 

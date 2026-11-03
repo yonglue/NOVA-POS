@@ -1,11 +1,11 @@
 <template>
-  <div class="min-h-full bg-slate-50 dark:bg-slate-950 pb-6">
+  <div class="min-h-full bg-surface-raised  pb-6">
     
     
     <header class="px-5 pt-6 pb-4 flex items-center justify-between">
       <div>
         <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">{{ todayDate }}</p>
-        <h1 class="text-lg font-bold text-slate-800 dark:text-slate-100 mt-0.5">{{ 'Cabina TOSTIYK' }}</h1>
+        <h1 class="text-lg font-bold text-primary  mt-0.5">{{ 'Cabina TOSTIYK' }}</h1>
       </div>
       <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
         {{ userInitial }}
@@ -15,23 +15,23 @@
     <!-- 玩法升级：骨架屏 (Skeleton) -->
     <div v-if="isLoading" class="px-5 animate-pulse">
       <!-- 顶部主卡占位 -->
-      <div class="h-40 bg-slate-200 dark:bg-slate-800 rounded-3xl mt-2"></div>
+      <div class="h-40 bg-slate-200  rounded-xl mt-2"></div>
       
       <!-- 两列小卡占位 -->
       <div class="grid grid-cols-2 gap-3 mt-4">
-        <div class="h-24 bg-slate-200 dark:bg-slate-800 rounded-2xl"></div>
-        <div class="h-24 bg-slate-200 dark:bg-slate-800 rounded-2xl"></div>
+        <div class="h-24 bg-slate-200  rounded-xl"></div>
+        <div class="h-24 bg-slate-200  rounded-xl"></div>
       </div>
       
       <!-- 利润卡占位 -->
-      <div class="h-20 bg-slate-200 dark:bg-slate-800 rounded-2xl mt-3"></div>
+      <div class="h-20 bg-slate-200  rounded-xl mt-3"></div>
       
       <!-- 最近动态占位 -->
       <div class="mt-6 space-y-3">
-        <div class="w-24 h-4 bg-slate-200 dark:bg-slate-800 rounded-md"></div>
-        <div class="h-14 bg-slate-200 dark:bg-slate-800 rounded-xl mt-3"></div>
-        <div class="h-14 bg-slate-200 dark:bg-slate-800 rounded-xl"></div>
-        <div class="h-14 bg-slate-200 dark:bg-slate-800 rounded-xl"></div>
+        <div class="w-24 h-4 bg-slate-200  rounded-md"></div>
+        <div class="h-14 bg-slate-200  rounded-xl mt-3"></div>
+        <div class="h-14 bg-slate-200  rounded-xl"></div>
+        <div class="h-14 bg-slate-200  rounded-xl"></div>
       </div>
     </div>
 
@@ -42,7 +42,7 @@
           
           <!-- 卡片 1：库存总资产 -->
           <div class="w-[100vw] shrink-0 snap-center px-5 h-[170px]">
-            <div class="h-full flex flex-col justify-between relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 dark:from-blue-950 dark:via-slate-900 dark:to-slate-900 p-6 shadow-xl">
+            <div class="h-full flex flex-col justify-between relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 dark:from-blue-950 dark:via-slate-900 dark:to-slate-900 p-6 shadow-xl">
               <div class="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-accent/20 blur-3xl"></div>
               <div class="relative flex flex-col justify-between h-full">
                 <div>
@@ -71,33 +71,33 @@
       </section>
 
       <section class="px-5 mt-4 grid grid-cols-2 gap-3">
-        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800">
+        <div class="bg-surface  rounded-xl p-4 border border-slate-100 ">
           <div class="flex items-center gap-1.5 mb-2">
             <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{{ 'Cuentas por cobrar' }}</p>
+            <p class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ 'Cuentas por cobrar' }}</p>
           </div>
-          <p class="text-xl font-black text-rose-600 dark:text-rose-400 font-mono tabular-nums">$ {{ formatMoney(stats.totalDebt) }}</p>
+          <p class="text-xl font-black text-rose-600  font-mono tabular-nums">$ {{ formatMoney(stats.totalDebt) }}</p>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800">
+        <div class="bg-surface  rounded-xl p-4 border border-slate-100 ">
           <div class="flex items-center gap-1.5 mb-2">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{{ 'Alerta de stock' }}</p>
+            <p class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ 'Alerta de stock' }}</p>
           </div>
-          <p class="text-xl font-black text-amber-600 dark:text-amber-400 font-mono tabular-nums">{{ stats.lowStock }} <span class="text-xs font-medium text-slate-400">{{ 'ítems' }}</span></p>
+          <p class="text-xl font-black text-amber-600  font-mono tabular-nums">{{ stats.lowStock }} <span class="text-xs font-medium text-slate-400">{{ 'ítems' }}</span></p>
         </div>
       </section>
 
       <section class="px-5 mt-3">
-        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div class="bg-surface  rounded-xl p-4 border border-slate-100  flex items-center justify-between">
           <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
+            <div class="w-9 h-9 rounded-xl bg-emerald-50 /30 flex items-center justify-center">
               </div>
             <div>
               <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ 'Beneficio estimado' }}</p>
-              <p class="text-base font-black text-slate-800 dark:text-slate-100 font-mono tabular-nums mt-0.5">$ {{ formatMoney(stats.totalRetailUSD - stats.totalAssetUSD) }}</p>
+              <p class="text-base font-black text-primary  font-mono tabular-nums mt-0.5">$ {{ formatMoney(stats.totalRetailUSD - stats.totalAssetUSD) }}</p>
             </div>
           </div>
-          <span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-1 rounded-lg">{{ profitRate }}%</span>
+          <span class="text-[10px] font-bold text-emerald-600  bg-emerald-50 /30 px-2 py-1 rounded-lg">{{ profitRate }}%</span>
         </div>
       </section>
 
@@ -107,7 +107,7 @@
           <button @click="$parent.activeTab = 'transactions'" class="text-[10px] font-bold text-blue-500">{{ 'Ver todo' }}</button>
         </div>
         <div class="space-y-2">
-          <div v-for="tx in recentTxs" :key="tx.id" class="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div v-for="tx in recentTxs" :key="tx.id" class="bg-surface  p-3 rounded-xl border border-slate-100  flex items-center justify-between">
             <div class="flex items-center gap-3 overflow-hidden">
               <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" 
                 :class="tx.type === 'IN' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'">
@@ -115,11 +115,11 @@
                 <ArrowUpRight v-else :size="14" />
               </div>
               <div class="truncate">
-                <p class="text-xs font-bold text-slate-700 dark:text-slate-300 truncate">{{ tx.part_name }}</p>
+                <p class="text-xs font-bold text-slate-700  truncate">{{ tx.part_name }}</p>
                 <p class="text-[10px] text-slate-400 font-mono mt-0.5">{{ tx.timestamp.split(' ')[1] || tx.timestamp }}</p>
               </div>
             </div>
-            <p class="text-xs font-black font-mono" :class="tx.type === 'IN' ? 'text-emerald-600' : 'text-slate-700 dark:text-slate-300'">
+            <p class="text-xs font-black font-mono" :class="tx.type === 'IN' ? 'text-emerald-600' : 'text-slate-700 '">
               {{ tx.type === 'IN' ? '+' : '-' }}{{ tx.quantity }}
             </p>
           </div>

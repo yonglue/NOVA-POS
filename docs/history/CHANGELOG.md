@@ -32,3 +32,27 @@
 
 ## [4.4.0] - 2026-10-26
 *(历史版本，详见 TOSTIYK ERP 维护存档.md)*
+
+---
+
+## [2026-11-03] - 系统 UI 规范重构与性能优化
+
+### 🐛 Bug 修复 (Bug Fixes)
+- **采购模块**：删除了冗余的 `POST /api/purchase-orders/create` 接口，统一保留 RESTful 风格的 `POST /api/purchase-orders`。
+- **打印模块**：恢复了 `main.py` 中 `printer` 路由的注册，修复了打印代理无法使用的问题。
+- **认证模块**：新增了 `PUT /api/auth/password` 接口及前端修改密码弹窗，支持员工/管理员自助修改密码。
+
+### 💅 UI 规范与适配 (UI/UX)
+- **色彩 Token 统一**：全面清理了前端 1200 多处硬编码的 `bg-white` / `text-slate-xxx`，统一替换为语义化 Token（`bg-surface` / `text-primary` 等）。
+- **暗黑模式重构**：删除了数百处多余的 `dark:xxx` 前缀及 `style.css` 中的历史 `!important` 补丁，实现全站深色模式由底层 CSS 变量自动接管。
+- **视觉一致性**：统一了全站的圆角规范（`rounded-xl`），移除了过大的非标圆角。
+
+### 🚀 性能优化 (Performance)
+- **路由懒加载**：重构了 `App.vue`，将数十个业务视图改为 `defineAsyncComponent` 异步加载，显著加快首屏渲染速度。
+- **Echarts 瘦身**：将 `TrendChart.vue` 中的 Echarts 全量引入改为按需引入，图表库体积从 1.1MB 大幅缩减至 618KB。
+
+### 🧹 项目瘦身与架构 (Chore)
+- 清理了 `backups/` 中的测试期数据库备份文件、`uploads/` 中的测试 PDF 报价单。
+- 移除了废弃的 `PinOverrideModal.vue` 组件及大量 Playwright 测试残留。
+- 新增了 `docs/FRONTEND_GUIDELINES.md` 前端开发规范文档。
+- 优化了主目录结构，将 Docker 及 Nginx 配置统一收纳至 `deploy/` 目录。

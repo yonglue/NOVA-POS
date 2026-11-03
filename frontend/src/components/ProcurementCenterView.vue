@@ -5,43 +5,43 @@
     <!-- 第一层：页面大标题 -->
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="text-xl font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+        <h2 class="text-xl font-bold text-primary  flex items-center gap-2">
           <ShoppingCart :size="20" class="text-accent" />
           Compras
         </h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Gestione órdenes de compra y proveedores.</p>
+        <p class="text-xs text-muted  mt-1">Gestione órdenes de compra y proveedores.</p>
       </div>
     </div>
 
     <!-- 第二层：一级导航 (Underline Tabs) -->
-    <div class="flex items-center gap-6 border-b border-slate-200 dark:border-slate-700 pb-px">
+    <div class="flex items-center gap-6 border-b border-line  pb-px">
       <button 
         @click="activeTab = 'orders'; resetOrderPagination()" 
-        :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'orders' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']"
+        :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'orders' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']"
       >
         {{ tExt.tabOrders }}
       </button>
       <button 
         @click="activeTab = 'suppliers'" 
-        :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'suppliers' ? 'border-accent text-accent' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200']"
+        :class="['pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer', activeTab === 'suppliers' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200']"
       >
         {{ tExt.tabSuppliers }}
       </button>
     </div>
 
     <!-- 第三层：统一操作栏 -->
-    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+    <div class="bg-surface p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
       
       <!-- 左侧：筛选、搜索、日期 -->
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         <div class="w-56 shrink-0">
-          <input data-testid="search-procurement" v-model="orderSearchQuery" type="text" :placeholder="activeTab === 'orders' ? 'Buscar orden...' : 'Buscar proveedor...'" class="w-full h-10 bg-white border border-slate-200 rounded-xl px-3 text-xs font-bold outline-none focus:border-accent" />
+          <input data-testid="search-procurement" v-model="orderSearchQuery" type="text" :placeholder="activeTab === 'orders' ? 'Buscar orden...' : 'Buscar proveedor...'" class="w-full h-10 bg-surface border border-line rounded-xl px-3 text-xs font-bold outline-none focus:border-accent" />
         </div>
 
         <!-- 订单专属筛选 (子Tab) -->
-        <div v-if="activeTab === 'orders'" class="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
-          <button @click="orderSubTab = 'current'; resetOrderPagination(); clearOrderSelection()" :class="['px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer', orderSubTab === 'current' ? 'bg-white text-accent shadow-sm' : 'text-slate-500 hover:text-slate-700']">{{ tExt.subTabCurrent }}</button>
-          <button @click="orderSubTab = 'history'; resetOrderPagination(); clearOrderSelection()" :class="['px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer', orderSubTab === 'history' ? 'bg-white text-accent shadow-sm' : 'text-slate-500 hover:text-slate-700']">{{ tExt.subTabHistory }}</button>
+        <div v-if="activeTab === 'orders'" class="flex items-center gap-1 bg-surface-muted  p-1 rounded-lg border border-line  shrink-0">
+          <button @click="orderSubTab = 'current'; resetOrderPagination(); clearOrderSelection()" :class="['px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer', orderSubTab === 'current' ? 'bg-surface text-accent shadow-sm' : 'text-muted hover:text-slate-700']">{{ tExt.subTabCurrent }}</button>
+          <button @click="orderSubTab = 'history'; resetOrderPagination(); clearOrderSelection()" :class="['px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer', orderSubTab === 'history' ? 'bg-surface text-accent shadow-sm' : 'text-muted hover:text-slate-700']">{{ tExt.subTabHistory }}</button>
         </div>
 
         <BaseDateRange v-model:start-date="orderStartDate" v-model:end-date="orderEndDate" />
@@ -58,7 +58,7 @@
           </div>
         </transition>
 
-        <button v-if="activeTab === 'orders'" @click="fetchOrders" class="flex items-center justify-center gap-2 h-10 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer">
+        <button v-if="activeTab === 'orders'" @click="fetchOrders" class="flex items-center justify-center gap-2 h-10 bg-surface border border-line hover:bg-surface-raised text-slate-700 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer">
           <RefreshCw :size="14" /> {{ t.common.refresh }}
         </button>
         
@@ -69,18 +69,18 @@
     </div>
 
     <!-- ================= 模块一：采购订单列表 ================= -->
-    <div v-if="activeTab === 'orders'" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col mt-4">
+    <div v-if="activeTab === 'orders'" class="bg-surface rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col mt-4">
       
       <div class="overflow-x-auto flex-1">
         <table class="w-full text-left border-collapse min-w-[900px]">
           <thead>
-            <tr class="bg-transparent border-b border-slate-200 dark:border-slate-700 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+            <tr class="bg-transparent border-b border-line  text-xs font-black text-slate-600  uppercase tracking-wider">
               <th class="py-2 px-3 w-12 text-center">
                 <input 
                   type="checkbox" 
                   :checked="isAllOrdersSelected" 
                   @change="toggleSelectAllOrders" 
-                  class="rounded border-slate-300 text-accent focus:ring-0 w-4 h-4 cursor-pointer" 
+                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer" 
                 />
               </th>
               <th class="py-2 px-3">{{ tExt.colPoNo }}</th>
@@ -113,25 +113,25 @@
                   type="checkbox" 
                   :checked="selectedOrderIds.includes(order.id)" 
                   @change="toggleSelectOrder(order)"
-                  class="rounded border-slate-300 text-accent focus:ring-0 w-4 h-4 cursor-pointer" 
+                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer" 
                 />
               </td>
               <td class="py-2 px-3 font-mono font-bold text-accent">{{ order.po_no }}</td>
-              <td class="py-2 px-3 font-bold text-slate-800">{{ getSupplierName(order.supplier_id) }}</td>
+              <td class="py-2 px-3 font-bold text-primary">{{ getSupplierName(order.supplier_id) }}</td>
               <td class="py-2 px-3 font-mono font-bold text-rose-500">$ {{ getSupplierDebt(order.supplier_id).toFixed(2) }}</td>
               <td class="py-2 px-3 text-slate-600">{{ getItemsCount(order.items_json) }} SKUs</td>
               <td class="py-2 px-3">
                 <span :class="{
                   'bg-emerald-50 text-emerald-600': order.status === 'received',
                   'bg-amber-50 text-amber-600': order.status === 'PENDING',
-                  'bg-slate-100 text-slate-500': order.status === 'CANCELLED'
+                  'bg-surface-muted text-muted': order.status === 'CANCELLED'
                 }" class="px-2.5 py-1 rounded-lg text-xs font-bold">
                   {{ order.status === 'received' ? tExt.stReceived : order.status === 'PENDING' ? tExt.stPending : tExt.stCancelled }}
                 </span>
               </td>
-              <td class="py-2 px-3 text-slate-500 font-mono text-xs">{{ formatDate(order.created_at) }}</td>
+              <td class="py-2 px-3 text-muted font-mono text-xs">{{ formatDate(order.created_at) }}</td>
               <td class="py-2 px-3 text-right space-x-2" @click.stop>
-                <button @click="openOrderDrawer(order)" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ tExt.btnDetail }}</button>
+                <button @click="openOrderDrawer(order)" class="text-xs bg-surface-muted hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ tExt.btnDetail }}</button>
                 <button v-if="order.status === 'PENDING'" @click="cancelOrder(order.id)" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ tExt.btnVoid }}</button>
                 <button v-if="order.status === 'PENDING'" @click="receiveOrder(order.id)" class="text-xs bg-accent hover:bg-accent-hover text-white px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ tExt.btnReceive }}</button>
               </td>
@@ -141,37 +141,37 @@
       </div>
 
       <!-- 分页 -->
-      <div v-if="ordersTotalPages > 1" class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs shrink-0">
-        <span class="text-slate-500 font-medium">
-          {{ tExt.showing }} <strong class="text-slate-800">{{ (ordersCurrentPage - 1) * ordersPageSize + 1 }}</strong> {{ tExt.to }} 
-          <strong class="text-slate-800">{{ Math.min(ordersCurrentPage * ordersPageSize, displayedOrders.length) }}</strong> {{ tExt.of }} 
-          <strong class="text-slate-800">{{ displayedOrders.length }}</strong> {{ tExt.items }}.
+      <div v-if="ordersTotalPages > 1" class="px-6 py-4 bg-surface-raised border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs shrink-0">
+        <span class="text-muted font-medium">
+          {{ tExt.showing }} <strong class="text-primary">{{ (ordersCurrentPage - 1) * ordersPageSize + 1 }}</strong> {{ tExt.to }} 
+          <strong class="text-primary">{{ Math.min(ordersCurrentPage * ordersPageSize, displayedOrders.length) }}</strong> {{ tExt.of }} 
+          <strong class="text-primary">{{ displayedOrders.length }}</strong> {{ tExt.items }}.
         </span>
         
         <div class="flex items-center gap-3">
-          <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2 py-1 shadow-2xs">
+          <div class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs">
             <span class="text-slate-400 text-[11px]">{{ tExt.jumpTo }}</span>
-            <input type="number" min="1" :max="ordersTotalPages" v-model.number="jumpOrdersPageInput" @keyup.enter="handleJumpOrdersPage" class="w-12 text-center font-mono font-bold text-accent bg-slate-50 rounded-lg py-1 outline-none border border-slate-200 focus:border-accent text-xs" />
+            <input type="number" min="1" :max="ordersTotalPages" v-model.number="jumpOrdersPageInput" @keyup.enter="handleJumpOrdersPage" class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs" />
             <span class="text-slate-400 text-[11px]">/ {{ ordersTotalPages }} {{ tExt.page }}</span>
             <button @click="handleJumpOrdersPage" class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ tExt.jumpBtn }}</button>
           </div>
 
           <div class="flex items-center gap-1.5">
-            <button @click="ordersCurrentPage--" :disabled="ordersCurrentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
+            <button @click="ordersCurrentPage--" :disabled="ordersCurrentPage === 1" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer">{{ 'Anterior' }}</button>
             <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span>
-            <button @click="ordersCurrentPage++" :disabled="ordersCurrentPage === ordersTotalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
+            <button @click="ordersCurrentPage++" :disabled="ordersCurrentPage === ordersTotalPages" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
           </div>
         </div>
       </div>
     </div>
 
     <!-- ================= 模块二：智能补货 ================= -->
-    <div v-if="false" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
+    <div v-if="false" class="bg-surface rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
       
-      <div class="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4 bg-white/50 shrink-0">
+      <div class="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4 bg-surface/50 shrink-0">
         <div class="flex items-center gap-4 flex-wrap">
           <div>
-            <h3 class="font-bold text-slate-800 text-base">{{ tExt.suggestionTitle }}</h3>
+            <h3 class="font-bold text-primary text-base">{{ tExt.suggestionTitle }}</h3>
             <p class="text-xs text-slate-400 mt-1">{{ tExt.suggestionSubtitle }}</p>
           </div>
           
@@ -186,7 +186,7 @@
           </transition>
         </div>
 
-        <button @click="fetchSuggestions" class="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer">
+        <button @click="fetchSuggestions" class="flex items-center gap-2 bg-surface border border-line hover:bg-surface-raised text-slate-700 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer">
           {{ t.common.refresh }}
         </button>
       </div>
@@ -194,9 +194,9 @@
       <div class="overflow-x-auto flex-1">
         <table class="w-full text-left border-collapse min-w-[800px]">
           <thead>
-            <tr class="bg-transparent border-b border-slate-200 dark:border-slate-700 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+            <tr class="bg-transparent border-b border-line  text-xs font-black text-slate-600  uppercase tracking-wider">
               <th class="py-2 px-3 w-12 text-center">
-                <input type="checkbox" :checked="isAllSuggestionsSelected" @change="toggleSelectAllSuggestions" class="rounded border-slate-300 text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer" />
+                <input type="checkbox" :checked="isAllSuggestionsSelected" @change="toggleSelectAllSuggestions" class="rounded border-line-strong text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer" />
               </th>
               <th class="py-2 px-3">{{ tExt.colPart }}</th>
               <th class="py-2 px-3">{{ tExt.colStock }}</th>
@@ -220,41 +220,41 @@
               ]"
             >
               <td class="py-2 px-3 text-center" @click.stop>
-                <input type="checkbox" :checked="selectedSuggestionIds.includes(item.oem)" @change="toggleSuggestionSelect(item.oem)" class="rounded border-slate-300 text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer" />
+                <input type="checkbox" :checked="selectedSuggestionIds.includes(item.oem)" @change="toggleSuggestionSelect(item.oem)" class="rounded border-line-strong text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer" />
               </td>
               <td class="py-2 px-3">
-                <div class="font-bold text-slate-800">{{ item.name }}</div>
+                <div class="font-bold text-primary">{{ item.name }}</div>
                 <div class="text-xs text-accent font-mono">{{ item.oem }}</div>
               </td>
               <td class="py-2 px-3"><span class="bg-rose-50 text-rose-600 px-2.5 py-1 rounded-lg text-xs font-bold">{{ item.current_stock }} {{ tExt.unit }}</span></td>
               <td class="py-2 px-3 font-mono font-bold text-emerald-600">+ {{ item.suggested_qty }}</td>
               <td class="py-2 px-3 font-mono text-slate-600">$ {{ Number(item.unit_price).toFixed(2) }}</td>
-              <td class="py-2 px-3 font-mono font-bold text-slate-800">$ {{ Number(item.estimated_cost).toFixed(2) }}</td>
+              <td class="py-2 px-3 font-mono font-bold text-primary">$ {{ Number(item.estimated_cost).toFixed(2) }}</td>
             </tr>
           </tbody>
         </table>
       </div>
 
       <!-- 分页 -->
-      <div v-if="suggestionsTotalPages > 1" class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs shrink-0">
-        <span class="text-slate-500 font-medium">
-          {{ tExt.showing }} <strong class="text-slate-800">{{ (suggestionsCurrentPage - 1) * suggestionsPageSize + 1 }}</strong> {{ tExt.to }} 
-          <strong class="text-slate-800">{{ Math.min(suggestionsCurrentPage * suggestionsPageSize, suggestionsList.length) }}</strong> {{ tExt.of }} 
-          <strong class="text-slate-800">{{ suggestionsList.length }}</strong> {{ tExt.suggestions }}.
+      <div v-if="suggestionsTotalPages > 1" class="px-6 py-4 bg-surface-raised border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs shrink-0">
+        <span class="text-muted font-medium">
+          {{ tExt.showing }} <strong class="text-primary">{{ (suggestionsCurrentPage - 1) * suggestionsPageSize + 1 }}</strong> {{ tExt.to }} 
+          <strong class="text-primary">{{ Math.min(suggestionsCurrentPage * suggestionsPageSize, suggestionsList.length) }}</strong> {{ tExt.of }} 
+          <strong class="text-primary">{{ suggestionsList.length }}</strong> {{ tExt.suggestions }}.
         </span>
         
         <div class="flex items-center gap-3">
-          <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2 py-1 shadow-2xs">
+          <div class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs">
             <span class="text-slate-400 text-[11px]">{{ tExt.jumpTo }}</span>
-            <input type="number" min="1" :max="suggestionsTotalPages" v-model.number="jumpSuggestionsPageInput" @keyup.enter="handleJumpSuggestionsPage" class="w-12 text-center font-mono font-bold text-amber-600 bg-slate-50 rounded-lg py-1 outline-none border border-slate-200 focus:border-amber-500 text-xs" />
+            <input type="number" min="1" :max="suggestionsTotalPages" v-model.number="jumpSuggestionsPageInput" @keyup.enter="handleJumpSuggestionsPage" class="w-12 text-center font-mono font-bold text-amber-600 bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-amber-500 text-xs" />
             <span class="text-slate-400 text-[11px]">/ {{ suggestionsTotalPages }} {{ tExt.page }}</span>
             <button @click="handleJumpSuggestionsPage" class="bg-amber-50 hover:bg-amber-100 text-amber-600 px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]">{{ tExt.jumpBtn }}</button>
           </div>
 
           <div class="flex items-center gap-1.5">
-            <button @click="ordersCurrentPage--" :disabled="ordersCurrentPage === 1" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Anterior' }}</button>
+            <button @click="ordersCurrentPage--" :disabled="ordersCurrentPage === 1" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer">{{ 'Anterior' }}</button>
             <span class="px-3 py-1 font-mono font-bold text-slate-700">{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span>
-            <button @click="ordersCurrentPage++" :disabled="ordersCurrentPage === ordersTotalPages" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
+            <button @click="ordersCurrentPage++" :disabled="ordersCurrentPage === ordersTotalPages" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-slate-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer">{{ 'Siguiente' }}</button>
           </div>
         </div>
       </div>
@@ -269,11 +269,11 @@
         <div class="grid grid-cols-2 gap-4 text-sm">
           <div>
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colSupplier }}</p>
-            <p class="font-bold text-slate-800">{{ getSupplierName(currentOrderDetail.supplier_id) }}</p>
+            <p class="font-bold text-primary">{{ getSupplierName(currentOrderDetail.supplier_id) }}</p>
           </div>
           <div>
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colStatus }}</p>
-            <p class="font-bold text-slate-800">{{ currentOrderDetail.status === 'PENDING' ? tExt.stPending : currentOrderDetail.status === 'received' ? tExt.stReceived : tExt.stCancelled }}</p>
+            <p class="font-bold text-primary">{{ currentOrderDetail.status === 'PENDING' ? tExt.stPending : currentOrderDetail.status === 'received' ? tExt.stReceived : tExt.stCancelled }}</p>
           </div>
           <div>
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colTime }}</p>
@@ -288,15 +288,15 @@
         <div class="bg-slate-50/50 p-4 rounded-xl border border-slate-100 space-y-3">
           <div v-for="(item, idx) in parsedDetailItems" :key="idx" class="flex justify-between items-center text-sm border-b border-slate-100 last:border-0 pb-2 last:pb-0">
             <div>
-              <div class="font-bold text-slate-800">{{ item.name }}</div>
-              <div class="text-xs font-mono text-slate-500">{{ item.oem }} × {{ item.quantity }}</div>
+              <div class="font-bold text-primary">{{ item.name }}</div>
+              <div class="text-xs font-mono text-muted">{{ item.oem }} × {{ item.quantity }}</div>
             </div>
             <div class="font-mono font-bold text-emerald-600">${{ (item.quantity * item.unit_price).toFixed(2) }}</div>
           </div>
         </div>
         
-        <div class="flex justify-between items-center pt-4 border-t border-slate-200">
-          <span class="text-sm font-bold text-slate-800">{{ tExt.totalAmount }}</span>
+        <div class="flex justify-between items-center pt-4 border-t border-line">
+          <span class="text-sm font-bold text-primary">{{ tExt.totalAmount }}</span>
           <span class="text-xl font-black font-mono text-accent">$ {{ currentOrderDetail.total_amount_usd.toFixed(2) }}</span>
         </div>
       </div>
@@ -325,7 +325,7 @@
         <div class="grid grid-cols-2 gap-4 text-sm">
           <div class="col-span-2">
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colPart }}</p>
-            <p class="font-bold text-slate-800">{{ currentSuggestion.name }}</p>
+            <p class="font-bold text-primary">{{ currentSuggestion.name }}</p>
             <p class="font-mono text-accent text-xs mt-1">{{ currentSuggestion.oem }}</p>
           </div>
           <div>
@@ -334,7 +334,7 @@
           </div>
           <div>
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colLastPrice }}</p>
-            <p class="font-mono font-bold text-slate-800">$ {{ Number(currentSuggestion.unit_price).toFixed(2) }}</p>
+            <p class="font-mono font-bold text-primary">$ {{ Number(currentSuggestion.unit_price).toFixed(2) }}</p>
           </div>
           <div class="col-span-2">
             <p class="text-[11px] font-semibold text-slate-400 uppercase mb-1">{{ tExt.colEstCost }}</p>
@@ -351,15 +351,15 @@
 
     <!-- 新建采购单弹窗 -->
     <div v-if="isCreateModalVisible" @click.self="isCreateModalVisible = false" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 transition-all">
-      <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl w-[90vw] max-w-[1000px] h-[85vh] max-h-[850px] border border-slate-100 dark:border-slate-700 flex flex-col overflow-visible">
-        <div class="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-700 p-6 pb-4 shrink-0 bg-slate-50/50 dark:bg-slate-800/50 rounded-t-3xl">
+      <div class="bg-surface  rounded-xl shadow-2xl w-[90vw] max-w-[1000px] h-[85vh] max-h-[850px] border border-slate-100  flex flex-col overflow-visible">
+        <div class="flex items-center justify-between border-b border-slate-200/60  p-6 pb-4 shrink-0 bg-slate-50/50 /50 rounded-t-3xl">
           <div class="flex items-center gap-2">
             <span class="text-xl"></span>
-            <h3 class="font-bold text-slate-800 dark:text-slate-200 text-base">{{ tExt.createPoTitle }}</h3>
+            <h3 class="font-bold text-primary  text-base">{{ tExt.createPoTitle }}</h3>
           </div>
-          <button @click="isCreateModalVisible = false" class="text-slate-400 hover:text-slate-700 dark:text-slate-300 text-lg font-bold cursor-pointer">✕</button>
+          <button @click="isCreateModalVisible = false" class="text-slate-400 hover:text-slate-700  text-lg font-bold cursor-pointer">✕</button>
         </div>
-        <div class="flex-1 p-6 flex flex-col min-h-0 bg-white dark:bg-slate-800">
+        <div class="flex-1 p-6 flex flex-col min-h-0 bg-surface ">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0 mb-6">
             <!-- 供应商选择 -->
             <div class="relative">
@@ -371,15 +371,15 @@
                     :label="tExt.colSupplier"
                     :placeholder="tExt.phSupplier" 
                   />
-                  <div v-if="showSupplierDropdown" class="absolute top-full left-0 mt-1 w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 py-1 max-h-48 overflow-y-auto">
-                    <div v-for="sup in filteredSuppliers" :key="sup.id" @mousedown.prevent="selectSupplier(sup)" class="px-4 py-2.5 hover:bg-accent/10 dark:hover:bg-slate-700 cursor-pointer transition-colors flex items-center justify-between border-b border-slate-50 dark:border-slate-700 last:border-0">
-                      <div class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ sup.name }}</div>
+                  <div v-if="showSupplierDropdown" class="absolute top-full left-0 mt-1 w-full bg-surface  border border-line  rounded-xl shadow-xl z-50 py-1 max-h-48 overflow-y-auto">
+                    <div v-for="sup in filteredSuppliers" :key="sup.id" @mousedown.prevent="selectSupplier(sup)" class="px-4 py-2.5 hover:bg-accent/10 dark:hover:bg-slate-700 cursor-pointer transition-colors flex items-center justify-between border-b border-slate-50  last:border-0">
+                      <div class="text-sm font-bold text-primary ">{{ sup.name }}</div>
                       <div class="text-[10px] text-slate-400 font-mono">{{ tExt.colSupplierDebt }}: ${{ sup.debt_usd || 0 }}</div>
                     </div>
                     <div v-if="poForm.supplier_name.trim() && filteredSuppliers.length === 0" class="px-4 py-3 text-center text-xs text-slate-400">{{ tExt.noSupplierFound }}</div>
                   </div>
                 </div>
-                <button @click="openSupplierModal" type="button" class="px-4 py-2.5 mb-0.5 bg-accent/10 dark:bg-blue-900/30 hover:bg-blue-100 text-accent dark:text-accent border border-blue-200 dark:border-blue-800 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0">{{ tExt.newSupBtn }}</button>
+                <button @click="openSupplierModal" type="button" class="px-4 py-2.5 mb-0.5 bg-accent/10 /30 hover:bg-blue-100 text-accent dark:text-accent border border-blue-200  rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0">{{ tExt.newSupBtn }}</button>
               </div>
             </div>
             
@@ -390,31 +390,31 @@
           </div>
           
           <div class="flex-1 flex flex-col min-h-0">
-            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700 pb-2 shrink-0 mb-3">
-              <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{{ tExt.poItemsLabel }}</label>
+            <div class="flex items-center justify-between border-b border-slate-100  pb-2 shrink-0 mb-3">
+              <label class="block text-xs font-bold text-muted  uppercase">{{ tExt.poItemsLabel }}</label>
               <div class="flex items-center gap-3">
                 <button @click="$emit('navigate', 'parts')" class="text-xs text-amber-600 hover:text-amber-700 hover:underline cursor-pointer">{{ tExt.findPartLink }}</button>
-                <button @click="addPOLine" class="text-xs bg-accent/10 dark:bg-blue-900/30 hover:bg-blue-100 text-accent dark:text-accent px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ tExt.addLineBtn }}</button>
+                <button @click="addPOLine" class="text-xs bg-accent/10 /30 hover:bg-blue-100 text-accent dark:text-accent px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer">{{ tExt.addLineBtn }}</button>
               </div>
             </div>
             
             <div class="flex-1 overflow-y-auto space-y-3 pr-2 pb-10">
-              <div v-for="(item, index) in poForm.items" :key="index" class="grid grid-cols-12 gap-3 items-start bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-200/60 dark:border-slate-700 relative">
+              <div v-for="(item, index) in poForm.items" :key="index" class="grid grid-cols-12 gap-3 items-start bg-surface-raised /50 p-3 rounded-xl border border-slate-200/60  relative">
                 <div class="col-span-5 relative">
-                  <div @click="openPartDropdown(item)" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-medium outline-none cursor-pointer flex items-center justify-between hover:border-blue-400 transition-colors">
-                    <span v-if="item.oem" class="truncate text-slate-800 dark:text-slate-200">{{ item.oem }} - {{ item.name }}</span>
+                  <div @click="openPartDropdown(item)" class="w-full bg-surface  border border-line  rounded-lg px-3 py-2 text-sm font-medium outline-none cursor-pointer flex items-center justify-between hover:border-blue-400 transition-colors">
+                    <span v-if="item.oem" class="truncate text-primary ">{{ item.oem }} - {{ item.name }}</span>
                     <span v-else class="text-slate-400">{{ tExt.searchPartPlaceholder }}</span>
                     <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                   </div>
-                  <div v-if="item.showDropdown" class="absolute top-full left-0 mt-1 w-[500px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-[100] p-2 space-y-2">
+                  <div v-if="item.showDropdown" class="absolute top-full left-0 mt-1 w-[500px] bg-surface  border border-line  rounded-xl shadow-2xl z-[100] p-2 space-y-2">
                     <BaseSearchInput 
                       v-model="item.searchQuery" 
                       :placeholder="tExt.searchPartDropdown" 
                     />
                     <div class="max-h-64 overflow-y-auto space-y-1">
                       <div v-for="p in getFilteredParts(item.searchQuery)" :key="p.id" @click="selectPartForItem(item, p)" class="p-2 rounded-lg hover:bg-accent/10 dark:hover:bg-slate-700 cursor-pointer transition-colors border border-transparent hover:border-blue-200">
-                        <div class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ p.oem }} - {{ p.name }}</div>
-                        <div class="text-[10px] text-slate-500 font-mono">{{ tExt.stockLabel }}: {{ p.stock }} | {{ tExt.lastPriceLabel }}: ${{ p.cost_price || 0 }}</div>
+                        <div class="text-sm font-bold text-primary ">{{ p.oem }} - {{ p.name }}</div>
+                        <div class="text-[10px] text-muted font-mono">{{ tExt.stockLabel }}: {{ p.stock }} | {{ tExt.lastPriceLabel }}: ${{ p.cost_price || 0 }}</div>
                       </div>
                       <div v-if="getFilteredParts(item.searchQuery).length === 0" class="text-center py-4 text-xs text-slate-400">{{ tExt.noPartFound }}</div>
                     </div>
@@ -440,16 +440,16 @@
                   />
                 </div>
                 
-                <div class="col-span-2 text-right font-mono font-bold text-slate-700 dark:text-slate-300 mt-2">$ {{ ((item.quantity || 0) * (item.unit_price || 0)).toFixed(2) }}</div>
+                <div class="col-span-2 text-right font-mono font-bold text-slate-700  mt-2">$ {{ ((item.quantity || 0) * (item.unit_price || 0)).toFixed(2) }}</div>
                 <div class="col-span-1 text-center mt-2"><button @click="removePOLine(index)" class="text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 p-1.5 rounded-lg transition-colors cursor-pointer"></button></div>
               </div>
             </div>
           </div>
         </div>
-        <div class="flex items-center justify-between border-t border-slate-200/60 dark:border-slate-700 p-6 pt-4 bg-slate-50/50 dark:bg-slate-800/50 shrink-0 rounded-b-3xl">
-          <div class="text-sm text-slate-600 dark:text-slate-400">{{ tExt.poTotalLabel }}: <span class="font-black text-accent dark:text-accent text-xl font-mono">$ {{ totalPOAmount.toFixed(2) }}</span></div>
+        <div class="flex items-center justify-between border-t border-slate-200/60  p-6 pt-4 bg-slate-50/50 /50 shrink-0 rounded-b-3xl">
+          <div class="text-sm text-slate-600 ">{{ tExt.poTotalLabel }}: <span class="font-black text-accent dark:text-accent text-xl font-mono">$ {{ totalPOAmount.toFixed(2) }}</span></div>
           <div class="flex items-center gap-3">
-            <button @click="isCreateModalVisible = false" class="px-5 py-2.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
+            <button @click="isCreateModalVisible = false" class="px-5 py-2.5 bg-slate-200  hover:bg-slate-300 text-slate-700  rounded-xl text-xs font-bold transition-colors cursor-pointer">{{ t.common.cancel }}</button>
             <button @click="submitPO" :disabled="isSubmittingPO" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-sm font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50">{{ isSubmittingPO ? tExt.creating : tExt.createPoBtn }}</button>
           </div>
         </div>
@@ -458,10 +458,10 @@
 
     <!-- 新建供应商弹窗 -->
     <div v-if="isSupplierModalVisible" @click.self="isSupplierModalVisible = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center z-[60] p-6">
-      <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-100 dark:border-slate-700 flex flex-col animate-in zoom-in-95 duration-150">
-        <div class="p-5 border-b border-slate-200/60 dark:border-slate-700 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/50 shrink-0">
-          <h3 class="font-extrabold text-base text-slate-900 dark:text-white">{{ tExt.newSupTitle }}</h3>
-          <button @click="isSupplierModalVisible = false" class="text-slate-400 hover:text-slate-700 dark:text-slate-300 font-bold text-base p-1 cursor-pointer">✕</button>
+      <div class="bg-surface  rounded-xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-100  flex flex-col animate-in zoom-in-95 duration-150">
+        <div class="p-5 border-b border-slate-200/60  flex items-center justify-between bg-slate-50/50 /50 shrink-0">
+          <h3 class="font-extrabold text-base text-primary ">{{ tExt.newSupTitle }}</h3>
+          <button @click="isSupplierModalVisible = false" class="text-slate-400 hover:text-slate-700  font-bold text-base p-1 cursor-pointer">✕</button>
         </div>
         <div class="p-5 space-y-4">
           <div class="space-y-4">
@@ -475,8 +475,8 @@
         </div>
         
         <!-- 底部按钮区 -->
-        <div class="p-5 border-t border-slate-200/60 dark:border-slate-700 flex justify-end gap-3 bg-slate-50/50 dark:bg-slate-800/50">
-          <button @click="isSupplierModalVisible = false" class="px-5 py-2.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+        <div class="p-5 border-t border-slate-200/60  flex justify-end gap-3 bg-slate-50/50 /50">
+          <button @click="isSupplierModalVisible = false" class="px-5 py-2.5 bg-slate-200  hover:bg-slate-300 text-slate-700  rounded-xl text-xs font-bold transition-colors cursor-pointer">
             {{ t.common.cancel }}
           </button>
           <button @click="saveNewSupplier" :disabled="isSavingSupplier" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50">

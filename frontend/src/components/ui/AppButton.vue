@@ -43,8 +43,8 @@ const variantClasses = computed(() => {
   const variants = {
     primary: 'bg-brand text-white hover:bg-brand-hover shadow-sm',
     secondary: 'bg-surface-sunken text-content-primary border border-border-strong hover:bg-slate-200 dark:hover:bg-slate-700',
-    ghost: 'bg-transparent text-content-secondary hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-content-primary',
-    danger: 'bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800 dark:hover:bg-red-900/40',
+    ghost: 'bg-transparent text-content-secondary hover:bg-surface-muted dark:hover:bg-slate-800 hover:text-content-primary',
+    danger: 'bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 /20   dark:hover:bg-red-900/40',
   }
   return variants[props.variant]
 })
