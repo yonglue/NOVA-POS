@@ -539,7 +539,7 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
 import { usePermissions } from "../composables/usePermissions";
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onMounted, watch, onUnmounted } from "vue";
 import {
   Search,
   AlertTriangle,
@@ -756,8 +756,8 @@ const fetchSuppliers = async () => {
 };
 
 const filteredSuppliers = computed(() => {
-  if (!searchQuery.value.trim()) return suppliersList.value;
-  const q = searchQuery.value.toLowerCase().trim();
+  if (!String(searchQuery.value || '').trim()) return suppliersList.value;
+  const q = String(searchQuery.value || '').toLowerCase().trim();
   return suppliersList.value.filter(
     (s) => s.name.toLowerCase().includes(q) || (s.phone && s.phone.includes(q)),
   );

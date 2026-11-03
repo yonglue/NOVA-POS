@@ -76,7 +76,7 @@ test.describe('全站列表搜索真实联动测试', () => {
     await page.locator('[data-testid="nav-procurement"]').click()
     await page.waitForTimeout(1000)
     
-    await page.getByRole('button', { name: 'Proveedores' }).click()
+    await page.locator('[data-testid="tab-suppliers"]').click()
     await page.waitForTimeout(500)
 
     // 直接使用我们在 Vue 里专门打上的 data-testid，避免双输入框歧义

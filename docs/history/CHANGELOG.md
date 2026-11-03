@@ -1,5 +1,17 @@
 # 更新日志 (Changelog)
 
+## [Unreleased] - 前端优化与修复
+
+### 🚀 优化 (Optimization)
+- **全面清理硬编码颜色**：批量将前端 87 个文件中的 `bg-white` / `text-slate-*` 等旧类名替换为语义化 Design Token (`bg-surface` / `text-primary` / `border-line`)，彻底解决深色模式适配残留。
+- **引入 EAN-13 扫码支持**：移动端扫码组件从 `jsQR` 升级为 `@zxing/browser`，在保留原二维码扫码能力的基础上，新增了对商品一维条形码（EAN-13）的极速识别支持。
+
+### 🐛 修复 (Fixed)
+- **修复供应商搜索失效**：解决了 `ProcurementCenterView` 和 `SuppliersView` 之间的搜索词状态未透传的问题，现在顶部搜索框可以精准过滤供应商列表。
+- **修复组件崩溃**：补全了 `SuppliersView.vue` 中缺失的 `onUnmounted` 生命周期钩子，修复了切换到供应商 Tab 时组件静默崩溃导致白屏的问题。
+- **修复 E2E 测试**：为采购中心的 Tab 添加了 `data-testid`，移除了测试中的 `await await` 语法错误，并修复了测试残留数据污染问题。
+
+---
 本项目的所有重要更改都会记录在此文件中。
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。

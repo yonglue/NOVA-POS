@@ -51,8 +51,9 @@ test('财务 - 供应商付款核销', async ({ page, request }) => {
   await page.waitForTimeout(1000)
 
   // 4. 点击“供应商管理” Tab
-  const supplierTab = page.locator('button').filter({ hasText: /Proveedores/i }).first()
-  await await expect(supplierTab).toBeVisible(); await supplierTab.click()
+  const supplierTab = page.locator('[data-testid="tab-suppliers"]').first()
+  await expect(supplierTab).toBeVisible();
+  await supplierTab.click()
   await page.waitForTimeout(1000)
 
   // 5. 强制刷新按钮

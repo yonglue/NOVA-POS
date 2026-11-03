@@ -30,7 +30,7 @@
       >
         {{ tExt.tabOrders }}
       </button>
-      <button
+      <button data-testid="tab-suppliers"
         @click="activeTab = 'suppliers'"
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
