@@ -260,6 +260,14 @@ def create_pos_order(
     
     order_no = make_order_no()
 
+    is_debt = _is_debt_payment(payload.payment_method)
+    
+    payment_status = "UNPAID" if is_debt else "PAID"
+    paid_amount = 0.0 if is_debt else float(total_usd)
+    due_date = None
+    if is_debt and client and client.payment_terms:
+        due_date = datetime.now() + timedelta(days=client.payment_terms)
+
     new_order = Order(
         order_no=order_no,
         client_name=client_name,
@@ -275,6 +283,9 @@ def create_pos_order(
         payment_method=payload.payment_method,
         payment_reference=payload.payment_reference,
         status="COMPLETED",
+        payment_status=payment_status,
+        paid_amount_usd=paid_amount,
+        due_date=due_date,
     )
     session.add(new_order)
     try:

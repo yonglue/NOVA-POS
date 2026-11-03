@@ -1,5 +1,19 @@
 # 更新日志 (Changelog)
 
+## [Unreleased] - 客户账龄与财务管理升级
+
+### 🚀 新增功能 (Added)
+- **客户编号管理**：客户模型新增 `client_code` 字段，支持手动输入公司编号（如 TK0000），并同步至前端表单。
+- **信用额度与账期录入**：前端客户表单新增“信用额度”和“账期”输入，业务员可灵活配置客户资质。
+- **客户账龄报表 (AR Aging)**：新增后端接口 `/api/clients/{id}/aging` 及前端侧边栏四宫格看板，直观展示“未到期 / 1-30天 / 31-60天 / 60天以上”的欠款分布。
+
+### 🐛 修复与优化 (Fixed & Optimization)
+- **打通财务核销链路**：重写 POS 挂账逻辑，自动计算并写入 `due_date` 及 `payment_status`。
+- **FIFO 自动还款核销**：重写 `repay` 接口，客户还款时系统自动按“到期日由老到新”的顺序抵扣具体订单，并更新单据状态。
+- **修复前端组件崩溃**：解决了 `ClientsView.vue` 中 `watch` 监听在变量初始化前执行导致的白屏问题。
+- **Alembic 迁移兼容**：修复自动生成脚本中的 `sqlmodel.sql.sqltypes.AutoString` 报错。
+
+---
 ## [Unreleased] - 前端优化与修复
 
 ### 🚀 优化 (Optimization)

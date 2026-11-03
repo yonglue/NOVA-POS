@@ -67,6 +67,7 @@ class Client(SQLModel, table=True):
     __tablename__ = "client"
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    client_code: Optional[str] = Field(default=None, index=True) # 手动输入客户编号
     name: str = Field(index=True)
     store_name: Optional[str] = Field(default=None)
     phone: Optional[str] = Field(default="")

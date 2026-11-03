@@ -161,6 +161,34 @@ def client_repayment(
         session.rollback()
         raise HTTPException(status_code=400, detail=t("CLIENT_REPAY_FAILED"))
 
+    # 🌟 3. 新增：FIFO 自动核销订单
+    from app.models import Order  # 动态导入防循环
+    unpaid_orders = session.exec(
+        select(Order)
+        .where(Order.client_id == client.id)
+        .where(Order.payment_status != "PAID")
+        .order_by(Order.due_date.asc(), Order.id.asc())
+    ).all()
+    
+    remaining_pay = amount_usd_eq
+    for o in unpaid_orders:
+        if remaining_pay <= 0: break
+        
+        unpaid_amt = Decimal(str(o.total_usd)) - Decimal(str(o.paid_amount_usd))
+        if unpaid_amt <= 0: continue
+        
+        pay_for_this = min(remaining_pay, unpaid_amt)
+        o.paid_amount_usd += float(pay_for_this)
+        
+        if o.paid_amount_usd >= o.total_usd - 0.01:
+            o.payment_status = "PAID"
+        else:
+            o.payment_status = "PARTIAL"
+            
+        remaining_pay -= pay_for_this
+        session.add(o)
+    
+
     payment_record = ClientPaymentRecord(
         client_name=client.name,
         amount_usd=float(amount_usd_eq),
@@ -269,3 +297,49 @@ def get_client_statement(
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename=client_statement_{client_id}.pdf"}
     )
+
+# 🌟 新增：获取客户账龄统计（未到期 / 逾期1-30天 / 逾期31-60天 / 逾期60天以上）
+@router.get("/api/clients/{client_id}/aging")
+def get_client_aging(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    from datetime import datetime
+    from app.models import Order
+    
+    now = datetime.now()
+    unpaid_orders = session.exec(
+        select(Order)
+        .where(Order.client_id == client_id)
+        .where(Order.payment_status != "PAID")
+    ).all()
+    
+    current = 0.0
+    overdue_1_30 = 0.0
+    overdue_31_60 = 0.0
+    overdue_60_plus = 0.0
+    
+    for o in unpaid_orders:
+        unpaid_amt = o.total_usd - o.paid_amount_usd
+        if unpaid_amt <= 0: continue
+        
+        if not o.due_date or o.due_date >= now:
+            current += unpaid_amt
+        else:
+            days = (now - o.due_date).days
+            if days <= 30:
+                overdue_1_30 += unpaid_amt
+            elif days <= 60:
+                overdue_31_60 += unpaid_amt
+            else:
+                overdue_60_plus += unpaid_amt
+                
+    return {
+        "current": round(current, 2),
+        "overdue_1_30": round(overdue_1_30, 2),
+        "overdue_31_60": round(overdue_31_60, 2),
+        "overdue_60_plus": round(overdue_60_plus, 2),
+        "total_overdue": round(overdue_1_30 + overdue_31_60 + overdue_60_plus, 2),
+        "total_unpaid": round(current + overdue_1_30 + overdue_31_60 + overdue_60_plus, 2)
+    }

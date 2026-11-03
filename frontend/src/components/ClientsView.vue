@@ -78,6 +78,7 @@
                   class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </th>
+              <th class="py-2.5 px-3 w-24">{{ "Código" }}</th>
               <th class="py-4 px-6 w-1/4">{{ "Cliente / Tienda" }}</th>
               <th class="py-2.5 px-3 w-24">{{ "Tipo" }}</th>
               <th class="py-2.5 px-3 w-32">{{ "Teléfono" }}</th>
@@ -383,6 +384,30 @@
           </div>
 
           <div class="grid grid-cols-2 gap-4 text-sm">
+            
+            <!-- 账龄统计面板 -->
+            <div v-if="currentAging" class="col-span-2 mt-4 bg-surface-raised rounded-xl border border-line p-4">
+              <h4 class="text-xs font-bold text-primary mb-3">Resumen de Antigüedad (账龄统计)</h4>
+              <div class="grid grid-cols-4 gap-2 text-center">
+                <div>
+                  <p class="text-[10px] text-muted mb-1">Por Vencer</p>
+                  <p class="text-sm font-bold text-primary">${{ currentAging.current.toFixed(2) }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-muted mb-1">1-30 Días</p>
+                  <p class="text-sm font-bold text-amber-500">${{ currentAging.overdue_1_30.toFixed(2) }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-muted mb-1">31-60 Días</p>
+                  <p class="text-sm font-bold text-rose-500">${{ currentAging.overdue_31_60.toFixed(2) }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-muted mb-1">60+ Días</p>
+                  <p class="text-sm font-bold text-red-600">${{ currentAging.overdue_60_plus.toFixed(2) }}</p>
+                </div>
+              </div>
+            </div>
+
             <div v-if="currentClient?.store_name">
               <p
                 class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
@@ -491,7 +516,10 @@
             v-model="editForm.name"
             :label="t.clients.colName + ' *'"
           />
+          <BaseInput v-model="editForm.client_code" :label="'Código Cliente (编号)'" />
           <BaseInput v-model="editForm.store_name" :label="'Tienda'" />
+          <BaseInput v-model.number="editForm.credit_limit" type="number" :label="'Límite de Crédito (额度 USD)'" />
+          <BaseInput v-model.number="editForm.payment_terms" type="number" :label="'Plazo (账期天数)'" />
           <BaseInput v-model="editForm.phone" :label="t.clients.colPhone" />
           <BaseInput
             v-model="editForm.rif_or_cedula"
@@ -1013,6 +1041,7 @@ const handleJumpPage = () => {
 };
 
 // 监听搜索变化，重置页码
+
 watch(
   () => props.clientSearchQuery,
   () => {
@@ -1072,12 +1101,22 @@ const confirmBatchDelete = async () => {
 
 const detailDrawerVisible = ref(false);
 const drawerMode = ref("read");
-const currentClient = ref(null);
+const currentClient = ref(null)
+const currentAging = ref(null);
+watch(() => currentClient.value?.id, (newId) => {
+  if (newId) {
+    fetchAging(newId);
+  } else {
+    currentAging.value = null;
+  }
+});
+
 const isRepaying = ref(false);
 const isSavingEdit = ref(false);
 
 // 编辑表单状态 (加入 store_name)
 const editForm = ref({
+  client_code: "",
   name: "",
   store_name: "",
   client_type: "Regular",
@@ -1085,6 +1124,9 @@ const editForm = ref({
   address: "",
   rif_or_cedula: "",
   notes: "",
+  credit_limit: 500,
+  payment_terms: 30,
+  is_special_taxpayer: false,
 });
 
 const repayForm = ref({
@@ -1328,6 +1370,18 @@ const handleDocumentClick = (e) => {
 const handleKeydown = (e) => {
   if (e.key === "Escape") {
     if (detailDrawerVisible.value) closeDrawer();
+  }
+};
+
+
+const fetchAging = async (clientId) => {
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}/aging`);
+    if (res && res.ok) {
+      currentAging.value = await res.json();
+    }
+  } catch (e) {
+    console.error("获取账龄失败", e);
   }
 };
 
