@@ -318,29 +318,8 @@
     >
       <template #header-actions>
         <div class="flex items-center gap-2 mr-2">
-          <template v-if="drawerMode === 'read'">
-            <button
-              @click.stop="switchToEdit"
-              class="text-xs bg-accent/10 hover:bg-accent/20 text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-            >
-              {{ t.common.edit }}
-            </button>
-            <button
-              @click.stop="switchToRepay"
-              class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-            >
-              {{ tExt.repay }}
-            </button>
-            <button
-              @click.stop="onDeleteFromDrawer"
-              class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-            >
-              {{ t.common.delete }}
-            </button>
-          </template>
-          <template
-            v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
-          >
+          
+          <template v-if="drawerMode === 'edit' || drawerMode === 'create'">
             <button
               @click.stop="cancelEditOrCreate"
               class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-secondary rounded-lg text-xs font-bold transition-colors cursor-pointer"
@@ -358,7 +337,7 @@
       </template>
 
       <!-- 内容区 -->
-      <div class="p-6 pb-24">
+      <div class="p-6 pb-24 relative">
         <!-- 只读详情态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
@@ -382,7 +361,7 @@
             
             <!-- 账龄统计面板 -->
             <div v-if="currentAging" class="col-span-2 mt-4 bg-surface-raised rounded-xl border border-line p-4">
-              <h4 class="text-xs font-bold text-primary mb-3">Resumen de Antigüedad (账龄统计)</h4>
+              <h4 class="text-xs font-bold text-primary mb-3">Resumen de Antigüedad</h4>
               <div class="grid grid-cols-4 gap-2 text-center">
                 <div>
                   <p class="text-[10px] text-muted mb-1">Por Vencer</p>
@@ -419,7 +398,12 @@
               >
                 {{ "Nombre (Contacto)" }}
               </p>
-              <p class="font-bold text-primary">{{ currentClient?.name }}</p>
+              <div class="flex items-center gap-2">
+                <p class="font-bold text-primary">{{ currentClient?.name }}</p>
+                <span v-if="currentClient?.client_code" class="px-2 py-0.5 bg-accent/10 text-accent rounded text-[10px] font-mono font-bold tracking-wider">
+                  {{ currentClient?.client_code }}
+                </span>
+              </div>
             </div>
             <div>
               <p
@@ -720,6 +704,38 @@
           <Banknote :size="16" data-testid="btn-open-repay" />{{ "Cobro" }}
         </button>
       </div>
+    
+      <!-- 底部固定操作栏 -->
+      <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
+        <template v-if="drawerMode === 'read' && currentClient?.id">
+          <button
+            v-if="(currentClient?.debt || 0) > 0"
+            @click.stop="switchToRepay"
+            class="flex items-center gap-2 px-5 py-2.5 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            Cobrar
+          </button>
+          <button
+            @click.stop="switchToEdit"
+            class="flex items-center gap-2 px-5 py-2.5 bg-accent/10 text-accent hover:bg-accent/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            Editar
+          </button>
+          <button
+            @click.stop="onDeleteFromDrawer"
+            class="flex items-center gap-2 px-5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            Eliminar
+          </button>
+          <button
+            @click.stop="downloadStatement(currentClient)"
+            class="flex items-center gap-2 px-5 py-2.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            Estado de cuenta
+          </button>
+        </template>
+      </div>
+
     </SideDrawer>
 
     <!-- 新增：客户历史对账单弹窗 -->

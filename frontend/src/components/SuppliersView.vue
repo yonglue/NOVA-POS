@@ -293,34 +293,10 @@
             {{ currentSupplier?.id ? "Guardar Cambios" : "Crear" }}
           </button>
         </div>
-        <template v-if="drawerMode === 'read' && currentSupplier?.id">
-          <!-- 增加权限判断 -->
-          <template v-if="hasPermission('procurement:manage')">
-            <button
-              v-if="(currentSupplier?.debt_usd || 0) > 0"
-              @click="switchToPay"
-              class="text-xs bg-emerald-50 hover:bg-emerald-100 /30 dark:hover:bg-emerald-900/50 text-emerald-700 border border-emerald-200/80 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
-            >
-              {{ tExt.payBtn }}
-            </button>
-            <button
-              @click="switchToEdit"
-              class="text-xs bg-accent/10 hover:bg-blue-100 /30 dark:hover:bg-blue-900/50 text-accent dark:text-accent px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
-            >
-              {{ t.common.edit }}
-            </button>
-            <button
-              @click="promptDelete(currentSupplier)"
-              class="text-xs bg-rose-50 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
-            >
-              {{ t.common.delete }}
-            </button>
-          </template>
-        </template>
       </template>
 
       <!-- 内容区 -->
-      <div class="p-6">
+      <div class="p-6 pb-24 relative">
         <!-- 只读态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
@@ -473,6 +449,33 @@
           </button>
         </div>
       </template>
+
+      
+      <!-- 底部固定操作栏 -->
+      <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
+        <template v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:manage')">
+          <button
+            v-if="(currentSupplier?.debt_usd || 0) > 0"
+            @click="switchToPay"
+            class="flex items-center gap-2 px-5 py-2.5 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            {{ tExt.payBtn }}
+          </button>
+          <button
+            @click="switchToEdit"
+            class="flex items-center gap-2 px-5 py-2.5 bg-accent/10 text-accent hover:bg-accent/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            {{ t.common.edit }}
+          </button>
+          <button
+            @click="promptDelete(currentSupplier)"
+            class="flex items-center gap-2 px-5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            {{ t.common.delete }}
+          </button>
+        </template>
+      </div>
+
     </SideDrawer>
 
     <!-- 未付单据明细 Modal -->

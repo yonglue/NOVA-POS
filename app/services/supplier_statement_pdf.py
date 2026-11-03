@@ -1,11 +1,13 @@
 """供应商对账单 PDF 生成 (ReportLab) - 专业版+多语言+定制字体"""
 import io
+from app.database import engine
+from sqlmodel import Session
 from datetime import datetime
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
+from reportlab.lib.pagesizes import letter, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-from app.models import Supplier, PurchaseOrder, SupplierPaymentRecord
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, BaseDocTemplate, PageTemplate, Frame, NextPageTemplate, PageBreak
+from app.models import Supplier, SystemSettings, PurchaseOrder, SupplierPaymentRecord
 from app.services.quotation_pdf import register_fonts, FONT_FAMILY
 
 # 🌟 复用报价单的完美字体加载逻辑
@@ -74,113 +76,177 @@ I18N = {
 }
 
 def generate_supplier_statement(supplier: Supplier, orders: list[PurchaseOrder], payments: list[SupplierPaymentRecord], lang: str = "es") -> bytes:
-    # 兜底处理未知语言
-    t = I18N.get(lang, I18N["en"])
+    register_fonts()
+    
+    with Session(engine) as session:
+        settings = session.get(SystemSettings, 1)
+    
+    company_name = settings.company_name if settings else "MUNDO REPUESTOS C.A"
+    company_rif = settings.rif if settings else "J-00000000-0"
+    company_address = settings.address if settings else "Valera, Estado Trujillo"
+    company_phone = settings.phone if settings else "+58 271-0000000"
     
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=40, leftMargin=40, topMargin=40, bottomMargin=40)
-    elements = []
+    page_width, page_height = landscape(letter)
     
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle('Title', parent=styles['Heading1'], fontName=FONT_NAME, fontSize=18, alignment=1, spaceAfter=10)
-    normal_style = ParagraphStyle('Normal', parent=styles['Normal'], fontName=FONT_NAME, fontSize=10, leading=14)
-    block_title_style = ParagraphStyle('BlockTitle', parent=styles['Normal'], fontName=FONT_NAME, fontSize=11, textColor=colors.HexColor("#1e40af"), spaceAfter=5, spaceBefore=15)
+    title_style = ParagraphStyle('Title', parent=styles['Heading1'], fontName=FONT_NAME, fontSize=18, alignment=1, spaceAfter=5)
+    normal_style = ParagraphStyle('Normal', parent=styles['Normal'], fontName=FONT_NAME, fontSize=9, leading=13)
+    box_style = ParagraphStyle('BoxText', parent=normal_style, fontSize=9.5, leading=15, textColor=colors.HexColor("#334155"))
     
-    # 标题 & 日期
-    elements.append(Paragraph(t["title"], title_style))
-    elements.append(Paragraph(f"{t['date']}: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=colors.gray)))
-    
-    # 1. 公司信息区块
-    elements.append(Paragraph(t["company_info"], block_title_style))
-    elements.append(Paragraph(t["company_desc"], normal_style))
-    elements.append(Spacer(1, 10))
-    
-    # 2. 供应商档案区块
-    elements.append(Paragraph(t["supplier_info"], block_title_style))
-    sup_data = [
-        [Paragraph(f"{t['sup_name']}: {supplier.name}", normal_style), 
-         Paragraph(f"{t['sup_contact']}: {supplier.contact_person or '-'}", normal_style)],
-        [Paragraph(f"{t['sup_phone']}: {supplier.phone or '-'}", normal_style), 
-         Paragraph(f"{t['current_debt']}: <font color='red'>${supplier.debt_usd:.2f}</font>", normal_style)]
+    now = datetime.now()
+    total_overdue = 0.0
+    unpaid_pos = []
+    for o in orders:
+        if o.payment_status != "PAID":
+            unpaid_pos.append(o)
+            if o.due_date and o.due_date < now:
+                total_overdue += (o.total_amount_usd - o.paid_amount_usd)
+                
+    company_info_content = [
+        Paragraph(f"<b>{company_name}</b>", ParagraphStyle('CName', parent=box_style, fontSize=11, textColor=colors.HexColor("#0f172a"))),
+        Paragraph(f"RIF: {company_rif}", box_style),
+        Paragraph(f"Dir: {company_address}", box_style),
+        Paragraph(f"Tel: {company_phone}", box_style),
     ]
-    sup_table = Table(sup_data, colWidths=[260, 260])
-    sup_table.setStyle(TableStyle([
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+    
+    client_info_content = [
+        Paragraph("<b>Datos del Proveedor</b>", ParagraphStyle('CTitle', parent=box_style, fontSize=10, textColor=colors.HexColor("#1e40af"))),
+        Paragraph(f"<b>Proveedor:</b> {supplier.name}", box_style),
+        Paragraph(f"<b>Contacto:</b> {supplier.contact_person or '-'}", box_style),
+        Paragraph(f"<b>Teléfono:</b> {supplier.phone or '-'}", box_style),
+    ]
+    
+    t_info = Table([[company_info_content, client_info_content]], colWidths=[350, 350])
+    t_info.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+        ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#cbd5e1")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 12),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
+        ("LEFTPADDING", (0, 0), (-1, -1), 15),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 15),
     ]))
-    elements.append(sup_table)
-    elements.append(Spacer(1, 15))
     
-    # 3. 往来流水明细
-    transactions = []
-    for po in orders:
-        if po.status.lower() in ['received', 'completed']:
-            transactions.append({
-                "date": po.received_at or po.created_at,
-                "type": t["type_po"],
-                "ref": po.po_no,
-                "amount": po.total_amount_usd,
-                "is_debit": True
-            })
-    for pay in payments:
-        transactions.append({
-            "date": pay.created_at,
-            "type": t["type_pay"],
-            "ref": pay.reference_no or pay.payment_method,
-            "amount": -pay.amount_usd,
-            "is_debit": False
-        })
-        
-    # 按时间正序排列
-    transactions.sort(key=lambda x: x["date"] or datetime.min)
+    money_style = ParagraphStyle('Money', parent=normal_style, alignment=1, fontSize=14, leading=18)
+    money_data = [
+        [Paragraph(f"<b>Deuda Total:</b> <font color='#dc2626'><b>${supplier.debt_usd:,.2f}</b></font>", money_style),
+         Paragraph(f"<b>Monto Vencido:</b> <font color='#dc2626'><b>${total_overdue:,.2f}</b></font>", money_style)]
+    ]
+    t_money = Table(money_data, colWidths=[350, 350])
+    t_money.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fef2f2")),
+        ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#fecaca")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 12),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
+    ]))
+
+    _, h_info = t_info.wrapOn(None, 700, 200)
+    _, h_money = t_money.wrapOn(None, 700, 200)
+    header_height = h_info + h_money + 30
     
+    th_style = ParagraphStyle('TH', parent=normal_style, textColor=colors.HexColor("#1e40af"), fontSize=9.5, leading=13)
     table_data = [[
-        Paragraph(f"{t['col_date']}", normal_style), 
-        Paragraph(f"{t['col_type']}", normal_style), 
-        Paragraph(f"{t['col_ref']}", normal_style), 
-        Paragraph(f"{t['col_amount']}", normal_style)
+        Paragraph("Nro. Orden", th_style),
+        Paragraph("Fecha Emisión", th_style),
+        Paragraph("Fecha Entrega", th_style),
+        Paragraph("Vencimiento", th_style),
+        Paragraph("Días Venc.", th_style),
+        Paragraph("Total", th_style),
+        Paragraph("Pagado", th_style),
+        Paragraph("Pendiente", th_style)
     ]]
     
-    total_debit = 0.0
-    total_credit = 0.0
+    row_style = ParagraphStyle('RowStyle', parent=normal_style, fontSize=9, leading=12)
     
-    for tx in transactions:
-        date_str = tx["date"].strftime("%Y-%m-%d") if tx["date"] else "-"
-        amt = tx["amount"]
-        amt_str = f"+{amt:.2f}" if amt > 0 else f"{amt:.2f}"
-        if amt > 0: 
-            total_debit += amt
-        else: 
-            total_credit += abs(amt)
-            
+    for o in unpaid_pos:
+        unpaid_amt = o.total_amount_usd - o.paid_amount_usd
+        due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else "-"
+        created_str = o.created_at.strftime("%Y-%m-%d")
+        received_str = o.received_at.strftime("%Y-%m-%d") if o.received_at else created_str
+        
+        dias_vencidos_str = "0"
+        if o.due_date:
+            days = (now - o.due_date).days
+            if days > 0:
+                dias_vencidos_str = f"<font color='red'><b>{days}</b></font>"
+                
         table_data.append([
-            Paragraph(date_str, normal_style),
-            Paragraph(tx["type"], normal_style),
-            Paragraph(tx["ref"], normal_style),
-            Paragraph(f"<font color='{'red' if amt>0 else 'green'}'>{amt_str}</font>", normal_style)
+            Paragraph(o.po_no, row_style),
+            Paragraph(created_str, row_style),
+            Paragraph(received_str, row_style), 
+            Paragraph(due_date_str, row_style),
+            Paragraph(dias_vencidos_str, row_style),
+            Paragraph(f"${o.total_amount_usd:,.2f}", row_style),
+            Paragraph(f"${o.paid_amount_usd:,.2f}", row_style),
+            Paragraph(f"<font color='red'><b>${unpaid_amt:,.2f}</b></font>", row_style)
         ])
         
-    # 汇总行
-    table_data.append([
-        Paragraph(f"{t['summary']}", normal_style),
-        Paragraph("", normal_style),
-        Paragraph(f"Debit: ${total_debit:.2f} / Credit: ${total_credit:.2f}", normal_style),
-        Paragraph(f"${supplier.debt_usd:.2f}", normal_style)
+    if not unpaid_pos:
+        table_data.append([Paragraph("No hay facturas pendientes.", row_style), "", "", "", "", "", "", ""])
+        
+    t_items = Table(table_data, colWidths=[95, 85, 85, 90, 65, 85, 85, 110], repeatRows=1)
+    t_items.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+        ("ALIGN", (4, 0), (7, -1), "RIGHT"),
+        ("ALIGN", (4, 1), (4, -1), "CENTER"),
+    ]))
+
+    doc = BaseDocTemplate(buffer, pagesize=landscape(letter), rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=40)
+    
+    def draw_header_footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFillColor(colors.gray)
+        
+        part1 = "Este estado de cuenta es generado por "
+        part2 = "TOS-ERP"
+        part3 = "."
+        w1 = canvas.stringWidth(part1, FONT_FAMILY, 9)
+        w2 = canvas.stringWidth(part2, FONT_FAMILY + "-Bold", 9)
+        w3 = canvas.stringWidth(part3, FONT_FAMILY, 9)
+        start_x = (page_width - (w1+w2+w3)) / 2.0
+        
+        canvas.setFont(FONT_FAMILY, 9)
+        canvas.drawString(start_x, 32, part1)
+        canvas.setFont(FONT_FAMILY + "-Bold", 9)
+        canvas.drawString(start_x + w1, 32, part2)
+        canvas.setFont(FONT_FAMILY, 9)
+        canvas.drawString(start_x + w1 + w2, 32, part3)
+        canvas.drawCentredString(page_width / 2.0, 18, "Contáctenos para cualquier discrepancia.")
+        canvas.drawRightString(page_width - 30, 25, f"Página {doc.page}")
+        
+        if doc.page > 1:
+            canvas.setStrokeColor(colors.HexColor("#cbd5e1"))
+            canvas.setLineWidth(0.5)
+            canvas.line(30, page_height - 30, page_width - 30, page_height - 30)
+            t_info.drawOn(canvas, 30, page_height - 30 - h_info - 10)
+            t_money.drawOn(canvas, 30, page_height - 30 - h_info - h_money - 20)
+        canvas.restoreState()
+
+    frame_first = Frame(30, 40, page_width - 60, page_height - 70, id='first')
+    frame_later = Frame(30, 40, page_width - 60, page_height - 70 - header_height - 20, id='later')
+
+    doc.addPageTemplates([
+        PageTemplate(id='First', frames=[frame_first], onPage=draw_header_footer),
+        PageTemplate(id='Later', frames=[frame_later], onPage=draw_header_footer)
     ])
     
-    detail_table = Table(table_data, colWidths=[80, 80, 200, 160], repeatRows=1)
-    detail_table.setStyle(TableStyle([
-        ('GRID', (0,0), (-1,-1), 0.5, colors.lightgrey),
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor("#f8fafc")),
-        ('ALIGN', (3,0), (3,-1), 'RIGHT'),
-        ('PADDING', (0,0), (-1,-1), 8),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BACKGROUND', (0,-1), (-1,-1), colors.HexColor("#eff6ff")),
-    ]))
-    
-    elements.append(detail_table)
+    elements = []
+    elements.append(Paragraph("Estado de Cuenta de Proveedor", title_style))
+    elements.append(Paragraph(f"Fecha de Emisión: {datetime.now().strftime('%Y-%m-%d %H:%M')}", ParagraphStyle('Center', parent=normal_style, alignment=1, textColor=colors.gray)))
+    elements.append(Spacer(1, 15))
+    elements.append(t_info)
+    elements.append(Spacer(1, 10))
+    elements.append(t_money)
     elements.append(Spacer(1, 20))
-    elements.append(Paragraph(t["footer"], ParagraphStyle('Footer', parent=normal_style, alignment=1, textColor=colors.gray, fontSize=9)))
+    elements.append(NextPageTemplate('Later'))
+    elements.append(t_items)
     
     doc.build(elements)
     return buffer.getvalue()

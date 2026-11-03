@@ -131,18 +131,9 @@
       :icon="drawerMode === 'read' ? 'Gasto' : 'Nota'"
       @close="closeDrawer"
     >
-      <template #header-actions>
-        <template v-if="drawerMode === 'read' && currentExpense?.id">
-          <button
-            @click="switchToEdit"
-            class="text-xs bg-accent/10 hover:bg-blue-100 text-accent px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
-          >
-            {{ t.common.edit }}
-          </button>
-        </template>
-      </template>
 
-      <div class="p-6">
+
+      <div class="p-6 pb-24 relative">
         <!-- 只读态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
@@ -310,6 +301,19 @@
           </button>
         </div>
       </template>
+    
+      <!-- 底部固定操作栏 -->
+      <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
+        <template v-if="drawerMode === 'read' && currentExpense?.id">
+          <button
+            @click="switchToEdit"
+            class="flex items-center gap-2 px-5 py-2.5 bg-accent/10 text-accent hover:bg-accent/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            {{ t.common.edit }}
+          </button>
+        </template>
+      </div>
+
     </SideDrawer>
 
     <!-- 删除确认 -->

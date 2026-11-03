@@ -393,7 +393,7 @@
         </div>
       </template>
 
-      <div class="p-6">
+      <div class="p-6 pb-24 relative">
         <Transition name="fade-slide" mode="out-in">
           <div
             :key="drawerMode + '-' + (editingPart.id || 'new')"
@@ -734,6 +734,25 @@
           </div>
         </Transition>
       </div>
+    
+      <!-- 底部固定操作栏 -->
+      <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
+        <template v-if="drawerMode === 'read' && editingPart.id">
+          <button
+            @click.stop="switchToEdit"
+            class="flex items-center gap-2 px-5 py-2.5 bg-accent/10 text-accent hover:bg-accent/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            {{ t.common.edit }}
+          </button>
+          <button
+            @click.stop="onDeleteFromDrawer"
+            class="flex items-center gap-2 px-5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            {{ t.common.delete }}
+          </button>
+        </template>
+      </div>
+
     </SideDrawer>
 
     <!-- 批量删除确认 -->
