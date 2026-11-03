@@ -462,3 +462,7 @@ textarea:focus {
 .dark .bg-surface\/80 {
   background-color: rgba(255, 255, 255, 0.03) !important;
 }
+
+
+/* 隐藏底部重复的编辑按钮 */
+.bottom-edit-btn { display: none !important; }

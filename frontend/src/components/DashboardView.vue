@@ -26,7 +26,7 @@
             t.dashboard.assetTitle
           }}</span>
           <div
-            class="w-10 h-10 rounded-lg bg-accent/10 text-accent flex items-center justify-center"
+            class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent flex items-center justify-center"
           >
             <Package :size="20" />
           </div>
@@ -50,7 +50,7 @@
             t.dashboard.salesTitle
           }}</span>
           <div
-            class="w-10 h-10 rounded-lg bg-accent/10 text-accent flex items-center justify-center"
+            class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent flex items-center justify-center"
           >
             <TrendingUp :size="20" />
           </div>
@@ -74,7 +74,7 @@
             t.dashboard.skuTitle
           }}</span>
           <div
-            class="w-10 h-10 rounded-lg bg-accent/10 text-accent flex items-center justify-center"
+            class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent flex items-center justify-center"
           >
             <Layers :size="20" />
           </div>
@@ -99,13 +99,13 @@
             t.dashboard.warningTitle
           }}</span>
           <div
-            class="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 /10 flex items-center justify-center"
+            class="w-10 h-10 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 /10 flex items-center justify-center"
           >
             <AlertTriangle :size="20" />
           </div>
         </div>
         <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-rose-600 font-mono">
+          <div class="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 font-mono">
             {{ stats.low_stock_count || 0 }}
             <span class="text-sm">{{ tExt.itemsUnit }}</span>
           </div>
@@ -122,12 +122,12 @@
     >
       <div class="flex items-center justify-between mb-4">
         <h3 class="font-bold text-primary text-base flex items-center gap-2">
-          <ClipboardList :size="18" class="text-accent" />
+          <ClipboardList :size="18" class="text-accent dark:text-accent" />
           {{ tExt.payablesTitle }}
         </h3>
         <button
           @click="$emit('navigate', 'procurement')"
-          class="text-xs font-bold text-accent hover:text-accent-hover flex items-center gap-1 transition-colors cursor-pointer"
+          class="text-xs font-bold text-accent dark:text-accent hover:text-accent-hover flex items-center gap-1 transition-colors cursor-pointer"
         >
           {{ tExt.viewDetails }} →
         </button>
@@ -135,11 +135,11 @@
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div class="bg-rose-50/60 /20 border border-rose-200/60 rounded-lg p-3">
           <div
-            class="text-[10px] font-bold text-rose-600 uppercase tracking-wider mb-1"
+            class="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider mb-1"
           >
             {{ tExt.payablesTotal }}
           </div>
-          <div class="font-mono font-black text-rose-600 text-xl">
+          <div class="font-mono font-black text-rose-600 dark:text-rose-400 text-xl">
             ${{ payablesStats.total.toFixed(2) }}
           </div>
         </div>
@@ -147,11 +147,11 @@
           class="bg-amber-50/60 /20 border border-amber-200/60 rounded-lg p-3"
         >
           <div
-            class="text-[10px] font-bold text-amber-600 uppercase tracking-wider mb-1"
+            class="text-[10px] font-bold text-amber-600 dark:text-amber-500 uppercase tracking-wider mb-1"
           >
             {{ tExt.payablesDueSoon }}
           </div>
-          <div class="font-mono font-black text-amber-600 text-xl">
+          <div class="font-mono font-black text-amber-600 dark:text-amber-500 text-xl">
             ${{ payablesStats.dueSoon.toFixed(2) }}
           </div>
         </div>
@@ -182,7 +182,7 @@
     <div class="bg-surface rounded-xl p-5 border border-line shadow-sm">
       <div class="flex items-center justify-between mb-4">
         <h3 class="font-bold text-primary text-base flex items-center gap-2">
-          <TrendingUp :size="18" class="text-accent" />
+          <TrendingUp :size="18" class="text-accent dark:text-accent" />
           {{ tExt.chartTitle }}
         </h3>
         <!-- 日期选择器 -->
@@ -207,7 +207,7 @@
       class="bg-surface rounded-xl p-5 border border-line shadow-sm space-y-4"
     >
       <h3 class="font-bold text-primary text-base flex items-center gap-2">
-        <Zap :size="18" class="text-amber-500" />
+        <Zap :size="18" class="text-amber-500 dark:text-amber-400" />
         {{ tExt.quickNavTitle }}
       </h3>
       <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -218,10 +218,10 @@
         >
           <ShoppingCart
             :size="24"
-            class="text-muted group-hover:text-accent transition-colors"
+            class="text-muted group-hover:text-accent dark:text-accent transition-colors"
           />
           <span
-            class="text-primary group-hover:text-accent transition-colors"
+            class="text-primary group-hover:text-accent dark:text-accent transition-colors"
             >{{ tExt.btnPos }}</span
           >
         </button>
@@ -233,10 +233,10 @@
         >
           <FileText
             :size="24"
-            class="text-muted group-hover:text-accent transition-colors"
+            class="text-muted group-hover:text-accent dark:text-accent transition-colors"
           />
           <span
-            class="text-primary group-hover:text-accent transition-colors"
+            class="text-primary group-hover:text-accent dark:text-accent transition-colors"
             >{{ tExt.btnQuote }}</span
           >
         </button>
@@ -248,10 +248,10 @@
         >
           <TrendingUp
             :size="24"
-            class="text-muted group-hover:text-accent transition-colors"
+            class="text-muted group-hover:text-accent dark:text-accent transition-colors"
           />
           <span
-            class="text-primary group-hover:text-accent transition-colors"
+            class="text-primary group-hover:text-accent dark:text-accent transition-colors"
             >{{ tExt.btnFinancial }}</span
           >
         </button>
@@ -263,10 +263,10 @@
         >
           <Boxes
             :size="24"
-            class="text-muted group-hover:text-accent transition-colors"
+            class="text-muted group-hover:text-accent dark:text-accent transition-colors"
           />
           <span
-            class="text-primary group-hover:text-accent transition-colors"
+            class="text-primary group-hover:text-accent dark:text-accent transition-colors"
             >{{ tExt.btnParts }}</span
           >
         </button>
@@ -278,10 +278,10 @@
         >
           <Users
             :size="24"
-            class="text-muted group-hover:text-accent transition-colors"
+            class="text-muted group-hover:text-accent dark:text-accent transition-colors"
           />
           <span
-            class="text-primary group-hover:text-accent transition-colors"
+            class="text-primary group-hover:text-accent dark:text-accent transition-colors"
             >{{ tExt.btnClients }}</span
           >
         </button>

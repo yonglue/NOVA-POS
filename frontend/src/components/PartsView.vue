@@ -5,7 +5,7 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 class="text-xl font-bold text-primary flex items-center gap-2">
-          <Package :size="20" class="text-accent" />
+          <Package :size="20" class="text-accent dark:text-accent" />
           {{ t.inventory.title }}
         </h2>
         <p class="text-xs text-muted mt-1">
@@ -22,7 +22,7 @@
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
           mainTab === 'inventory'
-            ? 'border-accent text-accent'
+            ? 'border-accent text-accent dark:text-accent'
             : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
       >
@@ -34,7 +34,7 @@
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
           mainTab === 'audit'
-            ? 'border-accent text-accent'
+            ? 'border-accent text-accent dark:text-accent'
             : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
       >
@@ -49,7 +49,7 @@
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
           mainTab === 'restock'
-            ? 'border-accent text-accent'
+            ? 'border-accent text-accent dark:text-accent'
             : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
       >
@@ -113,7 +113,7 @@
           <button
             v-if="selectedIds.length > 0"
             @click="openBatchDeleteModal"
-            class="flex items-center justify-center gap-2 h-10 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+            class="flex items-center justify-center gap-2 h-10 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
           >
             <span>{{ tExt.batchDelete }} ({{ selectedIds.length }})</span>
           </button>
@@ -143,7 +143,7 @@
                     type="checkbox"
                     :checked="isAllSelected"
                     @change="toggleSelectAll"
-                    class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                    class="rounded border-line-strong text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                   />
                 </th>
                 <th class="py-2.5 px-3">{{ t.inventory.colImage }}</th>
@@ -152,10 +152,10 @@
                 <th class="py-2.5 px-3">{{ t.inventory.colBin }}</th>
                 <th class="py-2.5 px-3">{{ t.inventory.colStock }}</th>
                 <th class="py-2.5 px-3">{{ t.inventory.colPriceUsd }}</th>
-                <th class="py-2.5 px-3 text-amber-600">
+                <th class="py-2.5 px-3 text-amber-600 dark:text-amber-500">
                   {{ t.inventory.costPrice }}
                 </th>
-                <th class="py-2.5 px-3 text-emerald-600">
+                <th class="py-2.5 px-3 text-emerald-600 dark:text-emerald-400">
                   {{ t.inventory.profit }}
                 </th>
                 <th class="py-2.5 px-3 text-center">{{ t.common.actions }}</th>
@@ -165,7 +165,7 @@
               <tr
                 v-for="item in paginatedParts"
                 :key="item.id || item.oem"
-                class="hover:bg-accent/10 dark:hover:bg-blue-900/20 transition-colors cursor-pointer group border-b border-line"
+                class="hover:bg-accent/10 dark:bg-accent/20 dark:hover:bg-blue-900/20 transition-colors cursor-pointer group border-b border-line"
                 @click="openDetailDrawer(item)"
               >
                 <td class="py-2.5 px-3 text-center" @click.stop>
@@ -173,7 +173,7 @@
                     type="checkbox"
                     :checked="selectedIds.includes(item.id)"
                     @change="toggleSelect(item.id)"
-                    class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                    class="rounded border-line-strong text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                   />
                 </td>
                 <td class="py-2.5 px-3" @click.stop>
@@ -217,28 +217,28 @@
                 </td>
                 <td class="py-2.5 px-3">
                   <span
-                    class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono border border-emerald-200/60"
+                    class="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono border border-emerald-200/60"
                     >{{ item.bin_location || "—" }}</span
                   >
                 </td>
                 <td
                   class="py-2.5 px-3 font-bold"
-                  :class="item.stock <= 5 ? 'text-rose-600' : 'text-primary'"
+                  :class="item.stock <= 5 ? 'text-rose-600 dark:text-rose-400' : 'text-primary'"
                 >
                   {{ item.stock }}
                 </td>
-                <td class="py-2.5 px-3 font-bold text-accent">
+                <td class="py-2.5 px-3 font-bold text-accent dark:text-accent">
                   $ {{ Number(item.price || 0).toFixed(2) }}
                 </td>
-                <td class="py-2.5 px-3 font-bold text-amber-600">
+                <td class="py-2.5 px-3 font-bold text-amber-600 dark:text-amber-500">
                   $ {{ Number(item.cost_price || 0).toFixed(2) }}
                 </td>
                 <td class="py-2.5 px-3 font-black">
                   <span
                     :class="
                       item.price - (item.cost_price || 0) > 0
-                        ? 'text-emerald-600'
-                        : 'text-rose-500'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-500 dark:text-rose-400'
                     "
                     >$
                     {{
@@ -259,7 +259,7 @@
                 <td class="py-2.5 px-3 text-center" @click.stop>
                   <button
                     @click="$emit('delete-part', item)"
-                    class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer"
+                    class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer"
                   >
                     {{ t.common.delete }}
                   </button>
@@ -305,14 +305,14 @@
                 :max="totalPages"
                 v-model.number="jumpPageInput"
                 @keyup.enter="handleJumpPage"
-                class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+                class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
               />
               <span class="text-muted text-[11px]"
                 >/ {{ totalPages }} {{ tExt.page }}</span
               >
               <button
                 @click="handleJumpPage"
-                class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+                class="bg-accent/10 dark:bg-accent/20 hover:bg-blue-100 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
               >
                 {{ tExt.jumpBtn }}
               </button>
@@ -361,18 +361,20 @@
       <template #header-actions>
         <div class="flex items-center gap-2 mr-2">
           <template v-if="drawerMode === 'read'">
-            <button
-              @click.stop="switchToEdit"
-              class="text-xs bg-accent/10 hover:bg-accent/20 text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-            >
-              {{ t.common.edit }}
-            </button>
-            <button
-              @click.stop="onDeleteFromDrawer"
-              class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-            >
-              {{ t.common.delete }}
-            </button>
+          <button
+            @click.stop="onDeleteFromDrawer()"
+            class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
+          >
+            Eliminar
+          </button>
+          <button
+            @click.stop="switchToEdit"
+            class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+          >
+            Editar
+          </button>
+            
+            
           </template>
           <template
             v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
@@ -457,7 +459,7 @@
                   <p
                     class="font-bold font-mono"
                     :class="
-                      editingPart.stock <= 5 ? 'text-rose-600' : 'text-primary '
+                      editingPart.stock <= 5 ? 'text-rose-600 dark:text-rose-400' : 'text-primary '
                     "
                   >
                     {{ editingPart.stock }}
@@ -479,7 +481,7 @@
                   >
                     {{ t.inventory.colPriceUsd }}
                   </p>
-                  <p class="font-bold text-accent">
+                  <p class="font-bold text-accent dark:text-accent">
                     $ {{ Number(editingPart.price || 0).toFixed(2) }}
                   </p>
                 </div>
@@ -489,7 +491,7 @@
                   >
                     {{ t.inventory.costPrice }}
                   </p>
-                  <p class="font-bold text-amber-600">
+                  <p class="font-bold text-amber-600 dark:text-amber-500">
                     $ {{ Number(editingPart.cost_price || 0).toFixed(2) }}
                   </p>
                 </div>
@@ -499,7 +501,7 @@
                   >
                     {{ tExt.labelTierTaller }}
                   </p>
-                  <p class="font-bold text-purple-600">
+                  <p class="font-bold text-purple-600 dark:text-purple-400">
                     $ {{ Number(editingPart.taller_price || 0).toFixed(2) }}
                   </p>
                 </div>
@@ -523,8 +525,8 @@
                     class="font-black"
                     :class="
                       editingPart.price - (editingPart.cost_price || 0) > 0
-                        ? 'text-emerald-600'
-                        : 'text-rose-500'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-500 dark:text-rose-400'
                     "
                   >
                     $
@@ -603,7 +605,7 @@
                   class="text-xs font-mono text-primary bg-surface-raised /50 rounded-xl p-3"
                 >
                   {{ editingPart.barcode }}
-                  <span class="text-rose-500">(inválido)</span>
+                  <span class="text-rose-500 dark:text-rose-400">(inválido)</span>
                 </p>
                 <p
                   v-else
@@ -653,7 +655,7 @@
                         editingPart.oem || editingPart.name,
                       )
                     "
-                    class="text-xs bg-accent/10 hover:bg-accent/20 text-accent px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer"
+                    class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-3 py-1 rounded-lg font-bold transition-colors cursor-pointer"
                   >
                     {{ "Generar" }}
                   </button>
@@ -661,12 +663,12 @@
                     v-if="
                       editingPart.barcode && !isValidEan13(editingPart.barcode)
                     "
-                    class="text-xs text-rose-600 font-bold"
+                    class="text-xs text-rose-600 dark:text-rose-400 font-bold"
                     >EAN-13 inválido</span
                   >
                   <span
                     v-else-if="editingPart.barcode"
-                    class="text-xs text-emerald-600 font-bold"
+                    class="text-xs text-emerald-600 dark:text-emerald-400 font-bold"
                     >EAN-13 válido</span
                   >
                 </div>
@@ -738,18 +740,8 @@
       <!-- 底部固定操作栏 -->
       <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
         <template v-if="drawerMode === 'read' && editingPart.id">
-          <button
-            @click.stop="switchToEdit"
-            class="flex items-center gap-2 px-5 py-2.5 bg-accent/10 text-accent hover:bg-accent/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            {{ t.common.edit }}
-          </button>
-          <button
-            @click.stop="onDeleteFromDrawer"
-            class="flex items-center gap-2 px-5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            {{ t.common.delete }}
-          </button>
+          
+          
         </template>
       </div>
 
@@ -800,12 +792,12 @@
                     type="checkbox"
                     :checked="isAllSuggestionsSelected"
                     @change="toggleSelectAllSuggestions"
-                    class="rounded border-line-strong text-amber-500 w-4 h-4 cursor-pointer"
+                    class="rounded border-line-strong text-amber-500 dark:text-amber-400 w-4 h-4 cursor-pointer"
                   />
                 </th>
                 <th class="py-3 px-4">Producto</th>
                 <th class="py-3 px-4">Stock Actual</th>
-                <th class="py-3 px-4 text-emerald-600">Reponer</th>
+                <th class="py-3 px-4 text-emerald-600 dark:text-emerald-400">Reponer</th>
                 <th class="py-3 px-4">Costo</th>
                 <th class="py-3 px-4">Total Estimado</th>
               </tr>
@@ -836,22 +828,22 @@
                     type="checkbox"
                     :checked="selectedSuggestionIds.includes(item.oem)"
                     @change="toggleSuggestionSelect(item.oem)"
-                    class="rounded border-line-strong text-amber-500 w-4 h-4 cursor-pointer"
+                    class="rounded border-line-strong text-amber-500 dark:text-amber-400 w-4 h-4 cursor-pointer"
                   />
                 </td>
                 <td class="py-3 px-4">
                   <div class="font-bold text-primary">{{ item.name }}</div>
-                  <div class="text-xs text-accent font-mono">
+                  <div class="text-xs text-accent dark:text-accent font-mono">
                     {{ item.oem }}
                   </div>
                 </td>
                 <td class="py-3 px-4">
                   <span
-                    class="bg-rose-50 text-rose-600 px-2 py-1 rounded-md text-xs font-bold"
+                    class="bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 px-2 py-1 rounded-md text-xs font-bold"
                     >{{ item.current_stock }}</span
                   >
                 </td>
-                <td class="py-3 px-4 font-mono font-bold text-emerald-600">
+                <td class="py-3 px-4 font-mono font-bold text-emerald-600 dark:text-emerald-400">
                   + {{ item.suggested_qty }}
                 </td>
                 <td class="py-3 px-4 font-mono text-secondary">
@@ -869,7 +861,7 @@
         >
           <span class="text-xs font-bold text-muted"
             >Seleccionados
-            <strong class="text-amber-600">{{
+            <strong class="text-amber-600 dark:text-amber-500">{{
               selectedSuggestionIds.length
             }}</strong>
             productos</span

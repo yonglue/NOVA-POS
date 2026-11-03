@@ -44,9 +44,9 @@ const pillClass = computed(() => {
   const base =
     "flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer select-none";
   if (syncing.value)
-    return base + " bg-accent/10 text-accent /30 dark:text-accent";
-  if (!isOnline.value) return base + " bg-rose-50 text-rose-700 /30 ";
-  if (pendingCount.value > 0) return base + " bg-amber-50 text-amber-700 /30 ";
+    return base + " bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent /30 dark:text-accent";
+  if (!isOnline.value) return base + " bg-rose-50 dark:bg-rose-950/30 text-rose-700 /30 ";
+  if (pendingCount.value > 0) return base + " bg-amber-50 dark:bg-amber-950/30 text-amber-700 /30 ";
   return base + " hover:bg-surface-muted hover:bg-surface-raised text-muted ";
 });
 

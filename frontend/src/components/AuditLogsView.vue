@@ -56,7 +56,7 @@
       <div class="flex items-center gap-3 shrink-0">
         <button
           @click="exportAuditLogsCsv"
-          class="flex items-center justify-center gap-2 h-10 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center justify-center gap-2 h-10 bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           {{ tExt.exportBtn }}
         </button>
@@ -102,7 +102,7 @@
             <tr
               v-for="log in paginatedLogs"
               :key="log.id"
-              class="hover:bg-accent/10 hover:bg-surface-raised/50 transition-colors"
+              class="hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 transition-colors"
             >
               <td class="px-6 py-4 font-mono text-muted dark:text-muted">
                 #{{ log.id }}
@@ -183,14 +183,14 @@
               :max="totalPages"
               v-model.number="jumpPageInput"
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ totalPages }} {{ tExt.pageSuffix }}</span
             >
             <button
               @click="handleJumpPage"
-              class="bg-accent/10 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ "Ir" }}
             </button>
@@ -421,13 +421,13 @@ const getActionColorClass = (code) => {
       "CREATE_PART",
     ].includes(code)
   ) {
-    return "bg-emerald-50 /30 text-emerald-700  border-emerald-200 ";
+    return "bg-emerald-50 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400  border-emerald-200 ";
   }
   if (["DELETE_PART", "DELETE_CLIENT", "DELETE_STAFF"].includes(code)) {
-    return "bg-rose-50 /30 text-rose-700  border-rose-200 ";
+    return "bg-rose-50 dark:bg-rose-950/30 /30 text-rose-700  border-rose-200 ";
   }
   if (["UPDATE_STOCK", "CLIENT_REPAYMENT", "UPDATE_CLIENT"].includes(code)) {
-    return "bg-accent/10 /30 text-accent dark:text-accent border-blue-200 ";
+    return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-blue-200 ";
   }
   return "bg-surface-muted  text-primary  border-line ";
 };
@@ -435,11 +435,11 @@ const getActionColorClass = (code) => {
 // 角色标签配色
 const getRoleColorClass = (role) => {
   if (role === "super_admin")
-    return "bg-purple-50 /30 text-purple-700  border-purple-200 ";
+    return "bg-purple-50 dark:bg-purple-950/30 /30 text-purple-700  border-purple-200 ";
   if (role === "admin")
-    return "bg-accent/10 /30 text-accent dark:text-accent border-blue-200 ";
+    return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-blue-200 ";
   if (role === "cashier")
-    return "bg-amber-50 /30 text-amber-700  border-amber-200 ";
+    return "bg-amber-50 dark:bg-amber-950/30 /30 text-amber-700  border-amber-200 ";
   return "bg-surface-muted  text-primary  border-line ";
 };
 

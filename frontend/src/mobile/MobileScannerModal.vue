@@ -104,7 +104,7 @@
     <Transition name="fade">
       <div
         v-if="toastMsg"
-        class="absolute top-24 left-1/2 -translate-x-1/2 z-30 px-4 py-2 bg-emerald-600 text-white rounded-full text-xs font-bold shadow-lg whitespace-nowrap"
+        class="absolute top-24 left-1/2 -translate-x-1/2 z-30 px-4 py-2 bg-emerald-600 dark:bg-emerald-700 text-white rounded-full text-xs font-bold shadow-lg whitespace-nowrap"
       >
         {{ toastMsg }}
       </div>
@@ -309,7 +309,7 @@
               </div>
               <button
                 @click="removeItem(idx)"
-                class="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30"
+                class="p-2 rounded-lg text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:bg-rose-950/30 dark:hover:bg-rose-900/30"
               >
                 <Trash2 :size="16" />
               </button>

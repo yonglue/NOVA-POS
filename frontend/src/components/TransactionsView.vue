@@ -17,7 +17,7 @@
           {{ tExt.totalTx }}
         </p>
         <h3
-          class="text-2xl font-black text-accent font-mono"
+          class="text-2xl font-black text-accent dark:text-accent font-mono"
           data-testid="tx-total"
         >
           {{ meta.total || 0 }} <span class="text-sm">{{ tExt.unit }}</span>
@@ -30,7 +30,7 @@
           {{ tExt.totalOut }}
         </p>
         <h3
-          class="text-2xl font-black text-amber-600 font-mono"
+          class="text-2xl font-black text-amber-600 dark:text-amber-500 font-mono"
           data-testid="tx-sum-out"
         >
           $ {{ Number(meta.summary?.out_total || 0).toFixed(2) }}
@@ -43,7 +43,7 @@
           {{ tExt.totalIn }}
         </p>
         <h3
-          class="text-2xl font-black text-emerald-600 font-mono"
+          class="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono"
           data-testid="tx-sum-in"
         >
           $ {{ Number(meta.summary?.in_total || 0).toFixed(2) }}
@@ -74,7 +74,7 @@
             @click="switchTab('ALL')"
             :class="
               currentTab === 'ALL'
-                ? 'bg-surface  text-accent dark:text-accent shadow-sm'
+                ? 'bg-surface  text-accent dark:text-accent dark:text-accent shadow-sm'
                 : 'text-muted hover:text-primary'
             "
             class="px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer"
@@ -86,7 +86,7 @@
             @click="switchTab('OUT')"
             :class="
               currentTab === 'OUT'
-                ? 'bg-surface  text-accent dark:text-accent shadow-sm'
+                ? 'bg-surface  text-accent dark:text-accent dark:text-accent shadow-sm'
                 : 'text-muted hover:text-primary'
             "
             class="px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer"
@@ -98,7 +98,7 @@
             @click="switchTab('IN')"
             :class="
               currentTab === 'IN'
-                ? 'bg-surface  text-accent dark:text-accent shadow-sm'
+                ? 'bg-surface  text-accent dark:text-accent dark:text-accent shadow-sm'
                 : 'text-muted hover:text-primary'
             "
             class="px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer"
@@ -118,7 +118,7 @@
       <div class="flex items-center gap-3 shrink-0">
         <button
           @click="$emit('export-transactions')"
-          class="flex items-center justify-center gap-2 h-10 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center justify-center gap-2 h-10 bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           {{ tExt.exportExcel }}
         </button>
@@ -144,7 +144,7 @@
               <th class="py-2 px-3 w-12 text-center">
                 <input
                   type="checkbox"
-                  class="rounded border-line-strong text-accent w-4 h-4 pointer-events-none"
+                  class="rounded border-line-strong text-accent dark:text-accent w-4 h-4 pointer-events-none"
                 />
               </th>
               <th class="py-2 px-3">{{ tExt.colTime }}</th>
@@ -166,20 +166,20 @@
                 'transition-colors cursor-pointer group border-l-4',
                 detailDrawerVisible && String(currentTx?.id) === String(tx.id)
                   ? 'bg-accent/5 dark:bg-accent/10 border-l-accent'
-                  : 'hover:bg-accent/10 hover:bg-surface-raised/50 border-l-transparent',
+                  : 'hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 border-l-transparent',
               ]"
               @click.stop="openDetailDrawer(tx)"
             >
               <td class="py-2 px-3 text-center" @click.stop>
                 <input
                   type="checkbox"
-                  class="rounded border-line-strong text-accent w-4 h-4"
+                  class="rounded border-line-strong text-accent dark:text-accent w-4 h-4"
                 />
               </td>
               <td class="py-2 px-3 text-xs text-muted font-mono">
                 {{ tx.timestamp }}
               </td>
-              <td class="py-2 px-3 font-mono font-bold text-accent">
+              <td class="py-2 px-3 font-mono font-bold text-accent dark:text-accent">
                 {{ tx.part_oem }}
               </td>
               <td class="py-2 px-3 font-bold text-primary">
@@ -190,10 +190,10 @@
                   class="px-2.5 py-1 rounded-md text-xs font-bold border"
                   :class="[
                     tx.type === 'IN'
-                      ? 'bg-emerald-50 text-emerald-600'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
                       : tx.type === 'REFUND'
-                        ? 'bg-rose-50 text-rose-600'
-                        : 'bg-amber-50 text-amber-600',
+                        ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+                        : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500',
                     tx.type === 'IN'
                       ? 'border-emerald-200/60'
                       : tx.type === 'REFUND'
@@ -224,7 +224,7 @@
                 <button
                   v-if="tx.type !== 'REFUND'"
                   @click="$emit('delete-tx', tx)"
-                  class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer"
+                  class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer"
                 >
                   {{ tExt.btnDelete }}
                 </button>
@@ -305,10 +305,10 @@
             class="px-3 py-1.5 rounded-lg text-sm font-bold border"
             :class="[
               currentTx.type === 'IN'
-                ? 'bg-emerald-50 text-emerald-600'
+                ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
                 : currentTx.type === 'REFUND'
-                  ? 'bg-rose-50 text-rose-600'
-                  : 'bg-amber-50 text-amber-600',
+                  ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+                  : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500',
               currentTx.type === 'IN'
                 ? 'border-emerald-200/60'
                 : currentTx.type === 'REFUND'
@@ -333,7 +333,7 @@
             <span class="text-xs font-semibold text-muted">{{
               tExt.colOem
             }}</span>
-            <span class="font-mono font-bold text-accent">{{
+            <span class="font-mono font-bold text-accent dark:text-accent">{{
               currentTx.part_oem
             }}</span>
           </div>
@@ -373,7 +373,7 @@
             <span
               class="text-xl font-black font-mono"
               :class="
-                currentTx.type === 'IN' ? 'text-emerald-600' : 'text-primary'
+                currentTx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary'
               "
             >
               $ {{ Number(currentTx.total_amount || 0).toFixed(2) }}
@@ -385,7 +385,7 @@
           <button
             v-if="currentTx.type !== 'REFUND'"
             @click="handleDeleteFromDrawer"
-            class="w-full py-3 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl font-bold transition-colors flex justify-center items-center gap-2 cursor-pointer"
+            class="w-full py-3 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 rounded-xl font-bold transition-colors flex justify-center items-center gap-2 cursor-pointer"
           >
             {{ tExt.btnDelete }} {{ tExt.docSuffix }}
           </button>

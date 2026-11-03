@@ -21,7 +21,7 @@
         :stroke-width="2.5"
         :key="currentOption.value"
         :class="{
-          'text-amber-500': theme === 'light',
+          'text-amber-500 dark:text-amber-400': theme === 'light',
           'text-indigo-500 ': theme === 'dark',
           'text-sky-500': theme === 'system',
         }"

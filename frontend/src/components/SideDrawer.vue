@@ -27,7 +27,7 @@
             class="flex items-center justify-between px-6 py-4 border-b border-line shrink-0"
           >
             <div class="flex items-center gap-2">
-              <component v-if="typeof icon !== 'string'" :is="icon" :size="20" class="text-accent" />
+              <component v-if="typeof icon !== 'string'" :is="icon" :size="20" class="text-accent dark:text-accent" />
               <span v-else-if="icon" class="text-xl">{{ icon }}</span>
               <h3 class="font-bold text-primary text-base">{{ title }}</h3>
             </div>
@@ -71,7 +71,7 @@ defineProps({
     required: true,
   },
   icon: {
-    type: String,
+    type: [String, Object, Function],
     default: "",
   },
   widthClass: {

@@ -168,7 +168,7 @@
             <tr
               v-for="(r, i) in shiftRecords"
               :key="i"
-              class="hover:bg-accent/10 transition-colors"
+              class="hover:bg-accent/10 dark:bg-accent/20 transition-colors"
             >
               <td class="py-4 px-6 font-mono text-xs text-muted">
                 {{ r.closed_at }}
@@ -196,8 +196,8 @@
                     Number(r.actual_cash_usd || 0) -
                       Number(r.system_cash_usd || 0) >=
                     0
-                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                      : 'text-rose-700 bg-rose-50 border-rose-200'
+                      ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200'
+                      : 'text-rose-700 bg-rose-50 dark:bg-rose-950/30 border-rose-200'
                   "
                 >
                   {{

@@ -11,7 +11,7 @@
         :class="[
           'px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer',
           activeTab === 'audit'
-            ? 'bg-surface  text-accent shadow-sm'
+            ? 'bg-surface  text-accent dark:text-accent shadow-sm'
             : 'text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
       >
@@ -25,7 +25,7 @@
         :class="[
           'px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer',
           activeTab === 'history'
-            ? 'bg-surface  text-accent shadow-sm'
+            ? 'bg-surface  text-accent dark:text-accent shadow-sm'
             : 'text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
       >
@@ -49,7 +49,7 @@
             >
               {{ "Sobrante (Ganancia)" }}
             </div>
-            <div class="text-sm font-black text-emerald-600 font-mono">
+            <div class="text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono">
               + ${{ totalProfitAmount.toFixed(2) }}
             </div>
           </div>
@@ -60,7 +60,7 @@
             >
               {{ "Faltante (Pérdida)" }}
             </div>
-            <div class="text-sm font-black text-rose-600 font-mono">
+            <div class="text-sm font-black text-rose-600 dark:text-rose-400 font-mono">
               - ${{ totalLossAmount.toFixed(2) }}
             </div>
           </div>
@@ -84,7 +84,7 @@
           <button
             @click="exportAuditDiff"
             :disabled="hasNoChanges"
-            class="bg-emerald-50 /30 hover:bg-emerald-100 disabled:bg-surface-muted dark:disabled:bg-slate-800 disabled:text-muted text-emerald-700 border border-emerald-200 px-5 py-2.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-2"
+            class="bg-emerald-50 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 disabled:bg-surface-muted dark:disabled:bg-slate-800 disabled:text-muted text-emerald-700 dark:text-emerald-400 border border-emerald-200 px-5 py-2.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-2"
           >
             <span></span>{{ "Exportar diferencias" }}
           </button>
@@ -145,12 +145,12 @@
             <tr
               v-for="item in paginatedParts"
               :key="item.id"
-              class="hover:bg-accent/10 hover:bg-surface-raised/50 transition-colors"
+              class="hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 transition-colors"
             >
               <td class="py-4 px-6">
                 <div class="font-bold text-primary">{{ item.name }}</div>
                 <div
-                  class="text-xs font-mono text-accent dark:text-accent mt-1"
+                  class="text-xs font-mono text-accent dark:text-accent dark:text-accent mt-1"
                 >
                   {{ item.oem }}
                   <span class="text-muted dark:text-muted ml-1"
@@ -190,12 +190,12 @@
                 >
                 <span
                   v-else-if="getDiff(item) > 0"
-                  class="text-emerald-600 bg-emerald-50 /30 px-2 py-0.5 rounded border border-emerald-100"
+                  class="text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 /30 px-2 py-0.5 rounded border border-emerald-100"
                   >+{{ getDiff(item) }}</span
                 >
                 <span
                   v-else
-                  class="text-rose-600 bg-rose-50 /30 px-2 py-0.5 rounded border border-rose-100"
+                  class="text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 /30 px-2 py-0.5 rounded border border-rose-100"
                   >{{ getDiff(item) }}</span
                 >
               </td>
@@ -259,14 +259,14 @@
               :max="totalPages"
               v-model.number="jumpPageInput"
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ totalPages }} {{ tExt.pageSuffix }}</span
             >
             <button
               @click="handleJumpPage"
-              class="bg-accent/10 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ "Ir" }}
             </button>
@@ -336,14 +336,14 @@
             <tr
               v-for="tx in historyList"
               :key="tx.id"
-              class="hover:bg-accent/10 hover:bg-surface-raised/50 transition-colors"
+              class="hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 transition-colors"
             >
               <td class="py-4 px-6">
                 <div class="font-mono text-xs text-secondary">
                   {{ tx.timestamp }}
                 </div>
                 <div
-                  class="text-[10px] text-accent dark:text-accent font-bold mt-1"
+                  class="text-[10px] text-accent dark:text-accent dark:text-accent font-bold mt-1"
                 >
                   {{ tExt.batchLabel }}:
                   {{ parseTxInfo(tx.customer_or_supplier).batch }}
@@ -364,19 +364,19 @@
               <td class="py-4 px-6 text-center">
                 <span
                   v-if="tx.type === 'IN'"
-                  class="bg-emerald-50 /30 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-md text-xs font-bold"
+                  class="bg-emerald-50 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 px-2.5 py-1 rounded-md text-xs font-bold"
                   >{{ "Sobrante (IN)" }}</span
                 >
                 <span
                   v-else
-                  class="bg-rose-50 /30 text-rose-700 border border-rose-200 px-2.5 py-1 rounded-md text-xs font-bold"
+                  class="bg-rose-50 dark:bg-rose-950/30 /30 text-rose-700 border border-rose-200 px-2.5 py-1 rounded-md text-xs font-bold"
                   >{{ "Faltante (OUT)" }}</span
                 >
               </td>
               <td
                 class="py-4 px-6 text-center font-mono font-black"
                 :class="
-                  tx.type === 'IN' ? 'text-emerald-600 ' : 'text-rose-600 '
+                  tx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400 ' : 'text-rose-600 dark:text-rose-400 '
                 "
               >
                 {{ tx.type === "IN" ? "+" : "-" }}{{ tx.quantity }}

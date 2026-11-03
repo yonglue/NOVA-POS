@@ -53,7 +53,7 @@
         <svg
           v-if="isCollapsed"
           xmlns="http://www.w3.org/2000/svg"
-          class="w-5 h-5 text-muted hover:text-accent"
+          class="w-5 h-5 text-muted hover:text-accent dark:text-accent"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -147,7 +147,7 @@
               activeTab === item.key
                 ? 'bg-accent text-white shadow-sm dark:bg-accent '
                 : item.highlight
-                  ? 'bg-blue-50/50 text-accent /20  hover:bg-blue-50 dark:hover:bg-blue-900/30'
+                  ? 'bg-blue-50/50 text-accent dark:text-accent /20  hover:bg-blue-50 dark:hover:bg-blue-900/30'
                   : 'text-secondary  hover:bg-surface-muted hover:bg-surface-raised hover:text-primary dark:hover:text-slate-200',
             ]"
           >

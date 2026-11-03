@@ -32,7 +32,7 @@
           class="bg-surface/80 backdrop-blur-md p-5 rounded-xl border border-line/80 space-y-3 shadow-2xs"
         >
           <div
-            class="font-extrabold text-accent uppercase tracking-wider mb-1 text-sm"
+            class="font-extrabold text-accent dark:text-accent uppercase tracking-wider mb-1 text-sm"
           >
             {{ tExt.groupSearch }}
           </div>
@@ -42,7 +42,7 @@
             >
               <span class="font-bold">{{ tExt.hkFocus }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
                 >{{ tExt.keySlash }}</span
               >
             </div>
@@ -51,7 +51,7 @@
             >
               <span class="font-bold">{{ tExt.hkSelectResult }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
                 >↑ / ↓</span
               >
             </div>
@@ -60,7 +60,7 @@
             >
               <span class="font-bold">{{ tExt.hkConfirmAdd }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
                 >{{ tExt.keyEnter }}</span
               >
             </div>
@@ -72,7 +72,7 @@
           class="bg-surface/80 backdrop-blur-md p-5 rounded-xl border border-line/80 space-y-3 shadow-2xs"
         >
           <div
-            class="font-extrabold text-indigo-600 uppercase tracking-wider mb-1 text-sm"
+            class="font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1 text-sm"
           >
             {{ tExt.groupCart }}
           </div>
@@ -82,7 +82,7 @@
             >
               <span class="font-bold">{{ tExt.hkSwitchRow }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 font-bold"
                 >↑ / ↓</span
               >
             </div>
@@ -91,7 +91,7 @@
             >
               <span class="font-bold">{{ tExt.hkQtyAdd }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 font-bold"
                 >+ / =</span
               >
             </div>
@@ -100,7 +100,7 @@
             >
               <span class="font-bold">{{ tExt.hkQtySub }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 font-bold"
                 >-</span
               >
             </div>
@@ -109,7 +109,7 @@
             >
               <span class="font-bold">{{ tExt.hkDelete }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 font-bold"
                 >Delete / Backspace</span
               >
             </div>
@@ -118,7 +118,7 @@
             >
               <span class="font-bold">{{ tExt.hkMultiplier }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 font-bold"
                 >"3*" {{ tExt.hkMultiplierTag }}</span
               >
             </div>
@@ -130,7 +130,7 @@
           class="bg-surface/80 backdrop-blur-md p-5 rounded-xl border border-line/80 space-y-3 shadow-2xs"
         >
           <div
-            class="font-extrabold text-emerald-600 uppercase tracking-wider mb-1 text-sm"
+            class="font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-1 text-sm"
           >
             {{ tExt.groupPay }}
           </div>
@@ -142,7 +142,7 @@
                 tExt.payCash
               }}</span>
               <span
-                class="font-mono bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-black text-xs"
+                class="font-mono bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
                 >F4</span
               >
             </div>
@@ -153,7 +153,7 @@
                 tExt.payBs
               }}</span>
               <span
-                class="font-mono bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-black text-xs"
+                class="font-mono bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
                 >F5</span
               >
             </div>
@@ -164,7 +164,7 @@
                 tExt.payPos
               }}</span>
               <span
-                class="font-mono bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-black text-xs"
+                class="font-mono bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
                 >F6</span
               >
             </div>
@@ -175,7 +175,7 @@
                 tExt.payPago
               }}</span>
               <span
-                class="font-mono bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-black text-xs"
+                class="font-mono bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
                 >F7</span
               >
             </div>
@@ -184,9 +184,9 @@
             class="bg-surface p-3 rounded-xl border border-line/80 text-secondary text-center shadow-2xs mt-2"
           >
             {{ tExt.tipAutoFill1 }}
-            <span class="font-mono font-bold text-accent">Space</span>
+            <span class="font-mono font-bold text-accent dark:text-accent">Space</span>
             {{ tExt.tipAutoFill2 }}
-            <span class="font-mono font-bold text-accent">[=]</span>
+            <span class="font-mono font-bold text-accent dark:text-accent">[=]</span>
             {{ tExt.tipAutoFill3 }}
           </div>
         </div>
@@ -196,7 +196,7 @@
           class="bg-surface/80 backdrop-blur-md p-5 rounded-xl border border-line/80 space-y-3 shadow-2xs"
         >
           <div
-            class="font-extrabold text-amber-600 uppercase tracking-wider mb-1 text-sm"
+            class="font-extrabold text-amber-600 dark:text-amber-500 uppercase tracking-wider mb-1 text-sm"
           >
             {{ tExt.groupSys }}
           </div>
@@ -206,7 +206,7 @@
             >
               <span class="font-bold">{{ tExt.sysClient }}</span>
               <span
-                class="font-mono bg-amber-50 text-amber-700 px-2.5 py-1 rounded font-bold"
+                class="font-mono bg-amber-50 dark:bg-amber-950/30 text-amber-700 px-2.5 py-1 rounded font-bold"
                 >Ctrl + F</span
               >
             </div>
@@ -215,7 +215,7 @@
             >
               <span class="font-bold">{{ tExt.sysHold }}</span>
               <span
-                class="font-mono bg-amber-50 text-amber-700 px-2.5 py-1 rounded font-bold"
+                class="font-mono bg-amber-50 dark:bg-amber-950/30 text-amber-700 px-2.5 py-1 rounded font-bold"
                 >Ctrl + H</span
               >
             </div>
@@ -224,7 +224,7 @@
             >
               <span class="font-bold">{{ tExt.sysRecall }}</span>
               <span
-                class="font-mono bg-amber-50 text-amber-700 px-2.5 py-1 rounded font-bold"
+                class="font-mono bg-amber-50 dark:bg-amber-950/30 text-amber-700 px-2.5 py-1 rounded font-bold"
                 >Ctrl + R</span
               >
             </div>
@@ -233,7 +233,7 @@
             >
               <span class="font-bold">{{ tExt.sysClear }}</span>
               <span
-                class="font-mono bg-amber-50 text-amber-700 px-2.5 py-1 rounded font-bold"
+                class="font-mono bg-amber-50 dark:bg-amber-950/30 text-amber-700 px-2.5 py-1 rounded font-bold"
                 >Ctrl + B</span
               >
             </div>

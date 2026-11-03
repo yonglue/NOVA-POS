@@ -85,7 +85,7 @@
               <button
                 type="button"
                 @click="toggleGroup(group.permissions)"
-                class="text-[10px] text-accent dark:text-accent hover:text-blue-800 dark:hover:text-blue-300 hover:underline font-bold cursor-pointer transition-colors"
+                class="text-[10px] text-accent dark:text-accent dark:text-accent hover:text-blue-800 dark:hover:text-blue-300 hover:underline font-bold cursor-pointer transition-colors"
               >
                 {{
                   isGroupAllSelected(group.permissions)
@@ -104,10 +104,10 @@
                   type="checkbox"
                   :checked="newStaff.permissions.includes(p.key)"
                   @change="(e) => handleCheckboxChange(p.key, e.target.checked)"
-                  class="mt-0.5 rounded border-line-strong bg-surface text-accent focus:ring-0 w-4 h-4 cursor-pointer transition-all"
+                  class="mt-0.5 rounded border-line-strong bg-surface text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer transition-all"
                 />
                 <span
-                  class="font-medium group-hover:text-accent dark:group-hover:text-blue-400 transition-colors leading-tight"
+                  class="font-medium group-hover:text-accent dark:text-accent dark:group-hover:text-blue-400 transition-colors leading-tight"
                   >{{ p.label }}</span
                 >
               </label>
@@ -121,13 +121,13 @@
         <div>
           <p
             v-if="errorMessage"
-            class="text-xs font-semibold text-rose-600 flex items-center gap-1"
+            class="text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1"
           >
             <span></span> {{ errorMessage }}
           </p>
           <p
             v-if="successMessage"
-            class="text-xs font-semibold text-emerald-600 flex items-center gap-1"
+            class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1"
           >
             <span></span> {{ successMessage }}
           </p>
@@ -168,7 +168,7 @@
             <tr
               v-for="s in staffList"
               :key="s.id"
-              class="hover:bg-accent/10 hover:bg-surface-raised/50 transition-colors"
+              class="hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 transition-colors"
             >
               <td class="px-6 py-4 font-mono text-muted dark:text-muted">
                 #{{ s.id }}
@@ -186,7 +186,7 @@
               </td>
               <td class="px-6 py-4">
                 <span
-                  class="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-indigo-600 bg-indigo-50 /30 border border-indigo-100 px-2.5 py-1 rounded-md"
+                  class="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 /30 border border-indigo-100 px-2.5 py-1 rounded-md"
                 >
                   <span></span> {{ s.permissions ? s.permissions.length : 0 }}
                   {{ t.staff.permissionCount }}
@@ -196,7 +196,7 @@
               <td class="px-6 py-4 text-right">
                 <button
                   @click="openDeleteStaffModal(s)"
-                  class="px-3 py-1.5 bg-rose-50 /30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 border border-rose-100 rounded-lg font-bold transition-colors cursor-pointer"
+                  class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/30 /30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-100 rounded-lg font-bold transition-colors cursor-pointer"
                 >
                   {{ t.common.delete }}
                 </button>
@@ -345,12 +345,12 @@ const getRoleLabel = (roleVal) => {
 
 const getRoleColorClass = (roleVal) => {
   if (roleVal === "cashier")
-    return "bg-amber-50 /30 text-amber-700  border-amber-200 ";
+    return "bg-amber-50 dark:bg-amber-950/30 /30 text-amber-700  border-amber-200 ";
   if (roleVal === "warehouse")
-    return "bg-emerald-50 /30 text-emerald-700  border-emerald-200 ";
+    return "bg-emerald-50 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400  border-emerald-200 ";
   if (roleVal === "manager")
-    return "bg-purple-50 /30 text-purple-700  border-purple-200 ";
-  return "bg-accent/10 /30 text-accent dark:text-accent border-blue-200 ";
+    return "bg-purple-50 dark:bg-purple-950/30 /30 text-purple-700  border-purple-200 ";
+  return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-blue-200 ";
 };
 
 const newStaff = ref({

@@ -28,7 +28,7 @@
         class="flex flex-col items-center justify-center w-full h-[68px] gap-1 transition-colors"
         :class="
           activeTab === tab.key
-            ? 'text-accent dark:text-accent'
+            ? 'text-accent dark:text-accent dark:text-accent'
             : 'text-muted dark:text-muted'
         "
       >

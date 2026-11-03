@@ -79,7 +79,7 @@ const toggleCurrency = () => {
           <button
             @click="toggleCurrency"
             type="button"
-            class="bg-accent/10 hover:bg-accent/20 text-accent border border-accent/20 px-2.5 py-1 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer shadow-sm flex items-center gap-1"
+            class="bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent border border-accent/20 px-2.5 py-1 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer shadow-sm flex items-center gap-1"
           >
             <span
               >{{ t.pos.mainCurrency }}:
@@ -98,7 +98,7 @@ const toggleCurrency = () => {
               <span
                 class="font-bold text-primary flex items-center gap-1.5 text-[13px]"
                 >{{ t.pos.payCardPos }}
-                <span class="text-[10px] text-accent font-mono"
+                <span class="text-[10px] text-accent dark:text-accent font-mono"
                   >[F4]</span
                 ></span
               >
@@ -135,7 +135,7 @@ const toggleCurrency = () => {
               <span
                 class="font-bold text-primary flex items-center gap-1.5 text-[13px]"
                 >{{ t.pos.payPagoMovil }}
-                <span class="text-[10px] text-accent font-mono"
+                <span class="text-[10px] text-accent dark:text-accent font-mono"
                   >[F5]</span
                 ></span
               >
@@ -172,7 +172,7 @@ const toggleCurrency = () => {
               <span
                 class="font-bold text-primary flex items-center gap-1.5 text-[13px]"
                 >{{ t.pos.payCashBs }}
-                <span class="text-[10px] text-accent font-mono"
+                <span class="text-[10px] text-accent dark:text-accent font-mono"
                   >[F6]</span
                 ></span
               >
@@ -209,7 +209,7 @@ const toggleCurrency = () => {
               <span
                 class="font-bold text-primary flex items-center gap-1.5 text-[13px]"
                 >{{ t.pos.payCashUsd }}
-                <span class="text-[10px] text-accent font-mono"
+                <span class="text-[10px] text-accent dark:text-accent font-mono"
                   >[F7]</span
                 ></span
               >
@@ -334,10 +334,10 @@ const toggleCurrency = () => {
         <!-- 超额警告 -->
         <div
           v-if="isOverCreditLimit"
-          class="mb-3 bg-rose-50 /30 border border-rose-200 p-2 rounded-lg flex items-start gap-1.5 animate-pulse"
+          class="mb-3 bg-rose-50 dark:bg-rose-950/30 /30 border border-rose-200 p-2 rounded-lg flex items-start gap-1.5 animate-pulse"
         >
           <svg
-            class="w-4 h-4 text-rose-500 mt-0.5 shrink-0"
+            class="w-4 h-4 text-rose-500 dark:text-rose-400 mt-0.5 shrink-0"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"

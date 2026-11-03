@@ -20,21 +20,21 @@ defineEmits([
     <div class="grid grid-cols-6 gap-2 w-full">
       <div
         @click="$emit('focus-search')"
-        class="bg-surface-raised hover:bg-accent/10 border border-line hover:border-accent/50 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
+        class="bg-surface-raised hover:bg-accent/10 dark:bg-accent/20 border border-line hover:border-accent/50 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
       >
         <span class="text-primary font-bold">{{ t.pos.keyFocus }} [/]</span>
         <span
-          class="bg-accent/15 text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
+          class="bg-accent/15 text-accent dark:text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
           >F4~F7</span
         >
       </div>
       <div
         @click="$emit('open-client')"
-        class="bg-surface-raised hover:bg-accent/10 border border-line hover:border-accent/50 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
+        class="bg-surface-raised hover:bg-accent/10 dark:bg-accent/20 border border-line hover:border-accent/50 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
       >
         <span class="text-primary font-bold">{{ t.pos.keyClient }}</span>
         <span
-          class="bg-accent/15 text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
+          class="bg-accent/15 text-accent dark:text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
           >Ctrl+F</span
         >
       </div>
@@ -44,7 +44,7 @@ defineEmits([
       >
         <span class="text-primary font-bold">{{ t.pos.keyHold }}</span>
         <span
-          class="bg-amber-500/15 text-amber-600 font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
+          class="bg-amber-500/15 text-amber-600 dark:text-amber-500 font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
           >Ctrl+H</span
         >
       </div>

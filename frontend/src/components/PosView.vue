@@ -132,7 +132,7 @@
                 <div
                   class="w-8 h-8 rounded-full bg-blue-100 /50 flex items-center justify-center shrink-0"
                 >
-                  <User :size="16" class="text-accent" />
+                  <User :size="16" class="text-accent dark:text-accent" />
                 </div>
                 <div
                   class="flex flex-col text-left truncate leading-tight flex-1"
@@ -155,7 +155,7 @@
                     >
                     <span
                       v-if="selectedClientDetails?.debt > 0"
-                      class="text-rose-500 font-bold shrink-0"
+                      class="text-rose-500 dark:text-rose-400 font-bold shrink-0"
                     >
                       {{ "Deuda" }}: ${{
                         selectedClientDetails.debt.toFixed(2)
@@ -165,7 +165,7 @@
                 </div>
               </div>
               <div
-                class="shrink-0 text-blue-400 group-hover:text-accent dark:group-hover:text-blue-300 ml-2"
+                class="shrink-0 text-blue-400 group-hover:text-accent dark:text-accent dark:group-hover:text-blue-300 ml-2"
               >
                 <ChevronDown :size="18" />
               </div>
@@ -463,7 +463,7 @@
           <button
             @click="confirmAndPrint"
             :disabled="isSubmitting"
-            class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 text-white rounded-xl text-sm font-black shadow-sm transition-all cursor-pointer"
+            class="flex-1 py-3 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-500 disabled:bg-slate-300 text-white rounded-xl text-sm font-black shadow-sm transition-all cursor-pointer"
           >
             {{ isSubmitting ? tExt.ticketPrinting : t.pos.confirmAndPrint }}
           </button>
@@ -536,7 +536,7 @@
               <button
                 @click="selectClient(null)"
                 type="button"
-                class="px-4 py-2 bg-emerald-50 /30 hover:bg-emerald-100 border border-emerald-200 /50 text-emerald-700 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                class="px-4 py-2 bg-emerald-50 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 border border-emerald-200 /50 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
               >
                 <span>{{ "Cliente General / Contado" }}</span>
               </button>
@@ -548,7 +548,7 @@
                 </span>
                 <button
                   @click="clearClient()"
-                  class="text-rose-500 hover:text-rose-600 font-bold flex items-center gap-1 transition-colors text-xs px-2 py-1 bg-rose-50 /20 rounded-lg"
+                  class="text-rose-500 dark:text-rose-400 hover:text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1 transition-colors text-xs px-2 py-1 bg-rose-50 dark:bg-rose-950/30 /20 rounded-lg"
                 >
                   <XCircle :size="14" /> {{ "Limpiar" }}
                 </button>
@@ -632,7 +632,7 @@
                     >{{ "Deuda Actual" }}</span
                   >
                   <span
-                    :class="Number(c.debt) > 0 ? 'text-rose-500' : 'text-muted'"
+                    :class="Number(c.debt) > 0 ? 'text-rose-500 dark:text-rose-400' : 'text-muted'"
                     class="font-black font-mono text-base"
                   >
                     ${{ Number(c.debt || 0).toFixed(2) }}
@@ -644,7 +644,7 @@
                   >
                 </div>
                 <button
-                  class="px-5 py-2.5 bg-blue-50 /30 text-accent rounded-lg text-sm font-bold shadow-sm hover:bg-blue-100 transition-colors shrink-0"
+                  class="px-5 py-2.5 bg-blue-50 /30 text-accent dark:text-accent rounded-lg text-sm font-bold shadow-sm hover:bg-blue-100 transition-colors shrink-0"
                 >
                   {{
                     modalSelectedIndex === idx
@@ -782,13 +782,13 @@
             </select>
           </div>
           <div
-            class="flex items-center gap-3 bg-amber-50 /30 border border-amber-200 p-3 rounded-xl"
+            class="flex items-center gap-3 bg-amber-50 dark:bg-amber-950/30 /30 border border-amber-200 p-3 rounded-xl"
           >
             <input
               type="checkbox"
               id="specialTax"
               v-model="newClientForm.is_special_taxpayer"
-              class="w-4 h-4 text-amber-600 rounded border-amber-300 focus:ring-0 cursor-pointer"
+              class="w-4 h-4 text-amber-600 dark:text-amber-500 rounded border-amber-300 focus:ring-0 cursor-pointer"
             /><label
               for="specialTax"
               class="text-xs font-bold text-amber-900 cursor-pointer"
@@ -938,7 +938,7 @@
             </h3>
             <button
               @click="receiptPreviewVisible = false"
-              class="text-muted hover:text-rose-500 text-2xl leading-none font-bold"
+              class="text-muted hover:text-rose-500 dark:text-rose-400 text-2xl leading-none font-bold"
             >
               &times;
             </button>
@@ -980,7 +980,7 @@
       >
         <div class="p-6">
           <div
-            class="w-14 h-14 bg-rose-100 /30 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce"
+            class="w-14 h-14 bg-rose-100 /30 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"

@@ -17,7 +17,7 @@
             <h3
               class="font-extrabold text-base text-primary flex items-center gap-2"
             >
-              <ClipboardList :size="20" class="text-accent" />
+              <ClipboardList :size="20" class="text-accent dark:text-accent" />
               {{ title }}
             </h3>
             <p class="text-xs text-muted mt-1">
@@ -45,19 +45,19 @@
             <!-- 三色账龄块 -->
             <div class="grid grid-cols-3 gap-3">
               <div
-                class="bg-emerald-50 /20 border border-emerald-200/60 p-3 rounded-xl"
+                class="bg-emerald-50 dark:bg-emerald-950/30 /20 border border-emerald-200/60 p-3 rounded-xl"
               >
                 <div
-                  class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mb-1"
+                  class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1"
                 >
                   {{ tExt.bucketCurrent }}
                 </div>
-                <div class="font-mono font-black text-emerald-700 text-lg">
+                <div class="font-mono font-black text-emerald-700 dark:text-emerald-400 text-lg">
                   ${{ (data.current_due || 0).toFixed(2) }}
                 </div>
               </div>
               <div
-                class="bg-amber-50 /20 border border-amber-200/60 p-3 rounded-xl"
+                class="bg-amber-50 dark:bg-amber-950/30 /20 border border-amber-200/60 p-3 rounded-xl"
               >
                 <div
                   class="text-[10px] font-bold text-amber-700 uppercase tracking-wider mb-1"
@@ -69,7 +69,7 @@
                 </div>
               </div>
               <div
-                class="bg-rose-50 /20 border border-rose-200/60 p-3 rounded-xl"
+                class="bg-rose-50 dark:bg-rose-950/30 /20 border border-rose-200/60 p-3 rounded-xl"
               >
                 <div
                   class="text-[10px] font-bold text-rose-700 uppercase tracking-wider mb-1"
@@ -121,8 +121,8 @@
                           class="text-[10px] font-bold mt-0.5"
                           :class="
                             d.overdue_days > 30
-                              ? 'text-rose-600 '
-                              : 'text-amber-600 '
+                              ? 'text-rose-600 dark:text-rose-400 '
+                              : 'text-amber-600 dark:text-amber-500 '
                           "
                         >
                           {{ tExt.overduePrefix }} {{ d.overdue_days }}
@@ -130,7 +130,7 @@
                         </div>
                         <div
                           v-else
-                          class="text-[10px] text-emerald-600 font-bold mt-0.5"
+                          class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5"
                         >
                           {{ tExt.notOverdue }}
                         </div>
@@ -144,7 +144,7 @@
                       <td
                         class="py-3 px-3 text-right font-mono font-bold"
                         :class="
-                          (d.unpaid || 0) > 0 ? 'text-rose-600 ' : 'text-muted'
+                          (d.unpaid || 0) > 0 ? 'text-rose-600 dark:text-rose-400 ' : 'text-muted'
                         "
                       >
                         ${{ (d.unpaid || 0).toFixed(2) }}

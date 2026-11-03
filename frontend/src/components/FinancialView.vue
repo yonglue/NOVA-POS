@@ -13,14 +13,14 @@
             class="flex items-center gap-2 bg-surface border border-line-strong hover:border-blue-400 dark:hover:border-blue-500 rounded-md px-3 py-1.5 cursor-pointer shadow-sm transition-colors select-none"
           >
             <span
-              class="text-sm font-bold font-mono text-accent dark:text-accent"
+              class="text-sm font-bold font-mono text-accent dark:text-accent dark:text-accent"
               >{{ startDate }}</span
             >
             <span class="text-muted dark:text-muted text-xs font-bold">{{
               tExt.to
             }}</span>
             <span
-              class="text-sm font-bold font-mono text-accent dark:text-accent"
+              class="text-sm font-bold font-mono text-accent dark:text-accent dark:text-accent"
               >{{ endDate }}</span
             >
             <svg
@@ -111,7 +111,7 @@
                   isSelected(day)
                     ? 'bg-accent text-white shadow-md'
                     : isToday(day)
-                      ? 'text-accent bg-accent/10 /30 dark:text-accent'
+                      ? 'text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 dark:text-accent'
                       : 'text-primary  hover:bg-surface-muted hover:bg-surface-raised',
                 ]"
               >
@@ -122,7 +122,7 @@
             <div class="mt-3 pt-3 border-t border-line flex justify-between">
               <button
                 @click.stop="setThisMonth"
-                class="text-xs font-bold text-accent dark:text-accent hover:underline"
+                class="text-xs font-bold text-accent dark:text-accent dark:text-accent hover:underline"
               >
                 {{ tExt.thisMonth }}
               </button>
@@ -138,7 +138,7 @@
 
         <button
           @click="exportProfitReport"
-          class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-md text-sm font-bold shadow-sm transition-colors cursor-pointer"
+          class="flex items-center gap-2 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-md text-sm font-bold shadow-sm transition-colors cursor-pointer"
         >
           {{ tExt.exportBtn }}
         </button>
@@ -154,7 +154,7 @@
         <p class="text-xs font-bold text-muted uppercase tracking-wider">
           {{ tExt.revenue }}
         </p>
-        <h3 class="text-2xl font-black text-accent dark:text-accent font-mono">
+        <h3 class="text-2xl font-black text-accent dark:text-accent dark:text-accent font-mono">
           $ {{ formatNum(analytics.total_revenue_usd) }}
         </h3>
         <p class="text-xs text-muted dark:text-muted font-mono">
@@ -184,10 +184,10 @@
         <p class="text-xs font-bold text-muted uppercase tracking-wider">
           {{ tExt.expenses }}
         </p>
-        <h3 class="text-2xl font-black text-rose-500 font-mono">
+        <h3 class="text-2xl font-black text-rose-500 dark:text-rose-400 font-mono">
           $ {{ formatNum(analytics.total_expenses_usd) }}
         </h3>
-        <p class="text-xs text-rose-400 font-mono font-bold">
+        <p class="text-xs text-rose-400 dark:text-rose-500 font-mono font-bold">
           Bs. {{ formatNum(analytics.total_expenses_usd * bcvRate) }}
         </p>
       </div>
@@ -196,13 +196,13 @@
       <div
         class="bg-amber-50/80 /20 p-5 rounded-xl border border-amber-200 /50 shadow-lg space-y-2 transition-colors duration-200 hover:border-amber-300 dark:hover:border-amber-600 cursor-default"
       >
-        <p class="text-xs font-bold text-amber-600 uppercase tracking-wider">
+        <p class="text-xs font-bold text-amber-600 dark:text-amber-500 uppercase tracking-wider">
           {{ tExt.debt }}
         </p>
         <h3 class="text-2xl font-black text-amber-700 font-mono">
           $ {{ formatNum(analytics.total_debt_usd) }}
         </h3>
-        <p class="text-xs text-amber-600 font-mono font-bold">
+        <p class="text-xs text-amber-600 dark:text-amber-500 font-mono font-bold">
           Bs. {{ formatNum(analytics.total_debt_usd * bcvRate) }}
         </p>
       </div>
@@ -214,13 +214,13 @@
         <div
           class="absolute top-0 right-0 w-16 h-16 bg-emerald-500/10 rounded-bl-full"
         ></div>
-        <p class="text-xs font-bold text-emerald-600 uppercase tracking-wider">
+        <p class="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
           {{ tExt.netProfit }}
         </p>
-        <h3 class="text-2xl font-black text-emerald-700 font-mono">
+        <h3 class="text-2xl font-black text-emerald-700 dark:text-emerald-400 font-mono">
           $ {{ formatNum(analytics.net_profit_usd) }}
         </h3>
-        <p class="text-xs text-emerald-600 font-mono font-bold">
+        <p class="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold">
           Bs. {{ formatNum(analytics.net_profit_usd * bcvRate) }}
         </p>
       </div>
@@ -249,7 +249,7 @@
             <span></span> {{ tExt.paymentBreakdown }}
           </h3>
           <span
-            class="text-xs bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border border-blue-200/60 /30 px-3 py-1 rounded-xl font-mono font-bold shadow-2xs"
+            class="text-xs bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 text-accent dark:text-accent dark:text-accent border border-blue-200/60 /30 px-3 py-1 rounded-xl font-mono font-bold shadow-2xs"
           >
             BCV: {{ bcvRate }}
           </span>
@@ -296,10 +296,10 @@
             <tr
               v-for="row in dailyAuditList"
               :key="row.id"
-              class="hover:bg-accent/10 dark:hover:bg-blue-900/20 transition-all duration-200 cursor-pointer group border-l-4 border-transparent hover:border-blue-500"
+              class="hover:bg-accent/10 dark:bg-accent/20 dark:hover:bg-blue-900/20 transition-all duration-200 cursor-pointer group border-l-4 border-transparent hover:border-blue-500"
             >
               <td
-                class="py-2 px-3 font-mono font-bold text-accent dark:text-accent group-hover:text-accent dark:group-hover:text-blue-300 transition-colors"
+                class="py-2 px-3 font-mono font-bold text-accent dark:text-accent dark:text-accent group-hover:text-accent dark:text-accent dark:group-hover:text-blue-300 transition-colors"
               >
                 #{{ row.id }}
               </td>
@@ -308,7 +308,7 @@
               </td>
               <td class="py-2 px-3">
                 <span
-                  class="bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border border-blue-200/60 /30 px-2.5 py-1 rounded-lg text-xs font-bold font-mono shadow-2xs group-hover:bg-accent dark:group-hover:bg-accent group-hover:text-white transition-colors"
+                  class="bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 text-accent dark:text-accent dark:text-accent border border-blue-200/60 /30 px-2.5 py-1 rounded-lg text-xs font-bold font-mono shadow-2xs group-hover:bg-accent dark:group-hover:bg-accent group-hover:text-white transition-colors"
                 >
                   {{ getPaymentMethodLabel(row.payment_method) }}
                 </span>
@@ -317,7 +317,7 @@
                 $ {{ formatNum(row.revenue_usd) }}
               </td>
               <td
-                class="py-2 px-3 font-mono text-secondary font-bold group-hover:text-accent dark:group-hover:text-blue-400 transition-colors"
+                class="py-2 px-3 font-mono text-secondary font-bold group-hover:text-accent dark:text-accent dark:group-hover:text-blue-400 transition-colors"
               >
                 Bs. {{ formatNum(row.revenue_usd * bcvRate) }}
               </td>
@@ -325,7 +325,7 @@
                 $ {{ formatNum(row.cost_usd) }}
               </td>
               <td
-                class="py-2 px-3 font-mono font-bold text-emerald-600 group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors"
+                class="py-2 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400 group-hover:text-emerald-700 dark:text-emerald-400 dark:group-hover:text-emerald-300 transition-colors"
               >
                 $ {{ formatNum(row.profit_usd) }}
                 <span

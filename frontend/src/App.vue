@@ -36,7 +36,7 @@
           <div class="flex items-center space-x-4">
             <button
               @click="mobileMenuOpen = !mobileMenuOpen"
-              class="md:hidden p-2 text-secondary hover:bg-accent/10 rounded-xl transition-colors cursor-pointer"
+              class="md:hidden p-2 text-secondary hover:bg-accent/10 dark:bg-accent/20 rounded-xl transition-colors cursor-pointer"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -106,7 +106,7 @@
             <!-- 修改密码按钮 -->
             <button
               @click="showChangePwd = true"
-              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted hover:text-amber-600 dark:text-amber-500 dark:hover:text-amber-400 transition-colors cursor-pointer"
               title="修改密码"
             >
               <svg
@@ -128,7 +128,7 @@
             <!-- 5. 退出登录按钮 -->
             <button
               @click="handleLogout"
-              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400 dark:text-rose-500 transition-colors cursor-pointer"
               title="Logout"
             >
               <svg

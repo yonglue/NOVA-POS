@@ -35,7 +35,7 @@
         <button
           v-if="selectedIds.length > 0"
           @click="batchDeleteModalVisible = true"
-          class="flex items-center gap-2 bg-rose-50 /30 hover:bg-rose-100 text-rose-600 border border-rose-200/80 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center gap-2 bg-rose-50 dark:bg-rose-950/30 /30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200/80 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           <span
             >{{ tExt.batchDelete }} ({{ tExt.batchSelected }}
@@ -45,7 +45,7 @@
 
         <button
           @click="$emit('export-clients')"
-          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-50 /30 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
+          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
         >
           <FileSpreadsheet :size="16" />
           <span>{{ tExt.exportClients }}</span>
@@ -73,25 +73,25 @@
                   type="checkbox"
                   :checked="isAllSelected"
                   @change="toggleSelectAll"
-                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                  class="rounded border-line-strong text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </th>
               <th class="py-3 px-3 w-24 cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('client_code')">
                 <div class="flex items-center gap-1">
                   Código
-                  <component v-if="sortKey === 'client_code'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent" />
+                  <component v-if="sortKey === 'client_code'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
               <th class="py-3 px-3 w-[20%] cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('name')">
                 <div class="flex items-center gap-1">
                   Cliente / Tienda
-                  <component v-if="sortKey === 'name'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent" />
+                  <component v-if="sortKey === 'name'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
               <th class="py-3 px-3 w-24 cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('client_type')">
                 <div class="flex items-center gap-1">
                   Tipo
-                  <component v-if="sortKey === 'client_type'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent" />
+                  <component v-if="sortKey === 'client_type'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
               <th class="py-3 px-3 w-32">Teléfono</th>
@@ -100,13 +100,13 @@
               <th class="py-3 px-3 w-16 text-center cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('payment_terms')">
                 <div class="flex items-center justify-center gap-1">
                   Plazo
-                  <component v-if="sortKey === 'payment_terms'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent" />
+                  <component v-if="sortKey === 'payment_terms'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
               <th class="py-3 px-3 w-24 text-right cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('debt')">
                 <div class="flex items-center justify-end gap-1">
                   Deuda
-                  <component v-if="sortKey === 'debt'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent" />
+                  <component v-if="sortKey === 'debt'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
               <th class="py-3 px-3 w-24 text-center">Acción</th>
@@ -135,7 +135,7 @@
                   type="checkbox"
                   :checked="selectedIds.includes(c.id)"
                   @change="toggleSelect(c.id)"
-                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                  class="rounded border-line-strong text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </td>
 
@@ -160,10 +160,10 @@
                   :class="[
                     'inline-flex px-2 py-0.5 rounded-md text-xs font-semibold',
                     c.client_type === 'Mayorista'
-                      ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
+                      ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 dark:text-purple-400'
                       : c.client_type === 'Taller'
-                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                        : 'bg-accent/10 text-accent',
+                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-500 dark:text-amber-400'
+                        : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
                   ]"
                 >
                   {{ getClientTypeLabel(c.client_type) }}
@@ -194,7 +194,7 @@
               <td class="py-3 px-3 text-right whitespace-nowrap">
                 <span
                   class="font-bold font-mono text-sm"
-                  :class="(c.debt || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted'"
+                  :class="(c.debt || 0) > 0 ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500' : 'text-muted'"
                 >
                   $ {{ (c.debt || 0).toFixed(2) }}
                 </span>
@@ -205,8 +205,8 @@
                 <!-- 保留原本的操作按钮 -->
                 <div class="flex justify-center gap-2">
                   <!-- 原有的打印和删除按钮（需根据你实际代码保留，这里用你截图中的功能示意） -->
-                  <button class="text-xs text-accent hover:text-accent-hover">Doc</button>
-                  <button class="text-xs text-rose-500 hover:text-rose-600">Eliminar</button>
+                  <button class="text-xs text-accent dark:text-accent hover:text-accent-hover">Doc</button>
+                  <button class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 hover:text-rose-600 dark:text-rose-400">Eliminar</button>
                 </div>
               </td>
             </tr>
@@ -244,14 +244,14 @@
               :max="totalPages"
               v-model.number="jumpPageInput"
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ totalPages }} {{ tExt.pageSuffix }}</span
             >
             <button
               @click="handleJumpPage"
-              class="bg-accent/10 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ "Ir" }}
             </button>
@@ -318,6 +318,21 @@
     >
       <template #header-actions>
         <div class="flex items-center gap-2 mr-2">
+          <template v-if="drawerMode === 'read'">
+            <button
+              @click.stop="onDeleteFromDrawer"
+              class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
+            >
+              Eliminar
+            </button>
+            <button
+              @click.stop="switchToEdit"
+              class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+            >
+              Editar
+            </button>
+          </template>
+
           
           <template v-if="drawerMode === 'edit' || drawerMode === 'create'">
             <button
@@ -341,16 +356,16 @@
         <!-- 只读详情态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
-            class="bg-rose-50/50 /20 p-4 rounded-xl border border-rose-100 /50 space-y-1"
+            class="bg-rose-50/50 dark:bg-rose-950/20 dark:bg-rose-950/30 p-4 rounded-xl border border-rose-100 dark:border-rose-900/50 space-y-1"
           >
-            <div class="text-xs text-rose-500 font-semibold">
+            <div class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 font-semibold">
               {{ tExt.currentDebt }}
             </div>
             <div class="flex items-baseline gap-2">
-              <span class="font-black text-rose-600 text-2xl font-mono"
+              <span class="font-black text-rose-600 dark:text-rose-400 text-2xl font-mono"
                 >$ {{ (currentClient?.debt || 0).toFixed(2) }}</span
               >
-              <span class="text-rose-400 font-medium text-xs">
+              <span class="text-rose-400 dark:text-rose-500 dark:text-rose-500 font-medium text-xs">
                 (Bs.
                 {{ ((currentClient?.debt || 0) * bcvRate).toFixed(2) }})</span
               >
@@ -369,11 +384,11 @@
                 </div>
                 <div>
                   <p class="text-[10px] text-muted mb-1">1-30 Días</p>
-                  <p class="text-sm font-bold text-amber-500">${{ currentAging.overdue_1_30.toFixed(2) }}</p>
+                  <p class="text-sm font-bold text-amber-500 dark:text-amber-400">${{ currentAging.overdue_1_30.toFixed(2) }}</p>
                 </div>
                 <div>
                   <p class="text-[10px] text-muted mb-1">31-60 Días</p>
-                  <p class="text-sm font-bold text-rose-500">${{ currentAging.overdue_31_60.toFixed(2) }}</p>
+                  <p class="text-sm font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500">${{ currentAging.overdue_31_60.toFixed(2) }}</p>
                 </div>
                 <div>
                   <p class="text-[10px] text-muted mb-1">60+ Días</p>
@@ -382,6 +397,19 @@
               </div>
             </div>
 
+            <!-- Código (客户编号) -->
+            <div>
+              <p
+                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+              >
+                {{ "Código" }}
+              </p>
+              <p class="font-mono font-bold text-primary">
+                {{ currentClient?.client_code || "-" }}
+              </p>
+            </div>
+
+            <!-- Tienda (店名) -->
             <div v-if="currentClient?.store_name">
               <p
                 class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
@@ -392,18 +420,15 @@
                 {{ currentClient?.store_name }}
               </p>
             </div>
-            <div :class="currentClient?.store_name ? '' : 'col-span-2'">
+
+            <!-- Nombre (联系人) -->
+            <div :class="currentClient?.store_name ? 'col-span-2' : ''">
               <p
                 class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
               >
                 {{ "Nombre (Contacto)" }}
               </p>
-              <div class="flex items-center gap-2">
-                <p class="font-bold text-primary">{{ currentClient?.name }}</p>
-                <span v-if="currentClient?.client_code" class="px-2 py-0.5 bg-accent/10 text-accent rounded text-[10px] font-mono font-bold tracking-wider">
-                  {{ currentClient?.client_code }}
-                </span>
-              </div>
+              <p class="font-bold text-primary">{{ currentClient?.name }}</p>
             </div>
             <div>
               <p
@@ -415,10 +440,10 @@
                 :class="[
                   'inline-flex px-2.5 py-1 rounded-md text-xs font-semibold',
                   currentClient?.client_type === 'Mayorista'
-                    ? 'bg-purple-50 /30 text-purple-600 '
+                    ? 'bg-purple-50 dark:bg-purple-950/30 /30 text-purple-600 dark:text-purple-400 '
                     : currentClient?.client_type === 'Taller'
-                      ? 'bg-amber-50 /30 text-amber-600 '
-                      : 'bg-accent/10 /30 text-accent dark:text-accent',
+                      ? 'bg-amber-50 dark:bg-amber-950/30 /30 text-amber-600 dark:text-amber-500 '
+                      : 'bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent',
                 ]"
               >
                 {{ getClientTypeLabel(currentClient?.client_type) }}
@@ -453,7 +478,7 @@
               <p class="text-primary">{{ currentClient?.address || "-" }}</p>
             </div>
             <div
-              class="col-span-2 bg-surface-raised /50 p-3 rounded-xl border border-line"
+              class="col-span-2 bg-surface-raised dark:bg-surface-raised p-3 rounded-xl border border-line"
             >
               <p class="text-[11px] font-semibold text-muted uppercase mb-1">
                 {{ "Plazo de Pago" }}
@@ -463,14 +488,14 @@
               </p>
             </div>
             <div
-              class="col-span-2 bg-accent/10 /20 p-3 rounded-xl border border-blue-100 /30"
+              class="col-span-2 bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 p-3 rounded-xl border border-blue-100 /30"
             >
               <p
                 class="text-[11px] font-semibold text-blue-500 dark:text-accent uppercase mb-1"
               >
                 {{ "Límite de Crédito" }}
               </p>
-              <p class="text-lg font-black text-accent">
+              <p class="text-lg font-black text-accent dark:text-accent">
                 $ {{ (currentClient?.credit_limit || 0).toFixed(2) }}
               </p>
             </div>
@@ -555,7 +580,7 @@
                 @click="repayForm.currency = 'USD'"
                 :class="
                   repayForm.currency === 'USD'
-                    ? 'bg-surface  shadow-sm text-accent dark:text-accent'
+                    ? 'bg-surface  shadow-sm text-accent dark:text-accent dark:text-accent'
                     : 'text-muted  hover:text-primary dark:hover:text-slate-200'
                 "
                 class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer"
@@ -566,7 +591,7 @@
                 @click="repayForm.currency = 'BS'"
                 :class="
                   repayForm.currency === 'BS'
-                    ? 'bg-surface  shadow-sm text-accent dark:text-accent'
+                    ? 'bg-surface  shadow-sm text-accent dark:text-accent dark:text-accent'
                     : 'text-muted  hover:text-primary dark:hover:text-slate-200'
                 "
                 class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer"
@@ -577,13 +602,13 @@
           </div>
 
           <div
-            class="flex items-center justify-between bg-accent/10 /20 p-3 rounded-xl border border-blue-100 /50"
+            class="flex items-center justify-between bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 p-3 rounded-xl border border-blue-100 /50"
           >
-            <span class="text-xs text-accent dark:text-accent font-semibold"
+            <span class="text-xs text-accent dark:text-accent dark:text-accent font-semibold"
               >{{ tExt.usdEquivalent }}:</span
             >
             <span
-              class="text-sm font-black text-accent dark:text-accent font-mono"
+              class="text-sm font-black text-accent dark:text-accent dark:text-accent font-mono"
             >
               $
               {{
@@ -626,114 +651,52 @@
 
       <!-- 底部操作区 -->
 
-      <!-- 旧版底部操作区已移除，改用下方的绝对定位单排操作舱 -->
-
-      <template #footer>
-        <!-- 收款 -->
-        <div
-          v-if="drawerMode === 'repay'"
-          class="px-6 py-4 border-t border-line flex items-center justify-end gap-3"
-        >
-          <button
-            @click="switchToRead"
-            class="px-5 py-2.5 bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised text-secondary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ t.common.cancel }}
-          </button>
-          <button
-            data-testid="btn-repay-submit"
-            @click="submitRepayment"
-            :disabled="isRepaying"
-            class="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:bg-amber-300 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
-          >
-            {{ isRepaying ? "..." : tExt.confirmRepay }}
-          </button>
-        </div>
-
-        <!-- 编辑保存按钮 -->
-        <div
-          v-if="drawerMode === 'edit'"
-          class="px-6 py-4 border-t border-line flex items-center justify-end gap-3"
-        >
-          <button
-            @click="switchToRead"
-            class="px-5 py-2.5 bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised text-secondary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ t.common.cancel }}
-          </button>
-          <button
-            @click="saveClient"
-            :disabled="isSavingEdit"
-            class="px-6 py-2.5 bg-accent hover:bg-accent-hover disabled:bg-blue-300 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
-          >
-            {{ isSavingEdit ? "Guardando..." : "Guardar cambios" }}
-          </button>
-        </div>
-      </template>
-
-      <!-- 优化后的单排底部操作舱 -->
-
-      <!-- 终极单排操作舱 -->
+      <!-- 统一后的底部操作栏 -->
       <div
         v-if="drawerMode === 'read'"
-        class="absolute bottom-0 inset-x-0 p-3 pb-safe bg-surface/95 /95 backdrop-blur-md border-t border-line flex items-center gap-2 z-50"
+        class="absolute bottom-0 inset-x-0 p-3 bg-surface/95 backdrop-blur-md border-t border-line flex flex-wrap items-center justify-end gap-2 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
       >
-        <button
-          @click="switchToEdit"
-          class="flex-1 h-10 flex items-center justify-center gap-1 bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised text-primary rounded-xl font-bold text-xs transition-colors cursor-pointer"
-        >
-          <Edit3 :size="14" />{{ "Editar" }}
-        </button>
-        <button
-          @click="onDeleteFromDrawer"
-          class="flex-1 h-10 flex items-center justify-center gap-1 bg-rose-50 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-        >
-          <Trash2 :size="14" />{{ "Eliminar" }}
-        </button>
+
         <button
           @click="downloadStatement(currentClient)"
-          class="flex-1 h-10 flex items-center justify-center gap-1 bg-indigo-50 hover:bg-indigo-100 /30 dark:hover:bg-indigo-900/50 text-indigo-600 rounded-xl font-bold text-xs border border-indigo-100 transition-colors cursor-pointer"
+          class="flex items-center gap-1.5 px-3 py-2 bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 rounded-xl font-bold text-xs transition-colors cursor-pointer"
         >
-          <FileText :size="14" />{{ "Estado de cuenta" }}
+          <FileText :size="14" /> Estado de cuenta
+        </button>
+        <button
+          @click="sendWhatsApp(currentClient)"
+          class="flex items-center gap-1.5 px-3 py-2 bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366]/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+        >
+          <MessageCircle :size="16" /> WhatsApp
         </button>
         <button
           v-if="(currentClient?.debt || 0) > 0"
           @click="switchToRepay"
-          class="flex-[1.2] h-10 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-xs shadow-sm transition-colors cursor-pointer"
+          class="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-500 text-white rounded-xl font-black text-xs shadow-sm transition-colors cursor-pointer"
         >
-          <Banknote :size="16" data-testid="btn-open-repay" />{{ "Cobro" }}
+          <Banknote :size="16" data-testid="btn-open-repay" /> Cobro
         </button>
       </div>
-    
-      <!-- 底部固定操作栏 -->
-      <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
-        <template v-if="drawerMode === 'read' && currentClient?.id">
-          <button
-            v-if="(currentClient?.debt || 0) > 0"
-            @click.stop="switchToRepay"
-            class="flex items-center gap-2 px-5 py-2.5 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            Cobrar
-          </button>
-          <button
-            @click.stop="switchToEdit"
-            class="flex items-center gap-2 px-5 py-2.5 bg-accent/10 text-accent hover:bg-accent/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            Editar
-          </button>
-          <button
-            @click.stop="onDeleteFromDrawer"
-            class="flex items-center gap-2 px-5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            Eliminar
-          </button>
-          <button
-            @click.stop="downloadStatement(currentClient)"
-            class="flex items-center gap-2 px-5 py-2.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            Estado de cuenta
-          </button>
-        </template>
+
+      <!-- 收款状态底部操作栏 -->
+      <div
+        v-if="drawerMode === 'repay'"
+        class="absolute bottom-0 inset-x-0 p-4 bg-surface/95 backdrop-blur-md border-t border-line flex items-center justify-end gap-3 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
+      >
+        <button
+          @click="switchToRead"
+          class="px-5 py-2.5 bg-surface-muted hover:bg-surface-raised text-secondary rounded-xl text-xs font-bold transition-colors cursor-pointer"
+        >
+          {{ t.common.cancel }}
+        </button>
+        <button
+          data-testid="btn-repay-submit"
+          @click="submitRepayment"
+          :disabled="isRepaying"
+          class="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:bg-amber-300 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
+        >
+          {{ isRepaying ? "..." : tExt.confirmRepay }}
+        </button>
       </div>
 
     </SideDrawer>
@@ -807,7 +770,7 @@
                   {{ tx.time ? tx.time.split(" ")[0] : "-" }}
                 </td>
                 <td
-                  class="py-2 px-3 font-mono font-bold text-accent dark:text-accent"
+                  class="py-2 px-3 font-mono font-bold text-accent dark:text-accent dark:text-accent"
                 >
                   {{ tx.orderId || tx.dbId }}
                 </td>
@@ -816,8 +779,8 @@
                   class="py-2 px-3 text-right font-mono font-bold"
                   :class="
                     tx.paymentMethod.includes('Fiado')
-                      ? 'text-rose-600 '
-                      : 'text-emerald-600 '
+                      ? 'text-rose-600 dark:text-rose-400 '
+                      : 'text-emerald-600 dark:text-emerald-400 '
                   "
                 >
                   $ {{ Number(tx.totalUsd || 0).toFixed(2) }}
@@ -841,7 +804,7 @@
             <div class="text-right space-y-2">
               <p class="text-sm text-secondary">
                 {{ "Deuda actual:"
-                }}<span class="font-black text-rose-600 text-lg font-mono"
+                }}<span class="font-black text-rose-600 dark:text-rose-400 text-lg font-mono"
                   >$ {{ (currentClient?.debt || 0).toFixed(2) }}</span
                 >
               </p>
@@ -954,6 +917,7 @@ const tExt = computed(() => {
     searchPlaceholder: "Buscar cliente / teléfono...",
     pageSuffix: "página",
     editTitle: "Editar Cliente",
+    saveChanges: "Guardar cambios",
     generatedTime: "Generado:",
     payMethodHeader: "Método de Pago",
     bcvEquivalent: "Equivalente BCV actual",
@@ -1428,6 +1392,31 @@ const handleKeydown = (e) => {
   }
 };
 
+
+
+const sendWhatsApp = (client) => {
+  if (!client) return;
+  let phone = (client.phone || "").replace(/[^0-9]/g, "");
+  if (!phone) {
+    showSuccessModal("El cliente no tiene número de teléfono registrado.");
+    return;
+  }
+  if (phone.startsWith("0")) {
+    phone = "58" + phone.substring(1);
+  } else if (!phone.startsWith("58")) {
+    phone = "58" + phone;
+  }
+  const storeName = client.store_name || client.name;
+  const debtStr = (client.debt || 0).toFixed(2);
+  const message = `*Estimado(a) ${client.name},*%0A%0A` +
+    `Le saluda *TOS-ERP*.%0A` +
+    `Le escribimos para recordarle su estado de cuenta actual.%0A%0A` +
+    `*Cliente:* ${storeName}%0A` +
+    `*Saldo Pendiente:* $${debtStr}%0A%0A` +
+    `Si ya realizó el pago, por favor ignore este mensaje. Adjuntaremos su factura detallada a la brevedad.%0A%0A` +
+    `¡Muchas gracias por su preferencia!`;
+  window.open(`https://wa.me/${phone}?text=${message}`, "_blank");
+};
 
 const fetchAging = async (clientId) => {
   try {

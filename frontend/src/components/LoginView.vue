@@ -70,7 +70,7 @@
 
         <div v-else-if="needsSetup">
           <div class="mb-7">
-            <h2 class="text-2xl font-black text-accent dark:text-accent">
+            <h2 class="text-2xl font-black text-accent dark:text-accent dark:text-accent">
               {{ "Bienvenido" }}
             </h2>
             <p class="text-xs text-muted mt-1.5">

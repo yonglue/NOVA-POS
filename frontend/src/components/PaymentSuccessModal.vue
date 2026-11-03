@@ -17,7 +17,7 @@
             <h3
               class="font-extrabold text-base text-primary flex items-center gap-2"
             >
-              <CheckCircle2 :size="20" class="text-emerald-600" />
+              <CheckCircle2 :size="20" class="text-emerald-600 dark:text-emerald-400" />
               {{ title }}
             </h3>
             <p class="text-xs text-muted mt-1">{{ supplier?.name || "" }}</p>
@@ -37,11 +37,11 @@
             class="bg-emerald-50/60 /20 border border-emerald-200/60 p-4 rounded-xl"
           >
             <div
-              class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mb-1"
+              class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1"
             >
               {{ tExt.paidAmount }}
             </div>
-            <div class="font-mono font-black text-emerald-700 text-2xl">
+            <div class="font-mono font-black text-emerald-700 dark:text-emerald-400 text-2xl">
               $ {{ formatAmount(data?.amount_usd) }}
             </div>
           </div>
@@ -52,7 +52,7 @@
             class="space-y-2"
           >
             <h4 class="text-sm font-bold text-primary flex items-center gap-2">
-              <ClipboardList :size="16" class="text-accent" />
+              <ClipboardList :size="16" class="text-accent dark:text-accent" />
               {{ tExt.allocationsTitle }}
             </h4>
             <div
@@ -83,20 +83,20 @@
                         {{ a.po_no }}
                       </td>
                       <td
-                        class="py-2.5 px-3 text-right font-mono text-emerald-600 font-bold"
+                        class="py-2.5 px-3 text-right font-mono text-emerald-600 dark:text-emerald-400 font-bold"
                       >
                         ${{ formatAmount(a.amount) }}
                       </td>
                       <td class="py-2.5 px-3">
                         <span
                           v-if="a.status === 'PAID'"
-                          class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 /30 px-2 py-0.5 rounded-md"
+                          class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 /30 px-2 py-0.5 rounded-md"
                         >
                           <CheckCircle2 :size="10" /> {{ tExt.fullPaid }}
                         </span>
                         <span
                           v-else
-                          class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 /30 px-2 py-0.5 rounded-md"
+                          class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/30 /30 px-2 py-0.5 rounded-md"
                         >
                           <Clock :size="10" /> {{ tExt.partialPaid }}
                         </span>

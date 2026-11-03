@@ -45,13 +45,13 @@
             :class="[
               'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors',
               selectedIndex === index
-                ? 'bg-accent/10 border border-blue-100'
+                ? 'bg-accent/10 dark:bg-accent/20 border border-blue-100'
                 : 'border border-transparent hover:bg-surface-raised',
             ]"
           >
             <div class="flex items-center gap-3">
               <div
-                class="w-8 h-8 rounded-lg bg-blue-100 text-accent flex items-center justify-center shrink-0"
+                class="w-8 h-8 rounded-lg bg-blue-100 text-accent dark:text-accent flex items-center justify-center shrink-0"
               >
                 <Package :size="16" />
               </div>
@@ -63,7 +63,7 @@
                 </p>
               </div>
             </div>
-            <span class="text-sm font-mono font-bold text-accent"
+            <span class="text-sm font-mono font-bold text-accent dark:text-accent"
               >${{ Number(part.price || 0).toFixed(2) }}</span
             >
           </div>
@@ -84,13 +84,13 @@
             :class="[
               'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors',
               selectedIndex === filteredParts.length + index
-                ? 'bg-accent/10 border border-blue-100'
+                ? 'bg-accent/10 dark:bg-accent/20 border border-blue-100'
                 : 'border border-transparent hover:bg-surface-raised',
             ]"
           >
             <div class="flex items-center gap-3">
               <div
-                class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0"
+                class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"
               >
                 <User :size="16" />
               </div>
@@ -103,7 +103,7 @@
             </div>
             <span
               class="text-xs font-bold"
-              :class="(client.debt || 0) > 0 ? 'text-rose-500' : 'text-muted'"
+              :class="(client.debt || 0) > 0 ? 'text-rose-500 dark:text-rose-400' : 'text-muted'"
             >
               {{ t.common.debtLabel }}: ${{ (client.debt || 0).toFixed(2) }}
             </span>

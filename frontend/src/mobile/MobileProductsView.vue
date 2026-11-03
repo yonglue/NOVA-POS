@@ -4,7 +4,7 @@
       class="sticky top-0 z-10 bg-surface-raised/90 /90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line /60"
     >
       <h1 class="text-lg font-bold text-primary mb-3 flex items-center gap-1.5">
-        <Package :size="18" class="text-accent shrink-0" />
+        <Package :size="18" class="text-accent dark:text-accent shrink-0" />
         <span>{{ "Productos en stock" }}</span>
       </h1>
       <div class="relative">
@@ -33,7 +33,7 @@
         <div class="flex justify-between items-start">
           <div class="flex-1 min-w-0 pr-3">
             <span
-              class="text-[10px] font-bold text-accent dark:text-accent bg-accent/10 /30 px-2 py-0.5 rounded"
+              class="text-[10px] font-bold text-accent dark:text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 px-2 py-0.5 rounded"
               >{{ part.brand || "GENERAL" }}</span
             >
             <h3 class="font-bold text-sm text-primary mt-2 truncate">
@@ -81,7 +81,7 @@
 
     <button
       @click="continuousScannerVisible = true"
-      class="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-5 w-14 h-14 bg-emerald-600 text-white rounded-full shadow-sm flex items-center justify-center active:scale-95 transition-transform z-40"
+      class="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-5 w-14 h-14 bg-emerald-600 dark:bg-emerald-700 text-white rounded-full shadow-sm flex items-center justify-center active:scale-95 transition-transform z-40"
     >
       <PackagePlus :size="26" />
     </button>
@@ -97,7 +97,7 @@
     <Transition name="fade">
       <div
         v-if="toastMsg"
-        class="fixed top-20 left-1/2 -translate-x-1/2 z-[200] px-5 py-2.5 bg-emerald-600 text-white rounded-full text-sm font-bold shadow-lg whitespace-nowrap flex items-center gap-2"
+        class="fixed top-20 left-1/2 -translate-x-1/2 z-[200] px-5 py-2.5 bg-emerald-600 dark:bg-emerald-700 text-white rounded-full text-sm font-bold shadow-lg whitespace-nowrap flex items-center gap-2"
       >
         {{ toastMsg }}
       </div>
@@ -137,7 +137,7 @@
         <div>
           <div class="flex items-center gap-2 mb-2">
             <span
-              class="text-xs font-bold text-accent dark:text-accent bg-accent/10 /30 px-2 py-0.5 rounded"
+              class="text-xs font-bold text-accent dark:text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 px-2 py-0.5 rounded"
               >{{ selectedPart.brand || "GENERAL" }}</span
             >
             <span
@@ -169,7 +169,7 @@
             <p class="text-[10px] font-bold text-muted uppercase">
               {{ "Precio Venta (USD)" }}
             </p>
-            <p class="text-2xl font-black font-mono text-emerald-600 mt-1">
+            <p class="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">
               ${{ selectedPart.price.toFixed(2) }}
             </p>
           </div>
@@ -220,7 +220,7 @@
             </div>
             <p
               class="text-sm font-black font-mono"
-              :class="tx.type === 'IN' ? 'text-emerald-500' : 'text-amber-500'"
+              :class="tx.type === 'IN' ? 'text-emerald-500' : 'text-amber-500 dark:text-amber-400'"
             >
               {{ tx.type === "IN" ? "+" : "-" }}{{ tx.quantity }}
             </p>
@@ -292,9 +292,9 @@ const filteredParts = computed(() => {
 });
 
 const getStockClass = (stock) => {
-  if (stock <= 5) return "text-rose-600 ";
-  if (stock <= 15) return "text-amber-600 ";
-  return "text-emerald-600 ";
+  if (stock <= 5) return "text-rose-600 dark:text-rose-400 ";
+  if (stock <= 15) return "text-amber-600 dark:text-amber-500 ";
+  return "text-emerald-600 dark:text-emerald-400 ";
 };
 
 const { panelRef, style: swipeStyle } = useSwipeBack(() => {

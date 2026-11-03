@@ -59,7 +59,7 @@
             <tr
               v-for="item in filteredExpenses"
               :key="item.id"
-              class="hover:bg-accent/10 transition-colors cursor-pointer group"
+              class="hover:bg-accent/10 dark:bg-accent/20 transition-colors cursor-pointer group"
               @click="openDetailDrawer(item)"
             >
               <td class="py-4 px-6 font-mono font-bold text-primary">
@@ -67,7 +67,7 @@
               </td>
               <td class="py-4 px-6">
                 <span
-                  class="bg-rose-50 text-rose-700 border border-rose-200/60 px-2.5 py-1 rounded-lg text-xs font-bold"
+                  class="bg-rose-50 dark:bg-rose-950/30 text-rose-700 border border-rose-200/60 px-2.5 py-1 rounded-lg text-xs font-bold"
                 >
                   {{ getCategoryLabel(item.category) }}
                 </span>
@@ -78,7 +78,7 @@
               <td
                 class="py-4 px-6 font-mono font-black"
                 :class="
-                  item.currency === 'USD' ? 'text-emerald-600' : 'text-accent'
+                  item.currency === 'USD' ? 'text-emerald-600 dark:text-emerald-400' : 'text-accent dark:text-accent'
                 "
               >
                 {{ item.currency === "USD" ? "$" : "Bs." }}
@@ -102,7 +102,7 @@
               <td class="py-4 px-6 text-center" @click.stop>
                 <button
                   @click="confirmDelete(item.id)"
-                  class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
+                  class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
                 >
                   {{ t.common.delete }}
                 </button>
@@ -137,12 +137,12 @@
         <!-- 只读态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
-            class="bg-rose-50/50 p-4 rounded-xl border border-rose-100 space-y-1 text-center"
+            class="bg-rose-50/50 dark:bg-rose-950/20 p-4 rounded-xl border border-rose-100 space-y-1 text-center"
           >
-            <div class="text-xs text-rose-500 font-semibold">
+            <div class="text-xs text-rose-500 dark:text-rose-400 font-semibold">
               {{ tExt.colAmount }}
             </div>
-            <div class="font-black text-rose-600 text-2xl font-mono">
+            <div class="font-black text-rose-600 dark:text-rose-400 text-2xl font-mono">
               {{ currentExpense?.currency === "USD" ? "$" : "Bs." }}
               {{ Number(currentExpense?.amount || 0).toFixed(2) }}
             </div>
@@ -305,12 +305,7 @@
       <!-- 底部固定操作栏 -->
       <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
         <template v-if="drawerMode === 'read' && currentExpense?.id">
-          <button
-            @click="switchToEdit"
-            class="flex items-center gap-2 px-5 py-2.5 bg-accent/10 text-accent hover:bg-accent/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            {{ t.common.edit }}
-          </button>
+          
         </template>
       </div>
 

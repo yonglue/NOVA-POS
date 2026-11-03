@@ -57,7 +57,7 @@
             <div class="mt-2 flex items-center gap-2">
               <span
                 class="text-sm font-black font-mono tabular-nums"
-                :class="client.debt > 0 ? 'text-rose-600 ' : 'text-muted'"
+                :class="client.debt > 0 ? 'text-rose-600 dark:text-rose-400 ' : 'text-muted'"
                 >$ {{ formatMoney(client.debt) }}</span
               >
             </div>
@@ -148,7 +148,7 @@
                 {{ record.timestamp }}
               </p>
             </div>
-            <p class="text-sm font-black font-mono text-rose-500">
+            <p class="text-sm font-black font-mono text-rose-500 dark:text-rose-400">
               +${{ formatMoney(record.total_amount || record.amount_usd) }}
             </p>
           </div>
@@ -168,7 +168,7 @@
         <a
           v-if="selectedClient.phone"
           :href="`tel:${selectedClient.phone}`"
-          class="w-14 h-[50px] bg-accent/10 /30 text-accent dark:text-accent rounded-xl font-bold flex items-center justify-center active:scale-[0.98] transition-transform"
+          class="w-14 h-[50px] bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent rounded-xl font-bold flex items-center justify-center active:scale-[0.98] transition-transform"
         >
           <Phone :size="20" />
         </a>

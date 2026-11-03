@@ -5,7 +5,7 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 class="text-xl font-bold text-primary flex items-center gap-2">
-          <ShoppingCart :size="20" class="text-accent" />
+          <ShoppingCart :size="20" class="text-accent dark:text-accent" />
           Compras
         </h2>
         <p class="text-xs text-muted mt-1">
@@ -24,7 +24,7 @@
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
           activeTab === 'orders'
-            ? 'border-accent text-accent'
+            ? 'border-accent text-accent dark:text-accent'
             : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
       >
@@ -35,7 +35,7 @@
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
           activeTab === 'suppliers'
-            ? 'border-accent text-accent'
+            ? 'border-accent text-accent dark:text-accent'
             : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
       >
@@ -75,7 +75,7 @@
             :class="[
               'px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer',
               orderSubTab === 'current'
-                ? 'bg-surface text-accent shadow-sm'
+                ? 'bg-surface text-accent dark:text-accent shadow-sm'
                 : 'text-muted hover:text-primary',
             ]"
           >
@@ -90,7 +90,7 @@
             :class="[
               'px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer',
               orderSubTab === 'history'
-                ? 'bg-surface text-accent shadow-sm'
+                ? 'bg-surface text-accent dark:text-accent shadow-sm'
                 : 'text-muted hover:text-primary',
             ]"
           >
@@ -113,12 +113,12 @@
             class="flex items-center gap-2"
           >
             <span
-              class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md"
+              class="text-xs font-bold text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 px-2 py-1 rounded-md"
               >{{ selectedOrderIds.length }}</span
             >
             <button
               @click="batchCancelOrders"
-              class="h-10 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-3 rounded-xl font-bold text-xs cursor-pointer"
+              class="h-10 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200 px-3 rounded-xl font-bold text-xs cursor-pointer"
             >
               {{ tExt.batchVoid }}
             </button>
@@ -164,12 +164,12 @@
                   type="checkbox"
                   :checked="isAllOrdersSelected"
                   @change="toggleSelectAllOrders"
-                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                  class="rounded border-line-strong text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </th>
               <th class="py-2 px-3">{{ tExt.colPoNo }}</th>
               <th class="py-2 px-3">{{ tExt.colSupplier }}</th>
-              <th class="py-2 px-3 text-rose-600">
+              <th class="py-2 px-3 text-rose-600 dark:text-rose-400">
                 {{ tExt.colSupplierDebt }}
               </th>
               <th class="py-2 px-3">{{ tExt.colItems }}</th>
@@ -196,7 +196,7 @@
               :class="[
                 'transition-colors cursor-pointer',
                 selectedOrderIds.includes(order.id)
-                  ? 'bg-accent/10 border-blue-200'
+                  ? 'bg-accent/10 dark:bg-accent/20 border-blue-200'
                   : 'hover:bg-surface-raised/80',
               ]"
             >
@@ -205,16 +205,16 @@
                   type="checkbox"
                   :checked="selectedOrderIds.includes(order.id)"
                   @change="toggleSelectOrder(order)"
-                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                  class="rounded border-line-strong text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </td>
-              <td class="py-2 px-3 font-mono font-bold text-accent">
+              <td class="py-2 px-3 font-mono font-bold text-accent dark:text-accent">
                 {{ order.po_no }}
               </td>
               <td class="py-2 px-3 font-bold text-primary">
                 {{ getSupplierName(order.supplier_id) }}
               </td>
-              <td class="py-2 px-3 font-mono font-bold text-rose-500">
+              <td class="py-2 px-3 font-mono font-bold text-rose-500 dark:text-rose-400">
                 $ {{ getSupplierDebt(order.supplier_id).toFixed(2) }}
               </td>
               <td class="py-2 px-3 text-secondary">
@@ -223,9 +223,9 @@
               <td class="py-2 px-3">
                 <span
                   :class="{
-                    'bg-emerald-50 text-emerald-600':
+                    'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400':
                       order.status === 'received',
-                    'bg-amber-50 text-amber-600': order.status === 'PENDING',
+                    'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500': order.status === 'PENDING',
                     'bg-surface-muted text-muted': order.status === 'CANCELLED',
                   }"
                   class="px-2.5 py-1 rounded-lg text-xs font-bold"
@@ -252,7 +252,7 @@
                 <button
                   v-if="order.status === 'PENDING'"
                   @click="cancelOrder(order.id)"
-                  class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+                  class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
                 >
                   {{ tExt.btnVoid }}
                 </button>
@@ -299,14 +299,14 @@
               :max="ordersTotalPages"
               v-model.number="jumpOrdersPageInput"
               @keyup.enter="handleJumpOrdersPage"
-              class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ ordersTotalPages }} {{ tExt.page }}</span
             >
             <button
               @click="handleJumpOrdersPage"
-              class="bg-accent/10 hover:bg-blue-100 text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10 dark:bg-accent/20 hover:bg-blue-100 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ tExt.jumpBtn }}
             </button>
@@ -357,7 +357,7 @@
               class="flex items-center gap-3"
             >
               <span
-                class="text-xs font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded-md border border-amber-200"
+                class="text-xs font-bold text-amber-600 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/30 px-2 py-1 rounded-md border border-amber-200"
                 >{{ tExt.selected }} {{ selectedSuggestionIds.length }}</span
               >
               <button
@@ -395,7 +395,7 @@
                   type="checkbox"
                   :checked="isAllSuggestionsSelected"
                   @change="toggleSelectAllSuggestions"
-                  class="rounded border-line-strong text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer"
+                  class="rounded border-line-strong text-amber-500 dark:text-amber-400 focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </th>
               <th class="py-2 px-3">{{ tExt.colPart }}</th>
@@ -428,20 +428,20 @@
                   type="checkbox"
                   :checked="selectedSuggestionIds.includes(item.oem)"
                   @change="toggleSuggestionSelect(item.oem)"
-                  class="rounded border-line-strong text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer"
+                  class="rounded border-line-strong text-amber-500 dark:text-amber-400 focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </td>
               <td class="py-2 px-3">
                 <div class="font-bold text-primary">{{ item.name }}</div>
-                <div class="text-xs text-accent font-mono">{{ item.oem }}</div>
+                <div class="text-xs text-accent dark:text-accent font-mono">{{ item.oem }}</div>
               </td>
               <td class="py-2 px-3">
                 <span
-                  class="bg-rose-50 text-rose-600 px-2.5 py-1 rounded-lg text-xs font-bold"
+                  class="bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 px-2.5 py-1 rounded-lg text-xs font-bold"
                   >{{ item.current_stock }} {{ tExt.unit }}</span
                 >
               </td>
-              <td class="py-2 px-3 font-mono font-bold text-emerald-600">
+              <td class="py-2 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400">
                 + {{ item.suggested_qty }}
               </td>
               <td class="py-2 px-3 font-mono text-secondary">
@@ -488,14 +488,14 @@
               :max="suggestionsTotalPages"
               v-model.number="jumpSuggestionsPageInput"
               @keyup.enter="handleJumpSuggestionsPage"
-              class="w-12 text-center font-mono font-bold text-amber-600 bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-amber-500 text-xs"
+              class="w-12 text-center font-mono font-bold text-amber-600 dark:text-amber-500 bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-amber-500 text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ suggestionsTotalPages }} {{ tExt.page }}</span
             >
             <button
               @click="handleJumpSuggestionsPage"
-              class="bg-amber-50 hover:bg-amber-100 text-amber-600 px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 text-amber-600 dark:text-amber-500 px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ tExt.jumpBtn }}
             </button>
@@ -573,7 +573,7 @@
             <p class="text-[11px] font-semibold text-muted uppercase mb-1">
               PO NO.
             </p>
-            <p class="font-mono font-bold text-accent">
+            <p class="font-mono font-bold text-accent dark:text-accent">
               {{ currentOrderDetail.po_no }}
             </p>
           </div>
@@ -593,7 +593,7 @@
                 {{ item.oem }} × {{ item.quantity }}
               </div>
             </div>
-            <div class="font-mono font-bold text-emerald-600">
+            <div class="font-mono font-bold text-emerald-600 dark:text-emerald-400">
               ${{ (item.quantity * item.unit_price).toFixed(2) }}
             </div>
           </div>
@@ -605,7 +605,7 @@
           <span class="text-sm font-bold text-primary">{{
             tExt.totalAmount
           }}</span>
-          <span class="text-xl font-black font-mono text-accent"
+          <span class="text-xl font-black font-mono text-accent dark:text-accent"
             >$ {{ currentOrderDetail.total_amount_usd.toFixed(2) }}</span
           >
         </div>
@@ -627,7 +627,7 @@
           >
             <button
               @click="cancelOrder(currentOrderDetail.id)"
-              class="px-5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              class="px-5 py-2.5 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               {{ tExt.btnVoid }}
             </button>
@@ -653,10 +653,10 @@
         <div
           class="bg-amber-50/50 p-4 rounded-xl border border-amber-100 space-y-1 text-center"
         >
-          <div class="text-xs text-amber-600 font-semibold">
+          <div class="text-xs text-amber-600 dark:text-amber-500 font-semibold">
             {{ tExt.colSuggestQty }}
           </div>
-          <div class="font-black text-amber-600 text-3xl font-mono">
+          <div class="font-black text-amber-600 dark:text-amber-500 text-3xl font-mono">
             + {{ currentSuggestion.suggested_qty }}
           </div>
         </div>
@@ -667,7 +667,7 @@
               {{ tExt.colPart }}
             </p>
             <p class="font-bold text-primary">{{ currentSuggestion.name }}</p>
-            <p class="font-mono text-accent text-xs mt-1">
+            <p class="font-mono text-accent dark:text-accent text-xs mt-1">
               {{ currentSuggestion.oem }}
             </p>
           </div>
@@ -675,7 +675,7 @@
             <p class="text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colStock }}
             </p>
-            <p class="font-bold text-rose-600">
+            <p class="font-bold text-rose-600 dark:text-rose-400">
               {{ currentSuggestion.current_stock }}
             </p>
           </div>
@@ -691,7 +691,7 @@
             <p class="text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colEstCost }}
             </p>
-            <p class="font-mono font-bold text-emerald-600 text-lg">
+            <p class="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-lg">
               $ {{ Number(currentSuggestion.estimated_cost).toFixed(2) }}
             </p>
           </div>
@@ -756,7 +756,7 @@
                       v-for="sup in filteredSuppliers"
                       :key="sup.id"
                       @mousedown.prevent="selectSupplier(sup)"
-                      class="px-4 py-2.5 hover:bg-accent/10 hover:bg-surface-raised cursor-pointer transition-colors flex items-center justify-between border-b border-slate-50 last:border-0"
+                      class="px-4 py-2.5 hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised cursor-pointer transition-colors flex items-center justify-between border-b border-slate-50 last:border-0"
                     >
                       <div class="text-sm font-bold text-primary">
                         {{ sup.name }}
@@ -779,7 +779,7 @@
                 <button
                   @click="openSupplierModal"
                   type="button"
-                  class="px-4 py-2.5 mb-0.5 bg-accent/10 /30 hover:bg-blue-100 text-accent dark:text-accent border border-blue-200 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
+                  class="px-4 py-2.5 mb-0.5 bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 text-accent dark:text-accent dark:text-accent border border-blue-200 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
                 >
                   {{ tExt.newSupBtn }}
                 </button>
@@ -806,13 +806,13 @@
               <div class="flex items-center gap-3">
                 <button
                   @click="$emit('navigate', 'parts')"
-                  class="text-xs text-amber-600 hover:text-amber-700 hover:underline cursor-pointer"
+                  class="text-xs text-amber-600 dark:text-amber-500 hover:text-amber-700 hover:underline cursor-pointer"
                 >
                   {{ tExt.findPartLink }}
                 </button>
                 <button
                   @click="addPOLine"
-                  class="text-xs bg-accent/10 /30 hover:bg-blue-100 text-accent dark:text-accent px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+                  class="text-xs bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 text-accent dark:text-accent dark:text-accent px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
                 >
                   {{ tExt.addLineBtn }}
                 </button>
@@ -863,7 +863,7 @@
                         v-for="p in getFilteredParts(item.searchQuery)"
                         :key="p.id"
                         @click="selectPartForItem(item, p)"
-                        class="p-2 rounded-lg hover:bg-accent/10 hover:bg-surface-raised cursor-pointer transition-colors border border-transparent hover:border-blue-200"
+                        class="p-2 rounded-lg hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised cursor-pointer transition-colors border border-transparent hover:border-blue-200"
                       >
                         <div class="text-sm font-bold text-primary">
                           {{ p.oem }} - {{ p.name }}
@@ -913,7 +913,7 @@
                 <div class="col-span-1 text-center mt-2">
                   <button
                     @click="removePOLine(index)"
-                    class="text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 p-1.5 rounded-lg transition-colors cursor-pointer"
+                    class="text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:bg-rose-950/30 dark:hover:bg-rose-900/30 p-1.5 rounded-lg transition-colors cursor-pointer"
                   ></button>
                 </div>
               </div>
@@ -926,7 +926,7 @@
           <div class="text-sm text-secondary">
             {{ tExt.poTotalLabel }}:
             <span
-              class="font-black text-accent dark:text-accent text-xl font-mono"
+              class="font-black text-accent dark:text-accent dark:text-accent text-xl font-mono"
               >$ {{ totalPOAmount.toFixed(2) }}</span
             >
           </div>

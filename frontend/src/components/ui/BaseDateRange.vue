@@ -10,7 +10,7 @@
         :class="[
           'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer',
           activeQuick === 7
-            ? 'bg-surface  text-accent shadow-sm'
+            ? 'bg-surface  text-accent dark:text-accent shadow-sm'
             : 'text-muted hover:text-primary dark:hover:text-slate-300',
         ]"
       >
@@ -22,7 +22,7 @@
         :class="[
           'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer',
           activeQuick === 30
-            ? 'bg-surface  text-accent shadow-sm'
+            ? 'bg-surface  text-accent dark:text-accent shadow-sm'
             : 'text-muted hover:text-primary dark:hover:text-slate-300',
         ]"
       >
@@ -40,7 +40,7 @@
         class="relative h-full flex items-center cursor-pointer px-2 rounded-lg hover:bg-surface-raised hover:bg-surface-raised/50 transition-colors group"
       >
         <CalendarIcon
-          class="w-3.5 h-3.5 text-muted mr-1.5 shrink-0 group-hover:text-accent transition-colors"
+          class="w-3.5 h-3.5 text-muted mr-1.5 shrink-0 group-hover:text-accent dark:text-accent transition-colors"
         />
         <span
           class="text-xs font-mono font-bold"
@@ -67,7 +67,7 @@
         class="relative h-full flex items-center cursor-pointer px-2 rounded-lg hover:bg-surface-raised hover:bg-surface-raised/50 transition-colors group"
       >
         <CalendarIcon
-          class="w-3.5 h-3.5 text-muted mr-1.5 shrink-0 group-hover:text-accent transition-colors"
+          class="w-3.5 h-3.5 text-muted mr-1.5 shrink-0 group-hover:text-accent dark:text-accent transition-colors"
         />
         <span
           class="text-xs font-mono font-bold"
@@ -89,7 +89,7 @@
       <button
         v-if="localStart || localEnd"
         @click="clear"
-        class="text-muted hover:text-rose-500 px-1.5 ml-1 shrink-0 cursor-pointer transition-colors text-xs font-bold"
+        class="text-muted hover:text-rose-500 dark:text-rose-400 px-1.5 ml-1 shrink-0 cursor-pointer transition-colors text-xs font-bold"
         title="Limpiar fechas"
       >
         ×

@@ -5,7 +5,7 @@
       class="sticky top-0 z-10 bg-surface-raised/90 /90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line /60"
     >
       <h1 class="text-lg font-bold text-primary mb-3 flex items-center gap-1.5">
-        <ArrowRightLeft :size="18" class="text-accent shrink-0" />
+        <ArrowRightLeft :size="18" class="text-accent dark:text-accent shrink-0" />
         <span>{{ "Movimientos y Cuentas" }}</span>
       </h1>
 
@@ -17,7 +17,7 @@
           @click="switchTab(tab.value)"
           :class="
             currentTab === tab.value
-              ? 'bg-surface  text-accent dark:text-accent shadow-sm'
+              ? 'bg-surface  text-accent dark:text-accent dark:text-accent shadow-sm'
               : 'text-muted '
           "
           class="flex-1 py-1.5 rounded-lg text-xs font-bold transition-all"
@@ -49,10 +49,10 @@
                 class="text-[10px] font-bold px-2 py-0.5 rounded"
                 :class="
                   tx.type === 'IN'
-                    ? 'bg-emerald-50 text-emerald-600'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
                     : tx.type === 'REFUND'
-                      ? 'bg-rose-50 text-rose-600'
-                      : 'bg-amber-50 text-amber-600'
+                      ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+                      : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500'
                 "
               >
                 {{ tx.type }}
@@ -69,7 +69,7 @@
           <div class="text-right shrink-0">
             <p
               class="text-sm font-black font-mono tabular-nums"
-              :class="tx.type === 'IN' ? 'text-emerald-600' : 'text-primary '"
+              :class="tx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary '"
             >
               {{ tx.type === "IN" ? "+" : "-" }}{{ tx.quantity }}
             </p>
@@ -122,10 +122,10 @@
             class="px-3 py-1.5 rounded-lg text-sm font-bold border"
             :class="
               selectedTx.type === 'IN'
-                ? 'bg-emerald-50 text-emerald-600'
+                ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
                 : selectedTx.type === 'REFUND'
-                  ? 'bg-rose-50 text-rose-600'
-                  : 'bg-amber-50 text-amber-600'
+                  ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+                  : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500'
             "
           >
             {{ selectedTx.type }}
@@ -136,7 +136,7 @@
         <div class="bg-surface p-4 rounded-xl border border-line space-y-3">
           <div class="flex justify-between items-center">
             <span class="text-xs font-semibold text-muted">OEM</span>
-            <span class="font-mono font-bold text-accent dark:text-accent">{{
+            <span class="font-mono font-bold text-accent dark:text-accent dark:text-accent">{{
               selectedTx.part_oem
             }}</span>
           </div>
@@ -174,7 +174,7 @@
             <span
               class="text-xl font-black font-mono"
               :class="
-                selectedTx.type === 'IN' ? 'text-emerald-600' : 'text-primary '
+                selectedTx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary '
               "
             >
               ${{ Number(selectedTx.total_amount || 0).toFixed(2) }}

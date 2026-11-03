@@ -54,10 +54,10 @@
               v-for="q in safeFilteredList"
               :key="q.id"
               @click="openDrawer(q)"
-              class="border-b border-line hover:bg-accent/10 transition-colors cursor-pointer group"
+              class="border-b border-line hover:bg-accent/10 dark:bg-accent/20 transition-colors cursor-pointer group"
             >
               <td
-                class="py-4 px-6 font-mono font-black text-accent group-hover:text-accent transition-colors"
+                class="py-4 px-6 font-mono font-black text-accent dark:text-accent group-hover:text-accent dark:text-accent transition-colors"
               >
                 {{ q.quotation_no }}
               </td>
@@ -65,7 +65,7 @@
                 {{ q.client_name }}
               </td>
               <td
-                class="py-4 px-6 text-right font-mono font-black text-emerald-600"
+                class="py-4 px-6 text-right font-mono font-black text-emerald-600 dark:text-emerald-400"
               >
                 ${{ Number(q.total_usd || 0).toFixed(2) }}
               </td>
@@ -93,7 +93,7 @@
                   </button>
                   <button
                     @click="downloadPdf(q.quotation_no)"
-                    class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/60 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                    class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/60 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
                   >
                     {{ tExt.btnDownload }}
                   </button>
@@ -103,7 +103,7 @@
                     :class="{
                       'opacity-40 cursor-not-allowed': q.converted_order_id,
                     }"
-                    class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1 cursor-pointer"
+                    class="px-3 py-1.5 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1 cursor-pointer"
                   >
                     {{
                       q.converted_order_id
@@ -140,7 +140,7 @@
             <p class="text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colQuoteNo }}
             </p>
-            <p class="font-mono text-lg font-black text-accent">
+            <p class="font-mono text-lg font-black text-accent dark:text-accent">
               {{ currentQuote.quotation_no }}
             </p>
           </div>
@@ -154,7 +154,7 @@
             <p class="text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colTotalUsd }}
             </p>
-            <p class="font-mono text-xl font-black text-emerald-600">
+            <p class="font-mono text-xl font-black text-emerald-600 dark:text-emerald-400">
               $ {{ Number(currentQuote.total_usd || 0).toFixed(2) }}
             </p>
           </div>
@@ -221,7 +221,7 @@
           <!-- 左侧删除 -->
           <button
             @click="onDeleteFromDrawer"
-            class="px-5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            class="px-5 py-2.5 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer"
           >
             {{ t.common.delete }}
           </button>
@@ -247,7 +247,7 @@
                 'opacity-40 cursor-not-allowed':
                   currentQuote.converted_order_id,
               }"
-              class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition-colors cursor-pointer flex items-center gap-1"
+              class="px-6 py-2.5 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition-colors cursor-pointer flex items-center gap-1"
             >
               {{
                 currentQuote.converted_order_id

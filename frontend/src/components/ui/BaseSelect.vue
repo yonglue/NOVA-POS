@@ -184,7 +184,7 @@ onUnmounted(() => {
                 ? 'opacity-40 cursor-not-allowed'
                 : 'hover:bg-surface-muted',
               opt.value === modelValue
-                ? 'font-bold text-accent'
+                ? 'font-bold text-accent dark:text-accent'
                 : 'text-primary',
             ]"
             @click="select(opt)"

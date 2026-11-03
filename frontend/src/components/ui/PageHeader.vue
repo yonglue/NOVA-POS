@@ -40,7 +40,7 @@ const subtitleClass = computed(() =>
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div>
       <h2 :class="titleClass">
-        <component :is="icon" :size="iconSize" class="text-accent shrink-0" />
+        <component :is="icon" :size="iconSize" class="text-accent dark:text-accent shrink-0" />
         <span>{{ title }}</span>
       </h2>
       <p v-if="subtitle" :class="subtitleClass">{{ subtitle }}</p>

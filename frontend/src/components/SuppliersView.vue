@@ -4,7 +4,7 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 class="text-xl font-bold text-primary flex items-center gap-2">
-          <Building2 :size="20" class="text-accent" />
+          <Building2 :size="20" class="text-accent dark:text-accent" />
           Proveedores
         </h2>
         <p class="text-xs text-muted mt-1">
@@ -33,7 +33,7 @@
           <button
             v-if="hasPermission('procurement:manage')"
             @click="exportAgingReport"
-            class="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
+            class="flex items-center justify-center gap-2 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
           >
             <Download :size="16" />
             <span>{{ "Exportar Antigüedad" }}</span>
@@ -45,7 +45,7 @@
               class="flex items-center gap-3 mr-2"
             >
               <span
-                class="text-xs font-bold text-accent dark:text-accent bg-accent/10 /30 px-2 py-1 rounded-md border border-blue-100"
+                class="text-xs font-bold text-accent dark:text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 px-2 py-1 rounded-md border border-blue-100"
               >
                 {{ tExt.selected }} {{ selectedIds.length }} {{ tExt.items }}
               </span>
@@ -53,7 +53,7 @@
               <button
                 v-if="hasPermission('procurement:manage')"
                 @click="batchDeleteModalVisible = true"
-                class="text-xs bg-rose-50 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600 border border-rose-200 px-3.5 py-2 rounded-xl font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+                class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200 px-3.5 py-2 rounded-xl font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
               >
                 {{ tExt.batchDelete }}
               </button>
@@ -90,7 +90,7 @@
                   type="checkbox"
                   :checked="isAllSelected"
                   @change="toggleSelectAll"
-                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                  class="rounded border-line-strong text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </th>
               <th class="py-3.5 px-6">{{ tExt.colName }}</th>
@@ -121,7 +121,7 @@
                 detailDrawerVisible && currentSupplier?.id === s.id
                   ? 'bg-accent/5 dark:bg-accent/10 border-l-accent'
                   : selectedIds.includes(s.id)
-                    ? 'bg-accent/10 /20 border-transparent'
+                    ? 'bg-accent/10 dark:bg-accent/20 /20 border-transparent'
                     : 'hover:bg-surface-raised/80 hover:bg-surface-raised/50 border-transparent',
               ]"
             >
@@ -130,7 +130,7 @@
                   type="checkbox"
                   :checked="selectedIds.includes(s.id)"
                   @change="toggleSelect(s.id)"
-                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                  class="rounded border-line-strong text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 />
               </td>
               <td class="py-4 px-6 font-bold text-primary">{{ s.name }}</td>
@@ -144,7 +144,7 @@
                 class="py-4 px-6 font-bold"
                 :class="
                   (s.debt_usd || 0) > 0
-                    ? 'text-rose-600 '
+                    ? 'text-rose-600 dark:text-rose-400 '
                     : 'text-muted dark:text-muted'
                 "
               >
@@ -156,7 +156,7 @@
                   <template v-if="hasPermission('procurement:manage')">
                     <button
                       @click="downloadStatement(s)"
-                      class="text-xs bg-accent/10 hover:bg-blue-100 /30 dark:hover:bg-blue-900/50 text-accent dark:text-accent border border-blue-200 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-2"
+                      class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-blue-100 /30 dark:hover:bg-blue-900/50 text-accent dark:text-accent dark:text-accent border border-blue-200 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-2"
                     >
                       {{ "Estado de cuenta" }}
                     </button>
@@ -171,7 +171,7 @@
                     <button
                       v-if="(s.debt_usd || 0) > 0"
                       @click="openDrawerPayMode(s)"
-                      class="text-xs bg-emerald-50 hover:bg-emerald-100 /30 dark:hover:bg-emerald-900/50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+                      class="text-xs bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 /30 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
                     >
                       {{ tExt.payBtn }}
                     </button>
@@ -183,7 +183,7 @@
                     </button>
                     <button
                       @click="promptDelete(s)"
-                      class="text-xs bg-rose-50 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+                      class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
                     >
                       {{ t.common.delete }}
                     </button>
@@ -228,14 +228,14 @@
               :max="totalPages"
               v-model.number="jumpPageInput"
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ totalPages }} {{ tExt.page }}</span
             >
             <button
               @click="handleJumpPage"
-              class="bg-accent/10 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ tExt.jumpBtn }}
             </button>
@@ -301,12 +301,12 @@
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
             v-if="currentSupplier?.id"
-            class="bg-rose-50/50 /20 p-4 rounded-xl border border-rose-100 /50 space-y-1"
+            class="bg-rose-50/50 dark:bg-rose-950/20 /20 p-4 rounded-xl border border-rose-100 /50 space-y-1"
           >
-            <div class="text-xs text-rose-500 font-semibold">
+            <div class="text-xs text-rose-500 dark:text-rose-400 font-semibold">
               {{ tExt.colDebt }}
             </div>
-            <div class="font-black text-rose-600 text-2xl font-mono">
+            <div class="font-black text-rose-600 dark:text-rose-400 text-2xl font-mono">
               $ {{ (currentSupplier?.debt_usd || 0).toFixed(2) }}
             </div>
           </div>
@@ -382,12 +382,12 @@
         <!-- 付款态 -->
         <div v-else-if="drawerMode === 'pay'" class="space-y-4">
           <div
-            class="bg-rose-50/50 /20 p-3 rounded-xl border border-rose-100 /50"
+            class="bg-rose-50/50 dark:bg-rose-950/20 /20 p-3 rounded-xl border border-rose-100 /50"
           >
-            <div class="text-xs text-rose-500 font-bold">
+            <div class="text-xs text-rose-500 dark:text-rose-400 font-bold">
               {{ tExt.colDebt }}:
             </div>
-            <div class="text-lg font-black text-rose-600 font-mono">
+            <div class="text-lg font-black text-rose-600 dark:text-rose-400 font-mono">
               $ {{ (currentSupplier?.debt_usd || 0).toFixed(2) }}
             </div>
           </div>
@@ -443,7 +443,7 @@
             v-if="drawerMode === 'pay'"
             @click="submitPay"
             :disabled="isSubmittingPay"
-            class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer disabled:opacity-50"
+            class="px-6 py-2.5 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer disabled:opacity-50"
           >
             {{ isSubmittingPay ? tExt.processing : tExt.confirmPay }}
           </button>
@@ -457,22 +457,12 @@
           <button
             v-if="(currentSupplier?.debt_usd || 0) > 0"
             @click="switchToPay"
-            class="flex items-center gap-2 px-5 py-2.5 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+            class="flex items-center gap-2 px-5 py-2.5 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
           >
             {{ tExt.payBtn }}
           </button>
-          <button
-            @click="switchToEdit"
-            class="flex items-center gap-2 px-5 py-2.5 bg-accent/10 text-accent hover:bg-accent/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            {{ t.common.edit }}
-          </button>
-          <button
-            @click="promptDelete(currentSupplier)"
-            class="flex items-center gap-2 px-5 py-2.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            {{ t.common.delete }}
-          </button>
+          
+          
         </template>
       </div>
 

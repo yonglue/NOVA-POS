@@ -73,7 +73,7 @@ defineEmits([
       <button
         v-if="heldOrders.length > 0"
         @click="$emit('open-recall')"
-        class="bg-surface-raised hover:bg-amber-500/10 text-amber-600 border border-line hover:border-amber-300 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
+        class="bg-surface-raised hover:bg-amber-500/10 text-amber-600 dark:text-amber-500 border border-line hover:border-amber-300 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
       >
         <span> {{ t.pos.holdPool }} ({{ heldOrders.length }}) [Ctrl+R]</span>
       </button>
@@ -83,7 +83,7 @@ defineEmits([
       <!-- 跳转到报价界面按钮 -->
       <button
         @click="$emit('goToQuote')"
-        class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 border border-amber-200 /60 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs hover:scale-[1.02]"
+        class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-500 border border-amber-200 /60 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs hover:scale-[1.02]"
       >
         <FileText :size="14" />
         <span>{{ t.pos.goToQuote }}</span>
@@ -91,7 +91,7 @@ defineEmits([
 
       <button
         @click="$emit('open-history')"
-        class="bg-surface-raised hover:bg-surface-muted text-indigo-600 border border-line hover:border-indigo-300 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
+        class="bg-surface-raised hover:bg-surface-muted text-indigo-600 dark:text-indigo-400 border border-line hover:border-indigo-300 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
       >
         <span>{{ t.pos.salesHistory }}</span>
       </button>
@@ -103,7 +103,7 @@ defineEmits([
       </button>
       <button
         @click="$emit('open-help')"
-        class="bg-surface-raised hover:bg-surface-muted text-accent border border-line hover:border-accent/50 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
+        class="bg-surface-raised hover:bg-surface-muted text-accent dark:text-accent border border-line hover:border-accent/50 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
       >
         <span>{{ t.pos.shortcutGuide }}</span>
       </button>

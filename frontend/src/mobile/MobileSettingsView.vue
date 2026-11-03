@@ -2,7 +2,7 @@
   <div class="min-h-full bg-surface-raised pb-24">
     <header class="px-5 pt-8 pb-6">
       <h1 class="text-2xl font-black text-primary flex items-center gap-2">
-        <Settings :size="22" class="text-accent shrink-0" />
+        <Settings :size="22" class="text-accent dark:text-accent shrink-0" />
         <span>{{ "Mi Perfil" }}</span>
       </h1>
       <p class="text-xs text-muted mt-1">{{ "Preferencias y cuenta" }}</p>
@@ -23,7 +23,7 @@
             {{ currentUserObj.username || "Unknown" }}
           </h2>
           <p
-            class="text-[11px] font-bold text-accent dark:text-accent uppercase tracking-wider mt-0.5"
+            class="text-[11px] font-bold text-accent dark:text-accent dark:text-accent uppercase tracking-wider mt-0.5"
           >
             {{ currentUserObj.role || "Staff" }}
           </p>
@@ -45,7 +45,7 @@
         >
           <div class="flex items-center gap-3">
             <div
-              class="w-8 h-8 rounded-lg bg-indigo-50 /30 flex items-center justify-center text-indigo-600"
+              class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 /30 flex items-center justify-center text-indigo-600 dark:text-indigo-400"
             >
               <Moon v-if="isDark" :size="16" />
               <Sun v-else :size="16" />
@@ -72,7 +72,7 @@
     <section class="px-5 mt-4">
       <button
         @click="handleLogout"
-        class="w-full py-4 bg-surface rounded-xl border border-rose-100 /30 flex items-center justify-center gap-2 text-rose-600 font-bold text-sm shadow-sm active:scale-[0.98] transition-transform"
+        class="w-full py-4 bg-surface rounded-xl border border-rose-100 /30 flex items-center justify-center gap-2 text-rose-600 dark:text-rose-400 font-bold text-sm shadow-sm active:scale-[0.98] transition-transform"
       >
         <LogOut :size="18" />
         {{ "Cerrar Sesión" }}

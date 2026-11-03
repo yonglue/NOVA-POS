@@ -65,7 +65,7 @@
               <div class="text-xs text-blue-100 mt-2">{{ wallet.phone }}</div>
             </div>
             <div class="flex justify-center">
-              <Wallet :size="32" class="text-accent" />
+              <Wallet :size="32" class="text-accent dark:text-accent" />
             </div>
           </div>
         </div>
@@ -113,8 +113,8 @@
                     <span
                       :class="
                         row.tx_type === 'credit'
-                          ? 'text-emerald-600 '
-                          : 'text-rose-600 '
+                          ? 'text-emerald-600 dark:text-emerald-400 '
+                          : 'text-rose-600 dark:text-rose-400 '
                       "
                       class="font-bold text-xs"
                     >
@@ -125,8 +125,8 @@
                     class="py-3 px-4 text-right font-mono font-bold"
                     :class="
                       row.tx_type === 'credit'
-                        ? 'text-emerald-600'
-                        : 'text-rose-600'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
                     "
                   >
                     {{ row.amount }}
@@ -236,19 +236,19 @@
               @click="doCredit"
               :disabled="creditLoading"
               data-testid="fmcg-wallet-credit"
-              class="w-full px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold shadow-sm transition-all"
+              class="w-full px-5 py-3 rounded-xl bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold shadow-sm transition-all"
             >
               {{ creditLoading ? loadingLabel : creditBtnLabel }}
             </button>
             <div
               v-if="creditResult"
-              class="text-xs text-emerald-700 bg-emerald-50 /30 rounded-lg p-3"
+              class="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 /30 rounded-lg p-3"
             >
               ✓ {{ creditResult }}
             </div>
             <div
               v-if="creditError"
-              class="text-xs text-rose-700 bg-rose-50 /30 rounded-lg p-3"
+              class="text-xs text-rose-700 bg-rose-50 dark:bg-rose-950/30 /30 rounded-lg p-3"
             >
               {{ creditError }}
             </div>
