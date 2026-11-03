@@ -366,7 +366,7 @@
       :overlay="false"
       :visible="txDialogVisible"
       title="Registrar Movimiento"
-      icon="📝"
+      icon="Nota"
       @close="txDialogVisible = false"
     >
       <template #header-actions>

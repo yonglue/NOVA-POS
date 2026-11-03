@@ -594,7 +594,7 @@
             @click="clientModalVisible = false"
             class="text-muted hover:text-primary text-base font-bold p-1 cursor-pointer"
           >
-            ✕
+            ×
           </button>
         </div>
 
@@ -775,7 +775,7 @@
             @click="newClientModalVisible = false"
             class="text-muted hover:text-primary font-bold text-base p-1"
           >
-            ✕
+            ×
           </button>
         </div>
         <div class="p-5 space-y-4">
@@ -916,7 +916,7 @@
             @click="quoteHistoryModalVisible = false"
             class="text-muted hover:text-primary text-base font-bold p-1 cursor-pointer"
           >
-            ✕
+            ×
           </button>
         </div>
 

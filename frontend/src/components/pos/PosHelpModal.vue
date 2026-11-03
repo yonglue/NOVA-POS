@@ -21,7 +21,7 @@
           @click="$emit('close')"
           class="text-muted hover:text-primary text-base font-bold p-1 cursor-pointer"
         >
-          ✕
+          ×
         </button>
       </div>
 

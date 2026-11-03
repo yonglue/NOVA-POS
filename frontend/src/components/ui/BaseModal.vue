@@ -60,7 +60,7 @@ function setOpen(v) {
             v-if="closable"
             class="text-muted hover:text-secondary text-lg font-bold p-1 cursor-pointer"
             aria-label="Close"
-            >✕</DialogClose
+            >×</DialogClose
           >
         </header>
 

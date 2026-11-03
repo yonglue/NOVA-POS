@@ -139,7 +139,7 @@ onUnmounted(() => {
             aria-label="Clear"
             @click="clear"
           >
-            ✕
+            ×
           </button>
           <svg
             class="w-4 h-4 text-muted"

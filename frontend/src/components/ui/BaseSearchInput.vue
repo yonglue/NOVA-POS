@@ -71,7 +71,7 @@ onUnmounted(() => {
         aria-label="Clear"
         @click="clear"
       >
-        ✕
+        ×
       </button>
     </template>
   </BaseInput>

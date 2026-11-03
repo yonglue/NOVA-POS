@@ -534,7 +534,7 @@
     <SideDrawer
       :visible="isOrderDrawerVisible"
       :title="tExt.orderDetailTitle"
-      icon="📄"
+      icon="Doc"
       @close="isOrderDrawerVisible = false"
     >
       <div class="p-6 space-y-6" v-if="currentOrderDetail">
@@ -733,7 +733,7 @@
             @click="isCreateModalVisible = false"
             class="text-muted hover:text-primary text-lg font-bold cursor-pointer"
           >
-            ✕
+            ×
           </button>
         </div>
         <div class="flex-1 p-6 flex flex-col min-h-0 bg-surface">
@@ -968,7 +968,7 @@
             @click="isSupplierModalVisible = false"
             class="text-muted hover:text-primary font-bold text-base p-1 cursor-pointer"
           >
-            ✕
+            ×
           </button>
         </div>
         <div class="p-5 space-y-4">

@@ -269,7 +269,7 @@
       :overlay="false"
       :visible="detailDrawerVisible"
       :title="drawerTitle"
-      :icon="drawerMode === 'read' ? '🏢' : drawerMode === 'edit' ? '✏️' : '💰'"
+      :icon="drawerMode === 'read' ? 'Empresa' : drawerMode === 'edit' ? '✏️' : '💰'"
       @close="closeDrawer"
     >
       <!-- 只读态：头部操作 -->
@@ -520,7 +520,7 @@
       :visible="unsavedModalVisible"
       title="Cambios sin guardar"
       message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
-      icon="⚠️"
+      icon="⚠"
       :cancel-text="t.common.cancel"
       confirm-text="Salir sin guardar"
       :is-danger="true"

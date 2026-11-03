@@ -88,7 +88,7 @@
         @click="$emit('update:mobileMenuOpen', false)"
         class="md:hidden p-1.5 text-muted hover:text-primary dark:text-muted dark:hover:text-slate-300 rounded-lg cursor-pointer"
       >
-        ✕
+        ×
       </button>
     </div>
 

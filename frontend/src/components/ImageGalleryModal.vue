@@ -16,7 +16,7 @@
           :title="tExt.zoomOut"
           class="hover:text-blue-400 transition-colors cursor-pointer px-1.5 py-0.5 font-bold text-sm"
         >
-          ➖
+          −
         </button>
         <span class="font-mono text-slate-300 w-12 text-center font-bold"
           >{{ Math.round(scale * 100) }}%</span
@@ -41,7 +41,7 @@
         :title="tExt.close"
         class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-slate-700 text-white flex items-center justify-center text-base font-bold transition-all cursor-pointer shadow-lg"
       >
-        ✕
+        ×
       </button>
     </div>
 
@@ -65,14 +65,14 @@
         @click="prev"
         class="absolute left-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-accent text-white flex items-center justify-center text-xl font-bold transition-all cursor-pointer shadow-lg backdrop-blur-md"
       >
-        ❮
+        &lt;
       </button>
 
       <button
         @click="next"
         class="absolute right-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-accent text-white flex items-center justify-center text-xl font-bold transition-all cursor-pointer shadow-lg backdrop-blur-md"
       >
-        ❯
+        &gt;
       </button>
 
       <div

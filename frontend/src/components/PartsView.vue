@@ -871,7 +871,7 @@
       :visible="unsavedModalVisible"
       title="Cambios sin guardar"
       message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
-      icon="⚠️"
+      icon="⚠"
       :cancel-text="t.common.cancel"
       confirm-text="Salir sin guardar"
       :is-danger="true"

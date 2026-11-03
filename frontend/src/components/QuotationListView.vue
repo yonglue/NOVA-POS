@@ -128,7 +128,7 @@
     <SideDrawer
       :visible="drawerVisible"
       :title="tExt.drawerTitle"
-      icon="📄"
+      icon="Doc"
       @close="closeDrawer"
     >
       <div class="p-6 space-y-6" v-if="currentQuote">

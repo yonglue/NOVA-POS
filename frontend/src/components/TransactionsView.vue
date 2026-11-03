@@ -286,7 +286,7 @@
       :overlay="false"
       :visible="detailDrawerVisible"
       :title="tExt.detailTitle"
-      icon="🧾"
+      icon="Recibo"
       @close="closeDrawer"
     >
       <div class="p-6 space-y-6" v-if="currentTx">

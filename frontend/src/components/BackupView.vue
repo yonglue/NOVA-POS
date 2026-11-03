@@ -571,7 +571,7 @@ const triggerBackup = async () => {
   try {
     const res = await apiFetch("/api/backup/trigger", { method: "POST" });
     if (res.ok) {
-      showToast(tExt.value.backupSuccess, "🎉");
+      showToast(tExt.value.backupSuccess, "¡Éxito!");
       await fetchBackups();
     } else {
       showToast(tExt.value.backupFailed, "");
@@ -653,10 +653,10 @@ const tExt = computed(() => {
 const toast = reactive({
   show: false,
   message: "",
-  icon: "🎉",
+  icon: "¡Éxito!",
 });
 
-const showToast = (msg, icon = "🎉") => {
+const showToast = (msg, icon = "¡Éxito!") => {
   toast.message = msg;
   toast.icon = icon;
   toast.show = true;
@@ -691,7 +691,7 @@ const saveSettings = async () => {
       body: JSON.stringify(settings.value),
     });
     if (res.ok) {
-      showToast(tExt.value.toastSettingsSaved, "🎉");
+      showToast(tExt.value.toastSettingsSaved, "¡Éxito!");
     } else {
       const errData = await res.json().catch(() => ({}));
       showToast(

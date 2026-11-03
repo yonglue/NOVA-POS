@@ -128,7 +128,7 @@
             ? tExt.editTitle
             : tExt.addTitle
       "
-      :icon="drawerMode === 'read' ? '💸' : '📝'"
+      :icon="drawerMode === 'read' ? 'Gasto' : 'Nota'"
       @close="closeDrawer"
     >
       <template #header-actions>
@@ -341,7 +341,7 @@
           @click="isAddModalOpen = false"
           class="text-muted hover:text-primary dark:hover:text-slate-200 transition-colors"
         >
-          ✕
+          ×
         </button>
       </div>
       <div class="p-6 space-y-4">

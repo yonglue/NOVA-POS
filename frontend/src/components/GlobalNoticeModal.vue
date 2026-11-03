@@ -30,7 +30,7 @@ defineEmits(["close"]);
             : 'bg-blue-50 /30 text-blue-500',
         ]"
       >
-        <span v-if="isError">✕</span>
+        <span v-if="isError">×</span>
         <span v-else>✓</span>
       </div>
       <div>

@@ -92,7 +92,7 @@
         class="text-muted hover:text-rose-500 px-1.5 ml-1 shrink-0 cursor-pointer transition-colors text-xs font-bold"
         title="Limpiar fechas"
       >
-        ✕
+        ×
       </button>
     </div>
   </div>

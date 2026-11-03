@@ -312,12 +312,12 @@
       "
       :icon="
         drawerMode === 'read'
-          ? '👤'
+          ? User
           : drawerMode === 'create'
-            ? '✨'
+            ? Plus
             : drawerMode === 'repay'
-              ? '💰'
-              : '✏️'
+              ? DollarSign
+              : Edit3
       "
       @close="closeDrawer"
     >
@@ -334,7 +334,7 @@
               @click.stop="switchToRepay"
               class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-600 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
             >
-              {{ tExt.repayBtn }}
+              {{ tExt.repay }}
             </button>
             <button
               @click.stop="onDeleteFromDrawer"
@@ -518,8 +518,6 @@
           />
           <BaseInput v-model="editForm.client_code" :label="'Código Cliente (编号)'" />
           <BaseInput v-model="editForm.store_name" :label="'Tienda'" />
-          <BaseInput v-model.number="editForm.credit_limit" type="number" :label="'Límite de Crédito (额度 USD)'" />
-          <BaseInput v-model.number="editForm.payment_terms" type="number" :label="'Plazo (账期天数)'" />
           <BaseInput v-model="editForm.phone" :label="t.clients.colPhone" />
           <BaseInput
             v-model="editForm.rif_or_cedula"
@@ -685,7 +683,7 @@
             {{ t.common.cancel }}
           </button>
           <button
-            @click="saveClientEdit"
+            @click="saveClient"
             :disabled="isSavingEdit"
             class="px-6 py-2.5 bg-accent hover:bg-accent-hover disabled:bg-blue-300 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
           >
@@ -761,7 +759,7 @@
               @click="statementModalVisible = false"
               class="text-muted hover:text-primary dark:hover:text-slate-200 text-lg font-bold p-1 cursor-pointer"
             >
-              ✕
+              ×
             </button>
           </div>
         </div>
@@ -851,7 +849,7 @@
       :visible="unsavedModalVisible"
       title="Cambios sin guardar"
       message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
-      icon="⚠️"
+      icon="⚠"
       :cancel-text="t.common.cancel"
       confirm-text="Salir sin guardar"
       :is-danger="true"
@@ -872,18 +870,7 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import { ref, computed, watch, toRefs, onMounted, onUnmounted } from "vue";
-import {
-  FileSpreadsheet,
-  Users,
-  Search,
-  Banknote,
-  XCircle,
-  Trash2,
-  Printer,
-  Plus,
-  FileText,
-  Edit3,
-} from "lucide-vue-next";
+import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign } from 'lucide-vue-next';
 import PageHeader from "./ui/PageHeader.vue";
 import { useI18n } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
@@ -1155,7 +1142,7 @@ const switchToEdit = () => {
 };
 
 // 保存编辑
-const saveClientEdit = async () => {
+const saveClient = async () => {
   if (!editForm.value.name) {
     showSuccessModal(tExt.value.nameRequired);
     return;
@@ -1163,17 +1150,28 @@ const saveClientEdit = async () => {
 
   isSavingEdit.value = true;
   try {
-    const res = await apiFetch(`/api/clients/${currentClient.value.id}`, {
-      method: "PUT",
+    const isCreate = drawerMode.value === "create";
+    const url = isCreate ? "/api/clients" : `/api/clients/${currentClient.value.id}`;
+    const method = isCreate ? "POST" : "PUT";
+    
+    const res = await apiFetch(url, {
+      method: method,
       body: JSON.stringify(editForm.value),
     });
 
     if (res.ok) {
       const updated = await res.json();
-      currentClient.value = { ...updated };
-      showSuccessModal(tExt.value.updateSuccess);
-      drawerMode.value = "read";
-      emit("refresh-data");
+      isDirty.value = false; // 保存成功后，先重置脏数据标记
+      if (isCreate) {
+        showSuccessModal(tExt.value.createSuccess || "Cliente creado con éxito");
+        closeDrawer(true); // 强制关闭，跳过拦截
+        emit("refresh-data");
+      } else {
+        currentClient.value = { ...updated };
+        showSuccessModal(tExt.value.updateSuccess);
+        drawerMode.value = "read";
+        emit("refresh-data");
+      }
     } else {
       const err = await res.json().catch(() => ({}));
       const errorMsg =

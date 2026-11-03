@@ -27,7 +27,8 @@
             class="flex items-center justify-between px-6 py-4 border-b border-line shrink-0"
           >
             <div class="flex items-center gap-2">
-              <span class="text-xl">{{ icon }}</span>
+              <component v-if="typeof icon !== 'string'" :is="icon" :size="20" class="text-accent" />
+              <span v-else-if="icon" class="text-xl">{{ icon }}</span>
               <h3 class="font-bold text-primary text-base">{{ title }}</h3>
             </div>
             <div class="flex items-center gap-2">
@@ -39,7 +40,7 @@
                 @click="$emit('close')"
                 class="text-muted hover:text-primary text-lg font-bold cursor-pointer w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-muted transition-colors"
               >
-                ✕
+                ×
               </button>
             </div>
           </div>
