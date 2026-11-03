@@ -239,7 +239,6 @@ def pay_supplier(
 
 # ──────────────────────────── 采购订单接口 ────────────────────────────
 @router.post("/api/purchase-orders")
-@router.post("/api/purchase-orders/create")
 def create_purchase_order(
     payload: CreatePurchaseOrderRequest,
     actor: Actor = Depends(RequirePermission("procurement:view")),

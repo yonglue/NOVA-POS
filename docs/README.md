@@ -18,3 +18,6 @@
 ## 📋 开发计划与测试 (plans/)
 - [国际化改造计划 (i18n)](plans/i18n-overhaul-plan.md) - 多语言支持方案。
 - [端到端测试基线 (E2E)](plans/e2e-baseline.md) - 测试覆盖范围与基准用例。
+
+## 📋 商业化与架构规划
+- [商业化交付与架构规划](./plans/business-and-architecture-plan.md)

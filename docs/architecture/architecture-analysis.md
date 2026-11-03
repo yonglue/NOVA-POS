@@ -1,7 +1,7 @@
 # TOSTIYK ERP 架构分析
 
 > **生成日期**：2026-10-28
-> **依据**：清理后的代码树 + `pytest` 53 passed + 前端 `npm run build` 通过 + `/api/printer` 已下线
+> **依据**：清理后的代码树 + `pytest` 53 passed + 前端 `npm run build` 通过 + `/api/printer 模块已启用，通过 main.py 注册 printer.router。
 > **配套文档**：`docs/architecture.md`（原作者视角）、`docs/e2e-baseline.md`（E2E 基线）
 > **清理前基线**：`docs/repo-structure-baseline.txt`
 
@@ -782,3 +782,4 @@ uploads/
 ```
 
 **安全审计结果：** ✅ 敏感文件从未进入 git 历史，无需轮换。
+> **架构说明**：FMCG 钱包模型位于 `app/plugins/fmcg/models.py`，通过插件机制加载。`Wallet` (`fmcg_wallet`) 按手机号+币种开户，`balance` 为冗余列，真相源在 `WalletLedger` (`fmcg_wallet_ledger`)，对账以 Ledger 为准。POS 开单依赖 `app.plugins.fmcg.services.unit`。

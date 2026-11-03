@@ -257,3 +257,42 @@ def initial_setup(payload: SetupPayload, session: Session = Depends(get_session)
 
 
 
+
+
+# ──────────────────────────── 自助修改密码 ────────────────────────────
+class PasswordChangePayload(BaseModel):
+    old_password: str
+    new_password: str
+
+
+@router.put("/api/auth/password")
+def change_my_password(
+    payload: PasswordChangePayload,
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
+    """当前登录用户修改自己的密码。管理员与员工均可调用。"""
+    if len(payload.new_password) < 8:
+        raise HTTPException(status_code=400, detail="新密码至少 8 位")
+    if payload.old_password == payload.new_password:
+        raise HTTPException(status_code=400, detail="新密码不能与原密码相同")
+
+    user = session.exec(
+        select(AdminUser).where(AdminUser.username == actor.username)
+    ).first()
+    if not user:
+        user = session.exec(
+            select(StaffUser).where(StaffUser.username == actor.username)
+        ).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="账号不存在")
+
+    if not verify_password(payload.old_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="原密码错误")
+
+    user.password_hash = hash_password(payload.new_password)
+    session.add(user)
+    session.commit()
+
+    log_action(session, actor.username, "change_password", f"user={actor.username}")
+    return {"ok": True}

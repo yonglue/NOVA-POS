@@ -1,0 +1,240 @@
+app/routers/audit_logs.py:14:@router.get("/api/audit-logs")
+app/routers/audit_logs.py-15-def get_audit_logs(
+--
+app/routers/auth.py:56:@router.post("/api/auth/login")
+app/routers/auth.py-57-def login_user(
+--
+app/routers/auth.py:112:@router.post("/api/auth/reset-admin")
+app/routers/auth.py-113-def reset_admin_password(
+--
+app/routers/auth.py:142:@router.get("/api/auth/me")
+app/routers/auth.py-143-def get_current_me(
+--
+app/routers/auth.py:154:@router.get("/api/staff")
+app/routers/auth.py-155-def get_staff_list(
+--
+app/routers/auth.py:176:@router.post("/api/staff")
+app/routers/auth.py-177-def create_staff(
+--
+app/routers/auth.py:205:@router.delete("/api/staff/{staff_id}")
+app/routers/auth.py-206-def delete_staff(
+--
+app/routers/auth.py:228:@router.get("/api/auth/setup-status")
+app/routers/auth.py-229-def check_setup_status(session: Session = Depends(get_session)):
+--
+app/routers/auth.py:240:@router.post("/api/auth/setup")
+app/routers/auth.py-241-def initial_setup(payload: SetupPayload, session: Session = Depends(get_session)):
+--
+app/routers/backup.py:11:@router.post("/api/backup/trigger", dependencies=[Depends(require_admin)])
+app/routers/backup.py-12-def trigger_manual_backup():
+--
+app/routers/backup.py:19:@router.get("/api/backup/list", dependencies=[Depends(require_admin)])
+app/routers/backup.py-20-def list_backups():
+--
+app/routers/backup.py:45:@router.get("/api/backup/download/{filename}", dependencies=[Depends(require_admin)])
+app/routers/backup.py-46-def download_backup(filename: str):
+--
+app/routers/clients.py:32:@router.get("/api/clients", response_model=list[Client])
+app/routers/clients.py-33-def get_clients(
+--
+app/routers/clients.py:39:@router.post("/api/clients", response_model=Client)
+app/routers/clients.py-40-def create_client(
+--
+app/routers/clients.py:67:@router.put("/api/clients/{client_id}", response_model=Client)
+app/routers/clients.py-68-def update_client(
+--
+app/routers/clients.py:120:@router.post("/api/clients/repay")
+app/routers/clients.py-121-def client_repayment(
+--
+app/routers/clients.py:189:@router.get("/api/clients/analytics/debt-summary")
+app/routers/clients.py-190-def get_debt_summary(
+--
+app/routers/clients.py:208:@router.get("/api/clients/{client_name}/unpaid-orders")
+app/routers/clients.py-209-def get_client_unpaid_orders(
+--
+app/routers/clients.py:229:@router.delete("/api/clients/{client_id}")
+app/routers/clients.py-230-def delete_client(
+--
+app/routers/clients.py:246:@router.get("/api/clients/{client_id}/statement")
+app/routers/clients.py-247-def get_client_statement(
+--
+app/routers/expenses.py:35:@router.get("/api/expenses")
+app/routers/expenses.py-36-def get_expenses(
+--
+app/routers/expenses.py:51:@router.post("/api/expenses")
+app/routers/expenses.py-52-def create_expense(
+--
+app/routers/expenses.py:74:@router.put("/api/expenses/{expense_id}")
+app/routers/expenses.py-75-def update_expense(
+--
+app/routers/expenses.py:103:@router.delete("/api/expenses/{expense_id}")
+app/routers/expenses.py-104-def delete_expense(
+--
+app/routers/exports.py:44:@router.get("/api/export/transactions", dependencies=[Depends(get_current_actor)])
+app/routers/exports.py-45-def export_transactions_excel(session: Session = Depends(get_session)):
+--
+app/routers/exports.py:55:@router.get("/api/export/quotations", dependencies=[Depends(get_current_actor)])
+app/routers/exports.py-56-def export_quotations_excel(session: Session = Depends(get_session)):
+--
+app/routers/exports.py:65:@router.get("/api/export/audit-logs")
+app/routers/exports.py-66-def export_audit_logs(
+--
+app/routers/exports.py:85:@router.get("/api/export/parts", dependencies=[Depends(get_current_actor)])
+app/routers/exports.py-86-def export_parts_csv(session: Session = Depends(get_session)):
+--
+app/routers/exports.py:95:@router.get("/api/export/clients", dependencies=[Depends(get_current_actor)])
+app/routers/exports.py-96-def export_clients_csv(session: Session = Depends(get_session)):
+--
+app/routers/exports.py:105:@router.post("/api/import/parts", dependencies=[Depends(require_admin)])
+app/routers/exports.py-106-async def import_parts_csv(file: UploadFile = File(...), session: Session = Depends(get_session)):
+--
+app/routers/exports.py:206:@router.get("/api/backup/download", dependencies=[Depends(require_admin)])
+app/routers/exports.py-207-def download_database_backup():
+--
+app/routers/exports.py:213:@router.get("/api/export/template/parts")
+app/routers/exports.py-214-def export_parts_template():
+--
+app/routers/parts.py:77:@router.get("/api/parts", response_model=List[AutoPart])
+app/routers/parts.py-78-def get_parts(
+--
+app/routers/parts.py:85:@router.post("/api/parts")
+app/routers/parts.py-86-def create_part(
+--
+app/routers/parts.py:162:@router.put("/api/parts/{part_id}")
+app/routers/parts.py-163-def update_part(
+--
+app/routers/parts.py:247:@router.delete("/api/parts/{part_id}")
+app/routers/parts.py-248-def delete_part(
+--
+app/routers/parts.py:272:@router.get("/api/parts/search")
+app/routers/parts.py-273-def search_parts(
+--
+app/routers/parts.py:309:@router.get("/api/procurement/suggestions")
+app/routers/parts.py-310-def get_procurement_suggestions(
+--
+app/routers/parts.py:356:@router.post("/api/inventory/audit")
+app/routers/parts.py-357-def audit_inventory(
+--
+app/routers/parts.py:425:@router.post("/api/inventory/stock-in")
+app/routers/parts.py-426-def mobile_stock_in(
+--
+app/routers/pos.py:95:@router.post("/api/pos/orders")
+app/routers/pos.py-96-def create_pos_order(
+--
+app/routers/pos.py:337:@router.get("/api/pos/orders")
+app/routers/pos.py-338-def get_pos_orders(
+--
+app/routers/pos.py:393:@router.post("/api/pos/orders/{order_id}/refund")
+app/routers/pos.py-394-def refund_pos_order(
+--
+app/routers/pos.py:482:@router.get("/api/held-orders")
+app/routers/pos.py-483-def get_held_orders(
+--
+app/routers/pos.py:490:@router.post("/api/held-orders")
+app/routers/pos.py-491-def create_held_order(
+--
+app/routers/pos.py:528:@router.delete("/api/held-orders/{order_id}")
+app/routers/pos.py-529-def delete_held_order(
+--
+app/routers/pos.py:542:@router.post("/api/pos/shift-handover")
+app/routers/pos.py-543-def create_shift_handover(
+--
+app/routers/pos.py:588:@router.get("/api/pos/shift-records")
+app/routers/pos.py-589-def get_shift_records(
+--
+app/routers/printer.py:14:@router.get("/status", dependencies=[Depends(get_current_actor)])
+app/routers/printer.py-15-def status():
+--
+app/routers/printer.py:19:@router.post("/test", dependencies=[Depends(get_current_actor)])
+app/routers/printer.py-20-def test_print():
+--
+app/routers/printer.py:27:@router.post("/receipt", dependencies=[Depends(get_current_actor)])
+app/routers/printer.py-28-def receipt(payload: ReceiptPayload):
+--
+app/routers/purchase_orders.py:44:@router.get("/api/suppliers")
+app/routers/purchase_orders.py-45-def get_suppliers(
+--
+app/routers/purchase_orders.py:53:@router.post("/api/suppliers")
+app/routers/purchase_orders.py-54-def create_supplier(
+--
+app/routers/purchase_orders.py:77:@router.put("/api/suppliers/{supplier_id}")
+app/routers/purchase_orders.py-78-def update_supplier(
+--
+app/routers/purchase_orders.py:105:@router.delete("/api/suppliers/{supplier_id}")
+app/routers/purchase_orders.py-106-def delete_supplier(
+--
+app/routers/purchase_orders.py:129:@router.post("/api/suppliers/{supplier_id}/pay")
+app/routers/purchase_orders.py-130-def pay_supplier(
+--
+app/routers/purchase_orders.py:241:@router.post("/api/purchase-orders")
+app/routers/purchase_orders.py:242:@router.post("/api/purchase-orders/create")
+app/routers/purchase_orders.py-243-def create_purchase_order(
+--
+app/routers/purchase_orders.py:302:@router.put("/api/purchase-orders/{po_id}/cancel")
+app/routers/purchase_orders.py-303-def cancel_purchase_order(
+--
+app/routers/purchase_orders.py:322:@router.post("/api/purchase-orders/{po_id}/receive")
+app/routers/purchase_orders.py-323-def receive_purchase_order(
+--
+app/routers/purchase_orders.py:469:@router.get("/api/purchase-orders")
+app/routers/purchase_orders.py-470-def get_purchase_orders(
+--
+app/routers/purchase_orders.py:476:@router.get("/api/suppliers/{supplier_id}/statement")
+app/routers/purchase_orders.py-477-def get_supplier_statement(
+--
+app/routers/purchase_orders.py:501:@router.get("/api/suppliers/aging-report")
+app/routers/purchase_orders.py-502-def get_aging_report(
+--
+app/routers/quotations.py:27:@router.get("/api/quotations", response_model=List[QuotationRecord])
+app/routers/quotations.py-28-def get_quotations(
+--
+app/routers/quotations.py:35:@router.delete("/api/quotations/{quotation_id}")
+app/routers/quotations.py-36-def delete_quotation(
+--
+app/routers/quotations.py:49:@router.post("/api/quotations/generate")
+app/routers/quotations.py-50-def generate_and_save_quotation(
+--
+app/routers/quotations.py:179:@router.get("/api/quotation/pdf/download", dependencies=[Depends(RequirePermission("pos:access"))])
+app/routers/quotations.py-180-def download_existing_pdf(
+--
+app/routers/quotations.py:266:@router.post("/api/quotations/{quotation_id}/mark-converted")
+app/routers/quotations.py-267-def mark_quotation_converted(
+--
+app/routers/reports.py:78:@router.get("/api/dashboard/stats")
+app/routers/reports.py-79-def get_dashboard_stats(session: Session = Depends(get_session)):
+--
+app/routers/reports.py:120:@router.get("/api/financial/analytics")
+app/routers/reports.py-121-def get_financial_analytics(session: Session = Depends(get_session)):
+--
+app/routers/reports.py:170:@router.get("/api/sales/overview")
+app/routers/reports.py-171-def get_sales_overview(
+--
+app/routers/reports.py:275:@router.get("/api/reports/trend-7days")
+app/routers/reports.py-276-def get_7day_trend(session: Session = Depends(get_session)):
+--
+app/routers/settings.py:26:@router.get("/api/settings")
+app/routers/settings.py-27-def get_settings(
+--
+app/routers/settings.py:43:@router.post("/api/settings")
+app/routers/settings.py-44-def update_settings(
+--
+app/routers/settings.py:63:@router.get("/api/settings/bcv-rate")
+app/routers/settings.py-64-def get_bcv_rate(session: Session = Depends(get_session)):
+--
+app/routers/settings.py:68:@router.post("/api/settings/bcv-rate")
+app/routers/settings.py-69-def update_bcv_rate(
+--
+app/routers/settings.py:83:@router.post("/api/settings/cleanup")
+app/routers/settings.py-84-def cleanup_database(
+--
+app/routers/system.py:14:@router.get("/api/system/version")
+app/routers/system.py-15-def get_version():
+--
+app/routers/transactions.py:49:@router.get("/api/transactions")
+app/routers/transactions.py-50-def get_transactions(
+--
+app/routers/transactions.py:127:@router.post("/api/transactions", response_model=InventoryTransaction)
+app/routers/transactions.py-128-def create_transaction(
+--
+app/routers/transactions.py:202:@router.delete("/api/transactions/{tx_id}")
+app/routers/transactions.py-203-def delete_transaction(

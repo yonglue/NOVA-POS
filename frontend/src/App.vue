@@ -62,6 +62,13 @@
               <span class="text-xs font-bold text-slate-700 dark:text-slate-200 cursor-default">{{ currentUserObj.username }}</span>
             </div>
 
+            <!-- 修改密码按钮 -->
+            <button @click="showChangePwd = true" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer" title="修改密码">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+              </svg>
+            </button>
+
             <!-- 5. 退出登录按钮 -->
             <button @click="handleLogout" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer" title="Logout">
               <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -357,9 +364,13 @@
 
   </div>
   <UpdateBanner :visible="isLoggedIn" />
+  <ChangePasswordModal v-model="showChangePwd" />
 </template>
 
 <script setup>
+import ChangePasswordModal from './components/ChangePasswordModal.vue'
+const showChangePwd = ref(false)
+
 
 const handleCreatePoFromSuggestions = (items) => {
   pendingPoItems.value = items

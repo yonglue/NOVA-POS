@@ -40,3 +40,5 @@ PWA 局域网部署，发版时**必须同步修改以下 3 处版本号**：
 - [ ] 移动端扫码接 EAN-13（当前仅 QR，用 jsQR）
 - [ ] B4 标签打印（需对接打印代理，独立迭代）
 - [ ] 供应商应付账单进阶
+
+> **架构说明**：FMCG 钱包模型位于 `app/plugins/fmcg/models.py`，通过插件机制加载。`Wallet` (`fmcg_wallet`) 按手机号+币种开户，`balance` 为冗余列，真相源在 `WalletLedger` (`fmcg_wallet_ledger`)，对账以 Ledger 为准。POS 开单依赖 `app.plugins.fmcg.services.unit`。
