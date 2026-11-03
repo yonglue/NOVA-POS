@@ -1,4 +1,4 @@
-"""Tostiyk (TK) ERP —— 后端应用包。
+"""TOS ERP —— 后端应用包。
 
 模块划分::
 
@@ -11,4 +11,4 @@
     app.main        FastAPI 实例装配
 """
 
-__version__ = "4.4.0"
+__version__ = "4.5.0"

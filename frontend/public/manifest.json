@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "TOSTIYK ERP",
-  "short_name": "TOSTIYK",
+  "name": "TOS ERP",
+  "short_name": "TOS",
   "description": "Automotive Parts & Business Management System",
   "start_url": "/",
   "display": "standalone",

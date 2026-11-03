@@ -78,7 +78,7 @@ export function generateReceiptHtml(data) {
         
         <div class="text-center" style="margin-top: 20px;">
           ¡Gracias por su compra!<br>
-          TOSTIYK ERP
+          TOS ERP
         </div>
       </body>
     </html>

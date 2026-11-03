@@ -1,11 +1,11 @@
 services:
   backend:
-    image: tostiyk-erp-backend:v1.0
+    image: tos-erp-backend:v1.0
     build: .
     restart: unless-stopped
     volumes:
       - ./data:/app/data
-      - ./tostiyk_erp.db:/app/tostiyk_erp.db   # 🔴 P0：运行库在根目录，必须持久化
+      - ./tos_erp.db:/app/tos_erp.db   # 🔴 P0：运行库在根目录，必须持久化
       - ./uploads:/app/uploads
       - ./backups:/app/backups
     environment:
@@ -20,7 +20,7 @@ services:
       - "8000"
 
   frontend:
-    image: tostiyk-erp-frontend:v1.0
+    image: tos-erp-frontend:v1.0
     build: ./frontend
     restart: unless-stopped
     ports:

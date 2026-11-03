@@ -268,7 +268,7 @@
               <div>{{ '¡Gracias por su compra!' }}</div>
               <div>{{ 'Cambios dentro de 7 dias con recibo' }}</div>
               <div>Tel: {{ printData.phone || 'N/A' }}</div>
-              <div class="font-bold">Tostiyk (TK) ERP</div>
+              <div class="font-bold">TOS ERP</div>
             </div>
             
             <div class="mt-4 flex flex-col items-center">
@@ -500,7 +500,7 @@
         <div class="border-t border-dashed border-black my-2"></div>
         <div class="text-center text-[10px]">
           <p>{{ tExt.printThanks }}</p>
-          <p class="font-bold">Tostiyk (TK) ERP</p>
+          <p class="font-bold">TOS ERP</p>
         </div>
       </div>
     </div>
@@ -1798,7 +1798,7 @@ const autoPrintReceipt = async (receiptData) => {
   if (isConnected.value) {
     printReceipt({
       lang: 'es',
-      companyName: receiptData.company_name || systemConfig.value?.company_name || 'Tostiyk ERP',
+      companyName: receiptData.company_name || systemConfig.value?.company_name || 'TOS ERP',
       companyRif: receiptData.rif || systemConfig.value?.rif || '',
       companyAddress: receiptData.address || systemConfig.value?.address || '',
       companyPhone: receiptData.phone || systemConfig.value?.phone || '',

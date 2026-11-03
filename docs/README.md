@@ -1,6 +1,6 @@
-# Tostiyk ERP 文档中心
+# TOS ERP 文档中心
 
-欢迎来到 Tostiyk ERP 的开发文档。为了保持清晰，文档已按模块分类：
+欢迎来到 TOS ERP 的开发文档。为了保持清晰，文档已按模块分类：
 
 ## 🏗️ 架构与设计 (architecture/)
 - [系统架构设计](architecture/architecture.md) - 整体技术栈、模块划分、数据流。

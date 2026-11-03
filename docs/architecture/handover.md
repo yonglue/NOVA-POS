@@ -1,4 +1,4 @@
-- - # 📋 TOSTIYK ERP 核心维护交接文档
+- - # 📋 TOS ERP 核心维护交接文档
   
     > **更新周期**：2026-10-22 至 2026-10-26
     > **文档目的**：记录系统核心底层重构、移动端 PWA 落地、商业级 Docker 交付流水线、安全审计修复以及自动化测试体系，避免回退或误改。
@@ -91,7 +91,7 @@
     
     ## 五、核心运维与常见问题排查
     
-    1. **Docker 镜像缓存**：如果修改了后端代码但测试时没生效，请使用 `docker rmi tostiyk-erp-backend:v1.0 -f` 强删旧镜像，再执行 `./scripts/build_delivery.sh`。
+    1. **Docker 镜像缓存**：如果修改了后端代码但测试时没生效，请使用 `docker rmi tos-erp-backend:v1.0 -f` 强删旧镜像，再执行 `./scripts/build_delivery.sh`。
     2. **iOS 首次加载慢/报错**：PWA 的 `sw.js` 缓存极强，若更新前端后手机端白屏，请清除 Safari 网站数据或卸载桌面 PWA 图标后重装。
     3. **`config.py` 依赖地雷**：`app/main.py` 与 `app/routers/auth.py` 依赖了 `config.py` 中的大量环境变量常量（如 `MASTER_SECURITY_PIN`、`ADMIN_PASSWORD_IS_EXPLICIT`）。切勿随意精简该文件，否则会导致 `ImportError` 容器无限重启。
     4. **容器启动顺序**：必须确保后端（FastAPI + Alembic）启动完毕后，Nginx 才能反向代理成功。
@@ -131,7 +131,7 @@
        - 目前系统管理员密码仍为 `x`（演示环境遗留）。
        - 曾配置过的 `TK_MASTER_PIN`（超级密码）和 `TK_JWT_SECRET` 已泄露在 Git 历史记录中。
        - **处理建议**：需在交付前使用强密码覆盖现有密码，并清理 Git 历史中的 `.env` 文件记录（如使用 `git filter-repo` 或 BFG）。
-    2. **PWA 缓存策略**：当前 `sw.js` 采用网络优先，若以后前端发版，已安装的 App 可能会短暂看到旧代码，需引入带版本号的 Cache（如 `tostiyk-erp-v2`）并做主动更新提示。
+    2. **PWA 缓存策略**：当前 `sw.js` 采用网络优先，若以后前端发版，已安装的 App 可能会短暂看到旧代码，需引入带版本号的 Cache（如 `tos-erp-v2`）并做主动更新提示。
     3. **生产环境代理**：目前 PWA 跑在 `4173` 端口，依赖 Vite 的 `preview.proxy` 转发 API。生产环境（Nginx）需配置 `/api` 的反向代理指向后端 `8000` 端口，或使用 `.env` 设定真实的 `VITE_API_BASE`。
     
     ### 🟡 P1：需要补齐的坑
@@ -700,7 +700,7 @@ app/main.py L106 明确注释：首次使用时不再自动创建 admin，交由
   - `dismiss()` 记录当前版本，`reload()` 刷新页面
 - `frontend/src/components/UpdateBanner.vue`（新建，64 行）：顶部黄条通知条
 - `frontend/src/App.vue`：挂载 `<UpdateBanner :visible="isLoggedIn" />`
-- `frontend/src/mobile/MobileSettingsView.vue`：底部显示 `TOSTIYK ERP · v{version}`
+- `frontend/src/mobile/MobileSettingsView.vue`：底部显示 `TOS ERP · v{version}`
 
 ### 设计决策
 - **不动 sw.js**：现有 network-first + CACHE_VERSION 已是正确策略，多此一举

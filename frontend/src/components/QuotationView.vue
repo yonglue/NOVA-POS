@@ -1042,7 +1042,7 @@ const printQuotationReceipt = async () => {
   try {
     await printReceipt({
       lang: 'es',
-      companyName: systemConfig.value?.company_name || 'Tostiyk ERP',
+      companyName: systemConfig.value?.company_name || 'TOS ERP',
       companyRif: systemConfig.value?.rif || '',
       companyAddress: systemConfig.value?.address || '',
       companyPhone: systemConfig.value?.phone || '',

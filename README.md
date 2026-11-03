@@ -1,4 +1,4 @@
-# Tostiyk (TK) ERP — 多行业进销存 / 报价 / POS 系统
+# TOS ERP — 多行业进销存 / 报价 / POS 系统
 
 委内瑞拉多行业商品管理系统：库存、客户挂账、采购收货、报价单 PDF、POS 收银、BCV 汇率、审计日志。
 
@@ -36,7 +36,7 @@
 │       └── components/       #   视图组件 + 可复用弹窗（ConfirmDialog 等）
 ├── uploads/              # 商品图片 + 生成的报价单 PDF（不进版本库）
 ├── backups/              # 本地数据库备份归档（不进版本库）
-└── tostiyk_erp.db        # SQLite 数据库（不进版本库）
+└── tos_erp.db        # SQLite 数据库（不进版本库）
 ```
 
 ## 启动
@@ -144,9 +144,9 @@ location /         { root /path/to/frontend/dist; try_files $uri /index.html; }
 
 ## 数据库与备份
 
-- 数据库文件固定为项目根目录的 `tostiyk_erp.db`（绝对路径，与启动目录无关）。
+- 数据库文件固定为项目根目录的 `tos_erp.db`（绝对路径，与启动目录无关）。
 - 运行中下载备份：`GET /api/backup/download`。
-- 手工备份：`cp tostiyk_erp.db backups/tostiyk_erp_$(date +%F).db`。
+- 手工备份：`cp tos_erp.db backups/tostiyk_erp_$(date +%F).db`。
 
 ## 不进版本库的资源
 
@@ -365,7 +365,7 @@ DROP TABLE inventorytransactions;
 
 
 
-TOSTIYK ERP (多行业多币种经营系统)
+TOS ERP (多行业多币种经营系统)
 ├── 1. 基础与安全层
 │   ├── 登录与鉴权 (JWT Token, Token复核拦截 401)
 │   ├── 权限控制 (角色: 超管/店长/收银/仓管; 细粒度权限键值控制)

@@ -5,7 +5,7 @@
     <header class="px-5 pt-6 pb-4 flex items-center justify-between">
       <div>
         <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">{{ todayDate }}</p>
-        <h1 class="text-lg font-bold text-primary  mt-0.5">{{ 'Cabina TOSTIYK' }}</h1>
+        <h1 class="text-lg font-bold text-primary  mt-0.5">{{ 'Cabina TOS' }}</h1>
       </div>
       <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
         {{ userInitial }}

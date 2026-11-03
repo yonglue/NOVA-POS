@@ -48,7 +48,7 @@ def export_transactions_excel(session: Session = Depends(get_session)):
         ([t.id, t.timestamp, t.part_oem, t.part_name, t.type, t.quantity,
           t.unit_price, t.total_amount, t.customer_or_supplier] for t in txs),
         ["单据编号", "时间", "OEM编号", "配件名称", "操作类型", "数量", "单价(USD)", "总金额(USD)", "客户/供应商"],
-        "Tostiyk_Transactions.csv",
+        "TOS_Transactions.csv",
     )
 
 
@@ -58,7 +58,7 @@ def export_quotations_excel(session: Session = Depends(get_session)):
     return _csv_response(
         ([q.quotation_no, q.timestamp, q.client_name, q.total_usd, q.total_bs, q.bcv_rate] for q in quotes),
         ["报价单号", "生成时间", "客户名称", "总价(USD)", "总价(Bs.)", "当时BCV汇率"],
-        "Tostiyk_Quotations.csv",
+        "TOS_Quotations.csv",
     )
 
 
@@ -78,7 +78,7 @@ def export_audit_logs(
     return _csv_response(
         ([l.id, l.username, l.role, l.action, l.details, l.created_at] for l in logs),
         ["ID", "Username", "Role", "Action", "Details", "Timestamp"],
-        "tostiyk_audit_logs.csv",
+        "tos_audit_logs.csv",
     )
 
 
@@ -88,7 +88,7 @@ def export_parts_csv(session: Session = Depends(get_session)):
     return _csv_response(
         ([p.oem, p.name, p.brand, p.category, p.stock, p.price, p.cost_price, p.bin_location, p.cross_references] for p in parts),
         ["oem", "name", "brand", "category", "stock", "price", "cost_price", "bin_location", "cross_references"],
-        "Tostiyk_Parts_Catalog.csv",
+        "TOS_Parts_Catalog.csv",
     )
 
 
@@ -98,7 +98,7 @@ def export_clients_csv(session: Session = Depends(get_session)):
     return _csv_response(
         ([c.name, c.phone, c.address, c.rif_or_cedula, c.client_type, c.debt, c.notes] for c in clients),
         ["Name", "Phone", "Address", "RIF/Cedula", "Type", "Debt(USD)", "Notes"],
-        "Tostiyk_Clients_Directory.csv",
+        "TOS_Clients_Directory.csv",
     )
 
 
@@ -206,7 +206,7 @@ async def import_parts_csv(file: UploadFile = File(...), session: Session = Depe
 @router.get("/api/backup/download", dependencies=[Depends(require_admin)])
 def download_database_backup():
     if DB_PATH.exists():
-        return FileResponse(str(DB_PATH), media_type="application/x-sqlite3", filename="tostiyk_backup.db")
+        return FileResponse(str(DB_PATH), media_type="application/x-sqlite3", filename="tos_backup.db")
     raise HTTPException(status_code=404, detail=t("EXPORT_DB_NOT_FOUND"))
 
 

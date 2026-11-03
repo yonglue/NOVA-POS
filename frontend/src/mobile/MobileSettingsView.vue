@@ -64,7 +64,7 @@
     <!-- 系统版本显示 -->
     <div class="px-5 mt-8 mb-4 text-center">
       <p class="text-[10px] text-slate-400 dark:text-muted font-mono">
-        TOSTIYK ERP · v{{ serverVersion }}
+        TOS ERP · v{{ serverVersion }}
         <span v-if="buildDate"> · {{ buildDate }}</span>
       </p>
     </div>

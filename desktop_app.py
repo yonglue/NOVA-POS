@@ -100,7 +100,7 @@ def start_backend():
 
 def show_activation_window():
     root = tk.Tk()
-    root.title("Tostiyk ERP - 软件激活")
+    root.title("TOS ERP - 软件激活")
     root.geometry("450x250")
     root.eval('tk::PlaceWindow . center')
     
@@ -185,7 +185,7 @@ if __name__ == '__main__':
 
     # 5. 显示一个“保持运行”的常驻小窗口
     root = tk.Tk()
-    root.title("Tostiyk ERP - 正在运行")
+    root.title("TOS ERP - 正在运行")
     root.geometry("300x120")
     root.eval('tk::PlaceWindow . center')
     

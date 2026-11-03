@@ -39,7 +39,7 @@ test('财务 - 供应商付款核销', async ({ page, request }) => {
   if (!createRes.ok()) throw new Error(`创建供应商失败: ${createRes.status()}`)
 
   // 2. 用 SQL 强行给它注入 $100 欠款
-  const dbPath = path.resolve(__dirname, '../../tostiyk_erp.db')
+  const dbPath = path.resolve(__dirname, '../../tos_erp.db')
   // 注意：表名可能是 supplier 或者 suppliers，字段可能是 debt 或 debt_usd
   execSync(`sqlite3 "${dbPath}" "UPDATE suppliers SET debt_usd = 100.0 WHERE name = '${supName}';"`)
   // 如果上面报错找不到表，尝试大写 Supplier 等

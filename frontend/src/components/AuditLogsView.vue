@@ -317,7 +317,7 @@ const exportAuditLogsCsv = () => {
   link.setAttribute("href", url)
   
   const dateStr = new Date().toISOString().slice(0, 10)
-  link.setAttribute("download", `tostiyk_audit_logs_${dateStr}.csv`)
+  link.setAttribute("download", `tos_audit_logs_${dateStr}.csv`)
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)

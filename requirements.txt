@@ -1,4 +1,4 @@
-# Tostiyk ERP — 后端依赖（Python 3.12+，已在 3.14 验证）
+# TOS ERP — 后端依赖（Python 3.12+，已在 3.14 验证）
 # 安装： python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 # 全部升级： .venv/bin/pip install -U -r requirements.txt
 

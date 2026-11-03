@@ -258,7 +258,7 @@ def download_existing_pdf(
     if files:
         files.sort(key=lambda x: os.path.getmtime(os.path.join(UPLOAD_DIR, x)), reverse=True)
         latest_pdf = os.path.join(UPLOAD_DIR, files[0])
-        return FileResponse(latest_pdf, media_type="application/pdf", filename="Tostiyk_Quotation.pdf")
+        return FileResponse(latest_pdf, media_type="application/pdf", filename="TOS_Quotation.pdf")
 
     raise HTTPException(status_code=404, detail=t("QUOTE_PDF_NOT_FOUND"))
 

@@ -22,7 +22,7 @@ BASE_DIR: Path = TK_BASE_DIR
 # ──────────────────────────── 路径 ────────────────────────────
 # config.py 位于 <项目根>/app/config.py，因此上溯两级即项目根
 
-DB_PATH: Path = BASE_DIR / "tostiyk_erp.db"
+DB_PATH: Path = BASE_DIR / "tos_erp.db"
 UPLOAD_DIR: Path = BASE_DIR / "uploads"
 FONT_PATH: Path = BASE_DIR / "assets" / "fonts" / "NotoSans-Regular.ttf"
 FONT_PATH_BOLD: Path = BASE_DIR / "assets" / "fonts" / "NotoSans-Bold.ttf"

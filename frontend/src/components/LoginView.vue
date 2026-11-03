@@ -14,7 +14,7 @@
       <div class="w-24 h-24 rounded-[2rem] bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-sm mb-8 animate-float">
         <Cpu :size="48" />
       </div>
-      <h1 class="text-5xl font-black text-primary  tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-slate-800 to-slate-500 dark:from-white dark:to-slate-400">TOSTIYK ERP</h1>
+      <h1 class="text-5xl font-black text-primary  tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-slate-800 to-slate-500 dark:from-white dark:to-slate-400">TOS ERP</h1>
       <p class="text-muted  mt-5 max-w-md text-center leading-relaxed text-lg font-medium">{{ 'Sistema ERP Multimoneda Multisector.' }}<br><span class="text-sm">{{ 'Inventario, Caja y Finanzas en un solo lugar.' }}</span>
       </p>
     </div>
@@ -23,7 +23,7 @@
       <div class="w-full max-w-md bg-surface/70 /60 backdrop-blur-2xl border border-white/60 /50 rounded-xl shadow-2xl p-7 sm:p-9 transition-all duration-500">
         <div class="lg:hidden flex flex-col items-center mb-8">
           <div class="w-16 h-16 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-lg mb-4"><Cpu :size="32" /></div>
-          <h1 class="text-2xl font-black text-primary ">TOSTIYK ERP</h1>
+          <h1 class="text-2xl font-black text-primary ">TOS ERP</h1>
         </div>
 
         <div v-if="isChecking" class="py-16 flex flex-col items-center text-slate-400">

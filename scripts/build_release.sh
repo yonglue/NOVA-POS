@@ -1,8 +1,8 @@
 #!/bin/bash
 # 一键生成干净的客户交付包
 
-RELEASE_DIR="tostiyk_erp_release"
-ZIP_NAME="tostiyk_erp_delivery_$(date +%Y%m%d).zip"
+RELEASE_DIR="tos_erp_release"
+ZIP_NAME="tos_erp_delivery_$(date +%Y%m%d).zip"
 
 echo "🧹 正在清理旧的发布目录..."
 rm -rf "$RELEASE_DIR" "$ZIP_NAME"
