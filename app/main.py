@@ -139,7 +139,7 @@ async def lifespan(app: FastAPI):
         backup_task.cancel()
 
 
-app = FastAPI(title="TOSTIKYK ERP API", version=__version__, lifespan=lifespan)
+app = FastAPI(title="TOS ERP API", version=__version__, lifespan=lifespan)
 
 # 前端来源白名单由 TK_CORS_ORIGINS 控制
 app.add_middleware(
@@ -180,7 +180,7 @@ _plugin_registry.install_routes(app)
 
 @app.get("/")
 def read_root():
-    return {"message": "TOSTIKYK ERP API is running", "version": __version__}
+    return {"message": "TOS ERP API is running", "version": __version__}
 
 
 
