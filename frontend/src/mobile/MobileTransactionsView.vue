@@ -2,7 +2,7 @@
   <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
     <!-- 顶部固定区 -->
     <div
-      class="sticky top-0 z-10 bg-surface-raised/90 /90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line /60"
+      class="sticky top-0 z-10 bg-surface-raised/90  backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line "
     >
       <h1 class="text-lg font-bold text-primary mb-3 flex items-center gap-1.5">
         <ArrowRightLeft :size="18" class="text-accent dark:text-accent shrink-0" />
@@ -10,14 +10,14 @@
       </h1>
 
       <!-- 筛选 Tab -->
-      <div class="flex bg-slate-200/60 /80 p-1 rounded-xl">
+      <div class="flex bg-slate-200/60  p-1 rounded-xl">
         <button
           v-for="tab in tabs"
           :key="tab.value"
           @click="switchTab(tab.value)"
           :class="
             currentTab === tab.value
-              ? 'bg-surface  text-accent dark:text-accent dark:text-accent shadow-sm'
+              ? 'bg-surface  text-accent dark:text-accent shadow-sm'
               : 'text-muted '
           "
           class="flex-1 py-1.5 rounded-lg text-xs font-bold transition-all"
@@ -49,10 +49,10 @@
                 class="text-[10px] font-bold px-2 py-0.5 rounded"
                 :class="
                   tx.type === 'IN'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
                     : tx.type === 'REFUND'
-                      ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
-                      : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500'
+                      ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+                      : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500'
                 "
               >
                 {{ tx.type }}
@@ -69,7 +69,7 @@
           <div class="text-right shrink-0">
             <p
               class="text-sm font-black font-mono tabular-nums"
-              :class="tx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400' : 'text-primary '"
+              :class="tx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary '"
             >
               {{ tx.type === "IN" ? "+" : "-" }}{{ tx.quantity }}
             </p>
@@ -90,7 +90,7 @@
       v-if="selectedTx"
       ref="panelRef"
       :style="swipeStyle"
-      class="fixed inset-0 z-50 bg-surface-raised flex flex-col"
+      class="fixed inset-0 z-[100] bg-surface-raised flex flex-col"
     >
       <header
         class="px-5 py-4 flex items-center justify-between border-b border-line bg-surface shrink-0"
@@ -122,10 +122,10 @@
             class="px-3 py-1.5 rounded-lg text-sm font-bold border"
             :class="
               selectedTx.type === 'IN'
-                ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
+                ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
                 : selectedTx.type === 'REFUND'
-                  ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
-                  : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500'
+                  ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+                  : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500'
             "
           >
             {{ selectedTx.type }}
@@ -136,7 +136,7 @@
         <div class="bg-surface p-4 rounded-xl border border-line space-y-3">
           <div class="flex justify-between items-center">
             <span class="text-xs font-semibold text-muted">OEM</span>
-            <span class="font-mono font-bold text-accent dark:text-accent dark:text-accent">{{
+            <span class="font-mono font-bold text-accent dark:text-accent">{{
               selectedTx.part_oem
             }}</span>
           </div>
@@ -174,7 +174,7 @@
             <span
               class="text-xl font-black font-mono"
               :class="
-                selectedTx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400' : 'text-primary '
+                selectedTx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary '
               "
             >
               ${{ Number(selectedTx.total_amount || 0).toFixed(2) }}

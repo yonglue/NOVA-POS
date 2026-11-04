@@ -1,21 +1,35 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
-import fs from 'fs'
-import path from 'path'
 
 export default defineConfig({
   plugins: [vue()],
+  
+  preview: {
+    host: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/uploads': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        secure: false
+      }
+    }
+  },
   server: {
-    host: '0.0.0.0', // 仅限本地访问  // 允许局域网任何设备访问: '127.0.0.1'
+    host: '0.0.0.0',
     port: 5173,
-    https: false,      // 关闭 HTTPS，免去证书烦恼
-        proxy: {
+    https: false,
+    proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         secure: false
       },
-      '/uploads': { // 🌟 紧急修复：把图片请求也转发给后端
+      '/uploads': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         secure: false

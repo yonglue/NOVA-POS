@@ -90,8 +90,8 @@
                 title="User"
               >
                 {{
-                  currentUserObj.username
-                    ? currentUserObj.username.charAt(0)
+                  currentUserObj?.username
+                    ? currentUserObj?.username.charAt(0)
                     : "U"
                 }}
                 <span
@@ -99,7 +99,7 @@
                 ></span>
               </div>
               <span class="text-xs font-bold text-primary cursor-default">{{
-                currentUserObj.username
+                currentUserObj?.username
               }}</span>
             </div>
 
@@ -618,7 +618,7 @@
 </template>
 
 <script setup>
-import ChangePasswordModal from "./components/ChangePasswordModal.vue";
+const ChangePasswordModal = defineAsyncComponent(() => import("./components/ChangePasswordModal.vue"));
 const showChangePwd = ref(false);
 
 const handleCreatePoFromSuggestions = (items) => {
@@ -663,12 +663,12 @@ import { enqueueToOffline } from "./composables/useOfflineQueue";
 setOfflineEnqueue(enqueueToOffline);
 import { useI18n } from "./composables/useI18n";
 
-import Sidebar from "./components/Sidebar.vue";
-import SideDrawer from "./components/SideDrawer.vue";
+const Sidebar = defineAsyncComponent(() => import("./components/Sidebar.vue"));
+const SideDrawer = defineAsyncComponent(() => import("./components/SideDrawer.vue"));
 import ThemeSwitcher from "./components/ThemeSwitcher.vue";
-import LoginView from "./components/LoginView.vue";
-import ConfirmDialog from "./components/ConfirmDialog.vue";
-import ImageGalleryModal from "./components/ImageGalleryModal.vue";
+const LoginView = defineAsyncComponent(() => import("./components/LoginView.vue"));
+const ConfirmDialog = defineAsyncComponent(() => import("./components/ConfirmDialog.vue"));
+const ImageGalleryModal = defineAsyncComponent(() => import("./components/ImageGalleryModal.vue"));
 import GlobalNoticeModal from "./components/GlobalNoticeModal.vue";
 import GlobalSearchModal from "./components/GlobalSearchModal.vue";
 import MobileLayout from "./mobile/MobileLayout.vue";

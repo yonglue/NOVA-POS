@@ -8,8 +8,8 @@ export function usePermissions() {
   // 权限校验工具
   const hasPermission = (permKey) => {
     if (!currentUserObj.value) return false;
-    const role = currentUserObj.value.role || "staff";
-    const perms = currentUserObj.value.permissions || [];
+    const role = currentUserObj.value?.role || "staff";
+    const perms = currentUserObj.value?.permissions || [];
     if (role === "super_admin" || role === "admin" || perms.includes("*"))
       return true;
     return perms.includes(permKey);

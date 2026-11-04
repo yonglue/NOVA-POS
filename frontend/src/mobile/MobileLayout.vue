@@ -19,7 +19,7 @@
     <!-- 底部导航 (5 个 Tab) -->
     <!-- 修复：给底部加上 pb-safe，避免被 iOS 的底部横条遮挡 -->
     <nav
-      class="fixed bottom-0 left-0 right-0 bg-surface/95 /95 backdrop-blur-xl border-t border-line flex items-center justify-around z-50 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))]"
+      class="fixed bottom-0 left-0 right-0 bg-surface border-t border-line flex items-center justify-around z-40 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))]"
     >
       <button
         v-for="tab in tabs"
@@ -28,7 +28,7 @@
         class="flex flex-col items-center justify-center w-full h-[68px] gap-1 transition-colors"
         :class="
           activeTab === tab.key
-            ? 'text-accent dark:text-accent dark:text-accent'
+            ? 'text-accent dark:text-accent'
             : 'text-muted'
         "
       >

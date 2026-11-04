@@ -1,27 +1,20 @@
 <!-- src/components/TrendChart.vue -->
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from "vue";
 import * as echarts from "echarts/core";
-import { LineChart, BarChart, PieChart } from "echarts/charts";
-import {
-  TitleComponent,
-  TooltipComponent,
-  GridComponent,
-  LegendComponent,
-  DataZoomComponent,
-} from "echarts/components";
+import { BarChart, LineChart, PieChart } from "echarts/charts";
+import { TitleComponent, TooltipComponent, GridComponent, LegendComponent } from "echarts/components";
+import { LabelLayout, UniversalTransition } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 echarts.use([
-  LineChart,
-  BarChart,
-  PieChart,
-  TitleComponent,
-  TooltipComponent,
-  GridComponent,
-  LegendComponent,
-  DataZoomComponent,
-  CanvasRenderer,
+  BarChart, LineChart, PieChart, 
+  TitleComponent, TooltipComponent, GridComponent, LegendComponent, 
+  LabelLayout, UniversalTransition, CanvasRenderer
 ]);
+
+
+
+import { ref, onMounted, onUnmounted, watch } from "vue";
+
 
 const props = defineProps({
   dates: { type: Array, default: () => [] },
@@ -121,7 +114,9 @@ const renderChart = () => {
   chartInstance.setOption(option, { notMerge: true });
 };
 
-onMounted(() => {
+onMounted(async () => {
+  
+
   renderChart();
   window.addEventListener("resize", () => chartInstance?.resize());
   observer = new MutationObserver((mutations) => {

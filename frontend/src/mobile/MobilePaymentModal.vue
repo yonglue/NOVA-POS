@@ -15,11 +15,11 @@
           </div>
 
           <!-- 头部信息 -->
-          <div class="px-5 pb-4 border-b border-line/50 /50 text-center">
+          <div class="px-5 pb-4 border-b border-line  text-center">
             <h3 class="font-bold text-lg text-primary">{{ "Cobro rápido" }}</h3>
             <p class="text-xs text-muted mt-1">
               {{ "Deuda actual:"
-              }}<span class="font-mono font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400"
+              }}<span class="font-mono font-bold text-rose-500 dark:text-rose-400"
                 >$ {{ formatMoney(clientDebt) }}</span
               >
             </p>
@@ -55,14 +55,14 @@
               <!-- 快捷全额按钮 -->
               <button
                 @click="amount = clientDebt"
-                class="text-xs font-bold text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 px-2 py-1 rounded-md shrink-0"
+                class="text-xs font-bold text-accent dark:text-accent bg-accent/10 dark:bg-accent/20  px-2 py-1 rounded-md shrink-0"
               >
                 {{ "Monto total" }}
               </button>
             </div>
             <p
               v-if="isOverpay"
-              class="text-[11px] font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400 mt-2 flex items-center gap-1"
+              class="text-[11px] font-bold text-rose-500 dark:text-rose-400 mt-2 flex items-center gap-1"
             >
               {{ "El monto no puede exceder la deuda" }}
             </p>

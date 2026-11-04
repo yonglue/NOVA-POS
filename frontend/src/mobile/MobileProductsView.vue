@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
     <div
-      class="sticky top-0 z-10 bg-surface-raised/90 /90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line /60"
+      class="sticky top-0 z-10 bg-surface-raised/90  backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line "
     >
       <h1 class="text-lg font-bold text-primary mb-3 flex items-center gap-1.5">
         <Package :size="18" class="text-accent dark:text-accent shrink-0" />
@@ -33,7 +33,7 @@
         <div class="flex justify-between items-start">
           <div class="flex-1 min-w-0 pr-3">
             <span
-              class="text-[10px] font-bold text-accent dark:text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 px-2 py-0.5 rounded"
+              class="text-[10px] font-bold text-accent dark:text-accent bg-accent/10 dark:bg-accent/20  px-2 py-0.5 rounded"
               >{{ part.brand || "GENERAL" }}</span
             >
             <h3 class="font-bold text-sm text-primary mt-2 truncate">
@@ -56,7 +56,7 @@
           </div>
         </div>
         <div
-          class="mt-3 pt-3 border-t border-slate-50 /60 flex items-center justify-between text-xs"
+          class="mt-3 pt-3 border-t border-slate-50  flex items-center justify-between text-xs"
         >
           <div class="flex gap-4">
             <div>
@@ -107,7 +107,7 @@
       v-if="selectedPart"
       ref="panelRef"
       :style="swipeStyle"
-      class="fixed inset-0 z-50 bg-surface-raised flex flex-col"
+      class="fixed inset-0 z-[100] bg-surface-raised flex flex-col"
     >
       <header
         class="px-5 py-4 flex items-center justify-between border-b border-line bg-surface shrink-0"
@@ -137,7 +137,7 @@
         <div>
           <div class="flex items-center gap-2 mb-2">
             <span
-              class="text-xs font-bold text-accent dark:text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 px-2 py-0.5 rounded"
+              class="text-xs font-bold text-accent dark:text-accent bg-accent/10 dark:bg-accent/20  px-2 py-0.5 rounded"
               >{{ selectedPart.brand || "GENERAL" }}</span
             >
             <span
@@ -169,7 +169,7 @@
             <p class="text-[10px] font-bold text-muted uppercase">
               {{ "Precio Venta (USD)" }}
             </p>
-            <p class="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 mt-1">
+            <p class="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">
               ${{ selectedPart.price.toFixed(2) }}
             </p>
           </div>
@@ -292,9 +292,9 @@ const filteredParts = computed(() => {
 });
 
 const getStockClass = (stock) => {
-  if (stock <= 5) return "text-rose-600 dark:text-rose-400 dark:text-rose-400 ";
-  if (stock <= 15) return "text-amber-600 dark:text-amber-500 dark:text-amber-500 ";
-  return "text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 ";
+  if (stock <= 5) return "text-rose-600 dark:text-rose-400 ";
+  if (stock <= 15) return "text-amber-600 dark:text-amber-500 ";
+  return "text-emerald-600 dark:text-emerald-400 ";
 };
 
 const { panelRef, style: swipeStyle } = useSwipeBack(() => {

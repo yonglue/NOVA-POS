@@ -377,6 +377,19 @@
 </template>
 
 <script setup>
+import * as echarts from "echarts/core";
+import { BarChart, LineChart, PieChart } from "echarts/charts";
+import { TitleComponent, TooltipComponent, GridComponent, LegendComponent } from "echarts/components";
+import { LabelLayout, UniversalTransition } from "echarts/features";
+import { CanvasRenderer } from "echarts/renderers";
+echarts.use([
+  BarChart, LineChart, PieChart, 
+  TitleComponent, TooltipComponent, GridComponent, LegendComponent, 
+  LabelLayout, UniversalTransition, CanvasRenderer
+]);
+
+
+
 import {
   TrendingUp,
   ClipboardList,
@@ -389,16 +402,7 @@ import PageHeader from "./ui/PageHeader.vue";
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 
 // 按需引入 ECharts 核心模块
-import * as echarts from "echarts/core";
-import { BarChart, LineChart, PieChart } from "echarts/charts";
-import {
-  TitleComponent,
-  TooltipComponent,
-  GridComponent,
-  LegendComponent,
-} from "echarts/components";
-import { LabelLayout, UniversalTransition } from "echarts/features";
-import { CanvasRenderer } from "echarts/renderers";
+
 
 import { useI18n } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme"; // 引入主题
@@ -407,18 +411,6 @@ import { apiFetch } from "../utils/api";
 const { t } = useI18n();
 const { isDark } = useTheme(); // 获取当前主题状态
 
-echarts.use([
-  BarChart,
-  LineChart,
-  PieChart,
-  TitleComponent,
-  TooltipComponent,
-  GridComponent,
-  LegendComponent,
-  LabelLayout,
-  UniversalTransition,
-  CanvasRenderer,
-]);
 
 const formatNum = (val) => {
   const num = Number(val) || 0;
@@ -923,6 +915,8 @@ const handleResize = () => {
 let resizeObserver = null;
 
 onMounted(async () => {
+  
+
   await fetchFinancialData();
 
   nextTick(() => {
