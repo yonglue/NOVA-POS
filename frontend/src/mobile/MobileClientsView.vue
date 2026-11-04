@@ -7,7 +7,7 @@
           <p class="text-[11px] font-bold text-rose-100 uppercase tracking-wider">Total por cobrar</p>
           <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(totalDebt) }}</h2>
         </div>
-        <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center ">
+        <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
           <HandCoins :size="20" class="text-white" />
         </div>
       </div>
@@ -43,149 +43,174 @@
       <div v-if="filteredClients.length === 0" class="text-center py-10 text-muted text-xs">No hay clientes registrados.</div>
     </div>
 
-    <!-- 右下角新增按钮 -->
+    <!-- 悬浮新增按钮 -->
     <button @click="openCreateForm" data-testid="btn-add-client" class="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-5 w-14 h-14 bg-accent text-white rounded-full shadow-xl flex items-center justify-center z-[60] active:scale-95 transition-transform">
       <Plus :size="24" />
     </button>
 
-    <!-- ==================== 详情面板 (Teleport) ==================== -->
+    <!-- ==================== 详情全屏页 (Teleport) ==================== -->
     <Teleport to="body">
-      <div v-if="drawerMode === 'read' && selectedClient" class="fixed inset-0 z-[100] flex flex-col justify-end">
-        <div class="absolute inset-0 bg-black/60 transition-opacity duration-300" :class="isClosing ? 'opacity-0' : 'opacity-100'" @click="closeDetail"></div>
-        
-        <!-- 详情面板容器 -->
-        <div 
-          class="relative w-full h-[90vh] rounded-t-3xl flex flex-col overflow-hidden shadow-2xl z-[10000]"
-          :style="{ 
-            transform: `translateY(${dragY}px)`, 
-            transition: isDragging ? 'none' : 'transform 0.45s cubic-bezier(0.32, 0.72, 0, 1)',
-            backgroundColor: isDark ? '#0f172a' : '#ffffff',
-            opacity: 1
-          }"
-          @touchstart="handleTouchStart"
-          @touchmove="handleTouchMove"
-          @touchend="handleTouchEnd"
-        >
-          <!-- 下拉拖拽区域 (只在这块区域绑定手势) -->
-          <div class="w-full flex justify-center py-3 shrink-0 absolute top-0 inset-x-0 z-30 cursor-pointer" @click="closeDetail">
-            <div class="w-12 h-1.5 bg-slate-300 dark:bg-slate-600 rounded-full"></div>
+      <div 
+        v-if="drawerMode === 'read' && selectedClient" 
+        class="fixed inset-0 z-[100] flex flex-col bg-slate-50 dark:bg-slate-900"
+        :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
+      >
+        <header class="px-5 py-4 flex items-center justify-between border-b border-line shrink-0 bg-white dark:bg-slate-900">
+          <button @click="closeDetail" class="p-2 -ml-2 rounded-full hover:bg-surface-muted transition-colors"><ArrowLeft :size="20" class="text-primary" /></button>
+          <h2 class="font-bold text-sm text-primary">Detalles del cliente</h2>
+          <div class="flex items-center gap-1">
+            <button @click="openEditForm" data-testid="btn-edit-client" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors"><Edit3 :size="18" /></button>
+            <button @click="confirmDelete" data-testid="btn-delete-client" class="p-2 rounded-full text-rose-500 hover:bg-rose-50 transition-colors"><Trash2 :size="18" /></button>
+          </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-5 space-y-6 pb-24 overscroll-contain">
+          <div class="flex flex-col items-center justify-center pt-2">
+            <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-3xl shadow-sm mb-3 shrink-0">{{ selectedClient.name.charAt(0).toUpperCase() }}</div>
+            <h1 class="text-xl font-bold text-primary text-center px-4">{{ selectedClient.name }}</h1>
+            <p class="text-sm text-muted mt-1">{{ selectedClient.store_name || 'Sin tienda' }}</p>
+            <div class="flex items-center justify-center gap-2 mt-2">
+              <p class="text-xs font-mono text-accent bg-accent/10 px-2 py-0.5 rounded">{{ selectedClient.client_code || 'S/N' }}</p>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ selectedClient.client_type || 'Regular' }}</span>
+            </div>
           </div>
 
-          <header 
-            class="px-5 pt-8 pb-4 flex items-center justify-between border-b border-line shrink-0 z-20"
-            :style="{ backgroundColor: isDark ? '#0f172a' : '#ffffff' }"
-          >
-            <button @click="closeDetail" class="p-2 -ml-2 rounded-full hover:bg-surface-muted transition-colors"><ArrowLeft :size="20" class="text-primary" /></button>
-            <h2 class="font-bold text-sm text-primary">Detalles del cliente</h2>
-            <div class="flex items-center gap-1">
-              <button data-testid="btn-edit-client" @click="openEditForm" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors"><Edit3 :size="18" /></button>
-              <button data-testid="btn-delete-client" @click="confirmDelete" class="p-2 rounded-full text-rose-500 hover:bg-rose-50 transition-colors"><Trash2 :size="18" /></button>
+          <div class="bg-gradient-to-br from-rose-500 to-rose-600 rounded-xl p-5 shadow-sm">
+            <p class="text-[11px] font-bold text-rose-100 uppercase tracking-widest">Deuda actual</p>
+            <h2 class="text-4xl font-black text-white font-mono mt-1">$ {{ formatMoney(selectedClient.debt) }}</h2>
+            <div class="mt-4 pt-4 border-t border-white/20 flex justify-between text-xs text-rose-100">
+              <span>Límite de crédito</span><span class="font-bold font-mono">$ {{ formatMoney(selectedClient.credit_limit) }}</span>
             </div>
-          </header>
+          </div>
 
-          <div class="flex-1 overflow-y-auto p-5 space-y-6 pb-24 overscroll-contain">
-            <div class="flex flex-col items-center justify-center pt-2">
-              <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-3xl shadow-sm mb-3 shrink-0">{{ selectedClient.name.charAt(0).toUpperCase() }}</div>
-              <h1 class="text-xl font-bold text-primary text-center px-4">{{ selectedClient.name }}</h1>
-              <p class="text-sm text-muted mt-1">{{ selectedClient.store_name || 'Sin tienda' }}</p>
-              <div class="flex items-center justify-center gap-2 mt-2">
-                <p class="text-xs font-mono text-accent bg-accent/10 px-2 py-0.5 rounded">{{ selectedClient.client_code || 'S/N' }}</p>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ selectedClient.client_type || 'Regular' }}</span>
+          <div class="bg-white dark:bg-slate-800/50 p-4 rounded-xl border border-line space-y-3">
+            <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider">Datos del Cliente</h3>
+            <div class="grid grid-cols-2 gap-x-3 gap-y-3 text-xs">
+              <div @click="copyToClipboard(selectedClient.phone, 'phone')" class="cursor-pointer group active:bg-slate-100 dark:active:bg-slate-800 p-1.5 rounded-lg -m-1.5 transition-colors">
+                <p class="text-[10px] text-muted uppercase flex items-center gap-1">Teléfono <span class="text-accent text-[9px] opacity-0 group-hover:opacity-100">(Copiar)</span></p>
+                <p data-testid="client-phone-display" class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.phone || '-' }}</p>
+              </div>
+              <div @click="copyToClipboard(selectedClient.rif_or_cedula, 'rif')" class="cursor-pointer group active:bg-slate-100 dark:active:bg-slate-800 p-1.5 rounded-lg -m-1.5 transition-colors">
+                <p class="text-[10px] text-muted uppercase flex items-center gap-1">RIF <span class="text-accent text-[9px] opacity-0 group-hover:opacity-100">(Copiar)</span></p>
+                <p class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.rif_or_cedula || '-' }}</p>
+              </div>
+              <div class="col-span-2">
+                <p class="text-[10px] text-muted uppercase">Dirección</p>
+                <div class="flex items-start justify-between mt-0.5">
+                  <p class="font-bold text-primary flex-1 pr-2">{{ selectedClient.address || '-' }}</p>
+                  <button v-if="selectedClient.address" @click.stop="openMap(selectedClient.address)" class="shrink-0 px-2 py-1 bg-accent/10 text-accent rounded-lg text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-transform"><MapPin :size="12" /> Ir</button>
+                </div>
               </div>
             </div>
+          </div>
 
-            <div class="bg-gradient-to-br from-rose-500 to-rose-600 rounded-xl p-5 shadow-sm">
-              <p class="text-[11px] font-bold text-rose-100 uppercase tracking-widest">Deuda actual</p>
-              <h2 class="text-4xl font-black text-white font-mono mt-1">$ {{ formatMoney(selectedClient.debt) }}</h2>
-              <div class="mt-4 pt-4 border-t border-white/20 flex justify-between text-xs text-rose-100">
-                <span>Límite de crédito</span><span class="font-bold font-mono">$ {{ formatMoney(selectedClient.credit_limit) }}</span>
-              </div>
+          <div v-if="currentAging" class="bg-white dark:bg-slate-800/50 p-4 rounded-xl border border-line space-y-3">
+            <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider">Resumen de Antigüedad</h3>
+            <div class="grid grid-cols-4 gap-2 text-center text-xs">
+              <div><p class="text-[10px] text-muted">Por Vencer</p><p class="font-bold text-primary mt-1">${{ currentAging.current.toFixed(2) }}</p></div>
+              <div><p class="text-[10px] text-muted">1-30 Días</p><p class="font-bold text-amber-500 mt-1">${{ currentAging.overdue_1_30.toFixed(2) }}</p></div>
+              <div><p class="text-[10px] text-muted">31-60 Días</p><p class="font-bold text-rose-500 mt-1">${{ currentAging.overdue_31_60.toFixed(2) }}</p></div>
+              <div><p class="text-[10px] text-muted">60+ Días</p><p class="font-bold text-red-600 mt-1">${{ currentAging.overdue_60_plus.toFixed(2) }}</p></div>
             </div>
+          </div>
 
-            <!-- 基础信息 -->
-            <div class="bg-surface-raised p-4 rounded-xl border border-line space-y-3">
-              <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider">Datos del Cliente</h3>
-              <div class="grid grid-cols-2 gap-x-3 gap-y-3 text-xs">
-                <!-- 电话 -->
-                <div @click="copyToClipboard(selectedClient.phone, 'phone')" class="cursor-pointer group active:bg-slate-100 dark:active:bg-slate-800 p-1.5 rounded-lg -m-1.5 transition-colors">
-                  <p class="text-[10px] text-muted uppercase flex items-center gap-1">
-                    Teléfono <span class="text-accent text-[9px] opacity-0 group-hover:opacity-100">(Copiar)</span>
-                  </p>
-                  <p data-testid="client-phone-display" class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.phone || '-' }}</p>
-                </div>
-
-                <!-- RIF -->
-                <div @click="copyToClipboard(selectedClient.rif_or_cedula, 'rif')" class="cursor-pointer group active:bg-slate-100 dark:active:bg-slate-800 p-1.5 rounded-lg -m-1.5 transition-colors">
-                  <p class="text-[10px] text-muted uppercase flex items-center gap-1">
-                    RIF <span class="text-accent text-[9px] opacity-0 group-hover:opacity-100">(Copiar)</span>
-                  </p>
-                  <p class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.rif_or_cedula || '-' }}</p>
-                </div>
-
-                <div class="col-span-2">
-                  <p class="text-[10px] text-muted uppercase">Dirección</p>
-                  <div class="flex items-start justify-between mt-0.5">
-                    <p class="font-bold text-primary flex-1 pr-2">{{ selectedClient.address || '-' }}</p>
-                    <button v-if="selectedClient.address" @click.stop="openMap(selectedClient.address)" class="shrink-0 px-2 py-1 bg-accent/10 text-accent rounded-lg text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-transform"><MapPin :size="12" /> Ir</button>
+          <!-- 历史订单 -->
+          <div class="space-y-3">
+            <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider ml-1">Historial de Pedidos</h3>
+            <div v-if="clientOrders.length === 0" class="text-center py-6 text-xs text-muted bg-white dark:bg-slate-800/50 rounded-xl border border-line">
+              Sin pedidos registrados.
+            </div>
+            <div v-else class="space-y-2">
+              <div v-for="order in clientOrders" :key="order.orderId || order.id" class="bg-white dark:bg-slate-800/50 rounded-xl p-3 border border-line flex justify-between items-center">
+                <div class="flex-1 min-w-0 pr-3">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold font-mono text-xs text-primary">{{ order.order_no || order.orderNo || order.orderId }}</span>
+                    <span 
+                      class="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase"
+                      :class="{
+                        'bg-emerald-100 text-emerald-700': (order.payment_status || order.paymentStatus) === 'PAID',
+                        'bg-rose-100 text-rose-700': (order.payment_status || order.paymentStatus) === 'UNPAID',
+                        'bg-amber-100 text-amber-700': (order.payment_status || order.paymentStatus) === 'PARTIAL',
+                        'bg-gray-200 text-gray-700': (order.status === 'REFUNDED' || order.payment_status === 'REFUNDED')
+                      }"
+                    >
+                      {{ order.payment_status || order.paymentStatus || 'UNPAID' }}
+                    </span>
                   </div>
+                  <p class="text-[10px] text-muted mt-1 font-mono">{{ (order.created_at || order.time || '').substring(0, 10) }} · {{ order.payment_method || order.paymentMethod }}</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-sm font-black text-primary font-mono">${{ Number(order.total_usd || order.totalUsd || 0).toFixed(2) }}</p>
+                  <p class="text-[10px] text-muted" v-if="Number(order.paid_amount_usd || order.paidAmountUsd || 0) > 0">Pagado: ${{ Number(order.paid_amount_usd || order.paidAmountUsd || 0).toFixed(2) }}</p>
                 </div>
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- 底部按钮 -->
-          <div 
-            class="absolute bottom-0 inset-x-0 p-3 border-t border-line flex items-center gap-2 pb-safe z-20"
-            :style="{ backgroundColor: isDark ? '#0f172a' : '#ffffff' }"
-          >
-            <button @click="shareMobileStatement" class="flex-1 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center"><FileText :size="22" /></button>
-            <button v-if="selectedClient.phone" @click="sendMobileWhatsApp" class="flex-1 h-12 bg-[#25D366]/10 text-[#25D366] rounded-xl flex items-center justify-center"><MessageCircle :size="22" /></button>
-            <a v-if="selectedClient.phone" :href="`tel:${selectedClient.phone}`" class="flex-1 h-12 bg-accent/10 text-accent rounded-xl flex items-center justify-center"><Phone :size="22" /></a>
-            <button v-if="selectedClient.debt > 0" @click="showPayModal = true" class="flex-1 h-12 bg-emerald-600 text-white rounded-xl flex items-center justify-center"><HandCoins :size="22" /></button>
-          </div>
+        <div class="absolute bottom-0 inset-x-0 p-3 bg-white dark:bg-slate-900 border-t border-line flex items-center gap-2 pb-safe z-20">
+          <button @click="shareMobileStatement" class="flex-1 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center"><FileText :size="22" /></button>
+          <button v-if="selectedClient.phone" @click="sendMobileWhatsApp" class="flex-1 h-12 bg-[#25D366]/10 text-[#25D366] rounded-xl flex items-center justify-center"><MessageCircle :size="22" /></button>
+          <a v-if="selectedClient.phone" :href="`tel:${selectedClient.phone}`" class="flex-1 h-12 bg-accent/10 text-accent rounded-xl flex items-center justify-center"><Phone :size="22" /></a>
+          <button v-if="selectedClient.debt > 0" @click="showPayModal = true" class="flex-1 h-12 bg-emerald-600 text-white rounded-xl flex items-center justify-center"><HandCoins :size="22" /></button>
         </div>
       </div>
     </Teleport>
 
-    <!-- ==================== 新增/编辑表单 (Teleport) ==================== -->
+    <!-- 编辑全屏页 -->
     <Teleport to="body">
-      <div v-if="drawerMode === 'create' || drawerMode === 'edit'" class="fixed inset-0 z-[150] flex flex-col bg-surface">
-        <header class="px-5 py-4 flex items-center justify-between border-b border-line bg-surface shrink-0">
+      <div 
+        v-if="drawerMode === 'create' || drawerMode === 'edit'" 
+        class="fixed inset-0 z-[150] flex flex-col bg-white dark:bg-slate-900"
+        :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
+      >
+        <header class="px-5 py-4 flex items-center justify-between border-b border-line shrink-0">
           <button @click="closeForm" class="text-secondary font-bold text-sm">Cancelar</button>
           <h2 class="font-bold text-sm text-primary">{{ drawerMode === 'create' ? 'Nuevo Cliente' : 'Editar Cliente' }}</h2>
-          <button data-testid="btn-save-client" @click="saveClient" class="text-accent font-bold text-sm">Guardar</button>
+          <button @click="saveClient" data-testid="btn-save-client" class="text-accent font-bold text-sm">Guardar</button>
         </header>
-        <div class="flex-1 overflow-y-auto p-5 space-y-4 pb-24 bg-surface-raised">
-          <div><label class="block text-xs font-semibold text-muted mb-1">Código Cliente</label><input v-model="formData.client_code" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
-          <div><label class="block text-xs font-semibold text-muted mb-1">Nombre *</label><input v-model="formData.name" data-testid="input-client-name" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
-          <div><label class="block text-xs font-semibold text-muted mb-1">Tienda</label><input v-model="formData.store_name" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
-          <div><label class="block text-xs font-semibold text-muted mb-1">Teléfono</label><input data-testid="input-client-phone" v-model="formData.phone" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
-          <div><label class="block text-xs font-semibold text-muted mb-1">RIF / Cédula</label><input v-model="formData.rif_or_cedula" data-testid="input-client-rif" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
-          <div><label class="block text-xs font-semibold text-muted mb-1">Tipo de Cliente</label><select v-model="formData.client_type" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"><option value="Regular">Regular</option><option value="Taller">Taller</option><option value="Mayorista">Mayorista</option></select></div>
-          <div><label class="block text-xs font-semibold text-muted mb-1">Dirección</label><input v-model="formData.address" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
+        <div class="flex-1 overflow-y-auto p-5 space-y-4 pb-24">
+          <div><label class="block text-xs font-semibold text-muted mb-1">Código Cliente</label><input v-model="formData.client_code" type="text" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
+          <div><label class="block text-xs font-semibold text-muted mb-1">Nombre *</label><input v-model="formData.name" data-testid="input-client-name" type="text" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
+          <div><label class="block text-xs font-semibold text-muted mb-1">Tienda</label><input v-model="formData.store_name" type="text" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
+          <div><label class="block text-xs font-semibold text-muted mb-1">Teléfono</label><input v-model="formData.phone" data-testid="input-client-phone" type="text" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
+          <div><label class="block text-xs font-semibold text-muted mb-1">RIF / Cédula</label><input v-model="formData.rif_or_cedula" data-testid="input-client-rif" type="text" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
+          <div><label class="block text-xs font-semibold text-muted mb-1">Tipo de Cliente</label><select v-model="formData.client_type" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none"><option value="Regular">Regular</option><option value="Taller">Taller</option><option value="Mayorista">Mayorista</option></select></div>
+          <div><label class="block text-xs font-semibold text-muted mb-1">Dirección</label><input v-model="formData.address" type="text" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           <div class="grid grid-cols-2 gap-3">
-            <div><label class="block text-xs font-semibold text-muted mb-1">Límite Crédito ($)</label><input v-model.number="formData.credit_limit" data-testid="input-client-limit" type="number" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
-            <div><label class="block text-xs font-semibold text-muted mb-1">Plazo (Días)</label><input v-model.number="formData.payment_terms" type="number" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
+            <div><label class="block text-xs font-semibold text-muted mb-1">Límite Crédito ($)</label><input v-model.number="formData.credit_limit" data-testid="input-client-limit" type="number" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
+            <div><label class="block text-xs font-semibold text-muted mb-1">Plazo (Días)</label><input v-model.number="formData.payment_terms" type="number" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           </div>
         </div>
       </div>
     </Teleport>
 
-    <!-- 收款弹窗 (层级最高) -->
+    <!-- 复制轻提示 -->
+    <Teleport to="body">
+      <Transition name="toast">
+        <div v-if="copiedField" class="fixed top-14 left-0 right-0 z-[999999] flex justify-center pointer-events-none">
+          <div class="bg-slate-800 text-white text-[11px] font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-1.5 tracking-wide">
+            <CheckCircle2 :size="14" class="text-emerald-400" /> Copiado con éxito
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+
+    <!-- 收款弹窗 -->
     <Teleport to="body">
       <div v-if="showPayModal" class="fixed inset-0 z-[200] flex flex-col justify-end">
-        <div class="absolute inset-0 bg-black/60 " @click="showPayModal = false"></div>
-        <div class="relative w-full bg-surface-raised rounded-t-3xl p-5 z-[210]">
+        <div class="absolute inset-0 bg-black/60" @click="showPayModal = false"></div>
+        <div class="relative w-full bg-white dark:bg-slate-900 rounded-t-3xl p-5 z-[210]">
           <h2 class="font-bold text-sm text-primary mb-4">Cobro de Deuda</h2>
-          <input type="number" v-model="payAmount" placeholder="Monto" class="w-full bg-surface border border-line rounded-xl p-3 mb-4" />
+          <input type="number" v-model="payAmount" placeholder="Monto" class="w-full bg-slate-50 dark:bg-slate-800 border border-line rounded-xl p-3 mb-4" />
           <button @click="submitRepay" class="w-full py-3 bg-emerald-600 text-white rounded-xl font-bold">Confirmar</button>
         </div>
       </div>
     </Teleport>
 
-    <!-- 分享图片/下载成功弹窗 -->
+    <!-- 分享图片弹窗 -->
     <Teleport to="body">
-      <div v-if="showShareModal" class="fixed inset-0 z-[250] flex flex-col items-center justify-center bg-black/80  p-4">
+      <div v-if="showShareModal" class="fixed inset-0 z-[250] flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm p-4">
         <div class="w-full max-w-sm bg-white rounded-2xl p-4 flex flex-col items-center shadow-2xl">
           <h3 class="font-bold text-primary mb-2 text-sm">Estado de Cuenta</h3>
           <p class="text-xs text-muted mb-4 text-center">Mantén presionada la imagen para guardarla en tu galería.</p>
@@ -194,45 +219,41 @@
         </div>
       </div>
     </Teleport>
-
-    <!-- 独立全局复制轻提示 -->
-    <Teleport to="body">
-      <Transition name="toast">
-        <div v-if="copiedField" class="fixed top-14 left-0 right-0 z-[999999] flex justify-center pointer-events-none">
-          <div class="bg-slate-800 text-white text-[11px] font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-1.5 tracking-wide">
-            <CheckCircle2 :size="14" class="text-emerald-400" />
-            Copiado con éxito
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin } from "lucide-vue-next";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
+import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useTheme } from "../composables/useTheme";
+
+const { isDark } = useTheme();
+const { showSuccessModal } = useNotifications();
 
 const clients = ref([]);
 const searchQuery = ref("");
 const showOnlyDebt = ref(false);
 const isLoading = ref(true);
 const selectedClient = ref(null);
-const showPayModal = ref(false);
-const showShareModal = ref(false);
-const shareImageUrl = ref("");
-const payAmount = ref(0);
-const isSubmittingPay = ref(false);
 const drawerMode = ref("read");
+const currentAging = ref(null);
+const clientOrders = ref([]);
 const copiedField = ref(null);
 
 const formData = ref({ client_code: "", name: "", store_name: "", phone: "", rif_or_cedula: "", address: "", credit_limit: 500, payment_terms: 30, client_type: "Regular" });
-const { showSuccessModal } = useNotifications();
-const { isDark } = useTheme();
+
+const showPayModal = ref(false);
+const payAmount = ref(0);
+const showShareModal = ref(false);
+const shareImageUrl = ref("");
+
+// 手势状态
+const swipeX = ref(0);
+const isSwiping = ref(false);
+let touchStartX = 0;
+let touchStartY = 0;
 
 const formatMoney = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const totalDebt = computed(() => clients.value.reduce((sum, c) => sum + (Number(c.debt) || 0), 0));
@@ -242,62 +263,11 @@ const filteredClients = computed(() => {
   if (showOnlyDebt.value) result = result.filter((c) => Number(c.debt) > 0);
   if (searchQuery.value) {
     const q = searchQuery.value.toLowerCase();
-    result = result.filter(c => c.name.toLowerCase().includes(q) || (c.store_name && c.store_name.toLowerCase().includes(q)) || (c.rif_or_cedula && c.rif_or_cedula.toLowerCase().includes(q)));
+    result = result.filter(c => c.name.toLowerCase().includes(q) || (c.store_name && c.store_name.toLowerCase().includes(q)));
   }
   return result.sort((a, b) => Number(b.debt) - Number(a.debt));
 });
 
-// === 手势 & 滚动锁定 ===
-const dragY = ref(0);
-const isClosing = ref(false);
-let startY = 0;
-let isDragging = false;
-
-const handleTouchStart = (e) => {
-  // 核心：检查内部的滚动容器是否在顶部。如果已经滚下去了，就不允许触发下拉关闭
-  const scrollContainer = e.currentTarget.querySelector('.overflow-y-auto');
-  if (scrollContainer && scrollContainer.scrollTop > 0) {
-    isDragging = false;
-    return;
-  }
-  startY = e.touches[0].clientY; 
-  isDragging = true; 
-};
-
-const handleTouchMove = (e) => {
-  if (!isDragging) return;
-  const diff = e.touches[0].clientY - startY;
-  if (diff > 0) { 
-    dragY.value = diff; 
-    // 阻止浏览器默认的橡皮筋滚动行为
-    if (e.cancelable) e.preventDefault(); 
-  }
-};
-const handleTouchEnd = () => {
-  if (!isDragging) return;
-  isDragging = false;
-  
-  if (dragY.value > 100) {
-    // 顺滑滑出
-    closeDetail();
-  } else {
-    // 没有超过阈值，丝滑回弹
-    dragY.value = 0;
-  }
-};
-
-watch([() => drawerMode.value, () => showPayModal.value, () => showShareModal.value], ([mode, pay, share]) => {
-  const mainEl = document.querySelector('main');
-  if (mode === 'read' || pay || share) {
-    if (mainEl) mainEl.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
-  } else {
-    if (mainEl) mainEl.style.overflow = 'auto';
-    document.body.style.overflow = '';
-  }
-});
-
-// === 业务逻辑 ===
 const fetchClients = async () => {
   isLoading.value = true;
   try {
@@ -306,35 +276,57 @@ const fetchClients = async () => {
   } finally { isLoading.value = false; }
 };
 
-const openDetail = (client) => { selectedClient.value = client; drawerMode.value = "read"; dragY.value = 0; isClosing.value = false; };
+const openDetail = async (client) => {
+  selectedClient.value = client;
+  drawerMode.value = "read";
+  currentAging.value = null;
+  clientOrders.value = [];
+  swipeX.value = 0;
+
+  try {
+    const res = await apiFetch(`/api/clients/${client.id}/aging`);
+    if (res.ok) currentAging.value = await res.json();
+  } catch (e) {}
+
+  try {
+    const resOrders = await apiFetch("/api/pos/orders");
+    if (resOrders.ok) {
+      const allOrders = await resOrders.json();
+      clientOrders.value = allOrders.filter(
+        (o) => o.client_id === client.id || o.clientId === client.id || o.clientName === client.name || o.client_name === client.name
+      ).sort((a, b) => new Date(b.created_at || b.time) - new Date(a.created_at || a.time));
+    }
+  } catch (e) {}
+};
+
 const closeDetail = () => {
-  isClosing.value = true;
-  if (isDragging) return; // 拖拽中不响应点击
-  // 触发向下滑出的动画，设定为目标高度
-  dragY.value = window.innerHeight;
-  
-  // 450ms 动画结束后（跟我们上面的 transition 时间一致），再真正销毁 DOM
+  swipeX.value = window.innerWidth;
   setTimeout(() => {
     selectedClient.value = null;
     drawerMode.value = "read";
-    // 注意：这里用 requestAnimationFrame 让 Vue 先渲染 DOM，再重置位置
-    requestAnimationFrame(() => {
-      dragY.value = 0;
-    });
-  }, 450);
+    requestAnimationFrame(() => { swipeX.value = 0; });
+  }, 300);
 };
 
 const openCreateForm = () => {
   formData.value = { client_code: "", name: "", store_name: "", phone: "", rif_or_cedula: "", address: "", credit_limit: 500, payment_terms: 30, client_type: "Regular" };
   drawerMode.value = "create";
+  swipeX.value = 0;
 };
 
 const openEditForm = () => {
   formData.value = { ...selectedClient.value };
   drawerMode.value = "edit";
+  swipeX.value = 0;
 };
 
-const closeForm = () => { drawerMode.value = "read"; };
+const closeForm = () => {
+  swipeX.value = window.innerWidth;
+  setTimeout(() => {
+    drawerMode.value = "read";
+    requestAnimationFrame(() => { swipeX.value = 0; });
+  }, 300);
+};
 
 const saveClient = async () => {
   if (!formData.value.name) return showSuccessModal("El nombre es obligatorio");
@@ -359,51 +351,24 @@ const confirmDelete = async () => {
   if (!confirm("¿Eliminar este cliente?")) return;
   try {
     const res = await apiFetch(`/api/clients/${selectedClient.value.id}`, { method: "DELETE" });
-    if (res.ok) { showSuccessModal("Cliente eliminado"); closeDetail(); await fetchClients(); }
+    if (res.ok) { showSuccessModal("Cliente eliminado"); selectedClient.value = null; await fetchClients(); }
   } catch (e) { showSuccessModal("Error de red"); }
 };
 
-const copyToClipboard = async (text, field) => {
+const copyToClipboard = (text, field) => {
   if (!text) return;
-
-  let success = false;
-
-  // 尝试现代 API (HTTPS 下生效)
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      success = true;
-    } catch (err) {
-      console.warn("Clipboard API failed");
-    }
-  }
-
-  // 如果现代 API 失败，使用传统 execCommand
-  if (!success) {
-    const textArea = document.createElement("textarea");
-    textArea.value = text;
-    textArea.style.position = "fixed";
-    textArea.style.top = "50%";
-    textArea.style.left = "50%";
-    textArea.style.transform = "translate(-50%, -50%)";
-    textArea.style.opacity = "0";
-    document.body.appendChild(textArea);
-    textArea.focus();
-    textArea.select();
-    try {
-      success = document.execCommand("copy");
-    } catch (e) {}
-    document.body.removeChild(textArea);
-  }
-
-  // 无论底层是否真的成功，都显示轻提示（因为 HTTP 下浏览器往往静默吞掉，但我们要给用户反馈）
-  copiedField.value = field;
+  const textArea = document.createElement("textarea");
+  textArea.value = text;
+  textArea.style.position = "fixed"; textArea.style.opacity = "0";
+  document.body.appendChild(textArea);
+  textArea.select();
+  try { document.execCommand('copy'); }
+  catch (err) { prompt("Copiar manualmente:", text); }
+  textArea.remove();
   
-  // 1.5 秒后清除提示
+  copiedField.value = field;
   if (window.__copyTimer) clearTimeout(window.__copyTimer);
-  window.__copyTimer = setTimeout(() => {
-    copiedField.value = null;
-  }, 2000);
+  window.__copyTimer = setTimeout(() => { copiedField.value = null; }, 1000);
 };
 
 const openMap = (address) => {
@@ -427,27 +392,17 @@ const shareMobileStatement = async () => {
     const res = await apiFetch(`/api/clients/${selectedClient.value.id}/statement-image`);
     if (!res.ok) throw new Error("Failed");
     const blob = await res.blob();
-    const file = new File([blob], `Estado_Cuenta_${selectedClient.value.name}.png`, { type: 'image/png' });
-    if (navigator.share && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Estado de Cuenta' });
-    } else {
-      // 直接通过创建 a 标签下载图片
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = `Estado_Cuenta_${selectedClient.value.name}.png`;
-      document.body.appendChild(a); a.click(); a.remove();
-      window.URL.revokeObjectURL(url);
-      showSuccessModal("✅ Imagen descargada");
-    }
-  } catch (e) { 
-    showSuccessModal("❌ Error al descargar imagen");
-    console.error(e);
-  }
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `Estado_Cuenta_${selectedClient.value.name}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    window.URL.revokeObjectURL(url);
+    showSuccessModal("✅ Imagen descargada");
+  } catch (e) { showSuccessModal("❌ Error al descargar imagen"); }
 };
 
 const submitRepay = async () => {
   if (payAmount.value <= 0) return showSuccessModal("Monto inválido");
-  isSubmittingPay.value = true;
   try {
     const res = await apiFetch("/api/clients/repay", {
       method: "POST",
@@ -464,8 +419,59 @@ const submitRepay = async () => {
       showSuccessModal(`Error: ${err.detail || 'Desconocido'}`);
     }
   } catch (e) { showSuccessModal("Error de red"); }
-  finally { isSubmittingPay.value = false; }
 };
 
-onMounted(() => { fetchClients(); });
+// === 全局右滑返回手势 ===
+const onGlobalTouchStart = (e) => {
+  if (drawerMode.value === 'read' || drawerMode.value === 'create' || drawerMode.value === 'edit') {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    isSwiping.value = true;
+  }
+};
+
+const onGlobalTouchMove = (e) => {
+  if (!isSwiping.value) return;
+  const currentX = e.touches[0].clientX;
+  const currentY = e.touches[0].clientY;
+  const deltaX = currentX - touchStartX;
+  const deltaY = currentY - touchStartY;
+
+  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY)) {
+    if (touchStartX < 50) {
+      swipeX.value = Math.pow(deltaX, 1.05);
+    }
+  }
+};
+
+const onGlobalTouchEnd = () => {
+  if (!isSwiping.value) return;
+  isSwiping.value = false;
+  if (swipeX.value > 100) {
+    if (drawerMode.value === 'read') closeDetail();
+    else closeForm();
+  } else {
+    swipeX.value = 0;
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
+  window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
+  window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
+  fetchClients();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('touchstart', onGlobalTouchStart);
+  window.removeEventListener('touchmove', onGlobalTouchMove);
+  window.removeEventListener('touchend', onGlobalTouchEnd);
+});
 </script>
+
+<style scoped>
+.toast-enter-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.toast-leave-active { transition: all 0.25s cubic-bezier(0.4, 0, 1, 1); }
+.toast-enter-from { opacity: 0; transform: translateY(-10px) scale(0.96); }
+.toast-leave-to { opacity: 0; transform: translateY(-5px) scale(0.96); }
+</style>
