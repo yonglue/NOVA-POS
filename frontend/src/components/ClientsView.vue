@@ -857,13 +857,15 @@ import SideDrawer from "./SideDrawer.vue";
 const downloadStatement = async (client) => {
   if (!client) return;
   try {
-    const res = await apiFetch(`/api/clients/${client.id}/statement?lang=es`);
+    // 改为请求图片接口
+    const res = await apiFetch(`/api/clients/${client.id}/statement-image`);
     if (!res.ok) throw new Error(tExt.value.downloadFailed);
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${tExt.value.statementFilename}_${client.name}.pdf`;
+    // 后缀改为 .png
+    a.download = `${tExt.value.statementFilename}_${client.name}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();

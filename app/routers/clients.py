@@ -1,3 +1,4 @@
+import fitz
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
 
 from decimal import Decimal, ROUND_HALF_UP
@@ -343,3 +344,33 @@ def get_client_aging(
         "total_overdue": round(overdue_1_30 + overdue_31_60 + overdue_60_plus, 2),
         "total_unpaid": round(current + overdue_1_30 + overdue_31_60 + overdue_60_plus, 2)
     }
+
+
+# 🌟 新增：获取客户对账单图片格式（用于无预览困扰的下载和发送）
+@router.get("/api/clients/{client_id}/statement-image")
+def get_client_statement_image(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    from fastapi.responses import StreamingResponse
+    from app.services.client_statement_pdf import generate_client_statement
+    
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail="Client not found")
+        
+    orders = session.exec(select(Order).where(Order.client_id == client.id)).all()
+    payments = session.exec(select(ClientPaymentRecord).where(ClientPaymentRecord.client_name == client.name)).all()
+    
+    # 1. 生成 PDF 流
+    pdf_bytes = generate_client_statement(client, orders, payments, lang="es")
+    
+    # 2. 用 PyMuPDF 将 PDF 转为 PNG
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    page = doc.load_page(0)  # 默认取第一页（因为对账单核心都在首页）
+    pix = page.get_pixmap(dpi=150) # 150 DPI 保证高清
+    img_bytes = pix.tobytes("png")
+    doc.close()
+    
+    return StreamingResponse(io.BytesIO(img_bytes), media_type="image/png")
