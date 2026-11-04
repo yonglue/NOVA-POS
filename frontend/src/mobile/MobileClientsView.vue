@@ -111,7 +111,7 @@
                   <p class="text-[10px] text-muted uppercase flex items-center gap-1">
                     Teléfono <span class="text-accent text-[9px] opacity-0 group-hover:opacity-100">(Copiar)</span>
                   </p>
-                  <p class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.phone || '-' }}</p>
+                  <p data-testid="client-phone-display" class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.phone || '-' }}</p>
                 </div>
 
                 <!-- RIF -->
