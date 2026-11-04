@@ -8,7 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from app.i18n import t
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import func, cast, Numeric, Float
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
@@ -158,9 +158,7 @@ def pay_supplier(
             func.coalesce(Supplier.debt_usd, 0.0) >= float(amount_usd),
         )
         .values(
-            debt_usd=func.round(
-                func.coalesce(Supplier.debt_usd, 0.0) - float(amount_usd), 2
-            )
+            debt_usd=cast(func.round(cast(func.coalesce(Supplier.debt_usd, 0.0) - float(amount_usd), Numeric), 2), Float)
         )
         .execution_options(synchronize_session=False)
     )
@@ -376,13 +374,11 @@ def receive_purchase_order(
             if part:
                 # 🌟 加权平均成本（原子更新，防止并发丢失）
                 stock_expr = func.coalesce(AutoPart.stock, 0)
-                new_cost_expr = func.round(
+                new_cost_expr = cast(func.round(cast(
                     (
                         stock_expr * func.coalesce(AutoPart.cost_price, 0.0)
                         + quantity * unit_price
-                    ) * 1.0 / (stock_expr + quantity),
-                    4,
-                )
+                    ) * 1.0 / (stock_expr + quantity), Numeric), 4), Float)
                 changed = session.exec(
                     update(AutoPart)
                     .where(
@@ -424,9 +420,8 @@ def receive_purchase_order(
             session.exec(
                 update(Supplier)
                 .where(Supplier.id == supplier.id)
-                .values(debt_usd=func.round(
-                    func.coalesce(Supplier.debt_usd, 0.0) + float(total_order_amount), 2
-                ))
+                .values(debt_usd=cast(func.round(cast(
+                    func.coalesce(Supplier.debt_usd, 0.0) + float(total_order_amount), Numeric), 2), Float))
             )
 
         # 🌟 计算到期日（当前时间 + 供应商账期）

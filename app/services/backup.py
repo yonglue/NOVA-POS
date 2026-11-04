@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import asyncio
+import subprocess
 from datetime import datetime
 from app.database import engine
 
@@ -9,46 +10,76 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 BACKUP_DIR = os.path.join(BASE_DIR, "backups")
 os.makedirs(BACKUP_DIR, exist_ok=True)
 
-def perform_backup():
-    """执行备份的核心函数，使用 SQLite 内置 API 避免文件占用"""
-    # 从 SQLAlchemy 的 engine 获取真实的数据库路径
-    db_url = str(engine.url)
-    if not db_url.startswith("sqlite:///"):
-        print(f"❌ 不支持的数据库类型: {db_url}")
-        return False
-        
-    # 提取绝对路径
-    db_path = db_url.replace("sqlite:///", "")
-    if not os.path.isabs(db_path):
-        db_path = os.path.join(BASE_DIR, db_path)
+def _cleanup_old_backups(ext: str):
+    """清理旧备份：只保留最近 30 天的"""
+    backups = [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.endswith(ext)]
+    backups.sort(key=os.path.getmtime)
+    if len(backups) > 30:
+        for old_file in backups[:-30]:
+            os.remove(old_file)
 
-    if not os.path.exists(db_path):
-        print(f"❌ 备份失败：找不到数据库文件 {db_path}")
-        return False
-    
+def perform_backup():
+    """执行备份的核心函数，根据方言自动选择 SQLite 原生或 pg_dump"""
+    db_url = str(engine.url)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_filename = f"backup_{timestamp}.db"
-    backup_filepath = os.path.join(BACKUP_DIR, backup_filename)
-    
-    try:
-        # 使用 SQLite 原生的 backup 方法，完美避开文件被锁定的问题
-        source_conn = sqlite3.connect(db_path)
-        target_conn = sqlite3.connect(backup_filepath)
-        with target_conn:
-            source_conn.backup(target_conn)
-        source_conn.close()
-        target_conn.close()
+
+    if db_url.startswith("sqlite:///"):
+        db_path = db_url.replace("sqlite:///", "")
+        if not os.path.isabs(db_path):
+            db_path = os.path.join(BASE_DIR, db_path)
+
+        if not os.path.exists(db_path):
+            print(f"❌ 备份失败：找不到数据库文件 {db_path}")
+            return False
         
-        # 清理旧备份：只保留最近 30 天的
-        backups = [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.endswith('.db')]
-        backups.sort(key=os.path.getmtime)
-        if len(backups) > 30:
-            for old_file in backups[:-30]:
-                os.remove(old_file)
-        print(f"✅ 备份成功: {backup_filename}")
-        return True
-    except Exception as e:
-        print(f"❌ 备份失败异常: {e}")
+        backup_filename = f"backup_{timestamp}.db"
+        backup_filepath = os.path.join(BACKUP_DIR, backup_filename)
+        
+        try:
+            source_conn = sqlite3.connect(db_path)
+            target_conn = sqlite3.connect(backup_filepath)
+            with target_conn:
+                source_conn.backup(target_conn)
+            source_conn.close()
+            target_conn.close()
+            _cleanup_old_backups('.db')
+            print(f"✅ SQLite 备份成功: {backup_filename}")
+            return True
+        except Exception as e:
+            print(f"❌ SQLite 备份失败: {e}")
+            return False
+
+    elif db_url.startswith("postgresql"):
+        backup_filename = f"backup_{timestamp}.sql"
+        backup_filepath = os.path.join(BACKUP_DIR, backup_filename)
+        
+        env = os.environ.copy()
+        if engine.url.password:
+            env["PGPASSWORD"] = engine.url.password
+            
+        cmd = [
+            "pg_dump",
+            "-h", engine.url.host or "localhost",
+            "-p", str(engine.url.port or 5432),
+            "-U", engine.url.username,
+            "-d", engine.url.database,
+            "-f", backup_filepath
+        ]
+        
+        try:
+            subprocess.run(cmd, env=env, check=True, capture_output=True)
+            _cleanup_old_backups('.sql')
+            print(f"✅ PostgreSQL 备份成功: {backup_filename}")
+            return True
+        except FileNotFoundError:
+            print("❌ PG 备份失败：系统中未找到 pg_dump 命令。请在终端执行 brew install postgresql 安装。")
+            return False
+        except subprocess.CalledProcessError as e:
+            err_msg = e.stderr.decode('utf-8') if e.stderr else str(e)
+            print(f"❌ PG 备份失败: {err_msg}")
+            return False
+    else:
+        print(f"❌ 不支持的数据库类型: {db_url}")
         return False
 
 async def auto_backup_task():

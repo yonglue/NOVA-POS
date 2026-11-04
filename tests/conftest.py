@@ -11,18 +11,26 @@ from app import models  # noqa: F401  触发所有模型注册到 SQLModel.metad
 @pytest.fixture(name="session")
 def session_fixture(tmp_path):
     """
-    每个测试使用独立的文件型 SQLite（见 README「历史问题处理记录」#2）。
-
-    不要用 `sqlite:///:memory:` + StaticPool：
-    - `:memory:` 每个 connection 是独立实例，service 层多次 session.refresh 会丢数据
-    - StaticPool 让所有线程共享同一条连接，并发请求抛 sqlite3.InterfaceError
+    默认使用 SQLite（快、隔离好）。
+    若设置了环境变量 TEST_DB_URL，则跑在真实的 PG 上（用于验证方言兼容性）。
     """
-    db_file = tmp_path / "test_erp.db"
-    test_engine = create_engine(
-        f"sqlite:///{db_file}",
-        connect_args={"check_same_thread": False},
-    )
-    SQLModel.metadata.create_all(test_engine)
+    import os
+    test_db_url = os.getenv("TEST_DB_URL")
+
+    if test_db_url:
+        # PG 模式
+        test_engine = create_engine(test_db_url)
+        SQLModel.metadata.drop_all(test_engine) # 先清空
+        SQLModel.metadata.create_all(test_engine)
+    else:
+        # SQLite 模式
+        db_file = tmp_path / "test_erp.db"
+        test_engine = create_engine(
+            f"sqlite:///{db_file}",
+            connect_args={"check_same_thread": False},
+        )
+        SQLModel.metadata.create_all(test_engine)
+
     try:
         with Session(test_engine) as session:
             yield session

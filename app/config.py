@@ -29,7 +29,6 @@ FONT_PATH_BOLD: Path = BASE_DIR / "assets" / "fonts" / "NotoSans-Bold.ttf"
 BACKUP_DIR: Path = BASE_DIR / "backups"
 
 # SQLite 需要绝对路径，否则会随启动目录漂移到不同的库文件
-DATABASE_URL: str = f"sqlite:///{DB_PATH}"
 
 DOTENV_PATH: Path = BASE_DIR / ".env"
 
@@ -58,6 +57,9 @@ def load_dotenv(path: Path = DOTENV_PATH) -> None:
 
 # 必须在下面任何 os.getenv 之前执行：真实环境变量 > .env > 代码默认值
 load_dotenv()
+
+# 数据库地址：环境变量优先，缺省回退到本地 SQLite
+DATABASE_URL: str = os.getenv("TK_DATABASE_URL", f"sqlite:///{DB_PATH}")
 
 # ──────────────────────── 运行期常量 ────────────────────────
 DEFAULT_BCV_RATE: float = 876.7976

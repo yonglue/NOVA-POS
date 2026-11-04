@@ -24,6 +24,7 @@ TABLES_TO_CLEAR = [
     "autopart",
     "client",
     "suppliers",
+    "adminuser",
 ]
 
 def factory_reset():
@@ -34,29 +35,38 @@ def factory_reset():
         print("❌ 已取消。")
         return
 
-    with Session(engine) as session:
-        # SQLite 仅在主键声明 AUTOINCREMENT 时才创建 sqlite_sequence 表；
-        # SQLModel 默认的 INTEGER PRIMARY KEY 不会建它，因此先一次性探测。
-        has_sqlite_sequence = session.exec(
-            text("SELECT 1 FROM sqlite_master "
-                 "WHERE type='table' AND name='sqlite_sequence'")
-        ).first() is not None
+    dialect = engine.dialect.name
 
-        for table in TABLES_TO_CLEAR:
-            try:
-                session.exec(text(f"DELETE FROM {table};"))
-                if has_sqlite_sequence:
-                    # 重置自增 ID（仅当存在 sqlite_sequence 时）
-                    session.exec(text(
-                        f"DELETE FROM sqlite_sequence WHERE name='{table}';"
-                    ))
+    with Session(engine) as session:
+        if dialect == "postgresql":
+            # PG：TRUNCATE + RESTART IDENTITY 一次清空并重置序列
+            # CASCADE 会连带清空外键指向这些表的 fmcg_* 表
+            session.exec(text(
+                f"TRUNCATE TABLE {', '.join(TABLES_TO_CLEAR)} RESTART IDENTITY CASCADE;"
+            ))
+            for table in TABLES_TO_CLEAR:
                 print(f"  ✅ 已清空: {table}")
-            except Exception as e:
-                print(f"  ⚠️ 跳过 {table}: {e}")
+        else:
+            # SQLite：先探测 sqlite_sequence，再逐表 DELETE
+            has_sqlite_sequence = session.exec(
+                text("SELECT 1 FROM sqlite_master "
+                     "WHERE type='table' AND name='sqlite_sequence'")
+            ).first() is not None
+
+            for table in TABLES_TO_CLEAR:
+                try:
+                    session.exec(text(f"DELETE FROM {table};"))
+                    if has_sqlite_sequence:
+                        session.exec(text(
+                            f"DELETE FROM sqlite_sequence WHERE name='{table}';"
+                        ))
+                    print(f"  ✅ 已清空: {table}")
+                except Exception as e:
+                    print(f"  ⚠️ 跳过 {table}: {e}")
         session.commit()
 
     print("\n🎉 出厂重置完成！数据库已恢复为 0 数据状态。")
-    print("   管理员账号仍为: admin")
+    print("   管理员账号已清空，下次打开将进入首次 Setup 界面。")
 
 if __name__ == "__main__":
     factory_reset()
