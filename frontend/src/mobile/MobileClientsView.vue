@@ -78,8 +78,8 @@
             <button @click="closeDetail" class="p-2 -ml-2 rounded-full hover:bg-surface-muted transition-colors"><ArrowLeft :size="20" class="text-primary" /></button>
             <h2 class="font-bold text-sm text-primary">Detalles del cliente</h2>
             <div class="flex items-center gap-1">
-              <button @click="openEditForm" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors"><Edit3 :size="18" /></button>
-              <button @click="confirmDelete" class="p-2 rounded-full text-rose-500 hover:bg-rose-50 transition-colors"><Trash2 :size="18" /></button>
+              <button data-testid="btn-edit-client" @click="openEditForm" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors"><Edit3 :size="18" /></button>
+              <button data-testid="btn-delete-client" @click="confirmDelete" class="p-2 rounded-full text-rose-500 hover:bg-rose-50 transition-colors"><Trash2 :size="18" /></button>
             </div>
           </header>
 
@@ -153,13 +153,13 @@
         <header class="px-5 py-4 flex items-center justify-between border-b border-line bg-surface shrink-0">
           <button @click="closeForm" class="text-secondary font-bold text-sm">Cancelar</button>
           <h2 class="font-bold text-sm text-primary">{{ drawerMode === 'create' ? 'Nuevo Cliente' : 'Editar Cliente' }}</h2>
-          <button @click="saveClient" class="text-accent font-bold text-sm">Guardar</button>
+          <button data-testid="btn-save-client" @click="saveClient" class="text-accent font-bold text-sm">Guardar</button>
         </header>
         <div class="flex-1 overflow-y-auto p-5 space-y-4 pb-24 bg-surface-raised">
           <div><label class="block text-xs font-semibold text-muted mb-1">Código Cliente</label><input v-model="formData.client_code" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">Nombre *</label><input v-model="formData.name" data-testid="input-client-name" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">Tienda</label><input v-model="formData.store_name" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
-          <div><label class="block text-xs font-semibold text-muted mb-1">Teléfono</label><input v-model="formData.phone" data-testid="input-client-phone" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
+          <div><label class="block text-xs font-semibold text-muted mb-1">Teléfono</label><input data-testid="input-client-phone" v-model="formData.phone" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">RIF / Cédula</label><input v-model="formData.rif_or_cedula" data-testid="input-client-rif" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">Tipo de Cliente</label><select v-model="formData.client_type" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"><option value="Regular">Regular</option><option value="Taller">Taller</option><option value="Mayorista">Mayorista</option></select></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">Dirección</label><input v-model="formData.address" type="text" class="w-full bg-surface border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" /></div>
