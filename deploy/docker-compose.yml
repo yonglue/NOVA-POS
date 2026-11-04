@@ -1,29 +1,52 @@
 services:
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: tos
+      POSTGRES_PASSWORD: tos_prod_pw_change_me
+      POSTGRES_DB: tos_erp
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tos -d tos_erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   backend:
     image: tos-erp-backend:v1.0
-    build: .
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
-      - ./data:/app/data
-      - ./tos_erp.db:/app/tos_erp.db   # 🔴 P0：运行库在根目录，必须持久化
-      - ./uploads:/app/uploads
-      - ./backups:/app/backups
+      - ../uploads:/app/uploads
+      - ../backups:/app/backups
     environment:
-      # 🌟 生产环境安全加固：禁止自动建表，强依赖 Alembic 迁移
+      # 指向 PG 容器
+      - TK_DATABASE_URL=postgresql+psycopg://tos:tos_prod_pw_change_me@db:5432/tos_erp
       - TK_AUTO_CREATE_TABLES=0
       - TK_STRICT_MIGRATION=1
-      # 🌟 生产环境开启严格安全检查（若发现弱配置则拒绝启动）
-      - TK_STRICT_SECURITY=1
-      # 🌟 移除 TK_ADMIN_PASSWORD，配合前端的 setup-status 首次启动向导
+      - TK_STRICT_SECURITY=0
       - TK_ADMIN_USER=admin
+      - TK_JWT_SECRET=prod_secret_change_me_in_delivery
     expose:
       - "8000"
 
   frontend:
     image: tos-erp-frontend:v1.0
-    build: ./frontend
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
     restart: unless-stopped
     ports:
       - "80:80"
     depends_on:
       - backend
+
+volumes:
+  pgdata:

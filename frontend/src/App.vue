@@ -240,7 +240,7 @@
             "
             :transactionsList="transactionsList"
             :meta="transactionsMeta"
-            @export-transactions="exportTransactionsExcel"
+            @export-transactions="handleExportTransactions"
             @open-tx-modal="txDialogVisible = true"
             @delete-tx="openDeleteTxModal"
             @change-tab="onTransactionsChangeTab"
@@ -846,6 +846,17 @@ const {
   downloadDatabaseBackup,
   downloadPartsTemplate,
 } = useExports();
+
+// 🌟 包装导出函数，自动带上当前流水页的搜索条件
+const handleExportTransactions = () => {
+  exportTransactionsExcel({
+    q: txSearchQuery.value,
+    startDate: txStartDate.value,
+    endDate: txEndDate.value,
+    minAmount: txMinAmount.value,
+    maxAmount: txMaxAmount.value,
+  });
+};
 const { currentDateTime } = useClock();
 
 const tExt = computed(() => {
@@ -953,6 +964,8 @@ const txCurrentTab = ref("ALL");
 
 const txSearchQuery = ref("");
 const txStartDate = ref("");
+const txMinAmount = ref("");
+const txMaxAmount = ref("");
 const txEndDate = ref("");
 
 const onTransactionsChangeTab = (tab) => {

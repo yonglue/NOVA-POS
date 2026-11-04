@@ -227,6 +227,21 @@ def client_repayment(
     }
 
 # 🌟 新增：获取总应收欠款统计（给财务看板用）
+
+# 🌟 新增：获取客户的还款流水记录
+@router.get("/api/clients/{client_name}/payments")
+def get_client_payments(
+    client_name: str,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiado:access")),
+):
+    records = session.exec(
+        select(ClientPaymentRecord)
+        .where(ClientPaymentRecord.client_name == client_name)
+        .order_by(ClientPaymentRecord.id.desc())
+    ).all()
+    return records
+
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(
     session: Session = Depends(get_session),

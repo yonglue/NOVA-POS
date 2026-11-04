@@ -1,23 +1,79 @@
-// 每次发版修改这里的版本号，或者构建时自动注入
-const CACHE_VERSION = 'v1.0.2';
-const CACHE_NAME = `tos-erp-${CACHE_VERSION}`;
+// 每次发版修改这里的版本号
+const CACHE_VERSION = 'v1.1.0';
+const STATIC_CACHE_NAME = `tos-erp-static-${CACHE_VERSION}`;
+const API_CACHE_NAME = `tos-erp-api-${CACHE_VERSION}`;
 
 self.addEventListener('install', (e) => {
-  self.skipWaiting()
-})
+  self.skipWaiting();
+});
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(clients.claim())
-})
+  e.waitUntil(
+    caches.keys().then((cacheNames) => {
+      return Promise.all(
+        cacheNames.map((cacheName) => {
+          // 清理旧版本的缓存
+          if (cacheName !== STATIC_CACHE_NAME && cacheName !== API_CACHE_NAME) {
+            return caches.delete(cacheName);
+          }
+        })
+      );
+    }).then(() => clients.claim())
+  );
+});
 
 self.addEventListener('fetch', (e) => {
-  // 🌟 关键修复：如果是 API 请求，直接走网络，绝不使用缓存
-  if (e.request.url.includes('/api/')) {
+  const url = new URL(e.request.url);
+
+  // 非 GET 请求（比如新增、修改、删除）不走缓存
+  if (e.request.method !== 'GET') {
     return;
   }
 
-  // 简化的网络优先策略：尝试网络请求，失败则走缓存
+  // 🌟 1. API 数据请求：网络优先，断网降级缓存
+  if (url.pathname.startsWith('/api/')) {
+    e.respondWith(
+      fetch(e.request)
+        .then((response) => {
+          // 请求成功，将最新数据存入缓存
+          if (response.ok) {
+            const responseClone = response.clone();
+            caches.open(API_CACHE_NAME).then((cache) => {
+              cache.put(e.request, responseClone);
+            });
+          }
+          return response;
+        })
+        .catch(async () => {
+          // 网络断开，尝试从缓存找
+          const cachedResponse = await caches.match(e.request);
+          if (cachedResponse) {
+            return cachedResponse;
+          }
+          // 没缓存就返回 503
+          return new Response(JSON.stringify({ detail: "Offline: Data not cached" }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        })
+    );
+    return;
+  }
+
+  // 🌟 2. 静态资源：Stale-While-Revalidate (返回缓存的同时后台更新)
   e.respondWith(
-    fetch(e.request).catch(() => caches.match(e.request))
-  )
-})
+    caches.open(STATIC_CACHE_NAME).then((cache) => {
+      return cache.match(e.request).then((cachedResponse) => {
+        const fetchPromise = fetch(e.request).then((networkResponse) => {
+          if (networkResponse.ok) {
+            cache.put(e.request, networkResponse.clone());
+          }
+          return networkResponse;
+        }).catch(() => {
+          // 网络失败，静默
+        });
+        return cachedResponse || fetchPromise;
+      });
+    })
+  );
+});

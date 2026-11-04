@@ -2,8 +2,18 @@ import { apiUrl } from "../utils/api";
 import { apiDownload } from "../utils/download";
 
 export function useExports() {
-  const exportTransactionsExcel = () =>
-    apiDownload("/api/export/transactions", "TOS_Transactions.csv");
+  const exportTransactionsExcel = (params = {}) => {
+    const query = new URLSearchParams();
+    if (params.q) query.append("q", params.q);
+    if (params.startDate) query.append("start_date", params.startDate);
+    if (params.endDate) query.append("end_date", params.endDate);
+    if (params.minAmount) query.append("min_amount", params.minAmount);
+    if (params.maxAmount) query.append("max_amount", params.maxAmount);
+    
+    const qs = query.toString();
+    const url = `/api/export/transactions${qs ? '?' + qs : ''}`;
+    return apiDownload(url, "TOS_Transactions.csv");
+  };
   const exportPartsExcel = () =>
     apiDownload("/api/export/parts", "TOS_Parts_Catalog.csv");
   const exportClientsExcel = () =>

@@ -114,14 +114,28 @@
             </div>
           </div>
 
-          <!-- 历史订单 -->
-          <div class="space-y-3">
-            <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider ml-1">Historial de Pedidos</h3>
-            <div v-if="clientOrders.length === 0" class="text-center py-6 text-xs text-muted bg-white dark:bg-slate-800/50 rounded-xl border border-line">
-              Sin pedidos registrados.
+          <!-- 历史记录容器 -->
+          <div class="space-y-6">
+            
+            <!-- 历史订单记录 -->
+            <div class="space-y-2">
+                          <!-- 头部栏：包含订单标题 + 查看还款按钮 -->
+            <div class="flex justify-between items-center mb-1">
+              <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider ml-1">Historial de Pedidos</h3>
+              <button 
+                @click="showHistoryModal = true; startDate = ''; endDate = ''; paymentSearch = ''" 
+                class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 px-2 py-1 rounded-lg flex items-center gap-1 active:scale-95 transition-transform"
+              >
+                <Clock :size="12" /> 
+                {{ lang === 'zh' ? '查看还款' : 'Ver Pagos' }} ({{ clientPayments.length }})
+              </button>
             </div>
-            <div v-else class="space-y-2">
-              <div v-for="order in clientOrders" :key="order.orderId || order.id" class="bg-white dark:bg-slate-800/50 rounded-xl p-3 border border-line flex justify-between items-center">
+              
+              <div v-if="clientOrders.length === 0" class="text-center py-6 text-xs text-muted bg-white dark:bg-slate-800/50 rounded-xl border border-line">
+                Sin pedidos registrados.
+              </div>
+              
+              <div v-else v-for="order in clientOrders" :key="order.orderId || order.id" class="bg-white dark:bg-slate-800/50 rounded-xl p-3 border border-line flex justify-between items-center">
                 <div class="flex-1 min-w-0 pr-3">
                   <div class="flex items-center gap-2">
                     <span class="font-bold font-mono text-xs text-primary">{{ order.order_no || order.orderNo || order.orderId }}</span>
@@ -185,12 +199,76 @@
       </div>
     </Teleport>
 
-    <!-- 复制轻提示 -->
+    
+    <!-- 还款记录底部半屏弹窗 -->
+    <Teleport to="body">
+      <Transition name="slide-up">
+        <div v-if="showHistoryModal" class="fixed inset-0 z-[9999] bg-black/50 flex flex-col justify-end" @click.self="showHistoryModal = false">
+          <div class="bg-surface w-full h-[85vh] rounded-t-3xl flex flex-col shadow-2xl overflow-hidden">
+            <!-- 固定头部区域 -->
+            <div class="shrink-0 bg-surface z-20">
+              <div class="px-4 py-3 border-b border-line flex justify-between items-center">
+                <div>
+                  <h2 class="font-bold text-lg text-primary">Historial de Pagos</h2>
+                  <p class="text-[10px] text-muted mt-0.5">{{ selectedClient?.name }}</p>
+                </div>
+                <button @click="showHistoryModal = false" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90 transition-transform">
+                  <X :size="20" />
+                </button>
+              </div>
+              
+              <!-- 过滤区 -->
+              <div class="px-4 py-3 border-b border-line bg-surface-raised/50 flex flex-col gap-2.5">
+                <!-- 搜索框 -->
+                <div class="relative">
+                  <Search :size="14" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                  <input v-model="paymentSearch" type="text" placeholder="Buscar pago..." class="w-full pl-8 pr-3 py-1.5 bg-surface border border-line rounded-lg text-xs outline-none focus:border-accent" />
+                </div>
+                <!-- 指定日期 (透明覆盖法) -->
+                <div class="flex items-center gap-2">
+                  <div class="relative flex-1 bg-surface border border-line rounded-lg flex items-center px-3 h-[38px] overflow-hidden">
+                    <Calendar :size="14" class="text-muted mr-2 shrink-0" />
+                    <span v-if="!startDate" class="text-muted text-[11px]">Desde</span>
+                    <span v-else class="text-primary text-[11px] font-bold">{{ startDate }}</span>
+                    <input type="date" v-model="startDate" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
+                  </div>
+                  <span class="text-muted text-xs">-</span>
+                  <div class="relative flex-1 bg-surface border border-line rounded-lg flex items-center px-3 h-[38px] overflow-hidden">
+                    <Calendar :size="14" class="text-muted mr-2 shrink-0" />
+                    <span v-if="!endDate" class="text-muted text-[11px]">Hasta</span>
+                    <span v-else class="text-primary text-[11px] font-bold">{{ endDate }}</span>
+                    <input type="date" v-model="endDate" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 滚动列表区 -->
+            <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3 bg-surface">
+              <div v-if="filteredPayments.length === 0" class="text-center py-10 text-muted text-sm flex flex-col items-center">
+                <CheckCircle2 :size="40" class="text-line mb-2" />
+                Sin pagos registrados.
+              </div>
+              <div v-else v-for="pay in filteredPayments" :key="pay.id" class="bg-emerald-50 dark:bg-emerald-900/10 rounded-xl p-4 border border-emerald-100 dark:border-emerald-900/30 flex justify-between items-center">
+                <div>
+                  <p class="font-bold text-emerald-700 dark:text-emerald-400 text-lg">+ ${{ Number(pay.amount_usd).toFixed(2) }}</p>
+                  <p class="text-[11px] text-muted font-mono mt-1">{{ pay.timestamp }}</p>
+                  <p v-if="pay.notes" class="text-[10px] text-muted mt-1 opacity-70">{{ pay.notes }}</p>
+                </div>
+                <span class="text-[11px] font-bold text-emerald-600 bg-emerald-100 dark:bg-emerald-900/50 px-2.5 py-1 rounded">{{ pay.payment_method }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+
+<!-- 复制轻提示 -->
     <Teleport to="body">
       <Transition name="toast">
-        <div v-if="copiedField" class="fixed top-14 left-0 right-0 z-[999999] flex justify-center pointer-events-none">
+        <div v-if="copiedField || toastMsg" class="fixed top-14 left-0 right-0 z-[999999] flex justify-center pointer-events-none">
           <div class="bg-slate-800 text-white text-[11px] font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-1.5 tracking-wide">
-            <CheckCircle2 :size="14" class="text-emerald-400" /> Copiado con éxito
+            <CheckCircle2 :size="14" class="text-emerald-400" /> {{ toastMsg || 'Copiado con éxito' }}
           </div>
         </div>
       </Transition>
@@ -224,7 +302,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2 } from "lucide-vue-next";
+import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2 , Clock, X} from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useTheme } from "../composables/useTheme";
@@ -241,6 +319,49 @@ const drawerMode = ref("read");
 const currentAging = ref(null);
 const clientOrders = ref([]);
 const copiedField = ref(null);
+const toastMsg = ref("");
+const clientPayments = ref([]);
+const showHistoryModal = ref(false);
+const startDate = ref("");
+const endDate = ref("");
+const paymentSearch = ref("");
+
+// 🌟 仅针对还款记录进行过滤 (使用字符串比较，完美兼容 iOS Safari)
+const filteredPayments = computed(() => {
+  let result = clientPayments.value;
+  
+  // 1. 指定日期过滤 (YYYY-MM-DD)
+  const sDate = startDate.value;
+  const eDate = endDate.value;
+
+  if (sDate || eDate) {
+    result = result.filter(p => {
+      // 取时间戳的前 10 位，例如 "2026-11-04"
+      const pDate = (p.timestamp || "").substring(0, 10);
+      if (sDate && pDate < sDate) return false;
+      if (eDate && pDate > eDate) return false;
+      return true;
+    });
+  }
+  
+  // 2. 文本搜索
+  if (paymentSearch.value.trim()) {
+    const q = paymentSearch.value.toLowerCase();
+    result = result.filter(p => 
+      (p.payment_method && p.payment_method.toLowerCase().includes(q)) ||
+      (p.notes && p.notes.toLowerCase().includes(q)) ||
+      (p.reference_no && p.reference_no.toLowerCase().includes(q))
+    );
+  }
+  
+  return result;
+});
+let toastTimer = null;
+const showToast = (msg) => {
+  toastMsg.value = msg;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastMsg.value = ""; }, 2500);
+};
 
 const formData = ref({ client_code: "", name: "", store_name: "", phone: "", rif_or_cedula: "", address: "", credit_limit: 500, payment_terms: 30, client_type: "Regular" });
 
@@ -276,6 +397,31 @@ const fetchClients = async () => {
   } finally { isLoading.value = false; }
 };
 
+const fetchClientPayments = async (client) => {
+  if (!client) return;
+  try {
+    const res = await apiFetch(`/api/clients/${encodeURIComponent(client.name)}/payments`);
+    if (res.ok) {
+      clientPayments.value = await res.json();
+    } else {
+      console.error("加载还款记录失败:", await res.text());
+    }
+  } catch (e) { console.error(e); }
+};
+
+const fetchClientOrders = async (client) => {
+  if (!client) return;
+  try {
+    const resOrders = await apiFetch("/api/pos/orders");
+    if (resOrders.ok) {
+      const allOrders = await resOrders.json();
+      clientOrders.value = allOrders.filter(
+        (o) => o.client_id === client.id || o.clientId === client.id || o.clientName === client.name || o.client_name === client.name
+      ).sort((a, b) => new Date(b.created_at || b.time) - new Date(a.created_at || a.time));
+    }
+  } catch (e) {}
+};
+
 const openDetail = async (client) => {
   selectedClient.value = client;
   drawerMode.value = "read";
@@ -288,15 +434,8 @@ const openDetail = async (client) => {
     if (res.ok) currentAging.value = await res.json();
   } catch (e) {}
 
-  try {
-    const resOrders = await apiFetch("/api/pos/orders");
-    if (resOrders.ok) {
-      const allOrders = await resOrders.json();
-      clientOrders.value = allOrders.filter(
-        (o) => o.client_id === client.id || o.clientId === client.id || o.clientName === client.name || o.client_name === client.name
-      ).sort((a, b) => new Date(b.created_at || b.time) - new Date(a.created_at || a.time));
-    }
-  } catch (e) {}
+  await fetchClientOrders(client);
+  await fetchClientPayments(client);
 };
 
 const closeDetail = () => {
@@ -410,10 +549,17 @@ const submitRepay = async () => {
     });
     if (res.ok) {
       const data = await res.json();
-      selectedClient.value.debt = data.remaining_debt;
+      const newDebt = data.remaining_debt || 0;
+      selectedClient.value.debt = newDebt;
       showPayModal.value = false;
-      showSuccessModal(`¡Cobro exitoso! Saldo: $${data.remaining_debt.toFixed(2)}`);
+      
+      // 轻提示
+      showToast(`¡Cobro exitoso! Saldo: $${Number(newDebt).toFixed(2)}`);
+      
+      // 🌟 核心闭环：刷新列表 + 刷新当前客户的订单状态 + 刷新还款记录
       await fetchClients();
+      await fetchClientOrders(selectedClient.value);
+      await fetchClientPayments(selectedClient.value);
     } else {
       const err = await res.json();
       showSuccessModal(`Error: ${err.detail || 'Desconocido'}`);

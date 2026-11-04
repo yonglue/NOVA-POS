@@ -172,9 +172,9 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
   {
     plugin: "core",
     key: "transactions",
-    labelKey: "transactions",
-    iconName: "ArrowRightLeft",
-    componentKey: "MobileTransactionsView",
+    labelKey: "orders",
+    iconName: "FileText",
+    componentKey: "MobileOrderHistoryView",
   },
   {
     plugin: "core",

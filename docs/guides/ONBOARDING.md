@@ -42,3 +42,11 @@ PWA 局域网部署，发版时**必须同步修改以下 3 处版本号**：
 - [ ] 供应商应付账单进阶
 
 > **架构说明**：FMCG 钱包模型位于 `app/plugins/fmcg/models.py`，通过插件机制加载。`Wallet` (`fmcg_wallet`) 按手机号+币种开户，`balance` 为冗余列，真相源在 `WalletLedger` (`fmcg_wallet_ledger`)，对账以 Ledger 为准。POS 开单依赖 `app.plugins.fmcg.services.unit`。
+
+
+## 6. 本地开发端口与后台进程说明（2026-11-04 更新）
+由于本机 Docker 容器占用了默认的 8000 端口，本地开发联调的环境配置如下：
+- **后端端口**：启动时需指定 8001 端口。后台挂起命令：`nohup uvicorn app.main:app --port 8001 > /tmp/uvicorn.log 2>&1 &`
+- **前端代理**：`frontend/vite.config.js` 的 proxy 已全部指向 8001。
+- **本地数据库**：使用 Docker 跑 PG：`docker run -d --name tos-pg -e POSTGRES_USER=tos -e POSTGRES_PASSWORD=tos_dev_pw -e POSTGRES_DB=tos_erp -p 5434:5432 postgres:16`，连接串写在 `.env` 中。
+- **关闭后台进程**：今天不玩了可以执行 `kill $(lsof -t -i:8001)` 和 `kill $(lsof -t -i:5173)` 安全关闭。

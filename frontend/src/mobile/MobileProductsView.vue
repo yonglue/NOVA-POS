@@ -33,19 +33,36 @@
         <span class="text-xs text-muted font-bold">{{ filteredParts.length }} productos</span>
         <button @click="showLowStock = !showLowStock" class="px-2 py-1 rounded border text-[10px] font-bold" :class="showLowStock ? 'bg-amber-50 border-amber-200 text-amber-600' : 'bg-surface border-line text-muted'">⚠️ Bajo Stock</button>
       </div>
-      <div v-for="part in filteredParts" :key="part.id" @click="openDetail(part)" data-testid="part-card" class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer">
+      <div v-for="part in filteredParts" :key="part.id" @click="openDetail(part)" data-testid="part-card" class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer flex flex-col gap-3">
+        <!-- 头部：品牌、名称、库存 -->
         <div class="flex justify-between items-start">
           <div class="flex-1 min-w-0 pr-3">
             <div class="flex items-center gap-2">
               <span class="text-[10px] font-bold text-accent bg-accent/10 px-2 py-0.5 rounded">{{ part.brand || "GENERAL" }}</span>
-              <span v-if="part.stock <= 10" class="text-[10px] font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/30 px-2 py-0.5 rounded">⚠️ Agotando</span>
+              <span v-if="part.stock <= (part.min_stock || 5)" class="text-[10px] font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/30 px-2 py-0.5 rounded">⚠️ Bajo Stock</span>
             </div>
             <h3 class="font-bold text-sm text-primary mt-2 truncate">{{ part.name }}</h3>
             <p class="text-xs font-mono text-muted mt-0.5">{{ part.oem }}</p>
           </div>
-          <div class="text-right shrink-0">
-            <p class="text-[10px] font-bold text-muted uppercase">Stock</p>
-            <p class="text-xl font-black font-mono" :class="getStockClass(part.stock)">{{ part.stock }}</p>
+          <div class="text-right shrink-0 bg-surface-raised px-2 py-1 rounded-lg">
+            <p class="text-[9px] font-bold text-muted uppercase">Stock</p>
+            <p class="text-xl font-black font-mono leading-none mt-0.5" :class="getStockClass(part.stock)">{{ part.stock }}</p>
+          </div>
+        </div>
+
+        <!-- 底部：多级价格一览 -->
+        <div class="grid grid-cols-3 gap-2 border-t border-line/60 pt-2">
+          <div>
+            <p class="text-[9px] text-muted uppercase font-bold">Regular</p>
+            <p class="text-sm font-black font-mono text-primary">${{ Number(part.price || 0).toFixed(2) }}</p>
+          </div>
+          <div>
+            <p class="text-[9px] text-muted uppercase font-bold">Taller</p>
+            <p class="text-sm font-black font-mono text-blue-600 dark:text-blue-400" :class="{'opacity-50': !part.taller_price}">${{ Number(part.taller_price || part.price || 0).toFixed(2) }}</p>
+          </div>
+          <div>
+            <p class="text-[9px] text-muted uppercase font-bold">Mayor</p>
+            <p class="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400" :class="{'opacity-50': !part.mayorista_price}">${{ Number(part.mayorista_price || part.price || 0).toFixed(2) }}</p>
           </div>
         </div>
       </div>

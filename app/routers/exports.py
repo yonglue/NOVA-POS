@@ -2,11 +2,14 @@
 
 import csv
 import io
+import re
 
+from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from app.i18n import t
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from openpyxl import Workbook, load_workbook
@@ -42,8 +45,38 @@ def _csv_response(rows, header, filename: str) -> StreamingResponse:
 
 
 @router.get("/api/export/transactions", dependencies=[Depends(get_current_actor)])
-def export_transactions_excel(session: Session = Depends(get_session)):
-    txs = session.exec(select(InventoryTransaction)).all()
+def export_transactions_excel(
+    q: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    min_amount: Optional[float] = None,
+    max_amount: Optional[float] = None,
+    session: Session = Depends(get_session)
+):
+    base = select(InventoryTransaction)
+    
+    if q:
+        clean_q = re.sub(r'[^A-Z0-9]', '', q.upper())
+        search = f"%{clean_q}%"
+        clean_oem = func.upper(func.replace(func.replace(InventoryTransaction.part_oem, '-', ''), ' ', ''))
+        clean_name = func.upper(func.replace(func.replace(InventoryTransaction.part_name, '-', ''), ' ', ''))
+        clean_cust = func.upper(func.replace(func.replace(InventoryTransaction.customer_or_supplier, '-', ''), ' ', ''))
+        base = base.where(
+            clean_oem.like(search) |
+            clean_name.like(search) |
+            clean_cust.like(search)
+        )
+
+    if start_date:
+        base = base.where(InventoryTransaction.timestamp >= start_date)
+    if end_date:
+        base = base.where(InventoryTransaction.timestamp <= f"{end_date} 23:59:59")
+    if min_amount is not None:
+        base = base.where(InventoryTransaction.total_amount >= min_amount)
+    if max_amount is not None:
+        base = base.where(InventoryTransaction.total_amount <= max_amount)
+
+    txs = session.exec(base.order_by(InventoryTransaction.id.desc())).all()
     return _csv_response(
         ([t.id, t.timestamp, t.part_oem, t.part_name, t.type, t.quantity,
           t.unit_price, t.total_amount, t.customer_or_supplier] for t in txs),

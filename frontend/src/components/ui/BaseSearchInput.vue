@@ -76,3 +76,12 @@ onUnmounted(() => {
     </template>
   </BaseInput>
 </template>
+
+<style scoped>
+/* 隐藏 WebKit/Blink 内核浏览器原生自带的搜索清除按钮，防止和自定义按钮重叠 */
+:deep(input[type="search"]::-webkit-search-cancel-button),
+:deep(input[type="search"]::-webkit-search-decoration) {
+  -webkit-appearance: none;
+  appearance: none;
+}
+</style>

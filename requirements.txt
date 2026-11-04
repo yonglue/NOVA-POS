@@ -32,4 +32,6 @@ python-multipart
 openpyxl
 bcrypt
 pandas
-httpx2==2.13.0psycopg[binary]
+httpx2==2.13.0
+psycopg[binary]
+PyMuPDF

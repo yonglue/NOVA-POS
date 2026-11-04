@@ -54,6 +54,8 @@ def get_transactions(
     q: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    min_amount: Optional[float] = None,
+    max_amount: Optional[float] = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("transactions:history")),
 ):
@@ -86,6 +88,12 @@ def get_transactions(
         base = base.where(InventoryTransaction.timestamp >= start_date)
     if end_date:
         base = base.where(InventoryTransaction.timestamp <= f"{end_date} 23:59:59")
+
+    # 4) 金额区间过滤
+    if min_amount is not None:
+        base = base.where(InventoryTransaction.total_amount >= min_amount)
+    if max_amount is not None:
+        base = base.where(InventoryTransaction.total_amount <= max_amount)
 
     # 2) 总数（用于分页）
     total = session.exec(

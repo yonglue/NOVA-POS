@@ -65,6 +65,13 @@
           />
         </div>
 
+        <!-- 金额区间输入 -->
+        <div class="flex items-center gap-1 shrink-0">
+          <input v-model="txMinAmount" type="number" placeholder="Min $" class="w-20 bg-surface-raised border border-line rounded-lg px-2 py-1.5 text-xs outline-none focus:border-accent" />
+          <span class="text-muted text-xs">-</span>
+          <input v-model="txMaxAmount" type="number" placeholder="Max $" class="w-20 bg-surface-raised border border-line rounded-lg px-2 py-1.5 text-xs outline-none focus:border-accent" />
+        </div>
+
         <!-- 切换 Tab -->
         <div
           class="flex items-center gap-1 bg-surface-muted p-1 rounded-lg border border-line shrink-0"
@@ -117,7 +124,7 @@
       <!-- 右侧：操作按钮 -->
       <div class="flex items-center gap-3 shrink-0">
         <button
-          @click="$emit('export-transactions')"
+          @click="handleExport"
           class="flex items-center justify-center gap-2 h-10 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           {{ tExt.exportExcel }}
@@ -402,6 +409,8 @@
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 const txSearchQuery = ref("");
+const txMinAmount = ref("");
+const txMaxAmount = ref("");
 const txStartDate = ref("");
 const txEndDate = ref("");
 
@@ -416,6 +425,7 @@ import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { useI18n } from "../composables/useI18n";
+import { useExports } from "../composables/useExports";
 import SideDrawer from "./SideDrawer.vue";
 
 const props = defineProps({
@@ -433,13 +443,15 @@ const props = defineProps({
 
 // 监听搜索词和日期变化，触发防抖查询
 let searchTimer = null;
-watch([txSearchQuery, txStartDate, txEndDate], () => {
+watch([txSearchQuery, txStartDate, txEndDate, txMinAmount, txMaxAmount], () => {
   if (searchTimer) clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     emit("search-change", {
       q: txSearchQuery.value,
       startDate: txStartDate.value,
       endDate: txEndDate.value,
+      minAmount: txMinAmount.value,
+      maxAmount: txMaxAmount.value,
     });
   }, 300);
 });
@@ -452,6 +464,18 @@ const emit = defineEmits([
   "change-page",
   "search-change",
 ]);
+
+const { exportTransactionsExcel } = useExports();
+
+const handleExport = () => {
+  exportTransactionsExcel({
+    q: txSearchQuery.value,
+    startDate: txStartDate.value,
+    endDate: txEndDate.value,
+    minAmount: txMinAmount.value,
+    maxAmount: txMaxAmount.value,
+  });
+};
 
 const currentTab = ref("ALL");
 const detailDrawerVisible = ref(false);

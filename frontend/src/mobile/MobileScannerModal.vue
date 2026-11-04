@@ -346,7 +346,20 @@
 import { ref, computed, onUnmounted, watch, nextTick } from 'vue'
 import { Check, ShoppingCart, Image as ImageIcon, XCircle, Camera, X, Trash2, Zap } from 'lucide-vue-next';
 import { BrowserMultiFormatReader } from '@zxing/browser'
-const codeReader = new BrowserMultiFormatReader()
+import { DecodeHintType, BarcodeFormat } from '@zxing/library'
+
+// 强制指定支持的格式：二维码 + 常见一维码 (EAN-13, Code 128 等)
+const hints = new Map()
+hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+  BarcodeFormat.QR_CODE,
+  BarcodeFormat.EAN_13,
+  BarcodeFormat.EAN_8,
+  BarcodeFormat.CODE_128,
+  BarcodeFormat.CODE_39,
+  BarcodeFormat.UPC_A,
+  BarcodeFormat.UPC_E
+])
+const codeReader = new BrowserMultiFormatReader(hints)
 import { apiFetch } from '../utils/api'
 import { useI18n } from '../composables/useI18n'
 
@@ -401,23 +414,38 @@ const startScanner = async () => {
   try {
     hasCameraError.value = false
     isCameraReady.value = false
-    let lastScannedCode = ''
-    let lastScanTime = 0
 
-    await codeReader.decodeFromVideoDevice(undefined, videoRef.value, (result, err, controls) => {
-      isCameraReady.value = true
+    // 用原生 API 获取流，这样才能把手电筒的控制权拿回来
+    const constraints = { video: { facingMode: 'environment' } }
+    stream = await navigator.mediaDevices.getUserMedia(constraints)
+    
+    if (videoRef.value) {
+      videoRef.value.srcObject = stream
+      videoRef.value.setAttribute('playsinline', 'true') // iOS 必须
+      await videoRef.value.play()
+    }
 
+    // 检查手电筒支持
+    const track = stream.getVideoTracks()[0]
+    const capabilities = track.getCapabilities ? track.getCapabilities() : {}
+    hasTorch.value = !!(capabilities && capabilities.torch)
+
+    isCameraReady.value = true
+
+    // 让 ZXing 读取视频流
+    codeReader.decodeFromStream(stream, videoRef.value, (result, err) => {
       if (result) {
         const barcode = result.getText()
+        // 2000ms 冷却防抖（手动扫描）
         if (lastScannedCode !== barcode || Date.now() - lastScanTime > 2000) {
            lastScannedCode = barcode
            lastScanTime = Date.now()
-           handleBarcodeResult(barcode)
+           handleScanSuccess(barcode) // 修正了原代码错写的 handleBarcodeResult
         }
       }
 
-      if (err && !(err.name === 'NotFoundException')) {
-        console.error(err)
+      if (err && err.name !== 'NotFoundException') {
+        // 忽略找不到条码的错误，正常现象
       }
     })
   } catch (e) {
@@ -426,24 +454,7 @@ const startScanner = async () => {
   }
 }
 
-const tick = () => {
-  if (!videoRef.value || !canvasRef.value || showResult.value || hasCameraError.value || !isCameraReady.value) {
-    animationFrameId = requestAnimationFrame(tick)
-    return
-  }
-  const video = videoRef.value
-  const canvas = canvasRef.value
-  if (video.readyState === video.HAVE_ENOUGH_DATA) {
-    canvas.height = video.videoHeight
-    canvas.width = video.videoWidth
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: "dontInvert" })
-    if (code && code.data) handleScanSuccess(code.data)
-  }
-  animationFrameId = requestAnimationFrame(tick)
-}
+
 
 // ─── 扫码成功：核心分流 ───
 const handleScanSuccess = (code) => {
@@ -656,13 +667,14 @@ const handleImageUpload = (e) => {
       canvasRef.value.height = img.height
       const ctx = canvasRef.value.getContext('2d')
       ctx.drawImage(img, 0, 0)
-      const imageData = ctx.getImageData(0, 0, img.width, img.height)
-      const result = await codeReader.decodeFromImageElement(img)
-      const code = result ? { data: result.getText() } : null
-
-      if (code && code.data) {
-        handleScanSuccess(code.data)
-      } else {
+      try {
+        const result = await codeReader.decodeFromImageElement(img)
+        if (result && result.getText()) {
+          handleScanSuccess(result.getText())
+        } else {
+          alert(t.value.scanner.imageUnrecognized)
+        }
+      } catch (err) {
         alert(t.value.scanner.imageUnrecognized)
       }
       // 重置 input 允许再次选择同一张图
