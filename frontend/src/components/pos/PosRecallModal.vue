@@ -50,7 +50,7 @@ defineEmits(["update:visible", "recall", "delete"]);
           </button>
           <button
             @click="$emit('delete', order.id)"
-            class="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-danger border border-rose-200 rounded-lg text-xs font-bold transition-all cursor-pointer"
+            class="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-danger border border-rose-200 rounded-lg text-xs font-bold transition-all cursor-pointer"
           >
             {{ tExt.recallVoid }}
           </button>

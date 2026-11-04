@@ -35,7 +35,7 @@
           <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
             $ {{ formatNumber(stats.total_inventory_usd) }}
           </div>
-          <div class="text-xs text-muted dark:text-muted font-mono mt-1">
+          <div class="text-xs text-muted font-mono mt-1">
             Bs. {{ formatNumber(stats.total_inventory_bs) }}
           </div>
         </div>
@@ -59,7 +59,7 @@
           <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
             $ {{ formatNumber(stats.total_sales_usd) }}
           </div>
-          <div class="text-xs text-muted dark:text-muted font-mono mt-1">
+          <div class="text-xs text-muted font-mono mt-1">
             Bs. {{ formatNumber(stats.total_sales_bs) }}
           </div>
         </div>
@@ -84,7 +84,7 @@
             {{ stats.total_skus || 0 }}
             <span class="text-sm">{{ tExt.itemsUnit }}</span>
           </div>
-          <div class="text-xs text-muted dark:text-muted mt-1">
+          <div class="text-xs text-muted mt-1">
             {{ t.dashboard.skuSub }}
           </div>
         </div>
@@ -99,17 +99,17 @@
             t.dashboard.warningTitle
           }}</span>
           <div
-            class="w-10 h-10 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 /10 flex items-center justify-center"
+            class="w-10 h-10 rounded-lg bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400 /10 flex items-center justify-center"
           >
             <AlertTriangle :size="20" />
           </div>
         </div>
         <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 font-mono">
+          <div class="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 font-mono">
             {{ stats.low_stock_count || 0 }}
             <span class="text-sm">{{ tExt.itemsUnit }}</span>
           </div>
-          <div class="text-xs text-muted dark:text-muted mt-1">
+          <div class="text-xs text-muted mt-1">
             {{ t.dashboard.warningSub }}
           </div>
         </div>
@@ -135,11 +135,11 @@
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div class="bg-rose-50/60 /20 border border-rose-200/60 rounded-lg p-3">
           <div
-            class="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider mb-1"
+            class="text-[10px] font-bold text-rose-600 dark:text-rose-400 dark:text-rose-400 uppercase tracking-wider mb-1"
           >
             {{ tExt.payablesTotal }}
           </div>
-          <div class="font-mono font-black text-rose-600 dark:text-rose-400 text-xl">
+          <div class="font-mono font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 text-xl">
             ${{ payablesStats.total.toFixed(2) }}
           </div>
         </div>
@@ -147,11 +147,11 @@
           class="bg-amber-50/60 /20 border border-amber-200/60 rounded-lg p-3"
         >
           <div
-            class="text-[10px] font-bold text-amber-600 dark:text-amber-500 uppercase tracking-wider mb-1"
+            class="text-[10px] font-bold text-amber-600 dark:text-amber-500 dark:text-amber-500 uppercase tracking-wider mb-1"
           >
             {{ tExt.payablesDueSoon }}
           </div>
-          <div class="font-mono font-black text-amber-600 dark:text-amber-500 text-xl">
+          <div class="font-mono font-black text-amber-600 dark:text-amber-500 dark:text-amber-500 text-xl">
             ${{ payablesStats.dueSoon.toFixed(2) }}
           </div>
         </div>

@@ -11,7 +11,7 @@
       >
         <!-- 头部 -->
         <div
-          class="p-5 border-b border-line flex items-center justify-between bg-surface-raised/50 /50 shrink-0"
+          class="p-5 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
         >
           <div>
             <h3
@@ -45,7 +45,7 @@
             <!-- 三色账龄块 -->
             <div class="grid grid-cols-3 gap-3">
               <div
-                class="bg-emerald-50 dark:bg-emerald-950/30 /20 border border-emerald-200/60 p-3 rounded-xl"
+                class="bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /20 border border-emerald-200/60 p-3 rounded-xl"
               >
                 <div
                   class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1"
@@ -57,7 +57,7 @@
                 </div>
               </div>
               <div
-                class="bg-amber-50 dark:bg-amber-950/30 /20 border border-amber-200/60 p-3 rounded-xl"
+                class="bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /20 border border-amber-200/60 p-3 rounded-xl"
               >
                 <div
                   class="text-[10px] font-bold text-amber-700 uppercase tracking-wider mb-1"
@@ -69,7 +69,7 @@
                 </div>
               </div>
               <div
-                class="bg-rose-50 dark:bg-rose-950/30 /20 border border-rose-200/60 p-3 rounded-xl"
+                class="bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /20 border border-rose-200/60 p-3 rounded-xl"
               >
                 <div
                   class="text-[10px] font-bold text-rose-700 uppercase tracking-wider mb-1"
@@ -121,8 +121,8 @@
                           class="text-[10px] font-bold mt-0.5"
                           :class="
                             d.overdue_days > 30
-                              ? 'text-rose-600 dark:text-rose-400 '
-                              : 'text-amber-600 dark:text-amber-500 '
+                              ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 '
+                              : 'text-amber-600 dark:text-amber-500 dark:text-amber-500 '
                           "
                         >
                           {{ tExt.overduePrefix }} {{ d.overdue_days }}
@@ -130,7 +130,7 @@
                         </div>
                         <div
                           v-else
-                          class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5"
+                          class="text-[10px] text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-bold mt-0.5"
                         >
                           {{ tExt.notOverdue }}
                         </div>
@@ -144,7 +144,7 @@
                       <td
                         class="py-3 px-3 text-right font-mono font-bold"
                         :class="
-                          (d.unpaid || 0) > 0 ? 'text-rose-600 dark:text-rose-400 ' : 'text-muted'
+                          (d.unpaid || 0) > 0 ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 ' : 'text-muted'
                         "
                       >
                         ${{ (d.unpaid || 0).toFixed(2) }}
@@ -159,7 +159,7 @@
           <!-- 空状态 -->
           <div v-else class="text-center py-10">
             <PackageX :size="48" class="mx-auto text-slate-300 mb-3" />
-            <p class="text-sm text-muted dark:text-muted">
+            <p class="text-sm text-muted">
               {{ tExt.noUnpaidDocs }}
             </p>
           </div>
@@ -167,7 +167,7 @@
 
         <!-- 底部 -->
         <div
-          class="px-6 py-4 border-t border-line flex justify-end gap-3 shrink-0 bg-surface-raised/50 /50"
+          class="px-6 py-4 border-t border-line flex justify-end gap-3 shrink-0 bg-surface-raised/50"
         >
           <button
             @click="$emit('close')"

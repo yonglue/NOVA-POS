@@ -74,7 +74,7 @@
           <div
             v-for="group in permissionGroups"
             :key="group.title"
-            class="bg-surface-raised/50 /50 border border-line/80 rounded-xl p-4 space-y-3 shadow-2xs hover:shadow-sm transition-all"
+            class="bg-surface-raised/50 border border-line/80 rounded-xl p-4 space-y-3 shadow-2xs hover:shadow-sm transition-all"
           >
             <div
               class="flex items-center justify-between border-b border-line/60 pb-2"
@@ -121,13 +121,13 @@
         <div>
           <p
             v-if="errorMessage"
-            class="text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1"
+            class="text-xs font-semibold text-rose-600 dark:text-rose-400 dark:text-rose-400 flex items-center gap-1"
           >
             <span></span> {{ errorMessage }}
           </p>
           <p
             v-if="successMessage"
-            class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1"
+            class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 flex items-center gap-1"
           >
             <span></span> {{ successMessage }}
           </p>
@@ -145,7 +145,7 @@
     <div
       class="bg-surface rounded-xl shadow-xs border border-line/80 overflow-hidden transition-colors"
     >
-      <div class="px-6 py-4 border-b border-line bg-surface-raised/50 /50">
+      <div class="px-6 py-4 border-b border-line bg-surface-raised/50">
         <h3 class="font-bold text-sm text-primary">{{ t.staff.listTitle }}</h3>
       </div>
       <div class="overflow-x-auto">
@@ -170,7 +170,7 @@
               :key="s.id"
               class="hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 transition-colors"
             >
-              <td class="px-6 py-4 font-mono text-muted dark:text-muted">
+              <td class="px-6 py-4 font-mono text-muted">
                 #{{ s.id }}
               </td>
               <td class="px-6 py-4 font-bold text-primary text-sm">
@@ -186,7 +186,7 @@
               </td>
               <td class="px-6 py-4">
                 <span
-                  class="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 /30 border border-indigo-100 px-2.5 py-1 rounded-md"
+                  class="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 dark:bg-indigo-950/30 /30 border border-indigo-100 px-2.5 py-1 rounded-md"
                 >
                   <span></span> {{ s.permissions ? s.permissions.length : 0 }}
                   {{ t.staff.permissionCount }}
@@ -196,7 +196,7 @@
               <td class="px-6 py-4 text-right">
                 <button
                   @click="openDeleteStaffModal(s)"
-                  class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/30 /30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-100 rounded-lg font-bold transition-colors cursor-pointer"
+                  class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 dark:text-rose-400 border border-rose-100 rounded-lg font-bold transition-colors cursor-pointer"
                 >
                   {{ t.common.delete }}
                 </button>
@@ -205,7 +205,7 @@
             <tr v-if="staffList.length === 0">
               <td
                 colspan="6"
-                class="px-6 py-12 text-center text-muted dark:text-muted"
+                class="px-6 py-12 text-center text-muted"
               >
                 {{ t.staff.empty }}
               </td>
@@ -345,11 +345,11 @@ const getRoleLabel = (roleVal) => {
 
 const getRoleColorClass = (roleVal) => {
   if (roleVal === "cashier")
-    return "bg-amber-50 dark:bg-amber-950/30 /30 text-amber-700  border-amber-200 ";
+    return "bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 text-amber-700  border-amber-200 ";
   if (roleVal === "warehouse")
-    return "bg-emerald-50 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400  border-emerald-200 ";
+    return "bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400  border-emerald-200 ";
   if (roleVal === "manager")
-    return "bg-purple-50 dark:bg-purple-950/30 /30 text-purple-700  border-purple-200 ";
+    return "bg-purple-50 dark:bg-purple-950/30 dark:bg-purple-950/30 /30 text-purple-700  border-purple-200 ";
   return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-blue-200 ";
 };
 

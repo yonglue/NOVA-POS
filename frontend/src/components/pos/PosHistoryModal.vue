@@ -151,7 +151,7 @@
                   'text-sm font-black font-mono',
                   order.status === 'REFUNDED'
                     ? 'text-muted  line-through'
-                    : 'text-emerald-600 dark:text-emerald-400',
+                    : 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400',
                 ]"
               >
                 $ {{ Number(order.totalUsd || 0).toFixed(2) }}
@@ -176,7 +176,7 @@
               <button
                 v-if="order.status !== 'REFUNDED'"
                 @click="openReturnModal(order.dbId)"
-                class="px-3 py-1.5 border border-rose-600 text-rose-600 dark:text-rose-400 rounded-md text-xs font-bold hover:bg-rose-50 dark:bg-rose-950/30 transition-colors cursor-pointer"
+                class="px-3 py-1.5 border border-rose-600 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-md text-xs font-bold hover:bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 transition-colors cursor-pointer"
               >
                 {{ "Devolver" }}
               </button>

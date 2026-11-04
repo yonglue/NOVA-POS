@@ -49,10 +49,10 @@
                 class="text-[10px] font-bold px-2 py-0.5 rounded"
                 :class="
                   tx.type === 'IN'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
                     : tx.type === 'REFUND'
-                      ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
-                      : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500'
+                      ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
+                      : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500'
                 "
               >
                 {{ tx.type }}
@@ -69,7 +69,7 @@
           <div class="text-right shrink-0">
             <p
               class="text-sm font-black font-mono tabular-nums"
-              :class="tx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary '"
+              :class="tx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400' : 'text-primary '"
             >
               {{ tx.type === "IN" ? "+" : "-" }}{{ tx.quantity }}
             </p>
@@ -122,10 +122,10 @@
             class="px-3 py-1.5 rounded-lg text-sm font-bold border"
             :class="
               selectedTx.type === 'IN'
-                ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
+                ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
                 : selectedTx.type === 'REFUND'
-                  ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
-                  : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500'
+                  ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
+                  : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500'
             "
           >
             {{ selectedTx.type }}
@@ -174,7 +174,7 @@
             <span
               class="text-xl font-black font-mono"
               :class="
-                selectedTx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary '
+                selectedTx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400' : 'text-primary '
               "
             >
               ${{ Number(selectedTx.total_amount || 0).toFixed(2) }}

@@ -57,7 +57,7 @@
             <div class="mt-2 flex items-center gap-2">
               <span
                 class="text-sm font-black font-mono tabular-nums"
-                :class="client.debt > 0 ? 'text-rose-600 dark:text-rose-400 ' : 'text-muted'"
+                :class="client.debt > 0 ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 ' : 'text-muted'"
                 >$ {{ formatMoney(client.debt) }}</span
               >
             </div>
@@ -148,7 +148,7 @@
                 {{ record.timestamp }}
               </p>
             </div>
-            <p class="text-sm font-black font-mono text-rose-500 dark:text-rose-400">
+            <p class="text-sm font-black font-mono text-rose-500 dark:text-rose-400 dark:text-rose-400">
               +${{ formatMoney(record.total_amount || record.amount_usd) }}
             </p>
           </div>

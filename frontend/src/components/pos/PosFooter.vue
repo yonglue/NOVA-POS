@@ -44,7 +44,7 @@ defineEmits([
       >
         <span class="text-primary font-bold">{{ t.pos.keyHold }}</span>
         <span
-          class="bg-amber-500/15 text-amber-600 dark:text-amber-500 font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
+          class="bg-amber-500/15 text-amber-600 dark:text-amber-500 dark:text-amber-500 font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
           >Ctrl+H</span
         >
       </div>

@@ -45,7 +45,7 @@
         >
           <div class="flex items-center gap-3">
             <div
-              class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 /30 flex items-center justify-center text-indigo-600 dark:text-indigo-400"
+              class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 dark:bg-indigo-950/30 /30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 dark:text-indigo-400"
             >
               <Moon v-if="isDark" :size="16" />
               <Sun v-else :size="16" />
@@ -72,7 +72,7 @@
     <section class="px-5 mt-4">
       <button
         @click="handleLogout"
-        class="w-full py-4 bg-surface rounded-xl border border-rose-100 /30 flex items-center justify-center gap-2 text-rose-600 dark:text-rose-400 font-bold text-sm shadow-sm active:scale-[0.98] transition-transform"
+        class="w-full py-4 bg-surface rounded-xl border border-rose-100 /30 flex items-center justify-center gap-2 text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold text-sm shadow-sm active:scale-[0.98] transition-transform"
       >
         <LogOut :size="18" />
         {{ "Cerrar Sesión" }}
@@ -82,7 +82,7 @@
 
   <!-- 系统版本显示 -->
   <div class="px-5 mt-8 mb-4 text-center">
-    <p class="text-[10px] text-muted dark:text-muted font-mono">
+    <p class="text-[10px] text-muted font-mono">
       TOS ERP · v{{ serverVersion }}
       <span v-if="buildDate"> · {{ buildDate }}</span>
     </p>

@@ -35,7 +35,7 @@
         <button
           v-if="selectedIds.length > 0"
           @click="batchDeleteModalVisible = true"
-          class="flex items-center gap-2 bg-rose-50 dark:bg-rose-950/30 /30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 border border-rose-200/80 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center gap-2 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 border border-rose-200/80 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           <span
             >{{ tExt.batchDelete }} ({{ tExt.batchSelected }}
@@ -45,7 +45,7 @@
 
         <button
           @click="$emit('export-clients')"
-          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
+          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
         >
           <FileSpreadsheet :size="16" />
           <span>{{ tExt.exportClients }}</span>
@@ -160,9 +160,9 @@
                   :class="[
                     'inline-flex px-2 py-0.5 rounded-md text-xs font-semibold',
                     c.client_type === 'Mayorista'
-                      ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 dark:text-purple-400'
+                      ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 dark:text-purple-400 dark:text-purple-400'
                       : c.client_type === 'Taller'
-                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-500 dark:text-amber-400'
+                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-500 dark:text-amber-500 dark:text-amber-400'
                         : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
                   ]"
                 >
@@ -194,7 +194,7 @@
               <td class="py-3 px-3 text-right whitespace-nowrap">
                 <span
                   class="font-bold font-mono text-sm"
-                  :class="(c.debt || 0) > 0 ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500' : 'text-muted'"
+                  :class="(c.debt || 0) > 0 ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500' : 'text-muted'"
                 >
                   $ {{ (c.debt || 0).toFixed(2) }}
                 </span>
@@ -206,7 +206,7 @@
                 <div class="flex justify-center gap-2">
                   <!-- 原有的打印和删除按钮（需根据你实际代码保留，这里用你截图中的功能示意） -->
                   <button class="text-xs text-accent dark:text-accent hover:text-accent-hover">Doc</button>
-                  <button class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 hover:text-rose-600 dark:text-rose-400">Eliminar</button>
+                  <button class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:text-rose-400">Eliminar</button>
                 </div>
               </td>
             </tr>
@@ -321,7 +321,7 @@
           <template v-if="drawerMode === 'read'">
             <button
               @click.stop="onDeleteFromDrawer"
-              class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
+              class="text-xs bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
             >
               Eliminar
             </button>
@@ -356,13 +356,13 @@
         <!-- 只读详情态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
-            class="bg-rose-50/50 dark:bg-rose-950/20 dark:bg-rose-950/30 p-4 rounded-xl border border-rose-100 dark:border-rose-900/50 space-y-1"
+            class="bg-rose-50/50 dark:bg-rose-950/20 dark:bg-rose-950/20 dark:bg-rose-950/30 p-4 rounded-xl border border-rose-100 dark:border-rose-900/50 space-y-1"
           >
-            <div class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 font-semibold">
+            <div class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 font-semibold">
               {{ tExt.currentDebt }}
             </div>
             <div class="flex items-baseline gap-2">
-              <span class="font-black text-rose-600 dark:text-rose-400 text-2xl font-mono"
+              <span class="font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 text-2xl font-mono"
                 >$ {{ (currentClient?.debt || 0).toFixed(2) }}</span
               >
               <span class="text-rose-400 dark:text-rose-500 dark:text-rose-500 font-medium text-xs">
@@ -388,7 +388,7 @@
                 </div>
                 <div>
                   <p class="text-[10px] text-muted mb-1">31-60 Días</p>
-                  <p class="text-sm font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500">${{ currentAging.overdue_31_60.toFixed(2) }}</p>
+                  <p class="text-sm font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500">${{ currentAging.overdue_31_60.toFixed(2) }}</p>
                 </div>
                 <div>
                   <p class="text-[10px] text-muted mb-1">60+ Días</p>
@@ -400,7 +400,7 @@
             <!-- Código (客户编号) -->
             <div>
               <p
-                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+                class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ "Código" }}
               </p>
@@ -412,7 +412,7 @@
             <!-- Tienda (店名) -->
             <div v-if="currentClient?.store_name">
               <p
-                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+                class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ "Tienda" }}
               </p>
@@ -424,7 +424,7 @@
             <!-- Nombre (联系人) -->
             <div :class="currentClient?.store_name ? 'col-span-2' : ''">
               <p
-                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+                class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ "Nombre (Contacto)" }}
               </p>
@@ -432,7 +432,7 @@
             </div>
             <div>
               <p
-                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+                class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ t.clients.colType }}
               </p>
@@ -440,9 +440,9 @@
                 :class="[
                   'inline-flex px-2.5 py-1 rounded-md text-xs font-semibold',
                   currentClient?.client_type === 'Mayorista'
-                    ? 'bg-purple-50 dark:bg-purple-950/30 /30 text-purple-600 dark:text-purple-400 '
+                    ? 'bg-purple-50 dark:bg-purple-950/30 dark:bg-purple-950/30 /30 text-purple-600 dark:text-purple-400 dark:text-purple-400 '
                     : currentClient?.client_type === 'Taller'
-                      ? 'bg-amber-50 dark:bg-amber-950/30 /30 text-amber-600 dark:text-amber-500 '
+                      ? 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 text-amber-600 dark:text-amber-500 dark:text-amber-500 '
                       : 'bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent',
                 ]"
               >
@@ -451,7 +451,7 @@
             </div>
             <div>
               <p
-                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+                class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ t.clients.colPhone }}
               </p>
@@ -461,7 +461,7 @@
             </div>
             <div class="col-span-2">
               <p
-                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+                class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ t.clients.colRif }}
               </p>
@@ -471,7 +471,7 @@
             </div>
             <div class="col-span-2">
               <p
-                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+                class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ t.clients.colAddress }}
               </p>
@@ -501,7 +501,7 @@
             </div>
             <div class="col-span-2" v-if="currentClient?.notes">
               <p
-                class="text-[11px] font-semibold text-muted dark:text-muted uppercase mb-1"
+                class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ "Notas" }}
               </p>
@@ -659,7 +659,7 @@
 
         <button
           @click="downloadStatement(currentClient)"
-          class="flex items-center gap-1.5 px-3 py-2 bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          class="flex items-center gap-1.5 px-3 py-2 bg-indigo-50 dark:bg-indigo-950/30 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 rounded-xl font-bold text-xs transition-colors cursor-pointer"
         >
           <FileText :size="14" /> Estado de cuenta
         </button>
@@ -711,7 +711,7 @@
       >
         <!-- 头部 -->
         <div
-          class="p-5 border-b border-line flex items-center justify-between bg-surface-raised/50 /50 shrink-0"
+          class="p-5 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
         >
           <div>
             <h3 class="font-extrabold text-base text-primary">
@@ -779,8 +779,8 @@
                   class="py-2 px-3 text-right font-mono font-bold"
                   :class="
                     tx.paymentMethod.includes('Fiado')
-                      ? 'text-rose-600 dark:text-rose-400 '
-                      : 'text-emerald-600 dark:text-emerald-400 '
+                      ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 '
+                      : 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 '
                   "
                 >
                   $ {{ Number(tx.totalUsd || 0).toFixed(2) }}
@@ -789,7 +789,7 @@
               <tr v-if="clientStatementList.length === 0">
                 <td
                   colspan="4"
-                  class="py-10 text-center text-muted dark:text-muted text-xs"
+                  class="py-10 text-center text-muted text-xs"
                 >
                   {{ "Sin historial de transacciones" }}
                 </td>
@@ -804,11 +804,11 @@
             <div class="text-right space-y-2">
               <p class="text-sm text-secondary">
                 {{ "Deuda actual:"
-                }}<span class="font-black text-rose-600 dark:text-rose-400 text-lg font-mono"
+                }}<span class="font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 text-lg font-mono"
                   >$ {{ (currentClient?.debt || 0).toFixed(2) }}</span
                 >
               </p>
-              <p class="text-xs text-muted dark:text-muted font-mono">
+              <p class="text-xs text-muted font-mono">
                 {{ tExt.bcvEquivalent }}: Bs.
                 {{ ((currentClient?.debt || 0) * bcvRate).toFixed(2) }}
               </p>

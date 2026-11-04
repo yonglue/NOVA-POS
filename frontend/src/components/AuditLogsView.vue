@@ -56,7 +56,7 @@
       <div class="flex items-center gap-3 shrink-0">
         <button
           @click="exportAuditLogsCsv"
-          class="flex items-center justify-center gap-2 h-10 bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center justify-center gap-2 h-10 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           {{ tExt.exportBtn }}
         </button>
@@ -74,7 +74,7 @@
       class="bg-surface rounded-xl shadow-xs border border-line/80 overflow-hidden"
     >
       <div
-        class="px-6 py-3 bg-surface-raised/50 /50 border-b border-line flex items-center justify-between text-xs text-muted"
+        class="px-6 py-3 bg-surface-raised/50 border-b border-line flex items-center justify-between text-xs text-muted"
       >
         <span
           >{{ tExt.showing }}
@@ -104,7 +104,7 @@
               :key="log.id"
               class="hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 transition-colors"
             >
-              <td class="px-6 py-4 font-mono text-muted dark:text-muted">
+              <td class="px-6 py-4 font-mono text-muted">
                 #{{ log.id }}
               </td>
               <td
@@ -136,7 +136,7 @@
                 {{ log.details }}
               </td>
               <td
-                class="px-6 py-4 text-right font-mono text-muted dark:text-muted"
+                class="px-6 py-4 text-right font-mono text-muted"
               >
                 {{ log.created_at }}
               </td>
@@ -144,7 +144,7 @@
             <tr v-if="paginatedLogs.length === 0 && !loading">
               <td
                 colspan="6"
-                class="px-6 py-16 text-center text-muted dark:text-muted font-bold"
+                class="px-6 py-16 text-center text-muted font-bold"
               >
                 {{ tExt.emptyData }}
               </td>
@@ -421,10 +421,10 @@ const getActionColorClass = (code) => {
       "CREATE_PART",
     ].includes(code)
   ) {
-    return "bg-emerald-50 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400  border-emerald-200 ";
+    return "bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400  border-emerald-200 ";
   }
   if (["DELETE_PART", "DELETE_CLIENT", "DELETE_STAFF"].includes(code)) {
-    return "bg-rose-50 dark:bg-rose-950/30 /30 text-rose-700  border-rose-200 ";
+    return "bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 text-rose-700  border-rose-200 ";
   }
   if (["UPDATE_STOCK", "CLIENT_REPAYMENT", "UPDATE_CLIENT"].includes(code)) {
     return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-blue-200 ";
@@ -435,11 +435,11 @@ const getActionColorClass = (code) => {
 // 角色标签配色
 const getRoleColorClass = (role) => {
   if (role === "super_admin")
-    return "bg-purple-50 dark:bg-purple-950/30 /30 text-purple-700  border-purple-200 ";
+    return "bg-purple-50 dark:bg-purple-950/30 dark:bg-purple-950/30 /30 text-purple-700  border-purple-200 ";
   if (role === "admin")
     return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-blue-200 ";
   if (role === "cashier")
-    return "bg-amber-50 dark:bg-amber-950/30 /30 text-amber-700  border-amber-200 ";
+    return "bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 text-amber-700  border-amber-200 ";
   return "bg-surface-muted  text-primary  border-line ";
 };
 

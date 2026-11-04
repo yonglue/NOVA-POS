@@ -169,7 +169,7 @@
             <p class="text-[10px] font-bold text-muted uppercase">
               {{ "Precio Venta (USD)" }}
             </p>
-            <p class="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">
+            <p class="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 mt-1">
               ${{ selectedPart.price.toFixed(2) }}
             </p>
           </div>
@@ -292,9 +292,9 @@ const filteredParts = computed(() => {
 });
 
 const getStockClass = (stock) => {
-  if (stock <= 5) return "text-rose-600 dark:text-rose-400 ";
-  if (stock <= 15) return "text-amber-600 dark:text-amber-500 ";
-  return "text-emerald-600 dark:text-emerald-400 ";
+  if (stock <= 5) return "text-rose-600 dark:text-rose-400 dark:text-rose-400 ";
+  if (stock <= 15) return "text-amber-600 dark:text-amber-500 dark:text-amber-500 ";
+  return "text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 ";
 };
 
 const { panelRef, style: swipeStyle } = useSwipeBack(() => {

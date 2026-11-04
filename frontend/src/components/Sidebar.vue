@@ -35,7 +35,7 @@
         <div class="whitespace-nowrap transition-opacity duration-300">
           <h1 class="font-bold text-sm tracking-tight text-primary">TOS ERP</h1>
           <p
-            class="text-[10px] text-muted dark:text-muted font-medium tracking-wide"
+            class="text-[10px] text-muted font-medium tracking-wide"
           >
             Automotive Parts System
           </p>

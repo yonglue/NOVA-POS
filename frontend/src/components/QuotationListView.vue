@@ -65,7 +65,7 @@
                 {{ q.client_name }}
               </td>
               <td
-                class="py-4 px-6 text-right font-mono font-black text-emerald-600 dark:text-emerald-400"
+                class="py-4 px-6 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 dark:text-emerald-400"
               >
                 ${{ Number(q.total_usd || 0).toFixed(2) }}
               </td>
@@ -93,7 +93,7 @@
                   </button>
                   <button
                     @click="downloadPdf(q.quotation_no)"
-                    class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/60 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                    class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/30 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/60 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
                   >
                     {{ tExt.btnDownload }}
                   </button>
@@ -154,7 +154,7 @@
             <p class="text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colTotalUsd }}
             </p>
-            <p class="font-mono text-xl font-black text-emerald-600 dark:text-emerald-400">
+            <p class="font-mono text-xl font-black text-emerald-600 dark:text-emerald-400 dark:text-emerald-400">
               $ {{ Number(currentQuote.total_usd || 0).toFixed(2) }}
             </p>
           </div>
@@ -221,7 +221,7 @@
           <!-- 左侧删除 -->
           <button
             @click="onDeleteFromDrawer"
-            class="px-5 py-2.5 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            class="px-5 py-2.5 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer"
           >
             {{ t.common.delete }}
           </button>

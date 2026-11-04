@@ -29,7 +29,7 @@
         :class="
           activeTab === tab.key
             ? 'text-accent dark:text-accent dark:text-accent'
-            : 'text-muted dark:text-muted'
+            : 'text-muted'
         "
       >
         <component

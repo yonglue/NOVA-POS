@@ -113,8 +113,8 @@
                     <span
                       :class="
                         row.tx_type === 'credit'
-                          ? 'text-emerald-600 dark:text-emerald-400 '
-                          : 'text-rose-600 dark:text-rose-400 '
+                          ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 '
+                          : 'text-rose-600 dark:text-rose-400 dark:text-rose-400 '
                       "
                       class="font-bold text-xs"
                     >
@@ -125,8 +125,8 @@
                     class="py-3 px-4 text-right font-mono font-bold"
                     :class="
                       row.tx_type === 'credit'
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400'
+                        ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400 dark:text-rose-400'
                     "
                   >
                     {{ row.amount }}
@@ -242,13 +242,13 @@
             </button>
             <div
               v-if="creditResult"
-              class="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 /30 rounded-lg p-3"
+              class="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 rounded-lg p-3"
             >
               ✓ {{ creditResult }}
             </div>
             <div
               v-if="creditError"
-              class="text-xs text-rose-700 bg-rose-50 dark:bg-rose-950/30 /30 rounded-lg p-3"
+              class="text-xs text-rose-700 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 rounded-lg p-3"
             >
               {{ creditError }}
             </div>

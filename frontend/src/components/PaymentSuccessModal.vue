@@ -17,7 +17,7 @@
             <h3
               class="font-extrabold text-base text-primary flex items-center gap-2"
             >
-              <CheckCircle2 :size="20" class="text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 :size="20" class="text-emerald-600 dark:text-emerald-400 dark:text-emerald-400" />
               {{ title }}
             </h3>
             <p class="text-xs text-muted mt-1">{{ supplier?.name || "" }}</p>
@@ -83,20 +83,20 @@
                         {{ a.po_no }}
                       </td>
                       <td
-                        class="py-2.5 px-3 text-right font-mono text-emerald-600 dark:text-emerald-400 font-bold"
+                        class="py-2.5 px-3 text-right font-mono text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-bold"
                       >
                         ${{ formatAmount(a.amount) }}
                       </td>
                       <td class="py-2.5 px-3">
                         <span
                           v-if="a.status === 'PAID'"
-                          class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 /30 px-2 py-0.5 rounded-md"
+                          class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 px-2 py-0.5 rounded-md"
                         >
                           <CheckCircle2 :size="10" /> {{ tExt.fullPaid }}
                         </span>
                         <span
                           v-else
-                          class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/30 /30 px-2 py-0.5 rounded-md"
+                          class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 px-2 py-0.5 rounded-md"
                         >
                           <Clock :size="10" /> {{ tExt.partialPaid }}
                         </span>
@@ -120,7 +120,7 @@
 
           <div
             v-else
-            class="text-center py-4 text-xs text-muted dark:text-muted"
+            class="text-center py-4 text-xs text-muted"
           >
             {{ tExt.noAllocations }}
           </div>
@@ -143,7 +143,7 @@
 
         <!-- 底部 -->
         <div
-          class="px-6 py-4 border-t border-line flex justify-end gap-3 shrink-0 bg-surface-raised/50 /50"
+          class="px-6 py-4 border-t border-line flex justify-end gap-3 shrink-0 bg-surface-raised/50"
         >
           <button
             @click="$emit('close')"

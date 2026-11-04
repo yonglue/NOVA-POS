@@ -69,7 +69,7 @@
           <svg
             class="w-5 h-5 transition-colors duration-300"
             :class="
-              isConnected ? 'text-emerald-500' : 'text-muted dark:text-muted'
+              isConnected ? 'text-emerald-500' : 'text-muted'
             "
             fill="none"
             stroke="currentColor"
@@ -86,7 +86,7 @@
         <span class="text-sm font-bold text-primary">{{
           currentDateTime
         }}</span>
-        <span class="text-sm text-emerald-600 dark:text-emerald-400 font-mono font-bold"
+        <span class="text-sm text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-mono font-bold"
           >{{ t.dashboard.bcvLabel }}: {{ bcvRate }}</span
         >
       </div>
@@ -104,7 +104,7 @@
         <!-- 历史报价按钮 -->
         <button
           @click="openQuoteHistoryModal"
-          class="bg-surface /70 hover:bg-surface /90 text-indigo-600 dark:text-indigo-400 border border-line hover:border-indigo-300 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs hover:scale-[1.02]"
+          class="bg-surface /70 hover:bg-surface /90 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 border border-line hover:border-indigo-300 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs hover:scale-[1.02]"
         >
           <History :size="14" />
           <span>{{ tExt.historyTitle }}</span>
@@ -144,7 +144,7 @@
           </div>
           <button
             @click="confirmExitPos"
-            class="px-3 py-1.5 bg-surface /70 hover:bg-rose-500/15 border border-line hover:border-rose-300 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs hover:scale-[1.02]"
+            class="px-3 py-1.5 bg-surface /70 hover:bg-rose-500/15 border border-line hover:border-rose-300 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs hover:scale-[1.02]"
           >
             {{ t.pos.exit }}
           </button>
@@ -215,7 +215,7 @@
                     >
                     <span
                       v-if="selectedClientDetails?.debt > 0"
-                      class="text-rose-500 dark:text-rose-400 font-bold shrink-0"
+                      class="text-rose-500 dark:text-rose-400 dark:text-rose-400 font-bold shrink-0"
                       >{{ t.common.debtLabel }}: ${{
                         selectedClientDetails.debt.toFixed(2)
                       }}</span
@@ -329,14 +329,14 @@
                       :class="[
                         'w-20 text-right bg-surface-raised border rounded px-2 py-1 outline-none transition-colors',
                         item.price < item.cost_price
-                          ? 'border-rose-400 text-rose-600 dark:text-rose-400 focus:border-rose-500'
+                          ? 'border-rose-400 text-rose-600 dark:text-rose-400 dark:text-rose-400 focus:border-rose-500'
                           : 'border-line text-primary focus:border-accent',
                       ]"
                     />
 
                     <div
                       v-if="item.price < item.cost_price"
-                      class="text-rose-500 dark:text-rose-400 cursor-help"
+                      class="text-rose-500 dark:text-rose-400 dark:text-rose-400 cursor-help"
                     >
                       <svg
                         class="w-3.5 h-3.5"
@@ -388,7 +388,7 @@
                   </div>
                 </td>
                 <td
-                  class="py-3 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400"
+                  class="py-3 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 dark:text-emerald-400"
                 >
                   <div>${{ (item.price * item.quantity).toFixed(2) }}</div>
                   <div class="text-xs text-emerald-700/80 font-normal">
@@ -398,7 +398,7 @@
                 <td class="py-3 px-3 text-center" @click.stop>
                   <button
                     @click="cartItems.splice(index, 1)"
-                    class="text-rose-600 dark:text-rose-400 text-xs font-bold px-2.5 py-1 bg-rose-500/10 hover:bg-rose-500/20 rounded-lg transition-all cursor-pointer shadow-2xs"
+                    class="text-rose-600 dark:text-rose-400 dark:text-rose-400 text-xs font-bold px-2.5 py-1 bg-rose-500/10 hover:bg-rose-500/20 rounded-lg transition-all cursor-pointer shadow-2xs"
                   >
                     {{ t.common.delete }}
                   </button>
@@ -446,7 +446,7 @@
               ></textarea>
             </div>
             <div
-              class="bg-amber-50 dark:bg-amber-950/30 /30/50 p-4 rounded-xl border border-amber-200/60"
+              class="bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30/50 p-4 rounded-xl border border-amber-200/60"
             >
               <div
                 class="text-xs text-amber-800 font-bold mb-1 flex items-center gap-1"
@@ -466,10 +466,10 @@
             <!-- 实时超额警告 -->
             <div
               v-if="isOverCreditLimit"
-              class="bg-rose-50 dark:bg-rose-950/30 /30 border border-rose-200 p-2.5 rounded-lg flex items-start gap-2 animate-pulse"
+              class="bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 border border-rose-200 p-2.5 rounded-lg flex items-start gap-2 animate-pulse"
             >
-              <AlertTriangle :size="16" class="text-rose-500 dark:text-rose-400 mt-0.5 shrink-0" />
-              <div class="text-xs text-rose-600 dark:text-rose-400 font-bold leading-tight">
+              <AlertTriangle :size="16" class="text-rose-500 dark:text-rose-400 dark:text-rose-400 mt-0.5 shrink-0" />
+              <div class="text-xs text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold leading-tight">
                 {{ "¡Límite excedido!" }}
               </div>
             </div>
@@ -633,7 +633,7 @@
                   clearClient();
                   clientModalVisible = false;
                 "
-                class="text-rose-500 dark:text-rose-400 hover:text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1 transition-colors"
+                class="text-rose-500 dark:text-rose-400 dark:text-rose-400 hover:text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold flex items-center gap-1 transition-colors"
               >
                 <XCircle :size="16" />
                 {{ tExt.clearClientBtn }}
@@ -702,7 +702,7 @@
                     >Deuda Actual</span
                   >
                   <span
-                    :class="Number(c.debt) > 0 ? 'text-rose-500 dark:text-rose-400' : 'text-muted'"
+                    :class="Number(c.debt) > 0 ? 'text-rose-500 dark:text-rose-400 dark:text-rose-400' : 'text-muted'"
                     class="font-black font-mono text-base"
                   >
                     ${{ Number(c.debt || 0).toFixed(2) }}
@@ -848,13 +848,13 @@
             </select>
           </div>
           <div
-            class="flex items-center gap-3 bg-amber-50 dark:bg-amber-950/30 /30 border border-amber-200 p-3 rounded-xl"
+            class="flex items-center gap-3 bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 border border-amber-200 p-3 rounded-xl"
           >
             <input
               type="checkbox"
               id="specialTax"
               v-model="newClientForm.is_special_taxpayer"
-              class="w-4 h-4 text-amber-600 dark:text-amber-500 rounded border-amber-300 focus:ring-0 cursor-pointer"
+              class="w-4 h-4 text-amber-600 dark:text-amber-500 dark:text-amber-500 rounded border-amber-300 focus:ring-0 cursor-pointer"
             /><label
               for="specialTax"
               class="text-xs font-bold text-amber-900 cursor-pointer"
@@ -1066,7 +1066,7 @@
                       'text-sm font-black font-mono',
                       q.converted_order_id
                         ? 'text-muted line-through'
-                        : 'text-emerald-600 dark:text-emerald-400',
+                        : 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400',
                     ]"
                   >
                     $ {{ Number(q.total_usd || 0).toFixed(2) }}
@@ -1096,7 +1096,7 @@
                       });
                       quoteHistoryModalVisible = false;
                     "
-                    class="px-3 py-1.5 border border-rose-600 text-rose-600 dark:text-rose-400 rounded-md text-xs font-bold hover:bg-rose-50 dark:bg-rose-950/30 transition-colors cursor-pointer"
+                    class="px-3 py-1.5 border border-rose-600 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-md text-xs font-bold hover:bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 transition-colors cursor-pointer"
                   >
                     {{ "A Caja POS" }}
                   </button>

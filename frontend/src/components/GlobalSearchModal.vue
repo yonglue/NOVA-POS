@@ -90,7 +90,7 @@
           >
             <div class="flex items-center gap-3">
               <div
-                class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"
+                class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 flex items-center justify-center shrink-0"
               >
                 <User :size="16" />
               </div>
@@ -103,7 +103,7 @@
             </div>
             <span
               class="text-xs font-bold"
-              :class="(client.debt || 0) > 0 ? 'text-rose-500 dark:text-rose-400' : 'text-muted'"
+              :class="(client.debt || 0) > 0 ? 'text-rose-500 dark:text-rose-400 dark:text-rose-400' : 'text-muted'"
             >
               {{ t.common.debtLabel }}: ${{ (client.debt || 0).toFixed(2) }}
             </span>

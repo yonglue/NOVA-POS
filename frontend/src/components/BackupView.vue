@@ -63,13 +63,13 @@
     >
       <div class="flex items-center gap-3 border-b border-line pb-4">
         <div
-          class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/30 /30 text-amber-600 dark:text-amber-500 flex items-center justify-center font-bold text-lg shadow-sm"
+          class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 text-amber-600 dark:text-amber-500 dark:text-amber-500 flex items-center justify-center font-bold text-lg shadow-sm"
         ></div>
         <div>
           <h3 class="font-bold text-primary text-base">
             {{ tExt.settingsTitle }}
           </h3>
-          <p class="text-xs text-muted dark:text-muted mt-0.5">
+          <p class="text-xs text-muted mt-0.5">
             {{ tExt.settingsSub }}
           </p>
         </div>
@@ -147,7 +147,7 @@
           <h3 class="font-bold text-primary text-base">
             Configuración de Tasa
           </h3>
-          <p class="text-xs text-muted dark:text-muted mt-0.5">
+          <p class="text-xs text-muted mt-0.5">
             Gestione la tasa de cambio local.
           </p>
         </div>
@@ -185,7 +185,7 @@
                   class="w-full bg-surface border border-blue-200 rounded-xl pl-12 pr-4 py-2.5 text-lg outline-none focus:border-accent font-black font-mono text-blue-900 transition-colors"
                 />
               </div>
-              <div class="text-xs font-bold text-muted dark:text-muted">
+              <div class="text-xs font-bold text-muted">
                 / 1 USD
               </div>
             </div>
@@ -220,7 +220,7 @@
       >
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div
-            class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 /30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shadow-sm"
+            class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shadow-sm"
           >
             <ShieldCheck :size="20" />
           </div>
@@ -228,7 +228,7 @@
             <h3 class="font-bold text-primary text-base">
               {{ "Sistema de respaldo" }}
             </h3>
-            <p class="text-xs text-muted dark:text-muted mt-0.5">
+            <p class="text-xs text-muted mt-0.5">
               {{ "Respaldo automático cada 24h" }}
             </p>
           </div>
@@ -290,7 +290,7 @@
             <h3 class="font-bold text-primary text-base">
               {{ tExt.exportTitle }}
             </h3>
-            <p class="text-xs text-muted dark:text-muted mt-0.5">
+            <p class="text-xs text-muted mt-0.5">
               {{ tExt.exportSub }}
             </p>
           </div>
@@ -326,13 +326,13 @@
       >
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div
-            class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 /30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg shadow-sm"
+            class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 dark:bg-indigo-950/30 /30 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 flex items-center justify-center font-bold text-lg shadow-sm"
           ></div>
           <div>
             <h3 class="font-bold text-primary text-base">
               {{ tExt.importTitle }}
             </h3>
-            <p class="text-xs text-muted dark:text-muted mt-0.5">
+            <p class="text-xs text-muted mt-0.5">
               {{ tExt.importSub }}
             </p>
           </div>
@@ -341,7 +341,7 @@
         <div class="flex gap-2">
           <button
             @click="downloadTemplate"
-            class="flex-1 bg-emerald-50 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+            class="flex-1 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
             {{ tExt.btnDownloadTemplate }}
           </button>
@@ -357,7 +357,7 @@
             @change="handleFileSelect"
             class="w-full text-xs text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-accent/10 dark:bg-accent/20 dark:file:bg-slate-700 file:text-accent dark:text-accent dark:file:text-blue-300 hover:file:bg-blue-100 cursor-pointer"
           />
-          <p class="text-[11px] text-muted dark:text-muted mt-2">
+          <p class="text-[11px] text-muted mt-2">
             {{ tExt.fileHint }}
           </p>
         </div>
@@ -378,7 +378,7 @@
       >
         <div class="flex items-center gap-3 border-b border-rose-100 /50 pb-4">
           <div
-            class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/30 /30 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-lg shadow-sm"
+            class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 text-rose-600 dark:text-rose-400 dark:text-rose-400 flex items-center justify-center font-bold text-lg shadow-sm"
           >
             <Eraser :size="20" />
           </div>
@@ -393,7 +393,7 @@
         </div>
 
         <div
-          class="bg-rose-50/50 dark:bg-rose-950/20 /20 p-4 rounded-xl border border-rose-100 /50 flex-1"
+          class="bg-rose-50/50 dark:bg-rose-950/20 dark:bg-rose-950/20 /20 p-4 rounded-xl border border-rose-100 /50 flex-1"
         >
           <p class="text-[11px] text-rose-700 leading-relaxed font-medium">
             {{ tExt.cleanupWarning }}
@@ -468,16 +468,16 @@
         </h3>
 
         <div class="grid grid-cols-2 gap-4">
-          <div class="bg-emerald-50 dark:bg-emerald-950/30 /20 p-4 rounded-xl text-center">
-            <p class="text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+          <div class="bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /20 p-4 rounded-xl text-center">
+            <p class="text-xs text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-bold">
               {{ "Importado con éxito" }}
             </p>
             <p class="text-2xl font-black text-emerald-700 dark:text-emerald-400">
               {{ importStats.imported }}
             </p>
           </div>
-          <div class="bg-rose-50 dark:bg-rose-950/30 /20 p-4 rounded-xl text-center">
-            <p class="text-xs text-rose-600 dark:text-rose-400 font-bold">
+          <div class="bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /20 p-4 rounded-xl text-center">
+            <p class="text-xs text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold">
               {{ "Omitidos / Fallidos" }}
             </p>
             <p class="text-2xl font-black text-rose-700">
@@ -491,7 +491,7 @@
             {{ "Detalles del error (máx. 5):" }}
           </p>
           <ul
-            class="text-xs text-rose-500 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 /20 p-3 rounded-xl max-h-32 overflow-y-auto"
+            class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /20 p-3 rounded-xl max-h-32 overflow-y-auto"
           >
             <li v-for="(err, i) in importErrorDetails" :key="i" class="mb-1">
               {{ err }}

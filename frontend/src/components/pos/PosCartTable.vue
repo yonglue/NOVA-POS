@@ -42,7 +42,7 @@
                 step="0.01"
                 class="w-20 text-right bg-transparent border border-transparent hover:border-line-strong focus:border-blue-500 focus:bg-surface dark:focus:bg-slate-800 rounded px-1 py-0.5 outline-none transition-all"
                 :class="{
-                  'text-rose-600 dark:text-rose-400 border-rose-400 ':
+                  'text-rose-600 dark:text-rose-400 dark:text-rose-400 border-rose-400 ':
                     item.price < item.cost_price,
                 }"
                 @focus="$event.target.select()"
@@ -60,7 +60,7 @@
               />
               <div
                 v-if="item.price < item.cost_price"
-                class="text-rose-500 dark:text-rose-400 cursor-help flex items-center"
+                class="text-rose-500 dark:text-rose-400 dark:text-rose-400 cursor-help flex items-center"
                 :title="
                   t.pos.cartBelowCost.replace(
                     '{price}',
@@ -112,7 +112,7 @@
             </div>
           </td>
           <td
-            class="py-3 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400"
+            class="py-3 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 dark:text-emerald-400"
           >
             <div>${{ (item.price * item.quantity).toFixed(2) }}</div>
             <div class="text-xs text-emerald-700/80 font-normal">
@@ -122,7 +122,7 @@
           <td class="py-3 px-3 text-center" @click.stop>
             <button
               @click="$emit('remove-item', index)"
-              class="text-rose-600 dark:text-rose-400 text-xs font-bold px-2.5 py-1 bg-rose-500/10 hover:bg-rose-500/20 rounded-lg transition-all cursor-pointer shadow-2xs"
+              class="text-rose-600 dark:text-rose-400 dark:text-rose-400 text-xs font-bold px-2.5 py-1 bg-rose-500/10 hover:bg-rose-500/20 rounded-lg transition-all cursor-pointer shadow-2xs"
             >
               X
             </button>

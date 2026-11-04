@@ -309,7 +309,7 @@
               </div>
               <button
                 @click="removeItem(idx)"
-                class="p-2 rounded-lg text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:bg-rose-950/30 dark:hover:bg-rose-900/30"
+                class="p-2 rounded-lg text-rose-500 dark:text-rose-400 dark:text-rose-400 hover:bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 dark:hover:bg-rose-900/30"
               >
                 <Trash2 :size="16" />
               </button>

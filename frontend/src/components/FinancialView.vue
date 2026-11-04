@@ -294,42 +294,42 @@
             class="divide-y divide-slate-200/60 dark:divide-slate-700/60 text-sm font-medium"
           >
             <tr
-              v-for="row in dailyAuditList"
+              v-for="row in paginatedAuditList"
               :key="row.id"
-              class="hover:bg-accent/10 dark:bg-accent/20 dark:hover:bg-blue-900/20 transition-all duration-200 cursor-pointer group border-l-4 border-transparent hover:border-blue-500"
+              class="transition-colors cursor-pointer group border-l-4 border-transparent hover:bg-surface-raised/50 align-middle"
             >
               <td
-                class="py-2 px-3 font-mono font-bold text-accent dark:text-accent dark:text-accent group-hover:text-accent dark:text-accent dark:group-hover:text-blue-300 transition-colors"
+                class="py-3 px-3 font-mono font-bold text-accent dark:text-accent"
               >
                 #{{ row.id }}
               </td>
-              <td class="py-2 px-3 text-xs text-muted font-mono">
+              <td class="py-3 px-3 text-xs text-muted font-mono">
                 {{ row.date }}
               </td>
-              <td class="py-2 px-3">
+              <td class="py-3 px-3">
                 <span
-                  class="bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 text-accent dark:text-accent dark:text-accent border border-blue-200/60 /30 px-2.5 py-1 rounded-lg text-xs font-bold font-mono shadow-2xs group-hover:bg-accent dark:group-hover:bg-accent group-hover:text-white transition-colors"
+                  class="bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border border-accent/20 px-2.5 py-1 rounded-lg text-xs font-bold font-mono"
                 >
                   {{ getPaymentMethodLabel(row.payment_method) }}
                 </span>
               </td>
-              <td class="py-2 px-3 font-mono font-bold text-primary">
+              <td class="py-3 px-3 font-mono font-bold text-primary">
                 $ {{ formatNum(row.revenue_usd) }}
               </td>
               <td
-                class="py-2 px-3 font-mono text-secondary font-bold group-hover:text-accent dark:text-accent dark:group-hover:text-blue-400 transition-colors"
+                class="py-3 px-3 font-mono text-secondary font-bold"
               >
                 Bs. {{ formatNum(row.revenue_usd * bcvRate) }}
               </td>
-              <td class="py-2 px-3 font-mono text-muted font-bold">
+              <td class="py-3 px-3 font-mono text-muted font-bold">
                 $ {{ formatNum(row.cost_usd) }}
               </td>
               <td
-                class="py-2 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400 group-hover:text-emerald-700 dark:text-emerald-400 dark:group-hover:text-emerald-300 transition-colors"
+                class="py-3 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400"
               >
                 $ {{ formatNum(row.profit_usd) }}
                 <span
-                  class="block text-[11px] text-emerald-700/80 /80 font-normal"
+                  class="block text-[11px] text-emerald-700/80 dark:text-emerald-500/80 font-normal"
                 >
                   Bs. {{ formatNum(row.profit_usd * bcvRate) }}
                 </span>
@@ -345,6 +345,32 @@
             </tr>
           </tbody>
         </table>
+      <!-- 分页器 -->
+      <div class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
+        <span class="text-muted font-medium">
+          Mostrando <strong class="text-primary">{{ paginatedAuditList.length }}</strong> de <strong class="text-primary">{{ dailyAuditList.length }}</strong> registros
+        </span>
+        <div class="flex items-center gap-1.5">
+          <button
+            @click="currentPage--"
+            :disabled="currentPage === 1"
+            class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
+          >
+            Anterior
+          </button>
+          <span class="px-3 py-1 font-mono font-bold text-primary">
+            {{ currentPage }} / {{ totalPages }}
+          </span>
+          <button
+            @click="currentPage++"
+            :disabled="currentPage === totalPages"
+            class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
+          >
+            Siguiente
+          </button>
+        </div>
+      </div>
+
       </div>
     </div>
   </div>
@@ -534,6 +560,23 @@ const setThisMonth = () => {
   selectingStartDate.value = true;
   isDatePickerVisible.value = false;
 };
+
+
+// === 分页逻辑 ===
+const currentPage = ref(1);
+const pageSize = 20;
+
+const paginatedAuditList = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return dailyAuditList.value.slice(start, start + pageSize);
+});
+
+const totalPages = computed(() => Math.ceil(dailyAuditList.value.length / pageSize) || 1);
+
+// 当筛选条件变化时，自动重置回第一页
+watch([startDate, endDate], () => {
+  currentPage.value = 1;
+});
 
 const dailyAuditList = computed(() => {
   const filtered = rawOrders.value.filter((o) => {

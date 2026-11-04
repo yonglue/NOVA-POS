@@ -102,7 +102,7 @@
               {{ "Cuentas por cobrar" }}
             </p>
           </div>
-          <p class="text-xl font-black text-rose-600 dark:text-rose-400 font-mono tabular-nums">
+          <p class="text-xl font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 font-mono tabular-nums">
             $ {{ formatMoney(stats.totalDebt) }}
           </p>
         </div>
@@ -115,7 +115,7 @@
               {{ "Alerta de stock" }}
             </p>
           </div>
-          <p class="text-xl font-black text-amber-600 dark:text-amber-500 font-mono tabular-nums">
+          <p class="text-xl font-black text-amber-600 dark:text-amber-500 dark:text-amber-500 font-mono tabular-nums">
             {{ stats.lowStock }}
             <span class="text-xs font-medium text-muted">{{ "ítems" }}</span>
           </p>
@@ -128,7 +128,7 @@
         >
           <div class="flex items-center gap-2.5">
             <div
-              class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 /30 flex items-center justify-center"
+              class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 flex items-center justify-center"
             ></div>
             <div>
               <p
@@ -144,7 +144,7 @@
             </div>
           </div>
           <span
-            class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 /30 px-2 py-1 rounded-lg"
+            class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 px-2 py-1 rounded-lg"
             >{{ profitRate }}%</span
           >
         </div>
@@ -173,8 +173,8 @@
                 class="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
                 :class="
                   tx.type === 'IN'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
+                    : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500'
                 "
               >
                 <ArrowDownLeft v-if="tx.type === 'IN'" :size="14" />
@@ -191,7 +191,7 @@
             </div>
             <p
               class="text-xs font-black font-mono"
-              :class="tx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary '"
+              :class="tx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400' : 'text-primary '"
             >
               {{ tx.type === "IN" ? "+" : "-" }}{{ tx.quantity }}
             </p>

@@ -334,10 +334,10 @@ const toggleCurrency = () => {
         <!-- 超额警告 -->
         <div
           v-if="isOverCreditLimit"
-          class="mb-3 bg-rose-50 dark:bg-rose-950/30 /30 border border-rose-200 p-2 rounded-lg flex items-start gap-1.5 animate-pulse"
+          class="mb-3 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 border border-rose-200 p-2 rounded-lg flex items-start gap-1.5 animate-pulse"
         >
           <svg
-            class="w-4 h-4 text-rose-500 dark:text-rose-400 mt-0.5 shrink-0"
+            class="w-4 h-4 text-rose-500 dark:text-rose-400 dark:text-rose-400 mt-0.5 shrink-0"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"

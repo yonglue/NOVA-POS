@@ -106,7 +106,7 @@
             <!-- 修改密码按钮 -->
             <button
               @click="showChangePwd = true"
-              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted hover:text-amber-600 dark:text-amber-500 dark:hover:text-amber-400 transition-colors cursor-pointer"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted hover:text-amber-600 dark:text-amber-500 dark:text-amber-500 dark:hover:text-amber-400 transition-colors cursor-pointer"
               title="修改密码"
             >
               <svg
@@ -128,7 +128,7 @@
             <!-- 5. 退出登录按钮 -->
             <button
               @click="handleLogout"
-              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400 dark:text-rose-500 transition-colors cursor-pointer"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted hover:text-rose-600 dark:text-rose-400 dark:text-rose-400 dark:hover:text-rose-400 dark:text-rose-500 transition-colors cursor-pointer"
               title="Logout"
             >
               <svg

@@ -19,7 +19,7 @@
             <h3 class="font-bold text-lg text-primary">{{ "Cobro rápido" }}</h3>
             <p class="text-xs text-muted mt-1">
               {{ "Deuda actual:"
-              }}<span class="font-mono font-bold text-rose-500 dark:text-rose-400"
+              }}<span class="font-mono font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400"
                 >$ {{ formatMoney(clientDebt) }}</span
               >
             </p>
@@ -62,7 +62,7 @@
             </div>
             <p
               v-if="isOverpay"
-              class="text-[11px] font-bold text-rose-500 dark:text-rose-400 mt-2 flex items-center gap-1"
+              class="text-[11px] font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400 mt-2 flex items-center gap-1"
             >
               {{ "El monto no puede exceder la deuda" }}
             </p>

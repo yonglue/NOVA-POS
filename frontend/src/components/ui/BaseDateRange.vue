@@ -89,7 +89,7 @@
       <button
         v-if="localStart || localEnd"
         @click="clear"
-        class="text-muted hover:text-rose-500 dark:text-rose-400 px-1.5 ml-1 shrink-0 cursor-pointer transition-colors text-xs font-bold"
+        class="text-muted hover:text-rose-500 dark:text-rose-400 dark:text-rose-400 px-1.5 ml-1 shrink-0 cursor-pointer transition-colors text-xs font-bold"
         title="Limpiar fechas"
       >
         ×
