@@ -37,7 +37,7 @@ def get_clients(
 ):
     return session.exec(select(Client).order_by(Client.id.desc())).all()
 
-@router.post("/api/clients", response_model=Client)
+@router.post("/api/clients")
 def create_client(
     client: Client,
     actor: Actor = Depends(RequirePermission("clients:manage")),
@@ -52,7 +52,7 @@ def create_client(
     if client.rif_or_cedula and client.rif_or_cedula != "":
         # 将输入转成大写，去除前后空格
         rif_clean = client.rif_or_cedula.strip().upper()
-        if not re.match(r"^[VEJG]-?\d{8,9}$", rif_clean):
+        if not re.match(r"^[VEJG]-?\d{8,9}(-\d)?$", rif_clean, re.IGNORECASE):
             raise HTTPException(status_code=400, detail=t("CLIENT_RIF_FORMAT"))
         
         # 把整理好的干净 RIF 重新赋值给要存库的数据
@@ -63,9 +63,21 @@ def create_client(
     session.refresh(client)
     log_action(session=session, username=actor.username, role=actor.role, action="CREATE_CLIENT",
                details=f"新增客户: {client.name} (RIF: {client.rif_or_cedula})")
-    return client
+    return client.model_dump()
 
-@router.put("/api/clients/{client_id}", response_model=Client)
+
+@router.get("/api/clients/{client_id}")
+def get_client(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    return client.model_dump()
+
+@router.put("/api/clients/{client_id}")
 def update_client(
     client_id: int,
     client_data: Client, # 直接使用 Client 模型接收前端传来的数据
@@ -85,7 +97,7 @@ def update_client(
     # 3. 校验 RIF 格式
     if client_data.rif_or_cedula and client_data.rif_or_cedula != "":
         rif_clean = client_data.rif_or_cedula.strip().upper()
-        if not re.match(r"^[VEJG]-?\d{8,9}$", rif_clean):
+        if not re.match(r"^[VEJG]-?\d{8,9}(-\d)?$", rif_clean, re.IGNORECASE):
             raise HTTPException(status_code=400, detail=t("CLIENT_RIF_FORMAT"))
         client_data.rif_or_cedula = rif_clean
 
