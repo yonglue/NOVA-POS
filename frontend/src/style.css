@@ -173,7 +173,7 @@ body {
 .dark .bg-surface:not([class*="dark:bg-"]),
 .dark [class*="bg-surface/"]:not([class*="dark:bg-"]),
 html.dark .bg-surface:not([class*="dark:bg-"]) {
-  background-color: var(--color-surface-raised) !important;
+  
   border-color: var(--color-border) !important;
   color: var(--color-content-primary) !important;
 }
@@ -189,7 +189,7 @@ html.dark .bg-surface:not([class*="dark:bg-"]) {
 .dark .bg-rose-50:not([class*="dark:bg-"]),
 .dark .bg-emerald-50:not([class*="dark:bg-"]),
 .dark .bg-amber-50:not([class*="dark:bg-"]) {
-  background-color: rgba(255, 255, 255, 0.06) !important;
+  background-color: #1e293b !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
@@ -215,7 +215,7 @@ html.dark .bg-surface:not([class*="dark:bg-"]) {
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 select,
 textarea {
-  background-color: var(--color-surface-raised) !important;
+  
   border: 1px solid var(--color-border) !important;
   border-radius: 6px !important;
   font-size: 13px !important;
@@ -231,14 +231,14 @@ input:focus,
 select:focus,
 textarea:focus {
   outline: none !important;
-  background-color: var(--color-surface) !important;
+  
   border-color: var(--color-accent) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 15%, transparent) !important;
 }
 .dark input:focus,
 .dark select:focus,
 .dark textarea:focus {
-  background-color: var(--color-surface-sunken) !important;
+  
 }
 
 /* ----- 3.5 全局表格（ERP 高密度 32px） ----- */
@@ -253,7 +253,7 @@ table thead th {
   font-weight: 600 !important;
   text-transform: uppercase !important;
   letter-spacing: 0.5px;
-  background-color: var(--color-surface-sunken) !important;
+  
   border-bottom: 1px solid var(--color-border) !important;
 }
 table tbody td {
@@ -271,7 +271,7 @@ table tbody tr {
   height: auto !important;
 }
 table tbody tr:hover td {
-  background-color: var(--color-surface-raised) !important;
+  
 }
 
 /* ----- 3.6 按钮点击微反馈 ----- */
@@ -339,7 +339,7 @@ button:active:not(:disabled) {
 
 /* 弹窗遮罩加深与高级毛玻璃 */
 .erp-modal-overlay {
-  background-color: rgba(15, 23, 42, 0.6) !important;
+  background-color: #0f172a !important;
   backdrop-filter: blur(8px) !important;
 }
 
