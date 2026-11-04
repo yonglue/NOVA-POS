@@ -51,3 +51,7 @@ uploads/
 # Playwright 根目录输出
 test-results/
 playwright-report/
+
+# 防止根目录误生成 Node 依赖文件（前端依赖在 frontend/）
+/package.json
+/package-lock.json
