@@ -129,7 +129,7 @@
             <button
               @click="handleLogout"
               class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted hover:text-rose-600 dark:text-rose-400 dark:text-rose-400 dark:hover:text-rose-400 dark:text-rose-500 transition-colors cursor-pointer"
-              title="Logout"
+              title="Cerrar Sesión"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"

@@ -77,7 +77,7 @@
                   'bg-amber-100 text-amber-700': (order.payment_status || order.paymentStatus) === 'PARTIAL',
                 }"
               >
-                {{ order.payment_status || order.paymentStatus || 'UNPAID' }}
+                {{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}
               </span>
             </div>
           </div>
@@ -116,7 +116,18 @@
                 <a :href="`https://wa.me/${clientsMap[selectedOrder.clientId].phone.replace(/\D/g, '')}`" target="_blank" class="p-2 bg-emerald-500/10 text-emerald-600 rounded-full active:scale-90 transition-transform">
                   <MessageCircle :size="18" />
                 </a>
-              </template>
+              
+    <!-- 轻提示 -->
+    <Teleport to="body">
+      <Transition name="slide-down">
+        <div v-if="toastMsg" class="fixed top-12 left-1/2 -translate-x-1/2 z-[99999] bg-emerald-500 text-white text-sm font-bold px-6 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+          {{ toastMsg }}
+        </div>
+      </Transition>
+    </Teleport>
+    
+</template>
               <!-- 下载按钮 -->
               <button @click="downloadReceipt" :disabled="isDownloading" class="p-2 bg-accent text-white rounded-full active:scale-90 transition-transform disabled:opacity-50">
                 <Download :size="18" />
@@ -191,21 +202,93 @@
 
             </div>
           </div>
+          
+          <!-- 底部固定操作栏 (不参与小票截图) -->
+          <div v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'" class="p-4 bg-surface border-t border-line shrink-0 pb-safe">
+            <button 
+              @click="openPayModal"
+              class="w-full py-3.5 bg-emerald-600 text-white rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform shadow-lg"
+            >
+              <Wallet :size="20" />
+              {{ lang === 'zh' ? '立即收款' : 'Cobrar Pedido' }}
+            </button>
+          </div>
         </div>
       </div>
     </Transition>
   </div>
+
+    <!-- 收款弹窗 -->
+    <Teleport to="body">
+      <Transition name="slide-down">
+        <div v-if="showPayModal" class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 px-4" @click.self="showPayModal = false">
+          <div class="bg-surface w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-line flex justify-between items-center">
+              <h2 class="font-bold text-lg text-primary">Registrar Cobro</h2>
+              <button @click="showPayModal = false" class="p-2 bg-surface-raised rounded-full text-muted"><X :size="20"/></button>
+            </div>
+            <div class="p-5 flex flex-col gap-4">
+              <div class="bg-surface-raised p-3 rounded-xl border border-line">
+                <p class="text-xs text-muted mb-1">Deuda pendiente:</p>
+                <p class="text-2xl font-black text-rose-500">${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || 0)).toFixed(2) }}</p>
+              </div>
+              <div>
+                <label class="text-xs font-bold text-muted mb-1 block">Monto a cobrar (USD)</label>
+                <input v-model="payAmount" type="number" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-lg font-black outline-none focus:border-emerald-500" />
+              </div>
+              <div>
+                <label class="text-xs font-bold text-muted mb-1 block">Método de Pago</label>
+                <select v-model="payMethod" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-emerald-500">
+                  <option value="Cash_USD">Efectivo USD</option>
+                  <option value="Cash_BS">Efectivo Bs.</option>
+                  <option value="Pago_Movil">Pago Móvil</option>
+                  <option value="Transfer">Transferencia</option>
+                </select>
+              </div>
+            </div>
+            <div class="px-5 py-4 border-t border-line bg-surface flex justify-end gap-2">
+              <button @click="showPayModal = false" class="px-4 py-2 text-sm font-bold text-muted">Cancelar</button>
+              <button @click="submitOrderPayment" :disabled="isPaying" class="px-6 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold shadow-md disabled:opacity-50">
+                {{ isPaying ? 'Procesando...' : 'Confirmar' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+    
+    <!-- 轻提示 -->
+    <Teleport to="body">
+      <Transition name="slide-down">
+        <div v-if="toastMsg" class="fixed top-12 left-1/2 -translate-x-1/2 z-[99999] bg-emerald-500 text-white text-sm font-bold px-6 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+          {{ toastMsg }}
+        </div>
+      </Transition>
+    </Teleport>
+    
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
-import { FileText, Search, FileX, X, Phone, MessageCircle, Calendar, Download } from "lucide-vue-next";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
+import { FileText, Search, FileX, X, Phone, MessageCircle, Calendar, Download, Wallet } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
 
+const props = defineProps({
+  initialOrderId: { type: String, default: null }
+});
+
 const { lang } = useI18n();
 const orders = ref([]);
+
+const translatePaymentStatus = (status) => {
+  if (status === 'PAID') return 'PAGADO';
+  if (status === 'PARTIAL') return 'ABONADO';
+  if (status === 'UNPAID') return 'PENDIENTE';
+  return status || 'PENDIENTE';
+};
 const clientsMap = ref({});
 const isLoading = ref(true);
 
@@ -293,13 +376,108 @@ const fetchOrders = async () => {
   }
 };
 
+const showPayModal = ref(false);
+const payAmount = ref(0);
+const payMethod = ref("Cash_USD");
+const isPaying = ref(false);
+const toastMsg = ref("");
+let toastTimer = null;
+const showToast = (msg) => {
+  toastMsg.value = msg;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastMsg.value = ""; }, 500);
+};
+
+const openPayModal = () => {
+  if (!selectedOrder.value.clientId && !selectedOrder.value.clientName) {
+    return alert("No se puede cobrar: Pedido sin cliente asociado.");
+  }
+  const orderDebt = selectedOrder.value.totalUsd - (selectedOrder.value.paid_amount_usd || selectedOrder.value.paidAmountUsd || 0);
+  // 兼容性处理：如果订单欠款大于客户总欠款，默认填入客户总欠款
+  const clientDebt = clientsMap.value[selectedOrder.value.clientId]?.debt || orderDebt;
+  const maxPay = Math.min(orderDebt, clientDebt);
+  payAmount.value = Number(maxPay.toFixed(2));
+  showPayModal.value = true;
+};
+
+const submitOrderPayment = async () => {
+  if (payAmount.value <= 0) return alert("Monto inválido");
+  isPaying.value = true;
+  try {
+    const clientName = clientsMap.value[selectedOrder.value.clientId]?.name || selectedOrder.value.clientName;
+    if (!clientName) throw new Error("Cliente no encontrado");
+
+    const res = await apiFetch("/api/clients/repay", {
+      method: "POST",
+      body: JSON.stringify({
+        client_name: clientName,
+        amount_paid: payAmount.value,
+        currency: "USD",
+        payment_method: payMethod.value,
+        target_order_id: selectedOrder.value.dbId, // 传入当前订单的 DB ID
+      }),
+    });
+
+    if (res.ok) {
+      // 1. 关闭所有弹窗
+      showPayModal.value = false;
+      selectedOrder.value = null; 
+      
+      // 2. 显示轻提示
+      showToast('exitoso');
+      
+      // 3. 重新拉取最新列表
+      await fetchOrders();
+      
+      // 4. 通知客户页刷新
+      window.dispatchEvent(new Event('refresh-app-data'));
+    } else {
+      const err = await res.json();
+      showToast(`Error: ${err.detail || 'Desconocido'}`);
+      showPayModal.value = false;
+    }
+  } catch (e) {
+    console.error(e);
+    showToast("Error de red");
+    showPayModal.value = false;
+  } finally {
+    isPaying.value = false;
+  }
+};
+
 const openDetail = (order) => {
   selectedOrder.value = order;
 };
 
-onMounted(() => {
-  fetchOrders();
-});
+watch(() => props.initialOrderId, async (newId) => {
+  if (newId) {
+    isLoading.value = true;
+    try {
+      const res = await apiFetch(`/api/pos/orders?q=${encodeURIComponent(newId)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.length > 0) {
+           orders.value = data;
+        }
+        const target = data.find(o => o.orderId === newId);
+        if (target) {
+          openDetail(target);
+        } else {
+          showToast("Pedido no encontrado");
+        }
+      }
+    } catch(e) {
+      console.error(e);
+    } finally {
+      isLoading.value = false;
+    }
+  } else {
+    // 🌟 核心修复：没有传 ID 的时候，直接调用 fetchOrders 拉取全部数据，并关掉转圈
+    if (isLoading.value) {
+      fetchOrders();
+    }
+  }
+}, { immediate: true });
 </script>
 
 <style scoped>
@@ -319,4 +497,20 @@ onMounted(() => {
 .slide-up-leave-to .bg-surface {
   transform: translateY(100%);
 }
+
+<style scoped>
+
+
+.slide-down-enter-active {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.slide-down-leave-active {
+  transition: all 0.2s ease-in;
+}
+.slide-down-enter-from,
+.slide-down-leave-to {
+  opacity: 0;
+  transform: translate(-50%, -30px);
+}
 </style>
+

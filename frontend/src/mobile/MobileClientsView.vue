@@ -131,11 +131,11 @@
               </button>
             </div>
               
-              <div v-if="clientOrders.length === 0" class="text-center py-6 text-xs text-muted bg-white dark:bg-slate-800/50 rounded-xl border border-line">
+              <div v-if="filteredClientOrders.length === 0" class="text-center py-6 text-xs text-muted bg-white dark:bg-slate-800/50 rounded-xl border border-line">
                 Sin pedidos registrados.
               </div>
               
-              <div v-else v-for="order in clientOrders" :key="order.orderId || order.id" class="bg-white dark:bg-slate-800/50 rounded-xl p-3 border border-line flex justify-between items-center">
+              <div v-else v-for="order in filteredClientOrders" :key="order.orderId || order.id" @click="jumpToOrder(order.orderId)" class="bg-white dark:bg-slate-800/50 rounded-xl p-3 border border-line flex justify-between items-center active:scale-[0.98] transition-transform cursor-pointer">
                 <div class="flex-1 min-w-0 pr-3">
                   <div class="flex items-center gap-2">
                     <span class="font-bold font-mono text-xs text-primary">{{ order.order_no || order.orderNo || order.orderId }}</span>
@@ -148,7 +148,7 @@
                         'bg-gray-200 text-gray-700': (order.status === 'REFUNDED' || order.payment_status === 'REFUNDED')
                       }"
                     >
-                      {{ order.payment_status || order.paymentStatus || 'UNPAID' }}
+                      {{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}
                     </span>
                   </div>
                   <p class="text-[10px] text-muted mt-1 font-mono">{{ (order.created_at || order.time || '').substring(0, 10) }} · {{ order.payment_method || order.paymentMethod }}</p>
@@ -301,8 +301,9 @@
 </template>
 
 <script setup>
+import { useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2 , Clock, X} from "lucide-vue-next";
+import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2 , Clock, X, Calendar} from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useTheme } from "../composables/useTheme";
@@ -317,7 +318,39 @@ const isLoading = ref(true);
 const selectedClient = ref(null);
 const drawerMode = ref("read");
 const currentAging = ref(null);
+const activeAgingFilter = ref(null);
+const { t, lang } = useI18n();
 const clientOrders = ref([]);
+
+const translatePaymentStatus = (status) => {
+  if (status === 'PAID') return 'PAGADO';
+  if (status === 'PARTIAL') return 'ABONADO';
+  if (status === 'UNPAID') return 'PENDIENTE';
+  return status || 'PENDIENTE';
+};
+
+const filteredClientOrders = computed(() => {
+  if (!activeAgingFilter.value) return clientOrders.value;
+  
+  const now = new Date();
+  return clientOrders.value.filter(o => {
+    // 只显示未付清的单子
+    if ((o.payment_status || o.paymentStatus) === 'PAID') return false;
+    
+    // 简单用订单时间（time）来估算账龄
+    const orderDate = new Date(o.time || o.created_at);
+    const diffTime = Math.abs(now - orderDate);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (activeAgingFilter.value === '1_30' && diffDays > 0 && diffDays <= 30) return true;
+    if (activeAgingFilter.value === '31_60' && diffDays > 30 && diffDays <= 60) return true;
+    if (activeAgingFilter.value === '60_plus' && diffDays > 60) return true;
+    // 如果是 Por Vencer，这里简单认为 0 天或未来的单子
+    if (activeAgingFilter.value === 'current' && diffDays === 0) return true;
+    
+    return false;
+  });
+});
 const copiedField = ref(null);
 const toastMsg = ref("");
 const clientPayments = ref([]);
@@ -412,10 +445,12 @@ const fetchClientPayments = async (client) => {
 const fetchClientOrders = async (client) => {
   if (!client) return;
   try {
-    const resOrders = await apiFetch("/api/pos/orders");
+    // 🌟 直接请求后端，带上客户名，防止老订单因为 200 条限制被漏掉
+    const resOrders = await apiFetch(`/api/pos/orders?q=${encodeURIComponent(client.name)}`);
     if (resOrders.ok) {
-      const allOrders = await resOrders.json();
-      clientOrders.value = allOrders.filter(
+      const data = await resOrders.json();
+      // 后端是模糊搜索，前端再按 id 精准确认一下
+      clientOrders.value = data.filter(
         (o) => o.client_id === client.id || o.clientId === client.id || o.clientName === client.name || o.client_name === client.name
       ).sort((a, b) => new Date(b.created_at || b.time) - new Date(a.created_at || a.time));
     }
@@ -427,6 +462,7 @@ const openDetail = async (client) => {
   drawerMode.value = "read";
   currentAging.value = null;
   clientOrders.value = [];
+  activeAgingFilter.value = null;
   swipeX.value = 0;
 
   try {
@@ -436,6 +472,25 @@ const openDetail = async (client) => {
 
   await fetchClientOrders(client);
   await fetchClientPayments(client);
+};
+
+const toggleAgingFilter = (type) => {
+  if (activeAgingFilter.value === type) {
+    activeAgingFilter.value = null; // 再点一次取消过滤
+  } else {
+    activeAgingFilter.value = type;
+  }
+  // 顺滑滚动到历史订单区域
+  document.getElementById('order-list-section')?.scrollIntoView({ behavior: 'smooth' });
+};
+
+const jumpToOrder = (orderId) => {
+  // 先关闭客户详情弹窗，保持视觉整洁
+  closeDetail();
+  // 触发全局事件，通知外层切换 Tab，并通知订单页打开详情
+  setTimeout(() => {
+    window.dispatchEvent(new CustomEvent('navigate-to-order', { detail: orderId }));
+  }, 300); // 等待客户弹窗滑出动画结束
 };
 
 const closeDetail = () => {
@@ -560,6 +615,7 @@ const submitRepay = async () => {
       await fetchClients();
       await fetchClientOrders(selectedClient.value);
       await fetchClientPayments(selectedClient.value);
+      window.dispatchEvent(new Event('refresh-app-data'));
     } else {
       const err = await res.json();
       showSuccessModal(`Error: ${err.detail || 'Desconocido'}`);
@@ -601,7 +657,9 @@ const onGlobalTouchEnd = () => {
   }
 };
 
+const handleGlobalRefresh = () => { fetchClients(); };
 onMounted(() => {
+  window.addEventListener('refresh-app-data', handleGlobalRefresh);
   window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
   window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
   window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
@@ -609,6 +667,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener('refresh-app-data', handleGlobalRefresh);
   window.removeEventListener('touchstart', onGlobalTouchStart);
   window.removeEventListener('touchmove', onGlobalTouchMove);
   window.removeEventListener('touchend', onGlobalTouchEnd);

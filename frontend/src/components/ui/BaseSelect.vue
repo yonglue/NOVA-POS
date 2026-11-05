@@ -166,7 +166,7 @@ onUnmounted(() => {
             ref="searchRef"
             v-model="query"
             type="text"
-            placeholder="Search..."
+            placeholder="Buscar..."
             class="w-full bg-surface-raised border border-line rounded px-2 py-1 text-xs outline-none focus:border-accent"
             @keydown="onKeydown"
           />

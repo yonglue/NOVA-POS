@@ -373,6 +373,13 @@
             Eliminar
           </button>
           <button
+          <button
+            @click.stop="openLabelPrinter(editingPart)"
+            class="text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-primary px-4 py-1.5 rounded-lg font-bold cursor-pointer flex items-center gap-1.5 mr-1"
+          >
+            <Printer :size="14" /> Etiqueta
+          </button>
+          <button
             @click.stop="switchToEdit"
             class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold  cursor-pointer"
           >
@@ -898,14 +905,47 @@
       @confirm="executePendingAction"
     />
   </div>
+
+    <!-- 打印标签弹窗 -->
+    <Teleport to="body">
+      <div v-if="labelModalVisible" class="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col print:shadow-none print:w-auto print:max-w-none">
+          <div class="px-4 py-3 border-b border-line flex justify-between items-center bg-surface">
+            <h3 class="font-bold text-primary">Vista Previa de Etiqueta</h3>
+            <button @click="labelModalVisible = false" class="text-muted hover:text-primary text-xl font-bold">&times;</button>
+          </div>
+          <div class="p-6 flex justify-center bg-gray-100">
+            <div id="print-label-area" class="bg-white border border-gray-300 shadow-sm flex flex-col items-center justify-between p-2" style="width: 50mm; height: 30mm; box-sizing: border-box;">
+              <div class="text-[10px] font-bold text-center leading-tight line-clamp-2 w-full mb-0.5">
+                {{ labelPart?.name }}
+              </div>
+              <div class="w-full flex justify-center my-0.5">
+                <BarcodeSvg v-if="labelPart?.barcode" :value="labelPart.barcode" :height="24" :width="1.2" :font-size="8" />
+                <div v-else class="text-[10px] text-muted my-2">Sin código</div>
+              </div>
+              <div class="w-full flex justify-between items-end">
+                <span class="text-[8px] text-gray-500 font-mono leading-none">{{ labelPart?.oem }}</span>
+                <span class="text-[13px] font-black leading-none">${{ Number(labelPart?.price || 0).toFixed(2) }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="px-4 py-3 border-t border-line bg-surface flex justify-end gap-2 print:hidden">
+            <button @click="labelModalVisible = false" class="px-4 py-2 text-xs font-bold text-muted hover:text-primary">Cancelar</button>
+            <button @click="printLabel" class="px-4 py-2 bg-accent text-white rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer hover:bg-accent-hover transition-colors">
+               <Printer :size="14" /> Imprimir
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 </template>
 
 <script setup>
 import InventoryAuditView from "./InventoryAuditView.vue";
 const mainTab = ref("inventory");
 
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { Package, XCircle, Trash2, Plus, PackageX } from "lucide-vue-next";
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { Package, XCircle, Trash2, Plus, PackageX, Printer } from "lucide-vue-next";
 import { useI18n } from "../composables/useI18n";
 import { apiUrl, apiFetch } from "../utils/api";
 import { autoGenerateBarcode, isValidEan13 } from "../utils/barcode";
@@ -995,6 +1035,17 @@ const categoriesList = computed(() => {
 });
 
 const detailDrawerVisible = ref(false);
+const labelModalVisible = ref(false);
+const labelPart = ref(null);
+
+const openLabelPrinter = (part) => {
+  labelPart.value = part;
+  labelModalVisible.value = true;
+};
+
+const printLabel = () => {
+  window.print();
+};
 
 const drawerMode = ref("read");
 

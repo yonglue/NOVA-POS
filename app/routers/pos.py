@@ -348,6 +348,8 @@ def create_pos_order(
 @router.get("/api/pos/orders")
 def get_pos_orders(
     date: Optional[str] = Query(None, description="可选筛选日期，格式 YYYY-MM-DD"),
+    q: Optional[str] = Query(None, description="搜索单号或客户名"),
+    limit: int = Query(200, description="返回条数限制"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
 ):
@@ -355,8 +357,38 @@ def get_pos_orders(
         select(Order)
         .options(selectinload(Order.items))
         .order_by(Order.id.desc())
-        .limit(200)
     )
+    
+    # 🌟 核心修复：全方位智能模糊搜索（单号、客户、商品名、OEM）
+    if q:
+        import re
+        from sqlalchemy import func
+        from app.models import OrderItem
+        
+        # 清洗查询词
+        clean_q = re.sub(r'[^A-Z0-9]', '', q.upper())
+        search_pattern = f"%{clean_q}%"
+        
+        # 1. 清洗订单号与客户名
+        clean_order_no = func.upper(func.replace(func.replace(Order.order_no, '-', ''), ' ', ''))
+        clean_client_name = func.upper(func.replace(func.replace(Order.client_name, '-', ''), ' ', ''))
+        
+        # 2. 子查询：匹配商品明细的名称和 OEM 号
+        item_match_subq = select(OrderItem.order_id).where(
+            func.upper(func.replace(func.replace(OrderItem.name, '-', ''), ' ', '')).like(search_pattern) |
+            func.upper(func.replace(func.replace(OrderItem.oem, '-', ''), ' ', '')).like(search_pattern)
+        ).subquery()
+
+        # 3. 组合所有搜索条件
+        stmt = stmt.where(
+            clean_order_no.like(search_pattern) | 
+            clean_client_name.like(search_pattern) |
+            Order.id.in_(select(item_match_subq.c.order_id))
+        )
+    else:
+        # 如果没有搜索词，才限制条数（防止首屏加载 5000 条卡死）
+        stmt = stmt.limit(limit)
+
     if date:
         try:
             start = datetime.strptime(date, "%Y-%m-%d")

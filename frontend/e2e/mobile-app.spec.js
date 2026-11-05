@@ -25,7 +25,7 @@ test.describe('移动端主流程 (iPhone 14 Pro 模拟)', () => {
     await page.locator('nav button').filter({ hasText: /Productos/ }).click()
     await expect(page.getByPlaceholder(/Buscar OEM/)).toBeVisible()
 
-    await page.locator('nav button').filter({ hasText: /Movimientos/ }).click()
+    await page.locator('nav button').filter({ hasText: /Pedidos/ }).click()
     await expect(page.getByText(/Todos/).first()).toBeVisible()
 
     await page.locator('nav button').filter({ hasText: /Clientes/ }).click()

@@ -4,7 +4,7 @@ const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 
-const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
+const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8001'
 
 async function login(page) {
   await page.goto('/')

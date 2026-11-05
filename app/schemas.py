@@ -63,6 +63,7 @@ class ClientPaymentPayload(BaseModel):
     payment_method: str
     reference_no: Optional[str] = ""
     notes: Optional[str] = ""
+    target_order_id: Optional[int] = None
 
 
 # ──────────────────────────── 采购收货 ────────────────────────────

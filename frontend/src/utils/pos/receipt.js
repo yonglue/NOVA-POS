@@ -1,21 +1,32 @@
 // src/utils/pos/receipt.js
 import { localeDateTime } from "../date";
+
 export function generateReceiptHtml(data) {
   const fmt = (v) => (Number(v) || 0).toFixed(2);
 
+  // 动态读取公司信息（如果没传，使用默认兜底）
+  const companyName = data.company_name || "TOS ERP";
+  const companyRif = data.rif || "J-00000000-0";
+  const companyAddress = data.address || "Valera, Trujillo - Venezuela";
+  const companyPhone = data.phone || "+58 271-0000000";
+
+  // 渲染商品明细
   const itemsHtml = (data.items || [])
     .map(
       (item) => `
-    <tr>
-      <td style="padding: 4px 0; text-align: left;">${item.name || item.oem || "商品"}</td>
-      <td style="padding: 4px 0; text-align: center;">${item.quantity}</td>
-      <td style="padding: 4px 0; text-align: right;">$${fmt(item.price)}</td>
-      <td style="padding: 4px 0; text-align: right;">$${fmt(item.price * item.quantity)}</td>
+    <tr style="border-bottom: 1px solid #eee;">
+      <td style="padding: 8px 0; text-align: left;">
+        <div style="font-weight: bold; color: #000;">${item.name || item.oem || "商品"}</div>
+        ${item.oem ? `<div style="font-size: 10px; color: #666; font-family: monospace;">${item.oem}</div>` : ""}
+      </td>
+      <td style="padding: 8px 0; text-align: center; color: #333;">${item.quantity}</td>
+      <td style="padding: 8px 0; text-align: right; font-weight: bold;">$${fmt(item.price * item.quantity)}</td>
     </tr>
-  `,
+  `
     )
     .join("");
 
+  // 渲染支付方式
   const payHtml = Object.entries(data.payment || {})
     .map(([key, val]) => {
       if (!val) return "";
@@ -26,45 +37,103 @@ export function generateReceiptHtml(data) {
         cashUsd: "Efectivo USD",
         zelle: "Zelle",
         usdt: "USDT",
+        mixto: "Pago Mixto",
+        transferBs: "Transferencia Bs",
       };
-      const isBs = ["cardPos", "pagoMovil", "cashBs"].includes(key);
-      return `<div style="display: flex; justify-content: space-between;"><span> - ${labels[key] || key}</span> <span>${isBs ? "Bs." : "$"}${fmt(val)}</span></div>`;
+      const isBs = ["cardPos", "pagoMovil", "cashBs", "transferBs"].includes(key);
+      return `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+        <span style="color: #666;">${labels[key] || key}:</span>
+        <span style="font-weight: bold;">${isBs ? "Bs." : "$"}${fmt(val)}</span>
+      </div>`;
     })
     .join("");
 
+  // 判断是否欠款（移动端传来的订单可能是挂账）
+  const total = data.total_usd || 0;
+  const paid = data.paid_amount_usd || total; // 默认全付
+  const debt = total - paid;
+
   return `
+    <!DOCTYPE html>
     <html>
       <head>
+        <meta charset="utf-8">
         <style>
-          body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 12px; width: 80mm; margin: 0 auto; color: #000; }
+          /* 重置与基础字体 */
+          * { box-sizing: border-box; margin: 0; padding: 0; }
+          body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            font-size: 12px; 
+            width: 80mm; 
+            margin: 0 auto; 
+            color: #000; 
+            background: #fff;
+            padding: 10px;
+          }
+          
+          /* 排版工具类 */
           .text-center { text-align: center; }
           .font-bold { font-weight: bold; }
-          table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-          th { border-bottom: 1px solid #000; padding-bottom: 4px; }
-          .divider { border-top: 1px dashed #000; margin: 10px 0; }
-          @media print { body { width: 100%; margin: 0; } }
+          .font-black { font-weight: 900; }
+          .text-muted { color: #666; }
+          .text-rose { color: #e11d48; }
+          .text-emerald { color: #059669; }
+          
+          /* 表格 */
+          table { width: 100%; border-collapse: collapse; }
+          th { 
+            border-bottom: 2px solid #000; 
+            padding-bottom: 6px; 
+            font-size: 10px; 
+            text-transform: uppercase; 
+            color: #666;
+          }
+          
+          /* 虚线分割线 */
+          .divider { border-top: 1px dashed #ccc; margin: 12px 0; }
+          
+          /* 打印时移除边距 */
+          @media print { 
+            body { width: 100%; padding: 0; margin: 0; } 
+            @page { margin: 5mm; }
+          }
         </style>
       </head>
       <body>
-        <div class="text-center font-bold" style="font-size: 16px; margin-bottom: 4px;">TOS ERP</div>
-        <div class="text-center" style="margin-bottom: 10px;">RIF: J-12345678-9</div>
-        <div class="divider"></div>
-        
-        <div style="display: flex; justify-content: space-between;">
-          <span>Fecha:</span> <span>${localeDateTime(new Date(), undefined, data.lang)}</span>
-        </div>
-        <div style="display: flex; justify-content: space-between;">
-          <span>Cliente:</span> <span>${data.client_name || "Contado"}</span>
+        <!-- 抬头区 -->
+        <div class="text-center" style="margin-bottom: 15px;">
+          <div class="font-black" style="font-size: 20px; letter-spacing: 1px;">${companyName}</div>
+          <div class="text-muted" style="font-size: 10px; margin-top: 4px;">RIF: ${companyRif}</div>
+          <div class="text-muted" style="font-size: 10px;">${companyAddress}</div>
+          <div class="text-muted" style="font-size: 10px;">Tel: ${companyPhone}</div>
         </div>
         
         <div class="divider"></div>
         
+        <!-- 交易信息 -->
+        <div style="font-size: 11px; margin-bottom: 8px;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span class="text-muted">Pedido:</span> <span class="font-bold">${data.order_no || "N/A"}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span class="text-muted">Fecha:</span> <span>${data.date || localeDateTime(new Date())}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between;">
+            <span class="text-muted">Cliente:</span> <span class="font-bold">${data.client_name || "Cliente General"}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+            <span class="text-muted">Cajero:</span> <span>${data.cashier || "Admin"}</span>
+          </div>
+        </div>
+        
+        <div class="divider"></div>
+        
+        <!-- 商品列表 -->
         <table>
           <thead>
             <tr>
-              <th style="text-align: left;">Desc</th>
+              <th style="text-align: left;">Descripción</th>
               <th style="text-align: center;">Cant</th>
-              <th style="text-align: right;">Precio</th>
               <th style="text-align: right;">Total</th>
             </tr>
           </thead>
@@ -75,23 +144,62 @@ export function generateReceiptHtml(data) {
         
         <div class="divider"></div>
         
-        <div style="display: flex; justify-content: space-between;"><span>Subtotal:</span> <span>$${fmt(data.base_usd)}</span></div>
-        <div style="display: flex; justify-content: space-between;"><span>IVA:</span> <span>$${fmt(data.tax_usd)}</span></div>
-        <div style="display: flex; justify-content: space-between;" class="font-bold"><span>Total $:</span> <span>$${fmt(data.total_usd)}</span></div>
-        <div style="display: flex; justify-content: space-between;"><span>Total Bs:</span> <span>Bs.${fmt(data.total_bs)}</span></div>
-        <div style="display: flex; justify-content: space-between;"><span>Tasa:</span> <span>${fmt(data.exchange_rate)} Bs/$</span></div>
+        <!-- 金额汇总 -->
+        <div style="font-size: 11px;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span class="text-muted">Subtotal:</span> <span>$${fmt(data.base_usd)}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span class="text-muted">IVA:</span> <span>$${fmt(data.tax_usd)}</span>
+          </div>
+          
+          <div class="font-black" style="display: flex; justify-content: space-between; font-size: 16px; margin: 10px 0; padding-top: 8px; border-top: 1px solid #000;">
+            <span>TOTAL USD:</span> <span>$${fmt(total)}</span>
+          </div>
+          
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span class="text-muted">Total Bs:</span> <span class="font-bold">Bs. ${fmt(data.total_bs)}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span class="text-muted">Tasa BCV:</span> <span>${fmt(data.exchange_rate)} Bs/$</span>
+          </div>
+
+          <!-- 如果存在欠款（部分付款） -->
+          ${
+            debt > 0.01
+              ? `
+            <div style="display: flex; justify-content: space-between; margin-top: 6px; font-weight: bold; color: #059669;">
+              <span>Pagado:</span> <span>$${fmt(paid)}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-weight: bold; color: #e11d48;">
+              <span>Deuda:</span> <span>$${fmt(debt)}</span>
+            </div>
+          `
+              : ""
+          }
+        </div>
         
         <div class="divider"></div>
         
-        ${payHtml}
-        
-        ${data.change > 0 ? `<div style="display: flex; justify-content: space-between;" class="font-bold"><span>Cambio:</span> <span>$${fmt(data.change)}</span></div>` : ""}
+        <!-- 支付方式明细 -->
+        <div style="font-size: 11px;">
+          <div class="font-bold" style="margin-bottom: 6px;">Métodos de Pago:</div>
+          ${payHtml}
+          ${
+            data.change > 0
+              ? `<div style="display: flex; justify-content: space-between; margin-top: 6px; font-weight: bold;">
+                  <span>Cambio:</span> <span>$${fmt(data.change)}</span>
+                 </div>`
+              : ""
+          }
+        </div>
         
         <div class="divider"></div>
         
-        <div class="text-center" style="margin-top: 20px;">
-          ¡Gracias por su compra!<br>
-          TOS ERP
+        <!-- 底部致谢 -->
+        <div class="text-center" style="margin-top: 20px; margin-bottom: 20px;">
+          <div class="font-bold" style="font-size: 12px;">¡Gracias por su compra!</div>
+          <div class="text-muted" style="font-size: 10px; margin-top: 4px;">Generado por TOS ERP</div>
         </div>
       </body>
     </html>

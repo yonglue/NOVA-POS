@@ -15,7 +15,7 @@ const fetchWithTimeout = async (url, options = {}, timeout = 5000) => {
 
 export default async function globalSetup() {
   console.log('\n [GlobalSetup] 开始重置测试数据...')
-  const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
+  const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8001'
   const ADMIN_USER = process.env.PW_ADMIN_USER || 'admin'
   const ADMIN_PASS = process.env.PW_ADMIN_PASS
 if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝运行测试！')

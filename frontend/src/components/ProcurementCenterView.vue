@@ -1574,7 +1574,7 @@ const cancelOrder = (id) => {
             isOrderDrawerVisible.value = false;
         }
       } catch (e) {
-        showSuccessModal("Error");
+        showSuccessModal('Error');
       }
     },
   );
@@ -1688,7 +1688,7 @@ const receiveOrder = (id) => {
             isOrderDrawerVisible.value = false;
         }
       } catch (e) {
-        showSuccessModal("Error");
+        showSuccessModal('Error');
       }
     },
   );
@@ -1839,7 +1839,7 @@ const saveNewSupplier = async () => {
       isSupplierModalVisible.value = false;
     }
   } catch (e) {
-    showSuccessModal("Error");
+    showSuccessModal('Error');
   } finally {
     isSavingSupplier.value = false;
   }
@@ -1848,7 +1848,7 @@ const saveNewSupplier = async () => {
 const submitPO = async () => {
   const finalSupplierName = poForm.value.supplier_name.trim() || "Default";
   const validItems = poForm.value.items.filter((i) => i.oem && i.quantity > 0);
-  if (validItems.length === 0) return showSuccessModal("Error");
+  if (validItems.length === 0) return showSuccessModal('Error');
 
   isSubmittingPO.value = true;
   try {
@@ -1875,7 +1875,7 @@ const submitPO = async () => {
       fetchSuggestions();
     }
   } catch (e) {
-    showSuccessModal("Error");
+    showSuccessModal('Error');
   } finally {
     isSubmittingPO.value = false;
   }

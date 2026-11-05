@@ -136,14 +136,18 @@ def client_repayment(
     actor: Actor = Depends(RequirePermission("fiado:pay")),
     session: Session = Depends(get_session),
 ):
+    # 1. 基础校验
+    if payload.amount_paid <= 0:
+        raise HTTPException(status_code=400, detail="El monto a pagar debe ser mayor a 0")
+        
     client = session.exec(select(Client).where(Client.name == payload.client_name)).first()
     if not client:
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
 
-    # 🌟 核心修复：使用本地手动配置的汇率，而不是联网抓取
     bcv_rate = get_local_rate()
     curr = payload.currency.upper()
     
+    # 严格使用 Decimal 计算，防止浮点精度丢失
     d_amount_paid = Decimal(str(payload.amount_paid))
     d_bcv_rate = Decimal(str(bcv_rate))
     
@@ -152,56 +156,79 @@ def client_repayment(
     else:
         amount_usd_eq = d_amount_paid.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    # 🌟 1. 拦截超额还款
     current_debt_dec = Decimal(str(client.debt))
     if amount_usd_eq > current_debt_dec:
-        session.rollback()
         raise HTTPException(
             status_code=400,
             detail=t("CLIENT_REPAY_EXCEEDED", amount=f"{amount_usd_eq:.2f}", debt=f"{client.debt:.2f}")
         )
 
-    # 🌟 2. 数据库层面防并发脏写
+    # 2. 数据库层防并发脏写（原子扣减）
     updated = session.exec(
         update(Client)
-        .where(
-            Client.id == client.id,
-            Client.debt >= float(amount_usd_eq)
-        )
+        .where(Client.id == client.id, Client.debt >= float(amount_usd_eq))
         .values(debt=Client.debt - float(amount_usd_eq))
     )
     if updated.rowcount != 1:
         session.rollback()
         raise HTTPException(status_code=400, detail=t("CLIENT_REPAY_FAILED"))
 
-    # 🌟 3. 新增：FIFO 自动核销订单
-    from app.models import Order  # 动态导入防循环
-    unpaid_orders = session.exec(
-        select(Order)
-        .where(Order.client_id == client.id)
-        .where(Order.payment_status != "PAID")
-        .order_by(Order.due_date.asc(), Order.id.asc())
-    ).all()
-    
+    # 3. 核心逻辑：FIFO 与 定向核销的完美融合
     remaining_pay = amount_usd_eq
-    for o in unpaid_orders:
-        if remaining_pay <= 0: break
+    
+    # 如果前端指定了 target_order_id，优先把它排在队伍最前面
+    if payload.target_order_id:
+        target_order = session.get(Order, payload.target_order_id)
+        # 取出除了目标订单外，其他未付清的订单
+        other_orders = session.exec(
+            select(Order)
+            .where(Order.client_id == client.id)
+            .where(Order.payment_status != "PAID")
+            .where(Order.id != payload.target_order_id)
+            .order_by(Order.due_date.asc(), Order.id.asc())
+        ).all()
         
-        unpaid_amt = Decimal(str(o.total_usd)) - Decimal(str(o.paid_amount_usd))
-        if unpaid_amt <= 0: continue
+        if target_order and target_order.payment_status != "PAID":
+            unpaid_orders = [target_order] + other_orders
+        else:
+            unpaid_orders = other_orders
+    else:
+        # 完全走 FIFO
+        unpaid_orders = session.exec(
+            select(Order)
+            .where(Order.client_id == client.id)
+            .where(Order.payment_status != "PAID")
+            .order_by(Order.due_date.asc(), Order.id.asc())
+        ).all()
+
+    # 分配金额（高精度 Decimal 计算）
+    for o in unpaid_orders:
+        if remaining_pay <= Decimal("0.00"): 
+            break
+        
+        o_total = Decimal(str(o.total_usd))
+        o_paid = Decimal(str(o.paid_amount_usd))
+        unpaid_amt = o_total - o_paid
+        
+        if unpaid_amt <= Decimal("0.00"): 
+            continue
         
         pay_for_this = min(remaining_pay, unpaid_amt)
-        o.paid_amount_usd += float(pay_for_this)
         
-        if o.paid_amount_usd >= o.total_usd - 0.01:
+        # 精度修复：将浮点转回 Decimal 进行加法
+        o.paid_amount_usd = float(o_paid + pay_for_this)
+        
+        # 状态判定放宽到 0.01 的容差
+        if Decimal(str(o.paid_amount_usd)) >= o_total - Decimal("0.01"):
             o.payment_status = "PAID"
+            o.paid_amount_usd = o.total_usd # 强行对齐总金额，消灭一切精度尾巴
         else:
             o.payment_status = "PARTIAL"
             
         remaining_pay -= pay_for_this
         session.add(o)
-    
 
+    # 4. 记录流水
     payment_record = ClientPaymentRecord(
         client_name=client.name,
         amount_usd=float(amount_usd_eq),

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
-const API_BASE = 'http://localhost:8000'
+const API_BASE = 'http://localhost:8001'
 
 async function login(page) {
   await page.goto('/')

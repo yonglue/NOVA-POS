@@ -11,7 +11,7 @@
           :key="activeTab"
           class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
         >
-          <component :is="currentView" v-if="currentView" />
+          <component :is="currentView" v-if="currentView" :initialOrderId="targetOrderId" />
         </div>
       </Transition>
     </main>
@@ -24,7 +24,7 @@
       <button
         v-for="tab in tabs"
         :key="tab.key"
-        @click="activeTab = tab.key"
+        @click="handleTabChange(tab.key)"
         class="flex flex-col items-center justify-center w-full h-[68px] gap-1 transition-colors"
         :class="
           activeTab === tab.key
@@ -44,7 +44,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, onMounted, onUnmounted } from "vue";
 import {
   Home,
   Package,
@@ -64,8 +64,27 @@ import MobileSettingsView from "./MobileSettingsView.vue";
 
 useTheme();
 
+const handleTabChange = (key) => {
+  targetOrderId.value = null; // 🌟 手动点击底部导航时，清空接力单号
+  activeTab.value = key;
+};
+
+const handleNavigateToOrder = (e) => {
+  targetOrderId.value = e.detail;
+  activeTab.value = 'transactions'; // 注意：底层 key 是 transactions (对应 Pedidos)
+};
+
+onMounted(() => {
+  window.addEventListener('navigate-to-order', handleNavigateToOrder);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('navigate-to-order', handleNavigateToOrder);
+});
+
 const { getMobileTabs } = usePlugins();
 const activeTab = ref("home");
+const targetOrderId = ref(null);
 
 // icon 组件表（lucide 依赖保持在 MobileLayout 内，不进 registry）
 const ICON_MAP = {

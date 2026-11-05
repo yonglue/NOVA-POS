@@ -552,7 +552,7 @@
           <span class="text-primary font-bold">{{ t.pos.keyDeleteLast }}</span>
           <span
             class="bg-rose-500/15 text-rose-700 font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
-            >Delete</span
+            >Eliminar</span
           >
         </div>
         <div
