@@ -47,7 +47,12 @@ def get_current_actor(
         raise HTTPException(status_code=401, detail=t("AUTH_TOKEN_BAD_PAYLOAD"))
 
     # 🌟 核心修复：实时查库，不信任 Token 中的 role
-    admin = session.exec(select(AdminUser).where(AdminUser.username == username)).first()
+    try:
+        admin = session.exec(select(AdminUser).where(AdminUser.username == username)).first()
+    except Exception as e:
+        # 捕获数据库正在恢复时的断连异常
+        print(f"⚠️ [Auth] 数据库正在维护/恢复中: {e}")
+        raise HTTPException(status_code=503, detail="Sistema en mantenimiento. Por favor espere.")
     staff = session.exec(select(StaffUser).where(StaffUser.username == username)).first()
 
     # 🌟 修复幽灵账号：如果数据库里没这号人，说明被删了，直接拦截！

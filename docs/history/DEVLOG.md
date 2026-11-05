@@ -1,3 +1,55 @@
+# 📝 2026-11-05 开发日志：移动端业务闭环、全局提示重构与商业级维护中心
+
+## 1. 移动端史诗级统一与业务闭环
+- **样式统一**：5 个核心页面（Dashboard/Products/OrderHistory/Clients/Settings）全面对齐 Design Token，解决深色模式白块、硬编码颜色与 Emoji 残留。
+- **列表体验**：新增 `<ListEndHint>` 组件，全局接入 6 处列表，支持“到底/空态”优雅提示。
+- **真实业务**：移动端“盘点”与“补货”从假动作接入真实后端接口，支持行内校验、防连点、键盘收起优化；单行保存接入轻提示。
+
+## 2. 全局基础设施大修
+- **全局 Toast**：提取 `<GlobalToast>`，不仅修复了移动端各种丑陋弹窗，还“复活”了 PC 端瘫痪已久的 `useNotifications` 提示功能。支持自适应宽度、不换行、双色图标。
+- **数据恢复**：在后端 `backup.py` 增加安全的 `restore` 接口，前端加入高危二次确认。
+- **修改密码闭环**：修复 `auth.py` 缺失的接口与 `log_action` 参数报错；PC 端（维护中心 Seguridad Tab）与移动端（我的）双端打通。
+- **维护中心 UI**：重构 `BackupView.vue`，新增 `Hardware`（打印测试）、`Sistema`（版本检测）模块，全面 Token 化。
+
+## 3. 测试与工程化
+- **列表到底测试**：新增 `list-end-hint.spec.js`。
+- **深色模式测试**：新增 `mobile-dark-mode.spec.js`（5 Tab 白块扫描）。
+- **离线测试修复**：修复 `mobile-clients`（搜索跨 Tab）与 `pos-offline-search`（极端断网时序竞态）的 E2E 挂起问题。
+- **最终战绩**：全量 E2E 回归 **35 passed / 0 failed**。
+
+## 4. 核心教训
+- 移动端输入框保存按钮不要用全局悬浮，容易被软键盘遮挡，改为“行内保存”体验最佳。
+- 修复历史遗留 bug 时，先盘点现有设施（如 `useNotifications`），不要重复造轮子。
+- 在 Vue 中测试极端断网时序时，如果 UI 事件失效，可以通过 `__vueParentComponent.setupState` 穿透实例直接测试底层函数。
+
+---
+
+# 📝 2026-11-05 开发日志：移动端业务闭环、全局提示重构与商业级维护中心
+
+## 1. 移动端史诗级统一与业务闭环
+- **样式统一**：5 个核心页面（Dashboard/Products/OrderHistory/Clients/Settings）全面对齐 Design Token，解决深色模式白块、硬编码颜色与 Emoji 残留。
+- **列表体验**：新增 `<ListEndHint>` 组件，全局接入 6 处列表，支持“到底/空态”优雅提示。
+- **真实业务**：移动端“盘点”与“补货”从假动作接入真实后端接口，支持行内校验、防连点、键盘收起优化；单行保存接入轻提示。
+
+## 2. 全局基础设施大修
+- **全局 Toast**：提取 `<GlobalToast>`，不仅修复了移动端各种丑陋弹窗，还“复活”了 PC 端瘫痪已久的 `useNotifications` 提示功能。支持自适应宽度、不换行、双色图标。
+- **数据恢复**：在后端 `backup.py` 增加安全的 `restore` 接口，前端加入高危二次确认。
+- **修改密码闭环**：修复 `auth.py` 缺失的接口与 `log_action` 参数报错；PC 端（维护中心 Seguridad Tab）与移动端（我的）双端打通。
+- **维护中心 UI**：重构 `BackupView.vue`，新增 `Hardware`（打印测试）、`Sistema`（版本检测）模块，全面 Token 化。
+
+## 3. 测试与工程化
+- **列表到底测试**：新增 `list-end-hint.spec.js`。
+- **深色模式测试**：新增 `mobile-dark-mode.spec.js`（5 Tab 白块扫描）。
+- **离线测试修复**：修复 `mobile-clients`（搜索跨 Tab）与 `pos-offline-search`（极端断网时序竞态）的 E2E 挂起问题。
+- **最终战绩**：全量 E2E 回归 **35 passed / 0 failed**。
+
+## 4. 核心教训
+- 移动端输入框保存按钮不要用全局悬浮，容易被软键盘遮挡，改为“行内保存”体验最佳。
+- 修复历史遗留 bug 时，先盘点现有设施（如 `useNotifications`），不要重复造轮子。
+- 在 Vue 中测试极端断网时序时，如果 UI 事件失效，可以通过 `__vueParentComponent.setupState` 穿透实例直接测试底层函数。
+
+---
+
 # 📝 2026-11-05 开发日志：移动端列表页统一"到底/空态"提示
 
 ## 1. 需求

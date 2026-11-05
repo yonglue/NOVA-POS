@@ -12,16 +12,8 @@ from app.config import DATABASE_URL
 # 全项目唯一引擎。SQLite 默认禁止跨线程复用连接，FastAPI 的线程池需要放开该限制。
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
+    connect_args={},
 )
-if DATABASE_URL.startswith("sqlite"):
-    @event.listens_for(engine, "connect")
-    def _enable_sqlite_foreign_keys(dbapi_connection, connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        # 5 秒并发等待：收银写入与报表读取撞车时不再立刻抛 database is locked
-        cursor.execute("PRAGMA busy_timeout=5000")
-        cursor.close()
 
 SessionLocal = Session
 

@@ -25,13 +25,17 @@ test('编辑客户核心测试', async ({ page, request }) => {
   const token = await page.evaluate(() => localStorage.getItem('tostiyk_token'))
 
   // 2. 用 API 先造一个客户，避免 UI 输入带来的干扰
-  await request.post(`${API_BASE}/api/clients`, {
+  const createRes = await request.post(`${API_BASE}/api/clients`, {
     headers: { Authorization: `Bearer ${token}` },
     data: {
       name: testClientName, phone: '04141234567', rif_or_cedula: 'J-12345678-9',
-      client_type: 'Taller', credit_limit: 1000, payment_terms: 30
+      client_type: 'Taller', credit_limit: 1000, payment_terms: 30,
+      client_code: 'TEST-001', store_name: 'Test Store' // 🌟 补齐所有非空字段
     }
   })
+  if (!createRes.ok()) {
+    throw new Error(`创建客户失败: ${await createRes.text()}`)
+  }
 
   // 3. 进客户页面
   await page.locator('nav button').filter({ hasText: 'Clientes' }).click()
@@ -39,8 +43,9 @@ test('编辑客户核心测试', async ({ page, request }) => {
 
   // 4. 搜到并点开详情
   await page.locator('button').filter({ hasText: 'Todos' }).click()
-  await page.waitForTimeout(300)
+  await page.waitForTimeout(1000)
   await page.locator('input[placeholder*="Buscar"]').fill(testClientName)
+  await page.waitForTimeout(1500)
   await page.locator('div[data-testid="client-card"]').filter({ hasText: testClientName }).first().click()
 
   // 5. 进详情页，验证电话是 04141234567

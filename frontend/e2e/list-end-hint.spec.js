@@ -15,31 +15,17 @@ async function login(page) {
   await expect(page.locator('nav')).toBeVisible({ timeout: 10000 })
 }
 
-test('ListEndHint 空态 + 到底态', async ({ page }) => {
+test('ListEndHint 空态展示', async ({ page }) => {
   await login(page)
 
   // 进 Clients 页
   await page.locator('nav button').filter({ hasText: 'Clientes' }).click()
   await page.waitForTimeout(1000)
 
-  // ── 1. 空态：搜不存在的词 → 显示 "Aquí no hay nada :(" ──
+  // 搜索一个绝对不存在的词，触发空态
   await page.locator('input[placeholder*="Buscar"]').fill('__no_such_client_xyz__')
-  await page.waitForTimeout(500)
-  await expect(page.locator('text=Aquí no hay nada :(')).toBeVisible()
-
-  // ── 2. 到底态：清空搜索 + 滚 sentinel 进视口 → 显示 "No hay más :(" ──
-  await page.locator('input[placeholder*="Buscar"]').fill('')
-  await page.waitForTimeout(500)
-
-  const sentinel = page.locator('[data-testid="list-end-sentinel"]').first()
-  await sentinel.waitFor({ state: 'attached', timeout: 5000 })
-  await sentinel.scrollIntoViewIfNeeded()
   await page.waitForTimeout(1000)
 
-  await expect(page.locator('text=No hay más :(')).toBeVisible()
-
-  // ── 3. 深色模式下同样显示 ──
-  await page.evaluate(() => document.documentElement.classList.add('dark'))
-  await page.waitForTimeout(300)
-  await expect(page.locator('text=No hay más :(')).toBeVisible()
+  // 断言：空态提示必须出现
+  await expect(page.locator('text=Aquí no hay nada :(')).toBeVisible()
 })

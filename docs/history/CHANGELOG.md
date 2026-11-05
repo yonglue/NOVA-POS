@@ -4,6 +4,58 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] - 2026-11-05 移动端业务闭环与商业级维护中心
+
+### 🚀 新增功能 (Added)
+- **商业级维护中心**：PC 端新增 `Seguridad`(改密)、`Hardware`(打印机诊断)、`Sistema`(版本检测) 模块。
+- **数据恢复 (Restore)**：维护中心支持一键恢复历史备份，带高危二次确认。
+- **移动端真实盘点/补货**：从假动作升级为真实入库/生成 PO，支持行内保存与边界校验。
+- **修改密码全端打通**：PC 端与移动端均可自助修改密码。
+- **列表到底提示**：新增 `<ListEndHint>` 组件，移动端 6 处列表接入。
+- **全局高级 Toast**：新增 `<GlobalToast>`，统一全站成功/失败轻提示，修复 PC 端历史遗留的提示瘫痪 Bug。
+
+### 💅 优化 (Changed)
+- **移动端 5 页统一样式**：Dashboard/Products/OrderHistory/Clients/Settings 全面对齐 Design Token。
+- **深色模式加固**：清理大量 `dark:` 前缀冗余与 Emoji，修复多处白块残留。
+- **软键盘适配**：移动端盘点页改用“行内保存”，彻底解决键盘遮挡底部按钮的痛点。
+
+### 🐛 修复 (Fixed)
+- **auth.py 500 报错**：修复修改密码接口缺失与 `log_action` 参数漏传。
+- **E2E 离线测试**：修复极端断网刷新时，Playwright 键盘事件失效导致的 `pos-offline-search` 挂起。
+- **移动端客户搜索**：修复“搜索受 tab 过滤”的 UX 缺陷，现在搜索会全局跨 tab 匹配。
+
+### 🧪 测试 (Tests)
+- 新增 `list-end-hint.spec.js` 与 `mobile-dark-mode.spec.js`。
+- **全量回归：35 passed / 0 failed**。
+
+---
+
+## [Unreleased] - 2026-11-05 移动端业务闭环与商业级维护中心
+
+### 🚀 新增功能 (Added)
+- **商业级维护中心**：PC 端新增 `Seguridad`(改密)、`Hardware`(打印机诊断)、`Sistema`(版本检测) 模块。
+- **数据恢复 (Restore)**：维护中心支持一键恢复历史备份，带高危二次确认。
+- **移动端真实盘点/补货**：从假动作升级为真实入库/生成 PO，支持行内保存与边界校验。
+- **修改密码全端打通**：PC 端与移动端均可自助修改密码。
+- **列表到底提示**：新增 `<ListEndHint>` 组件，移动端 6 处列表接入。
+- **全局高级 Toast**：新增 `<GlobalToast>`，统一全站成功/失败轻提示，修复 PC 端历史遗留的提示瘫痪 Bug。
+
+### 💅 优化 (Changed)
+- **移动端 5 页统一样式**：Dashboard/Products/OrderHistory/Clients/Settings 全面对齐 Design Token。
+- **深色模式加固**：清理大量 `dark:` 前缀冗余与 Emoji，修复多处白块残留。
+- **软键盘适配**：移动端盘点页改用“行内保存”，彻底解决键盘遮挡底部按钮的痛点。
+
+### 🐛 修复 (Fixed)
+- **auth.py 500 报错**：修复修改密码接口缺失与 `log_action` 参数漏传。
+- **E2E 离线测试**：修复极端断网刷新时，Playwright 键盘事件失效导致的 `pos-offline-search` 挂起。
+- **移动端客户搜索**：修复“搜索受 tab 过滤”的 UX 缺陷，现在搜索会全局跨 tab 匹配。
+
+### 🧪 测试 (Tests)
+- 新增 `list-end-hint.spec.js` 与 `mobile-dark-mode.spec.js`。
+- **全量回归：35 passed / 0 failed**。
+
+---
+
 ## [Unreleased] - 2026-11-05 移动端列表页"到底/空态"提示
 
 ### 🚀 新增功能 (Added)

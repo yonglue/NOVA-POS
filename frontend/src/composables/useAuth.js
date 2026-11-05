@@ -75,7 +75,7 @@ export function useAuth() {
       const res = await apiFetch("/api/auth/setup-status");
       if (res.ok) {
         const data = await res.json();
-        return !!data.needs_setup;
+        return !!data.setup_needed;
       }
     } catch (e) {
       console.error("检测初始化状态失败", e);

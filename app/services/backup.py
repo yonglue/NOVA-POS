@@ -23,33 +23,7 @@ def perform_backup():
     db_url = str(engine.url)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    if db_url.startswith("sqlite:///"):
-        db_path = db_url.replace("sqlite:///", "")
-        if not os.path.isabs(db_path):
-            db_path = os.path.join(BASE_DIR, db_path)
-
-        if not os.path.exists(db_path):
-            print(f"❌ 备份失败：找不到数据库文件 {db_path}")
-            return False
-        
-        backup_filename = f"backup_{timestamp}.db"
-        backup_filepath = os.path.join(BACKUP_DIR, backup_filename)
-        
-        try:
-            source_conn = sqlite3.connect(db_path)
-            target_conn = sqlite3.connect(backup_filepath)
-            with target_conn:
-                source_conn.backup(target_conn)
-            source_conn.close()
-            target_conn.close()
-            _cleanup_old_backups('.db')
-            print(f"✅ SQLite 备份成功: {backup_filename}")
-            return True
-        except Exception as e:
-            print(f"❌ SQLite 备份失败: {e}")
-            return False
-
-    elif db_url.startswith("postgresql"):
+    if db_url.startswith("postgresql"):
         backup_filename = f"backup_{timestamp}.sql"
         backup_filepath = os.path.join(BACKUP_DIR, backup_filename)
         
@@ -85,9 +59,10 @@ def perform_backup():
 async def auto_backup_task():
     """后台常驻协程，每天自动备份"""
     await asyncio.sleep(10)
-    perform_backup()
+    # 🌟 使用 to_thread 丢入线程池，防止阻塞 FastAPI 事件循环
+    await asyncio.to_thread(perform_backup)
     
     while True:
         # 每隔 24 小时执行一次
         await asyncio.sleep(86400)
-        perform_backup()
+        await asyncio.to_thread(perform_backup)

@@ -1,3 +1,4 @@
+from typing import Optional
 import fitz
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
 
@@ -7,7 +8,7 @@ from app.i18n import t
 from fastapi.responses import StreamingResponse
 import io
 from app.services.client_statement_pdf import generate_client_statement
-from sqlalchemy import func
+from sqlalchemy import or_, func, func
 from sqlmodel import Session, select, update
 import re
 
@@ -65,6 +66,62 @@ def create_client(
                details=f"新增客户: {client.name} (RIF: {client.rif_or_cedula})")
     return client.model_dump()
 
+
+@router.get("/api/clients/paginated")
+def get_clients_paginated(
+    page: int = 1,
+    page_size: int = 20,
+    q: Optional[str] = None,
+    status: str = "ALL",
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    """移动端专用分页接口，自带全局欠款统计"""
+    from sqlalchemy import or_, func
+    from app.models import Client
+    
+    base_query = select(Client)
+    
+    # 1. 搜索过滤
+    if q:
+        pattern = f"%{q}%"
+        search_cond = or_(
+            Client.name.ilike(pattern),
+            Client.client_code.ilike(pattern),
+            Client.phone.ilike(pattern),
+            Client.store_name.ilike(pattern),
+            Client.rif_or_cedula.ilike(pattern)
+        )
+        base_query = base_query.where(search_cond)
+
+    # 2. 状态过滤
+    if status == "DEBT":
+        base_query = base_query.where(Client.debt >= 0.01)
+    elif status == "CLEAN":
+        base_query = base_query.where(Client.debt <= 0)
+
+    # 3. 计算总数（用于判断是否还有下一页）
+    # 为了性能，直接 count(1)
+    count_query = select(func.count()).select_from(base_query.subquery())
+    total_items = session.exec(count_query).one()
+
+    # 4. 全局欠款统计（不受当前分页和搜索限制，算全量）
+    total_debt_query = select(func.sum(Client.debt)).where(Client.debt > 0)
+    total_debt = session.exec(total_debt_query).one() or 0.0
+
+    debt_count_query = select(func.count(Client.id)).where(Client.debt > 0)
+    debt_client_count = session.exec(debt_count_query).one()
+
+    # 5. 分页查询
+    query = base_query.order_by(Client.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    clients = session.exec(query).all()
+
+    return {
+        "items": clients,
+        "total": total_items,
+        "total_debt": float(total_debt),
+        "debt_client_count": debt_client_count
+    }
 
 @router.get("/api/clients/{client_id}")
 def get_client(
@@ -428,3 +485,6 @@ def get_client_statement_image(
     doc.close()
     
     return StreamingResponse(io.BytesIO(img_bytes), media_type="image/png")
+
+
+

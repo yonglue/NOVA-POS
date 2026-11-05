@@ -118,7 +118,20 @@
           </div>
         </div>
 
-        <div class="flex justify-between items-center">
+        <div class="flex justify-between items-center bg-surface-raised p-3 rounded-xl border border-line">
+          <div>
+            <p class="text-sm font-bold text-primary">Restaurar desde archivo local</p>
+            <p class="text-[11px] text-muted mt-0.5">Sube un archivo .sql para reemplazar el sistema actual</p>
+          </div>
+          <label class="px-4 py-2 bg-danger hover:bg-danger/90 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2" :class="{'opacity-50 pointer-events-none': isUploading}">
+            <Loader2 v-if="isUploading" :size="14" class="animate-spin" />
+            <UploadCloud v-else :size="14" />
+            {{ isUploading ? 'Subiendo...' : 'Subir .sql' }}
+            <input type="file" accept=".sql,.dump" class="hidden" @change="handleDbFileSelect" :disabled="isUploading" />
+          </label>
+        </div>
+
+        <div class="flex justify-between items-center mt-2">
           <p class="text-xs text-muted">Se conservan 30 días de respaldo</p>
           <button @click="triggerBackup" :disabled="isBackingUp" class="px-4 py-2 bg-success hover:bg-success/90 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2">
             <Loader2 v-if="isBackingUp" :size="14" class="animate-spin" />
@@ -343,6 +356,17 @@
     />
 
     <ConfirmDialog
+      :visible="showUploadModal"
+      overlay-class="bg-danger/60 backdrop-blur-sm"
+      title="ADVERTENCIA CRÍTICA"
+      message="¿Estás seguro de que deseas reemplazar TODA la base de datos actual con el archivo que estás subiendo? Esta acción es irreversible y desconectará a todos los usuarios."
+      :cancel-text="t.common.cancel"
+      confirm-text="Sí, reemplazar"
+      @cancel="showUploadModal = false; uploadFile = null"
+      @confirm="executeUploadRestore"
+    />
+
+    <ConfirmDialog
       :visible="showRestoreModal"
       overlay-class="bg-slate-900/60"
       title="Confirmar Restauración"
@@ -352,6 +376,13 @@
       @cancel="showRestoreModal = false"
       @confirm="executeRestore"
     />
+
+    <!-- 上传恢复全屏遮罩（阻断一切操作，防止 AdminShutdown） -->
+    <div v-if="isUploading" class="fixed inset-0 z-[99999] bg-slate-900/80 backdrop-blur-md flex flex-col items-center justify-center text-white">
+      <Loader2 class="w-12 h-12 animate-spin text-accent mb-4" />
+      <h2 class="text-xl font-bold">Restaurando base de datos...</h2>
+      <p class="text-sm text-slate-300 mt-2">Por favor, no cierre ni actualice la página.</p>
+    </div>
 
     <!-- 导入进度遮罩 -->
     <div v-if="isImporting" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex flex-col items-center justify-center">
@@ -431,6 +462,9 @@ const isBackingUp = ref(false);
 const showCleanupModal = ref(false);
 const showRestoreModal = ref(false);
 const targetRestoreFile = ref("");
+const uploadFile = ref(null);
+const isUploading = ref(false);
+const showUploadModal = ref(false);
 const pwdForm = ref({ old_password: "", new_password: "", confirm_password: "" });
 const isChangingPwd = ref(false);
 const sysVersion = ref({ version: "", build_date: "" });
@@ -460,6 +494,48 @@ const triggerBackup = async () => {
 
 const downloadBackup = (filename) => {
   apiDownload(`/api/backup/download/${filename}`, filename);
+};
+
+const handleDbFileSelect = (e) => {
+  const file = e.target.files[0];
+  if (file) {
+    uploadFile.value = file;
+    showUploadModal.value = true;
+  }
+  e.target.value = ""; // 允许重复选择同一个文件
+};
+
+const executeUploadRestore = async () => {
+  if (!uploadFile.value) return;
+  showUploadModal.value = false;
+  isUploading.value = true;
+  const formData = new FormData();
+  formData.append("file", uploadFile.value);
+
+  try {
+    const res = await apiFetch("/api/backup/upload-restore", {
+      method: "POST",
+      body: formData,
+    });
+    if (res.ok) {
+      // 🌟 后端瞬间返回成功，前端全屏锁死等待后台独立进程完成恢复
+      showToast("Restauración iniciada. La página se recargará en breve.", "success");
+      
+      // 等 8 秒让后台进程去踢人、删表、导入数据
+      setTimeout(() => {
+        window.location.reload();
+      }, 8000);
+    } else {
+      const err = await res.json();
+      showToast(err.detail || "Error al subir", "error");
+      isUploading.value = false;
+      uploadFile.value = null;
+    }
+  } catch (e) {
+    showToast("Error de red", "error");
+    isUploading.value = false;
+    uploadFile.value = null;
+  }
 };
 
 const promptRestore = (filename) => {

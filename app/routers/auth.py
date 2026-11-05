@@ -239,3 +239,38 @@ def change_password(
     session.commit()
     
     return {"ok": True}
+
+
+@router.get("/api/auth/setup-status")
+def check_setup_status(session: Session = Depends(get_session)):
+    """检查系统是否已经初始化（是否有管理员账号）"""
+    from app.models import AdminUser
+    admin = session.exec(select(AdminUser)).first()
+    return {"setup_needed": admin is None}
+
+class SetupPayload(BaseModel):
+    username: str
+    password: str
+
+@router.post("/api/auth/setup")
+def setup_admin(payload: SetupPayload, session: Session = Depends(get_session)):
+    """首次初始化：创建超级管理员"""
+    from app.models import AdminUser
+    from app.security import hash_password
+    
+    existing = session.exec(select(AdminUser)).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="El sistema ya está configurado")
+        
+    if len(payload.password) < 8:
+        raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 8 caracteres")
+        
+    admin = AdminUser(
+        username=payload.username,
+        password_hash=hash_password(payload.password),
+        role="super_admin"
+    )
+    session.add(admin)
+    session.commit()
+    
+    return {"status": "success", "message": "Administrador creado"}
