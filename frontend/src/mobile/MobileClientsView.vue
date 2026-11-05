@@ -2,6 +2,11 @@
   <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
     <!-- 顶部固定区 -->
     <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line">
+      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
+        <Users :size="18" class="text-accent shrink-0" />
+        <span>{{ lang === 'zh' ? '客户' : (lang === 'en' ? 'Clients' : 'Clientes') }}</span>
+      </h1>
+
       <div class="bg-gradient-to-r from-rose-500 to-rose-600 rounded-xl p-4 shadow-sm mb-4 flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-rose-100 uppercase tracking-wider">Total por cobrar</p>
@@ -27,9 +32,9 @@
         
         <!-- 状态 Tab (占满全宽) -->
         <div class="flex w-full bg-surface-muted p-1 rounded-xl">
-          <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface shadow-sm text-primary' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">Todos</button>
           <button @click="statusFilter = 'DEBT'" :class="statusFilter === 'DEBT' ? 'bg-surface shadow-sm text-rose-500' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">Con Deuda</button>
           <button @click="statusFilter = 'CLEAN'" :class="statusFilter === 'CLEAN' ? 'bg-surface shadow-sm text-emerald-500' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">Sin Deuda</button>
+          <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface shadow-sm text-primary' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">Todos</button>
         </div>
       </div>
     </div>
@@ -40,17 +45,25 @@
     </div>
     <div v-else class="px-5 mt-4 space-y-3">
       <div v-for="client in filteredClients" :key="client.id" @click="openDetail(client)" data-testid="client-card" class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer">
-        <div class="flex justify-between items-center">
-          <div class="flex-1 min-w-0 pr-3">
-            <h3 class="font-bold text-sm text-primary truncate">{{ client.name }}</h3>
-            <p class="text-xs text-muted mt-0.5 truncate">{{ client.store_name || 'Sin tienda' }}</p>
-            <div class="mt-2 flex items-center gap-2">
-              <span class="text-sm font-black font-mono tabular-nums" :class="client.debt > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted'">$ {{ formatMoney(client.debt) }}</span>
-            </div>
+        <div class="flex flex-col w-full">
+          <!-- 第一行：名字 + 箭头 -->
+          <div class="flex justify-between items-center w-full">
+            <h3 class="font-bold text-[15px] text-primary truncate pr-2">{{ client.name }}</h3>
+            <ChevronRight :size="18" class="text-muted shrink-0" />
           </div>
-          <ChevronRight :size="18" class="text-muted shrink-0" />
+
+          <!-- 第二行：编号（左下） + 欠款金额（右下） -->
+          <div class="flex justify-between items-end w-full mt-3">
+            <span class="text-xs font-black font-mono text-primary bg-surface-muted px-2.5 py-1 rounded-md border border-line shadow-sm">
+              {{ client.client_code || 'S/N' }}
+            </span>
+            <span class="text-xl font-black font-mono tabular-nums tracking-tight leading-none" :class="client.debt > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted'">
+              $ {{ formatMoney(client.debt) }}
+            </span>
+          </div>
         </div>
-      </div>
+      </div> <!-- 🌟 补上缺失的 </div> 闭合 v-for 循环 -->
+      
       <div v-if="filteredClients.length === 0" class="text-center py-10 text-muted text-xs">No hay clientes registrados.</div>
     </div>
 
@@ -314,7 +327,7 @@
 <script setup>
 import { useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2, Clock, X, Calendar, ChevronDown } from "lucide-vue-next";
+import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2, Clock, X, Calendar, ChevronDown, Users } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useTheme } from "../composables/useTheme";
@@ -324,7 +337,7 @@ const { showSuccessModal } = useNotifications();
 
 const clients = ref([]);
 const searchQuery = ref("");
-const statusFilter = ref("ALL");
+const statusFilter = ref("DEBT");
 const isLoading = ref(true);
 const selectedClient = ref(null);
 const drawerMode = ref("read");
@@ -444,7 +457,7 @@ const filteredClients = computed(() => {
 
   // 2. 状态过滤
   if (statusFilter.value === 'DEBT') {
-    result = result.filter(c => (Number(c.debt) || 0) > 0);
+    result = result.filter(c => (Number(c.debt) || 0) >= 0.01);
   } else if (statusFilter.value === 'CLEAN') {
     result = result.filter(c => (Number(c.debt) || 0) <= 0);
   }

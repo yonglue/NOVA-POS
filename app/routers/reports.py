@@ -79,6 +79,12 @@ def _sales_cost(
 def get_dashboard_stats(session: Session = Depends(get_session)):
     bcv = float(get_effective_rate().rate)
 
+    # 🌟 新增：获取今日的起止时间
+    from datetime import datetime, timedelta
+    today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today_end = today_start + timedelta(days=1)
+
+    # 1. 库存资产
     inventory_cost, inventory_retail = session.execute(
         select(
             func.coalesce(func.sum(AutoPart.stock * AutoPart.cost_price), 0.0),
@@ -91,9 +97,37 @@ def get_dashboard_stats(session: Session = Depends(get_session)):
         select(func.count(AutoPart.id)).where(AutoPart.stock <= LOW_STOCK_THRESHOLD)
     ).scalar_one()
 
+    # 2. 全局订单统计
     base, tax, igtf, total, order_count = _order_totals(session)
 
+    # 3. 🌟 今日业绩统计
+    today_orders = session.exec(
+        select(Order).where(
+            Order.created_at >= today_start,
+            Order.created_at < today_end,
+            Order.status != "REFUNDED"
+        )
+    ).all()
+    
+    today_sales = sum(float(o.total_usd) for o in today_orders)
+    today_order_count = len(today_orders)
+    today_profit = 0.0
+
+    # 计算今日利润 (收入 - 成本)
+    if today_order_count > 0:
+        order_ids = [o.id for o in today_orders]
+        items = session.exec(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
+        for item in items:
+            today_profit += (float(item.price_usd) - float(item.cost_price_usd)) * item.quantity
+
+    today_avg_ticket = today_sales / today_order_count if today_order_count > 0 else 0.0
+
     return {
+        # 🌟 今日指标
+        "todaySalesUSD": round(today_sales, 2),
+        "todayProfitUSD": round(today_profit, 2),
+        "todayOrderCount": today_order_count,
+        "todayAvgTicketUSD": round(today_avg_ticket, 2),
         "totalAssetUSD": round(float(inventory_cost), 2),
         "total_inventory_usd": round(float(inventory_cost), 2),
         "total_inventory_bs": round(float(inventory_cost) * bcv, 2),
