@@ -45,53 +45,80 @@
       <section class="px-5">
         <!-- 锁死高度的滑动组件 -->
         <div
-          class="flex overflow-x-auto snap-x snap-mandatory gap-0 [&::-webkit-scrollbar]:hidden -mx-5"
+          class="flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory gap-0 [&::-webkit-scrollbar]:hidden -mx-5 touch-pan-x"
+          style="overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;"
         >
-          <!-- 卡片 1：库存总资产 -->
+          <!-- 卡片 1：今日业绩主视觉 -->
           <div class="w-[100vw] shrink-0 snap-center px-5 h-[170px]">
             <div
-              class="h-full flex flex-col justify-between relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 dark:from-blue-950 dark:via-slate-900 dark:to-slate-900 p-6 shadow-xl"
+              class="h-full flex flex-col justify-between relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 shadow-xl border border-white/10"
             >
-              <div
-                class="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-accent/20 blur-3xl"
-              ></div>
+              <div class="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-accent/20 blur-3xl"></div>
+              
               <div class="relative flex flex-col justify-between h-full">
                 <div>
-                  <p
-                    class="text-[11px] font-bold text-blue-300/80 uppercase tracking-widest"
-                  >
-                    {{ "Valor del inventario (USD)" }}
+                  <p class="text-[11px] font-bold text-blue-300/80 uppercase tracking-widest flex items-center gap-2">
+                    <TrendingUp :size="14" /> Ventas de Hoy
                   </p>
-                  <h2
-                    class="text-4xl font-black text-white mt-1 font-mono tabular-nums tracking-tight"
-                  >
-                    $ {{ formatMoney(stats.totalAssetUSD) }}
+                  <h2 class="text-4xl font-black text-white mt-1 font-mono tabular-nums tracking-tight">
+                    $ {{ formatMoney(stats.todaySalesUSD || 0) }}
                   </h2>
-                  <p class="text-[11px] text-muted mt-1">
-                    Equivalente Bs.
-                    {{ formatMoney(stats.totalAssetUSD * bcvRate) }}
-                  </p>
                 </div>
-                <div
-                  class="pt-3 border-t border-white/10 flex items-center justify-between text-xs"
-                >
-                  <span class="text-muted">{{ "Ventas potenciales" }}</span>
-                  <span
-                    class="text-emerald-400 font-mono font-bold tabular-nums"
-                    >$ {{ formatMoney(stats.totalRetailUSD) }}</span
-                  >
+                
+                <div class="pt-3 border-t border-white/10 grid grid-cols-3 gap-2 text-xs">
+                  <div class="flex flex-col">
+                    <span class="text-muted text-[10px]">Beneficio</span>
+                    <span class="text-emerald-400 font-mono font-bold">+${{ formatMoney(stats.todayProfitUSD || 0) }}</span>
+                  </div>
+                  <div class="flex flex-col">
+                    <span class="text-muted text-[10px]">Pedidos</span>
+                    <span class="text-white font-mono font-bold">{{ stats.todayOrderCount || 0 }}</span>
+                  </div>
+                  <div class="flex flex-col">
+                    <span class="text-muted text-[10px]">Ticket Prom.</span>
+                    <span class="text-white font-mono font-bold">${{ formatMoney(stats.todayAvgTicketUSD || 0) }}</span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- 卡片 2：近 7 天趋势 -->
+          <!-- 卡片 2：库存总资产 -->
           <div class="w-[100vw] shrink-0 snap-center px-5 h-[170px]">
-            <TrendChart class="h-full w-full" />
+            <div
+              class="h-full flex flex-col justify-between relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 dark:from-blue-950 dark:via-slate-900 dark:to-slate-900 p-6 shadow-xl"
+            >
+              <div class="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-accent/20 blur-3xl"></div>
+              
+              <div class="relative flex flex-col justify-between h-full">
+                <div>
+                  <p class="text-[11px] font-bold text-blue-300/80 uppercase tracking-widest">
+                    {{ "Valor del inventario (USD)" }}
+                  </p>
+                  <h2 class="text-4xl font-black text-white mt-1 font-mono tabular-nums tracking-tight">
+                    $ {{ formatMoney(stats.totalAssetUSD || 0) }}
+                  </h2>
+                  <p class="text-[11px] text-muted mt-1">
+                    Equivalente Bs. {{ formatMoney((stats.totalAssetUSD || 0) * bcvRate) }}
+                  </p>
+                </div>
+                <div class="pt-3 border-t border-white/10 flex items-center justify-between text-xs">
+                  <span class="text-muted">{{ "Ventas potenciales" }}</span>
+                  <span class="text-emerald-400 font-mono font-bold tabular-nums">$ {{ formatMoney(stats.totalRetailUSD || 0) }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 卡片 3：近 7 天趋势 -->
+          <div class="w-[100vw] shrink-0 snap-center px-5 h-[170px] relative">
+            <!-- 强制指定宽高，防止在滑动容器中 ECharts 宽度为 0 -->
+            <div class="absolute inset-0 w-full h-full">
+              <TrendChart :dates="chartDates" :amounts="chartAmounts" class="h-full w-full" />
+            </div>
           </div>
         </div>
       </section>
-
       <section class="px-5 mt-4 grid grid-cols-2 gap-3">
         <div class="bg-surface rounded-xl p-4 border border-line">
           <div class="flex items-center gap-1.5 mb-2">
@@ -228,6 +255,9 @@ const userInitial = computed(() =>
 
 const isLoading = ref(true);
 const bcvRate = ref(1);
+const chartDates = ref([]);
+const chartAmounts = ref([]);
+
 const stats = ref({
   totalAssetUSD: 0,
   totalRetailUSD: 0,
@@ -249,12 +279,20 @@ const profitRate = computed(() => {
 
 onMounted(async () => {
   try {
-    const [dashRes, debtRes, rateRes, txRes] = await Promise.all([
+    const [dashRes, debtRes, rateRes, txRes, trendRes] = await Promise.all([
       apiFetch("/api/dashboard/stats"),
       apiFetch("/api/clients/analytics/debt-summary"),
       apiFetch("/api/settings/bcv-rate"),
       apiFetch("/api/transactions?page=1&page_size=5"),
+      apiFetch("/api/reports/trend-7days"),
     ]);
+
+    // 🌟 解析趋势图数据
+    if (trendRes.ok) {
+      const trendData = await trendRes.json();
+      chartDates.value = trendData.map(d => d.display_date);
+      chartAmounts.value = trendData.map(d => d.amount);
+    }
     if (dashRes.ok) {
       const d = await dashRes.json();
       stats.value.totalAssetUSD = d.totalAssetUSD || 0;

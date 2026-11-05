@@ -2,10 +2,20 @@
   <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
     <!-- 顶部固定区 -->
     <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
+      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
         <FileText :size="18" class="text-accent shrink-0" />
         <span>{{ lang === 'zh' ? '订单查询' : (lang === 'en' ? 'Order History' : 'Pedidos') }}</span>
       </h1>
+
+      <!-- 销售业绩看板 -->
+      <div class="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl p-4 shadow-sm mb-3 flex items-center justify-between">
+        <div>
+          <p class="text-[11px] font-bold text-blue-100 uppercase tracking-wider">Ventas de Hoy</p>
+          <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
+          <p class="text-[10px] text-blue-100 font-medium mt-1">{{ todayStats.count }} pedidos hoy · {{ todayStats.pending }} por cobrar</p>
+        </div>
+        <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="24" stroke-width="2.5" class="text-white" /></div>
+      </div>
 
       <!-- 搜索框 -->
       <div class="relative">
@@ -271,7 +281,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { FileText, Search, FileX, X, Phone, MessageCircle, Calendar, Download, Wallet } from "lucide-vue-next";
+import { FileText, Search, FileX, X, Phone, MessageCircle, Calendar, Download, Wallet, TrendingUp } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
@@ -300,6 +310,20 @@ const selectedOrder = ref(null);
 
 const receiptRef = ref(null);
 const isDownloading = ref(false);
+
+const todayStats = computed(() => {
+  const today = new Date().toLocaleDateString('en-CA'); // 使用本地时区 YYYY-MM-DD
+  const todayOrders = orders.value.filter(o => (o.time || o.created_at || '').startsWith(today));
+  
+  const todaySales = todayOrders.reduce((sum, o) => sum + (Number(o.total_usd || o.totalUsd) || 0), 0);
+  const pendingCount = orders.value.filter(o => (o.payment_status || o.paymentStatus) !== 'PAID').length;
+  
+  return {
+    sales: todaySales,
+    count: todayOrders.length,
+    pending: pendingCount
+  };
+});
 
 const filteredOrders = computed(() => {
   let result = orders.value;

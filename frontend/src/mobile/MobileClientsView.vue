@@ -6,20 +6,31 @@
         <div>
           <p class="text-[11px] font-bold text-rose-100 uppercase tracking-wider">Total por cobrar</p>
           <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(totalDebt) }}</h2>
+          <p class="text-[10px] text-rose-100 font-medium mt-1">Deuda de {{ debtClientCount }} clientes</p>
         </div>
-        <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
-          <HandCoins :size="20" class="text-white" />
-        </div>
+        <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><HandCoins :size="24" stroke-width="2.5" class="text-white" /></div>
       </div>
       
-      <div class="flex items-center gap-2">
-        <div class="relative flex-1">
+      <div class="flex flex-col gap-3">
+        <!-- 搜索框 (带一键清除) -->
+        <div class="relative w-full">
           <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input v-model="searchQuery" type="text" placeholder="Buscar cliente o tienda..." class="w-full bg-surface border border-line rounded-xl pl-10 pr-4 py-2.5 text-sm outline-none focus:border-accent transition-colors" />
+          <input v-model="searchQuery" type="text" placeholder="Buscar cliente, teléfono..." class="w-full bg-surface border border-line rounded-xl pl-10 pr-10 py-2.5 text-sm outline-none focus:border-accent transition-colors" />
+          <button 
+            v-if="searchQuery" 
+            @click="searchQuery = ''" 
+            class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 bg-surface-muted rounded-full text-muted hover:text-primary active:scale-90 transition-transform"
+          >
+            <X :size="14" />
+          </button>
         </div>
-        <button @click="showOnlyDebt = !showOnlyDebt" class="h-[42px] px-3 rounded-xl border font-bold text-xs transition-colors flex items-center shrink-0" :class="showOnlyDebt ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-surface border-line text-secondary'">
-          {{ showOnlyDebt ? 'Con Deuda' : 'Todos' }}
-        </button>
+        
+        <!-- 状态 Tab (占满全宽) -->
+        <div class="flex w-full bg-surface-muted p-1 rounded-xl">
+          <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface shadow-sm text-primary' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">Todos</button>
+          <button @click="statusFilter = 'DEBT'" :class="statusFilter === 'DEBT' ? 'bg-surface shadow-sm text-rose-500' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">Con Deuda</button>
+          <button @click="statusFilter = 'CLEAN'" :class="statusFilter === 'CLEAN' ? 'bg-surface shadow-sm text-emerald-500' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">Sin Deuda</button>
+        </div>
       </div>
     </div>
 
@@ -303,7 +314,7 @@
 <script setup>
 import { useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2 , Clock, X, Calendar} from "lucide-vue-next";
+import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2, Clock, X, Calendar, ChevronDown } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useTheme } from "../composables/useTheme";
@@ -313,7 +324,7 @@ const { showSuccessModal } = useNotifications();
 
 const clients = ref([]);
 const searchQuery = ref("");
-const showOnlyDebt = ref(false);
+const statusFilter = ref("ALL");
 const isLoading = ref(true);
 const selectedClient = ref(null);
 const drawerMode = ref("read");
@@ -410,16 +421,39 @@ let touchStartX = 0;
 let touchStartY = 0;
 
 const formatMoney = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const debtClientCount = computed(() => {
+  return clients.value.filter(c => (Number(c.debt) || 0) > 0).length;
+});
+
 const totalDebt = computed(() => clients.value.reduce((sum, c) => sum + (Number(c.debt) || 0), 0));
 
 const filteredClients = computed(() => {
   let result = clients.value;
-  if (showOnlyDebt.value) result = result.filter((c) => Number(c.debt) > 0);
-  if (searchQuery.value) {
-    const q = searchQuery.value.toLowerCase();
-    result = result.filter(c => c.name.toLowerCase().includes(q) || (c.store_name && c.store_name.toLowerCase().includes(q)));
+
+  // 1. 搜索过滤
+  if (searchQuery.value.trim()) {
+    const q = searchQuery.value.toLowerCase().trim();
+    result = result.filter(c => 
+      (c.name && c.name.toLowerCase().includes(q)) ||
+      (c.client_code && c.client_code.toLowerCase().includes(q)) ||
+      (c.phone && c.phone.toLowerCase().includes(q)) ||
+      (c.store_name && c.store_name.toLowerCase().includes(q)) ||
+      (c.rif_or_cedula && c.rif_or_cedula.toLowerCase().includes(q))
+    );
   }
-  return result.sort((a, b) => Number(b.debt) - Number(a.debt));
+
+  // 2. 状态过滤
+  if (statusFilter.value === 'DEBT') {
+    result = result.filter(c => (Number(c.debt) || 0) > 0);
+  } else if (statusFilter.value === 'CLEAN') {
+    result = result.filter(c => (Number(c.debt) || 0) <= 0);
+  }
+
+  // 3. 默认排序（按 ID 倒序，即最新添加的在前）
+  result = [...result];
+  result.sort((a, b) => (b.id || 0) - (a.id || 0));
+
+  return result;
 });
 
 const fetchClients = async () => {
