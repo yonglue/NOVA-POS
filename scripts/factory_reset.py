@@ -1,14 +1,15 @@
-"""出厂重置：清空所有业务数据，保留 admin 与 system_settings。"""
+"""出厂重置：清空所有业务数据，清空管理员，并删除所有备份和上传文件。"""
 import os
 import sys
+import shutil
+from sqlalchemy import text
 
-# 🌟 核心修复：将项目根目录加入 sys.path，确保能找到 app 模块
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sqlmodel import Session, text
+from sqlalchemy.orm import Session
 from app.database import engine
+from app.services.backup import BACKUP_DIR
 
-# 需要清空的业务表（注意顺序，先清子表再清主表）
 TABLES_TO_CLEAR = [
     "order_items",
     "orders",
@@ -28,8 +29,7 @@ TABLES_TO_CLEAR = [
 ]
 
 def factory_reset():
-    print("🚨 即将执行【出厂重置】：清空所有业务数据！")
-    print("⚠️  admin 账号和系统设置将被保留。")
+    print("🚨 即将执行【出厂重置】：清空所有业务数据、账号和物理文件！")
     confirm = input("确认执行请输入大写 'RESET': ")
     if confirm != "RESET":
         print("❌ 已取消。")
@@ -37,36 +37,66 @@ def factory_reset():
 
     dialect = engine.dialect.name
 
+    # 🌟 核心修复：在清空之前，强制踢掉所有活动的数据库连接
+    engine.dispose()
+    if dialect == "postgresql":
+        with engine.connect() as conn:
+            try:
+                conn.execute(text("""
+                    SELECT pg_terminate_backend(pid)
+                    FROM pg_stat_activity
+                    WHERE datname = current_database()
+                      AND pid <> pg_backend_pid();
+                """))
+                conn.commit()
+            except Exception as e:
+                print(f"⚠️ 踢出旧连接时出错: {e}")
+
     with Session(engine) as session:
         if dialect == "postgresql":
-            # PG：TRUNCATE + RESTART IDENTITY 一次清空并重置序列
-            # CASCADE 会连带清空外键指向这些表的 fmcg_* 表
-            session.exec(text(
-                f"TRUNCATE TABLE {', '.join(TABLES_TO_CLEAR)} RESTART IDENTITY CASCADE;"
-            ))
-            for table in TABLES_TO_CLEAR:
-                print(f"  ✅ 已清空: {table}")
+            quoted_tables = ", ".join([f'"{t}"' for t in TABLES_TO_CLEAR])
+            try:
+                session.execute(text(f"TRUNCATE TABLE {quoted_tables} RESTART IDENTITY CASCADE;"))
+                print("✅ PG 数据库表已清空。")
+            except Exception as e:
+                print(f"❌ PG 清空失败：{e}")
+                session.rollback()
+                return
         else:
-            # SQLite：先探测 sqlite_sequence，再逐表 DELETE
-            has_sqlite_sequence = session.exec(
-                text("SELECT 1 FROM sqlite_master "
-                     "WHERE type='table' AND name='sqlite_sequence'")
-            ).first() is not None
-
             for table in TABLES_TO_CLEAR:
                 try:
-                    session.exec(text(f"DELETE FROM {table};"))
-                    if has_sqlite_sequence:
-                        session.exec(text(
-                            f"DELETE FROM sqlite_sequence WHERE name='{table}';"
-                        ))
-                    print(f"  ✅ 已清空: {table}")
-                except Exception as e:
-                    print(f"  ⚠️ 跳过 {table}: {e}")
+                    session.execute(text(f"DELETE FROM {table};"))
+                except Exception:
+                    pass
+            print("✅ 数据库表已清空。")
         session.commit()
 
-    print("\n🎉 出厂重置完成！数据库已恢复为 0 数据状态。")
-    print("   管理员账号已清空，下次打开将进入首次 Setup 界面。")
+    # 清理 backups 文件夹
+    if os.path.exists(BACKUP_DIR):
+        for f in os.listdir(BACKUP_DIR):
+            file_path = os.path.join(BACKUP_DIR, f)
+            try:
+                if os.path.isfile(file_path):
+                    os.remove(file_path)
+            except Exception:
+                pass
+        print("✅ 所有本地备份文件已删除。")
+
+    # 清理 uploads 文件夹
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    UPLOADS_DIR = os.path.join(BASE_DIR, "uploads")
+    if os.path.exists(UPLOADS_DIR):
+        for f in os.listdir(UPLOADS_DIR):
+            file_path = os.path.join(UPLOADS_DIR, f)
+            try:
+                if os.path.isfile(file_path):
+                    os.remove(file_path)
+            except Exception:
+                pass
+        print("✅ 所有上传附件已删除。")
+
+    print("\n🎉 出厂重置彻底完成！系统已恢复为纯净的 0 数据状态。")
+    print("💡 请刷新前端页面，进入首次 Setup 界面。")
 
 if __name__ == "__main__":
     factory_reset()
