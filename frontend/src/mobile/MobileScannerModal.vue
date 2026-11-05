@@ -438,7 +438,7 @@ const startScanner = async () => {
         const barcode = result.getText()
         // 2000ms 冷却防抖（手动扫描）
         if (lastScannedCode !== barcode || Date.now() - lastScanTime > 2000) {
-           lastScannedCode = barcode
+           lastScannedCode.value = barcode
            lastScanTime = Date.now()
            handleScanSuccess(barcode) // 修正了原代码错写的 handleBarcodeResult
         }

@@ -42,6 +42,7 @@
 /* 🌙 深色模式调色板 */
 .dark {
   /* 注意：surface 系列在深色模式下由下方的历史样式接替，若需自定义可在此覆盖 */
+  --color-surface-raised: #1e293b;
   --color-surface-muted: #334155;
 
   /* 文字层级 */

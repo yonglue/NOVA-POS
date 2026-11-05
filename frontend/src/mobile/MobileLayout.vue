@@ -28,7 +28,7 @@
         class="flex flex-col items-center justify-center w-full h-[68px] gap-1 transition-colors"
         :class="
           activeTab === tab.key
-            ? 'text-accent dark:text-accent'
+            ? 'text-accent'
             : 'text-muted'
         "
       >
@@ -52,7 +52,6 @@ import {
   Users,
   Settings,
 } from "lucide-vue-next";
-import { useI18n } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
 import { usePlugins } from "../composables/usePlugins";
 
@@ -114,10 +113,9 @@ const MOBILE_LABELS = {
 };
 
 const tabs = computed(() => {
-  const lang = "es";
   return getMobileTabs().map((t) => ({
     key: t.key,
-    label: MOBILE_LABELS[t.labelKey]?.[lang] || t.labelKey,
+    label: MOBILE_LABELS[t.labelKey]?.es || t.labelKey,
     icon: ICON_MAP[t.iconName],
     componentKey: t.componentKey,
   }));

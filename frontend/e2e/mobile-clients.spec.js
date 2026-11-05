@@ -38,6 +38,8 @@ test('编辑客户核心测试', async ({ page, request }) => {
   await expect(page.locator('text=Total por cobrar').first()).toBeVisible()
 
   // 4. 搜到并点开详情
+  await page.locator('button').filter({ hasText: 'Todos' }).click()
+  await page.waitForTimeout(300)
   await page.locator('input[placeholder*="Buscar"]').fill(testClientName)
   await page.locator('div[data-testid="client-card"]').filter({ hasText: testClientName }).first().click()
 
