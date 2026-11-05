@@ -1,3 +1,83 @@
+# 📝 2026-11-05 开发日志：移动端列表页统一"到底/空态"提示
+
+## 1. 需求
+所有移动端列表页（含子 Tab / 弹窗内列表）滑到底部时，显示统一提示；空列表显示专属文案。
+
+## 2. 方案
+新增通用组件 `src/components/ui/ListEndHint.vue`，内部用 `IntersectionObserver` 检测到底，自带 3 种状态：
+- **有数据 + 内容不满一屏**：不显示（避免 2 条数据就出现"没有更多"）
+- **有数据 + 满屏 + 滑到底**：淡入 `No hay más :(`
+- **空列表**：`Aquí no hay nada :(`
+
+## 3. 挂载点（6 处）
+- Dashboard · 最近动态
+- Products · 商品列表 + 盘点列表
+- OrderHistory · 订单列表
+- Clients · 客户列表 + 还款记录弹窗
+
+跳过：Settings（无列表）、Products 补货 Tab（"库存健康"是正面提示，不是"没数据"）。
+
+## 4. 关键实现
+- sentinel 必须**有高度**（`h-px`），否则 IntersectionObserver 永不触发
+- `rootMargin: 0 0 200px 0`（正值）实现"距底 200px 预触发"，用户体感顺
+- 自动向上找 `overflow-y: auto/scroll` 的父级作为 observer root，覆盖主列表和弹窗内列表
+
+## 5. 测试
+- 新增 `e2e/list-end-hint.spec.js`：Clients 页测 empty + end + 深色 3 段断言
+- **全量回归：35 passed / 0 failed**（基线从 34 → 35）
+
+## 6. 教训
+- **IntersectionObserver + 高度 0 元素 + 负 rootMargin = 永不触发**
+- **patch 前先核对当前文件内容**，一次性重写比反复 patch 更快
+- python heredoc 里 `\\n` 是字面量，`\n` 才是换行（此前踩过）
+
+---
+
+# 📝 2026-11-05 开发日志：移动端 5 页统一样式 + 8 个历史 bug 修复
+
+## 1. 范围（5 页 + 外壳 + 全局）
+- MobileDashboardView / MobileProductsView / MobileOrderHistoryView / MobileClientsView / MobileSettingsView
+- MobileLayout 底部 Tab、style.css 深色模式变量、MobileScannerModal 一行 bug
+- 目标：对齐 PC 端 Design Token 体系
+
+## 2. 本次确立的统一规范
+- 禁止 `dark:` 前缀，语义 Token 自动接管深色
+- 禁止 `bg-white` / `text-slate-*` 硬编码
+- 可点击元素高度 ≥ 44px（`h-11`）
+- 图标统一 lucide `size=18/20`，颜色继承父级
+- 固定底部元素必须 `pb-[calc(env(safe-area-inset-bottom)+Npx)]`
+- 文案集中到 `labels` 常量，为下一步 i18n 化预留
+- **例外（禁改）**：收据预览区 `bg-white text-black`（`toPng` 导出需真实白底黑字）；主视觉卡固有色渐变（Products emerald / OrderHistory blue-indigo / Clients rose）
+
+## 3. 修复的 8 个历史 bug
+1. `MobileScannerModal` L441 `lastScannedCode` 缺 `.value` → Vite 8 build 阻塞
+2. `MobileOrderHistoryView` **P0**：header 中间被插入 `</template>` → 下载按钮 + 详情下半截静默丢失
+3. `MobileClientsView` 搜索受 tab 过滤 → `mobile-clients.spec` 超时根因（默认 tab "Con Deuda" 过滤掉无欠款新客户）
+4. `MobileSettingsView` 版本号在根 `<div>` 外 → 多根节点
+5. `MobileLayout` 底部 Tab 永远西语（`const lang = "es"` 写死）
+6. `MobileLayout` `text-accent dark:text-accent` 冗余
+7. `style.css` `.dark` 缺 `--color-surface-raised` 显式覆盖（靠 `!important` 补丁兜底）
+8. `MobileDashboardView` 利润卡空图标盒 + `$parent.activeTab` 反模式
+
+## 4. 测试保障
+- 修复 `mobile-clients.spec.js`：页面侧"搜索跨 tab"是真修复，测试侧加"先点 Todos"作防御性冗余
+- 新增 `mobile-dark-mode.spec.js`：5 Tab 全扫，深色下检测面积 ≥100×100 且 RGB 均 >240 的白块
+- **全量回归：34 passed / 0 failed / 1.6m**（此前文档 29/34/35 混乱，本次统一以 34 为真实基线）
+
+## 5. 关键教训
+- **macOS BSD sed 不支持 `\s` / `\0`**，批量改文件一律用 python + 断言 count
+- **E2E 全绿 ≠ 界面无问题**：`mobile-clients` 从 11-04 加进来就没绿过，只是没人跑
+- **Vue 3 模板容错极强**：`</template>` 提前闭合不报错，运行时静默丢内容
+- **深色白块检测要跳过** opacity<0.5 + 收据区，否则误报
+- **测试基线数字要单一来源**：29/34/35 并存会导致判断失准
+
+## 6. 待办（下一阶段）
+- 5 页 `labels` 常量接到 `useI18n`，实现真三语切换
+- `MobileScannerModal` 扫码防抖修复后，真机重复扫码行为改变（预期），需人工验证一次
+- 主视觉卡渐变考虑抽 CSS 变量统一
+
+---
+
 # 📝 2026-11-04 开发日志：移动端史诗级重构与全模块闭环
 
 ## 1. 移动端全屏化改造

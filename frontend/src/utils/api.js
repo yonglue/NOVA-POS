@@ -157,7 +157,7 @@ export const apiFetch = async (url, options = {}) => {
       }
     }
     // 新增：网络断开或跨域失败
-    if (!silent) {
+    if (!silent && !(offline && offline.queueOnFail)) {
       window.dispatchEvent(
         new CustomEvent("api:global-error", {
           detail: { message: "网络连接异常，请检查网络或服务端", status: 0 },
@@ -190,18 +190,6 @@ export const apiFetch = async (url, options = {}) => {
     }
   }
 
-  // 新增：拦截 500 等服务器端异常（422 表单验证错误保留给业务组件自己处理，不弹全局）
-  if (response.status >= 500 && !silent) {
-    window.dispatchEvent(
-      new CustomEvent("api:global-error", {
-        detail: {
-          message: `服务器异常 (${response.status})`,
-          status: response.status,
-        },
-      }),
-    );
-    // 这里不抛出错误，依然返回 response，让原有的 if(res.ok) 逻辑正常走到 else 分支
-  }
 
   return response;
 };

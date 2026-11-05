@@ -284,15 +284,7 @@
       </div>
     </Teleport>
 
-    <!-- 轻提示 (Toast) -->
-    <Teleport to="body">
-      <Transition name="slide-down">
-        <div v-if="toastMsg" class="fixed top-12 left-1/2 -translate-x-1/2 z-[99999] text-white text-sm font-bold px-6 py-2.5 rounded-full shadow-lg flex items-center gap-2 transition-colors w-max max-w-[90vw]" :class="toastType === 'error' ? 'bg-danger' : 'bg-success'">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
-          <span class="whitespace-nowrap">{{ toastMsg }}</span>
-        </div>
-      </Transition>
-    </Teleport>
+    
   </div>
 </template>
 
@@ -359,18 +351,9 @@ const labels = {
   general: "GENERAL",
 };
 
-const { showSuccessModal } = useNotifications();
+const { showSuccessModal, showToast } = useNotifications();
 
-// 顶部轻盈气泡提示 (Toast)
-const toastMsg = ref("");
-const toastType = ref("success");
-let toastTimer = null;
-const showToast = (msg, type = "success") => {
-  toastMsg.value = msg;
-  toastType.value = type;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastMsg.value = ""; }, 2500);
-};
+
 
 const activeTab = ref("list");
 const parts = ref([]);

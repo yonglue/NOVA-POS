@@ -1,151 +1,144 @@
 <template>
-  <div
-    v-if="visible"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-    @click.self="close"
-  >
-    <div class="bg-surface rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold text-primary">修改密码</h3>
-        <button
-          @click="close"
-          class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-muted hover:bg-surface-raised text-muted"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            class="w-4 h-4"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
-      </div>
+  <Teleport to="body">
+    <Transition name="fade">
+      <div v-if="visible" class="fixed inset-0 z-[200] flex items-end md:items-center justify-center bg-black/60 backdrop-blur-sm" @click.self="close">
+        <Transition name="slide-up" appear>
+          <div class="bg-surface w-full md:max-w-md rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col pb-[calc(env(safe-area-inset-bottom)+16px)] md:pb-0 overflow-hidden">
+            
+            <!-- 头部 -->
+            <div class="px-5 py-4 border-b border-line flex justify-between items-center shrink-0">
+              <div>
+                <h3 class="text-lg font-bold text-primary">Cambiar Contraseña</h3>
+                <p class="text-xs text-muted mt-0.5">Actualiza tu clave de acceso</p>
+              </div>
+              <button @click="close" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90 transition-transform">
+                <X :size="18" />
+              </button>
+            </div>
 
-      <form class="space-y-3" @submit.prevent="submit">
-        <div>
-          <label class="block text-xs font-semibold text-secondary mb-1"
-            >原密码</label
-          >
-          <input
-            v-model="form.old_password"
-            type="password"
-            autocomplete="current-password"
-            class="w-full px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-secondary mb-1"
-            >新密码（至少 8 位）</label
-          >
-          <input
-            v-model="form.new_password"
-            type="password"
-            autocomplete="new-password"
-            class="w-full px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-secondary mb-1"
-            >确认新密码</label
-          >
-          <input
-            v-model="form.confirm"
-            type="password"
-            autocomplete="new-password"
-            class="w-full px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm"
-          />
-        </div>
-      </form>
+            <!-- 表单 -->
+            <form class="p-5 flex flex-col gap-4" @submit.prevent="submit">
+              <div>
+                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Contraseña Actual</label>
+                <div class="relative">
+                  <Lock :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                  <input
+                    v-model="form.old_password"
+                    type="password"
+                    autocomplete="current-password"
+                    class="w-full pl-9 pr-4 py-2.5 bg-surface-raised border border-line rounded-xl text-sm outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
+              
+              <div>
+                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Nueva Contraseña</label>
+                <div class="relative">
+                  <KeyRound :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                  <input
+                    v-model="form.new_password"
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder="Mínimo 8 caracteres"
+                    class="w-full pl-9 pr-4 py-2.5 bg-surface-raised border border-line rounded-xl text-sm outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
 
-      <div class="flex justify-end gap-2 pt-2">
-        <button
-          @click="close"
-          class="px-4 py-2 rounded-lg text-sm text-secondary hover:bg-surface-muted hover:bg-surface-raised"
-        >
-          取消
-        </button>
-        <button
-          type="submit"
-          :disabled="loading"
-          class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
-        >
-          {{ loading ? "提交中…" : "确认" }}
-        </button>
+              <div>
+                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Confirmar Nueva Contraseña</label>
+                <div class="relative">
+                  <KeyRound :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+                  <input
+                    v-model="form.confirm_password"
+                    type="password"
+                    autocomplete="new-password"
+                    class="w-full pl-9 pr-4 py-2.5 bg-surface-raised border border-line rounded-xl text-sm outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
+
+              <!-- 底部按钮 -->
+              <div class="pt-2 flex gap-3">
+                <button type="button" @click="close" class="flex-1 py-3 bg-surface-muted text-secondary font-bold rounded-xl active:scale-95 transition-transform">
+                  Cancelar
+                </button>
+                <button type="submit" :disabled="isSubmitting" class="flex-1 py-3 bg-accent text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 flex justify-center items-center">
+                  <span v-if="isSubmitting" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                  <span v-else>Guardar</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </Transition>
       </div>
-    </div>
-  </div>
+    </Transition>
+  </Teleport>
 </template>
 
 <script setup>
-import { ref, reactive, watch } from "vue";
-import { apiFetch, clearAuthStorage } from "../utils/api";
-import { useNotifications } from "../composables/useNotifications";
+import { ref, computed } from 'vue'
+import { X, Lock, KeyRound } from 'lucide-vue-next'
+import { apiFetch } from '../utils/api'
+import { useNotifications } from '../composables/useNotifications'
 
-const props = defineProps({ modelValue: Boolean });
-const emit = defineEmits(["update:modelValue", "changed"]);
+const props = defineProps({ modelValue: Boolean })
+const emit = defineEmits(['update:modelValue'])
 
-const visible = ref(props.modelValue);
-watch(
-  () => props.modelValue,
-  (v) => {
-    visible.value = v;
-  },
-);
+const visible = computed({
+  get: () => props.modelValue,
+  set: (val) => emit('update:modelValue', val)
+})
 
-const { showToast } = useNotifications();
+const { showToast } = useNotifications()
+const isSubmitting = ref(false)
+const form = ref({ old_password: '', new_password: '', confirm_password: '' })
 
-const loading = ref(false);
-const form = reactive({ old_password: "", new_password: "", confirm: "" });
-
-function close() {
-  emit("update:modelValue", false);
-  form.old_password = "";
-  form.new_password = "";
-  form.confirm = "";
+const close = () => {
+  visible.value = false
+  setTimeout(() => { form.value = { old_password: '', new_password: '', confirm_password: '' } }, 300)
 }
 
-async function submit() {
-  if (form.new_password.length < 8)
-    return showToast("新密码至少 8 位", "error");
-  if (form.new_password !== form.confirm)
-    return showToast("两次输入不一致", "error");
-  if (form.old_password === form.new_password)
-    return showToast("新密码不能与原密码相同", "error");
-
-  loading.value = true;
+const submit = async () => {
+  if (!form.value.old_password) return showToast('Ingresa tu contraseña actual', 'error')
+  if (form.value.new_password.length < 8) return showToast('La nueva contraseña debe tener al menos 8 caracteres', 'error')
+  if (form.value.new_password !== form.value.confirm_password) return showToast('Las contraseñas no coinciden', 'error')
+  
+  isSubmitting.value = true
   try {
-    const res = await apiFetch("/api/auth/password", {
-      method: "PUT",
+    const res = await apiFetch('/api/auth/password', {
+      method: 'PUT',
       body: JSON.stringify({
-        old_password: form.old_password,
-        new_password: form.new_password,
-      }),
-      silent: true,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast(data.detail || `修改失败（${res.status}）`, "error");
-      return;
+        old_password: form.value.old_password,
+        new_password: form.value.new_password
+      })
+    })
+    if (res.ok) {
+      showToast('Contraseña actualizada. Iniciando sesión de nuevo...', 'success')
+      close()
+      setTimeout(() => {
+        localStorage.removeItem('tostiyk_token')
+        window.location.reload()
+      }, 1500)
+    } else {
+      const data = await res.json()
+      showToast(data.detail || 'Error al actualizar contraseña', 'error')
     }
-    showToast("密码已修改，请重新登录", "success");
-    emit("changed");
-    close();
-    setTimeout(() => {
-      clearAuthStorage();
-      window.location.href = "/login";
-    }, 1200);
   } catch (e) {
-    // apiFetch 已对网络异常做全局广播；这里兜底一次 toast
-    showToast("网络异常，请稍后重试", "error");
+    showToast('Error de red', 'error')
   } finally {
-    loading.value = false;
+    isSubmitting.value = false
   }
 }
 </script>
+
+<style scoped>
+.fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+.slide-up-enter-active { transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.slide-up-leave-active { transition: transform 0.2s ease-in; }
+.slide-up-enter-from, .slide-up-leave-to { transform: translateY(100%); }
+@media (min-width: 768px) {
+  .slide-up-enter-from, .slide-up-leave-to { transform: translateY(20px); opacity: 0; }
+}
+</style>

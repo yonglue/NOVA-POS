@@ -40,11 +40,18 @@
         <span class="text-[10px] font-semibold">{{ tab.label }}</span>
       </button>
     </nav>
+
+    <!-- 全局轻提示 -->
+    <GlobalToast v-if="toastMessage" :message="toastMessage" :type="toastType" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
+import GlobalToast from '../components/ui/GlobalToast.vue';
+import { useNotifications } from '../composables/useNotifications';
+
+const { toastMessage, toastType } = useNotifications();
 import {
   Home,
   Package,

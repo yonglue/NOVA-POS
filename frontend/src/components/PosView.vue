@@ -1884,6 +1884,19 @@ const handleSearchKeydown = (e) => {
   const results = filteredParts.value;
   const hasSearchQuery = deskSearchQuery.value.trim().length > 0;
 
+  // 🚨 临时诊断代码
+  if (e.key === "Enter") {
+    console.log("【PosView Debug】Enter pressed!", {
+      inputValue: deskSearchQuery.value,
+      hasSearchQuery,
+      resultsLength: results.length,
+      firstResult: results[0] ? results[0].oem : null,
+      partsListLength: props.partsList.length
+    });
+  }
+  // 🚨 诊断代码结束
+
+
   if (hasSearchQuery && results.length > 0) {
     if (e.key === "ArrowDown") {
       e.preventDefault();

@@ -5,7 +5,7 @@
 
 import { computed, ref } from "vue";
 
-const ERROR_KEYWORDS = ["❌", "拒绝", "不足", "失败", "错误"];
+const ERROR_KEYWORDS = ["❌", "拒绝", "不足", "失败", "错误", "异常", "500"];
 
 function looksLikeError(msg) {
   const text = msg || "";
@@ -58,6 +58,8 @@ export function useNotifications() {
     successModalMessage,
     isErrorMessage,
     showSuccessModal,
+    toastMessage,
+    toastType,
     closeSuccessModal,
     toastMessage,
     toastType,

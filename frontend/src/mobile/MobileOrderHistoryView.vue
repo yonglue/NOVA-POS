@@ -251,15 +251,7 @@
     </Transition>
   </Teleport>
 
-  <!-- 轻提示 -->
-  <Teleport to="body">
-    <Transition name="slide-down">
-      <div v-if="toastMsg" class="fixed top-12 left-1/2 -translate-x-1/2 z-[99999] bg-success text-white text-sm font-bold px-6 py-2.5 rounded-full shadow-lg flex items-center gap-2">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
-        {{ toastMsg }}
-      </div>
-    </Transition>
-  </Teleport>
+  
 </template>
 
 <script setup>
@@ -268,6 +260,8 @@ import { FileText, Search, FileX, X, Phone, MessageCircle, Calendar, Download, W
 import { toPng } from "html-to-image";
 import { apiFetch } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
+import { useNotifications } from "../composables/useNotifications";
+const { showToast } = useNotifications();
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
 // 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）
@@ -410,13 +404,7 @@ const showPayModal = ref(false);
 const payAmount = ref(0);
 const payMethod = ref("Cash_USD");
 const isPaying = ref(false);
-const toastMsg = ref("");
-let toastTimer = null;
-const showToast = (msg) => {
-  toastMsg.value = msg;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastMsg.value = ""; }, 2000);
-};
+
 
 const openPayModal = () => {
   if (!selectedOrder.value.clientId && !selectedOrder.value.clientName) {

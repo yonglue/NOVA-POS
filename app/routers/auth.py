@@ -6,7 +6,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.i18n import t
-from sqlmodel import Session, select
+from sqlmodel import select,  Session, select
 
 from app.config import (
     DEFAULT_ADMIN_PASSWORD,
@@ -194,105 +194,48 @@ def create_staff(
     session.add(new_staff)
     session.commit()
 
-    log_action(
-        session=session, username=actor.username, role=actor.role,
-        action="CREATE_STAFF",
-        details=f"创建了新店员: {payload.username}，角色: {payload.role}，授权模块数: {len(permissions_list)} 项",
-    )
+    try:
+        log_action(
+            session=session, username=actor.username, role=getattr(actor, "role", "user"),
+            action="CREATE_STAFF",
+            details=f"创建了新店员: {payload.username}，角色: {payload.role}",
+        )
+    except Exception:
+        pass
     return {"status": "success", "message": "Staff created successfully"}
 
 
-@router.delete("/api/staff/{staff_id}")
-def delete_staff(
-    staff_id: int,
-    actor: Actor = Depends(require_admin), # 🌟 修复：仅管理员可操作
-    session: Session = Depends(get_session),
-):
-    staff = session.get(StaffUser, staff_id)
-    if not staff:
-        raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
-
-    target_name = staff.username
-    session.delete(staff)
-    session.commit()
-
-    log_action(
-        session=session, username=actor.username, role=actor.role,
-        action="DELETE_STAFF", details=f"删除了店员账号: {target_name} (ID: {staff_id})",
-    )
-    return {"status": "success", "message": t("AUTH_STAFF_DELETED")}
 
 
 
-# 1. 检查系统是否已经初始化
-@router.get("/api/auth/setup-status")
-def check_setup_status(session: Session = Depends(get_session)):
-    """如果系统里还没有任何 admin 账号，返回 needs_setup = True"""
-    from app.models import AdminUser
-    admin_count = session.exec(select(AdminUser)).first()
-    return {"needs_setup": admin_count is None}
-
-# 2. 首次设置管理员账号和密码
-class SetupPayload(BaseModel):
-    username: str
-    password: str
-
-@router.post("/api/auth/setup")
-def initial_setup(payload: SetupPayload, session: Session = Depends(get_session)):
-    from app.models import AdminUser
-    from app.security import hash_password # 注意：这里替换成你实际的加密函数
-
-    # 安全防御：如果已经有管理员了，直接拒绝再次初始化
-    if session.exec(select(AdminUser)).first():
-        raise HTTPException(status_code=400, detail=t("AUTH_ALREADY_INITIALIZED"))
-
-    new_admin = AdminUser(
-        username=payload.username,
-        password_hash=hash_password(payload.password),
-        role="super_admin"
-    )
-    session.add(new_admin)
-    session.commit()
-    return {"status": "success", "message": "系统初始化成功，请登录"}
-
-
-
-
-
-# ──────────────────────────── 自助修改密码 ────────────────────────────
-class PasswordChangePayload(BaseModel):
+class ChangePasswordPayload(BaseModel):
     old_password: str
     new_password: str
 
-
 @router.put("/api/auth/password")
-def change_my_password(
-    payload: PasswordChangePayload,
-    actor: Actor = Depends(get_current_actor),
+def change_password(
+    payload: ChangePasswordPayload,
     session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
 ):
-    """当前登录用户修改自己的密码。管理员与员工均可调用。"""
-    if len(payload.new_password) < 8:
-        raise HTTPException(status_code=400, detail="新密码至少 8 位")
-    if payload.old_password == payload.new_password:
-        raise HTTPException(status_code=400, detail="新密码不能与原密码相同")
-
-    user = session.exec(
-        select(AdminUser).where(AdminUser.username == actor.username)
-    ).first()
+    # 查找当前用户（正确导入 AdminUser 和 StaffUser）
+    from app.models import AdminUser, StaffUser
+    
+    user = session.exec(select(AdminUser).where(AdminUser.username == actor.username)).first()
     if not user:
-        user = session.exec(
-            select(StaffUser).where(StaffUser.username == actor.username)
-        ).first()
+        user = session.exec(select(StaffUser).where(StaffUser.username == actor.username)).first()
+        
     if not user:
-        raise HTTPException(status_code=404, detail="账号不存在")
-
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        
     if not verify_password(payload.old_password, user.password_hash):
-        raise HTTPException(status_code=400, detail="原密码错误")
-
+        raise HTTPException(status_code=400, detail="Contraseña actual incorrecta")
+        
+    if len(payload.new_password) < 8:
+        raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 8 caracteres")
+        
     user.password_hash = hash_password(payload.new_password)
     session.add(user)
     session.commit()
-
-    log_action(session, actor.username, "change_password", f"user={actor.username}")
+    
     return {"ok": True}

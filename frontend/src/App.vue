@@ -615,9 +615,14 @@
   </div>
   <UpdateBanner :visible="isLoggedIn" />
   <ChangePasswordModal v-model="showChangePwd" />
+
+  <!-- 全局轻提示 -->
+  <GlobalToast v-if="toastMessage" :message="toastMessage" :type="toastType" />
 </template>
 
 <script setup>
+import GlobalToast from "./components/ui/GlobalToast.vue";
+
 const ChangePasswordModal = defineAsyncComponent(() => import("./components/ChangePasswordModal.vue"));
 const showChangePwd = ref(false);
 
@@ -717,6 +722,7 @@ import { useClientActions } from "./composables/useClientActions";
 import { useAuth } from "./composables/useAuth";
 import { usePermissions } from "./composables/usePermissions";
 import { useNotifications } from "./composables/useNotifications";
+const { toastMessage, toastType } = useNotifications();
 import { useInventory } from "./composables/useInventory";
 import { usePosCart } from "./composables/usePosCart";
 import { useClock } from "./composables/useClock";

@@ -32,7 +32,7 @@
       </h3>
       <div class="bg-surface rounded-xl border border-line overflow-hidden">
         <!-- 深色模式开关 -->
-        <div class="flex items-center justify-between p-4">
+        <div class="flex items-center justify-between p-4 border-b border-line">
           <div class="flex items-center gap-3">
             <div class="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center text-accent">
               <Moon v-if="isDark" :size="16" />
@@ -50,6 +50,17 @@
               :class="isDark ? 'translate-x-[22px]' : 'translate-x-[2px]'"
             />
           </button>
+        </div>
+
+        <!-- 修改密码 -->
+        <div @click="showChangePwd = true" class="flex items-center justify-between p-4 active:bg-surface-muted transition-colors cursor-pointer">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-surface-muted flex items-center justify-center text-secondary">
+              <KeyRound :size="16" />
+            </div>
+            <span class="text-sm font-semibold text-primary">Cambiar Contraseña</span>
+          </div>
+          <ChevronRight :size="16" class="text-muted" />
         </div>
       </div>
     </section>
@@ -72,15 +83,19 @@
         <span v-if="buildDate"> · {{ buildDate }}</span>
       </p>
     </div>
+
+    <!-- 修改密码弹窗 -->
+    <ChangePasswordModal v-model="showChangePwd" />
   </div>
 </template>
 
 <script setup>
-import { computed } from "vue";
-import { Moon, Sun, LogOut, Settings } from "lucide-vue-next";
+import { computed, ref, defineAsyncComponent } from "vue";
+import { Moon, Sun, LogOut, Settings, KeyRound, ChevronRight } from "lucide-vue-next";
 import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
+const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 
 // 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）
 const labels = {
@@ -101,4 +116,6 @@ const userInitial = computed(() =>
 );
 
 const { serverVersion, buildDate } = useAppVersion();
+
+const showChangePwd = ref(false);
 </script>

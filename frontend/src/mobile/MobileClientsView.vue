@@ -312,16 +312,7 @@
       </Transition>
     </Teleport>
 
-    <!-- 复制轻提示 -->
-    <Teleport to="body">
-      <Transition name="toast">
-        <div v-if="copiedField || toastMsg" class="fixed top-14 left-0 right-0 z-[999999] flex justify-center pointer-events-none">
-          <div class="bg-slate-800 text-white text-[11px] font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-1.5 tracking-wide">
-            <CheckCircle2 :size="14" class="text-success" /> {{ toastMsg || labels.copied }}
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    
 
     <!-- 收款弹窗 -->
     <Teleport to="body">
@@ -417,7 +408,7 @@ const labels = {
 };
 
 const { isDark } = useTheme();
-const { showSuccessModal } = useNotifications();
+const { showSuccessModal, showToast } = useNotifications();
 
 const clients = ref([]);
 const searchQuery = ref("");
@@ -457,7 +448,7 @@ const filteredClientOrders = computed(() => {
   });
 });
 const copiedField = ref(null);
-const toastMsg = ref("");
+
 const clientPayments = ref([]);
 const showHistoryModal = ref(false);
 const startDate = ref("");
@@ -491,11 +482,7 @@ const filteredPayments = computed(() => {
   return result;
 });
 let toastTimer = null;
-const showToast = (msg) => {
-  toastMsg.value = msg;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastMsg.value = ""; }, 2500);
-};
+
 
 const formData = ref({ client_code: "", name: "", store_name: "", phone: "", rif_or_cedula: "", address: "", credit_limit: 500, payment_terms: 30, client_type: "Regular" });
 
@@ -679,7 +666,7 @@ const copyToClipboard = (text, field) => {
   catch (err) { prompt("Copiar manualmente:", text); }
   textArea.remove();
   
-  copiedField.value = field;
+  showToast("Copiado con éxito", "success");
   if (window.__copyTimer) clearTimeout(window.__copyTimer);
   window.__copyTimer = setTimeout(() => { copiedField.value = null; }, 1000);
 };

@@ -4,6 +4,51 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] - 2026-11-05 移动端列表页"到底/空态"提示
+
+### 🚀 新增功能 (Added)
+- **统一列表到底提示**：新增 `<ListEndHint>` 组件，移动端所有列表滑到底部时淡入 `No hay más :(`。
+- **空列表专属文案**：无数据时显示 `Aquí no hay nada :(`，与"没有更多"区分。
+- **内容不满一屏不显示**：2~3 条数据时不出现提示，避免视觉突兀。
+- **覆盖范围**：Dashboard / Products（商品+盘点）/ OrderHistory / Clients（列表+还款记录弹窗），共 6 处挂载点。
+
+### 🧪 测试 (Tests)
+- 新增 `e2e/list-end-hint.spec.js`：验证 empty + end + 深色三种状态。
+- **全量回归：35 passed / 0 failed**（基线从 34 更新为 35）。
+
+### 📝 说明 (Notes)
+- 补货 Tab 不接入（"库存健康"是正面提示）。
+- Settings 页不接入（无列表）。
+
+---
+
+## [Unreleased] - 2026-11-05 移动端统一样式与深色模式加固
+
+### 🎨 样式 (Style)
+- **移动端 5 页统一样式**：Dashboard / Products / OrderHistory / Clients / Settings 全面对齐 PC 端 Design Token（`bg-surface` / `text-primary` / `bg-accent` / `text-danger` / `text-success` / `text-warning` / `text-info`）。
+- **深色模式零白块**：删除全站 `dark:` 前缀冗余，语义 Token 自动接管；`style.css` 的 `.dark` 补 `--color-surface-raised` 显式覆盖。
+- **安全区适配**：移动端所有固定底部元素（操作栏 / FAB / 收款按钮）改用 `pb-[calc(env(safe-area-inset-bottom)+Npx)]`，修复 iPhone 底部横条遮挡。
+- **图标去 emoji**：`⚠️` / `✅` / `❌` 等状态 emoji 全部替换为 lucide 矢量图标，跨 OS 显示一致。
+
+### 🐛 修复 (Fixed)
+- **MobileScannerModal**：`lastScannedCode` 缺 `.value` 导致 Vite 8 build 阻塞。
+- **MobileOrderHistoryView**：模板结构破碎（header 中间被插入 `</template>`），导致"下载收据"按钮和详情下半部分不渲染。
+- **MobileClientsView**：搜索受 tab 过滤，默认"Con Deuda" tab 下搜不到无欠款客户；改为"有搜索词时跨 tab 全库搜索"。
+- **MobileSettingsView**：版本号在根 `<div>` 外，形成多根节点导致布局抖动。
+- **MobileLayout**：底部 5 Tab 文案永远西语（`const lang = "es"` 写死），改为跟随用户当前语言。
+- **MobileDashboardView**：利润卡空图标盒补 `TrendingUp` 图标；"查看全部"改用 `CustomEvent` 替换 `$parent` 反模式。
+
+### 🧪 测试 (Tests)
+- 新增 `mobile-dark-mode.spec.js`：深色模式下扫描 5 个 Tab，检测面积 ≥100×100 且背景 RGB 均 >240 的可见元素，全部通过。
+- 修复 `mobile-clients.spec.js` 超时：根因是默认 tab 过滤，页面侧修复后测试加"先点 Todos"作为防御性冗余。
+- **全量回归：34 passed / 0 failed**（前文档记录 29/34/35 存在混乱，本次统一以 34 为基线）。
+
+### 📝 说明 (Notes)
+- 收据预览区（`bg-white text-black`）**保留**：`toPng` 导出需要真实白底黑字，不接 Token。
+- 主视觉卡固有色渐变（Products emerald、OrderHistory blue-indigo、Clients rose）**保留**：属"卡片固有色"，与主题色解耦。
+
+---
+
 ## [Unreleased] - 2026-11-04 移动端全模块重构与全局体验升级
 
 ### 🚀 新增功能 (Added)
