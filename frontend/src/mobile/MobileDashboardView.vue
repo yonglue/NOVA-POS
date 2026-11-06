@@ -191,7 +191,7 @@
 <script setup>
 import { ref, onMounted } from "vue";
 import { 
-  TrendingUp, RefreshCw, ScanLine, PackagePlus, HandCoins, FileText, 
+  TrendingUp, ScanLine, PackagePlus, HandCoins, FileText, 
   ArrowUpRight, ArrowDownRight, ChevronRight 
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
@@ -202,7 +202,7 @@ const labels = {
   actividadReciente: "Actividad Reciente"
 };
 
-const todayDate = ref("");
+
 const storeName = ref("TOS ERP"); // 你可以从 API 或设置里读取
 const userInitial = ref("A");
 const bcvRate = ref(36.50);
@@ -243,7 +243,7 @@ const switchTab = (tabName) => {
 const setDate = () => {
   const d = new Date();
   const months = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
-  todayDate.value = `${d.getDate().toString().padStart(2, '0')} ${months[d.getMonth()]}, ${d.getFullYear()}`;
+  // todayDate.value = `${d.getDate().toString().padStart(2, '0')} ${months[d.getMonth()]}, ${d.getFullYear()}`;
 };
 
 const formatMoney = (val) => Number(val || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
