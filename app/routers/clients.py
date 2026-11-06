@@ -84,13 +84,31 @@ def get_clients_paginated(
     
     # 1. 搜索过滤
     if q:
+        from sqlalchemy import func
+        # 1. 原始模式 (正常模糊匹配)
         pattern = f"%{q}%"
+        
+        # 2. 清洗模式 (去除用户输入中的 - 和 空格，全部转小写)
+        clean_q = q.replace("-", "").replace(" ", "").lower()
+        clean_pattern = f"%{clean_q}%"
+        
+        # 对数据库字段也进行同等清洗的 SQL 表达式
+        clean_code = func.lower(func.replace(func.replace(Client.client_code, "-", ""), " ", ""))
+        clean_phone = func.lower(func.replace(func.replace(Client.phone, "-", ""), " ", ""))
+        clean_rif = func.lower(func.replace(func.replace(Client.rif_or_cedula, "-", ""), " ", ""))
+        
         search_cond = or_(
+            # 常规匹配
             Client.name.ilike(pattern),
             Client.client_code.ilike(pattern),
             Client.phone.ilike(pattern),
             Client.store_name.ilike(pattern),
-            Client.rif_or_cedula.ilike(pattern)
+            Client.rif_or_cedula.ilike(pattern),
+            
+            # 🌟 终极智能匹配：忽略横杠和空格
+            clean_code.like(clean_pattern),
+            clean_phone.like(clean_pattern),
+            clean_rif.like(clean_pattern)
         )
         base_query = base_query.where(search_cond)
 
@@ -160,14 +178,15 @@ def update_client(
 
     # 4. 更新数据
     db_client.name = client_data.name
-    # 注意：确保你的 models.py 的 Client 里加了 store_name 字段
+    db_client.client_code = client_data.client_code  # 🌟 补上客户编号更新
     db_client.store_name = client_data.store_name 
     db_client.client_type = client_data.client_type
     db_client.phone = client_data.phone
     db_client.address = client_data.address
     db_client.rif_or_cedula = client_data.rif_or_cedula
     db_client.notes = client_data.notes
-    db_client.credit_limit = client_data.credit_limit  # 🌟 补上信用额度更新
+    db_client.credit_limit = client_data.credit_limit
+    db_client.payment_terms = client_data.payment_terms  # 🌟 补上账期天数更新
     
     # 注意：debt（欠款）不能直接让前端随意修改，所以这里不要更新 debt 字段
 

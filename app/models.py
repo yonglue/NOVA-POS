@@ -89,6 +89,7 @@ class ClientPaymentRecord(SQLModel, table=True):
     __tablename__ = "clientpaymentrecord"
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    client_id: Optional[int] = Field(default=None, index=True)  # 🌟 修复：补上缺失的外键关联
     client_name: str = Field(index=True)
     amount_usd: float
     payment_method: str

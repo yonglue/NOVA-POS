@@ -270,9 +270,48 @@
       <Teleport to="body">
         <div v-if="showQuoteClientModal" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 px-4" @click.self="showQuoteClientModal = false">
           <div class="bg-surface w-full max-w-sm rounded-3xl p-5 shadow-2xl">
-            <h3 class="font-bold text-lg text-primary mb-2">Datos del Cliente</h3>
-            <p class="text-xs text-muted mb-4">Ingresa el nombre del cliente para la cotización</p>
-            <input v-model="quoteClientName" type="text" placeholder="Cliente General" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none mb-4" />
+                      <h3 class="font-bold text-lg text-primary mb-1">Datos del Cliente</h3>
+          <p class="text-[11px] text-muted mb-3">Busca un cliente o escribe uno nuevo</p>
+          
+          <!-- 已选客户显示 -->
+          <div class="mb-3 px-1">
+            <span class="text-[10px] font-bold text-muted uppercase">Cliente seleccionado:</span>
+            <p class="text-sm font-bold text-accent mt-0.5 truncate">{{ quoteClientName || 'Cliente General' }}</p>
+          </div>
+
+          <div class="relative mb-3">
+            <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input 
+              v-model="quoteClientSearch" 
+              @input="handleQuoteClientSearch"
+              type="text" 
+              placeholder="Nombre, código o teléfono..." 
+              class="w-full bg-surface-raised border border-line rounded-xl pl-9 pr-4 py-2.5 text-sm outline-none" 
+            />
+            <div v-if="isLoadingClients" class="absolute right-3 top-1/2 -translate-y-1/2">
+              <div class="w-4 h-4 border-2 border-accent/30 border-t-accent rounded-full animate-spin"></div>
+            </div>
+          </div>
+
+          <!-- 客户列表 -->
+          <div class="max-h-[30vh] overflow-y-auto mb-4 bg-surface border border-line rounded-xl divide-y divide-line">
+            <div v-if="quoteClientList.length === 0 && !isLoadingClients" class="p-4 text-center text-xs text-muted">
+              No se encontraron clientes
+            </div>
+            <button 
+              v-for="c in quoteClientList" 
+              :key="c.id" 
+              @click="selectQuoteClient(c)"
+              class="w-full text-left px-4 py-3 hover:bg-surface-muted active:bg-surface-muted transition-colors flex items-center justify-between"
+              :class="quoteClientName === c.name ? 'bg-accent/10' : ''"
+            >
+              <div>
+                <p class="text-sm font-bold text-primary truncate max-w-[200px]">{{ c.name }}</p>
+                <p class="text-[10px] text-muted">{{ c.client_code || 'S/N' }} · {{ c.phone || 'Sin teléfono' }}</p>
+              </div>
+              <Check v-if="quoteClientName === c.name" :size="16" class="text-accent" />
+            </button>
+          </div>
             <div class="flex gap-2">
               <button @click="showQuoteClientModal = false" class="flex-1 py-3 bg-surface-muted text-muted rounded-xl font-bold">Cancelar</button>
               <button @click="submitQuotation" :disabled="isGeneratingQuote" class="flex-1 py-3 bg-accent text-white rounded-xl font-bold flex justify-center items-center disabled:opacity-50">
@@ -461,6 +500,11 @@ const isQuoteMode = ref(false);
 const selectedQuoteIds = ref([]);
 const showQuoteClientModal = ref(false);
 const quoteClientName = ref("Cliente General");
+// 🌟 新增：客户搜索与列表状态
+const quoteClientSearch = ref("");
+const quoteClientList = ref([]);
+const isLoadingClients = ref(false);
+let clientSearchTimeout = null;
 const isGeneratingQuote = ref(false);
 const showQuoteImageModal = ref(false);
 const quoteImageUrl = ref("");
@@ -545,10 +589,52 @@ const handleCardClick = (part) => {
   }
 };
 
+let fetchAbortController = null;
+
+const fetchQuoteClients = async () => {
+  isLoadingClients.value = true;
+  
+  // 如果上一次请求还没完成，取消它，防止搜索"123"时，先发出的"1"的结果覆盖了"123"的结果
+  if (fetchAbortController) {
+    fetchAbortController.abort();
+  }
+  fetchAbortController = new AbortController();
+
+  try {
+    const q = encodeURIComponent(quoteClientSearch.value.trim());
+    const res = await apiFetch(`/api/clients/paginated?page=1&page_size=15&q=${q}&status=ALL`, {
+      signal: fetchAbortController.signal
+    });
+    if (res.ok) {
+      const data = await res.json();
+      quoteClientList.value = data.items;
+    }
+  } catch (e) {
+    // 忽略被取消的请求错误
+  } finally {
+    isLoadingClients.value = false;
+    fetchAbortController = null;
+  }
+};
+
+const handleQuoteClientSearch = () => {
+  if (clientSearchTimeout) clearTimeout(clientSearchTimeout);
+  clientSearchTimeout = setTimeout(() => {
+    fetchQuoteClients();
+  }, 300);
+};
+
+const selectQuoteClient = (client) => {
+  quoteClientName.value = client.name;
+  quoteClientSearch.value = ""; // 清空搜索框，让输入框显示已选的名字
+};
+
 const openQuoteClientModal = () => {
   if (selectedQuoteIds.value.length === 0) return;
   quoteClientName.value = "Cliente General";
+  quoteClientSearch.value = "";
   showQuoteClientModal.value = true;
+  fetchQuoteClients(); // 打开时默认拉取
 };
 
 const submitQuotation = async () => {
