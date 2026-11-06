@@ -81,6 +81,7 @@ export function useOfflineQueue() {
         String(a.enqueued_at || "").localeCompare(String(b.enqueued_at || "")),
       );
       for (const order of all) {
+        if (order.sync_error) continue; // 🌟 跳过已标记失败的坏单
         attempted++;
         try {
           const res = await apiFetch("/api/pos/orders", {
@@ -91,12 +92,21 @@ export function useOfflineQueue() {
             await deleteOrder(order.local_id);
             synced++;
           } else if (res.status >= 400 && res.status < 500) {
-            // 4xx：业务校验失败，禁止重试（否则每次都 4xx），保留并中止本轮
+            // 4xx：业务校验失败，禁止重试（否则每次都 4xx）
             failed++;
-            aborted = true;
             const err = await res.json().catch(() => ({}));
-            lastError.value = err.detail || `HTTP ${res.status}`;
-            break;
+            const errMsg = err.detail || `HTTP ${res.status}`;
+            
+            // 给这个坏单打上错误标记
+            order.sync_error = errMsg;
+            if (typeof putOrder === "function") {
+              await putOrder(order).catch(() => {});
+            } else if (typeof saveOrder === "function") {
+              await saveOrder(order).catch(() => {});
+            }
+            
+            lastError.value = `订单 ${order.local_id || ''} 业务错误: ${errMsg}`;
+            continue; // 🌟 核心修改：不中止，继续跑后面的正常单子！
           } else {
             // 5xx：服务端临时错误，中止本轮，下轮重试
             failed++;
