@@ -58,3 +58,16 @@ playwright-report/
 .pgdata/
 frontend/test-results/
 frontend/playwright-report/
+# OS generated
+.DS_Store
+
+# Logs
+*.log
+
+# Test artifacts
+.pytest_cache/
+test-results/
+playwright-report/
+
+# Deprecated
+tos_erp.db
