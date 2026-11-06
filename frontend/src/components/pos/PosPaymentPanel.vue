@@ -62,6 +62,16 @@ const toggleCurrency = () => {
     props.primaryCurrency === "USD" ? "BS" : "USD",
   );
 };
+
+// 🌟 一键凑整：自动按当前汇率填入剩余欠款
+const fillRemaining = (channel, isBs) => {
+  let amount = props.balanceRemaining;
+  if (isBs) {
+    amount = amount * props.bcvRate;
+  }
+  // 保留两位小数
+  props.paymentSplit[channel] = Number(Math.max(0, amount).toFixed(2));
+};
 </script>
 
 <template>
@@ -121,6 +131,7 @@ const toggleCurrency = () => {
                   step="10"
                   placeholder="0"
                   class="w-full bg-transparent text-right font-mono font-black text-primary outline-none text-xl no-spinner"
+                  @keydown.space.prevent="fillRemaining('cardPos', true)"
                 />
               </div>
             </div>
@@ -158,6 +169,7 @@ const toggleCurrency = () => {
                   step="10"
                   placeholder="0"
                   class="w-full bg-transparent text-right font-mono font-black text-primary outline-none text-xl no-spinner"
+                  @keydown.space.prevent="fillRemaining('pagoMovil', true)"
                 />
               </div>
             </div>
@@ -195,6 +207,7 @@ const toggleCurrency = () => {
                   step="10"
                   placeholder="0"
                   class="w-full bg-transparent text-right font-mono font-black text-primary outline-none text-xl no-spinner"
+                  @keydown.space.prevent="fillRemaining('cashBs', true)"
                 />
               </div>
             </div>
@@ -233,6 +246,7 @@ const toggleCurrency = () => {
                   step="0.5"
                   placeholder="0"
                   class="w-full bg-transparent text-right font-mono font-black text-primary outline-none text-xl no-spinner"
+                  @keydown.space.prevent="fillRemaining('cashUsd', false)"
                 />
               </div>
             </div>
