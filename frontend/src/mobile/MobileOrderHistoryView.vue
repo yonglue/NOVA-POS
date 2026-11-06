@@ -1,13 +1,12 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
-    <!-- 顶部固定区 -->
     <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-6 pb-3 border-b border-line flex flex-col gap-3">
       <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
         <FileText :size="18" class="text-accent shrink-0" />
         <span>{{ labels.title }}</span>
       </h1>
 
-      <!-- 销售业绩看板（固有色主卡，保留渐变） -->
+      <!-- 今日看板（直接读后端的 today_stats，不遍历全量） -->
       <div class="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl p-4 shadow-sm mb-3 flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
@@ -17,15 +16,13 @@
         <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="24" stroke-width="2.5" class="text-white" /></div>
       </div>
 
-      <!-- 搜索框 -->
+      <!-- 搜索框（防抖） -->
       <div class="relative">
         <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          :placeholder="labels.searchPlaceholder"
-          class="w-full pl-9 pr-4 py-2 bg-surface border border-line rounded-xl text-sm shadow-sm"
-        />
+        <input v-model="searchQuery" @input="handleSearchInput" type="text" :placeholder="labels.searchPlaceholder" class="w-full pl-9 pr-10 py-2 bg-surface border border-line rounded-xl text-sm shadow-sm" />
+        <button v-if="searchQuery" @click="searchQuery = ''; fetchOrders(true)" class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 bg-surface-muted rounded-full text-muted hover:text-primary active:scale-90 transition-transform">
+          <X :size="14" />
+        </button>
       </div>
 
       <!-- 状态过滤 -->
@@ -41,14 +38,14 @@
           <Calendar :size="14" class="text-muted mr-2 shrink-0" />
           <span v-if="!startDate" class="text-muted text-[11px]">{{ labels.from }}</span>
           <span v-else class="text-primary text-[11px] font-bold">{{ startDate }}</span>
-          <input type="date" v-model="startDate" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
+          <input type="date" v-model="startDate" @change="fetchOrders(true)" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
         </div>
         <span class="text-muted text-xs">-</span>
         <div class="relative flex-1 bg-surface border border-line rounded-lg flex items-center px-3 h-[38px] overflow-hidden">
           <Calendar :size="14" class="text-muted mr-2 shrink-0" />
           <span v-if="!endDate" class="text-muted text-[11px]">{{ labels.to }}</span>
           <span v-else class="text-primary text-[11px] font-bold">{{ endDate }}</span>
-          <input type="date" v-model="endDate" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
+          <input type="date" v-model="endDate" @change="fetchOrders(true)" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
         </div>
       </div>
     </div>
@@ -60,27 +57,25 @@
 
     <!-- 订单列表 -->
     <div v-else class="px-4 mt-4 space-y-3">
+      <div v-if="orders.length === 0" class="text-center py-20 text-xs text-muted">
+        {{ labels.empty }}
+      </div>
       <div
-        v-for="order in filteredOrders"
+        v-for="order in orders"
         :key="order.orderId"
         @click="openDetail(order)"
         class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
       >
         <div class="flex justify-between items-start mb-2">
           <div class="flex-1 min-w-0 pr-3">
-            <h3 class="font-bold text-sm text-primary truncate">
-              {{ order.clientName || labels.generalClient }}
-            </h3>
+            <h3 class="font-bold text-sm text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
             <div class="flex items-center gap-2 mt-0.5">
               <p class="text-[10px] text-muted font-mono">{{ order.time }}</p>
-              <span
-                class="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase"
-                :class="{
+              <span class="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
                   'bg-success/10 text-success': (order.payment_status || order.paymentStatus) === 'PAID',
                   'bg-danger/10 text-danger': (order.payment_status || order.paymentStatus) === 'UNPAID',
                   'bg-warning/10 text-warning': (order.payment_status || order.paymentStatus) === 'PARTIAL',
-                }"
-              >
+                }">
                 {{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}
               </span>
             </div>
@@ -98,7 +93,9 @@
           <span class="text-[10px] text-muted">{{ order.items.length }} {{ labels.items }}</span>
         </div>
       </div>
-      <ListEndHint :has-data="filteredOrders.length > 0" />
+      
+      <div ref="ordersSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
+      <ListEndHint :has-data="orders.length > 0" />
     </div>
 
     <!-- 详情弹窗 (底部抽屉) -->
@@ -113,32 +110,20 @@
               <p class="text-xs text-muted font-mono">{{ selectedOrder.orderId }}</p>
             </div>
             <div class="flex items-center gap-2">
-              <!-- 电话与 WhatsApp -->
-              <template v-if="selectedOrder.clientId && clientsMap[selectedOrder.clientId]?.phone">
-                <a :href="`tel:${clientsMap[selectedOrder.clientId].phone}`" class="p-2 bg-accent/10 text-accent rounded-full active:scale-90 transition-transform">
-                  <Phone :size="18" />
-                </a>
-                <a :href="`https://wa.me/${clientsMap[selectedOrder.clientId].phone.replace(/\D/g, '')}`" target="_blank" class="p-2 bg-success/10 text-success rounded-full active:scale-90 transition-transform">
-                  <MessageCircle :size="18" />
-                </a>
+              <!-- 电话与 WhatsApp (直接用内联的 client_phone，不再依赖 clientsMap) -->
+              <template v-if="selectedOrder.client_phone">
+                <a :href="`tel:${selectedOrder.client_phone}`" class="p-2 bg-accent/10 text-accent rounded-full active:scale-90 transition-transform"><Phone :size="18" /></a>
+                <a :href="`https://wa.me/${selectedOrder.client_phone.replace(/\D/g, '')}`" target="_blank" class="p-2 bg-success/10 text-success rounded-full active:scale-90 transition-transform"><MessageCircle :size="18" /></a>
               </template>
-              <!-- 下载按钮 -->
-              <button @click="downloadReceipt" :disabled="isDownloading" class="p-2 bg-accent text-white rounded-full active:scale-90 transition-transform disabled:opacity-50">
-                <Download :size="18" />
-              </button>
-              <!-- 关闭按钮 -->
-              <button @click="selectedOrder = null" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90 transition-transform">
-                <X :size="20" />
-              </button>
+              <button @click="downloadReceipt" :disabled="isDownloading" class="p-2 bg-accent text-white rounded-full active:scale-90 transition-transform disabled:opacity-50"><Download :size="18" /></button>
+              <button @click="selectedOrder = null" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90 transition-transform"><X :size="20" /></button>
             </div>
           </div>
 
           <!-- 滚动内容区 -->
           <div class="flex-1 overflow-y-auto bg-surface-raised p-4">
-            <!-- 收据区：保持纯白印刷视觉，不接 Token（toPng 导出需要真实白底黑字） -->
+            <!-- 收据区 -->
             <div ref="receiptRef" class="bg-white p-6 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
-
-              <!-- 公司抬头 -->
               <div class="text-center border-b-2 border-gray-800 pb-4 mb-4">
                 <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
                 <p class="text-xs font-bold text-gray-700">AUTOPARTES VENEZUELA</p>
@@ -146,15 +131,11 @@
                 <p class="text-[10px] text-gray-500">Fecha: {{ selectedOrder.time }}</p>
                 <p class="text-[10px] text-gray-500 font-mono mt-1">Pedido: {{ selectedOrder.orderId }}</p>
               </div>
-
-              <!-- 客户信息 -->
               <div class="mb-4">
                 <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Datos del Cliente</p>
                 <p class="font-black text-sm mt-0.5">{{ selectedOrder.clientName }}</p>
-                <p class="text-xs text-gray-700">Teléfono: {{ clientsMap[selectedOrder.clientId]?.phone || 'N/A' }}</p>
+                <p class="text-xs text-gray-700">Teléfono: {{ selectedOrder.client_phone || 'N/A' }}</p>
               </div>
-
-              <!-- 商品明细表格 -->
               <table class="w-full text-left mb-4">
                 <thead>
                   <tr class="border-b border-gray-300 text-[10px] text-gray-500 uppercase">
@@ -174,8 +155,6 @@
                   </tr>
                 </tbody>
               </table>
-
-              <!-- 汇总区（印刷视觉保留） -->
               <div class="border-t border-gray-300 pt-2 text-xs space-y-1">
                 <div class="flex justify-between text-gray-600"><span>Base:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
                 <div class="flex justify-between text-gray-600" v-if="selectedOrder.taxAmountUsd > 0"><span>IVA:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
@@ -188,23 +167,14 @@
                   <span>${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)).toFixed(2) }}</span>
                 </div>
               </div>
-
-              <!-- 底部水印 -->
-              <div class="mt-8 text-center text-[9px] text-gray-400">
-                Generado por TOS ERP
-              </div>
-
+              <div class="mt-8 text-center text-[9px] text-gray-400">Generado por TOS ERP</div>
             </div>
           </div>
 
-          <!-- 底部固定操作栏 (不参与小票截图) -->
+          <!-- 底部固定操作栏 -->
           <div v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'" class="p-4 bg-surface border-t border-line shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)]">
-            <button
-              @click="openPayModal"
-              class="w-full py-3.5 bg-success text-white rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform shadow-lg"
-            >
-              <Wallet :size="20" />
-              {{ labels.collectBtn }}
+            <button @click="openPayModal" class="w-full py-3.5 bg-success text-white rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform shadow-lg">
+              <Wallet :size="20" /> {{ labels.collectBtn }}
             </button>
           </div>
         </div>
@@ -250,62 +220,38 @@
       </div>
     </Transition>
   </Teleport>
-
-  
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { FileText, Search, FileX, X, Phone, MessageCircle, Calendar, Download, Wallet, TrendingUp } from "lucide-vue-next";
+import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { FileText, Search, X, Phone, MessageCircle, Calendar, Download, Wallet, TrendingUp } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-const { showToast } = useNotifications();
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
-// 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）
+const { showToast } = useNotifications();
+const { lang } = useI18n();
+
 const labels = {
-  title: "Pedidos",
-  todaySales: "Ventas de Hoy",
-  ordersToday: "pedidos hoy",
-  pending: "por cobrar",
-  searchPlaceholder: "Buscar pedido o cliente...",
-  tabAll: "Todos",
-  tabUnpaid: "Por Cobrar",
-  tabPaid: "Pagados",
-  from: "Desde",
-  to: "Hasta",
-  empty: "No se encontraron pedidos",
-  generalClient: "Cliente General",
-  owed: "Debe",
-  items: "artículos",
-  detailTitle: "Detalle del Pedido",
-  collectBtn: "Cobrar Pedido",
-  payTitle: "Registrar Cobro",
-  pendingDebt: "Deuda pendiente",
-  amountLabel: "Monto a cobrar (USD)",
-  payMethod: "Método de Pago",
-  cancel: "Cancelar",
-  confirm: "Confirmar",
-  processing: "Procesando...",
+  title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "pedidos hoy", pending: "por cobrar",
+  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPaid: "Pagados",
+  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Cliente General",
+  owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
+  payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
+  payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
 };
 
-const props = defineProps({
-  initialOrderId: { type: String, default: null }
-});
+const props = defineProps({ initialOrderId: { type: String, default: null } });
 
-const { lang } = useI18n(); // 保留引用，为后续完整 i18n 化预留
+// ====== 分页状态 ======
 const orders = ref([]);
-
-const translatePaymentStatus = (status) => {
-  if (status === 'PAID') return 'PAGADO';
-  if (status === 'PARTIAL') return 'ABONADO';
-  if (status === 'UNPAID') return 'PENDIENTE';
-  return status || 'PENDIENTE';
-};
-const clientsMap = ref({});
+const orderPage = ref(1);
+const orderHasMore = ref(true);
 const isLoading = ref(true);
+const isLoadingMore = ref(false);
+const todayStats = ref({ sales: 0, count: 0, pending: 0 });
 
 const searchQuery = ref("");
 const statusFilter = ref("ALL");
@@ -315,58 +261,73 @@ const selectedOrder = ref(null);
 
 const receiptRef = ref(null);
 const isDownloading = ref(false);
+const showPayModal = ref(false);
+const payAmount = ref(0);
+const payMethod = ref("Cash_USD");
+const isPaying = ref(false);
 
-const todayStats = computed(() => {
-  const today = new Date().toLocaleDateString('en-CA');
-  const todayOrders = orders.value.filter(o => (o.time || o.created_at || '').startsWith(today));
-  const todaySales = todayOrders.reduce((sum, o) => sum + (Number(o.total_usd || o.totalUsd) || 0), 0);
-  const pendingCount = orders.value.filter(o => (o.payment_status || o.paymentStatus) !== 'PAID').length;
-  return {
-    sales: todaySales,
-    count: todayOrders.length,
-    pending: pendingCount
-  };
-});
+const translatePaymentStatus = (status) => {
+  if (status === 'PAID') return 'PAGADO';
+  if (status === 'PARTIAL') return 'ABONADO';
+  if (status === 'UNPAID') return 'PENDIENTE';
+  return status || 'PENDIENTE';
+};
 
-const filteredOrders = computed(() => {
-  let result = orders.value;
-
-  if (searchQuery.value.trim()) {
-    const q = searchQuery.value.toLowerCase();
-    result = result.filter(
-      (o) =>
-        (o.orderId && o.orderId.toLowerCase().includes(q)) ||
-        (o.clientName && o.clientName.toLowerCase().includes(q))
-    );
+// ====== 分页加载 ======
+const fetchOrders = async (reset = false) => {
+  if (reset) {
+    orderPage.value = 1;
+    orderHasMore.value = true;
+    orders.value = [];
+    isLoading.value = true;
+  } else {
+    if (!orderHasMore.value || isLoadingMore.value) return;
+    isLoadingMore.value = true;
   }
+  try {
+    const params = new URLSearchParams({ page: String(orderPage.value), page_size: "20" });
+    if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
+    if (statusFilter.value !== "ALL") params.set("status", statusFilter.value);
+    if (startDate.value) params.set("start_date", startDate.value);
+    if (endDate.value) params.set("end_date", endDate.value);
 
-  if (statusFilter.value === "UNPAID") {
-    result = result.filter(o => (o.payment_status || o.paymentStatus) !== 'PAID');
-  } else if (statusFilter.value === "PAID") {
-    result = result.filter(o => (o.payment_status || o.paymentStatus) === 'PAID');
+    const res = await apiFetch(`/api/pos/orders/paginated?${params.toString()}`);
+    if (res.ok) {
+      const data = await res.json();
+      orders.value = reset ? data.items : [...orders.value, ...data.items];
+      todayStats.value = data.today_stats;
+      if (orders.value.length >= data.total) {
+        orderHasMore.value = false;
+      } else {
+        orderHasMore.value = true;
+        orderPage.value++;
+      }
+    }
+  } finally {
+    isLoading.value = false;
+    isLoadingMore.value = false;
   }
+};
 
-  if (startDate.value || endDate.value) {
-    result = result.filter(o => {
-      const d = (o.time || o.created_at || "").substring(0, 10);
-      if (startDate.value && d < startDate.value) return false;
-      if (endDate.value && d > endDate.value) return false;
-      return true;
-    });
-  }
+// 防抖搜索
+let searchTimeout = null;
+const handleSearchInput = () => {
+  if (searchTimeout) clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => fetchOrders(true), 500);
+};
 
-  return result;
-});
+// 监听状态筛选
+watch(statusFilter, () => fetchOrders(true));
+
+// ====== 详情 / 收款 ======
+const openDetail = (order) => { selectedOrder.value = order; };
 
 const downloadReceipt = async () => {
   if (!receiptRef.value || isDownloading.value) return;
   isDownloading.value = true;
   try {
     await new Promise(r => setTimeout(r, 100));
-    const dataUrl = await toPng(receiptRef.value, {
-      pixelRatio: 2,
-      backgroundColor: "#ffffff",
-    });
+    const dataUrl = await toPng(receiptRef.value, { pixelRatio: 2, backgroundColor: "#ffffff" });
     const link = document.createElement("a");
     link.download = `Pedido_${selectedOrder.value.orderId}.png`;
     link.href = dataUrl;
@@ -379,41 +340,9 @@ const downloadReceipt = async () => {
   }
 };
 
-const fetchOrders = async () => {
-  isLoading.value = true;
-  try {
-    const res = await apiFetch("/api/pos/orders");
-    if (res.ok) {
-      orders.value = await res.json();
-    }
-    const resC = await apiFetch("/api/clients");
-    if (resC.ok) {
-      const clients = await resC.json();
-      const map = {};
-      clients.forEach(c => map[c.id] = c);
-      clientsMap.value = map;
-    }
-  } catch (e) {
-    console.error(e);
-  } finally {
-    isLoading.value = false;
-  }
-};
-
-const showPayModal = ref(false);
-const payAmount = ref(0);
-const payMethod = ref("Cash_USD");
-const isPaying = ref(false);
-
-
 const openPayModal = () => {
-  if (!selectedOrder.value.clientId && !selectedOrder.value.clientName) {
-    return alert("No se puede cobrar: Pedido sin cliente asociado.");
-  }
-  const orderDebt = selectedOrder.value.totalUsd - (selectedOrder.value.paid_amount_usd || selectedOrder.value.paidAmountUsd || 0);
-  const clientDebt = clientsMap.value[selectedOrder.value.clientId]?.debt || orderDebt;
-  const maxPay = Math.min(orderDebt, clientDebt);
-  payAmount.value = Number(maxPay.toFixed(2));
+  const orderDebt = selectedOrder.value.totalUsd - (selectedOrder.value.paid_amount_usd || 0);
+  payAmount.value = Number(orderDebt.toFixed(2));
   showPayModal.value = true;
 };
 
@@ -421,7 +350,7 @@ const submitOrderPayment = async () => {
   if (payAmount.value <= 0) return alert("Monto inválido");
   isPaying.value = true;
   try {
-    const clientName = clientsMap.value[selectedOrder.value.clientId]?.name || selectedOrder.value.clientName;
+    const clientName = selectedOrder.value.clientName;
     if (!clientName) throw new Error("Cliente no encontrado");
 
     const res = await apiFetch("/api/clients/repay", {
@@ -438,8 +367,8 @@ const submitOrderPayment = async () => {
     if (res.ok) {
       showPayModal.value = false;
       selectedOrder.value = null;
-      showToast('Cobro registrado');
-      await fetchOrders();
+      showToast('Cobro registrado', 'success');
+      fetchOrders(true); // 重新拉取第一页
       window.dispatchEvent(new Event('refresh-app-data'));
     } else {
       const err = await res.json();
@@ -447,7 +376,6 @@ const submitOrderPayment = async () => {
       showPayModal.value = false;
     }
   } catch (e) {
-    console.error(e);
     showToast("Error de red");
     showPayModal.value = false;
   } finally {
@@ -455,67 +383,58 @@ const submitOrderPayment = async () => {
   }
 };
 
-const openDetail = (order) => {
-  selectedOrder.value = order;
-};
-
+// ====== initialOrderId：定位打开（通过分页接口精准搜索） ======
 watch(() => props.initialOrderId, async (newId) => {
-  if (newId) {
-    isLoading.value = true;
-    try {
-      const res = await apiFetch(`/api/pos/orders?q=${encodeURIComponent(newId)}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.length > 0) {
-           orders.value = data;
-        }
-        const target = data.find(o => o.orderId === newId);
-        if (target) {
-          openDetail(target);
-        } else {
-          showToast("Pedido no encontrado");
-        }
-      }
-    } catch(e) {
-      console.error(e);
-    } finally {
-      isLoading.value = false;
+  if (!newId) return;
+  try {
+    const res = await apiFetch(`/api/pos/orders/paginated?q=${encodeURIComponent(newId)}&page=1&page_size=20`);
+    if (res.ok) {
+      const data = await res.json();
+      const target = data.items.find(o => o.orderId === newId);
+      if (target) openDetail(target);
+      else showToast("Pedido no encontrado");
     }
-  } else {
-    if (isLoading.value) {
-      fetchOrders();
-    }
+  } catch (e) {
+    console.error(e);
   }
 }, { immediate: true });
+
+// ====== 全局滑动手势 + IntersectionObserver ======
+const ordersSentinel = ref(null);
+let ordersObserver = null;
+
+onMounted(() => {
+  fetchOrders(true);
+  
+  ordersObserver = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting && orderHasMore.value && !isLoading.value && !isLoadingMore.value) {
+      fetchOrders(false);
+    }
+  }, { rootMargin: "200px" });
+  
+  nextTick(() => {
+    if (ordersSentinel.value) ordersObserver.observe(ordersSentinel.value);
+  });
+});
+
+onUnmounted(() => {
+  if (ordersObserver) ordersObserver.disconnect();
+  if (searchTimeout) clearTimeout(searchTimeout);
+});
+
+watch(ordersSentinel, (el) => {
+  if (!ordersObserver) return;
+  ordersObserver.disconnect();
+  if (el) ordersObserver.observe(el);
+});
 </script>
 
 <style scoped>
-.slide-up-enter-active,
-.slide-up-leave-active {
-  transition: opacity 0.3s ease;
-}
-.slide-up-enter-active .bg-surface,
-.slide-up-leave-active .bg-surface {
-  transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1);
-}
-.slide-up-enter-from,
-.slide-up-leave-to {
-  opacity: 0;
-}
-.slide-up-enter-from .bg-surface,
-.slide-up-leave-to .bg-surface {
-  transform: translateY(100%);
-}
-
-.slide-down-enter-active {
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.slide-down-leave-active {
-  transition: all 0.2s ease-in;
-}
-.slide-down-enter-from,
-.slide-down-leave-to {
-  opacity: 0;
-  transform: translate(-50%, -30px);
-}
+.slide-up-enter-active, .slide-up-leave-active { transition: opacity 0.3s ease; }
+.slide-up-enter-active .bg-surface, .slide-up-leave-active .bg-surface { transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); }
+.slide-up-enter-from, .slide-up-leave-to { opacity: 0; }
+.slide-up-enter-from .bg-surface, .slide-up-leave-to .bg-surface { transform: translateY(100%); }
+.slide-down-enter-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.slide-down-leave-active { transition: all 0.2s ease-in; }
+.slide-down-enter-from, .slide-down-leave-to { opacity: 0; transform: translate(-50%, -30px); }
 </style>

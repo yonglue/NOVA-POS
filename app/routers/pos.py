@@ -638,3 +638,126 @@ def get_shift_records(
 ):
     records = session.exec(select(CashRegisterSession).order_by(CashRegisterSession.id.desc())).all()
     return records
+
+# ══════════════════════════ 移动端流水分页接口 ══════════════════════════
+@router.get("/api/pos/orders/paginated")
+def get_pos_orders_paginated(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    q: Optional[str] = None,
+    status: str = "ALL",
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """移动端流水列表分页：服务端过滤 + 今日聚合 + 内联 client_phone。"""
+    import re
+    from sqlalchemy import func
+
+    base = select(Order)
+
+    if status == "UNPAID":
+        base = base.where(Order.payment_status != "PAID")
+    elif status == "PAID":
+        base = base.where(Order.payment_status == "PAID")
+
+    if start_date:
+        try:
+            sd = datetime.strptime(start_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        base = base.where(Order.created_at >= sd)
+
+    if end_date:
+        try:
+            ed = datetime.strptime(end_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        base = base.where(Order.created_at < ed + timedelta(days=1))
+
+    if q:
+        clean_q = re.sub(r"[^A-Z0-9]", "", q.upper())
+        search_pattern = f"%{clean_q}%"
+        clean_order_no = func.upper(func.replace(func.replace(Order.order_no, "-", ""), " ", ""))
+        clean_client_name = func.upper(func.replace(func.replace(Order.client_name, "-", ""), " ", ""))
+        item_match_subq = select(OrderItem.order_id).where(
+            func.upper(func.replace(func.replace(OrderItem.name, "-", ""), " ", "")).like(search_pattern) |
+            func.upper(func.replace(func.replace(OrderItem.oem, "-", ""), " ", "")).like(search_pattern)
+        ).subquery()
+        base = base.where(
+            clean_order_no.like(search_pattern) |
+            clean_client_name.like(search_pattern) |
+            Order.id.in_(select(item_match_subq.c.order_id))
+        )
+
+    total = session.exec(select(func.count()).select_from(base.subquery())).one()
+
+    # 全局今日聚合（不受过滤影响，供顶部看板用）
+    now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    today_start = now_ve.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_count, today_sales = session.exec(select(
+        func.count(Order.id),
+        func.coalesce(func.sum(Order.total_usd), 0.0),
+    ).where(Order.created_at >= today_start)).one()
+    pending_count = session.exec(
+        select(func.count(Order.id)).where(Order.payment_status != "PAID")
+    ).one()
+
+    orders = session.exec(
+        base.options(selectinload(Order.items))
+        .order_by(Order.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    # 批量补 client_phone（一次 IN 查询，不做 N+1）
+    client_ids = list({o.client_id for o in orders if o.client_id})
+    client_phones: dict[int, Optional[str]] = {}
+    if client_ids:
+        rows = session.exec(
+            select(Client.id, Client.phone).where(Client.id.in_(client_ids))
+        ).all()
+        client_phones = {cid: phone for cid, phone in rows}
+
+    result = []
+    for o in orders:
+        items_list = [{
+            "oem": i.oem,
+            "name": i.name,
+            "quantity": i.quantity,
+            "price": i.price_usd,
+            "cost_price": i.cost_price_usd,
+        } for i in o.items]
+        time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
+        result.append({
+            "orderId": o.order_no,
+            "dbId": o.id,
+            "clientId": o.client_id,
+            "clientName": o.client_name,
+            "client_phone": client_phones.get(o.client_id) if o.client_id else None,
+            "baseAmountUsd": o.base_amount_usd,
+            "taxAmountUsd": o.tax_amount_usd,
+            "igtfAmountUsd": o.igtf_amount_usd,
+            "totalUsd": o.total_usd,
+            "paymentMethod": o.payment_method,
+            "paymentReference": o.payment_reference,
+            "bcvRate": o.bcv_rate,
+            "status": o.status,
+            "payment_status": o.payment_status,
+            "paid_amount_usd": o.paid_amount_usd,
+            "total_usd": o.total_usd,
+            "time": time_str,
+            "created_at": time_str,
+            "items": items_list,
+        })
+
+    return {
+        "items": result,
+        "total": int(total),
+        "today_stats": {
+            "sales": float(today_sales),
+            "count": int(today_count),
+            "pending": int(pending_count),
+        },
+    }

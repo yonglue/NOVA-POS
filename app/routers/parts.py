@@ -11,6 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from app.i18n import t
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
@@ -278,32 +279,17 @@ def search_parts(
     if not q or not q.strip():
         return []
 
-    cleaned_query = re.sub(r"[^A-Z0-9]", "", q.upper())
-    raw_query = q.strip()
-
-    all_parts = session.exec(select(AutoPart)).all()
-    matched_parts = []
-
-    for part in all_parts:
-        clean_db_oem = re.sub(r"[^A-Z0-9]", "", part.oem.upper()) if part.oem else ""
-        clean_db_refs = (
-            re.sub(r"[^A-Z0-9]", "", part.cross_references.upper())
-            if part.cross_references
-            else ""
+    pattern = f"%{q.strip()}%"
+    stmt = select(AutoPart).where(
+        or_(
+            AutoPart.name.ilike(pattern),
+            AutoPart.oem.ilike(pattern),
+            AutoPart.brand.ilike(pattern),
+            AutoPart.cross_references.ilike(pattern)
         )
-        clean_db_name = part.name.upper() if part.name else ""
-        clean_db_brand = part.brand.upper() if part.brand else ""
-
-        if (
-            cleaned_query in clean_db_oem
-            or cleaned_query in clean_db_refs
-            or raw_query.upper() in clean_db_name
-            or raw_query.upper() in clean_db_brand
-            or clean_db_oem in cleaned_query
-        ):
-            matched_parts.append(part)
-
-    return matched_parts
+    ).limit(50)
+    
+    return session.exec(stmt).all()
 
 
 @router.get("/api/procurement/suggestions")
@@ -330,6 +316,7 @@ def get_procurement_suggestions(
         d_cost = d_price * suggested_qty
         
         suggestions.append({
+            "id": p.id,
             "oem": p.oem,
             "name": p.name,
             "brand": p.brand,
@@ -337,6 +324,7 @@ def get_procurement_suggestions(
             "current_stock": p.stock,
             "suggested_qty": suggested_qty,
             "unit_price": float(d_price),
+            "cost_price": float(Decimal(str(p.cost_price or 0.0))),
             "estimated_cost": float(d_cost),
         })
 
@@ -497,3 +485,61 @@ def mobile_stock_in(
         session.rollback()
         print(f"❌ 极速入库发生异常，已回滚: {e}")
         raise HTTPException(status_code=500, detail=t("PART_STOCKIN_FAILED"))
+
+# ══════════════════════════ 移动端分页接口 ══════════════════════════
+@router.get("/api/parts/paginated")
+def get_parts_paginated(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    q: Optional[str] = None,
+    low_stock: bool = False,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """移动端商品列表分页：服务端过滤 + 全局库存聚合，消灭全量拉取。"""
+    from sqlalchemy import case as sa_case, func, or_
+
+    base = select(AutoPart)
+
+    if q:
+        pattern = f"%{q.strip()}%"
+        base = base.where(or_(
+            AutoPart.name.ilike(pattern),
+            AutoPart.oem.ilike(pattern),
+            AutoPart.brand.ilike(pattern),
+        ))
+
+    if low_stock:
+        base = base.where(AutoPart.stock <= func.greatest(AutoPart.min_stock, 5))
+
+    total = session.exec(select(func.count()).select_from(base.subquery())).one()
+
+    # 全局 stats（不受分页/搜索影响；cost_price 为 0 时回退 price*0.7）
+    cost_expr = sa_case(
+        (AutoPart.cost_price > 0, AutoPart.cost_price),
+        else_=AutoPart.price * 0.7,
+    )
+    total_skus, total_value, low_stock_count = session.exec(select(
+        func.count(AutoPart.id),
+        func.coalesce(func.sum(AutoPart.stock * cost_expr), 0.0),
+        func.coalesce(func.sum(sa_case(
+            (AutoPart.stock <= func.greatest(AutoPart.min_stock, 5), 1),
+            else_=0,
+        )), 0),
+    )).one()
+
+    items = session.exec(
+        base.order_by(AutoPart.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    return {
+        "items": items,
+        "total": int(total),
+        "stats": {
+            "total_skus": int(total_skus),
+            "total_value": float(total_value),
+            "low_stock_count": int(low_stock_count),
+        },
+    }

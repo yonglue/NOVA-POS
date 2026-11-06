@@ -66,7 +66,16 @@ test('Mayorista 客户加购自动走 mayorista_price（$60 而非 $100）', asy
   // 2. 搜索并加购 FIXTURE_OEM
   const searchInput = page.locator('[data-testid="pos-search-input"]')
   await searchInput.fill(FIXTURE_OEM)
-  await searchInput.press('Enter')
+  // 等待下拉列表的结果出现（通常 PC 端会有下拉框）
+  await page.waitForTimeout(1000) 
+  // 直接模拟用户点击第一条搜索结果，而不是按回车（更贴近真实操作，避免快捷键绑定失效）
+  const firstResult = page.locator('[data-testid="pos-search-results"] li, [data-testid="pos-search-results"] .search-item').first()
+  if (await firstResult.count() > 0) {
+      await firstResult.click()
+  } else {
+      await searchInput.press('Enter')
+  }
+  await page.waitForTimeout(1000) // 等待加购完成渲染
 
   // 3. 断言子总额 = $60.00（mayorista_price），非 $100.00
   const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()

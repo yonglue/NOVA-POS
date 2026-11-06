@@ -46,7 +46,13 @@ test('编辑客户核心测试', async ({ page, request }) => {
   await page.waitForTimeout(1000)
   await page.locator('input[placeholder*="Buscar"]').fill(testClientName)
   await page.waitForTimeout(1500)
-  await page.locator('div[data-testid="client-card"]').filter({ hasText: testClientName }).first().click()
+  
+  const card = page.locator('div[data-testid="client-card"]').filter({ hasText: testClientName }).first()
+  await expect(card).toBeVisible({ timeout: 5000 })
+  await card.click()
+
+  // 等待详情页抽屉动画滑出并渲染完成
+  await expect(page.locator('text=Deuda actual')).toBeVisible({ timeout: 5000 })
 
   // 5. 进详情页，验证电话是 04141234567
   await expect(page.getByTestId('client-phone-display')).toHaveText('04141234567')
