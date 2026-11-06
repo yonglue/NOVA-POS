@@ -137,7 +137,7 @@
       <div
         v-if="drawerMode === 'read' && selectedClient"
         class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
-        :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
+        :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)' }"
       >
         <header class="relative px-5 py-4 flex items-center justify-center border-b border-line shrink-0 bg-surface">
           <button @click="closeDetail" class="absolute left-4 top-1/2 -translate-y-1/2 p-2 rounded-full hover:bg-surface-muted transition-colors active:scale-90"><ArrowLeft :size="20" class="text-primary" /></button>
@@ -586,6 +586,7 @@ const showPayModal = ref(false);
 const payAmount = ref(0);
 const swipeX = ref(0);
 const isSwiping = ref(false);
+let touchStartX = 0, touchStartY = 0;
 
 const openCreateForm = () => {
   formData.value = { client_code: "", name: "", store_name: "", phone: "", rif_or_cedula: "", address: "", credit_limit: 500, payment_terms: 30, client_type: "Regular" };
@@ -742,11 +743,48 @@ const onViewportResize = () => {
   const diff = window.innerHeight - window.visualViewport.height;
   keyboardHeight.value = diff > 100 ? diff : 0;
 };
-onMounted(() => { window.visualViewport?.addEventListener('resize', onViewportResize); });
-onUnmounted(() => { window.visualViewport?.removeEventListener('resize', onViewportResize); });
 
+
+
+onUnmounted(() => {
+  window.removeEventListener('touchstart', onGlobalTouchStart);
+  window.removeEventListener('touchmove', onGlobalTouchMove);
+  window.removeEventListener('touchend', onGlobalTouchEnd); window.visualViewport?.removeEventListener('resize', onViewportResize); });
+
+
+
+const onGlobalTouchStart = (e) => {
+  if (drawerMode.value === 'read') {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    isSwiping.value = true;
+  }
+};
+const onGlobalTouchMove = (e) => {
+  if (!isSwiping.value) return;
+  const currentX = e.touches[0].clientX;
+  const currentY = e.touches[0].clientY;
+  const deltaX = currentX - touchStartX;
+  const deltaY = currentY - touchStartY;
+
+  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY) && touchStartX < 50) {
+    swipeX.value = Math.pow(deltaX, 1.05);
+  }
+};
+const onGlobalTouchEnd = () => {
+  if (!isSwiping.value) return;
+  isSwiping.value = false;
+  if (swipeX.value > 100) {
+    closeDetail();
+  } else {
+    swipeX.value = 0;
+  }
+};
 
 onMounted(() => {
+  window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
+  window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
+  window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
   fetchClients(true);
   observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value) {
@@ -756,6 +794,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener('touchstart', onGlobalTouchStart);
+  window.removeEventListener('touchmove', onGlobalTouchMove);
+  window.removeEventListener('touchend', onGlobalTouchEnd);
   if (observer) observer.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
 });

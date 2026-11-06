@@ -125,26 +125,35 @@
     </div>
 
     <!-- 详情弹窗 -->
-    <Transition name="slide-up">
-      <div v-if="selectedOrder" class="fixed inset-0 z-50 flex flex-col justify-end bg-black/60" @click.self="selectedOrder = null">
-        <div class="bg-surface w-full h-[85vh] rounded-t-3xl flex flex-col overflow-hidden">
-          <div class="px-5 py-4 border-b border-line flex justify-between items-center bg-surface shrink-0">
-            <div>
-              <h2 class="font-bold text-lg text-primary">{{ labels.detailTitle }}</h2>
-              <p class="text-xs text-muted font-mono">{{ selectedOrder.orderId }}</p>
-            </div>
-            <div class="flex items-center gap-2">
+    <Teleport to="body">
+      <Teleport to="body">
+      <Transition name="slide-up">
+        <div 
+          v-if="selectedOrder" 
+          class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
+          :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
+        >
+          
+          <!-- 全屏页头部 -->
+          <header class="relative px-5 py-4 flex items-center justify-center border-b border-line shrink-0 bg-surface">
+            <button @click="selectedOrder = null" class="absolute left-4 top-1/2 -translate-y-1/2 p-2 -ml-2 rounded-full hover:bg-surface-muted transition-colors active:scale-90">
+              <ArrowLeft :size="20" class="text-primary" />
+            </button>
+            <h2 class="font-bold text-sm text-primary">{{ labels.detailTitle }}</h2>
+            <div class="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
               <template v-if="selectedOrder.client_phone">
                 <a :href="`tel:${selectedOrder.client_phone}`" class="p-2 bg-accent/10 text-accent rounded-full active:scale-90 transition-transform"><Phone :size="18" /></a>
                 <a :href="`https://wa.me/${selectedOrder.client_phone.replace(/\D/g, '')}`" target="_blank" class="p-2 bg-success/10 text-success rounded-full active:scale-90 transition-transform"><MessageCircle :size="18" /></a>
               </template>
               <button @click="downloadReceipt" :disabled="isDownloading" class="p-2 bg-accent text-white rounded-full active:scale-90 transition-transform disabled:opacity-50"><Download :size="18" /></button>
-              <button @click="selectedOrder = null" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90 transition-transform"><X :size="20" /></button>
             </div>
-          </div>
-          <div class="flex-1 overflow-y-auto bg-surface-raised p-4">
-            <div ref="receiptRef" class="bg-white p-6 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
-              <div class="text-center border-b-2 border-gray-800 pb-4 mb-4 relative">
+          </header>
+
+          <!-- 滚动内容区 -->
+          <div class="flex-1 overflow-y-auto bg-surface-raised p-4 flex flex-col justify-center">
+            <!-- 收据区 -->
+            <div ref="receiptRef" class="bg-white p-5 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
+              <div class="text-center border-b-2 border-gray-800 pb-3 mb-3 relative">
                 <!-- 已退款水印印章 -->
                 <div v-if="selectedOrder.status === 'REFUNDED'" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10 opacity-30 transform -rotate-12">
                   <span class="text-4xl font-black text-rose-600 border-4 border-rose-600 px-4 py-2 rounded-xl tracking-widest uppercase">ANULADO</span>
@@ -156,30 +165,33 @@
                 <p class="text-[10px] text-gray-500">Fecha: {{ selectedOrder.time }}</p>
                 <p class="text-[10px] text-gray-500 font-mono mt-1">Pedido: {{ selectedOrder.orderId }}</p>
               </div>
-              <div class="mb-4">
+              <div class="mb-3">
                 <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Datos del Cliente</p>
                 <p class="font-black text-sm mt-0.5">{{ selectedOrder.clientName }}</p>
                 <p class="text-xs text-gray-700">Teléfono: {{ selectedOrder.client_phone || 'N/A' }}</p>
               </div>
-              <table class="w-full text-left mb-4">
-                <thead>
-                  <tr class="border-b border-gray-300 text-[10px] text-gray-500 uppercase">
-                    <th class="py-1">Descripción</th>
-                    <th class="py-1 text-center">Cant</th>
-                    <th class="py-1 text-right">Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="item in selectedOrder.items" :key="item.oem" class="border-b border-gray-100 text-xs">
-                    <td class="py-2 pr-2">
-                      <p class="font-bold text-gray-800">{{ item.name }}</p>
-                      <p class="text-[9px] text-gray-500 font-mono">{{ item.oem }}</p>
-                    </td>
-                    <td class="py-2 text-center text-gray-600">{{ item.quantity }}</td>
-                    <td class="py-2 text-right font-bold text-gray-800">${{ Number(item.price * item.quantity).toFixed(2) }}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <!-- 商品明细区：如果商品过多，内部滚动，不顶出底部的合计 -->
+              <div class="max-h-[35vh] overflow-y-auto mb-3 pr-1 [&::-webkit-scrollbar]:hidden">
+                <table class="w-full text-left">
+                  <thead class="sticky top-0 bg-white shadow-sm z-10">
+                    <tr class="border-b border-gray-300 text-[10px] text-gray-500 uppercase">
+                      <th class="py-1">Descripción</th>
+                      <th class="py-1 text-center">Cant</th>
+                      <th class="py-1 text-right">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="item in selectedOrder.items" :key="item.oem" class="border-b border-gray-100 text-xs">
+                      <td class="py-2 pr-2">
+                        <p class="font-bold text-gray-800">{{ item.name }}</p>
+                        <p class="text-[9px] text-gray-500 font-mono">{{ item.oem }}</p>
+                      </td>
+                      <td class="py-2 text-center text-gray-600">{{ item.quantity }}</td>
+                      <td class="py-2 text-right font-bold text-gray-800">${{ Number(item.price * item.quantity).toFixed(2) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
               <div class="border-t border-gray-300 pt-2 text-xs space-y-1">
                 <div class="flex justify-between text-gray-600"><span>Base:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
                 <div class="flex justify-between text-gray-600" v-if="selectedOrder.taxAmountUsd > 0"><span>IVA:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
@@ -192,12 +204,33 @@
                   <span>${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)).toFixed(2) }}</span>
                 </div>
               </div>
-              <div class="mt-8 text-center text-[9px] text-gray-400">Generado por TOS ERP</div>
+              <!-- 底部附加信息，填满视觉空白 -->
+              <div class="mt-4 pt-3 border-t border-dashed border-gray-300 text-[10px] text-gray-500 space-y-1">
+                <div class="flex justify-between">
+                  <span>Operador:</span>
+                  <span class="font-bold text-gray-700">Admin</span>
+                </div>
+                <div class="flex justify-between">
+                  <span>Método de pago:</span>
+                  <span class="font-bold text-gray-700">{{ selectedOrder.paymentMethod || 'N/A' }}</span>
+                </div>
+                <div class="flex justify-between" v-if="selectedOrder.paymentReference">
+                  <span>Referencia:</span>
+                  <span class="font-bold text-gray-700">{{ selectedOrder.paymentReference }}</span>
+                </div>
+              </div>
+
+              <div class="mt-6 text-center text-[10px] text-gray-500 font-bold">
+                ¡Gracias por su compra!
+              </div>
+              <div class="mt-1 text-center text-[8px] text-gray-400">
+                Generado por TOS ERP
+              </div>
             </div>
           </div>
+
           <!-- 底部固定操作栏 -->
           <div class="p-4 bg-surface border-t border-line shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)] flex gap-3">
-            <!-- 退货按钮 -->
             <button 
               v-if="selectedOrder.status !== 'REFUNDED'"
               @click="handleRefund" 
@@ -209,12 +242,10 @@
               {{ labels.refundBtn }}
             </button>
             
-            <!-- 已退款时显示纯文本提示 -->
             <div v-else class="flex-1 py-3.5 bg-surface-muted text-muted rounded-xl font-bold text-sm flex justify-center items-center gap-2">
               Pedido Anulado
             </div>
 
-            <!-- 收款按钮 (未付清才显示) -->
             <button 
               v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' && selectedOrder.status !== 'REFUNDED'"
               @click="openPayModal" 
@@ -224,8 +255,9 @@
             </button>
           </div>
         </div>
-      </div>
-    </Transition>
+      </Transition>
+    </Teleport>
+    </Teleport>
   </div>
 
   <!-- 退货二次确认弹窗 -->
@@ -295,7 +327,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, Phone, MessageCircle, Download, Wallet, TrendingUp, RotateCcw } from "lucide-vue-next";
+import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp, RotateCcw } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
@@ -485,6 +517,52 @@ const executeRefund = async () => {
   }
 };
 
+
+// ====== 滚动锁定与拖拽关闭逻辑 ======
+const dragOffset = ref(0);
+const isDragging = ref(false);
+let dragStartY = 0;
+
+// 监听弹窗打开/关闭，锁死底层滚动
+watch(selectedOrder, (newVal) => {
+  if (newVal) {
+    document.body.style.overflow = 'hidden';
+    dragOffset.value = 0;
+  } else {
+    document.body.style.overflow = '';
+  }
+});
+
+const onDragStart = (e) => {
+  dragStartY = e.touches[0].clientY;
+  isDragging.value = true;
+  dragOffset.value = 0;
+};
+
+const onDragMove = (e) => {
+  if (!isDragging.value) return;
+  const currentY = e.touches[0].clientY;
+  const diff = currentY - dragStartY;
+  
+  // 只允许向下拖，不让往上拖
+  if (diff > 0) {
+    e.preventDefault(); // 阻止浏览器默认的橡皮筋
+    dragOffset.value = Math.pow(diff, 1.1); // 加点阻尼感
+  }
+};
+
+const onDragEnd = () => {
+  if (!isDragging.value) return;
+  isDragging.value = false;
+  
+  // 如果拖拽超过 100px，触发关闭
+  if (dragOffset.value > 100) {
+    selectedOrder.value = null;
+  } else {
+    dragOffset.value = 0; // 弹回
+  }
+};
+
 const openPayModal = () => {
   const orderDebt = selectedOrder.value.totalUsd - (selectedOrder.value.paid_amount_usd || 0);
   payAmount.value = Number(orderDebt.toFixed(2));
@@ -548,8 +626,46 @@ watch(() => props.initialOrderId, async (newId) => {
 const ordersSentinel = ref(null);
 let ordersObserver = null;
 
+
+// ====== 全局左滑手势 ======
+const swipeX = ref(0);
+const isSwiping = ref(false);
+let touchStartX = 0, touchStartY = 0;
+
+const onGlobalTouchStart = (e) => {
+  if (selectedOrder.value) {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    isSwiping.value = true;
+  }
+};
+const onGlobalTouchMove = (e) => {
+  if (!isSwiping.value) return;
+  const currentX = e.touches[0].clientX;
+  const currentY = e.touches[0].clientY;
+  const deltaX = currentX - touchStartX;
+  const deltaY = currentY - touchStartY;
+  
+  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY) && touchStartX < 50) {
+    swipeX.value = Math.pow(deltaX, 1.05);
+  }
+};
+const onGlobalTouchEnd = () => {
+  if (!isSwiping.value) return;
+  isSwiping.value = false;
+  if (swipeX.value > 100) {
+    selectedOrder.value = null;
+    swipeX.value = 0;
+  } else {
+    swipeX.value = 0;
+  }
+};
+
 onMounted(() => {
   fetchOrders(true);
+  window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
+  window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
+  window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
   
   ordersObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && orderHasMore.value && !isLoading.value && !isLoadingMore.value) {
@@ -563,9 +679,13 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener('touchstart', onGlobalTouchStart);
+  window.removeEventListener('touchmove', onGlobalTouchMove);
+  window.removeEventListener('touchend', onGlobalTouchEnd);
   if (ordersObserver) ordersObserver.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
 });
+
 
 watch(ordersSentinel, (el) => {
   if (!ordersObserver) return;
@@ -575,10 +695,8 @@ watch(ordersSentinel, (el) => {
 </script>
 
 <style scoped>
-.slide-up-enter-active, .slide-up-leave-active { transition: opacity 0.3s ease; }
-.slide-up-enter-active .bg-surface, .slide-up-leave-active .bg-surface { transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); }
-.slide-up-enter-from, .slide-up-leave-to { opacity: 0; }
-.slide-up-enter-from .bg-surface, .slide-up-leave-to .bg-surface { transform: translateY(100%); }
+.slide-up-enter-active, .slide-up-leave-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.slide-up-enter-from, .slide-up-leave-to { opacity: 0; transform: translateY(100%); }
 .slide-down-enter-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
 .slide-down-leave-active { transition: all 0.2s ease-in; }
 .slide-down-enter-from, .slide-down-leave-to { opacity: 0; transform: translate(-50%, -30px); }
