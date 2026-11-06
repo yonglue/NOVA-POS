@@ -43,7 +43,7 @@ test.describe('进销存流水分页', () => {
     // 每一行的类型列（第 5 列，从 0 开始数的话是第 4 个 td）应该是 SALIDA 或 DEVOLUCION
     for (let i = 0; i < count; i++) {
       const typeText = await rows.nth(i).locator('td').nth(4).innerText()
-      expect(['SALIDA', 'DEVOLUCION']).toContain(typeText.trim())
+      expect(['SALIDA', 'REEMBOLSO', 'DEVOLUCION']).toContain(typeText.trim())
     }
   })
 

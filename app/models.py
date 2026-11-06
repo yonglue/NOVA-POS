@@ -13,7 +13,7 @@ ALL_PERMISSIONS = [
     "pos:access", "pos:checkout", "pos:refund", "pos:hold", "pos:discount",
     "parts:view", "parts:manage", "parts:import",
     "clients:view", "clients:manage", "fiado:pay",
-    "quotations:export", "procurement:view",
+    "quotations:export", "procurement:view", "procurement:manage",
     "financial:view", "shift:report", "transactions:history",
     "settings:manage", "db:maintenance", "users:manage"
 ]

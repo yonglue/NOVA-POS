@@ -239,7 +239,7 @@ def pay_supplier(
 @router.post("/api/purchase-orders")
 def create_purchase_order(
     payload: CreatePurchaseOrderRequest,
-    actor: Actor = Depends(RequirePermission("procurement:view")),
+    actor: Actor = Depends(RequirePermission("procurement:manage")),
     session: Session = Depends(get_session),
 ):
     supplier_name = payload.supplier_name.strip()
@@ -319,7 +319,7 @@ def cancel_purchase_order(
 @router.post("/api/purchase-orders/{po_id}/receive")
 def receive_purchase_order(
     po_id: int, 
-    actor: Actor = Depends(RequirePermission("procurement:view")),
+    actor: Actor = Depends(RequirePermission("procurement:manage")),
     session: Session = Depends(get_session)
 ):
     try:
