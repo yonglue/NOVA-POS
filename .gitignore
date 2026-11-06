@@ -55,3 +55,6 @@ playwright-report/
 # 防止根目录误生成 Node 依赖文件（前端依赖在 frontend/）
 /package.json
 /package-lock.json
+.pgdata/
+frontend/test-results/
+frontend/playwright-report/
