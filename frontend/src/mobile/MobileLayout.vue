@@ -80,6 +80,18 @@ const handleNavigateToOrder = (e) => {
   activeTab.value = 'transactions'; // 注意：底层 key 是 transactions (对应 Pedidos)
 };
 
+
+// 允许子页面通过触发事件来切换底部 Tab
+const handleSwitchTab = (e) => {
+  if (e.detail) activeTab.value = e.detail;
+};
+onMounted(() => {
+  window.addEventListener('switch-mobile-tab', handleSwitchTab);
+});
+onUnmounted(() => {
+  window.removeEventListener('switch-mobile-tab', handleSwitchTab);
+});
+
 onMounted(() => {
   window.addEventListener('navigate-to-order', handleNavigateToOrder);
 });

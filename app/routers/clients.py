@@ -342,7 +342,11 @@ def get_debt_summary(
 
     return {
         "total_debt_usd": float(total_debt),
-        "recent_repaid_usd": float(total_repaid_usd)
+        "recent_repaid_usd": float(total_repaid_usd),
+        "recent_payments": [
+            {"id": p.id, "client_name": p.client_name, "amount_usd": p.amount_usd, "timestamp": p.timestamp}
+            for p in recent_payments[:5]
+        ]
     }
 
 @router.get("/api/clients/{client_name}/unpaid-orders")
