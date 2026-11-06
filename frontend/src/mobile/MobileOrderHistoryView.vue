@@ -1,12 +1,34 @@
 <template>
-  <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
-    <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-4 pt-6 pb-3 border-b border-line flex flex-col gap-3">
+  <div 
+    class="min-h-full bg-surface-raised pb-24 relative overflow-hidden"
+    @touchstart.passive="onTouchStart"
+    @touchmove="onTouchMove"
+    @touchend="onTouchEnd"
+  >
+    <!-- 下拉刷新指示器 -->
+    <div 
+      class="absolute top-0 inset-x-0 flex items-center justify-center overflow-hidden z-0"
+      :style="{ height: `${pullDistance}px` }"
+    >
+      <div class="flex items-center gap-2 text-muted text-xs font-bold transition-opacity" :class="pullDistance > 20 ? 'opacity-100' : 'opacity-0'">
+        <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
+        <span v-else>{{ pullDistance > 60 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
+      </div>
+    </div>
+
+    <!-- 内容包裹层 -->
+    <div 
+      class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
+      :style="{ transform: `translateY(${pullDistance}px)`, transition: isSwipingDown ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)' }"
+    >
+      <!-- 顶部固定区 -->
+      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
       <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
         <FileText :size="18" class="text-accent shrink-0" />
         <span>{{ labels.title }}</span>
       </h1>
 
-      <!-- 今日看板（直接读后端的 today_stats，不遍历全量） -->
+      <!-- 今日看板 -->
       <div class="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl p-4 shadow-sm mb-3 flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
@@ -16,7 +38,14 @@
         <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="24" stroke-width="2.5" class="text-white" /></div>
       </div>
 
-      <!-- 搜索框（防抖） -->
+      <!-- 状态过滤 (移到上方) -->
+      <div class="flex bg-surface-muted p-1 rounded-xl">
+        <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface text-accent shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabAll }}</button>
+        <button @click="statusFilter = 'UNPAID'" :class="statusFilter === 'UNPAID' ? 'bg-surface text-danger shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabUnpaid }}</button>
+        <button @click="statusFilter = 'PAID'" :class="statusFilter === 'PAID' ? 'bg-surface text-success shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPaid }}</button>
+      </div>
+
+      <!-- 搜索框 (移到下方) -->
       <div class="relative">
         <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
         <input v-model="searchQuery" @input="handleSearchInput" type="text" :placeholder="labels.searchPlaceholder" class="w-full pl-9 pr-10 py-2 bg-surface border border-line rounded-xl text-sm shadow-sm" />
@@ -24,93 +53,87 @@
           <X :size="14" />
         </button>
       </div>
-
-      <!-- 状态过滤 -->
-      <div class="flex bg-surface-muted p-1 rounded-xl">
-        <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface text-accent shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">{{ labels.tabAll }}</button>
-        <button @click="statusFilter = 'UNPAID'" :class="statusFilter === 'UNPAID' ? 'bg-surface text-danger shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">{{ labels.tabUnpaid }}</button>
-        <button @click="statusFilter = 'PAID'" :class="statusFilter === 'PAID' ? 'bg-surface text-success shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">{{ labels.tabPaid }}</button>
-      </div>
-
-      <!-- 日期过滤 -->
-      <div class="flex items-center gap-2">
-        <div class="relative flex-1 bg-surface border border-line rounded-lg flex items-center px-3 h-[38px] overflow-hidden">
-          <Calendar :size="14" class="text-muted mr-2 shrink-0" />
-          <span v-if="!startDate" class="text-muted text-[11px]">{{ labels.from }}</span>
-          <span v-else class="text-primary text-[11px] font-bold">{{ startDate }}</span>
-          <input type="date" v-model="startDate" @change="fetchOrders(true)" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
-        </div>
-        <span class="text-muted text-xs">-</span>
-        <div class="relative flex-1 bg-surface border border-line rounded-lg flex items-center px-3 h-[38px] overflow-hidden">
-          <Calendar :size="14" class="text-muted mr-2 shrink-0" />
-          <span v-if="!endDate" class="text-muted text-[11px]">{{ labels.to }}</span>
-          <span v-else class="text-primary text-[11px] font-bold">{{ endDate }}</span>
-          <input type="date" v-model="endDate" @change="fetchOrders(true)" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
-        </div>
-      </div>
     </div>
 
-    <!-- 加载状态 -->
-    <div v-if="isLoading" class="px-5 py-20 text-center">
-      <div class="inline-block w-8 h-8 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-    </div>
-
-    <!-- 订单列表 -->
-    <div v-else class="px-4 mt-4 space-y-3">
-      <div v-if="orders.length === 0" class="text-center py-20 text-xs text-muted">
-        {{ labels.empty }}
+    <!-- 骨架屏 (Skeleton) -->
+      <div v-if="isLoading && !isRefreshing" class="px-4 mt-4 space-y-3">
+        <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-4 border border-line shadow-sm animate-pulse">
+          <div class="flex justify-between items-start mb-2">
+            <div class="flex-1 min-w-0 pr-3">
+              <div class="w-1/2 h-5 bg-surface-muted rounded mb-2"></div>
+              <div class="w-1/3 h-3 bg-surface-muted rounded"></div>
+            </div>
+            <div class="w-16 h-5 bg-surface-muted rounded"></div>
+          </div>
+          <div class="flex items-center gap-2 pt-2 border-t border-line/50 mt-2">
+            <div class="w-20 h-4 bg-surface-muted rounded"></div>
+            <div class="w-10 h-4 bg-surface-muted rounded"></div>
+          </div>
+        </div>
       </div>
-      <div
-        v-for="order in orders"
-        :key="order.orderId"
-        @click="openDetail(order)"
-        class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
-      >
-        <div class="flex justify-between items-start mb-2">
-          <div class="flex-1 min-w-0 pr-3">
-            <h3 class="font-bold text-sm text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
-            <div class="flex items-center gap-2 mt-0.5">
-              <p class="text-[10px] text-muted font-mono">{{ order.time }}</p>
-              <span class="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
-                  'bg-success/10 text-success': (order.payment_status || order.paymentStatus) === 'PAID',
-                  'bg-danger/10 text-danger': (order.payment_status || order.paymentStatus) === 'UNPAID',
-                  'bg-warning/10 text-warning': (order.payment_status || order.paymentStatus) === 'PARTIAL',
-                }">
-                {{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}
-              </span>
+
+      <!-- 订单列表 -->
+      <div v-else class="px-4 mt-4 space-y-3">
+        <div v-if="orders.length === 0" class="text-center py-20 text-xs text-muted">
+          {{ labels.empty }}
+        </div>
+
+        <template v-else>
+          <div
+            v-for="order in orders"
+            :key="order.orderId"
+            @click="openDetail(order)"
+            class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            <div class="flex justify-between items-start mb-2">
+              <div class="flex-1 min-w-0 pr-3">
+                <h3 class="font-bold text-sm text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <p class="text-[10px] text-muted font-mono">{{ order.time }}</p>
+                  <span class="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
+                      'bg-success/10 text-success': (order.payment_status || order.paymentStatus) === 'PAID',
+                      'bg-danger/10 text-danger': (order.payment_status || order.paymentStatus) === 'UNPAID',
+                      'bg-warning/10 text-warning': (order.payment_status || order.paymentStatus) === 'PARTIAL',
+                    }">
+                    {{ translatePaymentStatus(order.payment_status || order.paymentStatus) }}
+                  </span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="font-black text-base text-accent font-mono tabular-nums">${{ Number(order.totalUsd).toFixed(2) }}</p>
+                <p v-if="(order.payment_status || order.paymentStatus) !== 'PAID'" class="text-[10px] text-danger font-bold mt-0.5">
+                  {{ labels.owed }}: ${{ (order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0)).toFixed(2) }}
+                </p>
+                <span class="text-[10px] text-muted mt-1 inline-block">{{ order.paymentMethod }}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 pt-2 border-t border-line/50 mt-2">
+              <span class="text-[10px] text-muted font-mono bg-surface-raised px-2 py-0.5 rounded">{{ order.orderId }}</span>
+              <span class="text-[10px] text-muted">{{ order.items.length }} {{ labels.items }}</span>
             </div>
           </div>
-          <div class="text-right shrink-0">
-            <p class="font-black text-base text-accent font-mono tabular-nums">${{ Number(order.totalUsd).toFixed(2) }}</p>
-            <p v-if="(order.payment_status || order.paymentStatus) !== 'PAID'" class="text-[10px] text-danger font-bold mt-0.5">
-              {{ labels.owed }}: ${{ (order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0)).toFixed(2) }}
-            </p>
-            <span class="text-[10px] text-muted mt-1 inline-block">{{ order.paymentMethod }}</span>
-          </div>
+        </template>
+        
+        <!-- 加载更多 loading -->
+        <div v-if="isLoadingMore" class="py-4 text-center">
+          <div class="inline-block w-6 h-6 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
         </div>
-        <div class="flex items-center gap-2 pt-2 border-t border-line/50 mt-2">
-          <span class="text-[10px] text-muted font-mono bg-surface-raised px-2 py-0.5 rounded">{{ order.orderId }}</span>
-          <span class="text-[10px] text-muted">{{ order.items.length }} {{ labels.items }}</span>
-        </div>
+
+        <div ref="ordersSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
+        <ListEndHint :has-data="orders.length > 0" />
       </div>
-      
-      <div ref="ordersSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-      <ListEndHint :has-data="orders.length > 0" />
     </div>
 
-    <!-- 详情弹窗 (底部抽屉) -->
+    <!-- 详情弹窗 -->
     <Transition name="slide-up">
       <div v-if="selectedOrder" class="fixed inset-0 z-50 flex flex-col justify-end bg-black/60" @click.self="selectedOrder = null">
         <div class="bg-surface w-full h-[85vh] rounded-t-3xl flex flex-col overflow-hidden">
-
-          <!-- 弹窗头部 -->
           <div class="px-5 py-4 border-b border-line flex justify-between items-center bg-surface shrink-0">
             <div>
               <h2 class="font-bold text-lg text-primary">{{ labels.detailTitle }}</h2>
               <p class="text-xs text-muted font-mono">{{ selectedOrder.orderId }}</p>
             </div>
             <div class="flex items-center gap-2">
-              <!-- 电话与 WhatsApp (直接用内联的 client_phone，不再依赖 clientsMap) -->
               <template v-if="selectedOrder.client_phone">
                 <a :href="`tel:${selectedOrder.client_phone}`" class="p-2 bg-accent/10 text-accent rounded-full active:scale-90 transition-transform"><Phone :size="18" /></a>
                 <a :href="`https://wa.me/${selectedOrder.client_phone.replace(/\D/g, '')}`" target="_blank" class="p-2 bg-success/10 text-success rounded-full active:scale-90 transition-transform"><MessageCircle :size="18" /></a>
@@ -119,10 +142,7 @@
               <button @click="selectedOrder = null" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90 transition-transform"><X :size="20" /></button>
             </div>
           </div>
-
-          <!-- 滚动内容区 -->
           <div class="flex-1 overflow-y-auto bg-surface-raised p-4">
-            <!-- 收据区 -->
             <div ref="receiptRef" class="bg-white p-6 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
               <div class="text-center border-b-2 border-gray-800 pb-4 mb-4">
                 <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
@@ -170,8 +190,6 @@
               <div class="mt-8 text-center text-[9px] text-gray-400">Generado por TOS ERP</div>
             </div>
           </div>
-
-          <!-- 底部固定操作栏 -->
           <div v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'" class="p-4 bg-surface border-t border-line shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)]">
             <button @click="openPayModal" class="w-full py-3.5 bg-success text-white rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform shadow-lg">
               <Wallet :size="20" /> {{ labels.collectBtn }}
@@ -189,7 +207,7 @@
         <div class="bg-surface w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden flex flex-col">
           <div class="px-5 py-4 border-b border-line flex justify-between items-center">
             <h2 class="font-bold text-lg text-primary">{{ labels.payTitle }}</h2>
-            <button @click="showPayModal = false" class="p-2 bg-surface-raised rounded-full text-muted"><X :size="20"/></button>
+            <button @click="showPayModal = false" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90"><X :size="20"/></button>
           </div>
           <div class="p-5 flex flex-col gap-4">
             <div class="bg-surface-raised p-3 rounded-xl border border-line">
@@ -211,8 +229,8 @@
             </div>
           </div>
           <div class="px-5 py-4 border-t border-line bg-surface flex justify-end gap-2">
-            <button @click="showPayModal = false" class="px-4 py-2 text-sm font-bold text-muted">{{ labels.cancel }}</button>
-            <button @click="submitOrderPayment" :disabled="isPaying" class="px-6 py-2 bg-success text-white rounded-xl text-sm font-bold shadow-md disabled:opacity-50">
+            <button @click="showPayModal = false" class="px-4 py-2 text-sm font-bold text-muted active:opacity-50">{{ labels.cancel }}</button>
+            <button @click="submitOrderPayment" :disabled="isPaying" class="px-6 py-2 bg-success text-white rounded-xl text-sm font-bold shadow-md disabled:opacity-50 active:scale-95 transition-transform">
               {{ isPaying ? labels.processing : labels.confirm }}
             </button>
           </div>
@@ -224,7 +242,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, Phone, MessageCircle, Calendar, Download, Wallet, TrendingUp } from "lucide-vue-next";
+import { FileText, Search, X, Phone, MessageCircle, Download, Wallet, TrendingUp } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
@@ -241,6 +259,7 @@ const labels = {
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
+  pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 };
 
 const props = defineProps({ initialOrderId: { type: String, default: null } });
@@ -255,8 +274,6 @@ const todayStats = ref({ sales: 0, count: 0, pending: 0 });
 
 const searchQuery = ref("");
 const statusFilter = ref("ALL");
-const startDate = ref("");
-const endDate = ref("");
 const selectedOrder = ref(null);
 
 const receiptRef = ref(null);
@@ -271,6 +288,46 @@ const translatePaymentStatus = (status) => {
   if (status === 'PARTIAL') return 'ABONADO';
   if (status === 'UNPAID') return 'PENDIENTE';
   return status || 'PENDIENTE';
+};
+
+// ====== 下拉刷新逻辑 ======
+const startY = ref(0);
+const pullDistance = ref(0);
+const isRefreshing = ref(false);
+const isSwipingDown = ref(false);
+
+const onTouchStart = (e) => {
+  if (window.scrollY > 0 || isRefreshing.value) return;
+  startY.value = e.touches[0].clientY;
+  isSwipingDown.value = true;
+};
+
+const onTouchMove = (e) => {
+  if (!isSwipingDown.value) return;
+  const currentY = e.touches[0].clientY;
+  const diff = currentY - startY.value;
+  if (diff > 0 && window.scrollY <= 0) {
+    pullDistance.value = Math.pow(diff, 0.85); 
+    if (pullDistance.value > 80) pullDistance.value = 80 + (pullDistance.value - 80) * 0.2;
+  }
+};
+
+const onTouchEnd = () => {
+  if (!isSwipingDown.value) return;
+  isSwipingDown.value = false;
+  if (pullDistance.value > 60) {
+    triggerRefresh();
+  } else {
+    pullDistance.value = 0;
+  }
+};
+
+const triggerRefresh = async () => {
+  isRefreshing.value = true;
+  pullDistance.value = 50; 
+  await fetchOrders(true);
+  isRefreshing.value = false;
+  pullDistance.value = 0;
 };
 
 // ====== 分页加载 ======
@@ -288,8 +345,7 @@ const fetchOrders = async (reset = false) => {
     const params = new URLSearchParams({ page: String(orderPage.value), page_size: "20" });
     if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
     if (statusFilter.value !== "ALL") params.set("status", statusFilter.value);
-    if (startDate.value) params.set("start_date", startDate.value);
-    if (endDate.value) params.set("end_date", endDate.value);
+
 
     const res = await apiFetch(`/api/pos/orders/paginated?${params.toString()}`);
     if (res.ok) {
@@ -309,14 +365,12 @@ const fetchOrders = async (reset = false) => {
   }
 };
 
-// 防抖搜索
 let searchTimeout = null;
 const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => fetchOrders(true), 500);
 };
 
-// 监听状态筛选
 watch(statusFilter, () => fetchOrders(true));
 
 // ====== 详情 / 收款 ======
@@ -347,7 +401,7 @@ const openPayModal = () => {
 };
 
 const submitOrderPayment = async () => {
-  if (payAmount.value <= 0) return alert("Monto inválido");
+  if (payAmount.value <= 0 || isPaying.value) return alert("Monto inválido");
   isPaying.value = true;
   try {
     const clientName = selectedOrder.value.clientName;
@@ -372,18 +426,18 @@ const submitOrderPayment = async () => {
       window.dispatchEvent(new Event('refresh-app-data'));
     } else {
       const err = await res.json();
-      showToast(`Error: ${err.detail || 'Desconocido'}`);
+      showToast(`Error: ${err.detail || 'Desconocido'}`, 'error');
       showPayModal.value = false;
     }
   } catch (e) {
-    showToast("Error de red");
+    showToast("Error de red", 'error');
     showPayModal.value = false;
   } finally {
     isPaying.value = false;
   }
 };
 
-// ====== initialOrderId：定位打开（通过分页接口精准搜索） ======
+// ====== initialOrderId ======
 watch(() => props.initialOrderId, async (newId) => {
   if (!newId) return;
   try {
@@ -392,14 +446,14 @@ watch(() => props.initialOrderId, async (newId) => {
       const data = await res.json();
       const target = data.items.find(o => o.orderId === newId);
       if (target) openDetail(target);
-      else showToast("Pedido no encontrado");
+      else showToast("Pedido no encontrado", "error");
     }
   } catch (e) {
     console.error(e);
   }
 }, { immediate: true });
 
-// ====== 全局滑动手势 + IntersectionObserver ======
+// ====== IntersectionObserver ======
 const ordersSentinel = ref(null);
 let ordersObserver = null;
 

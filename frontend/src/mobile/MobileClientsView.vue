@@ -359,11 +359,11 @@
             <div v-if="!shareImageUrl" class="animate-spin w-8 h-8 rounded-full border-2 border-accent/30 border-t-accent"></div>
             <img v-else :src="shareImageUrl" class="w-full h-full object-contain" />
           </div>
-          <div class="flex w-full gap-2">
-            <button @click="downloadImage" class="flex-1 py-3 bg-success text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
-              <Download :size="18" /> Descargar
+          <div class="flex flex-col w-full gap-2">
+            <button @click="downloadImage" class="w-full py-3 bg-success text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
+              <Download :size="18" /> Abrir para Guardar
             </button>
-            <button @click="closeShareModal" class="flex-1 py-3 bg-accent text-white rounded-xl font-bold active:scale-95 transition-transform">{{ labels.close }}</button>
+            <button @click="closeShareModal" class="w-full py-3 bg-surface-muted text-primary rounded-xl font-bold active:scale-95 transition-transform">{{ labels.close }}</button>
           </div>
         </div>
       </div>
@@ -718,12 +718,10 @@ const shareMobileStatement = async () => {
 
 const downloadImage = () => {
   if (!shareImageUrl.value) return;
-  const a = document.createElement("a");
-  a.href = shareImageUrl.value;
-  a.download = `Cuenta_${selectedClient.value.client_code || selectedClient.value.id}.png`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  // 在 HTTP 局域网环境下，浏览器严禁直接下载动态生成的 Blob。
+  // 最稳的办法是直接在新标签页打开，让用户长按图片保存。
+  window.open(shareImageUrl.value, '_blank');
+  showToast("Mantén presionada la imagen para guardar", "info");
 };
 
 const sendMobileWhatsApp = () => {
