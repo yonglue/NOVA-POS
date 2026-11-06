@@ -108,6 +108,7 @@ class POSOrderCreatePayload(BaseModel):
     client_id: Optional[int] = None # 🌟 新增：如果前端选了客户，传ID过来，防同名挂错账
     payment_method: str = "Cash_USD"
     payment_reference: Optional[str] = ""
+    payment_splits: Optional[dict] = None  # 🌟 新增：接收前端传来的各渠道金额字典
     bcv_rate: PositiveRate  # 汇率必须 > 0
     # 前端算好 IGTF 传过来，后端只做上限校验，不再写死 3%
     igtf_amount: NonNegativeMoney = Decimal("0.00")

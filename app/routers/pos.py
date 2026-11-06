@@ -282,6 +282,7 @@ def create_pos_order(
         bcv_rate=float(d_bcv_rate),
         payment_method=payload.payment_method,
         payment_reference=payload.payment_reference,
+        payment_splits=json.dumps(payload.payment_splits) if payload.payment_splits else None,
         status="COMPLETED",
         payment_status=payment_status,
         paid_amount_usd=paid_amount,

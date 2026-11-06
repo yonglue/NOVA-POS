@@ -2250,6 +2250,7 @@ const confirmAndPrint = async (overridePin = null) => {
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
       payment_reference: paymentReference.value,
+      payment_splits: split, // 🌟 把具体的拆分明细传给后端
       bcv_rate: props.bcvRate,
       igtf_amount: igtfAmountUsd.value,
       items: props.cartItems.map((i) => ({
