@@ -31,8 +31,19 @@ def perform_backup():
         if engine.url.password:
             env["PGPASSWORD"] = engine.url.password
             
+        # 🌟 智能探测 pg_dump 路径，优先使用 Homebrew 安装的 pg18，避免与本地旧版本冲突
+        import shutil
+        pg_dump_bin = "pg_dump"
+        
+        # 常见 Mac 本地开发环境的 pg18 路径
+        pg18_path = "/opt/homebrew/opt/postgresql@18/bin/pg_dump"
+        if os.path.exists(pg18_path):
+            pg_dump_bin = pg18_path
+        elif shutil.which("pg_dump"):
+            pg_dump_bin = shutil.which("pg_dump")
+
         cmd = [
-            "pg_dump",
+            pg_dump_bin,
             "-h", engine.url.host or "localhost",
             "-p", str(engine.url.port or 5432),
             "-U", engine.url.username,
