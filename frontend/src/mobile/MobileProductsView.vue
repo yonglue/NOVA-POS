@@ -65,8 +65,11 @@
               <X :size="14" />
             </button>
           </div>
-          <button @click="showScanner = true" class="w-12 h-12 bg-accent text-white rounded-xl flex items-center justify-center active:scale-95 shadow-md shadow-accent/20 shrink-0">
+          <button @click="showScanner = true" :class="isQuoteMode ? 'hidden' : 'flex'" class="w-12 h-12 bg-accent text-white rounded-xl items-center justify-center active:scale-95 shadow-md shadow-accent/20 shrink-0">
             <ScanLine :size="22" />
+          </button>
+          <button v-if="activeTab === 'list'" @click="toggleQuoteMode" :class="isQuoteMode ? 'bg-accent text-white' : 'bg-surface text-accent border border-accent/30'" class="w-12 h-12 rounded-xl flex items-center justify-center active:scale-95 shadow-sm shrink-0 transition-colors">
+            <FileText :size="22" />
           </button>
         </div>
       </div>
@@ -104,7 +107,8 @@
         </div>
 
         <template v-else>
-          <div v-for="part in parts" :key="part.id" @click="openDetail(part)" data-testid="part-card" class="bg-surface rounded-2xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer flex flex-col mb-3">
+          <div v-for="part in parts" :key="part.id" @click="handleCardClick(part)" :data-testid="isQuoteMode ? 'quote-part-card' : 'part-card'" :class="['relative bg-surface rounded-2xl p-4 border shadow-sm active:scale-[0.98] transition-all cursor-pointer flex flex-col mb-3', isQuoteMode && selectedQuoteIds.includes(part.id) ? 'border-accent ring-1 ring-accent' : 'border-line']">
+
           <div class="flex justify-between items-start mb-2">
             <div class="flex-1 min-w-0 pr-3">
               <div class="flex flex-wrap items-center gap-1.5 mb-1">
@@ -113,7 +117,13 @@
                   <AlertTriangle :size="10" /> {{ labels.lowStockBadge }}
                 </span>
               </div>
+              <div class="flex items-start gap-1.5 mt-1">
+              <!-- 报价模式下的内联勾选框 -->
+              <div v-if="isQuoteMode" class="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center border transition-colors" :class="selectedQuoteIds.includes(part.id) ? 'bg-accent border-accent text-white' : 'border-line text-transparent'">
+                <Check :size="12" stroke-width="3" />
+              </div>
               <h3 class="font-bold text-sm text-primary leading-tight line-clamp-2">{{ part.name }}</h3>
+            </div>
               <p class="text-xs font-mono text-muted mt-1">{{ part.oem }}</p>
             </div>
             <div class="text-right shrink-0">
@@ -240,9 +250,59 @@
       </div>
 
       <!-- 悬浮新增按钮 -->
-      <button v-if="activeTab === 'list'" @click="openCreateForm" data-testid="btn-add-part" class="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-5 w-14 h-14 bg-accent text-white rounded-full shadow-xl flex items-center justify-center z-[60] active:scale-95 transition-transform">
-        <Plus :size="24" />
-      </button>
+      <Teleport to="body">
+        <button v-if="activeTab === 'list' && !isQuoteMode" @click="openCreateForm" data-testid="btn-add-part" class="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-5 w-14 h-14 bg-accent text-white rounded-full shadow-xl flex items-center justify-center z-[60] active:scale-95 transition-transform">
+          <Plus :size="24" />
+        </button>
+      </Teleport>
+
+      <!-- 🌟 报价模式底部悬浮栏 (通过 Teleport 固定在最顶层) -->
+      <Teleport to="body">
+        <div v-if="isQuoteMode" class="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] inset-x-4 z-[999]">
+          <button @click="openQuoteClientModal" :disabled="selectedQuoteIds.length === 0" class="w-full py-4 bg-accent text-white font-bold rounded-2xl shadow-2xl shadow-accent/30 flex items-center justify-center gap-2 active:scale-95 transition-transform disabled:opacity-50 disabled:active:scale-100">
+            <FileText :size="20" />
+            Generar Cotización ({{ selectedQuoteIds.length }})
+          </button>
+        </div>
+      </Teleport>
+
+      <!-- 🌟 报价单：输入客户名弹窗 -->
+      <Teleport to="body">
+        <div v-if="showQuoteClientModal" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 px-4" @click.self="showQuoteClientModal = false">
+          <div class="bg-surface w-full max-w-sm rounded-3xl p-5 shadow-2xl">
+            <h3 class="font-bold text-lg text-primary mb-2">Datos del Cliente</h3>
+            <p class="text-xs text-muted mb-4">Ingresa el nombre del cliente para la cotización</p>
+            <input v-model="quoteClientName" type="text" placeholder="Cliente General" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none mb-4" />
+            <div class="flex gap-2">
+              <button @click="showQuoteClientModal = false" class="flex-1 py-3 bg-surface-muted text-muted rounded-xl font-bold">Cancelar</button>
+              <button @click="submitQuotation" :disabled="isGeneratingQuote" class="flex-1 py-3 bg-accent text-white rounded-xl font-bold flex justify-center items-center disabled:opacity-50">
+                <span v-if="isGeneratingQuote" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                <span v-else>Generar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </Teleport>
+
+      <!-- 🌟 报价单：图片预览弹窗 -->
+      <Teleport to="body">
+        <div v-if="showQuoteImageModal" class="fixed inset-0 z-[250] flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm p-4" @click.self="showQuoteImageModal = false">
+          <div class="w-full max-w-sm bg-surface rounded-2xl p-4 flex flex-col items-center shadow-2xl">
+            <h3 class="font-bold text-primary mb-1 text-sm">Cotización Generada</h3>
+            <p class="text-[10px] text-muted mb-4 text-center">Mantén presionada la imagen para guardarla o enviarla.</p>
+            <div class="w-full h-[60vh] bg-white rounded-lg border border-line mb-4 overflow-hidden relative flex items-center justify-center">
+              <div v-if="!quoteImageUrl" class="animate-spin w-8 h-8 rounded-full border-2 border-accent/30 border-t-accent"></div>
+              <img v-else :src="quoteImageUrl" class="w-full h-full object-contain" />
+            </div>
+            <div class="flex w-full gap-2">
+              <a :href="quoteImageUrl" :download="`Cotizacion_${Date.now()}.png`" class="flex-1 py-3 bg-success text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
+                <Download :size="18" /> Descargar
+              </a>
+              <button @click="showQuoteImageModal = false" class="flex-1 py-3 bg-surface-muted text-primary rounded-xl font-bold active:scale-95 transition-transform">Cerrar</button>
+            </div>
+          </div>
+        </div>
+      </Teleport>
     </div>
 
     <!-- 扫码组件 -->
@@ -356,7 +416,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Search, Package, Plus, Minus, ArrowLeft, Edit3, Trash2, ScanLine, X, XCircle, Boxes, AlertTriangle } from 'lucide-vue-next';
+import { Search, Package, Plus, Minus, ArrowLeft, Edit3, Trash2, ScanLine, X, XCircle, Boxes, AlertTriangle, FileText, Check, Download } from 'lucide-vue-next';
 import { apiFetch, apiUrl } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import MobileScannerModal from "./MobileScannerModal.vue";
@@ -395,6 +455,15 @@ const showLowStock = ref(false);
 const realStocks = ref({});
 const isSubmittingAudit = ref({});
 const isAdjusting = ref(false); // 防止库存连点
+
+// 🌟 报价单模式状态
+const isQuoteMode = ref(false);
+const selectedQuoteIds = ref([]);
+const showQuoteClientModal = ref(false);
+const quoteClientName = ref("Cliente General");
+const isGeneratingQuote = ref(false);
+const showQuoteImageModal = ref(false);
+const quoteImageUrl = ref("");
 
 const restockList = ref([]);
 const restockLoading = ref(false);
@@ -457,6 +526,81 @@ const triggerRefresh = async () => {
 };
 
 // ====== 分页加载 ======
+// 🌟 报价单逻辑
+const toggleQuoteMode = () => {
+  isQuoteMode.value = !isQuoteMode.value;
+  selectedQuoteIds.value = [];
+};
+
+const handleCardClick = (part) => {
+  if (isQuoteMode.value) {
+    const index = selectedQuoteIds.value.indexOf(part.id);
+    if (index > -1) {
+      selectedQuoteIds.value.splice(index, 1);
+    } else {
+      selectedQuoteIds.value.push(part.id);
+    }
+  } else {
+    openDetail(part);
+  }
+};
+
+const openQuoteClientModal = () => {
+  if (selectedQuoteIds.value.length === 0) return;
+  quoteClientName.value = "Cliente General";
+  showQuoteClientModal.value = true;
+};
+
+const submitQuotation = async () => {
+  if (isGeneratingQuote.value) return;
+  isGeneratingQuote.value = true;
+
+  try {
+    // 1. 组装商品明细
+    const selectedParts = parts.value.filter(p => selectedQuoteIds.value.includes(p.id));
+    const items = selectedParts.map(p => ({
+      oem: p.oem,
+      name: p.name,
+      brand: p.brand || "GENERAL",
+      price: p.price, // 默认取零售价，如有需要可扩展选择级别
+      quantity: 1 // 移动端报价暂时默认每个商品数量为 1，后续可加数量修改器
+    }));
+
+    // 2. 调生成接口
+    const res = await apiFetch("/api/quotations/generate", {
+      method: "POST",
+      body: JSON.stringify({
+        client_name: quoteClientName.value.trim() || "Cliente General",
+        items: items
+      })
+    });
+
+    if (!res.ok) throw new Error("生成报价单失败");
+    const data = await res.json();
+    const qNo = data.quotation_no;
+
+    // 3. 调图片下载接口获取 PNG
+    const imgRes = await apiFetch(`/api/quotation/image/download?quotation_no=${qNo}`);
+    if (!imgRes.ok) throw new Error("获取图片失败");
+    
+    const blob = await imgRes.blob();
+    if (quoteImageUrl.value) URL.revokeObjectURL(quoteImageUrl.value);
+    quoteImageUrl.value = URL.createObjectURL(blob);
+
+    showQuoteClientModal.value = false;
+    showQuoteImageModal.value = true;
+    
+    // 清理选中状态
+    toggleQuoteMode();
+    
+  } catch (e) {
+    console.error(e);
+    showToast("Error al generar cotización", "error");
+  } finally {
+    isGeneratingQuote.value = false;
+  }
+};
+
 const fetchParts = async (reset = false) => {
   if (reset) {
     partPage.value = 1;
@@ -500,6 +644,10 @@ const handleSearchInput = () => {
 watch(showLowStock, () => { if (activeTab.value === "list") fetchParts(true); });
 
 watch(activeTab, (newTab) => {
+  // 🌟 切换 Tab 时，强制退出报价模式
+  isQuoteMode.value = false;
+  selectedQuoteIds.value = [];
+  
   realStocks.value = {};
   if (newTab === "restock") {
     fetchRestockSuggestions();

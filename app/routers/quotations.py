@@ -1,6 +1,7 @@
 """报价单：列表 / 删除 / 生成（含开单出库 + PDF）/ 下载最新 PDF。"""
 
 import json
+import fitz
 import os
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -284,3 +285,37 @@ def mark_quotation_converted(
     session.add(quote)
     session.commit()
     return {"status": "success", "quotation_id": quotation_id, "order_id": order_id}
+
+@router.get("/api/quotation/image/download", dependencies=[Depends(RequirePermission("pos:access"))])
+def download_quotation_image(
+    quotation_no: str,
+    session: Session = Depends(get_session)
+):
+    """移动端专用：将报价单 PDF 转换为 PNG 图片直接返回"""
+    # 1. 查记录
+    record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == quotation_no)).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Quotation not found")
+        
+    # 2. 生成或获取 PDF 字节流 (复用你原本的 PDF 生成逻辑)
+    pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{quotation_no}.pdf")
+    
+    # 如果文件不存在，这里需要调用你生成 PDF 的内部函数。
+    # 假设你有类似 generate_quotation_pdf(record, lang) 的函数，如果没有，这里可能需要调整。
+    if not os.path.exists(pdf_path):
+        # 兜底：如果找不到现成 PDF，先返回 404，以防报错
+        raise HTTPException(status_code=404, detail="PDF not generated yet")
+        
+    with open(pdf_path, "rb") as f:
+        pdf_bytes = f.read()
+
+    # 3. 用 PyMuPDF 将 PDF 首页转为 PNG
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    page = doc.load_page(0)
+    pix = page.get_pixmap(dpi=150)
+    img_bytes = pix.tobytes("png")
+    doc.close()
+    
+    from fastapi.responses import StreamingResponse
+    import io
+    return StreamingResponse(io.BytesIO(img_bytes), media_type="image/png")
