@@ -1,91 +1,126 @@
 <template>
-  <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
-    <!-- 顶部固定区 -->
-    <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line">
-      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
-        <Users :size="18" class="text-accent shrink-0" />
-        <span>{{ labels.title }}</span>
-      </h1>
-
-      <!-- 总欠款主卡 -->
-      <div class="bg-gradient-to-r from-rose-500 to-rose-600 rounded-xl p-4 shadow-sm mb-4 flex items-center justify-between">
-        <div>
-          <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.totalReceivable }}</p>
-          <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(totalDebt) }}</h2>
-          <p class="text-[10px] text-white/80 font-medium mt-1">{{ labels.debtOf }} {{ debtClientCount }} {{ labels.clients }}</p>
-        </div>
-        <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10">
-          <HandCoins :size="24" stroke-width="2.5" class="text-white" />
-        </div>
+  <div 
+    class="min-h-full bg-surface-raised pb-24 relative overflow-hidden"
+    @touchstart.passive="onTouchStart"
+    @touchmove="onTouchMove"
+    @touchend="onTouchEnd"
+  >
+    <!-- 下拉刷新指示器 -->
+    <div 
+      class="absolute top-0 inset-x-0 flex items-center justify-center overflow-hidden z-0"
+      :style="{ height: `${pullDistance}px` }"
+    >
+      <div class="flex items-center gap-2 text-muted text-xs font-bold transition-opacity" :class="pullDistance > 20 ? 'opacity-100' : 'opacity-0'">
+        <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
+        <span v-else>{{ pullDistance > 60 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
       </div>
-      
-      <div class="flex flex-col gap-3">
-        <!-- 搜索框 -->
-        <div class="relative w-full">
-          <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            v-model="searchQuery" @input="handleSearchInput"
-            type="text"
-            :placeholder="labels.searchPlaceholder"
-            class="w-full bg-surface border border-line rounded-xl pl-10 pr-10 py-2.5 text-sm outline-none transition-colors shadow-sm"
-          />
-          <button
-            v-if="searchQuery"
-            @click="searchQuery = ''; fetchClients(true)"
-            class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 bg-surface-muted rounded-full text-muted hover:text-primary active:scale-90 transition-transform"
-          >
-            <X :size="14" />
-          </button>
+    </div>
+
+    <!-- 内容包裹层 -->
+    <div 
+      class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
+      :style="{ transform: `translateY(${pullDistance}px)`, transition: isSwipingDown ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)' }"
+    >
+      <!-- 顶部固定区 -->
+      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line">
+        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
+          <Users :size="18" class="text-accent shrink-0" />
+          <span>{{ labels.title }}</span>
+        </h1>
+
+        <!-- 总欠款主卡 -->
+        <div class="bg-gradient-to-r from-rose-500 to-rose-600 rounded-xl p-4 shadow-sm mb-4 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.totalReceivable }}</p>
+            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(totalDebt) }}</h2>
+            <p class="text-[10px] text-white/80 font-medium mt-1">{{ labels.debtOf }} {{ debtClientCount }} {{ labels.clients }}</p>
+          </div>
+          <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10">
+            <HandCoins :size="24" stroke-width="2.5" class="text-white" />
+          </div>
         </div>
         
-        <!-- 状态 Tab -->
-        <div class="flex w-full bg-surface-muted p-1 rounded-xl">
-          <button @click="handleTabChange('DEBT')" :class="statusFilter === 'DEBT' ? 'bg-surface shadow-sm text-danger' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">{{ labels.tabDebt }}</button>
-          <button @click="handleTabChange('CLEAN')" :class="statusFilter === 'CLEAN' ? 'bg-surface shadow-sm text-success' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">{{ labels.tabClean }}</button>
-          <button @click="handleTabChange('ALL')" :class="statusFilter === 'ALL' ? 'bg-surface shadow-sm text-primary' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all">{{ labels.tabAll }}</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 客户列表 -->
-    <div v-if="isLoading" class="px-5 py-20 text-center">
-      <div class="inline-block w-8 h-8 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-    </div>
-    <div v-else class="px-5 mt-4 space-y-3">
-      <div v-if="clients.length === 0" class="text-center py-20 text-xs text-muted">
-        {{ labels.noClients }}
-      </div>
-      
-      <div
-        v-for="client in clients"
-        :key="client.id"
-        @click="openDetail(client)"
-        data-testid="client-card"
-        class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
-      >
-        <div class="flex flex-col w-full">
-          <div class="flex justify-between items-center w-full">
-            <h3 class="font-bold text-[15px] text-primary truncate pr-2">{{ client.name }}</h3>
-            <ChevronRight :size="18" class="text-muted shrink-0" />
+        <div class="flex flex-col gap-3">
+          <!-- 搜索框 -->
+          <div class="relative w-full">
+            <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              v-model="searchQuery" @input="handleSearchInput"
+              type="text"
+              :placeholder="labels.searchPlaceholder"
+              class="w-full bg-surface border border-line rounded-xl pl-10 pr-10 py-2.5 text-sm outline-none transition-colors shadow-sm"
+            />
+            <button
+              v-if="searchQuery"
+              @click="searchQuery = ''; fetchClients(true)"
+              class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 bg-surface-muted rounded-full text-muted hover:text-primary active:scale-90 transition-transform"
+            >
+              <X :size="14" />
+            </button>
           </div>
-          <div class="flex justify-between items-end w-full mt-3">
-            <span class="text-xs font-black font-mono text-primary bg-surface-muted px-2.5 py-1 rounded-md border border-line shadow-sm">
-              {{ client.client_code || 'S/N' }}
-            </span>
-            <span class="text-xl font-black font-mono tabular-nums tracking-tight leading-none" :class="Number(client.debt) > 0 ? 'text-danger' : 'text-muted'">
-              $ {{ formatMoney(client.debt) }}
-            </span>
+          
+          <!-- 状态 Tab -->
+          <div class="flex w-full bg-surface-muted p-1 rounded-xl">
+            <button @click="handleTabChange('ALL')" :class="statusFilter === 'ALL' ? 'bg-surface shadow-sm text-primary' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabAll }}</button>
+            <button @click="handleTabChange('DEBT')" :class="statusFilter === 'DEBT' ? 'bg-surface shadow-sm text-danger' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabDebt }}</button>
+            <button @click="handleTabChange('CLEAN')" :class="statusFilter === 'CLEAN' ? 'bg-surface shadow-sm text-success' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabClean }}</button>
           </div>
         </div>
       </div>
-      
-      <!-- 加载更多圈 -->
-      <div v-if="isLoadingMore" class="py-4 text-center">
-        <div class="inline-block w-6 h-6 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
+
+      <!-- 骨架屏 (Skeleton) -->
+      <div v-if="isLoading && !isRefreshing" class="px-5 mt-4 space-y-3">
+        <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-4 border border-line shadow-sm animate-pulse">
+          <div class="flex justify-between items-center mb-3">
+            <div class="w-1/2 h-5 bg-surface-muted rounded"></div>
+            <div class="w-6 h-6 bg-surface-muted rounded-full"></div>
+          </div>
+          <div class="flex justify-between items-end">
+            <div class="w-16 h-6 bg-surface-muted rounded-md"></div>
+            <div class="w-24 h-6 bg-surface-muted rounded"></div>
+          </div>
+        </div>
       </div>
 
-      <div ref="loadMoreTrigger" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-      <ListEndHint :has-data="clients.length > 0" />
+      <!-- 客户列表 -->
+      <div v-else class="px-5 mt-4 space-y-3">
+        <div v-if="clients.length === 0" class="text-center py-20 text-xs text-muted">
+          {{ labels.noClients }}
+        </div>
+        
+        <template v-else>
+          <div
+            v-for="client in clients"
+            :key="client.id"
+            @click="openDetail(client)"
+            data-testid="client-card"
+            class="bg-surface rounded-xl p-4 border border-line shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
+          >
+            <div class="flex flex-col w-full">
+              <div class="flex justify-between items-center w-full">
+                <h3 class="font-bold text-[15px] text-primary truncate pr-2">{{ client.name }}</h3>
+                <ChevronRight :size="18" class="text-muted shrink-0" />
+              </div>
+              <div class="flex justify-between items-end w-full mt-3">
+                <span class="text-xs font-black font-mono text-primary bg-surface-muted px-2.5 py-1 rounded-md border border-line shadow-sm">
+                  {{ client.client_code || 'S/N' }}
+                </span>
+                <span class="text-xl font-black font-mono tabular-nums tracking-tight leading-none" :class="Number(client.debt) > 0 ? 'text-danger' : 'text-muted'">
+                  $ {{ formatMoney(client.debt) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </template>
+        
+        <!-- 加载更多圈 -->
+        <div v-if="isLoadingMore" class="py-4 text-center">
+          <div class="inline-block w-6 h-6 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
+        </div>
+
+        <div ref="loadMoreTrigger" data-testid="list-end-sentinel" class="h-10 w-full"></div>
+        <ListEndHint :has-data="clients.length > 0" />
+      </div>
     </div>
 
     <!-- 悬浮新增按钮 -->
@@ -104,78 +139,60 @@
         class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
         :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
       >
-        <header class="px-5 py-4 flex items-center justify-between border-b border-line shrink-0 bg-surface">
-          <button @click="closeDetail" class="p-2 -ml-2 rounded-full hover:bg-surface-muted transition-colors"><ArrowLeft :size="20" class="text-primary" /></button>
+        <header class="relative px-5 py-4 flex items-center justify-center border-b border-line shrink-0 bg-surface">
+          <button @click="closeDetail" class="absolute left-4 top-1/2 -translate-y-1/2 p-2 rounded-full hover:bg-surface-muted transition-colors active:scale-90"><ArrowLeft :size="20" class="text-primary" /></button>
           <h2 class="font-bold text-sm text-primary">{{ labels.detailTitle }}</h2>
-          <div class="flex items-center gap-1">
-            <button @click="openEditForm" data-testid="btn-edit-client" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors"><Edit3 :size="18" /></button>
-            <button @click="confirmDelete" data-testid="btn-delete-client" class="p-2 rounded-full text-danger hover:bg-danger/10 transition-colors"><Trash2 :size="18" /></button>
-          </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-5 space-y-6 pb-24 overscroll-contain">
-          <!-- 基本信息 -->
-          <div class="flex flex-col items-center justify-center pt-2">
-            <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-accent to-accent-hover flex items-center justify-center text-white font-black text-3xl shadow-sm mb-3 shrink-0">
+        <div class="flex-1 overflow-y-auto p-4 space-y-4 pb-24 overscroll-contain">
+          
+          <!-- 1. 紧凑头部与操作按钮 -->
+          <div class="flex items-start gap-3">
+            <div class="w-14 h-14 rounded-full bg-gradient-to-tr from-accent to-accent-hover flex items-center justify-center text-white font-black text-2xl shadow-sm shrink-0">
               {{ selectedClient.name.charAt(0).toUpperCase() }}
             </div>
-            <h1 class="text-xl font-bold text-primary text-center px-4">{{ selectedClient.name }}</h1>
-            <p class="text-sm text-muted mt-1">{{ selectedClient.store_name || labels.noStore }}</p>
-            <div class="flex items-center justify-center gap-2 mt-2">
-              <p class="text-xs font-mono text-accent bg-accent/10 px-2 py-0.5 rounded">{{ selectedClient.client_code || 'S/N' }}</p>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-surface-muted text-secondary">{{ selectedClient.client_type || labels.regularClient }}</span>
-            </div>
-          </div>
-
-          <!-- 当前欠款 -->
-          <div class="bg-gradient-to-br from-rose-500 to-rose-600 rounded-xl p-5 shadow-sm">
-            <p class="text-[11px] font-bold text-white/80 uppercase tracking-widest">{{ labels.currentDebt }}</p>
-            <h2 class="text-4xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(selectedClient.debt) }}</h2>
-            <div class="mt-4 pt-4 border-t border-white/20 flex justify-between text-xs text-white/80">
-              <span>{{ labels.creditLimit }}</span>
-              <span class="font-bold font-mono">$ {{ formatMoney(selectedClient.credit_limit) }}</span>
-            </div>
-          </div>
-
-          <!-- 客户信息卡 -->
-          <div class="bg-surface p-4 rounded-xl border border-line space-y-3">
-            <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ labels.clientData }}</h3>
-            <div class="grid grid-cols-2 gap-x-3 gap-y-3 text-xs">
-              <div @click="copyToClipboard(selectedClient.phone, 'phone')" class="cursor-pointer group active:bg-surface-muted p-1.5 rounded-lg -m-1.5 transition-colors">
-                <p class="text-[10px] text-muted uppercase flex items-center gap-1">{{ labels.phone }} <span class="text-accent text-[9px] opacity-0 group-hover:opacity-100">{{ labels.copy }}</span></p>
-                <p data-testid="client-phone-display" class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.phone || '-' }}</p>
+            <div class="flex-1 min-w-0 pt-0.5">
+              <!-- 主显编号，副显名称 -->
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-lg font-bold text-primary font-mono truncate">{{ selectedClient.client_code || 'S/N' }}</h1>
+                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-surface-muted text-secondary truncate max-w-[120px]">{{ selectedClient.client_type || labels.regularClient }}</span>
               </div>
-              <div @click="copyToClipboard(selectedClient.rif_or_cedula, 'rif')" class="cursor-pointer group active:bg-surface-muted p-1.5 rounded-lg -m-1.5 transition-colors">
-                <p class="text-[10px] text-muted uppercase flex items-center gap-1">RIF <span class="text-accent text-[9px] opacity-0 group-hover:opacity-100">{{ labels.copy }}</span></p>
-                <p class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.rif_or_cedula || '-' }}</p>
-              </div>
-              <div class="col-span-2">
-                <p class="text-[10px] text-muted uppercase">{{ labels.address }}</p>
-                <div class="flex items-start justify-between mt-0.5">
-                  <p class="font-bold text-primary flex-1 pr-2">{{ selectedClient.address || '-' }}</p>
-                  <button v-if="selectedClient.address" @click.stop="openMap(selectedClient.address)" class="shrink-0 px-2 py-1 bg-accent/10 text-accent rounded-lg text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-transform"><MapPin :size="12" /> {{ labels.goBtn }}</button>
-                </div>
-              </div>
+              <p class="text-sm font-bold text-primary truncate mt-0.5">{{ selectedClient.name }}</p>
+              <p class="text-[11px] text-muted truncate mt-0.5">{{ selectedClient.store_name || labels.noStore }}</p>
+            </div>
+            <div class="flex items-center gap-0.5 shrink-0 -mr-2">
+              <button @click="openEditForm" data-testid="btn-edit-client" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors active:scale-90"><Edit3 :size="18" /></button>
+              <button @click="confirmDelete" data-testid="btn-delete-client" class="p-2 rounded-full text-danger hover:bg-danger/10 transition-colors active:scale-90"><Trash2 :size="18" /></button>
             </div>
           </div>
 
-          <!-- 账龄卡 -->
-          <div v-if="currentAging" class="bg-surface p-4 rounded-xl border border-line space-y-3">
-            <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ labels.agingTitle }}</h3>
-            <div class="grid grid-cols-4 gap-2 text-center text-xs">
-              <div><p class="text-[10px] text-muted">{{ labels.agingCurrent }}</p><p class="font-bold text-primary font-mono mt-1">${{ currentAging.current.toFixed(2) }}</p></div>
-              <div><p class="text-[10px] text-muted">{{ labels.aging1_30 }}</p><p class="font-bold text-warning font-mono mt-1">${{ currentAging.overdue_1_30.toFixed(2) }}</p></div>
-              <div><p class="text-[10px] text-muted">{{ labels.aging31_60 }}</p><p class="font-bold text-danger font-mono mt-1">${{ currentAging.overdue_31_60.toFixed(2) }}</p></div>
-              <div><p class="text-[10px] text-muted">{{ labels.aging60Plus }}</p><p class="font-bold text-danger font-mono mt-1">${{ currentAging.overdue_60_plus.toFixed(2) }}</p></div>
+          <!-- 2. 欠款与信用额度 (并排紧凑版) -->
+          <div class="bg-gradient-to-br from-rose-500 to-rose-600 rounded-xl p-4 shadow-sm flex items-center justify-between">
+            <div>
+              <p class="text-[10px] font-bold text-white/80 uppercase tracking-widest">{{ labels.currentDebt }}</p>
+              <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-0.5">$ {{ formatMoney(selectedClient.debt) }}</h2>
+            </div>
+            <div class="text-right border-l border-white/20 pl-4">
+              <p class="text-[10px] font-bold text-white/80 uppercase tracking-widest">{{ labels.creditLimit }}</p>
+              <p class="text-base font-bold text-white font-mono mt-0.5">$ {{ formatMoney(selectedClient.credit_limit) }}</p>
             </div>
           </div>
 
-          <!-- 历史订单 -->
-          <div class="space-y-2">
+          <!-- 详情页骨架屏 -->
+          <div v-if="isDetailLoading" class="space-y-4 animate-pulse">
+            <div class="bg-surface p-4 rounded-xl border border-line space-y-3">
+              <div class="w-1/3 h-4 bg-surface-muted rounded"></div>
+              <div class="h-16 bg-surface-muted rounded-xl"></div>
+              <div class="h-16 bg-surface-muted rounded-xl"></div>
+            </div>
+          </div>
+
+          <!-- 3. 历史订单 (提上来优先展示) -->
+          <div v-else class="space-y-2">
             <div class="flex justify-between items-center mb-1">
               <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider ml-1">{{ labels.orderHistory }}</h3>
               <button
-                @click="showHistoryModal = true; startDate = ''; endDate = ''; paymentSearch = ''"
+                @click="showHistoryModal = true"
                 class="text-[10px] font-bold text-success bg-success/10 px-2 py-1 rounded-lg flex items-center gap-1 active:scale-95 transition-transform"
               >
                 <Clock :size="12" />
@@ -217,14 +234,47 @@
               </div>
             </div>
           </div>
+
+          <!-- 4. 账龄卡 (紧凑化) -->
+          <div v-if="currentAging && !isDetailLoading" class="bg-surface p-3 rounded-xl border border-line">
+            <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ labels.agingTitle }}</h3>
+            <div class="grid grid-cols-4 gap-1 text-center text-xs">
+              <div><p class="text-[9px] text-muted">{{ labels.agingCurrent }}</p><p class="font-bold text-primary font-mono mt-0.5">${{ currentAging.current.toFixed(2) }}</p></div>
+              <div><p class="text-[9px] text-muted">{{ labels.aging1_30 }}</p><p class="font-bold text-warning font-mono mt-0.5">${{ currentAging.overdue_1_30.toFixed(2) }}</p></div>
+              <div><p class="text-[9px] text-muted">{{ labels.aging31_60 }}</p><p class="font-bold text-danger font-mono mt-0.5">${{ currentAging.overdue_31_60.toFixed(2) }}</p></div>
+              <div><p class="text-[9px] text-muted">{{ labels.aging60Plus }}</p><p class="font-bold text-danger font-mono mt-0.5">${{ currentAging.overdue_60_plus.toFixed(2) }}</p></div>
+            </div>
+          </div>
+
+          <!-- 5. 客户基本信息卡 (放最后) -->
+          <div class="bg-surface p-3 rounded-xl border border-line space-y-2">
+            <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ labels.clientData }}</h3>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div @click="copyToClipboard(selectedClient.phone, 'phone')" class="cursor-pointer group active:bg-surface-muted p-1.5 rounded-lg -m-1.5 transition-colors">
+                <p class="text-[9px] text-muted uppercase flex items-center gap-1">{{ labels.phone }} <span class="text-accent text-[8px] opacity-0 group-hover:opacity-100">{{ labels.copy }}</span></p>
+                <p data-testid="client-phone-display" class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.phone || '-' }}</p>
+              </div>
+              <div @click="copyToClipboard(selectedClient.rif_or_cedula, 'rif')" class="cursor-pointer group active:bg-surface-muted p-1.5 rounded-lg -m-1.5 transition-colors">
+                <p class="text-[9px] text-muted uppercase flex items-center gap-1">RIF <span class="text-accent text-[8px] opacity-0 group-hover:opacity-100">{{ labels.copy }}</span></p>
+                <p class="font-mono font-bold text-primary mt-0.5">{{ selectedClient.rif_or_cedula || '-' }}</p>
+              </div>
+              <div class="col-span-2">
+                <p class="text-[9px] text-muted uppercase">{{ labels.address }}</p>
+                <div class="flex items-start justify-between mt-0.5">
+                  <p class="font-bold text-primary flex-1 pr-2 text-[11px]">{{ selectedClient.address || '-' }}</p>
+                  <button v-if="selectedClient.address" @click.stop="openMap(selectedClient.address)" class="shrink-0 px-1.5 py-0.5 bg-accent/10 text-accent rounded text-[9px] font-bold flex items-center gap-1 active:scale-95 transition-transform"><MapPin :size="10" /> {{ labels.goBtn }}</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- 底部操作栏 -->
         <div class="absolute bottom-0 inset-x-0 p-3 bg-surface border-t border-line flex items-center gap-2 pb-[calc(env(safe-area-inset-bottom)+12px)] z-20">
-          <button @click="shareMobileStatement" class="flex-1 h-12 bg-info/10 text-info rounded-xl flex items-center justify-center"><FileText :size="22" /></button>
-          <button v-if="selectedClient.phone" @click="sendMobileWhatsApp" class="flex-1 h-12 bg-[#25D366]/10 text-[#25D366] rounded-xl flex items-center justify-center"><MessageCircle :size="22" /></button>
-          <a v-if="selectedClient.phone" :href="`tel:${selectedClient.phone}`" class="flex-1 h-12 bg-accent/10 text-accent rounded-xl flex items-center justify-center"><Phone :size="22" /></a>
-          <button v-if="Number(selectedClient.debt) > 0" @click="showPayModal = true" class="flex-1 h-12 bg-success text-white rounded-xl flex items-center justify-center"><HandCoins :size="22" /></button>
+          <button @click="shareMobileStatement" class="flex-1 h-12 bg-info/10 text-info rounded-xl flex items-center justify-center active:scale-95 transition-transform"><FileText :size="22" /></button>
+          <button v-if="selectedClient.phone" @click="sendMobileWhatsApp" class="flex-1 h-12 bg-[#25D366]/10 text-[#25D366] rounded-xl flex items-center justify-center active:scale-95 transition-transform"><MessageCircle :size="22" /></button>
+          <a v-if="selectedClient.phone" :href="`tel:${selectedClient.phone}`" class="flex-1 h-12 bg-accent/10 text-accent rounded-xl flex items-center justify-center active:scale-95 transition-transform"><Phone :size="22" /></a>
+          <button v-if="Number(selectedClient.debt) > 0" @click="showPayModal = true" class="flex-1 h-12 bg-success text-white rounded-xl flex items-center justify-center active:scale-95 transition-transform"><HandCoins :size="22" /></button>
         </div>
       </div>
     </Teleport>
@@ -237,9 +287,11 @@
         :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
       >
         <header class="px-5 py-4 flex items-center justify-between border-b border-line shrink-0">
-          <button @click="closeForm" class="text-secondary font-bold text-sm">{{ labels.cancel }}</button>
+          <button @click="closeForm" class="text-secondary font-bold text-sm active:opacity-50">{{ labels.cancel }}</button>
           <h2 class="font-bold text-sm text-primary">{{ drawerMode === 'create' ? labels.newClient : labels.editClient }}</h2>
-          <button @click="saveClient" data-testid="btn-save-client" class="text-accent font-bold text-sm">{{ labels.save }}</button>
+          <button @click="saveClient" :disabled="isSaving" data-testid="btn-save-client" class="text-accent font-bold text-sm active:opacity-50 disabled:opacity-50">
+            {{ isSaving ? '...' : labels.save }}
+          </button>
         </header>
         <div class="flex-1 overflow-y-auto p-5 space-y-4 pb-24">
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.clientCode }}</label><input v-model="formData.client_code" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
@@ -281,7 +333,8 @@
               </div>
             </div>
             <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3 bg-surface">
-              <div v-for="pay in clientPayments" :key="pay.id" class="bg-success/10 rounded-xl p-4 border border-success/30 flex justify-between items-center">
+              <div v-if="clientPayments.length === 0" class="text-center py-10 text-xs text-muted">{{ labels.noPayments }}</div>
+              <div v-else v-for="pay in clientPayments" :key="pay.id" class="bg-success/10 rounded-xl p-4 border border-success/30 flex justify-between items-center">
                 <div>
                   <p class="font-bold text-success text-lg font-mono tabular-nums">+ ${{ Number(pay.amount_usd).toFixed(2) }}</p>
                   <p class="text-[11px] text-muted font-mono mt-1">{{ pay.timestamp }}</p>
@@ -296,14 +349,36 @@
       </Transition>
     </Teleport>
 
+    <!-- 对账单图片预览弹窗 -->
+    <Teleport to="body">
+      <div v-if="showShareModal" class="fixed inset-0 z-[250] flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm p-4" @click.self="closeShareModal">
+        <div class="w-full max-w-sm bg-surface rounded-2xl p-4 flex flex-col items-center shadow-2xl">
+          <h3 class="font-bold text-primary mb-1 text-sm">{{ labels.accountStatement }}</h3>
+          <p class="text-[10px] text-muted mb-4 text-center">{{ labels.shareHint }}</p>
+          <div class="w-full h-[60vh] bg-white rounded-lg border border-line mb-4 overflow-hidden relative flex items-center justify-center">
+            <div v-if="!shareImageUrl" class="animate-spin w-8 h-8 rounded-full border-2 border-accent/30 border-t-accent"></div>
+            <img v-else :src="shareImageUrl" class="w-full h-full object-contain" />
+          </div>
+          <div class="flex w-full gap-2">
+            <button @click="downloadImage" class="flex-1 py-3 bg-success text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
+              <Download :size="18" /> Descargar
+            </button>
+            <button @click="closeShareModal" class="flex-1 py-3 bg-accent text-white rounded-xl font-bold active:scale-95 transition-transform">{{ labels.close }}</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- 收款弹窗 -->
     <Teleport to="body">
       <div v-if="showPayModal" class="fixed inset-0 z-[200] flex flex-col justify-end">
         <div class="absolute inset-0 bg-black/60" @click="showPayModal = false"></div>
         <div class="relative w-full bg-surface rounded-t-3xl p-5 z-[210] pb-[calc(env(safe-area-inset-bottom)+20px)]">
           <h2 class="font-bold text-sm text-primary mb-4">{{ labels.collectDebt }}</h2>
-          <input type="number" v-model="payAmount" :placeholder="labels.amount" class="w-full bg-surface-raised border border-line rounded-xl p-3 mb-4" />
-          <button @click="submitRepay" class="w-full py-3 bg-success text-white rounded-xl font-bold">{{ labels.confirm }}</button>
+          <input type="number" v-model="payAmount" :placeholder="labels.amount" class="w-full bg-surface-raised border border-line rounded-xl p-3 mb-4 outline-none" />
+          <button @click="submitRepay" :disabled="isRepaying" class="w-full py-3 bg-success text-white rounded-xl font-bold active:scale-95 transition-transform disabled:opacity-50">
+            {{ isRepaying ? '...' : labels.confirm }}
+          </button>
         </div>
       </div>
     </Teleport>
@@ -314,7 +389,7 @@
 <script setup>
 import { useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2, Clock, X, Calendar, ChevronDown, Users } from "lucide-vue-next";
+import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, CheckCircle2, Clock, X, Calendar, ChevronDown, Users, Download } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -329,12 +404,14 @@ const labels = {
   clientData: "Datos del Cliente", phone: "Teléfono", copy: "(Copiar)", address: "Dirección", goBtn: "Ir",
   agingTitle: "Resumen de Antigüedad", agingCurrent: "Por Vencer", aging1_30: "1-30 Días", aging31_60: "31-60 Días", aging60Plus: "60+ Días",
   orderHistory: "Historial de Pedidos", viewPayments: "Ver Pagos", noOrders: "Sin pedidos registrados.", paid: "Pagado",
-  paymentHistory: "Historial de Pagos", searchPayment: "Buscar pago...", from: "Desde", to: "Hasta", noPayments: "Sin pagos registrados.",
+  paymentHistory: "Historial de Pagos", noPayments: "Sin pagos registrados.",
   collectDebt: "Cobro de Deuda", amount: "Monto", confirm: "Confirmar",
   cancel: "Cancelar", newClient: "Nuevo Cliente", editClient: "Editar Cliente", save: "Guardar",
   clientCode: "Código Cliente", name: "Nombre", store: "Tienda", rifCedula: "RIF / Cédula",
   clientType: "Tipo de Cliente", typeRegular: "Regular", typeTaller: "Taller", typeMayor: "Mayorista",
   paymentTerms: "Plazo", days: "Días",
+  pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar",
+  accountStatement: "Estado de Cuenta", shareHint: "Mantén presionada la imagen para guardarla o enviarla.", close: "Cerrar"
 };
 
 const { showSuccessModal, showToast } = useNotifications();
@@ -342,7 +419,7 @@ const { showSuccessModal, showToast } = useNotifications();
 // ============ 分页与搜索状态 ============
 const clients = ref([]);
 const searchQuery = ref("");
-const statusFilter = ref("DEBT");
+const statusFilter = ref("ALL");
 const page = ref(1);
 const pageSize = 20;
 const hasMore = ref(true);
@@ -359,6 +436,13 @@ const currentAging = ref(null);
 const clientOrders = ref([]);
 const clientPayments = ref([]);
 const showHistoryModal = ref(false);
+const isSaving = ref(false);
+const isRepaying = ref(false);
+const isDetailLoading = ref(false);
+const showShareModal = ref(false);
+const shareImageUrl = ref("");
+const isGeneratingPdf = ref(false);
+
 
 const translatePaymentStatus = (status) => {
   if (status === 'PAID') return 'PAGADO';
@@ -369,7 +453,47 @@ const translatePaymentStatus = (status) => {
 
 const formatMoney = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// ============ 无限滚动与加载逻辑 ============
+// ============ 下拉刷新逻辑 ============
+const startY = ref(0);
+const pullDistance = ref(0);
+const isRefreshing = ref(false);
+const isSwipingDown = ref(false);
+
+const onTouchStart = (e) => {
+  if (window.scrollY > 0 || isRefreshing.value) return;
+  startY.value = e.touches[0].clientY;
+  isSwipingDown.value = true;
+};
+
+const onTouchMove = (e) => {
+  if (!isSwipingDown.value) return;
+  const currentY = e.touches[0].clientY;
+  const diff = currentY - startY.value;
+  if (diff > 0 && window.scrollY <= 0) {
+    pullDistance.value = Math.pow(diff, 0.85); 
+    if (pullDistance.value > 80) pullDistance.value = 80 + (pullDistance.value - 80) * 0.2;
+  }
+};
+
+const onTouchEnd = () => {
+  if (!isSwipingDown.value) return;
+  isSwipingDown.value = false;
+  if (pullDistance.value > 60) {
+    triggerRefresh();
+  } else {
+    pullDistance.value = 0;
+  }
+};
+
+const triggerRefresh = async () => {
+  isRefreshing.value = true;
+  pullDistance.value = 50; 
+  await fetchClients(true);
+  isRefreshing.value = false;
+  pullDistance.value = 0;
+};
+
+// ============ 数据请求逻辑 ============
 const fetchClients = async (reset = false) => {
   if (reset) {
     page.value = 1;
@@ -420,29 +544,31 @@ const openDetail = async (client) => {
   currentAging.value = null;
   clientOrders.value = [];
   clientPayments.value = [];
-  
-  // 1. 获取账龄
-  try {
-    const res = await apiFetch(`/api/clients/${client.id}/aging`);
-    if (res.ok) currentAging.value = await res.json();
-  } catch (e) {}
+  isDetailLoading.value = true;
 
-  // 2. 获取历史订单（按 client_id 精准查）
-  try {
-    const res = await apiFetch(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=50`);
-    if (res.ok) {
-      const data = await res.json();
-      clientOrders.value = data.items;
-    }
-  } catch (e) {}
+  // 并发拉取三个接口，提升速度
+  await Promise.allSettled([
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/clients/${client.id}/aging`);
+        if (res.ok) currentAging.value = await res.json();
+      } catch (e) {}
+    })(),
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=50`);
+        if (res.ok) clientOrders.value = (await res.json()).items;
+      } catch (e) {}
+    })(),
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/clients/${encodeURIComponent(client.name)}/payments`);
+        if (res.ok) clientPayments.value = await res.json();
+      } catch (e) {}
+    })()
+  ]);
 
-  // 3. 获取还款记录
-  try {
-    const res = await apiFetch(`/api/clients/${encodeURIComponent(client.name)}/payments`);
-    if (res.ok) {
-      clientPayments.value = await res.json();
-    }
-  } catch (e) {}
+  isDetailLoading.value = false;
 };
 
 const jumpToOrder = (orderId) => {
@@ -473,9 +599,20 @@ const openEditForm = () => {
 };
 
 const closeForm = () => { drawerMode.value = "read"; };
+const closeShareModal = () => {
+  showShareModal.value = false;
+  if (shareImageUrl.value) {
+    setTimeout(() => {
+      URL.revokeObjectURL(shareImageUrl.value);
+      shareImageUrl.value = "";
+    }, 300); // 等动画结束再释放
+  }
+};
 
 const saveClient = async () => {
-  if (!formData.value.name) return showSuccessModal("El nombre es obligatorio");
+  if (!formData.value.name || isSaving.value) return showSuccessModal("El nombre es obligatorio");
+  isSaving.value = true;
+  
   const isCreate = drawerMode.value === "create";
   const url = isCreate ? "/api/clients" : `/api/clients/${formData.value.id}`;
   const method = isCreate ? "POST" : "PUT";
@@ -490,7 +627,11 @@ const saveClient = async () => {
       const err = await res.json();
       showSuccessModal(`Error: ${err.detail || "Desconocido"}`);
     }
-  } catch (e) { showSuccessModal("Error de red"); }
+  } catch (e) { 
+    showSuccessModal("Error de red"); 
+  } finally {
+    isSaving.value = false;
+  }
 };
 
 const confirmDelete = async () => {
@@ -502,7 +643,8 @@ const confirmDelete = async () => {
 };
 
 const submitRepay = async () => {
-  if (payAmount.value <= 0) return showToast("Monto inválido", "error");
+  if (payAmount.value <= 0 || isRepaying.value) return showToast("Monto inválido", "error");
+  isRepaying.value = true;
   try {
     const res = await apiFetch("/api/clients/repay", {
       method: "POST",
@@ -524,11 +666,72 @@ const submitRepay = async () => {
     }
   } catch (e) {
     showToast("Error de red", "error");
+  } finally {
+    isRepaying.value = false;
   }
 };
 
-const shareMobileStatement = () => showToast("Generando PDF...");
-const sendMobileWhatsApp = () => showToast("Abriendo WhatsApp...");
+const copyToClipboard = (text, field) => {
+  if (!text) return;
+  const textArea = document.createElement("textarea");
+  textArea.value = text;
+  textArea.style.position = "fixed"; textArea.style.opacity = "0";
+  document.body.appendChild(textArea);
+  textArea.select();
+  try { document.execCommand('copy'); } catch (err) {}
+  textArea.remove();
+  showToast("Copiado con éxito", "success");
+};
+
+const openMap = (address) => {
+  if (!address) return;
+  const query = encodeURIComponent(address);
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) window.location.href = `maps://maps.apple.com/?q=${query}`;
+  else window.location.href = `geo:0,0?q=${query}`;
+};
+
+const shareMobileStatement = async () => {
+  // 如果一直卡住，加个强制解锁
+  if (isGeneratingPdf.value) {
+    isGeneratingPdf.value = false;
+    return;
+  }
+  isGeneratingPdf.value = true;
+  showToast("Generando estado de cuenta...", "info");
+  
+  try {
+    const res = await apiFetch(`/api/clients/${selectedClient.value.id}/statement-image`);
+    if (res.ok) {
+      const blob = await res.blob();
+      if (shareImageUrl.value) URL.revokeObjectURL(shareImageUrl.value);
+      shareImageUrl.value = URL.createObjectURL(blob);
+      showShareModal.value = true;
+    } else {
+      showToast("Error al generar PDF", "error");
+    }
+  } catch (e) {
+    showToast("Error de red", "error");
+  } finally {
+    isGeneratingPdf.value = false;
+  }
+};
+
+const downloadImage = () => {
+  if (!shareImageUrl.value) return;
+  const a = document.createElement("a");
+  a.href = shareImageUrl.value;
+  a.download = `Cuenta_${selectedClient.value.client_code || selectedClient.value.id}.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+};
+
+const sendMobileWhatsApp = () => {
+  if (!selectedClient.value.phone) return;
+  const phone = selectedClient.value.phone.replace(/\D/g, '');
+  const text = encodeURIComponent(`Hola ${selectedClient.value.name}, le saludamos de TOS ERP.`);
+  window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
+};
 
 // ============ 触底加载监听 ============
 const loadMoreTrigger = ref(null);
@@ -548,7 +751,6 @@ onUnmounted(() => {
   if (searchTimeout) clearTimeout(searchTimeout);
 });
 
-// DOM 重建时重新挂载
 watch(loadMoreTrigger, (el) => {
   if (!observer) return;
   observer.disconnect();
