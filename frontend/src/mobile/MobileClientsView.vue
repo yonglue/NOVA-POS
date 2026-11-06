@@ -149,7 +149,7 @@
           <!-- 1. 紧凑头部与操作按钮 -->
           <div class="flex items-start gap-3">
             <div class="w-14 h-14 rounded-full bg-gradient-to-tr from-accent to-accent-hover flex items-center justify-center text-white font-black text-2xl shadow-sm shrink-0">
-              {{ selectedClient.name.charAt(0).toUpperCase() }}
+              {{ (selectedClient?.name || '?').charAt(0).toUpperCase() }}
             </div>
             <div class="flex-1 min-w-0 pt-0.5">
               <!-- 主显编号，副显名称 -->
@@ -590,7 +590,7 @@ const isSwiping = ref(false);
 const openCreateForm = () => {
   formData.value = { client_code: "", name: "", store_name: "", phone: "", rif_or_cedula: "", address: "", credit_limit: 500, payment_terms: 30, client_type: "Regular" };
   drawerMode.value = "create";
-  selectedClient.value = {};
+  selectedClient.value = { name: 'Nuevo' }; // 避免渲染时为空
 };
 
 const openEditForm = () => {

@@ -100,7 +100,7 @@
                 </div>
               </div>
               <div class="text-right shrink-0">
-                <p class="font-black text-base text-accent font-mono tabular-nums">${{ Number(order.totalUsd).toFixed(2) }}</p>
+                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ Number(order.totalUsd).toFixed(2) }}</p>
                 <p v-if="(order.payment_status || order.paymentStatus) !== 'PAID'" class="text-[10px] text-danger font-bold mt-0.5">
                   {{ labels.owed }}: ${{ (order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0)).toFixed(2) }}
                 </p>
@@ -144,7 +144,12 @@
           </div>
           <div class="flex-1 overflow-y-auto bg-surface-raised p-4">
             <div ref="receiptRef" class="bg-white p-6 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
-              <div class="text-center border-b-2 border-gray-800 pb-4 mb-4">
+              <div class="text-center border-b-2 border-gray-800 pb-4 mb-4 relative">
+                <!-- 已退款水印印章 -->
+                <div v-if="selectedOrder.status === 'REFUNDED'" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10 opacity-30 transform -rotate-12">
+                  <span class="text-4xl font-black text-rose-600 border-4 border-rose-600 px-4 py-2 rounded-xl tracking-widest uppercase">ANULADO</span>
+                </div>
+
                 <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
                 <p class="text-xs font-bold text-gray-700">AUTOPARTES VENEZUELA</p>
                 <p class="text-[10px] text-gray-500 mt-1">Valera, Trujillo - Venezuela</p>
@@ -190,8 +195,31 @@
               <div class="mt-8 text-center text-[9px] text-gray-400">Generado por TOS ERP</div>
             </div>
           </div>
-          <div v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'" class="p-4 bg-surface border-t border-line shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)]">
-            <button @click="openPayModal" class="w-full py-3.5 bg-success text-white rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform shadow-lg">
+          <!-- 底部固定操作栏 -->
+          <div class="p-4 bg-surface border-t border-line shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)] flex gap-3">
+            <!-- 退货按钮 -->
+            <button 
+              v-if="selectedOrder.status !== 'REFUNDED'"
+              @click="handleRefund" 
+              :disabled="isRefunding" 
+              class="flex-1 py-3.5 bg-danger/10 text-danger rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform disabled:opacity-50"
+            >
+              <div v-if="isRefunding" class="w-5 h-5 rounded-full border-2 border-danger/30 border-t-danger animate-spin"></div>
+              <RotateCcw v-else :size="20" />
+              {{ labels.refundBtn }}
+            </button>
+            
+            <!-- 已退款时显示纯文本提示 -->
+            <div v-else class="flex-1 py-3.5 bg-surface-muted text-muted rounded-xl font-bold text-sm flex justify-center items-center gap-2">
+              Pedido Anulado
+            </div>
+
+            <!-- 收款按钮 (未付清才显示) -->
+            <button 
+              v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' && selectedOrder.status !== 'REFUNDED'"
+              @click="openPayModal" 
+              class="flex-1 py-3.5 bg-success text-white rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform shadow-lg"
+            >
               <Wallet :size="20" /> {{ labels.collectBtn }}
             </button>
           </div>
@@ -199,6 +227,31 @@
       </div>
     </Transition>
   </div>
+
+  <!-- 退货二次确认弹窗 -->
+  <Teleport to="body">
+    <Transition name="slide-down">
+      <div v-if="showRefundConfirm" class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 px-4" @click.self="showRefundConfirm = false">
+        <div class="bg-surface w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden flex flex-col p-6 text-center">
+          <div class="w-16 h-16 bg-danger/10 text-danger rounded-full flex items-center justify-center mx-auto mb-4">
+            <RotateCcw :size="32" />
+          </div>
+          <h2 class="font-bold text-xl text-primary mb-2">{{ labels.refundConfirmTitle }}</h2>
+          <p class="text-sm text-muted mb-6 leading-relaxed">{{ labels.refundConfirmDesc }}</p>
+          
+          <div class="flex flex-col gap-2 w-full">
+            <button @click="executeRefund" :disabled="isRefunding" class="w-full py-3.5 bg-danger text-white rounded-xl font-bold active:scale-95 transition-transform disabled:opacity-50 flex justify-center items-center gap-2">
+              <div v-if="isRefunding" class="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin"></div>
+              <span v-else>Sí, Reembolsar</span>
+            </button>
+            <button @click="showRefundConfirm = false" :disabled="isRefunding" class="w-full py-3.5 bg-surface-muted text-primary rounded-xl font-bold active:scale-95 transition-transform">
+              {{ labels.cancel }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
 
   <!-- 收款弹窗 -->
   <Teleport to="body">
@@ -242,7 +295,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, Phone, MessageCircle, Download, Wallet, TrendingUp } from "lucide-vue-next";
+import { FileText, Search, X, Phone, MessageCircle, Download, Wallet, TrendingUp, RotateCcw } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
@@ -259,6 +312,8 @@ const labels = {
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
+  refundBtn: "Reembolsar", refunded: "Reembolsado", refundConfirmTitle: "Confirmar Reembolso", 
+  refundConfirmDesc: "¿Estás seguro de anular este pedido? El stock será devuelto y la deuda del cliente se ajustará automáticamente.",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 };
 
@@ -391,6 +446,42 @@ const downloadReceipt = async () => {
     alert("Error al generar imagen");
   } finally {
     isDownloading.value = false;
+  }
+};
+
+
+const isRefunding = ref(false);
+const showRefundConfirm = ref(false); // 控制二次确认弹窗
+
+// 点击退货按钮，先打开弹窗
+const handleRefund = () => {
+  if (!selectedOrder.value || isRefunding.value) return;
+  showRefundConfirm.value = true;
+};
+
+// 真正执行退货
+const executeRefund = async () => {
+  if (!selectedOrder.value || isRefunding.value) return;
+  
+  isRefunding.value = true;
+  try {
+    const res = await apiFetch(`/api/pos/orders/${selectedOrder.value.dbId}/refund`, {
+      method: "POST"
+    });
+    if (res.ok) {
+      showToast("Reembolso exitoso", "success");
+      selectedOrder.value = null;
+      fetchOrders(true); // 重新拉取第一页刷新列表
+      window.dispatchEvent(new Event('refresh-app-data'));
+    } else {
+      const err = await res.json();
+      showToast(`Error: ${err.detail || 'Desconocido'}`, "error");
+    }
+  } catch (e) {
+    showToast("Error de red", "error");
+  } finally {
+    isRefunding.value = false;
+    showRefundConfirm.value = false;
   }
 };
 
