@@ -470,10 +470,12 @@ def refund_pos_order(
                 )
             part = candidates[0]
 
+        # 🌟 修复 P0：兼容旧订单，优先使用 base_quantity 回补真实库存
+        refund_base_qty = item.base_quantity if item.base_quantity and item.base_quantity > 0 else item.quantity
         restored = session.exec(
             update(AutoPart)
             .where(AutoPart.id == part.id)
-            .values(stock=AutoPart.stock + item.quantity)
+            .values(stock=AutoPart.stock + refund_base_qty)
         )
         if restored.rowcount != 1:
             session.rollback()
@@ -483,7 +485,7 @@ def refund_pos_order(
             part_oem=part.oem,
             part_name=item.name,
             type="REFUND",
-            quantity=item.quantity,
+            quantity=refund_base_qty,
             unit_price=item.price_usd,
             total_amount=item.subtotal_usd,
             customer_or_supplier=f"退货回滚-{order.client_name}",
@@ -510,14 +512,19 @@ def refund_pos_order(
                 )
             client = candidates[0]
 
-        reversed_debt = session.exec(
-            update(Client)
-            .where(Client.id == client.id)
-            .values(debt=Client.debt - order.total_usd)
-        )
-        if reversed_debt.rowcount != 1:
-            session.rollback()
-            raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
+        # 🌟 修复 P0：只冲减未支付的欠款，防止客户欠款变成负数
+        unpaid_amount = max(0.0, order.total_usd - (order.paid_amount_usd or 0.0))
+        print(f"🚨 退货调试: 订单总额={order.total_usd}, 已付={order.paid_amount_usd}, 应扣欠款={unpaid_amount}, 客户当前欠款={client.debt}")
+        
+        if unpaid_amount > 0:
+            reversed_debt = session.exec(
+                update(Client)
+                .where(Client.id == client.id)
+                .values(debt=Client.debt - unpaid_amount)
+            )
+            if reversed_debt.rowcount != 1:
+                session.rollback()
+                raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
 
     session.commit()
 
