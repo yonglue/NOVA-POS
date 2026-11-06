@@ -274,8 +274,14 @@ const loadDashboardData = async () => {
       const r = await rateRes.json();
       bcvRate.value = r.rate || 36.50;
     }
-    if (txRes.ok) recentTransactions.value = await txRes.json();
-    if (ordersRes.ok) recentOrders.value = (await ordersRes.json()).items || [];
+    if (txRes.ok) {
+      const txData = await txRes.json();
+      recentTransactions.value = Array.isArray(txData) ? txData : (txData.items || []);
+    }
+    if (ordersRes.ok) {
+      const oData = await ordersRes.json();
+      recentOrders.value = Array.isArray(oData) ? oData : (oData.items || []);
+    }
 
   } catch (err) {
     console.error(err);
