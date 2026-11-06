@@ -197,7 +197,12 @@ def client_repayment(
     if payload.amount_paid <= 0:
         raise HTTPException(status_code=400, detail="El monto a pagar debe ser mayor a 0")
         
-    client = session.exec(select(Client).where(Client.name == payload.client_name)).first()
+    # 🌟 优先使用 client_id，兼容旧版仅传 name 的请求
+    if getattr(payload, 'client_id', None):
+        client = session.get(Client, payload.client_id)
+    else:
+        client = session.exec(select(Client).where(Client.name == payload.client_name)).first()
+        
     if not client:
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
 
@@ -287,6 +292,7 @@ def client_repayment(
 
     # 4. 记录流水
     payment_record = ClientPaymentRecord(
+        client_id=client.id,
         client_name=client.name,
         amount_usd=float(amount_usd_eq),
         payment_method=payload.payment_method,
@@ -319,12 +325,24 @@ def get_client_payments(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("fiado:access")),
 ):
-    records = session.exec(
-        select(ClientPaymentRecord)
-        .where(ClientPaymentRecord.client_name == client_name)
-        .order_by(ClientPaymentRecord.id.desc())
-    ).all()
-    return records
+    # 🌟 先找客户，实现 双键兼容 (ID 优先，老数据退回名字)
+    client = session.exec(select(Client).where(Client.name == client_name)).first()
+    
+    if client:
+        # 查这个 ID 的记录，或者老数据的名字记录
+        from sqlalchemy import or_
+        stmt = select(ClientPaymentRecord).where(
+            or_(
+                ClientPaymentRecord.client_id == client.id,
+                ClientPaymentRecord.client_name == client_name
+            )
+        ).order_by(ClientPaymentRecord.id.desc())
+    else:
+        stmt = select(ClientPaymentRecord).where(
+            ClientPaymentRecord.client_name == client_name
+        ).order_by(ClientPaymentRecord.id.desc())
+        
+    return session.exec(stmt).all()
 
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(
@@ -402,8 +420,14 @@ def get_client_statement(
     orders = session.exec(
         select(Order).where((Order.client_id == client_id) | (Order.client_name == client.name))
     ).all()
+    from sqlalchemy import or_
     payments = session.exec(
-        select(ClientPaymentRecord).where(ClientPaymentRecord.client_name == client.name)
+        select(ClientPaymentRecord).where(
+            or_(
+                ClientPaymentRecord.client_id == client_id,
+                ClientPaymentRecord.client_name == client.name
+            )
+        )
     ).all()
     
     pdf_bytes = generate_client_statement(client, orders, payments, lang=lang)

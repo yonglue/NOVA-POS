@@ -579,6 +579,7 @@ const submitOrderPayment = async () => {
     const res = await apiFetch("/api/clients/repay", {
       method: "POST",
       body: JSON.stringify({
+        client_id: selectedOrder.value.clientId,
         client_name: clientName,
         amount_paid: payAmount.value,
         currency: "USD",
