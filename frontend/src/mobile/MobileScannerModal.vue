@@ -382,7 +382,6 @@ const showResult = ref(false)
 const lastScannedCode = ref('')
 const matchedItems = ref([])
 const selectedItem = ref(null)
-const allParts = ref([])
 
 // ─── 连续模式新增状态 ───
 const cartItems = ref([])          // [{ part, quantity }]
@@ -395,20 +394,12 @@ const totalQty = computed(() =>
   cartItems.value.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0)
 )
 
-const showToast = (msg) => {
+const showToast = async (msg) => {
   toastMsg.value = msg
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { toastMsg.value = '' }, 1500)
 }
 
-// ─── 原逻辑：预加载商品 ───
-const preloadParts = async () => {
-  if (allParts.value.length > 0) return
-  try {
-    const res = await apiFetch('/api/parts')
-    if (res.ok) allParts.value = await res.json()
-  } catch (e) {}
-}
 
 const startScanner = async () => {
   try {
@@ -457,7 +448,7 @@ const startScanner = async () => {
 
 
 // ─── 扫码成功：核心分流 ───
-const handleScanSuccess = (code) => {
+const handleScanSuccess = async (code) => {
   if (!code) return
 
   // 连续模式：900ms 冷却，防止同一码被多帧重复识别
@@ -482,12 +473,18 @@ const handleScanSuccess = (code) => {
   if (navigator.vibrate) navigator.vibrate(100)
 
   lastScannedCode.value = code
-  const searchStr = code.toLowerCase()
-  const matches = allParts.value.filter(p =>
-    (p.oem && p.oem.toLowerCase().includes(searchStr)) ||
-    (p.name && p.name.toLowerCase().includes(searchStr)) ||
-    (p.cross_references && p.cross_references.toLowerCase().includes(searchStr))
-  )
+  const searchStr = code.trim()
+  
+  // 🌟 改为走后端极速搜索接口，消灭全量内存遍历
+  let matches = []
+  try {
+    const res = await apiFetch(`/api/parts/search?q=${encodeURIComponent(searchStr)}`)
+    if (res.ok) {
+      matches = await res.json()
+    }
+  } catch (e) {
+    console.error("搜索报错", e)
+  }
   matchedItems.value = matches
 
   if (props.mode === 'continuous') {
