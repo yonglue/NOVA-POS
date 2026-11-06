@@ -735,6 +735,17 @@ const sendMobileWhatsApp = () => {
 const loadMoreTrigger = ref(null);
 let observer = null;
 
+
+const keyboardHeight = ref(0);
+const onViewportResize = () => {
+  if (!window.visualViewport) return;
+  const diff = window.innerHeight - window.visualViewport.height;
+  keyboardHeight.value = diff > 100 ? diff : 0;
+};
+onMounted(() => { window.visualViewport?.addEventListener('resize', onViewportResize); });
+onUnmounted(() => { window.visualViewport?.removeEventListener('resize', onViewportResize); });
+
+
 onMounted(() => {
   fetchClients(true);
   observer = new IntersectionObserver((entries) => {
