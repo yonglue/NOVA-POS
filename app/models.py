@@ -52,10 +52,12 @@ class InventoryTransaction(SQLModel, table=True):
     __tablename__ = "inventorytransaction"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    part_oem: str = Field(index=True)
+    part_id: Optional[int] = Field(default=None, index=True) # 🌟 新增：精确关联商品ID
+    part_oem: str = Field(index=True) # 保留兼容老数据
     part_name: str
     type: str
     quantity: int
+    balance_after: Optional[int] = Field(default=None) # 🌟 新增：操作后的库存结余
     unit_price: float
     total_amount: float
     customer_or_supplier: str
@@ -143,7 +145,12 @@ _VENEZUELA_TZ = timezone(timedelta(hours=-4))
 
 class Order(SQLModel, table=True):
     __tablename__ = "orders"
-    __table_args__ = {"extend_existing": True}
+    __table_args__ = (
+        Index("ix_orders_status_created", "status", "created_at"),
+        Index("ix_orders_due_date", "due_date"),
+        Index("ix_orders_client_payment", "client_id", "payment_status"),
+        {"extend_existing": True}
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     order_no: str = Field(index=True, unique=True, max_length=50)
@@ -180,7 +187,10 @@ class Order(SQLModel, table=True):
 
 class OrderItem(SQLModel, table=True):
     __tablename__ = "order_items"
-    __table_args__ = {"extend_existing": True}
+    __table_args__ = (
+        Index("ix_order_items_order_id", "order_id"),
+        {"extend_existing": True}
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     order_id: int = Field(foreign_key="orders.id")

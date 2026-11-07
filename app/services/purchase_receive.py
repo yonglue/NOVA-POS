@@ -112,11 +112,17 @@ def process_part_receive(session: Session, item: Dict, supplier_name: str) -> No
         ))
 
     # 记录流水
+    current_part = session.exec(select(AutoPart).where(AutoPart.oem == oem, AutoPart.brand == brand)).first()
+    balance = current_part.stock if current_part else quantity
+    p_id = current_part.id if current_part else None
+    
     session.add(InventoryTransaction(
+        part_id=p_id,
         part_oem=oem,
         part_name=name,
         type="PURCHASE_RECEIVE",
         quantity=quantity,
+        balance_after=balance,
         unit_price=unit_price,
         total_amount=line_total,
         customer_or_supplier=supplier_name,

@@ -371,10 +371,12 @@ def audit_inventory(
         
         tx_type = "IN" if diff > 0 else "OUT"
         tx = InventoryTransaction(
+            part_id=part.id,
             part_oem=part.oem,
             part_name=part.name,
             type=tx_type,
             quantity=abs(diff),
+            balance_after=part.stock,
             unit_price=part.cost_price or 0.0,
             total_amount=abs(diff) * (part.cost_price or 0.0),
             customer_or_supplier=f"库存盘点调整|{batch_no}|{operator}",
@@ -449,10 +451,12 @@ def mobile_stock_in(
             total_amount = item.quantity * unit_cost
             
             tx = InventoryTransaction(
+                part_id=part.id,
                 part_oem=part.oem,
                 part_name=part.name,
                 type="PURCHASE_RECEIVE",
                 quantity=item.quantity,
+                balance_after=part.stock + item.quantity,
                 unit_price=unit_cost,
                 total_amount=total_amount,
                 customer_or_supplier=f"移动端极速入库|{batch_no}|{operator}",

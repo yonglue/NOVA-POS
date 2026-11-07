@@ -137,11 +137,16 @@ def prepare_order_items(session: Session, deduped_items: List, client_name: str)
         line_total = money(d_price * d_quantity)
 
         # 生成库存流水
+        current_part = session.get(AutoPart, part_id)
+        balance = current_part.stock if current_part else 0
+        
         session.add(InventoryTransaction(
+            part_id=part_id,
             part_oem=item.oem,
             part_name=item.name,
             type="OUT",
             quantity=base_qty,
+            balance_after=balance,
             unit_price=float(d_price),
             total_amount=float(line_total),
             customer_or_supplier=client_name,
@@ -242,11 +247,16 @@ def process_refund_transactions(session: Session, order: Order, order_no: str) -
         if restored.rowcount != 1:
             raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
 
+        current_part = session.get(AutoPart, part.id)
+        balance = current_part.stock if current_part else 0
+        
         session.add(InventoryTransaction(
+            part_id=part.id,
             part_oem=part.oem,
             part_name=item.name,
             type="REFUND",
             quantity=refund_base_qty,
+            balance_after=balance,
             unit_price=item.price_usd,
             total_amount=item.subtotal_usd,
             customer_or_supplier=f"退货回滚-{order.client_name}",
