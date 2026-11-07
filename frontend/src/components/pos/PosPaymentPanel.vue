@@ -348,7 +348,7 @@ const fillRemaining = (channel, isBs) => {
         <!-- 超额警告 -->
         <div
           v-if="isOverCreditLimit"
-          class="mb-3 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 border border-rose-200 p-2 rounded-lg flex items-start gap-1.5 animate-pulse"
+          class="mb-3 bg-rose-500/10 dark:bg-rose-950/30 /30 border p-2 rounded-lg flex items-start gap-1.5 animate-pulse"
         >
           <svg
             class="w-4 h-4 text-rose-500 dark:text-rose-400 dark:text-rose-400 mt-0.5 shrink-0"
@@ -363,7 +363,7 @@ const fillRemaining = (channel, isBs) => {
               d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
             ></path>
           </svg>
-          <span class="text-[11px] text-rose-700 font-bold leading-tight">
+          <span class="text-[11px] text-rose-700 dark:text-rose-400 font-bold leading-tight">
             {{ t.pos.creditLimitWarn }}
           </span>
         </div>

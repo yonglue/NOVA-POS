@@ -40,7 +40,7 @@
                 v-model.number="item.price"
                 type="number"
                 step="0.01"
-                class="w-20 text-right bg-transparent border border-transparent hover:border-line-strong focus:border-blue-500 focus:bg-surface dark:focus:bg-slate-800 rounded px-1 py-0.5 outline-none transition-all"
+                class="w-20 text-right bg-transparent border hover:border-line-strong focus:border-blue-500 focus:bg-surface dark:focus:bg-slate-800 rounded px-1 py-0.5 outline-none transition-all"
                 :class="{
                   'text-rose-600 dark:text-rose-400 dark:text-rose-400 border-rose-400 ':
                     item.price < item.cost_price,
@@ -87,7 +87,7 @@
                       $emit('update-qty', index, item.quantity))
                     : null
                 "
-                class="w-8 h-full flex items-center justify-center text-secondary hover:bg-surface-muted hover:bg-surface-raised hover:text-red-500 transition-colors font-bold text-lg select-none cursor-pointer"
+                class="w-8 h-full flex items-center justify-center text-secondary hover:bg-surface-raised hover:text-red-500 transition-colors font-bold text-lg select-none cursor-pointer"
               >
                 -
               </button>
@@ -105,7 +105,7 @@
                   itemInputQuantities[index] = item.quantity;
                   $emit('update-qty', index, item.quantity);
                 "
-                class="w-8 h-full flex items-center justify-center text-secondary hover:bg-surface-muted hover:bg-surface-raised hover:text-emerald-500 transition-colors font-bold text-lg select-none cursor-pointer"
+                class="w-8 h-full flex items-center justify-center text-secondary hover:bg-surface-raised hover:text-emerald-500 transition-colors font-bold text-lg select-none cursor-pointer"
               >
                 +
               </button>
@@ -115,7 +115,7 @@
             class="py-3 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 dark:text-emerald-400"
           >
             <div>${{ (item.price * item.quantity).toFixed(2) }}</div>
-            <div class="text-xs text-emerald-700/80 font-normal">
+            <div class="text-xs text-emerald-700 dark:text-emerald-400/80 font-normal">
               Bs. {{ (item.price * item.quantity * bcvRate).toFixed(2) }}
             </div>
           </td>

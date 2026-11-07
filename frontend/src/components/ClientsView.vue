@@ -35,7 +35,7 @@
         <button
           v-if="selectedIds.length > 0"
           @click="batchDeleteModalVisible = true"
-          class="flex items-center gap-2 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 border border-rose-200/80 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center gap-2 bg-rose-500/10 dark:bg-rose-950/30 /30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 border px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           <span
             >{{ tExt.batchDelete }} ({{ tExt.batchSelected }}
@@ -45,7 +45,7 @@
 
         <button
           @click="$emit('export-clients')"
-          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
+          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-500/10 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
         >
           <FileSpreadsheet :size="16" />
           <span>{{ tExt.exportClients }}</span>
@@ -261,7 +261,7 @@
             <button
               @click="currentPage--"
               :disabled="currentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted hover:bg-surface-raised transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
             >
               {{ "Anterior" }}
             </button>
@@ -271,7 +271,7 @@
             <button
               @click="currentPage++"
               :disabled="currentPage === totalPages"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted hover:bg-surface-raised transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
             >
               {{ "Siguiente" }}
             </button>
@@ -321,7 +321,7 @@
           <template v-if="drawerMode === 'read'">
             <button
               @click.stop="onDeleteFromDrawer"
-              class="text-xs bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
+              class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
             >
               Eliminar
             </button>
@@ -356,7 +356,7 @@
         <!-- 只读详情态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
-            class="bg-rose-50/50 dark:bg-rose-950/20 dark:bg-rose-950/20 dark:bg-rose-950/30 p-4 rounded-xl border border-rose-100 dark:border-rose-900/50 space-y-1"
+            class="bg-rose-500/10 dark:bg-rose-950/20 dark:bg-rose-950/20 dark:bg-rose-950/30 p-4 rounded-xl border border-rose-100 dark:border-rose-900/50 space-y-1"
           >
             <div class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 font-semibold">
               {{ tExt.currentDebt }}
@@ -440,9 +440,9 @@
                 :class="[
                   'inline-flex px-2.5 py-1 rounded-md text-xs font-semibold',
                   currentClient?.client_type === 'Mayorista'
-                    ? 'bg-purple-50 dark:bg-purple-950/30 dark:bg-purple-950/30 /30 text-purple-600 dark:text-purple-400 dark:text-purple-400 '
+                    ? 'bg-purple-500/10 dark:bg-purple-950/30 /30 text-purple-600 dark:text-purple-400 dark:text-purple-400 '
                     : currentClient?.client_type === 'Taller'
-                      ? 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 text-amber-600 dark:text-amber-500 dark:text-amber-500 '
+                      ? 'bg-amber-500/10 dark:bg-amber-950/30 /30 text-amber-600 dark:text-amber-500 dark:text-amber-500 '
                       : 'bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent',
                 ]"
               >
@@ -659,7 +659,7 @@
 
         <button
           @click="downloadStatement(currentClient)"
-          class="flex items-center gap-1.5 px-3 py-2 bg-indigo-50 dark:bg-indigo-950/30 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          class="flex items-center gap-1.5 px-3 py-2 bg-indigo-500/10 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 rounded-xl font-bold text-xs transition-colors cursor-pointer"
         >
           <FileText :size="14" /> Estado de cuenta
         </button>

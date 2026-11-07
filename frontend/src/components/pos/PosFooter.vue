@@ -40,7 +40,7 @@ defineEmits([
       </div>
       <div
         @click="$emit('hold-order')"
-        class="bg-surface-raised hover:bg-amber-500/10 border border-line hover:border-amber-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
+        class="bg-surface-raised hover:bg-amber-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
       >
         <span class="text-primary font-bold">{{ t.pos.keyHold }}</span>
         <span
@@ -50,7 +50,7 @@ defineEmits([
       </div>
       <div
         @click="$emit('clear-cart')"
-        class="bg-surface-raised hover:bg-rose-500/10 border border-line hover:border-rose-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
+        class="bg-surface-raised hover:bg-rose-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
       >
         <span class="text-primary font-bold">{{ t.pos.keyClear }}</span>
         <span
@@ -60,7 +60,7 @@ defineEmits([
       </div>
       <div
         @click="$emit('delete-last')"
-        class="bg-surface-raised hover:bg-rose-500/10 border border-line hover:border-rose-300 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
+        class="bg-surface-raised hover:bg-rose-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-sm"
       >
         <span class="text-primary font-bold">{{ t.pos.keyDeleteLast }}</span>
         <span

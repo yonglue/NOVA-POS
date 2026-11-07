@@ -49,7 +49,7 @@
             <div class="flex items-center justify-between mb-4">
               <button
                 @click.stop="changeMonth(-1)"
-                class="p-1.5 hover:bg-surface-muted hover:bg-surface-raised rounded-lg text-muted transition-colors"
+                class="p-1.5 hover:bg-surface-raised rounded-lg text-muted transition-colors"
               >
                 <svg
                   class="w-5 h-5"
@@ -71,7 +71,7 @@
               </div>
               <button
                 @click.stop="changeMonth(1)"
-                class="p-1.5 hover:bg-surface-muted hover:bg-surface-raised rounded-lg text-muted transition-colors"
+                class="p-1.5 hover:bg-surface-raised rounded-lg text-muted transition-colors"
               >
                 <svg
                   class="w-5 h-5"
@@ -115,7 +115,7 @@
                     ? 'bg-accent text-white shadow-md'
                     : isToday(day)
                       ? 'text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 dark:text-accent'
-                      : 'text-primary  hover:bg-surface-muted hover:bg-surface-raised',
+                      : 'text-primary  hover:bg-surface-raised',
                 ]"
               >
                 {{ day }}
@@ -188,7 +188,7 @@
 
       <!-- 开支 -->
       <div
-        class="bg-surface/75 /75 p-5 rounded-xl border border-white/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-rose-200 dark:hover:border-rose-500 cursor-default"
+        class="bg-surface/75 /75 p-5 rounded-xl border border-white/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-transparent dark:hover:border-rose-500 cursor-default"
       >
         <p class="text-xs font-bold text-muted uppercase tracking-wider">
           {{ tExt.expenses }}
@@ -203,12 +203,12 @@
 
       <!-- 欠款 -->
       <div
-        class="bg-amber-50/80 /20 p-5 rounded-xl border border-amber-200 /50 shadow-lg space-y-2 transition-colors duration-200 hover:border-amber-300 dark:hover:border-amber-600 cursor-default"
+        class="bg-surface p-5 rounded-xl border border-line shadow-sm space-y-2 transition-colors duration-200 hover:border-transparent dark:hover:border-amber-600 cursor-default"
       >
         <p class="text-xs font-bold text-amber-600 dark:text-amber-500 uppercase tracking-wider">
           {{ tExt.debt }}
         </p>
-        <h3 class="text-2xl font-black text-amber-700 font-mono">
+        <h3 class="text-2xl font-black text-amber-700 dark:text-amber-400 font-mono">
           $ {{ formatNum(analytics.total_debt_usd) }}
         </h3>
         <p class="text-xs text-amber-600 dark:text-amber-500 font-mono font-bold">
@@ -218,7 +218,7 @@
 
       <!-- 净利润 -->
       <div
-        class="bg-emerald-50/80 /20 p-5 rounded-xl border border-emerald-300 /50 shadow-lg space-y-2 relative overflow-hidden transition-colors duration-200 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-default"
+        class="bg-surface p-5 rounded-xl border border-line shadow-sm space-y-2 relative overflow-hidden transition-colors duration-200 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-default"
       >
         <div
           class="absolute top-0 right-0 w-16 h-16 bg-emerald-500/10 rounded-bl-full"
@@ -258,7 +258,7 @@
             <span></span> {{ tExt.paymentBreakdown }}
           </h3>
           <span
-            class="text-xs bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 text-accent dark:text-accent dark:text-accent border border-blue-200/60 /30 px-3 py-1 rounded-xl font-mono font-bold shadow-2xs"
+            class="text-xs bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 text-accent dark:text-accent dark:text-accent border /30 px-3 py-1 rounded-xl font-mono font-bold shadow-2xs"
           >
             BCV: {{ bcvRate }}
           </span>
@@ -338,7 +338,7 @@
               >
                 $ {{ formatNum(row.profit_usd) }}
                 <span
-                  class="block text-[11px] text-emerald-700/80 dark:text-emerald-500/80 font-normal"
+                  class="block text-[11px] text-emerald-700 dark:text-emerald-400/80 dark:text-emerald-500/80 font-normal"
                 >
                   Bs. {{ formatNum(row.profit_usd * bcvRate) }}
                 </span>

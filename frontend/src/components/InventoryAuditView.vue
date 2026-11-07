@@ -84,7 +84,7 @@
           <button
             @click="exportAuditDiff"
             :disabled="hasNoChanges"
-            class="bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 disabled:bg-surface-muted dark:disabled:bg-slate-800 disabled:text-muted text-emerald-700 dark:text-emerald-400 border border-emerald-200 px-5 py-2.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-2"
+            class="bg-emerald-500/10 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 disabled:bg-surface-muted dark:disabled:bg-slate-800 disabled:text-muted text-emerald-700 dark:text-emerald-400 border px-5 py-2.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-2"
           >
             <span></span>{{ "Exportar diferencias" }}
           </button>
@@ -172,7 +172,7 @@
                   type="number"
                   min="0"
                   :placeholder="'No auditado'"
-                  class="w-24 text-center bg-surface border border-line-strong rounded-lg px-3 py-2 font-mono font-black text-primary outline-none focus:border-accent focus:ring-0 placeholder:text-slate-300 dark:placeholder:text-secondary"
+                  class="w-24 text-center bg-surface border border-line-strong rounded-lg px-3 py-2 font-mono font-black text-primary outline-none focus:border-accent focus:ring-0 placeholder:text-muted dark:placeholder:text-secondary"
                 />
               </td>
               <td class="py-4 px-6 text-center font-mono font-black">
@@ -180,7 +180,7 @@
                   v-if="
                     auditForm[item.id] === null || auditForm[item.id] === ''
                   "
-                  class="text-slate-300"
+                  class="text-muted"
                   >-</span
                 >
                 <span
@@ -190,12 +190,12 @@
                 >
                 <span
                   v-else-if="getDiff(item) > 0"
-                  class="text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 px-2 py-0.5 rounded border border-emerald-100"
+                  class="text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-950/30 /30 px-2 py-0.5 rounded border border-emerald-100"
                   >+{{ getDiff(item) }}</span
                 >
                 <span
                   v-else
-                  class="text-rose-600 dark:text-rose-400 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 px-2 py-0.5 rounded border border-rose-100"
+                  class="text-rose-600 dark:text-rose-400 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-950/30 /30 px-2 py-0.5 rounded border border-rose-100"
                   >{{ getDiff(item) }}</span
                 >
               </td>
@@ -220,7 +220,7 @@
               >
                 <ClipboardList
                   :size="40"
-                  class="mx-auto text-slate-300 mb-3"
+                  class="mx-auto text-muted mb-3"
                   stroke-width="1.5"
                 />{{ "Sin productos coincidentes" }}
               </td>
@@ -266,7 +266,7 @@
             >
             <button
               @click="handleJumpPage"
-              class="bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10  /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ "Ir" }}
             </button>
@@ -276,7 +276,7 @@
             <button
               @click="currentPage--"
               :disabled="currentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted hover:bg-surface-raised transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
             >
               {{ "Anterior" }}
             </button>
@@ -286,7 +286,7 @@
             <button
               @click="currentPage++"
               :disabled="currentPage === totalPages"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted hover:bg-surface-raised transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
             >
               {{ "Siguiente" }}
             </button>
@@ -328,7 +328,7 @@
               <td colspan="5" class="py-16 text-muted text-xs font-bold">
                 <ClipboardList
                   :size="40"
-                  class="mx-auto text-slate-300 mb-3"
+                  class="mx-auto text-muted mb-3"
                   stroke-width="1.5"
                 />{{ "Sin historial de inventario" }}
               </td>
@@ -364,12 +364,12 @@
               <td class="py-4 px-6 text-center">
                 <span
                   v-if="tx.type === 'IN'"
-                  class="bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 px-2.5 py-1 rounded-md text-xs font-bold"
+                  class="bg-emerald-500/10 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400 border px-2.5 py-1 rounded-md text-xs font-bold"
                   >{{ "Sobrante (IN)" }}</span
                 >
                 <span
                   v-else
-                  class="bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 text-rose-700 border border-rose-200 px-2.5 py-1 rounded-md text-xs font-bold"
+                  class="bg-rose-500/10 dark:bg-rose-950/30 /30 text-rose-700 dark:text-rose-400 border px-2.5 py-1 rounded-md text-xs font-bold"
                   >{{ "Faltante (OUT)" }}</span
                 >
               </td>

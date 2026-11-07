@@ -11,7 +11,7 @@
       >
         <!-- 头部 -->
         <div
-          class="p-5 border-b border-line flex items-center justify-between bg-emerald-50/60 /20 shrink-0"
+          class="p-5 border-b border-line flex items-center justify-between bg-emerald-500/10 /20 shrink-0"
         >
           <div>
             <h3
@@ -34,7 +34,7 @@
         <div class="flex-1 overflow-y-auto p-6 space-y-4">
           <!-- 本次付款 -->
           <div
-            class="bg-emerald-50/60 /20 border border-emerald-200/60 p-4 rounded-xl"
+            class="bg-emerald-500/10 /20 border p-4 rounded-xl"
           >
             <div
               class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1"
@@ -90,13 +90,13 @@
                       <td class="py-2.5 px-3">
                         <span
                           v-if="a.status === 'PAID'"
-                          class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 px-2 py-0.5 rounded-md"
+                          class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-950/30 /30 px-2 py-0.5 rounded-md"
                         >
                           <CheckCircle2 :size="10" /> {{ tExt.fullPaid }}
                         </span>
                         <span
                           v-else
-                          class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 px-2 py-0.5 rounded-md"
+                          class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-950/30 /30 px-2 py-0.5 rounded-md"
                         >
                           <Clock :size="10" /> {{ tExt.partialPaid }}
                         </span>

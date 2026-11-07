@@ -118,7 +118,7 @@
             >
             <button
               @click="batchCancelOrders"
-              class="h-10 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 border border-rose-200 px-3 rounded-xl font-bold text-xs cursor-pointer"
+              class="h-10 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 border px-3 rounded-xl font-bold text-xs cursor-pointer"
             >
               {{ tExt.batchVoid }}
             </button>
@@ -196,7 +196,7 @@
               :class="[
                 'transition-colors cursor-pointer',
                 selectedOrderIds.includes(order.id)
-                  ? 'bg-accent/10 dark:bg-accent/20 border-blue-200'
+                  ? 'bg-accent/10 dark:bg-accent/20 border-transparent'
                   : 'hover:bg-surface-raised/80',
               ]"
             >
@@ -223,9 +223,9 @@
               <td class="py-2 px-3">
                 <span
                   :class="{
-                    'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400':
+                    'bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400':
                       order.status === 'received',
-                    'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500': order.status === 'PENDING',
+                    'bg-amber-500/10 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500': order.status === 'PENDING',
                     'bg-surface-muted text-muted': order.status === 'CANCELLED',
                   }"
                   class="px-2.5 py-1 rounded-lg text-xs font-bold"
@@ -252,7 +252,7 @@
                 <button
                   v-if="order.status === 'PENDING'"
                   @click="cancelOrder(order.id)"
-                  class="text-xs bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+                  class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
                 >
                   {{ tExt.btnVoid }}
                 </button>
@@ -357,7 +357,7 @@
               class="flex items-center gap-3"
             >
               <span
-                class="text-xs font-bold text-amber-600 dark:text-amber-500 dark:text-amber-500 bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 px-2 py-1 rounded-md border border-amber-200"
+                class="text-xs font-bold text-amber-600 dark:text-amber-500 dark:text-amber-500 bg-amber-500/10 dark:bg-amber-950/30 px-2 py-1 rounded-md border"
                 >{{ tExt.selected }} {{ selectedSuggestionIds.length }}</span
               >
               <button
@@ -419,8 +419,8 @@
               :class="[
                 'cursor-pointer transition-colors',
                 selectedSuggestionIds.includes(item.oem)
-                  ? 'bg-amber-50/70 border-amber-200'
-                  : 'hover:bg-amber-50/30',
+                  ? 'bg-amber-500/10 border-transparent'
+                  : 'hover:bg-amber-500/10',
               ]"
             >
               <td class="py-2 px-3 text-center" @click.stop>
@@ -437,7 +437,7 @@
               </td>
               <td class="py-2 px-3">
                 <span
-                  class="bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-2.5 py-1 rounded-lg text-xs font-bold"
+                  class="bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-2.5 py-1 rounded-lg text-xs font-bold"
                   >{{ item.current_stock }} {{ tExt.unit }}</span
                 >
               </td>
@@ -495,7 +495,7 @@
             >
             <button
               @click="handleJumpSuggestionsPage"
-              class="bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 hover:bg-amber-100 text-amber-600 dark:text-amber-500 dark:text-amber-500 px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-amber-500/10 dark:bg-amber-950/30 hover:bg-amber-100 text-amber-600 dark:text-amber-500 dark:text-amber-500 px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ tExt.jumpBtn }}
             </button>
@@ -627,7 +627,7 @@
           >
             <button
               @click="cancelOrder(currentOrderDetail.id)"
-              class="px-5 py-2.5 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              class="px-5 py-2.5 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               {{ tExt.btnVoid }}
             </button>
@@ -651,7 +651,7 @@
     >
       <div class="p-6 space-y-5" v-if="currentSuggestion">
         <div
-          class="bg-amber-50/50 p-4 rounded-xl border border-amber-100 space-y-1 text-center"
+          class="bg-amber-500/10 p-4 rounded-xl border border-amber-100 space-y-1 text-center"
         >
           <div class="text-xs text-amber-600 dark:text-amber-500 dark:text-amber-500 font-semibold">
             {{ tExt.colSuggestQty }}
@@ -779,7 +779,7 @@
                 <button
                   @click="openSupplierModal"
                   type="button"
-                  class="px-4 py-2.5 mb-0.5 bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 text-accent dark:text-accent dark:text-accent border border-blue-200 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
+                  class="px-4 py-2.5 mb-0.5 bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 text-accent dark:text-accent dark:text-accent border rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
                 >
                   {{ tExt.newSupBtn }}
                 </button>
@@ -806,7 +806,7 @@
               <div class="flex items-center gap-3">
                 <button
                   @click="$emit('navigate', 'parts')"
-                  class="text-xs text-amber-600 dark:text-amber-500 dark:text-amber-500 hover:text-amber-700 hover:underline cursor-pointer"
+                  class="text-xs text-amber-600 dark:text-amber-500 dark:text-amber-500 hover:text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
                 >
                   {{ tExt.findPartLink }}
                 </button>
@@ -863,7 +863,7 @@
                         v-for="p in getFilteredParts(item.searchQuery)"
                         :key="p.id"
                         @click="selectPartForItem(item, p)"
-                        class="p-2 rounded-lg hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised cursor-pointer transition-colors border border-transparent hover:border-blue-200"
+                        class="p-2 rounded-lg hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised cursor-pointer transition-colors border hover:border-transparent"
                       >
                         <div class="text-sm font-bold text-primary">
                           {{ p.oem }} - {{ p.name }}
@@ -913,7 +913,7 @@
                 <div class="col-span-1 text-center mt-2">
                   <button
                     @click="removePOLine(index)"
-                    class="text-rose-500 dark:text-rose-400 dark:text-rose-400 hover:bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 dark:hover:bg-rose-900/30 p-1.5 rounded-lg transition-colors cursor-pointer"
+                    class="text-rose-500 dark:text-rose-400 dark:text-rose-400 hover:bg-rose-500/10 dark:bg-rose-950/30 dark:hover:bg-rose-900/30 p-1.5 rounded-lg transition-colors cursor-pointer"
                   ></button>
                 </div>
               </div>

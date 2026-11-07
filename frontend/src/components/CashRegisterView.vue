@@ -135,7 +135,7 @@
       </h3>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-blue-300 transition-colors"
+          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
         >
           <span class="text-xs font-bold text-muted">{{
             tExt.payCashUSD
@@ -145,7 +145,7 @@
           </div>
         </div>
         <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-blue-300 transition-colors"
+          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
         >
           <span class="text-xs font-bold text-muted">{{ tExt.payZelle }}</span>
           <div class="text-lg font-black text-primary font-mono">
@@ -153,7 +153,7 @@
           </div>
         </div>
         <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-blue-300 transition-colors"
+          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
         >
           <span class="text-xs font-bold text-muted">{{
             tExt.payPagoMovil
@@ -163,7 +163,7 @@
           </div>
         </div>
         <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-blue-300 transition-colors"
+          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
         >
           <span class="text-xs font-bold text-muted">{{
             tExt.payTransfer
@@ -173,7 +173,7 @@
           </div>
         </div>
         <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-blue-300 transition-colors"
+          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
         >
           <span class="text-xs font-bold text-muted">{{ tExt.payUsdt }}</span>
           <div class="text-lg font-black text-primary font-mono">
@@ -243,8 +243,8 @@
                     Number(r.actual_cash_usd || 0) -
                       Number(r.system_cash_usd || 0) >=
                     0
-                      ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 border-emerald-200'
-                      : 'text-rose-700 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 border-rose-200'
+                      ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-950/30 border-transparent'
+                      : 'text-rose-700 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-950/30 border-transparent'
                   "
                 >
                   {{

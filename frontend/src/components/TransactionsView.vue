@@ -125,7 +125,7 @@
       <div class="flex items-center gap-3 shrink-0">
         <button
           @click="handleExport"
-          class="flex items-center justify-center gap-2 h-10 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center justify-center gap-2 h-10 bg-emerald-500/10 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           {{ tExt.exportExcel }}
         </button>
@@ -197,15 +197,15 @@
                   class="px-2.5 py-1 rounded-md text-xs font-bold border"
                   :class="[
                     tx.type === 'IN'
-                      ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
+                      ? 'bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
                       : tx.type === 'REFUND'
-                        ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
-                        : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500',
+                        ? 'bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
+                        : 'bg-amber-500/10 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500',
                     tx.type === 'IN'
-                      ? 'border-emerald-200/60'
+                      ? 'border-transparent'
                       : tx.type === 'REFUND'
-                        ? 'border-rose-200/60'
-                        : 'border-amber-200/60',
+                        ? 'border-transparent'
+                        : 'border-transparent',
                   ]"
                 >
                   {{
@@ -231,7 +231,7 @@
                 <button
                   v-if="tx.type !== 'REFUND'"
                   @click="$emit('delete-tx', tx)"
-                  class="text-xs bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer"
+                  class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer"
                 >
                   {{ tExt.btnDelete }}
                 </button>
@@ -312,15 +312,15 @@
             class="px-3 py-1.5 rounded-lg text-sm font-bold border"
             :class="[
               currentTx.type === 'IN'
-                ? 'bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
+                ? 'bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
                 : currentTx.type === 'REFUND'
-                  ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
-                  : 'bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500',
+                  ? 'bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
+                  : 'bg-amber-500/10 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500',
               currentTx.type === 'IN'
-                ? 'border-emerald-200/60'
+                ? 'border-transparent'
                 : currentTx.type === 'REFUND'
-                  ? 'border-rose-200/60'
-                  : 'border-amber-200/60',
+                  ? 'border-transparent'
+                  : 'border-transparent',
             ]"
           >
             {{
@@ -392,7 +392,7 @@
           <button
             v-if="currentTx.type !== 'REFUND'"
             @click="handleDeleteFromDrawer"
-            class="w-full py-3 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl font-bold transition-colors flex justify-center items-center gap-2 cursor-pointer"
+            class="w-full py-3 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl font-bold transition-colors flex justify-center items-center gap-2 cursor-pointer"
           >
             {{ tExt.btnDelete }} {{ tExt.docSuffix }}
           </button>

@@ -72,7 +72,7 @@
               </td>
               <td class="py-4 px-6">
                 <span
-                  class="bg-rose-50 dark:bg-rose-950/30 text-rose-700 border border-rose-200/60 px-2.5 py-1 rounded-lg text-xs font-bold"
+                  class="px-2.5 py-1 rounded-md text-[11px] font-bold border" :class="getCategoryColorClass(item.category || currentExpense?.category)"
                 >
                   {{ getCategoryLabel(item.category) }}
                 </span>
@@ -107,7 +107,7 @@
               <td class="py-4 px-6 text-center" @click.stop>
                 <button
                   @click="confirmDelete(item.id)"
-                  class="text-xs bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
+                  class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
                 >
                   {{ t.common.delete }}
                 </button>
@@ -142,7 +142,7 @@
         <!-- 只读态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
-            class="bg-rose-50/50 dark:bg-rose-950/20 dark:bg-rose-950/20 p-4 rounded-xl border border-rose-100 space-y-1 text-center"
+            class="bg-rose-500/10 dark:bg-rose-950/20 dark:bg-rose-950/20 p-4 rounded-xl border border-rose-100 space-y-1 text-center"
           >
             <div class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 font-semibold">
               {{ tExt.colAmount }}
@@ -442,6 +442,16 @@
 </template>
 
 <script setup>
+
+// 🌟 分类标签智能配色（适配深色模式）
+const getCategoryColorClass = (category) => {
+  const cat = String(category || "").toLowerCase();
+  if (cat.includes("alquiler") || cat.includes("renta")) return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-transparent";
+  if (cat.includes("nomina") || cat.includes("sueldo") || cat.includes("salario")) return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-transparent";
+  if (cat.includes("servicio") || cat.includes("luz") || cat.includes("agua")) return "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-transparent";
+  if (cat.includes("logistica") || cat.includes("flete") || cat.includes("transporte")) return "bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-transparent";
+  return "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-transparent";
+};
 const searchQuery = ref("");
 
 const expenseStartDate = ref("");

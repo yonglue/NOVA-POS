@@ -3,7 +3,7 @@
   <div class="space-y-6 max-w-[96rem] mx-auto">
     <!-- 欢迎横幅 (恢复经典的蓝紫渐变，与系统主色调完美统一) -->
     <div
-      class="bg-gradient-to-r from-blue-700 to-indigo-800 dark:from-blue-900 dark:to-indigo-900 rounded-xl p-5 sm:p-6 text-white shadow-sm border border-transparent flex flex-col justify-center transition-colors"
+      class="bg-gradient-to-r from-blue-700 to-indigo-800 dark:from-blue-900 dark:to-indigo-900 rounded-xl p-5 sm:p-6 text-white shadow-sm border flex flex-col justify-center transition-colors"
     >
       <div>
         <h1 class="text-xl sm:text-2xl md:text-3xl font-black tracking-tight">
@@ -99,7 +99,7 @@
             t.dashboard.warningTitle
           }}</span>
           <div
-            class="w-10 h-10 rounded-lg bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400 /10 flex items-center justify-center"
+            class="w-10 h-10 rounded-lg bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 flex items-center justify-center"
           >
             <AlertTriangle :size="20" />
           </div>
@@ -133,7 +133,7 @@
         </button>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="bg-rose-50/60 /20 border border-rose-200/60 rounded-lg p-3">
+        <div class="bg-surface border border-line rounded-lg p-3">
           <div
             class="text-[10px] font-bold text-rose-600 dark:text-rose-400 dark:text-rose-400 uppercase tracking-wider mb-1"
           >
@@ -144,7 +144,7 @@
           </div>
         </div>
         <div
-          class="bg-amber-50/60 /20 border border-amber-200/60 rounded-lg p-3"
+          class="bg-surface border border-line rounded-lg p-3"
         >
           <div
             class="text-[10px] font-bold text-amber-600 dark:text-amber-500 dark:text-amber-500 uppercase tracking-wider mb-1"
@@ -214,7 +214,7 @@
         <!-- 快速收银 -->
         <button
           @click="$emit('navigate', 'pos')"
-          class="bg-surface-raised /50 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <ShoppingCart
             :size="24"
@@ -229,7 +229,7 @@
         <!-- 开单报价 -->
         <button
           @click="$emit('navigate', 'quotation')"
-          class="bg-surface-raised /50 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <FileText
             :size="24"
@@ -244,7 +244,7 @@
         <!-- 财务利润 -->
         <button
           @click="$emit('navigate', 'financial')"
-          class="bg-surface-raised /50 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <TrendingUp
             :size="24"
@@ -259,7 +259,7 @@
         <!-- 配件库存 -->
         <button
           @click="$emit('navigate', 'parts')"
-          class="bg-surface-raised /50 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <Boxes
             :size="24"
@@ -274,7 +274,7 @@
         <!-- 客户与账本 -->
         <button
           @click="$emit('navigate', 'clients')"
-          class="bg-surface-raised /50 hover:bg-blue-50 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <Users
             :size="24"

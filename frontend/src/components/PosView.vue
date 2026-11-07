@@ -114,7 +114,7 @@
               @keydown="handleSearchKeydown"
               type="text"
               :placeholder="t.pos.searchPlaceholder"
-              class="w-full h-12 bg-surface-raised /50 hover:bg-surface-muted hover:bg-surface-raised focus:bg-surface dark:focus:bg-slate-900 border border-line focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-primary placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
+              class="w-full h-12 bg-surface-raised /50 hover:bg-surface-raised focus:bg-surface dark:focus:bg-slate-900 border border-line focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-primary placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
             />
           </div>
 
@@ -126,7 +126,7 @@
               data-testid="pos-client-btn"
               @click="openClientSearchModal"
               type="button"
-              class="w-full h-12 flex items-center justify-between bg-blue-50/60 /20 hover:bg-blue-100/80 dark:hover:bg-blue-900/40 border border-blue-200/60 /50 px-3.5 rounded-xl shadow-sm transition-all group overflow-hidden cursor-pointer"
+              class="w-full h-12 flex items-center justify-between bg-blue-500/10 /20 hover:bg-blue-100/80 dark:hover:bg-blue-900/40 border /50 px-3.5 rounded-xl shadow-sm transition-all group overflow-hidden cursor-pointer"
             >
               <div class="flex items-center gap-3 truncate w-full">
                 <div
@@ -177,7 +177,7 @@
               data-testid="pos-client-btn"
               @click="openClientSearchModal"
               type="button"
-              class="w-full h-12 flex items-center justify-between bg-surface-raised /50 border border-dashed border-line-strong hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 hover:bg-surface-raised text-muted rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
+              class="w-full h-12 flex items-center justify-between bg-surface-raised /50 border border-dashed border-line-strong hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-500/10 hover:bg-surface-raised text-muted rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
             >
               <div class="flex items-center gap-2 truncate">
                 <Search :size="16" />
@@ -536,7 +536,7 @@
               <button
                 @click="selectClient(null)"
                 type="button"
-                class="px-4 py-2 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 border border-emerald-200 /50 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                class="px-4 py-2 bg-emerald-500/10 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 border /50 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
               >
                 <span>{{ "Cliente General / Contado" }}</span>
               </button>
@@ -548,7 +548,7 @@
                 </span>
                 <button
                   @click="clearClient()"
-                  class="text-rose-500 dark:text-rose-400 dark:text-rose-400 hover:text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold flex items-center gap-1 transition-colors text-xs px-2 py-1 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /20 rounded-lg"
+                  class="text-rose-500 dark:text-rose-400 dark:text-rose-400 hover:text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold flex items-center gap-1 transition-colors text-xs px-2 py-1 bg-rose-500/10 dark:bg-rose-950/30 /20 rounded-lg"
                 >
                   <XCircle :size="14" /> {{ "Limpiar" }}
                 </button>
@@ -568,7 +568,7 @@
                 modalSelectedIndex === idx
                   ? 'border-accent ring-2 ring-accent/20 bg-accent/5'
                   : 'border-line /80 bg-surface ',
-                isClientOverLimit(c) ? 'border-rose-300 bg-rose-50/40 /10' : '',
+                isClientOverLimit(c) ? 'border-transparent bg-rose-500/10 /10' : '',
                 'p-4 rounded-xl border cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6',
               ]"
             >
@@ -607,13 +607,13 @@
                   </span>
                   <span
                     v-if="c.is_special_taxpayer"
-                    class="px-2 py-0.5 bg-amber-100 /40 text-amber-700 text-[10px] font-bold rounded border border-amber-200"
+                    class="px-2 py-0.5 bg-amber-100 /40 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded border"
                   >
                     {{ "Contribuyente Especial" }}
                   </span>
                   <span
                     v-if="isClientOverLimit(c)"
-                    class="px-2 py-0.5 bg-rose-100 text-rose-700 text-[10px] font-black rounded border border-rose-200 animate-pulse"
+                    class="px-2 py-0.5 bg-rose-100 text-rose-700 dark:text-rose-400 text-[10px] font-black rounded border animate-pulse"
                   >
                     {{ "Crédito Excedido" }}
                   </span>
@@ -644,7 +644,7 @@
                   >
                 </div>
                 <button
-                  class="px-5 py-2.5 bg-blue-50 /30 text-accent dark:text-accent rounded-lg text-sm font-bold shadow-sm hover:bg-blue-100 transition-colors shrink-0"
+                  class="px-5 py-2.5 bg-blue-500/10 /30 text-accent dark:text-accent rounded-lg text-sm font-bold shadow-sm hover:bg-blue-100 transition-colors shrink-0"
                 >
                   {{
                     modalSelectedIndex === idx
@@ -782,13 +782,13 @@
             </select>
           </div>
           <div
-            class="flex items-center gap-3 bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 border border-amber-200 p-3 rounded-xl"
+            class="flex items-center gap-3 bg-amber-500/10 dark:bg-amber-950/30 /30 border p-3 rounded-xl"
           >
             <input
               type="checkbox"
               id="specialTax"
               v-model="newClientForm.is_special_taxpayer"
-              class="w-4 h-4 text-amber-600 dark:text-amber-500 dark:text-amber-500 rounded border-amber-300 focus:ring-0 cursor-pointer"
+              class="w-4 h-4 text-amber-600 dark:text-amber-500 dark:text-amber-500 rounded border-transparent focus:ring-0 cursor-pointer"
             /><label
               for="specialTax"
               class="text-xs font-bold text-amber-900 cursor-pointer"

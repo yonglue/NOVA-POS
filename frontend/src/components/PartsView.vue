@@ -113,7 +113,7 @@
           <button
             v-if="selectedIds.length > 0"
             @click="openBatchDeleteModal"
-            class="flex items-center justify-center gap-2 h-10 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 border border-rose-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+            class="flex items-center justify-center gap-2 h-10 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 border px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
           >
             <span>{{ tExt.batchDelete }} ({{ selectedIds.length }})</span>
           </button>
@@ -222,7 +222,7 @@
                 </td>
                 <td class="py-2.5 px-3">
                   <span
-                    class="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono border border-emerald-200/60"
+                    class="inline-flex items-center gap-1 bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2.5 py-1 rounded-lg text-xs font-semibold font-mono border"
                     >{{ item.bin_location || "—" }}</span
                   >
                 </td>
@@ -264,7 +264,7 @@
                 <td class="py-2.5 px-3 text-center" @click.stop>
                   <button
                     @click="$emit('delete-part', item)"
-                    class="text-xs bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1 rounded-lg font-semibold  cursor-pointer"
+                    class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1 rounded-lg font-semibold  cursor-pointer"
                   >
                     {{ t.common.delete }}
                   </button>
@@ -368,7 +368,7 @@
           <template v-if="drawerMode === 'read'">
           <button
             @click.stop="onDeleteFromDrawer()"
-            class="text-xs bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold  cursor-pointer mr-1"
+            class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold  cursor-pointer mr-1"
           >
             Eliminar
           </button>
@@ -779,7 +779,7 @@
       <div
         class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
       >
-        <p class="text-xs text-amber-700 font-bold">
+        <p class="text-xs text-amber-700 dark:text-amber-400 font-bold">
           Los productos con stock bajo aparecerán aquí. Selecciónelos para
           generar una orden.
         </p>
@@ -831,7 +831,7 @@
                 :class="[
                   'transition-colors cursor-pointer',
                   selectedSuggestionIds.includes(item.oem)
-                    ? 'bg-amber-50/60 dark:bg-amber-950/30'
+                    ? 'bg-amber-500/10 dark:bg-amber-950/30'
                     : 'hover:bg-surface-raised/50',
                 ]"
               >
@@ -851,7 +851,7 @@
                 </td>
                 <td class="py-3 px-4">
                   <span
-                    class="bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-2 py-1 rounded-md text-xs font-bold"
+                    class="bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-2 py-1 rounded-md text-xs font-bold"
                     >{{ item.current_stock }}</span
                   >
                 </td>

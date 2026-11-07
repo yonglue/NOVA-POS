@@ -159,10 +159,10 @@ const submit = () => {
 
       <!-- 2. 实盘录入 -->
       <div
-        class="bg-accent/10 dark:bg-accent/20 /10 p-5 rounded-xl border border-blue-200/50 /30 space-y-4 font-mono shadow-sm"
+        class="bg-accent/10 dark:bg-accent/20 /10 p-5 rounded-xl border /30 space-y-4 font-mono shadow-sm"
       >
         <div
-          class="text-xs font-black text-accent dark:text-accent uppercase tracking-wider border-b border-blue-200/50 pb-2 flex justify-between items-center"
+          class="text-xs font-black text-accent dark:text-accent uppercase tracking-wider border-b border-transparent pb-2 flex justify-between items-center"
         >
           <span>{{ tExt.shiftActualTitle }}</span>
           <span class="text-[11px] font-normal text-secondary">{{
@@ -257,7 +257,7 @@ const submit = () => {
           </div>
         </div>
         <div
-          class="pt-3 border-t border-blue-200/50 flex justify-between items-center text-sm"
+          class="pt-3 border-t border-transparent flex justify-between items-center text-sm"
         >
           <span class="font-extrabold text-primary"
             >{{ tExt.shiftTotalDiff }}:</span

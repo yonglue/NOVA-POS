@@ -142,7 +142,7 @@
                 tExt.payCash
               }}</span>
               <span
-                class="font-mono bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
+                class="font-mono bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
                 >F4</span
               >
             </div>
@@ -153,7 +153,7 @@
                 tExt.payBs
               }}</span>
               <span
-                class="font-mono bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
+                class="font-mono bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
                 >F5</span
               >
             </div>
@@ -164,7 +164,7 @@
                 tExt.payPos
               }}</span>
               <span
-                class="font-mono bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
+                class="font-mono bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
                 >F6</span
               >
             </div>
@@ -175,7 +175,7 @@
                 tExt.payPago
               }}</span>
               <span
-                class="font-mono bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
+                class="font-mono bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
                 >F7</span
               >
             </div>
@@ -206,7 +206,7 @@
             >
               <span class="font-bold">{{ tExt.sysClient }}</span>
               <span
-                class="font-mono bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-700 px-2.5 py-1 rounded font-bold"
+                class="font-mono bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded font-bold"
                 >Ctrl + F</span
               >
             </div>
@@ -215,7 +215,7 @@
             >
               <span class="font-bold">{{ tExt.sysHold }}</span>
               <span
-                class="font-mono bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-700 px-2.5 py-1 rounded font-bold"
+                class="font-mono bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded font-bold"
                 >Ctrl + H</span
               >
             </div>
@@ -224,7 +224,7 @@
             >
               <span class="font-bold">{{ tExt.sysRecall }}</span>
               <span
-                class="font-mono bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-700 px-2.5 py-1 rounded font-bold"
+                class="font-mono bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded font-bold"
                 >Ctrl + R</span
               >
             </div>
@@ -233,7 +233,7 @@
             >
               <span class="font-bold">{{ tExt.sysClear }}</span>
               <span
-                class="font-mono bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 text-amber-700 px-2.5 py-1 rounded font-bold"
+                class="font-mono bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded font-bold"
                 >Ctrl + B</span
               >
             </div>

@@ -45,7 +45,7 @@
             <!-- 三色账龄块 -->
             <div class="grid grid-cols-3 gap-3">
               <div
-                class="bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /20 border border-emerald-200/60 p-3 rounded-xl"
+                class="bg-emerald-500/10 dark:bg-emerald-950/30 /20 border p-3 rounded-xl"
               >
                 <div
                   class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1"
@@ -57,26 +57,26 @@
                 </div>
               </div>
               <div
-                class="bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /20 border border-amber-200/60 p-3 rounded-xl"
+                class="bg-amber-500/10 dark:bg-amber-950/30 /20 border p-3 rounded-xl"
               >
                 <div
-                  class="text-[10px] font-bold text-amber-700 uppercase tracking-wider mb-1"
+                  class="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider mb-1"
                 >
                   {{ tExt.bucket1to30 }}
                 </div>
-                <div class="font-mono font-black text-amber-700 text-lg">
+                <div class="font-mono font-black text-amber-700 dark:text-amber-400 text-lg">
                   ${{ (data.overdue_1_30 || 0).toFixed(2) }}
                 </div>
               </div>
               <div
-                class="bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /20 border border-rose-200/60 p-3 rounded-xl"
+                class="bg-rose-500/10 dark:bg-rose-950/30 /20 border p-3 rounded-xl"
               >
                 <div
-                  class="text-[10px] font-bold text-rose-700 uppercase tracking-wider mb-1"
+                  class="text-[10px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider mb-1"
                 >
                   {{ tExt.bucket30plus }}
                 </div>
-                <div class="font-mono font-black text-rose-700 text-lg">
+                <div class="font-mono font-black text-rose-700 dark:text-rose-400 text-lg">
                   ${{ (data.overdue_31_plus || 0).toFixed(2) }}
                 </div>
               </div>

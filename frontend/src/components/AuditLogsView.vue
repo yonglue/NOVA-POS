@@ -56,7 +56,7 @@
       <div class="flex items-center gap-3 shrink-0">
         <button
           @click="exportAuditLogsCsv"
-          class="flex items-center justify-center gap-2 h-10 bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+          class="flex items-center justify-center gap-2 h-10 bg-emerald-500/10 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
           {{ tExt.exportBtn }}
         </button>
@@ -102,7 +102,7 @@
             <tr
               v-for="log in paginatedLogs"
               :key="log.id"
-              class="hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 transition-colors"
+              class="hover:bg-surface-raised  hover:bg-surface-raised/50 transition-colors"
             >
               <td class="px-6 py-4 font-mono text-muted">
                 #{{ log.id }}
@@ -115,15 +115,15 @@
               </td>
               <td class="px-6 py-4">
                 <span
-                  class="px-2.5 py-1 rounded-lg font-bold text-[10px] border"
+                  class="px-2.5 py-1 rounded-md font-bold text-[10px] border tracking-wide uppercase"
                   :class="getRoleColorClass(log.role)"
                 >
-                  {{ (log.role || "").toUpperCase() }}
+                  {{ log.role || "" }}
                 </span>
               </td>
               <td class="px-6 py-4 font-mono font-semibold text-primary">
                 <span
-                  class="px-2.5 py-1 rounded-md text-[11px] border"
+                  class="px-2.5 py-1 rounded-md text-[11px] border font-semibold"
                   :class="getActionColorClass(log.action)"
                 >
                   {{ getActionLabel(log.action) }}
@@ -190,7 +190,7 @@
             >
             <button
               @click="handleJumpPage"
-              class="bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10  /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ "Ir" }}
             </button>
@@ -200,7 +200,7 @@
             <button
               @click="currentPage--"
               :disabled="currentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted hover:bg-surface-raised transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
             >
               {{ "Anterior" }}
             </button>
@@ -210,7 +210,7 @@
             <button
               @click="currentPage++"
               :disabled="currentPage === totalPages"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted hover:bg-surface-raised transition-colors cursor-pointer"
+              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
             >
               {{ "Siguiente" }}
             </button>
@@ -236,7 +236,7 @@
         </div>
         <button
           @click="warningModalVisible = false"
-          class="w-full py-3 bg-slate-900 hover:bg-slate-800 hover:bg-surface-raised text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer"
+          class="w-full py-3 bg-slate-900 hover:bg-surface-raised text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer"
         >
           {{ t.common.confirm }}
         </button>
@@ -421,26 +421,26 @@ const getActionColorClass = (code) => {
       "CREATE_PART",
     ].includes(code)
   ) {
-    return "bg-emerald-50 dark:bg-emerald-950/30 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400  border-emerald-200 ";
+    return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-transparent";
   }
   if (["DELETE_PART", "DELETE_CLIENT", "DELETE_STAFF"].includes(code)) {
-    return "bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 text-rose-700  border-rose-200 ";
+    return "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-transparent";
   }
   if (["UPDATE_STOCK", "CLIENT_REPAYMENT", "UPDATE_CLIENT"].includes(code)) {
-    return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-blue-200 ";
+    return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-transparent";
   }
-  return "bg-surface-muted  text-primary  border-line ";
+  return "bg-surface-muted text-secondary border-transparent";
 };
 
 // 角色标签配色
 const getRoleColorClass = (role) => {
   if (role === "super_admin")
-    return "bg-purple-50 dark:bg-purple-950/30 dark:bg-purple-950/30 /30 text-purple-700  border-purple-200 ";
+    return "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-transparent";
   if (role === "admin")
-    return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-blue-200 ";
+    return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-transparent";
   if (role === "cashier")
-    return "bg-amber-50 dark:bg-amber-950/30 dark:bg-amber-950/30 /30 text-amber-700  border-amber-200 ";
-  return "bg-surface-muted  text-primary  border-line ";
+    return "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-transparent";
+  return "bg-surface-muted text-secondary border-transparent";
 };
 
 const showWarning = (msg) => {

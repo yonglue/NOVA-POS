@@ -46,7 +46,7 @@
               'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors',
               selectedIndex === index
                 ? 'bg-accent/10 dark:bg-accent/20 border border-blue-100'
-                : 'border border-transparent hover:bg-surface-raised',
+                : 'border hover:bg-surface-raised',
             ]"
           >
             <div class="flex items-center gap-3">
@@ -85,7 +85,7 @@
               'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors',
               selectedIndex === filteredParts.length + index
                 ? 'bg-accent/10 dark:bg-accent/20 border border-blue-100'
-                : 'border border-transparent hover:bg-surface-raised',
+                : 'border hover:bg-surface-raised',
             ]"
           >
             <div class="flex items-center gap-3">

@@ -26,8 +26,8 @@ defineEmits(["close"]);
         :class="[
           'w-16 h-16 rounded-xl flex items-center justify-center text-3xl',
           isError
-            ? 'bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 /30 text-rose-500 dark:text-rose-400 dark:text-rose-400'
-            : 'bg-blue-50 /30 text-blue-500',
+            ? 'bg-rose-500/10 dark:bg-rose-950/30 /30 text-rose-500 dark:text-rose-400 dark:text-rose-400'
+            : 'bg-blue-500/10 /30 text-blue-500',
         ]"
       >
         <span v-if="isError">×</span>

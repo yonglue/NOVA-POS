@@ -46,7 +46,7 @@
       <button
         type="button"
         @click.stop="toggleSidebar"
-        class="hidden md:flex p-1.5 text-muted bg-transparent hover:bg-surface-muted hover:bg-surface-raised hover:text-primary dark:text-muted rounded-lg cursor-pointer transition-colors"
+        class="hidden md:flex p-1.5 text-muted bg-transparent hover:bg-surface-raised hover:text-primary dark:text-muted rounded-lg cursor-pointer transition-colors"
         :title="isCollapsed ? t.common.expand : t.common.collapse"
       >
         <!-- 图标根据折叠状态切换 -->
@@ -147,8 +147,8 @@
               activeTab === item.key
                 ? 'bg-accent text-white shadow-sm dark:bg-accent '
                 : item.highlight
-                  ? 'bg-blue-50/50 text-accent dark:text-accent /20  hover:bg-blue-50 dark:hover:bg-blue-900/30'
-                  : 'text-secondary  hover:bg-surface-muted hover:bg-surface-raised hover:text-primary dark:hover:text-slate-200',
+                  ? 'bg-blue-500/10 text-accent dark:text-accent /20  hover:bg-blue-500/10 dark:hover:bg-blue-900/30'
+                  : 'text-secondary  hover:bg-surface-raised hover:text-primary dark:hover:text-slate-200',
             ]"
           >
             <!-- 激活态左侧小竖条 -->

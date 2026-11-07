@@ -54,7 +54,7 @@
               v-for="q in safeFilteredList"
               :key="q.id"
               @click="openDrawer(q)"
-              class="border-b border-line hover:bg-accent/10 dark:bg-accent/20 transition-colors cursor-pointer group"
+              class="border-b border-line hover:bg-surface-raised  transition-colors cursor-pointer group"
             >
               <td
                 class="py-4 px-6 font-mono font-black text-accent dark:text-accent group-hover:text-accent dark:text-accent transition-colors"
@@ -93,7 +93,7 @@
                   </button>
                   <button
                     @click="downloadPdf(q.quotation_no)"
-                    class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/30 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/60 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                    class="px-3 py-1.5 bg-indigo-500/10 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-400 border rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1"
                   >
                     {{ tExt.btnDownload }}
                   </button>
@@ -182,7 +182,7 @@
             <div
               v-for="(item, idx) in parsedItems"
               :key="idx"
-              class="flex justify-between items-center bg-surface border border-line p-3 rounded-xl shadow-2xs hover:border-blue-200 transition-colors"
+              class="flex justify-between items-center bg-surface border border-line p-3 rounded-xl shadow-2xs hover:border-transparent transition-colors"
             >
               <div class="flex-1 min-w-0 pr-3">
                 <p class="font-bold text-primary text-sm truncate">
@@ -221,7 +221,7 @@
           <!-- 左侧删除 -->
           <button
             @click="onDeleteFromDrawer"
-            class="px-5 py-2.5 bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            class="px-5 py-2.5 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer"
           >
             {{ t.common.delete }}
           </button>
