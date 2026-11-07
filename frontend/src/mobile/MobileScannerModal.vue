@@ -360,7 +360,7 @@ hints.set(DecodeHintType.POSSIBLE_FORMATS, [
   BarcodeFormat.UPC_E
 ])
 const codeReader = new BrowserMultiFormatReader(hints)
-import { apiFetch } from '../utils/api'
+import { apiFetch, readApiError } from '../utils/api'
 import { useI18n } from '../composables/useI18n'
 
 const props = defineProps({
@@ -640,8 +640,7 @@ const submitCart = async () => {
         emit('close')
       }, 1000)
     } else {
-      const err = await res.json()
-      alert(t.value.scanner.stockInFailed.replace('{reason}', err.detail || t.value.common.mobileUnknownError))
+      alert(t.value.scanner.stockInFailed.replace('{reason}', await readApiError(res)))
     }
   } catch (e) {
     alert(t.value.scanner.networkError)

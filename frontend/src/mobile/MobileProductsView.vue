@@ -460,7 +460,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Search, Package, Plus, Minus, ArrowLeft, Edit3, Trash2, ScanLine, X, XCircle, Boxes, AlertTriangle, FileText, Check, Download } from 'lucide-vue-next';
-import { apiFetch, apiUrl } from "../utils/api";
+import { apiFetch, apiUrl, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import MobileScannerModal from "./MobileScannerModal.vue";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -779,8 +779,7 @@ const generatePurchaseOrder = async () => {
       selectedRestockIds.value = [];
       activeTab.value = "list";
     } else {
-      const err = await res.json();
-      showToast(`Error al generar PO: ${err.detail || 'Desconocido'}`);
+      showToast(`Error al generar PO: ${await readApiError(res)}`);
     }
   } catch (e) {
     showToast("Error de red");
@@ -807,8 +806,7 @@ const submitSingleAudit = async (part) => {
       part.stock = val;
       delete realStocks.value[part.id];
     } else {
-      const err = await res.json();
-      showToast(err.detail || 'Error al guardar', "error");
+      showToast(await readApiError(res), "error");
     }
   } catch (e) {
     showToast("Error de red", "error");
@@ -912,8 +910,7 @@ const savePart = async () => {
       if (selectedPart.value) selectedPart.value = null;
       fetchParts(true);
     } else {
-      const err = await res.json();
-      showToast(`Error: ${err.detail || "Desconocido"}`);
+      showToast(`Error: ${await readApiError(res)}`);
     }
   } catch (e) { showToast("Error de red"); }
 };

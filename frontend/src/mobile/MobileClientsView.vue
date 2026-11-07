@@ -422,7 +422,7 @@
 import { useI18n } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, Clock, X, Users, Download } from "lucide-vue-next";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
@@ -710,8 +710,7 @@ const saveClient = async () => {
       drawerMode.value = "read";
       await fetchClients(true);
     } else {
-      const err = await res.json();
-      showToast(`Error: ${err.detail || "Desconocido"}`);
+      showToast(`Error: ${await readApiError(res)}`);
     }
   } catch (e) { 
     showToast("Error de red"); 
@@ -760,16 +759,7 @@ const submitRepay = async () => {
       // 如果你需要刷新当前详情页的欠款金额，可以重新拉取一下
       openDetail(selectedClient.value);
     } else {
-      const err = await res.json();
-      let errMsg = 'Error al procesar pago';
-      if (err.detail) {
-        if (typeof err.detail === 'string') {
-          errMsg = err.detail;
-        } else if (Array.isArray(err.detail) && err.detail.length > 0) {
-          // 提取 FastAPI 422 数组里的第一条错误信息
-          errMsg = err.detail[0].msg || JSON.stringify(err.detail);
-        }
-      }
+      const errMsg = await readApiError(res);
       showToast(errMsg, 'error');
     }
   } catch (e) {

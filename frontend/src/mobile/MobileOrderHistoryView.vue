@@ -329,7 +329,7 @@
 import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp, RotateCcw } from "lucide-vue-next";
 import { toPng } from "html-to-image";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -506,8 +506,7 @@ const executeRefund = async () => {
       fetchOrders(true); // 重新拉取第一页刷新列表
       window.dispatchEvent(new Event('refresh-app-data'));
     } else {
-      const err = await res.json();
-      showToast(`Error: ${err.detail || 'Desconocido'}`, "error");
+      showToast(`Error: ${await readApiError(res)}`, "error");
     }
   } catch (e) {
     showToast("Error de red", "error");
@@ -595,8 +594,7 @@ const submitOrderPayment = async () => {
       fetchOrders(true); // 重新拉取第一页
       window.dispatchEvent(new Event('refresh-app-data'));
     } else {
-      const err = await res.json();
-      showToast(`Error: ${err.detail || 'Desconocido'}`, 'error');
+      showToast(`Error: ${await readApiError(res)}`, 'error');
       showPayModal.value = false;
     }
   } catch (e) {
