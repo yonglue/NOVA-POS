@@ -216,6 +216,66 @@ class ChangePasswordPayload(BaseModel):
     old_password: str
     new_password: str
 
+@router.delete("/api/staff/{staff_id}")
+def delete_staff(
+    staff_id: int,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    """删除员工（仅限管理员）"""
+    staff = session.get(StaffUser, staff_id)
+    if not staff:
+        raise HTTPException(status_code=404, detail="Staff not found")
+    
+    username = staff.username
+    session.delete(staff)
+    session.commit()
+    
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="DELETE_STAFF",
+        details=f"删除了员工: {username} (ID: {staff_id})",
+    )
+    return {"status": "success", "message": "Staff deleted successfully"}
+
+
+@router.put("/api/staff/{staff_id}")
+def update_staff(
+    staff_id: int,
+    payload: dict,
+    actor: Actor = Depends(require_admin),
+    session: Session = Depends(get_session),
+):
+    """更新员工的密码、角色或权限（仅限管理员）"""
+    staff = session.get(StaffUser, staff_id)
+    if not staff:
+        raise HTTPException(status_code=404, detail="Staff not found")
+
+    # 更新角色
+    if "role" in payload:
+        staff.role = payload["role"]
+        
+    # 更新权限
+    if "permissions" in payload:
+        import json
+        staff.permissions_json = json.dumps(payload["permissions"])
+
+    # 只有当密码不为空时才更新密码
+    if payload.get("password"):
+        staff.password_hash = hash_password(payload["password"])
+        staff.token_version = (getattr(staff, "token_version", 0) or 0) + 1
+
+    session.add(staff)
+    session.commit()
+    
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="UPDATE_STAFF",
+        details=f"修改了员工: {staff.username} (ID: {staff_id})",
+    )
+    return {"status": "success", "message": "Staff updated successfully"}
+
+
 @router.put("/api/auth/password")
 def change_password(
     payload: ChangePasswordPayload,

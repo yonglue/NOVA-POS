@@ -32,12 +32,12 @@ from app import database
 from app.config import (
     ADMIN_PASSWORD_IS_EXPLICIT,
     CORS_ORIGINS,
-    DB_PATH,
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_ADMIN_USERNAME,
     UPLOAD_DIR,
 )
 from app.database import init_db
+from app.db_migrate import make_alembic_config, upgrade_to_head
 from app.models import AdminUser, AutoPart
 from app.routers import (
     audit_logs,
@@ -76,9 +76,8 @@ def bootstrap() -> None:
     try:
         print("⏳ 正在检查并应用数据库迁移 (Alembic)...")
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        alembic_ini_path = os.path.join(base_dir, "alembic.ini")
-        alembic_cfg = Config(alembic_ini_path)
-        command.upgrade(alembic_cfg, "head")
+        alembic_cfg = make_alembic_config(base_dir)
+        upgrade_to_head(alembic_cfg, database.engine)
         print("✅ 数据库迁移检查完成。")
     except Exception as e:
         print(f"❌ 数据库迁移执行失败: {e}")
@@ -94,7 +93,7 @@ def bootstrap() -> None:
 
     # 兜底建表（如果 Alembic 还没接管，或者全新数据库）
     init_db()
-    print(f"🎯 数据库绝对路径: {DB_PATH}")
+    print(f"🎯 数据库: {database.engine.url.render_as_string(hide_password=True)}")
 
     warnings = config_warnings()
     weak_admin_pwd = ""

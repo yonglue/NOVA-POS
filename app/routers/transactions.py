@@ -178,10 +178,13 @@ def create_transaction(
     calculated_total = float((d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     
     new_tx = InventoryTransaction(
+        # 手工调库也要写 part_id 和结余，否则台账与库存对不上
+        part_id=part.id,
         type=payload.type,
         part_oem=payload.part_oem,
         part_name=payload.part_name,
         quantity=payload.quantity,
+        balance_after=new_stock,
         unit_price=payload.unit_price,
         total_amount=calculated_total,
         customer_or_supplier=payload.customer_or_supplier,
@@ -203,6 +206,9 @@ def create_transaction(
         ),
     )
 
+    # log_action 内部会 commit，导致 new_tx 过期；不 refresh 的话
+    # response_model 会把一个空对象序列化成 {}（前端拿不到任何字段）。
+    session.refresh(new_tx)
     return new_tx
 
 

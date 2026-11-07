@@ -7,7 +7,7 @@ import shutil
 import io
 import pandas as pd
 from typing import List, Optional
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from app.i18n import t
@@ -28,6 +28,18 @@ router = APIRouter(tags=["配件"])
 
 # 🌟 防护：限制允许上传的图片后缀
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+def _to_decimal(value, field: str, default: str = "0") -> Decimal:
+    """表单字符串 → Decimal。非法输入返回 400，而不是未捕获异常变成 500。"""
+    raw = ("" if value is None else str(value)).strip() or default
+    try:
+        return Decimal(raw)
+    except (InvalidOperation, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Valor inválido en '{field}': {value!r}",
+        )
 
 def _ensure_unique_oem_brand(
     session: Session, oem: str, brand: str, exclude_id: Optional[int] = None
@@ -106,10 +118,10 @@ def create_part(
     _ensure_unique_oem_brand(session, oem, brand)
     _ensure_unique_barcode(session, barcode.strip() or None)
     
-    # 精度处理
-    d_price = Decimal(price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    d_cost_price = Decimal(cost_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    d_tax_rate = Decimal(tax_rate)
+    # 精度处理（非法输入 → 400，而不是未捕获的 InvalidOperation → 500）
+    d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_tax_rate = _to_decimal(tax_rate, "tax_rate")
 
     new_part = AutoPart(
         oem=oem,
@@ -126,8 +138,8 @@ def create_part(
         # 🌟 补全必填字段的默认值
         min_stock=0,
         max_stock=9999,
-        taller_price=float(Decimal(taller_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
-        mayorista_price=float(Decimal(mayorista_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         barcode=barcode.strip() or None,
     )
     session.add(new_part)
@@ -190,9 +202,9 @@ def update_part(
 
     _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
 
-    d_price = Decimal(price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    d_cost_price = Decimal(cost_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    d_tax_rate = Decimal(tax_rate)
+    d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_tax_rate = _to_decimal(tax_rate, "tax_rate")
 
     part.oem = oem
     part.name = name
@@ -203,9 +215,9 @@ def update_part(
     part.cost_price = float(d_cost_price)
     # 多级价：Optional 语义 —— 未传/空字符串 = 保持原值；显式传值才更新
     if taller_price not in (None, ""):
-        part.taller_price = float(Decimal(taller_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        part.taller_price = float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     if mayorista_price not in (None, ""):
-        part.mayorista_price = float(Decimal(mayorista_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        part.mayorista_price = float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     part.tax_rate = float(d_tax_rate)
     part.bin_location = bin_location
     part.cross_references = cross_references

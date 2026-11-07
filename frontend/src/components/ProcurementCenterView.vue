@@ -1168,7 +1168,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 
 const { t } = useI18n();
-const { showSuccessModal } = useNotifications();
+const { showToast } = useNotifications();
 const { partsList, fetchParts, bcvRate } = useInventory();
 
 const emit = defineEmits(["navigate", "clear-prefill"]);
@@ -1398,7 +1398,7 @@ const batchCancelOrders = () => {
     return order && order.status === "PENDING";
   });
   if (pendingIds.length === 0)
-    return showSuccessModal("" + tExt.value.emptyCurrent);
+    return showToast("" + tExt.value.emptyCurrent);
   showConfirm(
     tExt.value.confirmVoidTitle,
     tExt.value.confirmVoidMsg,
@@ -1412,7 +1412,7 @@ const batchCancelOrders = () => {
           if (res.ok) successCount++;
         } catch (e) {}
       }
-      showSuccessModal(`${tExt.value.toastBatchVoided} ${successCount}`);
+      showToast(`${tExt.value.toastBatchVoided} ${successCount}`);
       selectedOrderIds.value = [];
       fetchOrders();
     },
@@ -1546,7 +1546,7 @@ const addSuggestionToCart = () => {
     selectedSuggestionIds.value.push(currentSuggestion.value.oem);
   }
   isSuggestionDrawerVisible.value = false;
-  showSuccessModal("" + tExt.value.addToPo);
+  showToast("" + tExt.value.addToPo);
 };
 
 const parsedDetailItems = computed(() => {
@@ -1568,13 +1568,13 @@ const cancelOrder = (id) => {
           method: "PUT",
         });
         if (res.ok) {
-          showSuccessModal("" + tExt.value.toastOrderVoided);
+          showToast("" + tExt.value.toastOrderVoided);
           fetchOrders();
           if (currentOrderDetail.value?.id === id)
             isOrderDrawerVisible.value = false;
         }
       } catch (e) {
-        showSuccessModal('Error');
+        showToast('Error');
       }
     },
   );
@@ -1680,7 +1680,7 @@ const receiveOrder = (id) => {
           method: "POST",
         });
         if (res.ok) {
-          showSuccessModal("" + tExt.value.toastReceiveSuccess);
+          showToast("" + tExt.value.toastReceiveSuccess);
           fetchOrders();
           await fetchParts();
           await fetchSuppliers();
@@ -1688,7 +1688,7 @@ const receiveOrder = (id) => {
             isOrderDrawerVisible.value = false;
         }
       } catch (e) {
-        showSuccessModal('Error');
+        showToast('Error');
       }
     },
   );
@@ -1824,7 +1824,7 @@ const openSupplierModal = () => {
 
 const saveNewSupplier = async () => {
   if (!newSupplierForm.value.name.trim())
-    return showSuccessModal("" + tExt.value.toastNoName);
+    return showToast("" + tExt.value.toastNoName);
   isSavingSupplier.value = true;
   try {
     const res = await apiFetch("/api/suppliers", {
@@ -1833,13 +1833,13 @@ const saveNewSupplier = async () => {
     });
     if (res.ok) {
       const data = await res.json();
-      showSuccessModal("" + tExt.value.toastSupCreated);
+      showToast("" + tExt.value.toastSupCreated);
       await fetchSuppliers();
       poForm.value.supplier_name = data.name;
       isSupplierModalVisible.value = false;
     }
   } catch (e) {
-    showSuccessModal('Error');
+    showToast('Error');
   } finally {
     isSavingSupplier.value = false;
   }
@@ -1848,7 +1848,7 @@ const saveNewSupplier = async () => {
 const submitPO = async () => {
   const finalSupplierName = poForm.value.supplier_name.trim() || "Default";
   const validItems = poForm.value.items.filter((i) => i.oem && i.quantity > 0);
-  if (validItems.length === 0) return showSuccessModal('Error');
+  if (validItems.length === 0) return showToast('Error');
 
   isSubmittingPO.value = true;
   try {
@@ -1868,14 +1868,14 @@ const submitPO = async () => {
       body: JSON.stringify(payload),
     });
     if (res.ok) {
-      showSuccessModal("" + tExt.value.toastPoCreated);
+      showToast("" + tExt.value.toastPoCreated);
       isCreateModalVisible.value = false;
       fetchOrders();
       fetchSuppliers();
       fetchSuggestions();
     }
   } catch (e) {
-    showSuccessModal('Error');
+    showToast('Error');
   } finally {
     isSubmittingPO.value = false;
   }

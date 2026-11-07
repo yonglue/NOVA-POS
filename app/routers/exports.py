@@ -15,7 +15,6 @@ from sqlmodel import Session, select
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
-from app.config import DB_PATH
 from app.database import get_session
 from app.deps import Actor, get_current_actor, require_admin
 from app.models import AuditLog, AutoPart, Client, InventoryTransaction, QuotationRecord

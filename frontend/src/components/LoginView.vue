@@ -358,7 +358,7 @@ const {
   openResetModal,
   submitResetPassword,
 } = useAuth();
-const { showSuccessModal } = useNotifications();
+const { showToast } = useNotifications();
 const { t } = useI18n();
 const { isDark, toggleThemeWithTransition } = useTheme();
 
@@ -434,7 +434,7 @@ const handleSetupWrapper = async () => {
       setupForm.value.password,
     );
     if (res.ok) {
-      showSuccessModal(t.value.common.initSuccess);
+      showToast(t.value.common.initSuccess);
       needsSetup.value = false;
       loginForm.value.username = setupForm.value.username;
     } else {

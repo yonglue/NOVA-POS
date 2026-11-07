@@ -193,3 +193,46 @@ export const apiFetch = async (url, options = {}) => {
 
   return response;
 };
+
+/**
+ * 把后端的错误体转成一句人能读的话。
+ * FastAPI 的 422 是 { detail: [ { loc, msg, type } ] }，400 是 { detail: "..." }。
+ * 之前组件里直接 String(err.detail) 会把数组渲染成 "[object Object]"。
+ */
+export function formatApiError(payload, status = 0) {
+  const detail =
+    payload && typeof payload === "object" && "detail" in payload
+      ? payload.detail
+      : payload;
+
+  if (Array.isArray(detail)) {
+    const lines = detail.map((item) => {
+      const loc = Array.isArray(item && item.loc)
+        ? item.loc.filter(
+            (k) => !["body", "query", "path", "header"].includes(k),
+          )
+        : [];
+      const field = loc.join(".");
+      const msg = (item && (item.msg || item.message)) || "valor inválido";
+      return field ? field + ": " + msg : msg;
+    });
+    return lines.filter(Boolean).join("；") || "HTTP " + status;
+  }
+  if (typeof detail === "string") return detail || "HTTP " + status;
+  if (detail && typeof detail === "object") {
+    return detail.message || detail.error || JSON.stringify(detail);
+  }
+  return "HTTP " + status;
+}
+
+/** 读取失败响应；响应体不是 JSON（网关 502 返回 HTML 等）也不抛错 */
+export async function readApiError(res) {
+  let payload = null;
+  try {
+    payload = await res.json();
+  } catch (e) {
+    payload = null;
+  }
+  return formatApiError(payload, res.status);
+}
+

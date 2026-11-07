@@ -7,7 +7,7 @@ import { usePosCart } from "./usePosCart";
 
 export function useTxActions({ activeTab }) {
   // 依赖其他 composable
-  const { showSuccessModal } = useNotifications();
+  const { showToast } = useNotifications();
   const { t } = useI18n();
   const { fetchTransactions, fetchParts, fetchDashboardStats } = useInventory();
   const { cartItems, quoteClientName, quoteClientId } = usePosCart();
@@ -44,7 +44,7 @@ export function useTxActions({ activeTab }) {
         txDialogVisible.value = false;
         // 这里的 toast 走原来的 tExt 提示
         const toastTxAdded = "Registro guardado";
-        showSuccessModal("✨ " + toastTxAdded);
+        showToast("✨ " + toastTxAdded);
 
         newTx.value = {
           type: "OUT",
@@ -59,14 +59,14 @@ export function useTxActions({ activeTab }) {
         fetchDashboardStats();
       } else {
         const err = await res.json();
-        showSuccessModal(
+        showToast(
           `❌ ${t.value.common.error}: ${err.detail || "Unknown"}`,
         );
       }
     } catch (e) {
       console.error(e);
       const toastServerError = "¡Error de conexión al servidor!";
-      showSuccessModal("❌ " + toastServerError);
+      showToast("❌ " + toastServerError);
     } finally {
       isSubmittingTx.value = false;
     }

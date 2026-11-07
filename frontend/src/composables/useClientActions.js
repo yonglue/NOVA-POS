@@ -6,7 +6,7 @@ import { useI18n } from "./useI18n";
 
 // 接收一个回调函数
 export function useClientActions(onRefresh) {
-  const { showSuccessModal } = useNotifications();
+  const { showToast } = useNotifications();
   const { fetchClients } = useInventory();
   const { t } = useI18n();
 
@@ -37,7 +37,7 @@ export function useClientActions(onRefresh) {
 
   const handleAddClient = async () => {
     if (!newClient.value.name?.trim()) {
-      return showSuccessModal("❌ " + "Ingrese nombre del cliente");
+      return showToast("❌ " + "Ingrese nombre del cliente");
     }
 
     try {
@@ -64,18 +64,18 @@ export function useClientActions(onRefresh) {
         // 🌟 关键修复：通知 App.vue 刷新全局客户列表
         if (onRefresh) onRefresh();
 
-        showSuccessModal("✨ " + getToastMsg("toastClientAdded"));
+        showToast("✨ " + getToastMsg("toastClientAdded"));
       } else {
         const err = await res.json().catch(() => ({}));
         const errorMsg =
           typeof err.detail === "string"
             ? err.detail
             : JSON.stringify(err.detail || getToastMsg("toastErrorUnknown"));
-        showSuccessModal(`❌ ${"Error"}: ${errorMsg}`);
+        showToast(`❌ ${"Error"}: ${errorMsg}`);
       }
     } catch (e) {
       console.error(e);
-      showSuccessModal("❌ " + getToastMsg("toastServerError"));
+      showToast("❌ " + getToastMsg("toastServerError"));
     }
   };
 
@@ -98,18 +98,18 @@ export function useClientActions(onRefresh) {
         // 🌟 同样通知外层刷新
         if (onRefresh) onRefresh();
 
-        showSuccessModal("🗑️ " + getToastMsg("toastClientDeleted"));
+        showToast("🗑️ " + getToastMsg("toastClientDeleted"));
       } else {
         const err = await res.json();
         deleteClientModalVisible.value = false;
-        showSuccessModal(
+        showToast(
           `❌ ${t.value.common.error}: ${err.detail || getToastMsg("toastErrorUnknown")}`,
         );
       }
     } catch (e) {
       console.error(e);
       deleteClientModalVisible.value = false;
-      showSuccessModal("❌ " + getToastMsg("toastServerError"));
+      showToast("❌ " + getToastMsg("toastServerError"));
     }
   };
 

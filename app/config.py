@@ -22,13 +22,11 @@ BASE_DIR: Path = TK_BASE_DIR
 # ──────────────────────────── 路径 ────────────────────────────
 # config.py 位于 <项目根>/app/config.py，因此上溯两级即项目根
 
-DB_PATH: Path = BASE_DIR / "tos_erp.db"
 UPLOAD_DIR: Path = BASE_DIR / "uploads"
 FONT_PATH: Path = BASE_DIR / "assets" / "fonts" / "NotoSans-Regular.ttf"
 FONT_PATH_BOLD: Path = BASE_DIR / "assets" / "fonts" / "NotoSans-Bold.ttf"
 BACKUP_DIR: Path = BASE_DIR / "backups"
 
-# SQLite 需要绝对路径，否则会随启动目录漂移到不同的库文件
 
 DOTENV_PATH: Path = BASE_DIR / ".env"
 
@@ -108,6 +106,13 @@ STRICT_SECURITY: bool = os.getenv("TK_STRICT_SECURITY", "").strip().lower() in (
 
 # 是否允许 SQLModel.metadata.create_all() 在启动时兜底建表。
 # 默认 True（保持现状）；设为 0 后由 Alembic 独立管理表结构。
+# SQLite 是否强制外键约束。默认关闭：历史代码里有「删商品/删客户」的路径，
+# 一旦开启，被引用过的行会删除失败。确认过业务行为后再设 TK_SQLITE_FK=1。
+SQLITE_ENFORCE_FK: bool = os.getenv("TK_SQLITE_FK", "0").strip().lower() in (
+    "1", "true", "yes", "on",
+)
+
+
 AUTO_CREATE_TABLES: bool = os.getenv("TK_AUTO_CREATE_TABLES", "0").strip().lower() in (
     "1", "true", "yes", "on",
 )

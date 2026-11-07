@@ -45,7 +45,7 @@
               class="flex items-center gap-3 mr-2"
             >
               <span
-                class="text-xs font-bold text-accent dark:text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 px-2 py-1 rounded-md border border-blue-100"
+                class="text-xs font-bold text-accent dark:text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 px-2 py-1 rounded-md border border-blue-100"
               >
                 {{ tExt.selected }} {{ selectedIds.length }} {{ tExt.items }}
               </span>
@@ -53,7 +53,7 @@
               <button
                 v-if="hasPermission('procurement:manage')"
                 @click="batchDeleteModalVisible = true"
-                class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 dark:text-rose-400 border px-3.5 py-2 rounded-xl font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+                class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 dark:text-rose-400 border px-3.5 py-2 rounded-xl font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
               >
                 {{ tExt.batchDelete }}
               </button>
@@ -83,7 +83,7 @@
         <table class="w-full text-left border-collapse min-w-[750px]">
           <thead>
             <tr
-              class="bg-surface-raised/75 /75 border-b border-line text-xs font-semibold text-muted uppercase tracking-wider"
+              class="bg-surface-raised/75 border-b border-line text-xs font-semibold text-muted uppercase tracking-wider"
             >
               <th class="py-3.5 px-4 w-12 text-center">
                 <input
@@ -121,7 +121,7 @@
                 detailDrawerVisible && currentSupplier?.id === s.id
                   ? 'bg-accent/5 dark:bg-accent/10 border-l-accent'
                   : selectedIds.includes(s.id)
-                    ? 'bg-accent/10 dark:bg-accent/20 /20 border-transparent'
+                    ? 'bg-accent/10 dark:bg-accent/20 border-transparent'
                     : 'hover:bg-surface-raised/80 hover:bg-surface-raised/50 border-transparent',
               ]"
             >
@@ -183,7 +183,7 @@
                     </button>
                     <button
                       @click="promptDelete(s)"
-                      class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 /30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+                      class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
                     >
                       {{ t.common.delete }}
                     </button>
@@ -235,7 +235,7 @@
             >
             <button
               @click="handleJumpPage"
-              class="bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
+              class="bg-accent/10 dark:bg-accent/20 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
             >
               {{ tExt.jumpBtn }}
             </button>
@@ -274,25 +274,6 @@
     >
       <!-- 只读态：头部操作 -->
       <template #header-actions>
-        <!-- 统一编辑/新增按钮 -->
-        <div
-          v-if="drawerMode === 'edit'"
-          @input="isDirty = true"
-          class="flex items-center gap-2 mr-2"
-        >
-          <button
-            @click.stop="cancelEditOrCreate"
-            class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-secondary rounded-lg text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ t.common.cancel }}
-          </button>
-          <button
-            @click.stop="saveSupplier"
-            class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
-          >
-            {{ currentSupplier?.id ? "Guardar Cambios" : "Crear" }}
-          </button>
-        </div>
       </template>
 
       <!-- 内容区 -->
@@ -301,7 +282,7 @@
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
             v-if="currentSupplier?.id"
-            class="bg-rose-500/10 dark:bg-rose-950/20 dark:bg-rose-950/20 /20 p-4 rounded-xl border border-rose-100 /50 space-y-1"
+            class="bg-rose-500/10 dark:bg-rose-950/20 p-4 rounded-xl border border-rose-100 space-y-1"
           >
             <div class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 font-semibold">
               {{ tExt.colDebt }}
@@ -382,7 +363,7 @@
         <!-- 付款态 -->
         <div v-else-if="drawerMode === 'pay'" class="space-y-4">
           <div
-            class="bg-rose-500/10 dark:bg-rose-950/20 dark:bg-rose-950/20 /20 p-3 rounded-xl border border-rose-100 /50"
+            class="bg-rose-500/10 dark:bg-rose-950/20 p-3 rounded-xl border border-rose-100"
           >
             <div class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 font-bold">
               {{ tExt.colDebt }}:
@@ -420,9 +401,22 @@
 
       <!-- 底部操作区 -->
       <template #footer>
+        <!-- Read 模式：展示「付款登记」快捷按钮 -->
+        <div
+          v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:manage') && (currentSupplier?.debt_usd || 0) > 0"
+          class="px-6 py-4 border-t border-line flex items-center justify-end gap-3 bg-surface shrink-0"
+        >
+          <button
+            @click="switchToPay"
+            class="flex items-center gap-2 px-5 py-2.5 bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+          >
+            {{ tExt.payBtn }}
+          </button>
+        </div>
+        <!-- Edit/Pay 模式：取消/保存 -->
         <div
           v-if="drawerMode !== 'read'"
-          class="px-6 py-4 border-t border-line flex items-center justify-end gap-3"
+          class="px-6 py-4 border-t border-line flex items-center justify-end gap-3 bg-surface shrink-0"
         >
           <button
             @click="switchToRead"
@@ -451,21 +445,6 @@
       </template>
 
       
-      <!-- 底部固定操作栏 -->
-      <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
-        <template v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:manage')">
-          <button
-            v-if="(currentSupplier?.debt_usd || 0) > 0"
-            @click="switchToPay"
-            class="flex items-center gap-2 px-5 py-2.5 bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 hover:bg-emerald-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            {{ tExt.payBtn }}
-          </button>
-          
-          
-        </template>
-      </div>
-
     </SideDrawer>
 
     <!-- 未付单据明细 Modal -->
@@ -557,7 +536,7 @@ import PaymentSuccessModal from "./PaymentSuccessModal.vue";
 
 const { hasPermission } = usePermissions();
 const { t } = useI18n();
-const { showSuccessModal } = useNotifications();
+const { showToast } = useNotifications();
 const { bcvRate } = useInventory();
 
 const tExt = computed(() => {
@@ -733,9 +712,9 @@ const exportAgingReport = async () => {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    showSuccessModal(tExt.value.exportSuccess);
+    showToast(tExt.value.exportSuccess);
   } catch (e) {
-    showSuccessModal(tExt.value.exportFailed + ": " + e.message);
+    showToast(tExt.value.exportFailed + ": " + e.message);
   }
 };
 
@@ -745,6 +724,51 @@ const fetchSuppliers = async () => {
     if (res.ok) suppliersList.value = await res.json();
   } catch (e) {
     console.error(e);
+  }
+};
+
+const saveSupplier = async () => {
+  if (!formData.value.name?.trim()) {
+    showToast("El nombre del proveedor es obligatorio", "error");
+    return;
+  }
+  if (isSubmitting.value) return;
+  isSubmitting.value = true;
+  try {
+    const isEdit = !!currentSupplier.value?.id;
+    const url = isEdit ? `/api/suppliers/${currentSupplier.value.id}` : "/api/suppliers";
+    const method = isEdit ? "PUT" : "POST";
+
+    const res = await apiFetch(url, {
+      method,
+      body: JSON.stringify(formData.value),
+    });
+
+    if (res.ok) {
+      showToast(isEdit ? "Proveedor actualizado" : "Proveedor creado", "success");
+      await fetchSuppliers();
+      if (isEdit) {
+        // 编辑成功：刷新当前详情并切回只读
+        try {
+          const updated = await res.json();
+          if (updated && updated.id) currentSupplier.value = updated;
+        } catch (_) {}
+        switchToRead();
+      } else {
+        closeDrawer();
+      }
+    } else {
+      let errMsg = "Error al guardar";
+      try {
+        const err = await res.json();
+        if (typeof err.detail === "string") errMsg = err.detail;
+      } catch (_) {}
+      showToast(errMsg, "error");
+    }
+  } catch (e) {
+    showToast("Error de conexión", "error");
+  } finally {
+    isSubmitting.value = false;
   }
 };
 
@@ -822,15 +846,15 @@ const executeSingleDelete = async () => {
       method: "DELETE",
     });
     if (res.ok) {
-      showSuccessModal("" + tExt.value.toastDeleted);
+      showToast("" + tExt.value.toastDeleted);
       fetchSuppliers();
       if (currentSupplier.value?.id === deleteTarget.value.id) closeDrawer();
     } else if (res.status !== 403) {
       const err = await res.json();
-      showSuccessModal(`${t.common.error}: ${err.detail}`);
+      showToast(`${t.common.error}: ${err.detail}`);
     }
   } catch (e) {
-    showSuccessModal("" + tExt.value.toastNetworkError);
+    showToast("" + tExt.value.toastNetworkError);
   } finally {
     isSingleDeleteVisible.value = false;
     deleteTarget.value = null;
@@ -908,13 +932,13 @@ const confirmBatchDelete = async () => {
   batchDeleteModalVisible.value = false;
   selectedIds.value = [];
   fetchSuppliers();
-  if (errs.length > 0) showSuccessModal(`${errs[0]}`);
-  else showSuccessModal("" + tExt.value.toastDeleted);
+  if (errs.length > 0) showToast(`${errs[0]}`);
+  else showToast("" + tExt.value.toastDeleted);
 };
 
 const submitPay = async () => {
   if (payForm.value.amount_paid <= 0)
-    return showSuccessModal(tExt.value.toastInvalidAmount);
+    return showToast(tExt.value.toastInvalidAmount);
   isSubmittingPay.value = true;
   try {
     const res = await apiFetch(
@@ -932,7 +956,7 @@ const submitPay = async () => {
     );
     if (res.ok) {
       const data = await res.json();
-      // 详细核销反馈 Modal（取代 showSuccessModal 短提示）
+      // 详细核销反馈 Modal（大额付款需重点确认）
       paySuccessData.value = data;
       paySuccessSupplier.value = currentSupplier.value;
       paySuccessVisible.value = true;
@@ -942,10 +966,10 @@ const submitPay = async () => {
       fetchSuppliers();
     } else if (res.status !== 403) {
       const err = await res.json();
-      showSuccessModal(`${tExt.value.toastPayFailed}: ${err.detail}`);
+      showToast(`${tExt.value.toastPayFailed}: ${err.detail}`);
     }
   } catch (e) {
-    showSuccessModal(tExt.value.toastNetworkError);
+    showToast(tExt.value.toastNetworkError);
   } finally {
     isSubmittingPay.value = false;
   }

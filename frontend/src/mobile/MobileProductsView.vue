@@ -482,7 +482,7 @@ const labels = {
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 };
 
-const { showSuccessModal, showToast } = useNotifications();
+const { showToast } = useNotifications();
 
 // ====== 分页与 UI 状态 ======
 const activeTab = ref("list");
@@ -775,15 +775,15 @@ const generatePurchaseOrder = async () => {
       body: JSON.stringify({ supplier_name: "Proveedor General", items }),
     });
     if (res.ok) {
-      showSuccessModal(`Orden generada para ${selectedRestockIds.value.length} productos`);
+      showToast(`Orden generada para ${selectedRestockIds.value.length} productos`);
       selectedRestockIds.value = [];
       activeTab.value = "list";
     } else {
       const err = await res.json();
-      showSuccessModal(`Error al generar PO: ${err.detail || 'Desconocido'}`);
+      showToast(`Error al generar PO: ${err.detail || 'Desconocido'}`);
     }
   } catch (e) {
-    showSuccessModal("Error de red");
+    showToast("Error de red");
   }
 };
 
@@ -885,17 +885,17 @@ const adjustStock = async (delta) => {
       selectedPart.value = updated;
       const local = parts.value.find(p => p.id === updated.id);
       if (local) local.stock = updated.stock;
-      showSuccessModal(`Stock: ${newStock}`);
+      showToast(`Stock: ${newStock}`);
     }
   } catch (e) { 
-    showSuccessModal("Error al actualizar"); 
+    showToast("Error al actualizar"); 
   } finally {
     isAdjusting.value = false;
   }
 };
 
 const savePart = async () => {
-  if (!formData.value.oem || !formData.value.name) return showSuccessModal("OEM y Nombre son obligatorios");
+  if (!formData.value.oem || !formData.value.name) return showToast("OEM y Nombre son obligatorios");
   const isCreate = drawerMode.value === "create";
   const url = isCreate ? "/api/parts" : `/api/parts/${formData.value.id}`;
   const method = isCreate ? "POST" : "PUT";
@@ -907,15 +907,15 @@ const savePart = async () => {
   try {
     const res = await apiFetch(url, { method, body: formPayload });
     if (res.ok) {
-      showSuccessModal(isCreate ? "Producto creado" : "Producto actualizado");
+      showToast(isCreate ? "Producto creado" : "Producto actualizado");
       drawerMode.value = "read";
       if (selectedPart.value) selectedPart.value = null;
       fetchParts(true);
     } else {
       const err = await res.json();
-      showSuccessModal(`Error: ${err.detail || "Desconocido"}`);
+      showToast(`Error: ${err.detail || "Desconocido"}`);
     }
-  } catch (e) { showSuccessModal("Error de red"); }
+  } catch (e) { showToast("Error de red"); }
 };
 
 const confirmDelete = async () => {
@@ -923,11 +923,11 @@ const confirmDelete = async () => {
   try {
     const res = await apiFetch(`/api/parts/${selectedPart.value.id}`, { method: "DELETE" });
     if (res.ok) {
-      showSuccessModal("Producto eliminado");
+      showToast("Producto eliminado");
       selectedPart.value = null;
       fetchParts(true);
     }
-  } catch (e) { showSuccessModal("Error de red"); }
+  } catch (e) { showToast("Error de red"); }
 };
 
 const handleScanSuccess = (barcode) => {

@@ -482,7 +482,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
 
 const { t } = useI18n();
-const { showSuccessModal } = useNotifications();
+const { showToast } = useNotifications();
 const { currentUserObj } = useAuth();
 
 const tExt = computed(() => {
@@ -649,7 +649,7 @@ const closeDrawer = () => {
 
 const saveExpense = async () => {
   if (formData.value.amount <= 0)
-    return showSuccessModal(tExt.value.toastInvalid);
+    return showToast(tExt.value.toastInvalid);
   isSubmitting.value = true;
   const isEdit = !!currentExpense.value?.id;
   try {
@@ -661,7 +661,7 @@ const saveExpense = async () => {
       },
     );
     if (res.ok) {
-      showSuccessModal(tExt.value.toastSaved);
+      showToast(tExt.value.toastSaved);
       const savedData = await res.json();
       currentExpense.value = isEdit
         ? { ...currentExpense.value, ...formData.value }
@@ -670,7 +670,7 @@ const saveExpense = async () => {
       fetchExpenses();
     } else {
       const err = await res.json();
-      showSuccessModal(`${err.detail || "Error"}`);
+      showToast(`${err.detail || "Error"}`);
     }
   } catch (e) {
     console.error(e);
@@ -691,7 +691,7 @@ const executeDelete = async () => {
       method: "DELETE",
     });
     if (res.ok) {
-      showSuccessModal("" + tExt.value.toastDeleted);
+      showToast("" + tExt.value.toastDeleted);
       fetchExpenses();
       if (currentExpense.value?.id === deleteTargetId.value) closeDrawer();
     }
@@ -742,7 +742,7 @@ const handleCreateExpense = async () => {
         currency: "USD",
         payment_method: "Cash_USD",
       };
-      showSuccessModal("Gasto registrado exitosamente");
+      showToast("Gasto registrado exitosamente");
       fetchExpenses();
     } else {
       const err = await res.json();

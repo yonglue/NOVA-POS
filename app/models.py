@@ -121,6 +121,9 @@ class Supplier(SQLModel, table=True):
 
 class PurchaseOrder(SQLModel, table=True):
     __tablename__ = "purchase_orders"
+    __table_args__ = (
+        Index("ix_po_supplier_status", "supplier_id", "status"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     po_no: str = Field(index=True, unique=True, max_length=50)

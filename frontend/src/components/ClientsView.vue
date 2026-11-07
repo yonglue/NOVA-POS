@@ -788,7 +788,7 @@ const emit = defineEmits([
   "refresh-data",
 ]);
 const { t } = useI18n();
-const { showSuccessModal } = useNotifications();
+const { showToast } = useNotifications();
 const { bcvRate } = useInventory();
 
 const tExt = computed(() => {
@@ -999,11 +999,11 @@ const confirmBatchDelete = async () => {
     }
     batchDeleteModalVisible.value = false;
     selectedIds.value = [];
-    showSuccessModal("" + t.value.common.success);
+    showToast("" + t.value.common.success);
     emit("refresh-data");
   } catch (e) {
     batchDeleteModalVisible.value = false;
-    showSuccessModal("" + t.value.common.error);
+    showToast("" + t.value.common.error);
   }
 };
 
@@ -1065,7 +1065,7 @@ const switchToEdit = () => {
 // 保存编辑
 const saveClient = async () => {
   if (!editForm.value.name) {
-    showSuccessModal(tExt.value.nameRequired);
+    showToast(tExt.value.nameRequired);
     return;
   }
 
@@ -1084,12 +1084,12 @@ const saveClient = async () => {
       const updated = await res.json();
       isDirty.value = false; // 保存成功后，先重置脏数据标记
       if (isCreate) {
-        showSuccessModal(tExt.value.createSuccess || "Cliente creado con éxito");
+        showToast(tExt.value.createSuccess || "Cliente creado con éxito");
         closeDrawer(true); // 强制关闭，跳过拦截
         emit("refresh-data");
       } else {
         currentClient.value = { ...updated };
-        showSuccessModal(tExt.value.updateSuccess);
+        showToast(tExt.value.updateSuccess);
         drawerMode.value = "read";
         emit("refresh-data");
       }
@@ -1099,11 +1099,11 @@ const saveClient = async () => {
         typeof err.detail === "string"
           ? err.detail
           : JSON.stringify(err.detail || tExt.value.unknownError);
-      showSuccessModal(`${tExt.value.updateFailed}: ${errorMsg}`);
+      showToast(`${tExt.value.updateFailed}: ${errorMsg}`);
     }
   } catch (e) {
     console.error(e);
-    showSuccessModal(t.value.common.error);
+    showToast(t.value.common.error);
   } finally {
     isSavingEdit.value = false;
   }
@@ -1141,7 +1141,7 @@ const onDeleteFromDrawer = () => {
 
 const submitRepayment = async () => {
   if (repayForm.value.amount_paid <= 0) {
-    showSuccessModal(tExt.value.toastInvalidAmount);
+    showToast(tExt.value.toastInvalidAmount);
     return;
   }
 
@@ -1163,7 +1163,7 @@ const submitRepayment = async () => {
 
     if (res.ok) {
       const data = await res.json();
-      showSuccessModal(
+      showToast(
         `${tExt.value.toastRepaySuccess} Equivalente $${data.amount_usd_equivalent.toFixed(2)}, saldo pendiente $${data.remaining_debt.toFixed(2)}`,
       );
 
@@ -1175,13 +1175,13 @@ const submitRepayment = async () => {
       emit("refresh-data");
     } else {
       const err = await res.json().catch(() => ({}));
-      showSuccessModal(
+      showToast(
         `${tExt.value.toastRepayFailed}: ${err.detail || t.common.error}`,
       );
     }
   } catch (e) {
     console.error(e);
-    showSuccessModal("" + tExt.value.toastNetworkError);
+    showToast("" + tExt.value.toastNetworkError);
   } finally {
     isRepaying.value = false;
   }
@@ -1211,7 +1211,7 @@ const openStatementModal = async () => {
     }
   } catch (e) {
     console.error(e);
-    showSuccessModal(tExt.value.historyFetchFailed);
+    showToast(tExt.value.historyFetchFailed);
   }
 };
 
@@ -1231,7 +1231,7 @@ const downloadStatementPdf = async () => {
     window.URL.revokeObjectURL(url);
   } catch (e) {
     console.error(e);
-    showSuccessModal("Error al generar el PDF");
+    showToast("Error al generar el PDF");
   }
 };
 
@@ -1328,7 +1328,7 @@ const sendWhatsApp = (client) => {
   if (!client) return;
   let phone = (client.phone || "").replace(/[^0-9]/g, "");
   if (!phone) {
-    showSuccessModal("El cliente no tiene número de teléfono registrado.");
+    showToast("El cliente no tiene número de teléfono registrado.");
     return;
   }
   if (phone.startsWith("0")) {

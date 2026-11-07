@@ -1,0 +1,136 @@
+"""迁移链回归测试。
+
+跑了三年的项目最容易在「新环境跑不起来」上翻车：
+  * 迁移只在 PostgreSQL 上验证过，SQLite 直接 syntax error；
+  * autogenerate 产物把上一个迁移刚建的索引又 drop 掉。
+这两个用例把「从零升到 head」和「降级再升级」钉死。
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from sqlalchemy import create_engine, inspect
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _alembic(url, *args):
+    env = {**os.environ, "TK_DATABASE_URL": url, "TK_AUTO_CREATE_TABLES": "0"}
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", *args],
+        cwd=str(ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+
+
+def _metadata():
+    from app import plugins
+    from app.models import SQLModel
+
+    plugins.install_models()
+    return SQLModel.metadata
+
+
+def _assert_schema_matches(url):
+    engine = create_engine(url)
+    insp = inspect(engine)
+    md = _metadata()
+    tables = set(insp.get_table_names())
+    problems = []
+    for table in sorted(set(md.tables) & tables):
+        have_cols = {c["name"] for c in insp.get_columns(table)}
+        want_cols = {c.name for c in md.tables[table].columns}
+        problems += ["%s 缺列 %s" % (table, c) for c in sorted(want_cols - have_cols)]
+
+        have_idx = {i["name"] for i in insp.get_indexes(table)}
+        for idx in md.tables[table].indexes:
+            if idx.name and idx.name not in have_idx:
+                problems.append("%s 缺索引 %s" % (table, idx.name))
+    engine.dispose()
+    assert not problems, "迁移后的表结构与模型不一致：" + "; ".join(problems)
+
+
+def test_fresh_sqlite_upgrade_matches_models(tmp_path):
+    url = "sqlite:///%s" % (tmp_path / "fresh.db")
+    res = _alembic(url, "upgrade", "head")
+    assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-4000:]
+    _assert_schema_matches(url)
+
+
+def test_downgrade_then_upgrade_roundtrip(tmp_path):
+    url = "sqlite:///%s" % (tmp_path / "roundtrip.db")
+    assert _alembic(url, "upgrade", "head").returncode == 0
+    res = _alembic(url, "downgrade", "base")
+    assert res.returncode == 0, res.stderr[-4000:]
+    res = _alembic(url, "upgrade", "head")
+    assert res.returncode == 0, res.stderr[-4000:]
+    _assert_schema_matches(url)
+
+
+def test_legacy_create_all_database_is_stamped_and_upgraded(tmp_path):
+    db = tmp_path / "legacy.db"
+    url = "sqlite:///%s" % db
+    engine = create_engine(url)
+    _metadata().create_all(engine)
+    engine.dispose()
+
+    env = {**os.environ, "TK_DATABASE_URL": url, "TK_AUTO_CREATE_TABLES": "0"}
+    code = """from alembic.config import Config
+from app.database import engine
+from app.db_migrate import upgrade_to_head
+upgrade_to_head(Config('alembic.ini'), engine)
+"""
+    res = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-4000:]
+    _assert_schema_matches(url)
+
+
+def test_alembic_check_has_no_drift(tmp_path):
+    """升到 head 之后，autogenerate 不应该再检测出任何差异。
+
+    这条会同时兜住：漏建的列、漏建的索引、类型漂移、漏建的外键。
+    """
+    url = "sqlite:///%s" % (tmp_path / "drift.db")
+    res = _alembic(url, "upgrade", "head")
+    assert res.returncode == 0, res.stderr[-4000:]
+
+    res = _alembic(url, "check")
+    assert res.returncode == 0, res.stdout[-4000:] + res.stderr[-4000:]
+    assert "No new upgrade operations detected" in (res.stdout + res.stderr)
+
+
+def test_unknown_revision_fails_with_actionable_message(tmp_path):
+    """库停在旧迁移链上时，必须给出可操作的提示，而不是 "Can't locate revision"。"""
+    db = tmp_path / "stale.db"
+    url = "sqlite:///%s" % db
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        conn.exec_driver_sql("INSERT INTO alembic_version VALUES ('cab53f43d344')")
+    engine.dispose()
+
+    env = {**os.environ, "TK_DATABASE_URL": url, "TK_AUTO_CREATE_TABLES": "0"}
+    code = (
+        "from alembic.config import Config\n"
+        "from app.database import engine\n"
+        "from app.db_migrate import upgrade_to_head\n"
+        "upgrade_to_head(Config('alembic.ini'), engine)\n"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=180,
+    )
+    assert res.returncode != 0
+    assert "cab53f43d344" in (res.stdout + res.stderr)
+    assert "stamp" in (res.stdout + res.stderr)

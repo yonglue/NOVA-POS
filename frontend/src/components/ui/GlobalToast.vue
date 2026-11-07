@@ -3,7 +3,7 @@
     <Transition name="global-toast">
       <div 
         v-if="visible" 
-        class="pointer-events-none fixed top-12 left-1/2 -translate-x-1/2 z-[999999] text-white text-sm font-bold px-6 py-2.5 rounded-full shadow-lg flex items-center gap-2 transition-colors w-max max-w-[90vw]" 
+        class="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[999999] text-white text-sm font-bold px-6 py-2.5 rounded-full shadow-lg flex items-center gap-2 transition-colors w-max max-w-[90vw] md:top-6 md:left-auto md:right-6 md:translate-x-0" 
         :class="isError ? 'bg-danger' : 'bg-success'"
       >
         <svg v-if="isError" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -31,5 +31,8 @@ const isError = computed(() => props.type === 'error' || props.type === 'danger'
 <style scoped>
 .global-toast-enter-active { transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
 .global-toast-leave-active { transition: all 0.2s ease-in; }
-.global-toast-enter-from, .global-toast-leave-to { opacity: 0; transform: translate(-50%, -30px); }
+.global-toast-enter-from, .global-toast-leave-to { opacity: 0; transform: translate(-50%, -20px); }
+@media (min-width: 768px) {
+  .global-toast-enter-from, .global-toast-leave-to { transform: translate(20px, 0); }
+}
 </style>

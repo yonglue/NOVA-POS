@@ -435,7 +435,7 @@ const tExt = computed(() => {
   };
 });
 
-const { showSuccessModal } = useNotifications();
+const { showToast } = useNotifications();
 
 const activeTab = ref("audit");
 const parts = ref([]);
@@ -549,7 +549,7 @@ const submitAudit = async () => {
     }));
 
   if (diffItems.length === 0) {
-    showSuccessModal(tExt.value.noDiffToSubmit);
+    showToast(tExt.value.noDiffToSubmit);
     return;
   }
 
@@ -562,15 +562,15 @@ const submitAudit = async () => {
 
     if (res.ok) {
       const data = await res.json();
-      showSuccessModal(`${data.message}`);
+      showToast(`${data.message}`);
       fetchParts();
       if (activeTab.value === "history") fetchHistory();
     } else {
       const err = await res.json();
-      showSuccessModal(tExt.value.submitFailed + ": " + err.detail);
+      showToast(tExt.value.submitFailed + ": " + err.detail);
     }
   } catch (e) {
-    showSuccessModal(t.value.common.error);
+    showToast(t.value.common.error);
   } finally {
     isSubmitting.value = false;
   }
@@ -585,7 +585,7 @@ const exportAuditDiff = () => {
   });
 
   if (diffItems.length === 0) {
-    showSuccessModal(tExt.value.noDiffToExport);
+    showToast(tExt.value.noDiffToExport);
     return;
   }
 
@@ -649,7 +649,7 @@ const fetchHistory = async () => {
     }
   } catch (e) {
     console.error(e);
-    showSuccessModal(tExt.value.fetchHistoryFailed);
+    showToast(tExt.value.fetchHistoryFailed);
   } finally {
     isFetchingHistory.value = false;
   }

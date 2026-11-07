@@ -1,66 +1,61 @@
 // src/composables/useNotifications.js
 //
-// 全局提示：成功/拦截大弹窗 + 右上角 toast。
-// 模块级单例，任何组件调用 useNotifications() 拿到的是同一份提示状态。
+// 全局轻提示（Toast）。模块级单例：任何组件调用 useNotifications()
+// 拿到的都是同一份提示状态。
+//
+// 约定：成功 2 秒自动消失；错误至少留 6 秒，保证用户能看清字段名。
 
-import { computed, ref } from "vue";
+import { ref } from "vue";
 
-const ERROR_KEYWORDS = ["❌", "拒绝", "不足", "失败", "错误", "异常", "500"];
+const ERROR_KEYWORDS = [
+  "❌",
+  "拒绝",
+  "不足",
+  "失败",
+  "错误",
+  "异常",
+  "500",
+  "error",
+  "denied",
+  "denegado",
+  "incorrect",
+  "fail",
+  "invalid",
+  "existe",
+  "obligatorio",
+  "inválido",
+  "required",
+];
 
 function looksLikeError(msg) {
-  const text = msg || "";
+  const text = typeof msg === "string" ? msg : "";
   return ERROR_KEYWORDS.some((kw) => text.includes(kw));
 }
 
-// ── 大弹窗（App.vue 使用）──
-const successModalVisible = ref(false);
-const successModalMessage = ref("");
-let successTimer = null;
-
-// ── 右上角轻提示（收银台等使用）──
 const toastMessage = ref("");
 const toastType = ref("success");
 let toastTimer = null;
 
+const TOAST_DURATION = { success: 2000, error: 6000 };
+
 export function useNotifications() {
-  const isErrorMessage = computed(() =>
-    looksLikeError(successModalMessage.value),
-  );
-
-  /** 统一提示：错误/拒绝信息常驻，成功信息 2 秒后自动关闭 */
-  const showSuccessModal = (msg) => {
-    successModalMessage.value = msg;
-    successModalVisible.value = true;
-    if (successTimer) clearTimeout(successTimer);
-
-    if (!looksLikeError(msg)) {
-      successTimer = setTimeout(() => {
-        successModalVisible.value = false;
-      }, 2000);
-    }
-  };
-
-  const closeSuccessModal = () => {
-    successModalVisible.value = false;
-  };
-
-  const showToast = (msg, type = "error") => {
-    toastMessage.value = msg;
-    toastType.value = type;
+  /**
+   * 统一提示：成功 2 秒自动关闭；错误停留 6 秒（含 422 字段名，2 秒读不完）。
+   * @param {string} msg
+   * @param {"success"|"error"} [type] 不传则按关键词推断
+   */
+  const showToast = (msg, type) => {
+    const text = typeof msg === "string" ? msg : String(msg ?? "");
+    const finalType = type || (looksLikeError(text) ? "error" : "success");
+    toastMessage.value = text;
+    toastType.value = finalType;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastMessage.value = "";
-    }, 2500);
+    }, TOAST_DURATION[finalType] ?? 2000);
   };
 
   return {
-    successModalVisible,
-    successModalMessage,
-    isErrorMessage,
-    showSuccessModal,
-    toastMessage,
-    toastType,
-    closeSuccessModal,
     toastMessage,
     toastType,
     showToast,

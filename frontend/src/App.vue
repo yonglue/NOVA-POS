@@ -254,7 +254,7 @@
             "
             @convert-to-pos="handleConvertToPos"
             @delete-quote="openDeleteModal"
-            @show-toast="(msg, type) => showSuccessModal(msg)"
+            @show-toast="(msg, type) => showToast(msg, type)"
           />
 
           <PosView
@@ -300,7 +300,7 @@
             @refresh-clients="fetchClients"
             @go-to-pos="activeTab = 'pos'"
             @convert-to-pos="handleConvertToPos"
-            @show-toast="(msg) => showSuccessModal(msg)"
+            @show-toast="(msg) => showToast(msg, 'success')"
           />
 
           <BackupView
@@ -606,12 +606,6 @@
       @confirm="confirmDeleteTx"
     />
 
-    <GlobalNoticeModal
-      :visible="successModalVisible"
-      :message="successModalMessage"
-      :is-error="isErrorMessage"
-      @close="closeSuccessModal"
-    />
   </div>
   <UpdateBanner :visible="isLoggedIn" />
   <ChangePasswordModal v-model="showChangePwd" />
@@ -674,7 +668,6 @@ import ThemeSwitcher from "./components/ThemeSwitcher.vue";
 const LoginView = defineAsyncComponent(() => import("./components/LoginView.vue"));
 const ConfirmDialog = defineAsyncComponent(() => import("./components/ConfirmDialog.vue"));
 const ImageGalleryModal = defineAsyncComponent(() => import("./components/ImageGalleryModal.vue"));
-import GlobalNoticeModal from "./components/GlobalNoticeModal.vue";
 import GlobalSearchModal from "./components/GlobalSearchModal.vue";
 import MobileLayout from "./mobile/MobileLayout.vue";
 
@@ -722,7 +715,7 @@ import { useClientActions } from "./composables/useClientActions";
 import { useAuth } from "./composables/useAuth";
 import { usePermissions } from "./composables/usePermissions";
 import { useNotifications } from "./composables/useNotifications";
-const { toastMessage, toastType } = useNotifications();
+const { toastMessage, toastType , showToast} = useNotifications();
 import { useInventory } from "./composables/useInventory";
 import { usePosCart } from "./composables/usePosCart";
 import { useClock } from "./composables/useClock";
@@ -772,11 +765,11 @@ const {
 } = usePosCart();
 
 const {
-  successModalVisible,
-  successModalMessage,
-  isErrorMessage,
-  showSuccessModal,
-  closeSuccessModal,
+  
+  
+  
+  
+  
 } = useNotifications();
 
 const {
@@ -929,7 +922,7 @@ const handleExitPos = () => {
     role === "super_admin";
 
   if (!hasBackendAccess) {
-    showSuccessModal(tExt.value.toastPosExit);
+    showToast(tExt.value.toastPosExit);
     setTimeout(() => {
       handleLogout();
     }, 1500);
@@ -1083,13 +1076,13 @@ let _forbiddenDebounce = null;
 const _onForbidden = (e) => {
   clearTimeout(_forbiddenDebounce);
   _forbiddenDebounce = setTimeout(() => {
-    showSuccessModal("" + (e.detail?.message || tExt.value.permissionDenied));
+    showToast("" + (e.detail?.message || tExt.value.permissionDenied));
   }, 100);
 };
 
 const _onGlobalApiError = (e) => {
   const msg = e.detail?.message || tExt.value.serverUnknownError;
-  showSuccessModal("" + msg);
+  showToast("" + msg);
 };
 
 onMounted(() => window.addEventListener("api:global-error", _onGlobalApiError));

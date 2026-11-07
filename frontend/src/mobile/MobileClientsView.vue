@@ -446,7 +446,7 @@ const labels = {
   accountStatement: "Estado de Cuenta", shareHint: "Mantén presionada la imagen para guardarla o enviarla.", close: "Cerrar"
 };
 
-const { showSuccessModal, showToast } = useNotifications();
+const { showToast } = useNotifications();
 
 
 // ============ 分页与搜索状态 ============
@@ -696,7 +696,7 @@ const closeShareModal = () => {
 };
 
 const saveClient = async () => {
-  if (!formData.value.name || isSaving.value) return showSuccessModal("El nombre es obligatorio");
+  if (!formData.value.name || isSaving.value) return showToast("El nombre es obligatorio");
   isSaving.value = true;
   
   const isCreate = drawerMode.value === "create";
@@ -705,16 +705,16 @@ const saveClient = async () => {
   try {
     const res = await apiFetch(url, { method, body: JSON.stringify(formData.value) });
     if (res.ok) {
-      showSuccessModal(isCreate ? "Cliente creado" : "Cliente actualizado");
+      showToast(isCreate ? "Cliente creado" : "Cliente actualizado");
       if (!isCreate) selectedClient.value = { ...selectedClient.value, ...formData.value };
       drawerMode.value = "read";
       await fetchClients(true);
     } else {
       const err = await res.json();
-      showSuccessModal(`Error: ${err.detail || "Desconocido"}`);
+      showToast(`Error: ${err.detail || "Desconocido"}`);
     }
   } catch (e) { 
-    showSuccessModal("Error de red"); 
+    showToast("Error de red"); 
   } finally {
     isSaving.value = false;
   }
@@ -724,8 +724,8 @@ const confirmDelete = async () => {
   if (!confirm("¿Eliminar este cliente?")) return;
   try {
     const res = await apiFetch(`/api/clients/${selectedClient.value.id}`, { method: "DELETE" });
-    if (res.ok) { showSuccessModal("Cliente eliminado"); selectedClient.value = null; await fetchClients(true); }
-  } catch (e) { showSuccessModal("Error de red"); }
+    if (res.ok) { showToast("Cliente eliminado"); selectedClient.value = null; await fetchClients(true); }
+  } catch (e) { showToast("Error de red"); }
 };
 
 const submitRepay = async () => {

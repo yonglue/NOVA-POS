@@ -20,126 +20,122 @@
             placeholder="Buscar usuario..."
           />
         </div>
-        <BaseDateRange
-          v-model:start-date="staffStartDate"
-          v-model:end-date="staffEndDate"
-        />
       </div>
-      <div class="flex items-center gap-3 shrink-0"></div>
+      <div class="flex items-center gap-3 shrink-0">
+        <button
+          @click="openDrawer('create')"
+          class="px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+        >
+          <span class="text-base leading-none">+</span> Nuevo Empleado
+        </button>
+      </div>
     </div>
 
-    <!-- 新增员工表单 -->
-    <form
-      @submit.prevent="handleCreateStaff"
-      class="bg-surface p-6 rounded-xl shadow-xs border border-line/80 space-y-6 transition-colors"
+
+    <!-- 抽屉式新增/编辑表单 -->
+    <!-- 透明遮罩：点击空白处关闭抽屉 -->
+    <div
+      v-if="drawerVisible"
+      @click="drawerVisible = false"
+      class="fixed inset-0 z-[80]"
+    ></div>
+
+    <SideDrawer
+      :overlay="false"
+      :visible="drawerVisible"
+      :title="drawerMode === 'create' ? 'Nuevo Empleado' : 'Editar Empleado'"
+      @close="drawerVisible = false"
     >
-      <h3
-        class="font-bold text-sm text-primary uppercase tracking-wider flex items-center gap-2 border-b border-line pb-3"
-      >
-        <span></span> {{ t.staff.addTitle }}
-      </h3>
+      <form id="staff-form" @submit.prevent="handleSubmitStaff" class="p-6 space-y-8">
+        
+        <!-- 基础信息区 -->
+        <div class="space-y-4">
+          <h4 class="text-xs font-black text-primary uppercase tracking-wider border-b border-line pb-2">Información Básica</h4>
+          <div class="grid grid-cols-1 gap-4">
+            <BaseInput
+              v-model="newStaff.username"
+              :disabled="drawerMode === 'edit'"
+              :label="t.staff.usernameLabel"
+              placeholder="Ej: maria"
+              autocomplete="off"
+            />
+            <BaseInput
+              v-model="newStaff.password"
+              type="password"
+              :label="drawerMode === 'edit' ? 'Nueva Contraseña (opcional)' : t.staff.passwordLabel"
+              placeholder="••••••••"
+              autocomplete="new-password"
+            />
+            <BaseSelect
+              v-model="newStaff.role"
+              :label="t.staff.roleLabel"
+              :options="roleOptions"
+            />
+          </div>
+        </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <BaseInput
-          v-model="newStaff.username"
-          :label="t.staff.usernameLabel"
-          :placeholder="tExt.phUsername"
-          autocomplete="off"
-        />
-
-        <BaseInput
-          v-model="newStaff.password"
-          type="password"
-          :label="t.staff.passwordLabel"
-          placeholder="••••••••"
-          autocomplete="new-password"
-        />
-
-        <BaseSelect
-          v-model="newStaff.role"
-          :label="t.staff.roleLabel"
-          :options="roleOptions"
-        />
-      </div>
-
-      <!-- 权限矩阵 -->
-      <div class="space-y-4 pt-2">
-        <label
-          class="block text-xs font-bold text-primary uppercase tracking-wider flex items-center gap-2"
-        >
-          {{ t.staff.colPermissions }}
-        </label>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          <div
-            v-for="group in permissionGroups"
-            :key="group.title"
-            class="bg-surface-raised/50 border border-line/80 rounded-xl p-4 space-y-3 shadow-2xs hover:shadow-sm transition-all"
-          >
+        <!-- 权限矩阵区 -->
+        <div class="space-y-4">
+          <h4 class="text-xs font-black text-primary uppercase tracking-wider border-b border-line pb-2">Permisos</h4>
+          <div class="grid grid-cols-1 gap-4">
             <div
-              class="flex items-center justify-between border-b border-line/60 pb-2"
+              v-for="group in permissionGroups"
+              :key="group.title"
+              class="bg-surface-raised/40 border border-line/80 rounded-xl p-4 space-y-3"
             >
-              <span class="text-xs font-black text-primary">{{
-                group.title
-              }}</span>
-              <button
-                type="button"
-                @click="toggleGroup(group.permissions)"
-                class="text-[10px] text-accent dark:text-accent dark:text-accent hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 hover:underline font-bold cursor-pointer transition-colors"
-              >
-                {{
-                  isGroupAllSelected(group.permissions)
-                    ? t.common.clearAll
-                    : t.common.selectAll
-                }}
-              </button>
-            </div>
-            <div class="space-y-2.5">
-              <label
-                v-for="p in group.permissions"
-                :key="p.key"
-                class="flex items-start gap-2.5 text-xs text-primary cursor-pointer select-none group"
-              >
-                <input
-                  type="checkbox"
-                  :checked="newStaff.permissions.includes(p.key)"
-                  @change="(e) => handleCheckboxChange(p.key, e.target.checked)"
-                  class="mt-0.5 rounded border-line-strong bg-surface text-accent dark:text-accent focus:ring-0 w-4 h-4 cursor-pointer transition-all"
-                />
-                <span
-                  class="font-medium group-hover:text-accent dark:text-accent dark:group-hover:text-blue-400 transition-colors leading-tight"
-                  >{{ p.label }}</span
+              <div class="flex items-center justify-between border-b border-line/60 pb-2">
+                <span class="text-xs font-black text-primary">{{ group.title }}</span>
+                <button
+                  type="button"
+                  @click="toggleGroup(group.permissions)"
+                  class="text-[10px] text-accent hover:text-accent-hover hover:underline font-bold transition-colors"
                 >
-              </label>
+                  {{ isGroupAllSelected(group.permissions) ? t.common.clearAll : t.common.selectAll }}
+                </button>
+              </div>
+              <div class="space-y-2">
+                <label
+                  v-for="p in group.permissions"
+                  :key="p.key"
+                  class="flex items-start gap-3 text-xs text-primary cursor-pointer select-none group"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="newStaff.permissions.includes(p.key)"
+                    @change="(e) => handleCheckboxChange(p.key, e.target.checked)"
+                    class="mt-0.5 rounded border-line-strong bg-surface text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                  />
+                  <span class="font-medium group-hover:text-accent transition-colors leading-tight">{{ p.label }}</span>
+                </label>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+        
 
-      <!-- 提交操作 -->
-      <div class="flex items-center justify-between pt-4 border-t border-line">
-        <div>
-          <p
-            v-if="errorMessage"
-            class="text-xs font-semibold text-rose-600 dark:text-rose-400 dark:text-rose-400 flex items-center gap-1"
+      </form>
+
+      <template #footer>
+        <div class="p-4 border-t border-line bg-surface shrink-0 flex gap-3">
+          <button
+            type="button"
+            @click="drawerVisible = false"
+            class="flex-1 py-2.5 bg-surface-raised hover:bg-surface-muted text-secondary rounded-xl font-bold text-xs transition-colors"
           >
-            <span></span> {{ errorMessage }}
-          </p>
-          <p
-            v-if="successMessage"
-            class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 flex items-center gap-1"
+            {{ t.common.cancel || "Cancelar" }}
+          </button>
+          <button
+            type="submit"
+            form="staff-form"
+            :disabled="isSubmittingStaff"
+            class="flex-1 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
           >
-            <span></span> {{ successMessage }}
-          </p>
+            <div v-if="isSubmittingStaff" class="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
+            {{ drawerMode === 'create' ? "Crear Empleado" : "Guardar Cambios" }}
+          </button>
         </div>
-        <button
-          type="submit"
-          class="px-6 py-3 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center gap-2"
-        >
-          {{ t.staff.createBtn }}
-        </button>
-      </div>
-    </form>
+      </template>
+    </SideDrawer>
 
     <!-- 员工列表 -->
     <div
@@ -194,12 +190,20 @@
               </td>
               <td class="px-6 py-4 font-mono text-muted">{{ s.created_at }}</td>
               <td class="px-6 py-4 text-right">
-                <button
-                  @click="openDeleteStaffModal(s)"
-                  class="px-3 py-1.5 bg-rose-500/10 dark:bg-rose-950/30 /30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 dark:text-rose-400 border border-rose-100 rounded-lg font-bold transition-colors cursor-pointer"
-                >
-                  {{ t.common.delete }}
-                </button>
+                <div class="flex items-center justify-end gap-2">
+                  <button
+                    @click.stop="openDrawer('edit', s)"
+                    class="px-3 py-1.5 bg-blue-500/10 dark:bg-blue-950/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 border border-blue-100 rounded-lg font-bold transition-colors cursor-pointer"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    @click.stop="openDeleteStaffModal(s)"
+                    class="px-3 py-1.5 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-100 rounded-lg font-bold transition-colors cursor-pointer"
+                  >
+                    {{ t.common.delete }}
+                  </button>
+                </div>
               </td>
             </tr>
             <tr v-if="staffList.length === 0">
@@ -238,7 +242,6 @@ const staffStartDate = ref("");
 const staffEndDate = ref("");
 const staffSearchQuery = ref("");
 
-import BaseDateRange from "./ui/BaseDateRange.vue";
 
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 
@@ -252,8 +255,9 @@ import {
   ShieldCheck,
 } from "lucide-vue-next";
 import PageHeader from "./ui/PageHeader.vue";
+import SideDrawer from "./SideDrawer.vue";
 
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, onUnmounted } from "vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
@@ -263,7 +267,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import { useNotifications } from "../composables/useNotifications";
 
 const { t } = useI18n();
-const { showSuccessModal } = useNotifications();
+const { showToast } = useNotifications();
 const staffList = ref([]);
 
 // 局部翻译字典（补充专业性措辞）
@@ -360,8 +364,94 @@ const newStaff = ref({
   permissions: ["pos:access", "pos:checkout", "parts:view"],
 });
 
-const errorMessage = ref("");
-const successMessage = ref("");
+const drawerVisible = ref(false);
+const drawerMode = ref("create");
+const editingStaffId = ref(null);
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleEsc);
+});
+
+const openDrawer = (mode, staff = null) => {
+  console.log("openDrawer triggered:", mode, staff); // 调试日志
+  drawerMode.value = mode;
+  if (mode === 'create') {
+    newStaff.value = {
+      username: "",
+      password: "",
+      role: "staff",
+      permissions: ["pos:access", "pos:checkout", "parts:view"],
+    };
+    editingStaffId.value = null;
+  } else {
+    newStaff.value = {
+      username: staff.username,
+      password: "", // 编辑时密码留空代表不修改
+      role: staff.role,
+      permissions: [...(staff.permissions || [])],
+    };
+    editingStaffId.value = staff.id;
+  }
+  drawerVisible.value = true;
+};
+
+const isSubmittingStaff = ref(false);
+
+const handleSubmitStaff = async () => {
+  if (isSubmittingStaff.value) return;
+  
+  // 前端拦截：基础校验 (必须在开启 loading 前)
+  const uname = newStaff.value.username?.trim();
+  const pword = newStaff.value.password;
+  
+  if (!uname) {
+    showToast("El nombre de usuario es obligatorio", "error");
+    return;
+  }
+  if (drawerMode.value === 'create' && !pword) {
+    showToast("La contraseña es obligatoria para nuevos empleados", "error");
+    return;
+  }
+  
+  isSubmittingStaff.value = true;
+  try {
+    const url = drawerMode.value === 'create' 
+      ? '/api/staff' 
+      : `/api/staff/${editingStaffId.value}`;
+      
+    const method = drawerMode.value === 'create' ? 'POST' : 'PUT';
+    
+    // 构建纯净的 payload（防止 Vue Proxy 干扰 JSON.stringify）
+    const payload = {
+      username: uname,
+      role: newStaff.value.role || "staff",
+      permissions: Array.isArray(newStaff.value.permissions) ? [...newStaff.value.permissions] : [],
+    };
+    // 只有在编辑模式下且用户确实输入了新密码时，才将 password 发送给后端
+    if (pword) {
+      payload.password = pword;
+    }
+
+    const res = await apiFetch(url, {
+      method,
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      showToast(drawerMode.value === 'create' ? "Empleado creado" : "Empleado actualizado", "success");
+      await fetchStaff(); // 修正函数名，并加上 await 确保列表刷新完成
+      setTimeout(() => { drawerVisible.value = false; }, 1000);
+    } else {
+      const err = await res.json();
+      showToast(err.detail || "Error al guardar", "error");
+    }
+  } catch (e) {
+    showToast("Error de conexión", "error");
+  } finally {
+    isSubmittingStaff.value = false;
+  }
+};
+
 
 const deleteStaffModalVisible = ref(false);
 const targetStaffForDelete = ref(null);
@@ -411,41 +501,9 @@ const handleCheckboxChange = (key, checked) => {
   newStaff.value.permissions = perms;
 };
 
-const handleCreateStaff = async () => {
-  errorMessage.value = "";
-  successMessage.value = "";
-  if (!newStaff.value.username || !newStaff.value.password) {
-    errorMessage.value = t.value.messages.errorRequired;
-    return;
-  }
-
-  try {
-    const res = await apiFetch("/api/staff", {
-      method: "POST",
-      body: JSON.stringify(newStaff.value),
-    });
-
-    if (res.ok) {
-      const msg = `[${newStaff.value.username}] ${t.value.messages.staffSuccessMsg}`;
-      successMessage.value = msg;
-      showSuccessModal(msg);
-      newStaff.value = {
-        username: "",
-        password: "",
-        role: "staff",
-        permissions: ["pos:access", "pos:checkout", "parts:view"],
-      };
-      fetchStaff();
-    } else {
-      const err = await res.json();
-      errorMessage.value = err.detail || t.value.common.error;
-    }
-  } catch (e) {
-    errorMessage.value = t.value.common.error;
-  }
-};
 
 const openDeleteStaffModal = (staff) => {
+  drawerVisible.value = false; // 先关抽屉
   targetStaffForDelete.value = staff;
   deleteStaffModalVisible.value = true;
 };
@@ -458,20 +516,27 @@ const confirmDeleteStaff = async () => {
     });
     if (res.ok) {
       deleteStaffModalVisible.value = false;
-      showSuccessModal("" + t.value.common.success);
+      showToast(t.value.common.success, "success");
       targetStaffForDelete.value = null;
       fetchStaff();
     } else {
       const err = await res.json();
-      showSuccessModal(`${t.value.common.error}: ${err.detail || "Unknown"}`);
+      showToast(`${t.value.common.error}: ${err.detail || "Unknown"}`, "error");
     }
   } catch (e) {
     console.error(e);
-    showSuccessModal("" + t.value.common.error);
+    showToast(t.value.common.error, "error");
+  }
+};
+
+const handleEsc = (e) => {
+  if (e.key === 'Escape' && drawerVisible.value) {
+    drawerVisible.value = false;
   }
 };
 
 onMounted(() => {
+  window.addEventListener('keydown', handleEsc);
   fetchStaff();
 });
 

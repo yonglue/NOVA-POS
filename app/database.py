@@ -7,13 +7,23 @@ from typing import Iterator
 from app.config import DATABASE_URL, AUTO_CREATE_TABLES
 
 from sqlmodel import Session, SQLModel, create_engine
-from app.config import DATABASE_URL
+from app.config import DATABASE_URL, SQLITE_ENFORCE_FK
 
 # 全项目唯一引擎。SQLite 默认禁止跨线程复用连接，FastAPI 的线程池需要放开该限制。
 engine = create_engine(
     DATABASE_URL,
     connect_args={},
 )
+
+# SQLite 默认不校验外键（PRAGMA foreign_keys=OFF）。迁移里已经把外键建好了，
+# 但只有打开这个 PRAGMA 才会真正生效。默认关闭以保持既有行为。
+if engine.dialect.name == "sqlite" and SQLITE_ENFORCE_FK:
+
+    @event.listens_for(engine, "connect")
+    def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 SessionLocal = Session
 

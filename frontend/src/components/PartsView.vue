@@ -647,11 +647,13 @@
                 v-model="editingPart.oem"
                 :label="t.inventory.colOem + ' *'"
                 :placeholder="'Ingrese OEM...'"
+                :error="fieldErrors.oem"
               />
               <BaseInput
                 v-model="editingPart.name"
                 :label="t.inventory.colName + ' *'"
                 :placeholder="'Ingrese nombre...'"
+                :error="fieldErrors.name"
               />
               <div>
                 <BaseInput
@@ -950,7 +952,7 @@ const mainTab = ref("inventory");
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Package, XCircle, Trash2, Plus, PackageX, Printer } from "lucide-vue-next";
 import { useI18n } from "../composables/useI18n";
-import { apiUrl, apiFetch } from "../utils/api";
+import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { autoGenerateBarcode, isValidEan13 } from "../utils/barcode";
 import BarcodeSvg from "./ui/BarcodeSvg.vue";
 import { useNotifications } from "../composables/useNotifications";
@@ -981,7 +983,7 @@ const emit = defineEmits([
   "open-audit",
 ]);
 const { t } = useI18n();
-const { showSuccessModal } = useNotifications();
+const { showToast } = useNotifications();
 
 const tExt = computed(() => {
   return {
@@ -1255,11 +1257,11 @@ const confirmBatchDelete = async () => {
     }
     batchDeleteModalVisible.value = false;
     selectedIds.value = [];
-    showSuccessModal("" + t.value.common.success);
+    showToast("" + t.value.common.success);
     emit("refresh-data");
   } catch (e) {
     batchDeleteModalVisible.value = false;
-    showSuccessModal("" + t.value.common.error);
+    showToast("" + t.value.common.error);
   }
 };
 
@@ -1284,6 +1286,7 @@ const openCreateDrawer = () => {
     image_url: "",
   };
   editFiles.value = [];
+  fieldErrors.value = { oem: "", name: "" };
   drawerMode.value = "create";
   detailDrawerVisible.value = true;
   nextTick(() => {
@@ -1324,6 +1327,7 @@ const openDetailDrawer = (item, force = false) => {
 
 const switchToEdit = () => {
   initFlag = true;
+  fieldErrors.value = { oem: "", name: "" };
   drawerMode.value = "edit";
   nextTick(() => {
     initFlag = false;
@@ -1383,7 +1387,29 @@ const onDeleteFromDrawer = () => {
   closeDrawer();
 };
 
+// 行内校验：oem/name 为空时不再等到 422 才发现（BaseInput 自带 error 展示位）
+const fieldErrors = ref({ oem: "", name: "" });
+watch(
+  () => [editingPart.value.oem, editingPart.value.name],
+  () => {
+    fieldErrors.value = { oem: "", name: "" };
+  },
+);
+
 const savePart = async () => {
+  const missing = [];
+  if (!String(editingPart.value.oem || "").trim()) missing.push("oem");
+  if (!String(editingPart.value.name || "").trim()) missing.push("name");
+  if (missing.length) {
+    fieldErrors.value = {
+      oem: missing.includes("oem") ? "Obligatorio" : "",
+      name: missing.includes("name") ? "Obligatorio" : "",
+    };
+    showToast("Campos obligatorios: " + missing.join(", "), "error");
+    return;
+  }
+  fieldErrors.value = { oem: "", name: "" };
+
   try {
     const isCreate = drawerMode.value === "create";
     const url = isCreate ? "/api/parts" : `/api/parts/${editingPart.value.id}`;
@@ -1422,21 +1448,21 @@ const savePart = async () => {
       isDirty.value = false;
       if (isCreate) {
         closeDrawer(true);
-        showSuccessModal(t.value.common.success || "Creado con éxito");
+        showToast(t.value.common.success || "Creado con éxito");
       } else {
         drawerMode.value = "read";
-        showSuccessModal(t.value.common.success);
+        showToast(t.value.common.success);
         const updatedData = await res.json();
         editingPart.value = { ...editingPart.value, ...updatedData };
       }
       emit("refresh-data");
     } else {
-      const err = await res.json();
-      showSuccessModal(`${t.value.common.error}: ${err.detail || "Unknown"}`);
+      // 422 的 detail 是数组：统一走 readApiError，渲染成 "stock: Field required"
+      showToast(await readApiError(res), "error");
     }
   } catch (e) {
     console.error(e);
-    showSuccessModal("" + t.value.common.error);
+    showToast("" + t.value.common.error, "error");
   }
 };
 
