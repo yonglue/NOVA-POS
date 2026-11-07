@@ -99,14 +99,8 @@ def get_parts(
     return session.exec(select(AutoPart)).all()
 
 
-@router.post("/api/parts")
-def create_part(
-    payload: PartCreate = Depends(part_create_form),
-    files: List[UploadFile] = File(default=[]),
-    actor: Actor = Depends(RequirePermission("parts:manage")),
-    session: Session = Depends(get_session),
-):
-    # 保持函数体兼容：解构到局部变量（第一轮重构不改行为）
+def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor, session: Session):
+    """create_part 的核心逻辑（multipart 与 JSON 两个端点共享）。"""
     oem = payload.oem
     name = payload.name
     brand = payload.brand
@@ -121,7 +115,6 @@ def create_part(
     bin_location = payload.bin_location
     barcode = payload.barcode
 
-    image_paths = _save_uploaded_files(files)
     _ensure_unique_oem_brand(session, oem, brand)
     _ensure_unique_barcode(session, barcode.strip() or None)
     
@@ -176,18 +169,38 @@ def create_part(
         details=f"新增了配件商品: {name} (OEM: {oem}, 税率: {tax_rate}, 库存: {stock}, 售价: ${price}, 进货价: ${cost_price})",
     )
 
-    return {"status": "success", "message": "Part created successfully"}
+    session.refresh(new_part)
+    return {"status": "success", "message": "Part created successfully", "id": new_part.id}
 
 
-@router.put("/api/parts/{part_id}")
-def update_part(
-    part_id: int,
-    payload: PartUpdate = Depends(part_update_form),
+@router.post("/api/parts")
+def create_part(
+    payload: PartCreate = Depends(part_create_form),
     files: List[UploadFile] = File(default=[]),
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
 ):
-    # 保持函数体兼容：解构到局部变量
+    """multipart 版（旧端点，保留作回退）。"""
+    image_paths = _save_uploaded_files(files)
+    return _create_part_impl(payload, image_paths, actor, session)
+
+
+@router.post("/api/parts/json")
+def create_part_json(
+    payload: PartCreate,
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
+    return _create_part_impl(payload, [], actor, session)
+
+
+def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor: Actor, session: Session):
+    """update_part 的核心逻辑（multipart 与 JSON 两个端点共享）。
+
+    new_image_paths = None  → 不动图片
+    new_image_paths = [...]  → 替换为新列表（空列表=清空）
+    """
     oem = payload.oem
     name = payload.name
     brand = payload.brand
@@ -206,9 +219,8 @@ def update_part(
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
 
-    if files:
-        image_paths = _save_uploaded_files(files)
-        part.image_url = json.dumps(image_paths)
+    if new_image_paths is not None:
+        part.image_url = json.dumps(new_image_paths) if new_image_paths else ""
 
     _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
 
@@ -270,6 +282,50 @@ def update_part(
     )
 
     return {"status": "success", "message": "Part updated successfully"}
+
+
+@router.put("/api/parts/{part_id}")
+def update_part(
+    part_id: int,
+    payload: PartUpdate = Depends(part_update_form),
+    files: List[UploadFile] = File(default=[]),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """multipart 版（旧端点，保留作回退）。"""
+    image_paths = _save_uploaded_files(files) if files else None
+    return _update_part_impl(part_id, payload, image_paths, actor, session)
+
+
+@router.put("/api/parts/{part_id}/json")
+def update_part_json(
+    part_id: int,
+    payload: PartUpdate,
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
+    return _update_part_impl(part_id, payload, None, actor, session)
+
+
+@router.post("/api/parts/{part_id}/images")
+def upload_part_images(
+    part_id: int,
+    files: List[UploadFile] = File(...),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """给已有商品上传图片（替换旧的图片列表）。"""
+    part = session.get(AutoPart, part_id)
+    if not part:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+    image_paths = _save_uploaded_files(files)
+    if not image_paths:
+        raise HTTPException(status_code=400, detail="No valid image files provided")
+    part.image_url = json.dumps(image_paths)
+    session.add(part)
+    session.commit()
+    return {"status": "success", "image_url": part.image_url, "count": len(image_paths)}
 
 
 @router.delete("/api/parts/{part_id}")
