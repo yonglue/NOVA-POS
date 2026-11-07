@@ -135,9 +135,12 @@
     <!-- ==================== 详情全屏页 ==================== -->
     <Teleport to="body">
       <div
-        v-if="drawerMode === 'read' && selectedClient"
+        v-if="selectedClient"
         class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
-        :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)' }"
+        :style="{ 
+          transform: drawerMode === 'read' ? `translateX(${swipeX}px)` : 'translateX(0px)', 
+          transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)' 
+        }"
       >
         <header class="relative px-5 py-4 flex items-center justify-center border-b border-line shrink-0 bg-surface">
           <button @click="closeDetail" class="absolute left-4 top-1/2 -translate-y-1/2 p-2 rounded-full hover:bg-surface-muted transition-colors active:scale-90"><ArrowLeft :size="20" class="text-primary" /></button>

@@ -350,9 +350,13 @@
     <!-- 详情全屏页 -->
     <Teleport to="body">
       <div
-        v-if="selectedPart && drawerMode === 'read'"
+        v-if="selectedPart"
         class="fixed inset-0 z-[100] flex flex-col bg-surface-raised"
-        :style="{ transform: `translateX(${swipeX}px)`, transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' }"
+        :style="{ 
+          transform: drawerMode === 'read' ? `translateX(${swipeX}px)` : 'translateX(0px)', 
+          transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)', 
+          boxShadow: (drawerMode === 'read' && swipeX > 0) ? '-5px 0 15px rgba(0,0,0,0.1)' : 'none' 
+        }"
       >
         <header class="px-5 py-4 flex items-center justify-between border-b border-line shrink-0 bg-surface">
           <button @click="closeDetail" class="p-2 -ml-2 rounded-full hover:bg-surface-muted active:scale-90 transition-transform"><ArrowLeft :size="20" class="text-primary" /></button>
@@ -414,7 +418,7 @@
           <h2 class="font-bold text-sm text-primary">{{ drawerMode === 'create' ? labels.newProduct : labels.editProduct }}</h2>
           <button @click="savePart" data-testid="btn-save-part" class="text-accent font-bold text-sm active:opacity-50">{{ labels.save }}</button>
         </header>
-        <div class="flex-1 overflow-y-auto p-5 space-y-4 pb-24">
+        <div class="drawer-form-container flex-1 overflow-y-auto p-5 space-y-4 pb-24" @keydown="handleEnterToNext">
           <div class="flex flex-col items-center justify-center border-2 border-dashed border-line rounded-xl p-4 bg-surface-raised relative">
             <button v-if="imagePreview" @click="removeImage" class="absolute top-2 right-2 w-6 h-6 bg-danger text-white rounded-full flex items-center justify-center z-10 active:scale-90"><XCircle :size="14" /></button>
             <img v-if="imagePreview" :src="imagePreview" class="w-32 h-32 object-cover rounded-lg mb-2 shadow-sm" />
@@ -956,8 +960,17 @@ const onGlobalTouchMove = (e) => {
 const onGlobalTouchEnd = () => {
   if (!isSwiping.value) return;
   isSwiping.value = false;
-  if (swipeX.value > 100) closeDetail();
-  else swipeX.value = 0;
+  
+  if (swipeX.value > 100) {
+    // 🌟 核心修复：根据当前模式智能判断返回层级
+    if (drawerMode.value === 'edit' || drawerMode.value === 'create') {
+      closeForm(); // 从编辑退回到详情
+    } else {
+      closeDetail(); // 从详情退回到列表
+    }
+  } else {
+    swipeX.value = 0;
+  }
 };
 
 
@@ -970,6 +983,26 @@ const onViewportResize = () => {
 onMounted(() => { window.visualViewport?.addEventListener('resize', onViewportResize); });
 onUnmounted(() => { window.visualViewport?.removeEventListener('resize', onViewportResize); });
 
+
+
+// 🌟 按回车自动聚焦当前容器内的下一个输入框
+const handleEnterToNext = (e) => {
+  if (e.key !== 'Enter') return;
+  const target = e.target;
+  if (target.tagName !== 'INPUT' && target.tagName !== 'SELECT') return;
+  
+  e.preventDefault(); 
+  const container = target.closest('.drawer-form-container');
+  if (!container) return;
+  
+  const focusable = Array.from(container.querySelectorAll('input, select'))
+    .filter(el => !el.disabled && el.offsetParent !== null);
+    
+  const index = focusable.indexOf(target);
+  if (index > -1 && index < focusable.length - 1) {
+    focusable[index + 1].focus();
+  }
+};
 
 onMounted(() => {
   window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
