@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "./useNotifications";
 import { useInventory } from "./useInventory";
 import { useI18n } from "./useI18n";
@@ -66,12 +66,7 @@ export function useClientActions(onRefresh) {
 
         showToast("✨ " + getToastMsg("toastClientAdded"));
       } else {
-        const err = await res.json().catch(() => ({}));
-        const errorMsg =
-          typeof err.detail === "string"
-            ? err.detail
-            : JSON.stringify(err.detail || getToastMsg("toastErrorUnknown"));
-        showToast(`❌ ${"Error"}: ${errorMsg}`);
+        showToast(`❌ ${"Error"}: ${await readApiError(res)}`);
       }
     } catch (e) {
       console.error(e);
@@ -100,10 +95,9 @@ export function useClientActions(onRefresh) {
 
         showToast("🗑️ " + getToastMsg("toastClientDeleted"));
       } else {
-        const err = await res.json();
         deleteClientModalVisible.value = false;
         showToast(
-          `❌ ${t.value.common.error}: ${err.detail || getToastMsg("toastErrorUnknown")}`,
+          `❌ ${t.value.common.error}: ${await readApiError(res)}`,
         );
       }
     } catch (e) {

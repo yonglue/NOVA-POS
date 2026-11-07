@@ -745,7 +745,7 @@ import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plu
 import PageHeader from "./ui/PageHeader.vue";
 import { useI18n } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -1094,12 +1094,7 @@ const saveClient = async () => {
         emit("refresh-data");
       }
     } else {
-      const err = await res.json().catch(() => ({}));
-      const errorMsg =
-        typeof err.detail === "string"
-          ? err.detail
-          : JSON.stringify(err.detail || tExt.value.unknownError);
-      showToast(`${tExt.value.updateFailed}: ${errorMsg}`);
+      showToast(`${tExt.value.updateFailed}: ${await readApiError(res)}`);
     }
   } catch (e) {
     console.error(e);
@@ -1174,9 +1169,8 @@ const submitRepayment = async () => {
       drawerMode.value = "read";
       emit("refresh-data");
     } else {
-      const err = await res.json().catch(() => ({}));
       showToast(
-        `${tExt.value.toastRepayFailed}: ${err.detail || t.common.error}`,
+        `${tExt.value.toastRepayFailed}: ${await readApiError(res)}`,
       );
     }
   } catch (e) {

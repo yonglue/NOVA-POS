@@ -13,7 +13,7 @@ import {
   putMeta,
   getMeta,
 } from "../offline/db";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 
 function _newLocalId() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -94,8 +94,7 @@ export function useOfflineQueue() {
           } else if (res.status >= 400 && res.status < 500) {
             // 4xx：业务校验失败，禁止重试（否则每次都 4xx）
             failed++;
-            const err = await res.json().catch(() => ({}));
-            const errMsg = err.detail || `HTTP ${res.status}`;
+            const errMsg = await readApiError(res);
             
             // 给这个坏单打上错误标记
             order.sync_error = errMsg;

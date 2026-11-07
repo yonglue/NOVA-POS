@@ -5,6 +5,7 @@
 import { ref } from "vue";
 import {
   apiFetch,
+  readApiError,
   clearAuthStorage,
   getToken,
   setToken,
@@ -135,8 +136,7 @@ export function useAuth() {
         currentUserObj.value = userData;
         isLoggedIn.value = true;
       } else {
-        const errData = await res.json();
-        loginError.value = errData.detail || "登录失败";
+        loginError.value = await readApiError(res);
       }
     } catch (e) {
       loginError.value = "服务器连接失败";
@@ -210,10 +210,7 @@ export function useAuth() {
       } else {
         let errMsg = "安全密钥验证失败";
         try {
-          const errData = await res.json();
-          if (typeof errData.detail === "string") {
-            errMsg = errData.detail;
-          }
+          errMsg = await readApiError(res);
         } catch (_) {}
         loginError.value = errMsg;
         // 不关闭 Modal，让用户看到错误并重试

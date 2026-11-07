@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "./useNotifications";
 import { useI18n } from "./useI18n";
 import { useInventory } from "./useInventory";
@@ -58,9 +58,8 @@ export function useTxActions({ activeTab }) {
         fetchParts();
         fetchDashboardStats();
       } else {
-        const err = await res.json();
         showToast(
-          `❌ ${t.value.common.error}: ${err.detail || "Unknown"}`,
+          `❌ ${t.value.common.error}: ${await readApiError(res)}`,
         );
       }
     } catch (e) {

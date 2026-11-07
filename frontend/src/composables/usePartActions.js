@@ -1,5 +1,5 @@
 import { ref, watch } from "vue";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "./useNotifications";
 import { useInventory } from "./useInventory";
 
@@ -109,12 +109,7 @@ export function usePartActions() {
         fetchDashboardStats();
         showToast("✨ 商品创建成功！");
       } else {
-        // 🌟 防御性修复：直接从后端读取报错，不再依赖 t 变量，防止崩溃
-        const err = await res.json().catch(() => ({}));
-        const errorMsg = err.detail || "该商品编号已存在或数据不合法";
-        showToast(
-          `❌ 保存失败: ${typeof errorMsg === "string" ? errorMsg : "数据格式错误"}`,
-        );
+        showToast(`❌ 保存失败: ${await readApiError(res)}`);
       }
     } catch (e) {
       console.error(e);
