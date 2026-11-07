@@ -374,7 +374,7 @@ def get_client_statement(
         )
     ).all()
     
-    pdf_bytes = generate_client_statement(client, orders, payments, lang=lang)
+    pdf_bytes = generate_client_statement(client, orders, payments, lang=lang, db_session=session)
     
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
@@ -447,7 +447,7 @@ def get_client_statement_image(
     payments = session.exec(select(ClientPaymentRecord).where(ClientPaymentRecord.client_name == client.name)).all()
     
     # 1. 生成 PDF 流
-    pdf_bytes = generate_client_statement(client, orders, payments, lang="es")
+    pdf_bytes = generate_client_statement(client, orders, payments, lang="es", db_session=session)
     
     # 2. 用 PyMuPDF 将 PDF 转为 PNG
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")

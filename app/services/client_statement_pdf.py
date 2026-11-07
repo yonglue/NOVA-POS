@@ -58,11 +58,21 @@ I18N = {
     }
 }
 
-def generate_client_statement(client: Client, orders: list[Order], payments: list[ClientPaymentRecord], lang: str = "es") -> bytes:
+def generate_client_statement(
+    client: Client,
+    orders: list[Order],
+    payments: list[ClientPaymentRecord],
+    lang: str = "es",
+    db_session=None,
+) -> bytes:
     register_fonts()
     
-    with Session(engine) as session:
-        settings = session.get(SystemSettings, 1)
+    # 优先复用调用方的 session（避免同事务内开新连接读到不一致的数据）
+    if db_session is not None:
+        settings = db_session.get(SystemSettings, 1)
+    else:
+        with Session(engine) as _s:
+            settings = _s.get(SystemSettings, 1)
     
     company_name = settings.company_name if settings else "MUNDO REPUESTOS C.A"
     company_rif = settings.rif if settings else "J-00000000-0"
