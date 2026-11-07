@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
@@ -8,36 +10,40 @@ from app.database import get_session
 from app.deps import get_current_actor, Actor
 from app import models  # noqa: F401  触发所有模型注册到 SQLModel.metadata
 
+# 测试库的方言由这一个环境变量决定：
+#   * 不设置   → 每个测试一个临时 SQLite 文件（本地快速反馈）
+#   * TEST_DB_URL=postgresql+psycopg://... → 跑真实 PostgreSQL（CI 以此为准）
+TEST_DB_URL = os.getenv("TEST_DB_URL")
+
+
+def _build_engine(tmp_path, name: str):
+    """按 TEST_DB_URL 决定测试引擎：PG 或临时 SQLite 文件。"""
+    if TEST_DB_URL:
+        return create_engine(TEST_DB_URL, pool_pre_ping=True)
+    return create_engine(
+        f"sqlite:///{tmp_path / (name + '.db')}",
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+
 
 @pytest.fixture(name="session")
 def session_fixture(tmp_path):
-    """
-    默认使用 SQLite（快、隔离好）。
-    若设置了环境变量 TEST_DB_URL，则跑在真实的 PG 上（用于验证方言兼容性）。
-    """
-    import os
-    test_db_url = os.getenv("TEST_DB_URL")
+    """每个测试一个干净的表结构。
 
-    if test_db_url:
-        # PG 模式
-        test_engine = create_engine(test_db_url)
-        SQLModel.metadata.drop_all(test_engine) # 先清空
-        SQLModel.metadata.create_all(test_engine)
-    else:
-        # SQLite 模式
-        db_file = tmp_path / "test_erp.db"
-        test_engine = create_engine(
-            f"sqlite:///{db_file}",
-            connect_args={"check_same_thread": False},
-        )
-        SQLModel.metadata.create_all(test_engine)
+    PG 模式下会先 drop_all —— 所以 TEST_DB_URL 必须指向**专用测试库**，
+    绝不要指向开发库或生产库。
+    """
+    engine = _build_engine(tmp_path, "test_erp")
+    if TEST_DB_URL:
+        SQLModel.metadata.drop_all(engine)
+    SQLModel.metadata.create_all(engine)
 
     try:
-        with Session(test_engine) as session:
+        with Session(engine) as session:
             yield session
     finally:
-        SQLModel.metadata.drop_all(test_engine)
-        test_engine.dispose()
+        SQLModel.metadata.drop_all(engine)
+        engine.dispose()
 
 
 @pytest.fixture(name="client")
@@ -56,11 +62,13 @@ def client_fixture(session: Session):
     yield client
     app.dependency_overrides.clear()
 
+
 # ────────────────────────── 并发测试专用 fixture ──────────────────────────
 # 与上面的 session/client 不同：并发测试**不能**共享同一个 Session（否则
 # SQLite 会把并发请求串行化，测不出竞态）。这里每次 HTTP 请求通过依赖注入
 # 拿全新 Session，多线程调用 TestClient 时真正并发进入业务逻辑。
-import pytest as _pytest
+# PG 模式下这些用例会真正跑在 PostgreSQL 的行锁/事务语义上。
+
 
 def _sqlite_pg_compat(dbapi_conn, _):
     """给 SQLite 补上 PostgreSQL 的 GREATEST / LEAST（忽略 None）"""
@@ -76,12 +84,11 @@ def _sqlite_pg_compat(dbapi_conn, _):
 
 @pytest.fixture(name="concurrent_engine")
 def concurrent_engine_fixture(tmp_path):
-    db_file = tmp_path / "concurrent.db"
-    engine = create_engine(
-        f"sqlite:///{db_file}",
-        connect_args={"check_same_thread": False, "timeout": 30},
-    )
-    event.listen(engine, "connect", _sqlite_pg_compat)
+    engine = _build_engine(tmp_path, "concurrent")
+    if engine.dialect.name == "sqlite":
+        event.listen(engine, "connect", _sqlite_pg_compat)
+    if TEST_DB_URL:
+        SQLModel.metadata.drop_all(engine)
     SQLModel.metadata.create_all(engine)
     try:
         yield engine
@@ -107,6 +114,7 @@ def concurrent_client_fixture(concurrent_engine):
         yield client
     finally:
         app.dependency_overrides.clear()
+
 
 # ────────────────────────── 真鉴权 fixture ──────────────────────────
 # 与 client / concurrent_client 不同：**不** override get_current_actor，

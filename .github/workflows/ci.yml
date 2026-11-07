@@ -14,7 +14,7 @@ jobs:
   backend:
     name: Backend (pytest)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16-alpine
@@ -39,6 +39,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
+      # 应用自身的库：迁移、备份演练用它
       TK_DATABASE_URL: postgresql+psycopg://tos:ci_test_pw@localhost:5432/tos_erp_ci
     steps:
       - uses: actions/checkout@v4
@@ -54,20 +55,27 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Verify Alembic migration chain
-        run: alembic upgrade head
+      - name: Verify Alembic migration chain + schema drift (PostgreSQL)
+        run: |
+          alembic upgrade head
+          alembic check
 
       - name: Backup & Restore Drill (DBA verification)
         run: python scripts/drill_backup_restore.py
 
-      - name: pytest + coverage (SQLite default)
-        run: pytest tests/ -q --cov=app --cov-report=term --cov-fail-under=50
+      # 1) SQLite 冒烟：最快暴露语法/导入错误，同时验证 SQLite 兼容迁移
+      - name: pytest (SQLite smoke)
+        run: pytest tests/ -q -x
 
-      - name: pytest (PostgreSQL + Redis)
+      # 2) PostgreSQL 权威：TEST_DB_URL 决定测试方言（tests/conftest.py），
+      #    tests/test_env_contract.py 会断言"确实跑在 PG 上"，防止静默回退。
+      #    注意：该用例集会对 TEST_DB_URL 指向的库执行 drop_all，
+      #    所以这里指向 CI 专用库，绝不能指向共享库。
+      - name: pytest (PostgreSQL + coverage)
         env:
           TEST_DB_URL: postgresql+psycopg://tos:ci_test_pw@localhost:5432/tos_erp_ci
           TK_TEST_REDIS_URL: redis://localhost:6379/15
-        run: pytest tests/ -q
+        run: pytest tests/ -q --cov=app --cov-report=term --cov-fail-under=50
 
   frontend:
     name: Frontend (build + size)

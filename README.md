@@ -262,8 +262,26 @@ if result.rowcount == 0:
 项目拥有完善的自动化测试与持续集成流水线：
 
 ### 后端单元与集成测试
-使用 `pytest`，覆盖率为 **62%+**，包含 **112 passed** 用例。
-重点覆盖：财务算法（Dashboard/Analytics）、鉴权链路（JWT 撤单/脱敏）、POS 结账、并发扣库存/销账。
+
+本地默认跑临时 SQLite（快），CI 上以 **PostgreSQL 为准**：
+
+```bash
+pytest                                        # SQLite（本地快速反馈）
+TEST_DB_URL=postgresql+psycopg://... pytest   # 真实 PostgreSQL（CI 权威）
+```
+
+`TEST_DB_URL` 必须指向**专用测试库**——用例会在每个测试前后 `drop_all` 重建表结构。
+`tests/test_env_contract.py` 会断言"确实跑在预期方言上"，防止设了 `TEST_DB_URL` 却静默回退 SQLite。
+
+当前 **127 passed / 3 skipped**，覆盖率 **63%+**。
+重点覆盖：财务算法（Dashboard/Analytics）、鉴权链路（JWT 撤单/脱敏）、POS 结账、并发扣库存/销账、
+迁移链（`tests/test_migrations.py`）、库存台账结余（`tests/test_inventory_ledger.py`）。
+
+### 迁移与 Schema 漂移
+
+CI 会先 `alembic upgrade head` 再跑 `alembic check`：任何"模型改了但没写迁移"都会直接失败。
+历史迁移曾被整体移到 `alembic/versions.bak/`；若某个库的 `alembic_version` 还停在旧链，
+启动时会给出可操作提示（见 `app/db_migrate.py` 的 `assert_known_revision`）。
 
 ### 前端 E2E 测试
 使用 `Playwright`，包含 **35 个** 核心业务流用例。
@@ -276,7 +294,7 @@ if result.rowcount == 0:
 
 ### GitHub Actions CI
 每次推送到 `main` 分支会自动触发：
-- `.github/workflows/ci.yml`：运行后端 pytest、前端 build、**灾备恢复演练**与产物大小检查。
+- `.github/workflows/ci.yml`：PostgreSQL 迁移链 + 漂移检查 → **灾备恢复演练** → SQLite 冒烟 → **PostgreSQL 全量 + 覆盖率** → 前端 build 与产物大小检查。
 - `.github/workflows/e2e.yml`：自动拉起 PG + Redis + 后端服务，运行完整的 Playwright E2E 套件。
 
 > 旧的测试说明（关于 SQLite 测试库）保留如下，作为历史参考：
