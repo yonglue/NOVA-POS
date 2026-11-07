@@ -1,8 +1,9 @@
 <template>
     <!-- 新增：客户历史对账单弹窗 -->
     <div
-      v-if="statementModalVisible"
+      v-if="visible"
       class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4"
+      @click.self="$emit('update:visible', false)"
     >
       <div
         class="bg-surface rounded-xl shadow-2xl max-w-3xl w-full overflow-hidden border border-line flex flex-col max-h-[90vh]"
@@ -16,8 +17,8 @@
               {{ "Estado de cuenta histórico" }}
             </h3>
             <p class="text-xs text-muted mt-0.5">
-              Cliente: {{ currentClient?.store_name || currentClient?.name }} |
-              RIF: {{ currentClient?.rif_or_cedula || "Ninguno" }}
+              Cliente: {{ client?.store_name || client?.name }} |
+              RIF: {{ client?.rif_or_cedula || "Ninguno" }}
             </p>
           </div>
           <div class="flex items-center gap-2">
@@ -66,7 +67,7 @@
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
               <tr
-                v-for="tx in clientStatementList"
+                v-for="tx in statementList"
                 :key="tx.orderId || tx.dbId"
                 class="hover:bg-surface-raised hover:bg-surface-raised/50"
               >
@@ -90,7 +91,7 @@
                   $ {{ Number(tx.totalUsd || 0).toFixed(2) }}
                 </td>
               </tr>
-              <tr v-if="clientStatementList.length === 0">
+              <tr v-if="statementList.length === 0">
                 <td
                   colspan="4"
                   class="py-10 text-center text-muted text-xs"
@@ -109,12 +110,12 @@
               <p class="text-sm text-secondary">
                 {{ "Deuda actual:"
                 }}<span class="font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 text-lg font-mono"
-                  >$ {{ (currentClient?.debt || 0).toFixed(2) }}</span
+                  >$ {{ (client?.debt || 0).toFixed(2) }}</span
                 >
               </p>
               <p class="text-xs text-muted font-mono">
                 {{ tExt.bcvEquivalent }}: Bs.
-                {{ ((currentClient?.debt || 0) * bcvRate).toFixed(2) }}
+                {{ ((client?.debt || 0) * bcvRate).toFixed(2) }}
               </p>
             </div>
           </div>
@@ -128,7 +129,13 @@
 import { localeDateTime } from "../utils/date";
 import { Download, X } from 'lucide-vue-next'; // 假设你可能用到图标，没用到没关系
 
-defineProps({
+
+
+const emit = defineEmits(['update:visible', 'download-pdf', 'print']);
+
+import { onMounted, onUnmounted } from 'vue';
+
+const props = defineProps({
   visible: Boolean,
   client: Object,
   bcvRate: Number,
@@ -136,5 +143,17 @@ defineProps({
   tExt: Object
 });
 
-const emit = defineEmits(['update:visible', 'download-pdf', 'print']);
+const handleKeydown = (e) => {
+  if (e.key === 'Escape' && props.visible) {
+    emit('update:visible', false);
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown);
+});
 </script>

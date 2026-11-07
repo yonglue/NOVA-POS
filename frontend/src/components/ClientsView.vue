@@ -741,7 +741,7 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import { ref, computed, watch, toRefs, onMounted, onUnmounted } from "vue";
-import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-vue-next';
+import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, MessageCircle } from 'lucide-vue-next';
 import PageHeader from "./ui/PageHeader.vue";
 import { useI18n } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
@@ -750,6 +750,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
+import ClientStatementModal from "./ClientStatementModal.vue";
 
 const downloadStatement = async (client) => {
   if (!client) return;
