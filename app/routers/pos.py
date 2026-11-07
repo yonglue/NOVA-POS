@@ -1,5 +1,8 @@
 """POS 收银：下单（扣库存 + 落订单）/ 历史订单 / 退货回滚 / 云端挂单。"""
 
+import logging
+logger = logging.getLogger(__name__)
+
 from datetime import datetime, timedelta
 from typing import Optional
 from decimal import Decimal, ROUND_HALF_UP
@@ -214,7 +217,7 @@ def create_pos_order(
         raise
     except Exception as e:
         session.rollback()
-        print(f"❌ 结账异常: {e}")
+        logger.exception(f"❌ 结账异常: {e}")
         raise HTTPException(status_code=500, detail="Error interno al procesar el pago")
 
 
@@ -343,7 +346,7 @@ def refund_pos_order(
         raise
     except Exception as e:
         session.rollback()
-        print(f"❌ 退货发生异常: {e}")
+        logger.exception(f"❌ 退货发生异常: {e}")
         raise HTTPException(status_code=500, detail="Error interno al procesar el reembolso")
 
 

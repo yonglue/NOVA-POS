@@ -1,5 +1,8 @@
 """配件主数据：列表 / 新增 / 删除 / 模糊搜索 / 补货建议。"""
 
+import logging
+logger = logging.getLogger(__name__)
+
 import json
 import os
 import re
@@ -148,7 +151,7 @@ def create_part(
     except IntegrityError as e:
         session.rollback()
         error_msg = str(e)
-        print(f"❌ 数据库保存异常: {error_msg}")
+        logger.exception(f"❌ 数据库保存异常: {error_msg}")
         
         if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
             raise HTTPException(
@@ -233,7 +236,7 @@ def update_part(
     except IntegrityError as e:
         session.rollback()
         error_msg = str(e)
-        print(f"❌ 数据库更新异常: {error_msg}")
+        logger.exception(f"❌ 数据库更新异常: {error_msg}")
         
         if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
             raise HTTPException(
@@ -499,7 +502,7 @@ def mobile_stock_in(
         raise
     except Exception as e:
         session.rollback()
-        print(f"❌ 极速入库发生异常，已回滚: {e}")
+        logger.exception(f"❌ 极速入库发生异常，已回滚: {e}")
         raise HTTPException(status_code=500, detail=t("PART_STOCKIN_FAILED"))
 
 # ══════════════════════════ 移动端分页接口 ══════════════════════════

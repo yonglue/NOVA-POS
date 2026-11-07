@@ -1,3 +1,6 @@
+import logging
+logger = logging.getLogger(__name__)
+
 from typing import Optional
 import fitz
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
@@ -285,7 +288,7 @@ def client_repayment(
         raise
     except Exception as e:
         session.rollback()
-        print(f"❌ 客户还款发生严重异常: {e}")
+        logger.exception(f"❌ 客户还款发生严重异常: {e}")
         raise HTTPException(status_code=500, detail="Error interno al procesar el pago")
 
 @router.get("/api/clients/analytics/debt-summary")

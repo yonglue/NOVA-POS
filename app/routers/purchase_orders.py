@@ -1,3 +1,6 @@
+import logging
+logger = logging.getLogger(__name__)
+
 import io
 """采购订单：创建 / 收货入库（联动库存、成本、应付账款、流水）/ 列表。"""
 
@@ -383,7 +386,7 @@ def receive_purchase_order(
         raise HTTPException(status_code=409, detail=t("PO_PART_CONFLICT"))
     except Exception as e:
         session.rollback()
-        print(f"❌ 采购收货发生严重异常，已执行事务回滚。错误详情: {e}")
+        logger.exception(f"❌ 采购收货发生严重异常，已执行事务回滚。错误详情: {e}")
         raise HTTPException(status_code=500, detail=t("PO_RECEIVE_FAILED", error=str(e)))
 
 
