@@ -1,0 +1,29 @@
+"""change expense created_at to datetime
+
+Revision ID: 39ae7a74192d
+Revises: 24a553950624
+Create Date: 2026-11-06 22:30:00.000000
+
+"""
+from typing import Sequence, Union
+
+from alembic import op
+import sqlalchemy as sa
+
+
+# revision identifiers, used by Alembic.
+revision: str = '39ae7a74192d'
+down_revision: Union[str, Sequence[str], None] = '24a553950624'
+branch_labels: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = None
+
+
+def upgrade() -> None:
+    """Upgrade schema."""
+    # 🌟 使用原生 SQL 强制转换，解决 DatatypeMismatch 报错
+    op.execute("ALTER TABLE expenses ALTER COLUMN created_at TYPE timestamp without time zone USING created_at::timestamp without time zone;")
+
+
+def downgrade() -> None:
+    """Downgrade schema."""
+    op.execute("ALTER TABLE expenses ALTER COLUMN created_at TYPE varchar USING created_at::varchar;")

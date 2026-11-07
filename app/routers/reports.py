@@ -18,6 +18,7 @@ from sqlmodel import Session, select
 from sqlalchemy import func
 
 from app.database import get_session
+from app.deps import Actor, RequirePermission
 from app.models import AutoPart, Client, Expense, Order, OrderItem
 from app.services.fx import get_effective_rate
 
@@ -350,3 +351,130 @@ def get_7day_trend(session: Session = Depends(get_session)):
 
 
 
+
+
+# ══════════════════════════ 日结对账 (Daily Close) ══════════════════════════
+import json
+from app.models import ClientPaymentRecord
+
+@router.get("/api/reports/daily-close")
+def get_daily_close(
+    date: str, 
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("financial:view"))
+):
+    """获取指定日期的日结对账数据（包含各渠道的收支明细）"""
+    try:
+        start = datetime.strptime(date, "%Y-%m-%d")
+        end = start + timedelta(days=1)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Formato de fecha inválido, use YYYY-MM-DD")
+
+    # 初始化各渠道的累计器
+    channels = {
+        "cashUsd": 0.0,
+        "cashBs": 0.0,
+        "cardPos": 0.0,
+        "pagoMovil": 0.0,
+        "transfer": 0.0,
+        "zelle": 0.0,
+        "usdt": 0.0,
+        "other": 0.0
+    }
+
+    def add_to_channel(method: str, amount_usd: float, amount_bs: float = 0.0):
+        """将金额累加到对应渠道"""
+        m = method.upper()
+        if "CASH_USD" in m: channels["cashUsd"] += amount_usd
+        elif "CASH_BS" in m: channels["cashBs"] += amount_bs or (amount_usd * 36.5) # 兜底换算
+        elif "CARD" in m or "POS" in m: channels["cardPos"] += amount_bs or (amount_usd * 36.5)
+        elif "PAGO_MOVIL" in m: channels["pagoMovil"] += amount_bs or (amount_usd * 36.5)
+        elif "TRANSFER" in m: channels["transfer"] += amount_bs or (amount_usd * 36.5)
+        elif "ZELLE" in m: channels["zelle"] += amount_usd
+        elif "USDT" in m: channels["usdt"] += amount_usd
+        else: channels["other"] += amount_usd
+
+    # 1. 汇总销售 (正向)
+    sales_orders = session.exec(
+        select(Order).where(Order.created_at >= start, Order.created_at < end, Order.status == "COMPLETED")
+    ).all()
+    
+    total_sales_usd = 0.0
+    for o in sales_orders:
+        total_sales_usd += o.total_usd
+        if o.payment_splits:
+            try:
+                splits = json.loads(o.payment_splits)
+                # 假设前端传的 splits 里的 Bs 金额已经是对的
+                channels["cashUsd"] += splits.get("cashUsd", 0)
+                channels["cashBs"] += splits.get("cashBs", 0)
+                channels["cardPos"] += splits.get("cardPos", 0)
+                channels["pagoMovil"] += splits.get("pagoMovil", 0)
+            except: pass
+        else:
+            # 老数据没有 splits，用总额做兜底
+            bcv = o.bcv_rate or 36.5
+            add_to_channel(o.payment_method, o.total_usd, o.total_usd * bcv)
+
+    # 2. 汇总退款 (负向)
+    refund_orders = session.exec(
+        select(Order).where(Order.created_at >= start, Order.created_at < end, Order.status == "REFUNDED")
+    ).all()
+    
+    total_refund_usd = 0.0
+    for o in refund_orders:
+        total_refund_usd += o.total_usd
+        # 退款是从现金箱里拿钱出去，所以对应渠道要扣减
+        if o.payment_splits:
+            try:
+                splits = json.loads(o.payment_splits)
+                channels["cashUsd"] -= splits.get("cashUsd", 0)
+                channels["cashBs"] -= splits.get("cashBs", 0)
+                channels["cardPos"] -= splits.get("cardPos", 0)
+                channels["pagoMovil"] -= splits.get("pagoMovil", 0)
+            except: pass
+        else:
+            bcv = o.bcv_rate or 36.5
+            add_to_channel(o.payment_method, -o.total_usd, -o.total_usd * bcv)
+
+    # 3. 汇总客户还款 (正向)
+    repayments = session.exec(
+        select(ClientPaymentRecord).where(ClientPaymentRecord.timestamp >= start, ClientPaymentRecord.timestamp < end)
+    ).all()
+    
+    total_repaid_usd = 0.0
+    for r in repayments:
+        total_repaid_usd += r.amount_usd
+        # 还款的 notes 里通常包含原币种信息，这里简化处理，用总额兜底
+        add_to_channel(r.payment_method, r.amount_usd)
+
+    # 4. 汇总日常开支 (负向)
+    expenses = session.exec(
+        select(Expense).where(Expense.created_at >= start, Expense.created_at < end)
+    ).all()
+    
+    total_expenses_usd = 0.0
+    for e in expenses:
+        # 开支记录统一转成 USD 计算
+        expense_usd = e.amount if e.currency == "USD" else e.amount / (e.exchange_rate or 36.5)
+        total_expenses_usd += expense_usd
+        add_to_channel(e.payment_method, -expense_usd)
+
+    # 5. 计算理论净利润
+    net_revenue = total_sales_usd - total_refund_usd + total_repaid_usd - total_expenses_usd
+
+    # 四舍五入清理浮点尾巴
+    for k in channels:
+        channels[k] = round(channels[k], 2)
+
+    return {
+        "date": date,
+        "summary": {
+            "total_sales_usd": round(total_sales_usd, 2),
+            "total_refund_usd": round(total_refund_usd, 2),
+            "total_repaid_usd": round(total_repaid_usd, 2),
+            "total_expenses_usd": round(total_expenses_usd, 2),
+            "net_cash_flow_usd": round(net_revenue, 2)
+        },
+        "expected_cash_drawer": channels  # 理论现金箱应有多少钱（各渠道）
+    }

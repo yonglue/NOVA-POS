@@ -269,64 +269,17 @@ class CashRegisterSession(SQLModel, table=True):
 # ══════════════════════════ 日常开支 (Gastos) ══════════════════════════
 class Expense(SQLModel, table=True):
     __tablename__ = "expenses"
-
     id: Optional[int] = Field(default=None, primary_key=True)
-    category: str = Field(index=True, max_length=50) # 分类：房租、水电、工资、物流等
-    description: str = Field(default="", max_length=255) # 详细说明
-    amount: float = Field(default=0.0) # 金额
-    currency: str = Field(default="USD", max_length=10) # 币种：USD 或 BS
-    exchange_rate: float = Field(default=1.0) # 如果是 BS，记录当时的汇率
-    payment_method: str = Field(default="Cash_USD", max_length=50) # 现金、转账、刷卡等
-    receipt_url: str = Field(default="") # 凭证图片路径 (预留)
-    created_by: str = Field(default="Admin", max_length=50) # 经办人
-    expense_date: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d")) # 支出日期
-    created_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-
-
-
-# ══════════════════════════ 账号与审计 ══════════════════════════
-class AdminUser(SQLModel, table=True):
-    __tablename__ = "adminuser"
-
-    id: Optional[int] = Field(default=None, primary_key=True)
-    username: str = Field(index=True, unique=True)
-    password_hash: str
-    role: str = Field(default="super_admin")
-    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
-
-
-class StaffUser(SQLModel, table=True):
-    __tablename__ = "staffuser"
-
-    id: Optional[int] = Field(default=None, primary_key=True)
-    username: str = Field(index=True, unique=True)
-    password_hash: str
-    role: str = Field(default="staff")
-    permissions_json: str = Field(default="[]", sa_column=Column(Text))
-    created_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
-
-    @property
-    def permissions(self) -> list[str]:
-        try:
-            return json.loads(self.permissions_json)
-        except Exception:
-            return []
-
-    @permissions.setter
-    def permissions(self, perm_list: list[str]):
-        self.permissions_json = json.dumps(perm_list)
-
-
-class AuditLog(SQLModel, table=True):
-    __tablename__ = "auditlog"
-
-    id: Optional[int] = Field(default=None, primary_key=True)
-    username: str = Field(index=True)
-    role: str = Field(default="staff")
-    action: str
-    details: str
-    ip_address: Optional[str] = Field(default=None)
-    created_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    category: str = Field(index=True, max_length=50)
+    description: str = Field(default="", max_length=255)
+    amount: float = Field(default=0.0)
+    currency: str = Field(default="USD", max_length=10)
+    exchange_rate: float = Field(default=1.0)
+    payment_method: str = Field(default="Cash_USD", max_length=50)
+    receipt_url: str = Field(default="")
+    created_by: str = Field(default="Admin", max_length=50)
+    expense_date: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d"))
+    created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class HeldOrder(SQLModel, table=True):
@@ -392,3 +345,69 @@ __all__ = [
 
 
 
+
+
+# ══════════════════════════ 账号与审计 ══════════════════════════
+class AdminUser(SQLModel, table=True):
+    __tablename__ = "adminuser"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True)
+    password_hash: str
+    role: str = Field(default="super_admin")
+    timestamp: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+
+
+class StaffUser(SQLModel, table=True):
+    __tablename__ = "staffuser"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True)
+    password_hash: str
+    role: str = Field(default="staff")
+    permissions_json: str = Field(default="[]", sa_column=Column(Text))
+    created_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+
+    @property
+    def permissions(self) -> list[str]:
+        try:
+            return json.loads(self.permissions_json)
+        except Exception:
+            return []
+
+    @permissions.setter
+    def permissions(self, perm_list: list[str]):
+        self.permissions_json = json.dumps(perm_list)
+
+
+class AuditLog(SQLModel, table=True):
+    __tablename__ = "auditlog"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True)
+    role: str = Field(default="staff")
+    action: str
+    details: str
+    ip_address: Optional[str] = Field(default=None)
+    created_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
+
+__all__ = [
+    "ALL_PERMISSIONS",
+    "AutoPart",
+    "InventoryTransaction",
+    "Client",
+    "ClientPaymentRecord",
+    "Supplier",
+    "PurchaseOrder",
+    "Order",
+    "OrderItem",
+    "QuotationRecord",
+    "CashRegisterSession",
+    "AdminUser",
+    "StaffUser",
+    "AuditLog",
+    "HeldOrder",
+    "Expense",
+    "SystemSettings",
+]
