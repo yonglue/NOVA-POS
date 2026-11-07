@@ -156,7 +156,7 @@
                   <template v-if="hasPermission('procurement:manage')">
                     <button
                       @click="downloadStatement(s)"
-                      class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-blue-100 /30 dark:hover:bg-blue-900/50 text-accent dark:text-accent dark:text-accent border px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-2"
+                      class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-blue-100/30 dark:hover:bg-blue-900/50 text-accent dark:text-accent dark:text-accent border px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-2"
                     >
                       {{ "Estado de cuenta" }}
                     </button>
@@ -171,7 +171,7 @@
                     <button
                       v-if="(s.debt_usd || 0) > 0"
                       @click="openDrawerPayMode(s)"
-                      class="text-xs bg-emerald-500/10 dark:bg-emerald-950/30 hover:bg-emerald-100 /30 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 border px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
+                      class="text-xs bg-emerald-500/10 dark:bg-emerald-950/30 hover:bg-emerald-100/30 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 border px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
                     >
                       {{ tExt.payBtn }}
                     </button>

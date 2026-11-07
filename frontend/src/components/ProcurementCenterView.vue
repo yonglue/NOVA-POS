@@ -823,7 +823,7 @@
               <div
                 v-for="(item, index) in poForm.items"
                 :key="index"
-                class="grid grid-cols-12 gap-3 items-start bg-surface-raised /50 p-3 rounded-xl border border-line/60 relative"
+                class="grid grid-cols-12 gap-3 items-start bg-surface-raised/50 p-3 rounded-xl border border-line/60 relative"
               >
                 <div class="col-span-5 relative">
                   <div

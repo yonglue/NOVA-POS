@@ -489,7 +489,7 @@
               </p>
             </div>
             <div
-              class="col-span-2 bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 p-3 rounded-xl border border-blue-100 /30"
+              class="col-span-2 bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 p-3 rounded-xl border border-blue-100/30"
             >
               <p
                 class="text-[11px] font-semibold text-blue-500 dark:text-accent uppercase mb-1"
@@ -603,7 +603,7 @@
           </div>
 
           <div
-            class="flex items-center justify-between bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 p-3 rounded-xl border border-blue-100 /50"
+            class="flex items-center justify-between bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 p-3 rounded-xl border border-blue-100/50"
           >
             <span class="text-xs text-accent dark:text-accent dark:text-accent font-semibold"
               >{{ tExt.usdEquivalent }}:</span

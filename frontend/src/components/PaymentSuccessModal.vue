@@ -128,7 +128,7 @@
           <!-- 剩余未付 -->
           <div
             v-if="(data?.remaining_debt || 0) > 0"
-            class="bg-surface-raised /50 border border-line p-4 rounded-xl"
+            class="bg-surface-raised/50 border border-line p-4 rounded-xl"
           >
             <div
               class="text-[10px] font-bold text-secondary uppercase tracking-wider mb-1"

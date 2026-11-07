@@ -155,7 +155,7 @@
             ${{ payablesStats.dueSoon.toFixed(2) }}
           </div>
         </div>
-        <div class="bg-surface-raised /50 border border-line rounded-lg p-3">
+        <div class="bg-surface-raised/50 border border-line rounded-lg p-3">
           <div
             class="text-[10px] font-bold text-secondary uppercase tracking-wider mb-1"
           >
@@ -165,7 +165,7 @@
             ${{ payablesStats.overdue.toFixed(2) }}
           </div>
         </div>
-        <div class="bg-surface-raised /50 border border-line rounded-lg p-3">
+        <div class="bg-surface-raised/50 border border-line rounded-lg p-3">
           <div
             class="text-[10px] font-bold text-secondary uppercase tracking-wider mb-1"
           >
@@ -214,7 +214,7 @@
         <!-- 快速收银 -->
         <button
           @click="$emit('navigate', 'pos')"
-          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised/50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <ShoppingCart
             :size="24"
@@ -229,7 +229,7 @@
         <!-- 开单报价 -->
         <button
           @click="$emit('navigate', 'quotation')"
-          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised/50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <FileText
             :size="24"
@@ -244,7 +244,7 @@
         <!-- 财务利润 -->
         <button
           @click="$emit('navigate', 'financial')"
-          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised/50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <TrendingUp
             :size="24"
@@ -259,7 +259,7 @@
         <!-- 配件库存 -->
         <button
           @click="$emit('navigate', 'parts')"
-          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised/50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <Boxes
             :size="24"
@@ -274,7 +274,7 @@
         <!-- 客户与账本 -->
         <button
           @click="$emit('navigate', 'clients')"
-          class="bg-surface-raised /50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
+          class="bg-surface-raised/50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
         >
           <Users
             :size="24"

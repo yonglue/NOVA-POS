@@ -338,7 +338,7 @@
       class="bg-surface rounded-xl shadow-xl w-full max-w-lg overflow-hidden border border-line flex flex-col"
     >
       <div
-        class="px-6 py-4 border-b border-line flex justify-between items-center bg-surface-raised /50"
+        class="px-6 py-4 border-b border-line flex justify-between items-center bg-surface-raised/50"
       >
         <h3 class="font-bold text-primary">Registrar Nuevo Gasto</h3>
         <button
@@ -421,7 +421,7 @@
         </div>
       </div>
       <div
-        class="px-6 py-4 border-t border-line flex justify-end gap-3 bg-surface-raised /50"
+        class="px-6 py-4 border-t border-line flex justify-end gap-3 bg-surface-raised/50"
       >
         <button
           @click="isAddModalOpen = false"

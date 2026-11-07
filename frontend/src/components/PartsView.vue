@@ -136,7 +136,7 @@
           <table class="w-full text-left border-collapse min-w-[900px]">
             <thead>
               <tr
-                class="bg-surface-raised /80 border-b border-line text-xs font-bold text-muted uppercase tracking-wider"
+                class="bg-surface-raised/80 border-b border-line text-xs font-bold text-muted uppercase tracking-wider"
               >
                 <th class="py-2.5 px-3 w-12 text-center">
                   <input
@@ -438,7 +438,7 @@
               </div>
               <div
                 v-else
-                class="w-full h-24 rounded-xl bg-surface-raised /50 border border-dashed border-line flex items-center justify-center text-muted text-xs"
+                class="w-full h-24 rounded-xl bg-surface-raised/50 border border-dashed border-line flex items-center justify-center text-muted text-xs"
               >
                 {{ t.inventory.noImage }}
               </div>
@@ -614,14 +614,14 @@
                 </div>
                 <p
                   v-else-if="editingPart.barcode"
-                  class="text-xs font-mono text-primary bg-surface-raised /50 rounded-xl p-3"
+                  class="text-xs font-mono text-primary bg-surface-raised/50 rounded-xl p-3"
                 >
                   {{ editingPart.barcode }}
                   <span class="text-rose-500 dark:text-rose-400 dark:text-rose-400">(inválido)</span>
                 </p>
                 <p
                   v-else
-                  class="text-xs font-mono text-muted bg-surface-raised /50 rounded-xl p-3"
+                  class="text-xs font-mono text-muted bg-surface-raised/50 rounded-xl p-3"
                 >
                   —
                 </p>
@@ -632,7 +632,7 @@
                   {{ tExt.crossRef }}
                 </p>
                 <p
-                  class="text-xs font-mono text-secondary bg-surface-raised /50 rounded-xl p-3 whitespace-pre-wrap min-h-[48px]"
+                  class="text-xs font-mono text-secondary bg-surface-raised/50 rounded-xl p-3 whitespace-pre-wrap min-h-[48px]"
                 >
                   {{ editingPart.cross_references || "—" }}
                 </p>
@@ -797,7 +797,7 @@
       >
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
-            <thead class="bg-surface-raised /50 shadow-sm z-10">
+            <thead class="bg-surface-raised/50 shadow-sm z-10">
               <tr
                 class="border-b border-line text-xs font-black text-muted uppercase tracking-wider"
               >

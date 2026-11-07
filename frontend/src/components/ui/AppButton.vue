@@ -47,7 +47,7 @@ const variantClasses = computed(() => {
     ghost:
       "bg-transparent text-content-secondary hover:bg-surface-raised hover:text-content-primary",
     danger:
-      "bg-red-500/10 text-red-600 border hover:bg-red-100 /20   dark:hover:bg-red-900/40",
+      "bg-red-500/10 text-red-600 border hover:bg-red-100/20   dark:hover:bg-red-900/40",
   };
   return variants[props.variant];
 });

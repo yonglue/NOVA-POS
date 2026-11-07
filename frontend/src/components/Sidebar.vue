@@ -147,7 +147,7 @@
               activeTab === item.key
                 ? 'bg-accent text-white shadow-sm dark:bg-accent '
                 : item.highlight
-                  ? 'bg-blue-500/10 text-accent dark:text-accent /20  hover:bg-blue-500/10 dark:hover:bg-blue-900/30'
+                  ? 'bg-blue-500/10 text-accent dark:text-accent/20  hover:bg-blue-500/10 dark:hover:bg-blue-900/30'
                   : 'text-secondary  hover:bg-surface-raised hover:text-primary dark:hover:text-slate-200',
             ]"
           >

@@ -3,7 +3,7 @@
     <table data-testid="cart-table" class="w-full text-left border-collapse">
       <thead>
         <tr
-          class="border-b-2 border-line text-secondary text-xs font-extrabold uppercase bg-surface-muted /50"
+          class="border-b-2 border-line text-secondary text-xs font-extrabold uppercase bg-surface-muted/50"
         >
           <th class="py-3 px-3">{{ tExt.cartOem }}</th>
           <th class="py-3 px-3">{{ tExt.cartName }}</th>
@@ -22,9 +22,9 @@
             selectedCartIndex === index
               ? 'bg-accent/10 dark:bg-accent/20 /30 border-l-4 border-l-blue-500'
               : index % 2 === 0
-                ? 'bg-surface /80'
-                : 'bg-surface-raised /70 border-l-4 border-l-transparent',
-            'border-b border-line /70 hover:bg-accent/10 dark:bg-accent/20 transition-all shadow-2xs cursor-pointer',
+                ? 'bg-surface/80'
+                : 'bg-surface-raised/70 border-l-4 border-l-transparent',
+            'border-b border-line/70 hover:bg-accent/10 dark:bg-accent/20 transition-all shadow-2xs cursor-pointer',
           ]"
         >
           <td class="py-3 px-3 font-mono font-black text-accent dark:text-accent text-sm">

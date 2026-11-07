@@ -272,7 +272,7 @@
       class="bg-surface rounded-xl border border-line shadow-sm overflow-hidden"
     >
       <div
-        class="p-4 border-b border-line flex items-center justify-between bg-surface-raised /80"
+        class="p-4 border-b border-line flex items-center justify-between bg-surface-raised/80"
       >
         <div>
           <h3 class="font-bold text-primary text-base">
