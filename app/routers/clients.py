@@ -212,9 +212,7 @@ def client_repayment(
     actor: Actor = Depends(RequirePermission("fiado:pay")),
     session: Session = Depends(get_session),
 ):
-    # 1. 基础校验
-    if payload.amount_paid <= 0:
-        raise HTTPException(status_code=400, detail="El monto a pagar debe ser mayor a 0")
+
         
     # 🌟 优先使用 client_id，兼容旧版仅传 name 的请求
     if getattr(payload, 'client_id', None):
@@ -226,16 +224,29 @@ def client_repayment(
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
 
     bcv_rate = get_local_rate()
-    curr = payload.currency.upper()
-    
-    # 严格使用 Decimal 计算，防止浮点精度丢失
-    d_amount_paid = Decimal(str(payload.amount_paid))
     d_bcv_rate = Decimal(str(bcv_rate))
-    
-    if curr in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS"]:
-        amount_usd_eq = (d_amount_paid / d_bcv_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    amount_usd_eq = Decimal("0.00")
+
+    # 🌟 支持混合支付 (splits)
+    if payload.splits and len(payload.splits) > 0:
+        for split in payload.splits:
+            if split.amount is None or split.amount <= 0:
+                continue
+            d_amt = Decimal(str(split.amount))
+            if split.method.upper() in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"]:
+                amount_usd_eq += (d_amt / d_bcv_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            else:
+                amount_usd_eq += d_amt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     else:
-        amount_usd_eq = d_amount_paid.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        # 兼容旧版单笔支付
+        if payload.amount_paid is None or payload.amount_paid <= 0:
+            raise HTTPException(status_code=400, detail="El monto a pagar debe ser mayor a 0")
+        d_amount_paid = Decimal(str(payload.amount_paid))
+        curr = (payload.currency or "USD").upper()
+        if curr in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS"]:
+            amount_usd_eq = (d_amount_paid / d_bcv_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            amount_usd_eq = d_amount_paid.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     current_debt_dec = Decimal(str(client.debt))
     if amount_usd_eq > current_debt_dec:
@@ -295,37 +306,49 @@ def client_repayment(
             continue
         
         pay_for_this = min(remaining_pay, unpaid_amt)
-        
-        # 精度修复：将浮点转回 Decimal 进行加法
         o.paid_amount_usd = float(o_paid + pay_for_this)
         
-        # 状态判定放宽到 0.01 的容差
         if Decimal(str(o.paid_amount_usd)) >= o_total - Decimal("0.01"):
             o.payment_status = "PAID"
-            o.paid_amount_usd = o.total_usd # 强行对齐总金额，消灭一切精度尾巴
+            o.paid_amount_usd = o.total_usd
         else:
             o.payment_status = "PARTIAL"
             
         remaining_pay -= pay_for_this
         session.add(o)
 
-    # 4. 记录流水
+    # 🌟 终极加固：兼容混合支付与单笔支付的流水记录与日志
+    if payload.splits and len(payload.splits) > 0:
+        detail_str = ", ".join([f"{s.method}: {s.amount}" for s in payload.splits])
+        record_method = "Pago_Mixto"
+        record_notes = f"[{detail_str} | 汇率: {bcv_rate}] {payload.notes or ''}"
+        record_ref = ""
+        log_details = f"客户 {client.name} 混合支付: {detail_str} (折合 ${amount_usd_eq:.2f} USD)"
+    else:
+        curr = (payload.currency or "USD").upper()
+        record_method = payload.payment_method or "Cash_USD"
+        record_notes = f"[{curr} 原币: {payload.amount_paid} | 汇率: {bcv_rate}] {payload.notes or ''}"
+        record_ref = payload.reference_no or ""
+        log_details = f"客户 {client.name} 还款: {payload.amount_paid} {curr} (折合 ${amount_usd_eq:.2f} USD)"
+
+    # 写入付款记录
     payment_record = ClientPaymentRecord(
         client_id=client.id,
         client_name=client.name,
         amount_usd=float(amount_usd_eq),
-        payment_method=payload.payment_method,
-        reference_no=payload.reference_no,
-        notes=f"[{curr} 原币: {payload.amount_paid} | 汇率: {bcv_rate}] {payload.notes or ''}",
+        payment_method=record_method,
+        reference_no=record_ref,
+        notes=record_notes,
     )
     session.add(payment_record)
     session.commit()
     session.refresh(client)
 
+    # 写入审计日志
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="CLIENT_REPAYMENT",
-        details=(f"客户 {client.name} 还款: {payload.amount_paid} {curr} (折合 ${amount_usd_eq:.2f} USD)"),
+        details=log_details,
     )
     
     return {
@@ -334,34 +357,6 @@ def client_repayment(
         "remaining_debt": client.debt,
         "bcv_rate": float(bcv_rate),
     }
-
-# 🌟 新增：获取总应收欠款统计（给财务看板用）
-
-# 🌟 新增：获取客户的还款流水记录
-@router.get("/api/clients/{client_name}/payments")
-def get_client_payments(
-    client_name: str,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("fiado:access")),
-):
-    # 🌟 先找客户，实现 双键兼容 (ID 优先，老数据退回名字)
-    client = session.exec(select(Client).where(Client.name == client_name)).first()
-    
-    if client:
-        # 查这个 ID 的记录，或者老数据的名字记录
-        from sqlalchemy import or_
-        stmt = select(ClientPaymentRecord).where(
-            or_(
-                ClientPaymentRecord.client_id == client.id,
-                ClientPaymentRecord.client_name == client_name
-            )
-        ).order_by(ClientPaymentRecord.id.desc())
-    else:
-        stmt = select(ClientPaymentRecord).where(
-            ClientPaymentRecord.client_name == client_name
-        ).order_by(ClientPaymentRecord.id.desc())
-        
-    return session.exec(stmt).all()
 
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(

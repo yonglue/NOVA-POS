@@ -369,14 +369,43 @@
       </div>
     </Teleport>
 
-    <!-- 收款弹窗 -->
+    <!-- 🌟 混合支付收款弹窗 -->
     <Teleport to="body">
       <div v-if="showPayModal" class="fixed inset-0 z-[200] flex flex-col justify-end">
         <div class="absolute inset-0 bg-black/60" @click="showPayModal = false"></div>
-        <div class="relative w-full bg-surface rounded-t-3xl p-5 z-[210] pb-[calc(env(safe-area-inset-bottom)+20px)]">
-          <h2 class="font-bold text-sm text-primary mb-4">{{ labels.collectDebt }}</h2>
-          <input type="number" v-model="payAmount" :placeholder="labels.amount" class="w-full bg-surface-raised border border-line rounded-xl p-3 mb-4 outline-none" />
-          <button @click="submitRepay" :disabled="isRepaying" class="w-full py-3 bg-success text-white rounded-xl font-bold active:scale-95 transition-transform disabled:opacity-50">
+        <div class="relative w-full bg-surface rounded-t-3xl p-5 z-[210] pb-[calc(env(safe-area-inset-bottom)+20px)] max-h-[90vh] flex flex-col">
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="font-bold text-sm text-primary">{{ labels.collectDebt }}</h2>
+            <div class="text-xs font-bold text-muted bg-surface-raised px-2 py-1 rounded">
+              BCV: {{ bcvRate.toFixed(2) }}
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto space-y-3 mb-4 pr-1">
+            <div v-for="(split, index) in paymentSplits" :key="index" class="flex items-center gap-2 bg-surface-raised p-2 rounded-xl border border-line">
+              <select v-model="split.method" class="w-1/3 bg-transparent text-xs font-bold text-primary outline-none">
+                <option value="Cash_USD">Efectivo $</option>
+                <option value="Cash_BS">Efectivo Bs</option>
+                <option value="Pago_Movil">Pago Móvil</option>
+                <option value="Transfer">Transferencia</option>
+                <option value="Zelle">Zelle</option>
+              </select>
+              <input type="number" v-model.number="split.amount" placeholder="0.00" class="flex-1 bg-transparent text-right font-mono font-bold text-sm outline-none" />
+              <button v-if="paymentSplits.length > 1" @click="removePaymentSplit(index)" class="p-1 text-danger active:scale-90">
+                <X :size="16" />
+              </button>
+            </div>
+            <button @click="addPaymentSplit" class="w-full py-2 border border-dashed border-accent/50 text-accent rounded-xl text-xs font-bold flex items-center justify-center gap-1 active:bg-accent/5">
+              + Agregar método de pago
+            </button>
+          </div>
+
+          <div class="flex justify-between items-end mb-4 border-t border-line pt-3">
+            <span class="text-xs font-bold text-muted">Total a abonar:</span>
+            <span class="text-xl font-black text-success font-mono">$ {{ calcTotalUsd.toFixed(2) }}</span>
+          </div>
+
+          <button @click="submitRepay" :disabled="isRepaying || calcTotalUsd <= 0" class="w-full py-3 bg-success text-white rounded-xl font-bold active:scale-95 transition-transform disabled:opacity-50">
             {{ isRepaying ? '...' : labels.confirm }}
           </button>
         </div>
@@ -415,6 +444,7 @@ const labels = {
 };
 
 const { showSuccessModal, showToast } = useNotifications();
+
 
 // ============ 分页与搜索状态 ============
 const clients = ref([]);
@@ -583,7 +613,47 @@ const closeDetail = () => { selectedClient.value = null; };
 // ============ 表单与逻辑 ============
 const formData = ref({ client_code: "", name: "", store_name: "", phone: "", rif_or_cedula: "", address: "", credit_limit: 500, payment_terms: 30, client_type: "Regular" });
 const showPayModal = ref(false);
-const payAmount = ref(0);
+
+// 🌟 监听收款弹窗打开，自动填入当前欠款作为默认金额
+watch(showPayModal, (val) => {
+  if (val && selectedClient.value) {
+    const debt = Number(selectedClient.value.debt || 0);
+    // 🌟 强制重置为只有一行：美元现金，金额等于全部欠款
+    paymentSplits.value = [{ 
+      method: 'Cash_USD', 
+      amount: debt, 
+      reference_no: '' 
+    }];
+  }
+});
+    
+// 监听收款弹窗打开，自动填入默认值
+
+// 🌟 混合支付状态
+const paymentSplits = ref([
+  { method: 'Cash_USD', amount: 0, reference_no: '' }
+]);
+const bcvRate = ref(36.50); // 假设你可以从某处获取，暂时默认
+
+const addPaymentSplit = () => {
+  paymentSplits.value.push({ method: 'Cash_BS', amount: 0, reference_no: '' });
+};
+const removePaymentSplit = (index) => {
+  paymentSplits.value.splice(index, 1);
+};
+
+const calcTotalUsd = computed(() => {
+  let total = 0;
+  for (const split of paymentSplits.value) {
+    const amt = Number(split.amount) || 0;
+    if (['BS', 'VES', 'PAGO_MOVIL', 'TRANSFER_BS', 'CASH_BS'].includes(split.method.toUpperCase())) {
+      total += amt / bcvRate.value;
+    } else {
+      total += amt;
+    }
+  }
+  return total;
+});
 const swipeX = ref(0);
 const isSwiping = ref(false);
 let touchStartX = 0, touchStartY = 0;
@@ -644,7 +714,18 @@ const confirmDelete = async () => {
 };
 
 const submitRepay = async () => {
-  if (payAmount.value <= 0 || isRepaying.value) return showToast("Monto inválido", "error");
+  if (isRepaying.value) return;
+  
+  // 过滤掉金额为 0 或者空的行
+  const validSplits = paymentSplits.value.filter(s => Number(s.amount) > 0);
+  if (validSplits.length === 0) {
+    return showToast("El monto debe ser mayor a 0", "error");
+  }
+  
+  // 前端校验总额是否超过欠款 (可选，后端也有强校验)
+  const totalPaying = calcTotalUsd.value;
+  if (totalPaying <= 0) return showToast("Monto inválido", "error");
+
   isRepaying.value = true;
   try {
     const res = await apiFetch("/api/clients/repay", {
@@ -652,22 +733,32 @@ const submitRepay = async () => {
       body: JSON.stringify({
         client_id: selectedClient.value.id,
         client_name: selectedClient.value.name,
-        amount_paid: payAmount.value,
-        currency: "USD",
-        payment_method: "Cash_USD"
+        splits: validSplits // 🌟 发送多行支付明细
       })
     });
+    
     if (res.ok) {
-      showSuccessModal("Pago registrado");
+      showToast("Cobro registrado", "success"); // 🌟 改用绿色全局轻提示
       showPayModal.value = false;
-      selectedClient.value.debt -= payAmount.value;
+      // 刷新客户数据
       fetchClients(true);
+      // 如果你需要刷新当前详情页的欠款金额，可以重新拉取一下
+      openDetail(selectedClient.value);
     } else {
       const err = await res.json();
-      showToast(err.detail || 'Error', 'error');
+      let errMsg = 'Error al procesar pago';
+      if (err.detail) {
+        if (typeof err.detail === 'string') {
+          errMsg = err.detail;
+        } else if (Array.isArray(err.detail) && err.detail.length > 0) {
+          // 提取 FastAPI 422 数组里的第一条错误信息
+          errMsg = err.detail[0].msg || JSON.stringify(err.detail);
+        }
+      }
+      showToast(errMsg, 'error');
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast("Error de conexión", "error");
   } finally {
     isRepaying.value = false;
   }

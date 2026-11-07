@@ -56,15 +56,21 @@ class CreateQuotationRequest(BaseModel):
 
 
 # ──────────────────────────── 客户还款 ────────────────────────────
+class PaymentSplitItem(BaseModel):
+    method: str
+    amount: MoneyType
+    reference_no: Optional[str] = ""
+
 class ClientPaymentPayload(BaseModel):
+    client_id: Optional[int] = None
     client_name: str
-    amount_paid: MoneyType
-    currency: str                    # 'USD' / 'BS' / 'USDT' ...
-    payment_method: str
+    amount_paid: Optional[MoneyType] = None  # 🌟 必须可选
+    currency: Optional[str] = "USD"
+    payment_method: Optional[str] = "Cash_USD"
     reference_no: Optional[str] = ""
     notes: Optional[str] = ""
     target_order_id: Optional[int] = None
-
+    splits: Optional[List[PaymentSplitItem]] = None  # 🌟 接收混合支付明细
 
 # ──────────────────────────── 采购收货 ────────────────────────────
 class PurchaseItemPayload(BaseModel):
