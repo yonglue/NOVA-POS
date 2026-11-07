@@ -51,7 +51,7 @@
           <span>{{ tExt.exportClients }}</span>
         </button>
         <button
-          @click.stop="openCreateDrawer"
+          v-if="hasPermission('clients:manage')" @click.stop="openCreateDrawer"
           class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
         >
           <Plus :size="16" />
@@ -205,9 +205,9 @@
                 <!-- 保留原本的操作按钮 -->
                 <div class="flex justify-center gap-2">
                   <!-- 原有的打印和删除按钮（需根据你实际代码保留，这里用你截图中的功能示意） -->
-                  <button @click="handleRepayClick(c)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 font-bold" title="登记还款">Cobrar</button>
-                  <button @click="handleStatementClick(c)" class="text-xs text-accent dark:text-accent hover:text-accent-hover" title="对账单">Doc</button>
-                  <button @click="$emit('delete-client', c)" class="text-xs text-rose-500 dark:text-rose-400 hover:text-rose-600">Eliminar</button>
+                  <button v-if="hasPermission('fiado:pay')"  @click="handleRepayClick(c)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 font-bold" title="登记还款">Cobrar</button>
+                  <button v-if="hasPermission('clients:view')"  @click="handleStatementClick(c)" class="text-xs text-accent dark:text-accent hover:text-accent-hover" title="对账单">Doc</button>
+                  <button v-if="hasPermission('clients:manage')"  @click="$emit('delete-client', c)" class="text-xs text-rose-500 dark:text-rose-400 hover:text-rose-600">Eliminar</button>
                 </div>
               </td>
             </tr>
@@ -321,13 +321,13 @@
         <div class="flex items-center gap-2 mr-2">
           <template v-if="drawerMode === 'read'">
             <button
-              @click.stop="onDeleteFromDrawer"
+              v-if="hasPermission('clients:manage')" @click.stop="onDeleteFromDrawer"
               class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
             >
               Eliminar
             </button>
             <button
-              @click.stop="switchToEdit"
+              v-if="hasPermission('clients:manage')" @click.stop="switchToEdit"
               class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
             >
               Editar
@@ -844,6 +844,9 @@
 </template>
 
 <script setup>
+import { usePermissions } from "../composables/usePermissions";
+const { hasPermission } = usePermissions();
+
 import BaseDateRange from "./ui/BaseDateRange.vue";
 
 import { matchSmartSearch } from "../utils/searchUtils";

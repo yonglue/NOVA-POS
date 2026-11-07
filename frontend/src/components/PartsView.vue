@@ -119,7 +119,7 @@
           </button>
 
           <button
-            @click.stop="openCreateDrawer"
+            v-if="hasPermission('parts:manage')" @click.stop="openCreateDrawer"
             class="flex items-center justify-center gap-2 h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
           >
             <Plus :size="16" />
@@ -367,7 +367,7 @@
         <div class="flex items-center gap-2 mr-2">
           <template v-if="drawerMode === 'read'">
           <button
-            @click.stop="onDeleteFromDrawer()"
+            v-if="hasPermission('parts:manage')" @click.stop="onDeleteFromDrawer()"
             class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold  cursor-pointer mr-1"
           >
             Eliminar
@@ -380,7 +380,7 @@
             <Printer :size="14" /> Etiqueta
           </button>
           <button
-            @click.stop="switchToEdit"
+            v-if="hasPermission('parts:manage')" @click.stop="switchToEdit"
             class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold  cursor-pointer"
           >
             Editar
@@ -941,6 +941,9 @@
 </template>
 
 <script setup>
+import { usePermissions } from "../composables/usePermissions";
+const { hasPermission } = usePermissions();
+
 import InventoryAuditView from "./InventoryAuditView.vue";
 const mainTab = ref("inventory");
 
