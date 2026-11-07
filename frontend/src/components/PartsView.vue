@@ -1412,54 +1412,74 @@ const savePart = async () => {
 
   try {
     const isCreate = drawerMode.value === "create";
-    const url = isCreate ? "/api/parts" : `/api/parts/${editingPart.value.id}`;
+    const url = isCreate
+      ? "/api/parts/json"
+      : `/api/parts/${editingPart.value.id}/json`;
     const method = isCreate ? "POST" : "PUT";
 
-    const formData = new FormData();
-    formData.append("oem", editingPart.value.oem);
-    formData.append("name", editingPart.value.name);
-    formData.append("brand", editingPart.value.brand || "GENERAL");
-    formData.append(
-      "category",
-      editingPart.value.category || tExt.value.uncategorized,
-    );
-    formData.append("stock", editingPart.value.stock ?? 0);
-    formData.append("price", editingPart.value.price ?? 0.0);
-    formData.append("cost_price", editingPart.value.cost_price ?? 0.0);
-    formData.append("taller_price", editingPart.value.taller_price ?? 0.0);
-    formData.append(
-      "mayorista_price",
-      editingPart.value.mayorista_price ?? 0.0,
-    );
-    formData.append("barcode", editingPart.value.barcode || "");
-    formData.append("tax_rate", editingPart.value.tax_rate ?? 0.16);
-    formData.append("bin_location", editingPart.value.bin_location || "");
-    formData.append(
-      "cross_references",
-      editingPart.value.cross_references || "",
-    );
+    const payload = {
+      oem: editingPart.value.oem,
+      name: editingPart.value.name,
+      brand: editingPart.value.brand || "GENERAL",
+      category: editingPart.value.category || tExt.value.uncategorized,
+      stock: Number(editingPart.value.stock ?? 0),
+      price: String(editingPart.value.price ?? 0.0),
+      cost_price: String(editingPart.value.cost_price ?? 0.0),
+      taller_price: String(editingPart.value.taller_price ?? 0.0),
+      mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
+      barcode: editingPart.value.barcode || "",
+      tax_rate: String(editingPart.value.tax_rate ?? 0.16),
+      bin_location: editingPart.value.bin_location || "",
+      cross_references: editingPart.value.cross_references || "",
+    };
 
-    editFiles.value.forEach((f) => formData.append("files", f));
-
-    const res = await apiFetch(url, { method: method, body: formData });
-
-    if (res.ok) {
-      editFiles.value = [];
-      isDirty.value = false;
-      if (isCreate) {
-        closeDrawer(true);
-        showToast(t.value.common.success || "Creado con éxito");
-      } else {
-        drawerMode.value = "read";
-        showToast(t.value.common.success);
-        const updatedData = await res.json();
-        editingPart.value = { ...editingPart.value, ...updatedData };
-      }
-      emit("refresh-data");
-    } else {
-      // 422 的 detail 是数组：统一走 readApiError，渲染成 "stock: Field required"
-      showToast(await readApiError(res), "error");
+    // update 时，未填的金额字段不传 —— 让后端保持原值（PartUpdate 语义）
+    if (!isCreate) {
+      if (editingPart.value.cost_price == null) delete payload.cost_price;
+      if (editingPart.value.taller_price == null) delete payload.taller_price;
+      if (editingPart.value.mayorista_price == null)
+        delete payload.mayorista_price;
     }
+
+    const res = await apiFetch(url, {
+      method,
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+
+    const data = await res.json();
+
+    // 第 2 步：图片单独上传（替换旧列表）。
+    // 商品已建/已更新成功，图片失败不阻断主流程，只提示。
+    if (editFiles.value.length > 0) {
+      const partId = isCreate ? data.id : editingPart.value.id;
+      if (partId) {
+        const fd = new FormData();
+        editFiles.value.forEach((f) => fd.append("files", f));
+        const imgRes = await apiFetch(`/api/parts/${partId}/images`, {
+          method: "POST",
+          body: fd,
+        });
+        if (!imgRes.ok) {
+          showToast(await readApiError(imgRes), "error");
+        }
+      }
+    }
+
+    editFiles.value = [];
+    isDirty.value = false;
+    if (isCreate) {
+      closeDrawer(true);
+      showToast(t.value.common.success || "Creado con éxito");
+    } else {
+      drawerMode.value = "read";
+      showToast(t.value.common.success);
+    }
+    emit("refresh-data");
   } catch (e) {
     console.error(e);
     showToast("" + t.value.common.error, "error");
