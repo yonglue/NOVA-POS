@@ -41,6 +41,44 @@
           >{{ "Inventario, Caja y Finanzas en un solo lugar." }}</span
         >
       </p>
+
+      <div class="grid grid-cols-3 gap-3 mt-8 w-full max-w-[400px] px-2">
+        <!-- 1. Multi-Tienda -->
+        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
+          <Store :size="20" class="text-indigo-500 shrink-0" />
+          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Multi-Tienda" }}</span>
+        </div>
+
+        <!-- 2. On line -->
+        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
+          <Globe :size="20" class="text-sky-500 shrink-0" />
+          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "On line" }}</span>
+        </div>
+
+        <!-- 3. Inventario -->
+        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
+          <Package :size="20" class="text-blue-500 shrink-0" />
+          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Inventario" }}</span>
+        </div>
+
+        <!-- 4. POS -->
+        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
+          <ShoppingCart :size="20" class="text-emerald-500 shrink-0" />
+          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Caja y POS" }}</span>
+        </div>
+
+        <!-- 5. Reportes -->
+        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
+          <BarChart3 :size="20" class="text-amber-500 shrink-0" />
+          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Reportes" }}</span>
+        </div>
+
+        <!-- 6. Nómina -->
+        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
+          <Users :size="20" class="text-violet-500 shrink-0" />
+          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Nómina" }}</span>
+        </div>
+      </div>
     </div>
 
     <div
@@ -197,6 +235,15 @@
                 </button>
               </div>
             </div>
+            <div class="flex items-center justify-end pt-1">
+              <button
+                type="button"
+                @click="openResetModal"
+                class="text-xs text-accent hover:text-accent-hover font-bold transition-colors"
+              >
+                {{ "¿Olvidó su contraseña?" }}
+              </button>
+            </div>
             <button
               type="submit"
               :disabled="isLoggingIn"
@@ -218,11 +265,81 @@
       </div>
     </div>
   </div>
+
+    <!-- 🌟 忘记密码弹窗 -->
+    <Teleport to="body">
+      <div v-if="resetModalVisible" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+        <div class="relative w-full max-w-[420px] bg-surface rounded-2xl shadow-2xl border border-line p-7 sm:p-8">
+          <!-- 关闭按钮 -->
+          <button
+            @click="resetModalVisible = false"
+            class="absolute top-4 right-4 p-1.5 text-muted hover:text-primary hover:bg-surface-muted rounded-lg transition-colors"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          </button>
+
+          <!-- 头部 -->
+          <div class="mb-6 pr-8">
+            <h3 class="text-xl font-black text-primary tracking-tight mb-2">Recuperar contraseña</h3>
+            <p class="text-sm text-muted leading-relaxed">
+              Ingresa el PIN de seguridad para restablecer la contraseña del usuario <strong class="text-primary">"admin"</strong>.
+            </p>
+          </div>
+
+          <!-- 表单区 -->
+          <div class="space-y-4">
+            <div>
+              <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">PIN de Seguridad</label>
+              <input
+                v-model="resetPinInput"
+                type="password"
+                placeholder="••••••••"
+                @keydown.enter="submitResetPassword"
+                class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent transition-all"
+              />
+            </div>
+
+            <div v-if="resetMessage" class="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-start gap-2">
+              <span class="text-base leading-none shrink-0">✓</span>
+              <span>{{ resetMessage }}</span>
+            </div>
+            <div v-if="loginError" class="px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-start gap-2">
+              <span class="text-base leading-none shrink-0">⚠</span>
+              <span>{{ loginError }}</span>
+            </div>
+          </div>
+
+          <!-- 底部操作 -->
+          <div class="flex gap-3 mt-8">
+            <button
+              @click="resetModalVisible = false"
+              class="flex-1 py-3 bg-surface-raised hover:bg-surface-muted text-secondary rounded-xl font-bold text-sm transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              @click="submitResetPassword"
+              :disabled="isSubmittingReset"
+              class="flex-1 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-sm shadow-lg transition-colors disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              <div v-if="isSubmittingReset" class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
+              <span>{{ isSubmittingReset ? "Procesando..." : "Restablecer" }}</span>
+            </button>
+          </div>
+
+          <!-- 底部备注 -->
+          <p class="text-[11px] text-muted/60 text-center mt-4 leading-relaxed">
+            Para otros usuarios, contacta al administrador.
+          </p>
+        </div>
+      </div>
+    </Teleport>
+
 </template>
 
 <script setup>
 import { ref, onMounted, computed } from "vue";
-import { Cpu, Moon, Rocket, Sun, Eye, EyeOff } from "lucide-vue-next";
+import { Cpu, Moon, Rocket, Sun, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe } from "lucide-vue-next";
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
 import { useI18n } from "../composables/useI18n";
@@ -234,6 +351,12 @@ const {
   handleLogin,
   checkSetupStatus,
   initializeSystem,
+  resetModalVisible,
+  resetPinInput,
+  resetMessage,
+  isSubmittingReset,
+  openResetModal,
+  submitResetPassword,
 } = useAuth();
 const { showSuccessModal } = useNotifications();
 const { t } = useI18n();

@@ -51,6 +51,7 @@ const loginError = ref("");
 const resetMessage = ref("");
 const resetModalVisible = ref(false);
 const resetPinInput = ref("");
+const isSubmittingReset = ref(false);
 
 const handleAuthExpired = () => {
   isLoggedIn.value = false;
@@ -186,25 +187,42 @@ export function useAuth() {
   const submitResetPassword = async () => {
     loginError.value = "";
     resetMessage.value = "";
-    if (!resetPinInput.value) return;
 
+    if (!resetPinInput.value) {
+      loginError.value = "Por favor ingrese el PIN de seguridad";
+      return;
+    }
+
+    isSubmittingReset.value = true;
     try {
       const res = await apiFetch("/api/auth/reset-admin", {
         method: "POST",
         body: JSON.stringify({ security_pin: resetPinInput.value }),
       });
       if (res.ok) {
-        resetModalVisible.value = false;
         resetMessage.value =
-          t.value.resetSuccess || "密码已成功重置为 'tostiyk2026'";
+          t.value.resetSuccess || "Contraseña de \"admin\" restablecida correctamente. Ya puede iniciar sesión.";
+        // 延迟 2 秒关闭 Modal，让用户看到绿色提示
+        setTimeout(() => {
+          resetModalVisible.value = false;
+          resetMessage.value = "";
+        }, 2000);
       } else {
-        const errData = await res.json();
-        loginError.value = errData.detail || "安全密钥验证失败";
-        resetModalVisible.value = false;
+        let errMsg = "安全密钥验证失败";
+        try {
+          const errData = await res.json();
+          if (typeof errData.detail === "string") {
+            errMsg = errData.detail;
+          }
+        } catch (_) {}
+        loginError.value = errMsg;
+        // 不关闭 Modal，让用户看到错误并重试
       }
     } catch (e) {
-      loginError.value = "服务器连接失败";
-      resetModalVisible.value = false;
+      loginError.value = "服务器连接失败，请重试";
+      // 不关闭 Modal
+    } finally {
+      isSubmittingReset.value = false;
     }
   };
 
@@ -217,6 +235,7 @@ export function useAuth() {
     resetMessage,
     resetModalVisible,
     resetPinInput,
+    isSubmittingReset,
     handleLogin,
     handleLogout,
     openResetModal,
