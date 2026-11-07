@@ -23,6 +23,7 @@ from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission
 from app.models import AutoPart, InventoryTransaction
 from app.services.audit import log_action
+from app.schemas import PartCreate, PartUpdate, part_create_form, part_update_form
 
 from pydantic import BaseModel
 from datetime import datetime
@@ -100,23 +101,26 @@ def get_parts(
 
 @router.post("/api/parts")
 def create_part(
-    oem: str = Form(...),
-    name: str = Form(...),
-    brand: str = Form(...),
-    category: str = Form(...),
-    stock: int = Form(...),
-    price: str = Form(...),
-    cost_price: str = Form(default="0.00"),
-    taller_price: str = Form(default="0.00"),
-    mayorista_price: str = Form(default="0.00"),
-    tax_rate: str = Form(...),  
-    cross_references: str = Form(default=""),
-    bin_location: str = Form(default="Estante A-1"),
-    barcode: str = Form(default=""),
+    payload: PartCreate = Depends(part_create_form),
     files: List[UploadFile] = File(default=[]),
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
 ):
+    # 保持函数体兼容：解构到局部变量（第一轮重构不改行为）
+    oem = payload.oem
+    name = payload.name
+    brand = payload.brand
+    category = payload.category
+    stock = payload.stock
+    price = payload.price
+    cost_price = payload.cost_price
+    taller_price = payload.taller_price
+    mayorista_price = payload.mayorista_price
+    tax_rate = payload.tax_rate
+    cross_references = payload.cross_references
+    bin_location = payload.bin_location
+    barcode = payload.barcode
+
     image_paths = _save_uploaded_files(files)
     _ensure_unique_oem_brand(session, oem, brand)
     _ensure_unique_barcode(session, barcode.strip() or None)
@@ -178,23 +182,26 @@ def create_part(
 @router.put("/api/parts/{part_id}")
 def update_part(
     part_id: int,
-    oem: str = Form(...),
-    name: str = Form(...),
-    brand: str = Form(...),
-    category: str = Form(...),
-    stock: int = Form(...),
-    price: str = Form(...),
-    cost_price: str = Form(default="0.00"),
-    taller_price: Optional[str] = Form(default=None),
-    mayorista_price: Optional[str] = Form(default=None),
-    tax_rate: str = Form(...),
-    bin_location: str = Form(default="Estante A-1"),
-    cross_references: str = Form(default=""),
-    barcode: Optional[str] = Form(default=None),
+    payload: PartUpdate = Depends(part_update_form),
     files: List[UploadFile] = File(default=[]),
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
 ):
+    # 保持函数体兼容：解构到局部变量
+    oem = payload.oem
+    name = payload.name
+    brand = payload.brand
+    category = payload.category
+    stock = payload.stock
+    price = payload.price
+    cost_price = payload.cost_price
+    taller_price = payload.taller_price
+    mayorista_price = payload.mayorista_price
+    tax_rate = payload.tax_rate
+    cross_references = payload.cross_references
+    bin_location = payload.bin_location
+    barcode = payload.barcode
+
     part = session.get(AutoPart, part_id)
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
@@ -206,7 +213,6 @@ def update_part(
     _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
 
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     d_tax_rate = _to_decimal(tax_rate, "tax_rate")
 
     part.oem = oem
@@ -215,7 +221,13 @@ def update_part(
     part.category = category
     part.stock = stock
     part.price = float(d_price)
-    part.cost_price = float(d_cost_price)
+    # 语义修正：不传 cost_price = 保持原值（之前会覆盖成 0）
+    if cost_price not in (None, ""):
+        part.cost_price = float(
+            _to_decimal(cost_price, "cost_price").quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        )
     # 多级价：Optional 语义 —— 未传/空字符串 = 保持原值；显式传值才更新
     if taller_price not in (None, ""):
         part.taller_price = float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
