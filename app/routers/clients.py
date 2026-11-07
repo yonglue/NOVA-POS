@@ -17,6 +17,7 @@ from app.deps import Actor, get_current_actor, RequirePermission
 from app.models import Client, ClientPaymentRecord, InventoryTransaction, Order
 from app.schemas import ClientPaymentPayload
 from app.services.audit import log_action
+import app.services.client_repayment as client_repay_service
 
 router = APIRouter(tags=["客户"])
 
@@ -212,151 +213,52 @@ def client_repayment(
     actor: Actor = Depends(RequirePermission("fiado:pay")),
     session: Session = Depends(get_session),
 ):
-
+    try:
+        # 1. 获取客户
+        client = client_repay_service.resolve_client(session, payload)
         
-    # 🌟 优先使用 client_id，兼容旧版仅传 name 的请求
-    if getattr(payload, 'client_id', None):
-        client = session.get(Client, payload.client_id)
-    else:
-        client = session.exec(select(Client).where(Client.name == payload.client_name)).first()
-        
-    if not client:
-        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+        # 2. 计算折合美元总额
+        bcv_rate = get_local_rate()
+        amount_usd_eq = client_repay_service.calculate_amount_usd_eq(payload, bcv_rate)
 
-    bcv_rate = get_local_rate()
-    d_bcv_rate = Decimal(str(bcv_rate))
-    amount_usd_eq = Decimal("0.00")
+        # 3. 原子扣减欠款
+        client_repay_service.deduct_debt_atomic(session, client, amount_usd_eq)
 
-    # 🌟 支持混合支付 (splits)
-    if payload.splits and len(payload.splits) > 0:
-        for split in payload.splits:
-            if split.amount is None or split.amount <= 0:
-                continue
-            d_amt = Decimal(str(split.amount))
-            if split.method.upper() in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"]:
-                amount_usd_eq += (d_amt / d_bcv_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            else:
-                amount_usd_eq += d_amt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    else:
-        # 兼容旧版单笔支付
-        if payload.amount_paid is None or payload.amount_paid <= 0:
-            raise HTTPException(status_code=400, detail="El monto a pagar debe ser mayor a 0")
-        d_amount_paid = Decimal(str(payload.amount_paid))
-        curr = (payload.currency or "USD").upper()
-        if curr in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS"]:
-            amount_usd_eq = (d_amount_paid / d_bcv_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        else:
-            amount_usd_eq = d_amount_paid.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-    current_debt_dec = Decimal(str(client.debt))
-    if amount_usd_eq > current_debt_dec:
-        raise HTTPException(
-            status_code=400,
-            detail=t("CLIENT_REPAY_EXCEEDED", amount=f"{amount_usd_eq:.2f}", debt=f"{client.debt:.2f}")
+        # 4. FIFO 核销订单
+        client_repay_service.allocate_payment_to_orders(
+            session, client, amount_usd_eq, payload.target_order_id
         )
 
-    # 2. 数据库层防并发脏写（原子扣减）
-    updated = session.exec(
-        update(Client)
-        .where(Client.id == client.id, Client.debt >= float(amount_usd_eq))
-        .values(debt=Client.debt - float(amount_usd_eq))
-    )
-    if updated.rowcount != 1:
+        # 5. 生成流水并写入数据库
+        payment_record, log_details = client_repay_service.build_payment_record_and_log(
+            payload, client, amount_usd_eq, bcv_rate
+        )
+        session.add(payment_record)
+        
+        session.commit()
+        session.refresh(client)
+
+        # 6. 写入审计日志
+        log_action(
+            session=session, username=actor.username, role=actor.role,
+            action="CLIENT_REPAYMENT",
+            details=log_details,
+        )
+        
+        return {
+            "status": "success",
+            "amount_usd_equivalent": float(amount_usd_eq),
+            "remaining_debt": client.debt,
+            "bcv_rate": float(bcv_rate),
+        }
+
+    except HTTPException:
         session.rollback()
-        raise HTTPException(status_code=400, detail=t("CLIENT_REPAY_FAILED"))
-
-    # 3. 核心逻辑：FIFO 与 定向核销的完美融合
-    remaining_pay = amount_usd_eq
-    
-    # 如果前端指定了 target_order_id，优先把它排在队伍最前面
-    if payload.target_order_id:
-        target_order = session.get(Order, payload.target_order_id)
-        # 取出除了目标订单外，其他未付清的订单
-        other_orders = session.exec(
-            select(Order)
-            .where(Order.client_id == client.id)
-            .where(Order.payment_status != "PAID")
-            .where(Order.id != payload.target_order_id)
-            .order_by(Order.due_date.asc(), Order.id.asc())
-        ).all()
-        
-        if target_order and target_order.payment_status != "PAID":
-            unpaid_orders = [target_order] + other_orders
-        else:
-            unpaid_orders = other_orders
-    else:
-        # 完全走 FIFO
-        unpaid_orders = session.exec(
-            select(Order)
-            .where(Order.client_id == client.id)
-            .where(Order.payment_status != "PAID")
-            .order_by(Order.due_date.asc(), Order.id.asc())
-        ).all()
-
-    # 分配金额（高精度 Decimal 计算）
-    for o in unpaid_orders:
-        if remaining_pay <= Decimal("0.00"): 
-            break
-        
-        o_total = Decimal(str(o.total_usd))
-        o_paid = Decimal(str(o.paid_amount_usd))
-        unpaid_amt = o_total - o_paid
-        
-        if unpaid_amt <= Decimal("0.00"): 
-            continue
-        
-        pay_for_this = min(remaining_pay, unpaid_amt)
-        o.paid_amount_usd = float(o_paid + pay_for_this)
-        
-        if Decimal(str(o.paid_amount_usd)) >= o_total - Decimal("0.01"):
-            o.payment_status = "PAID"
-            o.paid_amount_usd = o.total_usd
-        else:
-            o.payment_status = "PARTIAL"
-            
-        remaining_pay -= pay_for_this
-        session.add(o)
-
-    # 🌟 终极加固：兼容混合支付与单笔支付的流水记录与日志
-    if payload.splits and len(payload.splits) > 0:
-        detail_str = ", ".join([f"{s.method}: {s.amount}" for s in payload.splits])
-        record_method = "Pago_Mixto"
-        record_notes = f"[{detail_str} | 汇率: {bcv_rate}] {payload.notes or ''}"
-        record_ref = ""
-        log_details = f"客户 {client.name} 混合支付: {detail_str} (折合 ${amount_usd_eq:.2f} USD)"
-    else:
-        curr = (payload.currency or "USD").upper()
-        record_method = payload.payment_method or "Cash_USD"
-        record_notes = f"[{curr} 原币: {payload.amount_paid} | 汇率: {bcv_rate}] {payload.notes or ''}"
-        record_ref = payload.reference_no or ""
-        log_details = f"客户 {client.name} 还款: {payload.amount_paid} {curr} (折合 ${amount_usd_eq:.2f} USD)"
-
-    # 写入付款记录
-    payment_record = ClientPaymentRecord(
-        client_id=client.id,
-        client_name=client.name,
-        amount_usd=float(amount_usd_eq),
-        payment_method=record_method,
-        reference_no=record_ref,
-        notes=record_notes,
-    )
-    session.add(payment_record)
-    session.commit()
-    session.refresh(client)
-
-    # 写入审计日志
-    log_action(
-        session=session, username=actor.username, role=actor.role,
-        action="CLIENT_REPAYMENT",
-        details=log_details,
-    )
-    
-    return {
-        "status": "success",
-        "amount_usd_equivalent": float(amount_usd_eq),
-        "remaining_debt": client.debt,
-        "bcv_rate": float(bcv_rate),
-    }
+        raise
+    except Exception as e:
+        session.rollback()
+        print(f"❌ 客户还款发生严重异常: {e}")
+        raise HTTPException(status_code=500, detail="Error interno al procesar el pago")
 
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(
