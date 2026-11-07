@@ -1118,7 +1118,7 @@ import {
 const paymentPanelRef = ref(null);
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { apiFetch } from "../utils/api";
+import { apiFetch, formatApiError } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import PosCartTable from "./pos/PosCartTable.vue";
@@ -1846,9 +1846,7 @@ const saveNewClient = async () => {
       let errorMsg = "Unknown Error";
       try {
         const err = await res.json();
-        if (typeof err.detail === "string") errorMsg = err.detail;
-        else if (Array.isArray(err.detail))
-          errorMsg = err.detail[0]?.msg || "Validation Error";
+        errorMsg = formatApiError(err, res.status);
       } catch (e) {}
       showToast(`${errorMsg}`, "error");
     }
@@ -2136,7 +2134,7 @@ const processReturnOrder = async () => {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      showToast("" + (err.detail || tExt.value.toastReturnError), "error");
+      showToast(formatApiError(err, res.status), "error");
       return;
     }
     showToast("" + tExt.value.toastReturnSuccess, "success");
@@ -2343,7 +2341,11 @@ const confirmAndPrint = async (overridePin = null) => {
 
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
-      const errMsg = errorData.detail || tExt.value.toastCheckoutError;
+      // 用 formatApiError 保证 errMsg 一定是字符串：
+      // 422 时 errorData.detail 是数组，直接当 errMsg 会导致下面的 .toLowerCase() 崩溃。
+      const errMsg = (errorData && errorData.detail)
+        ? formatApiError(errorData, res.status)
+        : tExt.value.toastCheckoutError;
 
       isProcessingCheckout.value = false;
       isSubmitting.value = false;
