@@ -371,7 +371,6 @@
             Eliminar
           </button>
           <button
-          <button
             @click.stop="openLabelPrinter(editingPart)"
             class="text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-primary px-4 py-1.5 rounded-lg font-bold cursor-pointer flex items-center gap-1.5 mr-1"
           >
@@ -430,14 +429,6 @@
         </Transition>
       </div>
     
-      <!-- 底部固定操作栏 -->
-      <div class="absolute bottom-0 left-0 right-0 p-4 bg-surface border-t border-line flex items-center justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10">
-        <template v-if="drawerMode === 'read' && editingPart.id">
-          
-          
-        </template>
-      </div>
-
     </SideDrawer>
 
     <!-- 批量删除确认 -->
