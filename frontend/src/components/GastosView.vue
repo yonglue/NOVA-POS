@@ -474,7 +474,7 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
 import { ref, computed, onMounted } from "vue";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useAuth } from "../composables/useAuth";
 import { useI18n } from "../composables/useI18n";
@@ -669,8 +669,7 @@ const saveExpense = async () => {
       drawerMode.value = "read";
       fetchExpenses();
     } else {
-      const err = await res.json();
-      showToast(`${err.detail || "Error"}`);
+      showToast(`${await readApiError(res)}`);
     }
   } catch (e) {
     console.error(e);
@@ -745,8 +744,7 @@ const handleCreateExpense = async () => {
       showToast("Gasto registrado exitosamente");
       fetchExpenses();
     } else {
-      const err = await res.json();
-      alert(err.detail || "Error al guardar");
+      alert(await readApiError(res));
     }
   } catch (e) {
     console.error(e);

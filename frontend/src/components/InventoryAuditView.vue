@@ -405,7 +405,7 @@ import {
   RefreshCw,
   ClipboardCheck,
 } from "lucide-vue-next";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 
@@ -566,8 +566,7 @@ const submitAudit = async () => {
       fetchParts();
       if (activeTab.value === "history") fetchHistory();
     } else {
-      const err = await res.json();
-      showToast(tExt.value.submitFailed + ": " + err.detail);
+      showToast(tExt.value.submitFailed + ": " + (await readApiError(res)));
     }
   } catch (e) {
     showToast(t.value.common.error);

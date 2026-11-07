@@ -262,7 +262,7 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
 import { useI18n } from "../composables/useI18n";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { useNotifications } from "../composables/useNotifications";
 
@@ -442,8 +442,7 @@ const handleSubmitStaff = async () => {
       await fetchStaff(); // 修正函数名，并加上 await 确保列表刷新完成
       setTimeout(() => { drawerVisible.value = false; }, 1000);
     } else {
-      const err = await res.json();
-      showToast(err.detail || "Error al guardar", "error");
+      showToast(await readApiError(res), "error");
     }
   } catch (e) {
     showToast("Error de conexión", "error");
@@ -520,8 +519,7 @@ const confirmDeleteStaff = async () => {
       targetStaffForDelete.value = null;
       fetchStaff();
     } else {
-      const err = await res.json();
-      showToast(`${t.value.common.error}: ${err.detail || "Unknown"}`, "error");
+      showToast(`${t.value.common.error}: ${await readApiError(res)}`, "error");
     }
   } catch (e) {
     console.error(e);

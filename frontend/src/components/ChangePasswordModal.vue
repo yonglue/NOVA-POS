@@ -79,7 +79,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { X, Lock, KeyRound } from 'lucide-vue-next'
-import { apiFetch } from '../utils/api'
+import { apiFetch, readApiError } from '../utils/api'
 import { useNotifications } from '../composables/useNotifications'
 
 const props = defineProps({ modelValue: Boolean })
@@ -121,8 +121,7 @@ const submit = async () => {
         window.location.reload()
       }, 1500)
     } else {
-      const data = await res.json()
-      showToast(data.detail || 'Error al actualizar contraseña', 'error')
+      showToast(await readApiError(res), 'error')
     }
   } catch (e) {
     showToast('Error de red', 'error')

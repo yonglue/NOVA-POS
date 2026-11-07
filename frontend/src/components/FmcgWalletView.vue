@@ -271,7 +271,7 @@ import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, reactive, computed } from "vue";
 import { useI18n } from "../composables/useI18n";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 
 const title = computed(() => "Monedero");
 const subtitle = computed(() => "Gestión del saldo a favor del cliente.");
@@ -345,8 +345,7 @@ const doQuery = async () => {
       wallet.value = null;
       queryDone.value = true;
     } else {
-      const err = await res.json().catch(() => ({}));
-      creditError.value = err.detail || `HTTP ${res.status}`;
+      creditError.value = await readApiError(res);
       wallet.value = null;
     }
   } catch (e) {
@@ -387,8 +386,7 @@ const doCredit = async () => {
         await doQuery();
       }
     } else {
-      const err = await res.json().catch(() => ({}));
-      creditError.value = err.detail || `HTTP ${res.status}`;
+      creditError.value = await readApiError(res);
     }
   } catch (e) {
     creditError.value = String(e);

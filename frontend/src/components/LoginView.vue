@@ -338,6 +338,7 @@
 </template>
 
 <script setup>
+import { readApiError } from "../utils/api";
 import { ref, onMounted, computed } from "vue";
 import { Cpu, Moon, Rocket, Sun, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe } from "lucide-vue-next";
 import { useAuth } from "../composables/useAuth";
@@ -438,8 +439,7 @@ const handleSetupWrapper = async () => {
       needsSetup.value = false;
       loginForm.value.username = setupForm.value.username;
     } else {
-      const err = await res.json();
-      setupError.value = err.detail || t.value.common.initFailed;
+      setupError.value = await readApiError(res);
       hasSetupPasswordError.value = true;
     }
   } catch (err) {

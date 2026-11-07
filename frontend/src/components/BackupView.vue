@@ -432,7 +432,7 @@ import {
 import PageHeader from "./ui/PageHeader.vue";
 import { useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { apiFetch, apiUrl } from "../utils/api";
+import { apiFetch, apiUrl, readApiError, formatApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { useInventory } from "../composables/useInventory";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -526,8 +526,7 @@ const executeUploadRestore = async () => {
         window.location.reload();
       }, 8000);
     } else {
-      const err = await res.json();
-      showToast(err.detail || "Error al subir", "error");
+      showToast(await readApiError(res), "error");
       isUploading.value = false;
       uploadFile.value = null;
     }
@@ -551,8 +550,7 @@ const executeRestore = async () => {
       showToast("Restaurado con éxito. Recargando...", "success");
       setTimeout(() => window.location.reload(), 1500);
     } else {
-      const err = await res.json();
-      showToast(err.detail || "Error al restaurar", "error");
+      showToast(await readApiError(res), "error");
     }
   } catch (e) { showToast("Error de red", "error"); }
 };
@@ -620,8 +618,7 @@ const changePassword = async () => {
         window.location.reload();
       }, 1500);
     } else {
-      const data = await res.json();
-      showToast(data.detail || "Error al actualizar contraseña", "error");
+      showToast(await readApiError(res), "error");
     }
   } catch (e) { showToast("Error de red", "error"); } finally { isChangingPwd.value = false; }
 };
@@ -766,7 +763,10 @@ const uploadCsv = () => {
       showImportReport.value = true;
       if (data.imported_count > 0) { selectedFile.value = null; if (fileInputRef.value) fileInputRef.value.value = ""; }
     } else {
-      try { showToast(`${tExt.value.importFailed}: ${JSON.parse(xhr.responseText).detail}`, "error"); }
+      try {
+        const payload = JSON.parse(xhr.responseText);
+        showToast(`${tExt.value.importFailed}: ${formatApiError(payload, xhr.status)}`, "error");
+      }
       catch (e) { showToast(tExt.value.importUnknownError, "error"); }
     }
   };
