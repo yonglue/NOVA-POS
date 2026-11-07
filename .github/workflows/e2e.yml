@@ -112,6 +112,9 @@ jobs:
         working-directory: frontend
         run: npx playwright test
 
+      - name: Verify no schema drift after E2E (alembic check)
+        run: alembic check
+
       - name: Show backend log on failure
         if: failure()
         run: cat /tmp/backend.log || true
