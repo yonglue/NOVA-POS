@@ -203,48 +203,9 @@ __all__ = [
     "PositiveRate",
 ]
 
-# ──────────────────────────── 配件：Form 依赖适配 ────────────────────────────
-# FastAPI 目前不支持"同时收 Pydantic 模型 + multipart 文件"。
-# 用 as_form_dependency() 把 Pydantic 模型转成 Form 依赖，让字段定义收敛到
-# 模型一处（加字段只改这里）。后续若要切 JSON body，只需把
-#   payload: X = Depends(x_form)
-# 改成
-#   payload: X
-# 即可，模型和语义都不用动。
-import inspect as _inspect
-from fastapi import Form as _Form
-
-
-def as_form_dependency(cls):
-    """Pydantic v2 模型 → FastAPI Form 依赖。"""
-    params = []
-    for name, field in cls.model_fields.items():
-        if field.is_required():
-            default = _Form(...)
-        else:
-            default = _Form(field.default)
-        params.append(
-            _inspect.Parameter(
-                name,
-                _inspect.Parameter.KEYWORD_ONLY,
-                default=default,
-                annotation=field.annotation,
-            )
-        )
-
-    def _dep(**kwargs):
-        return cls(**kwargs)
-
-    _dep.__signature__ = _inspect.Signature(params)
-    _dep.__name__ = f"{cls.__name__}_as_form"
-    return _dep
-
-
+# ──────────────────────────── 配件：JSON 入参 ────────────────────────────
 class PartCreate(BaseModel):
-    """POST /api/parts 的入参（multipart Form）。
-
-    字段与重构前 Form(...) 一一对应，仅做收敛，不改行为。
-    """
+    """POST /api/parts/json 的入参。"""
     oem: str
     name: str
     brand: str
@@ -261,10 +222,10 @@ class PartCreate(BaseModel):
 
 
 class PartUpdate(BaseModel):
-    """PUT /api/parts/{id} 的入参（multipart Form）。
+    """PUT /api/parts/{id}/json 的入参。
 
-    与 PartCreate 的关键差异（语义修正）：
-    * cost_price：不传 = **保持原值**（之前会覆盖成 "0.00"，是个 bug）
+    与 PartCreate 的语义差异：
+    * cost_price：不传 = 保持原值（不是 0）
     * taller_price / mayorista_price：不传 = 保持原值
     * barcode：不传 = 不改；空串 = 清空
     """
@@ -281,8 +242,4 @@ class PartUpdate(BaseModel):
     bin_location: str = "Estante A-1"
     cross_references: str = ""
     barcode: Optional[str] = None
-
-
-part_create_form = as_form_dependency(PartCreate)
-part_update_form = as_form_dependency(PartUpdate)
 

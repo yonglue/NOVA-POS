@@ -14,7 +14,7 @@ def _form(**over):
 
 
 def test_create_part_success(concurrent_client, concurrent_engine):
-    res = concurrent_client.post("/api/parts", data=_form())
+    res = concurrent_client.post("/api/parts/json", json=_form())
     assert res.status_code == 200, res.text
     assert res.json()["status"] == "success"
 
@@ -28,13 +28,13 @@ def test_create_part_success(concurrent_client, concurrent_engine):
 
 
 def test_create_part_duplicate_oem_brand(concurrent_client):
-    res1 = concurrent_client.post("/api/parts", data=_form(oem="DUP-OEM"))
+    res1 = concurrent_client.post("/api/parts/json", json=_form(oem="DUP-OEM"))
     assert res1.status_code == 200
 
-    res2 = concurrent_client.post("/api/parts", data=_form(oem="DUP-OEM"))
+    res2 = concurrent_client.post("/api/parts/json", json=_form(oem="DUP-OEM"))
     assert res2.status_code == 409
 
 
 def test_create_part_missing_field(concurrent_client):
-    res = concurrent_client.post("/api/parts", data={"oem": "X"})
+    res = concurrent_client.post("/api/parts/json", json={"oem": "X"})
     assert res.status_code == 422

@@ -23,7 +23,7 @@ from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission
 from app.models import AutoPart, InventoryTransaction
 from app.services.audit import log_action
-from app.schemas import PartCreate, PartUpdate, part_create_form, part_update_form
+from app.schemas import PartCreate, PartUpdate
 
 from pydantic import BaseModel
 from datetime import datetime
@@ -173,18 +173,6 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
     return {"status": "success", "message": "Part created successfully", "id": new_part.id}
 
 
-@router.post("/api/parts")
-def create_part(
-    payload: PartCreate = Depends(part_create_form),
-    files: List[UploadFile] = File(default=[]),
-    actor: Actor = Depends(RequirePermission("parts:manage")),
-    session: Session = Depends(get_session),
-):
-    """multipart 版（旧端点，保留作回退）。"""
-    image_paths = _save_uploaded_files(files)
-    return _create_part_impl(payload, image_paths, actor, session)
-
-
 @router.post("/api/parts/json")
 def create_part_json(
     payload: PartCreate,
@@ -282,19 +270,6 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     )
 
     return {"status": "success", "message": "Part updated successfully"}
-
-
-@router.put("/api/parts/{part_id}")
-def update_part(
-    part_id: int,
-    payload: PartUpdate = Depends(part_update_form),
-    files: List[UploadFile] = File(default=[]),
-    actor: Actor = Depends(RequirePermission("parts:manage")),
-    session: Session = Depends(get_session),
-):
-    """multipart 版（旧端点，保留作回退）。"""
-    image_paths = _save_uploaded_files(files) if files else None
-    return _update_part_impl(part_id, payload, image_paths, actor, session)
 
 
 @router.put("/api/parts/{part_id}/json")

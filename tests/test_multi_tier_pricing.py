@@ -21,7 +21,7 @@ def test_create_part_with_multi_prices(client: TestClient, session: Session):
         "cost_price": "5.00",
         "tax_rate": "0.16"
     }
-    response = client.post("/api/parts", data=data)
+    response = client.post("/api/parts/json", json=data)
     assert response.status_code == 200, response.text
     
     # 验证数据库是否存对了
