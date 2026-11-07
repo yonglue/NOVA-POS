@@ -73,3 +73,11 @@ def test_images_endpoint_rejects_empty_upload(client):
         files={"files": ("bad.exe", b"binary", "application/octet-stream")},
     )
     assert res.status_code == 400, res.text
+
+def test_invalid_decimal_returns_400_not_500(client):
+    """金额字段传非数字 → 400（带字段名），不能是未捕获异常导致的 500。"""
+    payload = {**VALID_JSON, "oem": "OEM-BAD-DEC", "price": "abc"}
+    res = client.post("/api/parts/json", json=payload)
+    assert res.status_code == 400, res.text
+    assert "price" in res.json()["detail"]
+
