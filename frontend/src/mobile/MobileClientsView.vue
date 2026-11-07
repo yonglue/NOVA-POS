@@ -293,7 +293,7 @@
             {{ isSaving ? '...' : labels.save }}
           </button>
         </header>
-        <div class="flex-1 overflow-y-auto p-5 space-y-4 pb-24">
+        <div class="drawer-form-container flex-1 overflow-y-auto p-5 space-y-4 pb-24" @keydown="handleEnterToNext">
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.clientCode }}</label><input v-model="formData.client_code" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.name }} *</label><input v-model="formData.name" data-testid="input-client-name" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.store }}</label><input v-model="formData.store_name" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
@@ -608,7 +608,13 @@ const jumpToOrder = (orderId) => {
   }, 300);
 };
 
-const closeDetail = () => { selectedClient.value = null; };
+const closeDetail = () => {
+  swipeX.value = window.innerWidth;
+  setTimeout(() => {
+    selectedClient.value = null;
+    requestAnimationFrame(() => { swipeX.value = 0; });
+  }, 300);
+};
 
 // ============ 表单与逻辑 ============
 const formData = ref({ client_code: "", name: "", store_name: "", phone: "", rif_or_cedula: "", address: "", credit_limit: 500, payment_terms: 30, client_type: "Regular" });
@@ -669,7 +675,13 @@ const openEditForm = () => {
   drawerMode.value = "edit";
 };
 
-const closeForm = () => { drawerMode.value = "read"; };
+const closeForm = () => { 
+  swipeX.value = window.innerWidth;
+  setTimeout(() => {
+    drawerMode.value = "read";
+    requestAnimationFrame(() => { swipeX.value = 0; });
+  }, 300);
+};
 const closeShareModal = () => {
   showShareModal.value = false;
   if (shareImageUrl.value) {
@@ -845,8 +857,9 @@ onUnmounted(() => {
 
 
 
+
 const onGlobalTouchStart = (e) => {
-  if (drawerMode.value === 'read') {
+  if (drawerMode.value === 'read' || drawerMode.value === 'create' || drawerMode.value === 'edit') {
     touchStartX = e.touches[0].clientX;
     touchStartY = e.touches[0].clientY;
     isSwiping.value = true;
@@ -867,9 +880,36 @@ const onGlobalTouchEnd = () => {
   if (!isSwiping.value) return;
   isSwiping.value = false;
   if (swipeX.value > 100) {
-    closeDetail();
+    if (drawerMode.value === 'create' || drawerMode.value === 'edit') {
+      closeForm();
+    } else {
+      closeDetail();
+    }
   } else {
     swipeX.value = 0;
+  }
+};
+
+
+
+// 🌟 按回车自动聚焦当前容器内的下一个输入框
+const handleEnterToNext = (e) => {
+  if (e.key !== 'Enter') return;
+  const target = e.target;
+  if (target.tagName !== 'INPUT' && target.tagName !== 'SELECT') return;
+  
+  e.preventDefault(); // 阻止任何可能的表单默认提交
+  
+  // 找出当前抽屉内所有可见的、未被禁用的输入框和下拉框
+  const container = target.closest('.drawer-form-container');
+  if (!container) return;
+  
+  const focusable = Array.from(container.querySelectorAll('input, select'))
+    .filter(el => !el.disabled && el.offsetParent !== null);
+    
+  const index = focusable.indexOf(target);
+  if (index > -1 && index < focusable.length - 1) {
+    focusable[index + 1].focus();
   }
 };
 
