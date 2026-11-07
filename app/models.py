@@ -52,7 +52,7 @@ class InventoryTransaction(SQLModel, table=True):
     __tablename__ = "inventorytransaction"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    part_id: Optional[int] = Field(default=None, index=True) # 🌟 新增：精确关联商品ID
+    part_id: Optional[int] = Field(default=None, foreign_key="autopart.id", index=True) # 🌟 新增：精确关联商品ID
     part_oem: str = Field(index=True) # 保留兼容老数据
     part_name: str
     type: str
@@ -61,7 +61,7 @@ class InventoryTransaction(SQLModel, table=True):
     unit_price: float
     total_amount: float
     customer_or_supplier: str
-    timestamp: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 # ══════════════════════════ 客户与挂账 ══════════════════════════
@@ -84,20 +84,20 @@ class Client(SQLModel, table=True):
     is_special_taxpayer: bool = Field(default=False)
     payment_terms: int = Field(default=30, sa_column_kwargs={"server_default": "30"}) # 账期天数
     
-    timestamp: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class ClientPaymentRecord(SQLModel, table=True):
     __tablename__ = "clientpaymentrecord"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    client_id: Optional[int] = Field(default=None, index=True)  # 🌟 修复：补上缺失的外键关联
+    client_id: Optional[int] = Field(default=None, foreign_key="client.id", index=True)  # 🌟 修复：补上缺失的外键关联
     client_name: str = Field(index=True)
     amount_usd: float
     payment_method: str
     reference_no: Optional[str] = Field(default="")
     notes: Optional[str] = Field(default="")
-    timestamp: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 # ══════════════════════════ 采购与供应商 ══════════════════════════
@@ -156,7 +156,7 @@ class Order(SQLModel, table=True):
     order_no: str = Field(index=True, unique=True, max_length=50)
     client_name: str = Field(max_length=150)
     # 精确指向挂账客户；老订单可能为空，退款时才回退到按姓名匹配
-    client_id: Optional[int] = Field(default=None, index=True)
+    client_id: Optional[int] = Field(default=None, foreign_key="client.id", index=True)
     # 幂等键：同一 request_id 只会创建一张订单（SQLite 允许多个 NULL）
     request_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=64)
     operator: str = Field(max_length=100)
@@ -194,7 +194,7 @@ class OrderItem(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     order_id: int = Field(foreign_key="orders.id")
-    part_id: Optional[int] = Field(default=None, index=True)
+    part_id: Optional[int] = Field(default=None, foreign_key="autopart.id", index=True)
     oem: str = Field(max_length=100)
     name: str = Field(max_length=150)
     quantity: int
@@ -230,7 +230,7 @@ class QuotationRecord(SQLModel, table=True):
     bcv_rate: float
     lang: str
     items_json: str
-    timestamp: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     converted_order_id: Optional[int] = Field(default=None)
     converted_at: Optional[NaiveDatetime] = Field(default=None)
 
@@ -292,7 +292,7 @@ class AdminUser(SQLModel, table=True):
     username: str = Field(index=True, unique=True)
     password_hash: str
     role: str = Field(default="super_admin")
-    timestamp: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class StaffUser(SQLModel, table=True):
