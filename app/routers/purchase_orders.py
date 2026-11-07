@@ -20,6 +20,7 @@ from app.services.supplier_statement_pdf import generate_supplier_statement
 from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload
 from app.services.numbering import make_po_no
 from app.services.audit import log_action
+import app.services.purchase_receive as purchase_receive
 from app.services.fx import to_usd
 from datetime import datetime, timezone, timedelta
 
@@ -323,6 +324,7 @@ def receive_purchase_order(
     session: Session = Depends(get_session)
 ):
     try:
+        # 1. 抢占 PO 状态，防止并发重复收货
         claimed = session.exec(
             update(PurchaseOrder)
             .where(PurchaseOrder.id == po_id, PurchaseOrder.status == "PENDING")
@@ -335,103 +337,28 @@ def receive_purchase_order(
             raise HTTPException(status_code=400, detail=t("PO_ALREADY_RECEIVED"))
 
         po = session.get(PurchaseOrder, po_id)
-
-        try:
-            items_data = json.loads(po.items_json) if po.items_json else []
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=t("PO_PARSE_FAILED", error=str(e)))
-
         supplier = session.get(Supplier, po.supplier_id)
-        total_order_amount_cents = 0
 
-        for item_dict in items_data:
-            oem = (item_dict.get("oem") or "").strip()
-            name = (item_dict.get("name") or "").strip() or oem
-            if not oem:
-                raise HTTPException(status_code=400, detail=t("PO_MISSING_OEM", po_no=po.po_no))
+        # 2. 解析并校验明细
+        parsed_items, total_order_amount = purchase_receive.parse_po_items(po.items_json)
 
-            try:
-                d_qty = Decimal(str(item_dict.get("quantity")))
-                d_price = Decimal(str(item_dict.get("unit_price")))
-            except (ArithmeticError, TypeError, ValueError):
-                raise HTTPException(status_code=400, detail=t("PO_INVALID_NUMBER", oem=oem))
-
-            if d_qty <= 0 or d_qty != d_qty.to_integral_value():
-                raise HTTPException(status_code=400, detail=t("PO_QTY_POSITIVE_INT", oem=oem))
-            if d_price <= 0:
-                raise HTTPException(status_code=400, detail=t("PO_PRICE_POSITIVE", oem=oem))
-
-            quantity = int(d_qty)
-            unit_price = float(d_price)
-            line_total = (d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            total_order_amount_cents += int(line_total * 100)
-
-            # 查找已有商品
-            part = session.exec(
-                select(AutoPart).where(AutoPart.oem == oem, AutoPart.brand == (item_dict.get("brand") or "GENERAL"))
-            ).first()
-
-            if part:
-                # 🌟 加权平均成本（原子更新，防止并发丢失）
-                stock_expr = func.coalesce(AutoPart.stock, 0)
-                new_cost_expr = cast(func.round(cast(
-                    (
-                        stock_expr * func.coalesce(AutoPart.cost_price, 0.0)
-                        + quantity * unit_price
-                    ) * 1.0 / (stock_expr + quantity), Numeric), 4), Float)
-                changed = session.exec(
-                    update(AutoPart)
-                    .where(
-                        AutoPart.id == part.id,
-                        func.coalesce(AutoPart.stock, 0) + quantity > 0,
-                    )
-                    .values(
-                        stock=AutoPart.stock + quantity,
-                        cost_price=new_cost_expr,
-                    )
-                    .execution_options(synchronize_session=False)
-                )
-                if changed.rowcount != 1:
-                    raise HTTPException(status_code=409, detail=t("PO_PART_STOCK_ABNORMAL", oem=oem))
-            else:
-                # 🚫 新商品不直接用进价当售价，置 0 强制后台定价，避免毛利为 0
-                session.add(AutoPart(
-                    name=name,
-                    oem=oem,
-                    brand=item_dict.get("brand") or "GENERAL",
-                    stock=quantity,
-                    price=0.0,
-                    cost_price=unit_price,
-                    category="未分类（待定价）",
-                ))
-
-            session.add(InventoryTransaction(
-                part_oem=oem,
-                part_name=name,
-                type="PURCHASE_RECEIVE",
-                quantity=quantity,
-                unit_price=unit_price,
-                total_amount=float(line_total),
-                customer_or_supplier=supplier.name if supplier else "Unknown Supplier",
-            ))
-
-        total_order_amount = Decimal(total_order_amount_cents) / Decimal("100")
-        if supplier:
-            session.exec(
-                update(Supplier)
-                .where(Supplier.id == supplier.id)
-                .values(debt_usd=cast(func.round(cast(
-                    func.coalesce(Supplier.debt_usd, 0.0) + float(total_order_amount), Numeric), 2), Float))
+        # 3. 循环处理商品入库、更新成本和记录流水
+        for item in parsed_items:
+            purchase_receive.process_part_receive(
+                session, item, supplier.name if supplier else "Unknown Supplier"
             )
 
-        # 🌟 计算到期日（当前时间 + 供应商账期）
+        # 4. 更新供应商应付账款
+        purchase_receive.update_supplier_debt(session, supplier, total_order_amount)
+
+        # 5. 更新 PO 状态与账期
         terms_days = supplier.payment_terms if supplier else 30
         po.due_date = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=terms_days)
         po.payment_status = "UNPAID"
         po.paid_amount_usd = 0.0
-
         po.status = "received"
         session.add(po)
+        
         session.commit()
 
         log_action(
