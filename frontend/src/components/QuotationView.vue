@@ -1159,7 +1159,7 @@ import { usePrintAgent, PRINT_ENABLED } from "../composables/usePrintAgent";
 const { isConnected, printReceipt } = usePrintAgent();
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { pickPrice } from "../utils/pricing";
 import { useI18n } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
@@ -1778,8 +1778,7 @@ const generateQuotationPDF = async () => {
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || tExt.value.genQuoteFail);
+      throw new Error(await readApiError(res));
     }
 
     checkoutSuccessVisible.value = true;

@@ -524,7 +524,7 @@ import {
   Download,
   ClipboardList,
 } from "lucide-vue-next";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
 import { useI18n } from "../composables/useI18n";
@@ -760,8 +760,7 @@ const saveSupplier = async () => {
     } else {
       let errMsg = "Error al guardar";
       try {
-        const err = await res.json();
-        if (typeof err.detail === "string") errMsg = err.detail;
+        errMsg = await readApiError(res);
       } catch (_) {}
       showToast(errMsg, "error");
     }
@@ -850,8 +849,7 @@ const executeSingleDelete = async () => {
       fetchSuppliers();
       if (currentSupplier.value?.id === deleteTarget.value.id) closeDrawer();
     } else if (res.status !== 403) {
-      const err = await res.json();
-      showToast(`${t.common.error}: ${err.detail}`);
+      showToast(`${t.common.error}: ${await readApiError(res)}`);
     }
   } catch (e) {
     showToast("" + tExt.value.toastNetworkError);
@@ -925,8 +923,7 @@ const confirmBatchDelete = async () => {
   for (const id of selectedIds.value) {
     const res = await apiFetch(`/api/suppliers/${id}`, { method: "DELETE" });
     if (!res.ok && res.status !== 403) {
-      const err = await res.json();
-      errs.push(err.detail);
+      errs.push(await readApiError(res));
     }
   }
   batchDeleteModalVisible.value = false;
@@ -965,8 +962,7 @@ const submitPay = async () => {
       drawerMode.value = "read";
       fetchSuppliers();
     } else if (res.status !== 403) {
-      const err = await res.json();
-      showToast(`${tExt.value.toastPayFailed}: ${err.detail}`);
+      showToast(`${tExt.value.toastPayFailed}: ${await readApiError(res)}`);
     }
   } catch (e) {
     showToast(tExt.value.toastNetworkError);
