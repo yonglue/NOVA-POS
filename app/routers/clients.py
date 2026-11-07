@@ -3,7 +3,7 @@ import fitz
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
 
 from decimal import Decimal, ROUND_HALF_UP
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from app.i18n import t
 from fastapi.responses import StreamingResponse
 import io
@@ -210,10 +210,27 @@ def update_client(
 @router.post("/api/clients/repay")
 def client_repayment(
     payload: ClientPaymentPayload,
+    request: Request,  # 🌟 注入 Request 对象
     actor: Actor = Depends(RequirePermission("fiado:pay")),
     session: Session = Depends(get_session),
 ):
     try:
+        # 🌟 核心幂等校验：防止弱网双击重复扣款
+        req_id = request.headers.get("X-Request-Id")
+        if req_id:
+            existing = session.exec(
+                select(ClientPaymentRecord).where(ClientPaymentRecord.reference_no == req_id)
+            ).first()
+            if existing:
+                # 如果已经处理过，直接返回成功，不再扣钱
+                curr_client = session.get(Client, existing.client_id) if existing.client_id else None
+                return {
+                    "status": "success",
+                    "amount_usd_equivalent": existing.amount_usd,
+                    "remaining_debt": curr_client.debt if curr_client else 0.0,
+                    "idempotent": True
+                }
+
         # 1. 获取客户
         client = client_repay_service.resolve_client(session, payload)
         
@@ -233,6 +250,11 @@ def client_repayment(
         payment_record, log_details = client_repay_service.build_payment_record_and_log(
             payload, client, amount_usd_eq, bcv_rate
         )
+        
+        # 🌟 将 req_id 强制写入流水参考号，作为防重凭证
+        if req_id and not payment_record.reference_no:
+            payment_record.reference_no = req_id
+            
         session.add(payment_record)
         
         session.commit()
