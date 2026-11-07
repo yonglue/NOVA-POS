@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.main import app
@@ -61,6 +62,18 @@ def client_fixture(session: Session):
 # 拿全新 Session，多线程调用 TestClient 时真正并发进入业务逻辑。
 import pytest as _pytest
 
+def _sqlite_pg_compat(dbapi_conn, _):
+    """给 SQLite 补上 PostgreSQL 的 GREATEST / LEAST（忽略 None）"""
+    dbapi_conn.create_function(
+        "greatest", -1,
+        lambda *args: max((a for a in args if a is not None), default=None),
+    )
+    dbapi_conn.create_function(
+        "least", -1,
+        lambda *args: min((a for a in args if a is not None), default=None),
+    )
+
+
 @pytest.fixture(name="concurrent_engine")
 def concurrent_engine_fixture(tmp_path):
     db_file = tmp_path / "concurrent.db"
@@ -68,6 +81,7 @@ def concurrent_engine_fixture(tmp_path):
         f"sqlite:///{db_file}",
         connect_args={"check_same_thread": False, "timeout": 30},
     )
+    event.listen(engine, "connect", _sqlite_pg_compat)
     SQLModel.metadata.create_all(engine)
     try:
         yield engine
