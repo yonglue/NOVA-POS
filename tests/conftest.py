@@ -93,3 +93,21 @@ def concurrent_client_fixture(concurrent_engine):
         yield client
     finally:
         app.dependency_overrides.clear()
+
+# ────────────────────────── 真鉴权 fixture ──────────────────────────
+# 与 client / concurrent_client 不同：**不** override get_current_actor，
+# 让真实的鉴权链路（JWT 解码 → 查库 → token_version 比对 → Actor）执行。
+# 用于覆盖 app/deps.py 的 get_current_actor。
+@pytest.fixture(name="real_auth_client")
+def real_auth_client_fixture(session):
+    def get_session_override():
+        return session
+
+    app.dependency_overrides[get_session] = get_session_override
+    app.dependency_overrides.pop(get_current_actor, None)
+
+    client = TestClient(app)
+    try:
+        yield client
+    finally:
+        app.dependency_overrides.clear()
