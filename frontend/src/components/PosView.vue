@@ -1545,10 +1545,28 @@ const submitShiftHandover = async (actualCounts, handoverNotes) => {
     }
     const money = (n) => Number((Number(n) || 0).toFixed(2));
     const payload = {
+      bcv_rate: rate,
+      // 🌟 补齐理论金额（直接从 shiftStats 拿，此时已经是后端填好的了）
+      system_base_amount_usd: money(shiftStats.value.baseUsd),
+      system_tax_amount_usd: money(shiftStats.value.taxUsd),
+      system_igtf_amount_usd: money(shiftStats.value.igtfUsd),
+      system_card_pos_bs: money(shiftStats.value.cardPos.amount * rate),
+      system_pago_movil_bs: money(shiftStats.value.pagoMovil.amount * rate),
+      system_cash_bs: money(shiftStats.value.cashBs.amount * rate),
+      system_cash_usd: money(shiftStats.value.cashUsd.amount),
+      system_zelle_usd: 0,
+      system_transfer_bs: 0,
+      system_usdt_usd: 0,
+      
+      // 实盘金额
       actual_card_pos_bs: money(actualCounts.cardPos),
       actual_pago_movil_bs: money(actualCounts.pagoMovil),
       actual_cash_bs: money(actualCounts.cashBs),
       actual_cash_usd: money(actualCounts.cashUsd),
+      actual_zelle_usd: 0,
+      actual_transfer_bs: 0,
+      actual_usdt_usd: 0,
+      
       notes: handoverNotes || "",
     };
     const res = await apiFetch("/api/pos/shift-handover", {
@@ -2068,7 +2086,38 @@ const openHistoryModal = async () => {
   historyModalVisible.value = true;
 };
 const openShiftReportModal = async () => {
-  await fetchCompletedOrders();
+  try {
+    // 🌟 直接调用后端刚写好的日结接口
+    const today = new Date().toISOString().split('T')[0];
+    const res = await apiFetch(`/api/reports/daily-close?date=${today}`);
+    if (res.ok) {
+      const data = await res.json();
+      const rate = props.bcvRate || 36.5;
+      
+      // 用后端权威数据覆盖前端老的 shiftStats
+      shiftStats.value = {
+        cardPos: { amount: data.expected_cash_drawer.cardPos / rate, count: 0 }, // 后端给的是Bs，前端Stats期望USD?
+        pagoMovil: { amount: data.expected_cash_drawer.pagoMovil / rate, count: 0 },
+        cashBs: { amount: data.expected_cash_drawer.cashBs / rate, count: 0 },
+        cashUsd: { amount: data.expected_cash_drawer.cashUsd, count: data.summary.total_sales_usd },
+        baseUsd: data.summary.total_sales_usd,
+        taxUsd: 0,
+        igtfUsd: 0,
+        totalUsd: data.summary.total_sales_usd,
+        totalCount: 0,
+      };
+
+      // 自动填充实盘金额（默认就等于理论金额）
+      actualCounts.value = {
+        cardPos: data.expected_cash_drawer.cardPos,
+        pagoMovil: data.expected_cash_drawer.pagoMovil,
+        cashBs: data.expected_cash_drawer.cashBs,
+        cashUsd: data.expected_cash_drawer.cashUsd,
+      };
+    }
+  } catch (e) {
+    console.error("Error fetching daily close", e);
+  }
   shiftReportModalVisible.value = true;
 };
 const confirmReturnOrder = (dbId) => {

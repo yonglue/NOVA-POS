@@ -1,6 +1,53 @@
 <!-- src/components/CashRegisterView.vue -->
 <template>
   <div class="space-y-6 w-full pb-24">
+    <!-- 🌟 今日理论日结数据 (Cierre de Caja) -->
+    <div class="bg-surface rounded-xl shadow-sm border border-line overflow-hidden mb-6">
+      <div class="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-4 bg-surface-raised/50">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+          </div>
+          <div>
+            <h2 class="font-bold text-lg text-primary">Cierre de Caja (Arqueo Teórico)</h2>
+            <p class="text-xs text-muted">Calcula cuánto debería haber físicamente en la caja hoy.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <input type="date" v-model="dailyCloseDate" @change="fetchDailyClose" class="bg-surface border border-line rounded-lg px-3 py-1.5 text-sm font-bold font-mono text-primary outline-none focus:border-emerald-500 transition-colors" />
+          <button @click="fetchDailyClose" :disabled="isLoadingDailyClose" class="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2 shadow-sm">
+            <svg v-if="!isLoadingDailyClose" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            <div v-else class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+            Actualizar
+          </button>
+        </div>
+      </div>
+
+      <div v-if="dailyCloseData" class="p-5 grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div class="lg:col-span-1 bg-surface-raised rounded-xl p-4 border border-line/50">
+          <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">Resumen del Día</h3>
+          <div class="space-y-2.5">
+            <div class="flex justify-between items-center"><span class="text-xs text-secondary">Ventas (+)</span><span class="font-mono text-sm font-bold text-emerald-500">${{ dailyCloseData.summary.total_sales_usd.toFixed(2) }}</span></div>
+            <div class="flex justify-between items-center"><span class="text-xs text-secondary">Reembolsos (-)</span><span class="font-mono text-sm font-bold text-rose-500">${{ dailyCloseData.summary.total_refund_usd.toFixed(2) }}</span></div>
+            <div class="flex justify-between items-center"><span class="text-xs text-secondary">Cobros Fiado (+)</span><span class="font-mono text-sm font-bold text-blue-500">${{ dailyCloseData.summary.total_repaid_usd.toFixed(2) }}</span></div>
+            <div class="flex justify-between items-center"><span class="text-xs text-secondary">Gastos (-)</span><span class="font-mono text-sm font-bold text-rose-500">${{ dailyCloseData.summary.total_expenses_usd.toFixed(2) }}</span></div>
+            <div class="pt-3 mt-2 border-t border-line flex justify-between items-center"><span class="text-xs font-bold text-primary">Flujo Neto</span><span class="font-mono text-base font-black text-primary">${{ dailyCloseData.summary.net_cash_flow_usd.toFixed(2) }}</span></div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-3">
+          <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">Efectivo Teórico en Caja</h3>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">💵 Efectivo $</span><span class="font-mono text-xl font-black text-primary">${{ dailyCloseData.expected_cash_drawer.cashUsd.toFixed(2) }}</span></div>
+            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">💶 Efectivo Bs</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.cashBs.toFixed(2) }}</span></div>
+            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">💳 Card POS</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.cardPos.toFixed(2) }}</span></div>
+            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">📱 Pago Móvil</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.pagoMovil.toFixed(2) }}</span></div>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="isLoadingDailyClose" class="h-32 flex items-center justify-center"><div class="w-8 h-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin"></div></div>
+    </div>
+
     <!-- 第一层：页面大标题 -->
     <PageHeader
       :icon="FileText"
@@ -237,6 +284,31 @@
 </template>
 
 <script setup>
+
+// 🌟 今日理论日结数据
+const dailyCloseDate = ref(new Date().toISOString().split('T')[0]);
+const dailyCloseData = ref(null);
+const isLoadingDailyClose = ref(false);
+
+const fetchDailyClose = async () => {
+  if (!dailyCloseDate.value) return;
+  isLoadingDailyClose.value = true;
+  try {
+    const res = await apiFetch(`/api/reports/daily-close?date=${dailyCloseDate.value}`);
+    if (res.ok) {
+      dailyCloseData.value = await res.json();
+    }
+  } catch (e) {
+    console.error("Error fetching daily close", e);
+  } finally {
+    isLoadingDailyClose.value = false;
+  }
+};
+
+onMounted(() => {
+  fetchDailyClose();
+  if (typeof fetchData === 'function') fetchData();
+});
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 const regSearchQuery = ref("");
