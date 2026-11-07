@@ -28,41 +28,36 @@ plugins.install_models()
 target_metadata = SQLModel.metadata
 
 
-def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode.
-    ...
+def _resolve_url() -> str:
+    """允许 `alembic -x url=...` 覆盖数据库地址（测试/演练用）。
+
+    未指定时回退到 app.config.DATABASE_URL —— 与原有行为完全一致。
     """
-    url = config.get_main_option("sqlalchemy.url")
+    x_args = context.get_x_argument(as_dictionary=True)
+    return x_args.get("url") or DATABASE_URL
+
+
+def run_migrations_offline() -> None:
+    url = _resolve_url()
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
-
     with context.begin_transaction():
         context.run_migrations()
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode.
-
-    In this scenario we need to create an Engine
-    and associate a connection with the context.
-
-    """
-    # 🌟 核心修改：使用项目真实的 DATABASE_URL 创建引擎，完全接管 ini 配置
-    connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-    connectable = create_engine(DATABASE_URL, connect_args=connect_args)
+    url = _resolve_url()
+    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    connectable = create_engine(url, connect_args=connect_args)
 
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
-
+        context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()
-
 
 if context.is_offline_mode():
     run_migrations_offline()

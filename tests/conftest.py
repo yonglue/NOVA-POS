@@ -2,7 +2,7 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlmodel import Session, SQLModel, create_engine
 
 from app.main import app
@@ -26,24 +26,65 @@ def _build_engine(tmp_path, name: str):
     )
 
 
+_pg_engine = None
+_pg_migrated = False
+
+
+def _get_pg_engine():
+    """会话级 PG 引擎：迁移只跑一次，全测试共享。"""
+    global _pg_engine, _pg_migrated
+    if _pg_engine is None:
+        _pg_engine = create_engine(TEST_DB_URL, pool_pre_ping=True)
+    if not _pg_migrated:
+        _run_migrations(TEST_DB_URL)
+        _truncate_all(_pg_engine)
+        _pg_migrated = True
+    return _pg_engine
+
+
+def _run_migrations(url: str) -> None:
+    """用 alembic 迁移建库（而非 create_all），确保测试跑的是迁移产物。"""
+    from types import SimpleNamespace
+    from alembic import command
+    from alembic.config import Config
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cfg = Config(os.path.join(root, "alembic.ini"))
+    cfg.cmd_opts = SimpleNamespace(x=[f"url={url}"])
+    command.upgrade(cfg, "head")
+
+
+def _truncate_all(engine) -> None:
+    """PG 模式清场：TRUNCATE 所有业务表（保留 alembic_version）。"""
+    names = ", ".join(f'"{t.name}"' for t in SQLModel.metadata.sorted_tables)
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+
+
 @pytest.fixture(name="session")
 def session_fixture(tmp_path):
     """每个测试一个干净的表结构。
 
-    PG 模式下会先 drop_all —— 所以 TEST_DB_URL 必须指向**专用测试库**，
-    绝不要指向开发库或生产库。
+    PG 模式：会话级跑一次 alembic upgrade head 建库，每测试 TRUNCATE 清场。
+    SQLite 模式：每测试临时文件 + create_all，保持原有快速路径。
+    TEST_DB_URL 必须指向**专用测试库**，绝不要指向开发库或生产库。
     """
-    engine = _build_engine(tmp_path, "test_erp")
     if TEST_DB_URL:
-        SQLModel.metadata.drop_all(engine)
-    SQLModel.metadata.create_all(engine)
-
-    try:
-        with Session(engine) as session:
-            yield session
-    finally:
-        SQLModel.metadata.drop_all(engine)
-        engine.dispose()
+        engine = _get_pg_engine()
+        try:
+            with Session(engine) as session:
+                yield session
+        finally:
+            _truncate_all(engine)
+    else:
+        engine = _build_engine(tmp_path, "test_erp")
+        SQLModel.metadata.create_all(engine)
+        try:
+            with Session(engine) as session:
+                yield session
+        finally:
+            SQLModel.metadata.drop_all(engine)
+            engine.dispose()
 
 
 @pytest.fixture(name="client")
@@ -84,17 +125,23 @@ def _sqlite_pg_compat(dbapi_conn, _):
 
 @pytest.fixture(name="concurrent_engine")
 def concurrent_engine_fixture(tmp_path):
-    engine = _build_engine(tmp_path, "concurrent")
-    if engine.dialect.name == "sqlite":
-        event.listen(engine, "connect", _sqlite_pg_compat)
     if TEST_DB_URL:
-        SQLModel.metadata.drop_all(engine)
-    SQLModel.metadata.create_all(engine)
-    try:
-        yield engine
-    finally:
-        SQLModel.metadata.drop_all(engine)
-        engine.dispose()
+        engine = _get_pg_engine()
+        _truncate_all(engine)
+        try:
+            yield engine
+        finally:
+            _truncate_all(engine)
+    else:
+        engine = _build_engine(tmp_path, "concurrent")
+        if engine.dialect.name == "sqlite":
+            event.listen(engine, "connect", _sqlite_pg_compat)
+        SQLModel.metadata.create_all(engine)
+        try:
+            yield engine
+        finally:
+            SQLModel.metadata.drop_all(engine)
+            engine.dispose()
 
 
 @pytest.fixture(name="concurrent_client")
