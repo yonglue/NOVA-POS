@@ -280,8 +280,16 @@ TEST_DB_URL=postgresql+psycopg://... pytest   # 真实 PostgreSQL（CI 权威）
 ### 迁移与 Schema 漂移
 
 CI 会先 `alembic upgrade head` 再跑 `alembic check`：任何"模型改了但没写迁移"都会直接失败。
-历史迁移曾被整体移到 `alembic/versions.bak/`；若某个库的 `alembic_version` 还停在旧链，
-启动时会给出可操作提示（见 `app/db_migrate.py` 的 `assert_known_revision`）。
+历史迁移曾被整体移到 `alembic/versions.bak/`（2026-11 已删除，见下）。若某个库的
+`alembic_version` 还停在旧链，启动时会给出可操作提示（见 `app/db_migrate.py` 的
+`assert_known_revision`），按提示 `alembic stamp <baseline>` 即可。
+
+**旧链唯一需要记住的一个坑**：旧链里曾有 `revision 2a213f4f4a7e` 的迁移文件在仓库中
+丢失（git 历史也无记录），当时用 `2a213f4f4a7e_stub.py`（空 upgrade）补链条完整性，
+以让 `alembic upgrade head` 不再因 missing revision 中断。若你手上的老库停在
+`2a213f4f4a7e` **之前**的版本（`6e5a743c6889` 及更早），需要从 git 备份或运维归档里
+找回该迁移的真实内容，不能只靠 stamp 越过——stub 只是让链条能走通，不代表它该做的
+schema 变更已经做过。
 
 ### 前端 E2E 测试
 使用 `Playwright`，包含 **35 个** 核心业务流用例。
