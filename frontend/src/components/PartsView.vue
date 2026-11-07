@@ -416,114 +416,13 @@
               @open-gallery="(imgs, idx) => emit('open-gallery', imgs, idx)"
             />
 
-            <div
+            <PartEditForm
               v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
-              class="space-y-4"
-            >
-              <BaseInput
-                v-model="editingPart.oem"
-                :label="t.inventory.colOem + ' *'"
-                :placeholder="'Ingrese OEM...'"
-                :error="fieldErrors.oem"
-              />
-              <BaseInput
-                v-model="editingPart.name"
-                :label="t.inventory.colName + ' *'"
-                :placeholder="'Ingrese nombre...'"
-                :error="fieldErrors.name"
-              />
-              <div>
-                <BaseInput
-                  v-model="editingPart.barcode"
-                  :label="'Código de barras'"
-                  :placeholder="'Ej. 7591234567890 (opcional)'"
-                />
-                <div class="flex items-center gap-2 mt-1.5">
-                  <button
-                    type="button"
-                    @click="
-                      editingPart.barcode = autoGenerateBarcode(
-                        editingPart.oem || editingPart.name,
-                      )
-                    "
-                    class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-3 py-1 rounded-lg font-bold  cursor-pointer"
-                  >
-                    {{ "Generar" }}
-                  </button>
-                  <span
-                    v-if="
-                      editingPart.barcode && !isValidEan13(editingPart.barcode)
-                    "
-                    class="text-xs text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold"
-                    >EAN-13 inválido</span
-                  >
-                  <span
-                    v-else-if="editingPart.barcode"
-                    class="text-xs text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-bold"
-                    >EAN-13 válido</span
-                  >
-                </div>
-              </div>
-              <BaseInput
-                v-model="editingPart.category"
-                :label="t.inventory.colCategory"
-              />
-              <BaseInput
-                v-model="editingPart.brand"
-                :label="t.inventory.colBrand"
-              />
-              <BaseInput
-                v-model.number="editingPart.cost_price"
-                type="number"
-                :allow-calc="true"
-                :label="t.inventory.costPrice"
-              />
-              <BaseInput
-                :model-value="marginPct ?? ''"
-                @update:model-value="onMarginInput"
-                type="number"
-                :label="t.inventory.profitMargin"
-                :hint="'Ej: 30 → calcula precio'"
-              />
-              <BaseInput
-                v-model.number="editingPart.price"
-                type="number"
-                :allow-calc="true"
-                :label="t.inventory.colPriceUsd"
-              />
-              <BaseInput
-                v-model.number="editingPart.taller_price"
-                type="number"
-                :allow-calc="true"
-                :label="tExt.labelTierTaller"
-              />
-              <BaseInput
-                v-model.number="editingPart.mayorista_price"
-                type="number"
-                :allow-calc="true"
-                :label="tExt.labelTierMayorista"
-              />
-              <BaseInput
-                v-model.number="editingPart.stock"
-                type="number"
-                :allow-calc="true"
-                :label="t.inventory.colStock"
-              />
-              <BaseSelect
-                v-model.number="editingPart.tax_rate"
-                :label="tExt.labelTaxRate"
-                :options="[
-                  { label: tExt.taxRateStd, value: 0.16 },
-                  { label: tExt.taxRateReduced, value: 0.08 },
-                  { label: tExt.taxRateExempt, value: 0 },
-                ]"
-              />
-              <BaseInput
-                v-model="editingPart.bin_location"
-                :label="t.inventory.colBin"
-                :placeholder="'Ej. A-01'"
-              />
-            </div>
+              :part="editingPart"
+              :field-errors="fieldErrors"
+              :margin-pct="marginPct"
+              @update:margin-pct="onMarginInput"
+            />
           </div>
         </Transition>
       </div>
@@ -591,6 +490,7 @@ import InventoryAuditView from "./InventoryAuditView.vue";
 import RestockSuggestions from "./parts/RestockSuggestions.vue";
 import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
+import PartEditForm from "./parts/PartEditForm.vue";
 const mainTab = ref("inventory");
 
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
