@@ -168,6 +168,7 @@
                   ? 'bg-accent/5 dark:bg-accent/10 border-l-accent'
                   : 'hover:bg-surface-raised/50 border-l-transparent',
               ]"
+                :data-testid="`part-row-${item.oem}`"
                 @click="openDetailDrawer(item)"
               >
                 <td class="py-2.5 px-3 text-center" @click.stop>
@@ -378,6 +379,7 @@
           </button>
           <button
             v-if="hasPermission('parts:manage')" @click.stop="switchToEdit"
+            data-testid="part-edit-btn"
             class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold  cursor-pointer"
           >
             Editar
@@ -396,6 +398,7 @@
             </button>
             <button
               @click.stop="savePart"
+              data-testid="part-save-btn"
               class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
             >
               {{ drawerMode === "create" ? "Crear" : tExt.saveChanges }}

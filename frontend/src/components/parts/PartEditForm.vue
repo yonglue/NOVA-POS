@@ -32,6 +32,7 @@ const onMarginInput = (raw) => {
   <div class="space-y-4">
     <BaseInput
       v-model="part.oem"
+      data-testid="part-input-oem"
       :label="t.inventory.colOem + ' *'"
       :placeholder="'Ingrese OEM...'"
       :error="fieldErrors.oem"
@@ -84,12 +85,14 @@ const onMarginInput = (raw) => {
     />
     <BaseInput
       v-model.number="part.cost_price"
+      data-testid="part-input-cost"
       type="number"
       :allow-calc="true"
       :label="t.inventory.costPrice"
     />
     <BaseInput
       :model-value="marginPct ?? ''"
+      data-testid="part-input-margin"
       @update:model-value="onMarginInput"
       type="number"
       :label="t.inventory.profitMargin"
@@ -97,6 +100,7 @@ const onMarginInput = (raw) => {
     />
     <BaseInput
       v-model.number="part.price"
+      data-testid="part-input-price"
       type="number"
       :allow-calc="true"
       :label="t.inventory.colPriceUsd"
