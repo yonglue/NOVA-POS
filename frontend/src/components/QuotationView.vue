@@ -52,7 +52,7 @@
 
     <!-- 顶部状态栏 -->
     <header
-      class="h-12 bg-surface /75 backdrop-blur-xl border-b border-white/60 px-4 flex items-center justify-between shrink-0 shadow-2xs"
+      class="h-12 bg-surface/75 backdrop-blur-xl border-b border-white/60 px-4 flex items-center justify-between shrink-0 shadow-2xs"
     >
       <div class="flex items-center space-x-3">
         <span
@@ -104,7 +104,7 @@
         <!-- 历史报价按钮 -->
         <button
           @click="openQuoteHistoryModal"
-          class="bg-surface /70 hover:bg-surface /90 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs hover:scale-[1.02]"
+          class="bg-surface/70 hover:bg-surface/90 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs hover:scale-[1.02]"
         >
           <History :size="14" />
           <span>{{ tExt.historyTitle }}</span>
@@ -113,15 +113,15 @@
         <!-- 快捷键指南按钮 -->
         <button
           @click="helpModalVisible = true"
-          class="bg-surface /70 hover:bg-surface /90 text-accent dark:text-accent border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs hover:scale-[1.02]"
+          class="bg-surface/70 hover:bg-surface/90 text-accent dark:text-accent border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-2xs hover:scale-[1.02]"
         >
           <Keyboard :size="14" />
           <span>{{ t.pos.shortcutGuide }}</span>
         </button>
 
-        <div class="flex items-center gap-2.5 pl-2.5 border-l border-line /60">
+        <div class="flex items-center gap-2.5 pl-2.5 border-l border-line/60">
           <div
-            class="flex items-center gap-2 bg-surface /70 hover:bg-accent/10 dark:bg-accent/20 border border-line hover:border-transparent pl-2 pr-3.5 py-1.5 rounded-xl shadow-2xs backdrop-blur-md cursor-pointer transition-all hover:scale-[1.02]"
+            class="flex items-center gap-2 bg-surface/70 hover:bg-accent/10 dark:bg-accent/20 border border-line hover:border-transparent pl-2 pr-3.5 py-1.5 rounded-xl shadow-2xs backdrop-blur-md cursor-pointer transition-all hover:scale-[1.02]"
           >
             <div
               class="relative flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-xs uppercase shrink-0 shadow-sm"
@@ -144,7 +144,7 @@
           </div>
           <button
             @click="confirmExitPos"
-            class="px-3 py-1.5 bg-surface /70 hover:bg-rose-500/15 border border-line hover:border-transparent text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs hover:scale-[1.02]"
+            class="px-3 py-1.5 bg-surface/70 hover:bg-rose-500/15 border border-line hover:border-transparent text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs hover:scale-[1.02]"
           >
             {{ t.pos.exit }}
           </button>
@@ -156,11 +156,11 @@
     <div class="flex-1 flex overflow-hidden p-2 gap-2 pb-12">
       <!-- 左侧：商品搜索与购物车 -->
       <div
-        class="flex-1 flex flex-col bg-surface /75 backdrop-blur-xl rounded-xl border border-white/60 overflow-hidden shadow-lg"
+        class="flex-1 flex flex-col bg-surface/75 backdrop-blur-xl rounded-xl border border-white/60 overflow-hidden shadow-lg"
       >
         <!-- 顶部工具栏 -->
         <div
-          class="p-2.5 border-b border-line /60 flex gap-3 bg-surface /40 backdrop-blur-md items-stretch w-full"
+          class="p-2.5 border-b border-line/60 flex gap-3 bg-surface/40 backdrop-blur-md items-stretch w-full"
         >
           <!-- 1. 搜索框 (70%) -->
           <div class="flex-[7] relative flex items-center min-w-0">
@@ -176,7 +176,7 @@
               @keydown="handleSearchKeydown"
               type="text"
               :placeholder="t.pos.searchPlaceholder"
-              class="w-full h-12 bg-surface-raised /50 hover:bg-surface-raised focus:bg-surface dark:focus:bg-slate-900 border border-line focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-primary placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
+              class="w-full h-12 bg-surface-raised/50 hover:bg-surface-raised focus:bg-surface dark:focus:bg-slate-900 border border-line focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-primary placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
             />
           </div>
 
@@ -190,7 +190,7 @@
             >
               <div class="flex items-center gap-3 truncate w-full">
                 <div
-                  class="w-8 h-8 rounded-full bg-blue-100 /50 flex items-center justify-center shrink-0"
+                  class="w-8 h-8 rounded-full bg-blue-100/50 flex items-center justify-center shrink-0"
                 >
                   <User :size="16" class="text-accent dark:text-accent" />
                 </div>
@@ -234,7 +234,7 @@
               v-else
               @click="openClientSearchModal"
               type="button"
-              class="w-full h-12 flex items-center justify-between bg-surface-raised /50 border border-dashed border-line-strong hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-500/10 hover:bg-surface-raised text-muted rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
+              class="w-full h-12 flex items-center justify-between bg-surface-raised/50 border border-dashed border-line-strong hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-500/10 hover:bg-surface-raised text-muted rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
             >
               <div class="flex items-center gap-2 truncate">
                 <Search :size="16" />
@@ -256,7 +256,7 @@
           >
             <thead>
               <tr
-                class="border-b-2 border-line text-secondary text-xs font-extrabold uppercase bg-surface-muted /50"
+                class="border-b-2 border-line text-secondary text-xs font-extrabold uppercase bg-surface-muted/50"
               >
                 <th class="py-3 px-3">{{ tExt.cartOem }}</th>
                 <th class="py-3 px-3">{{ tExt.cartName }}</th>
@@ -275,9 +275,9 @@
                   selectedCartIndex === index
                     ? 'bg-accent/15 border-blue-400 ring-1 ring-blue-400'
                     : index % 2 === 0
-                      ? 'bg-surface /80'
-                      : 'bg-surface-raised /70',
-                  'border-b border-line /70 hover:bg-accent/10 dark:bg-accent/20 transition-all shadow-2xs cursor-pointer',
+                      ? 'bg-surface/80'
+                      : 'bg-surface-raised/70',
+                  'border-b border-line/70 hover:bg-accent/10 dark:bg-accent/20 transition-all shadow-2xs cursor-pointer',
                 ]"
               >
                 <td class="py-3 px-3 font-mono font-black text-accent dark:text-accent text-sm">
@@ -419,14 +419,14 @@
 
       <!-- 右侧面板容器 -->
       <div
-        class="w-[410px] flex flex-col bg-surface /75 backdrop-blur-xl rounded-xl border border-white/60 shadow-lg shrink-0 overflow-hidden transition-all"
+        class="w-[410px] flex flex-col bg-surface/75 backdrop-blur-xl rounded-xl border border-white/60 shadow-lg shrink-0 overflow-hidden transition-all"
       >
         <div
           class="flex flex-col h-full w-full p-4 justify-between animate-in fade-in duration-200"
         >
           <div class="space-y-4">
             <div
-              class="flex items-center justify-between border-b border-line /60 pb-2"
+              class="flex items-center justify-between border-b border-line/60 pb-2"
             >
               <h3
                 class="font-bold text-sm text-primary flex items-center gap-2"
@@ -461,7 +461,7 @@
           </div>
 
           <div
-            class="p-3 bg-surface /90 backdrop-blur-md border-t border-line /60 shrink-0 flex flex-col gap-2"
+            class="p-3 bg-surface/90 backdrop-blur-md border-t border-line/60 shrink-0 flex flex-col gap-2"
           >
             <!-- 实时超额警告 -->
             <div
@@ -502,12 +502,12 @@
 
     <!-- 底部快捷键导航栏 -->
     <footer
-      class="absolute bottom-0 left-0 right-0 h-11 bg-surface /75 backdrop-blur-xl border-t border-white/60 px-3 flex items-center justify-between z-30 shadow-md"
+      class="absolute bottom-0 left-0 right-0 h-11 bg-surface/75 backdrop-blur-xl border-t border-white/60 px-3 flex items-center justify-between z-30 shadow-md"
     >
       <div class="grid grid-cols-6 gap-2 w-full">
         <div
           @click="focusSearch"
-          class="bg-surface /70 hover:bg-accent/10 dark:bg-accent/20 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
+          class="bg-surface/70 hover:bg-accent/10 dark:bg-accent/20 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
           <span class="text-primary font-bold">{{ t.pos.keyFocus }} [/]</span>
           <span
@@ -517,7 +517,7 @@
         </div>
         <div
           @click="openClientSearchModal"
-          class="bg-surface /70 hover:bg-accent/10 dark:bg-accent/20 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
+          class="bg-surface/70 hover:bg-accent/10 dark:bg-accent/20 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
           <span class="text-primary font-bold">{{ t.pos.keyClient }}</span>
           <span
@@ -527,7 +527,7 @@
         </div>
         <div
           @click="generateQuotationPDF"
-          class="bg-surface /70 hover:bg-amber-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
+          class="bg-surface/70 hover:bg-amber-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
           <span class="text-primary font-bold">{{ "Guardar" }}</span>
           <span
@@ -537,7 +537,7 @@
         </div>
         <div
           @click="$emit('clear-cart')"
-          class="bg-surface /70 hover:bg-rose-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
+          class="bg-surface/70 hover:bg-rose-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
           <span class="text-primary font-bold">{{ t.pos.keyClear }}</span>
           <span
@@ -547,7 +547,7 @@
         </div>
         <div
           @click="deleteLastItem"
-          class="bg-surface /70 hover:bg-rose-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
+          class="bg-surface/70 hover:bg-rose-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
           <span class="text-primary font-bold">{{ t.pos.keyDeleteLast }}</span>
           <span
@@ -557,7 +557,7 @@
         </div>
         <div
           @click="confirmExitPos"
-          class="bg-surface /70 hover:bg-slate-200/80 border border-line hover:border-line-strong rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
+          class="bg-surface/70 hover:bg-slate-200/80 border border-line hover:border-line-strong rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
           <span class="text-primary font-bold">{{ "Salir" }}</span>
           <span
@@ -580,10 +580,10 @@
       class="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-[60] p-6 cursor-pointer"
     >
       <div
-        class="bg-surface /90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
+        class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
       >
         <div
-          class="p-5 border-b border-line /60 flex items-center justify-between bg-surface /50 shrink-0"
+          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
         >
           <h3
             class="font-extrabold text-base text-primary flex items-center gap-2"
@@ -599,7 +599,7 @@
         </div>
 
         <div
-          class="flex-1 flex flex-col overflow-hidden bg-surface-raised /20 p-5"
+          class="flex-1 flex flex-col overflow-hidden bg-surface-raised/20 p-5"
         >
           <div class="space-y-4 shrink-0">
             <div class="relative">
@@ -646,7 +646,7 @@
               v-for="c in filteredModalClients"
               :key="c.id"
               @click="selectClient(c)"
-              class="p-4 rounded-xl border border-line /80 bg-surface cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6"
+              class="p-4 rounded-xl border border-line/80 bg-surface cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6"
             >
               <div class="flex items-center gap-4 w-[35%] shrink-0">
                 <div
@@ -673,7 +673,7 @@
               </div>
 
               <div
-                class="flex-1 flex flex-col min-w-0 border-l border-line /50 pl-6"
+                class="flex-1 flex flex-col min-w-0 border-l border-line/50 pl-6"
               >
                 <div class="flex flex-wrap gap-1.5 mb-1">
                   <span
@@ -683,7 +683,7 @@
                   </span>
                   <span
                     v-if="c.is_special_taxpayer"
-                    class="px-2 py-0.5 bg-amber-100 /40 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded border"
+                    class="px-2 py-0.5 bg-amber-100/40 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded border"
                   >
                     Contribuyente Especial
                   </span>
@@ -694,7 +694,7 @@
               </div>
 
               <div
-                class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-line /50 pl-6"
+                class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-line/50 pl-6"
               >
                 <div class="flex flex-col items-end gap-0.5">
                   <span
@@ -738,7 +738,7 @@
         </div>
 
         <div
-          class="p-5 bg-surface /80 backdrop-blur-md border-t border-line /60 flex items-center justify-between shrink-0"
+          class="p-5 bg-surface/80 backdrop-blur-md border-t border-line/60 flex items-center justify-between shrink-0"
         >
           <span class="text-xs text-secondary font-mono font-bold"
             >Encontrados:
@@ -766,7 +766,7 @@
         class="bg-surface rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-line flex flex-col animate-in zoom-in-95 duration-150"
       >
         <div
-          class="p-5 border-b border-line /60 flex items-center justify-between bg-surface /50 shrink-0"
+          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
         >
           <h3 class="font-extrabold text-base text-primary">
             {{ tExt.createClientTitle }}
@@ -863,7 +863,7 @@
           </div>
         </div>
         <div
-          class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised /50"
+          class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised/50"
         >
           <button
             @click="newClientModalVisible = false"
