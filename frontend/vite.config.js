@@ -1,6 +1,10 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 
+// 默认指向本地后端的 8000 端口。E2E 场景下后端起在 8001，
+// 通过 PW_API_BASE 覆盖（e2e.yml 里已设置）。
+const BACKEND = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
+
 export default defineConfig({
   plugins: [vue()],
   
@@ -8,12 +12,12 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: BACKEND,
         changeOrigin: true,
         secure: false,
       },
       '/uploads': {
-        target: 'http://127.0.0.1:8000',
+        target: BACKEND,
         changeOrigin: true,
         secure: false
       }
@@ -25,12 +29,12 @@ export default defineConfig({
     https: false,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: BACKEND,
         changeOrigin: true,
         secure: false
       },
       '/uploads': {
-        target: 'http://127.0.0.1:8000',
+        target: BACKEND,
         changeOrigin: true,
         secure: false
       }
