@@ -94,11 +94,11 @@
     <div class="flex-1 flex overflow-hidden p-2 gap-2 pb-12">
       <!-- 左侧：商品搜索与购物车 -->
       <div
-        class="flex-1 flex flex-col bg-surface /75 backdrop-blur-xl rounded-xl border border-white/60 overflow-hidden shadow-lg"
+        class="flex-1 flex flex-col bg-surface/75 backdrop-blur-xl rounded-xl border border-white/60 overflow-hidden shadow-lg"
       >
         <!-- 搜索框与客户框完美对齐 70/30 -->
         <div
-          class="p-2.5 border-b border-line /60 flex gap-3 bg-surface /40 backdrop-blur-md items-stretch w-full"
+          class="p-2.5 border-b border-line/60 flex gap-3 bg-surface/40 backdrop-blur-md items-stretch w-full"
         >
           <!-- 1. 搜索框 (70%) -->
           <div class="flex-[7] relative flex items-center min-w-0">
@@ -114,7 +114,7 @@
               @keydown="handleSearchKeydown"
               type="text"
               :placeholder="t.pos.searchPlaceholder"
-              class="w-full h-12 bg-surface-raised /50 hover:bg-surface-raised focus:bg-surface dark:focus:bg-slate-900 border border-line focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-primary placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
+              class="w-full h-12 bg-surface-raised/50 hover:bg-surface-raised focus:bg-surface dark:focus:bg-slate-900 border border-line focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-primary placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
             />
           </div>
 
@@ -130,7 +130,7 @@
             >
               <div class="flex items-center gap-3 truncate w-full">
                 <div
-                  class="w-8 h-8 rounded-full bg-blue-100 /50 flex items-center justify-center shrink-0"
+                  class="w-8 h-8 rounded-full bg-blue-100/50 flex items-center justify-center shrink-0"
                 >
                   <User :size="16" class="text-accent dark:text-accent" />
                 </div>
@@ -177,7 +177,7 @@
               data-testid="pos-client-btn"
               @click="openClientSearchModal"
               type="button"
-              class="w-full h-12 flex items-center justify-between bg-surface-raised /50 border border-dashed border-line-strong hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-500/10 hover:bg-surface-raised text-muted rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
+              class="w-full h-12 flex items-center justify-between bg-surface-raised/50 border border-dashed border-line-strong hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-500/10 hover:bg-surface-raised text-muted rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
             >
               <div class="flex items-center gap-2 truncate">
                 <Search :size="16" />
@@ -281,10 +281,10 @@
       class="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-50 p-6 cursor-pointer"
     >
       <div
-        class="bg-surface /90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
+        class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
       >
         <div
-          class="p-5 border-b border-line /60 flex items-center justify-between bg-surface /50 shrink-0"
+          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
         >
           <h3
             class="font-extrabold text-base text-primary flex items-center gap-2"
@@ -300,7 +300,7 @@
         </div>
         <div
           id="receipt-preview-content"
-          class="flex-1 overflow-y-auto p-4 sm:p-6 bg-surface-raised /50"
+          class="flex-1 overflow-y-auto p-4 sm:p-6 bg-surface-raised/50"
         >
           <div
             class="w-[300px] mx-auto bg-surface text-primary font-mono text-[11px] leading-tight pb-6 pt-4 px-2 shadow-md border border-line"
@@ -451,7 +451,7 @@
         </div>
 
         <div
-          class="p-5 bg-surface /80 backdrop-blur-md border-t border-line /60 flex gap-4 shrink-0"
+          class="p-5 bg-surface/80 backdrop-blur-md border-t border-line/60 flex gap-4 shrink-0"
         >
           <button
             @click="previewModalVisible = false"
@@ -483,11 +483,11 @@
       class="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-[60] p-6 cursor-pointer"
     >
       <div
-        class="bg-surface /90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
+        class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
       >
         <!-- 弹窗头部 -->
         <div
-          class="p-5 border-b border-line /60 flex items-center justify-between bg-surface /50 shrink-0"
+          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
         >
           <div class="flex items-center gap-3">
             <h3
@@ -511,7 +511,7 @@
 
         <!-- 弹窗内容 -->
         <div
-          class="flex-1 flex flex-col overflow-hidden bg-surface-raised /20 p-5"
+          class="flex-1 flex flex-col overflow-hidden bg-surface-raised/20 p-5"
         >
           <div class="space-y-4 shrink-0">
             <!-- 搜索框 -->
@@ -567,7 +567,7 @@
               :class="[
                 modalSelectedIndex === idx
                   ? 'border-accent ring-2 ring-accent/20 bg-accent/5'
-                  : 'border-line /80 bg-surface ',
+                  : 'border-line/80 bg-surface ',
                 isClientOverLimit(c) ? 'border-transparent bg-rose-500/10 /10' : '',
                 'p-4 rounded-xl border cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6',
               ]"
@@ -597,7 +597,7 @@
               </div>
 
               <div
-                class="flex-1 flex flex-col min-w-0 border-l border-line /50 pl-6"
+                class="flex-1 flex flex-col min-w-0 border-l border-line/50 pl-6"
               >
                 <div class="flex flex-wrap gap-1.5 mb-1">
                   <span
@@ -607,7 +607,7 @@
                   </span>
                   <span
                     v-if="c.is_special_taxpayer"
-                    class="px-2 py-0.5 bg-amber-100 /40 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded border"
+                    class="px-2 py-0.5 bg-amber-100/40 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded border"
                   >
                     {{ "Contribuyente Especial" }}
                   </span>
@@ -624,7 +624,7 @@
               </div>
 
               <div
-                class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-line /50 pl-6"
+                class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-line/50 pl-6"
               >
                 <div class="flex flex-col items-end gap-0.5">
                   <span
@@ -672,7 +672,7 @@
         </div>
 
         <div
-          class="p-5 bg-surface /80 backdrop-blur-md border-t border-line /60 flex items-center justify-between shrink-0"
+          class="p-5 bg-surface/80 backdrop-blur-md border-t border-line/60 flex items-center justify-between shrink-0"
         >
           <span class="text-xs text-secondary font-mono font-bold">
             {{ "Encontrados:" }}
@@ -700,7 +700,7 @@
         class="bg-surface rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-line flex flex-col animate-in zoom-in-95 duration-150"
       >
         <div
-          class="p-5 border-b border-line /60 flex items-center justify-between bg-surface /50 shrink-0"
+          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
         >
           <h3 class="font-extrabold text-base text-primary">
             {{ tExt.createClientTitle }}
@@ -797,7 +797,7 @@
           </div>
         </div>
         <div
-          class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised /50"
+          class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised/50"
         >
           <button
             @click="newClientModalVisible = false"
@@ -980,7 +980,7 @@
       >
         <div class="p-6">
           <div
-            class="w-14 h-14 bg-rose-100 /30 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce"
+            class="w-14 h-14 bg-rose-100/30 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
