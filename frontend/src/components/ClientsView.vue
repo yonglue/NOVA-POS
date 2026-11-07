@@ -725,6 +725,12 @@
           </div>
           <div class="flex items-center gap-2">
             <button
+              @click="downloadStatementPdf"
+              class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-bold shadow-md transition-colors cursor-pointer mr-2"
+            >
+              Descargar PDF
+            </button>
+            <button
               @click="printStatement"
               class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold shadow-md transition-colors cursor-pointer"
             >
@@ -1315,6 +1321,26 @@ const openStatementModal = async () => {
   } catch (e) {
     console.error(e);
     showSuccessModal(tExt.value.historyFetchFailed);
+  }
+};
+
+const downloadStatementPdf = async () => {
+  if (!currentClient.value || !currentClient.value.id) return;
+  try {
+    const res = await apiFetch(`/api/clients/${currentClient.value.id}/statement`);
+    if (!res.ok) throw new Error("Error al descargar PDF");
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `client_statement_${currentClient.value.id}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error(e);
+    showSuccessModal("Error al generar el PDF");
   }
 };
 
