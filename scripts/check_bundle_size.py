@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+import gzip
+import re
+import sys
+from pathlib import Path
+
+FIRST_SCREEN_TOTAL_KB = 120
+ALL_JS_KB = 700
+ALL_CSS_KB = 120
+
+
+def gz_size(p: Path) -> int:
+    return len(gzip.compress(p.read_bytes(), 9)) if p.exists() else 0
+
+
+def main(dist_dir: str) -> int:
+    dist = Path(dist_dir)
+    index = dist / "index.html"
+    if not index.exists():
+        print(f"ERROR: not found {index}, run npm run build first")
+        return 1
+
+    html = index.read_text(encoding="utf-8")
+    scripts = re.findall(r'<script[^>]+src="([^"]+\.js)"', html)
+    styles = re.findall(r'<link[^>]+href="([^"]+\.css)"', html)
+
+    def resolve(u: str) -> Path:
+        return dist / u.lstrip("/")
+
+    first_screen_kb = sum(gz_size(resolve(u)) for u in scripts + styles) / 1024
+    all_js_kb = sum(gz_size(p) for p in dist.rglob("*.js")) / 1024
+    all_css_kb = sum(gz_size(p) for p in dist.rglob("*.css")) / 1024
+
+    print(f"Bundle size (gzip):")
+    print(f"  First screen: {first_screen_kb:6.1f} KB  (limit {FIRST_SCREEN_TOTAL_KB})")
+    print(f"  All JS      : {all_js_kb:6.1f} KB  (limit {ALL_JS_KB})")
+    print(f"  All CSS     : {all_css_kb:6.1f} KB  (limit {ALL_CSS_KB})")
+
+    fail = False
+    if first_screen_kb > FIRST_SCREEN_TOTAL_KB:
+        print(f"FAIL: first screen over {FIRST_SCREEN_TOTAL_KB} KB")
+        fail = True
+    if all_js_kb > ALL_JS_KB:
+        print(f"FAIL: all JS over {ALL_JS_KB} KB")
+        fail = True
+    if all_css_kb > ALL_CSS_KB:
+        print(f"FAIL: all CSS over {ALL_CSS_KB} KB")
+        fail = True
+
+    if fail:
+        return 1
+    print("OK: bundle within limits")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "frontend/dist"))
