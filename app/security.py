@@ -75,10 +75,15 @@ def needs_rehash(password_hash: str) -> bool:
 
 
 # ──────────────────────────── 访问令牌 ────────────────────────────
-def create_access_token(username: str, role: str, ttl_minutes: int | None = None) -> str:
-    """签发 HS256 令牌。"""
+def create_access_token(
+    username: str, role: str, ttl_minutes: int | None = None, *, token_version: int = 0
+) -> str:
+    """签发 HS256 令牌（含 token_version，用于改密码后主动吊销旧令牌）。"""
     ttl = TOKEN_TTL_MINUTES if ttl_minutes is None else ttl_minutes
-    payload = {"sub": username, "role": role, "exp": int(time.time()) + ttl * 60}
+    payload = {
+        "sub": username, "role": role, "tv": int(token_version),
+        "exp": int(time.time()) + ttl * 60,
+    }
     body = _b64e(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode())
     sig = _b64e(hmac.new(JWT_SECRET.encode(), body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"

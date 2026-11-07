@@ -59,7 +59,12 @@ def load_dotenv(path: Path = DOTENV_PATH) -> None:
 load_dotenv()
 
 # 数据库地址：环境变量优先，缺省回退到本地 SQLite
-DATABASE_URL: str = os.getenv("TK_DATABASE_URL", f"sqlite:///{DB_PATH}")
+DATABASE_URL: str = os.getenv("TK_DATABASE_URL", "").strip()
+if not DATABASE_URL:
+    raise RuntimeError(
+        "必须设置环境变量 TK_DATABASE_URL（如 postgresql+psycopg://...）；"
+        "SQLite 静默回退已移除，避免部署时误建空库"
+    )
 
 # ──────────────────────── 运行期常量 ────────────────────────
 DEFAULT_BCV_RATE: float = 876.7976
@@ -154,6 +159,12 @@ os.environ["TK_JWT_SECRET"] = JWT_SECRET
 LOGIN_MAX_ATTEMPTS: int = int(os.getenv("TK_LOGIN_MAX_ATTEMPTS", "5"))
 LOGIN_WINDOW_SECONDS: int = int(os.getenv("TK_LOGIN_WINDOW_SECONDS", "300"))
 LOGIN_LOCKOUT_SECONDS: int = int(os.getenv("TK_LOGIN_LOCKOUT_SECONDS", "900"))
+
+# ── 限流后端 ──
+# memory = 进程内存（默认，单 worker）；redis = 共享存储（多 worker / 多副本必选）
+RATELIMIT_BACKEND: str = os.getenv("TK_RATELIMIT_BACKEND", "memory").strip().lower()
+REDIS_URL: str = os.getenv("TK_REDIS_URL", "redis://localhost:6379/0")
+RATELIMIT_KEY_PREFIX: str = os.getenv("TK_RATELIMIT_KEY_PREFIX", "tos:rl:")
 
 # 部署在反向代理后面时，客户端 IP 需从 X-Forwarded-For 取；
 # 直连暴露时保持 False，否则攻击者可伪造该头绕过限流。

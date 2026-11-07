@@ -89,7 +89,10 @@ def login_user(
             "username": user.username,
             "role": user.role,
             "permissions": permissions_list, # 🌟 把权限数组返回给前端！
-            "access_token": create_access_token(user.username, user.role),
+            "access_token": create_access_token(
+                user.username, user.role,
+                token_version=getattr(user, "token_version", 0),
+            ),
             "token_type": "bearer",
         }
 
@@ -128,6 +131,7 @@ def reset_admin_password(
     default_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
     if user:
         user.password_hash = default_hash
+        user.token_version = (getattr(user, "token_version", 0) or 0) + 1
         session.add(user)
     else:
         session.add(AdminUser(
@@ -235,6 +239,7 @@ def change_password(
         raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 8 caracteres")
         
     user.password_hash = hash_password(payload.new_password)
+    user.token_version = (getattr(user, "token_version", 0) or 0) + 1
     session.add(user)
     session.commit()
     

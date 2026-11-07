@@ -185,7 +185,7 @@ def create_transaction(
         unit_price=payload.unit_price,
         total_amount=calculated_total,
         customer_or_supplier=payload.customer_or_supplier,
-        timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S") # 补齐时间戳
+        timestamp=datetime.now() # 补齐时间戳
     )
     
     session.add(new_tx)

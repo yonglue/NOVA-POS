@@ -71,3 +71,16 @@ playwright-report/
 
 # Deprecated
 tos_erp.db
+
+# ── 测试/覆盖产物 ──
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+
+# ── 重构期间临时备份目录（git 已追踪所以历史仍在） ──
+_refactor_*/
+
+# ── 根目录散落的实验脚本（正式测试在 tests/） ──
+/test_*.py
+/test_*.png

@@ -238,9 +238,24 @@ async def import_parts_csv(file: UploadFile = File(...), session: Session = Depe
 
 @router.get("/api/backup/download", dependencies=[Depends(require_admin)])
 def download_database_backup():
-    if DB_PATH.exists():
-        return FileResponse(str(DB_PATH), media_type="application/x-sqlite3", filename="tos_backup.db")
-    raise HTTPException(status_code=404, detail=t("EXPORT_DB_NOT_FOUND"))
+    """按当前数据库方言生成最新备份并返回文件（PG 走 pg_dump）。"""
+    import glob as _glob
+    import os as _os
+    from app.services.backup import BACKUP_DIR as _BKDIR, perform_backup
+
+    if not perform_backup():
+        raise HTTPException(status_code=500, detail="备份失败，请检查 pg_dump 是否可用")
+    files = sorted(
+        _glob.glob(_os.path.join(_BKDIR, "backup_*.sql")),
+        key=_os.path.getmtime, reverse=True,
+    )
+    if not files:
+        raise HTTPException(status_code=500, detail="备份文件未生成")
+    latest = files[0]
+    return FileResponse(
+        latest, media_type="application/sql",
+        filename=_os.path.basename(latest),
+    )
 
 
 @router.get("/api/export/template/parts")

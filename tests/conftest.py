@@ -54,3 +54,42 @@ def client_fixture(session: Session):
     client = TestClient(app)
     yield client
     app.dependency_overrides.clear()
+
+# ────────────────────────── 并发测试专用 fixture ──────────────────────────
+# 与上面的 session/client 不同：并发测试**不能**共享同一个 Session（否则
+# SQLite 会把并发请求串行化，测不出竞态）。这里每次 HTTP 请求通过依赖注入
+# 拿全新 Session，多线程调用 TestClient 时真正并发进入业务逻辑。
+import pytest as _pytest
+
+@pytest.fixture(name="concurrent_engine")
+def concurrent_engine_fixture(tmp_path):
+    db_file = tmp_path / "concurrent.db"
+    engine = create_engine(
+        f"sqlite:///{db_file}",
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+    SQLModel.metadata.create_all(engine)
+    try:
+        yield engine
+    finally:
+        SQLModel.metadata.drop_all(engine)
+        engine.dispose()
+
+
+@pytest.fixture(name="concurrent_client")
+def concurrent_client_fixture(concurrent_engine):
+    def _per_request_session():
+        with Session(concurrent_engine) as session:
+            yield session
+
+    def _actor():
+        return Actor(username="test_bot", role="super_admin", permissions=["*"])
+
+    app.dependency_overrides[get_session] = _per_request_session
+    app.dependency_overrides[get_current_actor] = _actor
+
+    client = TestClient(app)
+    try:
+        yield client
+    finally:
+        app.dependency_overrides.clear()

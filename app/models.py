@@ -355,6 +355,7 @@ class AdminUser(SQLModel, table=True):
     username: str = Field(index=True, unique=True)
     password_hash: str
     role: str = Field(default="super_admin")
+    token_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     timestamp: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
 
 
@@ -366,6 +367,7 @@ class StaffUser(SQLModel, table=True):
     password_hash: str
     role: str = Field(default="staff")
     permissions_json: str = Field(default="[]", sa_column=Column(Text))
+    token_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     created_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
 
     @property

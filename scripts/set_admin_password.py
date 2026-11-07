@@ -96,6 +96,7 @@ def main() -> int:
             return 0
 
         target.password_hash = hash_password(pwd)
+        target.token_version = (getattr(target, "token_version", 0) or 0) + 1
         session.add(target)
         session.commit()
 

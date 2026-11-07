@@ -6,7 +6,7 @@
 
 | 层 | 技术 |
 |---|---|
-| 后端 | FastAPI + SQLModel (SQLAlchemy) + SQLite |
+| 后端 | FastAPI + SQLModel (SQLAlchemy) + PostgreSQL |
 | 前端 | Vue 3 + Vite + Tailwind + Element Plus |
 | PDF | ReportLab（中文用 华文细黑 STHeiti） |
 
@@ -36,7 +36,9 @@
 │       └── components/       #   视图组件 + 可复用弹窗（ConfirmDialog 等）
 ├── uploads/              # 商品图片 + 生成的报价单 PDF（不进版本库）
 ├── backups/              # 本地数据库备份归档（不进版本库）
-└── tos_erp.db        # SQLite 数据库（不进版本库）
+├── .pgdata/           # PostgreSQL 数据目录（本地开发，不进版本库）
+├── alembic/           # 数据库迁移脚本
+└── .jwt_secret        # 自动生成的 JWT 密钥（0600，不进版本库）
 ```
 
 ## 启动
@@ -74,7 +76,8 @@ npm run build          # 生产: 产物在 frontend/dist
 
 | 变量 | 说明 | 默认值 |
 |---|---|---|
-| `TK_JWT_SECRET` | 访问令牌签名密钥，**生产必须设置** | `dev-only-change-me` |
+| `TK_DATABASE_URL` | PostgreSQL 连接串，**必填** | 无（未配置启动 raise） |
+| `TK_JWT_SECRET` | 访问令牌签名密钥；未配置时自动生成并写入 `.jwt_secret`（0600） | 自动生成 |
 | `TK_TOKEN_TTL_MINUTES` | 令牌有效期（分钟） | `720` |
 | `TK_MASTER_PIN` | 管理员密码重置密钥 | `TK-PIN-2026` |
 | `TK_ADMIN_USER` / `TK_ADMIN_PASSWORD` | 管理员账号；`TK_ADMIN_PASSWORD` **未设置时启动生成随机值、不落盘**，需通过 `/api/auth/setup` 或 `scripts/set_admin_password.py` 显式设置 | `admin` / **随机生成** |
@@ -144,9 +147,13 @@ location /         { root /path/to/frontend/dist; try_files $uri /index.html; }
 
 ## 数据库与备份
 
-- 数据库文件固定为项目根目录的 `tos_erp.db`（绝对路径，与启动目录无关）。
-- 运行中下载备份：`GET /api/backup/download`。
-- 手工备份：`cp tos_erp.db backups/tostiyk_erp_$(date +%F).db`。
+- 数据库为 **PostgreSQL**，连接串由 `TK_DATABASE_URL` 提供（如
+  `postgresql+psycopg://user:pass@localhost:5432/tos_erp`）。
+  **未配置时启动直接 raise**，不再静默回退 SQLite。
+- 表结构由 Alembic 管理：`alembic upgrade head`。
+- 运行中下载备份：`GET /api/backup/download` —— 后端调用 `pg_dump`
+  生成快照到 `backups/backup_YYYYMMDD_HHMMSS.sql` 后返回该文件。
+- 手工备份：`pg_dump -f backups/manual_$(date +%F).sql "$TK_DATABASE_URL"`。
 
 ## 不进版本库的资源
 
@@ -174,12 +181,21 @@ location /         { root /path/to/frontend/dist; try_files $uri /index.html; }
    若 `.env` 配了 `TK_ADMIN_PASSWORD` 而库中 admin 仍为空密码（出厂态），启动时自动替换。
 8. ✅ **登录/重置接口防爆破限流**：滑动窗口 + 锁定，超限返回 429 与 `Retry-After`。
 
+本次迭代已处理：
+
+9. ✅ **限流后端可插拔**：默认 `memory`（单 worker 行为不变），
+   多 worker / 多副本设 `TK_RATELIMIT_BACKEND=redis` + `TK_REDIS_URL`，
+   状态放共享 Redis。显式选 redis 但连不上会**启动失败**，不静默降级。
+10. ✅ **令牌可主动吊销**：`adminuser` / `staffuser` 各加 `token_version`，
+    JWT 含 `tv`；改密码 / 重置 / setup 时自增 → 旧 token 立刻 401。
+    旧 token 无 `tv` 字段按 0 处理，切换对现有会话透明。
+
 仍待处理：
 
-1. ⚠️ 限流状态存在**进程内存**中：如改用 `uvicorn --workers N` 或多副本部署，
-   需把 `app/services/ratelimit.py` 的 `_buckets` 换成 Redis 等共享存储。
-2. ⚠️ 已签发的令牌在过期前始终有效（默认 12 小时）；改密码不会使其失效，
-   需要更换 `TK_JWT_SECRET` 或删除 `.jwt_secret` 后重启。
+1. ⚠️ `redis` 后端依赖 `pip install redis`（内存后端仍零依赖）；
+   按需安装而非默认。
+2. ⚠️ `token_version` 只拦「改密码」触发的吊销；如需「立即全员登出」，
+   仍应更换 `TK_JWT_SECRET` 或删除 `.jwt_secret`。
 
 ### 凭据管理速查
 
@@ -278,7 +294,7 @@ if result.rowcount == 0:
 
 ## 数据一致性规则（改代码前必读）
 
-这个项目在 SQLite 上跑，**三件事必须遵守**：
+**三件事必须遵守**（PG / SQLite 通用）：
 
 ### 1. 多步写操作只能有一次 `commit()`，需要主键用 `flush()`
 

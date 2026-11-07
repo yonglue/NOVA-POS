@@ -64,6 +64,12 @@ def get_current_actor(
 
     # 管理员逻辑
     if admin:
+        if int(admin.token_version or 0) != int(payload.get("tv", 0)):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=t("AUTH_TOKEN_INVALID"),
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         return Actor(username=admin.username, role=admin.role, permissions=["*"])
 
     # 员工逻辑
@@ -74,6 +80,12 @@ def get_current_actor(
         logger.error(f"解析员工 {username} 的权限 JSON 失败: {e}")
         permissions = []
 
+    if int(staff.token_version or 0) != int(payload.get("tv", 0)):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=t("AUTH_TOKEN_INVALID"),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return Actor(username=staff.username, role=staff.role, permissions=permissions)
 
 

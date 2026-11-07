@@ -380,7 +380,7 @@ def audit_inventory(
             unit_price=part.cost_price or 0.0,
             total_amount=abs(diff) * (part.cost_price or 0.0),
             customer_or_supplier=f"库存盘点调整|{batch_no}|{operator}",
-            timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            timestamp=datetime.now()
         )
         session.add(tx)
         changed_count += 1
@@ -460,7 +460,7 @@ def mobile_stock_in(
                 unit_price=unit_cost,
                 total_amount=total_amount,
                 customer_or_supplier=f"移动端极速入库|{batch_no}|{operator}",
-                timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                timestamp=datetime.now()
             )
             session.add(tx)
             processed_count += 1
