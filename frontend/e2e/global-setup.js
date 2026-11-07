@@ -59,10 +59,15 @@ if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝�
     body: formData
   })
   if (!partRes.ok) {
-    const text = await partRes.text()
-    throw new Error(`[GlobalSetup] 商品注入失败 HTTP ${partRes.status}: ${text}`)
+    if (partRes.status === 409) {
+      console.log('[GlobalSetup] ⚠️ 商品 TK-12345 已存在 (HTTP 409)，跳过重复注入')
+    } else {
+      const text = await partRes.text()
+      throw new Error(`[GlobalSetup] 商品注入失败 HTTP ${partRes.status}: ${text}`)
+    }
+  } else {
+    console.log('[GlobalSetup] 商品 TK-12345 已 upsert（stock=999）')
   }
-  console.log('[GlobalSetup] 商品 TK-12345 已 upsert（stock=999）')
 
   // 4. 客户 elias（幂等：存在则跳过）
   const checkRes = await fetch(`${API_BASE}/api/clients`, {

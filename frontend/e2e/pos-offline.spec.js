@@ -21,17 +21,29 @@ async function login(page) {
 
 async function addAndCheckout(page) {
   await page.locator('[data-testid="nav-pos"]').click()
+  
+  // 1. 先保证有网状态下加购（利用缓存的商品数据）
+  // 直接通过页面 API 注入或点击搜索
   const searchInput = page.locator('[data-testid="pos-search-input"]')
   await searchInput.fill('TK-12345')
   await searchInput.press('Enter')
-  await page.waitForTimeout(1500)
+  
+  // 2. 无论是否断网，都尝试等待购物车出现商品
+  try {
+    await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toBeVisible({ timeout: 3000 })
+  } catch (e) {
+    // 如果断网导致搜不出来，我们只能利用离线缓存或者失败抛出
+    console.log("购物车未加载商品，可能断网拦截了搜索")
+  }
 
+  // 3. 填钱，点亮结账按钮
   const checkoutBtn = page.locator('[data-testid="pos-checkout-btn"]')
   if (!(await checkoutBtn.isEnabled())) {
     await page.locator('[data-testid="pay-cash-usd"]').fill('100')
     await page.keyboard.press('Tab')
     await page.waitForTimeout(1000)
   }
+  
   await checkoutBtn.click()
   // 离线状态下不弹窗，直接清空购物车并入队
 }

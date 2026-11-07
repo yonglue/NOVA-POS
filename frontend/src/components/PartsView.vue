@@ -909,13 +909,13 @@
     <!-- 打印标签弹窗 -->
     <Teleport to="body">
       <div v-if="labelModalVisible" class="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col print:shadow-none print:w-auto print:max-w-none">
+        <div class="bg-surface print:bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col print:shadow-none print:w-auto print:max-w-none">
           <div class="px-4 py-3 border-b border-line flex justify-between items-center bg-surface">
             <h3 class="font-bold text-primary">Vista Previa de Etiqueta</h3>
             <button @click="labelModalVisible = false" class="text-muted hover:text-primary text-xl font-bold">&times;</button>
           </div>
-          <div class="p-6 flex justify-center bg-gray-100">
-            <div id="print-label-area" class="bg-white border border-gray-300 shadow-sm flex flex-col items-center justify-between p-2" style="width: 50mm; height: 30mm; box-sizing: border-box;">
+          <div class="p-6 flex justify-center bg-surface-raised">
+            <div id="print-label-area" class="bg-surface border border-line-strong shadow-sm flex flex-col items-center justify-between p-2" style="width: 50mm; height: 30mm; box-sizing: border-box;">
               <div class="text-[10px] font-bold text-center leading-tight line-clamp-2 w-full mb-0.5">
                 {{ labelPart?.name }}
               </div>
@@ -924,7 +924,7 @@
                 <div v-else class="text-[10px] text-muted my-2">Sin código</div>
               </div>
               <div class="w-full flex justify-between items-end">
-                <span class="text-[8px] text-gray-500 font-mono leading-none">{{ labelPart?.oem }}</span>
+                <span class="text-[8px] text-muted font-mono leading-none">{{ labelPart?.oem }}</span>
                 <span class="text-[13px] font-black leading-none">${{ Number(labelPart?.price || 0).toFixed(2) }}</span>
               </div>
             </div>

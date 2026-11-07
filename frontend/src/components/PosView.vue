@@ -303,7 +303,7 @@
           class="flex-1 overflow-y-auto p-4 sm:p-6 bg-surface-raised /50"
         >
           <div
-            class="w-[300px] mx-auto bg-surface text-black font-mono text-[11px] leading-tight pb-6 pt-4 px-2 shadow-md border border-line"
+            class="w-[300px] mx-auto bg-surface text-primary font-mono text-[11px] leading-tight pb-6 pt-4 px-2 shadow-md border border-line"
           >
             <div class="text-center mb-2">
               <div class="text-[15px] font-black uppercase tracking-tight">
@@ -827,7 +827,7 @@
 
     <!-- 打印区域 -->
     <div v-if="printData" class="print-only hidden" id="print-section">
-      <div class="font-mono text-xs w-[80mm] text-black mx-auto p-4 bg-surface">
+      <div class="font-mono text-xs w-[80mm] text-primary mx-auto p-4 bg-surface">
         <div class="text-center mb-2">
           <h2 class="text-base font-black">
             {{ systemConfig.company_name || "TOSTIYK (TK)" }}
