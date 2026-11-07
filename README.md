@@ -257,7 +257,24 @@ if result.rowcount == 0:
 第一件的库存却已被 `log_action` 提交。修法是：循环内只做扣减并记录明细，等**所有校验
 （含挂账信用额度）都通过后**才统一落审计日志。
 
-## 测试
+## 测试与 CI
+
+项目拥有完善的自动化测试与持续集成流水线：
+
+### 后端单元与集成测试
+使用 `pytest`，覆盖率为 **60%+**，包含 **111 passed** 用例。
+重点覆盖：财务算法（Dashboard/Analytics）、鉴权链路（JWT 撤单/脱敏）、POS 结账、并发扣库存/销账。
+
+### 前端 E2E 测试
+使用 `Playwright`，包含 **35 个** 核心业务流用例。
+覆盖：POS 收银闭环、打印预览、离线入队、移动端手势、客户还款/对账单、深色模式等。
+
+### GitHub Actions CI
+每次推送到 `main` 分支会自动触发：
+- `.github/workflows/ci.yml`：运行后端 pytest、前端 build 与产物大小检查。
+- `.github/workflows/e2e.yml`：自动拉起 PG + Redis + 后端服务，运行完整的 Playwright E2E 套件。
+
+> 旧的测试说明（关于 SQLite 测试库）保留如下，作为历史参考：
 
 `test_erp.py` 使用独立的**文件型** SQLite 测试库（`_test_erp.db`，已 gitignore）：
 
