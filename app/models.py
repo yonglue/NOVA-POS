@@ -356,7 +356,7 @@ class AdminUser(SQLModel, table=True):
     password_hash: str
     role: str = Field(default="super_admin")
     token_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
-    timestamp: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class StaffUser(SQLModel, table=True):
