@@ -84,3 +84,13 @@ _refactor_*/
 # ── 根目录散落的实验脚本（正式测试在 tests/） ──
 /test_*.py
 /test_*.png
+
+# ── 生产密钥与部署临时文件 ──
+.env
+**/.env
+**/.env.bak*
+**/*.bak
+**/*.bak2
+deploy/.env
+deploy/.env.*
+!deploy/.env.production.example

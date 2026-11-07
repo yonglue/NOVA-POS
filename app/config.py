@@ -126,11 +126,18 @@ STRICT_MIGRATION: bool = os.getenv("TK_STRICT_MIGRATION", "").strip().lower() in
 JWT_SECRET_FILE: Path = BASE_DIR / ".jwt_secret"
 
 
+# 已知占位值：显式写成这些等同于没配
+_JWT_SECRET_PLACEHOLDERS = frozenset({
+    "", "change-me", "changeme", "dev-only-change-me",
+    "dev-secret", "your-secret-here", "secret",
+})
+
+
 def _resolve_jwt_secret() -> tuple[str, str]:
     """返回 (密钥, 来源说明)。优先级：环境变量 > 本地密钥文件 > 新生成并落盘。"""
     from_env = os.getenv("TK_JWT_SECRET", "").strip()
-    # 显式写成开发占位值等同于没配，避免误以为已经安全
-    if from_env and from_env != DEV_JWT_SECRET:
+    # 只排除已知占位值，其他任何非空值视为运维显式配置
+    if from_env and from_env.lower() not in _JWT_SECRET_PLACEHOLDERS:
         return from_env, "环境变量 TK_JWT_SECRET"
 
     if JWT_SECRET_FILE.is_file():
