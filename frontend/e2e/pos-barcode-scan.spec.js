@@ -29,12 +29,12 @@ test.beforeAll(async ({ request }) => {
   // 幂等造商品（price=50, 带 barcode）
   const parts = await (await request.get(`${API_BASE}/api/parts`, { headers })).json()
   if (!parts.find(p => p.oem === FIXTURE_OEM)) {
-    const r = await request.post(`${API_BASE}/api/parts`, {
+    const r = await request.post(`${API_BASE}/api/parts/json`, {
       headers,
-      multipart: {
+      data: {
         oem: FIXTURE_OEM, name: 'E2E BARCODE SCAN',
         brand: 'GENERAL', category: '未分类',
-        stock: '999', price: '50.00',
+        stock: 999, price: '50.00',
         cost_price: '20.00', tax_rate: '0.16',
         barcode: FIXTURE_BARCODE
       }
