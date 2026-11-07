@@ -269,9 +269,14 @@ if result.rowcount == 0:
 使用 `Playwright`，包含 **35 个** 核心业务流用例。
 覆盖：POS 收银闭环、打印预览、离线入队、移动端手势、客户还款/对账单、深色模式等。
 
+### 数据库灾备演练 (DBA Drill)
+项目内置了严苛的灾备恢复测试脚本（`scripts/drill_backup_restore.py`）。
+该脚本会自动执行：插入标记数据 → `pg_dump` 备份 → 销毁数据库表 → `psql` 恢复 → 校验数据一致性。
+这确保了在任何灾难场景下，导出的 `.sql` 备份文件都是100%可靠、可恢复的。
+
 ### GitHub Actions CI
 每次推送到 `main` 分支会自动触发：
-- `.github/workflows/ci.yml`：运行后端 pytest、前端 build 与产物大小检查。
+- `.github/workflows/ci.yml`：运行后端 pytest、前端 build、**灾备恢复演练**与产物大小检查。
 - `.github/workflows/e2e.yml`：自动拉起 PG + Redis + 后端服务，运行完整的 Playwright E2E 套件。
 
 > 旧的测试说明（关于 SQLite 测试库）保留如下，作为历史参考：
