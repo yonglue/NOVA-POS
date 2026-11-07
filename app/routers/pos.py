@@ -24,6 +24,7 @@ from app.models import (
 )
 from app.schemas import HeldOrderCreatePayload, POSOrderCreatePayload, ShiftHandoverPayload
 from app.services.numbering import make_order_no
+import app.services.pos_checkout as pos_checkout
 from app.services.audit import log_action
 from app.plugins.fmcg.services import unit as unit_service
 from app.plugins.fmcg.services.exceptions import FmcgError
@@ -103,247 +104,115 @@ def create_pos_order(
     if cached is not None:
         return cached
 
-    client_name = payload.client_name.strip() if payload.client_name else "Cliente General"
-
-    client = None
-    if payload.client_id is not None:
-        client = session.get(Client, payload.client_id)
-        if not client:
-            raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
-        client_name = client.name
-    else:
-        matches = session.exec(select(Client).where(Client.name == client_name)).all()
-        if len(matches) == 1:
-            client = matches[0]
-        elif len(matches) > 1 and _is_debt_payment(payload.payment_method):
-            raise HTTPException(
-                status_code=400,
-                detail=t("DUPLICATE_CLIENT_NAME", client_name=client_name),
-            )
-
-    merged_items_map = {}
-    for item in payload.items:
-        unit_key = (item.unit_code or "").strip().lower() or None
-        merge_key = (
-            item.oem,
-            (item.brand or "GENERAL").strip(),
-            str(_money(item.price)),
-            unit_key,
-        )
-        if merge_key in merged_items_map:
-            merged_items_map[merge_key].quantity += item.quantity
-        else:
-            merged_items_map[merge_key] = type(item)(
-                oem=item.oem,
-                name=item.name,
-                brand=merge_key[1],
-                price=item.price,
-                quantity=item.quantity,
-                unit_code=item.unit_code,
-            )
-    deduped_items = list(merged_items_map.values())
-
-    if not deduped_items:
-        raise HTTPException(status_code=400, detail=t("ORDER_EMPTY"))
-
-    total_base_amount = Decimal("0.00")
-    total_tax_amount = Decimal("0.00")
-    order_items_to_create = []
-
-    for item in deduped_items:
-        if item.quantity <= 0:
-            raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
-
-        part = _resolve_part(session, item.oem, item.brand)
-        part_id = part.id
-        part_name = part.name
-
-        # 🌟 大段3.A：销售单位 → base 单位库存扣减量
-        base_qty = _resolve_base_qty(session, part, item)
-        
-
-        # 🌟 新增：从数据库获取真实进价
-        part_cost_price = Decimal(str(getattr(part, "cost_price", 0.0)))
-
-        result = session.exec(
-            update(AutoPart)
-            .where(AutoPart.id == part_id, AutoPart.stock >= base_qty)
-            .values(stock=AutoPart.stock - base_qty)
-        )
-        if result.rowcount != 1:
-            session.rollback()
-            current = session.get(AutoPart, part_id)
-            available = current.stock if current else 0
-            raise HTTPException(status_code=400, detail=t("INSUFFICIENT_STOCK", part_name=part_name, available=available))
-
-        d_price = Decimal(str(item.price))
-        if d_price <= 0:
-            session.rollback()
-            raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
-        d_quantity = Decimal(str(item.quantity))
-        line_total = _money(d_price * d_quantity)
-
-        session.add(InventoryTransaction(
-            part_oem=item.oem,
-            part_name=item.name,
-            type="OUT",
-            quantity=base_qty,  # 库存流水记录真实移动量
-            unit_price=float(d_price),
-            total_amount=float(line_total),
-            customer_or_supplier=client_name,
-        ))
-
-        item_tax_rate = Decimal(str(getattr(part, "tax_rate", 0.16)))
-        
-        if item_tax_rate > 0:
-            base_sub = _money(line_total / (Decimal("1.0") + item_tax_rate))
-            tax_sub = _money(line_total - base_sub)
-        else:
-            base_sub = line_total
-            tax_sub = Decimal("0.00")
-
-        total_base_amount += base_sub
-        total_tax_amount += tax_sub
-
-        order_items_to_create.append({
-            "part_id": part_id,
-            "oem": item.oem,
-            "name": item.name,
-            "quantity": item.quantity,
-            "base_quantity": base_qty,
-            "unit_code": (item.unit_code or None),
-            "price_usd": float(d_price),
-            "subtotal_usd": float(line_total),
-            "cost_price_usd": float(part_cost_price), # 🌟 新增：把进价带上
-            "tax_rate": float(item_tax_rate),
-            "base_subtotal_usd": float(base_sub),
-            "tax_subtotal_usd": float(tax_sub),
-        })
-
-    goods_total_usd = _money(total_base_amount + total_tax_amount)
-
-    igtf_amount = _money(payload.igtf_amount)
-    if igtf_amount < 0:
-        session.rollback()
-        raise HTTPException(status_code=400, detail=t("IGTF_NEGATIVE"))
-    max_igtf = _money(goods_total_usd * Decimal("0.03")) + Decimal("0.01")
-    if igtf_amount > max_igtf:
-        session.rollback()
-        raise HTTPException(status_code=400, detail=t("IGTF_EXCEEDED", max_igtf=max_igtf))
-
-    total_usd = _money(goods_total_usd + igtf_amount)
-
-    if _is_debt_payment(payload.payment_method):
-        if client is None:
-            session.rollback()
-            raise HTTPException(
-                status_code=400,
-                detail=f"挂账客户不存在: {client_name}，请先在客户档案中建档",
-            )
-        projected_debt = _money(Decimal(str(client.debt)) + total_usd)
-        credit_limit = _money(client.credit_limit)
-        if projected_debt > credit_limit:
-            session.rollback()
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"超出客户信用额度：当前欠款 ${_money(client.debt):.2f}，"
-                    f"本次 ${total_usd:.2f}，上限 ${credit_limit:.2f}"
-                ),
-            )
-    
-    d_bcv_rate = Decimal(str(payload.bcv_rate))
-    if d_bcv_rate <= 0:
-        session.rollback()
-        raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
-    total_bs = _money(total_usd * d_bcv_rate)
-    
-    order_no = make_order_no()
-
-    is_debt = _is_debt_payment(payload.payment_method)
-    
-    payment_status = "UNPAID" if is_debt else "PAID"
-    paid_amount = 0.0 if is_debt else float(total_usd)
-    due_date = None
-    if is_debt and client and client.payment_terms:
-        due_date = datetime.now() + timedelta(days=client.payment_terms)
-
-    new_order = Order(
-        order_no=order_no,
-        client_name=client_name,
-        client_id=client.id if client else None,
-        request_id=request_id,
-        operator=actor.username,
-        base_amount_usd=float(total_base_amount),
-        tax_amount_usd=float(total_tax_amount),
-        igtf_amount_usd=float(igtf_amount),
-        total_usd=float(total_usd),
-        total_bs=float(total_bs),
-        bcv_rate=float(d_bcv_rate),
-        payment_method=payload.payment_method,
-        payment_reference=payload.payment_reference,
-        payment_splits=json.dumps(payload.payment_splits) if payload.payment_splits else None,
-        status="COMPLETED",
-        payment_status=payment_status,
-        paid_amount_usd=paid_amount,
-        due_date=due_date,
-    )
-    session.add(new_order)
     try:
-        session.flush()
+        # 1. 查客户
+        client, client_name = pos_checkout.resolve_client(session, payload)
+
+        # 2. 合并购物车
+        deduped_items = pos_checkout.merge_cart_items(payload.items)
+        if not deduped_items:
+            raise HTTPException(status_code=400, detail=t("ORDER_EMPTY"))
+
+        # 3. 处理明细（扣库存、算税、生成流水）
+        total_base, total_tax, items_to_create = pos_checkout.prepare_order_items(
+            session, deduped_items, client_name
+        )
+
+        # 4. 计算总额并校验 IGTF
+        goods_total, igtf_amount = pos_checkout.validate_totals(total_base, total_tax, payload.igtf_amount)
+        total_usd = pos_checkout.money(goods_total + igtf_amount)
+
+        is_debt = pos_checkout.is_debt_payment(payload.payment_method)
+
+        # 5. 挂账预校验（防并发超额度）
+        if is_debt:
+            if client is None:
+                raise HTTPException(status_code=400, detail=f"挂账客户不存在: {client_name}，请先在客户档案中建档")
+            projected_debt = pos_checkout.money(Decimal(str(client.debt)) + total_usd)
+            credit_limit = pos_checkout.money(client.credit_limit)
+            if projected_debt > credit_limit:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"超出客户信用额度：当前欠款 ${pos_checkout.money(client.debt):.2f}，本次 ${total_usd:.2f}，上限 ${credit_limit:.2f}"
+                )
+
+        # 6. 汇率校验与计算 Bs 总额
+        d_bcv_rate = Decimal(str(payload.bcv_rate))
+        if d_bcv_rate <= 0:
+            raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
+        total_bs = pos_checkout.money(total_usd * d_bcv_rate)
+
+        # 7. 生成订单头
+        order_no = make_order_no()
+        payment_status = "UNPAID" if is_debt else "PAID"
+        paid_amount = 0.0 if is_debt else float(total_usd)
+        due_date = None
+        if is_debt and client and client.payment_terms:
+            due_date = datetime.now() + timedelta(days=client.payment_terms)
+
+        new_order = Order(
+            order_no=order_no,
+            client_name=client_name,
+            client_id=client.id if client else None,
+            request_id=request_id,
+            operator=actor.username,
+            base_amount_usd=float(total_base),
+            tax_amount_usd=float(total_tax),
+            igtf_amount_usd=float(igtf_amount),
+            total_usd=float(total_usd),
+            total_bs=float(total_bs),
+            bcv_rate=float(d_bcv_rate),
+            payment_method=payload.payment_method,
+            payment_reference=payload.payment_reference,
+            payment_splits=json.dumps(payload.payment_splits) if payload.payment_splits else None,
+            status="COMPLETED",
+            payment_status=payment_status,
+            paid_amount_usd=paid_amount,
+            due_date=due_date,
+        )
+        session.add(new_order)
+        session.flush() # 获取 new_order.id
+
+        # 8. 批量生成订单明细
+        for oi in items_to_create:
+            session.add(OrderItem(order_id=new_order.id, **oi))
+
+        # 9. 原子更新客户欠款
+        if is_debt:
+            debt_updated = session.exec(
+                update(Client)
+                .where(
+                    Client.id == client.id,
+                    Client.debt + float(total_usd) <= Client.credit_limit,
+                )
+                .values(debt=Client.debt + float(total_usd))
+            )
+            if debt_updated.rowcount != 1:
+                raise HTTPException(status_code=400, detail=t("CREDIT_LIMIT_EXCEEDED"))
+
+        order_id = new_order.id
+        session.commit()
+
+        log_action(
+            session, actor.username, actor.role, "POS_ORDER",
+            f"POS开单完成, 单号: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, 总计: ${total_usd:.2f}"
+        )
+
+        return {"status": "success", "order_no": order_no, "order_id": order_id}
+
     except IntegrityError:
         session.rollback()
         cached = _idempotent_response(session, request_id)
         if cached is not None:
             return cached
         raise HTTPException(status_code=409, detail=t("ORDER_CREATE_CONFLICT"))
-
-    for oi in order_items_to_create:
-        session.add(OrderItem(
-            order_id=new_order.id,
-            part_id=oi["part_id"],
-            oem=oi["oem"],
-            name=oi["name"],
-            quantity=oi["quantity"],
-            base_quantity=oi["base_quantity"],
-            unit_code=oi["unit_code"],
-            price_usd=oi["price_usd"],
-            subtotal_usd=oi["subtotal_usd"],
-            cost_price_usd=oi["cost_price_usd"], # 🌟 新增：把进价写入数据库
-            tax_rate=oi["tax_rate"],
-            base_subtotal_usd=oi["base_subtotal_usd"],
-            tax_subtotal_usd=oi["tax_subtotal_usd"],
-        ))
-
-    if _is_debt_payment(payload.payment_method):
-        debt_updated = session.exec(
-            update(Client)
-            .where(
-                Client.id == client.id,
-                Client.debt + float(total_usd) <= Client.credit_limit,
-            )
-            .values(debt=Client.debt + float(total_usd))
-        )
-        if debt_updated.rowcount != 1:
-            session.rollback()
-            raise HTTPException(
-                status_code=400,
-                detail=t("CREDIT_LIMIT_EXCEEDED"),
-            )
-
-    order_id = new_order.id
-    try:
-        session.commit()
-    except IntegrityError:
+    except HTTPException:
         session.rollback()
-        cached = _idempotent_response(session, request_id)
-        if cached is not None:
-            return cached
-        raise HTTPException(status_code=409, detail=t("ORDER_SAVE_CONFLICT"))
-
-    log_action(session, actor.username, actor.role, "POS_ORDER", f"POS开单完成, 单号: {order_no}, Base: ${total_base_amount:.2f}, IVA: ${total_tax_amount:.2f}, IGTF: ${igtf_amount:.2f}, 总计: ${total_usd:.2f}")
-
-    return {"status": "success", "order_no": order_no, "order_id": order_id}
+        raise
+    except Exception as e:
+        session.rollback()
+        print(f"❌ 结账异常: {e}")
+        raise HTTPException(status_code=500, detail="Error interno al procesar el pago")
 
 
 @router.get("/api/pos/orders")

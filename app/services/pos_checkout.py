@@ -1,0 +1,191 @@
+"""
+POS 结账核心业务逻辑。
+注意：此模块内部绝对不能调用 session.commit()，事务控制完全交由路由层负责。
+"""
+from decimal import Decimal, ROUND_HALF_UP
+from datetime import datetime, timedelta
+from typing import List, Optional, Tuple
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select, update
+
+from app.models import AutoPart, Client, Order, OrderItem, InventoryTransaction
+from app.schemas import POSOrderCreatePayload
+from app.services.numbering import make_order_no
+from app.plugins.fmcg.services import unit as unit_service
+from app.plugins.fmcg.services.exceptions import FmcgError
+from app.i18n import t
+from fastapi import HTTPException
+
+_DEBT_KEYWORDS = ("Fiado", "Debt", "挂账")
+
+
+def is_debt_payment(payment_method: str) -> bool:
+    return any(k in payment_method for k in _DEBT_KEYWORDS)
+
+
+def money(value) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def merge_cart_items(items: List) -> List:
+    """合并购物车中重复的商品项（根据 OEM, 品牌, 价格, 单位）"""
+    merged = {}
+    for item in items:
+        unit_key = (item.unit_code or "").strip().lower() or None
+        merge_key = (
+            item.oem,
+            (item.brand or "GENERAL").strip(),
+            str(money(item.price)),
+            unit_key,
+        )
+        if merge_key in merged:
+            merged[merge_key].quantity += item.quantity
+        else:
+            merged[merge_key] = type(item)(
+                oem=item.oem,
+                name=item.name,
+                brand=merge_key[1],
+                price=item.price,
+                quantity=item.quantity,
+                unit_code=item.unit_code,
+            )
+    return list(merged.values())
+
+
+def resolve_client(session: Session, payload: POSOrderCreatePayload) -> Tuple[Optional[Client], str]:
+    """根据 ID 或 名字 查找客户"""
+    client_name = payload.client_name.strip() if payload.client_name else "Cliente General"
+    client = None
+
+    if payload.client_id is not None:
+        client = session.get(Client, payload.client_id)
+        if not client:
+            raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+        client_name = client.name
+    else:
+        matches = session.exec(select(Client).where(Client.name == client_name)).all()
+        if len(matches) == 1:
+            client = matches[0]
+        elif len(matches) > 1 and is_debt_payment(payload.payment_method):
+            raise HTTPException(
+                status_code=400,
+                detail=t("DUPLICATE_CLIENT_NAME", client_name=client_name),
+            )
+    return client, client_name
+
+
+def resolve_part(session: Session, oem: str, brand: Optional[str]) -> AutoPart:
+    """根据 OEM 和 品牌 查找唯一商品"""
+    matches = session.exec(select(AutoPart).where(AutoPart.oem == oem)).all()
+    if not matches:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND", oem=oem))
+    if len(matches) > 1:
+        wanted = (brand or "").strip()
+        matches = [p for p in matches if p.brand == wanted]
+        if len(matches) != 1:
+            raise HTTPException(status_code=400, detail=t("OEM_AMBIGUOUS_BRAND", oem=oem))
+    return matches[0]
+
+
+def resolve_base_qty(session: Session, part: AutoPart, item) -> int:
+    """单位换算：销售单位 -> base 单位"""
+    code = (item.unit_code or "").strip()
+    if not code:
+        return item.quantity
+    if not unit_service.has_any_units(session, part.id):
+        return item.quantity
+    try:
+        return unit_service.resolve_to_base_int(session, part.id, code, item.quantity)
+    except FmcgError as e:
+        raise HTTPException(status_code=400, detail=t("UNIT_CONVERSION_FAILED", error=str(e)))
+
+
+def prepare_order_items(session: Session, deduped_items: List, client_name: str) -> Tuple[Decimal, Decimal, List[dict]]:
+    """
+    处理每个商品：扣减库存、生成库存流水、计算税费。
+    ⚠️ 注意：这里包含数据库更新操作，但绝不在此处 commit。
+    """
+    total_base_amount = Decimal("0.00")
+    total_tax_amount = Decimal("0.00")
+    order_items_to_create = []
+
+    for item in deduped_items:
+        if item.quantity <= 0:
+            raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
+
+        part = resolve_part(session, item.oem, item.brand)
+        part_id = part.id
+        part_name = part.name
+        base_qty = resolve_base_qty(session, part, item)
+        part_cost_price = Decimal(str(getattr(part, "cost_price", 0.0)))
+
+        # 原子扣库存
+        result = session.exec(
+            update(AutoPart)
+            .where(AutoPart.id == part_id, AutoPart.stock >= base_qty)
+            .values(stock=AutoPart.stock - base_qty)
+        )
+        if result.rowcount != 1:
+            current = session.get(AutoPart, part_id)
+            available = current.stock if current else 0
+            raise HTTPException(status_code=400, detail=t("INSUFFICIENT_STOCK", part_name=part_name, available=available))
+
+        d_price = Decimal(str(item.price))
+        if d_price <= 0:
+            raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
+        d_quantity = Decimal(str(item.quantity))
+        line_total = money(d_price * d_quantity)
+
+        # 生成库存流水
+        session.add(InventoryTransaction(
+            part_oem=item.oem,
+            part_name=item.name,
+            type="OUT",
+            quantity=base_qty,
+            unit_price=float(d_price),
+            total_amount=float(line_total),
+            customer_or_supplier=client_name,
+        ))
+
+        # 算税
+        item_tax_rate = Decimal(str(getattr(part, "tax_rate", 0.16)))
+        if item_tax_rate > 0:
+            base_sub = money(line_total / (Decimal("1.0") + item_tax_rate))
+            tax_sub = money(line_total - base_sub)
+        else:
+            base_sub = line_total
+            tax_sub = Decimal("0.00")
+
+        total_base_amount += base_sub
+        total_tax_amount += tax_sub
+
+        order_items_to_create.append({
+            "part_id": part_id,
+            "oem": item.oem,
+            "name": item.name,
+            "quantity": item.quantity,
+            "base_quantity": base_qty,
+            "unit_code": (item.unit_code or None),
+            "price_usd": float(d_price),
+            "subtotal_usd": float(line_total),
+            "cost_price_usd": float(part_cost_price),
+            "tax_rate": float(item_tax_rate),
+            "base_subtotal_usd": float(base_sub),
+            "tax_subtotal_usd": float(tax_sub),
+        })
+
+    return total_base_amount, total_tax_amount, order_items_to_create
+
+
+def validate_totals(total_base: Decimal, total_tax: Decimal, igtf_amount: Decimal):
+    """校验总价与 IGTF"""
+    goods_total = money(total_base + total_tax)
+    igtf = money(igtf_amount)
+    if igtf < 0:
+        raise HTTPException(status_code=400, detail=t("IGTF_NEGATIVE"))
+    
+    max_igtf = money(goods_total * Decimal("0.03")) + Decimal("0.01")
+    if igtf > max_igtf:
+        raise HTTPException(status_code=400, detail=t("IGTF_EXCEEDED", max_igtf=max_igtf))
+        
+    return goods_total, igtf
