@@ -410,7 +410,7 @@ def get_supplier_statement(
     orders = session.exec(select(PurchaseOrder).where(PurchaseOrder.supplier_id == supplier_id)).all()
     payments = session.exec(select(SupplierPaymentRecord).where(SupplierPaymentRecord.supplier_id == supplier_id)).all()
     
-    pdf_bytes = generate_supplier_statement(sup, orders, payments, lang=lang)
+    pdf_bytes = generate_supplier_statement(sup, orders, payments, lang=lang, db_session=session)
     
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
