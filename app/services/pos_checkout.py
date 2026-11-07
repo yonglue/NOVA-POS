@@ -189,3 +189,92 @@ def validate_totals(total_base: Decimal, total_tax: Decimal, igtf_amount: Decima
         raise HTTPException(status_code=400, detail=t("IGTF_EXCEEDED", max_igtf=max_igtf))
         
     return goods_total, igtf
+
+
+def validate_payment_splits(splits: Optional[dict], total_usd: Decimal, bcv_rate: Decimal) -> None:
+    """校验混合支付明细的总额是否与订单总额匹配（容差 0.05 美元）"""
+    if not splits:
+        return
+        
+    # 兼容前端传来的拆分格式 (cashUsd, cardPos, pagoMovil, cashBs)
+    calc_total_usd = Decimal("0.0")
+    
+    # 假设 汇率按提供的 bcv_rate 算
+    cash_usd = Decimal(str(splits.get("cashUsd", 0)))
+    card_pos = Decimal(str(splits.get("cardPos", 0)))
+    pago_movil = Decimal(str(splits.get("pagoMovil", 0)))
+    cash_bs = Decimal(str(splits.get("cashBs", 0)))
+    
+    calc_total_usd += cash_usd
+    if bcv_rate > 0:
+        calc_total_usd += (card_pos / bcv_rate)
+        calc_total_usd += (pago_movil / bcv_rate)
+        calc_total_usd += (cash_bs / bcv_rate)
+        
+    diff = abs(calc_total_usd - total_usd)
+    if diff > Decimal("0.05"):
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Error de cuadre: El total de los pagos (${calc_total_usd:.2f}) no coincide con el total de la factura (${total_usd:.2f})"
+        )
+
+
+
+def process_refund_transactions(session: Session, order: Order, order_no: str) -> None:
+    """处理退货时的资金与库存回滚"""
+    # 1. 回滚库存
+    for item in order.items:
+        part = session.get(AutoPart, item.part_id) if item.part_id else None
+        if part is not None and part.oem != item.oem:
+            part = None
+        if part is None:
+            candidates = session.exec(select(AutoPart).where(AutoPart.oem == item.oem)).all()
+            if len(candidates) != 1:
+                raise HTTPException(status_code=409, detail=t("REFUND_ITEM_AMBIGUOUS", oem=item.oem))
+            part = candidates[0]
+
+        refund_base_qty = item.base_quantity if item.base_quantity and item.base_quantity > 0 else item.quantity
+        restored = session.exec(
+            update(AutoPart)
+            .where(AutoPart.id == part.id)
+            .values(stock=AutoPart.stock + refund_base_qty)
+        )
+        if restored.rowcount != 1:
+            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
+
+        session.add(InventoryTransaction(
+            part_oem=part.oem,
+            part_name=item.name,
+            type="REFUND",
+            quantity=refund_base_qty,
+            unit_price=item.price_usd,
+            total_amount=item.subtotal_usd,
+            customer_or_supplier=f"退货回滚-{order.client_name}",
+        ))
+
+    # 2. 资金回滚（处理欠款 与 退款流水）
+    is_debt = is_debt_payment(order.payment_method)
+    client = None
+    if is_debt:
+        if order.client_id is not None:
+            client = session.get(Client, order.client_id)
+        else:
+            candidates = session.exec(select(Client).where(Client.name == order.client_name)).all()
+            if len(candidates) == 1:
+                client = candidates[0]
+        
+        if not client:
+            raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_GONE"))
+
+        # 冲减欠款
+        unpaid_amount = max(0.0, order.total_usd - (order.paid_amount_usd or 0.0))
+        if unpaid_amount > 0:
+            reversed_debt = session.exec(
+                update(Client)
+                .where(Client.id == client.id)
+                .values(debt=Client.debt - unpaid_amount)
+            )
+            if reversed_debt.rowcount != 1:
+                raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
+
+

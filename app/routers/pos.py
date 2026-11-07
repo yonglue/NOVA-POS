@@ -142,6 +142,9 @@ def create_pos_order(
             raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
         total_bs = pos_checkout.money(total_usd * d_bcv_rate)
 
+        # 🌟 新增：资金守恒校验，防止前端传的明细与总额不符
+        pos_checkout.validate_payment_splits(payload.payment_splits, total_usd, d_bcv_rate)
+
         # 7. 生成订单头
         order_no = make_order_no()
         payment_status = "UNPAID" if is_debt else "PAID"
@@ -317,89 +320,31 @@ def refund_pos_order(
         raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
     order_no = order.order_no
 
-    claimed = session.exec(
-        update(Order)
-        .where(Order.id == order_id, Order.status != "REFUNDED")
-        .values(status="REFUNDED")
-    )
-    if claimed.rowcount == 0:
-        session.rollback()
-        raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
-
-    for item in order.items:
-        part = session.get(AutoPart, item.part_id) if item.part_id else None
-        if part is not None and part.oem != item.oem:
-            part = None
-        if part is None:
-            candidates = session.exec(select(AutoPart).where(AutoPart.oem == item.oem)).all()
-            if len(candidates) != 1:
-                session.rollback()
-                raise HTTPException(
-                    status_code=409,
-                    detail=t("REFUND_ITEM_AMBIGUOUS", oem=item.oem),
-                )
-            part = candidates[0]
-
-        # 🌟 修复 P0：兼容旧订单，优先使用 base_quantity 回补真实库存
-        refund_base_qty = item.base_quantity if item.base_quantity and item.base_quantity > 0 else item.quantity
-        restored = session.exec(
-            update(AutoPart)
-            .where(AutoPart.id == part.id)
-            .values(stock=AutoPart.stock + refund_base_qty)
+    try:
+        # 1. 抢占订单状态
+        claimed = session.exec(
+            update(Order)
+            .where(Order.id == order_id, Order.status != "REFUNDED")
+            .values(status="REFUNDED")
         )
-        if restored.rowcount != 1:
-            session.rollback()
-            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
+        if claimed.rowcount == 0:
+            raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
 
-        session.add(InventoryTransaction(
-            part_oem=part.oem,
-            part_name=item.name,
-            type="REFUND",
-            quantity=refund_base_qty,
-            unit_price=item.price_usd,
-            total_amount=item.subtotal_usd,
-            customer_or_supplier=f"退货回滚-{order.client_name}",
-        ))
+        # 2. 调用 Service 处理库存、欠款与资金回滚
+        pos_checkout.process_refund_transactions(session, order, order_no)
 
-    if _is_debt_payment(order.payment_method):
-        if order.client_id is not None:
-            client = session.get(Client, order.client_id)
-            if client is None:
-                session.rollback()
-                raise HTTPException(
-                    status_code=409,
-                    detail=t("REFUND_CLIENT_GONE"),
-                )
-        else:
-            candidates = session.exec(
-                select(Client).where(Client.name == order.client_name)
-            ).all()
-            if len(candidates) != 1:
-                session.rollback()
-                raise HTTPException(
-                    status_code=409,
-                    detail=t("REFUND_CLIENT_AMBIGUOUS", client_name=order.client_name),
-                )
-            client = candidates[0]
-
-        # 🌟 修复 P0：只冲减未支付的欠款，防止客户欠款变成负数
-        unpaid_amount = max(0.0, order.total_usd - (order.paid_amount_usd or 0.0))
-        print(f"🚨 退货调试: 订单总额={order.total_usd}, 已付={order.paid_amount_usd}, 应扣欠款={unpaid_amount}, 客户当前欠款={client.debt}")
+        session.commit()
+        log_action(session, actor.username, actor.role, "POS_REFUND", f"执行POS退货, 单号: {order_no}")
         
-        if unpaid_amount > 0:
-            reversed_debt = session.exec(
-                update(Client)
-                .where(Client.id == client.id)
-                .values(debt=Client.debt - unpaid_amount)
-            )
-            if reversed_debt.rowcount != 1:
-                session.rollback()
-                raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
-
-    session.commit()
-
-    log_action(session, actor.username, actor.role, "POS_REFUND", f"执行POS退货, 单号: {order_no}")
-    return {"status": "success", "message": f"订单 {order_no} 已成功退货并回滚库存！"}
+        return {"status": "success", "message": f"订单 {order_no} 已成功退货并回滚库存！"}
+        
+    except HTTPException:
+        session.rollback()
+        raise
+    except Exception as e:
+        session.rollback()
+        print(f"❌ 退货发生异常: {e}")
+        raise HTTPException(status_code=500, detail="Error interno al procesar el reembolso")
 
 
 @router.get("/api/held-orders")
