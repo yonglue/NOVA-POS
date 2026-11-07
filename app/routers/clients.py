@@ -63,9 +63,14 @@ def create_client(
     session.add(client)
     session.commit()
     session.refresh(client)
+    
+    # 修复事务过期 Bug：必须在 log_action 之前 dump，否则 log_action 的 commit 会让对象失效
+    client_data = client.model_dump()
+    
     log_action(session=session, username=actor.username, role=actor.role, action="CREATE_CLIENT",
                details=f"新增客户: {client.name} (RIF: {client.rif_or_cedula})")
-    return client.model_dump()
+    
+    return client_data
 
 
 @router.get("/api/clients/paginated")
@@ -151,7 +156,8 @@ def get_client(
     client = session.get(Client, client_id)
     if not client:
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
-    return client.model_dump()
+    client_data = client.model_dump()
+    return client_data
 
 @router.put("/api/clients/{client_id}")
 def update_client(
