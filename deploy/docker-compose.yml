@@ -14,6 +14,16 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    restart: always
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   backend:
     image: tos-erp-backend:v1.0
     build:
@@ -22,6 +32,8 @@ services:
     restart: unless-stopped
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     volumes:
       - ../uploads:/app/uploads
@@ -34,6 +46,9 @@ services:
       - TK_STRICT_SECURITY=0
       - TK_ADMIN_USER=admin
       - TK_JWT_SECRET=prod_secret_change_me_in_delivery
+      - TK_RATELIMIT_BACKEND=redis
+      - TK_REDIS_URL=redis://redis:6379/0
+      - WEB_CONCURRENCY=2
     expose:
       - "8000"
 

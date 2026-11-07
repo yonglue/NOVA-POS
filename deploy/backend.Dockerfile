@@ -19,4 +19,7 @@ COPY . .
 EXPOSE 8000
 
 # 启动命令（启动时会由 app/main.py 自动执行 alembic 迁移）
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 多 worker：由 WEB_CONCURRENCY 控制（默认 2）。
+# 必须配合 TK_RATELIMIT_BACKEND=redis，否则每个 worker 各算各的限流。
+# exec 让 uvicorn 成为 1 号进程，正确接收 SIGTERM。
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2}"]

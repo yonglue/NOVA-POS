@@ -12,6 +12,9 @@ sqlmodel==0.0.48
 SQLAlchemy==2.1.4
 pydantic==2.14.0
 
+# --- 多 worker 限流后端（TK_RATELIMIT_BACKEND=redis 时需要）---
+redis==5.2.1
+
 # --- 外部数据抓取（BCV 汇率）---
 requests==2.34.2
 beautifulsoup4==4.15.0

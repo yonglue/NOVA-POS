@@ -18,3 +18,24 @@ __pycache__
 .DS_Store
 test-results
 playwright-report
+# ── 生产密钥与运行期文件（绝对不能进镜像）──
+.env
+.env.production
+.jwt_secret
+_refactor_*/
+tos_erp.db
+_test_erp.db
+*.db-journal
+*.db-wal
+
+# ── 重构/实验残留 ──
+tests/
+docs/
+*.bak
+versions.bak/
+
+# ── 本机脚本 ──
+start.sh
+stop.sh
+backend*.log
+frontend.log
