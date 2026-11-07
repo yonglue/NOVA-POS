@@ -205,8 +205,9 @@
                 <!-- 保留原本的操作按钮 -->
                 <div class="flex justify-center gap-2">
                   <!-- 原有的打印和删除按钮（需根据你实际代码保留，这里用你截图中的功能示意） -->
-                  <button class="text-xs text-accent dark:text-accent hover:text-accent-hover">Doc</button>
-                  <button class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:text-rose-400">Eliminar</button>
+                  <button @click="handleRepayClick(c)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 font-bold" title="登记还款">Cobrar</button>
+                  <button @click="handleStatementClick(c)" class="text-xs text-accent dark:text-accent hover:text-accent-hover" title="对账单">Doc</button>
+                  <button @click="$emit('delete-client', c)" class="text-xs text-rose-500 dark:text-rose-400 hover:text-rose-600">Eliminar</button>
                 </div>
               </td>
             </tr>
@@ -1209,6 +1210,16 @@ const saveClient = async () => {
   } finally {
     isSavingEdit.value = false;
   }
+};
+
+const handleRepayClick = (client) => {
+  openDetailDrawer(client);
+  switchToRepay();
+};
+
+const handleStatementClick = (client) => {
+  currentClient.value = { ...client };
+  openStatementModal();
 };
 
 const switchToRepay = () => {
