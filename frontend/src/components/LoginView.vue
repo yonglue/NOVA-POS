@@ -3,17 +3,17 @@
     class="h-[100dvh] w-full overflow-y-auto flex bg-surface-raised dark:bg-[#0b1120] transition-colors duration-300 relative selection:bg-accent/30"
   >
     <div
-      class="fixed -top-32 -left-32 w-[500px] h-[500px] bg-accent/20 dark:bg-accent/15 rounded-full blur-[120px] pointer-events-none animate-pulse-slow"
+      class="fixed -top-32 -left-32 w-[500px] h-[500px] bg-accent/20 dark:bg-accent/10 rounded-full blur-[120px] pointer-events-none animate-pulse-slow"
     ></div>
     <div
-      class="fixed -bottom-32 -right-32 w-[500px] h-[500px] bg-indigo-500/20 /15 rounded-full blur-[120px] pointer-events-none animate-pulse-slow"
+      class="fixed -bottom-32 -right-32 w-[500px] h-[500px] bg-indigo-500/20 dark:bg-indigo-500/10 rounded-full blur-[120px] pointer-events-none animate-pulse-slow"
       style="animation-delay: 2s"
     ></div>
 
     <div class="fixed top-6 right-6 z-50">
       <button
         @click="toggleThemeWithTransition($event)"
-        class="w-11 h-11 rounded-xl flex items-center justify-center backdrop-blur-md border border-line/80 /60 bg-surface/60 /60 shadow-sm hover:scale-105 active:scale-95 transition-all duration-300"
+        class="w-11 h-11 rounded-xl flex items-center justify-center backdrop-blur-md border border-line/80 bg-surface/80 dark:bg-slate-800/60 shadow-sm hover:scale-105 active:scale-95 transition-all duration-300"
       >
         <Sun v-if="isDark" :size="20" class="text-amber-400" />
         <Moon v-else :size="20" class="text-indigo-500" />
@@ -88,10 +88,10 @@
                 v-model="setupForm.username"
                 type="text"
                 :class="[
-                  'w-full bg-surface-raised/70 /50 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
+                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
                   hasSetupUsernameError
                     ? 'input-error border-rose-500 ring-rose-500/10 animate-shake'
-                    : 'border-line  focus:border-accent focus:ring-0',
+                    : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
                 :placeholder="'Usar admin por defecto'"
                 @input="
@@ -110,10 +110,10 @@
                 v-model="setupForm.password"
                 type="password"
                 :class="[
-                  'w-full bg-surface-raised/70 /50 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
+                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
                   hasSetupPasswordError
                     ? 'input-error border-rose-500 ring-rose-500/10 animate-shake'
-                    : 'border-line  focus:border-accent focus:ring-0',
+                    : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
                 :placeholder="'Ingrese contraseña fuerte'"
                 @input="
@@ -154,10 +154,10 @@
                 v-model="loginForm.username"
                 type="text"
                 :class="[
-                  'w-full bg-surface-raised/70 /50 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
+                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
                   hasUsernameError
                     ? 'input-error border-rose-500 ring-rose-500/10 animate-shake'
-                    : 'border-line  focus:border-accent focus:ring-0',
+                    : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
                 @input="
                   hasUsernameError = false;
@@ -170,28 +170,49 @@
                 class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2"
                 >{{ "Contraseña" }}</label
               >
-              <input
-                ref="passwordInputRef"
-                v-model="loginForm.password"
-                type="password"
-                :class="[
-                  'w-full bg-surface-raised/70 /50 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
-                  hasPasswordError
-                    ? 'input-error border-rose-500 ring-rose-500/10 animate-shake'
-                    : 'border-line  focus:border-accent focus:ring-0',
-                ]"
-                @input="
-                  hasPasswordError = false;
-                  loginError = '';
-                "
-              />
+              <div class="relative">
+                <input
+                  ref="passwordInputRef"
+                  v-model="loginForm.password"
+                  :type="showLoginPassword ? 'text' : 'password'"
+                  :class="[
+                    'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 pr-11 text-sm outline-none transition-all duration-300',
+                    hasPasswordError
+                      ? 'input-error border-rose-500 ring-2 ring-rose-500/10 animate-shake'
+                      : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
+                  ]"
+                  @input="
+                    hasPasswordError = false;
+                    loginError = '';
+                  "
+                />
+                <button
+                  type="button"
+                  @click="showLoginPassword = !showLoginPassword"
+                  class="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-accent transition-colors"
+                  tabindex="-1"
+                >
+                  <EyeOff v-if="showLoginPassword" :size="16" />
+                  <Eye v-else :size="16" />
+                </button>
+              </div>
             </div>
             <button
               type="submit"
-              class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold text-sm shadow-xl transition-all active:scale-[0.98]"
+              :disabled="isLoggingIn"
+              class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold text-sm shadow-xl transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              {{ "Iniciar Sesión" }}
+              <div
+                v-if="isLoggingIn"
+                class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"
+              ></div>
+              <span>{{ isLoggingIn ? "Iniciando..." : "Iniciar Sesión" }}</span>
             </button>
+            <div class="mt-6 pt-5 border-t border-line/50 text-center">
+              <p class="text-[10px] text-muted/70 font-mono tracking-wider">
+                © 2026 TOS ERP · Multimoneda · v1.0
+              </p>
+            </div>
           </form>
         </div>
       </div>
@@ -201,7 +222,7 @@
 
 <script setup>
 import { ref, onMounted, computed } from "vue";
-import { Cpu, Moon, Rocket, Sun } from "lucide-vue-next";
+import { Cpu, Moon, Rocket, Sun, Eye, EyeOff } from "lucide-vue-next";
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
 import { useI18n } from "../composables/useI18n";
@@ -220,6 +241,8 @@ const { isDark, toggleThemeWithTransition } = useTheme();
 
 const isChecking = ref(true);
 const needsSetup = ref(false);
+const showLoginPassword = ref(false);
+const isLoggingIn = ref(false);
 const setupForm = ref({ username: "admin", password: "" });
 const setupError = ref("");
 const isSubmittingSetup = ref(false);
@@ -253,6 +276,7 @@ const handleLoginWrapper = async () => {
       if (passwordInputRef.value) passwordInputRef.value.focus();
       return;
     }
+    isLoggingIn.value = true;
     await handleLogin();
     if (loginError.value) {
       hasPasswordError.value = true;
@@ -261,6 +285,8 @@ const handleLoginWrapper = async () => {
     }
   } catch (err) {
     hasPasswordError.value = true;
+  } finally {
+    isLoggingIn.value = false;
   }
 };
 
