@@ -1,9 +1,9 @@
 """
-全局 i18n 基础设施（单语版：仅西班牙语）
+全局 i18n 基础设施（三语：es / zh / en，默认 es）
 
 设计原则：
 - 保持 HTTPException(detail=...) 返回字符串（前端无需改动）
-- 固定返回西班牙语，忽略 Accept-Language
+- 按 Accept-Language 解析，支持 es/zh/en，不支持则回退 DEFAULT_LANG(es)
 - 用 ContextVar 保持请求生命周期内的一致性（中间件签名不变）
 
 使用方式：
@@ -15,131 +15,584 @@ from typing import Any
 
 _current_lang: ContextVar[str] = ContextVar("current_lang", default="es")
 
-SUPPORTED_LANGS = ("es",)
+SUPPORTED_LANGS = ("es", "zh", "en")
 DEFAULT_LANG = "es"
 
 # 消息字典：key -> 西班牙语模板（str.format 占位符语法）
-MESSAGES: dict[str, str] = {'INTERNAL_ERROR': 'Error desconocido del servidor',
- 'PERMISSION_DENIED': 'Permiso denegado',
- 'UNAUTHORIZED': 'No autenticado o sesión expirada',
- 'INVALID_REQUEST': 'Parámetros de solicitud inválidos',
- 'PART_NOT_FOUND': 'Producto no encontrado',
- 'OEM_AMBIGUOUS_BRAND': 'OEM {oem} tiene múltiples marcas, especifique el brand correcto',
- 'UNIT_CONVERSION_FAILED': 'Error de conversión de unidad: {error}',
- 'CLIENT_NOT_FOUND': 'Cliente no encontrado',
- 'DUPLICATE_CLIENT_NAME': 'Hay varios clientes con el nombre {client_name}, use client_id para cargar',
- 'ORDER_EMPTY': 'El pedido no puede estar vacío',
- 'ITEM_QTY_POSITIVE': 'La cantidad del producto {oem} debe ser mayor que 0',
- 'INSUFFICIENT_STOCK': 'Stock insuficiente de {part_name} (actual: {available})',
- 'ITEM_PRICE_POSITIVE': 'El precio del producto {oem} debe ser mayor que 0',
- 'IGTF_NEGATIVE': 'El monto IGTF no puede ser negativo',
- 'IGTF_EXCEEDED': 'El monto IGTF excede el máximo (hasta ${max_igtf:.2f})',
- 'RATE_POSITIVE': 'El tipo de cambio debe ser mayor que 0',
- 'ORDER_CREATE_CONFLICT': 'Conflicto al crear pedido, intente de nuevo',
- 'CREDIT_LIMIT_EXCEEDED': 'Se excedió el límite de crédito del cliente o el perfil cambió, actualice e intente',
- 'ORDER_SAVE_CONFLICT': 'Conflicto al guardar pedido, intente de nuevo',
- 'DATE_FORMAT_INVALID': 'El formato de fecha debe ser YYYY-MM-DD',
- 'ORDER_NOT_FOUND': 'Pedido no encontrado',
- 'ORDER_ALREADY_REFUNDED': 'Este pedido ya fue reembolsado, no repetir',
- 'REFUND_ITEM_AMBIGUOUS': 'La línea {oem} no identifica un producto único, reembolso cancelado',
- 'REFUND_PART_GONE': 'El producto {oem} ya no existe, reembolso cancelado',
- 'REFUND_CLIENT_GONE': 'El perfil del cliente a crédito fue eliminado, no se puede revertir la deuda',
- 'REFUND_CLIENT_AMBIGUOUS': 'No se puede identificar al cliente {client_name}, reembolso cancelado',
- 'REFUND_CLIENT_MISSING': 'El perfil del cliente ya no existe, reembolso cancelado',
- 'HELD_ORDER_EMPTY': 'El pedido en espera no puede estar vacío',
- 'HELD_ORDER_NOT_FOUND': 'Registro de pedido en espera no encontrado',
- 'AUTH_NO_TOKEN': 'No autenticado o falta token',
- 'AUTH_TOKEN_INVALID': 'Token inválido o expirado',
- 'AUTH_TOKEN_BAD_PAYLOAD': 'Carga de token inválida',
- 'AUTH_ACCOUNT_GONE': 'Cuenta no existe o está deshabilitada, inicie sesión de nuevo',
- 'AUTH_FORBIDDEN': 'Operación no permitida',
- 'AUTH_PERMISSION_MISSING': 'Permiso denegado: requiere [{permission}]',
- 'AUTH_RATE_LIMITED': 'Demasiados intentos, reintente en {wait} segundos.',
- 'AUTH_LOGIN_FAILED': 'Usuario o contraseña incorrectos',
- 'AUTH_LOGIN_FAILED_WARN': 'Usuario o contraseña incorrectos (intentos fallidos: {failed}, se bloqueará al llegar a '
-                           '{max} por {minutes} min)',
- 'AUTH_MASTER_KEY_WRONG': '¡Clave de seguridad incorrecta, reinicio denegado!',
- 'AUTH_STAFF_EXISTS': 'La cuenta del empleado ya existe',
- 'AUTH_STAFF_NOT_FOUND': 'Empleado no encontrado',
- 'AUTH_STAFF_DELETED': 'Empleado eliminado',
- 'AUTH_ALREADY_INITIALIZED': 'El sistema ya está inicializado',
- 'TX_PART_OEM_NOT_FOUND': 'Producto OEM [{oem}] no existe, no se puede operar inventario',
- 'TX_OEM_AMBIGUOUS': 'OEM [{oem}] tiene múltiples marcas, no se puede identificar el producto. Use POS o recepción de '
-                     'compra con marca',
- 'TX_INVALID_TYPE': "Tipo de movimiento inválido, solo 'IN' o 'OUT'",
- 'TX_QTY_POSITIVE': 'La cantidad del movimiento debe ser mayor que 0',
- 'TX_PART_CHANGED': 'El producto ha cambiado, actualice e intente de nuevo',
- 'TX_STOCK_INSUFFICIENT': '¡Stock insuficiente, no se puede egresar!',
- 'TX_NOT_FOUND': 'Registro de movimiento no encontrado',
- 'TX_DELETE_ONLY_MANUAL': 'Solo movimientos manuales IN/OUT pueden eliminarse; los de reembolso/compra deben seguir su '
-                          'flujo',
- 'TX_ROLLBACK_AMBIGUOUS': 'OEM [{oem}] tiene múltiples marcas, no se puede determinar qué fila revertir; separe el '
-                          'archivo de producto',
- 'SUPPLIER_NAME_EXISTS': 'El nombre del proveedor ya existe',
- 'SUPPLIER_NOT_FOUND': 'Proveedor no encontrado',
- 'SUPPLIER_HAS_DEBT': 'El proveedor tiene deuda pendiente ${amount}, no se puede eliminar',
- 'SUPPLIER_HAS_PO': 'El proveedor tiene órdenes de compra históricas, eliminación denegada para preservar integridad',
- 'PO_PAYMENT_POSITIVE': 'El monto del pago debe ser mayor que 0',
- 'PO_PAYMENT_EXCEEDED': 'El monto ${amount} excede la deuda ${debt}',
- 'PO_PAYMENT_CONFLICT': 'La cuenta por pagar ha cambiado, actualice e intente de nuevo',
- 'PO_NO_EXISTS': 'El número de orden {po_no} ya existe, use otro',
- 'PO_NOT_FOUND': 'Orden de compra no encontrada',
- 'PO_MUST_BE_PENDING': 'Solo órdenes pendientes de recibir pueden anularse',
- 'PO_ALREADY_RECEIVED': 'Esta orden ya fue recibida o está en proceso, no repetir',
- 'PO_PARSE_FAILED': 'Error al analizar detalles de la orden: {error}',
- 'PO_MISSING_OEM': 'La orden {po_no} tiene líneas sin OEM',
- 'PO_INVALID_NUMBER': 'Valor no válido en línea de orden (OEM={oem})',
- 'PO_QTY_POSITIVE_INT': 'La cantidad debe ser un entero positivo (OEM={oem})',
- 'PO_PRICE_POSITIVE': 'El precio unitario debe ser mayor que 0 (OEM={oem})',
- 'PO_PART_STOCK_ABNORMAL': 'Estado de stock anormal para {oem}, reintente',
- 'PO_PART_CONFLICT': 'Conflicto de archivo de producto (OEM + marca ya existe), actualice e intente de nuevo',
- 'PO_RECEIVE_FAILED': 'Recepción fallida, revertido de forma segura: {error}',
- 'QUOTE_NOT_FOUND': 'Cotización no encontrada',
- 'QUOTE_QTY_POSITIVE': '❌ Operación inválida: la cantidad de {oem} debe ser mayor que 0',
- 'QUOTE_CREDIT_LIMIT_EXCEEDED': '⚠️ ¡Alerta de límite de crédito! Deuda actual ${debt}, cargo actual ${total}, total '
-                                '${projected} excede el límite (${limit}), fiado rechazado',
- 'QUOTE_CREDIT_CONFLICT': 'Límite de crédito excedido, conflicto de concurrencia',
- 'QUOTE_INVALID_NO': 'Formato de número inválido',
- 'QUOTE_PDF_NOT_FOUND': 'Archivo PDF no encontrado',
- 'QUOTE_MISSING_ORDER_ID': 'Falta order_id',
- 'EXPORT_NO_DATA': 'No se leyeron datos, verifique que el archivo tenga contenido',
- 'EXPORT_EXCEL_HEADER': "Encabezado Excel incorrecto: no se encuentra 'OEM编号'. Descargue la plantilla estándar",
- 'EXPORT_CSV_HEADER': "Encabezado CSV incorrecto: no se encuentra 'OEM编号'. Descargue la plantilla estándar",
- 'EXPORT_PARSE_FAILED': 'Error al analizar archivo: {error}',
- 'EXPORT_NO_ROWS': 'No hay filas de datos en el archivo; guarde el archivo o verifique que estén en la primera hoja',
- 'EXPORT_DUPLICATE_PAIR': 'Hay pares duplicados (OEM编号, marca) en el archivo, elimine duplicados primero',
- 'EXPORT_DB_NOT_FOUND': 'Archivo de base de datos no encontrado',
- 'BACKUP_FAILED': 'Respaldo fallido, verifique que el archivo de base de datos exista',
- 'BACKUP_LIST_FAILED': 'Error al leer lista de respaldos: {error}',
- 'BACKUP_BAD_FILENAME': 'Nombre de archivo inválido',
- 'BACKUP_NOT_FOUND': 'Archivo de respaldo no encontrado',
- 'EXPENSE_NOT_FOUND': 'Registro de gasto no encontrado',
- 'CLIENT_PHONE_FORMAT': 'Formato de teléfono inválido: solo dígitos, + y guiones, longitud 8-15',
- 'CLIENT_RIF_FORMAT': 'Formato de RIF inválido: debe comenzar con V/E/J/G, seguido de 8-9 dígitos, guiones opcionales',
- 'CLIENT_REPAY_EXCEEDED': 'El monto (${amount}) no puede exceder la deuda actual (${debt})',
- 'CLIENT_REPAY_FAILED': 'Reembolso fallido: cliente no existe o la deuda cambió, actualice e intente',
- 'PART_OEM_BRAND_EXISTS': 'Ya existe un producto OEM {oem} + marca {brand}, edítelo directamente',
- 'PO_OEM_BRAND_CONFLICT': 'El OEM {oem} ya existe con otra marca ({existing}), la marca de esta orden es {brand}; confirme la marca antes de recibir o cree el producto manualmente',
- 'PART_FILE_UNSUPPORTED': 'Formato de archivo no soportado: {filename}',
- 'PART_SAVE_FAILED': 'Error al guardar: faltan datos o formato incorrecto. Verifique los campos obligatorios',
- 'PART_UPDATE_FAILED': 'Error al actualizar: faltan datos o formato incorrecto',
- 'PART_AUDIT_QTY_NEGATIVE': 'La cantidad física del producto ID {part_id} no puede ser negativa',
- 'PART_STOCKIN_EMPTY': 'La lista de ingreso no puede estar vacía',
- 'PART_STOCKIN_NOT_FOUND': 'Producto ID {part_id} no existe',
- 'PART_UPDATE_CONFLICT': 'Conflicto al actualizar {name}, reintente',
- 'PART_STOCKIN_FAILED': 'Ingreso fallido, revertido de forma segura',
- 'SETTINGS_CLEANUP_FAILED': 'Limpieza de base de datos fallida: {error}',
- 'FX_RATE_UNAVAILABLE': 'Tipo de cambio no disponible, no se puede liquidar en bolívares',
- 'FX_UNSUPPORTED_CURRENCY': 'Moneda no soportada: {currency}'}
+MESSAGES: dict[str, dict[str, str]] = {
+    'INTERNAL_ERROR': {
+        "es": 'Error desconocido del servidor',
+        "zh": '服务器未知错误',
+        "en": 'Unknown server error',
+    },
+    'PERMISSION_DENIED': {
+        "es": 'Permiso denegado',
+        "zh": '权限不足',
+        "en": 'Permission denied',
+    },
+    'UNAUTHORIZED': {
+        "es": 'No autenticado o sesión expirada',
+        "zh": '未登录或会话已过期',
+        "en": 'Not authenticated or session expired',
+    },
+    'INVALID_REQUEST': {
+        "es": 'Parámetros de solicitud inválidos',
+        "zh": '请求参数无效',
+        "en": 'Invalid request parameters',
+    },
+    'PART_NOT_FOUND': {
+        "es": 'Producto no encontrado',
+        "zh": '商品不存在',
+        "en": 'Product not found',
+    },
+    'OEM_AMBIGUOUS_BRAND': {
+        "es": 'OEM {oem} tiene múltiples marcas, especifique el brand correcto',
+        "zh": 'OEM {oem} 有多个品牌，请指定正确的品牌',
+        "en": 'OEM {oem} has multiple brands, please specify the correct brand',
+    },
+    'UNIT_CONVERSION_FAILED': {
+        "es": 'Error de conversión de unidad: {error}',
+        "zh": '单位换算失败: {error}',
+        "en": 'Unit conversion failed: {error}',
+    },
+    'CLIENT_NOT_FOUND': {
+        "es": 'Cliente no encontrado',
+        "zh": '客户不存在',
+        "en": 'Client not found',
+    },
+    'DUPLICATE_CLIENT_NAME': {
+        "es": 'Hay varios clientes con el nombre {client_name}, use client_id para cargar',
+        "zh": '有多个名为 {client_name} 的客户，请使用 client_id 加载',
+        "en": 'Multiple clients named {client_name}, use client_id to load',
+    },
+    'ORDER_EMPTY': {
+        "es": 'El pedido no puede estar vacío',
+        "zh": '订单不能为空',
+        "en": 'Order cannot be empty',
+    },
+    'ITEM_QTY_POSITIVE': {
+        "es": 'La cantidad del producto {oem} debe ser mayor que 0',
+        "zh": '商品 {oem} 的数量必须大于 0',
+        "en": 'Quantity of product {oem} must be greater than 0',
+    },
+    'INSUFFICIENT_STOCK': {
+        "es": 'Stock insuficiente de {part_name} (actual: {available})',
+        "zh": '{part_name} 库存不足（现有: {available}）',
+        "en": 'Insufficient stock for {part_name} (current: {available})',
+    },
+    'ITEM_PRICE_POSITIVE': {
+        "es": 'El precio del producto {oem} debe ser mayor que 0',
+        "zh": '商品 {oem} 的价格必须大于 0',
+        "en": 'Price of product {oem} must be greater than 0',
+    },
+    'IGTF_NEGATIVE': {
+        "es": 'El monto IGTF no puede ser negativo',
+        "zh": 'IGTF 金额不能为负数',
+        "en": 'IGTF amount cannot be negative',
+    },
+    'IGTF_EXCEEDED': {
+        "es": 'El monto IGTF excede el máximo (hasta ${max_igtf:.2f})',
+        "zh": 'IGTF 金额超过上限（最多 ${max_igtf:.2f}）',
+        "en": 'IGTF amount exceeds maximum (up to ${max_igtf:.2f})',
+    },
+    'RATE_POSITIVE': {
+        "es": 'El tipo de cambio debe ser mayor que 0',
+        "zh": '汇率必须大于 0',
+        "en": 'Exchange rate must be greater than 0',
+    },
+    'ORDER_CREATE_CONFLICT': {
+        "es": 'Conflicto al crear pedido, intente de nuevo',
+        "zh": '创建订单冲突，请重试',
+        "en": 'Conflict creating order, please retry',
+    },
+    'CREDIT_LIMIT_EXCEEDED': {
+        "es": 'Se excedió el límite de crédito del cliente o el perfil cambió, actualice e intente',
+        "zh": '超出客户信用额度或客户资料已变更，请刷新后重试',
+        "en": 'Exceeded client credit limit or profile changed, refresh and retry',
+    },
+    'ORDER_SAVE_CONFLICT': {
+        "es": 'Conflicto al guardar pedido, intente de nuevo',
+        "zh": '保存订单冲突，请重试',
+        "en": 'Conflict saving order, please retry',
+    },
+    'DATE_FORMAT_INVALID': {
+        "es": 'El formato de fecha debe ser YYYY-MM-DD',
+        "zh": '日期格式必须为 YYYY-MM-DD',
+        "en": 'Date format must be YYYY-MM-DD',
+    },
+    'ORDER_NOT_FOUND': {
+        "es": 'Pedido no encontrado',
+        "zh": '订单不存在',
+        "en": 'Order not found',
+    },
+    'ORDER_ALREADY_REFUNDED': {
+        "es": 'Este pedido ya fue reembolsado, no repetir',
+        "zh": '该订单已退款，不能重复操作',
+        "en": 'This order has already been refunded, cannot repeat',
+    },
+    'REFUND_ITEM_AMBIGUOUS': {
+        "es": 'La línea {oem} no identifica un producto único, reembolso cancelado',
+        "zh": '{oem} 行无法唯一识别商品，退款已取消',
+        "en": 'Line {oem} does not identify a unique product, refund cancelled',
+    },
+    'REFUND_PART_GONE': {
+        "es": 'El producto {oem} ya no existe, reembolso cancelado',
+        "zh": '商品 {oem} 已不存在，退款已取消',
+        "en": 'Product {oem} no longer exists, refund cancelled',
+    },
+    'REFUND_CLIENT_GONE': {
+        "es": 'El perfil del cliente a crédito fue eliminado, no se puede revertir la deuda',
+        "zh": '挂账客户档案已被删除，无法冲回欠款',
+        "en": 'Credit client profile deleted, cannot reverse debt',
+    },
+    'REFUND_CLIENT_AMBIGUOUS': {
+        "es": 'No se puede identificar al cliente {client_name}, reembolso cancelado',
+        "zh": '无法识别客户 {client_name}，退款已取消',
+        "en": 'Cannot identify client {client_name}, refund cancelled',
+    },
+    'REFUND_CLIENT_MISSING': {
+        "es": 'El perfil del cliente ya no existe, reembolso cancelado',
+        "zh": '客户档案已不存在，退款已取消',
+        "en": 'Client profile no longer exists, refund cancelled',
+    },
+    'HELD_ORDER_EMPTY': {
+        "es": 'El pedido en espera no puede estar vacío',
+        "zh": '挂单不能为空',
+        "en": 'Held order cannot be empty',
+    },
+    'HELD_ORDER_NOT_FOUND': {
+        "es": 'Registro de pedido en espera no encontrado',
+        "zh": '挂单记录不存在',
+        "en": 'Held order record not found',
+    },
+    'AUTH_NO_TOKEN': {
+        "es": 'No autenticado o falta token',
+        "zh": '未认证或缺少 token',
+        "en": 'Not authenticated or missing token',
+    },
+    'AUTH_TOKEN_INVALID': {
+        "es": 'Token inválido o expirado',
+        "zh": 'Token 无效或已过期',
+        "en": 'Invalid or expired token',
+    },
+    'AUTH_TOKEN_BAD_PAYLOAD': {
+        "es": 'Carga de token inválida',
+        "zh": 'Token 内容无效',
+        "en": 'Invalid token payload',
+    },
+    'AUTH_ACCOUNT_GONE': {
+        "es": 'Cuenta no existe o está deshabilitada, inicie sesión de nuevo',
+        "zh": '账户不存在或已停用，请重新登录',
+        "en": 'Account does not exist or is disabled, please log in again',
+    },
+    'AUTH_FORBIDDEN': {
+        "es": 'Operación no permitida',
+        "zh": '操作不被允许',
+        "en": 'Operation not permitted',
+    },
+    'AUTH_PERMISSION_MISSING': {
+        "es": 'Permiso denegado: requiere [{permission}]',
+        "zh": '权限不足：需要 [{permission}]',
+        "en": 'Permission denied: requires [{permission}]',
+    },
+    'AUTH_RATE_LIMITED': {
+        "es": 'Demasiados intentos, reintente en {wait} segundos.',
+        "zh": '尝试次数过多，请 {wait} 秒后重试',
+        "en": 'Too many attempts, retry in {wait} seconds',
+    },
+    'AUTH_LOGIN_FAILED': {
+        "es": 'Usuario o contraseña incorrectos',
+        "zh": '用户名或密码错误',
+        "en": 'Incorrect username or password',
+    },
+    'AUTH_LOGIN_FAILED_WARN': {
+        "es": 'Usuario o contraseña incorrectos (intentos fallidos: {failed}, se bloqueará al llegar a {max} por {minutes} min)',
+        "zh": '用户名或密码错误（失败次数: {failed}，达到 {max} 次将锁定 {minutes} 分钟）',
+        "en": 'Incorrect username or password (failed: {failed}, will lock for {minutes} min at {max})',
+    },
+    'AUTH_MASTER_KEY_WRONG': {
+        "es": '¡Clave de seguridad incorrecta, reinicio denegado!',
+        "zh": '安全密钥错误，拒绝重置！',
+        "en": 'Wrong security key, reset denied!',
+    },
+    'AUTH_STAFF_EXISTS': {
+        "es": 'La cuenta del empleado ya existe',
+        "zh": '员工账户已存在',
+        "en": 'Staff account already exists',
+    },
+    'AUTH_STAFF_NOT_FOUND': {
+        "es": 'Empleado no encontrado',
+        "zh": '员工不存在',
+        "en": 'Staff not found',
+    },
+    'AUTH_STAFF_DELETED': {
+        "es": 'Empleado eliminado',
+        "zh": '员工已删除',
+        "en": 'Staff deleted',
+    },
+    'AUTH_ALREADY_INITIALIZED': {
+        "es": 'El sistema ya está inicializado',
+        "zh": '系统已初始化',
+        "en": 'System already initialized',
+    },
+    'TX_PART_OEM_NOT_FOUND': {
+        "es": 'Producto OEM [{oem}] no existe, no se puede operar inventario',
+        "zh": '商品 OEM [{oem}] 不存在，无法操作库存',
+        "en": 'Product OEM [{oem}] does not exist, cannot operate inventory',
+    },
+    'TX_OEM_AMBIGUOUS': {
+        "es": 'OEM [{oem}] tiene múltiples marcas, no se puede identificar el producto. Use POS o recepción de compra con marca',
+        "zh": 'OEM [{oem}] 有多个品牌，无法唯一识别商品。请使用带品牌的 POS 或采购收货',
+        "en": 'OEM [{oem}] has multiple brands, cannot identify product. Use POS or purchase receive with brand',
+    },
+    'TX_INVALID_TYPE': {
+        "es": "Tipo de movimiento inválido, solo 'IN' o 'OUT'",
+        "zh": "流水类型无效，仅支持 'IN' 或 'OUT'",
+        "en": "Invalid movement type, only 'IN' or 'OUT' supported",
+    },
+    'TX_QTY_POSITIVE': {
+        "es": 'La cantidad del movimiento debe ser mayor que 0',
+        "zh": '流水数量必须大于 0',
+        "en": 'Movement quantity must be greater than 0',
+    },
+    'TX_PART_CHANGED': {
+        "es": 'El producto ha cambiado, actualice e intente de nuevo',
+        "zh": '商品已变更，请刷新后重试',
+        "en": 'Product changed, refresh and retry',
+    },
+    'TX_STOCK_INSUFFICIENT': {
+        "es": '¡Stock insuficiente, no se puede egresar!',
+        "zh": '库存不足，无法出库！',
+        "en": 'Insufficient stock, cannot issue!',
+    },
+    'TX_NOT_FOUND': {
+        "es": 'Registro de movimiento no encontrado',
+        "zh": '流水记录不存在',
+        "en": 'Movement record not found',
+    },
+    'TX_DELETE_ONLY_MANUAL': {
+        "es": 'Solo movimientos manuales IN/OUT pueden eliminarse; los de reembolso/compra deben seguir su flujo',
+        "zh": '只能删除手动 IN/OUT 流水；退款/采购流水必须走各自流程',
+        "en": 'Only manual IN/OUT movements can be deleted; refund/purchase movements must go through their own flows',
+    },
+    'TX_ROLLBACK_AMBIGUOUS': {
+        "es": 'OEM [{oem}] tiene múltiples marcas, no se puede determinar qué fila revertir; separe el archivo de producto',
+        "zh": 'OEM [{oem}] 有多个品牌，无法确定回滚行；请拆分商品档案',
+        "en": 'OEM [{oem}] has multiple brands, cannot determine which row to rollback; split product file',
+    },
+    'SUPPLIER_NAME_EXISTS': {
+        "es": 'El nombre del proveedor ya existe',
+        "zh": '供应商名称已存在',
+        "en": 'Supplier name already exists',
+    },
+    'SUPPLIER_NOT_FOUND': {
+        "es": 'Proveedor no encontrado',
+        "zh": '供应商不存在',
+        "en": 'Supplier not found',
+    },
+    'SUPPLIER_HAS_DEBT': {
+        "es": 'El proveedor tiene deuda pendiente ${amount}, no se puede eliminar',
+        "zh": '供应商有欠款 ${amount}，不能删除',
+        "en": 'Supplier has pending debt ${amount}, cannot delete',
+    },
+    'SUPPLIER_HAS_PO': {
+        "es": 'El proveedor tiene órdenes de compra históricas, eliminación denegada para preservar integridad',
+        "zh": '供应商有历史采购单，为保持完整性拒绝删除',
+        "en": 'Supplier has historical POs, deletion denied for integrity',
+    },
+    'PO_PAYMENT_POSITIVE': {
+        "es": 'El monto del pago debe ser mayor que 0',
+        "zh": '付款金额必须大于 0',
+        "en": 'Payment amount must be greater than 0',
+    },
+    'PO_PAYMENT_EXCEEDED': {
+        "es": 'El monto ${amount} excede la deuda ${debt}',
+        "zh": '金额 ${amount} 超过欠款 ${debt}',
+        "en": 'Amount ${amount} exceeds debt ${debt}',
+    },
+    'PO_PAYMENT_CONFLICT': {
+        "es": 'La cuenta por pagar ha cambiado, actualice e intente de nuevo',
+        "zh": '应付款已变更，请刷新后重试',
+        "en": 'Accounts payable changed, refresh and retry',
+    },
+    'PO_NO_EXISTS': {
+        "es": 'El número de orden {po_no} ya existe, use otro',
+        "zh": '采购单号 {po_no} 已存在，请换一个',
+        "en": 'PO number {po_no} already exists, use another',
+    },
+    'PO_NOT_FOUND': {
+        "es": 'Orden de compra no encontrada',
+        "zh": '采购单不存在',
+        "en": 'Purchase order not found',
+    },
+    'PO_MUST_BE_PENDING': {
+        "es": 'Solo órdenes pendientes de recibir pueden anularse',
+        "zh": '只有待收货的采购单才能作废',
+        "en": 'Only pending POs can be cancelled',
+    },
+    'PO_ALREADY_RECEIVED': {
+        "es": 'Esta orden ya fue recibida o está en proceso, no repetir',
+        "zh": '该采购单已收货或正在处理，不能重复',
+        "en": 'This PO already received or in progress, cannot repeat',
+    },
+    'PO_PARSE_FAILED': {
+        "es": 'Error al analizar detalles de la orden: {error}',
+        "zh": '解析采购明细失败: {error}',
+        "en": 'Error parsing PO details: {error}',
+    },
+    'PO_MISSING_OEM': {
+        "es": 'La orden {po_no} tiene líneas sin OEM',
+        "zh": '采购单 {po_no} 有空 OEM 的行',
+        "en": 'PO {po_no} has lines without OEM',
+    },
+    'PO_INVALID_NUMBER': {
+        "es": 'Valor no válido en línea de orden (OEM={oem})',
+        "zh": '采购行数值无效（OEM={oem}）',
+        "en": 'Invalid value in PO line (OEM={oem})',
+    },
+    'PO_QTY_POSITIVE_INT': {
+        "es": 'La cantidad debe ser un entero positivo (OEM={oem})',
+        "zh": '数量必须为正整数（OEM={oem}）',
+        "en": 'Quantity must be a positive integer (OEM={oem})',
+    },
+    'PO_PRICE_POSITIVE': {
+        "es": 'El precio unitario debe ser mayor que 0 (OEM={oem})',
+        "zh": '单价必须大于 0（OEM={oem}）',
+        "en": 'Unit price must be greater than 0 (OEM={oem})',
+    },
+    'PO_PART_STOCK_ABNORMAL': {
+        "es": 'Estado de stock anormal para {oem}, reintente',
+        "zh": '{oem} 库存状态异常，请重试',
+        "en": 'Abnormal stock state for {oem}, please retry',
+    },
+    'PO_PART_CONFLICT': {
+        "es": 'Conflicto de archivo de producto (OEM + marca ya existe), actualice e intente de nuevo',
+        "zh": '商品档案冲突（OEM + 品牌已存在），请刷新后重试',
+        "en": 'Product file conflict (OEM + brand already exists), refresh and retry',
+    },
+    'PO_RECEIVE_FAILED': {
+        "es": 'Recepción fallida, revertido de forma segura: {error}',
+        "zh": '收货失败，已安全回滚: {error}',
+        "en": 'Receive failed, safely rolled back: {error}',
+    },
+    'QUOTE_NOT_FOUND': {
+        "es": 'Cotización no encontrada',
+        "zh": '报价单不存在',
+        "en": 'Quotation not found',
+    },
+    'QUOTE_QTY_POSITIVE': {
+        "es": '❌ Operación inválida: la cantidad de {oem} debe ser mayor que 0',
+        "zh": '❌ 操作无效: {oem} 的数量必须大于 0',
+        "en": '❌ Invalid operation: quantity of {oem} must be greater than 0',
+    },
+    'QUOTE_CREDIT_LIMIT_EXCEEDED': {
+        "es": '⚠️ ¡Alerta de límite de crédito! Deuda actual ${debt}, cargo actual ${total}, total ${projected} excede el límite (${limit}), fiado rechazado',
+        "zh": '⚠️ 信用额度告警！当前欠款 ${debt}，本次 ${total}，合计 ${projected} 超出上限（${limit}），挂账被拒',
+        "en": '⚠️ Credit limit alert! Current debt ${debt}, this charge ${total}, total ${projected} exceeds limit (${limit}), credit sale rejected',
+    },
+    'QUOTE_CREDIT_CONFLICT': {
+        "es": 'Límite de crédito excedido, conflicto de concurrencia',
+        "zh": '信用额度超限，并发冲突',
+        "en": 'Credit limit exceeded, concurrency conflict',
+    },
+    'QUOTE_INVALID_NO': {
+        "es": 'Formato de número inválido',
+        "zh": '单号格式无效',
+        "en": 'Invalid number format',
+    },
+    'QUOTE_PDF_NOT_FOUND': {
+        "es": 'Archivo PDF no encontrado',
+        "zh": 'PDF 文件不存在',
+        "en": 'PDF file not found',
+    },
+    'QUOTE_MISSING_ORDER_ID': {
+        "es": 'Falta order_id',
+        "zh": '缺少 order_id',
+        "en": 'Missing order_id',
+    },
+    'EXPORT_NO_DATA': {
+        "es": 'No se leyeron datos, verifique que el archivo tenga contenido',
+        "zh": '未读取到数据，请确认文件有内容',
+        "en": 'No data read, verify the file has content',
+    },
+    'EXPORT_EXCEL_HEADER': {
+        "es": "Encabezado Excel incorrecto: no se encuentra 'OEM编号'. Descargue la plantilla estándar",
+        "zh": "Excel 表头错误: 未找到 'OEM编号'。请下载标准模板",
+        "en": "Invalid Excel header: 'OEM编号' not found. Download the standard template",
+    },
+    'EXPORT_CSV_HEADER': {
+        "es": "Encabezado CSV incorrecto: no se encuentra 'OEM编号'. Descargue la plantilla estándar",
+        "zh": "CSV 表头错误: 未找到 'OEM编号'。请下载标准模板",
+        "en": "Invalid CSV header: 'OEM编号' not found. Download the standard template",
+    },
+    'EXPORT_PARSE_FAILED': {
+        "es": 'Error al analizar archivo: {error}',
+        "zh": '解析文件失败: {error}',
+        "en": 'Error parsing file: {error}',
+    },
+    'EXPORT_NO_ROWS': {
+        "es": 'No hay filas de datos en el archivo; guarde el archivo o verifique que estén en la primera hoja',
+        "zh": '文件中没有数据行；请保存文件或确认在第一张工作表',
+        "en": 'No data rows in file; save the file or verify on the first sheet',
+    },
+    'EXPORT_DUPLICATE_PAIR': {
+        "es": 'Hay pares duplicados (OEM编号, marca) en el archivo, elimine duplicados primero',
+        "zh": '文件中存在重复的 (OEM编号, 品牌) 对，请先删除重复',
+        "en": 'Duplicate (OEM编号, brand) pairs in file, remove duplicates first',
+    },
+    'EXPORT_DB_NOT_FOUND': {
+        "es": 'Archivo de base de datos no encontrado',
+        "zh": '数据库文件不存在',
+        "en": 'Database file not found',
+    },
+    'BACKUP_FAILED': {
+        "es": 'Respaldo fallido, verifique que el archivo de base de datos exista',
+        "zh": '备份失败，请检查数据库文件是否存在',
+        "en": 'Backup failed, verify the database file exists',
+    },
+    'BACKUP_LIST_FAILED': {
+        "es": 'Error al leer lista de respaldos: {error}',
+        "zh": '读取备份列表失败: {error}',
+        "en": 'Error reading backup list: {error}',
+    },
+    'BACKUP_BAD_FILENAME': {
+        "es": 'Nombre de archivo inválido',
+        "zh": '文件名无效',
+        "en": 'Invalid filename',
+    },
+    'BACKUP_NOT_FOUND': {
+        "es": 'Archivo de respaldo no encontrado',
+        "zh": '备份文件不存在',
+        "en": 'Backup file not found',
+    },
+    'EXPENSE_NOT_FOUND': {
+        "es": 'Registro de gasto no encontrado',
+        "zh": '开支记录不存在',
+        "en": 'Expense record not found',
+    },
+    'CLIENT_PHONE_FORMAT': {
+        "es": 'Formato de teléfono inválido: solo dígitos, + y guiones, longitud 8-15',
+        "zh": '电话格式无效：只能是数字、+ 和连字符，长度 8-15',
+        "en": 'Invalid phone format: digits, + and hyphens only, length 8-15',
+    },
+    'CLIENT_RIF_FORMAT': {
+        "es": 'Formato de RIF inválido: debe comenzar con V/E/J/G, seguido de 8-9 dígitos, guiones opcionales',
+        "zh": 'RIF 格式无效：必须以 V/E/J/G 开头，后跟 8-9 位数字，连字符可选',
+        "en": 'Invalid RIF format: must start with V/E/J/G, followed by 8-9 digits, hyphens optional',
+    },
+    'CLIENT_REPAY_EXCEEDED': {
+        "es": 'El monto (${amount}) no puede exceder la deuda actual (${debt})',
+        "zh": '金额 (${amount}) 不能超过当前欠款 (${debt})',
+        "en": 'Amount (${amount}) cannot exceed current debt (${debt})',
+    },
+    'CLIENT_REPAY_FAILED': {
+        "es": 'Reembolso fallido: cliente no existe o la deuda cambió, actualice e intente',
+        "zh": '还款失败：客户不存在或欠款已变更，请刷新后重试',
+        "en": 'Repayment failed: client does not exist or debt changed, refresh and retry',
+    },
+    'PART_OEM_BRAND_EXISTS': {
+        "es": 'Ya existe un producto OEM {oem} + marca {brand}, edítelo directamente',
+        "zh": 'OEM {oem} + 品牌 {brand} 的商品已存在，请直接编辑',
+        "en": 'Product OEM {oem} + brand {brand} already exists, edit it directly',
+    },
+    'PO_OEM_BRAND_CONFLICT': {
+        "es": 'El OEM {oem} ya existe con otra marca ({existing}), la marca de esta orden es {brand}; confirme la marca antes de recibir o cree el producto manualmente',
+        "zh": 'OEM {oem} 已存在其他品牌 ({existing})，本单品牌为 {brand}；请确认品牌后再收货，或先手工建商品',
+        "en": "OEM {oem} already exists with another brand ({existing}), this order's brand is {brand}; confirm the brand before receiving or create the product manually",
+    },
+    'PART_FILE_UNSUPPORTED': {
+        "es": 'Formato de archivo no soportado: {filename}',
+        "zh": '不支持的文件格式: {filename}',
+        "en": 'Unsupported file format: {filename}',
+    },
+    'PART_SAVE_FAILED': {
+        "es": 'Error al guardar: faltan datos o formato incorrecto. Verifique los campos obligatorios',
+        "zh": '保存失败: 缺少数据或格式错误。请检查必填字段',
+        "en": 'Save failed: missing data or invalid format. Check required fields',
+    },
+    'PART_UPDATE_FAILED': {
+        "es": 'Error al actualizar: faltan datos o formato incorrecto',
+        "zh": '更新失败: 缺少数据或格式错误',
+        "en": 'Update failed: missing data or invalid format',
+    },
+    'PART_AUDIT_QTY_NEGATIVE': {
+        "es": 'La cantidad física del producto ID {part_id} no puede ser negativa',
+        "zh": '商品 ID {part_id} 的实物数量不能为负数',
+        "en": 'Physical quantity of product ID {part_id} cannot be negative',
+    },
+    'PART_STOCKIN_EMPTY': {
+        "es": 'La lista de ingreso no puede estar vacía',
+        "zh": '入库列表不能为空',
+        "en": 'Stock-in list cannot be empty',
+    },
+    'PART_STOCKIN_NOT_FOUND': {
+        "es": 'Producto ID {part_id} no existe',
+        "zh": '商品 ID {part_id} 不存在',
+        "en": 'Product ID {part_id} does not exist',
+    },
+    'PART_UPDATE_CONFLICT': {
+        "es": 'Conflicto al actualizar {name}, reintente',
+        "zh": '更新 {name} 冲突，请重试',
+        "en": 'Conflict updating {name}, please retry',
+    },
+    'PART_STOCKIN_FAILED': {
+        "es": 'Ingreso fallido, revertido de forma segura',
+        "zh": '入库失败，已安全回滚',
+        "en": 'Stock-in failed, safely rolled back',
+    },
+    'SETTINGS_CLEANUP_FAILED': {
+        "es": 'Limpieza de base de datos fallida: {error}',
+        "zh": '清理数据库失败: {error}',
+        "en": 'Database cleanup failed: {error}',
+    },
+    'FX_RATE_UNAVAILABLE': {
+        "es": 'Tipo de cambio no disponible, no se puede liquidar en bolívares',
+        "zh": '汇率不可用，无法结算为玻利瓦尔',
+        "en": 'Exchange rate unavailable, cannot settle in bolivars',
+    },
+    'FX_UNSUPPORTED_CURRENCY': {
+        "es": 'Moneda no soportada: {currency}',
+        "zh": '不支持的货币: {currency}',
+        "en": 'Unsupported currency: {currency}',
+    },
+    'POS_DEBT_CLIENT_MISSING': {
+        "es": 'Cliente a crédito no existe: {client_name}, cree el perfil primero',
+        "zh": '挂账客户不存在: {client_name}，请先在客户档案中建档',
+        "en": 'Credit client does not exist: {client_name}, create the profile first',
+    },
+    'POS_CREDIT_LIMIT_EXCEEDED': {
+        "es": 'Se excedió el límite de crédito: deuda actual ${debt:.2f}, este pedido ${total_usd:.2f}, límite ${credit_limit:.2f}',
+        "zh": '超出客户信用额度：当前欠款 ${debt:.2f}，本次 ${total_usd:.2f}，上限 ${credit_limit:.2f}',
+        "en": 'Exceeded credit limit: current debt ${debt:.2f}, this order ${total_usd:.2f}, limit ${credit_limit:.2f}',
+    },
+    'BACKUP_PGDUMP_FAILED': {
+        "es": 'Respaldo fallido, verifique que pg_dump esté disponible',
+        "zh": '备份失败，请检查 pg_dump 是否可用',
+        "en": 'Backup failed, verify pg_dump is available',
+    },
+    'BACKUP_FILE_NOT_CREATED': {
+        "es": 'El archivo de respaldo no fue generado',
+        "zh": '备份文件未生成',
+        "en": 'Backup file was not generated',
+    },
+}
 
 
 def normalize_lang(raw: str) -> str:
-    """单语部署：始终返回 es，忽略 Accept-Language 头。"""
+    """解析 Accept-Language，支持 es/zh/en，不支持回退 DEFAULT_LANG。
+    例：'zh-CN,zh;q=0.9,en;q=0.8' -> 'zh'；'fr-FR' -> 'es'
+    """
+    if not raw:
+        return DEFAULT_LANG
+    for part in raw.split(","):
+        primary = part.split(";")[0].strip().lower().split("-")[0]
+        if primary in SUPPORTED_LANGS:
+            return primary
     return DEFAULT_LANG
 
 
 def set_lang(lang: str) -> Any:
-    return _current_lang.set(DEFAULT_LANG)
+    return _current_lang.set(lang if lang in SUPPORTED_LANGS else DEFAULT_LANG)
 
 
 def get_lang() -> str:
@@ -151,8 +604,12 @@ def reset_lang(token: Any) -> None:
 
 
 def t(key: str, **params: Any) -> str:
-    """返回西班牙语文本，找不到 key 时回退 key 本身。"""
-    text = MESSAGES.get(key, key)
+    """按当前语言返回文本。回退链：当前语言 -> DEFAULT_LANG(es) -> key 本身。"""
+    entry = MESSAGES.get(key)
+    if entry is None:
+        return key
+    lang = _current_lang.get()
+    text = entry.get(lang) or entry.get(DEFAULT_LANG) or key
     try:
         return text.format(**params)
     except (KeyError, IndexError):

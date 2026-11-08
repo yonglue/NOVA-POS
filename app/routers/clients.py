@@ -355,7 +355,7 @@ def delete_client(
 @router.get("/api/clients/{client_id}/statement")
 def get_client_statement(
     client_id: int,
-    lang: str = "zh",
+    lang: str = "es",
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("clients:view"))
 ):

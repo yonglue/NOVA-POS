@@ -27,9 +27,13 @@ def test_pos_credit_limit_exceeded(client: TestClient, session: Session):
     
     res = client.post("/api/pos/orders", json=payload)
     
-    # 4. 断言：必须拦截成功（返回 400 且提示超出信用额度）
+    # 4. 断言：必须拦截成功（返回 400），且提示里包含三个金额
+    # 语言无关：i18n 后默认 es，测试不应依赖文案措辞
     assert res.status_code == 400
-    assert "超出客户信用额度" in res.json()["detail"]
+    detail = res.json()["detail"]
+    assert "$90.00" in detail, f"缺当前欠款: {detail}"
+    assert "$20.00" in detail, f"缺本次金额: {detail}"
+    assert "$100.00" in detail, f"缺信用上限: {detail}"
     
     # 5. 断言：数据库里的客户欠款依然停留在 90，没被脏写
     session.expire_all()

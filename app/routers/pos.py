@@ -82,13 +82,16 @@ def create_pos_order(
         # 5. 挂账预校验（防并发超额度）
         if is_debt:
             if client is None:
-                raise HTTPException(status_code=400, detail=f"挂账客户不存在: {client_name}，请先在客户档案中建档")
+                raise HTTPException(status_code=400, detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name))
             projected_debt = pos_checkout.money(Decimal(str(client.debt)) + total_usd)
             credit_limit = pos_checkout.money(client.credit_limit)
             if projected_debt > credit_limit:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"超出客户信用额度：当前欠款 ${pos_checkout.money(client.debt):.2f}，本次 ${total_usd:.2f}，上限 ${credit_limit:.2f}"
+                    detail=t("POS_CREDIT_LIMIT_EXCEEDED",
+                             debt=pos_checkout.money(client.debt),
+                             total_usd=total_usd,
+                             credit_limit=credit_limit),
                 )
 
         # 6. 汇率校验与计算 Bs 总额

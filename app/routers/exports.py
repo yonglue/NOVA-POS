@@ -243,13 +243,13 @@ def download_database_backup():
     from app.services.backup import BACKUP_DIR as _BKDIR, perform_backup
 
     if not perform_backup():
-        raise HTTPException(status_code=500, detail="备份失败，请检查 pg_dump 是否可用")
+        raise HTTPException(status_code=500, detail=t("BACKUP_PGDUMP_FAILED"))
     files = sorted(
         _glob.glob(_os.path.join(_BKDIR, "backup_*.sql")),
         key=_os.path.getmtime, reverse=True,
     )
     if not files:
-        raise HTTPException(status_code=500, detail="备份文件未生成")
+        raise HTTPException(status_code=500, detail=t("BACKUP_FILE_NOT_CREATED"))
     latest = files[0]
     return FileResponse(
         latest, media_type="application/sql",
