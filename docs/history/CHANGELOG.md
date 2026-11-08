@@ -4,6 +4,43 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] - 2026-11-07 (后期): 时区链修复、日结口径、SQLite FK、bundle 优化
+
+### 🐛 修复 (Fixed)
+- **前端所有「今天」的计算改用 `America/Caracas`**：`PosHistoryModal` / `PosView` / `GastosView` / `FinancialView` / `CashRegisterView` 共 5 处裸 `toISOString().split` 或 `toLocaleDateString`。修复当地 20:00 后「刚下的单查不到 / 报表漏算开支」。
+- **`ExpenseCreatePayload.expense_date` 改用 VE 时区**：payload 的 `default_factory` 会覆盖实体模型，之前只改模型无效。
+- **`daily-close` 按数据源时区分离查询范围**：`Order.created_at`（VE）用 `start_ve/end_ve`；`ClientPaymentRecord.timestamp` / `Expense.created_at`（UTC）用 `start_utc/end_utc`。之前错 4 小时。
+- **审计时间戳统一 VE**：`StaffUser.created_at` / `AuditLog.created_at`。
+- **单号日期统一 VE**：`make_po_no` / `make_quotation_no` / `make_transaction_no`。
+- **报表「今天」按 VE 计算**：`reports.py` 两处 `datetime.now().replace(hour=0)`。
+- **`Order.due_date` / 逾期天数计算**：改 VE naive，与 `created_at` 同源。
+- **测试 `test_reports_financials` 改用 VE 造数据**：原测试用 UTC 与生产不符。
+
+### 💅 优化 (Changed)
+- **首屏 bundle 拆分**：`MobileLayout` 改 `defineAsyncComponent`；`manualChunks` 不强制把 `@zxing` / `html-to-image` 塞进 vendor。
+  - 首屏 `vendor` 681KB → 203KB（gzip 193KB → 60KB）
+  - 首屏预加载总量降约 45%
+  - 桌面用户不再下载扫码库（打包后 478KB）
+- **`_VENEZUELA_TZ` 收敛到 `app/utils/timezone.py`**：消除 `models.py` 与 `numbering.py` 的重复定义。
+- **`deploy/docker-compose.yml` 显式声明 `TK_AUTO_CREATE_TABLES=0` / `TK_STRICT_MIGRATION=1`**：不依赖后端默认值。
+
+### 🧪 测试 (Tests)
+- 新增 `test_fx_rates.py`（12 条）：汇率三层降级 / 缓存 / 兜底（`fx.py` 100% 覆盖）。
+- 新增 `test_pos_financials_extra.py`（6 条）：挂账结账 / 挂账退款 / 供应商付款 / 超付拒绝 / OEM 歧义。
+- 新增 `test_daily_close_financials.py`（3 条）：日结正向 / 退款 / 开支，**用 TZ 环境变量模拟三个时区验证稳定**。
+- 新增 `test_sqlite_fk.py`（2 条）：外键强制行为。
+- `test_clients_logic.py` 补定向核销测试。
+- CI 加 `TK_SQLITE_FK=1` job。
+- **全量回归：151 passed / E2E 36 passed**。
+
+### 🗑️ 清理 (Removed)
+- 删除 `pos.py` 40 行重构残留死代码（`_is_debt_payment` / `_resolve_part` / `_resolve_base_qty`）。
+- 删除 7 个本地 `.bak` 文件 + 3 个 `deploy/` 下的 `.bak`。
+
+详见 [docs/architecture/timezone-policy.md](../architecture/timezone-policy.md)。
+
+---
+
 ## [Unreleased] - 2026-11-07 错误处理、迁移链、E2E 与契约收敛
 
 ### 🐛 修复 (Fixed)

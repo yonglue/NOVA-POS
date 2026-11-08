@@ -1,3 +1,70 @@
+# 📝 2026-11-07 (后期) 开发日志：时区链收尾、日结口径、SQLite FK、bundle 优化
+
+## 1. 起点：E2E 从「终于变绿」到暴露真实 bug
+
+上一轮修好 E2E 端口错位后，`pos-quote.spec.js` 的「历史补打」用例开始真跑，立刻挂了。
+
+排查发现：**当地 20:00-24:00 之间下的单，在历史记录里查不到**。
+
+根因不是测试脆弱，是真 bug——前端默认日期用浏览器本地时区（CI 是 UTC），算出的「今天」比后端订单（VE 时区）晚一天。
+
+## 2. 时区链修复：3 层坑
+
+| 层 | 位置 | 坑 |
+|---|---|---|
+| 前端 | 5 处 `toISOString().split` / `toLocaleDateString` | 浏览器本地时区，CI=UTC 时错一天 |
+| 后端 payload | `ExpenseCreatePayload.expense_date` | `model_dump()` 覆盖模型 `default_factory`，改模型没用 |
+| 后端查询 | `daily-close` 用同一份 `[start, end)` 查三种口径 | `Order`（VE）和 `PaymentRecord`（UTC）错 4 小时 |
+
+**教训**：时区问题不能一刀切，必须一层一层对齐口径。
+
+## 3. 一个差点犯的错误：历史 expense 回填
+
+查数据发现 2500 条 expense 里 2471 条 `expense_date != created_at - 4h`，第一反应是「数据错了，要回填」。
+
+**但先看数据形态**：2500 条 `created_at` 全是同一秒，`expense_date` 分布在各月——这是**用户手动指定的业务日期**，不是从 `created_at` 派生的。
+
+如果按 `created_at - 4h` 回填，会把所有用户填的业务日期全部覆盖。**取消这个方向。**
+
+**教训**：动手前先看数据语义。不是所有「字段不一致」都是 bug。
+
+## 4. SQLite 外键：不默认开，但加 CI 兜底
+
+`TK_SQLITE_FK=1` 下跑全量 151 passed，说明现有测试不依赖「外键不生效」。但生产可能有测试没覆盖的删除路径。
+
+决策：本地默认关（快速迭代），CI 加一个 job 显式开跑——外键约束下的行为有自动化兜底。
+
+## 5. bundle 优化：从一个 import 挖出 478KB
+
+首屏 `vendor` 681KB，`vendor-echarts` 569KB（但 echarts 没在首屏预加载里）。
+
+进一步查发现：**`MobileLayout` 是静态 import**，导致整棵移动端子树的依赖（含 30M 的 `@zxing` 扫码库）被打进首屏 vendor。
+
+两步修复：
+1. `MobileLayout` 改 `defineAsyncComponent`
+2. `manualChunks` 不再强制把 `@zxing` / `html-to-image` 塞进 vendor
+
+结果：首屏 vendor 681KB -> 203KB（gzip 193KB -> 60KB），预加载总量降 45%。
+
+**验证**：`MultiFormatReader` 在 `MobileLayout` chunk 里有、`vendor` 里没有；`pos-history-btn` 等 testid 仍在产物里；E2E 36 个全绿。
+
+## 6. 收尾：清理 + 文档
+
+发现 7 个 `.bak` 文件 + 3 个 `deploy/.bak` 残留（有些带真实密钥）。逐个确认活文件后在，才删。
+
+发现 `deploy/docker-compose.yml` 里 `TK_STRICT_MIGRATION=1` 丢了，但看代码发现 `AUTO_CREATE_TABLES` 默认 `0` 时已经会强制 raise——**不是 bug，是冗余配置丢失**。选择显式声明，不依赖默认值。
+
+## 7. 核心教训
+
+1. **时区是分层的**：前端、payload、模型、查询各自都要对齐，改一处无效。
+2. **动手前看数据语义**：`expense_date != created_at` 是正常的，不是 bug。
+3. **CI 长期红是最贵的债**：端口错位修好后，真 bug 才会浮出来。
+4. **bundle 优化先看 import 方式**：`manualChunks` 拆得再细，静态 import 也会把所有依赖拉进首屏。
+5. **`.bak` 文件带密钥不能盲删**：先看活文件、看 `.gitignore`、看内容差异。
+6. **「干净」要用事实核对**：不要凭感觉说「工作区干净」，`git status` + `find` 才是证据。
+
+---
+
 # 📝 2026-11-07 开发日志：错误处理闭环、迁移链修复、E2E 恢复与 PartsView 拆分
 
 ## 1. 从"422 看不懂"开始的一轮系统性修复
