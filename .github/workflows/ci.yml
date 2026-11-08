@@ -77,6 +77,13 @@ jobs:
           TK_TEST_REDIS_URL: redis://localhost:6379/15
         run: pytest tests/ -q --cov=app --cov-report=term --cov-fail-under=50
 
+      # 3) SQLite 外键强制：验证 TK_SQLITE_FK=1 时外键真的生效。
+      #    本地默认关闭（快速迭代），CI 显式开启跑一遍作为安全网。
+      - name: pytest (SQLite + FK enforced)
+        env:
+          TK_SQLITE_FK: "1"
+        run: pytest tests/test_sqlite_fk.py -v
+
   frontend:
     name: Frontend (build + size)
     runs-on: ubuntu-latest
