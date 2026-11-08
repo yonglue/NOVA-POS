@@ -5,6 +5,7 @@
 ## 🏗️ 架构与设计 (architecture/)
 - [系统架构设计](architecture/architecture.md) - 整体技术栈、模块划分、数据流。
 - [深度架构分析](architecture/architecture-analysis.md) - 核心业务逻辑与技术选型细节。
+- [时区策略 (TIMEZONE)](architecture/timezone-policy.md) - 日期/时间字段的时区口径与避坑指南（**改日期相关代码前必读**）。
 
 ## 🚀 开发与部署指南 (guides/)
 - [新手入门指南 (ONBOARDING)](guides/ONBOARDING.md) - 环境配置、依赖安装、快速启动。
