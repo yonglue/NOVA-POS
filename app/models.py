@@ -288,6 +288,8 @@ class Expense(SQLModel, table=True):
     expense_date: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d")
     )
+    # created_at 用 UTC：这是「录入系统」的时间，用于日结（现金流视角）。
+    # 和 expense_date（业务归属日）语义不同，见 docs/architecture/timezone-policy.md「双日期字段」。
     created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
