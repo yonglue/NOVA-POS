@@ -1,3 +1,68 @@
+# 📝 2026-11-07 开发日志：错误处理闭环、迁移链修复、E2E 恢复与 PartsView 拆分
+
+## 1. 从"422 看不懂"开始的一轮系统性修复
+
+起点是一份 422 排查文档。对照代码验证后发现**文档方向对、根因判断错**：不是"缺必填字段"，而是 **Pydantic v2 把空串报成 missing**。照"查缺哪些字段"查会白跑半天。
+
+- 全仓 **47 处** `err.detail` 拼接统一改用 `readApiError` / `formatApiError`，`[object Object]` 清零。
+- 资金路径 **7 处** `print` 改 `logger.exception`，保留 traceback。
+- 顺带修了 `PosView` 结账错误路径上 422 时 `errMsg.toLowerCase()` 崩溃的真 bug。
+
+## 2. 迁移链：从 SQLite 跑不起来到双通
+
+- 4 个历史迁移改为"先探针、再变更"（`sa.inspect` 检查列/索引存在性），SQLite/PG 双通、可重复执行。
+- 补齐被 autogenerate 误删的 5 个索引；`balance_after` 用倒推法回填。
+- 历史库自动 `stamp` 到 baseline；未知版本号给出可操作提示而非 Alembic 原始报错。
+- 删除 `alembic/versions.bak/`（旧链 23 个文件），stub 坑归档到 README。
+
+## 3. E2E 从长期红修到绿（本轮最值钱的一条）
+
+- 根因：**vite proxy 硬编码 8000，E2E 后端起在 8001**，所有用例 `ECONNREFUSED`。和业务代码无关。
+- 修复：`BACKEND = process.env.PW_API_BASE || '8000'`，本地默认不变，E2E 复用已有的 `PW_API_BASE=8001`。
+- 教训：**基础设施红了，业务反馈就是噪音**。连续 3 次 E2E 红都被误判为业务回归（两次 login 样式 + 一次 err.detail）。
+- 配套：E2E 结束后加 `alembic check`，校验 schema 无漂移。
+
+## 4. 102 处断裂 Tailwind 类名
+
+`bg-surface-raised /50` 的空格让 `/50` 被丢弃。分 3 批修（13 小文件 34 处 / PosView 26 / QuotationView 42），每批 `git diff` + build 验证。**修完后视觉会变**（不透明白底 -> 半透明底），需要在页面确认符合预期。
+
+## 5. `POST /api/parts` 契约收敛
+
+- 第 1 步：`PartCreate` / `PartUpdate` 两个模型取代 26 个散落的 `Form(...)`，前端/测试零改动。
+- 第 2 步：新增 JSON 端点 + 图片端点，前端切 JSON + 两步上传，旧端点保留。
+- 第 3 步：删旧 multipart 端点，JSON 成为唯一入口。
+- 顺带修 `update_part` 不传 `cost_price` 被重置为 0 的 bug。
+
+## 6. PartsView 拆分（1581 -> 1059）
+
+四刀，每刀独立 build + CI：
+
+| 组件 | 行数 | 接口 |
+|---|---|---|
+| `RestockSuggestions` | 169 | 0 props / 2 emit |
+| `PartLabelModal` | 95 | `defineExpose({ open })` |
+| `PartReadView` | 268 | 1 prop / 1 emit |
+| `PartEditForm` | 137 | 3 props / 1 emit |
+
+**保留在父组件的协调者**：`savePart` / `closeDrawer` / `switchToEdit/Read` / `pendingAction`。抽出去只会变成"8 props + 5 emit"或"换个文件名的巨无霸"。
+
+新增 `parts-edit.spec.js` 保护跨组件链路（利润率联动售价 + 保存）。
+
+## 7. PosView 有意保持原样
+
+2831 行、58 ref、19 computed、27 fn。扫了客户 Modal 作为候选，`quoteClientId` / `quoteClientName` 各被引用 23 次，横跨购物车/定价/保存/打印。拆出去会更难读。**等改功能必须动时再处理，不为拆而拆。**
+
+## 8. 核心教训
+
+1. **修错误提示先修出口**：47 处各写各的，先给公共函数再增量替换，快且不漏。
+2. **方言兼容靠先探针**：`ADD COLUMN IF NOT EXISTS` 在 SQLite 上直接挂。
+3. **CI 长期红是最贵的债**：业务反馈被噪音淹没。
+4. **契约改动分三步**：收敛 -> 并存 -> 删旧。一次到位难定位。
+5. **拆组件先验独立性**：3 props 能拆，12 依赖 23 引用的不能硬拆。
+6. **切片脚本按内容不按行号**：本会话两次切错都是边界没对齐，靠 `git diff` + build 才发现。
+
+---
+
 # 📝 2026-11-05 开发日志：移动端业务闭环、全局提示重构与商业级维护中心
 
 ## 1. 移动端史诗级统一与业务闭环

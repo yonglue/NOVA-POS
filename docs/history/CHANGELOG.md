@@ -4,6 +4,32 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] - 2026-11-07 错误处理、迁移链、E2E 与契约收敛
+
+### 🐛 修复 (Fixed)
+- **422 错误不可读**：新增 `formatApiError` / `readApiError`，全仓 47 处 `err.detail` 拼接统一替换；`[object Object]` 不再出现，改为 `field: msg`。
+- **资金路径丢 traceback**：7 处 `print(f"err: {e}")` 改为 `logger.exception(...)`。
+- **`PosView` 结账崩溃**：422 时 `errMsg` 为数组，`errMsg.toLowerCase()` 抛异常——已修。
+- **迁移链 SQLite 跑不起来**：4 个迁移改为"先探针、再变更"，SQLite/PG 双通；补齐被误删的 5 个索引；历史库自动 stamp 到 baseline。
+- **E2E 长期红**：vite proxy 硬编码 8000，而 E2E 后端起在 8001，所有用例 `ECONNREFUSED`。改为 `PW_API_BASE` 可覆盖，本地默认仍是 8000。
+- **`update_part` 覆盖 `cost_price`**：不传该字段时被重置为 `"0.00"`，修正为"不传 = 保持原值"。
+- **102 处断裂 Tailwind 类名**：`bg-surface-raised /50` 的空格导致 `/50` 被丢弃，分 3 批修复。
+
+### 💅 优化 (Changed)
+- **`POST /api/parts` 契约收敛**：`PartCreate` / `PartUpdate` 两个模型取代 26 个散落的 `Form(...)`；新增 JSON 端点 + 图片端点；旧 multipart 端点移除。
+- **`PartsView` 拆分**：1581 → 1059 行，抽出 `RestockSuggestions` / `PartLabelModal` / `PartReadView` / `PartEditForm` 四个组件。
+- **旧迁移链清理**：删除 `alembic/versions.bak/`，stub 坑归档到 README。
+
+### 🧪 测试 (Tests)
+- 新增 `test_parts_json_contract.py`（JSON 端点契约）、`test_migrations.py`（迁移链回归）。
+- 新增 `parts-edit.spec.js`（配件编辑：利润率联动售价 + 保存链路）。
+- E2E 结束后加 `alembic check`，校验 schema 无漂移。
+- **全量回归：pytest 129 passed / E2E 绿**。
+
+详见 [docs/history/error-handling-migration-e2e-refactor-2026-11-07.md](error-handling-migration-e2e-refactor-2026-11-07.md)。
+
+---
+
 ## [Unreleased] - 2026-11-05 移动端业务闭环与商业级维护中心
 
 ### 🚀 新增功能 (Added)

@@ -1,5 +1,62 @@
 # Alembic 迁移链历史与异常记录
 
+## ⚠️ 迁移链已重置（2026-11-04），旧链 2026-11 已删除
+
+**当前状态（2026-11-07 更新）**：
+
+- **当前 HEAD**: `b5d9e3f7a1c8`
+- **当前 BASE**: `8d4738dec4d2`（新 baseline）
+- **迁移文件数**: 9 个（见 `alembic/versions/`）
+- **旧链 `alembic/versions.bak/`**: **已于 2026-11 删除**（23 个文件，含 `2a213f4f4a7e_stub.py`）
+
+### 为什么删掉旧链
+
+旧链（以 `082a363b8b44` 为 base，22 步）在 2026-11-04 被整体移到 `versions.bak/` 并重建为当前新链。此后：
+
+- 所有库的 `alembic_version` 都已指向新链的某个版本（生产库已确认在 `b5d9e3f7a1c8`）；
+- 保留旧链会让后人误以为它是活的迁移链，且 `2a213f4f4a7e_stub.py` 的"禁止删除"警告会误导（它属于已废弃的旧链，删除不影响当前链）；
+- stub 的知识（原始迁移文件丢失这件事）已归档到 `README.md` 的"迁移与 Schema 漂移"小节。
+
+### 若你手上的老库停在旧链
+
+启动时 `app/db_migrate.assert_known_revision` 会识别"版本号不在当前链里"，给出可操作提示。按提示 `alembic stamp 8d4738dec4d2` 即可。**不要试图找回旧链的迁移文件**——那份工作已经在 2026-11-04 重建时做过了。
+
+### 若你手上的老库停在 `2a213f4f4a7e` 之前（旧链里的 `6e5a743c6889` 及更早）
+
+这说明该库的 schema 可能停留在旧链的早期状态。**不要盲目 stamp 越过**——stub 只让链条能走通，不代表它该做的 schema 变更已经做过。先对比实际表结构与 `app/models.py`，确认差异后再决定是 stamp 还是手动补齐。
+
+---
+
+## 当前新链（2026-11-07）
+
+9 个迁移文件，按顺序：
+
+1. `8d4738dec4d2` — baseline
+2. `6d2af256b9e7` — add payment_splits and client_id
+3. `dda732b170ca` — add part_id and balance_after to inventorytransaction
+4. `24a553950624` — add foreign keys and unify datetime fields (PostgreSQL only)
+5. `39ae7a74192d` — change expense created_at to datetime (PostgreSQL only)
+6. `f1a2b3c4d5e6` — add token_version to adminuser and staffuser
+7. `c9f3a1b7e2d4` — reconcile schema: restore dropped indexes and missing columns
+8. `e2b8f1c3a9d7` — sqlite schema parity: datetime types and foreign keys
+9. `b5d9e3f7a1c8` — backfill inventorytransaction.balance_after
+
+**验证**：全新 SQLite / PG 双通、`alembic check` 干净、降级再升级往返、历史库 stamp 后升级、数据零丢失（重建 6 张表逐条比对）。
+
+### 当前维护原则
+
+1. **不可修改任何历史迁移文件的 `revision` / `down_revision`** —— 已 stamp 的 DB 会与链断开
+2. **新增迁移一律在 head 之后追加**，用 `alembic revision -m "..."` 生成骨架，不要重排
+3. **`alembic check` 必须保持 `No new upgrade operations detected.`** —— 若报差异，说明模型与 DB 漂移，需补迁移而不是手改 DB
+4. **SQLite 上的类型/外键差异是设计差异**（见 `e2b8f1c3a9d7` 用 batch 重建处理）；CI 里用 PostgreSQL 跑 `alembic check`
+5. **历史库升级路径**：`app/db_migrate.upgrade_to_head()` 会先 `stamp` 到 baseline 再增量升级
+
+---
+
+## 📜 以下为旧链历史记录（2026-10-29，已废弃，仅供追溯）
+
+> **警告**：本节记录的是已被删除的旧迁移链（`alembic/versions.bak/`）。当前迁移链见上方。下方"禁止删除 `2a213f4f4a7e_stub.py`"等规则**仅适用于旧链时代**，2026-11 旧链整体删除后已不适用。
+
 ## 迁移链现状（截至 2026-10-29）
 
 - HEAD: `cleanup_orphans_01`
