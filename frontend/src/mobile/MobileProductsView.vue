@@ -458,6 +458,8 @@
 </template>
 
 <script setup>
+import { useI18n } from "../composables/useI18n";
+const { t } = useI18n();
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Search, Package, Plus, Minus, ArrowLeft, Edit3, Trash2, ScanLine, X, XCircle, Boxes, AlertTriangle, FileText, Check, Download } from 'lucide-vue-next';
 import { apiFetch, apiUrl, readApiError } from "../utils/api";
@@ -665,13 +667,13 @@ const submitQuotation = async () => {
       })
     });
 
-    if (!res.ok) throw new Error("生成报价单失败");
+    if (!res.ok) throw new Error(t("common_ext.genQuoteFailed"));
     const data = await res.json();
     const qNo = data.quotation_no;
 
     // 3. 调图片下载接口获取 PNG
     const imgRes = await apiFetch(`/api/quotation/image/download?quotation_no=${qNo}`);
-    if (!imgRes.ok) throw new Error("获取图片失败");
+    if (!imgRes.ok) throw new Error(t("common_ext.fetchImageFailed"));
     
     const blob = await imgRes.blob();
     if (quoteImageUrl.value) URL.revokeObjectURL(quoteImageUrl.value);
@@ -782,7 +784,7 @@ const generatePurchaseOrder = async () => {
       showToast(`Error al generar PO: ${await readApiError(res)}`);
     }
   } catch (e) {
-    showToast("Error de red");
+    showToast(t.common_extra.networkError);
   }
 };
 
@@ -886,14 +888,14 @@ const adjustStock = async (delta) => {
       showToast(`Stock: ${newStock}`);
     }
   } catch (e) { 
-    showToast("Error al actualizar"); 
+    showToast(t.common_extra.updateError); 
   } finally {
     isAdjusting.value = false;
   }
 };
 
 const savePart = async () => {
-  if (!formData.value.oem || !formData.value.name) return showToast("OEM y Nombre son obligatorios");
+  if (!formData.value.oem || !formData.value.name) return showToast(t.parts_extra.oemNameRequired);
   const isCreate = drawerMode.value === "create";
   const url = isCreate ? "/api/parts" : `/api/parts/${formData.value.id}`;
   const method = isCreate ? "POST" : "PUT";
@@ -912,19 +914,19 @@ const savePart = async () => {
     } else {
       showToast(`Error: ${await readApiError(res)}`);
     }
-  } catch (e) { showToast("Error de red"); }
+  } catch (e) { showToast(t.common_extra.networkError); }
 };
 
 const confirmDelete = async () => {
-  if (!confirm("¿Eliminar este producto?")) return;
+  if (!confirm(t.parts_extra.confirmDelete)) return;
   try {
     const res = await apiFetch(`/api/parts/${selectedPart.value.id}`, { method: "DELETE" });
     if (res.ok) {
-      showToast("Producto eliminado");
+      showToast(t.parts_extra.deleted);
       selectedPart.value = null;
       fetchParts(true);
     }
-  } catch (e) { showToast("Error de red"); }
+  } catch (e) { showToast(t.common_extra.networkError); }
 };
 
 const handleScanSuccess = (barcode) => {

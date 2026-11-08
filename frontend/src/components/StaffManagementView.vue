@@ -405,11 +405,11 @@ const handleSubmitStaff = async () => {
   const pword = newStaff.value.password;
   
   if (!uname) {
-    showToast("El nombre de usuario es obligatorio", "error");
+    showToast(t.staff_extra.usernameRequired, "error");
     return;
   }
   if (drawerMode.value === 'create' && !pword) {
-    showToast("La contraseña es obligatoria para nuevos empleados", "error");
+    showToast(t.staff_extra.passwordRequired, "error");
     return;
   }
   
@@ -445,7 +445,7 @@ const handleSubmitStaff = async () => {
       showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast("Error de conexión", "error");
+    showToast(t.common_extra.connectionError, "error");
   } finally {
     isSubmittingStaff.value = false;
   }

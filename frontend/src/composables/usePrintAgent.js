@@ -1,3 +1,4 @@
+import { useI18n } from "../composables/useI18n";
 import { ref } from "vue";
 
 // 🚫 打印功能开关：暂停时改为 false（print-agent 归档于 .archive/print-agent/）
@@ -45,7 +46,7 @@ const connect = () => {
         isPrinting.value = false;
         if (currentResolve && currentReject) {
           if (msg.success) currentResolve();
-          else currentReject(new Error(msg.error || "打印失败"));
+          else currentReject(new Error(msg.error || t.value.common_ext.printFailed));
           currentResolve = null;
           currentReject = null;
         }
@@ -60,6 +61,7 @@ const connect = () => {
   };
 };
 
+const { t } = useI18n();
 export function usePrintAgent() {
   if (!isInitialized && typeof window !== "undefined") {
     connect();
@@ -71,7 +73,7 @@ export function usePrintAgent() {
       return Promise.resolve({ success: false, disabled: true }); // resolve 避免 unhandled rejection
     }
     return new Promise((resolve, reject) => {
-      if (!isConnected.value) return reject(new Error("代理未运行"));
+      if (!isConnected.value) return reject(new Error(t.value.common_ext.printAgentOffline));
       isPrinting.value = true;
       currentResolve = resolve;
       currentReject = reject;
@@ -79,7 +81,7 @@ export function usePrintAgent() {
       setTimeout(() => {
         if (isPrinting.value) {
           isPrinting.value = false;
-          reject(new Error("打印超时"));
+          reject(new Error(t.value.common_ext.printTimeout));
           currentResolve = null;
           currentReject = null;
         }

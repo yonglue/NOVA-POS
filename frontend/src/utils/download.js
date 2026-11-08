@@ -1,3 +1,5 @@
+import { t } from "../composables/useI18n";
+import { useI18n } from "../composables/useI18n";
 import { apiFetch } from "./api";
 
 const parseFilename = (res, fallback) => {
@@ -18,7 +20,7 @@ export async function apiDownload(url, fallbackName = "download") {
     const res = await apiFetch(url);
     if (!res.ok) {
       if (res.status === 401 || res.status === 403) return;
-      throw new Error(`下载失败 (${res.status})`);
+      throw new Error(`${t("common_ext.downloadFailed")} (${res.status})`);
     }
     const blob = await res.blob();
     const name = parseFilename(res, fallbackName);
@@ -34,7 +36,7 @@ export async function apiDownload(url, fallbackName = "download") {
     console.error("[apiDownload]", e);
     window.dispatchEvent(
       new CustomEvent("api:global-error", {
-        detail: { message: e.message || "下载失败", status: -1 },
+        detail: { message: e.message || t("common_ext.downloadFailed"), status: -1 },
       }),
     );
   }

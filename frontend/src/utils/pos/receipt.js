@@ -1,3 +1,4 @@
+import { t } from "../../composables/useI18n";
 // src/utils/pos/receipt.js
 import { localeDateTime } from "../date";
 
@@ -16,7 +17,7 @@ export function generateReceiptHtml(data) {
       (item) => `
     <tr style="border-bottom: 1px solid #eee;">
       <td style="padding: 8px 0; text-align: left;">
-        <div style="font-weight: bold; color: #000;">${item.name || item.oem || "商品"}</div>
+        <div style="font-weight: bold; color: #000;">${item.name || item.oem || t("common_ext.productFallback")}</div>
         ${item.oem ? `<div style="font-size: 10px; color: #666; font-family: monospace;">${item.oem}</div>` : ""}
       </td>
       <td style="padding: 8px 0; text-align: center; color: #333;">${item.quantity}</td>

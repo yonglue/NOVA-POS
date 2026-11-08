@@ -696,7 +696,7 @@ const closeShareModal = () => {
 };
 
 const saveClient = async () => {
-  if (!formData.value.name || isSaving.value) return showToast("El nombre es obligatorio");
+  if (!formData.value.name || isSaving.value) return showToast(t.common_extra.nameRequired);
   isSaving.value = true;
   
   const isCreate = drawerMode.value === "create";
@@ -713,18 +713,18 @@ const saveClient = async () => {
       showToast(`Error: ${await readApiError(res)}`);
     }
   } catch (e) { 
-    showToast("Error de red"); 
+    showToast(t.common_extra.networkError); 
   } finally {
     isSaving.value = false;
   }
 };
 
 const confirmDelete = async () => {
-  if (!confirm("¿Eliminar este cliente?")) return;
+  if (!confirm(t.clients_extra.confirmDelete)) return;
   try {
     const res = await apiFetch(`/api/clients/${selectedClient.value.id}`, { method: "DELETE" });
-    if (res.ok) { showToast("Cliente eliminado"); selectedClient.value = null; await fetchClients(true); }
-  } catch (e) { showToast("Error de red"); }
+    if (res.ok) { showToast(t.clients_extra.deleted); selectedClient.value = null; await fetchClients(true); }
+  } catch (e) { showToast(t.common_extra.networkError); }
 };
 
 const submitRepay = async () => {

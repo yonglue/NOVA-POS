@@ -77,6 +77,8 @@
 </template>
 
 <script setup>
+import { useI18n } from "../composables/useI18n";
+const { t } = useI18n();
 import { ref, computed } from 'vue'
 import { X, Lock, KeyRound } from 'lucide-vue-next'
 import { apiFetch, readApiError } from '../utils/api'
@@ -100,9 +102,9 @@ const close = () => {
 }
 
 const submit = async () => {
-  if (!form.value.old_password) return showToast('Ingresa tu contraseña actual', 'error')
-  if (form.value.new_password.length < 8) return showToast('La nueva contraseña debe tener al menos 8 caracteres', 'error')
-  if (form.value.new_password !== form.value.confirm_password) return showToast('Las contraseñas no coinciden', 'error')
+  if (!form.value.old_password) return showToast(t.changePassword.enterCurrent, 'error')
+  if (form.value.new_password.length < 8) return showToast(t.changePassword.tooShort, 'error')
+  if (form.value.new_password !== form.value.confirm_password) return showToast(t.changePassword.mismatch, 'error')
   
   isSubmitting.value = true
   try {
@@ -114,7 +116,7 @@ const submit = async () => {
       })
     })
     if (res.ok) {
-      showToast('Contraseña actualizada. Iniciando sesión de nuevo...', 'success')
+      showToast(t.changePassword.success, 'success')
       close()
       setTimeout(() => {
         localStorage.removeItem('tostiyk_token')
@@ -124,7 +126,7 @@ const submit = async () => {
       showToast(await readApiError(res), 'error')
     }
   } catch (e) {
-    showToast('Error de red', 'error')
+    showToast(t.common_extra.networkError, 'error')
   } finally {
     isSubmitting.value = false
   }

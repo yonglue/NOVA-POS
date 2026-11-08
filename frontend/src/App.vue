@@ -71,7 +71,43 @@
             <div class="h-4 w-[1px] bg-slate-200/40 /40"></div>
 
             <div class="flex items-center gap-2">
-              <!-- 2. 语言切换 -->
+              <!-- 2. 语言切换（国旗 + 语言全称） -->
+              <div
+                class="relative flex items-center h-8 rounded-lg hover:bg-surface-raised transition-colors text-muted hover:text-primary"
+                title="Language"
+              >
+                <!-- 显示层：国旗 + 文字 -->
+                <div class="flex items-center gap-2 pl-2 pr-6 pointer-events-none">
+                  <span class="text-[15px] leading-none">{{ langFlags[currentLang] }}</span>
+                  <span class="text-[11px] font-bold uppercase tracking-wider">{{ langLabels[currentLang] }}</span>
+                </div>
+
+                <!-- 交互层：全透明的 select 盖在最上面 -->
+                <select
+                  :value="currentLang"
+                  @change="setLanguage($event.target.value)"
+                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                >
+                  <option value="es">🇪🇸 Español</option>
+                  <option value="zh">🇨🇳 中文</option>
+                  <option value="en">🇺🇸 English</option>
+                </select>
+
+                <!-- 下拉箭头 -->
+                <svg
+                  class="pointer-events-none absolute right-1.5 w-3 h-3 opacity-60"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M19 9l-7 7-7-7"
+                  />
+                </svg>
+              </div>
               <!-- 3. 主题切换 -->
               <div
                 class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface/50 hover:bg-surface-raised/50 transition-colors cursor-pointer text-muted hover:text-primary dark:hover:text-slate-200 [&>button]:!w-full [&>button]:!h-full [&>button]:!p-0 [&>button]:!bg-transparent [&>button]:!border-0 [&>button]:!shadow-none [&>button>svg]:!w-4 [&>button>svg]:!h-4"
@@ -107,7 +143,7 @@
             <button
               @click="showChangePwd = true"
               class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted hover:text-amber-600 dark:text-amber-500 dark:text-amber-500 dark:hover:text-amber-400 transition-colors cursor-pointer"
-              title="修改密码"
+              :title="t.app_extra.changePasswordTitle"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -722,7 +758,10 @@ import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
 import UpdateBanner from "./components/UpdateBanner.vue";
 
-const { t } = useI18n();
+const { t, currentLang, setLanguage } = useI18n();
+
+const langFlags = { es: "🇪🇸", zh: "🇨🇳", en: "🇺🇸" };
+const langLabels = { es: "Español", zh: "中文", en: "English" };
 
 const mobileMenuOpen = ref(false);
 const isSidebarCollapsed = ref(false);

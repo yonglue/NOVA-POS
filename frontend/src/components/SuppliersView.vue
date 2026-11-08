@@ -596,7 +596,7 @@ const tExt = computed(() => {
     toastNoName: "Ingrese el nombre del proveedor",
     toastSaved: "Guardado con éxito",
     toastSaveFailed: "Error al guardar",
-    toastNetworkError: "Error de conexión",
+    toastNetworkError: t.common_extra.connectionError,
     toastDeleted: "Eliminado",
     toastPaySuccess: "Pago exitoso",
     toastPayFailed: "Pago fallido",
@@ -729,7 +729,7 @@ const fetchSuppliers = async () => {
 
 const saveSupplier = async () => {
   if (!formData.value.name?.trim()) {
-    showToast("El nombre del proveedor es obligatorio", "error");
+    showToast(t.suppliers_extra.nameRequired, "error");
     return;
   }
   if (isSubmitting.value) return;
@@ -765,7 +765,7 @@ const saveSupplier = async () => {
       showToast(errMsg, "error");
     }
   } catch (e) {
-    showToast("Error de conexión", "error");
+    showToast(t.common_extra.connectionError, "error");
   } finally {
     isSubmitting.value = false;
   }

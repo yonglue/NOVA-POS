@@ -643,7 +643,7 @@ const fetchHistory = async () => {
       const allTxs = Array.isArray(data) ? data : data.items || [];
       // 绝对不可翻译：'库存盘点调整' 是后端写库时固定标记，改了会导致盘点历史永远为空
       historyList.value = allTxs.filter((tx) =>
-        tx.customer_or_supplier?.includes("库存盘点调整"),
+        tx.type === "AUDIT" || tx.customer_or_supplier?.includes("Ajuste"),
       );
     }
   } catch (e) {

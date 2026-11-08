@@ -58,7 +58,7 @@ const handleAuthExpired = () => {
   isLoggedIn.value = false;
   currentAdminUser.value = "";
   currentUserObj.value = { ...EMPTY_USER };
-  loginError.value = "登录已过期，请重新登录";
+  loginError.value = t.value.auth_ext.expired;
   loginForm.value.password = "";
 };
 
@@ -95,7 +95,7 @@ export function useAuth() {
         body: JSON.stringify({ username, password }),
       });
     } catch (e) {
-      return { ok: false, json: async () => ({ detail: "网络异常" }) };
+      return { ok: false, json: async () => ({ detail: t.value.auth_ext.networkError }) };
     }
   };
 
@@ -106,7 +106,7 @@ export function useAuth() {
     loginError.value = "";
     resetMessage.value = "";
     if (!loginForm.value.username || !loginForm.value.password) {
-      loginError.value = "请输入账号和密码";
+      loginError.value = t.value.auth_ext.enterCredentials;
       return;
     }
     try {
@@ -117,7 +117,7 @@ export function useAuth() {
       if (res.ok) {
         const data = await res.json();
         if (!data.access_token) {
-          loginError.value = "登录响应缺少访问令牌，请重试";
+          loginError.value = t.value.auth_ext.missingToken;
           return;
         }
 
@@ -139,7 +139,7 @@ export function useAuth() {
         loginError.value = await readApiError(res);
       }
     } catch (e) {
-      loginError.value = "服务器连接失败";
+      loginError.value = t.value.auth_ext.serverFailed;
     }
   };
 
@@ -208,7 +208,7 @@ export function useAuth() {
           resetMessage.value = "";
         }, 2000);
       } else {
-        let errMsg = "安全密钥验证失败";
+        let errMsg = t.value.auth_ext.masterKeyWrong;
         try {
           errMsg = await readApiError(res);
         } catch (_) {}
@@ -216,7 +216,7 @@ export function useAuth() {
         // 不关闭 Modal，让用户看到错误并重试
       }
     } catch (e) {
-      loginError.value = "服务器连接失败，请重试";
+      loginError.value = t.value.auth_ext.serverFailedRetry;
       // 不关闭 Modal
     } finally {
       isSubmittingReset.value = false;

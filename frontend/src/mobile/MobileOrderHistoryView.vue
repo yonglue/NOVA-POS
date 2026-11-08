@@ -336,6 +336,7 @@ import ListEndHint from "../components/ui/ListEndHint.vue";
 
 const { showToast } = useNotifications();
 const { lang } = useI18n();
+const { t } = useI18n();
 
 const labels = {
   title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "pedidos hoy", pending: "por cobrar",
@@ -475,7 +476,7 @@ const downloadReceipt = async () => {
     link.click();
   } catch (e) {
     console.error("生成图片失败", e);
-    alert("Error al generar imagen");
+    alert(t.common_extra.imageError);
   } finally {
     isDownloading.value = false;
   }
@@ -569,7 +570,7 @@ const openPayModal = () => {
 };
 
 const submitOrderPayment = async () => {
-  if (payAmount.value <= 0 || isPaying.value) return alert("Monto inválido");
+  if (payAmount.value <= 0 || isPaying.value) return alert(t.common_extra.invalidAmount);
   isPaying.value = true;
   try {
     const clientName = selectedOrder.value.clientName;

@@ -1,3 +1,4 @@
+import { t } from "../composables/useI18n";
 // src/utils/api.js
 //
 // 统一请求层：
@@ -5,6 +6,7 @@
 //  * 登录后自动携带 Authorization: Bearer <token>
 //  * 401 不再“一票否决”直接清 Token：先调用 /api/auth/me 复核，
 //    只有确认 Token 失效才清理登录态并通知 UI 回到登录页。
+import { getLanguage } from "../composables/useI18n.js";
 
 export const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -56,7 +58,10 @@ const verifySessionToken = (tokenToCheck) => {
   if (!sessionCheckPromise) {
     sessionCheckPromise = fetch(apiUrl("/api/auth/me"), {
       method: "GET",
-      headers: { Authorization: `Bearer ${tokenToCheck}` },
+      headers: {
+        Authorization: `Bearer ${tokenToCheck}`,
+        "Accept-Language": getLanguage(),
+      },
       cache: "no-store",
     })
       .then((res) => {
@@ -109,7 +114,7 @@ export const apiFetch = async (url, options = {}) => {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     // 自动注入当前语言（后端 detail 按此选择三语文本）
-    "Accept-Language": "es", // 单语部署：固定 es
+    "Accept-Language": getLanguage(),
     ...(options.headers || {}),
   };
 
@@ -160,7 +165,7 @@ export const apiFetch = async (url, options = {}) => {
     if (!silent && !(offline && offline.queueOnFail)) {
       window.dispatchEvent(
         new CustomEvent("api:global-error", {
-          detail: { message: "网络连接异常，请检查网络或服务端", status: 0 },
+          detail: { message: t("common_ext.networkError"), status: 0 },
         }),
       );
     }
@@ -172,7 +177,7 @@ export const apiFetch = async (url, options = {}) => {
   if (response.status === 403) {
     window.dispatchEvent(
       new CustomEvent("auth:forbidden", {
-        detail: { url, message: "权限不足，无法执行此操作" },
+        detail: { url, message: t("common_ext.permissionDenied") },
       }),
     );
   }

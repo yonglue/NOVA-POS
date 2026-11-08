@@ -205,8 +205,8 @@
                 <!-- 保留原本的操作按钮 -->
                 <div class="flex justify-center gap-2">
                   <!-- 原有的打印和删除按钮（需根据你实际代码保留，这里用你截图中的功能示意） -->
-                  <button v-if="hasPermission('fiado:pay')"  @click="handleRepayClick(c)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 font-bold" title="登记还款">Cobrar</button>
-                  <button v-if="hasPermission('clients:view')"  @click="handleStatementClick(c)" class="text-xs text-accent dark:text-accent hover:text-accent-hover" title="对账单">Doc</button>
+                  <button v-if="hasPermission('fiado:pay')"  @click="handleRepayClick(c)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 font-bold" :title="t.clients.repayBtn">Cobrar</button>
+                  <button v-if="hasPermission('clients:view')"  @click="handleStatementClick(c)" class="text-xs text-accent dark:text-accent hover:text-accent-hover" :title="t.clients_extra.statement">Doc</button>
                   <button v-if="hasPermission('clients:manage')"  @click="$emit('delete-client', c)" class="text-xs text-rose-500 dark:text-rose-400 hover:text-rose-600">Eliminar</button>
                 </div>
               </td>
@@ -521,7 +521,7 @@
             v-model="editForm.name"
             :label="t.clients.colName + ' *'"
           />
-          <BaseInput v-model="editForm.client_code" :label="'Código Cliente (编号)'" />
+          <BaseInput v-model="editForm.client_code" :label="'Código Cliente'" />
           <BaseInput v-model="editForm.store_name" :label="'Tienda'" />
           <BaseInput v-model="editForm.phone" :label="t.clients.colPhone" />
           <BaseInput
@@ -1225,7 +1225,7 @@ const downloadStatementPdf = async () => {
     window.URL.revokeObjectURL(url);
   } catch (e) {
     console.error(e);
-    showToast("Error al generar el PDF");
+    showToast(t.common_extra.pdfError);
   }
 };
 
@@ -1322,7 +1322,7 @@ const sendWhatsApp = (client) => {
   if (!client) return;
   let phone = (client.phone || "").replace(/[^0-9]/g, "");
   if (!phone) {
-    showToast("El cliente no tiene número de teléfono registrado.");
+    showToast(t.clients_extra.noPhone);
     return;
   }
   if (phone.startsWith("0")) {

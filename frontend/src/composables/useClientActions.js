@@ -37,7 +37,7 @@ export function useClientActions(onRefresh) {
 
   const handleAddClient = async () => {
     if (!newClient.value.name?.trim()) {
-      return showToast("❌ " + "Ingrese nombre del cliente");
+      return showToast("❌ " + t.value.clients_extra.enterName);
     }
 
     try {
@@ -70,7 +70,7 @@ export function useClientActions(onRefresh) {
       }
     } catch (e) {
       console.error(e);
-      showToast("❌ " + getToastMsg("toastServerError"));
+      showToast("❌ " + t.value.common_extra.networkError);
     }
   };
 
@@ -103,7 +103,7 @@ export function useClientActions(onRefresh) {
     } catch (e) {
       console.error(e);
       deleteClientModalVisible.value = false;
-      showToast("❌ " + getToastMsg("toastServerError"));
+      showToast("❌ " + t.value.common_extra.networkError);
     }
   };
 

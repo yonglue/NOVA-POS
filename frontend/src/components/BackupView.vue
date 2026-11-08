@@ -519,7 +519,7 @@ const executeUploadRestore = async () => {
     });
     if (res.ok) {
       // 🌟 后端瞬间返回成功，前端全屏锁死等待后台独立进程完成恢复
-      showToast("Restauración iniciada. La página se recargará en breve.", "success");
+      showToast(t.backup.restoreStarted, "success");
       
       // 等 8 秒让后台进程去踢人、删表、导入数据
       setTimeout(() => {
@@ -547,7 +547,7 @@ const executeRestore = async () => {
   try {
     const res = await apiFetch(`/api/backup/restore/${targetRestoreFile.value}`, { method: "POST" });
     if (res.ok) {
-      showToast("Restaurado con éxito. Recargando...", "success");
+      showToast(t.backup.restoreSuccess, "success");
       setTimeout(() => window.location.reload(), 1500);
     } else {
       showToast(await readApiError(res), "error");
@@ -564,10 +564,10 @@ const checkPrinterStatus = async () => {
       const data = await res.json();
       showToast(`Impresora: ${data.status || 'Conectada'}`, "success");
     } else {
-      showToast("No se pudo conectar con la impresora", "error");
+      showToast(t.backup.printerConnectError, "error");
     }
   } catch (e) {
-    showToast("Agente de impresión no encontrado", "error");
+    showToast(t.backup.printAgentNotFound, "error");
   } finally { isCheckingPrinter.value = false; }
 };
 
@@ -576,9 +576,9 @@ const testPrint = async () => {
   try {
     const res = await apiFetch("/api/printer/test", { method: "POST" });
     if (res.ok) {
-      showToast("Ticket de prueba enviado", "success");
+      showToast(t.backup.testTicketSent, "success");
     } else {
-      showToast("Error al imprimir. Revise el agente.", "error");
+      showToast(t.backup.printError, "error");
     }
   } catch (e) { showToast("Error de red", "error"); } finally { isTestingPrint.value = false; }
 };
@@ -595,7 +595,7 @@ const checkUpdates = () => {
   isCheckingUpdates.value = true;
   setTimeout(() => {
     isCheckingUpdates.value = false;
-    showToast("Ya tienes la última versión disponible", "success");
+    showToast(t.backup.alreadyLatest, "success");
   }, 1500);
 };
 

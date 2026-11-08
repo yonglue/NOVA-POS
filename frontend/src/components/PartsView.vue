@@ -937,7 +937,7 @@ const savePart = async () => {
       oem: missing.includes("oem") ? "Obligatorio" : "",
       name: missing.includes("name") ? "Obligatorio" : "",
     };
-    showToast("Campos obligatorios: " + missing.join(", "), "error");
+    showToast(t.parts_extra.requiredFields + missing.join(", "), "error");
     return;
   }
   fieldErrors.value = { oem: "", name: "" };

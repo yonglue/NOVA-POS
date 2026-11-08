@@ -1,8 +1,10 @@
+import { useI18n } from "../composables/useI18n";
 import { ref, watch } from "vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "./useNotifications";
 import { useInventory } from "./useInventory";
 
+const { t } = useI18n();
 export function usePartActions() {
   const { showToast } = useNotifications();
   const { fetchParts, fetchDashboardStats } = useInventory();
@@ -65,7 +67,7 @@ export function usePartActions() {
 
   const handleAddPart = async (tExt, t) => {
     if (!newPart.value.oem || !newPart.value.name) {
-      showToast("❌ 请填写商品编号和名称");
+      showToast(t.value.common_ext.partFillRequired);
       return;
     }
 
@@ -107,13 +109,13 @@ export function usePartActions() {
         selectedFiles.value = [];
         fetchParts();
         fetchDashboardStats();
-        showToast("✨ 商品创建成功！");
+        showToast(t.value.common_ext.partCreateSuccess);
       } else {
-        showToast(`❌ 保存失败: ${await readApiError(res)}`);
+        showToast(t.value.common_ext.partSaveFailed + await readApiError(res));
       }
     } catch (e) {
       console.error(e);
-      showToast("❌ 网络异常或服务器连接失败");
+      showToast(t.value.common_ext.partNetworkError);
     }
   };
 

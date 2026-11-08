@@ -358,11 +358,11 @@
             v-model="newExpense.category"
             class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
           >
-            <option value="Alquiler">Alquiler (房租)</option>
-            <option value="Salarios">Salarios (工资)</option>
-            <option value="Servicios">Servicios (水电)</option>
-            <option value="Logística">Logística (物流)</option>
-            <option value="Otros">Otros (其他)</option>
+            <option value="Alquiler">{{ t.expense_ext.rent }}</option>
+            <option value="Salarios">{{ t.expense_ext.salary }}</option>
+            <option value="Servicios">{{ t.expense_ext.utilities }}</option>
+            <option value="Logística">{{ t.expense_ext.logistics }}</option>
+            <option value="Otros">{{ t.expense_ext.misc }}</option>
           </select>
         </div>
         <div>
@@ -547,12 +547,12 @@ const getCategoryLabel = (cat) => {
     Flete: tExt.value.catLogistics,
     Varios: tExt.value.catMisc,
     Impuestos: tExt.value.catTaxes,
-    "房租 (Alquiler)": tExt.value.catRent,
-    "员工工资 (Nómina)": tExt.value.catSalary,
-    "水电费 (Servicios)": tExt.value.catUtilities,
-    "运输/物流 (Flete)": tExt.value.catLogistics,
-    "办公/杂费 (Varios)": tExt.value.catMisc,
-    "税费 (Impuestos)": tExt.value.catTaxes,
+    "Alquiler": tExt.value.catRent,
+    "Nómina": tExt.value.catSalary,
+    "Servicios": tExt.value.catUtilities,
+    "Flete": tExt.value.catLogistics,
+    "Varios": tExt.value.catMisc,
+    "Impuestos": tExt.value.catTaxes,
   };
   return map[cat] || cat;
 };
@@ -727,7 +727,7 @@ const handleCreateExpense = async () => {
     !newExpense.value.amount ||
     newExpense.value.amount <= 0
   ) {
-    alert("Por favor complete la descripción y un monto válido.");
+    alert(t.expenses_extra.fillValid);
     return;
   }
   isSubmittingExpense.value = true;
@@ -745,7 +745,7 @@ const handleCreateExpense = async () => {
         currency: "USD",
         payment_method: "Cash_USD",
       };
-      showToast("Gasto registrado exitosamente");
+      showToast(t.expenses_extra.success);
       fetchExpenses();
     } else {
       alert(await readApiError(res));

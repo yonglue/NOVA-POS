@@ -104,7 +104,7 @@ export function useOfflineQueue() {
               await saveOrder(order).catch(() => {});
             }
             
-            lastError.value = `订单 ${order.local_id || ''} 业务错误: ${errMsg}`;
+            lastError.value = `Order ${order.local_id || ''} error: ${errMsg}`;
             continue; // 🌟 核心修改：不中止，继续跑后面的正常单子！
           } else {
             // 5xx：服务端临时错误，中止本轮，下轮重试
