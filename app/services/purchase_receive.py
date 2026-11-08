@@ -100,6 +100,17 @@ def process_part_receive(session: Session, item: Dict, supplier_name: str) -> No
         if changed.rowcount != 1:
             raise HTTPException(status_code=409, detail=t("PO_PART_STOCK_ABNORMAL", oem=oem))
     else:
+        # 修复 bug：同一 OEM 已存在其他品牌时，禁止静默新建商品。
+        # (oem, brand) 是库存唯一键（见 parts._ensure_unique_oem_brand、pos.resolve_part），
+        # 静默新建会让同一 OEM 的库存分散到多条记录，导致批量操作/盘点/POS 扣减出现歧义。
+        same_oem = session.exec(select(AutoPart).where(AutoPart.oem == oem)).all()
+        if same_oem:
+            existing_brands = sorted({p.brand for p in same_oem})
+            raise HTTPException(
+                status_code=400,
+                detail=t("PO_OEM_BRAND_CONFLICT", oem=oem, brand=brand,
+                         existing=", ".join(existing_brands)),
+            )
         # 🚫 新商品不直接用进价当售价，置 0 强制后台定价，避免毛利为 0
         session.add(AutoPart(
             name=name,
@@ -113,7 +124,15 @@ def process_part_receive(session: Session, item: Dict, supplier_name: str) -> No
 
     # 记录流水
     current_part = session.exec(select(AutoPart).where(AutoPart.oem == oem, AutoPart.brand == brand)).first()
-    balance = current_part.stock if current_part else quantity
+    if current_part:
+        # 修复 bug：上方 if 分支的原子 update 用了 synchronize_session=False，
+        # 只改数据库不改 identity map 中对象的属性，current_part.stock 仍是更新前的旧值。
+        # 直接读会让首条流水 balance_after 错误（实测为 0，与 autopart.stock 不一致）。
+        # 强制从 DB 刷新，拿到真实库存余额。
+        session.refresh(current_part)
+        balance = current_part.stock
+    else:
+        balance = quantity
     p_id = current_part.id if current_part else None
     
     session.add(InventoryTransaction(

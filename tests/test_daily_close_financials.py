@@ -3,9 +3,14 @@
 覆盖 `total_sales_usd` / `total_refund_usd` / `net_cash_flow_usd` 三个
 "错了就是对账对不上"的核心数字。
 
-注意：本接口内部用同一份 date 范围去比较 Order.created_at（VE naive）
-和 ClientPaymentRecord.timestamp（UTC），存在口径混用（已知问题）。
-这里只锁当前行为，不修口径。
+口径说明（2026-11-08 修复后）：
+- total_sales_usd: 毛销售额，含所有 status != 'CANCELLED' 的订单（含 REFUNDED）
+- total_refund_usd: 退款总额，单独计负项
+- net_cash_flow_usd = sales - refund + repaid - expenses
+- 该口径修复了"卖了再退时现金箱被扣两次"的 bug
+  （详见 test_daily_close_sold_then_refunded_cash_not_double_deducted）
+- 时间口径：Expense.created_at 是 UTC naive，Order.created_at 是 VE naive，
+  接口内部分别用 [start_ve, end_ve) 和 [start_utc, end_utc) 查询，已正确对齐。
 """
 from datetime import datetime, timedelta
 
@@ -93,7 +98,11 @@ def test_daily_close_sums_sales_by_channel(client, session: Session):
 
 
 def test_daily_close_refund_reduces_net_and_channel(client, session: Session):
-    """退款：total_refund 上升、net_cash_flow 下降、原渠道扣减。"""
+    """退款：total_refund 上升、net_cash_flow 下降、原渠道扣减。
+
+    毛额法口径：sales 含所有非 CANCELLED 订单（含 REFUNDED）。
+    修复前用"凭空 REFUNDED 单"锁净额法，导致真实"卖了再退"场景现金箱被扣两次。
+    """
     _order_at_today_ve(session, "DC-S", 100.0, "Cash_USD", status="COMPLETED")
     _order_at_today_ve(session, "DC-R", 40.0, "Cash_USD", status="REFUNDED")
     session.commit()
@@ -103,12 +112,60 @@ def test_daily_close_refund_reduces_net_and_channel(client, session: Session):
     assert res.status_code == 200, res.text
     data = res.json()
 
-    assert data["summary"]["total_sales_usd"] == 100.0
+    # 毛额法：sales = 100（真实卖出）+ 40（退款单曾卖出过）= 140
+    assert data["summary"]["total_sales_usd"] == 140.0
     assert data["summary"]["total_refund_usd"] == 40.0
-    # 净现金 = 100 - 40 = 60
-    assert data["summary"]["net_cash_flow_usd"] == 60.0
-    # 现金箱 = 100 - 40 = 60
-    assert data["expected_cash_drawer"]["cashUsd"] == 60.0
+    # 净现金 = 140 - 40 = 100
+    assert data["summary"]["net_cash_flow_usd"] == 100.0
+    # 现金箱 = (100 + 40) - 40 = 100
+    assert data["expected_cash_drawer"]["cashUsd"] == 100.0
+
+
+def test_daily_close_sold_then_refunded_cash_not_double_deducted(client, session: Session):
+    """核心 bug 回归：同一订单"卖了再退"，现金箱只应扣一次（而非两次）。
+
+    真实业务路径：先 COMPLETED 卖出 30，再变 REFUNDED。
+    修复前：sales 段 -30（订单移出）+ refund 段 -30 = cashUsd 净变化 -60（错）。
+    修复后：sales 段保留 +30、refund 段 -30 = cashUsd 净变化 -30（正确）。
+    """
+    from app.models import Order
+
+    now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    o = Order(
+        order_no="DC-SOLD-REFUND",
+        client_name="C",
+        operator="U",
+        payment_method="Cash_USD",
+        total_usd=30.0,
+        total_bs=30.0 * 36.5,
+        bcv_rate=36.5,
+        base_amount_usd=30.0,
+        tax_amount_usd=0.0,
+        igtf_amount_usd=0.0,
+        status="COMPLETED",
+        payment_status="PAID",
+        created_at=now_ve,
+    )
+    session.add(o); session.commit(); session.refresh(o)
+
+    date = _today_ve()
+    res = client.get(f"/api/reports/daily-close?date={date}")
+    cash_before = res.json()["expected_cash_drawer"]["cashUsd"]
+    assert cash_before == 30.0, f"退款前 cashUsd 应 30，实际 {cash_before}"
+
+    o.status = "REFUNDED"
+    session.add(o); session.commit()
+
+    res = client.get(f"/api/reports/daily-close?date={date}")
+    data = res.json()
+    cash_after = data["expected_cash_drawer"]["cashUsd"]
+    assert cash_after == 0.0, (
+        f"退款后 cashUsd 应 0（净变化 -30），实际 {cash_after}。"
+        f"若为 -30 说明双重扣减 bug 未修复。"
+    )
+    assert data["summary"]["total_sales_usd"] == 30.0
+    assert data["summary"]["total_refund_usd"] == 30.0
+    assert data["summary"]["net_cash_flow_usd"] == 0.0
 
 
 def test_daily_close_expense_reduces_net(client, session: Session):

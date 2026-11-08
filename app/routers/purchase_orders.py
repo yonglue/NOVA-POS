@@ -360,6 +360,7 @@ def receive_purchase_order(
         po.payment_status = "UNPAID"
         po.paid_amount_usd = 0.0
         po.status = "received"
+        po.received_at = datetime.now(timezone.utc).replace(tzinfo=None)
         session.add(po)
         
         session.commit()

@@ -413,8 +413,14 @@ def get_daily_close(
         else: channels["other"] += amount_usd
 
     # 1. 汇总销售 (正向)
+    # 毛销售额口径：包含已退款订单（status=REFUNDED），仅排除 CANCELLED。
+    # 修复 bug：原条件 `status == "COMPLETED"` 会让"卖了再退"的订单从 sales 段消失（-金额），
+    # 同时 refund 段又扣一次渠道（-金额），导致现金箱被扣两次
+    # （实测：现金卖 30 后退款，cashUsd 变化 -60，应为 -30）。
+    # 毛额法下：卖出时 +金额，退款后 sales 段保留 +金额、refund 段扣 -金额，净 -金额（正确）。
+    # 与计划书手工记账口径一致（sales 含已退款挂账单，refund 单独计负项）。
     sales_orders = session.exec(
-        select(Order).where(Order.created_at >= start_ve, Order.created_at < end_ve, Order.status == "COMPLETED")
+        select(Order).where(Order.created_at >= start_ve, Order.created_at < end_ve, Order.status != "CANCELLED")
     ).all()
     
     total_sales_usd = 0.0

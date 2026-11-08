@@ -276,15 +276,16 @@ def process_refund_transactions(session: Session, order: Order, order_no: str) -
         if not client:
             raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_GONE"))
 
-        # 冲减欠款
+        # 冲减欠款（原子：仅当客户欠款 >= 本单未付金额时才扣减，避免负欠款）
         unpaid_amount = max(0.0, order.total_usd - (order.paid_amount_usd or 0.0))
         if unpaid_amount > 0:
             reversed_debt = session.exec(
                 update(Client)
-                .where(Client.id == client.id)
+                .where(Client.id == client.id, Client.debt >= unpaid_amount)
                 .values(debt=Client.debt - unpaid_amount)
             )
             if reversed_debt.rowcount != 1:
+                # client 不存在，或 client.debt < unpaid_amount（数据异常，防止写成负数）
                 raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
 
 

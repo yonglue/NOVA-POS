@@ -83,11 +83,14 @@ def allocate_payment_to_orders(
             select(Order)
             .where(Order.client_id == client.id)
             .where(Order.payment_status != "PAID")
+            .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
             .where(Order.id != target_order_id)
             .order_by(Order.due_date.asc(), Order.id.asc())
         ).all()
         
-        if target_order and target_order.payment_status != "PAID":
+        if (target_order
+                and target_order.payment_status != "PAID"
+                and target_order.status not in ("REFUNDED", "CANCELLED")):
             unpaid_orders = [target_order] + other_orders
         else:
             unpaid_orders = other_orders
@@ -96,6 +99,7 @@ def allocate_payment_to_orders(
             select(Order)
             .where(Order.client_id == client.id)
             .where(Order.payment_status != "PAID")
+            .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
             .order_by(Order.due_date.asc(), Order.id.asc())
         ).all()
 
