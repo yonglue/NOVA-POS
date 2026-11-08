@@ -1,6 +1,9 @@
 import random
 import string
 import datetime
+from datetime import timezone, timedelta
+
+_VENEZUELA_TZ = timezone(timedelta(hours=-4))
 import uuid
 
 def _random_digits(k=4) -> str:
@@ -12,17 +15,17 @@ def make_order_no() -> str:
 
 def make_po_no() -> str:
     """生成采购订单号 (PO-YYYYMMDD-XXXX)"""
-    date_str = datetime.datetime.now().strftime("%Y%m%d")
+    date_str = datetime.datetime.now(_VENEZUELA_TZ).strftime("%Y%m%d")
     return f"PO-{date_str}-{_random_digits(4)}"
 
 def make_quotation_no() -> str:
     """生成报价单号 (QT-YYYYMMDD-XXXX)"""
-    date_str = datetime.datetime.now().strftime("%Y%m%d")
+    date_str = datetime.datetime.now(_VENEZUELA_TZ).strftime("%Y%m%d")
     return f"QT-{date_str}-{_random_digits(4)}"
 
 def make_transaction_no() -> str:
     """生成交易流水号 (TX-YYYYMMDD-XXXX)"""
-    date_str = datetime.datetime.now().strftime("%Y%m%d")
+    date_str = datetime.datetime.now(_VENEZUELA_TZ).strftime("%Y%m%d")
     return f"TX-{date_str}-{_random_digits(4)}"
 
 def make_request_id() -> str:
