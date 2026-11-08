@@ -507,10 +507,12 @@ const rawExpenses = ref([]);
 const fixedDebt = ref(0);
 
 const now = new Date();
-const defaultStart = new Date(now.getFullYear(), now.getMonth(), 1)
-  .toISOString()
-  .split("T")[0];
-const defaultEnd = now.toISOString().split("T")[0];
+// 用委内瑞拉时区格式化日期，和后端统计口径一致。
+// toISOString() 是 UTC，当地 20:00 后会把"今天"算成明天。
+const _VE_DATE = { timeZone: "America/Caracas" };
+const _toVEDate = (d) => d.toLocaleDateString("en-CA", _VE_DATE);
+const defaultStart = _toVEDate(new Date(now.getFullYear(), now.getMonth(), 1));
+const defaultEnd = _toVEDate(now);
 const startDate = ref(defaultStart);
 const endDate = ref(defaultEnd);
 
@@ -552,7 +554,7 @@ const isSelected = (day) => {
 };
 
 const isToday = (day) => {
-  const today = new Date().toISOString().split("T")[0];
+  const today = _toVEDate(new Date());
   const d = `${currentYear.value}-${String(currentMonth.value + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   return d === today;
 };

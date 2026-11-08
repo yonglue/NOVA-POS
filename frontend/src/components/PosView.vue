@@ -2086,7 +2086,11 @@ const openHistoryModal = async () => {
 const openShiftReportModal = async () => {
   try {
     // 🌟 直接调用后端刚写好的日结接口
-    const today = new Date().toISOString().split('T')[0];
+    // 用委内瑞拉时区算"今天"，与后端 Order.created_at 的时区一致。
+    // toISOString() 是 UTC，当地 20:00 后会算成"明天"，查到错误的日结。
+    const today = new Date().toLocaleDateString("en-CA", {
+      timeZone: "America/Caracas",
+    });
     const res = await apiFetch(`/api/reports/daily-close?date=${today}`);
     if (res.ok) {
       const data = await res.json();

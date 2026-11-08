@@ -628,7 +628,11 @@ const openDetailDrawer = (item) => {
       exchange_rate: 36.5,
       payment_method: "Cash_USD",
       created_by: currentUserObj.value?.username || "Admin",
-      expense_date: new Date().toISOString().split("T")[0],
+      // 用委内瑞拉时区，和后端记录的 time 字段同源；
+      // toISOString() 是 UTC，当地 20:00 后会得到"明天"。
+      expense_date: new Date().toLocaleDateString("en-CA", {
+        timeZone: "America/Caracas",
+      }),
     };
     drawerMode.value = "edit";
   }

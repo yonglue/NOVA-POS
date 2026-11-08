@@ -286,7 +286,11 @@
 <script setup>
 
 // 🌟 今日理论日结数据
-const dailyCloseDate = ref(new Date().toISOString().split('T')[0]);
+// 和后端日结接口的统计时区一致（America/Caracas）。
+// toISOString() 是 UTC，当地 20:00 后会查询错误的日结日期。
+const dailyCloseDate = ref(
+  new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }),
+);
 const dailyCloseData = ref(null);
 const isLoadingDailyClose = ref(false);
 

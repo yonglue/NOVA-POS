@@ -269,19 +269,23 @@ const getPaymentMethodLabel = (method) => {
   return method;
 };
 
-const todayStr = new Date().toLocaleDateString("en-CA");
+// 后端订单 time 字段用委内瑞拉时区，前端默认日期必须同源，
+// 否则在 UTC 00:00-04:00（委内瑞拉 20:00-24:00）期间，刚下的单会被默认筛选过滤掉。
+const _VE_DATE = { timeZone: "America/Caracas" };
+const _todayVE = () => new Date().toLocaleDateString("en-CA", _VE_DATE);
+const todayStr = _todayVE();
 const searchQuery = ref("");
 
 // 退货确认状态
 const returnModalVisible = ref(false);
 const targetReturnId = ref(null);
 
-const startDate = ref(new Date().toLocaleDateString("en-CA"));
-const endDate = ref(new Date().toLocaleDateString("en-CA"));
+const startDate = ref(_todayVE());
+const endDate = ref(_todayVE());
 const statusFilter = ref("ALL");
 
 const setDateToday = () => {
-  const today = new Date().toLocaleDateString("en-CA");
+  const today = _todayVE();
   startDate.value = today;
   endDate.value = today;
 };
