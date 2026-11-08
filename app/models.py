@@ -281,7 +281,12 @@ class Expense(SQLModel, table=True):
     payment_method: str = Field(default="Cash_USD", max_length=50)
     receipt_url: str = Field(default="")
     created_by: str = Field(default="Admin", max_length=50)
-    expense_date: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d"))
+    # 业务日期必须用委内瑞拉时区，与 Order.created_at 同源。
+    # datetime.now() 是服务器本地时间（CI = UTC），当地 20:00 后会被记成"明天"，
+    # 导致前端按"今天"过滤财务报表时查不到刚录入的开支。
+    expense_date: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d")
+    )
     created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 

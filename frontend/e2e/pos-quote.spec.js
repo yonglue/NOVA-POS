@@ -107,17 +107,11 @@ test.describe('POS 核心业务与打印闭环', () => {
 
     await checkoutBtn.click()
     
-    // 诊断：捕获结账响应的真实状态码与响应体
-    const checkoutResp = await page.waitForResponse(
-      (res) => res.url().includes('/api/pos/orders') && res.request().method() === 'POST',
+    // 现在系统改成了极速结账，直接等接口返回即可
+    await page.waitForResponse(
+      (res) => res.url().includes('/api/pos/orders') && res.request().method() === 'POST' && res.status() === 200,
       { timeout: 10000 },
-    ).catch((e) => null)
-    if (checkoutResp) {
-      console.log('[DIAG] checkout status =', checkoutResp.status())
-      console.log('[DIAG] checkout body =', await checkoutResp.text().catch(() => '<unreadable>'))
-    } else {
-      console.log('[DIAG] checkout response NOT captured')
-    }
+    )
     
     await page.waitForTimeout(3500) // 等自动销毁
     
@@ -128,10 +122,6 @@ test.describe('POS 核心业务与打印闭环', () => {
     await expect(page.locator('[data-testid="pos-history-modal"]')).toBeVisible({
       timeout: 15_000,
     })
-    // 诊断：打印弹窗实际内容
-    const modalText = await page.locator('[data-testid="pos-history-modal"]').innerText().catch(() => '<unreadable>')
-    console.log('[DIAG] history modal content =', JSON.stringify(modalText.slice(0, 500)))
-
     const previewBtn = page.locator('[data-testid="pos-preview-receipt-btn"]').first()
     await expect(previewBtn).toBeVisible({ timeout: 10_000 })
     await previewBtn.click()
