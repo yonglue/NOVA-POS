@@ -669,7 +669,7 @@ const LoginView = defineAsyncComponent(() => import("./components/LoginView.vue"
 const ConfirmDialog = defineAsyncComponent(() => import("./components/ConfirmDialog.vue"));
 const ImageGalleryModal = defineAsyncComponent(() => import("./components/ImageGalleryModal.vue"));
 import GlobalSearchModal from "./components/GlobalSearchModal.vue";
-import MobileLayout from "./mobile/MobileLayout.vue";
+const MobileLayout = defineAsyncComponent(() => import("./mobile/MobileLayout.vue"));
 
 const DashboardView = defineAsyncComponent(
   () => import("./components/DashboardView.vue"),

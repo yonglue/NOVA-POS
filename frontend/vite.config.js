@@ -48,6 +48,9 @@ export default defineConfig({
           if (id.includes('node_modules')) {
             if (id.includes('echarts') || id.includes('zrender')) return 'vendor-echarts'
             if (id.includes('vue') || id.includes('pinia')) return 'vendor-vue'
+            // 只被懒加载子树（MobileLayout）引用的重依赖，不强制归入 vendor，
+            // 由打包器按引用关系分到对应 chunk，避免首屏预加载。
+            if (id.includes('@zxing') || id.includes('html-to-image')) return undefined
             return 'vendor'
           }
         }
