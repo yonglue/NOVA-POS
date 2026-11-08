@@ -10,6 +10,7 @@
 ## 🚀 开发与部署指南 (guides/)
 - [新手入门指南 (ONBOARDING)](guides/ONBOARDING.md) - 环境配置、依赖安装、快速启动。
 - [打印代理交付说明](guides/print-agent-delivery.md) - 打印服务与桌面端交互逻辑。
+- [提交工作流 (COMMIT)](guides/commit-workflow.md) - 改完代码怎么提交、什么时候必须等 CI（**日常开发必读**）。
 
 ## 📝 历史记录与日志 (history/)
 - [开发日志 (DEVLOG)](history/DEVLOG.md) - 每一天的开发进度与踩坑记录（**最新记录请写在最上方**）。
