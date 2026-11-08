@@ -91,6 +91,7 @@ defineEmits([
 
       <button
         @click="$emit('open-history')"
+        data-testid="pos-history-btn"
         class="bg-surface-raised hover:bg-surface-muted text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
       >
         <span>{{ t.pos.salesHistory }}</span>

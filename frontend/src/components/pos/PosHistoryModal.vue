@@ -3,6 +3,7 @@
   <div
     v-if="visible"
     @click.self="$emit('close')"
+    data-testid="pos-history-modal"
     class="fixed inset-0 bg-slate-900/40 backdrop-blur-md flex items-center justify-center z-50 p-6 cursor-pointer"
   >
     <div
@@ -163,6 +164,7 @@
             <div class="flex items-center gap-2">
               <button
                 @click="$emit('preview', order)"
+                data-testid="pos-preview-receipt-btn"
                 class="px-3 py-1.5 border border-line-strong text-primary rounded-md text-xs font-bold hover:bg-surface-raised transition-colors cursor-pointer"
               >
                 {{ "Mostrar recibo" }}

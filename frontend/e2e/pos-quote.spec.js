@@ -113,9 +113,14 @@ test.describe('POS 核心业务与打印闭环', () => {
     await page.waitForTimeout(3500) // 等自动销毁
     
     // 去历史记录补打
-    await page.getByRole('button', { name: /Historial/i }).click()
-    const previewBtn = page.getByRole('button', { name: /Mostrar recibo/i }).first()
-    await expect(previewBtn).toBeVisible()
+    // 注意：openHistoryModal 是先 await fetchCompletedOrders() 再开弹窗，
+    // CI 环境慢时 fetch + 渲染可能超过默认 5s。改为等弹窗出现再找按钮。
+    await page.locator('[data-testid="pos-history-btn"]').click()
+    await expect(page.locator('[data-testid="pos-history-modal"]')).toBeVisible({
+      timeout: 15_000,
+    })
+    const previewBtn = page.locator('[data-testid="pos-preview-receipt-btn"]').first()
+    await expect(previewBtn).toBeVisible({ timeout: 10_000 })
     await previewBtn.click()
     
     await page.waitForTimeout(1000)
