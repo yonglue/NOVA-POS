@@ -19,7 +19,7 @@ from sqlalchemy import func
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission
-from app.models import AutoPart, Client, Expense, Order, OrderItem
+from app.models import AutoPart, Client, Expense, Order, OrderItem, _VENEZUELA_TZ
 from app.services.fx import get_effective_rate
 
 router = APIRouter(tags=["看板与财务"])
@@ -82,7 +82,11 @@ def get_dashboard_stats(session: Session = Depends(get_session)):
 
     # 🌟 新增：获取今日的起止时间
     from datetime import datetime, timedelta
-    today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    # Order.created_at 用 _VENEZUELA_TZ 存储；「今天」必须按同一时区算零点，
+    # 否则部署在 UTC-4 以外的服务器上，报表会错 4 小时。
+    today_start = datetime.now(_VENEZUELA_TZ).replace(
+        hour=0, minute=0, second=0, microsecond=0, tzinfo=None
+    )
     today_end = today_start + timedelta(days=1)
 
     # 1. 库存资产
@@ -310,7 +314,10 @@ def get_sales_overview(
 @router.get("/api/reports/trend-7days")
 def get_7day_trend(session: Session = Depends(get_session)):
     """移动端/PC端通用：近 7 天销售趋势（含补零处理）"""
-    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    # 同上：按 Order.created_at 的存储时区（VE）算「今天」
+    today = datetime.now(_VENEZUELA_TZ).replace(
+        hour=0, minute=0, second=0, microsecond=0, tzinfo=None
+    )
     start_date = today - timedelta(days=6)
 
     # 查询最近 7 天的已完成订单
