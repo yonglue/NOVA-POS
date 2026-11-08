@@ -14,7 +14,7 @@ import {
   AUTH_LOGGED_IN_KEY,
   AUTH_USERNAME_KEY,
 } from "../utils/api";
-import { useI18n } from "./useI18n";
+import { useI18n, t as translate, localize } from "./useI18n";
 
 const EMPTY_USER = { username: "", role: "staff", permissions: [] };
 
@@ -58,7 +58,7 @@ const handleAuthExpired = () => {
   isLoggedIn.value = false;
   currentAdminUser.value = "";
   currentUserObj.value = { ...EMPTY_USER };
-  loginError.value = t.value.auth_ext.expired;
+  loginError.value = translate("auth_ext.expired");
   loginForm.value.password = "";
 };
 
@@ -189,7 +189,7 @@ export function useAuth() {
     resetMessage.value = "";
 
     if (!resetPinInput.value) {
-      loginError.value = "Por favor ingrese el PIN de seguridad";
+      loginError.value = localize("Por favor ingrese el PIN de seguridad");
       return;
     }
 
@@ -200,8 +200,7 @@ export function useAuth() {
         body: JSON.stringify({ security_pin: resetPinInput.value }),
       });
       if (res.ok) {
-        resetMessage.value =
-          t.value.resetSuccess || "Contraseña de \"admin\" restablecida correctamente. Ya puede iniciar sesión.";
+        resetMessage.value = translate("resetSuccess");
         // 延迟 2 秒关闭 Modal，让用户看到绿色提示
         setTimeout(() => {
           resetModalVisible.value = false;

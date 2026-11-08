@@ -1,4 +1,4 @@
-import { t } from "../../composables/useI18n";
+import { t, localize } from "../../composables/useI18n";
 // src/utils/pos/receipt.js
 import { localeDateTime } from "../date";
 
@@ -43,7 +43,7 @@ export function generateReceiptHtml(data) {
       };
       const isBs = ["cardPos", "pagoMovil", "cashBs", "transferBs"].includes(key);
       return `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-        <span style="color: #666;">${labels[key] || key}:</span>
+        <span style="color: #666;">${localize(labels[key] || key)}:</span>
         <span style="font-weight: bold;">${isBs ? "Bs." : "$"}${fmt(val)}</span>
       </div>`;
     })
@@ -114,16 +114,16 @@ export function generateReceiptHtml(data) {
         <!-- 交易信息 -->
         <div style="font-size: 11px; margin-bottom: 8px;">
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span class="text-muted">Pedido:</span> <span class="font-bold">${data.order_no || "N/A"}</span>
+            <span class="text-muted">${localize("Pedido:")}</span> <span class="font-bold">${data.order_no || "N/A"}</span>
           </div>
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span class="text-muted">Fecha:</span> <span>${data.date || localeDateTime(new Date())}</span>
+            <span class="text-muted">${localize("Fecha:")}</span> <span>${data.date || localeDateTime(new Date())}</span>
           </div>
           <div style="display: flex; justify-content: space-between;">
-            <span class="text-muted">Cliente:</span> <span class="font-bold">${data.client_name || "Cliente General"}</span>
+            <span class="text-muted">${localize("Cliente:")}</span> <span class="font-bold">${data.client_name || localize("Cliente General")}</span>
           </div>
           <div style="display: flex; justify-content: space-between; margin-top: 4px;">
-            <span class="text-muted">Cajero:</span> <span>${data.cashier || "Admin"}</span>
+            <span class="text-muted">${localize("Cajero:")}</span> <span>${data.cashier || "Admin"}</span>
           </div>
         </div>
         
@@ -133,9 +133,9 @@ export function generateReceiptHtml(data) {
         <table>
           <thead>
             <tr>
-              <th style="text-align: left;">Descripción</th>
-              <th style="text-align: center;">Cant</th>
-              <th style="text-align: right;">Total</th>
+              <th style="text-align: left;">${localize("Descripción")}</th>
+              <th style="text-align: center;">${localize("Cant")}</th>
+              <th style="text-align: right;">${localize("Total")}</th>
             </tr>
           </thead>
           <tbody>
@@ -148,21 +148,21 @@ export function generateReceiptHtml(data) {
         <!-- 金额汇总 -->
         <div style="font-size: 11px;">
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span class="text-muted">Subtotal:</span> <span>$${fmt(data.base_usd)}</span>
+            <span class="text-muted">${localize("Subtotal:")}</span> <span>$${fmt(data.base_usd)}</span>
           </div>
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span class="text-muted">IVA:</span> <span>$${fmt(data.tax_usd)}</span>
+            <span class="text-muted">${localize("IVA:")}</span> <span>$${fmt(data.tax_usd)}</span>
           </div>
           
           <div class="font-black" style="display: flex; justify-content: space-between; font-size: 16px; margin: 10px 0; padding-top: 8px; border-top: 1px solid #000;">
-            <span>TOTAL USD:</span> <span>$${fmt(total)}</span>
+            <span>${localize("TOTAL USD:")}</span> <span>$${fmt(total)}</span>
           </div>
           
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span class="text-muted">Total Bs:</span> <span class="font-bold">Bs. ${fmt(data.total_bs)}</span>
+            <span class="text-muted">${localize("Total Bs:")}</span> <span class="font-bold">Bs. ${fmt(data.total_bs)}</span>
           </div>
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-            <span class="text-muted">Tasa BCV:</span> <span>${fmt(data.exchange_rate)} Bs/$</span>
+            <span class="text-muted">${localize("Tasa BCV:")}</span> <span>${fmt(data.exchange_rate)} Bs/$</span>
           </div>
 
           <!-- 如果存在欠款（部分付款） -->
@@ -170,10 +170,10 @@ export function generateReceiptHtml(data) {
             debt > 0.01
               ? `
             <div style="display: flex; justify-content: space-between; margin-top: 6px; font-weight: bold; color: #059669;">
-              <span>Pagado:</span> <span>$${fmt(paid)}</span>
+              <span>${localize("Pagado:")}</span> <span>$${fmt(paid)}</span>
             </div>
             <div style="display: flex; justify-content: space-between; font-weight: bold; color: #e11d48;">
-              <span>Deuda:</span> <span>$${fmt(debt)}</span>
+              <span>${localize("Deuda:")}</span> <span>$${fmt(debt)}</span>
             </div>
           `
               : ""
@@ -184,12 +184,12 @@ export function generateReceiptHtml(data) {
         
         <!-- 支付方式明细 -->
         <div style="font-size: 11px;">
-          <div class="font-bold" style="margin-bottom: 6px;">Métodos de Pago:</div>
+          <div class="font-bold" style="margin-bottom: 6px;">${localize("Métodos de Pago:")}</div>
           ${payHtml}
           ${
             data.change > 0
               ? `<div style="display: flex; justify-content: space-between; margin-top: 6px; font-weight: bold;">
-                  <span>Cambio:</span> <span>$${fmt(data.change)}</span>
+                  <span>${localize("Cambio:")}</span> <span>$${fmt(data.change)}</span>
                  </div>`
               : ""
           }
@@ -199,8 +199,8 @@ export function generateReceiptHtml(data) {
         
         <!-- 底部致谢 -->
         <div class="text-center" style="margin-top: 20px; margin-bottom: 20px;">
-          <div class="font-bold" style="font-size: 12px;">¡Gracias por su compra!</div>
-          <div class="text-muted" style="font-size: 10px; margin-top: 4px;">Generado por TOS ERP</div>
+          <div class="font-bold" style="font-size: 12px;">${localize("¡Gracias por su compra!")}</div>
+          <div class="text-muted" style="font-size: 10px; margin-top: 4px;">${localize("Generado por TOS ERP")}</div>
         </div>
       </body>
     </html>

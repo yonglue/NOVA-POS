@@ -88,7 +88,7 @@
 import { Plus } from "lucide-vue-next";
 
 import { ref, watch, onMounted, onUnmounted, computed } from "vue";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 
 const props = defineProps({
   visible: Boolean,
@@ -99,13 +99,13 @@ const props = defineProps({
 const emit = defineEmits(["close", "prev", "next"]);
 
 const tExt = computed(() => {
-  return {
+  return localize({
     zoomIn: "Acercar (+)",
     zoomOut: "Alejar (-)",
     reset: "Restablecer 100%",
     close: "Cerrar",
     previewAlt: "Vista previa de imagen",
-  };
+  });
 });
 
 // 缩放状态管理 (1.0 = 100%)

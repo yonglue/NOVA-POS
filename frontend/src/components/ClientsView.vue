@@ -5,7 +5,7 @@
     <PageHeader
       :icon="Users"
       :title="t.clients.title"
-      :subtitle="'Gestión de clientes y créditos.'"
+      :subtitle="$tv('Gestión de clientes y créditos.')"
     />
 
     <!-- ==================== 第二层：操作工具栏 ==================== -->
@@ -77,39 +77,29 @@
                 />
               </th>
               <th class="py-3 px-3 w-24 cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('client_code')">
-                <div class="flex items-center gap-1">
-                  Código
-                  <component v-if="sortKey === 'client_code'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
+                <div class="flex items-center gap-1"> {{ $tv('Código') }} <component v-if="sortKey === 'client_code'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
               <th class="py-3 px-3 w-[20%] cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('name')">
-                <div class="flex items-center gap-1">
-                  Cliente / Tienda
-                  <component v-if="sortKey === 'name'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
+                <div class="flex items-center gap-1"> {{ $tv('Cliente / Tienda') }} <component v-if="sortKey === 'name'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
               <th class="py-3 px-3 w-24 cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('client_type')">
-                <div class="flex items-center gap-1">
-                  Tipo
-                  <component v-if="sortKey === 'client_type'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
+                <div class="flex items-center gap-1"> {{ $tv('Tipo') }} <component v-if="sortKey === 'client_type'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
-              <th class="py-3 px-3 w-32">Teléfono</th>
-              <th class="py-3 px-3 w-[22%]">Dirección</th>
+              <th class="py-3 px-3 w-32">{{ $tv("Teléfono") }}</th>
+              <th class="py-3 px-3 w-[22%]">{{ $tv("Dirección") }}</th>
               <th class="py-3 px-3 w-24">RIF</th>
               <th class="py-3 px-3 w-16 text-center cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('payment_terms')">
-                <div class="flex items-center justify-center gap-1">
-                  Plazo
-                  <component v-if="sortKey === 'payment_terms'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
+                <div class="flex items-center justify-center gap-1"> {{ $tv('Plazo') }} <component v-if="sortKey === 'payment_terms'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
               <th class="py-3 px-3 w-24 text-right cursor-pointer select-none hover:bg-surface-muted transition-colors group" @click="handleSort('debt')">
-                <div class="flex items-center justify-end gap-1">
-                  Deuda
-                  <component v-if="sortKey === 'debt'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
+                <div class="flex items-center justify-end gap-1"> {{ $tv('Deuda') }} <component v-if="sortKey === 'debt'" :is="sortOrder === 'asc' ? ArrowUp : ArrowDown" :size="14" class="text-accent dark:text-accent" />
                 </div>
               </th>
-              <th class="py-3 px-3 w-24 text-center">Acción</th>
+              <th class="py-3 px-3 w-24 text-center">{{ $tv("Acción") }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-line">
@@ -231,7 +221,7 @@
           }}</strong>
           {{ "de" }}
           <strong class="text-primary">{{ filteredClients.length }}</strong
-          >{{ "Clientes" }}</span
+          >{{ $tv('Clientes') }}</span
         >
 
         <div class="flex items-center gap-3">
@@ -301,7 +291,7 @@
         drawerMode === 'read'
           ? t.clients.title
           : drawerMode === 'create'
-            ? 'Nuevo Cliente'
+            ? $tv('Nuevo Cliente')
             : drawerMode === 'repay'
               ? tExt.repayTitle
               : tExt.editTitle
@@ -323,15 +313,11 @@
             <button
               v-if="hasPermission('clients:manage')" @click.stop="onDeleteFromDrawer"
               class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
-            >
-              Eliminar
-            </button>
+            > {{ $tv('Eliminar') }} </button>
             <button
               v-if="hasPermission('clients:manage')" @click.stop="switchToEdit"
               class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-            >
-              Editar
-            </button>
+            > {{ $tv('Editar') }} </button>
           </template>
 
           
@@ -377,22 +363,22 @@
             
             <!-- 账龄统计面板 -->
             <div v-if="currentAging" class="col-span-2 mt-4 bg-surface-raised rounded-xl border border-line p-4">
-              <h4 class="text-xs font-bold text-primary mb-3">Resumen de Antigüedad</h4>
+              <h4 class="text-xs font-bold text-primary mb-3">{{ $tv('Resumen de Antigüedad') }}</h4>
               <div class="grid grid-cols-4 gap-2 text-center">
                 <div>
-                  <p class="text-[10px] text-muted mb-1">Por Vencer</p>
+                  <p class="text-[10px] text-muted mb-1">{{ $tv('Por Vencer') }}</p>
                   <p class="text-sm font-bold text-primary">${{ currentAging.current.toFixed(2) }}</p>
                 </div>
                 <div>
-                  <p class="text-[10px] text-muted mb-1">1-30 Días</p>
+                  <p class="text-[10px] text-muted mb-1">{{ $tv("1-30 Días") }}</p>
                   <p class="text-sm font-bold text-amber-500 dark:text-amber-400">${{ currentAging.overdue_1_30.toFixed(2) }}</p>
                 </div>
                 <div>
-                  <p class="text-[10px] text-muted mb-1">31-60 Días</p>
+                  <p class="text-[10px] text-muted mb-1">{{ $tv("31-60 Días") }}</p>
                   <p class="text-sm font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500">${{ currentAging.overdue_31_60.toFixed(2) }}</p>
                 </div>
                 <div>
-                  <p class="text-[10px] text-muted mb-1">60+ Días</p>
+                  <p class="text-[10px] text-muted mb-1">{{ $tv("60+ Días") }}</p>
                   <p class="text-sm font-bold text-red-600">${{ currentAging.overdue_60_plus.toFixed(2) }}</p>
                 </div>
               </div>
@@ -403,7 +389,7 @@
               <p
                 class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
-                {{ "Código" }}
+                {{ $tv('Código') }}
               </p>
               <p class="font-mono font-bold text-primary">
                 {{ currentClient?.client_code || "-" }}
@@ -427,7 +413,7 @@
               <p
                 class="text-[11px] font-semibold text-muted uppercase mb-1"
               >
-                {{ "Nombre (Contacto)" }}
+                {{ $tv('Nombre (Contacto)') }}
               </p>
               <p class="font-bold text-primary">{{ currentClient?.name }}</p>
             </div>
@@ -485,7 +471,7 @@
                 {{ "Plazo de Pago" }}
               </p>
               <p class="text-base font-black text-primary">
-                {{ currentClient?.payment_terms || 30 }} {{ "Días" }}
+                {{ currentClient?.payment_terms || 30 }} {{ $tv('Días') }}
               </p>
             </div>
             <div
@@ -494,7 +480,7 @@
               <p
                 class="text-[11px] font-semibold text-blue-500 dark:text-accent uppercase mb-1"
               >
-                {{ "Límite de Crédito" }}
+                {{ $tv('Límite de Crédito') }}
               </p>
               <p class="text-lg font-black text-accent dark:text-accent">
                 $ {{ (currentClient?.credit_limit || 0).toFixed(2) }}
@@ -521,7 +507,7 @@
             v-model="editForm.name"
             :label="t.clients.colName + ' *'"
           />
-          <BaseInput v-model="editForm.client_code" :label="'Código Cliente'" />
+          <BaseInput v-model="editForm.client_code" :label="$tv('Código Cliente')" />
           <BaseInput v-model="editForm.store_name" :label="'Tienda'" />
           <BaseInput v-model="editForm.phone" :label="t.clients.colPhone" />
           <BaseInput
@@ -538,12 +524,12 @@
             <BaseInput
               v-model.number="editForm.credit_limit"
               type="number"
-              :label="'Límite de Crédito ($)'"
+              :label="$tv('Límite de Crédito ($)')"
             />
             <BaseInput
               v-model.number="editForm.payment_terms"
               type="number"
-              :label="'Plazo (Días)'"
+              :label="$tv('Plazo (Días)')"
               placeholder="30"
             />
           </div>
@@ -662,8 +648,7 @@
           @click="downloadStatement(currentClient)"
           class="flex items-center gap-1.5 px-3 py-2 bg-indigo-500/10 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 rounded-xl font-bold text-xs transition-colors cursor-pointer"
         >
-          <FileText :size="14" /> Estado de cuenta
-        </button>
+          <FileText :size="14" /> {{ $tv('Estado de cuenta') }} </button>
         <button
           @click="sendWhatsApp(currentClient)"
           class="flex items-center gap-1.5 px-3 py-2 bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366]/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
@@ -716,10 +701,10 @@
     <ConfirmDialog
       :visible="unsavedModalVisible"
       title="Cambios sin guardar"
-      message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
+      :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
       icon="⚠"
       :cancel-text="t.common.cancel"
-      confirm-text="Salir sin guardar"
+      :confirm-text="$tv('Salir sin guardar')"
       :is-danger="true"
       @cancel="
         unsavedModalVisible = false;
@@ -743,7 +728,7 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import { ref, computed, watch, toRefs, onMounted, onUnmounted } from "vue";
 import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, MessageCircle } from 'lucide-vue-next';
 import PageHeader from "./ui/PageHeader.vue";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
@@ -792,12 +777,12 @@ const { showToast } = useNotifications();
 const { bcvRate } = useInventory();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     exportClients: "Exportar Clientes",
     batchDelete: "Eliminar Lote",
     batchSelected: "seleccionados",
     batchDeleteTitle: "Confirmar Eliminación de Clientes",
-    batchDeleteMsg: `¿Eliminar ${selectedIds.value.length} clientes seleccionados? No se puede deshacer.`,
+    batchDeleteMsg: localizeTemplate("¿Eliminar {n} clientes seleccionados? No se puede deshacer.", { n: selectedIds.value.length }),
     repay: "Cobrar",
     repayTitle: "Cobro de Deuda",
     currentDebt: "Deuda Actual",
@@ -829,14 +814,14 @@ const tExt = computed(() => {
     updateFailed: "Error al modificar",
     historyFetchFailed: "Error al obtener historial",
     unknownError: "Error desconocido",
-  };
+  });
 });
 
 const paymentMethods = computed(() => {
   return [
     { value: "Cash_USD", label: "Efectivo USD" },
     { value: "Cash_BS", label: "Efectivo Bs." },
-    { value: "Pago_Movil", label: "Pago Móvil" },
+    { value: "Pago_Movil", label: localize("Pago Móvil") },
     { value: "Card_POS", label: "Punto de Venta" },
     { value: "Bank_Transfer", label: "Transferencia" },
     { value: "Zelle", label: "Zelle" },
@@ -1084,7 +1069,7 @@ const saveClient = async () => {
       const updated = await res.json();
       isDirty.value = false; // 保存成功后，先重置脏数据标记
       if (isCreate) {
-        showToast(tExt.value.createSuccess || "Cliente creado con éxito");
+        showToast(tExt.value.createSuccess || localize("Cliente creado con éxito"));
         closeDrawer(true); // 强制关闭，跳过拦截
         emit("refresh-data");
       } else {

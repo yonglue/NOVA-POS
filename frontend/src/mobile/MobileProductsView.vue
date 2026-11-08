@@ -270,13 +270,13 @@
       <Teleport to="body">
         <div v-if="showQuoteClientModal" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 px-4" @click.self="showQuoteClientModal = false">
           <div class="bg-surface w-full max-w-sm rounded-3xl p-5 shadow-2xl">
-                      <h3 class="font-bold text-lg text-primary mb-1">Datos del Cliente</h3>
-          <p class="text-[11px] text-muted mb-3">Busca un cliente o escribe uno nuevo</p>
+                      <h3 class="font-bold text-lg text-primary mb-1">{{ $tv("Datos del Cliente") }}</h3>
+          <p class="text-[11px] text-muted mb-3">{{ $tv('Busca un cliente o escribe uno nuevo') }}</p>
           
           <!-- 已选客户显示 -->
           <div class="mb-3 px-1">
-            <span class="text-[10px] font-bold text-muted uppercase">Cliente seleccionado:</span>
-            <p class="text-sm font-bold text-accent mt-0.5 truncate">{{ quoteClientName || 'Cliente General' }}</p>
+            <span class="text-[10px] font-bold text-muted uppercase">{{ $tv("Cliente seleccionado:") }}</span>
+            <p class="text-sm font-bold text-accent mt-0.5 truncate">{{ quoteClientName || $tv('Cliente General') }}</p>
           </div>
 
           <div class="relative mb-3">
@@ -285,7 +285,7 @@
               v-model="quoteClientSearch" 
               @input="handleQuoteClientSearch"
               type="text" 
-              placeholder="Nombre, código o teléfono..." 
+              :placeholder="$tv('Nombre, código o teléfono...')"
               class="w-full bg-surface-raised border border-line rounded-xl pl-9 pr-4 py-2.5 text-sm outline-none" 
             />
             <div v-if="isLoadingClients" class="absolute right-3 top-1/2 -translate-y-1/2">
@@ -295,9 +295,7 @@
 
           <!-- 客户列表 -->
           <div class="max-h-[30vh] overflow-y-auto mb-4 bg-surface border border-line rounded-xl divide-y divide-line">
-            <div v-if="quoteClientList.length === 0 && !isLoadingClients" class="p-4 text-center text-xs text-muted">
-              No se encontraron clientes
-            </div>
+            <div v-if="quoteClientList.length === 0 && !isLoadingClients" class="p-4 text-center text-xs text-muted"> {{ $tv('No se encontraron clientes') }} </div>
             <button 
               v-for="c in quoteClientList" 
               :key="c.id" 
@@ -307,13 +305,13 @@
             >
               <div>
                 <p class="text-sm font-bold text-primary truncate max-w-[200px]">{{ c.name }}</p>
-                <p class="text-[10px] text-muted">{{ c.client_code || 'S/N' }} · {{ c.phone || 'Sin teléfono' }}</p>
+                <p class="text-[10px] text-muted">{{ c.client_code || 'S/N' }} · {{ c.phone || $tv('Sin teléfono') }}</p>
               </div>
               <Check v-if="quoteClientName === c.name" :size="16" class="text-accent" />
             </button>
           </div>
             <div class="flex gap-2">
-              <button @click="showQuoteClientModal = false" class="flex-1 py-3 bg-surface-muted text-muted rounded-xl font-bold">Cancelar</button>
+              <button @click="showQuoteClientModal = false" class="flex-1 py-3 bg-surface-muted text-muted rounded-xl font-bold">{{ $tv("Cancelar") }}</button>
               <button @click="submitQuotation" :disabled="isGeneratingQuote" class="flex-1 py-3 bg-accent text-white rounded-xl font-bold flex justify-center items-center disabled:opacity-50">
                 <span v-if="isGeneratingQuote" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                 <span v-else>Generar</span>
@@ -327,17 +325,16 @@
       <Teleport to="body">
         <div v-if="showQuoteImageModal" class="fixed inset-0 z-[250] flex flex-col items-center justify-center bg-black/80 backdrop-blur-sm p-4" @click.self="showQuoteImageModal = false">
           <div class="w-full max-w-sm bg-surface rounded-2xl p-4 flex flex-col items-center shadow-2xl">
-            <h3 class="font-bold text-primary mb-1 text-sm">Cotización Generada</h3>
-            <p class="text-[10px] text-muted mb-4 text-center">Mantén presionada la imagen para guardarla o enviarla.</p>
+            <h3 class="font-bold text-primary mb-1 text-sm">{{ $tv("Cotización Generada") }}</h3>
+            <p class="text-[10px] text-muted mb-4 text-center">{{ $tv("Mantén presionada la imagen para guardarla o enviarla.") }}</p>
             <div class="w-full h-[60vh] bg-white rounded-lg border border-line mb-4 overflow-hidden relative flex items-center justify-center">
               <div v-if="!quoteImageUrl" class="animate-spin w-8 h-8 rounded-full border-2 border-accent/30 border-t-accent"></div>
               <img v-else :src="quoteImageUrl" class="w-full h-full object-contain" />
             </div>
             <div class="flex w-full gap-2">
               <a :href="quoteImageUrl" :download="`Cotizacion_${Date.now()}.png`" class="flex-1 py-3 bg-success text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
-                <Download :size="18" /> Descargar
-              </a>
-              <button @click="showQuoteImageModal = false" class="flex-1 py-3 bg-surface-muted text-primary rounded-xl font-bold active:scale-95 transition-transform">Cerrar</button>
+                <Download :size="18" /> {{ $tv('Descargar') }} </a>
+              <button @click="showQuoteImageModal = false" class="flex-1 py-3 bg-surface-muted text-primary rounded-xl font-bold active:scale-95 transition-transform">{{ $tv("Cerrar") }}</button>
             </div>
           </div>
         </div>
@@ -458,7 +455,7 @@
 </template>
 
 <script setup>
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 const { t } = useI18n();
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Search, Package, Plus, Minus, ArrowLeft, Edit3, Trash2, ScanLine, X, XCircle, Boxes, AlertTriangle, FileText, Check, Download } from 'lucide-vue-next';
@@ -467,7 +464,7 @@ import { useNotifications } from "../composables/useNotifications";
 import MobileScannerModal from "./MobileScannerModal.vue";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
-const labels = {
+const labels = localizeReactive({
   inventory: "Inventario", inventoryValue: "Valor del Inventario", alerts: "alertas",
   tabProducts: "Productos", tabAudit: "Auditoría", tabRestock: "Reposición",
   searchPlaceholder: "Buscar OEM, nombre o código...", productsCount: "productos",
@@ -482,7 +479,7 @@ const labels = {
   binLocation: "Ubicación", priceLabel: "Precio Venta ($)", costLabel: "Costo ($)", tallerLabel: "Taller ($)", mayorLabel: "Mayorista ($)",
   regular: "Regular", taller: "Taller", mayor: "Mayor", general: "GENERAL",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
-};
+})
 
 const { showToast } = useNotifications();
 
@@ -687,7 +684,7 @@ const submitQuotation = async () => {
     
   } catch (e) {
     console.error(e);
-    showToast("Error al generar cotización", "error");
+    showToast(localize("Error al generar cotización"), "error");
   } finally {
     isGeneratingQuote.value = false;
   }
@@ -811,7 +808,7 @@ const submitSingleAudit = async (part) => {
       showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isSubmittingAudit.value[part.id] = false;
   }
@@ -907,7 +904,7 @@ const savePart = async () => {
   try {
     const res = await apiFetch(url, { method, body: formPayload });
     if (res.ok) {
-      showToast(isCreate ? "Producto creado" : "Producto actualizado");
+      showToast(isCreate ? localize("Producto creado") : localize("Producto actualizado"));
       drawerMode.value = "read";
       if (selectedPart.value) selectedPart.value = null;
       fetchParts(true);

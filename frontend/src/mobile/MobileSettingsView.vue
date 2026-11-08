@@ -52,13 +52,34 @@
           </button>
         </div>
 
+        <!-- 语言 -->
+        <div class="p-4 border-b border-line">
+          <div class="flex items-center gap-3 mb-2">
+            <div class="w-8 h-8 rounded-lg bg-surface-muted flex items-center justify-center text-secondary">
+              <Globe :size="16" />
+            </div>
+            <span class="text-sm font-semibold text-primary">{{ $tv("Idioma") }}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              v-for="l in langs"
+              :key="l.value"
+              @click="setLanguage(l.value)"
+              class="py-2 rounded-lg text-xs font-bold transition-colors"
+              :class="currentLang === l.value ? 'bg-accent text-white' : 'bg-surface-muted text-secondary'"
+            >
+              {{ l.label }}
+            </button>
+          </div>
+        </div>
+
         <!-- 修改密码 -->
         <div @click="showChangePwd = true" class="flex items-center justify-between p-4 active:bg-surface-muted transition-colors cursor-pointer">
           <div class="flex items-center gap-3">
             <div class="w-8 h-8 rounded-lg bg-surface-muted flex items-center justify-center text-secondary">
               <KeyRound :size="16" />
             </div>
-            <span class="text-sm font-semibold text-primary">Cambiar Contraseña</span>
+            <span class="text-sm font-semibold text-primary">{{ $tv("Cambiar Contraseña") }}</span>
           </div>
           <ChevronRight :size="16" class="text-muted" />
         </div>
@@ -91,14 +112,15 @@
 
 <script setup>
 import { computed, ref, defineAsyncComponent } from "vue";
-import { Moon, Sun, LogOut, Settings, KeyRound, ChevronRight } from "lucide-vue-next";
+import { Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
+import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
 const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 
 // 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）
-const labels = {
+const labels = localizeReactive({
   title: "Mi Perfil",
   subtitle: "Preferencias y cuenta",
   preferences: "Preferencias",
@@ -106,7 +128,7 @@ const labels = {
   logout: "Cerrar Sesión",
   unknown: "Unknown",
   staff: "Staff",
-};
+})
 
 const { isDark, setTheme } = useTheme();
 const { currentUserObj, handleLogout } = useAuth();
@@ -114,6 +136,14 @@ const { currentUserObj, handleLogout } = useAuth();
 const userInitial = computed(() =>
   (currentUserObj.value?.username || "U").charAt(0).toUpperCase(),
 );
+
+const { currentLang, setLanguage } = useI18n();
+
+const langs = [
+  { value: "es", label: "Español" },
+  { value: "zh", label: "中文" },
+  { value: "en", label: "English" },
+];
 
 const { serverVersion, buildDate } = useAppVersion();
 

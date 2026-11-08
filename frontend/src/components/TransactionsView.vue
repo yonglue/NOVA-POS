@@ -61,7 +61,7 @@
         <div class="w-56 shrink-0">
           <BaseSearchInput
             v-model="txSearchQuery"
-            placeholder="Buscar documento..."
+            :placeholder="$tv('Buscar documento...')"
           />
         </div>
 
@@ -424,7 +424,7 @@ import {
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useExports } from "../composables/useExports";
 import SideDrawer from "./SideDrawer.vue";
 
@@ -482,7 +482,7 @@ const detailDrawerVisible = ref(false);
 const currentTx = ref(null);
 
 const tExt = computed(() => {
-  return {
+  return localize({
     pageTitle: "Movimientos de Inventario",
     totalTx: "Total Transacciones",
     totalOut: "Total Ventas",
@@ -512,9 +512,9 @@ const tExt = computed(() => {
       "Los reembolsos generados por el sistema no se pueden eliminar.",
     prev: "Anterior",
     next: "Siguiente",
-    pageInfo: (p, t, n) => `Página ${p} de ${t} (${n} registros)`,
+    pageInfo: (p, t, n) => localizeTemplate("Página {p} de {t} ({n} registros)", { p, t, n }),
     docSuffix: "documento(s)",
-  };
+  });
 });
 
 const totalPages = computed(() => {

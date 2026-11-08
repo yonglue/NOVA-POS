@@ -16,9 +16,9 @@
 
           <!-- 头部信息 -->
           <div class="px-5 pb-4 border-b border-line  text-center">
-            <h3 class="font-bold text-lg text-primary">{{ "Cobro rápido" }}</h3>
+            <h3 class="font-bold text-lg text-primary">{{ $tv('Cobro rápido') }}</h3>
             <p class="text-xs text-muted mt-1">
-              {{ "Deuda actual:"
+              {{ $tv('Deuda actual:')
               }}<span class="font-mono font-bold text-rose-500 dark:text-rose-400"
                 >$ {{ formatMoney(clientDebt) }}</span
               >
@@ -29,7 +29,7 @@
           <div class="p-5">
             <label
               class="block text-[11px] font-bold text-muted uppercase mb-2"
-              >{{ "Monto a cobrar (USD)" }}</label
+              >{{ $tv('Monto a cobrar (USD)') }}</label
             >
             <div
               class="relative flex items-center bg-surface border-2 rounded-xl px-4 py-3 transition-colors"
@@ -57,7 +57,7 @@
                 @click="amount = clientDebt"
                 class="text-xs font-bold text-accent dark:text-accent bg-accent/10 dark:bg-accent/20  px-2 py-1 rounded-md shrink-0"
               >
-                {{ "Monto total" }}
+                {{ $tv('Monto total') }}
               </button>
             </div>
             <p
@@ -74,7 +74,7 @@
               @click="close"
               class="flex-1 py-3.5 bg-slate-200 text-primary font-bold rounded-xl active:scale-[0.98] transition-transform"
             >
-              {{ "Cancelar" }}
+              {{ $tv('Cancelar') }}
             </button>
             <button
               @click="submit"
@@ -85,7 +85,7 @@
                 v-if="isSubmitting"
                 class="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin"
               ></span>
-              <span v-else>{{ "Confirmar cobro" }}</span>
+              <span v-else>{{ $tv('Confirmar cobro') }}</span>
             </button>
           </div>
         </div>

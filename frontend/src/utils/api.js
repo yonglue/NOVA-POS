@@ -218,7 +218,7 @@ export function formatApiError(payload, status = 0) {
           )
         : [];
       const field = loc.join(".");
-      const msg = (item && (item.msg || item.message)) || "valor inválido";
+      const msg = (item && (item.msg || item.message)) || localize("valor inválido");
       return field ? field + ": " + msg : msg;
     });
     return lines.filter(Boolean).join("；") || "HTTP " + status;

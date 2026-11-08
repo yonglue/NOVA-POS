@@ -15,7 +15,7 @@
           ref="searchInputRef"
           v-model="searchQuery"
           type="text"
-          :placeholder="'Buscar producto o cliente...'"
+          :placeholder="$tv('Buscar producto o cliente...')"
           class="w-full bg-transparent text-primary text-base outline-none placeholder:text-muted font-medium"
           @keydown.down.prevent="moveSelection(1)"
           @keydown.up.prevent="moveSelection(-1)"
@@ -127,7 +127,7 @@
           class="text-center py-12 text-muted text-sm"
         >
           <span class="text-3xl block mb-2"></span
-          >{{ "Ingrese OEM o nombre..." }}
+          >{{ $tv('Ingrese OEM o nombre...') }}
         </div>
       </div>
 
@@ -139,14 +139,14 @@
           <span class="flex items-center gap-1"
             ><kbd class="bg-surface border px-1.5 py-0.5 rounded">↑</kbd>
             <kbd class="bg-surface border px-1.5 py-0.5 rounded">↓</kbd
-            >{{ "Seleccionar" }}</span
+            >{{ $tv('Seleccionar') }}</span
           >
           <span class="flex items-center gap-1"
             ><kbd class="bg-surface border px-1.5 py-0.5 rounded">↵</kbd
-            >{{ "Confirmar" }}</span
+            >{{ $tv('Confirmar') }}</span
           >
         </div>
-        <span>{{ "Búsqueda global (Ctrl + K)" }}</span>
+        <span>{{ $tv('Búsqueda global (Ctrl + K)') }}</span>
       </div>
     </div>
   </div>

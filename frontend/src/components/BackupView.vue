@@ -3,8 +3,8 @@
   <div class="space-y-6 max-w-[96rem] mx-auto pb-12 relative">
     <PageHeader
       :icon="Database"
-      :title="'Mantenimiento y Respaldo'"
-      :subtitle="'Configurar sistema, respaldos y optimización.'"
+      :title="$tv('Mantenimiento y Respaldo')"
+      :subtitle="$tv('Configurar sistema, respaldos y optimización.')"
     />
 
     <!-- Tabs -->
@@ -70,8 +70,8 @@
             <TrendingUp :size="20" />
           </div>
           <div>
-            <h3 class="font-bold text-primary text-base">Configuración de Tasa</h3>
-            <p class="text-xs text-muted mt-0.5">Gestione la tasa de cambio local.</p>
+            <h3 class="font-bold text-primary text-base">{{ $tv("Configuración de Tasa") }}</h3>
+            <p class="text-xs text-muted mt-0.5">{{ $tv('Gestione la tasa de cambio local.') }}</p>
           </div>
         </div>
         
@@ -113,26 +113,26 @@
             <ShieldCheck :size="20" />
           </div>
           <div>
-            <h3 class="font-bold text-primary text-base">Sistema de respaldo</h3>
-            <p class="text-xs text-muted mt-0.5">Respaldo automático cada 24h</p>
+            <h3 class="font-bold text-primary text-base">{{ $tv('Sistema de respaldo') }}</h3>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Respaldo automático cada 24h") }}</p>
           </div>
         </div>
 
         <div class="flex justify-between items-center bg-surface-raised p-3 rounded-xl border border-line">
           <div>
             <p class="text-sm font-bold text-primary">Restaurar desde archivo local</p>
-            <p class="text-[11px] text-muted mt-0.5">Sube un archivo .sql para reemplazar el sistema actual</p>
+            <p class="text-[11px] text-muted mt-0.5">{{ $tv('Sube un archivo .sql para reemplazar el sistema actual') }}</p>
           </div>
           <label class="px-4 py-2 bg-danger hover:bg-danger/90 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2" :class="{'opacity-50 pointer-events-none': isUploading}">
             <Loader2 v-if="isUploading" :size="14" class="animate-spin" />
             <UploadCloud v-else :size="14" />
-            {{ isUploading ? 'Subiendo...' : 'Subir .sql' }}
+            {{ isUploading ? 'Subiendo...' : $tv('Subir .sql') }}
             <input type="file" accept=".sql,.dump" class="hidden" @change="handleDbFileSelect" :disabled="isUploading" />
           </label>
         </div>
 
         <div class="flex justify-between items-center mt-2">
-          <p class="text-xs text-muted">Se conservan 30 días de respaldo</p>
+          <p class="text-xs text-muted">{{ $tv("Se conservan 30 días de respaldo") }}</p>
           <button @click="triggerBackup" :disabled="isBackingUp" class="px-4 py-2 bg-success hover:bg-success/90 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2">
             <Loader2 v-if="isBackingUp" :size="14" class="animate-spin" />
             {{ isBackingUp ? tExt.backingUp : tExt.manualBackupBtn }}
@@ -147,14 +147,12 @@
             </div>
             <div class="flex items-center gap-2">
               <button @click="downloadBackup(bf.filename)" class="text-xs text-accent hover:text-accent-hover font-bold px-3 py-1.5 bg-accent/10 rounded-lg transition-colors cursor-pointer flex items-center gap-1">
-                <Download :size="14" /> Descargar
-              </button>
+                <Download :size="14" /> {{ $tv('Descargar') }} </button>
               <button @click="promptRestore(bf.filename)" class="text-xs text-danger hover:text-danger-hover font-bold px-3 py-1.5 bg-danger/10 rounded-lg transition-colors cursor-pointer flex items-center gap-1">
-                <RotateCcw :size="14" /> Restaurar
-              </button>
+                <RotateCcw :size="14" /> {{ $tv('Restaurar') }} </button>
             </div>
           </div>
-          <div v-if="backupList.length === 0" class="text-center py-6 text-muted text-xs">Sin copias de seguridad</div>
+          <div v-if="backupList.length === 0" class="text-center py-6 text-muted text-xs">{{ $tv('Sin copias de seguridad') }}</div>
         </div>
       </div>
 
@@ -238,35 +236,33 @@
             <Printer :size="20" />
           </div>
           <div>
-            <h3 class="font-bold text-primary text-base">Diagnóstico de Impresora</h3>
-            <p class="text-xs text-muted mt-0.5">Verifique el estado del agente de impresión</p>
+            <h3 class="font-bold text-primary text-base">{{ $tv("Diagnóstico de Impresora") }}</h3>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Verifique el estado del agente de impresión") }}</p>
           </div>
         </div>
         <div class="flex items-center justify-between p-4 bg-surface-raised rounded-xl border border-line">
           <div>
-            <p class="font-bold text-primary text-sm">Estado del Servicio</p>
-            <p class="text-xs text-muted mt-0.5">Prueba de conexión con Print Agent</p>
+            <p class="font-bold text-primary text-sm">{{ $tv("Estado del Servicio") }}</p>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Prueba de conexión con Print Agent") }}</p>
           </div>
           <button @click="checkPrinterStatus" :disabled="isCheckingPrinter" class="px-4 py-2 bg-surface hover:bg-surface-muted border border-line rounded-lg text-xs font-bold text-primary transition-colors cursor-pointer flex items-center gap-2">
             <Loader2 v-if="isCheckingPrinter" :size="14" class="animate-spin" />
-            {{ isCheckingPrinter ? 'Verificando...' : 'Verificar Estado' }}
+            {{ isCheckingPrinter ? 'Verificando...' : $tv('Verificar Estado') }}
           </button>
         </div>
         <div class="flex items-center justify-between p-4 bg-surface-raised rounded-xl border border-line">
           <div>
-            <p class="font-bold text-primary text-sm">Prueba de Impresión</p>
-            <p class="text-xs text-muted mt-0.5">Envía un ticket de prueba a la impresora</p>
+            <p class="font-bold text-primary text-sm">{{ $tv("Prueba de Impresión") }}</p>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Envía un ticket de prueba a la impresora") }}</p>
           </div>
           <button @click="testPrint" :disabled="isTestingPrint" class="px-4 py-2 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-50">
             <Loader2 v-if="isTestingPrint" :size="14" class="animate-spin" />
-            {{ isTestingPrint ? 'Imprimiendo...' : 'Test de Impresión' }}
+            {{ isTestingPrint ? 'Imprimiendo...' : $tv('Test de Impresión') }}
           </button>
         </div>
         <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
           <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
-            <AlertTriangle :size="14" class="shrink-0 mt-0.5" />
-            Si la impresora no funciona, asegúrese de que el programa TostiykPrintAgent.exe esté ejecutándose en la bandeja del sistema de esta computadora.
-          </p>
+            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que el programa TostiykPrintAgent.exe esté ejecutándose en la bandeja del sistema de esta computadora.') }} </p>
         </div>
       </div>
     </div>
@@ -279,22 +275,22 @@
             <KeyRound :size="20" />
           </div>
           <div>
-            <h3 class="font-bold text-primary text-base">Cambiar Contraseña</h3>
+            <h3 class="font-bold text-primary text-base">{{ $tv("Cambiar Contraseña") }}</h3>
             <p class="text-xs text-muted mt-0.5">Actualiza tu clave de acceso de forma segura</p>
           </div>
         </div>
 
         <div class="space-y-4 max-w-md">
           <div>
-            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Contraseña Actual</label>
+            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Contraseña Actual") }}</label>
             <input v-model="pwdForm.old_password" type="password" autocomplete="current-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Nueva Contraseña</label>
-            <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Nueva Contraseña") }}</label>
+            <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" :placeholder="$tv('Mínimo 8 caracteres')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Confirmar Nueva Contraseña</label>
+            <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar Nueva Contraseña") }}</label>
             <input v-model="pwdForm.confirm_password" type="password" autocomplete="new-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
         </div>
@@ -303,7 +299,7 @@
           <button @click="changePassword" :disabled="isChangingPwd" class="bg-accent hover:bg-accent-hover text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-2 disabled:opacity-50">
             <Loader2 v-if="isChangingPwd" :size="16" class="animate-spin" />
             <Save v-else :size="16" />
-            {{ isChangingPwd ? 'Guardando...' : 'Guardar Contraseña' }}
+            {{ isChangingPwd ? 'Guardando...' : $tv('Guardar Contraseña') }}
           </button>
         </div>
       </div>
@@ -317,18 +313,18 @@
             <Laptop :size="20" />
           </div>
           <div>
-            <h3 class="font-bold text-primary text-base">Información del Sistema</h3>
-            <p class="text-xs text-muted mt-0.5">Versión de software y actualizaciones</p>
+            <h3 class="font-bold text-primary text-base">{{ $tv("Información del Sistema") }}</h3>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Versión de software y actualizaciones") }}</p>
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-4">
           <div class="bg-surface-raised p-4 rounded-xl border border-line">
-            <p class="text-xs text-muted font-bold uppercase mb-1">Versión Actual</p>
+            <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Versión Actual") }}</p>
             <p class="font-mono text-lg font-black text-primary">v{{ sysVersion.version || 'Desconocida' }}</p>
           </div>
           <div class="bg-surface-raised p-4 rounded-xl border border-line">
-            <p class="text-xs text-muted font-bold uppercase mb-1">Fecha de Compilación</p>
+            <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Fecha de Compilación") }}</p>
             <p class="font-mono text-sm font-bold text-primary">{{ sysVersion.build_date || 'N/A' }}</p>
           </div>
         </div>
@@ -337,7 +333,7 @@
           <button @click="checkUpdates" :disabled="isCheckingUpdates" class="w-full bg-surface-raised hover:bg-surface-muted border border-line text-primary py-3 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50">
             <RefreshCw v-if="!isCheckingUpdates" :size="16" />
             <Loader2 v-else :size="16" class="animate-spin" />
-            {{ isCheckingUpdates ? 'Buscando actualizaciones...' : 'Buscar Actualizaciones' }}
+            {{ isCheckingUpdates ? 'Buscando actualizaciones...' : $tv('Buscar Actualizaciones') }}
           </button>
         </div>
       </div>
@@ -358,10 +354,10 @@
     <ConfirmDialog
       :visible="showUploadModal"
       overlay-class="bg-danger/60 backdrop-blur-sm"
-      title="ADVERTENCIA CRÍTICA"
-      message="¿Estás seguro de que deseas reemplazar TODA la base de datos actual con el archivo que estás subiendo? Esta acción es irreversible y desconectará a todos los usuarios."
+      :title="$tv('ADVERTENCIA CRÍTICA')"
+      :message="$tv('¿Estás seguro de que deseas reemplazar TODA la base de datos actual con el archivo que estás subiendo? Esta acción es irreversible y desconectará a todos los usuarios.')"
       :cancel-text="t.common.cancel"
-      confirm-text="Sí, reemplazar"
+      :confirm-text="$tv('Sí, reemplazar')"
       @cancel="showUploadModal = false; uploadFile = null"
       @confirm="executeUploadRestore"
     />
@@ -369,8 +365,8 @@
     <ConfirmDialog
       :visible="showRestoreModal"
       overlay-class="bg-slate-900/60"
-      title="Confirmar Restauración"
-      message="ADVERTENCIA: Esto reemplazará TODOS los datos actuales. Esta acción no se puede deshacer. ¿Está seguro?"
+      :title="$tv('Confirmar Restauración')"
+      :message="$tv('ADVERTENCIA: Esto reemplazará TODOS los datos actuales. Esta acción no se puede deshacer. ¿Está seguro?')"
       :cancel-text="t.common.cancel"
       confirm-text="Restaurar"
       @cancel="showRestoreModal = false"
@@ -381,7 +377,7 @@
     <div v-if="isUploading" class="fixed inset-0 z-[99999] bg-slate-900/80 backdrop-blur-md flex flex-col items-center justify-center text-white">
       <Loader2 class="w-12 h-12 animate-spin text-accent mb-4" />
       <h2 class="text-xl font-bold">Restaurando base de datos...</h2>
-      <p class="text-sm text-slate-300 mt-2">Por favor, no cierre ni actualice la página.</p>
+      <p class="text-sm text-slate-300 mt-2">{{ $tv("Por favor, no cierre ni actualice la página.") }}</p>
     </div>
 
     <!-- 导入进度遮罩 -->
@@ -399,10 +395,10 @@
     <!-- 导入结果报告弹窗 -->
     <div v-if="showImportReport" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div class="bg-surface p-6 rounded-xl shadow-2xl max-w-lg w-full space-y-4">
-        <h3 class="font-bold text-lg text-primary">Reporte de importación</h3>
+        <h3 class="font-bold text-lg text-primary">{{ $tv("Reporte de importación") }}</h3>
         <div class="grid grid-cols-2 gap-4">
           <div class="bg-success/10 p-4 rounded-xl text-center">
-            <p class="text-xs text-success font-bold">Importado con éxito</p>
+            <p class="text-xs text-success font-bold">{{ $tv("Importado con éxito") }}</p>
             <p class="text-2xl font-black text-success mt-1">{{ importStats.imported }}</p>
           </div>
           <div class="bg-danger/10 p-4 rounded-xl text-center">
@@ -411,7 +407,7 @@
           </div>
         </div>
         <div v-if="importErrorDetails.length > 0" class="space-y-2">
-          <p class="text-xs font-bold text-muted">Detalles del error (máx. 5):</p>
+          <p class="text-xs font-bold text-muted">{{ $tv("Detalles del error (máx. 5):") }}</p>
           <ul class="text-xs text-danger bg-danger/5 p-3 rounded-xl max-h-32 overflow-y-auto custom-scrollbar">
             <li v-for="(err, i) in importErrorDetails" :key="i" class="mb-1">{{ err }}</li>
           </ul>
@@ -430,7 +426,7 @@ import {
   Printer, Laptop, RefreshCw, RotateCcw
 } from "lucide-vue-next";
 import PageHeader from "./ui/PageHeader.vue";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, apiUrl, readApiError, formatApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
@@ -445,13 +441,13 @@ const { bcvRate, updateBcvRate } = useInventory();
 
 const activeTab = ref("empresa");
 const tabs = [
-  { key: "empresa", label: "Empresa" },
-  { key: "tasas", label: "Tasas BCV" },
-  { key: "respaldos", label: "Respaldos" },
-  { key: "exportar", label: "Exportación" },
+  { key: "empresa", label: localize("Empresa") },
+  { key: "tasas", label: localize("Tasas BCV") },
+  { key: "respaldos", label: localize("Respaldos") },
+  { key: "exportar", label: localize("Exportación") },
   { key: "hardware", label: "Hardware" },
-  { key: "seguridad", label: "Seguridad" },
-  { key: "sistema", label: "Sistema" },
+  { key: "seguridad", label: localize("Seguridad") },
+  { key: "sistema", label: localize("Sistema") },
 ];
 
 const rateInput = ref(36.5);
@@ -531,7 +527,7 @@ const executeUploadRestore = async () => {
       uploadFile.value = null;
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
     isUploading.value = false;
     uploadFile.value = null;
   }
@@ -552,7 +548,7 @@ const executeRestore = async () => {
     } else {
       showToast(await readApiError(res), "error");
     }
-  } catch (e) { showToast("Error de red", "error"); }
+  } catch (e) { showToast(localize("Error de red"), "error"); }
 };
 
 // Hardware
@@ -580,7 +576,7 @@ const testPrint = async () => {
     } else {
       showToast(t.backup.printError, "error");
     }
-  } catch (e) { showToast("Error de red", "error"); } finally { isTestingPrint.value = false; }
+  } catch (e) { showToast(localize("Error de red"), "error"); } finally { isTestingPrint.value = false; }
 };
 
 // Sistema
@@ -601,9 +597,9 @@ const checkUpdates = () => {
 
 // Seguridad
 const changePassword = async () => {
-  if (!pwdForm.value.old_password) return showToast("Ingresa tu contraseña actual", "error");
-  if (pwdForm.value.new_password.length < 8) return showToast("La nueva contraseña debe tener al menos 8 caracteres", "error");
-  if (pwdForm.value.new_password !== pwdForm.value.confirm_password) return showToast("Las contraseñas no coinciden", "error");
+  if (!pwdForm.value.old_password) return showToast(localize("Ingresa tu contraseña actual"), "error");
+  if (pwdForm.value.new_password.length < 8) return showToast(localize("La nueva contraseña debe tener al menos 8 caracteres"), "error");
+  if (pwdForm.value.new_password !== pwdForm.value.confirm_password) return showToast(localize("Las contraseñas no coinciden"), "error");
 
   isChangingPwd.value = true;
   try {
@@ -612,7 +608,7 @@ const changePassword = async () => {
       body: JSON.stringify({ old_password: pwdForm.value.old_password, new_password: pwdForm.value.new_password }),
     });
     if (res.ok) {
-      showToast("Contraseña actualizada. Iniciando sesión de nuevo...", "success");
+      showToast(localize("Contraseña actualizada. Iniciando sesión de nuevo..."), "success");
       setTimeout(() => {
         localStorage.removeItem("tostiyk_token");
         window.location.reload();
@@ -620,12 +616,12 @@ const changePassword = async () => {
     } else {
       showToast(await readApiError(res), "error");
     }
-  } catch (e) { showToast("Error de red", "error"); } finally { isChangingPwd.value = false; }
+  } catch (e) { showToast(localize("Error de red"), "error"); } finally { isChangingPwd.value = false; }
 };
 
 // 通用配置
 const tExt = computed(() => {
-  return {
+  return localize({
     settingsTitle: "Configuración de Empresa",
     settingsSub: "Configure la información en PDF y la tasa BCV",
     labelCompanyName: "Nombre de la Empresa",
@@ -676,7 +672,7 @@ const tExt = computed(() => {
     importFailed: "Importación fallida",
     importUnknownError: "Importación fallida: error desconocido",
     networkConnError: "Error de conexión de red",
-  };
+  });
 });
 
 watch(bcvRate, (newVal) => { if (newVal) rateInput.value = newVal; }, { immediate: true });

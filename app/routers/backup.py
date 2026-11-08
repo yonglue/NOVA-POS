@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from datetime import datetime
 from app.services.backup import perform_backup, BACKUP_DIR
+from app.i18n import t
 from app.deps import require_admin
 from app.config import DATABASE_URL
 
@@ -15,7 +16,7 @@ def trigger_manual_backup():
     success = perform_backup()
     if success:
         return {"status": "success", "message": "Backup manual exitoso"}
-    raise HTTPException(status_code=500, detail="Fallo al crear el respaldo")
+    raise HTTPException(status_code=500, detail=t("BACKUP_CREATE_FAILED"))
 
 @router.get("/api/backup/list", dependencies=[Depends(require_admin)])
 def list_backups():
@@ -37,16 +38,16 @@ def list_backups():
 @router.get("/api/backup/download/{filename}", dependencies=[Depends(require_admin)])
 def download_backup(filename: str):
     if "/" in filename or "\\" in filename or ".." in filename:
-        raise HTTPException(status_code=400, detail="Nombre de archivo inválido")
+        raise HTTPException(status_code=400, detail=t("BACKUP_INVALID_FILENAME"))
     filepath = os.path.join(BACKUP_DIR, filename)
     if not os.path.exists(filepath):
-        raise HTTPException(status_code=404, detail="Respaldo no encontrado")
+        raise HTTPException(status_code=404, detail=t("BACKUP_NOT_FOUND"))
     return FileResponse(filepath, media_type="application/octet-stream", filename=filename)
 
 @router.post("/api/backup/upload-restore", dependencies=[Depends(require_admin)])
 async def upload_restore_backup(file: UploadFile = File(...)):
     if not file.filename or not (file.filename.endswith('.sql') or file.filename.endswith('.dump')):
-        raise HTTPException(status_code=400, detail="Solo se permiten archivos .sql")
+        raise HTTPException(status_code=400, detail=t("BACKUP_ONLY_SQL"))
     
     temp_filepath = f"/tmp/restore_upload_{int(datetime.now().timestamp())}.sql"
     with open(temp_filepath, "wb") as buffer:
@@ -66,10 +67,10 @@ async def upload_restore_backup(file: UploadFile = File(...)):
 @router.post("/api/backup/restore/{filename}", dependencies=[Depends(require_admin)])
 def restore_backup(filename: str):
     if "/" in filename or "\\" in filename or ".." in filename:
-        raise HTTPException(status_code=400, detail="Nombre de archivo inválido")
+        raise HTTPException(status_code=400, detail=t("BACKUP_INVALID_FILENAME"))
     filepath = os.path.join(BACKUP_DIR, filename)
     if not os.path.exists(filepath):
-        raise HTTPException(status_code=404, detail="Respaldo no encontrado")
+        raise HTTPException(status_code=404, detail=t("BACKUP_NOT_FOUND"))
         
     # 🌟 同样交给后台独立进程处理
     subprocess.Popen(

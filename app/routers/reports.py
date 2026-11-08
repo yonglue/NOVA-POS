@@ -382,7 +382,7 @@ def get_daily_close(
         start_utc = start_ve + timedelta(hours=4)
         end_utc = end_ve + timedelta(hours=4)
     except ValueError:
-        raise HTTPException(status_code=400, detail="Formato de fecha inválido, use YYYY-MM-DD")
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
 
     # 初始化各渠道的累计器
     channels = {

@@ -42,7 +42,7 @@ def _to_decimal(value, field: str, default: str = "0") -> Decimal:
     except (InvalidOperation, ValueError):
         raise HTTPException(
             status_code=400,
-            detail=f"Valor inválido en '{field}': {value!r}",
+            detail=t("PART_FIELD_INVALID", field=field, value=repr(value)),
         )
 
 def _ensure_unique_oem_brand(
@@ -71,7 +71,7 @@ def _ensure_unique_barcode(
     if session.exec(stmt).first():
         raise HTTPException(
             status_code=409,
-            detail=f"El código de barras ya está registrado: {barcode}",
+            detail=t("BARCODE_ALREADY_EXISTS", barcode=barcode),
         )
 
 
@@ -296,7 +296,7 @@ def upload_part_images(
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
     image_paths = _save_uploaded_files(files)
     if not image_paths:
-        raise HTTPException(status_code=400, detail="No valid image files provided")
+        raise HTTPException(status_code=400, detail=t("IMAGE_FILES_REQUIRED"))
     part.image_url = json.dumps(image_paths)
     session.add(part)
     session.commit()

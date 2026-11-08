@@ -266,7 +266,7 @@ import {
 } from "lucide-vue-next";
 
 import { computed } from "vue";
-import { useI18n } from "../../composables/useI18n";
+import { useI18n, localize } from "../../composables/useI18n";
 
 defineProps({
   visible: { type: Boolean, default: false },
@@ -274,7 +274,7 @@ defineProps({
 defineEmits(["close"]);
 
 const tExt = computed(() => {
-  return {
+  return localize({
     title: "Guía de Atajos de Teclado POS",
     groupSearch: "Búsqueda de Productos",
     groupCart: "Operaciones de Carrito",
@@ -303,6 +303,6 @@ const tExt = computed(() => {
     sysRecall: "Recuperar Orden",
     sysClear: "Limpiar Carrito",
     btnClose: "Entendido (Cerrar)",
-  };
+  });
 });
 </script>

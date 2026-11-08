@@ -35,7 +35,7 @@
           <input
             v-model="searchQuery"
             type="text"
-            :placeholder="'Buscar Nro. / Cliente...'"
+            :placeholder="$tv('Buscar Nro. / Cliente...')"
             class="w-full bg-surface border border-line rounded-xl pl-10 pr-4 py-2.5 text-xs outline-none focus:border-accent font-bold text-primary transition-colors"
           />
         </div>
@@ -216,7 +216,7 @@
           @click="$emit('close')"
           class="px-6 py-2 bg-slate-200 hover:bg-slate-300 hover:bg-surface-raised text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
         >
-          {{ "Cerrar" }}
+          {{ $tv('Cerrar') }}
         </button>
       </div>
     </div>
@@ -226,7 +226,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import { History, Search } from "lucide-vue-next";
-import { useI18n } from "../../composables/useI18n";
+import { useI18n, localize } from "../../composables/useI18n";
 import ConfirmDialog from "../ConfirmDialog.vue";
 
 const props = defineProps({
@@ -238,7 +238,7 @@ const emit = defineEmits(["close", "reprint", "return", "preview"]);
 const { t } = useI18n();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     title: "Historial Reciente y Devoluciones",
     searchPlaceholder: "Buscar por Nro. de Orden / Cliente...",
     todayBtn: "Hoy",
@@ -252,7 +252,7 @@ const tExt = computed(() => {
     btnClose: "Cerrar",
     confirmReturnMsg:
       "¿Confirmar devolución? El inventario se restaurará automáticamente.",
-  };
+  });
 });
 
 // 支付方式翻译
@@ -261,7 +261,7 @@ const getPaymentMethodLabel = (method) => {
   const m = String(method).toUpperCase();
   if (m.includes("CASH_USD")) return "Efectivo USD";
   if (m.includes("CASH_BS")) return "Efectivo Bs.";
-  if (m.includes("PAGO_MOVIL")) return "Pago Móvil";
+  if (m.includes("PAGO_MOVIL")) return localize("Pago Móvil");
   if (m.includes("CARD_POS")) return "Punto de Venta";
   if (m.includes("MIXTO") || m.includes("MIX")) return "Pago Mixto";
   if (m.includes("ZELLE")) return "Zelle";

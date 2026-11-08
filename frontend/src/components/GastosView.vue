@@ -17,7 +17,7 @@
           <BaseSearchInput
             data-testid="search-expenses"
             v-model="searchQuery"
-            placeholder="Buscar gasto..."
+            :placeholder="$tv('Buscar gasto...')"
           />
         </div>
         <BaseDateRange
@@ -340,7 +340,7 @@
       <div
         class="px-6 py-4 border-b border-line flex justify-between items-center bg-surface-raised/50"
       >
-        <h3 class="font-bold text-primary">Registrar Nuevo Gasto</h3>
+        <h3 class="font-bold text-primary">{{ $tv("Registrar Nuevo Gasto") }}</h3>
         <button
           @click="isAddModalOpen = false"
           class="text-muted hover:text-primary dark:hover:text-slate-200 transition-colors"
@@ -352,7 +352,7 @@
         <div>
           <label
             class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-            >Categoría *</label
+            >{{ $tv("Categoría *") }}</label
           >
           <select
             v-model="newExpense.category"
@@ -368,7 +368,7 @@
         <div>
           <label
             class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-            >Descripción *</label
+            >{{ $tv("Descripción *") }}</label
           >
           <input
             v-model="newExpense.description"
@@ -381,7 +381,7 @@
           <div>
             <label
               class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-              >Monto *</label
+              >{{ $tv('Monto *') }}</label
             >
             <input
               v-model.number="newExpense.amount"
@@ -393,7 +393,7 @@
           <div>
             <label
               class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-              >Moneda</label
+              >{{ $tv('Moneda') }}</label
             >
             <select
               v-model="newExpense.currency"
@@ -407,16 +407,16 @@
         <div>
           <label
             class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-            >Método de Pago</label
+            >{{ $tv("Método de Pago") }}</label
           >
           <select
             v-model="newExpense.payment_method"
             class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
           >
-            <option value="Cash_USD">Efectivo USD</option>
-            <option value="Cash_BS">Efectivo Bs.</option>
-            <option value="Pago_Movil">Pago Móvil</option>
-            <option value="Transferencia">Transferencia</option>
+            <option value="Cash_USD">{{ $tv('Efectivo USD') }}</option>
+            <option value="Cash_BS">{{ $tv('Efectivo Bs.') }}</option>
+            <option value="Pago_Movil">{{ $tv("Pago Móvil") }}</option>
+            <option value="Transferencia">{{ $tv('Transferencia') }}</option>
           </select>
         </div>
       </div>
@@ -426,15 +426,13 @@
         <button
           @click="isAddModalOpen = false"
           class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-primary rounded-xl text-sm font-bold transition-colors"
-        >
-          Cancelar
-        </button>
+        > {{ $tv('Cancelar') }} </button>
         <button
           @click="handleCreateExpense"
           :disabled="isSubmittingExpense"
           class="px-5 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-sm font-bold shadow-sm transition-all disabled:opacity-50"
         >
-          {{ isSubmittingExpense ? "Guardando..." : "Guardar Gasto" }}
+          {{ isSubmittingExpense ? "Guardando..." : $tv('Guardar Gasto') }}
         </button>
       </div>
     </div>
@@ -477,7 +475,7 @@ import { ref, computed, onMounted } from "vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useAuth } from "../composables/useAuth";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
 
@@ -486,7 +484,7 @@ const { showToast } = useNotifications();
 const { currentUserObj } = useAuth();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     title: "Gestión de Gastos",
     subtitle:
       "Registre alquiler, salarios, servicios para calcular la ganancia neta.",
@@ -523,7 +521,7 @@ const tExt = computed(() => {
     toastSaved: "Gasto guardado con éxito",
     toastDeleted: "Registro eliminado",
     toastInvalid: "Ingrese un monto válido",
-  };
+  });
 });
 
 const expenses = ref([]);

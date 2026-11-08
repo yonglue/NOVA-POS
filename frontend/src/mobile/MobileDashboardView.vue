@@ -9,7 +9,7 @@
     <div class="absolute top-0 inset-x-0 flex items-center justify-center z-50 pointer-events-none" :style="{ height: `${pullDistance}px`, opacity: pullDistance > 20 ? 1 : 0 }">
       <div class="flex items-center gap-2 text-muted text-xs font-bold">
         <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        <span v-else>{{ pullDistance > 60 ? 'Suelta para actualizar' : 'Desliza para actualizar' }}</span>
+        <span v-else>{{ pullDistance > 60 ? $tv('Suelta para actualizar') : $tv('Desliza para actualizar') }}</span>
       </div>
     </div>
 
@@ -91,7 +91,7 @@
             <p class="text-[10px] font-bold text-muted uppercase flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> {{ labels.alertaStock }}
             </p>
-            <p class="text-xl font-black text-primary font-mono mt-1">{{ stats.lowStockCount || 0 }} <span class="text-xs font-bold text-muted">ítems</span></p>
+            <p class="text-xl font-black text-primary font-mono mt-1">{{ stats.lowStockCount || 0 }} <span class="text-xs font-bold text-muted">{{ $tv("ítems") }}</span></p>
           </div>
         </section>
 
@@ -103,7 +103,7 @@
         <section class="mb-6">
           <div class="flex items-center justify-between px-5 mb-2">
             <h2 class="text-[13px] font-black text-primary tracking-wide flex items-center gap-2">
-              {{ activeActivityTab === 'inventario' ? 'Inventario' : activeActivityTab === 'pedidos' ? 'Pedidos' : 'Cobros' }}
+              {{ activeActivityTab === 'inventario' ? $tv('Inventario') : activeActivityTab === 'pedidos' ? $tv('Pedidos') : $tv('Cobros') }}
             </h2>
 
           </div>
@@ -113,7 +113,7 @@
             
             <!-- 面板 1: 出入库 -->
             <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[260px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
-              <div v-if="recentTransactions.length === 0" class="py-10 text-center text-xs text-muted">Sin actividad</div>
+              <div v-if="recentTransactions.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin actividad") }}</div>
               <div v-for="tx in recentTransactions" :key="tx.id" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0">
                 <div class="flex items-center gap-3">
                   <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" :class="tx.type === 'IN' || tx.type === 'PURCHASE_RECEIVE' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'">
@@ -121,7 +121,7 @@
                     <ArrowDownRight v-else :size="16" />
                   </div>
                   <div class="min-w-0">
-                    <p class="text-xs font-bold text-primary line-clamp-1">{{ tx.part_name || tx.name || tx.part_oem || "Producto" }}</p>
+                    <p class="text-xs font-bold text-primary line-clamp-1">{{ tx.part_name || tx.name || tx.part_oem || $tv('Producto') }}</p>
                     <p class="text-[10px] text-muted font-mono">{{ (tx.timestamp || '').substring(11, 16) || tx.timestamp || '' }}</p>
                   </div>
                 </div>
@@ -133,14 +133,13 @@
               </div>
               
               <!-- 底部引导 -->
-              <div @click="switchTab('products')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all">
-                Ver más en Productos <ChevronRight :size="14" />
+              <div @click="switchTab('products')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all"> {{ $tv('Ver más en Productos') }} <ChevronRight :size="14" />
               </div>
             </div>
 
             <!-- 面板 2: 订单 -->
             <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[260px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
-              <div v-if="recentOrders.length === 0" class="py-10 text-center text-xs text-muted">Sin pedidos</div>
+              <div v-if="recentOrders.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv('Sin pedidos') }}</div>
               <div v-for="order in recentOrders" :key="order.orderId" @click="switchTab('orders')" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0 active:bg-surface-muted cursor-pointer">
                 <div class="min-w-0">
                   <p class="text-xs font-bold text-primary truncate max-w-[150px]">{{ order.clientName }}</p>
@@ -150,14 +149,13 @@
               </div>
 
               <!-- 底部引导 -->
-              <div @click="switchTab('transactions')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all">
-                Ver más en Pedidos <ChevronRight :size="14" />
+              <div @click="switchTab('transactions')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all"> {{ $tv('Ver más en Pedidos') }} <ChevronRight :size="14" />
               </div>
             </div>
 
             <!-- 面板 3: 还款 -->
             <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[260px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
-              <div v-if="recentPayments.length === 0" class="py-10 text-center text-xs text-muted">Sin cobros</div>
+              <div v-if="recentPayments.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin cobros") }}</div>
               <div v-for="pay in recentPayments" :key="pay.id" @click="switchTab('clients')" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0 active:bg-surface-muted cursor-pointer">
                 <div class="min-w-0">
                   <p class="text-xs font-bold text-primary truncate max-w-[150px]">{{ pay.client_name }}</p>
@@ -167,8 +165,7 @@
               </div>
 
               <!-- 底部引导 -->
-              <div @click="switchTab('clients')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all">
-                Ver más en Clientes <ChevronRight :size="14" />
+              <div @click="switchTab('clients')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all"> {{ $tv('Ver más en Clientes') }} <ChevronRight :size="14" />
               </div>
             </div>
 
@@ -195,12 +192,13 @@ import {
   ArrowUpRight, ArrowDownRight, ChevronRight 
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
+import { localizeReactive } from "../composables/useI18n";
 
-const labels = {
+const labels = localizeReactive({
   ventasHoy: "Ventas de Hoy", beneficio: "Beneficio", pedidos: "Pedidos", ticketProm: "Ticket Prom.",
   cuentasCobrar: "Cuentas por cobrar", alertaStock: "Alerta de stock", beneficioEstimado: "Beneficio Estimado",
   actividadReciente: "Actividad Reciente"
-};
+})
 
 
 const storeName = ref("TOS ERP"); // 你可以从 API 或设置里读取

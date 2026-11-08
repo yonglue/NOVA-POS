@@ -138,7 +138,7 @@
                   class="flex flex-col text-left truncate leading-tight flex-1"
                 >
                   <div class="text-sm font-bold text-primary truncate">
-                    {{ selectedClientDetails?.store_name || quoteClientName }}
+                    {{ selectedClientDetails?.store_name || $tv(quoteClientName) }}
                   </div>
                   <div
                     class="text-[10px] text-muted font-semibold flex items-center gap-2 mt-0.5 truncate"
@@ -146,7 +146,7 @@
                     <span
                       v-if="selectedClientDetails?.store_name"
                       class="truncate"
-                      >{{ quoteClientName }}</span
+                      >{{ $tv(quoteClientName) }}</span
                     >
                     <span
                       v-if="selectedClientDetails?.phone"
@@ -157,7 +157,7 @@
                       v-if="selectedClientDetails?.debt > 0"
                       class="text-rose-500 dark:text-rose-400 dark:text-rose-400 font-bold shrink-0"
                     >
-                      {{ "Deuda" }}: ${{
+                      {{ $tv('Deuda') }}: ${{
                         selectedClientDetails.debt.toFixed(2)
                       }}
                     </span>
@@ -364,11 +364,11 @@
                 <span>${{ printData.tax_usd.toFixed(2) }}</span>
               </div>
               <div class="flex justify-between font-bold">
-                <span>Total $:</span>
+                <span>{{ $tv("Total $:") }}</span>
                 <span>${{ printData.total_usd.toFixed(2) }}</span>
               </div>
               <div class="flex justify-between">
-                <span>Total Bs:</span>
+                <span>{{ $tv("Total Bs:") }}</span>
                 <span>Bs.{{ printData.total_bs.toFixed(2) }}</span>
               </div>
               <div class="flex justify-between">
@@ -380,7 +380,7 @@
             <div class="border-t border-black border-dashed my-1"></div>
 
             <div class="flex flex-col space-y-0.5 text-[10px]">
-              <div>Pagos:</div>
+              <div>{{ $tv('Pagos:') }}</div>
               <div
                 v-if="printData.payment.cardPos > 0"
                 class="flex justify-between"
@@ -399,14 +399,14 @@
                 v-if="printData.payment.cashBs > 0"
                 class="flex justify-between"
               >
-                <span> - Efectivo Bs</span>
+                <span> {{ $tv('- Efectivo Bs') }}</span>
                 <span>Bs.{{ printData.payment.cashBs.toFixed(2) }}</span>
               </div>
               <div
                 v-if="printData.payment.cashUsd > 0"
                 class="flex justify-between"
               >
-                <span> - Efectivo USD</span>
+                <span> {{ $tv('- Efectivo USD') }}</span>
                 <span>${{ printData.payment.cashUsd.toFixed(2) }}</span>
               </div>
               <div
@@ -427,7 +427,7 @@
                 v-if="printData.change > 0"
                 class="flex justify-between font-bold mt-1"
               >
-                <span>Cambio:</span>
+                <span>{{ $tv('Cambio:') }}</span>
                 <span>${{ printData.change.toFixed(2) }}</span>
               </div>
             </div>
@@ -435,7 +435,7 @@
             <div class="border-t border-black border-dashed my-1"></div>
 
             <div class="text-center text-[10px] space-y-0.5 mt-2">
-              <div>{{ "¡Gracias por su compra!" }}</div>
+              <div>{{ $tv('¡Gracias por su compra!') }}</div>
               <div>{{ "Cambios dentro de 7 dias con recibo" }}</div>
               <div>Tel: {{ printData.phone || "N/A" }}</div>
               <div class="font-bold">TOS ERP</div>
@@ -498,7 +498,7 @@
             <span
               class="text-[11px] bg-surface-muted text-muted px-2.5 py-0.5 rounded-full font-mono"
             >
-              {{ "↑↓ Navegar | Enter Seleccionar | Esc Cerrar" }}
+              {{ $tv('↑↓ Navegar | Enter Seleccionar | Esc Cerrar') }}
             </span>
           </div>
           <button
@@ -538,13 +538,13 @@
                 type="button"
                 class="px-4 py-2 bg-emerald-500/10 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 border /50 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
               >
-                <span>{{ "Cliente General / Contado" }}</span>
+                <span>{{ $tv('Cliente General / Contado') }}</span>
               </button>
 
               <div v-if="quoteClientId" class="flex items-center gap-2 text-sm">
                 <span class="text-muted font-medium">
-                  {{ "Seleccionado:" }}
-                  <strong class="text-primary">{{ quoteClientName }}</strong>
+                  {{ $tv('Seleccionado:') }}
+                  <strong class="text-primary">{{ $tv(quoteClientName) }}</strong>
                 </span>
                 <button
                   @click="clearClient()"
@@ -615,11 +615,11 @@
                     v-if="isClientOverLimit(c)"
                     class="px-2 py-0.5 bg-rose-100 text-rose-700 dark:text-rose-400 text-[10px] font-black rounded border animate-pulse"
                   >
-                    {{ "Crédito Excedido" }}
+                    {{ $tv('Crédito Excedido') }}
                   </span>
                 </div>
                 <span class="text-xs text-muted truncate">{{
-                  c.address || "No hay dirección"
+                  c.address || $tv('No hay dirección')
                 }}</span>
               </div>
 
@@ -629,7 +629,7 @@
                 <div class="flex flex-col items-end gap-0.5">
                   <span
                     class="text-[10px] text-muted font-bold uppercase tracking-wider"
-                    >{{ "Deuda Actual" }}</span
+                    >{{ $tv('Deuda Actual') }}</span
                   >
                   <span
                     :class="Number(c.debt) > 0 ? 'text-rose-500 dark:text-rose-400 dark:text-rose-400' : 'text-muted'"
@@ -638,7 +638,7 @@
                     ${{ Number(c.debt || 0).toFixed(2) }}
                   </span>
                   <span class="text-[9px] text-muted font-medium"
-                    >{{ "Límite" }}: ${{
+                    >{{ $tv('Límite') }}: ${{
                       Number(c.credit_limit || 500).toFixed(2)
                     }}</span
                   >
@@ -873,11 +873,11 @@
             <span>IVA:</span> <span>${{ printData.tax_usd.toFixed(2) }}</span>
           </div>
           <div class="flex justify-between font-black text-sm mt-1">
-            <span>TOTAL USD:</span>
+            <span>{{ $tv('TOTAL USD:') }}</span>
             <span>${{ printData.total_usd.toFixed(2) }}</span>
           </div>
           <div class="flex justify-between font-black text-sm">
-            <span>TOTAL VES:</span>
+            <span>{{ $tv('TOTAL VES:') }}</span>
             <span>Bs. {{ printData.total_bs.toFixed(2) }}</span>
           </div>
         </div>
@@ -895,18 +895,18 @@
             v-if="printData.payment.pagoMovil > 0"
             class="flex justify-between"
           >
-            <span>- Pago Móvil:</span>
+            <span>{{ $tv("- Pago Móvil:") }}</span>
             <span>Bs. {{ printData.payment.pagoMovil.toFixed(2) }}</span>
           </div>
           <div v-if="printData.payment.cashBs > 0" class="flex justify-between">
-            <span>- Efectivo Bs:</span>
+            <span>{{ $tv('- Efectivo Bs:') }}</span>
             <span>Bs. {{ printData.payment.cashBs.toFixed(2) }}</span>
           </div>
           <div
             v-if="printData.payment.cashUsd > 0"
             class="flex justify-between"
           >
-            <span>- Efectivo USD:</span>
+            <span>{{ $tv('- Efectivo USD:') }}</span>
             <span>${{ printData.payment.cashUsd.toFixed(2) }}</span>
           </div>
           <p v-if="printData.reference" class="mt-1">
@@ -957,13 +957,13 @@
               @click="receiptPreviewVisible = false"
               class="flex-1 py-3 bg-surface-muted hover:bg-slate-200 rounded-xl font-bold text-primary transition"
             >
-              {{ "Cerrar" }}
+              {{ $tv('Cerrar') }}
             </button>
             <button
               @click="printFromPreview"
               class="flex-1 py-3 bg-accent hover:bg-accent-hover rounded-xl font-bold text-white shadow-sm transition flex items-center justify-center gap-2"
             >
-              <span></span>{{ "Imprimir" }}
+              <span></span>{{ $tv('Imprimir') }}
             </button>
           </div>
         </div>
@@ -998,7 +998,7 @@
             </svg>
           </div>
           <h3 class="text-xl font-black text-center text-primary mb-2">
-            {{ "Límite Excedido" }}
+            {{ $tv('Límite Excedido') }}
           </h3>
           <p class="text-xs text-center text-muted mb-6 leading-relaxed px-2">
             {{ pendingOverrideError }}
@@ -1007,7 +1007,7 @@
             <input
               v-model="pinInput"
               type="password"
-              :placeholder="'Ingrese PIN de gerente'"
+              :placeholder="$tv('Ingrese PIN de gerente')"
               class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3.5 text-center tracking-[0.3em] font-mono text-lg text-primary outline-none focus:border-accent focus:ring-0 transition-all placeholder:tracking-normal placeholder:font-sans placeholder:text-sm placeholder:text-muted dark:placeholder:text-muted"
               @keyup.enter="submitOverridePin"
             />
@@ -1017,7 +1017,7 @@
               @click="showPinModal = false"
               class="flex-1 py-3 rounded-xl font-bold text-secondary bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised transition-colors cursor-pointer"
             >
-              {{ "Cancelar" }}
+              {{ $tv('Cancelar') }}
             </button>
             <button
               @click="submitOverridePin"
@@ -1033,10 +1033,10 @@
   <!-- 退货警告弹窗 (使用统一组件) -->
   <ConfirmDialog
     :visible="returnConfirmVisible"
-    :title="'Confirmar devolución'"
-    :message="'¿Está seguro de procesar la devolución?\nEl stock se revertirá y el reembolso se registrará como gasto.'"
-    :cancel-text="'Cancelar'"
-    :confirm-text="'Confirmar'"
+    :title="$tv('Confirmar devolución')"
+    :message="$tv('¿Está seguro de procesar la devolución?\nEl stock se revertirá y el reembolso se registrará como gasto.')"
+    :cancel-text="$tv('Cancelar')"
+    :confirm-text="$tv('Confirmar')"
     is-danger
     @cancel="returnConfirmVisible = false"
     @confirm="processReturnOrder"
@@ -1045,9 +1045,9 @@
   <!-- 低于成本价警告弹窗 (使用统一组件) -->
   <ConfirmDialog
     :visible="belowCostModalVisible"
-    :title="'Precio bajo costo'"
-    :message="'Hay productos vendidos por debajo del costo. ¿Continuar?'"
-    :cancel-text="'Cancelar'"
+    :title="$tv('Precio bajo costo')"
+    :message="$tv('Hay productos vendidos por debajo del costo. ¿Continuar?')"
+    :cancel-text="$tv('Cancelar')"
     :confirm-text="'Forzar'"
     is-danger
     @cancel="belowCostModalVisible = false"
@@ -1062,9 +1062,9 @@
   <!-- 超额挂账警告弹窗 (使用统一组件) -->
   <ConfirmDialog
     :visible="overLimitModalVisible"
-    :title="'Límite Excedido'"
+    :title="$tv('Límite Excedido')"
     :message="overLimitMessage"
-    :cancel-text="'Cancelar'"
+    :cancel-text="$tv('Cancelar')"
     :confirm-text="'Forzar'"
     is-danger
     @cancel="overLimitModalVisible = false"
@@ -1119,7 +1119,7 @@ const paymentPanelRef = ref(null);
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { apiFetch, formatApiError } from "../utils/api";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import PosCartTable from "./pos/PosCartTable.vue";
 import { usePrintAgent, PRINT_ENABLED } from "../composables/usePrintAgent";
@@ -1131,7 +1131,7 @@ import PosHistoryModal from "./pos/PosHistoryModal.vue";
 const { t } = useI18n();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     clientSelected: "Cliente Seleccionado",
     noClientSelected: "Sin cliente",
     cartOem: "OEM",
@@ -1205,7 +1205,7 @@ const tExt = computed(() => {
     printThanks: "¡Gracias por su compra!",
     rifFormatError: "Formato de RIF inválido",
     phoneFormatError: "Formato de teléfono inválido",
-  };
+  });
 });
 
 const props = defineProps({
@@ -2326,7 +2326,7 @@ const confirmAndPrint = async (overridePin = null) => {
 
     if (res.status === 202) {
       const offlineData = await res.json();
-      const offlineMsg = "En cola offline, se sincronizará al reconectar";
+      const offlineMsg = localize("En cola offline, se sincronizará al reconectar");
 
       props.cartItems.splice(0, props.cartItems.length);
       emit("clear-cart");

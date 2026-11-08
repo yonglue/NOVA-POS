@@ -1,5 +1,6 @@
 // src/composables/useI18n.js
 import { ref, computed, watch } from 'vue'
+import { PHRASEBOOK } from '../locales/phrasebook.js'
 
 const SUPPORTED_LANGS = ["es", "zh", "en"]
 const DEFAULT_LANG = "es"
@@ -228,7 +229,7 @@ const translations = {
       payPanelTitle: "组合支付",
       mainCurrency: "主货币",
       payCardPos: "刷卡 POS (Bs.)",
-      payPagoMovil: "Pago Móvil",
+      payPagoMovil: "手机支付",
       payCashBs: "现金 (Bs.)",
       payCashUsd: "现金 (USD)",
       refLabel: "回执号",
@@ -259,7 +260,7 @@ const translations = {
       printerOfflineAlert: "⚠️ 打印服务已离线！请检查后台代理程序。",
       goToQuote: "报价界面",
       creditLimitWarn: "客户信用额度已超限，结算需授权",
-      fiadoBtn: "挂账 (Fiar)",
+      fiadoBtn: "挂账",
       creditLimitExceeded: "超出信用额度",
       enterManagerPin: "请输入店长安全 PIN 码",
       authorizeOverride: "授权放行",
@@ -306,6 +307,22 @@ const translations = {
     app_extra: { changePasswordTitle: "修改密码" },
     pos_footer: { delete: "删除" },
     mobile_tx: { totalAmount: "总计金额" },
+    backup: {
+      restoreStarted: "恢复已开始，请勿关闭或刷新页面", restoreSuccess: "恢复完成",
+      printerConnectError: "无法连接打印服务", printAgentNotFound: "未找到打印代理",
+      testTicketSent: "测试小票已发送", printError: "打印失败", alreadyLatest: "已是最新版本",
+    },
+    changePassword: {
+      enterCurrent: "请输入当前密码", tooShort: "新密码至少需要 8 个字符",
+      mismatch: "两次输入的密码不一致", success: "密码修改成功",
+    },
+    common_extra: { networkError: "网络连接失败", connectionError: "连接失败", pdfError: "PDF 生成失败", updateError: "更新失败", nameRequired: "名称不能为空", imageError: "图片加载失败", invalidAmount: "请输入有效金额" },
+    clients_extra: { confirmDelete: "确定删除该客户吗？此操作不可撤销。", deleted: "客户已删除", enterName: "请输入客户名称", noPhone: "该客户未登记电话", statement: "账户对账单" },
+    expenses_extra: { fillValid: "请完整填写所有字段", success: "支出保存成功" },
+    parts_extra: { confirmDelete: "确定删除该商品吗？此操作不可撤销。", deleted: "商品已删除", oemNameRequired: "请输入 OEM 和名称", requiredFields: "请填写必填项" },
+    staff_extra: { usernameRequired: "请输入用户名", passwordRequired: "请输入密码" },
+    suppliers_extra: { nameRequired: "请输入供应商名称" },
+    resetSuccess: "管理员密码已重置，现在可以登录。",
     restock: { totalEstimated: "预估总计", product: "商品" },
   },
   
@@ -574,6 +591,22 @@ const translations = {
     app_extra: { changePasswordTitle: "Modificar contraseña" },
     pos_footer: { delete: "Eliminar" },
     mobile_tx: { totalAmount: "Monto total" },
+    backup: {
+      restoreStarted: "Restauración iniciada, no cierre ni actualice la página", restoreSuccess: "Restauración completada",
+      printerConnectError: "No se pudo conectar con el servicio de impresión", printAgentNotFound: "Agente de impresión no encontrado",
+      testTicketSent: "Ticket de prueba enviado", printError: "Error de impresión", alreadyLatest: "Ya está en la última versión",
+    },
+    changePassword: {
+      enterCurrent: "Ingrese la contraseña actual", tooShort: "La nueva contraseña debe tener al menos 8 caracteres",
+      mismatch: "Las contraseñas no coinciden", success: "Contraseña modificada con éxito",
+    },
+    common_extra: { networkError: "Error de conexión de red", connectionError: "Error de conexión", pdfError: "Error al generar el PDF", updateError: "Error al actualizar", nameRequired: "El nombre no puede estar vacío", imageError: "No se pudo cargar la imagen", invalidAmount: "Ingrese un monto válido" },
+    clients_extra: { confirmDelete: "¿Eliminar este cliente? No se puede deshacer.", deleted: "Cliente eliminado", enterName: "Ingrese el nombre del cliente", noPhone: "El cliente no tiene teléfono registrado", statement: "Estado de cuenta" },
+    expenses_extra: { fillValid: "Complete todos los campos correctamente", success: "Gasto guardado con éxito" },
+    parts_extra: { confirmDelete: "¿Eliminar este producto? No se puede deshacer.", deleted: "Producto eliminado", oemNameRequired: "Ingrese OEM y nombre", requiredFields: "Complete los campos obligatorios" },
+    staff_extra: { usernameRequired: "Ingrese el nombre de usuario", passwordRequired: "Ingrese la contraseña" },
+    suppliers_extra: { nameRequired: "Ingrese el nombre del proveedor" },
+    resetSuccess: "Contraseña de admin restablecida correctamente. Ya puede iniciar sesión.",
     restock: { totalEstimated: "Total Estimado", product: "Producto" },
   },
 
@@ -764,7 +797,7 @@ const translations = {
       payPanelTitle: "Mixed Payment",
       mainCurrency: "Currency",
       payCardPos: "Card POS (Bs.)",
-      payPagoMovil: "Pago Móvil",
+      payPagoMovil: "Mobile Payment",
       payCashBs: "Cash Bs.",
       payCashUsd: "Cash USD",
       refLabel: "Ref",
@@ -842,6 +875,22 @@ const translations = {
     app_extra: { changePasswordTitle: "Change Password" },
     pos_footer: { delete: "Delete" },
     mobile_tx: { totalAmount: "Total Amount" },
+    backup: {
+      restoreStarted: "Restore started, do not close or refresh the page", restoreSuccess: "Restore completed",
+      printerConnectError: "Could not connect to the print service", printAgentNotFound: "Print agent not found",
+      testTicketSent: "Test ticket sent", printError: "Print failed", alreadyLatest: "Already up to date",
+    },
+    changePassword: {
+      enterCurrent: "Enter your current password", tooShort: "New password must be at least 8 characters",
+      mismatch: "Passwords do not match", success: "Password changed successfully",
+    },
+    common_extra: { networkError: "Network connection failed", connectionError: "Connection failed", pdfError: "Failed to generate PDF", updateError: "Update failed", nameRequired: "Name cannot be empty", imageError: "Failed to load image", invalidAmount: "Enter a valid amount" },
+    clients_extra: { confirmDelete: "Delete this client? This cannot be undone.", deleted: "Client deleted", enterName: "Enter the client name", noPhone: "This client has no phone number", statement: "Account statement" },
+    expenses_extra: { fillValid: "Please fill in all fields correctly", success: "Expense saved successfully" },
+    parts_extra: { confirmDelete: "Delete this product? This cannot be undone.", deleted: "Product deleted", oemNameRequired: "Enter OEM and name", requiredFields: "Please fill in the required fields" },
+    staff_extra: { usernameRequired: "Enter a username", passwordRequired: "Enter a password" },
+    suppliers_extra: { nameRequired: "Enter the supplier name" },
+    resetSuccess: "Admin password reset successfully. You can now log in.",
     restock: { totalEstimated: "Total Estimated", product: "Product" },
   }
 }
@@ -860,12 +909,56 @@ export function getLanguage() {
 /** 纯 JS 文件专用：按路径取字典，如 t("auth_ext.expired") */
 export function t(key) {
   const parts = key.split(".")
-  let val = translations[currentLang.value]
-  for (const p of parts) {
-    val = val?.[p]
-    if (!val) break
+  const lookup = (lang) => {
+    let val = translations[lang]
+    for (const p of parts) {
+      if (val == null) return undefined
+      val = val[p]
+    }
+    return val
   }
-  return val || key
+  const val = lookup(currentLang.value)
+  if (val != null && val !== "") return val
+  // 当前语言缺该 key 时回退到默认语言，避免界面直接显示原始 key
+  const fallback = lookup(DEFAULT_LANG)
+  return fallback != null && fallback !== "" ? fallback : key
+}
+
+/**
+ * 视图级字典本地化：把组件内以西班牙语为源文案的 tExt 对象
+ * 按当前语言映射为 zh/en；无对应词条时保留原文（安全回退）。
+ * 用法：const tExt = computed(() => localize({ title: "...", ... }))
+ */
+export function localize(value, lang = currentLang.value) {
+  if (lang === "es") return value
+  if (typeof value === "string") return PHRASEBOOK[value]?.[lang] ?? value
+  if (Array.isArray(value)) return value.map((v) => localize(v, lang))
+  if (value && typeof value === "object") {
+    const out = {}
+    for (const [k, v] of Object.entries(value)) out[k] = localize(v, lang)
+    return out
+  }
+  return value
+}
+
+/**
+ * 响应式视图字典：保留 labels.xxx 的读取方式，但每次访问都按当前语言翻译。
+ * 适合组件内以西班牙语为源文案的常量字典（如 mobile 的 labels）。
+ */
+export function localizeReactive(source) {
+  return new Proxy(source, {
+    get(target, prop) {
+      const value = target[prop]
+      return typeof value === "string" ? localize(value) : value
+    },
+  })
+}
+
+/** 带占位符的模板本地化，占位符用 {name} 形式，如 {n} */
+export function localizeTemplate(esText, params = {}, lang = currentLang.value) {
+  const text =
+    lang === "es" ? esText : (PHRASEBOOK[esText]?.[lang] ?? esText)
+  return String(text).replace(/\{(\w+)\}/g, (_, k) => (params[k] ?? ""))
 }
 
 export function useI18n() {

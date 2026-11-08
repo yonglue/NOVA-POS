@@ -4,12 +4,8 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 class="text-xl font-bold text-primary flex items-center gap-2">
-          <Building2 :size="20" class="text-accent dark:text-accent" />
-          Proveedores
-        </h2>
-        <p class="text-xs text-muted mt-1">
-          Gestión de cuentas por pagar y datos de proveedores.
-        </p>
+          <Building2 :size="20" class="text-accent dark:text-accent" /> {{ $tv('Proveedores') }} </h2>
+        <p class="text-xs text-muted mt-1"> {{ $tv('Gestión de cuentas por pagar y datos de proveedores.') }} </p>
       </div>
     </div>
     <div
@@ -158,7 +154,7 @@
                       @click="downloadStatement(s)"
                       class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-blue-100/30 dark:hover:bg-blue-900/50 text-accent dark:text-accent dark:text-accent border px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-2"
                     >
-                      {{ "Estado de cuenta" }}
+                      {{ $tv('Estado de cuenta') }}
                     </button>
                     <button
                       v-if="(s.debt_usd || 0) > 0"
@@ -491,10 +487,10 @@
     <ConfirmDialog
       :visible="unsavedModalVisible"
       title="Cambios sin guardar"
-      message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
+      :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
       icon="⚠"
       :cancel-text="t.common.cancel"
-      confirm-text="Salir sin guardar"
+      :confirm-text="$tv('Salir sin guardar')"
       :is-danger="true"
       @cancel="
         unsavedModalVisible = false;
@@ -527,7 +523,7 @@ import {
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { localeDate } from "../utils/date";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
@@ -540,7 +536,7 @@ const { showToast } = useNotifications();
 const { bcvRate } = useInventory();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     searchPlaceholder: "Buscar proveedor / teléfono...",
     addBtn: "Nuevo Proveedor",
     selected: "Seleccionados",
@@ -596,12 +592,12 @@ const tExt = computed(() => {
     toastNoName: "Ingrese el nombre del proveedor",
     toastSaved: "Guardado con éxito",
     toastSaveFailed: "Error al guardar",
-    toastNetworkError: t.common_extra.connectionError,
+    toastNetworkError: t.value.common_extra.connectionError,
     toastDeleted: "Eliminado",
     toastPaySuccess: "Pago exitoso",
     toastPayFailed: "Pago fallido",
     toastInvalidAmount: "El monto debe ser mayor a 0",
-  };
+  });
 });
 
 const suppliersList = ref([]);
@@ -745,7 +741,7 @@ const saveSupplier = async () => {
     });
 
     if (res.ok) {
-      showToast(isEdit ? "Proveedor actualizado" : "Proveedor creado", "success");
+      showToast(isEdit ? localize("Proveedor actualizado") : localize("Proveedor creado"), "success");
       await fetchSuppliers();
       if (isEdit) {
         // 编辑成功：刷新当前详情并切回只读
@@ -758,7 +754,7 @@ const saveSupplier = async () => {
         closeDrawer();
       }
     } else {
-      let errMsg = "Error al guardar";
+      let errMsg = localize("Error al guardar");
       try {
         errMsg = await readApiError(res);
       } catch (_) {}

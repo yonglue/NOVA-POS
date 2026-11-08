@@ -61,7 +61,7 @@ defineExpose({ open });
                 :width="1.2"
                 :font-size="8"
               />
-              <div v-else class="text-[10px] text-muted my-2">Sin código</div>
+              <div v-else class="text-[10px] text-muted my-2">{{ $tv("Sin código") }}</div>
             </div>
             <div class="w-full flex justify-between items-end">
               <span class="text-[8px] text-muted font-mono leading-none">{{
@@ -79,15 +79,12 @@ defineExpose({ open });
           <button
             @click="close"
             class="px-4 py-2 text-xs font-bold text-muted hover:text-primary"
-          >
-            Cancelar
-          </button>
+          > {{ $tv('Cancelar') }} </button>
           <button
             @click="printLabel"
             class="px-4 py-2 bg-accent text-white rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer hover:bg-accent-hover transition-colors"
           >
-            <Printer :size="14" /> Imprimir
-          </button>
+            <Printer :size="14" /> {{ $tv('Imprimir') }} </button>
         </div>
       </div>
     </div>

@@ -17,7 +17,7 @@
         <div class="w-56 shrink-0">
           <BaseSearchInput
             v-model="filterUsername"
-            placeholder="Buscar usuario..."
+            :placeholder="$tv('Buscar usuario...')"
           />
         </div>
         <BaseDateRange
@@ -274,10 +274,10 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
 import { ref, computed, onMounted, watch } from "vue";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { apiFetch } from "../utils/api";
 
-const { t } = useI18n();
+const { t, currentLang } = useI18n();
 const logsList = ref([]);
 const loading = ref(false);
 
@@ -312,7 +312,7 @@ const actionOptions = [
 ];
 
 const tExt = computed(() => {
-  return {
+  return localize({
     title: "Registros de Auditoría",
     subtitle: "Registre operaciones sensibles, garantice seguridad",
     exportBtn: "Exportar CSV",
@@ -338,7 +338,7 @@ const tExt = computed(() => {
     unknownAction: "Acción Desconocida",
     pageSuffix: "página",
     emptyExport: "No hay datos para exportar",
-  };
+  });
 });
 
 // 将动作代码翻译成业务术语
@@ -405,7 +405,7 @@ const getActionLabel = (code) => {
   };
 
   if (dict[code]) {
-    return dict[code].es;
+    return dict[code][currentLang.value] || dict[code].es;
   }
   return code;
 };

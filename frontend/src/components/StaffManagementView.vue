@@ -17,7 +17,7 @@
         <div class="w-56 shrink-0">
           <BaseSearchInput
             v-model="staffSearchQuery"
-            placeholder="Buscar usuario..."
+            :placeholder="$tv('Buscar usuario...')"
           />
         </div>
       </div>
@@ -26,8 +26,7 @@
           @click="openDrawer('create')"
           class="px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2 cursor-pointer"
         >
-          <span class="text-base leading-none">+</span> Nuevo Empleado
-        </button>
+          <span class="text-base leading-none">+</span> {{ $tv('Nuevo Empleado') }} </button>
       </div>
     </div>
 
@@ -43,14 +42,14 @@
     <SideDrawer
       :overlay="false"
       :visible="drawerVisible"
-      :title="drawerMode === 'create' ? 'Nuevo Empleado' : 'Editar Empleado'"
+      :title="drawerMode === 'create' ? $tv('Nuevo Empleado') : $tv('Editar Empleado')"
       @close="drawerVisible = false"
     >
       <form id="staff-form" @submit.prevent="handleSubmitStaff" class="p-6 space-y-8">
         
         <!-- 基础信息区 -->
         <div class="space-y-4">
-          <h4 class="text-xs font-black text-primary uppercase tracking-wider border-b border-line pb-2">Información Básica</h4>
+          <h4 class="text-xs font-black text-primary uppercase tracking-wider border-b border-line pb-2">{{ $tv("Información Básica") }}</h4>
           <div class="grid grid-cols-1 gap-4">
             <BaseInput
               v-model="newStaff.username"
@@ -62,7 +61,7 @@
             <BaseInput
               v-model="newStaff.password"
               type="password"
-              :label="drawerMode === 'edit' ? 'Nueva Contraseña (opcional)' : t.staff.passwordLabel"
+              :label="drawerMode === 'edit' ? $tv('Nueva Contraseña (opcional)') : t.staff.passwordLabel"
               placeholder="••••••••"
               autocomplete="new-password"
             />
@@ -122,7 +121,7 @@
             @click="drawerVisible = false"
             class="flex-1 py-2.5 bg-surface-raised hover:bg-surface-muted text-secondary rounded-xl font-bold text-xs transition-colors"
           >
-            {{ t.common.cancel || "Cancelar" }}
+            {{ t.common.cancel || $tv('Cancelar') }}
           </button>
           <button
             type="submit"
@@ -131,7 +130,7 @@
             class="flex-1 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
           >
             <div v-if="isSubmittingStaff" class="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
-            {{ drawerMode === 'create' ? "Crear Empleado" : "Guardar Cambios" }}
+            {{ drawerMode === 'create' ? $tv("Crear Empleado") : $tv("Guardar Cambios") }}
           </button>
         </div>
       </template>
@@ -194,9 +193,7 @@
                   <button
                     @click.stop="openDrawer('edit', s)"
                     class="px-3 py-1.5 bg-blue-500/10 dark:bg-blue-950/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 border border-blue-100 rounded-lg font-bold transition-colors cursor-pointer"
-                  >
-                    Editar
-                  </button>
+                  > {{ $tv('Editar') }} </button>
                   <button
                     @click.stop="openDeleteStaffModal(s)"
                     class="px-3 py-1.5 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-100 rounded-lg font-bold transition-colors cursor-pointer"
@@ -261,7 +258,7 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { apiFetch, readApiError } from "../utils/api";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { useNotifications } from "../composables/useNotifications";
@@ -272,9 +269,9 @@ const staffList = ref([]);
 
 // 局部翻译字典（补充专业性措辞）
 const tExt = computed(() => {
-  return {
+  return localize({
     phUsername: "Ej: maria",
-  };
+  });
 });
 
 /**
@@ -288,31 +285,31 @@ const permissionGroups = computed(() => {
         { key: "pos:access", label: "Acceder a Caja" },
         { key: "pos:checkout", label: "Cobrar y Facturar" },
         { key: "pos:refund", label: "Procesar Devoluciones" },
-        { key: "pos:hold", label: "Retener/Recuperar Pedidos" },
-        { key: "pos:discount", label: "Descuentos y Cambios de Precio" },
+        { key: "pos:hold", label: localize("Retener/Recuperar Pedidos") },
+        { key: "pos:discount", label: localize("Descuentos y Cambios de Precio") },
       ],
     },
     {
       title: t.value.staff.permGroupInventory || "Inventario",
       permissions: [
-        { key: "parts:view", label: "Ver Inventario" },
-        { key: "parts:manage", label: "Editar Productos" },
+        { key: "parts:view", label: localize("Ver Inventario") },
+        { key: "parts:manage", label: localize("Editar Productos") },
         { key: "parts:import", label: "Importar/Exportar CSV" },
       ],
     },
     {
       title: t.value.staff.permGroupClients || "Clientes",
       permissions: [
-        { key: "clients:view", label: "Ver Clientes" },
-        { key: "clients:manage", label: "Editar Clientes" },
-        { key: "fiado:pay", label: "Cobrar Crédito (Fiado)" },
+        { key: "clients:view", label: localize("Ver Clientes") },
+        { key: "clients:manage", label: localize("Editar Clientes") },
+        { key: "fiado:pay", label: localize("Cobrar Crédito (Fiado)") },
       ],
     },
     {
       title: t.value.staff.permGroupQuotations || "Cotizaciones",
       permissions: [
         { key: "quotations:export", label: "Exportar PDF Cotizaciones" },
-        { key: "procurement:view", label: "Gestión de Compras" },
+        { key: "procurement:view", label: localize("Gestión de Compras") },
       ],
     },
     {
@@ -326,9 +323,9 @@ const permissionGroups = computed(() => {
     {
       title: t.value.staff.permGroupSettings || "Sistema",
       permissions: [
-        { key: "settings:manage", label: "Configuración de Empresa" },
+        { key: "settings:manage", label: localize("Configuración de Empresa") },
         { key: "db:maintenance", label: "Mantenimiento de DB" },
-        { key: "users:manage", label: "Gestión de Personal" },
+        { key: "users:manage", label: localize("Gestión de Personal") },
       ],
     },
   ];
@@ -338,7 +335,7 @@ const permissionGroups = computed(() => {
 const roleOptions = computed(() => [
   { value: "staff", label: "Empleado" },
   { value: "cashier", label: "Cajero" },
-  { value: "warehouse", label: "Almacén" },
+  { value: "warehouse", label: localize("Almacén") },
   { value: "manager", label: "Gerente" },
 ]);
 
@@ -438,7 +435,7 @@ const handleSubmitStaff = async () => {
     });
 
     if (res.ok) {
-      showToast(drawerMode.value === 'create' ? "Empleado creado" : "Empleado actualizado", "success");
+      showToast(drawerMode.value === 'create' ? localize("Empleado creado") : localize("Empleado actualizado"), "success");
       await fetchStaff(); // 修正函数名，并加上 await 确保列表刷新完成
       setTimeout(() => { drawerVisible.value = false; }, 1000);
     } else {

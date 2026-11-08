@@ -289,7 +289,7 @@ def client_repayment(
     except Exception as e:
         session.rollback()
         logger.exception(f"❌ 客户还款发生严重异常: {e}")
-        raise HTTPException(status_code=500, detail="Error interno al procesar el pago")
+        raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
 
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(
@@ -445,7 +445,7 @@ def get_client_statement_image(
     
     client = session.get(Client, client_id)
     if not client:
-        raise HTTPException(status_code=404, detail="Client not found")
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
         
     orders = session.exec(select(Order).where(Order.client_id == client.id)).all()
     payments = session.exec(select(ClientPaymentRecord).where(ClientPaymentRecord.client_name == client.name)).all()

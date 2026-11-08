@@ -14,9 +14,7 @@
             ? 'bg-surface  text-accent dark:text-accent shadow-sm'
             : 'text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
-      >
-        Operación
-      </button>
+      > {{ $tv('Operación') }} </button>
       <button
         @click="
           activeTab = 'history';
@@ -28,9 +26,7 @@
             ? 'bg-surface  text-accent dark:text-accent shadow-sm'
             : 'text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
-      >
-        Historial
-      </button>
+      > {{ $tv('Historial') }} </button>
     </div>
 
     <!-- ==================== 第二层：操作工具栏（根据 Tab 切换） ==================== -->
@@ -58,7 +54,7 @@
             <div
               class="text-[10px] text-muted font-bold uppercase tracking-wider"
             >
-              {{ "Faltante (Pérdida)" }}
+              {{ $tv('Faltante (Pérdida)') }}
             </div>
             <div class="text-sm font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 font-mono">
               - ${{ totalLossAmount.toFixed(2) }}
@@ -76,7 +72,7 @@
             <input
               v-model="searchQuery"
               type="text"
-              :placeholder="'Buscar OEM o nombre...'"
+              :placeholder="$tv('Buscar OEM o nombre...')"
               class="w-full bg-surface-raised border border-line text-sm rounded-xl pl-10 pr-4 py-2.5 outline-none focus:border-accent"
             />
           </div>
@@ -104,7 +100,7 @@
         <div>
           <h3 class="font-bold text-primary">{{ "Docs Historial" }}</h3>
           <p class="text-xs text-muted mt-1">
-            {{ "Flujo automático de inventario" }}
+            {{ $tv('Flujo automático de inventario') }}
           </p>
         </div>
         <button
@@ -132,7 +128,7 @@
             <tr
               class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider"
             >
-              <th class="py-4 px-6">{{ "Info Producto" }}</th>
+              <th class="py-4 px-6">{{ $tv('Info Producto') }}</th>
               <th class="py-4 px-6 text-center">{{ "Stock Sistema" }}</th>
               <th class="py-4 px-6 text-center">{{ "Cant. Real" }}</th>
               <th class="py-4 px-6 text-center">{{ "Diferencia" }}</th>
@@ -203,7 +199,7 @@
                 <input
                   v-model="reasons[item.id]"
                   type="text"
-                  :placeholder="'Ej: Dañado, perdido...'"
+                  :placeholder="$tv('Ej: Dañado, perdido...')"
                   class="w-full bg-surface-raised border border-line rounded-lg px-3 py-2 text-xs outline-none focus:border-accent disabled:opacity-50 dark:disabled:bg-slate-800"
                   :disabled="
                     auditForm[item.id] === null ||
@@ -309,11 +305,11 @@
             <tr
               class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider"
             >
-              <th class="py-4 px-6">{{ "Fecha / Lote / Op." }}</th>
-              <th class="py-4 px-6">{{ "Info Producto" }}</th>
+              <th class="py-4 px-6">{{ $tv('Fecha / Lote / Op.') }}</th>
+              <th class="py-4 px-6">{{ $tv('Info Producto') }}</th>
               <th class="py-4 px-6 text-center">{{ "Tipo Cambio" }}</th>
               <th class="py-4 px-6 text-center">{{ "Cant. Cambio" }}</th>
-              <th class="py-4 px-6 text-right">{{ "Monto al costo" }}</th>
+              <th class="py-4 px-6 text-right">{{ $tv('Monto al costo') }}</th>
             </tr>
           </thead>
           <tbody
@@ -370,7 +366,7 @@
                 <span
                   v-else
                   class="bg-rose-500/10 dark:bg-rose-950/30 /30 text-rose-700 dark:text-rose-400 border px-2.5 py-1 rounded-md text-xs font-bold"
-                  >{{ "Faltante (OUT)" }}</span
+                  >{{ $tv('Faltante (OUT)') }}</span
                 >
               </td>
               <td
@@ -406,14 +402,14 @@ import {
   ClipboardCheck,
 } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 
 const { t } = useI18n();
 
 // 本组件专属三语字典（inventory audit 专用）
 const tExt = computed(() => {
-  return {
+  return localize({
     submitting: "Enviando...",
     submitBtn: "Enviar resultados",
     costPriceLabel: "Costo",
@@ -432,7 +428,7 @@ const tExt = computed(() => {
     notFilled: "No especificado",
     fetchHistoryFailed: "Error al obtener historial",
     historyFallback: "Historial",
-  };
+  });
 });
 
 const { showToast } = useNotifications();

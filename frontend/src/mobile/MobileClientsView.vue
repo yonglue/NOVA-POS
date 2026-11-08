@@ -364,8 +364,7 @@
           </div>
           <div class="flex flex-col w-full gap-2">
             <button @click="downloadImage" class="w-full py-3 bg-success text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
-              <Download :size="18" /> Abrir para Guardar
-            </button>
+              <Download :size="18" /> {{ $tv('Abrir para Guardar') }} </button>
             <button @click="closeShareModal" class="w-full py-3 bg-surface-muted text-primary rounded-xl font-bold active:scale-95 transition-transform">{{ labels.close }}</button>
           </div>
         </div>
@@ -387,10 +386,10 @@
           <div class="flex-1 overflow-y-auto space-y-3 mb-4 pr-1">
             <div v-for="(split, index) in paymentSplits" :key="index" class="flex items-center gap-2 bg-surface-raised p-2 rounded-xl border border-line">
               <select v-model="split.method" class="w-1/3 bg-transparent text-xs font-bold text-primary outline-none">
-                <option value="Cash_USD">Efectivo $</option>
-                <option value="Cash_BS">Efectivo Bs</option>
-                <option value="Pago_Movil">Pago Móvil</option>
-                <option value="Transfer">Transferencia</option>
+                <option value="Cash_USD">{{ $tv('Efectivo $') }}</option>
+                <option value="Cash_BS">{{ $tv('Efectivo Bs') }}</option>
+                <option value="Pago_Movil">{{ $tv("Pago Móvil") }}</option>
+                <option value="Transfer">{{ $tv('Transferencia') }}</option>
                 <option value="Zelle">Zelle</option>
               </select>
               <input type="number" v-model.number="split.amount" placeholder="0.00" class="flex-1 bg-transparent text-right font-mono font-bold text-sm outline-none" />
@@ -398,13 +397,11 @@
                 <X :size="16" />
               </button>
             </div>
-            <button @click="addPaymentSplit" class="w-full py-2 border border-dashed border-accent/50 text-accent rounded-xl text-xs font-bold flex items-center justify-center gap-1 active:bg-accent/5">
-              + Agregar método de pago
-            </button>
+            <button @click="addPaymentSplit" class="w-full py-2 border border-dashed border-accent/50 text-accent rounded-xl text-xs font-bold flex items-center justify-center gap-1 active:bg-accent/5"> {{ $tv('+ Agregar método de pago') }} </button>
           </div>
 
           <div class="flex justify-between items-end mb-4 border-t border-line pt-3">
-            <span class="text-xs font-bold text-muted">Total a abonar:</span>
+            <span class="text-xs font-bold text-muted">{{ $tv("Total a abonar:") }}</span>
             <span class="text-xl font-black text-success font-mono">$ {{ calcTotalUsd.toFixed(2) }}</span>
           </div>
 
@@ -419,14 +416,14 @@
 </template>
 
 <script setup>
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, Clock, X, Users, Download } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
-const labels = {
+const labels = localizeReactive({
   title: "Clientes", totalReceivable: "Total por cobrar", debtOf: "Deuda de",
   clients: "clientes", searchPlaceholder: "Buscar cliente, teléfono...",
   tabDebt: "Con Deuda", tabClean: "Sin Deuda", tabAll: "Todos",
@@ -444,7 +441,7 @@ const labels = {
   paymentTerms: "Plazo", days: "Días",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar",
   accountStatement: "Estado de Cuenta", shareHint: "Mantén presionada la imagen para guardarla o enviarla.", close: "Cerrar"
-};
+})
 
 const { showToast } = useNotifications();
 
@@ -705,7 +702,7 @@ const saveClient = async () => {
   try {
     const res = await apiFetch(url, { method, body: JSON.stringify(formData.value) });
     if (res.ok) {
-      showToast(isCreate ? "Cliente creado" : "Cliente actualizado");
+      showToast(isCreate ? localize("Cliente creado") : localize("Cliente actualizado"));
       if (!isCreate) selectedClient.value = { ...selectedClient.value, ...formData.value };
       drawerMode.value = "read";
       await fetchClients(true);
@@ -738,7 +735,7 @@ const submitRepay = async () => {
   
   // 前端校验总额是否超过欠款 (可选，后端也有强校验)
   const totalPaying = calcTotalUsd.value;
-  if (totalPaying <= 0) return showToast("Monto inválido", "error");
+  if (totalPaying <= 0) return showToast(localize("Monto inválido"), "error");
 
   isRepaying.value = true;
   try {
@@ -763,7 +760,7 @@ const submitRepay = async () => {
       showToast(errMsg, 'error');
     }
   } catch (e) {
-    showToast("Error de conexión", "error");
+    showToast(localize("Error de conexión"), "error");
   } finally {
     isRepaying.value = false;
   }
@@ -778,7 +775,7 @@ const copyToClipboard = (text, field) => {
   textArea.select();
   try { document.execCommand('copy'); } catch (err) {}
   textArea.remove();
-  showToast("Copiado con éxito", "success");
+  showToast(localize("Copiado con éxito"), "success");
 };
 
 const openMap = (address) => {
@@ -805,10 +802,10 @@ const shareMobileStatement = async () => {
       shareImageUrl.value = URL.createObjectURL(blob);
       showShareModal.value = true;
     } else {
-      showToast("Error al generar PDF", "error");
+      showToast(localize("Error al generar PDF"), "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isGeneratingPdf.value = false;
   }
@@ -819,7 +816,7 @@ const downloadImage = () => {
   // 在 HTTP 局域网环境下，浏览器严禁直接下载动态生成的 Blob。
   // 最稳的办法是直接在新标签页打开，让用户长按图片保存。
   window.open(shareImageUrl.value, '_blank');
-  showToast("Mantén presionada la imagen para guardar", "info");
+  showToast(localize("Mantén presionada la imagen para guardar"), "info");
 };
 
 const sendMobileWhatsApp = () => {

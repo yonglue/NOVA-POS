@@ -42,7 +42,7 @@
 <script setup>
 import { computed } from "vue";
 import { Sparkles, RefreshCw } from "lucide-vue-next";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { useAppVersion } from "../composables/useAppVersion";
 
 defineProps({
@@ -52,12 +52,12 @@ defineProps({
 const { serverVersion, buildDate, updateAvailable, dismiss, reload } =
   useAppVersion();
 
-const tExt = computed(() => ({
+const tExt = computed(() => (localize({
   title: "Sistema actualizado a v{v}, refresque para aplicar",
   buildDate: "Fecha de compilación",
   refreshBtn: "Refrescar",
   dismissBtn: "Después",
-}));
+})));
 </script>
 
 <style scoped>

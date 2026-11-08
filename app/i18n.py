@@ -575,6 +575,96 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '备份文件未生成',
         "en": 'Backup file was not generated',
     },
+    'BACKUP_CREATE_FAILED': {
+        "es": 'Fallo al crear el respaldo',
+        "zh": '创建备份失败',
+        "en": 'Failed to create backup',
+    },
+    'BACKUP_INVALID_FILENAME': {
+        "es": 'Nombre de archivo inválido',
+        "zh": '文件名无效',
+        "en": 'Invalid file name',
+    },
+    'BACKUP_NOT_FOUND': {
+        "es": 'Respaldo no encontrado',
+        "zh": '未找到备份',
+        "en": 'Backup not found',
+    },
+    'BACKUP_ONLY_SQL': {
+        "es": 'Solo se permiten archivos .sql',
+        "zh": '仅允许 .sql 文件',
+        "en": 'Only .sql files are allowed',
+    },
+    'PAYMENT_INTERNAL_ERROR': {
+        "es": 'Error interno al procesar el pago',
+        "zh": '处理付款时发生内部错误',
+        "en": 'Internal error processing payment',
+    },
+    'REFUND_INTERNAL_ERROR': {
+        "es": 'Error interno al procesar el reembolso',
+        "zh": '处理退款时发生内部错误',
+        "en": 'Internal error processing refund',
+    },
+    'USER_NOT_FOUND': {
+        "es": 'Usuario no encontrado',
+        "zh": '用户不存在',
+        "en": 'User not found',
+    },
+    'CURRENT_PASSWORD_WRONG': {
+        "es": 'Contraseña actual incorrecta',
+        "zh": '当前密码错误',
+        "en": 'Current password is incorrect',
+    },
+    'PASSWORD_TOO_SHORT': {
+        "es": 'La nueva contraseña debe tener al menos 8 caracteres',
+        "zh": '新密码至少需要 8 个字符',
+        "en": 'New password must be at least 8 characters',
+    },
+    'QUOTATION_NOT_FOUND': {
+        "es": 'Cotización no encontrada',
+        "zh": '报价不存在',
+        "en": 'Quotation not found',
+    },
+    'PDF_NOT_READY': {
+        "es": 'El PDF aún no se ha generado',
+        "zh": 'PDF 尚未生成',
+        "en": 'PDF not generated yet',
+    },
+    'PART_FIELD_INVALID': {
+        "es": "Valor inválido en '{field}': {value}",
+        "zh": "字段 '{field}' 的值无效：{value}",
+        "en": "Invalid value for '{field}': {value}",
+    },
+    'BARCODE_ALREADY_EXISTS': {
+        "es": 'El código de barras ya está registrado: {barcode}',
+        "zh": '条形码已登记：{barcode}',
+        "en": 'Barcode already registered: {barcode}',
+    },
+    'IMAGE_FILES_REQUIRED': {
+        "es": 'No se proporcionaron archivos de imagen válidos',
+        "zh": '未提供有效的图片文件',
+        "en": 'No valid image files provided',
+    },
+    'PRINT_FAILED': {
+        "es": 'Error de impresión: {error}',
+        "zh": '打印失败：{error}',
+        "en": 'Print failed: {error}',
+    },
+    'MAINTENANCE_MODE': {
+        "es": 'Sistema en mantenimiento. Por favor espere.',
+        "zh": '系统维护中，请稍候。',
+        "en": 'System under maintenance. Please wait.',
+    },
+    'REPAYMENT_AMOUNT_POSITIVE': {
+        "es": 'El monto a pagar debe ser mayor a 0',
+        "zh": '还款金额必须大于 0',
+        "en": 'Payment amount must be greater than 0',
+    },
+    'PAYMENT_MISMATCH': {
+        "es": 'Error de cuadre: el total de los pagos (${paid:.2f}) no coincide con el total de la factura (${total:.2f})',
+        "zh": '对账错误：付款总额 (${paid:.2f}) 与发票总额 (${total:.2f}) 不一致',
+        "en": 'Reconciliation error: total payments (${paid:.2f}) do not match invoice total (${total:.2f})',
+    },
 }
 
 

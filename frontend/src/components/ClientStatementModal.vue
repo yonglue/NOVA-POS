@@ -14,7 +14,7 @@
         >
           <div>
             <h3 class="font-extrabold text-base text-primary">
-              {{ "Estado de cuenta histórico" }}
+              {{ $tv('Estado de cuenta histórico') }}
             </h3>
             <p class="text-xs text-muted mt-0.5">
               Cliente: {{ client?.store_name || client?.name }} |
@@ -25,14 +25,12 @@
             <button
               @click="$emit('download-pdf')"
               class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-bold shadow-md transition-colors cursor-pointer mr-2"
-            >
-              Descargar PDF
-            </button>
+            > {{ $tv('Descargar PDF') }} </button>
             <button
               @click="$emit('print')"
               class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold shadow-md transition-colors cursor-pointer"
             >
-              {{ "Imprimir estado" }}
+              {{ $tv('Imprimir estado') }}
             </button>
             <button
               @click="$emit('update:visible', false)"
@@ -47,7 +45,7 @@
         <div class="flex-1 overflow-y-auto p-6" id="statement-print-area">
           <div class="text-center pb-4 border-b border-line mb-4">
             <h2 class="text-xl font-black text-primary">
-              {{ "TOS ERP - Estado de Cuenta" }}
+              {{ $tv('TOS ERP - Estado de Cuenta') }}
             </h2>
             <p class="text-xs text-muted mt-1">
               {{ tExt.generatedTime }} {{ localeDateTime(new Date()) }}
@@ -59,10 +57,10 @@
               <tr
                 class="bg-surface-muted border-b border-line text-xs font-bold text-secondary"
               >
-                <th class="py-2 px-3">{{ "Fecha" }}</th>
+                <th class="py-2 px-3">{{ $tv('Fecha') }}</th>
                 <th class="py-2 px-3">{{ "Nro." }}</th>
                 <th class="py-2 px-3">{{ tExt.payMethodHeader }}</th>
-                <th class="py-2 px-3 text-right">{{ "Monto" }}</th>
+                <th class="py-2 px-3 text-right">{{ $tv('Monto') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
@@ -108,7 +106,7 @@
           >
             <div class="text-right space-y-2">
               <p class="text-sm text-secondary">
-                {{ "Deuda actual:"
+                {{ $tv('Deuda actual:')
                 }}<span class="font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 text-lg font-mono"
                   >$ {{ (client?.debt || 0).toFixed(2) }}</span
                 >

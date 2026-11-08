@@ -19,7 +19,7 @@
         <div class="w-56 shrink-0">
           <BaseSearchInput
             v-model="quoteSearchQuery"
-            placeholder="Buscar cotización..."
+            :placeholder="$tv('Buscar cotización...')"
           />
         </div>
         <BaseDateRange
@@ -45,7 +45,7 @@
               <th class="py-4 px-6 text-right">{{ tExt.colTotalUsd }}</th>
               <th class="py-4 px-6 text-right">{{ tExt.colTotalBs }}</th>
               <!-- 新增：时间列 -->
-              <th class="py-4 px-6">{{ "Fecha" }}</th>
+              <th class="py-4 px-6">{{ $tv('Fecha') }}</th>
               <th class="py-4 px-6 text-center">{{ t.common.actions }}</th>
             </tr>
           </thead>
@@ -238,7 +238,7 @@
               @click="printA4Quotation(currentQuote)"
               class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer flex items-center gap-1"
             >
-              {{ "Imprimir Cotización A4" }}
+              {{ $tv('Imprimir Cotización A4') }}
             </button>
             <button
               @click="convertToPos(currentQuote)"
@@ -274,12 +274,12 @@
           <p>Tel: +58 412-0000000</p>
         </div>
         <div class="document-info">
-          <h2>{{ "Cotización" }}</h2>
+          <h2>{{ $tv('Cotización') }}</h2>
           <p>
             <strong>{{ "Nro:" }}</strong> {{ a4PrintData.quotation_no }}
           </p>
           <p>
-            <strong>{{ "Fecha:" }}</strong>
+            <strong>{{ $tv('Fecha:') }}</strong>
             {{
               (a4PrintData.timestamp || "").replace("T", " ").substring(0, 16)
             }}
@@ -289,13 +289,13 @@
 
       <div class="a4-parties">
         <div class="client-box">
-          <h3>{{ "Info Cliente" }}</h3>
+          <h3>{{ $tv('Info Cliente') }}</h3>
           <p>
-            <strong>{{ "Nombre:" }}</strong> {{ a4PrintData.client_name }}
+            <strong>{{ $tv('Nombre:') }}</strong> {{ a4PrintData.client_name }}
           </p>
           <p>
-            <strong>{{ "Estado de cotización:" }}</strong
-            >{{ "Cotización válida" }}
+            <strong>{{ $tv('Estado de cotización:') }}</strong
+            >{{ $tv('Cotización válida') }}
           </p>
         </div>
       </div>
@@ -304,9 +304,9 @@
         <thead>
           <tr>
             <th width="5%">#</th>
-            <th width="40%">{{ "Nombre / Descripción" }}</th>
-            <th width="20%">{{ "Código OEM" }}</th>
-            <th width="10%">{{ "Cantidad" }}</th>
+            <th width="40%">{{ $tv('Nombre / Descripción') }}</th>
+            <th width="20%">{{ $tv('Código OEM') }}</th>
+            <th width="10%">{{ $tv('Cantidad') }}</th>
             <th width="12%">{{ tExt.colUnitPrice }}</th>
             <th width="13%">{{ tExt.colSubtotal }}</th>
           </tr>
@@ -326,13 +326,13 @@
       <div class="a4-totals">
         <div class="total-box">
           <p>
-            {{ "Monto total (USD):"
+            {{ $tv('Monto total (USD):')
             }}<strong
               >${{ Number(a4PrintData.total_usd || 0).toFixed(2) }}</strong
             >
           </p>
           <p>
-            {{ "Monto total (VES):"
+            {{ $tv('Monto total (VES):')
             }}<strong
               >Bs. {{ Number(a4PrintData.total_bs || 0).toFixed(2) }}</strong
             >
@@ -341,16 +341,16 @@
       </div>
 
       <div class="a4-footer-note">
-        <p>{{ "Válido por 7 días. Precios sujetos a cambio." }}</p>
+        <p>{{ $tv('Válido por 7 días. Precios sujetos a cambio.') }}</p>
       </div>
 
       <div class="a4-signatures">
         <div class="sign-box">
-          <p>{{ "Firma Cliente:" }}</p>
+          <p>{{ $tv('Firma Cliente:') }}</p>
           <div class="sign-line"></div>
         </div>
         <div class="sign-box">
-          <p>{{ "Firma / Sello Vendedor:" }}</p>
+          <p>{{ $tv('Firma / Sello Vendedor:') }}</p>
           <div class="sign-line"></div>
         </div>
       </div>
@@ -379,14 +379,14 @@ import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, computed, onMounted } from "vue";
 import { apiFetch } from "../utils/api";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import SideDrawer from "./SideDrawer.vue";
 
 const emit = defineEmits(["convert-to-pos", "show-toast", "delete-quote"]);
 const { t } = useI18n();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     title: "Historial de Cotizaciones",
     subtitle: "Vea detalles o convierta a Caja POS.",
     colQuoteNo: "Nro. Cotización",
@@ -406,7 +406,7 @@ const tExt = computed(() => {
     colUnitPrice: "P. Unitario (USD)",
     colSubtotal: "Subtotal (USD)",
     pdfFetchFailed: "Error al obtener PDF",
-  };
+  });
 });
 
 const quotations = ref([]);

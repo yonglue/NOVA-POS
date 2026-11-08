@@ -34,19 +34,19 @@ const onMarginInput = (raw) => {
       v-model="part.oem"
       data-testid="part-input-oem"
       :label="t.inventory.colOem + ' *'"
-      :placeholder="'Ingrese OEM...'"
+      :placeholder="$tv('Ingrese OEM...')"
       :error="fieldErrors.oem"
     />
     <BaseInput
       v-model="part.name"
       :label="t.inventory.colName + ' *'"
-      :placeholder="'Ingrese nombre...'"
+      :placeholder="$tv('Ingrese nombre...')"
       :error="fieldErrors.name"
     />
     <div>
       <BaseInput
         v-model="part.barcode"
-        :label="'Código de barras'"
+        :label="$tv('Código de barras')"
         :placeholder="'Ej. 7591234567890 (opcional)'"
       />
       <div class="flex items-center gap-2 mt-1.5">
@@ -66,12 +66,12 @@ const onMarginInput = (raw) => {
             part.barcode && !isValidEan13(part.barcode)
           "
           class="text-xs text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold"
-          >EAN-13 inválido</span
+          >{{ $tv("EAN-13 inválido") }}</span
         >
         <span
           v-else-if="part.barcode"
           class="text-xs text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-bold"
-          >EAN-13 válido</span
+          >{{ $tv("EAN-13 válido") }}</span
         >
       </div>
     </div>

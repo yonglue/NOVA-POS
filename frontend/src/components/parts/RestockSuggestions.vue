@@ -56,8 +56,7 @@ onMounted(fetchRestockSuggestions);
       class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
     >
       <p class="text-xs text-amber-700 dark:text-amber-400 font-bold">
-        Los productos con stock bajo aparecerán aquí. Selecciónelos para
-        generar una orden.
+        {{ $tv("Los productos con stock bajo aparecerán aquí. Selecciónelos para generar una orden.") }}
       </p>
       <button
         @click="fetchRestockSuggestions"
@@ -84,11 +83,11 @@ onMounted(fetchRestockSuggestions);
                 />
               </th>
               <th class="py-3 px-4">{{ t.restock.product }}</th>
-              <th class="py-3 px-4">Stock Actual</th>
+              <th class="py-3 px-4">{{ $tv('Stock Actual') }}</th>
               <th class="py-3 px-4 text-emerald-600 dark:text-emerald-400">
                 Reponer
               </th>
-              <th class="py-3 px-4">Costo</th>
+              <th class="py-3 px-4">{{ $tv('Costo') }}</th>
               <th class="py-3 px-4">{{ t.restock.totalEstimated }}</th>
             </tr>
           </thead>
@@ -97,9 +96,7 @@ onMounted(fetchRestockSuggestions);
               <td
                 colspan="6"
                 class="py-16 text-center text-muted text-xs font-bold"
-              >
-                Inventario saludable, sin sugerencias.
-              </td>
+              > {{ $tv('Inventario saludable, sin sugerencias.') }} </td>
             </tr>
             <tr
               v-for="item in restockSuggestions"
@@ -150,19 +147,15 @@ onMounted(fetchRestockSuggestions);
         class="p-4 border-t border-line/60 bg-surface-raised/50 flex items-center justify-between shrink-0"
       >
         <span class="text-xs font-bold text-muted"
-          >Seleccionados
-          <strong class="text-amber-600 dark:text-amber-500">{{
+          > {{ $tv('Seleccionados') }} <strong class="text-amber-600 dark:text-amber-500">{{
             selectedSuggestionIds.length
-          }}</strong>
-          productos</span
+          }}</strong> {{ $tv('productos') }} </span
         >
         <button
           @click="generatePOFromSuggestions"
           :disabled="selectedSuggestionIds.length === 0"
           class="px-5 h-[38px] bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 dark:disabled:bg-slate-700 disabled:text-muted text-white rounded-md text-xs font-bold shadow-sm cursor-pointer"
-        >
-          Generar Orden
-        </button>
+        > {{ $tv('Generar Orden') }} </button>
       </div>
     </div>
   </div>

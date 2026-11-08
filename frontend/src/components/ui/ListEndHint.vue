@@ -2,14 +2,14 @@
   <div ref="rootEl">
     <!-- 空列表 -->
     <p v-if="!hasData" class="text-center py-8 text-xs text-muted">
-      {{ emptyText }}
+      {{ $tv(emptyText) }}
     </p>
     <!-- 有数据：sentinel + 到底提示 -->
     <template v-else>
       <div ref="sentinelEl" data-testid="list-end-sentinel" aria-hidden="true" class="h-px"></div>
       <Transition name="hint-fade">
         <p v-if="showEnd" class="text-center py-6 text-xs text-muted select-none">
-          {{ endText }}
+          {{ $tv(endText) }}
         </p>
       </Transition>
     </template>

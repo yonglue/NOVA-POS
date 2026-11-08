@@ -57,9 +57,7 @@
       <div class="flex items-center space-x-3">
         <span
           class="text-white text-xs px-2.5 py-1 rounded-lg font-mono font-bold shadow-2xs bg-amber-500"
-        >
-          Cotización v1.0
-        </span>
+        > {{ $tv('Cotización v1.0') }} </span>
         <!-- 打印状态指示灯 -->
         <div
           class="flex items-center justify-center p-1 cursor-pointer transition-all"
@@ -470,7 +468,7 @@
             >
               <AlertTriangle :size="16" class="text-rose-500 dark:text-rose-400 dark:text-rose-400 mt-0.5 shrink-0" />
               <div class="text-xs text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold leading-tight">
-                {{ "¡Límite excedido!" }}
+                {{ $tv('¡Límite excedido!') }}
               </div>
             </div>
 
@@ -512,7 +510,7 @@
           <span class="text-primary font-bold">{{ t.pos.keyFocus }} [/]</span>
           <span
             class="bg-accent/15 text-accent dark:text-accent font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
-            >{{ "Buscar" }}</span
+            >{{ $tv('Buscar') }}</span
           >
         </div>
         <div
@@ -529,7 +527,7 @@
           @click="generateQuotationPDF"
           class="bg-surface/70 hover:bg-amber-500/10 border border-line hover:border-transparent rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
-          <span class="text-primary font-bold">{{ "Guardar" }}</span>
+          <span class="text-primary font-bold">{{ $tv('Guardar') }}</span>
           <span
             class="bg-amber-500/15 text-amber-700 dark:text-amber-400 font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
             >Ctrl+S</span
@@ -552,14 +550,14 @@
           <span class="text-primary font-bold">{{ t.pos.keyDeleteLast }}</span>
           <span
             class="bg-rose-500/15 text-rose-700 dark:text-rose-400 font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
-            >Eliminar</span
+            >{{ $tv("Eliminar") }}</span
           >
         </div>
         <div
           @click="confirmExitPos"
           class="bg-surface/70 hover:bg-slate-200/80 border border-line hover:border-line-strong rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
-          <span class="text-primary font-bold">{{ "Salir" }}</span>
+          <span class="text-primary font-bold">{{ $tv('Salir') }}</span>
           <span
             class="bg-slate-200 text-primary font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
             >Esc</span
@@ -689,7 +687,7 @@
                   </span>
                 </div>
                 <span class="text-xs text-muted truncate">{{
-                  c.address || "No hay dirección registrada"
+                  c.address || $tv('No hay dirección registrada')
                 }}</span>
               </div>
 
@@ -699,7 +697,7 @@
                 <div class="flex flex-col items-end gap-0.5">
                   <span
                     class="text-[10px] text-muted font-bold uppercase tracking-wider"
-                    >Deuda Actual</span
+                    >{{ $tv("Deuda Actual") }}</span
                   >
                   <span
                     :class="Number(c.debt) > 0 ? 'text-rose-500 dark:text-rose-400 dark:text-rose-400' : 'text-muted'"
@@ -929,7 +927,7 @@
             <input
               v-model="historySearchQuery"
               type="text"
-              :placeholder="'Buscar Nro. / Cliente...'"
+              :placeholder="$tv('Buscar Nro. / Cliente...')"
               class="w-full bg-surface border border-line rounded-xl pl-10 pr-4 py-2.5 text-xs outline-none focus:border-accent font-bold text-primary transition-colors"
             />
           </div>
@@ -1041,7 +1039,7 @@
                     class="px-2 py-0.5 bg-indigo-100 text-indigo-700 dark:text-indigo-400 text-[10px] font-black rounded border"
                     >{{ "【Convertido】" }}</span
                   >
-                  <span>{{ q.client_name || "Cliente General" }}</span>
+                  <span>{{ q.client_name || $tv('Cliente General') }}</span>
                 </div>
                 <div
                   class="text-xs text-muted font-mono flex items-center gap-3"
@@ -1077,7 +1075,7 @@
                     @click="loadHistoricalQuote(q)"
                     class="px-3 py-1.5 border border-line-strong text-primary rounded-md text-xs font-bold hover:bg-surface-raised transition-colors cursor-pointer"
                   >
-                    {{ "Cargar" }}
+                    {{ $tv('Cargar') }}
                   </button>
                   <button
                     @click="downloadQuotePdf(q.quotation_no)"
@@ -1126,7 +1124,7 @@
             @click="quoteHistoryModalVisible = false"
             class="px-6 py-2 bg-slate-200 hover:bg-slate-300 hover:bg-surface-raised text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
           >
-            {{ "Cerrar" }}
+            {{ $tv('Cerrar') }}
           </button>
         </div>
       </div>
@@ -1161,7 +1159,7 @@ const { isConnected, printReceipt } = usePrintAgent();
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { pickPrice } from "../utils/pricing";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import PosHelpModal from "./pos/PosHelpModal.vue";
@@ -1171,7 +1169,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 const { t } = useI18n();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     quoteInfoTitle: "Información de Cotización",
     quoteNotesLabel: "Notas de Venta",
     quoteNotesPlaceholder: "Requisitos del cliente, garantía, entrega...",
@@ -1231,7 +1229,7 @@ const tExt = computed(() => {
     pdfDownloadFailed: "Error al descargar PDF",
     printOfflineAlert: "Servicio de impresión offline",
     printFailed: "Error de impresión",
-  };
+  });
 });
 
 const props = defineProps({

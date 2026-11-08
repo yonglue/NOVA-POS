@@ -41,7 +41,7 @@ def calculate_amount_usd_eq(payload: ClientPaymentPayload, bcv_rate: float) -> D
     # 2. 兼容旧版单笔支付
     else:
         if payload.amount_paid is None or payload.amount_paid <= 0:
-            raise HTTPException(status_code=400, detail="El monto a pagar debe ser mayor a 0")
+            raise HTTPException(status_code=400, detail=t("REPAYMENT_AMOUNT_POSITIVE"))
         d_amount_paid = Decimal(str(payload.amount_paid))
         curr = (payload.currency or "USD").upper()
         if curr in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS"]:

@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "./useNotifications";
-import { useI18n } from "./useI18n";
+import { useI18n, localize } from "./useI18n";
 import { useInventory } from "./useInventory";
 import { usePosCart } from "./usePosCart";
 
@@ -43,7 +43,7 @@ export function useTxActions({ activeTab }) {
       if (res.ok) {
         txDialogVisible.value = false;
         // 这里的 toast 走原来的 tExt 提示
-        const toastTxAdded = "Registro guardado";
+        const toastTxAdded = localize("Registro guardado");
         showToast("✨ " + toastTxAdded);
 
         newTx.value = {
@@ -64,7 +64,7 @@ export function useTxActions({ activeTab }) {
       }
     } catch (e) {
       console.error(e);
-      const toastServerError = "¡Error de conexión al servidor!";
+      const toastServerError = localize("¡Error de conexión al servidor!");
       showToast("❌ " + toastServerError);
     } finally {
       isSubmittingTx.value = false;
@@ -111,7 +111,7 @@ export function useTxActions({ activeTab }) {
 
       cartItems.value.push({
         oem: item.oem || "S/N",
-        name: item.name || "Sin Nombre",
+        name: item.name || localize("Sin Nombre"),
         brand: item.brand || "GENERAL",
         price: safePrice,
         cost_price: safeCost,

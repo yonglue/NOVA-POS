@@ -176,7 +176,7 @@ def create_pos_order(
     except Exception as e:
         session.rollback()
         logger.exception(f"❌ 结账异常: {e}")
-        raise HTTPException(status_code=500, detail="Error interno al procesar el pago")
+        raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
 
 
 @router.get("/api/pos/orders")
@@ -305,7 +305,7 @@ def refund_pos_order(
     except Exception as e:
         session.rollback()
         logger.exception(f"❌ 退货发生异常: {e}")
-        raise HTTPException(status_code=500, detail="Error interno al procesar el reembolso")
+        raise HTTPException(status_code=500, detail=t("REFUND_INTERNAL_ERROR"))
 
 
 @router.get("/api/held-orders")

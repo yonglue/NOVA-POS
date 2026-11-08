@@ -225,7 +225,7 @@ def delete_staff(
     """删除员工（仅限管理员）"""
     staff = session.get(StaffUser, staff_id)
     if not staff:
-        raise HTTPException(status_code=404, detail="Staff not found")
+        raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
     
     username = staff.username
     session.delete(staff)
@@ -249,7 +249,7 @@ def update_staff(
     """更新员工的密码、角色或权限（仅限管理员）"""
     staff = session.get(StaffUser, staff_id)
     if not staff:
-        raise HTTPException(status_code=404, detail="Staff not found")
+        raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
 
     # 更新角色
     if "role" in payload:
@@ -290,13 +290,13 @@ def change_password(
         user = session.exec(select(StaffUser).where(StaffUser.username == actor.username)).first()
         
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        raise HTTPException(status_code=404, detail=t("USER_NOT_FOUND"))
         
     if not verify_password(payload.old_password, user.password_hash):
-        raise HTTPException(status_code=400, detail="Contraseña actual incorrecta")
+        raise HTTPException(status_code=400, detail=t("CURRENT_PASSWORD_WRONG"))
         
     if len(payload.new_password) < 8:
-        raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 8 caracteres")
+        raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
         
     user.password_hash = hash_password(payload.new_password)
     user.token_version = (getattr(user, "token_version", 0) or 0) + 1
@@ -325,10 +325,10 @@ def setup_admin(payload: SetupPayload, session: Session = Depends(get_session)):
     
     existing = session.exec(select(AdminUser)).first()
     if existing:
-        raise HTTPException(status_code=400, detail="El sistema ya está configurado")
+        raise HTTPException(status_code=400, detail=t("AUTH_ALREADY_INITIALIZED"))
         
     if len(payload.password) < 8:
-        raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 8 caracteres")
+        raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
         
     admin = AdminUser(
         username=payload.username,

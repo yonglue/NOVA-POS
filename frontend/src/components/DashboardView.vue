@@ -305,7 +305,7 @@ import {
   Boxes,
   ClipboardList,
 } from "lucide-vue-next";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { apiFetch } from "../utils/api";
 import TrendChart from "./TrendChart.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
@@ -377,7 +377,7 @@ const formatNumber = (val) => {
 };
 
 const tExt = computed(() => {
-  return {
+  return localize({
     itemsUnit: "ítems",
     chartTitle: "Tendencia de Ventas",
     timeRange7: "Últimos 7 días",
@@ -395,7 +395,7 @@ const tExt = computed(() => {
     payablesOverdue: "Vencido",
     payablesSuppliers: "Proveedores",
     viewDetails: "Ver Detalles",
-  };
+  });
 });
 
 defineProps({

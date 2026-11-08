@@ -8,7 +8,7 @@
             <!-- 头部 -->
             <div class="px-5 py-4 border-b border-line flex justify-between items-center shrink-0">
               <div>
-                <h3 class="text-lg font-bold text-primary">Cambiar Contraseña</h3>
+                <h3 class="text-lg font-bold text-primary">{{ $tv("Cambiar Contraseña") }}</h3>
                 <p class="text-xs text-muted mt-0.5">Actualiza tu clave de acceso</p>
               </div>
               <button @click="close" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90 transition-transform">
@@ -19,7 +19,7 @@
             <!-- 表单 -->
             <form class="p-5 flex flex-col gap-4" @submit.prevent="submit">
               <div>
-                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Contraseña Actual</label>
+                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Contraseña Actual") }}</label>
                 <div class="relative">
                   <Lock :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                   <input
@@ -32,21 +32,21 @@
               </div>
               
               <div>
-                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Nueva Contraseña</label>
+                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Nueva Contraseña") }}</label>
                 <div class="relative">
                   <KeyRound :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                   <input
                     v-model="form.new_password"
                     type="password"
                     autocomplete="new-password"
-                    placeholder="Mínimo 8 caracteres"
+                    :placeholder="$tv('Mínimo 8 caracteres')"
                     class="w-full pl-9 pr-4 py-2.5 bg-surface-raised border border-line rounded-xl text-sm outline-none focus:border-accent"
                   />
                 </div>
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">Confirmar Nueva Contraseña</label>
+                <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar Nueva Contraseña") }}</label>
                 <div class="relative">
                   <KeyRound :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                   <input
@@ -60,12 +60,10 @@
 
               <!-- 底部按钮 -->
               <div class="pt-2 flex gap-3">
-                <button type="button" @click="close" class="flex-1 py-3 bg-surface-muted text-secondary font-bold rounded-xl active:scale-95 transition-transform">
-                  Cancelar
-                </button>
+                <button type="button" @click="close" class="flex-1 py-3 bg-surface-muted text-secondary font-bold rounded-xl active:scale-95 transition-transform"> {{ $tv('Cancelar') }} </button>
                 <button type="submit" :disabled="isSubmitting" class="flex-1 py-3 bg-accent text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 flex justify-center items-center">
                   <span v-if="isSubmitting" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                  <span v-else>Guardar</span>
+                  <span v-else>{{ $tv("Guardar") }}</span>
                 </button>
               </div>
             </form>

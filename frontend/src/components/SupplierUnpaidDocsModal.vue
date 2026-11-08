@@ -184,7 +184,7 @@
 <script setup>
 import { computed } from "vue";
 import { ClipboardList, XCircle, PackageX } from "lucide-vue-next";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -198,7 +198,7 @@ const { t } = useI18n();
 
 const title = computed(() => "Documentos Pendientes");
 
-const tExt = computed(() => ({
+const tExt = computed(() => (localize({
   paymentTerms: "Plazo",
   days: "días",
   loading: "Cargando...",
@@ -214,7 +214,7 @@ const tExt = computed(() => ({
   notOverdue: "Al día",
   noUnpaidDocs: "Sin documentos pendientes",
   closeBtn: "Cerrar",
-}));
+})));
 </script>
 
 <style scoped>

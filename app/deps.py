@@ -52,7 +52,7 @@ def get_current_actor(
     except Exception as e:
         # 捕获数据库正在恢复时的断连异常
         print(f"⚠️ [Auth] 数据库正在维护/恢复中: {e}")
-        raise HTTPException(status_code=503, detail="Sistema en mantenimiento. Por favor espere.")
+        raise HTTPException(status_code=503, detail=t("MAINTENANCE_MODE"))
     staff = session.exec(select(StaffUser).where(StaffUser.username == username)).first()
 
     # 🌟 修复幽灵账号：如果数据库里没这号人，说明被删了，直接拦截！

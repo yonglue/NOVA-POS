@@ -356,17 +356,13 @@
         </table>
       <!-- 分页器 -->
       <div class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
-        <span class="text-muted font-medium">
-          Mostrando <strong class="text-primary">{{ paginatedAuditList.length }}</strong> de <strong class="text-primary">{{ dailyAuditList.length }}</strong> registros
-        </span>
+        <span class="text-muted font-medium"> {{ $tv('Mostrando') }} <strong class="text-primary">{{ paginatedAuditList.length }}</strong> {{ $tv('de') }} <strong class="text-primary">{{ dailyAuditList.length }}</strong> {{ $tv('registros') }} </span>
         <div class="flex items-center gap-1.5">
           <button
             @click="currentPage--"
             :disabled="currentPage === 1"
             class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
-          >
-            Anterior
-          </button>
+          > {{ $tv('Anterior') }} </button>
           <span class="px-3 py-1 font-mono font-bold text-primary">
             {{ currentPage }} / {{ totalPages }}
           </span>
@@ -374,9 +370,7 @@
             @click="currentPage++"
             :disabled="currentPage === totalPages"
             class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
-          >
-            Siguiente
-          </button>
+          > {{ $tv('Siguiente') }} </button>
         </div>
       </div>
 
@@ -415,7 +409,7 @@ import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 // 按需引入 ECharts 核心模块
 
 
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { apiFetch } from "../utils/api";
 
@@ -433,7 +427,7 @@ const formatNum = (val) => {
 
 // ... (tExt 和之前一模一样，这里为了篇幅省略，直接照搬你原来的 tExt 即可)
 const tExt = computed(() => {
-  return {
+  return localize({
     title: "Centro de Ganancias",
     exportBtn: "Exportar Reporte",
     revenue: "Ingresos Totales",
@@ -470,7 +464,7 @@ const tExt = computed(() => {
     dailyDetails: "【Detalle Diario de Ganancias】",
     profitUsd: "Ganancia (USD)",
     profitBs: "Ganancia (Bs.)",
-  };
+  });
 });
 
 const getPaymentMethodLabel = (methodCode) => {
@@ -478,7 +472,7 @@ const getPaymentMethodLabel = (methodCode) => {
   const m = String(methodCode).toUpperCase();
 
   if (m.includes("CARD_POS")) return "Punto de Venta";
-  if (m.includes("PAGO_MOVIL")) return "Pago Móvil";
+  if (m.includes("PAGO_MOVIL")) return localize("Pago Móvil");
   if (m.includes("CASH_BS")) return "Efectivo Bs.";
   if (m.includes("CASH_USD")) return "Efectivo USD";
   if (m.includes("MIXTO") || m.includes("MIX")) return "Pago Mixto";

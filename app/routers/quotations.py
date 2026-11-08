@@ -295,7 +295,7 @@ def download_quotation_image(
     # 1. 查记录
     record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == quotation_no)).first()
     if not record:
-        raise HTTPException(status_code=404, detail="Quotation not found")
+        raise HTTPException(status_code=404, detail=t("QUOTATION_NOT_FOUND"))
         
     # 2. 生成或获取 PDF 字节流 (复用你原本的 PDF 生成逻辑)
     pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{quotation_no}.pdf")
@@ -304,7 +304,7 @@ def download_quotation_image(
     # 假设你有类似 generate_quotation_pdf(record, lang) 的函数，如果没有，这里可能需要调整。
     if not os.path.exists(pdf_path):
         # 兜底：如果找不到现成 PDF，先返回 404，以防报错
-        raise HTTPException(status_code=404, detail="PDF not generated yet")
+        raise HTTPException(status_code=404, detail=t("PDF_NOT_READY"))
         
     with open(pdf_path, "rb") as f:
         pdf_bytes = f.read()

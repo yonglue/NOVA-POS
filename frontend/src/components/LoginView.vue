@@ -38,7 +38,7 @@
       >
         {{ "Sistema ERP Multimoneda Multisector." }}<br /><span
           class="text-sm"
-          >{{ "Inventario, Caja y Finanzas en un solo lugar." }}</span
+          >{{ $tv('Inventario, Caja y Finanzas en un solo lugar.') }}</span
         >
       </p>
 
@@ -58,7 +58,7 @@
         <!-- 3. Inventario -->
         <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
           <Package :size="20" class="text-blue-500 shrink-0" />
-          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Inventario" }}</span>
+          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ $tv('Inventario') }}</span>
         </div>
 
         <!-- 4. POS -->
@@ -76,7 +76,7 @@
         <!-- 6. Nómina -->
         <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
           <Users :size="20" class="text-violet-500 shrink-0" />
-          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Nómina" }}</span>
+          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ $tv('Nómina') }}</span>
         </div>
       </div>
     </div>
@@ -119,7 +119,7 @@
             <div>
               <label
                 class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2"
-                >{{ "Usuario Admin" }}</label
+                >{{ $tv('Usuario Admin') }}</label
               >
               <input
                 ref="setupUsernameRef"
@@ -141,7 +141,7 @@
             <div>
               <label
                 class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2"
-                >{{ "Configurar contraseña" }}</label
+                >{{ $tv('Configurar contraseña') }}</label
               >
               <input
                 ref="setupPasswordRef"
@@ -153,7 +153,7 @@
                     ? 'input-error border-rose-500 ring-rose-500/10 animate-shake'
                     : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
-                :placeholder="'Ingrese contraseña fuerte'"
+                :placeholder="$tv('Ingrese contraseña fuerte')"
                 @input="
                   hasSetupPasswordError = false;
                   setupError = '';
@@ -168,7 +168,7 @@
               {{
                 isSubmittingSetup
                   ? "Inicializando..."
-                  : "Completar configuración e iniciar sesión"
+                  : $tv('Completar configuración e iniciar sesión')
               }}
             </button>
           </form>
@@ -178,14 +178,14 @@
           <div class="mb-7 sm:mb-9">
             <h2 class="text-2xl font-black text-primary">{{ "Bienvenido" }}</h2>
             <p class="text-xs sm:text-sm text-muted mt-1.5 font-medium">
-              {{ "Ingrese sus credenciales" }}
+              {{ $tv('Ingrese sus credenciales') }}
             </p>
           </div>
           <form @submit.prevent="handleLoginWrapper" class="space-y-5">
             <div>
               <label
                 class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2"
-                >{{ "Usuario Admin" }}</label
+                >{{ $tv('Usuario Admin') }}</label
               >
               <input
                 ref="usernameInputRef"
@@ -206,7 +206,7 @@
             <div>
               <label
                 class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2"
-                >{{ "Contraseña" }}</label
+                >{{ $tv('Contraseña') }}</label
               >
               <div class="relative">
                 <input
@@ -241,7 +241,7 @@
                 @click="openResetModal"
                 class="text-xs text-accent hover:text-accent-hover font-bold transition-colors"
               >
-                {{ "¿Olvidó su contraseña?" }}
+                {{ $tv('¿Olvidó su contraseña?') }}
               </button>
             </div>
             <button
@@ -253,7 +253,7 @@
                 v-if="isLoggingIn"
                 class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"
               ></div>
-              <span>{{ isLoggingIn ? "Iniciando..." : "Iniciar Sesión" }}</span>
+              <span>{{ isLoggingIn ? "Iniciando..." : $tv('Iniciar Sesión') }}</span>
             </button>
             <div class="mt-6 pt-5 border-t border-line/50 text-center">
               <p class="text-[10px] text-muted/70 font-mono tracking-wider">
@@ -280,16 +280,15 @@
 
           <!-- 头部 -->
           <div class="mb-6 pr-8">
-            <h3 class="text-xl font-black text-primary tracking-tight mb-2">Recuperar contraseña</h3>
-            <p class="text-sm text-muted leading-relaxed">
-              Ingresa el PIN de seguridad para restablecer la contraseña del usuario <strong class="text-primary">"admin"</strong>.
+            <h3 class="text-xl font-black text-primary tracking-tight mb-2">{{ $tv("Recuperar contraseña") }}</h3>
+            <p class="text-sm text-muted leading-relaxed"> {{ $tv('Ingresa el PIN de seguridad para restablecer la contraseña del usuario') }} <strong class="text-primary">"admin"</strong>.
             </p>
           </div>
 
           <!-- 表单区 -->
           <div class="space-y-4">
             <div>
-              <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">PIN de Seguridad</label>
+              <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('PIN de Seguridad') }}</label>
               <input
                 v-model="resetPinInput"
                 type="password"
@@ -314,9 +313,7 @@
             <button
               @click="resetModalVisible = false"
               class="flex-1 py-3 bg-surface-raised hover:bg-surface-muted text-secondary rounded-xl font-bold text-sm transition-colors"
-            >
-              Cancelar
-            </button>
+            > {{ $tv('Cancelar') }} </button>
             <button
               @click="submitResetPassword"
               :disabled="isSubmittingReset"

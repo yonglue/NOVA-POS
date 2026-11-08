@@ -220,7 +220,7 @@ def validate_payment_splits(splits: Optional[dict], total_usd: Decimal, bcv_rate
     if diff > Decimal("0.05"):
         raise HTTPException(
             status_code=400, 
-            detail=f"Error de cuadre: El total de los pagos (${calc_total_usd:.2f}) no coincide con el total de la factura (${total_usd:.2f})"
+            detail=t("PAYMENT_MISMATCH", paid=calc_total_usd, total=total_usd)
         )
 
 

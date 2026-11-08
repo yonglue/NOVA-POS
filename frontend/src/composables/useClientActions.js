@@ -2,7 +2,7 @@ import { ref } from "vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "./useNotifications";
 import { useInventory } from "./useInventory";
-import { useI18n } from "./useI18n";
+import { useI18n, localize } from "./useI18n";
 
 // 接收一个回调函数
 export function useClientActions(onRefresh) {
@@ -32,7 +32,7 @@ export function useClientActions(onRefresh) {
       toastErrorUnknown: "Error desconocido",
       toastServerError: "¡Error de conexión al servidor!",
     };
-    return msgs[key] || key;
+    return localize(msgs[key] || key);
   };
 
   const handleAddClient = async () => {

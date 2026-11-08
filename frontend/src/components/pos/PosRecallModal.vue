@@ -31,7 +31,7 @@ defineEmits(["update:visible", "recall", "delete"]);
               order.hold_no
             }}</span>
             <span class="text-secondary">{{
-              order.client_name || "Cliente General"
+              order.client_name || $tv('Cliente General')
             }}</span>
           </div>
           <div class="text-xs text-muted font-mono">

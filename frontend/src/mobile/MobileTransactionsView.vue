@@ -78,7 +78,7 @@
           <!-- 类型与时间 -->
           <div class="flex justify-between items-center border-b border-line pb-4">
             <div>
-              <p class="text-[11px] font-bold text-muted uppercase">Hora</p>
+              <p class="text-[11px] font-bold text-muted uppercase">{{ $tv('Hora') }}</p>
               <p class="text-sm font-mono font-bold text-primary mt-1">{{ selectedTx.timestamp }}</p>
             </div>
             <span
@@ -92,15 +92,15 @@
           <!-- 商品信息 -->
           <div class="bg-white dark:bg-slate-800/50 p-4 rounded-xl border border-line space-y-3">
             <div class="flex justify-between items-center">
-              <span class="text-xs font-semibold text-muted">OEM</span>
+              <span class="text-xs font-semibold text-muted">{{ $tv('OEM') }}</span>
               <span class="font-mono font-bold text-accent">{{ selectedTx.part_oem }}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-xs font-semibold text-muted">Nombre</span>
+              <span class="text-xs font-semibold text-muted">{{ $tv("Nombre") }}</span>
               <span class="font-bold text-primary text-right">{{ selectedTx.part_name }}</span>
             </div>
             <div class="flex justify-between items-center">
-              <span class="text-xs font-semibold text-muted">Cliente/Proveedor</span>
+              <span class="text-xs font-semibold text-muted">{{ $tv("Cliente/Proveedor") }}</span>
               <span class="font-bold text-primary text-right">{{ selectedTx.customer_or_supplier || "-" }}</span>
             </div>
           </div>
@@ -113,7 +113,7 @@
             </div>
             <div class="h-px w-full bg-surface-muted"></div>
             <div class="flex justify-between items-center">
-              <span class="text-sm font-bold text-primary">Monto total</span>
+              <span class="text-sm font-bold text-primary">{{ $tv('Monto total') }}</span>
               <span class="text-xl font-black font-mono" :class="selectedTx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary'">
                 ${{ Number(selectedTx.total_amount || 0).toFixed(2) }}
               </span>

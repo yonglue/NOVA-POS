@@ -13,9 +13,7 @@
             ? 'bg-surface  text-accent dark:text-accent shadow-sm'
             : 'text-muted hover:text-primary dark:hover:text-slate-300',
         ]"
-      >
-        7 Días
-      </button>
+      > {{ $tv('7 Días') }} </button>
       <button
         type="button"
         @click="setQuick(30)"
@@ -25,9 +23,7 @@
             ? 'bg-surface  text-accent dark:text-accent shadow-sm'
             : 'text-muted hover:text-primary dark:hover:text-slate-300',
         ]"
-      >
-        30 Días
-      </button>
+      > {{ $tv('30 Días') }} </button>
     </div>
 
     <!-- 自定义日期框 -->

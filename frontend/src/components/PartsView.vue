@@ -9,7 +9,7 @@
           {{ t.inventory.title }}
         </h2>
         <p class="text-xs text-muted mt-1">
-          {{ "Gestión de entradas, salidas y precios." }}
+          {{ $tv('Gestión de entradas, salidas y precios.') }}
         </p>
       </div>
     </div>
@@ -25,9 +25,7 @@
             ? 'border-accent text-accent dark:text-accent'
             : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
-      >
-        Inventario
-      </button>
+      > {{ $tv('Inventario') }} </button>
       <button
         data-testid="tab-audit"
         @click="mainTab = 'audit'"
@@ -37,9 +35,7 @@
             ? 'border-accent text-accent dark:text-accent'
             : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
-      >
-        Auditoría
-      </button>
+      > {{ $tv('Auditoría') }} </button>
       <button
         data-testid="tab-restock"
         @click="mainTab = 'restock'"
@@ -49,9 +45,7 @@
             ? 'border-accent text-accent dark:text-accent'
             : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
         ]"
-      >
-        Reabastecimiento
-      </button>
+      > {{ $tv('Reabastecimiento') }} </button>
     </div>
 
     <!-- ==================== 主列表区 ==================== -->
@@ -353,7 +347,7 @@
         drawerMode === 'read'
           ? t.inventory.detailTitle
           : drawerMode === 'create'
-            ? 'Nuevo Producto'
+            ? $tv('Nuevo Producto')
             : tExt.editTitle
       "
       :icon="
@@ -367,9 +361,7 @@
           <button
             v-if="hasPermission('parts:manage')" @click.stop="onDeleteFromDrawer()"
             class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold  cursor-pointer mr-1"
-          >
-            Eliminar
-          </button>
+          > {{ $tv('Eliminar') }} </button>
           <button
             @click.stop="openLabelPrinter(editingPart)"
             class="text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-primary px-4 py-1.5 rounded-lg font-bold cursor-pointer flex items-center gap-1.5 mr-1"
@@ -380,9 +372,7 @@
             v-if="hasPermission('parts:manage')" @click.stop="switchToEdit"
             data-testid="part-edit-btn"
             class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold  cursor-pointer"
-          >
-            Editar
-          </button>
+          > {{ $tv('Editar') }} </button>
             
             
           </template>
@@ -459,10 +449,10 @@
     <ConfirmDialog
       :visible="unsavedModalVisible"
       title="Cambios sin guardar"
-      message="¿Está seguro de que desea salir? Los cambios que ha realizado se perderán."
+      :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
       icon="⚠"
       :cancel-text="t.common.cancel"
-      confirm-text="Salir sin guardar"
+      :confirm-text="$tv('Salir sin guardar')"
       :is-danger="true"
       @cancel="
         unsavedModalVisible = false;
@@ -489,7 +479,7 @@ const mainTab = ref("inventory");
 
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Package, XCircle, Trash2, Plus, PackageX, Printer } from "lucide-vue-next";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { autoGenerateBarcode, isValidEan13 } from "../utils/barcode";
 import BarcodeSvg from "./ui/BarcodeSvg.vue";
@@ -524,7 +514,7 @@ const { t } = useI18n();
 const { showToast } = useNotifications();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     allBrands: "Todas las Marcas",
     allCategories: "Todas las Categorías",
     labelTierTaller: "Precio Taller ($)",
@@ -547,13 +537,13 @@ const tExt = computed(() => {
     updateImages: "Actualizar fotos (Opcional)",
     saveChanges: "Guardar Cambios",
     batchDeleteTitle: "Confirmar Eliminación en Lote",
-    batchDeleteMsg: `¿Eliminar ${selectedIds.value.length} repuestos seleccionados? No se puede deshacer.`,
+    batchDeleteMsg: localizeTemplate("¿Eliminar {n} repuestos seleccionados? No se puede deshacer.", { n: selectedIds.value.length }),
     searchOemName: "Buscar OEM / nombre...",
     labelTaxRate: "Tasa de IVA",
     taxRateStd: "16% (Estándar)",
     taxRateReduced: "8% (Reducido)",
     taxRateExempt: "0% (Exento)",
-  };
+  });
 });
 
 const pageSize = 20;
@@ -1006,7 +996,7 @@ const savePart = async () => {
     isDirty.value = false;
     if (isCreate) {
       closeDrawer(true);
-      showToast(t.value.common.success || "Creado con éxito");
+      showToast(t.value.common.success || localize("Creado con éxito"));
     } else {
       drawerMode.value = "read";
       showToast(t.value.common.success);

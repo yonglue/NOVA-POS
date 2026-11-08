@@ -165,7 +165,7 @@
             <button
               @click="handleLogout"
               class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted hover:text-rose-600 dark:text-rose-400 dark:text-rose-400 dark:hover:text-rose-400 dark:text-rose-500 transition-colors cursor-pointer"
-              title="Cerrar Sesión"
+              :title="$tv('Cerrar Sesión')"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -474,8 +474,8 @@
           <div class="grid grid-cols-2 gap-4">
             <BaseInput
               v-model="newClient.name"
-              :label="'Nombre (Contacto)'"
-              placeholder="Ej: Juan Pérez"
+              :label="$tv('Nombre (Contacto)')"
+              :placeholder="$tv('Ej: Juan Pérez')"
             />
             <BaseInput
               v-model="newClient.store_name"
@@ -518,13 +518,13 @@
             <BaseInput
               v-model.number="newClient.credit_limit"
               type="number"
-              :label="'Límite de Crédito (USD)'"
+              :label="$tv('Límite de Crédito (USD)')"
               placeholder="500.00"
             />
             <BaseInput
               v-model.number="newClient.payment_terms"
               type="number"
-              :label="'Plazo (Días)'"
+              :label="$tv('Plazo (Días)')"
               placeholder="30"
             />
           </div>
@@ -696,7 +696,7 @@ import { setOfflineEnqueue } from "./utils/api";
 import { enqueueToOffline } from "./composables/useOfflineQueue";
 
 setOfflineEnqueue(enqueueToOffline);
-import { useI18n } from "./composables/useI18n";
+import { useI18n, localize } from "./composables/useI18n";
 
 const Sidebar = defineAsyncComponent(() => import("./components/Sidebar.vue"));
 const SideDrawer = defineAsyncComponent(() => import("./components/SideDrawer.vue"));
@@ -898,7 +898,7 @@ const handleExportTransactions = () => {
 const { currentDateTime } = useClock();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     welcomeUser: "Bienvenido",
     noPermissionMsg1: "La cuenta (",
     noPermissionMsg2:
@@ -946,7 +946,7 @@ const tExt = computed(() => {
     placeholderCustomerSupplier: "Entidad vinculada",
     permissionDenied: "Permiso denegado",
     serverUnknownError: "Error desconocido del servidor",
-  };
+  });
 });
 
 const handleExitPos = () => {

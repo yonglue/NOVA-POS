@@ -270,12 +270,12 @@ import { Plus, Wallet } from "lucide-vue-next";
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, reactive, computed } from "vue";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { apiFetch, readApiError } from "../utils/api";
 
 const title = computed(() => "Monedero");
-const subtitle = computed(() => "Gestión del saldo a favor del cliente.");
-const phoneLabel = computed(() => "Teléfono");
+const subtitle = computed(() => localize("Gestión del saldo a favor del cliente."));
+const phoneLabel = computed(() => localize("Teléfono"));
 const phonePlaceholder = computed(() => "Ej: 0414-123-4567");
 const currencyLabel = computed(() => "Moneda");
 const searchLabel = computed(() => "Buscar");
@@ -297,7 +297,7 @@ const refIdLabel = computed(() => "ID Negocio");
 const refIdPlaceholder = computed(() => "Opcional, para idempotencia");
 const noteLabel = computed(() => "Nota");
 const notePlaceholder = computed(() => "Opcional");
-const creditBtnLabel = computed(() => "Confirmar Ingreso");
+const creditBtnLabel = computed(() => localize("Confirmar Ingreso"));
 
 const queryPhone = ref("");
 const queryCurrency = ref("USD");
@@ -360,7 +360,7 @@ const doCredit = async () => {
   creditError.value = "";
   const amount = String(form.amount || "").trim();
   if (!form.phone || !amount) {
-    creditError.value = "Teléfono y monto requeridos";
+    creditError.value = localize("Teléfono y monto requeridos");
     return;
   }
   creditLoading.value = true;

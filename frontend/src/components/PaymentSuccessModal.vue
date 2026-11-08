@@ -160,7 +160,7 @@
 <script setup>
 import { computed } from "vue";
 import { CheckCircle2, XCircle, ClipboardList, Clock } from "lucide-vue-next";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 
 defineProps({
   visible: { type: Boolean, default: false },
@@ -179,7 +179,7 @@ const formatAmount = (val) => {
 
 const title = computed(() => "Pago Exitoso");
 
-const tExt = computed(() => ({
+const tExt = computed(() => (localize({
   paidAmount: "Monto Pagado",
   allocationsTitle: "Documentos Asignados (FIFO)",
   colPoNo: "Nro. Orden",
@@ -191,7 +191,7 @@ const tExt = computed(() => ({
   remainingDebt: "Saldo Pendiente",
   noAllocations: "Este pago no se asignó a documentos",
   closeBtn: "Aceptar",
-}));
+})));
 </script>
 
 <style scoped>

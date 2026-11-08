@@ -166,7 +166,7 @@
                 <p class="text-[10px] text-gray-500 font-mono mt-1">Pedido: {{ selectedOrder.orderId }}</p>
               </div>
               <div class="mb-3">
-                <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Datos del Cliente</p>
+                <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{{ $tv("Datos del Cliente") }}</p>
                 <p class="font-black text-sm mt-0.5">{{ selectedOrder.clientName }}</p>
                 <p class="text-xs text-gray-700">Teléfono: {{ selectedOrder.client_phone || 'N/A' }}</p>
               </div>
@@ -175,9 +175,9 @@
                 <table class="w-full text-left">
                   <thead class="sticky top-0 bg-white shadow-sm z-10">
                     <tr class="border-b border-gray-300 text-[10px] text-gray-500 uppercase">
-                      <th class="py-1">Descripción</th>
+                      <th class="py-1">{{ $tv("Descripción") }}</th>
                       <th class="py-1 text-center">Cant</th>
-                      <th class="py-1 text-right">Subtotal</th>
+                      <th class="py-1 text-right">{{ $tv('Subtotal') }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -195,12 +195,12 @@
               <div class="border-t border-gray-300 pt-2 text-xs space-y-1">
                 <div class="flex justify-between text-gray-600"><span>Base:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
                 <div class="flex justify-between text-gray-600" v-if="selectedOrder.taxAmountUsd > 0"><span>IVA:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-gray-800"><span>Total USD:</span> <span>${{ Number(selectedOrder.totalUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-gray-500"><span>Total Bs:</span> <span>{{ (selectedOrder.totalUsd * selectedOrder.bcvRate).toFixed(2) }} Bs.</span></div>
+                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-gray-800"><span>{{ $tv("Total USD:") }}</span> <span>${{ Number(selectedOrder.totalUsd).toFixed(2) }}</span></div>
+                <div class="flex justify-between text-gray-500"><span>{{ $tv("Total Bs:") }}</span> <span>{{ (selectedOrder.totalUsd * selectedOrder.bcvRate).toFixed(2) }} Bs.</span></div>
 
                 <div class="flex justify-between font-bold mt-2 text-emerald-600"><span>Pagado:</span> <span>${{ Number(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0).toFixed(2) }}</span></div>
                 <div class="flex justify-between font-bold text-rose-600" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
-                  <span>Deuda pendiente:</span>
+                  <span>{{ $tv("Deuda pendiente:") }}</span>
                   <span>${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)).toFixed(2) }}</span>
                 </div>
               </div>
@@ -211,7 +211,7 @@
                   <span class="font-bold text-gray-700">Admin</span>
                 </div>
                 <div class="flex justify-between">
-                  <span>Método de pago:</span>
+                  <span>{{ $tv("Método de pago:") }}</span>
                   <span class="font-bold text-gray-700">{{ selectedOrder.paymentMethod || 'N/A' }}</span>
                 </div>
                 <div class="flex justify-between" v-if="selectedOrder.paymentReference">
@@ -220,9 +220,7 @@
                 </div>
               </div>
 
-              <div class="mt-6 text-center text-[10px] text-gray-500 font-bold">
-                ¡Gracias por su compra!
-              </div>
+              <div class="mt-6 text-center text-[10px] text-gray-500 font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
               <div class="mt-1 text-center text-[8px] text-gray-400">
                 Generado por TOS ERP
               </div>
@@ -242,9 +240,7 @@
               {{ labels.refundBtn }}
             </button>
             
-            <div v-else class="flex-1 py-3.5 bg-surface-muted text-muted rounded-xl font-bold text-sm flex justify-center items-center gap-2">
-              Pedido Anulado
-            </div>
+            <div v-else class="flex-1 py-3.5 bg-surface-muted text-muted rounded-xl font-bold text-sm flex justify-center items-center gap-2"> {{ $tv('Pedido Anulado') }} </div>
 
             <button 
               v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' && selectedOrder.status !== 'REFUNDED'"
@@ -274,7 +270,7 @@
           <div class="flex flex-col gap-2 w-full">
             <button @click="executeRefund" :disabled="isRefunding" class="w-full py-3.5 bg-danger text-white rounded-xl font-bold active:scale-95 transition-transform disabled:opacity-50 flex justify-center items-center gap-2">
               <div v-if="isRefunding" class="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin"></div>
-              <span v-else>Sí, Reembolsar</span>
+              <span v-else>{{ $tv("Sí, Reembolsar") }}</span>
             </button>
             <button @click="showRefundConfirm = false" :disabled="isRefunding" class="w-full py-3.5 bg-surface-muted text-primary rounded-xl font-bold active:scale-95 transition-transform">
               {{ labels.cancel }}
@@ -306,10 +302,10 @@
             <div>
               <label class="text-xs font-bold text-muted mb-1 block">{{ labels.payMethod }}</label>
               <select v-model="payMethod" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-success">
-                <option value="Cash_USD">Efectivo USD</option>
-                <option value="Cash_BS">Efectivo Bs.</option>
-                <option value="Pago_Movil">Pago Móvil</option>
-                <option value="Transfer">Transferencia</option>
+                <option value="Cash_USD">{{ $tv('Efectivo USD') }}</option>
+                <option value="Cash_BS">{{ $tv('Efectivo Bs.') }}</option>
+                <option value="Pago_Movil">{{ $tv("Pago Móvil") }}</option>
+                <option value="Transfer">{{ $tv('Transferencia') }}</option>
               </select>
             </div>
           </div>
@@ -330,7 +326,7 @@ import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp, RotateCcw } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
@@ -338,7 +334,7 @@ const { showToast } = useNotifications();
 const { lang } = useI18n();
 const { t } = useI18n();
 
-const labels = {
+const labels = localizeReactive({
   title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "pedidos hoy", pending: "por cobrar",
   searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPaid: "Pagados",
   from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Cliente General",
@@ -348,7 +344,7 @@ const labels = {
   refundBtn: "Reembolsar", refunded: "Reembolsado", refundConfirmTitle: "Confirmar Reembolso", 
   refundConfirmDesc: "¿Estás seguro de anular este pedido? El stock será devuelto y la deuda del cliente se ajustará automáticamente.",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
-};
+})
 
 const props = defineProps({ initialOrderId: { type: String, default: null } });
 
@@ -510,7 +506,7 @@ const executeRefund = async () => {
       showToast(`Error: ${await readApiError(res)}`, "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isRefunding.value = false;
     showRefundConfirm.value = false;
@@ -599,7 +595,7 @@ const submitOrderPayment = async () => {
       showPayModal.value = false;
     }
   } catch (e) {
-    showToast("Error de red", 'error');
+    showToast(localize("Error de red"), 'error');
     showPayModal.value = false;
   } finally {
     isPaying.value = false;
@@ -615,7 +611,7 @@ watch(() => props.initialOrderId, async (newId) => {
       const data = await res.json();
       const target = data.items.find(o => o.orderId === newId);
       if (target) openDetail(target);
-      else showToast("Pedido no encontrado", "error");
+      else showToast(localize("Pedido no encontrado"), "error");
     }
   } catch (e) {
     console.error(e);

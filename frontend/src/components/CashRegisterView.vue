@@ -9,8 +9,8 @@
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
           </div>
           <div>
-            <h2 class="font-bold text-lg text-primary">Cierre de Caja (Arqueo Teórico)</h2>
-            <p class="text-xs text-muted">Calcula cuánto debería haber físicamente en la caja hoy.</p>
+            <h2 class="font-bold text-lg text-primary">{{ $tv("Cierre de Caja (Arqueo Teórico)") }}</h2>
+            <p class="text-xs text-muted">{{ $tv("Calcula cuánto debería haber físicamente en la caja hoy.") }}</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -25,23 +25,23 @@
 
       <div v-if="dailyCloseData" class="p-5 grid grid-cols-1 lg:grid-cols-4 gap-6">
         <div class="lg:col-span-1 bg-surface-raised rounded-xl p-4 border border-line/50">
-          <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">Resumen del Día</h3>
+          <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">{{ $tv("Resumen del Día") }}</h3>
           <div class="space-y-2.5">
-            <div class="flex justify-between items-center"><span class="text-xs text-secondary">Ventas (+)</span><span class="font-mono text-sm font-bold text-emerald-500">${{ dailyCloseData.summary.total_sales_usd.toFixed(2) }}</span></div>
+            <div class="flex justify-between items-center"><span class="text-xs text-secondary">{{ $tv('Ventas (+)') }}</span><span class="font-mono text-sm font-bold text-emerald-500">${{ dailyCloseData.summary.total_sales_usd.toFixed(2) }}</span></div>
             <div class="flex justify-between items-center"><span class="text-xs text-secondary">Reembolsos (-)</span><span class="font-mono text-sm font-bold text-rose-500">${{ dailyCloseData.summary.total_refund_usd.toFixed(2) }}</span></div>
             <div class="flex justify-between items-center"><span class="text-xs text-secondary">Cobros Fiado (+)</span><span class="font-mono text-sm font-bold text-blue-500">${{ dailyCloseData.summary.total_repaid_usd.toFixed(2) }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-xs text-secondary">Gastos (-)</span><span class="font-mono text-sm font-bold text-rose-500">${{ dailyCloseData.summary.total_expenses_usd.toFixed(2) }}</span></div>
-            <div class="pt-3 mt-2 border-t border-line flex justify-between items-center"><span class="text-xs font-bold text-primary">Flujo Neto</span><span class="font-mono text-base font-black text-primary">${{ dailyCloseData.summary.net_cash_flow_usd.toFixed(2) }}</span></div>
+            <div class="flex justify-between items-center"><span class="text-xs text-secondary">{{ $tv('Gastos (-)') }}</span><span class="font-mono text-sm font-bold text-rose-500">${{ dailyCloseData.summary.total_expenses_usd.toFixed(2) }}</span></div>
+            <div class="pt-3 mt-2 border-t border-line flex justify-between items-center"><span class="text-xs font-bold text-primary">{{ $tv('Flujo Neto') }}</span><span class="font-mono text-base font-black text-primary">${{ dailyCloseData.summary.net_cash_flow_usd.toFixed(2) }}</span></div>
           </div>
         </div>
 
         <div class="lg:col-span-3">
-          <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">Efectivo Teórico en Caja</h3>
+          <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">{{ $tv("Efectivo Teórico en Caja") }}</h3>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">💵 Efectivo $</span><span class="font-mono text-xl font-black text-primary">${{ dailyCloseData.expected_cash_drawer.cashUsd.toFixed(2) }}</span></div>
-            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">💶 Efectivo Bs</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.cashBs.toFixed(2) }}</span></div>
+            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">{{ $tv('💵 Efectivo $') }}</span><span class="font-mono text-xl font-black text-primary">${{ dailyCloseData.expected_cash_drawer.cashUsd.toFixed(2) }}</span></div>
+            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">{{ $tv('💶 Efectivo Bs') }}</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.cashBs.toFixed(2) }}</span></div>
             <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">💳 Card POS</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.cardPos.toFixed(2) }}</span></div>
-            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">📱 Pago Móvil</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.pagoMovil.toFixed(2) }}</span></div>
+            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">{{ $tv("📱 Pago Móvil") }}</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.pagoMovil.toFixed(2) }}</span></div>
           </div>
         </div>
       </div>
@@ -62,7 +62,7 @@
     >
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         <div class="w-56 shrink-0">
-          <BaseSearchInput v-model="regSearchQuery" placeholder="Buscar..." />
+          <BaseSearchInput v-model="regSearchQuery" :placeholder="$tv('Buscar...')" />
         </div>
         <BaseDateRange
           v-model:start-date="regStartDate"
@@ -330,14 +330,14 @@ import {
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, computed, onMounted, watch } from "vue";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { useInventory } from "../composables/useInventory";
 import { apiFetch } from "../utils/api";
 
 const { bcvRate } = useInventory();
 
 const tExt = computed(() => {
-  return {
+  return localize({
     title: "Resumen de Ventas y Cierre de Caja",
     subtitle:
       "Monitoreo en tiempo real de ingresos diarios, desglose de pagos y auditoría de cierres.",
@@ -368,7 +368,7 @@ const tExt = computed(() => {
     colDiff: "Diferencia",
     colNotes: "Notas",
     emptyRecords: "No hay registros de cierre de caja",
-  };
+  });
 });
 
 const todayStr = new Date().toLocaleDateString("en-CA", {

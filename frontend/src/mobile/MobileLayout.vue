@@ -67,6 +67,7 @@ import MobileProductsView from "./MobileProductsView.vue";
 import MobileOrderHistoryView from "./MobileOrderHistoryView.vue";
 import MobileClientsView from "./MobileClientsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
+import { useI18n } from "../composables/useI18n";
 
 useTheme();
 
@@ -131,10 +132,12 @@ const MOBILE_LABELS = {
   mine: { zh: "我的", es: "Mi Perfil", en: "Me" },
 };
 
+const { currentLang } = useI18n();
+
 const tabs = computed(() => {
   return getMobileTabs().map((t) => ({
     key: t.key,
-    label: MOBILE_LABELS[t.labelKey]?.es || t.labelKey,
+    label: MOBILE_LABELS[t.labelKey]?.[currentLang.value] || t.labelKey,
     icon: ICON_MAP[t.iconName],
     componentKey: t.componentKey,
   }));

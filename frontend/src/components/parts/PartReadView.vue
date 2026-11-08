@@ -229,7 +229,7 @@ const formatMarginPct = (price, cost) => {
 
     <div>
       <p class="text-[11px] font-semibold text-muted uppercase mb-1">
-        {{ "Código de barras" }}
+        {{ $tv('Código de barras') }}
       </p>
       <div
         v-if="
@@ -244,7 +244,7 @@ const formatMarginPct = (price, cost) => {
         class="text-xs font-mono text-primary bg-surface-raised/50 rounded-xl p-3"
       >
         {{ part.barcode }}
-        <span class="text-rose-500 dark:text-rose-400 dark:text-rose-400">(inválido)</span>
+        <span class="text-rose-500 dark:text-rose-400 dark:text-rose-400">{{ $tv("(inválido)") }}</span>
       </p>
       <p
         v-else

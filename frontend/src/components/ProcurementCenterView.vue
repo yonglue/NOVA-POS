@@ -5,12 +5,8 @@
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 class="text-xl font-bold text-primary flex items-center gap-2">
-          <ShoppingCart :size="20" class="text-accent dark:text-accent" />
-          Compras
-        </h2>
-        <p class="text-xs text-muted mt-1">
-          Gestione órdenes de compra y proveedores.
-        </p>
+          <ShoppingCart :size="20" class="text-accent dark:text-accent" /> {{ $tv('Compras') }} </h2>
+        <p class="text-xs text-muted mt-1"> {{ $tv('Gestione órdenes de compra y proveedores.') }} </p>
       </div>
     </div>
 
@@ -55,7 +51,7 @@
             v-model="orderSearchQuery"
             type="text"
             :placeholder="
-              activeTab === 'orders' ? 'Buscar orden...' : 'Buscar proveedor...'
+              activeTab === 'orders' ? $tv('Buscar orden...') : $tv('Buscar proveedor...')
             "
             class="w-full h-10 bg-surface border border-line rounded-xl px-3 text-xs font-bold outline-none focus:border-accent"
           />
@@ -1048,7 +1044,7 @@
             <strong>{{ "Nro:" }}</strong> {{ a4PrintData.po_no }}
           </p>
           <p>
-            <strong>{{ "Fecha:" }}</strong>
+            <strong>{{ $tv('Fecha:') }}</strong>
             {{ formatDate(a4PrintData.created_at) }}
           </p>
         </div>
@@ -1056,13 +1052,13 @@
 
       <div class="a4-parties">
         <div class="supplier-box">
-          <h3>{{ "Info Proveedor" }}</h3>
+          <h3>{{ $tv('Info Proveedor') }}</h3>
           <p>
-            <strong>{{ "Nombre:" }}</strong>
+            <strong>{{ $tv('Nombre:') }}</strong>
             {{ getSupplierName(a4PrintData.supplier_id) }}
           </p>
           <p>
-            <strong>{{ "Estado:" }}</strong>
+            <strong>{{ $tv('Estado:') }}</strong>
             {{
               a4PrintData.status === "PENDING"
                 ? "Pendiente"
@@ -1078,9 +1074,9 @@
         <thead>
           <tr>
             <th width="5%">#</th>
-            <th width="40%">{{ "Nombre / Descripción" }}</th>
-            <th width="20%">{{ "Código OEM" }}</th>
-            <th width="10%">{{ "Cantidad" }}</th>
+            <th width="40%">{{ $tv('Nombre / Descripción') }}</th>
+            <th width="20%">{{ $tv('Código OEM') }}</th>
+            <th width="10%">{{ $tv('Cantidad') }}</th>
             <th width="12%">{{ tExt.colUnitPrice }}</th>
             <th width="13%">{{ tExt.colSubtotal }}</th>
           </tr>
@@ -1102,7 +1098,7 @@
       <div class="a4-totals">
         <div class="total-box">
           <p>
-            {{ "Monto total (USD):"
+            {{ $tv('Monto total (USD):')
             }}<strong
               >${{
                 Number(a4PrintData.total_amount_usd || 0).toFixed(2)
@@ -1110,7 +1106,7 @@
             >
           </p>
           <p>
-            {{ "Monto total (VES):"
+            {{ $tv('Monto total (VES):')
             }}<strong
               >Bs.
               {{
@@ -1123,11 +1119,11 @@
 
       <div class="a4-signatures">
         <div class="sign-box">
-          <p>{{ "Firma quien entrega:" }}</p>
+          <p>{{ $tv('Firma quien entrega:') }}</p>
           <div class="sign-line"></div>
         </div>
         <div class="sign-box">
-          <p>{{ "Firma / Sello receptor:" }}</p>
+          <p>{{ $tv('Firma / Sello receptor:') }}</p>
           <div class="sign-line"></div>
         </div>
       </div>
@@ -1155,7 +1151,7 @@ import {
   FileText,
   Building2,
 } from "lucide-vue-next";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch } from "../utils/api";
@@ -1174,7 +1170,7 @@ const { partsList, fetchParts, bcvRate } = useInventory();
 const emit = defineEmits(["navigate", "clear-prefill"]);
 
 const tExt = computed(() => {
-  return {
+  return localize({
     tabOrders: "Órdenes de Compra",
     tabSuggestions: "Reabastecimiento",
     tabSuppliers: "Proveedores",
@@ -1264,7 +1260,7 @@ const tExt = computed(() => {
     toastReceiveSuccess: "Recepción exitosa",
     toastPoCreated: "Orden creada",
     toastBatchVoided: "Anulados",
-  };
+  });
 });
 
 const activeTab = ref("orders");
