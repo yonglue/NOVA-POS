@@ -1,9 +1,7 @@
 import random
 import string
 import datetime
-from datetime import timezone, timedelta
-
-_VENEZUELA_TZ = timezone(timedelta(hours=-4))
+from app.utils.timezone import VENEZUELA_TZ as _VENEZUELA_TZ
 import uuid
 
 def _random_digits(k=4) -> str:

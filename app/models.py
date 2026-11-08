@@ -1,6 +1,7 @@
 """全部数据表定义（统一 SQLModel）。"""
 
 from datetime import datetime, timezone, timedelta
+from app.utils.timezone import VENEZUELA_TZ
 from typing import List, Optional
 import json
 
@@ -143,7 +144,7 @@ class PurchaseOrder(SQLModel, table=True):
 
 
 # ══════════════════════════ POS 销售订单 ══════════════════════════
-_VENEZUELA_TZ = timezone(timedelta(hours=-4))
+_VENEZUELA_TZ = VENEZUELA_TZ  # 向后兼容别名，新代码请用 VENEZUELA_TZ
 
 
 class Order(SQLModel, table=True):
