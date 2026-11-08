@@ -9,7 +9,7 @@ from sqlmodel import Session, select, desc
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission
-from app.models import Expense
+from app.models import Expense, _VENEZUELA_TZ
 from app.services.audit import log_action
 
 router = APIRouter(tags=["日常开支"])
@@ -24,7 +24,13 @@ class ExpenseCreatePayload(BaseModel):
     payment_method: str = Field(default="Cash_USD", max_length=50)
     receipt_url: str = Field(default="")
     created_by: str = Field(default="Admin", max_length=50)
-    expense_date: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d"))
+    # 业务日期必须用委内瑞拉时区。
+    # 这里用 datetime.now()（服务器本地 = CI 的 UTC），并通过 model_dump()
+    # 覆盖模型 default_factory，导致当地 20:00 后创建的开支被记成"明天"，
+    # 当天财务报表查不到。
+    expense_date: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d")
+    )
 
 class ExpenseUpdatePayload(ExpenseCreatePayload):
     pass
