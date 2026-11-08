@@ -22,6 +22,20 @@ from app.models import (
 )
 
 
+import pytest
+from decimal import Decimal
+from types import SimpleNamespace
+
+
+@pytest.fixture(autouse=True)
+def _stub_effective_rate(monkeypatch):
+    """daily-close 内部依赖 get_effective_rate 作兜底；测试用固定值避免网络/DB。"""
+    monkeypatch.setattr(
+        "app.routers.reports.get_effective_rate",
+        lambda: SimpleNamespace(rate=Decimal("36.5")),
+    )
+
+
 def _today_ve() -> str:
     """接口按 VE 时区理解 date 参数（因为 Order.created_at 是 VE naive）。"""
     return datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d")

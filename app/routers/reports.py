@@ -396,14 +396,18 @@ def get_daily_close(
         "other": 0.0
     }
 
+    def _effective_rate() -> float:
+        """汇率兜底：订单/开支自身汇率缺失时用当前权威汇率（比硬编码 36.5 准）。"""
+        return float(get_effective_rate().rate)
+
     def add_to_channel(method: str, amount_usd: float, amount_bs: float = 0.0):
         """将金额累加到对应渠道"""
         m = method.upper()
         if "CASH_USD" in m: channels["cashUsd"] += amount_usd
-        elif "CASH_BS" in m: channels["cashBs"] += amount_bs or (amount_usd * 36.5) # 兜底换算
-        elif "CARD" in m or "POS" in m: channels["cardPos"] += amount_bs or (amount_usd * 36.5)
-        elif "PAGO_MOVIL" in m: channels["pagoMovil"] += amount_bs or (amount_usd * 36.5)
-        elif "TRANSFER" in m: channels["transfer"] += amount_bs or (amount_usd * 36.5)
+        elif "CASH_BS" in m: channels["cashBs"] += amount_bs or (amount_usd * _effective_rate())
+        elif "CARD" in m or "POS" in m: channels["cardPos"] += amount_bs or (amount_usd * _effective_rate())
+        elif "PAGO_MOVIL" in m: channels["pagoMovil"] += amount_bs or (amount_usd * _effective_rate())
+        elif "TRANSFER" in m: channels["transfer"] += amount_bs or (amount_usd * _effective_rate())
         elif "ZELLE" in m: channels["zelle"] += amount_usd
         elif "USDT" in m: channels["usdt"] += amount_usd
         else: channels["other"] += amount_usd
@@ -427,7 +431,7 @@ def get_daily_close(
             except: pass
         else:
             # 老数据没有 splits，用总额做兜底
-            bcv = o.bcv_rate or 36.5
+            bcv = o.bcv_rate or _effective_rate()
             add_to_channel(o.payment_method, o.total_usd, o.total_usd * bcv)
 
     # 2. 汇总退款 (负向)
@@ -448,7 +452,7 @@ def get_daily_close(
                 channels["pagoMovil"] -= splits.get("pagoMovil", 0)
             except: pass
         else:
-            bcv = o.bcv_rate or 36.5
+            bcv = o.bcv_rate or _effective_rate()
             add_to_channel(o.payment_method, -o.total_usd, -o.total_usd * bcv)
 
     # 3. 汇总客户还款 (正向)
@@ -470,7 +474,7 @@ def get_daily_close(
     total_expenses_usd = 0.0
     for e in expenses:
         # 开支记录统一转成 USD 计算
-        expense_usd = e.amount if e.currency == "USD" else e.amount / (e.exchange_rate or 36.5)
+        expense_usd = e.amount if e.currency == "USD" else e.amount / (e.exchange_rate or _effective_rate())
         total_expenses_usd += expense_usd
         add_to_channel(e.payment_method, -expense_usd)
 
