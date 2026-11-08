@@ -27,6 +27,16 @@ def _today_ve() -> str:
     return datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d")
 
 
+def _utc_dt_for_ve_date(date_str: str, hour_utc: int = 12) -> datetime:
+    """给定 VE 日期，构造落在「该 VE 日 UTC 范围内」的时间戳。
+
+    VE 日期 D 对应 UTC 时间范围 [D 04:00, D+1 04:00)。
+    默认取中间（D 12:00 UTC），避开边界。
+    """
+    d = datetime.strptime(date_str, "%Y-%m-%d")
+    return d + timedelta(hours=hour_utc)
+
+
 def _order_at_today_ve(session, no, total_usd, payment_method, status="COMPLETED"):
     """造一张「今天（VE）」的订单。"""
     now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
@@ -90,16 +100,18 @@ def test_daily_close_refund_reduces_net_and_channel(client, session: Session):
 def test_daily_close_expense_reduces_net(client, session: Session):
     """开支：net_cash_flow 扣减，other 渠道记负。"""
     _order_at_today_ve(session, "DC-EXP-S", 100.0, "Cash_USD")
-    # Expense.created_at 是 UTC naive，按"今天 UTC"造，确保被 daily-close 查到
-    now_utc = datetime.now().replace(microsecond=0)
+    # Expense.created_at 是 UTC naive，显式构造"落在 VE 今天的 UTC 时刻"，
+    # 不依赖运行机器的时区（避免 CI=UTC 才碰巧通过的情况）
+    date_str = _today_ve()
+    utc_ts = _utc_dt_for_ve_date(date_str, hour_utc=12)
     e = Expense(
         category="Test",
         amount=25.0,
         currency="USD",
         exchange_rate=1.0,
         payment_method="Cash_USD",
-        created_at=now_utc,
-        expense_date=_today_ve(),
+        created_at=utc_ts,
+        expense_date=date_str,
     )
     session.add(e)
     session.commit()

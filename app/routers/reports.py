@@ -372,8 +372,15 @@ def get_daily_close(
 ):
     """获取指定日期的日结对账数据（包含各渠道的收支明细）"""
     try:
-        start = datetime.strptime(date, "%Y-%m-%d")
-        end = start + timedelta(days=1)
+        # date 参数代表「VE 时区的这一天」。
+        # Order.created_at 是 VE naive，用 start_ve/end_ve 比较；
+        # ClientPaymentRecord.timestamp / Expense.created_at 是 UTC naive，
+        # 需要把「VE 零点」换算成 UTC 再比较，否则会错 4 小时。
+        start_ve = datetime.strptime(date, "%Y-%m-%d")
+        end_ve = start_ve + timedelta(days=1)
+        # VE = UTC-4，VE 零点 = UTC 同日 04:00
+        start_utc = start_ve + timedelta(hours=4)
+        end_utc = end_ve + timedelta(hours=4)
     except ValueError:
         raise HTTPException(status_code=400, detail="Formato de fecha inválido, use YYYY-MM-DD")
 
@@ -403,7 +410,7 @@ def get_daily_close(
 
     # 1. 汇总销售 (正向)
     sales_orders = session.exec(
-        select(Order).where(Order.created_at >= start, Order.created_at < end, Order.status == "COMPLETED")
+        select(Order).where(Order.created_at >= start_ve, Order.created_at < end_ve, Order.status == "COMPLETED")
     ).all()
     
     total_sales_usd = 0.0
@@ -425,7 +432,7 @@ def get_daily_close(
 
     # 2. 汇总退款 (负向)
     refund_orders = session.exec(
-        select(Order).where(Order.created_at >= start, Order.created_at < end, Order.status == "REFUNDED")
+        select(Order).where(Order.created_at >= start_ve, Order.created_at < end_ve, Order.status == "REFUNDED")
     ).all()
     
     total_refund_usd = 0.0
@@ -446,7 +453,7 @@ def get_daily_close(
 
     # 3. 汇总客户还款 (正向)
     repayments = session.exec(
-        select(ClientPaymentRecord).where(ClientPaymentRecord.timestamp >= start, ClientPaymentRecord.timestamp < end)
+        select(ClientPaymentRecord).where(ClientPaymentRecord.timestamp >= start_utc, ClientPaymentRecord.timestamp < end_utc)
     ).all()
     
     total_repaid_usd = 0.0
@@ -457,7 +464,7 @@ def get_daily_close(
 
     # 4. 汇总日常开支 (负向)
     expenses = session.exec(
-        select(Expense).where(Expense.created_at >= start, Expense.created_at < end)
+        select(Expense).where(Expense.created_at >= start_utc, Expense.created_at < end_utc)
     ).all()
     
     total_expenses_usd = 0.0
