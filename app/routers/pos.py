@@ -106,7 +106,10 @@ def create_pos_order(
         paid_amount = 0.0 if is_debt else float(total_usd)
         due_date = None
         if is_debt and client and client.payment_terms:
-            due_date = datetime.now() + timedelta(days=client.payment_terms)
+            # 与 Order.created_at 同口径（VE naive），否则逾期计算会差 4 小时
+            due_date = (
+                datetime.now(_VENEZUELA_TZ) + timedelta(days=client.payment_terms)
+            ).replace(tzinfo=None)
 
         new_order = Order(
             order_no=order_no,

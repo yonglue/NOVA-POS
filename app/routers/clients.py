@@ -17,7 +17,7 @@ import re
 
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission 
-from app.models import Client, ClientPaymentRecord, InventoryTransaction, Order
+from app.models import Client, ClientPaymentRecord, InventoryTransaction, Order, _VENEZUELA_TZ
 from app.schemas import ClientPaymentPayload
 from app.services.audit import log_action
 import app.services.client_repayment as client_repay_service
@@ -395,7 +395,8 @@ def get_client_aging(
     from datetime import datetime
     from app.models import Order
     
-    now = datetime.now()
+    # 与 Order.due_date（VE naive）同口径，逾期天数计算才正确
+    now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     unpaid_orders = session.exec(
         select(Order)
         .where(Order.client_id == client_id)

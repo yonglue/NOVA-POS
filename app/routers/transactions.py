@@ -1,7 +1,7 @@
 """库存出入库流水：列表 / 新增（联动库存）/ 删除（回滚库存）。"""
 
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -188,7 +188,7 @@ def create_transaction(
         unit_price=payload.unit_price,
         total_amount=calculated_total,
         customer_or_supplier=payload.customer_or_supplier,
-        timestamp=datetime.now() # 补齐时间戳
+        timestamp=datetime.now(timezone.utc).replace(tzinfo=None) # 明确 UTC，与模型默认同口径
     )
     
     session.add(new_tx)

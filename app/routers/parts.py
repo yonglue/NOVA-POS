@@ -26,7 +26,7 @@ from app.services.audit import log_action
 from app.schemas import PartCreate, PartUpdate
 
 from pydantic import BaseModel
-from datetime import datetime
+from datetime import datetime, timezone
 
 router = APIRouter(tags=["配件"])
 
@@ -438,7 +438,7 @@ def audit_inventory(
             unit_price=part.cost_price or 0.0,
             total_amount=abs(diff) * (part.cost_price or 0.0),
             customer_or_supplier=f"库存盘点调整|{batch_no}|{operator}",
-            timestamp=datetime.now()
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         session.add(tx)
         changed_count += 1
@@ -518,7 +518,7 @@ def mobile_stock_in(
                 unit_price=unit_cost,
                 total_amount=total_amount,
                 customer_or_supplier=f"移动端极速入库|{batch_no}|{operator}",
-                timestamp=datetime.now()
+                timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             session.add(tx)
             processed_count += 1
