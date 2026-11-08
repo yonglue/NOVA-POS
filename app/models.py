@@ -376,7 +376,9 @@ class StaffUser(SQLModel, table=True):
     role: str = Field(default="staff")
     permissions_json: str = Field(default="[]", sa_column=Column(Text))
     token_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
-    created_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
 
     @property
     def permissions(self) -> list[str]:
@@ -399,7 +401,9 @@ class AuditLog(SQLModel, table=True):
     action: str
     details: str
     ip_address: Optional[str] = Field(default=None)
-    created_at: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    )
 
 
 __all__ = [
