@@ -16,7 +16,6 @@ from sqlmodel import Session, select, update
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import (
-    AutoPart,
     CashRegisterSession,
     Client,
     HeldOrder,
@@ -29,56 +28,9 @@ from app.schemas import HeldOrderCreatePayload, POSOrderCreatePayload, ShiftHand
 from app.services.numbering import make_order_no
 import app.services.pos_checkout as pos_checkout
 from app.services.audit import log_action
-from app.plugins.fmcg.services import unit as unit_service
-from app.plugins.fmcg.services.exceptions import FmcgError
 import json
 
 router = APIRouter(tags=["POS 收银"])
-
-_DEBT_KEYWORDS = ("Fiado", "Debt", "挂账")
-
-
-def _is_debt_payment(payment_method: str) -> bool:
-    return any(k in payment_method for k in _DEBT_KEYWORDS)
-
-def _money(value) -> Decimal:
-    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-
-def _resolve_part(session: Session, oem: str, brand: Optional[str]) -> AutoPart:
-    matches = session.exec(select(AutoPart).where(AutoPart.oem == oem)).all()
-    if not matches:
-        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND", oem=oem))
-    if len(matches) > 1:
-        wanted = (brand or "").strip()
-        matches = [p for p in matches if p.brand == wanted]
-        if len(matches) != 1:
-            raise HTTPException(
-                status_code=400,
-                detail=t("OEM_AMBIGUOUS_BRAND", oem=oem),
-            )
-    return matches[0]
-
-
-def _resolve_base_qty(session: Session, part: AutoPart, item) -> int:
-    """把 (unit_code, quantity) 换算成库存扣减的 base 数量。
-
-    规则：
-    * unit_code 为空 → 恒等（老路径）
-    * 商品未定义任何 unit（纯汽配老数据）→ 恒等，不报错
-    * unit_code 存在 → 用 unit_service.resolve_to_base_int 换算
-    * code 不存在 → 400
-    """
-    code = (item.unit_code or "").strip()
-    if not code:
-        return item.quantity
-    if not unit_service.has_any_units(session, part.id):
-        return item.quantity
-    try:
-        return unit_service.resolve_to_base_int(session, part.id, code, item.quantity)
-    except FmcgError as e:
-        raise HTTPException(status_code=400, detail=t("UNIT_CONVERSION_FAILED", error=str(e)))
-
 
 def _idempotent_response(session: Session, request_id: Optional[str]):
     if not request_id:
