@@ -205,9 +205,9 @@
                 <!-- 保留原本的操作按钮 -->
                 <div class="flex justify-center gap-2">
                   <!-- 原有的打印和删除按钮（需根据你实际代码保留，这里用你截图中的功能示意） -->
-                  <button v-if="hasPermission('fiado:pay')"  @click="handleRepayClick(c)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 font-bold" :title="t.clients.repayBtn">Cobrar</button>
+                  <button v-if="hasPermission('fiado:pay')"  @click="handleRepayClick(c)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 font-bold" :title="t.clients.repayBtn">{{ t.pos.checkoutBtn }}</button>
                   <button v-if="hasPermission('clients:view')"  @click="handleStatementClick(c)" class="text-xs text-accent dark:text-accent hover:text-accent-hover" :title="t.clients_extra.statement">Doc</button>
-                  <button v-if="hasPermission('clients:manage')"  @click="$emit('delete-client', c)" class="text-xs text-rose-500 dark:text-rose-400 hover:text-rose-600">Eliminar</button>
+                  <button v-if="hasPermission('clients:manage')"  @click="$emit('delete-client', c)" class="text-xs text-rose-500 dark:text-rose-400 hover:text-rose-600">{{ t.common.delete }}</button>
                 </div>
               </td>
             </tr>

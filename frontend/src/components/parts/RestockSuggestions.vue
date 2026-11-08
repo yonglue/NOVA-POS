@@ -83,13 +83,13 @@ onMounted(fetchRestockSuggestions);
                   class="rounded border-line-strong text-amber-500 dark:text-amber-400 w-4 h-4 cursor-pointer"
                 />
               </th>
-              <th class="py-3 px-4">Producto</th>
+              <th class="py-3 px-4">{{ t.restock.product }}</th>
               <th class="py-3 px-4">Stock Actual</th>
               <th class="py-3 px-4 text-emerald-600 dark:text-emerald-400">
                 Reponer
               </th>
               <th class="py-3 px-4">Costo</th>
-              <th class="py-3 px-4">Total Estimado</th>
+              <th class="py-3 px-4">{{ t.restock.totalEstimated }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-sm">

@@ -303,6 +303,10 @@ const translations = {
       taxes: "税费 (Impuestos)"
     },
 
+    app_extra: { changePasswordTitle: "修改密码" },
+    pos_footer: { delete: "删除" },
+    mobile_tx: { totalAmount: "总计金额" },
+    restock: { totalEstimated: "预估总计", product: "商品" },
   },
   
   es: {
@@ -567,6 +571,10 @@ const translations = {
       taxes: "Impuestos"
     },
 
+    app_extra: { changePasswordTitle: "Modificar contraseña" },
+    pos_footer: { delete: "Eliminar" },
+    mobile_tx: { totalAmount: "Monto total" },
+    restock: { totalEstimated: "Total Estimado", product: "Producto" },
   },
 
   en: {
@@ -831,6 +839,10 @@ const translations = {
       taxes: "Taxes"
     },
 
+    app_extra: { changePasswordTitle: "Change Password" },
+    pos_footer: { delete: "Delete" },
+    mobile_tx: { totalAmount: "Total Amount" },
+    restock: { totalEstimated: "Total Estimated", product: "Product" },
   }
 }
 

@@ -17,7 +17,8 @@
     "jsbarcode": "^3.12.3",
     "lucide-vue-next": "^1.0.0",
     "reka-ui": "^2.11.0",
-    "vue": "^3.5.42"
+    "vue": "^3.5.42",
+    "vue-i18n": "^9.14.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
