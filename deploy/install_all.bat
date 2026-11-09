@@ -104,6 +104,17 @@ if %errorLevel% neq 0 (
 )
 echo [OK] Files copied.
 
+REM ---------- Copy helper scripts (get_machine_id.ps1) ----------
+echo [INFO] Copying helper scripts...
+if not exist "%INSTALL_DIR%\scripts" mkdir "%INSTALL_DIR%\scripts"
+if exist "%SCRIPT_DIR%..\scripts\get_machine_id.ps1" (
+    xcopy "%SCRIPT_DIR%..\scripts\get_machine_id.ps1" "%INSTALL_DIR%\scripts\" /Y /Q >nul
+    echo [OK] get_machine_id.ps1 copied to %INSTALL_DIR%\scripts\get_machine_id.ps1
+) else (
+    echo [WARN] get_machine_id.ps1 not found in deliverable package
+    echo        Customer can request machine code via alternative method
+)
+
 REM ---------- Generate random secrets (URL-safe base64) ----------
 echo [INFO] Generating random secrets...
 for /f "delims=" %%P in ('powershell -NoProfile -Command "[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).Replace('/','_').Replace('+','-')"') do set "DB_PWD=%%P"
@@ -260,6 +271,7 @@ echo.
 echo  Next steps:
 echo    1. Generate machine ID:
 echo       powershell -ExecutionPolicy Bypass -File "%INSTALL_DIR%\scripts\get_machine_id.ps1"
+echo       该脚本会输出机器码和有效采集源，把这两项都发给供应商
 echo    2. Send the machine code to your vendor
 echo    3. Save license.json to %INSTALL_DIR%\license.json
 echo    4. Restart service: net stop TOS-ERP-Backend ^&^& net start TOS-ERP-Backend
