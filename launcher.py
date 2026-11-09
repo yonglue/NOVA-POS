@@ -1,29 +1,31 @@
-﻿"""TOS ERP 打包后入口。"""
+"""TOS ERP - 自包含桌面窗口入口。
+
+- 启动 uvicorn 到 daemon 线程
+- 等待 8000 就绪
+- 打开 pywebview 独立窗口（无浏览器地址栏）
+- 关窗 = 程序退出
+"""
 import os
 import sys
 import logging
+import threading
+import time
 from pathlib import Path
 
-# 🚨 关键：强行把 exe 旁边和 _internal 目录加进 sys.path
-if getattr(sys, "frozen", False):
-    exe_dir = Path(sys.executable).parent
-    internal_dir = exe_dir / "_internal"
-    sys.path.insert(0, str(exe_dir))
-    sys.path.insert(0, str(internal_dir))
 
-import uvicorn
-from app.main import app as fastapi_app
+def _get_base_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent
+    return Path(__file__).resolve().parent
 
-os.environ['PYTHONUTF8'] = '1'
-os.environ['PYTHONIOENCODING'] = 'utf-8'
 
-def _setup_logging() -> Path:
-    from app.config import BASE_DIR
-    log_dir = Path(BASE_DIR) / "logs"
+def _setup_logging(base_dir: Path) -> Path:
+    log_dir = base_dir / "logs"
     try:
         log_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
-        log_dir = Path(os.getenv("TEMP", ".")) / "TOS-ERP-logs"
+        import tempfile
+        log_dir = Path(tempfile.gettempdir()) / "TOS-ERP-logs"
         log_dir.mkdir(parents=True, exist_ok=True)
 
     log_file = log_dir / "backend.log"
@@ -31,35 +33,84 @@ def _setup_logging() -> Path:
     logging.basicConfig(
         level=logging.INFO,
         format=fmt,
-        handlers=[
-            logging.FileHandler(log_file, encoding="utf-8"),
-            logging.StreamHandler(sys.stdout),
-        ],
+        handlers=[logging.FileHandler(log_file, encoding="utf-8")],
     )
     return log_file
 
-def main() -> None:
-    if getattr(sys, "frozen", False):
-        os.chdir(Path(sys.executable).parent)
 
-    log_file = _setup_logging()
+def _start_uvicorn(host: str, port: int, log_file: Path):
+    import uvicorn
+    from app.main import app as fastapi_app
+    uvicorn.run(
+        fastapi_app, host=host, port=port,
+        log_config=None, access_log=False,
+    )
+
+
+def _wait_server_ready(host: str, port: int, timeout: int = 60) -> bool:
+    import urllib.request
+    url = f"http://{host}:{port}/api/health"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as resp:
+                if resp.status == 200:
+                    return True
+        except Exception:
+            pass
+        time.sleep(0.5)
+    return False
+
+
+def _show_error(msg: str):
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror("TOS ERP 启动失败", msg)
+        root.destroy()
+    except Exception:
+        pass
+
+
+def main():
+    base_dir = _get_base_dir()
+    os.chdir(base_dir)
+    log_file = _setup_logging(base_dir)
     logger = logging.getLogger("tos.launcher")
     logger.info("=" * 60)
-    logger.info("TOS ERP 启动（frozen=%s, log=%s）", getattr(sys, "frozen", False), log_file)
+    logger.info("TOS ERP 启动 (frozen=%s, base=%s)",
+                getattr(sys, "frozen", False), base_dir)
 
-    try:
-        uvicorn.run(
-            fastapi_app,
-            host="0.0.0.0",
-            port=8000,
-            workers=1,
-            reload=False,
-            log_config=None,
-            access_log=False,
+    HOST, PORT = "127.0.0.1", 8000
+
+    t = threading.Thread(target=_start_uvicorn, args=(HOST, PORT, log_file), daemon=True)
+    t.start()
+
+    logger.info("等待后端就绪...")
+    if not _wait_server_ready(HOST, PORT, timeout=60):
+        _show_error(
+            f"后台服务 60 秒内未就绪。\n\n"
+            f"可能原因：\n"
+            f"  1. License 无效或已过期\n"
+            f"  2. PostgreSQL 未运行\n"
+            f"  3. 端口 8000 被占用\n\n"
+            f"请查看日志：{log_file}"
         )
-    except Exception:
-        logger.exception("uvicorn 异常退出")
         sys.exit(1)
+
+    logger.info("后端就绪，正在打开窗口...")
+    import webview
+    webview.create_window(
+        "TOS ERP - Punto de Venta",
+        f"http://{HOST}:{PORT}",
+        width=1440, height=900, min_size=(1024, 700), resizable=True,
+    )
+    webview.start()
+    logger.info("窗口已关闭，退出")
+    os._exit(0)
+
 
 if __name__ == "__main__":
     main()

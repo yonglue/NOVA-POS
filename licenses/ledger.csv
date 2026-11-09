@@ -2,3 +2,4 @@ license_id,customer,machine_id,issued_at,expires_at,edition,max_clients
 ffe8cbd1-ac82-4a3f-a60b-d7f67b2f66b3,Win11 交付验收,A981BF80FC4C0AAA,2026-11-09T03:00:12Z,2027-11-08T00:00:00Z,standard,5
 9bca3cd7-a5d9-4df1-a2d9-1d470ed66951,Caracas 日杂批发,A981BF80FC4C0AAA,2026-11-09T03:11:14Z,2027-11-09T00:00:00Z,standard,5
 52e65aad-3a87-4eba-adab-7010535cea4f,Caracas 日杂批发,A981BF80FC4C0AAA,2026-11-09T03:12:51Z,2027-11-09T00:00:00Z,standard,5
+c052ca44-f6ea-4e4e-86c5-d99b553dc5a3,客户正式验收,A981BF80FC4C0AAA,2026-11-09T04:43:22Z,2027-11-09T00:00:00Z,standard,5

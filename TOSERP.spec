@@ -44,6 +44,22 @@ hiddenimports += [
 
 # 注意：不 collect_submodules('app')！让 app 从 _internal/app/ 磁盘加载
 
+# 收集 pywebview 及 Windows backend 依赖（含 pythonnet/WebView2 DLL）
+try:
+    from PyInstaller.utils.hooks import collect_all
+    wv_datas, wv_binaries, wv_hidden = collect_all('webview')
+    pn_datas, pn_binaries, pn_hidden = collect_all('pythonnet')
+    datas += wv_datas + pn_datas
+    binaries += wv_binaries + pn_binaries
+    hiddenimports += wv_hidden + pn_hidden
+    hiddenimports += [
+        'webview.platforms.edgechromium',
+        'webview.platforms.winforms',
+        'clr_loader',
+    ]
+except Exception as _e:
+    print(f"⚠️ pywebview collect_all 失败: {_e}")
+
 a = Analysis(
     ['launcher.py'],
     pathex=[],
@@ -73,7 +89,8 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=True,
+    console=False,
+    icon='assets/icon.ico',
 )
 
 coll = COLLECT(

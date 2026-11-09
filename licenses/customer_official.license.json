@@ -1,0 +1,23 @@
+{
+  "payload": {
+    "license_id": "c052ca44-f6ea-4e4e-86c5-d99b553dc5a3",
+    "customer": "客户正式验收",
+    "machine_id": "A981BF80FC4C0AAA",
+    "fingerprint_sources": [
+      "machine_guid",
+      "cpu"
+    ],
+    "issued_at": "2026-11-09T04:43:22Z",
+    "expires_at": "2027-11-09T00:00:00Z",
+    "features": [
+      "pos",
+      "inventory",
+      "multi_currency",
+      "purchase",
+      "reports"
+    ],
+    "max_clients": 5,
+    "edition": "standard"
+  },
+  "signature": "TOzV99OTUtulFWWAv1AvRuVoG6F7nHws3OBo65MqiFwdmlj85DBatKS6T8jGH1hC1fspb+Gga69vLJghlJXaPGRjAvCJhqcOKoiN/LR4DbonzPqqUrZ53g/k4+N3YYJEQuCcLGxzKnBKZf6bgM/HGjWtNXmAWkVGE7wKsN6MK44EZh73hMCqRjtfP5+YR6d1VRrpFUu0gObAv914cRn0wSNte0llhxiF8k97ftyRc4F6ixBnqyUI9T8XKy6yfkz8iSOeQG3/uweBT1F1OEP+Lits1kj4cpBa80cpkMW7vl2TyLeJLrJrvlYbHjrc27DUGCY9hnM+2vDalE78i5+ymN8eLDc/n62GZpOoMH3Xi1AczHnkBZ99E9l1lv+sOB3QTcsX1+bOfeW1EHf+47ZLy8kUNOt+gT4sPacb1qJ93YB5oE+F8Lcwof/39NS4cHTqB8k5tzrE8QkJ3zoJG9qFk+QEdpL+e1drKvcf8+z0TN6A3ddCPUARFOEmwK+g/SXiqzGbM+8/GyWmI0prfLKhB3sccbdcFp+JFa44GpbXJ+DxTga/54aDWNtEnE0yaKuNwb4rlk1T3UhxQxMiNPFxmZQXEE/R1Zr8fXUyXfgkKyD2kDaLzdrP70KW1LJ0nnfgeGGww14NpAINGmnJJx43aYpj8xEquwtqtZTCGLJ4haM="
+}
