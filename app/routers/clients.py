@@ -2,7 +2,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 from typing import Optional
-import fitz
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
 
 from decimal import Decimal, ROUND_HALF_UP

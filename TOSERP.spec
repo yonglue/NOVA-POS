@@ -1,6 +1,6 @@
-# -*- mode: python ; coding: utf-8 -*-
+﻿# -*- mode: python ; coding: utf-8 -*-
 import os
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, copy_metadata
 
 # 收集所有第三方原生/动态包
 NATIVE_PKGS = [
@@ -18,11 +18,12 @@ for pkg in NATIVE_PKGS:
     except Exception:
         pass
 
-# 强制收集 app 包所有子模块
-try:
-    hiddenimports += collect_submodules('app')
-except Exception:
-    pass
+# 关键：拷贝 psycopg 的元数据，让 sqlalchemy 能读到真实版本号
+for meta_pkg in ['psycopg', 'psycopg-binary', 'sqlalchemy', 'fastapi', 'uvicorn', 'pydantic', 'sqlmodel', 'alembic']:
+    try:
+        datas += copy_metadata(meta_pkg)
+    except Exception:
+        pass
 
 # 应用资源文件
 datas += [
@@ -31,15 +32,17 @@ datas += [
     ('assets', 'assets'),
     ('alembic.ini', '.'),
     ('alembic', 'alembic'),
-    ('scripts/get_machine_id.ps1', 'scripts'),
+    # ('scripts/get_machine_id.ps1', 'scripts'),  # 客户取机器码时单独发 .ps1 文件
+    ('app', 'app'),  # app 走磁盘，可热改，不进 PYZ
 ]
 
 # 补核心 hidden imports
 hiddenimports += [
     'ctypes', 'ctypes.wintypes', 'logging.config', 'zoneinfo',
-    'annotated_doc', 'app.main', 'app.database', 'app.models',
-    'app.routers', 'app.services', 'app.plugins.fmcg', 'app.plugins.fmcg.models',
+    'annotated_doc',
 ]
+
+# 注意：不 collect_submodules('app')！让 app 从 _internal/app/ 磁盘加载
 
 a = Analysis(
     ['launcher.py'],
