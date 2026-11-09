@@ -13,6 +13,7 @@ frontend/test-results/
 
 # 证书与密钥
 *.pem
+!keys/license_public.pem
 *.key
 
 # 本地数据库/日志
