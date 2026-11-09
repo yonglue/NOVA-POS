@@ -23,8 +23,8 @@ BASE_DIR: Path = TK_BASE_DIR
 # config.py 位于 <项目根>/app/config.py，因此上溯两级即项目根
 
 UPLOAD_DIR: Path = BASE_DIR / "uploads"
-FONT_PATH: Path = BASE_DIR / "assets" / "fonts" / "NotoSans-Regular.ttf"
-FONT_PATH_BOLD: Path = BASE_DIR / "assets" / "fonts" / "NotoSans-Bold.ttf"
+FONT_PATH: Path = TK_RESOURCE_DIR / "assets" / "fonts" / "NotoSans-Regular.ttf"
+FONT_PATH_BOLD: Path = TK_RESOURCE_DIR / "assets" / "fonts" / "NotoSans-Bold.ttf"
 BACKUP_DIR: Path = BASE_DIR / "backups"
 
 

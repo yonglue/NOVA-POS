@@ -18,14 +18,12 @@ import asyncio # 如果没导入的话
 
 from fastapi import FastAPI, Request
 from datetime import date
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
 # 🌟 引入 Alembic 的配置和命令模块
-from alembic.config import Config
-from alembic import command
 
 from app import __version__
 from app import database
@@ -63,6 +61,8 @@ from app.routers import system as system_router
 
 
 def bootstrap() -> None:
+    from alembic.config import Config
+    from alembic import command
     """建表 + 首次启动的账号与演示数据播种 + 安全自检。"""
 
     # 🌟 插件模型注册：必须在 Alembic 之前完成，保证 autogenerate 能看到插件表

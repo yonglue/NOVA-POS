@@ -4,17 +4,17 @@
 会在 baseline 的 create_table 上失败。这里先 stamp 到 baseline 再增量迁移。
 """
 
+from __future__ import annotations
+
 import os
 
-from alembic import command
-from alembic.config import Config
-from alembic.script import ScriptDirectory
 from sqlalchemy import inspect
 
 BASELINE_REVISION = "8d4738dec4d2"
 
 
 def make_alembic_config(project_root: str) -> Config:
+    from alembic.config import Config
     return Config(os.path.join(project_root, "alembic.ini"))
 
 
@@ -28,6 +28,7 @@ def _current_revision(engine):
 
 
 def stamp_legacy_if_needed(cfg: Config, engine) -> bool:
+    from alembic import command
     """只在「没有版本记录」且「核心表已存在」时打 baseline 标记。"""
     if _current_revision(engine):
         return False
@@ -39,6 +40,7 @@ def stamp_legacy_if_needed(cfg: Config, engine) -> bool:
 
 
 def _known_revisions(cfg: Config) -> set:
+    from alembic.script import ScriptDirectory
     script = ScriptDirectory.from_config(cfg)
     return {rev.revision for rev in script.walk_revisions()}
 
@@ -64,6 +66,7 @@ def assert_known_revision(cfg: Config, engine) -> None:
 
 
 def upgrade_to_head(cfg: Config, engine) -> None:
+    from alembic import command
     assert_known_revision(cfg, engine)
     if stamp_legacy_if_needed(cfg, engine):
         print("🩹 历史库无版本记录，已 stamp 到 baseline，继续增量迁移。")
