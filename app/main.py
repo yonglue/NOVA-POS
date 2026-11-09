@@ -130,12 +130,23 @@ def bootstrap() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # 启动强校验（非 frozen 环境自动跳过）
+    from app.license import verify_license_or_skip
+    verify_license_or_skip()
+
     bootstrap()
     backup_task = asyncio.create_task(auto_backup_task())
+
+    # License 心跳（非 frozen 环境返回 None）
+    from app.license.heartbeat import start_heartbeat
+    heartbeat_task = start_heartbeat()
+
     try:
         yield
     finally:
         backup_task.cancel()
+        if heartbeat_task is not None:
+            heartbeat_task.cancel()
 
 
 app = FastAPI(title="TOS ERP API", version=__version__, lifespan=lifespan)
@@ -184,7 +195,6 @@ def read_root():
 
 
 from fastapi import Request, status
-from fastapi.responses import JSONResponse, FileResponse
 import traceback
 
 

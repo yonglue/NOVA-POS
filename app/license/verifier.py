@@ -1,0 +1,126 @@
+"""License 验签。
+
+流程（严格按设计文档 2.4）：
+  1. 读取 license.json → {payload, signature}
+  2. 先用公钥验签 payload 的 canonical JSON
+  3. 验签通过后才校验 machine_id / expires_at / license_id
+  4. 任一失败 raise LicenseError
+"""
+from __future__ import annotations
+import base64
+import json
+import logging
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+try:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+except ImportError as e:
+    raise RuntimeError("cryptography 未安装，无法进行 License 校验") from e
+
+from app.license import LicenseError
+from app.license.fingerprint import FingerprintError, verify_against
+
+logger = logging.getLogger("tos.license.verifier")
+
+
+def get_license_path() -> Path:
+    from app.config import BASE_DIR
+    return Path(BASE_DIR) / "license.json"
+
+
+def get_public_key_path() -> Path:
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if not meipass:
+            raise LicenseError("打包环境缺少 _MEIPASS，无法定位公钥")
+        return Path(meipass) / "keys" / "license_public.pem"
+    return Path(__file__).resolve().parents[2] / "keys" / "license_public.pem"
+
+
+def _canonical(payload: dict) -> bytes:
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False).encode("utf-8")
+
+
+def _load_public_key():
+    path = get_public_key_path()
+    if not path.exists():
+        raise LicenseError(f"公钥文件缺失：{path}")
+    try:
+        return serialization.load_pem_public_key(path.read_bytes())
+    except Exception as e:
+        raise LicenseError(f"公钥解析失败：{e}") from e
+
+
+def _verify_signature(payload: dict, sig_b64: str, pub_key) -> None:
+    try:
+        sig = base64.b64decode(sig_b64, validate=True)
+    except Exception as e:
+        raise LicenseError(f"签名 base64 解码失败：{e}") from e
+    try:
+        pub_key.verify(
+            sig, _canonical(payload),
+            padding.PSS(mgf=padding.MGF1(hashes.SHA256()),
+                        salt_length=padding.PSS.MAX_LENGTH),
+            hashes.SHA256(),
+        )
+    except InvalidSignature as e:
+        raise LicenseError("License 签名无效（可能被篡改，或非本产品签发）") from e
+
+
+def _check_expiry(payload: dict) -> None:
+    expires = payload.get("expires_at", "")
+    try:
+        exp = datetime.strptime(expires, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except Exception as e:
+        raise LicenseError(f"expires_at 格式非法：{expires}") from e
+    now = datetime.now(timezone.utc)
+    if now > exp:
+        raise LicenseError(f"License 已过期：{expires}（当前 UTC {now.strftime('%Y-%m-%dT%H:%M:%SZ')}）")
+
+
+def _check_license_id(payload: dict) -> None:
+    lid = payload.get("license_id", "")
+    if not isinstance(lid, str) or len(lid) < 32:
+        raise LicenseError(f"license_id 缺失或格式非法：{lid!r}")
+
+
+def strict_verify() -> dict:
+    """严格校验，成功返回 payload，失败 raise LicenseError。"""
+    path = get_license_path()
+    if not path.exists():
+        raise LicenseError(f"License 文件不存在：{path}\n请联系供应商获取 license.json")
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        raise LicenseError(f"License 文件解析失败：{e}") from e
+    if not isinstance(doc, dict) or "payload" not in doc or "signature" not in doc:
+        raise LicenseError("License 文件结构非法（缺少 payload/signature）")
+    payload = doc["payload"]
+    signature = doc["signature"]
+    if not isinstance(payload, dict) or not isinstance(signature, str):
+        raise LicenseError("License 字段类型非法")
+
+    pub = _load_public_key()
+    _verify_signature(payload, signature, pub)
+
+    # 验签通过后才信任 payload 内容
+    _check_license_id(payload)
+    _check_expiry(payload)
+    try:
+        verify_against(payload)
+    except FingerprintError as e:
+        raise LicenseError(str(e)) from e
+
+    logger.info(
+        "License 校验通过：customer=%s, expires=%s, edition=%s",
+        payload.get("customer"), payload.get("expires_at"), payload.get("edition"),
+    )
+    return payload
+
+
+__all__ = ["strict_verify", "get_license_path", "get_public_key_path"]
