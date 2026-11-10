@@ -46,7 +46,7 @@ $sources = [ordered]@{
 }
 
 $valid = @()
-foreach ($k in $sources.Keys) {
+$keys = @($sources.Keys); foreach ($k in $keys) {
     $v = $sources[$k]
     if (Test-Valid $v) { $valid += "$k=$v" } else { $sources[$k] = $null }
 }
