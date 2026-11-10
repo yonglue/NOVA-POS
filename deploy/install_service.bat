@@ -19,7 +19,7 @@ set "NSSM=%SCRIPT_DIR%nssm.exe"
 set "INSTALL_DIR=C:\TOS-ERP"
 set "SERVICE_NAME=TOS-ERP-Backend"
 set "EXE=%INSTALL_DIR%\TOSERP.exe"
-set "PG_SERVICE=postgresql-x64-16"
+if not defined PG_SERVICE set "PG_SERVICE=postgresql-x64-16"
 
 if not exist "%NSSM%" (
     echo [ERROR] nssm.exe not found in %SCRIPT_DIR%
@@ -61,6 +61,7 @@ if %errorLevel% equ 0 (
 REM ---------- Install service ----------
 echo [INFO] Installing service %SERVICE_NAME%...
 "%NSSM%" install "%SERVICE_NAME%" "%EXE%"
+"%NSSM%" set "%SERVICE_NAME%" AppParameters "--service"
 if %errorLevel% neq 0 (
     echo [ERROR] Failed to install service
     pause
@@ -94,8 +95,9 @@ echo [INFO] Starting service...
 "%NSSM%" start "%SERVICE_NAME%" >nul 2>&1
 timeout /t 8 /nobreak >nul
 
-sc query "%SERVICE_NAME%" | findstr /C:"RUNNING" >nul
-if %errorLevel% neq 0 (
+set "SVC_STATUS="
+for /f "delims=" %%s in ('powershell -NoProfile -Command "(Get-Service -Name '%SERVICE_NAME%' -ErrorAction SilentlyContinue).Status"') do set "SVC_STATUS=%%s"
+if /i not "!SVC_STATUS!"=="Running" (
     echo.
     if not exist "%INSTALL_DIR%\license.json" (
         echo ============================================================

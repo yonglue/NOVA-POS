@@ -63,25 +63,57 @@ def _wait_server_ready(host: str, port: int, timeout: int = 60) -> bool:
 
 
 def _show_error(msg: str):
+    """不依赖 tkinter（spec excludes 中已排除）。"""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, msg, "TOS ERP - Error", 0x10)
+            return
+        except Exception:
+            pass
+    print(f"[TOS ERP] {msg}", file=sys.stderr)
+
+
+def _resolve_bind_host() -> str:
+    return os.getenv("TK_BIND_HOST", "").strip() or "0.0.0.0"
+
+
+def _resolve_port() -> int:
+    raw = os.getenv("TK_PORT", "").strip()
+    if not raw:
+        return 8000
     try:
-        import tkinter as tk
-        from tkinter import messagebox
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror("TOS ERP 启动失败", msg)
-        root.destroy()
-    except Exception:
-        pass
+        return int(raw)
+    except ValueError:
+        return 8000
 
 
-def main():
+def _bootstrap(service_mode: bool):
     base_dir = _get_base_dir()
     os.chdir(base_dir)
     log_file = _setup_logging(base_dir)
     logger = logging.getLogger("tos.launcher")
     logger.info("=" * 60)
-    logger.info("TOS ERP 启动 (frozen=%s, base=%s)",
-                getattr(sys, "frozen", False), base_dir)
+    logger.info(
+        "TOS ERP 启动 (mode=%s, frozen=%s, base=%s)",
+        "service" if service_mode else "desktop",
+        getattr(sys, "frozen", False),
+        base_dir,
+    )
+    return base_dir, log_file, logger
+
+
+def main_service():
+    """无界面服务模式：仅跑 uvicorn（供 NSSM 使用）。"""
+    _base_dir, log_file, logger = _bootstrap(service_mode=True)
+    host = _resolve_bind_host()
+    port = _resolve_port()
+    logger.info("服务模式绑定 %s:%s", host, port)
+    _start_uvicorn(host, port, log_file)
+
+
+def main():
+    _base_dir, log_file, logger = _bootstrap(service_mode=False)
 
     HOST, PORT = "127.0.0.1", 8000
 
@@ -113,4 +145,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--service" in sys.argv:
+        main_service()
+    else:
+        main()

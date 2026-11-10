@@ -45,20 +45,22 @@ hiddenimports += [
 # 注意：不 collect_submodules('app')！让 app 从 _internal/app/ 磁盘加载
 
 # 收集 pywebview 及 Windows backend 依赖（含 pythonnet/WebView2 DLL）
-try:
-    from PyInstaller.utils.hooks import collect_all
-    wv_datas, wv_binaries, wv_hidden = collect_all('webview')
-    pn_datas, pn_binaries, pn_hidden = collect_all('pythonnet')
-    datas += wv_datas + pn_datas
-    binaries += wv_binaries + pn_binaries
-    hiddenimports += wv_hidden + pn_hidden
-    hiddenimports += [
-        'webview.platforms.edgechromium',
-        'webview.platforms.winforms',
-        'clr_loader',
-    ]
-except Exception as _e:
-    print(f"⚠️ pywebview collect_all 失败: {_e}")
+# 缺少任一构建依赖时硬失败，避免“构建成功但运行时缺 DLL”
+for _pkg in ('webview', 'pythonnet', 'clr_loader'):
+    try:
+        _d, _b, _h = collect_all(_pkg)
+        datas += _d
+        binaries += _b
+        hiddenimports += _h
+    except Exception as _e:
+        raise SystemExit(
+            f"[BUILD ERROR] 缺少构建依赖 {_pkg!r}: {_e}\n"
+            "  安装: pip install -r requirements.txt"
+        )
+hiddenimports += [
+    'webview.platforms.edgechromium',
+    'webview.platforms.winforms',
+]
 
 a = Analysis(
     ['launcher.py'],
