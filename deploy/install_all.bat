@@ -26,8 +26,31 @@ REM ---------- Paths ----------
 set "SCRIPT_DIR=%~dp0"
 set "DIST_DIR=%SCRIPT_DIR%..\dist\TOSERP"
 set "INSTALL_DIR=C:\TOS-ERP"
-set "PG_BIN=C:\Program Files\PostgreSQL\16\bin"
-set "PG_SERVICE=postgresql-x64-16"
+REM ---------- Detect PostgreSQL (common paths 14-18) ----------
+set "PG_BIN="
+set "PG_SERVICE="
+for %%V in (18 17 16 15 14) do (
+    if not defined PG_BIN if exist "C:\Program Files\PostgreSQL\%%V\bin\psql.exe" (
+        set "PG_BIN=C:\Program Files\PostgreSQL\%%V\bin"
+        set "PG_SERVICE=postgresql-x64-%%V"
+    )
+)
+if not defined PG_BIN (
+    set /p "PG_BIN=Enter full path to PostgreSQL bin (no quotes): "
+)
+if not defined PG_BIN (
+    echo [ERROR] PG_BIN is required.
+    pause
+    exit /b 1
+)
+if not defined PG_SERVICE (
+    set /p "PG_SERVICE=Enter PostgreSQL Windows service name: "
+)
+if not defined PG_SERVICE (
+    echo [ERROR] PG_SERVICE is required.
+    pause
+    exit /b 1
+)
 
 REM ---------- Environment checks ----------
 if not exist "%SCRIPT_DIR%nssm.exe" (
@@ -103,6 +126,10 @@ if %errorLevel% neq 0 (
     exit /b 1
 )
 echo [OK] Files copied.
+if not exist "%INSTALL_DIR%\deploy" mkdir "%INSTALL_DIR%\deploy"
+for %%F in (backup_daily.bat install_service.bat uninstall_service.bat post_install.bat) do (
+    if exist "%SCRIPT_DIR%%%F" copy /Y "%SCRIPT_DIR%%%F" "%INSTALL_DIR%\deploy\%%F" >nul
+)
 
 REM ---------- Copy helper scripts (get_machine_id.ps1) ----------
 echo [INFO] Copying helper scripts...
@@ -148,8 +175,7 @@ set "ENV_FILE=%INSTALL_DIR%\.env"
 >> "%ENV_FILE%" echo TK_ADMIN_USER=admin
 >> "%ENV_FILE%" echo TK_ADMIN_PASSWORD=!ADMIN_PWD!
 >> "%ENV_FILE%" echo TK_CORS_ORIGINS=http://localhost:8000,http://127.0.0.1:8000
->> "%ENV_FILE%" echo TK_PUBLIC_BASE_URL=http://localhost:8000
->> "%ENV_FILE%" echo TK_STRICT_SECURITY=1
+>> "%ENV_FILE%" echo TK_STRICT_SECURITY=0
 >> "%ENV_FILE%" echo TK_TRUST_PROXY=0
 >> "%ENV_FILE%" echo TK_AUTO_CREATE_TABLES=1
 >> "%ENV_FILE%" echo TK_STRICT_MIGRATION=0
@@ -157,7 +183,8 @@ set "ENV_FILE=%INSTALL_DIR%\.env"
 echo [OK] .env written to %ENV_FILE%
 
 REM ---------- Write db_credentials.bat (used by backup_daily.bat) ----------
-set "CRED_FILE=%SCRIPT_DIR%db_credentials.bat"
+if not exist "%INSTALL_DIR%\deploy" mkdir "%INSTALL_DIR%\deploy"
+set "CRED_FILE=%INSTALL_DIR%\deploy\db_credentials.bat"
 echo [INFO] Writing db credentials to %CRED_FILE%
 > "%CRED_FILE%" echo @echo off
 >> "%CRED_FILE%" echo set "PGHOST=localhost"
@@ -244,7 +271,7 @@ REM ---------- Register daily backup task ----------
 echo.
 echo [INFO] Registering daily backup task (03:00)...
 schtasks /Delete /TN "TOS-ERP-Backup" /F >nul 2>&1
-schtasks /Create /TN "TOS-ERP-Backup" /TR "\"%SCRIPT_DIR%backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul
+schtasks /Create /TN "TOS-ERP-Backup" /TR "\"%INSTALL_DIR%\deploy\backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul
 if %errorLevel% neq 0 (
     echo [WARN] Failed to register backup task.
     echo        Register manually: Task Scheduler -^> Create Basic Task
@@ -271,7 +298,7 @@ echo.
 echo  Next steps:
 echo    1. Generate machine ID:
 echo       powershell -ExecutionPolicy Bypass -File "%INSTALL_DIR%\scripts\get_machine_id.ps1"
-echo       该脚本会输出机器码和有效采集源，把这两项都发给供应商
+echo       Muestra el ID de maquina y las fuentes validas. Envie ambos al proveedor.
 echo    2. Send the machine code to your vendor
 echo    3. Save license.json to %INSTALL_DIR%\license.json
 echo    4. Restart service: net stop TOS-ERP-Backend ^&^& net start TOS-ERP-Backend

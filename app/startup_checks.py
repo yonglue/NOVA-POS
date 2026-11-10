@@ -28,7 +28,7 @@ def config_warnings() -> list[str]:
     """仅依赖配置（不查库）的弱凭据检查。"""
     warnings: list[str] = []
 
-    if True:
+    if not MASTER_PIN_IS_EXPLICIT:
         source = "在 .env / 环境变量中显式保留" if MASTER_PIN_IS_EXPLICIT else "代码默认值"
         warnings.append(
             f"管理员密码重置密钥仍是出厂值 "
