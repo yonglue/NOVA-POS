@@ -36,8 +36,8 @@ if not exist "%EXE%" (
 )
 sc query "%PG_SERVICE%" >nul 2>&1
 if %errorLevel% neq 0 (
-    echo [ERROR] PostgreSQL 16 not installed (service %PG_SERVICE%)
-    echo         Install PostgreSQL 16 first, then re-run.
+    echo [ERROR] PostgreSQL service "%PG_SERVICE%" not found.
+    echo         Install PostgreSQL and verify the service name, then re-run.
     pause
     exit /b 1
 )

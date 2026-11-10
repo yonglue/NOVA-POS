@@ -24,7 +24,7 @@ router = APIRouter(tags=["导入导出"])
 
 
 def _csv_response(rows, header, filename: str) -> StreamingResponse:
-    """把二维行数据渲染成带 BOM 无关的 UTF-8 CSV 下载响应。"""
+    """把二维行数据渲染成带 UTF-8 BOM 的 CSV 下载响应。"""
     output = io.StringIO()
     output.write("\ufeff")  # UTF-8 BOM，Excel (Windows) 打开 CSV 才不乱码
     writer = csv.writer(output)
@@ -275,7 +275,7 @@ def download_database_backup():
 
 @router.get("/api/export/template/parts")
 def export_parts_template():
-    """下载商品导入的 Excel 模板 (带下拉框，统一中英文)"""
+    """下载商品导入的 Excel 模板（西语表头，带下拉框）。"""
     wb = Workbook()
     ws = wb.active
     ws.title = "Plantilla de Importación"
