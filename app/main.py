@@ -1,3 +1,5 @@
+import sys
+if sys.stdout: sys.stdout.reconfigure(encoding="utf-8")
 """FastAPI 应用装配。
 
 重构要点：
@@ -78,9 +80,9 @@ def bootstrap() -> None:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         alembic_cfg = make_alembic_config(base_dir)
         upgrade_to_head(alembic_cfg, database.engine)
-        print("✅ 数据库迁移检查完成。")
+        print("数据库迁移检查完成。")
     except Exception as e:
-        print(f"❌ 数据库迁移执行失败: {e}")
+        print(f"数据库迁移执行失败: {e}")
         # 无 create_all 兜底，或显式要求严格 → 必须拒绝启动，防止带着残缺 schema 上线
         if not AUTO_CREATE_TABLES or STRICT_MIGRATION:
             raise RuntimeError(
@@ -119,7 +121,7 @@ def bootstrap() -> None:
                 )
                 session.add(admin_user)
                 session.commit()
-                print(f"✅ 已按 .env 创建超级管理员 {DEFAULT_ADMIN_USERNAME!r}。")
+                print(f"已按 .env 创建超级管理员 {DEFAULT_ADMIN_USERNAME!r}。")
 
         if admin_user is not None:
             if (
@@ -130,7 +132,7 @@ def bootstrap() -> None:
                 admin_user.password_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
                 session.add(admin_user)
                 session.commit()
-                print("✅ 管理员密码已从出厂默认值替换为 TK_ADMIN_PASSWORD 所设的值。")
+                print("管理员密码已从出厂默认值替换为 TK_ADMIN_PASSWORD 所设的值。")
 
             if verify_password(weak_admin_pwd, admin_user.password_hash):
                 warnings.append(
