@@ -31,10 +31,9 @@ set "PGPASS_FILE=%TEMP%\tos_pgpass_%RANDOM%.conf"
 echo localhost:5432:*:postgres:%PG_PASS%> "!PGPASS_FILE!"
 set "PGPASSFILE=!PGPASS_FILE!"
 
-echo [INFO] Initializing PostgreSQL via Python...
-set "PG_PASS=%PG_PASS%"
-set "DB_PWD=%DB_PWD%"
-"%INSTALL_DIR%\TOSERP.exe" _internal\python.exe scripts\init_db.py
+echo [INFO] Initializing PostgreSQL via built-in Python...
+set "PG_SUPER_PASS=%PG_PASS%"
+"%INSTALL_DIR%\TOSERP.exe" --init-db
 if errorlevel 1 (
     echo [ERROR] Failed to initialize PG database.
     exit /b 1

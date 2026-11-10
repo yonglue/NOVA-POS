@@ -148,8 +148,48 @@ def main():
     os._exit(0)
 
 
+
+def init_database():
+    import psycopg
+    from app.config import DATABASE_URL
+    import urllib.parse
+    import sys
+
+    pg_pass = os.environ.get("PG_SUPER_PASS")
+    if not pg_pass:
+        print("[ERROR] PG_SUPER_PASS not provided.")
+        sys.exit(1)
+
+    # 解析 DATABASE_URL
+    parsed = urllib.parse.urlparse(DATABASE_URL)
+    db_pass = urllib.parse.unquote(parsed.password or "")
+    db_name = parsed.path.lstrip("/")
+    db_user = parsed.username
+
+    try:
+        # 连默认的 postgres 库
+        conn = psycopg.connect(host="localhost", port=5432, user="postgres", password=pg_pass, autocommit=True)
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (db_user,))
+            if not cur.fetchone():
+                cur.execute(f"CREATE USER {db_user} WITH PASSWORD %s;", (db_pass,))
+            else:
+                cur.execute(f"ALTER USER {db_user} WITH PASSWORD %s;", (db_pass,))
+            
+            cur.execute("SELECT 1 FROM pg_database WHERE datname=%s", (db_name,))
+            if not cur.fetchone():
+                cur.execute(f"CREATE DATABASE {db_name} OWNER {db_user} ENCODING 'UTF8';")
+            
+            cur.execute(f"GRANT ALL PRIVILEGES ON DATABASE {db_name} TO {db_user};")
+        print("[OK] Database initialized successfully via Python.")
+    except Exception as e:
+        print(f"[ERROR] DB init failed: {e}")
+        sys.exit(1)
+
 if __name__ == "__main__":
-    if "--service" in sys.argv:
+    if "--init-db" in sys.argv:
+        init_database()
+    elif "--service" in sys.argv:
         main_service()
     else:
         main()
