@@ -31,35 +31,14 @@ set "PGPASS_FILE=%TEMP%\tos_pgpass_%RANDOM%.conf"
 echo localhost:5432:*:postgres:%PG_PASS%> "!PGPASS_FILE!"
 set "PGPASSFILE=!PGPASS_FILE!"
 
-echo [INFO] Creating PostgreSQL user tos_erp...
-"%PG_BIN%\psql.exe" -U postgres -h localhost -tAc "SELECT 1 FROM pg_roles WHERE rolname='tos_erp'" > "%TEMP%\tos_check.txt" 2>nul
-set /p USER_EXISTS=<"%TEMP%\tos_check.txt"
-del /q "%TEMP%\tos_check.txt" 2>nul
-
-if "!USER_EXISTS!"=="1" (
-    "%PG_BIN%\psql.exe" -U postgres -h localhost -c "ALTER USER tos_erp WITH PASSWORD '!DB_PWD!';" >nul
-) else (
-    "%PG_BIN%\psql.exe" -U postgres -h localhost -c "CREATE USER tos_erp WITH PASSWORD '!DB_PWD!';" >nul
-    if errorlevel 1 (
-        echo [ERROR] Failed to create PG user (wrong superuser password?)
-        del /q "!PGPASS_FILE!" 2>nul
-        exit /b 1
-    )
+echo [INFO] Initializing PostgreSQL via Python...
+set "PG_PASS=%PG_PASS%"
+set "DB_PWD=%DB_PWD%"
+"%INSTALL_DIR%\TOSERP.exe" _internal\python.exe scripts\init_db.py
+if errorlevel 1 (
+    echo [ERROR] Failed to initialize PG database.
+    exit /b 1
 )
-
-echo [INFO] Creating database tos_erp...
-"%PG_BIN%\psql.exe" -U postgres -h localhost -tAc "SELECT 1 FROM pg_database WHERE datname='tos_erp'" > "%TEMP%\tos_db_check.txt" 2>nul
-set /p DB_EXISTS=<"%TEMP%\tos_db_check.txt"
-del /q "%TEMP%\tos_db_check.txt" 2>nul
-
-if "!DB_EXISTS!"=="1" (
-    echo [INFO] Database exists, keeping data.
-) else (
-    "%PG_BIN%\psql.exe" -U postgres -h localhost -c "CREATE DATABASE tos_erp OWNER tos_erp ENCODING 'UTF8';" >nul
-)
-
-"%PG_BIN%\psql.exe" -U postgres -h localhost -c "GRANT ALL PRIVILEGES ON DATABASE tos_erp TO tos_erp;" >nul
-del /q "!PGPASS_FILE!" 2>nul
 
 echo [INFO] Writing .env...
 set "ENV_FILE=%INSTALL_DIR%\.env"
