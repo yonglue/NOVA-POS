@@ -140,7 +140,7 @@ def reset_admin_password(
             role="super_admin",
         ))
     session.commit()
-    return {"status": "success", "message": "Password reset successfully"}
+    return {"status": "success", "message": "Contraseña restablecida correctamente"}
 
 
 @router.get("/api/auth/me")
@@ -202,11 +202,11 @@ def create_staff(
         log_action(
             session=session, username=actor.username, role=getattr(actor, "role", "user"),
             action="CREATE_STAFF",
-            details=f"创建了新店员: {payload.username}，角色: {payload.role}",
+            details=f"Nuevo empleado creado: {payload.username}, rol: {payload.role}",
         )
     except Exception:
         pass
-    return {"status": "success", "message": "Staff created successfully"}
+    return {"status": "success", "message": "Empleado creado correctamente"}
 
 
 
@@ -234,9 +234,9 @@ def delete_staff(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="DELETE_STAFF",
-        details=f"删除了员工: {username} (ID: {staff_id})",
+        details=f"Empleado eliminado: {username} (ID: {staff_id})",
     )
-    return {"status": "success", "message": "Staff deleted successfully"}
+    return {"status": "success", "message": "Empleado eliminado correctamente"}
 
 
 @router.put("/api/staff/{staff_id}")
@@ -271,9 +271,9 @@ def update_staff(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="UPDATE_STAFF",
-        details=f"修改了员工: {staff.username} (ID: {staff_id})",
+        details=f"Empleado modificado: {staff.username} (ID: {staff_id})",
     )
-    return {"status": "success", "message": "Staff updated successfully"}
+    return {"status": "success", "message": "Empleado actualizado correctamente"}
 
 
 @router.put("/api/auth/password")
@@ -318,18 +318,25 @@ class SetupPayload(BaseModel):
     password: str
 
 @router.post("/api/auth/setup")
-def setup_admin(payload: SetupPayload, session: Session = Depends(get_session)):
-    """首次初始化：创建超级管理员"""
+def setup_admin(payload: SetupPayload, request: Request, session: Session = Depends(get_session)):
+    """首次初始化：创建超级管理员（仅限本机、仅一次）"""
     from app.models import AdminUser
     from app.security import hash_password
-    
+
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(
+            status_code=403,
+            detail="La inicialización solo está permitida desde el equipo local.",
+        )
+
     existing = session.exec(select(AdminUser)).first()
     if existing:
         raise HTTPException(status_code=400, detail=t("AUTH_ALREADY_INITIALIZED"))
-        
+
     if len(payload.password) < 8:
         raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
-        
+
     admin = AdminUser(
         username=payload.username,
         password_hash=hash_password(payload.password),
@@ -337,5 +344,5 @@ def setup_admin(payload: SetupPayload, session: Session = Depends(get_session)):
     )
     session.add(admin)
     session.commit()
-    
+
     return {"status": "success", "message": "Administrador creado"}

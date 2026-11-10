@@ -103,7 +103,24 @@ def bootstrap() -> None:
             select(AdminUser).where(AdminUser.username == DEFAULT_ADMIN_USERNAME)
         ).first()
 
-        # 🌟 首次使用时不再自动创建 admin，交由 /api/auth/setup 接口处理
+        # 首启：无任何管理员且 .env 显式配置 TK_ADMIN_PASSWORD → 按 .env 创建 super_admin
+        # （安装器写入的密码此前被静默丢弃，见扫描报告 P0-8）
+        if admin_user is None:
+            any_admin = session.exec(select(AdminUser)).first()
+            if (
+                any_admin is None
+                and ADMIN_PASSWORD_IS_EXPLICIT
+                and DEFAULT_ADMIN_PASSWORD
+            ):
+                admin_user = AdminUser(
+                    username=DEFAULT_ADMIN_USERNAME,
+                    password_hash=hash_password(DEFAULT_ADMIN_PASSWORD),
+                    role="super_admin",
+                )
+                session.add(admin_user)
+                session.commit()
+                print(f"✅ 已按 .env 创建超级管理员 {DEFAULT_ADMIN_USERNAME!r}。")
+
         if admin_user is not None:
             if (
                 ADMIN_PASSWORD_IS_EXPLICIT
