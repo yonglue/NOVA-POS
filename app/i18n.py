@@ -1,9 +1,9 @@
 """
-全局 i18n 基础设施（三语：es / zh / en，默认 es）
+全局 i18n 基础设施（生产环境仅启用西语，默认 es）
 
 设计原则：
 - 保持 HTTPException(detail=...) 返回字符串（前端无需改动）
-- 按 Accept-Language 解析，支持 es/zh/en，不支持则回退 DEFAULT_LANG(es)
+- 请求文案固定使用西语，避免浏览器语言影响西语市场用户看到的错误提示
 - 用 ContextVar 保持请求生命周期内的一致性（中间件签名不变）
 
 使用方式：
@@ -15,7 +15,7 @@ from typing import Any
 
 _current_lang: ContextVar[str] = ContextVar("current_lang", default="es")
 
-SUPPORTED_LANGS = ("es", "zh", "en")
+SUPPORTED_LANGS = ("es",)
 DEFAULT_LANG = "es"
 
 # 消息字典：key -> 西班牙语模板（str.format 占位符语法）
@@ -669,9 +669,7 @@ MESSAGES: dict[str, dict[str, str]] = {
 
 
 def normalize_lang(raw: str) -> str:
-    """生产构建恒返回西语（es）。保留 Accept-Language 解析入口，
-    但不再按客户端语言切换，避免西语市场客户看到英/中报错。
-    """
+    """生产环境固定返回西语，不按客户端 Accept-Language 切换。"""
     return DEFAULT_LANG
 
 

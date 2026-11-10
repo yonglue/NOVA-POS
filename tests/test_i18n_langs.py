@@ -1,8 +1,8 @@
-"""i18n 三语（es/zh/en）回归测试。
+"""i18n 西语生产文案回归测试。
 
 覆盖两层：
-1. 单元层：normalize_lang 解析、t() 按语言取值、回退链
-2. API 层：Accept-Language 头经中间件注入后，错误提示真的按语言返回
+1. 单元层：normalize_lang 固定西语、t() 回退链
+2. API 层：不同 Accept-Language 下错误提示均保持西语
 """
 from sqlmodel import Session
 
@@ -14,7 +14,7 @@ from app.models import AutoPart
 # ---------- 单元层 ----------
 
 def test_supported_langs_and_default():
-    assert set(SUPPORTED_LANGS) == {"es", "zh", "en"}
+    assert SUPPORTED_LANGS == ("es",)
     assert DEFAULT_LANG == "es"
 
 
@@ -29,27 +29,28 @@ def test_all_keys_have_three_langs():
 
 
 def test_normalize_lang_parsing():
-    assert normalize_lang("zh-CN") == "zh"
-    assert normalize_lang("zh-CN,zh;q=0.9,en;q=0.8") == "zh"
-    assert normalize_lang("en-US,en;q=0.9") == "en"
+    assert normalize_lang("zh-CN") == "es"
+    assert normalize_lang("zh-CN,zh;q=0.9,en;q=0.8") == "es"
+    assert normalize_lang("en-US,en;q=0.9") == "es"
     assert normalize_lang("es-VE") == "es"
-    assert normalize_lang("fr-FR") == "es"      # 不支持 -> 回退默认
+    assert normalize_lang("fr-FR") == "es"
     assert normalize_lang("de,fr;q=0.5") == "es"
     assert normalize_lang("") == "es"
     assert normalize_lang(None) == "es"
 
 
-def test_t_three_langs():
-    tok = set_lang("zh")
-    try:
-        assert "库存不足" in t("INSUFFICIENT_STOCK", part_name="X", available=5)
-    finally:
-        reset_lang(tok)
-    tok = set_lang("en")
-    try:
-        assert "Insufficient stock" in t("INSUFFICIENT_STOCK", part_name="X", available=5)
-    finally:
-        reset_lang(tok)
+def test_t_unsupported_langs_fall_back_to_es():
+    for lang in ("zh", "en", "xx"):
+        tok = set_lang(lang)
+        try:
+            assert "Stock insuficiente" in t(
+                "INSUFFICIENT_STOCK", part_name="X", available=5
+            )
+        finally:
+            reset_lang(tok)
+
+
+def test_t_spanish():
     tok = set_lang("es")
     try:
         assert "Stock insuficiente" in t("INSUFFICIENT_STOCK", part_name="X", available=5)
@@ -88,20 +89,20 @@ def _debt_payload(oem: str) -> dict:
     }
 
 
-def test_accept_language_zh(client, session: Session):
+def test_accept_language_zh_still_returns_spanish(client, session: Session):
     _mk_part(session, "I18N-ZH")
     r = client.post("/api/pos/orders", json=_debt_payload("I18N-ZH"),
                     headers={"Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"})
     assert r.status_code == 400, r.text
-    assert "挂账客户不存在" in r.json().get("detail", ""), r.json()
+    assert "Cliente a crédito no existe" in r.json().get("detail", ""), r.json()
 
 
-def test_accept_language_en(client, session: Session):
+def test_accept_language_en_still_returns_spanish(client, session: Session):
     _mk_part(session, "I18N-EN")
     r = client.post("/api/pos/orders", json=_debt_payload("I18N-EN"),
                     headers={"Accept-Language": "en-US,en;q=0.9"})
     assert r.status_code == 400, r.text
-    assert "Credit client does not exist" in r.json().get("detail", ""), r.json()
+    assert "Cliente a crédito no existe" in r.json().get("detail", ""), r.json()
 
 
 def test_accept_language_unsupported_falls_back_to_es(client, session: Session):
