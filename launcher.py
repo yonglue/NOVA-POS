@@ -117,8 +117,12 @@ def main():
 
     HOST, PORT = "127.0.0.1", 8000
 
-    t = threading.Thread(target=_start_uvicorn, args=(HOST, PORT, log_file), daemon=True)
-    t.start()
+    # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
+    if _wait_server_ready(HOST, PORT, timeout=2):
+        logger.info("检测到后台服务已在运行，跳过内置启动。")
+    else:
+        t = threading.Thread(target=_start_uvicorn, args=(HOST, PORT, log_file), daemon=True)
+        t.start()
 
     logger.info("等待后端就绪...")
     if not _wait_server_ready(HOST, PORT, timeout=60):
