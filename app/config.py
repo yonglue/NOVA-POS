@@ -72,7 +72,7 @@ BCV_SCRAPE_TIMEOUT: int = 10
 BCV_API_TIMEOUT: int = 2
 
 # 生成报价单后回传给前端的下载地址前缀
-PUBLIC_BASE_URL: str = os.getenv("TK_PUBLIC_BASE_URL", "http://localhost:8000")
+PUBLIC_BASE_URL: str = os.getenv("TK_PUBLIC_BASE_URL", "").strip()
 
 # 允许跨站访问的前端来源（逗号分隔）
 # 单独配置以避免 allow_origins=["*"] 与 allow_credentials=True 共存的非法/不安全组合

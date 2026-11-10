@@ -49,6 +49,7 @@ def delete_quotation(
 
 @router.post("/api/quotations/generate")
 def generate_and_save_quotation(
+    request: Request,
     payload: CreateQuotationRequest,
     actor: Actor = Depends(RequirePermission("pos:access")),
     session: Session = Depends(get_session),
@@ -172,7 +173,8 @@ def generate_and_save_quotation(
     return {
         "status": "success",
         "quotation_no": quotation_no,
-        "pdf_url": f"{PUBLIC_BASE_URL}/api/quotation/pdf/download?quotation_no={quotation_no}",
+        "pdf_url": (PUBLIC_BASE_URL.rstrip("/") if PUBLIC_BASE_URL else str(request.base_url).rstrip("/"))
+                   + f"/api/quotation/pdf/download?quotation_no={quotation_no}",
         "printData": print_payload  # 👈 前端拿到这个对象后直接 websocket 发送即可实现一模一样的 42 列打印
     }
 

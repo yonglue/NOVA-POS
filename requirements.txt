@@ -38,3 +38,8 @@ pandas
 httpx2==2.13.0
 psycopg[binary]
 PyMuPDF
+
+# --- Windows 桌面窗口 (launcher.py 必需) ---
+pywebview==5.4
+pythonnet==3.0.5
+clr-loader==0.2.7
