@@ -7,6 +7,10 @@
 """
 import os
 import sys
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, 'w', encoding='utf-8')
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, 'w', encoding='utf-8')
 import logging
 import threading
 import time
@@ -153,21 +157,32 @@ def init_database():
     import psycopg
     from app.config import DATABASE_URL
     import urllib.parse
-    import sys
+    import logging
+    from pathlib import Path
+
+    base_dir = _get_base_dir()
+    log_dir = base_dir / "logs"
+    log_dir.mkdir(exist_ok=True)
+    log_file = log_dir / "init_db.log"
+
+    logging.basicConfig(filename=log_file, level=logging.INFO, format='%(asctime)s %(message)s')
+
+    def log_print(msg):
+        print(msg)
+        logging.info(msg)
 
     pg_pass = os.environ.get("PG_SUPER_PASS")
     if not pg_pass:
-        print("[ERROR] PG_SUPER_PASS not provided.")
+        log_print("[ERROR] PG_SUPER_PASS not provided.")
         sys.exit(1)
 
-    # 解析 DATABASE_URL
     parsed = urllib.parse.urlparse(DATABASE_URL)
     db_pass = urllib.parse.unquote(parsed.password or "")
     db_name = parsed.path.lstrip("/")
     db_user = parsed.username
 
     try:
-        # 连默认的 postgres 库
+        log_print(f"[INFO] Connecting to PG to create user {db_user} and db {db_name}")
         conn = psycopg.connect(host="localhost", port=5432, user="postgres", password=pg_pass, autocommit=True)
         with conn.cursor() as cur:
             cur.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (db_user,))
@@ -181,9 +196,9 @@ def init_database():
                 cur.execute(f"CREATE DATABASE {db_name} OWNER {db_user} ENCODING 'UTF8';")
             
             cur.execute(f"GRANT ALL PRIVILEGES ON DATABASE {db_name} TO {db_user};")
-        print("[OK] Database initialized successfully via Python.")
+        log_print("[OK] Database initialized successfully via Python.")
     except Exception as e:
-        print(f"[ERROR] DB init failed: {e}")
+        log_print(f"[ERROR] DB init failed: {e}")
         sys.exit(1)
 
 if __name__ == "__main__":

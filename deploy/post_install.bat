@@ -33,7 +33,7 @@ set "PGPASSFILE=!PGPASS_FILE!"
 
 echo [INFO] Initializing PostgreSQL via built-in Python...
 set "PG_SUPER_PASS=%PG_PASS%"
-"%INSTALL_DIR%\TOSERP.exe" --init-db
+start /wait "" "%INSTALL_DIR%\TOSERP.exe" --init-db
 if errorlevel 1 (
     echo [ERROR] Failed to initialize PG database.
     exit /b 1
