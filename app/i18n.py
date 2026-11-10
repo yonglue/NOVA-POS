@@ -669,15 +669,9 @@ MESSAGES: dict[str, dict[str, str]] = {
 
 
 def normalize_lang(raw: str) -> str:
-    """解析 Accept-Language，支持 es/zh/en，不支持回退 DEFAULT_LANG。
-    例：'zh-CN,zh;q=0.9,en;q=0.8' -> 'zh'；'fr-FR' -> 'es'
+    """生产构建恒返回西语（es）。保留 Accept-Language 解析入口，
+    但不再按客户端语言切换，避免西语市场客户看到英/中报错。
     """
-    if not raw:
-        return DEFAULT_LANG
-    for part in raw.split(","):
-        primary = part.split(";")[0].strip().lower().split("-")[0]
-        if primary in SUPPORTED_LANGS:
-            return primary
     return DEFAULT_LANG
 
 

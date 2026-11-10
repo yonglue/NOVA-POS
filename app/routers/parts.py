@@ -148,7 +148,7 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
     except IntegrityError as e:
         session.rollback()
         error_msg = str(e)
-        logger.exception(f"❌ 数据库保存异常: {error_msg}")
+        logger.exception(f"❌ Error al guardar en base de datos: {error_msg}")
         
         if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
             raise HTTPException(
@@ -166,7 +166,7 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
         username=actor.username,
         role=actor.role,
         action="CREATE_PART",
-        details=f"新增了配件商品: {name} (OEM: {oem}, 税率: {tax_rate}, 库存: {stock}, 售价: ${price}, 进货价: ${cost_price})",
+        details=f"Producto agregado: {name} (OEM: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
     )
 
     session.refresh(new_part)
@@ -248,7 +248,7 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     except IntegrityError as e:
         session.rollback()
         error_msg = str(e)
-        logger.exception(f"❌ 数据库更新异常: {error_msg}")
+        logger.exception(f"❌ Error al actualizar en base de datos: {error_msg}")
         
         if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
             raise HTTPException(
@@ -266,7 +266,7 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
         username=actor.username,
         role=actor.role,
         action="UPDATE_PART",
-        details=f"更新了配件商品档案: {name} (OEM: {oem}, 税率: {tax_rate}, 库存: {stock}, 售价: ${price}, 进货价: ${cost_price})",
+        details=f"Producto actualizado: {name} (OEM: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
     )
 
     return {"status": "success", "message": "Part updated successfully"}
@@ -322,7 +322,7 @@ def delete_part(
         username=actor.username,
         role=actor.role,
         action="DELETE_PART",
-        details=f"删除了配件商品: {part_name} (ID: {part_id})",
+        details=f"Producto eliminado: {part_name} (ID: {part_id})",
     )
 
     return {"status": "success", "message": "Part deleted"}
@@ -437,14 +437,14 @@ def audit_inventory(
             balance_after=part.stock,
             unit_price=part.cost_price or 0.0,
             total_amount=abs(diff) * (part.cost_price or 0.0),
-            customer_or_supplier=f"库存盘点调整|{batch_no}|{operator}",
+            customer_or_supplier=f"Ajuste de inventario|{batch_no}|{operator}",
             timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         session.add(tx)
         changed_count += 1
         
         audit_logs.append(
-            f"盘点调整(批次:{batch_no}): {part.name}(OEM:{part.oem}) 原库存:{old_stock} -> 实盘:{item.actual_stock}，原因:{item.reason or '未填'}"
+            f"Ajuste de inventario (lote:{batch_no}): {part.name}(OEM:{part.oem}) stock anterior:{old_stock} -> real:{item.actual_stock}, motivo:{item.reason or 'No especificado'}"
         )
         
     session.commit()
@@ -458,7 +458,7 @@ def audit_inventory(
             details=log_detail
         )
 
-    return {"status": "success", "message": f"盘点完成，共调整了 {changed_count} 个商品库存"}
+    return {"status": "success", "message": f"Conteo completado, {changed_count} productos ajustados"}
 
 
 
@@ -517,14 +517,14 @@ def mobile_stock_in(
                 balance_after=part.stock + item.quantity,
                 unit_price=unit_cost,
                 total_amount=total_amount,
-                customer_or_supplier=f"移动端极速入库|{batch_no}|{operator}",
+                customer_or_supplier=f"Ingreso rápido móvil|{batch_no}|{operator}",
                 timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             session.add(tx)
             processed_count += 1
             
             audit_logs.append(
-                f"移动端扫码入库(批次:{batch_no}): {part.name}(OEM:{part.oem}) 原库存:{old_stock} -> 增加:{item.quantity}"
+                f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(OEM:{part.oem}) stock anterior:{old_stock} -> +{item.quantity}"
             )
 
         session.commit()
@@ -538,14 +538,14 @@ def mobile_stock_in(
                 details=log_detail
             )
 
-        return {"status": "success", "message": f"成功入库 {processed_count} 种商品"}
+        return {"status": "success", "message": f"{processed_count} productos ingresados exitosamente"}
 
     except HTTPException:
         session.rollback()
         raise
     except Exception as e:
         session.rollback()
-        logger.exception(f"❌ 极速入库发生异常，已回滚: {e}")
+        logger.exception(f"❌ Error en ingreso rápido, rollback ejecutado: {e}")
         raise HTTPException(status_code=500, detail=t("PART_STOCKIN_FAILED"))
 
 # ══════════════════════════ 移动端分页接口 ══════════════════════════

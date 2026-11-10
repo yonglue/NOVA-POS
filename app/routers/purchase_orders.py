@@ -126,7 +126,7 @@ def delete_supplier(
 
     session.delete(sup)
     session.commit()
-    return {"status": "success", "message": "供应商已删除"}
+    return {"status": "success", "message": "Proveedor eliminado"}
 
 
 # ──────────────────────────── 供应商付款 ────────────────────────────
@@ -224,15 +224,15 @@ def pay_supplier(
 
     session.commit()
 
-    rate_desc = f"，汇率 {rate_snapshot.rate}（{rate_snapshot.source}）" if rate_snapshot else ""
+    rate_desc = f", tasa {rate_snapshot.rate} ({rate_snapshot.source})" if rate_snapshot else ""
     log_action(
         session, actor.username, actor.role, "SUPPLIER_PAYMENT",
-        f"向供应商 {sup.name} 付款: ${amount_usd:.2f} USD（原币 {payload.amount_paid} {payload.currency}{rate_desc}）",
+        f"Pago a proveedor {sup.name}: ${amount_usd:.2f} USD (moneda original {payload.amount_paid} {payload.currency}{rate_desc})",
     )
     remaining_debt_after = round(float(current_debt) - float(amount_usd), 2)
     return {
         "status": "success",
-        "message": "付款成功",
+        "message": "Pago registrado con éxito",
         "amount_usd": float(amount_usd),
         "allocations": allocations,
         "remaining_debt": remaining_debt_after,
@@ -248,11 +248,11 @@ def create_purchase_order(
 ):
     supplier_name = payload.supplier_name.strip()
     if not supplier_name:
-        supplier_name = "默认供应商 / 散客"
+        supplier_name = "Proveedor general / Cliente ocasional"
         
     supplier = session.exec(select(Supplier).where(Supplier.name == supplier_name)).first()
     if not supplier:
-        supplier = Supplier(name=supplier_name, contact_person="默认联系人", debt_usd=0.0)
+        supplier = Supplier(name=supplier_name, contact_person="Contacto predeterminado", debt_usd=0.0)
         session.add(supplier)
         session.flush()
 
@@ -294,10 +294,10 @@ def create_purchase_order(
         username=actor.username,
         role=actor.role,
         action="CREATE_PURCHASE_ORDER",
-        details=f"创建采购单: {po_no}, 供应商: {supplier_name}, 预估总价: ${total_amount_usd:.2f}",
+        details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, total estimado: ${total_amount_usd:.2f}",
     )
 
-    return {"status": "success", "po_id": po_id, "po_no": po_no, "message": "采购订单创建成功（待收货入库）"}
+    return {"status": "success", "po_id": po_id, "po_no": po_no, "message": "Orden de compra creada (pendiente de recepción)"}
 
 
 @router.put("/api/purchase-orders/{po_id}/cancel")
@@ -316,8 +316,8 @@ def cancel_purchase_order(
     session.add(po)
     session.commit()
     
-    log_action(session, actor.username, actor.role, "CANCEL_PURCHASE_ORDER", f"作废采购单: {po.po_no}")
-    return {"status": "success", "message": "采购单已作废"}
+    log_action(session, actor.username, actor.role, "CANCEL_PURCHASE_ORDER", f"Anular orden de compra: {po.po_no}")
+    return {"status": "success", "message": "Orden de compra anulada"}
 
 
 @router.post("/api/purchase-orders/{po_id}/receive")
@@ -370,13 +370,13 @@ def receive_purchase_order(
             username=actor.username,
             role=actor.role,
             action="RECEIVE_PURCHASE_ORDER",
-            details=f"采购收货完成: {po.po_no}, 供应商: {supplier.name if supplier else '未知'}, 总金额: ${total_order_amount:.2f}",
+            details=f"Recepción de compra completada: {po.po_no}, proveedor: {supplier.name if supplier else 'Desconocido'}, total: ${total_order_amount:.2f}",
         )
 
         return {
             "status": "success",
             "po_id": po_id,
-            "message": "收货成功：库存已增加、流水已记录、供应商应付账款已累加！",
+            "message": "Recepción exitosa: stock incrementado, movimiento registrado, cuenta por pagar acumulada",
         }
 
     except HTTPException:
@@ -387,7 +387,7 @@ def receive_purchase_order(
         raise HTTPException(status_code=409, detail=t("PO_PART_CONFLICT"))
     except Exception as e:
         session.rollback()
-        logger.exception(f"❌ 采购收货发生严重异常，已执行事务回滚。错误详情: {e}")
+        logger.exception(f"❌ Error grave en recepción de compra, rollback ejecutado. Detalle: {e}")
         raise HTTPException(status_code=500, detail=t("PO_RECEIVE_FAILED", error=str(e)))
 
 

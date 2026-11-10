@@ -159,7 +159,7 @@ def create_pos_order(
 
         log_action(
             session, actor.username, actor.role, "POS_ORDER",
-            f"POS开单完成, 单号: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, 总计: ${total_usd:.2f}"
+            f"POS venta completada, N°: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
         )
 
         return {"status": "success", "order_no": order_no, "order_id": order_id}
@@ -175,7 +175,7 @@ def create_pos_order(
         raise
     except Exception as e:
         session.rollback()
-        logger.exception(f"❌ 结账异常: {e}")
+        logger.exception(f"❌ Error en cobro: {e}")
         raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
 
 
@@ -295,16 +295,16 @@ def refund_pos_order(
         pos_checkout.process_refund_transactions(session, order, order_no)
 
         session.commit()
-        log_action(session, actor.username, actor.role, "POS_REFUND", f"执行POS退货, 单号: {order_no}")
+        log_action(session, actor.username, actor.role, "POS_REFUND", f"Ejecutar devolución POS, N°: {order_no}")
         
-        return {"status": "success", "message": f"订单 {order_no} 已成功退货并回滚库存！"}
+        return {"status": "success", "message": f"Pedido {order_no} devuelto y stock revertido exitosamente"}
         
     except HTTPException:
         session.rollback()
         raise
     except Exception as e:
         session.rollback()
-        logger.exception(f"❌ 退货发生异常: {e}")
+        logger.exception(f"❌ Error en devolución: {e}")
         raise HTTPException(status_code=500, detail=t("REFUND_INTERNAL_ERROR"))
 
 
@@ -365,7 +365,7 @@ def delete_held_order(
         raise HTTPException(status_code=404, detail=t("HELD_ORDER_NOT_FOUND"))
     session.delete(held)
     session.commit()
-    return {"status": "success", "message": "挂单已成功清除"}
+    return {"status": "success", "message": "Pedido en espera eliminado"}
 
 
 @router.post("/api/pos/shift-handover")
@@ -407,11 +407,11 @@ def create_shift_handover(
         actor.username,
         actor.role,
         "SHIFT_HANDOVER",
-        f"完成收银交接班归档, 实盘现金: ${float(payload.actual_cash_usd):.2f}, "
-        f"总计营业额: ${float(payload.system_total_usd):.2f}",
+        f"Cierre de caja archivado, efectivo real: ${float(payload.actual_cash_usd):.2f}, "
+        f"ventas totales: ${float(payload.system_total_usd):.2f}",
     )
 
-    return {"status": "success", "message": "交接班归档成功"}
+    return {"status": "success", "message": "Cierre de caja archivado exitosamente"}
 
 
 @router.get("/api/pos/shift-records")

@@ -26,6 +26,7 @@ router = APIRouter(tags=["导入导出"])
 def _csv_response(rows, header, filename: str) -> StreamingResponse:
     """把二维行数据渲染成带 BOM 无关的 UTF-8 CSV 下载响应。"""
     output = io.StringIO()
+    output.write("\ufeff")  # UTF-8 BOM，Excel (Windows) 打开 CSV 才不乱码
     writer = csv.writer(output)
     writer.writerow(header)
 
@@ -79,7 +80,7 @@ def export_transactions_excel(
     return _csv_response(
         ([t.id, t.timestamp, t.part_oem, t.part_name, t.type, t.quantity,
           t.unit_price, t.total_amount, t.customer_or_supplier] for t in txs),
-        ["单据编号", "时间", "OEM编号", "配件名称", "操作类型", "数量", "单价(USD)", "总金额(USD)", "客户/供应商"],
+        ["N° Documento", "Fecha", "N° OEM", "Nombre", "Tipo Operación", "Cantidad", "Precio Unit. (USD)", "Total (USD)", "Cliente/Proveedor"],
         "TOS_Transactions.csv",
     )
 
@@ -89,7 +90,7 @@ def export_quotations_excel(session: Session = Depends(get_session)):
     quotes = session.exec(select(QuotationRecord)).all()
     return _csv_response(
         ([q.quotation_no, q.timestamp, q.client_name, q.total_usd, q.total_bs, q.bcv_rate] for q in quotes),
-        ["报价单号", "生成时间", "客户名称", "总价(USD)", "总价(Bs.)", "当时BCV汇率"],
+        ["N° Cotización", "Fecha Generación", "Cliente", "Total (USD)", "Total (Bs.)", "Tasa BCV"],
         "TOS_Quotations.csv",
     )
 
@@ -104,7 +105,7 @@ def export_audit_logs(
         username=actor.username,
         role=actor.role,
         action="EXPORT_AUDIT_LOGS",
-        details="导出了系统安全操作审计日志报表 (CSV)",
+        details="Se exportó el reporte de auditoría de seguridad (CSV)",
     )
     logs = session.exec(select(AuditLog).order_by(AuditLog.id.desc())).all()
     return _csv_response(
@@ -152,7 +153,7 @@ async def import_parts_csv(file: UploadFile = File(...), session: Session = Depe
             
             headers = [str(cell.value).strip() if cell.value else "" for cell in ws[1]]
             
-            if not any(h in headers for h in ["OEM编号", "oem", "OEM"]):
+            if not any(h in headers for h in ["N° OEM", "OEM编号", "oem", "OEM"]):
                 raise HTTPException(status_code=400, detail=t("EXPORT_EXCEL_HEADER"))
 
             for row in ws.iter_rows(min_row=2, values_only=True):
@@ -163,7 +164,7 @@ async def import_parts_csv(file: UploadFile = File(...), session: Session = Depe
             reader = csv.DictReader(io.StringIO(decoded))
             fieldnames = [f.strip() for f in reader.fieldnames] if reader.fieldnames else []
             
-            if not any(h in fieldnames for h in ["OEM编号", "oem", "OEM"]):
+            if not any(h in fieldnames for h in ["N° OEM", "OEM编号", "oem", "OEM"]):
                 raise HTTPException(status_code=400, detail=t("EXPORT_CSV_HEADER"))
                 
             for r in reader:
@@ -177,13 +178,13 @@ async def import_parts_csv(file: UploadFile = File(...), session: Session = Depe
 
     # 2. 逐行处理
     for idx, row in enumerate(rows, start=2):
-        oem = str(row.get("oem") or row.get("OEM") or row.get("OEM编号") or "").strip()
-        name = str(row.get("name") or row.get("配件名称") or row.get("Name") or "").strip()
+        oem = str(row.get("N° OEM") or row.get("oem") or row.get("OEM") or row.get("OEM编号") or "").strip()
+        name = str(row.get("name") or row.get("Nombre") or row.get("配件名称") or row.get("Name") or "").strip()
 
         if not oem or not name:
             skipped_count += 1
             if len(errors) < 5:
-                errors.append(f"第 {idx} 行: 缺少 OEM编号 或 配件名称")
+                errors.append(f"Fila {idx}: falta N° OEM o Nombre")
             continue
 
         def safe_float(val):
@@ -193,14 +194,29 @@ async def import_parts_csv(file: UploadFile = File(...), session: Session = Depe
             try: return int(val or 0)
             except: return 0
 
-        stock_val = safe_int(row.get("stock") or row.get("库存数量"))
-        price_val = safe_float(row.get("price") or row.get("销售价(USD)"))
-        cost_price_val = safe_float(row.get("cost_price") or row.get("进货价(USD)"))
-        
-        brand = str(row.get("brand") or row.get("品牌") or "GENERAL").strip() or "GENERAL"
-        category = str(row.get("category") or row.get("分类") or "未分类").strip()
-        bin_loc = str(row.get("bin_location") or row.get("货架位") or "Estante A-1").strip()
-        cross_refs = str(row.get("cross_references") or row.get("交叉参考号") or "").strip()
+        # 表头别名（西语模板 / 英文 / 历史中文），大小写与首尾空格不敏感
+        def _ci(key):
+            target = str(key).strip().lower()
+            for k, v in row.items():
+                if k is not None and str(k).strip().lower() == target:
+                    return v
+            return None
+
+        def _pick(*names, default=""):
+            for n in names:
+                v = _ci(n)
+                if v is not None and str(v).strip() != "":
+                    return v
+            return default
+
+        stock_val = safe_int(_pick("stock", "Stock", "库存数量", default=0))
+        price_val = safe_float(_pick("price", "Precio Venta (USD)", "销售价(USD)", default=0))
+        cost_price_val = safe_float(_pick("cost_price", "Precio Compra (USD)", "进货价(USD)", default=0))
+
+        brand = str(_pick("brand", "Marca", "品牌", default="GENERAL")).strip() or "GENERAL"
+        category = str(_pick("category", "Categoría", "分类", default="Sin categoría")).strip() or "Sin categoría"
+        bin_loc = str(_pick("bin_location", "Ubicación", "货架位", default="Estante A-1")).strip() or "Estante A-1"
+        cross_refs = str(_pick("cross_references", "Ref. Cruzada", "交叉参考号", default="")).strip()
 
         existing = session.exec(select(AutoPart).where(AutoPart.oem == oem, AutoPart.brand == brand)).first()
         if existing:
@@ -262,10 +278,10 @@ def export_parts_template():
     """下载商品导入的 Excel 模板 (带下拉框，统一中英文)"""
     wb = Workbook()
     ws = wb.active
-    ws.title = "商品导入模板"
+    ws.title = "Plantilla de Importación"
 
     # 补齐了进货价和交叉参考号
-    headers = ["OEM编号", "配件名称", "品牌", "分类", "库存数量", "销售价(USD)", "进货价(USD)", "货架位", "交叉参考号"]
+    headers = ["N° OEM", "Nombre", "Marca", "Categoría", "Stock", "Precio Venta (USD)", "Precio Compra (USD)", "Ubicación", "Ref. Cruzada"]
     ws.append(headers)
 
     # 美化表头
@@ -284,7 +300,7 @@ def export_parts_template():
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = width
 
     # 示例数据
-    ws.append(["17801-74060", "空气滤清器", "Toyota", "滤清器", 10, 15.50, 10.00, "A-1-2", "WIX: 51348"])
+    ws.append(["17801-74060", "Filtro de aire", "Toyota", "Filtros", 10, 15.50, 10.00, "A-1-2", "WIX: 51348"])
 
     file_stream = io.BytesIO()
     wb.save(file_stream)

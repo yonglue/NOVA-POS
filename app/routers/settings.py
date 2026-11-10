@@ -57,8 +57,8 @@ def update_settings(
     session.commit()
 
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_SETTINGS",
-               details=f"更新系统公司抬头配置: {settings.company_name}")
-    return {"status": "success", "message": "系统抬头配置已保存"}
+               details=f"Actualizar configuración de empresa: {settings.company_name}")
+    return {"status": "success", "message": "Configuración de la empresa guardada"}
 
 @router.get("/api/settings/bcv-rate")
 def get_bcv_rate(session: Session = Depends(get_session)):
@@ -77,7 +77,7 @@ def update_bcv_rate(
     session.commit()
     
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
-               details=f"手动更新汇率为: {settings.bcv_rate}")
+               details=f"Actualización manual de tasa: {settings.bcv_rate}")
     return {"status": "success", "rate": settings.bcv_rate}
 
 @router.post("/api/settings/cleanup")
@@ -89,7 +89,7 @@ def cleanup_database(
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             conn.execute(text("VACUUM;"))
         log_action(session=session, username=actor.username, role=actor.role, action="DB_CLEANUP",
-                   details="执行数据库 VACUUM 空间清理与碎片整理")
-        return {"status": "success", "message": "数据库清理成功！"}
+                   details="Ejecutando VACUUM y limpieza de fragmentación")
+        return {"status": "success", "message": "Limpieza de base de datos exitosa"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=t("SETTINGS_CLEANUP_FAILED", error=str(e)))

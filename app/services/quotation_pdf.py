@@ -34,13 +34,13 @@ def register_fonts() -> bool:
 
     if not os.path.exists(regular_path):
         raise FileNotFoundError(
-            f"未找到 PDF 字体文件: {regular_path}。"
-            "请确保 assets/fonts/NotoSans-Regular.ttf 存在。"
+            f"Archivo de fuente PDF no encontrado: {regular_path}. "
+            "Asegúrese de que assets/fonts/NotoSans-Regular.ttf exista."
         )
     if not os.path.exists(bold_path):
         raise FileNotFoundError(
-            f"未找到 PDF 粗体文件: {bold_path}。"
-            "请确保 assets/fonts/NotoSans-Bold.ttf 存在。"
+            f"Archivo de fuente PDF negrita no encontrado: {bold_path}. "
+            "Asegúrese de que assets/fonts/NotoSans-Bold.ttf exista."
         )
 
     pdfmetrics.registerFont(TTFont(FONT_FAMILY, regular_path))
@@ -70,31 +70,10 @@ TEXTS = {
         "subtotal": "Subtotal", "total_usd": "Total USD", "total_ves": "Total VES (BCV)",
         "thanks": "¡Gracias por su preferencia! - Tostiyk (TK) Repuestos para Vehículos Pesados y Livianos.",
     },
-    "zh": {
-        "comp_subtitle": "委内瑞拉 特鲁希略省 巴莱拉", "invoice_no": "单号", "date": "日期",
-        "company_info": "[ 公司信息 ]", "vendor": "销售员", "seller_phone": "销售电话",
-        "company_phone": "公司电话", "address": "地址", "client_info": "[ 客户档案 ]",
-        "client": "客户名称", "phone": "联系电话", "default_client": "散客 / 默认客户",
-        "default_address": "委内瑞拉本地", "sku": "SKU / OEM", "desc": "商品描述",
-        "unit_price": "单价", "qty": "数量", "subtotal": "小计", "total_usd": "总计 USD",
-        "total_ves": "总计 VES (BCV)", "thanks": "感谢惠顾！- Tostiyk (TK) 重型与轻型汽车配件专营。",
-    },
-    "en": {
-        "comp_subtitle": "Valera, Trujillo - Venezuela", "invoice_no": "Invoice No", "date": "Date",
-        "company_info": "[ Company Information ]", "vendor": "Salesperson", "seller_phone": "Sales Phone",
-        "company_phone": "Company Phone", "address": "Address", "client_info": "[ Client Information ]",
-        "client": "Client", "phone": "Phone", "default_client": "General Client",
-        "default_address": "Valera / Local", "sku": "SKU / OEM", "desc": "Description",
-        "unit_price": "Unit Price", "qty": "Qty", "subtotal": "Subtotal", "total_usd": "Total USD",
-        "total_ves": "Total VES (BCV)", "thanks": "Thank you for your business! - Tostiyk (TK) Heavy & Light Duty Auto Parts.",
-    },
 }
 
 def normalize_lang(raw_lang: Optional[str]) -> str:
-    if isinstance(raw_lang, str) and ("zh" in raw_lang.lower() or "cn" in raw_lang.lower()):
-        return "zh"
-    if isinstance(raw_lang, str) and "en" in raw_lang.lower():
-        return "en"
+    # 单语部署：报价单恒西语
     return "es"
 
 
@@ -221,10 +200,8 @@ def build_quotation_pdf(
             d_qty = Decimal(str(item.quantity))
             subtotal = (d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-            # 单语部署：清掉商品名里的中文字符（历史数据保护）
-            clean_name = re.sub(r"[\u4e00-\u9fa5]", "", item.name).strip()
-            if not clean_name:
-                clean_name = f"Repuesto OEM {item.oem}"
+            # 单语部署：商品名原样保留（历史中文名如存在，按原文打印，不静默截断）
+            clean_name = item.name.strip() or f"Repuesto OEM {item.oem}"
 
             table_data.append([
                 Paragraph(str(item.oem), td_style),
@@ -285,4 +262,4 @@ def build_quotation_pdf(
 
         doc.build(story, onFirstPage=draw_fixed_footer, onLaterPages=draw_fixed_footer)
     except Exception as e:
-        print(f"PDF 生成异常: {e}")
+        print(f"Error al generar PDF: {e}")
