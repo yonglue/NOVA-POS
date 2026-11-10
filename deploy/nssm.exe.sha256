@@ -4,6 +4,6 @@
 # Extract : win64/nssm.exe -> deploy/nssm.exe
 # Verify  : certutil -hashfile deploy\nssm.exe SHA256
 #
-# Paste the actual hex output below (replace this line), then commit.
+# SHA256 from the official NSSM 2.24 release archive.
 # Reject any future build whose SHA256 differs without a documented upgrade.
-REPLACE_WITH_SHA256_OF_NSSM_2.24_WIN64_EXE
+f689ee9af94b00e9e3f0bb072b34caaf207f32dcb4f5782fc9ca351df9a06c97

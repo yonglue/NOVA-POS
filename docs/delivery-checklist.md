@@ -32,7 +32,7 @@
 
 ### 其他准备
 
-- [ ] 下载 NSSM 2.24，取 `win64/nssm.exe` 放到 `deploy/`
+- [x] 下载 NSSM 2.24，取 `win64/nssm.exe` 放到 `deploy/`，SHA256 已记录于 `deploy/nssm.exe.sha256`
 - [ ] 下载 PostgreSQL 16 Windows 安装包
 - [ ] 私钥双备份就位（iCloud + 第二介质），FileVault 已开
 - [ ] `issue_license.py` 能在本机跑通签发
