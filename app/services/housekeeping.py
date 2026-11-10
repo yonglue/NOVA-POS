@@ -3,9 +3,10 @@ from pathlib import Path
 from datetime import datetime, timedelta
 import logging
 
-# 假设你的备份都在项目根目录的 backups 文件夹下
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-BACKUP_DIR = BASE_DIR / "backups"
+# 备份目录统一走 config.BACKUP_DIR（冻结后是 exe 同级）
+from app.config import BACKUP_DIR as _CFG_BACKUP_DIR
+BASE_DIR = _CFG_BACKUP_DIR.parent
+BACKUP_DIR = _CFG_BACKUP_DIR
 
 logger = logging.getLogger("housekeeping")
 
@@ -20,9 +21,9 @@ def cleanup_old_backups(retention_days=30):
     deleted_count = 0
     
     # 遍历 backups 目录下所有 .db 文件
-    for file_path in BACKUP_DIR.glob("*.db"):
-        # 只处理自动备份的文件名 (格式通常包含 backup_202xxxxx_xxxxxx)
-        if not file_path.name.startswith("backup_"):
+    for file_path in BACKUP_DIR.glob("backup_*"):
+        # 只处理自动备份，接受 .db / .sql / .dump / .zip
+        if file_path.suffix.lower() not in (".db", ".sql", ".dump", ".zip"):
             continue
             
         try:

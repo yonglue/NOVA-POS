@@ -4,9 +4,11 @@ import subprocess
 from datetime import datetime
 from app.database import engine
 
-# 设定备份文件夹（存放在项目根目录的 backups 下）
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BACKUP_DIR = os.path.join(BASE_DIR, "backups")
+# 备份目录统一走 config.BACKUP_DIR（冻结后是 exe 同级），
+# 与 backup_daily.bat 的 C:\TOS-ERP\backups 保持一致。
+from app.config import BACKUP_DIR as _CFG_BACKUP_DIR
+BASE_DIR = str(_CFG_BACKUP_DIR.parent)
+BACKUP_DIR = str(_CFG_BACKUP_DIR)
 os.makedirs(BACKUP_DIR, exist_ok=True)
 
 def _cleanup_old_backups(ext: str):
@@ -56,7 +58,7 @@ def perform_backup():
             print(f"✅ PostgreSQL 备份成功: {backup_filename}")
             return True
         except FileNotFoundError:
-            print("❌ PG 备份失败：系统中未找到 pg_dump 命令。请在终端执行 brew install postgresql 安装。")
+            print("❌ Respaldo PG fallido: pg_dump no encontrado. Verifique que PostgreSQL esté instalado y pg_dump en PATH.")
             return False
         except subprocess.CalledProcessError as e:
             err_msg = e.stderr.decode('utf-8') if e.stderr else str(e)
