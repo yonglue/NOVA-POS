@@ -89,7 +89,7 @@ def upgrade() -> None:
         )
 
     print(
-        "✅ balance_after 回填完成: %d 行；跳过 %d 行（商品已删除/无法唯一匹配）；未知类型 %d 行"
+        "balance_after 回填完成: %d 行；跳过 %d 行（商品已删除/无法唯一匹配）；未知类型 %d 行"
         % (updated, skipped, unknown)
     )
 

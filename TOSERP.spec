@@ -26,6 +26,14 @@ for meta_pkg in ['psycopg', 'psycopg-binary', 'sqlalchemy', 'fastapi', 'uvicorn'
         pass
 
 # 应用资源文件
+import os
+if not os.path.exists('frontend/dist'):
+    raise SystemExit(
+        "\n[BUILD ERROR] 缺少前端静态文件 'frontend/dist'。\n"
+        "  请先执行 `cd frontend && npm run build` 生成产物，\n"
+        "  或将已编译的 dist 目录放置于源码根目录下。\n"
+    )
+
 datas += [
     ('frontend/dist', 'frontend/dist'),
     ('keys/license_public.pem', 'keys'),

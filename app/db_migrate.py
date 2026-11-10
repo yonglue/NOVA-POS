@@ -49,5 +49,5 @@ def upgrade_to_head(cfg: Config, engine) -> None:
     from alembic import command
     assert_known_revision(cfg, engine)
     if stamp_legacy_if_needed(cfg, engine):
-        print("🩹 历史库无版本记录，已 stamp 到 baseline，继续增量迁移。")
+        print("历史库无版本记录，已 stamp 到 baseline，继续增量迁移。")
     command.upgrade(cfg, "head")

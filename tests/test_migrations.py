@@ -129,7 +129,7 @@ def test_unknown_revision_fails_with_actionable_message(tmp_path):
     )
     res = subprocess.run(
         [sys.executable, "-c", code],
-        cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=180,
+        cwd=str(ROOT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
     )
     assert res.returncode != 0
     assert "cab53f43d344" in (res.stdout + res.stderr)
