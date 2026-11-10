@@ -1,12 +1,12 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    采集本机指纹，生成 TOS ERP License 所需的 machine_id。
+    Recopila la huella de este equipo y genera el machine_id requerido por la Licencia de TOS ERP.
 .DESCRIPTION
-    输出 JSON，包含 machine_id（16 位大写）和每项采集源原始值。
-    用于交付前给客户取机器码，或技术支持排查换件后指纹是否漂移。
+    Salida JSON con machine_id (16 caracteres en mayusculas) y los valores crudos de cada fuente.
+    Uso: obtener el codigo de maquina antes de entregar, o soporte tecnico cuando se cambian piezas.
 .NOTES
-    作者：TOS ERP 技术团队    版本：1.0
+    Autor: Equipo tecnico TOS ERP    Version: 1.0
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -36,7 +36,7 @@ function Get-CpuId {
     return $null
 }
 
-$INVALID = @('', '0', 'None', 'To be filled by O.E.M.', 'Default string', 'Not Specified', 'Unknown')
+$INVALID = @('', '0', 'None', 'To be filled by O.E.M.', 'Default string', 'Not Specified', 'Unknown', 'System Serial Number')
 function Test-Valid($v) { return $v -and ($INVALID -notcontains $v) }
 
 $sources = [ordered]@{
@@ -52,9 +52,9 @@ foreach ($k in $sources.Keys) {
 }
 
 if ($valid.Count -lt 2) {
-    Write-Host "❌ 指纹采集失败：有效源不足 2 个" -ForegroundColor Red
-    Write-Host "   已采集：" ($sources | ConvertTo-Json -Compress)
-    Write-Host "   请联系供应商，提供上面的原始值"
+    Write-Host "ERROR: huella fallida, menos de 2 fuentes validas." -ForegroundColor Red
+    Write-Host "   Recopilado:" ($sources | ConvertTo-Json -Compress)
+    Write-Host "   Contacte al proveedor y envie los valores crudos anteriores."
     exit 1
 }
 
@@ -72,12 +72,12 @@ $result = [ordered]@{
 }
 
 Write-Host ""
-Write-Host "========== TOS ERP 机器指纹 ==========" -ForegroundColor Cyan
-Write-Host "机器码: $mid" -ForegroundColor Green
+Write-Host "========== Huella de maquina TOS ERP ==========" -ForegroundColor Cyan
+Write-Host "Codigo de maquina: $mid" -ForegroundColor Green
 Write-Host ""
-Write-Host "采集源: $($result.fingerprint_sources -join ', ')"
+Write-Host "Fuentes: $($result.fingerprint_sources -join ', ')"
 Write-Host ""
-Write-Host "完整结果（请复制发给供应商）："
+Write-Host "Resultado completo (copie y envie al proveedor):"
 $result | ConvertTo-Json -Depth 4
 Write-Host ""
-Write-Host "提示：把上面的机器码发给我们，我们会签发 License 给您。" -ForegroundColor Yellow
+Write-Host "Sugerencia: envie el codigo de maquina al proveedor para emitir su Licencia." -ForegroundColor Yellow
