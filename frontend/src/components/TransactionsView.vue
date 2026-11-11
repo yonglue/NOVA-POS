@@ -307,6 +307,10 @@
             <p class="font-mono text-sm font-bold text-primary">
               {{ currentTx.timestamp }}
             </p>
+            <div class="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted">
+              <span>{{ tExt.batchLabel }}: {{ currentTxMetadata.batch }}</span>
+              <span>{{ tExt.operatorLabel }}: {{ currentTxMetadata.operator }}</span>
+            </div>
           </div>
           <span
             class="px-3 py-1.5 rounded-lg text-sm font-bold border"
@@ -480,6 +484,13 @@ const handleExport = () => {
 const currentTab = ref("ALL");
 const detailDrawerVisible = ref(false);
 const currentTx = ref(null);
+const currentTxMetadata = computed(() => {
+  const legacyParts = String(currentTx.value?.customer_or_supplier || "").split("|");
+  return {
+    batch: currentTx.value?.batch_no || legacyParts[1] || "-",
+    operator: currentTx.value?.operator || legacyParts[2] || "-",
+  };
+});
 
 const tExt = computed(() => {
   return localize({
@@ -508,6 +519,8 @@ const tExt = computed(() => {
     btnDelete: "Eliminar",
     emptyData: "No se encontraron registros de inventario",
     detailTitle: "Detalle de Transacción",
+    batchLabel: "Lote",
+    operatorLabel: "Operador",
     refundNoDelete:
       "Los reembolsos generados por el sistema no se pueden eliminar.",
     prev: "Anterior",

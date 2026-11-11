@@ -37,6 +37,21 @@
       >
         {{ tExt.tabSuppliers }}
       </button>
+      <button
+        data-testid="tab-suggestions"
+        @click="
+          activeTab = 'suggestions';
+          resetSuggestionPagination();
+        "
+        :class="[
+          'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
+          activeTab === 'suggestions'
+            ? 'border-accent text-accent dark:text-accent'
+            : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
+        ]"
+      >
+        {{ tExt.tabSuggestions }}
+      </button>
     </div>
 
     <!-- 第三层：统一操作栏 -->
@@ -51,7 +66,11 @@
             v-model="orderSearchQuery"
             type="text"
             :placeholder="
-              activeTab === 'orders' ? $tv('Buscar orden...') : $tv('Buscar proveedor...')
+              activeTab === 'orders'
+                ? $tv('Buscar orden...')
+                : activeTab === 'suggestions'
+                  ? $tv('Buscar producto...')
+                  : $tv('Buscar proveedor...')
             "
             class="w-full h-10 bg-surface border border-line rounded-xl px-3 text-xs font-bold outline-none focus:border-accent"
           />
@@ -333,7 +352,7 @@
 
     <!-- ================= 模块二：智能补货 ================= -->
     <div
-      v-if="false"
+      v-if="activeTab === 'suggestions'"
       class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col"
     >
       <div
@@ -465,11 +484,11 @@
           <strong class="text-primary">{{
             Math.min(
               suggestionsCurrentPage * suggestionsPageSize,
-              suggestionsList.length,
+              filteredSuggestions.length,
             )
           }}</strong>
           {{ tExt.of }}
-          <strong class="text-primary">{{ suggestionsList.length }}</strong>
+          <strong class="text-primary">{{ filteredSuggestions.length }}</strong>
           {{ tExt.suggestions }}.
         </span>
 
@@ -499,18 +518,18 @@
 
           <div class="flex items-center gap-1.5">
             <button
-              @click="ordersCurrentPage--"
-              :disabled="ordersCurrentPage === 1"
+              @click="suggestionsCurrentPage--"
+              :disabled="suggestionsCurrentPage === 1"
               class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
             >
               {{ "Anterior" }}
             </button>
             <span class="px-3 py-1 font-mono font-bold text-primary"
-              >{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span
+              >{{ suggestionsCurrentPage }} / {{ suggestionsTotalPages }}</span
             >
             <button
-              @click="ordersCurrentPage++"
-              :disabled="ordersCurrentPage === ordersTotalPages"
+              @click="suggestionsCurrentPage++"
+              :disabled="suggestionsCurrentPage === suggestionsTotalPages"
               class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
             >
               {{ "Siguiente" }}
@@ -1132,10 +1151,6 @@
 </template>
 
 <script setup>
-const props = defineProps({
-  prefillItems: { type: Array, default: null },
-});
-
 import { ref, onMounted, onUnmounted, computed, watch } from "vue";
 import {
   Package,
@@ -1154,7 +1169,7 @@ import {
 import { useI18n, localize } from "../composables/useI18n";
 import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
-import { apiFetch } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import SuppliersView from "./SuppliersView.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
@@ -1167,7 +1182,7 @@ const { t } = useI18n();
 const { showToast } = useNotifications();
 const { partsList, fetchParts, bcvRate } = useInventory();
 
-const emit = defineEmits(["navigate", "clear-prefill"]);
+const emit = defineEmits(["navigate"]);
 
 const tExt = computed(() => {
   return localize({
@@ -1422,18 +1437,32 @@ const suggestionsCurrentPage = ref(1);
 const suggestionsPageSize = 10;
 const jumpSuggestionsPageInput = ref(1);
 
+const filteredSuggestions = computed(() => {
+  const query = orderSearchQuery.value.trim().toLowerCase();
+  if (!query) return suggestionsList.value;
+  return suggestionsList.value.filter(
+    (item) =>
+      item.oem?.toLowerCase().includes(query) ||
+      item.name?.toLowerCase().includes(query) ||
+      item.brand?.toLowerCase().includes(query),
+  );
+});
 const suggestionsTotalPages = computed(
-  () => Math.ceil(suggestionsList.value.length / suggestionsPageSize) || 1,
+  () => Math.ceil(filteredSuggestions.value.length / suggestionsPageSize) || 1,
 );
 const paginatedSuggestions = computed(() => {
   const start = (suggestionsCurrentPage.value - 1) * suggestionsPageSize;
-  return suggestionsList.value.slice(start, start + suggestionsPageSize);
+  return filteredSuggestions.value.slice(start, start + suggestionsPageSize);
 });
 
 const resetSuggestionPagination = () => {
   suggestionsCurrentPage.value = 1;
   jumpSuggestionsPageInput.value = 1;
 };
+
+watch(orderSearchQuery, () => {
+  if (activeTab.value === "suggestions") resetSuggestionPagination();
+});
 
 const handleJumpSuggestionsPage = () => {
   let target = parseInt(jumpSuggestionsPageInput.value);
@@ -1636,12 +1665,16 @@ const fetchSuggestions = async () => {
   try {
     const res = await apiFetch("/api/procurement/suggestions");
     if (res.ok) {
-      suggestionsList.value = await res.json();
+      const data = await res.json();
+      suggestionsList.value = Array.isArray(data) ? data.filter(Boolean) : [];
       selectedSuggestionIds.value = [];
       resetSuggestionPagination();
+    } else {
+      showToast(await readApiError(res), "error");
     }
-  } catch (e) {
-    console.error(e);
+  } catch (error) {
+    console.error("Failed to load procurement suggestions", error);
+    showToast(t.common_extra.networkError, "error");
   }
 };
 
@@ -1689,40 +1722,6 @@ const receiveOrder = (id) => {
     },
   );
 };
-
-watch(
-  () => props.prefillItems,
-  (newItems) => {
-    if (!newItems || newItems.length === 0) return;
-
-    // 重置表单
-    poForm.value = { supplier_name: "", po_no: "", items: [] };
-
-    // 映射数据
-    newItems.forEach((item) => {
-      poForm.value.items.push({
-        oem: item.oem || "",
-        name: item.name || "",
-        brand: item.brand || "GENERAL",
-        quantity: item.suggested_qty || 1,
-        unit_price: item.unit_price || 0,
-        searchQuery: "",
-        showDropdown: false,
-      });
-    });
-
-    // 如果没数据加个空行
-    if (poForm.value.items.length === 0) addPOLine();
-
-    // 打开弹窗
-    isCreateModalVisible.value = true;
-    activeTab.value = "orders";
-
-    // 通知父组件清理
-    emit("clear-prefill");
-  },
-  { immediate: true },
-);
 
 const openCreateModal = () => {
   poForm.value = { supplier_name: "", po_no: "", items: [] };

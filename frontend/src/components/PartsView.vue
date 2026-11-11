@@ -1,56 +1,7 @@
 <!-- src/components/PartsView.vue -->
 <template>
   <div class="space-y-6 max-w-[96rem] mx-auto pb-24">
-    <!-- ==================== 第一层：页面大标题 ==================== -->
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h2 class="text-xl font-bold text-primary flex items-center gap-2">
-          <Package :size="20" class="text-accent dark:text-accent" />
-          {{ t.inventory.title }}
-        </h2>
-        <p class="text-xs text-muted mt-1">
-          {{ $tv('Gestión de cargas y descargas de inventario y precios.') }}
-        </p>
-      </div>
-    </div>
-
-    <!-- ==================== 一级导航 Tabs ==================== -->
-    <div class="flex items-center gap-6 border-b border-line pb-px mt-2 mb-4">
-      <button
-        data-testid="tab-inventory"
-        @click="mainTab = 'inventory'"
-        :class="[
-          'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
-          mainTab === 'inventory'
-            ? 'border-accent text-accent dark:text-accent'
-            : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
-        ]"
-      > {{ $tv('Inventario') }} </button>
-      <button
-        v-if="showAuditTab"
-        data-testid="tab-audit"
-        @click="mainTab = 'audit'"
-        :class="[
-          'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
-          mainTab === 'audit'
-            ? 'border-accent text-accent dark:text-accent'
-            : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
-        ]"
-      > {{ $tv('Auditoría') }} </button>
-      <button
-        data-testid="tab-restock"
-        @click="mainTab = 'restock'"
-        :class="[
-          'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
-          mainTab === 'restock'
-            ? 'border-accent text-accent dark:text-accent'
-            : 'border-transparent text-muted hover:text-primary dark:hover:text-slate-200',
-        ]"
-      > {{ $tv('Reabastecimiento') }} </button>
-    </div>
-
-    <!-- ==================== 主列表区 ==================== -->
-    <div v-show="mainTab === 'inventory'">
+    <div>
       <!-- ==================== 第二层：操作工具栏 ==================== -->
       <div
         class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
@@ -338,8 +289,6 @@
         </div>
       </div>
     </div>
-    <!-- 闭合主列表区 -->
-
     <!-- ==================== 通用右侧 Drawer 详情/编辑 ==================== -->
     <SideDrawer
       :overlay="false"
@@ -434,21 +383,6 @@
       @confirm="confirmBatchDelete"
     />
 
-    <!-- Auditoría 视图 -->
-    <InventoryAuditView
-      v-if="showAuditTab"
-      v-show="mainTab === 'audit'"
-    />
-
-    <!-- Reabastecimiento 视图（已抽成独立组件） -->
-    <RestockSuggestions
-      v-if="mainTab === 'restock'"
-      @create-po-from-suggestions="
-        emit('create-po-from-suggestions', $event)
-      "
-      @navigate-back="mainTab = 'inventory'"
-    />
-
     <!-- 防丢失温馨提示弹窗 -->
     <ConfirmDialog
       :visible="unsavedModalVisible"
@@ -474,15 +408,11 @@
 import { usePermissions } from "../composables/usePermissions";
 const { hasPermission } = usePermissions();
 
-import InventoryAuditView from "./InventoryAuditView.vue";
-import RestockSuggestions from "./parts/RestockSuggestions.vue";
 import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
 import PartEditForm from "./parts/PartEditForm.vue";
-const mainTab = ref("inventory");
-
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
-import { Package, XCircle, Trash2, Plus, PackageX, Printer } from "lucide-vue-next";
+import { XCircle, Trash2, Plus, PackageX, Printer } from "lucide-vue-next";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { autoGenerateBarcode, isValidEan13 } from "../utils/barcode";
@@ -503,7 +433,6 @@ const props = defineProps({
   selectedBrand: String,
   brandsList: Array,
   bcvRate: Number,
-  showAuditTab: { type: Boolean, default: true },
 });
 
 const emit = defineEmits([
@@ -512,7 +441,6 @@ const emit = defineEmits([
   "open-gallery",
   "delete-part",
   "refresh-data",
-  "create-po-from-suggestions",
   "open-audit",
 ]);
 const { t } = useI18n();

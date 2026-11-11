@@ -10,7 +10,17 @@
           @click="activeSection = 'products'"
           :class="tabClass('products')"
         >
-          {{ $tv("Catálogo de productos") }}
+          {{ $tv("Catálogo") }}
+        </button>
+        <button
+          v-if="canViewParts"
+          type="button"
+          data-testid="product-inventory-tab-ledger"
+          :aria-current="activeSection === 'ledger' ? 'page' : undefined"
+          @click="activeSection = 'ledger'"
+          :class="tabClass('ledger')"
+        >
+          {{ $tv("Existencias") }}
         </button>
         <button
           v-if="canManageAudit"
@@ -20,7 +30,7 @@
           @click="activeSection = 'audit'"
           :class="tabClass('audit')"
         >
-          {{ $tv("Ajuste de inventario") }}
+          {{ $tv("Ajustes") }}
         </button>
         <button
           v-if="canViewTransactions"
@@ -30,13 +40,13 @@
           @click="openTransactions"
           :class="tabClass('transactions')"
         >
-          {{ $tv("Historial de inventario") }}
+          {{ $tv("Historial") }}
         </button>
       </nav>
     </div>
 
     <div
-      v-if="activeSection === 'products' && canManageInventory"
+      v-if="activeSection === 'ledger' && canManageInventory"
       class="flex flex-wrap justify-end gap-3"
     >
       <button
@@ -64,7 +74,6 @@
       :selected-brand="selectedBrand"
       :brands-list="brandsList"
       :bcv-rate="bcvRate"
-      :show-audit-tab="false"
       @update:dirty="emit('update:dirty', $event)"
       @update:searchQuery="emit('update:searchQuery', $event)"
       @update:selectedBrand="emit('update:selectedBrand', $event)"
@@ -72,7 +81,11 @@
       @open-gallery="(images, index) => emit('open-gallery', images, index)"
       @delete-part="emit('delete-part', $event)"
       @refresh-data="emit('refresh-data')"
-      @create-po-from-suggestions="emit('create-po-from-suggestions', $event)"
+    />
+
+    <InventoryStockLedger
+      v-else-if="activeSection === 'ledger' && canViewParts"
+      :parts="partsList"
     />
 
     <InventoryAuditView
@@ -105,6 +118,7 @@ import { onMounted, ref } from "vue";
 import { usePermissions } from "../composables/usePermissions";
 import BatchInventoryModal from "./BatchInventoryModal.vue";
 import InventoryAuditView from "./InventoryAuditView.vue";
+import InventoryStockLedger from "./InventoryStockLedger.vue";
 import PartsView from "./PartsView.vue";
 import TransactionsView from "./TransactionsView.vue";
 
@@ -126,7 +140,6 @@ const emit = defineEmits([
   "open-gallery",
   "delete-part",
   "refresh-data",
-  "create-po-from-suggestions",
   "export-transactions",
   "open-tx-modal",
   "delete-tx",
@@ -142,7 +155,15 @@ const canManageInventory = hasPermission("parts:manage");
 const canManageAudit =
   hasPermission("parts:view") && hasPermission("parts:manage");
 const canViewTransactions = hasPermission("transactions:history");
-const activeSection = ref(canViewParts ? "products" : "transactions");
+const activeSection = ref(
+  canViewParts
+    ? "products"
+    : canViewTransactions
+      ? "transactions"
+      : canManageAudit
+        ? "audit"
+        : "products",
+);
 const batchDirection = ref(null);
 
 const openBatchModal = (direction) => {

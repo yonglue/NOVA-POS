@@ -233,7 +233,6 @@
 
           <ProductInventoryView
             @update:dirty="partsIsDirty = $event"
-            @create-po-from-suggestions="handleCreatePoFromSuggestions"
             v-else-if="
               activeTab === 'parts' &&
               isPluginEnabled('auto_parts') &&
@@ -274,8 +273,6 @@
             v-else-if="
               activeTab === 'procurement' && hasPermission('procurement:view')
             "
-            :prefill-items="pendingPoItems"
-            @clear-prefill="pendingPoItems = null"
             @navigate="checkAndSwitchTab"
           />
 
@@ -627,11 +624,6 @@ import GlobalToast from "./components/ui/GlobalToast.vue";
 const ChangePasswordModal = defineAsyncComponent(() => import("./components/ChangePasswordModal.vue"));
 const showChangePwd = ref(false);
 
-const handleCreatePoFromSuggestions = (items) => {
-  pendingPoItems.value = items;
-  activeTab.value = "procurement";
-};
-
 import { FileText, Lock, Plus, XCircle } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
@@ -795,7 +787,6 @@ const {
 const { hasPermission, getDefaultAllowedTab } = usePermissions();
 
 const { isPluginEnabled } = usePlugins();
-const pendingPoItems = ref(null);
 const activeTab = ref(getDefaultAllowedTab());
 
 const {
