@@ -300,17 +300,10 @@ def refund_pos_order(
     order_no = order.order_no
 
     try:
-        # 1. 抢占订单状态
-        claimed = session.exec(
-            update(Order)
-            .where(Order.id == order_id, Order.status != "REFUNDED")
-            .values(status="REFUNDED")
+        # 1. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
+        pos_checkout.process_refund_transactions(
+            session, order, actor.username
         )
-        if claimed.rowcount == 0:
-            raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
-
-        # 2. 调用 Service 处理库存、欠款与资金回滚
-        pos_checkout.process_refund_transactions(session, order, order_no)
 
         session.commit()
         log_action(session, actor.username, actor.role, "POS_REFUND", f"Ejecutar devolución POS, N°: {order_no}")

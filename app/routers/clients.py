@@ -1,6 +1,7 @@
 import logging
 logger = logging.getLogger(__name__)
 
+from datetime import timezone
 from typing import Optional
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
 
@@ -16,7 +17,14 @@ import re
 
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission 
-from app.models import Client, ClientPaymentRecord, InventoryTransaction, Order, _VENEZUELA_TZ
+from app.models import (
+    Client,
+    ClientPaymentRecord,
+    InventoryTransaction,
+    Order,
+    OrderRefundRecord,
+    _VENEZUELA_TZ,
+)
 from app.schemas import ClientPaymentPayload
 from app.services.audit import log_action
 import app.services.client_repayment as client_repay_service
@@ -384,6 +392,121 @@ def get_client_statement(
         headers={"Content-Disposition": f"attachment; filename=client_statement_{client_id}.pdf"}
     )
 
+
+@router.get("/api/clients/{client_id}/statement-data")
+def get_client_statement_data(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view")),
+):
+    """Return a chronological customer debt ledger as JSON."""
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+
+    orders = session.exec(
+        select(Order).where(
+            (Order.client_id == client_id)
+            | ((Order.client_id.is_(None)) & (Order.client_name == client.name))
+        )
+    ).all()
+    payments = session.exec(
+        select(ClientPaymentRecord).where(
+            (ClientPaymentRecord.client_id == client_id)
+            | (
+                (ClientPaymentRecord.client_id.is_(None))
+                & (ClientPaymentRecord.client_name == client.name)
+            )
+        )
+    ).all()
+    refunds = session.exec(
+        select(OrderRefundRecord).where(OrderRefundRecord.client_id == client_id)
+    ).all()
+
+    transactions = []
+
+    def utc_timestamp(value, source_timezone):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=source_timezone)
+        return value.astimezone(timezone.utc)
+
+    for order in orders:
+        timestamp = utc_timestamp(order.created_at, _VENEZUELA_TZ)
+        transactions.append({
+            "timestamp": timestamp.isoformat(),
+            "type": "ORDER_CHARGE",
+            "reference": order.order_no,
+            "amount_usd": round(order.total_usd, 2),
+            "balance_change_usd": round(order.total_usd, 2),
+            "_sort_timestamp": timestamp,
+            "_sort_order": 0,
+        })
+        paid_at_sale = round(order.paid_at_sale_usd or 0.0, 2)
+        if paid_at_sale > 0:
+            transactions.append({
+                "timestamp": timestamp.isoformat(),
+                "type": "POS_PAYMENT",
+                "reference": order.order_no,
+                "amount_usd": paid_at_sale,
+                "balance_change_usd": -paid_at_sale,
+                "_sort_timestamp": timestamp,
+                "_sort_order": 1,
+            })
+
+    for payment in payments:
+        timestamp = utc_timestamp(payment.timestamp, timezone.utc)
+        transactions.append({
+            "timestamp": timestamp.isoformat(),
+            "type": "CLIENT_REPAYMENT",
+            "reference": payment.reference_no or f"PAY-{payment.id}",
+            "amount_usd": round(payment.amount_usd, 2),
+            "payment_method": payment.payment_method,
+            "notes": payment.notes,
+            "balance_change_usd": -round(payment.amount_usd, 2),
+            "_sort_timestamp": timestamp,
+            "_sort_order": 2,
+        })
+
+    for refund in refunds:
+        order = next((item for item in orders if item.id == refund.order_id), None)
+        timestamp = utc_timestamp(refund.created_at, _VENEZUELA_TZ)
+        transactions.append({
+            "timestamp": timestamp.isoformat(),
+            "type": "ORDER_REFUND",
+            "reference": order.order_no if order else f"ORDER-{refund.order_id}",
+            "amount_usd": round(refund.refund_amount_usd, 2),
+            "returned_paid_usd": round(refund.returned_paid_usd, 2),
+            "reversed_debt_usd": round(refund.reversed_debt_usd, 2),
+            "balance_change_usd": -round(refund.reversed_debt_usd, 2),
+            "_sort_timestamp": timestamp,
+            "_sort_order": 3,
+        })
+
+    transactions.sort(
+        key=lambda item: (
+            item["_sort_timestamp"],
+            item["_sort_order"],
+            item["reference"],
+        )
+    )
+    balance = 0.0
+    for transaction in transactions:
+        balance = round(balance + transaction["balance_change_usd"], 2)
+        transaction["balance_after_usd"] = balance
+        transaction.pop("_sort_timestamp")
+        transaction.pop("_sort_order")
+
+    stored_debt = round(client.debt, 2)
+    return {
+        "client_id": client.id,
+        "currency": "USD",
+        "opening_balance_usd": 0.0,
+        "transactions": transactions,
+        "closing_balance_usd": balance,
+        "stored_debt_usd": stored_debt,
+        "balance_difference_usd": round(balance - stored_debt, 2),
+    }
+
 # 🌟 新增：获取客户账龄统计（未到期 / 逾期1-30天 / 逾期31-60天 / 逾期60天以上）
 @router.get("/api/clients/{client_id}/aging")
 def get_client_aging(
@@ -460,6 +583,3 @@ def get_client_statement_image(
     doc.close()
     
     return StreamingResponse(io.BytesIO(img_bytes), media_type="image/png")
-
-
-

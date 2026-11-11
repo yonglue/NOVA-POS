@@ -8,7 +8,14 @@ from typing import List, Optional, Tuple
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
-from app.models import AutoPart, Client, Order, OrderItem, InventoryTransaction
+from app.models import (
+    AutoPart,
+    Client,
+    InventoryTransaction,
+    Order,
+    OrderItem,
+    OrderRefundRecord,
+)
 from app.schemas import POSOrderCreatePayload
 from app.services.numbering import make_order_no
 from app.plugins.fmcg.services import unit as unit_service
@@ -235,9 +242,10 @@ def validate_and_sum_payment_splits(
 
 
 
-def process_refund_transactions(session: Session, order: Order, order_no: str) -> None:
-    """处理退货时的资金与库存回滚"""
-    # 1. 回滚库存
+def process_refund_transactions(
+    session: Session, order: Order, created_by: str
+) -> OrderRefundRecord:
+    """回滚库存与客户账款，并记录全单退款。调用方负责提交事务。"""
     for item in order.items:
         part = session.get(AutoPart, item.part_id) if item.part_id else None
         if part is not None and part.oem != item.oem:
@@ -272,30 +280,55 @@ def process_refund_transactions(session: Session, order: Order, order_no: str) -
             customer_or_supplier=f"退货回滚-{order.client_name}",
         ))
 
-    # 2. 资金回滚（处理欠款 与 退款流水）
-    is_debt = is_debt_payment(order.payment_method)
+    claimed = session.exec(
+        update(Order)
+        .where(Order.id == order.id, Order.status != "REFUNDED")
+        .values(status="REFUNDED")
+    )
+    if claimed.rowcount == 0:
+        raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
+
+    total = money(order.total_usd)
+    paid_at_sale = min(total, max(Decimal("0.00"), money(order.paid_at_sale_usd)))
+    paid_to_date = min(total, max(Decimal("0.00"), money(order.paid_amount_usd)))
+    subsequent_repayments = max(
+        Decimal("0.00"), paid_to_date - paid_at_sale
+    )
+    returned_paid = min(total, paid_at_sale + subsequent_repayments)
+    reversed_debt = max(Decimal("0.00"), total - returned_paid)
+
     client = None
-    if is_debt:
-        if order.client_id is not None:
-            client = session.get(Client, order.client_id)
-        else:
-            candidates = session.exec(select(Client).where(Client.name == order.client_name)).all()
-            if len(candidates) == 1:
-                client = candidates[0]
-        
-        if not client:
-            raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_GONE"))
+    if order.client_id is not None:
+        client = session.get(Client, order.client_id)
+    else:
+        candidates = session.exec(
+            select(Client).where(Client.name == order.client_name)
+        ).all()
+        if len(candidates) == 1:
+            client = candidates[0]
 
-        # 冲减欠款（原子：仅当客户欠款 >= 本单未付金额时才扣减，避免负欠款）
-        unpaid_amount = max(0.0, order.total_usd - (order.paid_amount_usd or 0.0))
-        if unpaid_amount > 0:
-            reversed_debt = session.exec(
-                update(Client)
-                .where(Client.id == client.id, Client.debt >= unpaid_amount)
-                .values(debt=Client.debt - unpaid_amount)
+    if reversed_debt > 0 and client is None:
+        raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_GONE"))
+
+    if reversed_debt > 0:
+        debt_reversal = session.exec(
+            update(Client)
+            .where(
+                Client.id == client.id,
+                Client.debt >= float(reversed_debt),
             )
-            if reversed_debt.rowcount != 1:
-                # client 不存在，或 client.debt < unpaid_amount（数据异常，防止写成负数）
-                raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
+            .values(debt=Client.debt - float(reversed_debt))
+        )
+        if debt_reversal.rowcount != 1:
+            raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
 
-
+    refund_record = OrderRefundRecord(
+        order_id=order.id,
+        client_id=client.id if client else None,
+        refund_amount_usd=float(total),
+        returned_paid_usd=float(returned_paid),
+        reversed_debt_usd=float(reversed_debt),
+        created_by=created_by,
+    )
+    session.add(refund_record)
+    return refund_record

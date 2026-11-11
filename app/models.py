@@ -190,6 +190,24 @@ class Order(SQLModel, table=True):
     )
 
 
+class OrderRefundRecord(SQLModel, table=True):
+    __tablename__ = "order_refund_records"
+    __table_args__ = (
+        Index("ix_order_refund_records_order_id", "order_id", unique=True),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    order_id: int = Field(foreign_key="orders.id")
+    client_id: Optional[int] = Field(default=None, foreign_key="client.id", index=True)
+    refund_amount_usd: float
+    returned_paid_usd: float
+    reversed_debt_usd: float
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    )
+    created_by: str = Field(max_length=100)
+
+
 class OrderItem(SQLModel, table=True):
     __tablename__ = "order_items"
     __table_args__ = (
