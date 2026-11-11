@@ -10,7 +10,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.i18n import t
 from fastapi.responses import FileResponse
-from sqlmodel import Session, select, update
+from sqlmodel import Session, select
 
 from app.config import PUBLIC_BASE_URL, UPLOAD_DIR
 from app.database import get_session
@@ -30,7 +30,9 @@ def get_quotations(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
 ):
-    return session.exec(select(QuotationRecord).order_by(QuotationRecord.id.desc())).all()
+    return session.exec(
+        select(QuotationRecord).order_by(QuotationRecord.id.desc()).limit(500)
+    ).all()
 
 
 @router.delete("/api/quotations/{quotation_id}")
@@ -86,36 +88,6 @@ def generate_and_save_quotation(
 
     # 获取客户的 RIF / 身份证信息以供热敏打印使用
     client_rif = getattr(client_obj, "rif", None) or getattr(client_obj, "ci", None) or "V-00000000"
-
-    pay_method = str(payload.payment_method).lower()
-    is_fiado = any(keyword in pay_method for keyword in ["fiado", "debt", "赊账", "挂账", "credit"])
-
-    if client_obj and is_fiado:
-        projected_debt = Decimal(str(client_obj.debt)) + total_usd_dec
-        
-        if projected_debt > Decimal(str(client_obj.credit_limit)):
-            session.rollback()
-            raise HTTPException(
-                status_code=400,
-                detail=t(
-                    "QUOTE_CREDIT_LIMIT_EXCEEDED",
-                    debt=f"{client_obj.debt:.2f}",
-                    total=f"{total_usd:.2f}",
-                    projected=f"{projected_debt:.2f}",
-                    limit=f"{client_obj.credit_limit:.2f}",
-                ),
-            )
-        claimed = session.exec(
-            update(Client)
-            .where(
-                Client.id == client_obj.id,
-                Client.debt + total_usd <= Client.credit_limit,
-            )
-            .values(debt=Client.debt + total_usd)
-        )
-        if claimed.rowcount == 0:
-            session.rollback()
-            raise HTTPException(status_code=400, detail=t("QUOTE_CREDIT_CONFLICT"))
 
     lang = normalize_lang(getattr(payload, "lang", "es"))
 

@@ -2,7 +2,7 @@
 POS 结账核心业务逻辑。
 注意：此模块内部绝对不能调用 session.commit()，事务控制完全交由路由层负责。
 """
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timedelta
 from typing import List, Optional, Tuple
 from sqlalchemy.exc import IntegrityError
@@ -196,32 +196,42 @@ def validate_totals(total_base: Decimal, total_tax: Decimal, igtf_amount: Decima
     return goods_total, igtf
 
 
-def validate_payment_splits(splits: Optional[dict], total_usd: Decimal, bcv_rate: Decimal) -> None:
-    """校验混合支付明细的总额是否与订单总额匹配（容差 0.05 美元）"""
-    if not splits:
-        return
-        
-    # 兼容前端传来的拆分格式 (cashUsd, cardPos, pagoMovil, cashBs)
-    calc_total_usd = Decimal("0.0")
-    
-    # 假设 汇率按提供的 bcv_rate 算
-    cash_usd = Decimal(str(splits.get("cashUsd", 0)))
-    card_pos = Decimal(str(splits.get("cardPos", 0)))
-    pago_movil = Decimal(str(splits.get("pagoMovil", 0)))
-    cash_bs = Decimal(str(splits.get("cashBs", 0)))
-    
-    calc_total_usd += cash_usd
-    if bcv_rate > 0:
-        calc_total_usd += (card_pos / bcv_rate)
-        calc_total_usd += (pago_movil / bcv_rate)
-        calc_total_usd += (cash_bs / bcv_rate)
-        
-    diff = abs(calc_total_usd - total_usd)
-    if diff > Decimal("0.05"):
+def validate_and_sum_payment_splits(
+    splits: Optional[dict], total_usd: Decimal, bcv_rate: Decimal
+) -> Decimal:
+    """校验 POS 实收拆分并返回 USD 等值；未提供拆分时兼容旧客户端全额实收。"""
+    if splits is None:
+        return total_usd
+    if bcv_rate <= 0:
+        raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
+
+    try:
+        amounts = {
+            key: Decimal(str(splits.get(key, 0)))
+            for key in ("cashUsd", "cardPos", "pagoMovil", "cashBs")
+        }
+    except (InvalidOperation, TypeError, ValueError):
         raise HTTPException(
-            status_code=400, 
-            detail=t("PAYMENT_MISMATCH", paid=calc_total_usd, total=total_usd)
+            status_code=400,
+            detail=t("PAYMENT_MISMATCH", paid="invalid", total=total_usd),
         )
+
+    if any(not amount.is_finite() or amount < 0 for amount in amounts.values()):
+        raise HTTPException(
+            status_code=400,
+            detail=t("PAYMENT_MISMATCH", paid="invalid", total=total_usd),
+        )
+
+    collected_usd = money(
+        amounts["cashUsd"]
+        + (amounts["cardPos"] + amounts["pagoMovil"] + amounts["cashBs"]) / bcv_rate
+    )
+    if collected_usd > total_usd:
+        raise HTTPException(
+            status_code=400,
+            detail=t("PAYMENT_MISMATCH", paid=collected_usd, total=total_usd),
+        )
+    return collected_usd
 
 
 

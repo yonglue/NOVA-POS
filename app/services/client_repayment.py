@@ -117,6 +117,7 @@ def allocate_payment_to_orders(
         
         pay_for_this = min(remaining_pay, unpaid_amt)
         o.paid_amount_usd = float(o_paid + pay_for_this)
+        # paid_at_sale_usd remains the immutable amount collected at checkout.
         
         if Decimal(str(o.paid_amount_usd)) >= o_total - Decimal("0.01"):
             o.payment_status = "PAID"

@@ -77,38 +77,49 @@ def create_pos_order(
         goods_total, igtf_amount = pos_checkout.validate_totals(total_base, total_tax, payload.igtf_amount)
         total_usd = pos_checkout.money(goods_total + igtf_amount)
 
-        is_debt = pos_checkout.is_debt_payment(payload.payment_method)
+        is_legacy_debt_payment = pos_checkout.is_debt_payment(payload.payment_method)
 
-        # 5. 挂账预校验（防并发超额度）
-        if is_debt:
+        # 5. 汇率校验与计算 Bs 总额
+        d_bcv_rate = Decimal(str(payload.bcv_rate))
+        if d_bcv_rate <= 0:
+            raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
+        total_bs = pos_checkout.money(total_usd * d_bcv_rate)
+
+        # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
+        collected_usd = (
+            Decimal("0.00")
+            if is_legacy_debt_payment
+            else pos_checkout.validate_and_sum_payment_splits(
+                payload.payment_splits, total_usd, d_bcv_rate
+            )
+        )
+        debt_amount = pos_checkout.money(total_usd - collected_usd)
+
+        # 6. 挂账预校验（防并发超额度）
+        if debt_amount > 0:
             if client is None:
                 raise HTTPException(status_code=400, detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name))
-            projected_debt = pos_checkout.money(Decimal(str(client.debt)) + total_usd)
+            projected_debt = pos_checkout.money(Decimal(str(client.debt)) + debt_amount)
             credit_limit = pos_checkout.money(client.credit_limit)
             if projected_debt > credit_limit:
                 raise HTTPException(
                     status_code=400,
                     detail=t("POS_CREDIT_LIMIT_EXCEEDED",
                              debt=pos_checkout.money(client.debt),
-                             total_usd=total_usd,
+                             total_usd=debt_amount,
                              credit_limit=credit_limit),
                 )
 
-        # 6. 汇率校验与计算 Bs 总额
-        d_bcv_rate = Decimal(str(payload.bcv_rate))
-        if d_bcv_rate <= 0:
-            raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
-        total_bs = pos_checkout.money(total_usd * d_bcv_rate)
-
-        # 🌟 新增：资金守恒校验，防止前端传的明细与总额不符
-        pos_checkout.validate_payment_splits(payload.payment_splits, total_usd, d_bcv_rate)
-
         # 7. 生成订单头
         order_no = make_order_no()
-        payment_status = "UNPAID" if is_debt else "PAID"
-        paid_amount = 0.0 if is_debt else float(total_usd)
+        if collected_usd == 0:
+            payment_status = "UNPAID"
+        elif debt_amount > 0:
+            payment_status = "PARTIAL"
+        else:
+            payment_status = "PAID"
         due_date = None
-        if is_debt and client and client.payment_terms:
+        if debt_amount > 0 and client and client.payment_terms:
             # 与 Order.created_at 同口径（VE naive），否则逾期计算会差 4 小时
             due_date = (
                 datetime.now(_VENEZUELA_TZ) + timedelta(days=client.payment_terms)
@@ -128,10 +139,17 @@ def create_pos_order(
             bcv_rate=float(d_bcv_rate),
             payment_method=payload.payment_method,
             payment_reference=payload.payment_reference,
-            payment_splits=json.dumps(payload.payment_splits) if payload.payment_splits else None,
+            payment_splits=(
+                json.dumps(
+                    {"cashUsd": 0, "cardPos": 0, "pagoMovil": 0, "cashBs": 0}
+                )
+                if is_legacy_debt_payment
+                else json.dumps(payload.payment_splits) if payload.payment_splits is not None else None
+            ),
             status="COMPLETED",
             payment_status=payment_status,
-            paid_amount_usd=paid_amount,
+            paid_at_sale_usd=float(collected_usd),
+            paid_amount_usd=float(collected_usd),
             due_date=due_date,
         )
         session.add(new_order)
@@ -142,14 +160,14 @@ def create_pos_order(
             session.add(OrderItem(order_id=new_order.id, **oi))
 
         # 9. 原子更新客户欠款
-        if is_debt:
+        if debt_amount > 0:
             debt_updated = session.exec(
                 update(Client)
                 .where(
                     Client.id == client.id,
-                    Client.debt + float(total_usd) <= Client.credit_limit,
+                    Client.debt + float(debt_amount) <= Client.credit_limit,
                 )
-                .values(debt=Client.debt + float(total_usd))
+                .values(debt=Client.debt + float(debt_amount))
             )
             if debt_updated.rowcount != 1:
                 raise HTTPException(status_code=400, detail=t("CREDIT_LIMIT_EXCEEDED"))

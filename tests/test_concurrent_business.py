@@ -63,9 +63,9 @@ def test_concurrent_repay_no_lost_update(monkeypatch, concurrent_engine, concurr
     assert abs(debt - 50.0) < 0.01, f"debt={debt}，期望 50（丢失更新会是 90）"
 
 
-# ────── 测试 3：并发信用额度（README #3 报价单侧）──────
-def test_concurrent_credit_limit_only_what_fits(monkeypatch, concurrent_engine, concurrent_client):
-    """欠款 0 额度 100，3×40 并发赊账开单 → 2 成功 1 拒绝，欠款 80（不超 100）。"""
+# ────── 测试 3：并发生成报价不修改客户欠款 ──────
+def test_concurrent_quotations_do_not_change_client_debt(monkeypatch, concurrent_engine, concurrent_client):
+    """3 张并发挂账报价均可生成，但报价不增加客户欠款。"""
     # 打桩：汇率、编号、PDF（避免外部 API / 文件写入 / 编号撞车）
     monkeypatch.setattr("app.routers.quotations.get_official_rate",
                         lambda: 100.0, raising=False)
@@ -93,12 +93,11 @@ def test_concurrent_credit_limit_only_what_fits(monkeypatch, concurrent_engine, 
 
     results = run_concurrently(call, n=3)
     codes = [r[1] for r in results if r]
-    assert codes.count(200) == 2, f"200 数={codes.count(200)} codes={codes}"
-    assert codes.count(400) == 1, f"400 数={codes.count(400)} codes={codes}"
+    assert codes.count(200) == 3, f"200 数={codes.count(200)} codes={codes}"
 
     with Session(concurrent_engine) as s:
         debt = s.exec(select(Client).where(Client.name == "CONC-CREDIT")).first().debt
-    assert abs(debt - 80.0) < 0.01, f"debt={debt}，期望 80（不是 120）"
+    assert abs(debt) < 0.01, f"报价不应增加欠款，实际 debt={debt}"
 
 
 # ────── 测试 4：并发退货唯一成功（README #8）──────
