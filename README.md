@@ -25,7 +25,7 @@
 │   ├── services/         #   可复用业务能力（审计日志 / BCV 汇率 / PDF）
 │   └── routers/          #   按业务域拆分的路由（10 个模块，43 个端点）
 ├── main.py               # 兼容入口 + uvicorn 启动
-├── test_erp.py           # 测试套件
+├── tests/                # 测试套件（46 个测试文件，pytest）
 ├── frontend/             # Vue 3 前端
 │   ├── .env.development  #   VITE_API_BASE（开发指向 localhost:8000）
 │   ├── .env.production   #   留空 = 与后端同源
@@ -36,8 +36,13 @@
 │       └── components/       #   视图组件 + 可复用弹窗（ConfirmDialog 等）
 ├── uploads/              # 商品图片 + 生成的报价单 PDF（不进版本库）
 ├── backups/              # 本地数据库备份归档（不进版本库）
-├── .pgdata/           # PostgreSQL 数据目录（本地开发，不进版本库）
+├── (数据库)           # PostgreSQL 由 Homebrew 管理，连接串见 .env 的 TK_DATABASE_URL
 ├── alembic/           # 数据库迁移脚本
+├── alembic.ini         # Alembic 配置
+├── scripts/            # 运维脚本（ops/ 含 generate_key、make_license 等）
+├── deploy/             # 部署配置（Dockerfile、nginx 等）
+├── docs/               # 项目文档
+├── assets/             # 图标、字体等资源
 └── .jwt_secret        # 自动生成的 JWT 密钥（0600，不进版本库）
 ```
 
@@ -305,9 +310,9 @@ schema 变更已经做过。
 - `.github/workflows/ci.yml`：PostgreSQL 迁移链 + 漂移检查 → **灾备恢复演练** → SQLite 冒烟 → **PostgreSQL 全量 + 覆盖率** → 前端 build 与产物大小检查。
 - `.github/workflows/e2e.yml`：自动拉起 PG + Redis + 后端服务，运行完整的 Playwright E2E 套件。
 
-> 旧的测试说明（关于 SQLite 测试库）保留如下，作为历史参考：
+> 测试套件使用独立的**文件型** SQLite 测试库，以下说明仍然有效：
 
-`test_erp.py` 使用独立的**文件型** SQLite 测试库（`_test_erp.db`，已 gitignore）：
+`tests/` 使用独立的**文件型** SQLite 测试库（`_test_erp.db`，已 gitignore）：
 
 - 不能用内存库 + `StaticPool`：它让所有线程共享同一条连接，并发用例必然抛
   `sqlite3.InterfaceError: bad parameter or other API misuse`。

@@ -51,7 +51,7 @@ def get_expenses(
         # 简单的字符串匹配，假设 expense_date 格式为 YYYY-MM-DD
         query = query.where(Expense.expense_date.like(f"{month}%"))
         
-    return session.exec(query).all()
+    return session.exec(query.limit(500)).all()
 
 
 @router.post("/api/expenses")

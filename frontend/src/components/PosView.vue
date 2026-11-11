@@ -1067,7 +1067,7 @@ const tExt = computed(() => {
     cartQty: "Cantidad",
     cartSubtotal: "Subtotal ($ / Bs.)",
     cartAction: "Acción",
-    cartEmpty: "Carrito vacío, presione [/]...",
+    cartEmpty: "Agregue productos escaneando o presionando [/]",
     recallTitle: "Sala de Recuperación de Pedidos",
     recallBtn: "Recuperar",
     recallVoid: "Anular",

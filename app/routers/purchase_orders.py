@@ -399,7 +399,9 @@ def get_purchase_orders(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("procurement:view"))
 ):
-    return session.exec(select(PurchaseOrder).order_by(PurchaseOrder.id.desc())).all()
+    return session.exec(
+        select(PurchaseOrder).order_by(PurchaseOrder.id.desc()).limit(500)
+    ).all()
 
 @router.get("/api/suppliers/{supplier_id}/statement")
 def get_supplier_statement(
@@ -491,6 +493,5 @@ def get_aging_report(
         })
 
     return result
-
 
 

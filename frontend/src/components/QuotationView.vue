@@ -557,7 +557,7 @@
           @click="confirmExitPos"
           class="bg-surface/70 hover:bg-slate-200/80 border border-line hover:border-line-strong rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs cursor-pointer transition-all shadow-2xs"
         >
-          <span class="text-primary font-bold">{{ $tv('Salir') }}</span>
+          <span class="text-primary font-bold">{{ $tv('Cerrar Sesión') }}</span>
           <span
             class="bg-slate-200 text-primary font-mono font-bold px-1.5 py-0.5 rounded text-[10px]"
             >Esc</span
@@ -1187,7 +1187,7 @@ const tExt = computed(() => {
     cartQty: "Cant.",
     cartSubtotal: "Subtotal ($ / Bs.)",
     cartAction: "Acción",
-    cartEmpty: "Carrito vacío, presione [/]...",
+    cartEmpty: "Agregue productos escaneando o presionando [/]",
 
     clientModalTitle: "Selección Rápida de Cliente",
     clientModalSearch: "Buscar por nombre o teléfono...",

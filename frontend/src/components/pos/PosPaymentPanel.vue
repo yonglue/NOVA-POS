@@ -444,7 +444,7 @@ const fillRemaining = (channel, isBs) => {
                   ? `${$tv("Cobrar")} $${totalPaidUsd.toFixed(2)} ${$tv("y fiar")} $${amountOwedUsd.toFixed(2)}`
                   : amountOwedUsd > 0
                     ? $tv("Fiar todo")
-                    : $tv("Cobrar y cerrar")
+                    : $tv("Procesar Venta")
             }}</span>
           </button>
           <button
@@ -464,7 +464,7 @@ const fillRemaining = (channel, isBs) => {
               {{
                 isGeneratingQuote
                   ? $tv("Generando cotización...")
-                  : $tv("Imprimir cotización")
+                  : $tv("Imprimir Presupuesto")
               }}
             </span>
           </button>

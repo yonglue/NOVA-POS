@@ -215,7 +215,7 @@
                   <span class="font-bold text-gray-700">{{ selectedOrder.paymentMethod || 'N/A' }}</span>
                 </div>
                 <div class="flex justify-between" v-if="selectedOrder.paymentReference">
-                  <span>Referencia:</span>
+                  <span>Nro. Referencia:</span>
                   <span class="font-bold text-gray-700">{{ selectedOrder.paymentReference }}</span>
                 </div>
               </div>

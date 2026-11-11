@@ -126,7 +126,7 @@
               <tr class="border-b border-line bg-surface-muted text-xs font-bold text-secondary">
                 <th class="px-3 py-2">{{ $tv("Fecha") }}</th>
                 <th class="px-3 py-2">{{ $tv("Tipo") }}</th>
-                <th class="px-3 py-2">{{ $tv("Referencia") }}</th>
+                <th class="px-3 py-2">{{ $tv("Nro. Referencia") }}</th>
                 <th class="px-3 py-2 text-right">{{ $tv("Monto") }}</th>
                 <th class="px-3 py-2 text-right">{{ $tv("Efectivo devuelto") }}</th>
                 <th class="px-3 py-2 text-right">{{ $tv("Deuda cancelada") }}</th>

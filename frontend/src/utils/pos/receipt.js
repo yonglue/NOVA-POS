@@ -189,7 +189,7 @@ export function generateReceiptHtml(data) {
           ${
             data.change > 0
               ? `<div style="display: flex; justify-content: space-between; margin-top: 6px; font-weight: bold;">
-                  <span>${localize("Cambio:")}</span> <span>$${fmt(data.change)}</span>
+                  <span>${localize("Vuelto:")}</span> <span>$${fmt(data.change)}</span>
                  </div>`
               : ""
           }
