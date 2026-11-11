@@ -1,6 +1,7 @@
 import logging
 logger = logging.getLogger(__name__)
 
+import pymupdf as fitz
 from datetime import timezone
 from typing import Optional
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
