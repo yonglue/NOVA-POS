@@ -425,7 +425,7 @@
                 v-if="printData.change > 0"
                 class="flex justify-between font-bold mt-1"
               >
-                <span>{{ $tv('Cambio:') }}</span>
+                <span>{{ $tv('Vuelto:') }}</span>
                 <span>${{ printData.change.toFixed(2) }}</span>
               </div>
             </div>
@@ -1062,9 +1062,9 @@ const tExt = computed(() => {
     clientSelected: "Cliente Seleccionado",
     noClientSelected: "Sin cliente",
     cartOem: "OEM",
-    cartName: "Descripción",
+    cartName: "Producto",
     cartPrice: "Precio ($ / Bs.)",
-    cartQty: "Cant.",
+    cartQty: "Cantidad",
     cartSubtotal: "Subtotal ($ / Bs.)",
     cartAction: "Acción",
     cartEmpty: "Carrito vacío, presione [/]...",

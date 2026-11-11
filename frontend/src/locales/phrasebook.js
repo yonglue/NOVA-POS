@@ -933,7 +933,7 @@ export const PHRASEBOOK = {
   "PIN de Seguridad": { zh: "安全 PIN", en: "Security PIN" },
   "- Efectivo Bs": { zh: "- 现金 Bs", en: "- Cash Bs" },
   "- Efectivo USD": { zh: "- 现金 USD", en: "- Cash USD" },
-  "Cambio:": { zh: "找零：", en: "Change:" },
+  "Vuelto:": { zh: "找零：", en: "Change:" },
   "TOTAL USD:": { zh: "总计 USD：", en: "TOTAL USD:" },
   "TOTAL VES:": { zh: "总计 VES：", en: "TOTAL VES:" },
   "- Efectivo Bs:": { zh: "- 现金 Bs：", en: "- Cash Bs:" },
