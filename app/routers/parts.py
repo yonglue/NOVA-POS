@@ -4,12 +4,14 @@ import logging
 logger = logging.getLogger(__name__)
 
 import json
+import math
 import os
 import re
 import shutil
 import io
 import pandas as pd
 from typing import List, Optional
+from uuid import uuid4
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -343,7 +345,8 @@ def search_parts(
             AutoPart.name.ilike(pattern),
             AutoPart.oem.ilike(pattern),
             AutoPart.brand.ilike(pattern),
-            AutoPart.cross_references.ilike(pattern)
+            AutoPart.cross_references.ilike(pattern),
+            AutoPart.barcode.ilike(pattern),
         )
     ).limit(50)
     
@@ -388,6 +391,111 @@ def get_procurement_suggestions(
 
     return suggestions
 
+
+
+class BatchMovementItem(BaseModel):
+    part_id: int
+    quantity: int
+    unit_price: float
+
+
+class BatchMovementPayload(BaseModel):
+    direction: str
+    reason: str
+    reference: Optional[str] = ""
+    items: List[BatchMovementItem]
+
+
+@router.post("/api/inventory/batch-movements")
+def create_batch_inventory_movement(
+    payload: BatchMovementPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+):
+    if payload.direction not in ("IN", "OUT"):
+        raise HTTPException(status_code=400, detail="direction must be IN or OUT")
+    if not payload.reason.strip():
+        raise HTTPException(status_code=400, detail="reason is required")
+    if not payload.items:
+        raise HTTPException(status_code=400, detail="items must not be empty")
+
+    for item in payload.items:
+        if item.quantity <= 0:
+            raise HTTPException(status_code=400, detail="quantity must be positive")
+        if not math.isfinite(item.unit_price) or item.unit_price < 0:
+            raise HTTPException(status_code=400, detail="unit_price must be non-negative")
+
+    quantities_by_part: dict[int, int] = {}
+    for item in payload.items:
+        quantities_by_part[item.part_id] = (
+            quantities_by_part.get(item.part_id, 0) + item.quantity
+        )
+
+    parts = session.exec(
+        select(AutoPart)
+        .where(AutoPart.id.in_(quantities_by_part))
+        .with_for_update()
+    ).all()
+    parts_by_id = {part.id: part for part in parts}
+
+    missing_ids = set(quantities_by_part) - set(parts_by_id)
+    if missing_ids:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown part_id(s): {', '.join(map(str, sorted(missing_ids)))}",
+        )
+
+    if payload.direction == "OUT":
+        insufficient = [
+            f"{part_id} (available {parts_by_id[part_id].stock}, requested {quantity})"
+            for part_id, quantity in quantities_by_part.items()
+            if parts_by_id[part_id].stock < quantity
+        ]
+        if insufficient:
+            raise HTTPException(
+                status_code=400,
+                detail=f"insufficient stock: {', '.join(insufficient)}",
+            )
+
+    batch_no = f"INV-{uuid4().hex[:12].upper()}"
+    reference = (payload.reference or "").strip()
+
+    try:
+        for item in payload.items:
+            part = parts_by_id[item.part_id]
+            delta = item.quantity if payload.direction == "IN" else -item.quantity
+            part.stock += delta
+            session.add(part)
+            session.add(
+                InventoryTransaction(
+                    part_id=part.id,
+                    part_oem=part.oem,
+                    part_name=part.name,
+                    type=payload.direction,
+                    quantity=item.quantity,
+                    balance_after=part.stock,
+                    unit_price=item.unit_price,
+                    total_amount=item.quantity * item.unit_price,
+                    customer_or_supplier=reference or payload.reason.strip(),
+                    operator=actor.username,
+                    batch_no=batch_no,
+                    reason=payload.reason.strip(),
+                    timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
+                )
+            )
+
+        session.commit()
+    except Exception:
+        session.rollback()
+        logger.exception("Batch inventory movement failed; transaction rolled back")
+        raise
+
+    return {
+        "status": "success",
+        "batch_no": batch_no,
+        "direction": payload.direction,
+        "processed_count": len(payload.items),
+    }
 
 
 # ==================== 🌟 库存盘点接口 ====================
