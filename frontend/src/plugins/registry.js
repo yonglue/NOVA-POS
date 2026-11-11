@@ -88,12 +88,6 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         requiredPerm: "transactions:history",
       },
       {
-        key: "quotation",
-        labelKey: "quotation",
-        iconName: "FileText",
-        requiredPerm: "pos:access",
-      },
-      {
         key: "quotations",
         labelKey: "quotations",
         iconName: "History",

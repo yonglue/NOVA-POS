@@ -313,30 +313,6 @@
             @exit-pos="handleExitPos"
             @clear-cart="cartItems = []"
             @refresh-clients="fetchClients"
-            @go-to-quote="activeTab = 'quotation'"
-          />
-
-          <QuotationView
-            v-else-if="activeTab === 'quotation' && hasPermission('pos:access')"
-            :partsList="partsList"
-            :clientsList="clientsList"
-            :cartItems="cartItems"
-            :bcvRate="bcvRate"
-            :currentDateTime="currentDateTime"
-            :currentUser="currentUserObj"
-            @add-to-cart="addToCart"
-            @generate-quote="
-              fetchTransactions();
-              fetchParts();
-              fetchDashboardStats();
-              fetchClients();
-            "
-            @exit-pos="handleExitPos"
-            @clear-cart="cartItems = []"
-            @refresh-clients="fetchClients"
-            @go-to-pos="activeTab = 'pos'"
-            @convert-to-pos="handleConvertToPos"
-            @show-toast="(msg) => showToast(msg, 'success')"
           />
 
           <BackupView
@@ -723,9 +699,6 @@ const TransactionsView = defineAsyncComponent(
   () => import("./components/TransactionsView.vue"),
 );
 const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
-const QuotationView = defineAsyncComponent(
-  () => import("./components/QuotationView.vue"),
-);
 const BackupView = defineAsyncComponent(
   () => import("./components/BackupView.vue"),
 );

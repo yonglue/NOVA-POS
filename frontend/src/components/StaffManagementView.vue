@@ -284,7 +284,7 @@ const permissionGroups = computed(() => {
       permissions: [
         { key: "pos:access", label: "Acceder a Caja" },
         { key: "pos:checkout", label: "Cobrar y Facturar" },
-        { key: "pos:refund", label: "Procesar Devoluciones" },
+        { key: "pos:refund", label: localize("Procesar descargas de inventario") },
         { key: "pos:hold", label: localize("Retener/Recuperar Pedidos") },
         { key: "pos:discount", label: localize("Descuentos y Cambios de Precio") },
       ],

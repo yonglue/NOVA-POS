@@ -5,7 +5,7 @@
     <PageHeader
       :icon="History"
       :title="tExt.pageTitle"
-      :subtitle="'Ver todos los documentos y devoluciones.'"
+      :subtitle="$tv('Ver todos los documentos y descargas de inventario.')"
     />
 
     <!-- 第二层：顶部指标卡片（数据来自后端 summary，不再本地 reduce） -->
@@ -110,7 +110,7 @@
             "
             class="px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer"
           >
-            Entrada
+            {{ $tv("Carga de inventario") }}
           </button>
         </div>
 
@@ -490,7 +490,7 @@ const tExt = computed(() => {
     unit: "trans.",
     tabAll: "Todos los Tipos",
     tabOut: "Salida (Venta)",
-    tabIn: "Entrada (Compra)",
+    tabIn: "Carga de inventario (Compra)",
     exportExcel: "Exportar Excel",
     newTx: "Nuevo Registro",
     colTime: "Hora",

@@ -6,7 +6,6 @@ import {
   Calendar,
   Keyboard,
   History,
-  FileText,
 } from "lucide-vue-next";
 import { useI18n } from "../../composables/useI18n";
 
@@ -19,14 +18,12 @@ defineProps({
   bcvRate: { type: Number, default: 1 },
 });
 
-// 明确声明包含 goToQuote 事件
 defineEmits([
   "open-recall",
   "open-history",
   "open-shift",
   "open-help",
   "confirm-exit",
-  "goToQuote",
 ]);
 </script>
 
@@ -80,15 +77,6 @@ defineEmits([
     </div>
 
     <div class="flex items-center space-x-2.5">
-      <!-- 跳转到报价界面按钮 -->
-      <button
-        @click="$emit('goToQuote')"
-        class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-500 dark:text-amber-500 border /60 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs hover:scale-[1.02]"
-      >
-        <FileText :size="14" />
-        <span>{{ t.pos.goToQuote }}</span>
-      </button>
-
       <button
         @click="$emit('open-history')"
         data-testid="pos-history-btn"

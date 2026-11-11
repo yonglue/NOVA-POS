@@ -95,7 +95,7 @@
               : 'text-secondary hover:bg-surface-muted',
           ]"
         >
-          {{ "Devuelto" }}
+          {{ $tv("Descargado de inventario") }}
         </button>
       </div>
 
@@ -129,7 +129,7 @@
               <span
                 v-if="order.status === 'REFUNDED'"
                 class="px-2 py-0.5 bg-rose-100 text-rose-700 dark:text-rose-400 text-[10px] font-black rounded border"
-                >{{ "【Devuelto】" }}</span
+                >{{ `【${$tv("Descargado de inventario")}】` }}</span
               >
               <span>{{ order.clientName }}</span>
             </div>
@@ -180,12 +180,12 @@
                 @click="openReturnModal(order.dbId)"
                 class="px-3 py-1.5 border border-rose-600 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-md text-xs font-bold hover:bg-rose-500/10 dark:bg-rose-950/30 transition-colors cursor-pointer"
               >
-                {{ "Devolver" }}
+                {{ $tv("Descargar de inventario") }}
               </button>
               <span
                 v-else
                 class="px-3 py-1.5 text-xs font-bold text-muted bg-surface-muted border border-line rounded-md"
-                >{{ "Devuelto" }}</span
+                >{{ $tv("Descargado de inventario") }}</span
               >
             </div>
           </div>
@@ -239,19 +239,19 @@ const { t } = useI18n();
 
 const tExt = computed(() => {
   return localize({
-    title: "Historial Reciente y Devoluciones",
+    title: "Historial reciente y descargas de inventario",
     searchPlaceholder: "Buscar por Nro. de Orden / Cliente...",
     todayBtn: "Hoy",
     allBtn: "Todo el Historial",
     btnReprint: "Reimprimir",
-    btnReturn: "Devolver",
+    btnReturn: "Descargar de inventario",
     emptyDateMsg: "Sin registros de ventas",
     emptyAllMsg: "No hay historial",
     found: "Encontrados",
     orders: "pedidos",
     btnClose: "Cerrar",
     confirmReturnMsg:
-      "¿Confirmar devolución? El inventario se restaurará automáticamente.",
+      "¿Confirmar descarga de inventario? El inventario se restaurará automáticamente.",
   });
 });
 

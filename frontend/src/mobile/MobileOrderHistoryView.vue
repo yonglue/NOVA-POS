@@ -342,7 +342,7 @@ const labels = localizeReactive({
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
   refundBtn: "Reembolsar", refunded: "Reembolsado", refundConfirmTitle: "Confirmar Reembolso", 
-  refundConfirmDesc: "¿Estás seguro de anular este pedido? El stock será devuelto y la deuda del cliente se ajustará automáticamente.",
+  refundConfirmDesc: "¿Estás seguro de anular este pedido? El stock se restaurará al inventario y la deuda del cliente se ajustará automáticamente.",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 })
 

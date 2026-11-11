@@ -226,21 +226,6 @@
           >
         </button>
 
-        <!-- 开单报价 -->
-        <button
-          @click="$emit('navigate', 'quotation')"
-          class="bg-surface-raised/50 hover:bg-blue-500/10 dark:hover:bg-blue-900/20 border border-line p-4 rounded-xl font-bold text-xs flex flex-col items-center gap-3 transition-all cursor-pointer shadow-sm group"
-        >
-          <FileText
-            :size="24"
-            class="text-muted group-hover:text-accent dark:text-accent transition-colors"
-          />
-          <span
-            class="text-primary group-hover:text-accent dark:text-accent transition-colors"
-            >{{ tExt.btnQuote }}</span
-          >
-        </button>
-
         <!-- 财务利润 -->
         <button
           @click="$emit('navigate', 'financial')"
@@ -301,7 +286,6 @@ import {
   Layers,
   ShoppingCart,
   Zap,
-  FileText,
   Boxes,
   ClipboardList,
 } from "lucide-vue-next";
@@ -385,7 +369,6 @@ const tExt = computed(() => {
 
     quickNavTitle: "Navegación Rápida",
     btnPos: "Caja",
-    btnQuote: "Cotizar",
     btnFinancial: "Finanzas",
     btnParts: "Inventario",
     btnClients: "Clientes",

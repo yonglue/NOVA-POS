@@ -140,7 +140,7 @@ const drawerMode = ref("read");
 
 const tabs = [
   { label: "Todos", value: "all" },
-  { label: "Entradas", value: "IN" },
+  { label: "Cargas de inventario", value: "IN" },
   { label: "Salidas", value: "OUT" }
 ];
 const currentTab = ref("all");

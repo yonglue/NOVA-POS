@@ -9,7 +9,7 @@
           {{ t.inventory.title }}
         </h2>
         <p class="text-xs text-muted mt-1">
-          {{ $tv('Gestión de entradas, salidas y precios.') }}
+          {{ $tv('Gestión de cargas y descargas de inventario y precios.') }}
         </p>
       </div>
     </div>

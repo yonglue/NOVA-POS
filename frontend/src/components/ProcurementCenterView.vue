@@ -1039,7 +1039,7 @@
           <p>Tel: +58 412-0000000</p>
         </div>
         <div class="document-info">
-          <h2>{{ "Orden de Entrada" }}</h2>
+          <h2>{{ $tv("Carga de inventario") }}</h2>
           <p>
             <strong>{{ "Nro:" }}</strong> {{ a4PrintData.po_no }}
           </p>
@@ -1063,7 +1063,7 @@
               a4PrintData.status === "PENDING"
                 ? "Pendiente"
                 : a4PrintData.status === "received"
-                  ? "Recibido"
+                  ? $tv("Cargado al inventario")
                   : "Anulado"
             }}
           </p>
@@ -1188,12 +1188,12 @@ const tExt = computed(() => {
     colTime: "Hora",
     emptyCurrent: "No hay órdenes pendientes",
     emptyHistory: "No hay historial de órdenes",
-    stReceived: "Recibido",
+    stReceived: "Cargado al inventario",
     stPending: "Pendiente",
     stCancelled: "Anulado",
     btnDetail: "Detalle",
     btnVoid: "Anular",
-    btnReceive: "Recibir",
+    btnReceive: "Carga de inventario",
     showing: "Mostrando",
     to: "a",
     of: "de",
@@ -1252,12 +1252,12 @@ const tExt = computed(() => {
     btnPrintA4: "Imprimir A4",
     confirmVoidTitle: "Confirmar Anulación",
     confirmVoidMsg: "¿Anular esta orden? No se puede deshacer.",
-    confirmReceiveTitle: "Confirmar Recepción",
-    confirmReceiveMsg: "¿Confirmar recepción? El inventario aumentará.",
+    confirmReceiveTitle: "Confirmar carga de inventario",
+    confirmReceiveMsg: "¿Confirmar carga de inventario? El inventario aumentará.",
     toastNoName: "Ingrese el nombre del proveedor",
     toastSupCreated: "Proveedor creado",
     toastOrderVoided: "Orden anulada",
-    toastReceiveSuccess: "Recepción exitosa",
+    toastReceiveSuccess: "Carga de inventario exitosa",
     toastPoCreated: "Orden creada",
     toastBatchVoided: "Anulados",
   });

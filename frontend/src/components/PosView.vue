@@ -87,7 +87,6 @@
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
-      @goToQuote="$emit('go-to-quote')"
     />
 
     <!-- 中间主工作区 -->
@@ -222,10 +221,12 @@
         :isFullyPaid="isFullyPaid"
         :isSubmitting="isSubmitting"
         :isProcessingCheckout="isProcessingCheckout"
+        :isGeneratingQuote="isGeneratingQuote"
         :hasClient="!!quoteClientId"
         :t="t"
         :tExt="tExt"
         @checkout="handleDirectCheckout"
+        @generate-quote="generatePosQuotation"
         @checkout-fiado="handleFiadoCheckout"
         @focus-channel="focusPaymentChannel"
       />
@@ -1118,7 +1119,7 @@ import {
 const paymentPanelRef = ref(null);
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { apiFetch, formatApiError } from "../utils/api";
+import { apiFetch, formatApiError, readApiError } from "../utils/api";
 import { useI18n, localize } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import PosCartTable from "./pos/PosCartTable.vue";
@@ -1188,8 +1189,8 @@ const tExt = computed(() => {
     toastShiftError: "Error al cerrar caja",
     toastCheckoutSuccess: "¡Venta exitosa! Nro:",
     toastCheckoutError: "Error al cobrar",
-    toastReturnSuccess: "Devolución exitosa",
-    toastReturnError: "Error en la devolución",
+    toastReturnSuccess: "Descarga de inventario exitosa",
+    toastReturnError: "Error al descargar de inventario",
     toastReprint: "Reimprimir ticket",
     checkoutSuccessTitle: "¡Pago Exitoso!",
     toastClientCreated: "¡Cliente creado y seleccionado!",
@@ -1225,7 +1226,6 @@ const emit = defineEmits([
   "exit-pos",
   "clear-cart",
   "refresh-clients",
-  "go-to-quote",
 ]);
 
 const deskSearchQuery = ref("");
@@ -2222,8 +2222,111 @@ const executeFiadoCheckout = async () => {
   }
 };
 
+const generatePosQuotation = async () => {
+  if (props.cartItems.length === 0 || isGeneratingQuote.value) return;
+
+  const printWindow = window.open("about:blank", "_blank");
+  if (!printWindow) {
+    showToast(
+      localize("Habilite las ventanas emergentes para imprimir la cotización."),
+      "error",
+    );
+    return;
+  }
+
+  printWindow.document.title = localize("Preparando cotización...");
+  printWindow.document.body.textContent = localize("Preparando cotización...");
+  isGeneratingQuote.value = true;
+
+  let pdfObjectUrl = null;
+  let waitingForPdfLoad = false;
+  try {
+    const response = await apiFetch("/api/quotations/generate", {
+      method: "POST",
+      body: JSON.stringify({
+        client_name: quoteClientName.value || "Cliente General",
+        payment_method: "quotation",
+        lang: "es",
+        items: props.cartItems.map((item) => ({
+          oem: item.oem,
+          name: item.name,
+          brand: item.brand || "GENERAL",
+          quantity: item.quantity,
+          price: item.price,
+        })),
+      }),
+    });
+    if (!response.ok) throw new Error(await readApiError(response));
+
+    const quotation = await response.json();
+    if (!quotation.pdf_url) throw new Error(localize("No se pudo generar la cotización."));
+    const pdfResponse = await apiFetch(quotation.pdf_url);
+    if (!pdfResponse.ok) throw new Error(await readApiError(pdfResponse));
+
+    pdfObjectUrl = URL.createObjectURL(await pdfResponse.blob());
+    const frame = printWindow.document.createElement("iframe");
+    frame.title = localize("Cotización para imprimir");
+    frame.style.cssText = "width:100%;height:100%;border:0";
+    printWindow.document.body.style.margin = "0";
+    printWindow.document.body.replaceChildren(frame);
+    frame.addEventListener(
+      "load",
+      () => {
+        waitingForPdfLoad = false;
+        window.setTimeout(() => {
+          if (printWindow.closed) {
+            isGeneratingQuote.value = false;
+            return;
+          }
+          printWindow.focus();
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+          props.cartItems.splice(0, props.cartItems.length);
+          emit("clear-cart");
+          paymentReference.value = "";
+          showToast(
+            `${localize("Cotización generada")}: ${quotation.quotation_no}`,
+            "success",
+          );
+          isGeneratingQuote.value = false;
+        }, 300);
+      },
+      { once: true },
+    );
+    frame.addEventListener(
+      "error",
+      () => {
+        waitingForPdfLoad = false;
+        printWindow.close();
+        showToast(localize("No se pudo generar la cotización."), "error");
+        isGeneratingQuote.value = false;
+      },
+      { once: true },
+    );
+    frame.src = pdfObjectUrl;
+    waitingForPdfLoad = true;
+    printWindow.addEventListener(
+      "afterprint",
+      () => URL.revokeObjectURL(pdfObjectUrl),
+      { once: true },
+    );
+    window.setTimeout(() => URL.revokeObjectURL(pdfObjectUrl), 60_000);
+  } catch (error) {
+    if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
+    printWindow.close();
+    isGeneratingQuote.value = false;
+    showToast(
+      error.message || localize("No se pudo generar la cotización."),
+      "error",
+    );
+  } finally {
+    if (!waitingForPdfLoad) isGeneratingQuote.value = false;
+  }
+};
+
 const isSubmitting = ref(false);
 const isProcessingCheckout = ref(false);
+const isGeneratingQuote = ref(false);
 const { isConnected, printReceipt } = usePrintAgent();
 const printData = ref(null);
 

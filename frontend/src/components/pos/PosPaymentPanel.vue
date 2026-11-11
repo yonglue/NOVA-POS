@@ -8,6 +8,7 @@ import {
   RefreshCw,
   DollarSign,
   FileText,
+  Printer,
 } from "lucide-vue-next";
 import {
   fmtPrimary,
@@ -28,6 +29,7 @@ const props = defineProps({
   isFullyPaid: { type: Boolean, required: true },
   isSubmitting: { type: Boolean, default: false },
   isProcessingCheckout: { type: Boolean, default: false },
+  isGeneratingQuote: { type: Boolean, default: false },
   isOverCreditLimit: { type: Boolean, default: false },
   hasClient: { type: Boolean, default: false },
   t: { type: Object, required: true },
@@ -37,6 +39,7 @@ const props = defineProps({
 const emit = defineEmits([
   "update:primaryCurrency",
   "checkout",
+  "generate-quote",
   "checkout-fiado",
   "update:reference",
   "focus-channel",
@@ -390,7 +393,7 @@ const fillRemaining = (channel, isBs) => {
             data-testid="pos-checkout-btn"
             @click="$emit('checkout')"
             :disabled="
-              !isFullyPaid || cartItems.length === 0 || isProcessingCheckout
+              !isFullyPaid || cartItems.length === 0 || isProcessingCheckout || isGeneratingQuote
             "
             class="flex-1 h-14 bg-success hover:bg-success/90 disabled:bg-surface-muted disabled:text-muted dark:disabled:bg-slate-800 dark:disabled:text-muted text-white rounded-lg font-black text-base shadow-lg shadow-success/20 transition-all cursor-pointer flex items-center justify-center active:scale-[0.98]"
           >
@@ -418,6 +421,16 @@ const fillRemaining = (channel, isBs) => {
             }}</span>
           </button>
         </div>
+        <button
+          data-testid="pos-print-quotation-btn"
+          type="button"
+          @click="$emit('generate-quote')"
+          :disabled="cartItems.length === 0 || isSubmitting || isProcessingCheckout || isGeneratingQuote"
+          class="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface-raised px-3 text-xs font-bold text-primary shadow-sm transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Printer :size="16" class="shrink-0" />
+          <span>{{ isGeneratingQuote ? $tv("Generando cotización...") : $tv("Imprimir cotización") }}</span>
+        </button>
       </div>
     </div>
   </div>
