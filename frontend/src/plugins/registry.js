@@ -68,7 +68,12 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     plugin: "auto_parts",
     titleKey: "groupWarehouse",
     items: [
-      { key: "parts", iconName: "Package", requiredPerm: "parts:view" },
+      {
+        key: "parts",
+        labelKey: "parts",
+        iconName: "Package",
+        requiredPermsAny: ["parts:view", "transactions:history"],
+      },
       {
         key: "procurement",
         iconName: "ShoppingCart",
@@ -82,11 +87,6 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     items: [
       { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // POS 置顶并高亮
       { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
-      {
-        key: "transactions",
-        iconName: "History",
-        requiredPerm: "transactions:history",
-      },
       {
         key: "quotations",
         labelKey: "quotations",

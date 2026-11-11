@@ -297,6 +297,8 @@ const groupedMenuItems = computed(() => {
       const mapped = { key: item.key, icon: ICON_MAP[item.iconName] };
       if (item.labelKey) mapped.labelKey = item.labelKey;
       if (item.requiredPerm) mapped.requiredPerm = item.requiredPerm;
+      if (item.requiredPermsAny)
+        mapped.requiredPermsAny = item.requiredPermsAny;
       if (item.highlight) mapped.highlight = item.highlight;
       return mapped;
     }),
@@ -315,6 +317,10 @@ const groupedMenuItems = computed(() => {
         )
           return true;
         if (item.requiredPerm) return userPerms.includes(item.requiredPerm);
+        if (item.requiredPermsAny)
+          return item.requiredPermsAny.some((permission) =>
+            userPerms.includes(permission),
+          );
         return true;
       });
       return { title: group.title, items: filteredItems };

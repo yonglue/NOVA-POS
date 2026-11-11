@@ -27,6 +27,7 @@
         ]"
       > {{ $tv('Inventario') }} </button>
       <button
+        v-if="showAuditTab"
         data-testid="tab-audit"
         @click="mainTab = 'audit'"
         :class="[
@@ -434,7 +435,10 @@
     />
 
     <!-- Auditoría 视图 -->
-    <InventoryAuditView v-show="mainTab === 'audit'" />
+    <InventoryAuditView
+      v-if="showAuditTab"
+      v-show="mainTab === 'audit'"
+    />
 
     <!-- Reabastecimiento 视图（已抽成独立组件） -->
     <RestockSuggestions
@@ -499,6 +503,7 @@ const props = defineProps({
   selectedBrand: String,
   brandsList: Array,
   bcvRate: Number,
+  showAuditTab: { type: Boolean, default: true },
 });
 
 const emit = defineEmits([

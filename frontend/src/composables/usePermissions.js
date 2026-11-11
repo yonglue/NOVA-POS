@@ -22,7 +22,7 @@ export function usePermissions() {
 
     if (hasPermission("parts:view")) return "parts";
     if (hasPermission("clients:view")) return "clients";
-    if (hasPermission("transactions:history")) return "transactions";
+    if (hasPermission("transactions:history")) return "parts";
     if (hasPermission("financial:view")) return "financial";
     if (hasPermission("users:manage")) return "staff";
     if (hasPermission("pos:access")) return "desk";

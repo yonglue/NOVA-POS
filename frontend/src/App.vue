@@ -231,13 +231,14 @@
             "
           />
 
-          <PartsView
+          <ProductInventoryView
             @update:dirty="partsIsDirty = $event"
             @create-po-from-suggestions="handleCreatePoFromSuggestions"
             v-else-if="
               activeTab === 'parts' &&
               isPluginEnabled('auto_parts') &&
-              hasPermission('parts:view')
+              (hasPermission('parts:view') ||
+                hasPermission('transactions:history'))
             "
             :partsList="partsList"
             v-model:searchQuery="searchQuery"
@@ -248,6 +249,15 @@
             @open-gallery="openGallery"
             @delete-part="openDeletePartModal"
             @refresh-data="fetchParts"
+            :transactionsList="transactionsList"
+            :transactionsMeta="transactionsMeta"
+            @export-transactions="handleExportTransactions"
+            @open-tx-modal="txDialogVisible = true"
+            @delete-tx="openDeleteTxModal"
+            @change-tab="onTransactionsChangeTab"
+            @change-page="onTransactionsChangePage"
+            @search-change="onTransactionsSearchChange"
+            @load-transactions="loadInventoryTransactions"
           />
 
           <ClientsView
@@ -267,21 +277,6 @@
             :prefill-items="pendingPoItems"
             @clear-prefill="pendingPoItems = null"
             @navigate="checkAndSwitchTab"
-          />
-
-          <TransactionsView
-            v-else-if="
-              activeTab === 'transactions' &&
-              hasPermission('transactions:history')
-            "
-            :transactionsList="transactionsList"
-            :meta="transactionsMeta"
-            @export-transactions="handleExportTransactions"
-            @open-tx-modal="txDialogVisible = true"
-            @delete-tx="openDeleteTxModal"
-            @change-tab="onTransactionsChangeTab"
-            @change-page="onTransactionsChangePage"
-            @search-change="onTransactionsSearchChange"
           />
 
           <QuotationListView
@@ -689,14 +684,11 @@ const DashboardView = defineAsyncComponent(
 const FinancialView = defineAsyncComponent(
   () => import("./components/FinancialView.vue"),
 );
-const PartsView = defineAsyncComponent(
-  () => import("./components/PartsView.vue"),
+const ProductInventoryView = defineAsyncComponent(
+  () => import("./components/ProductInventoryView.vue"),
 );
 const ClientsView = defineAsyncComponent(
   () => import("./components/ClientsView.vue"),
-);
-const TransactionsView = defineAsyncComponent(
-  () => import("./components/TransactionsView.vue"),
 );
 const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
 const BackupView = defineAsyncComponent(
@@ -1005,6 +997,11 @@ const onTransactionsSearchChange = (params) => {
     startDate: txStartDate.value,
     endDate: txEndDate.value,
   });
+};
+
+const loadInventoryTransactions = () => {
+  txCurrentTab.value = "ALL";
+  fetchTransactions({ page: 1, type: "" });
 };
 
 const handleImportParts = async (e) => {
