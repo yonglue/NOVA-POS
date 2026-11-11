@@ -71,7 +71,7 @@ def create_expense(
         username=actor.username,
         role=actor.role,
         action="CREATE_EXPENSE",
-        details=f"新增开支: {payload.category} - {payload.amount} {payload.currency} ({payload.description})"
+        details=f"Nuevo gasto: {payload.category} - {payload.amount} {payload.currency} ({payload.description})"
     )
 
     return {"status": "success", "data": new_expense}
@@ -100,7 +100,7 @@ def update_expense(
         username=actor.username,
         role=actor.role,
         action="UPDATE_EXPENSE",
-        details=f"修改开支 (ID:{expense_id}): {payload.category} - {payload.amount}"
+        details=f"Gasto actualizado (ID:{expense_id}): {payload.category} - {payload.amount}"
     )
 
     return {"status": "success", "data": expense}
@@ -125,7 +125,7 @@ def delete_expense(
         username=actor.username,
         role=actor.role,
         action="DELETE_EXPENSE",
-        details=f"删除开支 (ID:{expense_id}): {expense.category} - {expense.amount}"
+        details=f"Gasto eliminado (ID:{expense_id}): {expense.category} - {expense.amount}"
     )
 
     return {"status": "success"}

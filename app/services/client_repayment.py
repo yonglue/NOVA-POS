@@ -138,13 +138,13 @@ def build_payment_record_and_log(
         record_method = "Pago_Mixto"
         record_notes = f"[{detail_str} | 汇率: {bcv_rate}] {payload.notes or ''}"
         record_ref = ""
-        log_details = f"客户 {client.name} 混合支付: {detail_str} (折合 ${amount_usd_eq:.2f} USD)"
+        log_details = f"Pago mixto del cliente {client.name}: {detail_str} (equivalente a ${amount_usd_eq:.2f} USD)"
     else:
         curr = (payload.currency or "USD").upper()
         record_method = payload.payment_method or "Cash_USD"
         record_notes = f"[{curr} 原币: {payload.amount_paid} | 汇率: {bcv_rate}] {payload.notes or ''}"
         record_ref = payload.reference_no or ""
-        log_details = f"客户 {client.name} 还款: {payload.amount_paid} {curr} (折合 ${amount_usd_eq:.2f} USD)"
+        log_details = f"Pago recibido de {client.name}: {payload.amount_paid} {curr} (equivalente a ${amount_usd_eq:.2f} USD)"
 
     record = ClientPaymentRecord(
         client_id=client.id,

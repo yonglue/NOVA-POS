@@ -78,8 +78,13 @@ def create_client(
     # 修复事务过期 Bug：必须在 log_action 之前 dump，否则 log_action 的 commit 会让对象失效
     client_data = client.model_dump()
     
-    log_action(session=session, username=actor.username, role=actor.role, action="CREATE_CLIENT",
-               details=f"新增客户: {client.name} (RIF: {client.rif_or_cedula})")
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="CREATE_CLIENT",
+        details=f"Nuevo cliente: {client.name} (RIF: {client.rif_or_cedula})",
+    )
     
     return client_data
 
@@ -218,7 +223,7 @@ def update_client(
         username=actor.username, 
         role=actor.role, 
         action="UPDATE_CLIENT",
-        details=f"修改客户: {db_client.name} (ID: {db_client.id})"
+        details=f"Cliente actualizado: {db_client.name} (ID: {db_client.id})",
     )
     
     return db_client
@@ -356,8 +361,13 @@ def delete_client(
     client_name = client.name
     session.delete(client)
     session.commit()
-    log_action(session=session, username=actor.username, role=actor.role, action="DELETE_CLIENT",
-               details=f"删除了客户档案: {client_name} (ID: {client_id})")
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="DELETE_CLIENT",
+        details=f"Perfil de cliente eliminado: {client_name} (ID: {client_id})",
+    )
     return {"status": "success", "message": f"客户 {client_name} 已成功删除"}
 
 @router.get("/api/clients/{client_id}/statement")

@@ -206,8 +206,9 @@ def create_transaction(
         role=actor.role,
         action="UPDATE_STOCK",
         details=(
-            f"进销存单据导致库存变动: {part.name} (OEM: {new_tx.part_oem}), "
-            f"原库存: {old_stock} -> 新库存: {new_stock} (类型: {new_tx.type}, 数量: {new_tx.quantity})"
+            f"Movimiento de inventario por transacción: {part.name} (OEM: {new_tx.part_oem}), "
+            f"stock anterior: {old_stock} -> stock nuevo: {new_stock} "
+            f"(tipo: {new_tx.type}, cantidad: {new_tx.quantity})"
         ),
     )
 
@@ -278,8 +279,8 @@ def delete_transaction(
             role=actor.role,
             action="UPDATE_STOCK",
             details=(
-                f"删除单据回滚库存: {part.name} (OEM: {tx.part_oem}), "
-                f"原库存: {old_stock} -> 新库存: {new_stock}"
+                f"Inventario revertido al eliminar transacción: {part.name} (OEM: {tx.part_oem}), "
+                f"stock anterior: {old_stock} -> stock nuevo: {new_stock}"
             ),
         )
 

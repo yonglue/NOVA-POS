@@ -289,15 +289,32 @@ const warningMessage = ref("");
 const actionOptions = [
   "CREATE_QUOTATION",
   "CLIENT_REPAYMENT",
+  "DEBT_COLLECTION",
+  "POS_ORDER",
+  "POS_REFUND",
+  "SHIFT_HANDOVER",
   "UPDATE_STOCK",
+  "STOCK_IN",
   "CREATE_PART",
+  "UPDATE_PART",
   "DELETE_PART",
   "CREATE_CLIENT",
+  "UPDATE_CLIENT",
   "DELETE_CLIENT",
   "CREATE_STAFF",
+  "UPDATE_STAFF",
   "DELETE_STAFF",
+  "CREATE_EXPENSE",
+  "UPDATE_EXPENSE",
+  "DELETE_EXPENSE",
+  "UPDATE_SETTINGS",
+  "UPDATE_BCV",
+  "DB_CLEANUP",
+  "SUPPLIER_PAYMENT",
   "RECEIVE_PURCHASE_ORDER",
   "CREATE_PURCHASE_ORDER",
+  "CANCEL_PURCHASE_ORDER",
+  "EXPORT_AUDIT_LOGS",
 ];
 
 const tExt = computed(() => {
@@ -339,17 +356,47 @@ const getActionLabel = (code) => {
       es: "Venta a Crédito",
       en: "Credit Sale",
     },
+    POS_ORDER: {
+      zh: "POS 销售",
+      es: "Venta en POS",
+      en: "POS Sale",
+    },
+    POS_REFUND: {
+      zh: "POS 退款",
+      es: "Devolución en POS",
+      en: "POS Refund",
+    },
+    SHIFT_HANDOVER: {
+      zh: "交班结算",
+      es: "Cierre de Caja",
+      en: "Shift Handover",
+    },
     CLIENT_REPAYMENT: {
       zh: "客户还款销账",
       es: "Cobro de Deuda",
       en: "Client Repayment",
+    },
+    DEBT_COLLECTION: {
+      zh: "客户还款销账",
+      es: "Cobro de Deuda",
+      en: "Debt Collection",
     },
     UPDATE_STOCK: {
       zh: "库存进出变动",
       es: "Movimiento de Stock",
       en: "Stock Movement",
     },
+    STOCK_IN: {
+      zh: "商品入库",
+      es: "Ingreso de Inventario",
+      en: "Stock In",
+    },
     CREATE_PART: { zh: "新增商品", es: "Nuevo Producto", en: "Create Product" },
+    UPDATE_PART: {
+      zh: "修改商品",
+      es: "Actualizar Producto",
+      en: "Update Product",
+    },
     DELETE_PART: {
       zh: "删除商品",
       es: "Eliminar Producto",
@@ -369,7 +416,7 @@ const getActionLabel = (code) => {
       zh: "修改客户档案",
       es: "Editar Cliente",
       en: "Update Client",
-    }, // 补充了这个
+    },
     CREATE_STAFF: {
       zh: "👨‍💼 新增员工账号",
       es: "Nuevo Empleado",
@@ -389,6 +436,56 @@ const getActionLabel = (code) => {
       zh: "创建采购单",
       es: "Nueva Orden de Compra",
       en: "Create PO",
+    },
+    CANCEL_PURCHASE_ORDER: {
+      zh: "取消采购单",
+      es: "Anular Orden de Compra",
+      en: "Cancel PO",
+    },
+    CREATE_EXPENSE: {
+      zh: "新增费用",
+      es: "Nuevo Gasto",
+      en: "Create Expense",
+    },
+    UPDATE_EXPENSE: {
+      zh: "修改费用",
+      es: "Actualizar Gasto",
+      en: "Update Expense",
+    },
+    DELETE_EXPENSE: {
+      zh: "删除费用",
+      es: "Eliminar Gasto",
+      en: "Delete Expense",
+    },
+    UPDATE_STAFF: {
+      zh: "修改员工账号",
+      es: "Actualizar Empleado",
+      en: "Update Staff",
+    },
+    UPDATE_SETTINGS: {
+      zh: "更新公司配置",
+      es: "Actualizar Configuración",
+      en: "Update Settings",
+    },
+    UPDATE_BCV: {
+      zh: "更新汇率",
+      es: "Actualizar Tasa BCV",
+      en: "Update BCV Rate",
+    },
+    DB_CLEANUP: {
+      zh: "数据库清理",
+      es: "Limpieza de Base de Datos",
+      en: "Database Cleanup",
+    },
+    SUPPLIER_PAYMENT: {
+      zh: "供应商付款",
+      es: "Pago a Proveedor",
+      en: "Supplier Payment",
+    },
+    EXPORT_AUDIT_LOGS: {
+      zh: "导出审计日志",
+      es: "Exportar Registros de Auditoría",
+      en: "Export Audit Logs",
     },
   };
 
