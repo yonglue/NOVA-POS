@@ -68,7 +68,7 @@ TEXTS = {
         "phone": "Teléfono", "default_client": "Cliente General", "default_address": "Valera / Local",
         "sku": "SKU / OEM", "desc": "Descripción", "unit_price": "P. Unit", "qty": "Cant.",
         "subtotal": "Subtotal", "total_usd": "Total USD", "total_ves": "Total VES (BCV)",
-        "thanks": "¡Gracias por su preferencia! - Tostiyk (TK) Repuestos para Vehículos Pesados y Livianos.",
+        "thanks": "¡Gracias por su preferencia! - Tostiyk (TK) Productos para Vehículos Pesados y Livianos.",
     },
 }
 
@@ -101,7 +101,7 @@ def build_quotation_pdf(
         )
         story = []
 
-        comp_title = "TOSTIYK (TK) - AUTOPARTES VENEZUELA"
+        comp_title = "TOSTIYK (TK) - TOS ERP"
         
         # ─────────── 样式定义 ───────────
         title_style = ParagraphStyle(
@@ -201,7 +201,7 @@ def build_quotation_pdf(
             subtotal = (d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
             # 单语部署：商品名原样保留（历史中文名如存在，按原文打印，不静默截断）
-            clean_name = item.name.strip() or f"Repuesto OEM {item.oem}"
+            clean_name = item.name.strip() or f"Producto OEM {item.oem}"
 
             table_data.append([
                 Paragraph(str(item.oem), td_style),

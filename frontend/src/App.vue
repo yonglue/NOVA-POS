@@ -875,7 +875,7 @@ const tExt = computed(() => {
     btnConfirmReset: "Confirmar",
     confirmDeleteQuote: "Confirmar eliminación de cotización",
     confirmDeleteQuoteMsg: "¿Eliminar permanentemente esta cotización?",
-    confirmDeletePart: "Confirmar eliminación de repuesto",
+    confirmDeletePart: "Confirmar eliminación de producto",
     confirmDeleteClient: "Confirmar eliminación de cliente",
     confirmDeleteTxTitle: "Confirmar eliminación de transacción",
     confirmDeleteTxMsg: "Se restaurará automáticamente el inventario.",

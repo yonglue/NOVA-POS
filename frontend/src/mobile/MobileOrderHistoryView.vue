@@ -160,7 +160,7 @@
                 </div>
 
                 <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
-                <p class="text-xs font-bold text-gray-700">AUTOPARTES VENEZUELA</p>
+                <p class="text-xs font-bold text-gray-700">TOS ERP</p>
                 <p class="text-[10px] text-gray-500 mt-1">Valera, Trujillo - Venezuela</p>
                 <p class="text-[10px] text-gray-500">Fecha: {{ selectedOrder.time }}</p>
                 <p class="text-[10px] text-gray-500 font-mono mt-1">Pedido: {{ selectedOrder.orderId }}</p>
