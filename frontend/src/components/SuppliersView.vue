@@ -150,39 +150,38 @@
                 <div class="flex items-center justify-center gap-2">
                   <!-- 增加权限判断 -->
                   <template v-if="hasPermission('procurement:manage')">
-                    <button
+                    <ActionButton
+                      icon="FileText"
+                      color="blue"
+                      :tooltip="$tv('Estado de cuenta')"
                       @click="downloadStatement(s)"
-                      class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-blue-100/30 dark:hover:bg-blue-900/50 text-accent dark:text-accent dark:text-accent border px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-2"
-                    >
-                      {{ $tv('Estado de cuenta') }}
-                    </button>
-                    <button
+                    />
+                    <ActionButton
                       v-if="(s.debt_usd || 0) > 0"
+                      icon="ClipboardList"
+                      color="gray"
+                      tooltip="Docs"
                       @click="openUnpaidDocs(s)"
-                      class="text-xs bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised text-primary border border-line px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1"
-                    >
-                      <ClipboardList :size="12" />
-                      {{ "Docs" }}
-                    </button>
-                    <button
+                    />
+                    <ActionButton
                       v-if="(s.debt_usd || 0) > 0"
+                      icon="Banknote"
+                      color="emerald"
+                      :tooltip="tExt.payBtn"
                       @click="openDrawerPayMode(s)"
-                      class="text-xs bg-emerald-500/10 dark:bg-emerald-950/30 hover:bg-emerald-100/30 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 border px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-                    >
-                      {{ tExt.payBtn }}
-                    </button>
-                    <button
+                    />
+                    <ActionButton
+                      icon="Pencil"
+                      color="blue"
+                      :tooltip="t.common.edit"
                       @click="openDrawerEditMode(s)"
-                      class="text-xs bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised text-primary px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-                    >
-                      {{ t.common.edit }}
-                    </button>
-                    <button
+                    />
+                    <ActionButton
+                      icon="Trash2"
+                      color="rose"
+                      :tooltip="t.common.delete"
                       @click="promptDelete(s)"
-                      class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-                    >
-                      {{ t.common.delete }}
-                    </button>
+                    />
                   </template>
                   <span v-else class="text-xs text-muted"
                     >-</span
@@ -505,6 +504,7 @@
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
+import ActionButton from "./ui/ActionButton.vue";
 
 import { usePermissions } from "../composables/usePermissions";
 import { ref, computed, onMounted, watch, onUnmounted } from "vue";

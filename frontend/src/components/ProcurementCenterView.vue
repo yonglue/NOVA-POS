@@ -258,26 +258,26 @@
                 {{ formatDate(order.created_at) }}
               </td>
               <td class="py-2 px-3 text-right space-x-2" @click.stop>
-                <button
+                <ActionButton
+                  icon="Eye"
+                  color="blue"
+                  :tooltip="tExt.btnDetail"
                   @click="openOrderDrawer(order)"
-                  class="text-xs bg-surface-muted hover:bg-slate-200 text-primary px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-                >
-                  {{ tExt.btnDetail }}
-                </button>
-                <button
+                />
+                <ActionButton
                   v-if="order.status === 'PENDING'"
+                  icon="XCircle"
+                  color="rose"
+                  :tooltip="tExt.btnVoid"
                   @click="cancelOrder(order.id)"
-                  class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-                >
-                  {{ tExt.btnVoid }}
-                </button>
-                <button
+                />
+                <ActionButton
                   v-if="order.status === 'PENDING'"
+                  icon="PackageCheck"
+                  color="emerald"
+                  :tooltip="tExt.btnReceive"
                   @click="receiveOrder(order.id)"
-                  class="text-xs bg-accent hover:bg-accent-hover text-white px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-                >
-                  {{ tExt.btnReceive }}
-                </button>
+                />
               </td>
             </tr>
           </tbody>
@@ -1177,6 +1177,7 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import ActionButton from "./ui/ActionButton.vue";
 
 const { t } = useI18n();
 const { showToast } = useNotifications();

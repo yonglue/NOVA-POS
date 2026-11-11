@@ -206,12 +206,12 @@
                   >
                 </td>
                 <td class="py-2.5 px-3 text-center" @click.stop>
-                  <button
+                  <ActionButton
+                    icon="Trash2"
+                    color="rose"
+                    :tooltip="t.common.delete"
                     @click="$emit('delete-part', item)"
-                    class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1 rounded-lg font-semibold  cursor-pointer"
-                  >
-                    {{ t.common.delete }}
-                  </button>
+                  />
                 </td>
               </tr>
               <tr v-if="filteredParts.length === 0">
@@ -411,6 +411,7 @@ const { hasPermission } = usePermissions();
 import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
 import PartEditForm from "./parts/PartEditForm.vue";
+import ActionButton from "./ui/ActionButton.vue";
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { XCircle, Trash2, Plus, PackageX, Printer } from "lucide-vue-next";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";

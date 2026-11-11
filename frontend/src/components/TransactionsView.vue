@@ -228,13 +228,13 @@
                 {{ tx.customer_or_supplier || "-" }}
               </td>
               <td class="py-2 px-3 text-center" @click.stop>
-                <button
+                <ActionButton
                   v-if="tx.type !== 'REFUND'"
+                  icon="Trash2"
+                  color="rose"
+                  :tooltip="tExt.btnDelete"
                   @click="$emit('delete-tx', tx)"
-                  class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer"
-                >
-                  {{ tExt.btnDelete }}
-                </button>
+                />
               </td>
             </tr>
             <tr v-if="transactionsList.length === 0">
@@ -414,6 +414,7 @@
 <script setup>
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
+import ActionButton from "./ui/ActionButton.vue";
 const txSearchQuery = ref("");
 const txMinAmount = ref("");
 const txMaxAmount = ref("");
