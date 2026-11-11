@@ -35,6 +35,28 @@
       </nav>
     </div>
 
+    <div
+      v-if="activeSection === 'products' && canManageInventory"
+      class="flex flex-wrap justify-end gap-3"
+    >
+      <button
+        type="button"
+        data-testid="batch-stock-in"
+        class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+        @click="openBatchModal('IN')"
+      >
+        {{ $tv("Carga masiva") }}
+      </button>
+      <button
+        type="button"
+        data-testid="batch-stock-out"
+        class="rounded-xl bg-amber-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-amber-700"
+        @click="openBatchModal('OUT')"
+      >
+        {{ $tv("Descarga masiva") }}
+      </button>
+    </div>
+
     <PartsView
       v-if="activeSection === 'products' && canViewParts"
       :parts-list="partsList"
@@ -68,12 +90,20 @@
       @change-page="emit('change-page', $event)"
       @search-change="emit('search-change', $event)"
     />
+
+    <BatchInventoryModal
+      v-if="batchDirection"
+      :direction="batchDirection"
+      @close="batchDirection = null"
+      @submitted="handleBatchSubmitted"
+    />
   </div>
 </template>
 
 <script setup>
 import { onMounted, ref } from "vue";
 import { usePermissions } from "../composables/usePermissions";
+import BatchInventoryModal from "./BatchInventoryModal.vue";
 import InventoryAuditView from "./InventoryAuditView.vue";
 import PartsView from "./PartsView.vue";
 import TransactionsView from "./TransactionsView.vue";
@@ -108,10 +138,21 @@ const emit = defineEmits([
 
 const { hasPermission } = usePermissions();
 const canViewParts = hasPermission("parts:view");
+const canManageInventory = hasPermission("parts:manage");
 const canManageAudit =
   hasPermission("parts:view") && hasPermission("parts:manage");
 const canViewTransactions = hasPermission("transactions:history");
 const activeSection = ref(canViewParts ? "products" : "transactions");
+const batchDirection = ref(null);
+
+const openBatchModal = (direction) => {
+  batchDirection.value = direction;
+};
+
+const handleBatchSubmitted = () => {
+  emit("refresh-data");
+  if (canViewTransactions) emit("load-transactions");
+};
 
 const tabClass = (section) => [
   "border-b-2 px-4 py-3 text-sm font-bold transition-colors",
