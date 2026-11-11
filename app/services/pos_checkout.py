@@ -107,7 +107,12 @@ def resolve_base_qty(session: Session, part: AutoPart, item) -> int:
         raise HTTPException(status_code=400, detail=t("UNIT_CONVERSION_FAILED", error=str(e)))
 
 
-def prepare_order_items(session: Session, deduped_items: List, client_name: str) -> Tuple[Decimal, Decimal, List[dict]]:
+def prepare_order_items(
+    session: Session,
+    deduped_items: List,
+    client_name: str,
+    operator: Optional[str] = None,
+) -> Tuple[Decimal, Decimal, List[dict]]:
     """
     处理每个商品：扣减库存、生成库存流水、计算税费。
     ⚠️ 注意：这里包含数据库更新操作，但绝不在此处 commit。
@@ -157,6 +162,7 @@ def prepare_order_items(session: Session, deduped_items: List, client_name: str)
             unit_price=float(d_price),
             total_amount=float(line_total),
             customer_or_supplier=client_name,
+            operator=operator,
         ))
 
         # 算税
@@ -278,6 +284,7 @@ def process_refund_transactions(
             unit_price=item.price_usd,
             total_amount=item.subtotal_usd,
             customer_or_supplier=f"退货回滚-{order.client_name}",
+            operator=created_by,
         ))
 
     claimed = session.exec(

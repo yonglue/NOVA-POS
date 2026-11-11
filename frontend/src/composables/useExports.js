@@ -5,6 +5,9 @@ export function useExports() {
   const exportTransactionsExcel = (params = {}) => {
     const query = new URLSearchParams();
     if (params.q) query.append("q", params.q);
+    if (params.txType && params.txType !== "ALL") {
+      query.append("tx_type", params.txType);
+    }
     if (params.startDate) query.append("start_date", params.startDate);
     if (params.endDate) query.append("end_date", params.endDate);
     if (params.minAmount) query.append("min_amount", params.minAmount);

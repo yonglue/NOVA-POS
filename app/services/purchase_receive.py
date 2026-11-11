@@ -58,7 +58,12 @@ def parse_po_items(items_json: str) -> Tuple[List[Dict], Decimal]:
     return parsed_items, total_order_amount
 
 
-def process_part_receive(session: Session, item: Dict, supplier_name: str) -> None:
+def process_part_receive(
+    session: Session,
+    item: Dict,
+    supplier_name: str,
+    operator: Optional[str] = None,
+) -> None:
     """
     处理单个商品的收货逻辑：
     1. 如果商品已存在：原子更新库存，并重新计算加权平均成本。
@@ -145,6 +150,7 @@ def process_part_receive(session: Session, item: Dict, supplier_name: str) -> No
         unit_price=unit_price,
         total_amount=line_total,
         customer_or_supplier=supplier_name,
+        operator=operator,
     ))
 
 

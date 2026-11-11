@@ -438,6 +438,7 @@ def audit_inventory(
             unit_price=part.cost_price or 0.0,
             total_amount=abs(diff) * (part.cost_price or 0.0),
             customer_or_supplier=f"Ajuste de inventario|{batch_no}|{operator}",
+            operator=operator,
             timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         session.add(tx)
@@ -518,6 +519,7 @@ def mobile_stock_in(
                 unit_price=unit_cost,
                 total_amount=total_amount,
                 customer_or_supplier=f"Ingreso rápido móvil|{batch_no}|{operator}",
+                operator=operator,
                 timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             session.add(tx)

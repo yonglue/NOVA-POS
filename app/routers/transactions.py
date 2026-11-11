@@ -62,9 +62,13 @@ def get_transactions(
     # 1) 基础过滤（ALL / OUT / IN）
     base = select(InventoryTransaction)
     if tx_type == "OUT":
-        base = base.where(InventoryTransaction.type.in_(["OUT", "REFUND"]))
+        base = base.where(
+            InventoryTransaction.type.notin_(["IN", "PURCHASE_RECEIVE"])
+        )
     elif tx_type == "IN":
-        base = base.where(InventoryTransaction.type == "IN")
+        base = base.where(
+            InventoryTransaction.type.in_(["IN", "PURCHASE_RECEIVE"])
+        )
         
     # 2) 智能模糊搜索（忽略特殊字符如 - 和空格）
     if q:
@@ -108,9 +112,9 @@ def get_transactions(
     summary = {"in_total": 0.0, "out_total": 0.0}
     for t, s in summary_rows:
         s = float(s or 0)
-        if t == "IN":
+        if t in ("IN", "PURCHASE_RECEIVE"):
             summary["in_total"] += s
-        else:  # OUT / REFUND 归入出货
+        else:
             summary["out_total"] += s
 
     # 4) 当前页
@@ -188,6 +192,7 @@ def create_transaction(
         unit_price=payload.unit_price,
         total_amount=calculated_total,
         customer_or_supplier=payload.customer_or_supplier,
+        operator=actor.username,
         timestamp=datetime.now(timezone.utc).replace(tzinfo=None) # 明确 UTC，与模型默认同口径
     )
     

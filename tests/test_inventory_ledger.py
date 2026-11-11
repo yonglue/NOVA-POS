@@ -2,9 +2,10 @@
 import os
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import MetaData, Table, create_engine, text
 from sqlmodel import Session
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +46,7 @@ def test_manual_transaction_writes_part_id_and_balance(client, session):
     body = res.json()
     assert body["part_id"] == part.id, "手工调库必须写 part_id"
     assert body["balance_after"] == 15, "手工调库必须写结余"
+    assert body["operator"] == "test_bot"
 
 
 def test_backfill_balance_after_reconciles_with_stock(tmp_path):
@@ -53,7 +55,7 @@ def test_backfill_balance_after_reconciles_with_stock(tmp_path):
     res = _alembic(url, "upgrade", "e2b8f1c3a9d7")
     assert res.returncode == 0, res.stderr[-3000:]
 
-    from app.models import AutoPart, InventoryTransaction
+    from app.models import AutoPart
 
     engine = create_engine(url)
     with Session(engine) as session:
@@ -61,10 +63,15 @@ def test_backfill_balance_after_reconciles_with_stock(tmp_path):
         session.add(part)
         session.commit()
         session.refresh(part)
+        part_id = part.id
+    legacy_transactions = Table(
+        "inventorytransaction", MetaData(), autoload_with=engine
+    )
+    with engine.begin() as conn:
         for tx_type, qty in (("PURCHASE_RECEIVE", 10), ("OUT", 3)):
-            session.add(
-                InventoryTransaction(
-                    part_id=part.id,
+            conn.execute(
+                legacy_transactions.insert().values(
+                    part_id=part_id,
                     part_oem="BF-1",
                     part_name="backfill",
                     type=tx_type,
@@ -72,9 +79,9 @@ def test_backfill_balance_after_reconciles_with_stock(tmp_path):
                     unit_price=1.0,
                     total_amount=float(qty),
                     customer_or_supplier="c",
+                    timestamp=datetime.now(),
                 )
             )
-        session.commit()
     engine.dispose()
 
     res = _alembic(url, "upgrade", "head")

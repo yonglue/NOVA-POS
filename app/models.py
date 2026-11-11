@@ -62,6 +62,7 @@ class InventoryTransaction(SQLModel, table=True):
     unit_price: float
     total_amount: float
     customer_or_supplier: str
+    operator: Optional[str] = Field(default=None, max_length=100)
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 

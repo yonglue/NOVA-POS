@@ -348,7 +348,10 @@ def receive_purchase_order(
         # 3. 循环处理商品入库、更新成本和记录流水
         for item in parsed_items:
             purchase_receive.process_part_receive(
-                session, item, supplier.name if supplier else "Unknown Supplier"
+                session,
+                item,
+                supplier.name if supplier else "Unknown Supplier",
+                actor.username,
             )
 
         # 4. 更新供应商应付账款

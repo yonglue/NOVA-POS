@@ -70,7 +70,7 @@ def create_pos_order(
 
         # 3. 处理明细（扣库存、算税、生成流水）
         total_base, total_tax, items_to_create = pos_checkout.prepare_order_items(
-            session, deduped_items, client_name
+            session, deduped_items, client_name, actor.username
         )
 
         # 4. 计算总额并校验 IGTF

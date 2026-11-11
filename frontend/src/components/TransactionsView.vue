@@ -98,7 +98,7 @@
             "
             class="px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer"
           >
-            Salida
+            {{ $tv("Descargar de inventario") }}
           </button>
           <button
             data-testid="tx-tab-in"
@@ -196,12 +196,12 @@
                 <span
                   class="px-2.5 py-1 rounded-md text-xs font-bold border"
                   :class="[
-                    tx.type === 'IN'
+                    ['IN', 'PURCHASE_RECEIVE'].includes(tx.type)
                       ? 'bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
                       : tx.type === 'REFUND'
                         ? 'bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
                         : 'bg-amber-500/10 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500',
-                    tx.type === 'IN'
+                    ['IN', 'PURCHASE_RECEIVE'].includes(tx.type)
                       ? 'border-transparent'
                       : tx.type === 'REFUND'
                         ? 'border-transparent'
@@ -209,11 +209,11 @@
                   ]"
                 >
                   {{
-                    tx.type === "IN"
-                      ? tExt.typeIn
+                    ['IN', 'PURCHASE_RECEIVE'].includes(tx.type)
+                      ? $tv("Carga de inventario")
                       : tx.type === "REFUND"
                         ? tExt.typeRefund
-                        : tExt.typeOut
+                        : $tv("Descargar de inventario")
                   }}
                 </span>
               </td>
@@ -311,12 +311,12 @@
           <span
             class="px-3 py-1.5 rounded-lg text-sm font-bold border"
             :class="[
-              currentTx.type === 'IN'
+              ['IN', 'PURCHASE_RECEIVE'].includes(currentTx.type)
                 ? 'bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
                 : currentTx.type === 'REFUND'
                   ? 'bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
                   : 'bg-amber-500/10 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500',
-              currentTx.type === 'IN'
+              ['IN', 'PURCHASE_RECEIVE'].includes(currentTx.type)
                 ? 'border-transparent'
                 : currentTx.type === 'REFUND'
                   ? 'border-transparent'
@@ -324,11 +324,11 @@
             ]"
           >
             {{
-              currentTx.type === "IN"
-                ? tExt.typeIn
+              ['IN', 'PURCHASE_RECEIVE'].includes(currentTx.type)
+                ? $tv("Carga de inventario")
                 : currentTx.type === "REFUND"
                   ? tExt.typeRefund
-                  : tExt.typeOut
+                  : $tv("Descargar de inventario")
             }}
           </span>
         </div>
@@ -380,7 +380,9 @@
             <span
               class="text-xl font-black font-mono"
               :class="
-                currentTx.type === 'IN' ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400' : 'text-primary'
+                ['IN', 'PURCHASE_RECEIVE'].includes(currentTx.type)
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-primary'
               "
             >
               $ {{ Number(currentTx.total_amount || 0).toFixed(2) }}
@@ -425,7 +427,6 @@ import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
-import { useExports } from "../composables/useExports";
 import SideDrawer from "./SideDrawer.vue";
 
 const props = defineProps({
@@ -465,11 +466,10 @@ const emit = defineEmits([
   "search-change",
 ]);
 
-const { exportTransactionsExcel } = useExports();
-
 const handleExport = () => {
-  exportTransactionsExcel({
+  emit("export-transactions", {
     q: txSearchQuery.value,
+    txType: currentTab.value,
     startDate: txStartDate.value,
     endDate: txEndDate.value,
     minAmount: txMinAmount.value,
@@ -486,11 +486,11 @@ const tExt = computed(() => {
     pageTitle: "Movimientos de Inventario",
     totalTx: "Total Transacciones",
     totalOut: "Total Ventas",
-    totalIn: "Total Compras",
+    totalIn: "Entradas",
     unit: "trans.",
     tabAll: "Todos los Tipos",
-    tabOut: "Salida (Venta)",
-    tabIn: "Carga de inventario (Compra)",
+    tabOut: "Descargar de inventario",
+    tabIn: "Carga de inventario",
     exportExcel: "Exportar Excel",
     newTx: "Nuevo Registro",
     colTime: "Hora",
@@ -502,8 +502,8 @@ const tExt = computed(() => {
     colTotal: "Total",
     colTarget: "Cliente / Proveedor",
     colActions: "Acciones",
-    typeIn: "ENTRADA",
-    typeOut: "SALIDA",
+    typeIn: "Carga de inventario",
+    typeOut: "Descargar de inventario",
     typeRefund: "REEMBOLSO",
     btnDelete: "Eliminar",
     emptyData: "No se encontraron registros de inventario",

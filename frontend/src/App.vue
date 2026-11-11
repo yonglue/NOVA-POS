@@ -859,14 +859,8 @@ const {
 } = useExports();
 
 // 🌟 包装导出函数，自动带上当前流水页的搜索条件
-const handleExportTransactions = () => {
-  exportTransactionsExcel({
-    q: txSearchQuery.value,
-    startDate: txStartDate.value,
-    endDate: txEndDate.value,
-    minAmount: txMinAmount.value,
-    maxAmount: txMaxAmount.value,
-  });
+const handleExportTransactions = (filters = {}) => {
+  exportTransactionsExcel(filters);
 };
 const { currentDateTime } = useClock();
 

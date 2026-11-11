@@ -45,6 +45,16 @@ def test_receive_po_existing_part(concurrent_client, concurrent_engine):
         assert tx is not None
         assert tx.type == "PURCHASE_RECEIVE"
         assert tx.quantity == 10
+        assert tx.operator == "test_bot"
+
+    response = concurrent_client.get("/api/transactions?tx_type=IN")
+    assert response.status_code == 200, response.text
+    assert any(
+        item["type"] == "PURCHASE_RECEIVE"
+        and item["part_oem"] == "PO-001"
+        and item["operator"] == "test_bot"
+        for item in response.json()["items"]
+    )
 
 
 def test_receive_po_new_part(concurrent_client, concurrent_engine):

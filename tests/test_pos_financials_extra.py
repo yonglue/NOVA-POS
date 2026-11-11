@@ -153,6 +153,7 @@ def test_debt_order_refund_reverses_client_debt(concurrent_client, concurrent_en
         ).all()
         assert len(refunds) == 1
         assert refunds[0].balance_after == 6
+        assert refunds[0].operator == "test_bot"
 
 
 def test_supplier_payment_reduces_debt_and_allocates(client, session):
