@@ -88,6 +88,13 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
       { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // POS 置顶并高亮
       { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
       {
+        key: "fmcg_wallet",
+        labelKey: "fmcgWallet",
+        iconName: "Wallet",
+        plugin: "fmcg",
+        requiredPerm: "financial:view",
+      },
+      {
         key: "quotations",
         labelKey: "quotations",
         iconName: "History",
@@ -98,18 +105,6 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         labelKey: "cashRegister",
         iconName: "FileText",
         requiredPerm: "shift:report",
-      },
-    ],
-  },
-  {
-    plugin: "fmcg",
-    titleKey: "groupFmcg",
-    items: [
-      {
-        key: "fmcg_wallet",
-        labelKey: "fmcgWallet",
-        iconName: "Wallet",
-        requiredPerm: "financial:view",
       },
     ],
   },

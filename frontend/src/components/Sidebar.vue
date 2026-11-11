@@ -37,7 +37,7 @@
           <p
             class="text-[10px] text-muted font-medium tracking-wide"
           >
-            Automotive Parts System
+            Gestión Comercial
           </p>
         </div>
       </div>
@@ -296,6 +296,7 @@ const groupedMenuItems = computed(() => {
       // 显式构造：输出对象结构与原硬编码完全一致（不含 iconName 残留）
       const mapped = { key: item.key, icon: ICON_MAP[item.iconName] };
       if (item.labelKey) mapped.labelKey = item.labelKey;
+      if (item.plugin) mapped.plugin = item.plugin;
       if (item.requiredPerm) mapped.requiredPerm = item.requiredPerm;
       if (item.requiredPermsAny)
         mapped.requiredPermsAny = item.requiredPermsAny;
@@ -310,6 +311,7 @@ const groupedMenuItems = computed(() => {
   return groups
     .map((group) => {
       const filteredItems = group.items.filter((item) => {
+        if (item.plugin && !isPluginEnabled(item.plugin)) return false;
         if (
           role === "super_admin" ||
           role === "admin" ||
