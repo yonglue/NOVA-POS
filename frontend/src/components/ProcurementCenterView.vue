@@ -257,27 +257,29 @@
               <td class="py-2 px-3 text-muted font-mono text-xs">
                 {{ formatDate(order.created_at) }}
               </td>
-              <td class="py-2 px-3 text-right space-x-2" @click.stop>
-                <ActionButton
-                  icon="Eye"
-                  color="blue"
-                  :tooltip="tExt.btnDetail"
-                  @click="openOrderDrawer(order)"
-                />
-                <ActionButton
-                  v-if="order.status === 'PENDING'"
-                  icon="XCircle"
-                  color="rose"
-                  :tooltip="tExt.btnVoid"
-                  @click="cancelOrder(order.id)"
-                />
-                <ActionButton
-                  v-if="order.status === 'PENDING'"
-                  icon="PackageCheck"
-                  color="emerald"
-                  :tooltip="tExt.btnReceive"
-                  @click="receiveOrder(order.id)"
-                />
+              <td class="py-2 px-3 whitespace-nowrap" @click.stop>
+                <div class="flex items-center justify-center gap-2">
+                  <ActionButton
+                    icon="Eye"
+                    color="blue"
+                    :tooltip="tExt.btnDetail"
+                    @click="openOrderDrawer(order)"
+                  />
+                  <ActionButton
+                    v-if="order.status === 'PENDING'"
+                    icon="XCircle"
+                    color="rose"
+                    :tooltip="tExt.btnVoid"
+                    @click="cancelOrder(order.id)"
+                  />
+                  <ActionButton
+                    v-if="order.status === 'PENDING'"
+                    icon="PackageCheck"
+                    color="emerald"
+                    :tooltip="tExt.btnReceive"
+                    @click="receiveOrder(order.id)"
+                  />
+                </div>
               </td>
             </tr>
           </tbody>

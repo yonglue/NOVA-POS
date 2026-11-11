@@ -125,7 +125,7 @@
                 </span>
               </td>
               <td
-                class="px-6 py-4 text-secondary max-w-xs truncate"
+                class="px-6 py-4 text-secondary max-w-xs truncate cursor-help"
                 :title="log.details"
               >
                 {{ log.details }}

@@ -104,13 +104,13 @@
               <td class="py-4 px-6 text-xs text-muted">
                 {{ item.created_by }}
               </td>
-              <td class="py-4 px-6 text-center" @click.stop>
-                <button
+              <td class="py-4 px-6 text-center whitespace-nowrap" @click.stop>
+                <ActionButton
+                  icon="Trash2"
+                  color="rose"
+                  :tooltip="t.common.delete"
                   @click="confirmDelete(item.id)"
-                  class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer"
-                >
-                  {{ t.common.delete }}
-                </button>
+                />
               </td>
             </tr>
             <tr v-if="filteredExpenses.length === 0">
@@ -462,7 +462,6 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import {
   RefreshCw,
   Banknote,
-  Trash2,
   Plus,
   TrendingDown,
 } from "lucide-vue-next";
@@ -478,6 +477,7 @@ import { useAuth } from "../composables/useAuth";
 import { useI18n, localize } from "../composables/useI18n";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
+import ActionButton from "./ui/ActionButton.vue";
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
@@ -725,7 +725,7 @@ const handleCreateExpense = async () => {
     !newExpense.value.amount ||
     newExpense.value.amount <= 0
   ) {
-    alert(t.expenses_extra.fillValid);
+    alert(t.value?.expenses_extra?.fillValid || "Complete todos los campos correctamente");
     return;
   }
   isSubmittingExpense.value = true;
@@ -743,7 +743,7 @@ const handleCreateExpense = async () => {
         currency: "USD",
         payment_method: "Cash_USD",
       };
-      showToast(t.expenses_extra.success);
+      showToast(t.value?.expenses_extra?.success || "Gasto guardado con éxito");
       fetchExpenses();
     } else {
       alert(await readApiError(res));

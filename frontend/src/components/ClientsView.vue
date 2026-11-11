@@ -192,12 +192,27 @@
 
               <!-- 操作列 -->
               <td class="py-3 px-3 text-center whitespace-nowrap" @click.stop>
-                <!-- 保留原本的操作按钮 -->
-                <div class="flex justify-center gap-2">
-                  <!-- 原有的打印和删除按钮（需根据你实际代码保留，这里用你截图中的功能示意） -->
-                  <button v-if="hasPermission('fiado:pay')"  @click="handleRepayClick(c)" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 font-bold" :title="t.clients.repayBtn">{{ t.pos.checkoutBtn }}</button>
-                  <button v-if="hasPermission('clients:view')"  @click="handleStatementClick(c)" class="text-xs text-accent dark:text-accent hover:text-accent-hover" :title="t.clients_extra.statement">Doc</button>
-                  <button v-if="hasPermission('clients:manage')"  @click="$emit('delete-client', c)" class="text-xs text-rose-500 dark:text-rose-400 hover:text-rose-600">{{ t.common.delete }}</button>
+                <div class="flex items-center justify-center gap-2">
+                  <!-- 收款 (Cobrar) -->
+                  <el-tooltip v-if="hasPermission('fiado:pay')" content="Cobrar" placement="top" :show-after="200">
+                    <button @click="handleRepayClick(c)" class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer">
+                      <Banknote :size="16" />
+                    </button>
+                  </el-tooltip>
+
+                  <!-- 对账单 (Doc) -->
+                  <el-tooltip v-if="hasPermission('clients:view')" content="Doc" placement="top" :show-after="200">
+                    <button @click="handleStatementClick(c)" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 transition-colors cursor-pointer">
+                      <FileText :size="16" />
+                    </button>
+                  </el-tooltip>
+
+                  <!-- 删除 (Elimina) -->
+                  <el-tooltip v-if="hasPermission('clients:manage')" content="Elimina" placement="top" :show-after="200">
+                    <button @click="$emit('delete-client', c)" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 transition-colors cursor-pointer">
+                      <Trash2 :size="16" />
+                    </button>
+                  </el-tooltip>
                 </div>
               </td>
             </tr>
@@ -1145,6 +1160,7 @@ const submitRepayment = async () => {
       const data = await res.json();
       showToast(
         `${tExt.value.toastRepaySuccess} Equivalente $${data.amount_usd_equivalent.toFixed(2)}, saldo pendiente $${data.remaining_debt.toFixed(2)}`,
+        "success"
       );
 
       if (currentClient.value) {
