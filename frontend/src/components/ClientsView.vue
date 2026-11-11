@@ -690,8 +690,8 @@
     <ClientStatementModal
       v-model:visible="statementModalVisible"
       :client="currentClient"
-      :bcv-rate="bcvRate"
-      :statement-list="clientStatementList"
+      :statement-data="clientStatementData"
+      :loading="statementLoading"
       :t-ext="tExt"
       @download-pdf="downloadStatementPdf"
       @print="printStatement"
@@ -1168,29 +1168,25 @@ const submitRepayment = async () => {
 
 // 对账单逻辑
 const statementModalVisible = ref(false);
-const clientStatementList = ref([]);
+const clientStatementData = ref(null);
+const statementLoading = ref(false);
 
 const openStatementModal = async () => {
-  if (!currentClient.value) return;
+  if (!currentClient.value?.id) return;
   statementModalVisible.value = true;
-
+  clientStatementData.value = null;
+  statementLoading.value = true;
   try {
-    const res = await apiFetch("/api/pos/orders");
-    if (res.ok) {
-      const allOrders = await res.json();
-      clientStatementList.value = allOrders.filter(
-        (o) =>
-          o.clientName === currentClient.value.name ||
-          o.clientName === currentClient.value.store_name ||
-          o.client_id === currentClient.value.id,
-      );
-      clientStatementList.value.sort((a, b) =>
-        (b.time || "").localeCompare(a.time || ""),
-      );
-    }
+    const res = await apiFetch(
+      `/api/clients/${currentClient.value.id}/statement-data`,
+    );
+    if (!res.ok) throw new Error(await readApiError(res));
+    clientStatementData.value = await res.json();
   } catch (e) {
     console.error(e);
     showToast(tExt.value.historyFetchFailed);
+  } finally {
+    statementLoading.value = false;
   }
 };
 
