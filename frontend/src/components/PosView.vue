@@ -213,21 +213,18 @@
         v-model:primaryCurrency="primaryCurrency"
         :paymentReference="paymentReference"
         @update:reference="(v) => (paymentReference = v)"
+        :client="selectedClientDetails"
         :totalBaseUsd="totalBaseUsd"
         :totalTaxUsd="totalTaxUsd"
         :totalUsd="totalUsd"
         :totalPaidUsd="totalPaidUsd"
         :balanceRemaining="balanceRemaining"
-        :isFullyPaid="isFullyPaid"
         :isSubmitting="isSubmitting"
         :isProcessingCheckout="isProcessingCheckout"
         :isGeneratingQuote="isGeneratingQuote"
-        :hasClient="!!quoteClientId"
         :t="t"
-        :tExt="tExt"
-        @checkout="handleDirectCheckout"
+        @checkout="handleCheckout"
         @generate-quote="generatePosQuotation"
-        @checkout-fiado="handleFiadoCheckout"
         @focus-channel="focusPaymentChannel"
       />
     </div>
@@ -971,71 +968,12 @@
       </div>
     </Transition>
 
-    <!-- 店长授权超额挂账弹窗 -->
-    <div
-      v-if="showPinModal"
-      class="fixed inset-0 z-[999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
-    >
-      <div
-        class="bg-surface rounded-xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200 border border-line/80"
-      >
-        <div class="p-6">
-          <div
-            class="w-14 h-14 bg-rose-100/30 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              class="w-7 h-7"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-              />
-            </svg>
-          </div>
-          <h3 class="text-xl font-black text-center text-primary mb-2">
-            {{ $tv('Límite Excedido') }}
-          </h3>
-          <p class="text-xs text-center text-muted mb-6 leading-relaxed px-2">
-            {{ pendingOverrideError }}
-          </p>
-          <div class="relative mb-6">
-            <input
-              v-model="pinInput"
-              type="password"
-              :placeholder="$tv('Ingrese PIN de gerente')"
-              class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3.5 text-center tracking-[0.3em] font-mono text-lg text-primary outline-none focus:border-accent focus:ring-0 transition-all placeholder:tracking-normal placeholder:font-sans placeholder:text-sm placeholder:text-muted dark:placeholder:text-muted"
-              @keyup.enter="submitOverridePin"
-            />
-          </div>
-          <div class="flex gap-3">
-            <button
-              @click="showPinModal = false"
-              class="flex-1 py-3 rounded-xl font-bold text-secondary bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised transition-colors cursor-pointer"
-            >
-              {{ $tv('Cancelar') }}
-            </button>
-            <button
-              @click="submitOverridePin"
-              class="flex-1 py-3 rounded-xl font-bold text-white bg-accent hover:bg-accent-hover shadow-sm transition-all active:scale-95 cursor-pointer"
-            >
-              {{ "Autorizar" }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
   <!-- 退货警告弹窗 (使用统一组件) -->
   <ConfirmDialog
     :visible="returnConfirmVisible"
-    :title="$tv('Confirmar devolución')"
-    :message="$tv('¿Está seguro de procesar la devolución?\nEl stock se revertirá y el reembolso se registrará como gasto.')"
+    :title="$tv('Confirmar descarga de inventario')"
+    :message="$tv('¿Está seguro de procesar la descarga de inventario?\nEl stock se revertirá y el reembolso se registrará como gasto.')"
     :cancel-text="$tv('Cancelar')"
     :confirm-text="$tv('Confirmar')"
     is-danger
@@ -1058,18 +996,6 @@
         confirmAndPrint('forced-bypass');
       }
     "
-  />
-
-  <!-- 超额挂账警告弹窗 (使用统一组件) -->
-  <ConfirmDialog
-    :visible="overLimitModalVisible"
-    :title="$tv('Límite Excedido')"
-    :message="overLimitMessage"
-    :cancel-text="$tv('Cancelar')"
-    :confirm-text="'Forzar'"
-    is-danger
-    @cancel="overLimitModalVisible = false"
-    @confirm="executeFiadoCheckout"
   />
 
   <!-- 结账成功提示动画 -->
@@ -1302,17 +1228,39 @@ const totalPaidUsd = computed(() =>
 const balanceRemaining = computed(() =>
   calcBalance(totalUsd.value, totalPaidUsd.value),
 );
+const amountOwedUsd = computed(
+  () =>
+    Math.max(
+      0,
+      Math.round(totalUsd.value * 100) - Math.round(totalPaidUsd.value * 100),
+    ) / 100,
+);
+const hasOverpayment = computed(
+  () => Math.round(totalPaidUsd.value * 100) > Math.round(totalUsd.value * 100),
+);
+const hasInvalidPaymentAmounts = computed(() =>
+  Object.values(paymentSplit.value).some((amount) => {
+    const value = Number(amount);
+    return !Number.isFinite(value) || value < 0;
+  }),
+);
 const isFullyPaid = computed(
-  () => totalUsd.value > 0 && totalPaidUsd.value >= totalUsd.value,
+  () => totalUsd.value > 0 && amountOwedUsd.value === 0,
 );
 
 const isOverCreditLimit = computed(() => {
-  if (!quoteClientId.value || !props.clientsList) return false;
-  const client = props.clientsList.find((c) => c.id === quoteClientId.value);
+  if (!quoteClientId.value || amountOwedUsd.value <= 0) return false;
+  const list =
+    localClientsList.value.length > 0
+      ? localClientsList.value
+      : props.clientsList;
+  const client = list?.find(
+    (c) => String(c.id) === String(quoteClientId.value),
+  );
   if (!client) return false;
   const currentDebt = Number(client.debt) || 0;
   const limit = Number(client.credit_limit) || 500;
-  const projectedDebt = currentDebt + totalUsd.value;
+  const projectedDebt = currentDebt + amountOwedUsd.value;
   return projectedDebt > limit;
 });
 
@@ -1329,12 +1277,8 @@ const handlePaymentKeydown = (e, channelKey) => {
   if (e.ctrlKey && e.key === "Enter") {
     e.preventDefault();
     e.stopPropagation();
-    if (
-      isFullyPaid.value &&
-      props.cartItems.length > 0 &&
-      !isSubmitting.value
-    ) {
-      handleDirectCheckout();
+    if (props.cartItems.length > 0 && !isSubmitting.value) {
+      handleCheckout();
     }
     return;
   }
@@ -1387,7 +1331,7 @@ const handlePaymentKeydown = (e, channelKey) => {
   if (e.key === "Enter") {
     e.preventDefault();
     if (isFullyPaid.value && !isSubmitting.value) {
-      handleDirectCheckout();
+      handleCheckout();
       return;
     }
     if (currentIndex !== -1 && currentIndex < orderSequence.length - 1) {
@@ -1659,8 +1603,7 @@ const selectClient = (client) => {
 const isClientOverLimit = (client) => {
   const currentDebt = Number(client.debt) || 0;
   const limit = Number(client.credit_limit) || 500;
-  const currentCartTotal = totalUsd.value || 0;
-  return currentDebt + currentCartTotal > limit;
+  return currentDebt + amountOwedUsd.value > limit;
 };
 
 const handleClientModalKeydown = (e) => {
@@ -1968,7 +1911,7 @@ const holdCurrentOrder = async () => {
     const res = await apiFetch("/api/held-orders", {
       method: "POST",
       body: JSON.stringify({
-        client_name: quoteClientName.value || "Cliente General",
+        client_name: selectedClientDetails.value?.name || "Cliente General",
         payment_method: "Pago_Mixto",
         items: props.cartItems,
         total_amount: totalUsd.value,
@@ -2156,16 +2099,33 @@ const executeExitPos = () => {
   emit("exit-pos");
 };
 
-const isFiadoMode = ref(false);
-
-const handleDirectCheckout = async () => {
+const handleCheckout = async () => {
   if (
-    isFullyPaid.value &&
-    props.cartItems.length > 0 &&
+    props.cartItems.length === 0 ||
+    hasOverpayment.value ||
+    hasInvalidPaymentAmounts.value
+  ) {
+    return;
+  }
+  if (amountOwedUsd.value > 0 && !selectedClientDetails.value) {
+    showToast(
+      localize("Seleccione un cliente para registrar el saldo pendiente."),
+      "error",
+    );
+    return;
+  }
+  if (amountOwedUsd.value > 0 && isOverCreditLimit.value) {
+    showToast(
+      localize("El saldo pendiente excede el límite de crédito del cliente."),
+      "error",
+    );
+    return;
+  }
+  if (
+    totalUsd.value > 0 &&
     !isSubmitting.value &&
     !isProcessingCheckout.value
   ) {
-    isFiadoMode.value = false;
     isProcessingCheckout.value = true;
     if (!pendingRequestId.value) pendingRequestId.value = makeRequestId();
 
@@ -2181,46 +2141,11 @@ const handleDirectCheckout = async () => {
   }
 };
 
-const handleFiadoCheckout = () => {
-  if (!quoteClientId.value) return;
-  if (props.cartItems.length === 0) return;
-
-  // 超额挂账拦截：改为弹出自定义 UI 弹窗
-  const list =
-    localClientsList.value.length > 0
-      ? localClientsList.value
-      : props.clientsList;
-  const client = list?.find(
-    (c) => String(c.id) === String(quoteClientId.value),
-  );
-
-  if (client && isClientOverLimit(client)) {
-    overLimitClientInfo.value = client;
-    overLimitModalVisible.value = true;
-    return; // 中断，等待弹窗确认
-  }
-
-  executeFiadoCheckout();
-};
-
-const executeFiadoCheckout = async () => {
-  overLimitModalVisible.value = false;
-  isProcessingCheckout.value = true;
-  isFiadoMode.value = true;
-  if (!pendingRequestId.value) pendingRequestId.value = makeRequestId();
-
-  const delay = new Promise((resolve) => setTimeout(resolve, 1400));
-
-  try {
-    await confirmAndPrint();
-  } catch (error) {
-    console.error("Fiado error:", error);
-  } finally {
-    await delay;
-    isProcessingCheckout.value = false;
-    isFiadoMode.value = false;
-  }
-};
+const isSubmitting = ref(false);
+const isProcessingCheckout = ref(false);
+const isGeneratingQuote = ref(false);
+const { isConnected, printReceipt } = usePrintAgent();
+const printData = ref(null);
 
 const generatePosQuotation = async () => {
   if (props.cartItems.length === 0 || isGeneratingQuote.value) return;
@@ -2244,7 +2169,7 @@ const generatePosQuotation = async () => {
     const response = await apiFetch("/api/quotations/generate", {
       method: "POST",
       body: JSON.stringify({
-        client_name: quoteClientName.value || "Cliente General",
+        client_name: selectedClientDetails.value?.name || "Cliente General",
         payment_method: "quotation",
         lang: "es",
         items: props.cartItems.map((item) => ({
@@ -2324,40 +2249,9 @@ const generatePosQuotation = async () => {
   }
 };
 
-const isSubmitting = ref(false);
-const isProcessingCheckout = ref(false);
-const isGeneratingQuote = ref(false);
-const { isConnected, printReceipt } = usePrintAgent();
-const printData = ref(null);
-
-// 新增：超额挂账警告弹窗状态
-const overLimitModalVisible = ref(false);
-const overLimitClientInfo = ref(null);
 const belowCostModalVisible = ref(false); // 新增：低于成本警告弹窗
 const returnConfirmVisible = ref(false); // 新增：退货确认弹窗
 const pendingReturnId = ref(null);
-
-const overLimitMessage = computed(() => {
-  if (!overLimitClientInfo.value) return "";
-  const debt = Number(overLimitClientInfo.value.debt || 0).toFixed(2);
-  const limit = Number(overLimitClientInfo.value.credit_limit || 500).toFixed(
-    2,
-  );
-  const current = Number(totalUsd.value || 0).toFixed(2);
-
-  return `Deuda actual: $${debt}\nLímite de crédito: $${limit}\nEste pedido: $${current}\n\n¿Desea forzar la operación?`;
-});
-
-const showPinModal = ref(false);
-const pinInput = ref("");
-const pendingOverrideError = ref("");
-const pendingPinPayload = ref(null);
-
-const submitOverridePin = async () => {
-  if (!pinInput.value) return;
-  showPinModal.value = false;
-  await confirmAndPrint(pinInput.value);
-};
 
 const confirmAndPrint = async (overridePin = null) => {
   if (isSubmitting.value) return;
@@ -2376,27 +2270,20 @@ const confirmAndPrint = async (overridePin = null) => {
   isSubmitting.value = true;
 
   try {
-    let dominantMethod = "Cash_USD";
     const split = paymentSplit.value;
-    if (isFiadoMode.value) {
-      dominantMethod = "Fiado_USD";
-    } else {
-      if ((split.cardPos || 0) > 0) dominantMethod = "Card_POS";
-      if ((split.pagoMovil || 0) > 0) dominantMethod = "Pago_Movil";
-      if ((split.cashBs || 0) > 0) dominantMethod = "Cash_Bs";
-      if ((split.cashUsd || 0) > 0) dominantMethod = "Cash_USD";
-      const activeChannelsCount = Object.values(split).filter(
-        (v) => Number(v) > 0,
-      ).length;
-      if (activeChannelsCount > 1) dominantMethod = "Pago_Mixto";
-    }
-
-    const activeChannelsCount = Object.values(split).filter(
-      (v) => Number(v) > 0,
-    ).length;
-    if (activeChannelsCount > 1) {
-      dominantMethod = "Pago_Mixto";
-    }
+    const activeChannels = Object.entries(split).filter(
+      ([, amount]) => Number(amount) > 0,
+    );
+    const channelMethods = {
+      cardPos: "Card_POS",
+      pagoMovil: "Pago_Movil",
+      cashBs: "Cash_Bs",
+      cashUsd: "Cash_USD",
+    };
+    const dominantMethod =
+      amountOwedUsd.value > 0 || activeChannels.length !== 1
+        ? "Pago_Mixto"
+        : channelMethods[activeChannels[0][0]];
 
     const payload = {
       client_name: quoteClientName.value || "Cliente General",
@@ -2404,7 +2291,7 @@ const confirmAndPrint = async (overridePin = null) => {
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
       payment_reference: paymentReference.value,
-      payment_splits: split, // 🌟 把具体的拆分明细传给后端
+      payment_splits: { ...split },
       bcv_rate: props.bcvRate,
       igtf_amount: igtfAmountUsd.value,
       items: props.cartItems.map((i) => ({
@@ -2453,23 +2340,6 @@ const confirmAndPrint = async (overridePin = null) => {
       const errMsg = (errorData && errorData.detail)
         ? formatApiError(errorData, res.status)
         : tExt.value.toastCheckoutError;
-
-      isProcessingCheckout.value = false;
-      isSubmitting.value = false;
-
-      // 信用额度错误识别（三语关键词匹配，未来新增语言时需同步扩充）
-      const isCreditLimitError =
-        errMsg.includes("límite de crédito") ||
-        errMsg.includes("límite de credito") ||
-        errMsg.includes("Límite") ||
-        errMsg.toLowerCase().includes("credit limit");
-      if (!overridePin && res.status === 400 && isCreditLimitError) {
-        pendingPinPayload.value = payload;
-        pendingOverrideError.value = errMsg;
-        pinInput.value = "";
-        showPinModal.value = true;
-        return;
-      }
 
       throw new Error(errMsg);
     }
@@ -2581,9 +2451,6 @@ const handleGlobalKeydown = (e) => {
     } else if (newClientModalVisible.value) {
       newClientModalVisible.value = false;
       handled = true;
-    } else if (showPinModal.value) {
-      showPinModal.value = false;
-      handled = true;
     }
 
     if (handled) {
@@ -2640,12 +2507,11 @@ const handleGlobalKeydown = (e) => {
   if (e.key === "F12" || (e.ctrlKey && e.key === "Enter")) {
     e.preventDefault();
     if (
-      isFullyPaid.value &&
       props.cartItems.length > 0 &&
       !isSubmitting.value &&
       !isProcessingCheckout.value
     ) {
-      handleDirectCheckout();
+      handleCheckout();
     }
     return;
   }

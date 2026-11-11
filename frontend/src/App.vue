@@ -641,9 +641,11 @@ import { useTheme } from "./composables/useTheme";
 useTheme();
 
 const isMobile = ref(window.innerWidth < 768);
-window.addEventListener("resize", () => {
+const updateIsMobile = () => {
   isMobile.value = window.innerWidth < 768;
-});
+};
+onMounted(() => window.addEventListener("resize", updateIsMobile));
+onUnmounted(() => window.removeEventListener("resize", updateIsMobile));
 
 const StaffManagementView = defineAsyncComponent(
   () => import("./components/StaffManagementView.vue"),

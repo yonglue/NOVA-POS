@@ -731,6 +731,7 @@ export const PHRASEBOOK = {
   "¿Olvidó su contraseña?": { zh: "忘记密码？", en: "Forgot your password?" },
   "↑↓ Navegar | Enter Seleccionar | Esc Cerrar": { zh: "↑↓ 导航 | Enter 选择 | Esc 关闭", en: "↑↓ Navigate | Enter Select | Esc Close" },
   "Total por cobrar": { zh: "应收总额", en: "Total receivable" },
+  "Total Estimado": { zh: "预估总计", en: "Estimated total" },
   "Deuda de": { zh: "欠款人", en: "Debt of" },
   "clientes": { zh: "客户", en: "clients" },
   "Buscar cliente, teléfono...": { zh: "搜索客户、电话...", en: "Search client, phone..." },

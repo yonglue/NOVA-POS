@@ -1,13 +1,12 @@
 <!-- src/components/pos/PosPaymentPanel.vue -->
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import {
   CreditCard,
   Banknote,
   Zap,
   RefreshCw,
   DollarSign,
-  FileText,
   Printer,
 } from "lucide-vue-next";
 import {
@@ -26,24 +25,47 @@ const props = defineProps({
   totalUsd: { type: Number, required: true },
   totalPaidUsd: { type: Number, required: true },
   balanceRemaining: { type: Number, required: true },
-  isFullyPaid: { type: Boolean, required: true },
   isSubmitting: { type: Boolean, default: false },
   isProcessingCheckout: { type: Boolean, default: false },
   isGeneratingQuote: { type: Boolean, default: false },
   isOverCreditLimit: { type: Boolean, default: false },
-  hasClient: { type: Boolean, default: false },
+  client: { type: Object, default: null },
   t: { type: Object, required: true },
-  tExt: { type: Object, required: true },
   paymentReference: { type: String, default: "" },
 });
 const emit = defineEmits([
   "update:primaryCurrency",
   "checkout",
   "generate-quote",
-  "checkout-fiado",
   "update:reference",
   "focus-channel",
 ]);
+
+const totalCents = computed(() => Math.round((Number(props.totalUsd) || 0) * 100));
+const paidCents = computed(() =>
+  Math.round((Number(props.totalPaidUsd) || 0) * 100),
+);
+const amountOwedUsd = computed(
+  () => Math.max(0, totalCents.value - paidCents.value) / 100,
+);
+const hasOverpayment = computed(() => paidCents.value > totalCents.value);
+const hasInvalidPaymentAmounts = computed(() =>
+  Object.values(props.paymentSplit).some((amount) => {
+    const value = Number(amount);
+    return !Number.isFinite(value) || value < 0;
+  }),
+);
+const canCheckout = computed(
+  () =>
+    props.cartItems.length > 0 &&
+    totalCents.value > 0 &&
+    !hasOverpayment.value &&
+    !hasInvalidPaymentAmounts.value &&
+    !props.isSubmitting &&
+    !props.isProcessingCheckout &&
+    !props.isGeneratingQuote &&
+    (!amountOwedUsd.value || (props.client && !props.isOverCreditLimit)),
+);
 
 const cardPosInputRef = ref(null);
 const pagoMovilInputRef = ref(null);
@@ -66,9 +88,13 @@ const toggleCurrency = () => {
   );
 };
 
+const handleCheckout = () => {
+  if (canCheckout.value) emit("checkout");
+};
+
 // 🌟 一键凑整：自动按当前汇率填入剩余欠款
 const fillRemaining = (channel, isBs) => {
-  let amount = props.balanceRemaining;
+  let amount = amountOwedUsd.value;
   if (isBs) {
     amount = amount * props.bcvRate;
   }
@@ -274,7 +300,7 @@ const fillRemaining = (channel, isBs) => {
           />
         </div>
 
-        <!-- 底部应付、已付、找零汇总区 -->
+        <!-- 底部应付、实收、欠款汇总区 -->
         <div class="space-y-2.5 pt-2 border-t border-line">
           <div
             class="flex justify-between items-start text-sm font-bold text-secondary"
@@ -321,22 +347,24 @@ const fillRemaining = (channel, isBs) => {
           >
             <span
               class="text-base font-black pt-0.5"
-              :class="balanceRemaining > 0 ? 'text-danger' : 'text-success'"
+              :class="amountOwedUsd > 0 ? 'text-danger' : 'text-success'"
             >
               {{
-                balanceRemaining > 0
-                  ? t.pos.balanceDue + ":"
+                amountOwedUsd > 0
+                  ? $tv("Saldo pendiente")
                   : t.pos.changeDue + ":"
               }}
             </span>
             <div class="text-right">
               <div
                 class="text-3xl font-black font-mono leading-tight"
-                :class="balanceRemaining > 0 ? 'text-danger' : 'text-success'"
+                :class="amountOwedUsd > 0 ? 'text-danger' : 'text-success'"
               >
                 {{
                   fmtPrimary(
-                    Math.abs(balanceRemaining),
+                    amountOwedUsd > 0
+                      ? amountOwedUsd
+                      : Math.abs(props.balanceRemaining),
                     bcvRate,
                     primaryCurrency,
                   )
@@ -351,7 +379,7 @@ const fillRemaining = (channel, isBs) => {
         <!-- 超额警告 -->
         <div
           v-if="isOverCreditLimit"
-          class="mb-3 bg-rose-500/10 dark:bg-rose-950/30 /30 border p-2 rounded-lg flex items-start gap-1.5 animate-pulse"
+          class="mb-3 bg-rose-500/10 dark:bg-rose-950/30 border p-2 rounded-lg flex items-start gap-1.5"
         >
           <svg
             class="w-4 h-4 text-rose-500 dark:text-rose-400 dark:text-rose-400 mt-0.5 shrink-0"
@@ -367,35 +395,30 @@ const fillRemaining = (channel, isBs) => {
             ></path>
           </svg>
           <span class="text-[11px] text-rose-700 dark:text-rose-400 font-bold leading-tight">
-            {{ t.pos.creditLimitWarn }}
+            {{ $tv("El saldo pendiente excede el límite de crédito del cliente.") }}
           </span>
         </div>
 
-        <!-- 底部双按钮 (1:1 宽度) -->
-        <div class="flex gap-2 w-full">
-          <!-- 挂账按钮 -->
-          <button
-            type="button"
-            @click="$emit('checkout-fiado')"
-            :disabled="
-              cartItems.length === 0 || !hasClient || isProcessingCheckout
-            "
-            class="flex-1 h-14 bg-amber-500 hover:bg-amber-600 disabled:bg-surface-muted disabled:text-muted dark:disabled:bg-slate-800 dark:disabled:text-muted text-white rounded-lg font-black text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer flex items-center justify-center active:scale-[0.98]"
-          >
-            <span class="flex items-center gap-1">
-              <FileText :size="18" />
-              <span>{{ t.pos.fiadoBtn }}</span>
-            </span>
-          </button>
+        <p
+          v-if="amountOwedUsd > 0 && !client"
+          class="mb-2 text-xs font-bold text-danger"
+        >
+          {{ $tv("Seleccione un cliente para registrar el saldo pendiente.") }}
+        </p>
+        <p
+          v-if="hasInvalidPaymentAmounts"
+          class="mb-2 text-xs font-bold text-danger"
+        >
+          {{ $tv("Los importes de pago no pueden ser negativos.") }}
+        </p>
 
-          <!-- 结账按钮 (改为 flex-1) -->
+        <div class="grid w-full grid-cols-[1fr_auto] gap-2">
           <button
             data-testid="pos-checkout-btn"
-            @click="$emit('checkout')"
-            :disabled="
-              !isFullyPaid || cartItems.length === 0 || isProcessingCheckout || isGeneratingQuote
-            "
-            class="flex-1 h-14 bg-success hover:bg-success/90 disabled:bg-surface-muted disabled:text-muted dark:disabled:bg-slate-800 dark:disabled:text-muted text-white rounded-lg font-black text-base shadow-lg shadow-success/20 transition-all cursor-pointer flex items-center justify-center active:scale-[0.98]"
+            type="button"
+            @click="handleCheckout"
+            :disabled="!canCheckout"
+            class="w-full h-14 bg-success hover:bg-success/90 disabled:bg-surface-muted disabled:text-muted dark:disabled:bg-slate-800 dark:disabled:text-muted text-white rounded-lg font-black text-base shadow-lg shadow-success/20 transition-all cursor-pointer flex items-center justify-center active:scale-[0.98]"
           >
             <span v-if="isProcessingCheckout" class="animate-spin mr-2">
               <svg class="w-5 h-5 text-current" fill="none" viewBox="0 0 24 24">
@@ -415,22 +438,37 @@ const fillRemaining = (channel, isBs) => {
               </svg>
             </span>
             <span>{{
-              isProcessingCheckout
+              isProcessingCheckout || isSubmitting
                 ? t.pos.processingBtn || "..."
-                : t.pos.checkoutBtn || "Cobrar"
+                : amountOwedUsd > 0 && totalPaidUsd > 0
+                  ? `${$tv("Cobrar")} $${totalPaidUsd.toFixed(2)} ${$tv("y fiar")} $${amountOwedUsd.toFixed(2)}`
+                  : amountOwedUsd > 0
+                    ? $tv("Fiar todo")
+                    : $tv("Cobrar y cerrar")
             }}</span>
           </button>
+          <button
+            data-testid="pos-print-quotation-btn"
+            type="button"
+            @click="emit('generate-quote')"
+            :disabled="
+              cartItems.length === 0 ||
+              isSubmitting ||
+              isProcessingCheckout ||
+              isGeneratingQuote
+            "
+            class="flex h-14 items-center justify-center gap-1 rounded-lg border border-line-strong bg-surface-raised px-2 text-xs font-bold text-primary shadow-sm transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Printer :size="16" class="shrink-0" />
+            <span class="max-w-20 leading-tight text-center">
+              {{
+                isGeneratingQuote
+                  ? $tv("Generando cotización...")
+                  : $tv("Imprimir cotización")
+              }}
+            </span>
+          </button>
         </div>
-        <button
-          data-testid="pos-print-quotation-btn"
-          type="button"
-          @click="$emit('generate-quote')"
-          :disabled="cartItems.length === 0 || isSubmitting || isProcessingCheckout || isGeneratingQuote"
-          class="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface-raised px-3 text-xs font-bold text-primary shadow-sm transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Printer :size="16" class="shrink-0" />
-          <span>{{ isGeneratingQuote ? $tv("Generando cotización...") : $tv("Imprimir cotización") }}</span>
-        </button>
       </div>
     </div>
   </div>

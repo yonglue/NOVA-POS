@@ -20,11 +20,6 @@
             :placeholder="$tv('Buscar usuario...')"
           />
         </div>
-        <BaseDateRange
-          v-model:start-date="logStartDate"
-          v-model:end-date="logEndDate"
-        />
-
         <!-- 角色和动作筛选保留 -->
         <div class="w-36 shrink-0">
           <BaseSelect
@@ -246,11 +241,7 @@
 </template>
 
 <script setup>
-const logStartDate = ref("");
-const logEndDate = ref("");
 const logSearchQuery = ref("");
-
-import BaseDateRange from "./ui/BaseDateRange.vue";
 
 import {
   Package,
@@ -285,8 +276,6 @@ const loading = ref(false);
 const filterUsername = ref("");
 const filterRole = ref("");
 const filterAction = ref("");
-const filterDate = ref("");
-
 // 分页状态
 const currentPage = ref(1);
 const pageSize = 10; // 审计日志一般行高较小，可以一页显示15条
@@ -322,7 +311,6 @@ const tExt = computed(() => {
     allRoles: "Todos los Roles",
     filterAction: "Tipo de Acción",
     allActions: "Todas las Acciones",
-    filterDate: "Fecha",
     resetBtn: "Limpiar",
     showing: "Mostrando:",
     total: "Total",
@@ -518,11 +506,6 @@ const filteredLogs = computed(() => {
         (l.details && l.details.toLowerCase().includes(q)),
     );
   }
-  if (logStartDate.value)
-    result = result.filter((l) => l.created_at >= logStartDate.value);
-  if (logEndDate.value)
-    result = result.filter((l) => l.created_at <= logEndDate.value);
-
   // 保留原有的 role 和 action 筛选
   if (filterRole.value)
     result = result.filter((l) => l.role === filterRole.value);
@@ -553,7 +536,7 @@ const handleJumpPage = () => {
 };
 
 // 监听筛选条件变化，重置页码
-watch([filterUsername, filterRole, filterAction, filterDate], () => {
+watch([filterUsername, filterRole, filterAction], () => {
   currentPage.value = 1;
   jumpPageInput.value = 1;
 });
@@ -566,7 +549,6 @@ const resetFilters = () => {
   filterUsername.value = "";
   filterRole.value = "";
   filterAction.value = "";
-  filterDate.value = "";
 };
 
 onMounted(() => {

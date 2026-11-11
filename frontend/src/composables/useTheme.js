@@ -1,5 +1,5 @@
 // src/composables/useTheme.js
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch , onUnmounted} from "vue";
 
 const STORAGE_KEY = "tostiyk_theme";
 const theme = ref(localStorage.getItem(STORAGE_KEY) || "system");
@@ -122,3 +122,14 @@ export function useTheme() {
     toggleThemeWithTransition,
   };
 }
+
+// 防止内存泄漏：组件卸载时清理监听器
+onUnmounted(() => {
+  if (mediaQuery) {
+    if (mediaQuery.removeEventListener) {
+      mediaQuery.removeEventListener("change", updateSystemPref);
+    } else {
+      mediaQuery.removeListener(updateSystemPref);
+    }
+  }
+});

@@ -1,8 +1,10 @@
 <script setup>
 import { ref, computed, onMounted } from "vue";
 import { apiFetch } from "../../utils/api";
+import { useI18n } from "../../composables/useI18n";
 
 const emit = defineEmits(["create-po-from-suggestions", "navigate-back"]);
+const { t } = useI18n();
 
 const restockSuggestions = ref([]);
 const selectedSuggestionIds = ref([]);
@@ -18,7 +20,7 @@ const fetchRestockSuggestions = async () => {
     const res = await apiFetch("/api/procurement/suggestions");
     if (res.ok) {
       const data = await res.json();
-      restockSuggestions.value = data;
+      restockSuggestions.value = Array.isArray(data) ? data.filter(Boolean) : [];
       selectedSuggestionIds.value = [];
     }
   } catch (e) {
@@ -82,13 +84,17 @@ onMounted(fetchRestockSuggestions);
                   class="rounded border-line-strong text-amber-500 dark:text-amber-400 w-4 h-4 cursor-pointer"
                 />
               </th>
-              <th class="py-3 px-4">{{ t.restock.product }}</th>
+              <th class="py-3 px-4">
+                {{ t?.restock?.product || $tv("Producto") }}
+              </th>
               <th class="py-3 px-4">{{ $tv('Stock Actual') }}</th>
               <th class="py-3 px-4 text-emerald-600 dark:text-emerald-400">
                 Reponer
               </th>
               <th class="py-3 px-4">{{ $tv('Costo') }}</th>
-              <th class="py-3 px-4">{{ t.restock.totalEstimated }}</th>
+              <th class="py-3 px-4">
+                {{ t?.restock?.totalEstimated || $tv("Total Estimado") }}
+              </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-sm">

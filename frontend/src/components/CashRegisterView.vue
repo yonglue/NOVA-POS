@@ -64,21 +64,6 @@
         <div class="w-56 shrink-0">
           <BaseSearchInput v-model="regSearchQuery" :placeholder="$tv('Buscar...')" />
         </div>
-        <BaseDateRange
-          v-model:start-date="regStartDate"
-          v-model:end-date="regEndDate"
-        />
-      </div>
-      <div class="flex items-center gap-3 shrink-0">
-        <button
-          @click="
-            regStartDate = '';
-            regEndDate = '';
-          "
-          class="flex items-center justify-center gap-2 h-10 bg-surface border border-line hover:bg-surface-raised text-primary px-4 rounded-xl text-xs font-bold transition-all cursor-pointer"
-        >
-          {{ tExt.allBtn || "Todos" }}
-        </button>
       </div>
     </div>
 
@@ -314,10 +299,7 @@ onMounted(() => {
   if (typeof fetchData === 'function') fetchData();
 });
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
-import BaseDateRange from "./ui/BaseDateRange.vue";
 const regSearchQuery = ref("");
-const regStartDate = ref("");
-const regEndDate = ref("");
 
 import {
   ClipboardList,
@@ -343,7 +325,6 @@ const tExt = computed(() => {
       "Monitoreo en tiempo real de ingresos diarios, desglose de pagos y auditoría de cierres.",
     selectDate: "Seleccionar Fecha",
     todayBtn: "Hoy",
-    allBtn: "Todos",
     cardSelectedRevenue: "Ingresos del Día",
     cardTotalRevenue: "Ingresos Históricos Totales",
     cardTotalQty: "Total Productos Vendidos",
