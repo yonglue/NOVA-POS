@@ -16,6 +16,7 @@ from sqlmodel import Session, select, update
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import (
+    AutoPart,
     CashRegisterSession,
     Client,
     HeldOrder,
@@ -31,6 +32,48 @@ from app.services.audit import log_action
 import json
 
 router = APIRouter(tags=["POS 收银"])
+
+
+def _serialize_order_items(session: Session, orders: list[Order]) -> dict[int, list[dict]]:
+    part_ids = {
+        item.part_id
+        for order in orders
+        for item in order.items
+        if item.part_id is not None
+    }
+    parts_by_id = {}
+    if part_ids:
+        parts_by_id = {
+            part.id: part
+            for part in session.exec(
+                select(AutoPart).where(AutoPart.id.in_(part_ids))
+            ).all()
+        }
+
+    serialized = {}
+    for order in orders:
+        serialized[order.id] = []
+        for item in order.items:
+            part = parts_by_id.get(item.part_id)
+            unit_code = (item.unit_code or "").strip().casefold()
+            base_unit = (part.base_unit if part else "个") or "个"
+            packaging_unit = (part.packaging_unit if part else "箱") or "箱"
+            is_packaging = unit_code in {"box", "packaging"} or (
+                unit_code
+                and unit_code == packaging_unit.strip().casefold()
+                and unit_code != base_unit.strip().casefold()
+            )
+            serialized[order.id].append({
+                "oem": item.oem,
+                "name": item.name,
+                "quantity": item.quantity,
+                "base_quantity": item.base_quantity or item.quantity,
+                "unit_code": item.unit_code,
+                "unit_label": packaging_unit if is_packaging else base_unit,
+                "price": item.price_usd,
+                "cost_price": item.cost_price_usd,
+            })
+    return serialized
 
 def _idempotent_response(session: Session, request_id: Optional[str]):
     if not request_id:
@@ -253,16 +296,9 @@ def get_pos_orders(
 
     orders = session.exec(stmt).all()
 
+    items_by_order = _serialize_order_items(session, orders)
     result = []
     for o in orders:
-        items_list = [{
-            "oem": i.oem,
-            "name": i.name,
-            "quantity": i.quantity,
-            "price": i.price_usd,
-            "cost_price": i.cost_price_usd, # 🌟 新增：把进价返回给前端
-        } for i in o.items]
-
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
 
         result.append({
@@ -283,7 +319,7 @@ def get_pos_orders(
             "total_usd": o.total_usd,
             "time": time_str,
             "created_at": time_str,
-            "items": items_list,
+            "items": items_by_order[o.id],
         })
     return result
 
@@ -514,15 +550,9 @@ def get_pos_orders_paginated(
         ).all()
         client_phones = {cid: phone for cid, phone in rows}
 
+    items_by_order = _serialize_order_items(session, orders)
     result = []
     for o in orders:
-        items_list = [{
-            "oem": i.oem,
-            "name": i.name,
-            "quantity": i.quantity,
-            "price": i.price_usd,
-            "cost_price": i.cost_price_usd,
-        } for i in o.items]
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
         result.append({
             "orderId": o.order_no,
@@ -543,7 +573,7 @@ def get_pos_orders_paginated(
             "total_usd": o.total_usd,
             "time": time_str,
             "created_at": time_str,
-            "items": items_list,
+            "items": items_by_order[o.id],
         })
 
     return {

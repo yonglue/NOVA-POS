@@ -9,6 +9,7 @@
           <th class="py-3 px-3">{{ tExt.cartName }}</th>
           <th class="py-3 px-3 text-right">{{ tExt.cartPrice }}</th>
           <th class="py-3 px-3 text-center">{{ tExt.cartQty }}</th>
+          <th class="py-3 px-3 text-center">{{ tExt.cartUnit }}</th>
           <th class="py-3 px-3 text-right">{{ tExt.cartSubtotal }}</th>
           <th class="py-3 px-3 text-center">{{ tExt.cartAction }}</th>
         </tr>
@@ -16,7 +17,7 @@
       <tbody class="text-sm font-medium">
         <tr
           v-for="(item, index) in cartItems"
-          :key="item.oem"
+          :key="`${item.oem}-${item.unit_code || 'base'}`"
           @click="$emit('select-item', index)"
           :class="[
             selectedCartIndex === index
@@ -43,7 +44,7 @@
                 class="w-20 text-right bg-transparent border hover:border-line-strong focus:border-blue-500 focus:bg-surface dark:focus:bg-slate-800 rounded px-1 py-0.5 outline-none transition-all"
                 :class="{
                   'text-rose-600 dark:text-rose-400 dark:text-rose-400 border-rose-400 ':
-                    item.price < item.cost_price,
+                  item.price < item.cost_price * (item.unit_code === 'box' ? item.packaging_qty : 1),
                 }"
                 @focus="$event.target.select()"
                 @blur="
@@ -59,7 +60,7 @@
                 "
               />
               <div
-                v-if="item.price < item.cost_price"
+                v-if="item.price < item.cost_price * (item.unit_code === 'box' ? item.packaging_qty : 1)"
                 class="text-rose-500 dark:text-rose-400 dark:text-rose-400 cursor-help flex items-center"
                 :title="
                   t.pos.cartBelowCost.replace(
@@ -111,6 +112,17 @@
               </button>
             </div>
           </td>
+          <td class="py-3 px-3 text-center" @click.stop>
+            <select
+              :value="item.unit_code || 'base'"
+              class="max-w-28 rounded-md border border-line bg-surface px-2 py-1.5 text-xs font-bold text-primary outline-none focus:border-accent"
+              :aria-label="tExt.cartUnit"
+              @change="$emit('unit-change', index, $event.target.value)"
+            >
+              <option value="base">{{ item.base_unit || "个" }}</option>
+              <option value="box">{{ item.packaging_unit || "箱" }}</option>
+            </select>
+          </td>
           <td
             class="py-3 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 dark:text-emerald-400"
           >
@@ -130,7 +142,7 @@
         </tr>
         <tr v-if="cartItems.length === 0">
           <td
-            colspan="6"
+            colspan="7"
             class="text-center py-20 text-muted text-sm font-bold"
           >
             <div class="flex flex-col items-center gap-2 text-muted">
@@ -174,5 +186,5 @@ defineProps({
   tExt: { type: Object, required: true },
 });
 
-defineEmits(["select-item", "update-qty", "apply-qty", "remove-item"]);
+defineEmits(["select-item", "update-qty", "apply-qty", "unit-change", "remove-item"]);
 </script>

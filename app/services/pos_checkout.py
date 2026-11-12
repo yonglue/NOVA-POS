@@ -47,6 +47,13 @@ def merge_cart_items(items: List) -> List:
         )
         if merge_key in merged:
             merged[merge_key].quantity += item.quantity
+            if (
+                merged[merge_key].base_quantity is not None
+                and item.base_quantity is not None
+            ):
+                merged[merge_key].base_quantity += item.base_quantity
+            else:
+                merged[merge_key].base_quantity = None
         else:
             merged[merge_key] = type(item)(
                 oem=item.oem,
@@ -55,6 +62,7 @@ def merge_cart_items(items: List) -> List:
                 price=item.price,
                 quantity=item.quantity,
                 unit_code=item.unit_code,
+                base_quantity=item.base_quantity,
             )
     return list(merged.values())
 
@@ -98,13 +106,52 @@ def resolve_base_qty(session: Session, part: AutoPart, item) -> int:
     """单位换算：销售单位 -> base 单位"""
     code = (item.unit_code or "").strip()
     if not code:
-        return item.quantity
-    if not unit_service.has_any_units(session, part.id):
-        return item.quantity
-    try:
-        return unit_service.resolve_to_base_int(session, part.id, code, item.quantity)
-    except FmcgError as e:
-        raise HTTPException(status_code=400, detail=t("UNIT_CONVERSION_FAILED", error=str(e)))
+        base_qty = item.quantity
+    elif code.casefold() == "base" or code.casefold() == (part.base_unit or "").strip().casefold():
+        base_qty = item.quantity
+    elif code.casefold() in {"box", "packaging"} or code.casefold() == (
+        (part.packaging_unit or "").strip().casefold()
+    ):
+        if part.packaging_qty <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail=t("UNIT_CONVERSION_FAILED", error="invalid packaging quantity"),
+            )
+        if (
+            item.base_quantity is not None
+            or part.packaging_qty > 1
+            or not unit_service.has_any_units(session, part.id)
+        ):
+            base_qty = item.quantity * part.packaging_qty
+        else:
+            try:
+                base_qty = unit_service.resolve_to_base_int(
+                    session, part.id, code, item.quantity
+                )
+            except FmcgError as e:
+                raise HTTPException(
+                    status_code=400,
+                    detail=t("UNIT_CONVERSION_FAILED", error=str(e)),
+                )
+    elif not unit_service.has_any_units(session, part.id):
+        base_qty = item.quantity
+    else:
+        try:
+            base_qty = unit_service.resolve_to_base_int(
+                session, part.id, code, item.quantity
+            )
+        except FmcgError as e:
+            raise HTTPException(
+                status_code=400,
+                detail=t("UNIT_CONVERSION_FAILED", error=str(e)),
+            )
+
+    if item.base_quantity is not None and item.base_quantity != base_qty:
+        raise HTTPException(
+            status_code=400,
+            detail=t("UNIT_CONVERSION_FAILED", error="base quantity does not match unit"),
+        )
+    return base_qty
 
 
 def prepare_order_items(
@@ -129,7 +176,11 @@ def prepare_order_items(
         part_id = part.id
         part_name = part.name
         base_qty = resolve_base_qty(session, part, item)
-        part_cost_price = Decimal(str(getattr(part, "cost_price", 0.0)))
+        part_cost_price = (
+            Decimal(str(getattr(part, "cost_price", 0.0)))
+            * Decimal(base_qty)
+            / Decimal(item.quantity)
+        )
 
         # 原子扣库存
         result = session.exec(
@@ -147,10 +198,21 @@ def prepare_order_items(
             raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
         d_quantity = Decimal(str(item.quantity))
         line_total = money(d_price * d_quantity)
+        base_unit_price = d_price * d_quantity / Decimal(base_qty)
 
         # 生成库存流水
         current_part = session.get(AutoPart, part_id)
         balance = current_part.stock if current_part else 0
+        unit_label = (
+            part.packaging_unit
+            if item.unit_code
+            and (
+                item.unit_code.casefold() in {"box", "packaging"}
+                or item.unit_code.casefold()
+                == (part.packaging_unit or "").strip().casefold()
+            )
+            else part.base_unit
+        )
         
         session.add(InventoryTransaction(
             part_id=part_id,
@@ -159,10 +221,11 @@ def prepare_order_items(
             type="OUT",
             quantity=base_qty,
             balance_after=balance,
-            unit_price=float(d_price),
+            unit_price=float(base_unit_price),
             total_amount=float(line_total),
             customer_or_supplier=client_name,
             operator=operator,
+            reason=f"POS: {item.quantity} {unit_label}",
         ))
 
         # 算税
@@ -273,6 +336,12 @@ def process_refund_transactions(
 
         current_part = session.get(AutoPart, part.id)
         balance = current_part.stock if current_part else 0
+        is_packaging = (item.unit_code or "").strip().casefold() in {
+            "box",
+            "packaging",
+            (part.packaging_unit or "").strip().casefold(),
+        }
+        unit_label = part.packaging_unit if is_packaging else part.base_unit
         
         session.add(InventoryTransaction(
             part_id=part.id,
@@ -281,10 +350,11 @@ def process_refund_transactions(
             type="REFUND",
             quantity=refund_base_qty,
             balance_after=balance,
-            unit_price=item.price_usd,
+            unit_price=item.price_usd * item.quantity / refund_base_qty,
             total_amount=item.subtotal_usd,
             customer_or_supplier=f"退货回滚-{order.client_name}",
             operator=created_by,
+            reason=f"POS refund: {item.quantity} {unit_label}",
         ))
 
     claimed = session.exec(

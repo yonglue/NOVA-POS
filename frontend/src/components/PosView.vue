@@ -199,6 +199,7 @@
           @select-item="(index) => (selectedCartIndex = index)"
           @update-qty="(i, q) => (itemInputQuantities[i] = q)"
           @apply-qty="applyMultiplierQuantity"
+          @unit-change="updateCartUnit"
           @remove-item="(index) => cartItems.splice(index, 1)"
         />
       </div>
@@ -337,10 +338,12 @@
                 :key="idx"
                 class="flex flex-col"
               >
-                <div class="uppercase truncate">{{ item.name }}</div>
+                <div class="uppercase truncate">
+                  {{ item.name }} ({{ item.quantity }} {{ item.unit_label || "" }})
+                </div>
                 <div class="flex justify-between">
                   <span class="pl-2"
-                    >x{{ item.quantity }} @ {{ item.price.toFixed(2) }}
+                    >x{{ item.quantity }} {{ item.unit_label || "" }} @ {{ item.price.toFixed(2) }}
                     <span v-if="item.oem">[{{ item.oem }}]</span></span
                   >
                   <span class="font-bold"
@@ -848,10 +851,12 @@
         <div class="border-t border-dashed border-black my-1"></div>
         <div class="text-[10px]">
           <div v-for="(item, idx) in printData.items" :key="idx" class="mb-1">
-            <div class="font-bold">{{ item.name }}</div>
+            <div class="font-bold">
+              {{ item.name }} ({{ item.quantity }} {{ item.unit_label || "" }})
+            </div>
             <div class="flex justify-between">
               <span
-                >{{ item.oem }} x {{ item.quantity }} @ ${{
+                >{{ item.oem }} x {{ item.quantity }} {{ item.unit_label || "" }} @ ${{
                   item.price.toFixed(2)
                 }}</span
               >
@@ -1127,6 +1132,7 @@ const tExt = computed(() => {
     printOperator: "Cajero:",
     printItemsTitle: "Producto",
     printQtyTitle: "Cant.",
+    cartUnit: "Unidad",
     printSubtotalTitle: "Subtotal",
     printPaymentTitle: "Pagos:",
     printThanks: "¡Gracias por su compra!",
@@ -1820,23 +1826,60 @@ const selectAndAddToCart = (part) => {
     showToast(`${tExt.value.toastStockError}: ${part.oem}`, "error");
     return;
   }
-  const existing = props.cartItems.find((i) => i.oem === part.oem);
+  const existing = props.cartItems.find(
+    (i) => i.oem === part.oem && i.unit_code === "base",
+  );
   if (existing) {
     existing.quantity += 1;
   } else {
+    const basePrice = pickPrice(part, selectedClientDetails.value?.client_type);
+    const packagingQty = Math.max(1, Number(part.packaging_qty) || 1);
     props.cartItems.push({
       oem: part.oem,
       name: part.name,
       brand: part.brand || "GENERAL",
-      price: pickPrice(part, selectedClientDetails.value?.client_type),
+      price: basePrice,
+      base_price: basePrice,
+      packaging_price:
+        Number(part.mayorista_price) > 0
+          ? Number(part.mayorista_price)
+          : basePrice * packagingQty,
       cost_price: part.cost_price || 0, // 核心修复：把进货价带入购物车，供红线与拦截使用
       tax_rate: part.tax_rate ?? 0.16,
       quantity: 1,
+      unit_code: "base",
+      base_quantity: 1,
+      base_unit: part.base_unit || "个",
+      packaging_unit: part.packaging_unit || "箱",
+      packaging_qty: packagingQty,
     });
   }
   deskSearchQuery.value = "";
   selectedIndex.value = 0;
   focusSearch();
+};
+
+const updateCartUnit = (index, unitCode) => {
+  const item = props.cartItems[index];
+  if (!item) return;
+  const part = props.partsList?.find(
+    (candidate) =>
+      candidate.oem === item.oem &&
+      (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
+  );
+  if (item.base_price == null) item.base_price = Number(item.price) || 0;
+  if (item.packaging_qty == null) {
+    item.packaging_qty = Math.max(1, Number(part?.packaging_qty) || 1);
+    item.base_unit = part?.base_unit || "个";
+    item.packaging_unit = part?.packaging_unit || "箱";
+    item.packaging_price =
+      Number(part?.mayorista_price) > 0
+        ? Number(part.mayorista_price)
+        : item.base_price * item.packaging_qty;
+  }
+  item.unit_code = unitCode;
+  item.price =
+    item.unit_code === "box" ? item.packaging_price : item.base_price;
 };
 
 const handleSearchKeydown = (e) => {
@@ -2259,7 +2302,9 @@ const confirmAndPrint = async (overridePin = null) => {
   // 拦截：检查是否有商品售价低于成本价
   if (!overridePin) {
     const belowCostItems = props.cartItems.filter(
-      (i) => i.price < (i.cost_price || 0),
+      (i) =>
+        i.price <
+        (i.cost_price || 0) * (i.unit_code === "box" ? i.packaging_qty : 1),
     );
     if (belowCostItems.length > 0) {
       belowCostModalVisible.value = true;
@@ -2300,6 +2345,9 @@ const confirmAndPrint = async (overridePin = null) => {
         brand: i.brand || "GENERAL",
         quantity: i.quantity,
         price: i.price,
+        unit_code: i.unit_code || "base",
+        base_quantity:
+          i.quantity * (i.unit_code === "box" ? i.packaging_qty : 1),
         tax_rate: i.tax_rate ?? 0.16,
       })),
     };
@@ -2374,6 +2422,10 @@ const confirmAndPrint = async (overridePin = null) => {
         name: item.name,
         oem: item.oem || "",
         quantity: item.quantity,
+        unit_label:
+          item.unit_code === "box"
+            ? item.packaging_unit || "箱"
+            : item.base_unit || "个",
         price: item.price,
         tax_rate: item.tax_rate ?? 0.16,
       })),

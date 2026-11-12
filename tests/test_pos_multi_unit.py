@@ -20,7 +20,7 @@ plugins.install_models()
 
 from app.models import AutoPart, InventoryTransaction, OrderItem
 from app.plugins.fmcg.models import ProductUnit
-from app.routers.pos import create_pos_order
+from app.routers.pos import create_pos_order, get_pos_orders
 from app.schemas import POSItemPayload, POSOrderCreatePayload
 
 
@@ -187,3 +187,90 @@ def test_unknown_unit_code_rejected(engine):
                 actor=_actor(), session=s,
             )
         assert ei.value.status_code == 400
+
+
+def test_autopart_packaging_fields_convert_and_validate_client_base_quantity(engine):
+    with Session(engine) as s:
+        p = AutoPart(
+            oem="SKU-G",
+            name="Drinks",
+            stock=100,
+            price=5,
+            cost_price=2,
+            packaging_qty=24,
+        )
+        s.add(p)
+        s.commit()
+
+        create_pos_order(
+            payload=_payload(
+                [
+                    POSItemPayload(
+                        oem="SKU-G",
+                        name="Drinks",
+                        quantity=2,
+                        price=Decimal("120"),
+                        unit_code="box",
+                        base_quantity=48,
+                    )
+                ]
+            ),
+            actor=_actor(),
+            session=s,
+        )
+
+        s.refresh(p)
+        assert p.stock == 52
+        oi = s.exec(select(OrderItem)).first()
+        assert oi.quantity == 2
+        assert oi.base_quantity == 48
+        assert oi.unit_code == "box"
+        assert oi.cost_price_usd == 48
+        transaction = s.exec(select(InventoryTransaction)).first()
+        assert transaction.quantity == 48
+        assert transaction.unit_price == 5
+        assert transaction.total_amount == 240
+        assert transaction.reason == "POS: 2 箱"
+
+        history = get_pos_orders(
+            date=None, q=None, limit=200, session=s, actor=_actor()
+        )
+        history_item = history[0]["items"][0]
+        assert history_item["quantity"] == 2
+        assert history_item["base_quantity"] == 48
+        assert history_item["unit_code"] == "box"
+        assert history_item["unit_label"] == "箱"
+
+
+def test_client_base_quantity_cannot_override_server_conversion(engine):
+    with Session(engine) as s:
+        p = AutoPart(
+            oem="SKU-H",
+            name="Drinks",
+            stock=100,
+            price=5,
+            packaging_qty=24,
+        )
+        s.add(p)
+        s.commit()
+
+        with pytest.raises(HTTPException) as ei:
+            create_pos_order(
+                payload=_payload(
+                    [
+                        POSItemPayload(
+                            oem="SKU-H",
+                            name="Drinks",
+                            quantity=1,
+                            price=Decimal("120"),
+                            unit_code="box",
+                            base_quantity=1,
+                        )
+                    ]
+                ),
+                actor=_actor(),
+                session=s,
+            )
+        assert ei.value.status_code == 400
+        s.refresh(p)
+        assert p.stock == 100
