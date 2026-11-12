@@ -34,6 +34,10 @@ class AutoPart(SQLModel, table=True):
     brand: str = Field(default="GENERAL")
     category: str = Field(default="Sin categoría")
     stock: int = Field(default=0)
+    base_unit: str = Field(default="个")
+    packaging_unit: str = Field(default="箱")
+    packaging_qty: int = Field(default=1)
+
     price: float = Field(default=0.0)
     cost_price: float = Field(default=0.0)
     bin_location: str = Field(default="Estante A-1")

@@ -107,6 +107,7 @@ class POSItemPayload(BaseModel):
     quantity: int = Field(gt=0)  # 0 / 负数直接 422
     price: PositiveMoney  # 单价必须 > 0，负数/0 元单直接 422
     unit_code: Optional[str] = None  # None = 主单位；非主单位时按 unit 折算库存
+    base_quantity: Optional[int] = Field(default=None, gt=0)
 
 
 class POSOrderCreatePayload(BaseModel):
@@ -205,6 +206,10 @@ __all__ = [
 
 # ──────────────────────────── 配件：JSON 入参 ────────────────────────────
 class PartCreate(BaseModel):
+    base_unit: str = "个"
+    packaging_unit: str = "箱"
+    packaging_qty: int = Field(default=1, gt=0)
+
     """POST /api/parts/json 的入参。"""
     oem: str
     name: str
@@ -242,4 +247,6 @@ class PartUpdate(BaseModel):
     bin_location: str = "Estante A-1"
     cross_references: str = ""
     barcode: Optional[str] = None
-
+    base_unit: Optional[str] = None
+    packaging_unit: Optional[str] = None
+    packaging_qty: Optional[int] = Field(default=None, gt=0)

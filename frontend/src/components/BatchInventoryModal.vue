@@ -106,6 +106,7 @@
                 <th class="px-4 py-3">{{ $tv("Producto") }}</th>
                 <th class="px-4 py-3 text-center">{{ $tv("Stock actual") }}</th>
                 <th class="px-4 py-3 text-center">{{ $tv("Cantidad") }}</th>
+                <th class="px-4 py-3 text-center">{{ $tv("Unidad") }}</th>
                 <th class="px-4 py-3 text-right">{{ $tv("Precio unitario") }}</th>
                 <th class="px-4 py-3 text-right">{{ $tv("Subtotal") }}</th>
                 <th class="px-4 py-3 text-center">{{ $tv("Acciones") }}</th>
@@ -113,7 +114,7 @@
             </thead>
             <tbody class="divide-y divide-line">
               <tr v-if="items.length === 0">
-                <td colspan="6" class="px-4 py-12 text-center text-sm text-muted">
+                <td colspan="7" class="px-4 py-12 text-center text-sm text-muted">
                   {{ $tv("Escanee o busque productos para agregarlos.") }}
                 </td>
               </tr>
@@ -148,6 +149,17 @@
                     :aria-label="$tv('Cantidad')"
                     :disabled="isSubmitting"
                   />
+                </td>
+                <td class="px-4 py-3 text-center">
+                  <select
+                    v-model="item.unit"
+                    class="rounded-lg border border-line bg-surface px-2 py-2 text-sm text-primary outline-none focus:border-accent"
+                    :aria-label="$tv('Unidad')"
+                    :disabled="isSubmitting"
+                  >
+                    <option value="base">{{ item.part.base_unit || '个' }}</option>
+                    <option value="packaging">{{ item.part.packaging_unit || '箱' }}</option>
+                  </select>
                 </td>
                 <td class="px-4 py-3 text-right">
                   <input
@@ -315,11 +327,15 @@ const canSubmit = computed(
 );
 
 const lineTotal = (item) =>
-  (Number(item.quantity) || 0) * (Number(item.unit_price) || 0);
+  baseQuantity(item) * (Number(item.unit_price) || 0);
+
+const baseQuantity = (item) =>
+  (Number(item.quantity) || 0) *
+  (item.unit === "packaging" ? Number(item.part.packaging_qty) || 1 : 1);
 
 const isInsufficient = (item) =>
   props.direction === "OUT" &&
-  Number(item.quantity) > Number(item.part.stock);
+  baseQuantity(item) > Number(item.part.stock);
 
 const close = () => {
   if (!isSubmitting.value) emit("close");
@@ -333,6 +349,7 @@ const addPart = (part) => {
     items.value.push({
       part,
       quantity: 1,
+      unit: "base",
       unit_price: Number(part.cost_price) || 0,
     });
   }
@@ -436,6 +453,7 @@ const submit = async () => {
         items: items.value.map((item) => ({
           part_id: item.part.id,
           quantity: Number(item.quantity),
+          unit: item.unit,
           unit_price: Number(item.unit_price),
         })),
       }),

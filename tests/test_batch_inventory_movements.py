@@ -123,3 +123,79 @@ def test_batch_stock_out_insufficient_stock_writes_nothing(
                 InventoryTransaction.part_id == part_id
             )
         ).all() == []
+
+
+def test_batch_movement_converts_packaging_units_to_base_units(
+    concurrent_client, concurrent_engine
+):
+    with Session(concurrent_engine) as session:
+        part = _create_part(session, oem="BATCH-PACK-1", stock=10)
+        part.packaging_qty = 24
+        session.add(part)
+        session.commit()
+        part_id = part.id
+
+    response = concurrent_client.post(
+        "/api/inventory/batch-movements",
+        json={
+            "direction": "IN",
+            "reason": "MANUAL_RECEIPT",
+            "items": [
+                {
+                    "part_id": part_id,
+                    "quantity": 2,
+                    "unit": "packaging",
+                    "unit_price": 1.5,
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    batch_no = response.json()["batch_no"]
+    with Session(concurrent_engine) as session:
+        assert session.get(AutoPart, part_id).stock == 58
+        transaction = session.exec(
+            select(InventoryTransaction).where(
+                InventoryTransaction.batch_no == batch_no
+            )
+        ).one()
+        assert transaction.quantity == 48
+        assert transaction.balance_after == 58
+        assert transaction.total_amount == 72
+
+
+def test_batch_packaging_stock_out_checks_base_unit_quantity(
+    concurrent_client, concurrent_engine
+):
+    with Session(concurrent_engine) as session:
+        part = _create_part(session, oem="BATCH-PACK-LOW", stock=23)
+        part.packaging_qty = 24
+        session.add(part)
+        session.commit()
+        part_id = part.id
+
+    response = concurrent_client.post(
+        "/api/inventory/batch-movements",
+        json={
+            "direction": "OUT",
+            "reason": "DAMAGE",
+            "items": [
+                {
+                    "part_id": part_id,
+                    "quantity": 1,
+                    "unit": "packaging",
+                    "unit_price": 1,
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 400
+    with Session(concurrent_engine) as session:
+        assert session.get(AutoPart, part_id).stock == 23
+        assert session.exec(
+            select(InventoryTransaction).where(
+                InventoryTransaction.part_id == part_id
+            )
+        ).all() == []

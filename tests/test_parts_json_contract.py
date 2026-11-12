@@ -30,6 +30,42 @@ def test_create_via_json_returns_id(client):
     assert "id" in body and body["id"] > 0
 
 
+def test_json_create_and_update_persist_units(client):
+    created = client.post(
+        "/api/parts/json",
+        json={
+            **VALID_JSON,
+            "oem": "OEM-JSON-UNITS",
+            "base_unit": "pieza",
+            "packaging_unit": "caja",
+            "packaging_qty": 24,
+        },
+    )
+    assert created.status_code == 200, created.text
+    part_id = created.json()["id"]
+
+    updated = client.put(
+        f"/api/parts/{part_id}/json",
+        json={
+            **VALID_JSON,
+            "oem": "OEM-JSON-UNITS",
+            "base_unit": "unidad",
+            "packaging_unit": "paquete",
+            "packaging_qty": 12,
+        },
+    )
+    assert updated.status_code == 200, updated.text
+
+    part = next(
+        item
+        for item in client.get("/api/parts").json()
+        if item["id"] == part_id
+    )
+    assert part["base_unit"] == "unidad"
+    assert part["packaging_unit"] == "paquete"
+    assert part["packaging_qty"] == 12
+
+
 def test_json_update_keeps_cost_price_when_omitted(client):
     """核心语义：不传 cost_price = 保持原值（旧 multipart 端点过去会重置成 0）。"""
     created = client.post("/api/parts/json", json=VALID_JSON)
@@ -80,4 +116,3 @@ def test_invalid_decimal_returns_400_not_500(client):
     res = client.post("/api/parts/json", json=payload)
     assert res.status_code == 400, res.text
     assert "price" in res.json()["detail"]
-

@@ -6,8 +6,6 @@ from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import MetaData, Table, create_engine, text
-from sqlmodel import Session
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -55,15 +53,19 @@ def test_backfill_balance_after_reconciles_with_stock(tmp_path):
     res = _alembic(url, "upgrade", "e2b8f1c3a9d7")
     assert res.returncode == 0, res.stderr[-3000:]
 
-    from app.models import AutoPart
-
     engine = create_engine(url)
-    with Session(engine) as session:
-        part = AutoPart(oem="BF-1", name="backfill", brand="GENERAL", stock=7)
-        session.add(part)
-        session.commit()
-        session.refresh(part)
-        part_id = part.id
+    with engine.begin() as conn:
+        result = conn.execute(
+            text(
+                "INSERT INTO autopart "
+                "(oem, name, brand, category, stock, price, cost_price, "
+                "bin_location, image_url, cross_references, tax_rate, "
+                "min_stock, max_stock, taller_price, mayorista_price, barcode) "
+                "VALUES ('BF-1', 'backfill', 'GENERAL', 'General', 7, 0, 0, "
+                "'', '', '', 0.16, 0, 9999, 0, 0, NULL)"
+            )
+        )
+        part_id = result.lastrowid
     legacy_transactions = Table(
         "inventorytransaction", MetaData(), autoload_with=engine
     )

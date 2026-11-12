@@ -29,7 +29,7 @@ const onMarginInput = (raw) => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
     <BaseInput
       v-model="part.oem"
       data-testid="part-input-oem"
@@ -82,6 +82,23 @@ const onMarginInput = (raw) => {
     <BaseInput
       v-model="part.brand"
       :label="t.inventory.colBrand"
+    />
+    <BaseInput
+      v-model="part.base_unit"
+      :label="$tv('Unidad base')"
+      :placeholder="'个'"
+    />
+    <BaseInput
+      v-model="part.packaging_unit"
+      :label="$tv('Unidad de empaque')"
+      :placeholder="'箱'"
+    />
+    <BaseInput
+      v-model.number="part.packaging_qty"
+      type="number"
+      min="1"
+      step="1"
+      :label="$tv('Cantidad por empaque')"
     />
     <BaseInput
       v-model.number="part.cost_price"

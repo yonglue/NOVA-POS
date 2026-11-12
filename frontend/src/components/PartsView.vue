@@ -289,9 +289,8 @@
         </div>
       </div>
     </div>
-    <!-- ==================== 通用右侧 Drawer 详情/编辑 ==================== -->
-    <SideDrawer
-      :overlay="false"
+    <!-- ==================== 商品详情/编辑弹窗 ==================== -->
+    <BaseModal
       :visible="detailDrawerVisible"
       :title="
         drawerMode === 'read'
@@ -300,14 +299,11 @@
             ? $tv('Nuevo Producto')
             : tExt.editTitle
       "
-      :icon="
-        drawerMode === 'read' ? '📋' : drawerMode === 'create' ? '✨' : '✏️'
-      "
+      size="xl"
       @close="closeDrawer"
     >
-      <template #header-actions>
-        <div class="flex items-center gap-2 mr-2">
-          <template v-if="drawerMode === 'read'">
+      <div class="space-y-5 p-6">
+        <div v-if="drawerMode === 'read'" class="flex justify-end gap-2">
           <button
             v-if="hasPermission('parts:manage')" @click.stop="onDeleteFromDrawer()"
             class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold  cursor-pointer mr-1"
@@ -323,30 +319,8 @@
             data-testid="part-edit-btn"
             class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold  cursor-pointer"
           > {{ $tv('Editar') }} </button>
-            
-            
-          </template>
-          <template
-            v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
-          >
-            <button
-              @click.stop="cancelEditOrCreate"
-              class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-secondary rounded-lg text-xs font-bold  cursor-pointer"
-            >
-              {{ t.common.cancel }}
-            </button>
-            <button
-              @click.stop="savePart"
-              data-testid="part-save-btn"
-              class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
-            >
-              {{ drawerMode === "create" ? "Crear" : tExt.saveChanges }}
-            </button>
-          </template>
         </div>
-      </template>
 
-      <div class="p-6 pb-24 relative">
         <Transition name="fade-slide" mode="out-in">
           <div
             :key="drawerMode + '-' + (editingPart.id || 'new')"
@@ -368,8 +342,28 @@
           </div>
         </Transition>
       </div>
-    
-    </SideDrawer>
+
+      <template
+        v-if="drawerMode === 'edit' || drawerMode === 'create'"
+        #footer
+      >
+        <div class="flex justify-end gap-3">
+          <button
+            @click.stop="cancelEditOrCreate"
+            class="px-4 py-2 bg-surface-muted hover:bg-slate-200 text-secondary rounded-lg text-sm font-bold cursor-pointer"
+          >
+            {{ t.common.cancel }}
+          </button>
+          <button
+            @click.stop="savePart"
+            data-testid="part-save-btn"
+            class="px-5 py-2 bg-accent hover:bg-accent-hover text-white rounded-lg text-sm font-bold shadow-sm transition-all cursor-pointer"
+          >
+            {{ drawerMode === "create" ? "Crear" : tExt.saveChanges }}
+          </button>
+        </div>
+      </template>
+    </BaseModal>
 
     <!-- 批量删除确认 -->
     <ConfirmDialog
@@ -420,7 +414,7 @@ import { autoGenerateBarcode, isValidEan13 } from "../utils/barcode";
 import BarcodeSvg from "./ui/BarcodeSvg.vue";
 import { useNotifications } from "../composables/useNotifications";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import SideDrawer from "./SideDrawer.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
@@ -526,6 +520,9 @@ const editingPart = ref({
   bin_location: "",
   cross_references: "",
   image_url: "",
+  base_unit: "个",
+  packaging_unit: "箱",
+  packaging_qty: 1,
 });
 
 const isDirty = ref(false);
@@ -740,6 +737,9 @@ const openCreateDrawer = () => {
     bin_location: "",
     cross_references: "",
     image_url: "",
+    base_unit: "个",
+    packaging_unit: "箱",
+    packaging_qty: 1,
   };
   editFiles.value = [];
   fieldErrors.value = { oem: "", name: "" };
@@ -773,6 +773,9 @@ const openDetailDrawer = (item, force = false) => {
     bin_location: item.bin_location || "",
     cross_references: item.cross_references || "",
     image_url: item.image_url || "",
+    base_unit: item.base_unit || "个",
+    packaging_unit: item.packaging_unit || "箱",
+    packaging_qty: item.packaging_qty ?? 1,
   };
   editFiles.value = [];
   detailDrawerVisible.value = true;
@@ -803,6 +806,9 @@ const switchToRead = () => {
       bin_location: latest.bin_location || "",
       cross_references: latest.cross_references || "",
       image_url: latest.image_url || "",
+      base_unit: latest.base_unit || "个",
+      packaging_unit: latest.packaging_unit || "箱",
+      packaging_qty: latest.packaging_qty ?? 1,
     };
   }
   editFiles.value = [];
@@ -883,6 +889,9 @@ const savePart = async () => {
       cost_price: String(editingPart.value.cost_price ?? 0.0),
       taller_price: String(editingPart.value.taller_price ?? 0.0),
       mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
+      base_unit: String(editingPart.value.base_unit || "个").trim(),
+      packaging_unit: String(editingPart.value.packaging_unit || "箱").trim(),
+      packaging_qty: Number(editingPart.value.packaging_qty ?? 1),
       barcode: editingPart.value.barcode || "",
       tax_rate: String(editingPart.value.tax_rate ?? 0.16),
       bin_location: editingPart.value.bin_location || "",
@@ -948,22 +957,6 @@ onUnmounted(() => {});
 
 // 智能补货逻辑
 // ================= 全局事件监听 =================
-const handleDocumentClick = (e) => {
-  if (!detailDrawerVisible.value) return;
-  // 排除点击抽屉内部
-  if (e.target.closest("#side-drawer-panel")) return;
-  // 排除点击表格行、按钮、输入框等
-  if (
-    e.target.closest("tr") ||
-    e.target.closest("button") ||
-    e.target.closest("input") ||
-    e.target.closest("select")
-  )
-    return;
-
-  closeDrawer();
-};
-
 const handleKeydown = (e) => {
   if (e.key === "Escape") {
     if (detailDrawerVisible.value) closeDrawer();
@@ -973,11 +966,9 @@ const handleKeydown = (e) => {
 
 onMounted(() => {
   window.addEventListener("keydown", handleKeydown);
-  document.addEventListener("mousedown", handleDocumentClick);
 });
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
-  document.removeEventListener("mousedown", handleDocumentClick);
 });
 </script>

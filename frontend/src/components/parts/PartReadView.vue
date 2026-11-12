@@ -105,6 +105,22 @@ const formatMarginPct = (price, cost) => {
         </p>
       </div>
       <div>
+        <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+          {{ $tv("Unidad base") }}
+        </p>
+        <p class="font-medium text-primary">
+          {{ part.base_unit || "个" }}
+        </p>
+      </div>
+      <div>
+        <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+          {{ $tv("Unidad de empaque") }}
+        </p>
+        <p class="font-medium text-primary">
+          {{ part.packaging_unit || "箱" }} ({{ part.packaging_qty ?? 1 }} {{ part.base_unit || "个" }})
+        </p>
+      </div>
+      <div>
         <p
           class="text-[11px] font-semibold text-muted uppercase mb-1"
         >

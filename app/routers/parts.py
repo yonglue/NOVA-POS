@@ -143,6 +143,9 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
         taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         barcode=barcode.strip() or None,
+        base_unit=payload.base_unit.strip() or "个",
+        packaging_unit=payload.packaging_unit.strip() or "箱",
+        packaging_qty=payload.packaging_qty,
     )
     session.add(new_part)
     try:
@@ -236,6 +239,12 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     if mayorista_price not in (None, ""):
         part.mayorista_price = float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     part.tax_rate = float(d_tax_rate)
+    if payload.base_unit is not None:
+        part.base_unit = payload.base_unit.strip() or "个"
+    if payload.packaging_unit is not None:
+        part.packaging_unit = payload.packaging_unit.strip() or "箱"
+    if payload.packaging_qty is not None:
+        part.packaging_qty = payload.packaging_qty
     part.bin_location = bin_location
     part.cross_references = cross_references
     # barcode：None=不改；空串=清空；有值=校验唯一性后更新
@@ -397,6 +406,7 @@ class BatchMovementItem(BaseModel):
     part_id: int
     quantity: int
     unit_price: float
+    unit: str = "base"
 
 
 class BatchMovementPayload(BaseModel):
@@ -424,25 +434,37 @@ def create_batch_inventory_movement(
             raise HTTPException(status_code=400, detail="quantity must be positive")
         if not math.isfinite(item.unit_price) or item.unit_price < 0:
             raise HTTPException(status_code=400, detail="unit_price must be non-negative")
+        if item.unit not in ("base", "packaging"):
+            raise HTTPException(status_code=400, detail="unit must be base or packaging")
 
-    quantities_by_part: dict[int, int] = {}
-    for item in payload.items:
-        quantities_by_part[item.part_id] = (
-            quantities_by_part.get(item.part_id, 0) + item.quantity
-        )
-
+    part_ids = {item.part_id for item in payload.items}
     parts = session.exec(
         select(AutoPart)
-        .where(AutoPart.id.in_(quantities_by_part))
+        .where(AutoPart.id.in_(part_ids))
         .with_for_update()
     ).all()
     parts_by_id = {part.id: part for part in parts}
 
-    missing_ids = set(quantities_by_part) - set(parts_by_id)
+    missing_ids = part_ids - set(parts_by_id)
     if missing_ids:
         raise HTTPException(
             status_code=400,
             detail=f"unknown part_id(s): {', '.join(map(str, sorted(missing_ids)))}",
+        )
+
+    quantities_by_part: dict[int, int] = {}
+    for item in payload.items:
+        part = parts_by_id[item.part_id]
+        base_qty = item.quantity
+        if item.unit == "packaging":
+            if part.packaging_qty <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"invalid packaging quantity for part_id {item.part_id}",
+                )
+            base_qty *= part.packaging_qty
+        quantities_by_part[item.part_id] = (
+            quantities_by_part.get(item.part_id, 0) + base_qty
         )
 
     if payload.direction == "OUT":
@@ -463,7 +485,10 @@ def create_batch_inventory_movement(
     try:
         for item in payload.items:
             part = parts_by_id[item.part_id]
-            delta = item.quantity if payload.direction == "IN" else -item.quantity
+            base_qty = item.quantity
+            if item.unit == "packaging":
+                base_qty *= part.packaging_qty
+            delta = base_qty if payload.direction == "IN" else -base_qty
             part.stock += delta
             session.add(part)
             session.add(
@@ -472,10 +497,10 @@ def create_batch_inventory_movement(
                     part_oem=part.oem,
                     part_name=part.name,
                     type=payload.direction,
-                    quantity=item.quantity,
+                    quantity=base_qty,
                     balance_after=part.stock,
                     unit_price=item.unit_price,
-                    total_amount=item.quantity * item.unit_price,
+                    total_amount=base_qty * item.unit_price,
                     customer_or_supplier=reference or payload.reason.strip(),
                     operator=actor.username,
                     batch_no=batch_no,
