@@ -1,12 +1,11 @@
 <template>
-  <div
-    class="h-[100dvh] w-full overflow-y-auto flex bg-surface-raised dark:bg-[#0b1120] transition-colors duration-300 relative selection:bg-accent/30"
+  <div class="min-h-[100dvh] w-full overflow-hidden relative flex items-center justify-center bg-surface-raised dark:bg-[#0b1120] p-4"
   >
     <div
-      class="fixed -top-32 -left-32 w-[500px] h-[500px] bg-accent/20 dark:bg-accent/10 rounded-full blur-[120px] pointer-events-none animate-pulse-slow"
+      class="fixed -top-32 -left-32 w-[500px] h-[500px] bg-accent/20 dark:bg-accent/10 rounded-full blur-[120px] pointer-events-none"
     ></div>
     <div
-      class="fixed -bottom-32 -right-32 w-[500px] h-[500px] bg-indigo-500/20 dark:bg-indigo-500/10 rounded-full blur-[120px] pointer-events-none animate-pulse-slow"
+      class="fixed -bottom-32 -right-32 w-[500px] h-[500px] bg-indigo-500/20 dark:bg-indigo-500/10 rounded-full blur-[120px] pointer-events-none"
       style="animation-delay: 2s"
     ></div>
 
@@ -20,81 +19,26 @@
       </button>
     </div>
 
-    <div
-      class="hidden lg:flex w-1/2 h-full flex-col justify-center items-center z-10 relative"
-    >
-      <div
-        class="w-24 h-24 rounded-[2rem] bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-sm mb-8 animate-float"
+    
+
+    <div class="w-full max-w-5xl z-10 relative">
+      <div class="w-full flex flex-col md:flex-row bg-surface border border-line rounded-3xl shadow-2xl overflow-hidden transition-all duration-500 min-h-[520px]"
       >
-        <Cpu :size="48" />
-      </div>
-      <h1
-        class="text-5xl font-black text-primary tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-slate-800 to-slate-500 dark:from-white dark:to-slate-400"
-      >
-        TOS ERP
-      </h1>
-      <p
-        class="text-muted mt-5 max-w-md text-center leading-relaxed text-lg font-medium"
-      >
-        {{ "Sistema ERP Multimoneda Multisector." }}<br /><span
-          class="text-sm"
-          >{{ $tv('Inventario, Caja y Finanzas en un solo lugar.') }}</span
-        >
-      </p>
-
-      <div class="grid grid-cols-3 gap-3 mt-8 w-full max-w-[400px] px-2">
-        <!-- 1. Multi-Tienda -->
-        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
-          <Store :size="20" class="text-indigo-500 shrink-0" />
-          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Multi-Tienda" }}</span>
-        </div>
-
-        <!-- 2. On line -->
-        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
-          <Globe :size="20" class="text-sky-500 shrink-0" />
-          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "On line" }}</span>
-        </div>
-
-        <!-- 3. Inventario -->
-        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
-          <Package :size="20" class="text-blue-500 shrink-0" />
-          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ $tv('Inventario') }}</span>
-        </div>
-
-        <!-- 4. POS -->
-        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
-          <ShoppingCart :size="20" class="text-emerald-500 shrink-0" />
-          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Caja y POS" }}</span>
-        </div>
-
-        <!-- 5. Reportes -->
-        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
-          <BarChart3 :size="20" class="text-amber-500 shrink-0" />
-          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ "Reportes" }}</span>
-        </div>
-
-        <!-- 6. Nómina -->
-        <div class="flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl bg-white/40 dark:bg-white/5 border border-white/60 dark:border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-0.5">
-          <Users :size="20" class="text-violet-500 shrink-0" />
-          <span class="text-[11px] sm:text-xs font-bold text-secondary text-center leading-tight">{{ $tv('Nómina') }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div
-      class="w-full lg:w-1/2 min-h-full flex flex-col items-center justify-center p-6 z-10"
-    >
-      <div
-        class="w-full max-w-md bg-surface/70 /60 backdrop-blur-2xl border border-white/60 /50 rounded-xl shadow-2xl p-7 sm:p-9 transition-all duration-500"
-      >
-        <div class="lg:hidden flex flex-col items-center mb-8">
-          <div
-            class="w-16 h-16 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-lg mb-4"
-          >
-            <Cpu :size="32" />
+        
+      <!-- 左侧：品牌展示区 -->
+      <div class="w-full md:w-5/12 bg-gradient-to-br from-blue-600 to-indigo-700 p-10 flex flex-col justify-center items-center text-white relative">
+        <div class="z-10 flex flex-col items-center">
+          <div class="w-20 h-20 rounded-2xl bg-white/20 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-lg mb-6">
+            <Cpu :size="40" />
           </div>
-          <h1 class="text-2xl font-black text-primary">TOS ERP</h1>
+          <h1 class="text-3xl font-black tracking-wider">TOS ERP</h1>
+          <p class="text-blue-100 mt-3 text-sm font-medium opacity-90 text-center">Sistema Multimoneda Multisector</p>
         </div>
+      </div>
+      
+      <!-- 右侧：表单操作区 -->
+      <div class="w-full md:w-7/12 p-8 sm:p-12 flex flex-col justify-center">
+
 
         <div
           v-if="isChecking"
@@ -286,7 +230,7 @@
           </div>
 
           <!-- 表单区 -->
-          <div class="space-y-4">
+          <div class="space-y-5">
             <div>
               <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('PIN de Seguridad') }}</label>
               <input
@@ -331,7 +275,7 @@
         </div>
       </div>
     </Teleport>
-
+  </div>
 </template>
 
 <script setup>

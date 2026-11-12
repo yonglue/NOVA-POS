@@ -70,49 +70,11 @@ export function useTheme() {
     setTheme(order[(i + 1) % order.length]);
   };
 
+  let isTransitioning = false;
   const toggleThemeWithTransition = (event) => {
-    if (!document.startViewTransition) {
-      cycleTheme();
-      return;
-    }
-    const x = event?.clientX ?? window.innerWidth / 2;
-    const y = event?.clientY ?? window.innerHeight / 2;
-    const endRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y),
-    );
-    const order = ["light", "dark", "system"];
-    const currentIndex = order.indexOf(theme.value);
-    const nextTheme = order[(currentIndex + 1) % order.length];
-    let nextIsDark =
-      nextTheme === "dark" ||
-      (nextTheme === "system" && systemPrefersDark.value);
-
-    document.documentElement.classList.add("view-transition-active");
-    const transition = document.startViewTransition(() => {
-      const root = document.documentElement;
-      root.classList.toggle("dark", nextIsDark);
-      root.style.colorScheme = nextIsDark ? "dark" : "light";
-      theme.value = nextTheme;
-    });
-
-    transition.ready.then(() => {
-      const root = document.documentElement;
-      root.style.setProperty("--x", `${x}px`);
-      root.style.setProperty("--y", `${y}px`);
-      root.style.setProperty("--r", `${endRadius}px`);
-      if (nextIsDark) root.classList.add("transition-to-dark");
-      else root.classList.add("transition-to-light");
-    });
-
-    transition.finished.finally(() => {
-      document.documentElement.classList.remove(
-        "transition-to-dark",
-        "transition-to-light",
-        "view-transition-active",
-      );
-    });
-  };
+    // 🚨 直接使用普通切换，放弃花哨的 View Transition 动画
+    cycleTheme();
+  }
   return {
     theme,
     isDark,

@@ -355,29 +355,11 @@ html.view-transition-active,
 html.view-transition-active body {
   overflow: hidden !important;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-}
-.transition-to-dark::view-transition-old(root) {
-  z-index: 1;
-}
-.transition-to-dark::view-transition-new(root) {
-  z-index: 2;
-  animation: expand 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-.transition-to-light::view-transition-old(root) {
-  z-index: 2;
-  animation: shrink 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-.transition-to-light::view-transition-new(root) {
-  z-index: 1;
-}
+
+.transition-to-dark
+.transition-to-dark
+.transition-to-light
+.transition-to-light
 @keyframes expand {
   from {
     clip-path: circle(0% at var(--x) var(--y));
