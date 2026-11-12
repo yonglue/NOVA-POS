@@ -44,14 +44,20 @@
           {{ $tv("Ajustes") }}
         </button>
         <button
-          v-if="canViewTransactions"
+          v-if="canViewParts"
           type="button"
-          data-testid="product-inventory-tab-transactions"
-          :aria-current="activeSection === 'transactions' ? 'page' : undefined"
-          @click="openTransactions"
-          :class="tabClass('transactions')"
+          @click="activeSection = 'categories'"
+          :class="tabClass('categories')"
         >
-          {{ $tv("Historial") }}
+          {{ $tv("Categorías") }}
+        </button>
+        <button
+          v-if="canViewParts"
+          type="button"
+          @click="activeSection = 'units'"
+          :class="tabClass('units')"
+        >
+          {{ $tv("Unidades") }}
         </button>
       </nav>
     </div>
@@ -101,19 +107,30 @@
       @refresh-data="emit('refresh-data')"
     />
 
+    <CategoriesView
+      v-else-if="activeSection === 'categories' && canViewParts"
+    />
+
+    <UnitsView
+      v-else-if="activeSection === 'units' && canViewParts"
+    />
+
     <InventoryStockLedger
       v-else-if="activeSection === 'ledger' && canViewParts"
       :parts="partsList"
+      :categoriesList="categoriesList"
     />
 
     <InventoryAuditView
       v-else-if="activeSection === 'audit' && canManageAudit"
+      :categoriesList="categoriesList"
     />
 
     <TransactionsView
       v-else-if="activeSection === 'transactions' && canViewTransactions"
       :transactions-list="transactionsList"
       :meta="transactionsMeta"
+      :categoriesList="categoriesList"
       @export-transactions="emit('export-transactions', $event)"
       @open-tx-modal="emit('open-tx-modal')"
       @delete-tx="emit('delete-tx', $event)"
@@ -132,6 +149,9 @@
 </template>
 
 <script setup>
+import { apiFetch } from "../utils/api";
+import CategoriesView from "./parts/CategoriesView.vue";
+import UnitsView from "./parts/UnitsView.vue";
 import { onMounted, ref } from 'vue';
 import { usePermissions } from '../composables/usePermissions';
 import BatchInventoryModal from './BatchInventoryModal.vue';
@@ -173,6 +193,19 @@ const canManageInventory = hasPermission('parts:manage');
 const canManageAudit =
   hasPermission('parts:view') && hasPermission('parts:manage');
 const canViewTransactions = hasPermission('transactions:history');
+
+const categoriesList = ref([]);
+const fetchCategories = async () => {
+  try {
+    const res = await apiFetch("/api/categories");
+    if (res.ok) {
+      categoriesList.value = await res.json();
+    }
+  } catch (e) {
+    console.error("Error fetching categories", e);
+  }
+};
+
 const activeSection = ref(
   canViewParts
     ? 'products'
@@ -206,6 +239,7 @@ const openTransactions = () => {
 };
 
 onMounted(() => {
+  fetchCategories();
   if (activeSection.value === 'transactions') emit('load-transactions');
 });
 </script>

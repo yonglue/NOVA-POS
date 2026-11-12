@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from "vue";
 import { useI18n } from "../../composables/useI18n";
 import { autoGenerateBarcode, isValidEan13 } from "../../utils/barcode";
 import BaseInput from "../ui/BaseInput.vue";
@@ -8,11 +9,43 @@ const props = defineProps({
   part: { type: Object, required: true },
   fieldErrors: { type: Object, required: true },
   marginPct: { type: [Number, String, null], default: null },
+  categoriesList: { type: Array, default: () => [] },
+  unitsList: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(["update:marginPct"]);
 
 const { t } = useI18n();
+
+
+
+const unitOptions = computed(() => {
+  const list = props.unitsList || [];
+  const options = list.map(u => ({ label: u.name, value: u.name }));
+  if (props.part?.base_unit && !options.find(o => o.value === props.part.base_unit)) {
+    options.unshift({ label: props.part.base_unit, value: props.part.base_unit });
+  }
+  if (props.part?.packaging_unit && !options.find(o => o.value === props.part.packaging_unit)) {
+    options.unshift({ label: props.part.packaging_unit, value: props.part.packaging_unit });
+  }
+  return options;
+});
+
+const categoryOptions = computed(() => {
+  const list = props.categoriesList || [];
+  const options = list.map(c => ({ label: c.name, value: c.name }));
+  
+  // 如果当前 part.category 有值，但不在列表里（比如历史脏数据），加上去防止下拉框为空
+  if (props.part?.category && !options.find(o => o.value === props.part.category)) {
+    options.unshift({ label: props.part.category, value: props.part.category });
+  }
+  
+  // 确保至少有个默认的 General
+  if (options.length === 0) {
+    options.push({ label: 'General', value: 'General' });
+  }
+  return options;
+});
 
 const tExt = {
   labelTierMayorista: "Precio Mayorista ($)",
@@ -74,24 +107,25 @@ const onMarginInput = (raw) => {
         >
       </div>
     </div>
-    <BaseInput
-      v-model="part.category"
-      :label="t.inventory.colCategory"
-    />
+    <div>
+      <BaseLabel>{{ t.inventory.colCategory }}</BaseLabel>
+      <BaseSelect
+        v-model="part.category"
+        :options="categoryOptions"
+      />
+    </div>
     <BaseInput
       v-model="part.brand"
       :label="t.inventory.colBrand"
     />
-    <BaseInput
-      v-model="part.base_unit"
-      :label="$tv('Unidad base')"
-      :placeholder="$tv('Unidad')"
-    />
-    <BaseInput
-      v-model="part.packaging_unit"
-      :label="$tv('Unidad de empaque')"
-      :placeholder="$tv('Caja')"
-    />
+    <div>
+      <BaseLabel>{{ $tv('Unidad base') }}</BaseLabel>
+      <BaseSelect v-model="part.base_unit" :options="unitOptions" />
+    </div>
+    <div>
+      <BaseLabel>{{ $tv('Unidad de empaque') }}</BaseLabel>
+      <BaseSelect v-model="part.packaging_unit" :options="unitOptions" />
+    </div>
     <BaseInput
       v-model.number="part.packaging_qty"
       type="number"

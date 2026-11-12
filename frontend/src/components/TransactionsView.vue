@@ -17,6 +17,10 @@
       <!-- 左侧：Tab、搜索、日期 -->
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         <!-- 搜索框 -->
+        <select v-model="selectedCategory" class="bg-surface-raised border border-line rounded-lg px-3 py-2 text-sm font-bold outline-none focus:border-accent shrink-0">
+          <option value="ALL">{{ $tv("Todas las Categorías") }}</option>
+          <option v-for="c in categoriesList.filter(c => c.name !== 'General')" :key="c.id" :value="c.name">{{ c.name }}</option>
+        </select>
         <div class="w-56 shrink-0">
           <BaseSearchInput
             v-model="txSearchQuery"
@@ -338,6 +342,7 @@ import BaseLabel from "./ui/BaseLabel.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import BasePagination from "./ui/BasePagination.vue";
 const txSearchQuery = ref("");
+const selectedCategory = ref("ALL");
 const txMinAmount = ref("");
 const txMaxAmount = ref("");
 const txStartDate = ref("");
@@ -357,6 +362,7 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import SideDrawer from "./SideDrawer.vue";
 
 const props = defineProps({
+  categoriesList: { type: Array, default: () => [] },
   transactionsList: { type: Array, default: () => [] },
   meta: {
     type: Object,
@@ -376,6 +382,7 @@ watch([txSearchQuery, txStartDate, txEndDate, txMinAmount, txMaxAmount], () => {
   searchTimer = setTimeout(() => {
     emit("search-change", {
       q: txSearchQuery.value,
+      category: selectedCategory.value,
       startDate: txStartDate.value,
       endDate: txEndDate.value,
       minAmount: txMinAmount.value,
@@ -396,6 +403,7 @@ const emit = defineEmits([
 const handleExport = () => {
   emit("export-transactions", {
     q: txSearchQuery.value,
+      category: selectedCategory.value,
     txType: currentTab.value,
     startDate: txStartDate.value,
     endDate: txEndDate.value,

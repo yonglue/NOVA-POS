@@ -778,3 +778,190 @@ def update_batch_price(
     
     session.commit()
     return {"status": "success", "updated": len(parts)}
+
+# ==========================================
+# 新增：分类管理 (Category / Departamento)
+# ==========================================
+from app.models import Category
+from sqlalchemy import func
+
+class CategoryPayload(BaseModel):
+    name: str
+
+@router.get("/api/categories")
+def get_categories(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view"))
+):
+    # 统计每个分类的商品数量
+    category_counts = session.exec(
+        select(AutoPart.category, func.count(AutoPart.id))
+        .group_by(AutoPart.category)
+    ).all()
+    
+    counts_dict = {c[0]: c[1] for c in category_counts if c[0]}
+    
+    categories = session.exec(select(Category).order_by(Category.name)).all()
+    result = []
+    
+    # 确保 General 始终存在
+    has_general = any(c.name == "General" for c in categories)
+    if not has_general:
+        general = Category(name="General")
+        session.add(general)
+        session.commit()
+        session.refresh(general)
+        categories.append(general)
+        
+    for cat in categories:
+        result.append({
+            "id": cat.id,
+            "name": cat.name,
+            "product_count": counts_dict.get(cat.name, 0)
+        })
+        
+    return result
+
+@router.post("/api/categories")
+def create_category(
+    payload: CategoryPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage"))
+):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Category name is required")
+    existing = session.exec(select(Category).where(Category.name == name)).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Category already exists")
+    cat = Category(name=name)
+    session.add(cat)
+    session.commit()
+    return {"status": "success", "id": cat.id}
+
+@router.put("/api/categories/{category_id}")
+def update_category(
+    category_id: int,
+    payload: CategoryPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage"))
+):
+    cat = session.get(Category, category_id)
+    if not cat:
+        raise HTTPException(status_code=404, detail="Category not found")
+    new_name = payload.name.strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="Category name is required")
+    if new_name == "General":
+        raise HTTPException(status_code=400, detail="Cannot rename General category")
+        
+    old_name = cat.name
+    cat.name = new_name
+    session.add(cat)
+    
+    # 级联更新商品表
+    if old_name != new_name:
+        session.exec(update(AutoPart).where(AutoPart.category == old_name).values(category=new_name))
+        
+    session.commit()
+    return {"status": "success"}
+
+@router.delete("/api/categories/{category_id}")
+def delete_category(
+    category_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage"))
+):
+    cat = session.get(Category, category_id)
+    if not cat:
+        raise HTTPException(status_code=404, detail="Category not found")
+    if cat.name == "General":
+        raise HTTPException(status_code=400, detail="Cannot delete General category")
+        
+    # 检查是否有商品
+    count = session.exec(select(func.count(AutoPart.id)).where(AutoPart.category == cat.name)).one()
+    if count > 0:
+        raise HTTPException(status_code=400, detail=f"Cannot delete: {count} products are using this category")
+        
+    session.delete(cat)
+    session.commit()
+    return {"status": "success"}
+
+# ==========================================
+# 新增：单位管理 (Unit / Unidad)
+# ==========================================
+from app.models import Unit
+
+class UnitPayload(BaseModel):
+    name: str
+
+@router.get("/api/units")
+def get_units(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view"))
+):
+    units = session.exec(select(Unit).order_by(Unit.name)).all()
+    return units
+
+@router.post("/api/units")
+def create_unit(
+    payload: UnitPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage"))
+):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Unit name is required")
+    existing = session.exec(select(Unit).where(Unit.name == name)).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Unit already exists")
+    unit = Unit(name=name)
+    session.add(unit)
+    session.commit()
+    return {"status": "success", "id": unit.id}
+
+@router.put("/api/units/{unit_id}")
+def update_unit(
+    unit_id: int,
+    payload: UnitPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage"))
+):
+    unit = session.get(Unit, unit_id)
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    new_name = payload.name.strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="Unit name is required")
+        
+    old_name = unit.name
+    unit.name = new_name
+    session.add(unit)
+    
+    # 级联更新商品表
+    if old_name != new_name:
+        session.exec(update(AutoPart).where(AutoPart.base_unit == old_name).values(base_unit=new_name))
+        session.exec(update(AutoPart).where(AutoPart.packaging_unit == old_name).values(packaging_unit=new_name))
+        
+    session.commit()
+    return {"status": "success"}
+
+@router.delete("/api/units/{unit_id}")
+def delete_unit(
+    unit_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage"))
+):
+    unit = session.get(Unit, unit_id)
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+        
+    # 检查是否有商品使用
+    count_base = session.exec(select(func.count(AutoPart.id)).where(AutoPart.base_unit == unit.name)).one()
+    count_pack = session.exec(select(func.count(AutoPart.id)).where(AutoPart.packaging_unit == unit.name)).one()
+    if count_base > 0 or count_pack > 0:
+        raise HTTPException(status_code=400, detail="Cannot delete: Units are in use by products")
+        
+    session.delete(unit)
+    session.commit()
+    return {"status": "success"}

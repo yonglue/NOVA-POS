@@ -55,12 +55,15 @@ def get_transactions(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     min_amount: Optional[float] = None,
+    category: Optional[str] = None,
     max_amount: Optional[float] = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("transactions:history")),
 ):
     # 1) 基础过滤（ALL / OUT / IN）
     base = select(InventoryTransaction)
+    if category and category != "ALL":
+        base = base.join(AutoPart, AutoPart.id == InventoryTransaction.part_id).where(AutoPart.category == category)
     if tx_type == "OUT":
         base = base.where(
             InventoryTransaction.type.notin_(["IN", "PURCHASE_RECEIVE"])
@@ -89,7 +92,11 @@ def get_transactions(
 
     # 3) 日期范围过滤
     if start_date:
-        base = base.where(InventoryTransaction.timestamp >= start_date)
+        try:
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+            base = base.where(InventoryTransaction.timestamp >= start_dt)
+        except ValueError:
+            pass
     if end_date:
         base = base.where(InventoryTransaction.timestamp <= f"{end_date} 23:59:59")
 

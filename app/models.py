@@ -21,6 +21,20 @@ ALL_PERMISSIONS = [
 
 
 # ══════════════════════════ 库存与商品 ══════════════════════════
+
+
+class Unit(SQLModel, table=True):
+    __tablename__ = "units"
+    
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True, max_length=50)
+
+class Category(SQLModel, table=True):
+    __tablename__ = "categories"
+    
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True, max_length=100)
+
 class AutoPart(SQLModel, table=True):
     # 同一 OEM 允许存在多个品牌，但 (oem, brand) 必须唯一
     __table_args__ = (

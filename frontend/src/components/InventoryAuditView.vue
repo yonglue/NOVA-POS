@@ -30,6 +30,10 @@
 
       <!-- 右侧：搜索与操作按钮 -->
       <div class="flex items-center gap-3 flex-wrap">
+        <select v-model="selectedCategory" class="bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm font-bold outline-none focus:border-accent">
+          <option value="ALL">{{ $tv("Todas las Categorías") }}</option>
+          <option v-for="c in categoriesList.filter(c => c.name !== 'General')" :key="c.id" :value="c.name">{{ c.name }}</option>
+        </select>
         <div class="relative w-full sm:w-64">
           <Search class="absolute left-3.5 top-3 text-muted" :size="16" />
           <input
@@ -67,7 +71,7 @@
             <tr class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider">
               <th class="py-4 px-6">{{ $tv('Info Producto') }}</th>
               <th class="py-4 px-6 text-center">{{ $tv('Stock Sistema') }}</th>
-              <th class="py-4 px-6 text-center">{{ $tv('Cant. Real') }}</th>
+              <th class="py-4 px-6 text-center">Cant. Real <span class="text-[10px] text-muted block">(Base Unit)</span></th>
               <th class="py-4 px-6 text-center">{{ $tv('Diferencia') }}</th>
               <th class="py-4 px-6">{{ $tv('Motivo (opcional)') }}</th>
             </tr>
@@ -161,6 +165,10 @@
 </template>
 
 <script setup>
+const props = defineProps({
+  categoriesList: { type: Array, default: () => [] }
+});
+const selectedCategory = ref("ALL");
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ClipboardList, Search, Download } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
@@ -207,11 +215,13 @@ const fetchParts = async () => {
 };
 
 const filteredParts = computed(() => {
-  if (!searchQuery.value) return parts.value;
+  let result = parts.value;
+  if (selectedCategory.value !== 'ALL') {
+    result = result.filter(p => p.category === selectedCategory.value);
+  }
+  if (!searchQuery.value) return result;
   const q = searchQuery.value.toLowerCase();
-  return parts.value.filter(
-    (p) => p.oem.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
-  );
+  return result.filter(p => p.oem.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
 });
 
 const totalPages = computed(() => Math.ceil(filteredParts.value.length / pageSize) || 1);

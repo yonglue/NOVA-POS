@@ -344,6 +344,8 @@
               v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
               :part="editingPart"
               :field-errors="fieldErrors"
+              :categoriesList="managedCategories"
+              :unitsList="managedUnits"
               :margin-pct="marginPct"
               @update:margin-pct="onMarginInput"
             />
@@ -478,6 +480,32 @@ const emit = defineEmits([
 ]);
 const { t } = useI18n();
 const { showToast } = useNotifications();
+
+const managedUnits = ref([]);
+const fetchUnits = async () => {
+  try {
+    const res = await apiFetch("/api/units");
+    if (res.ok) {
+      managedUnits.value = await res.json();
+    }
+  } catch (e) {
+    console.error("Error fetching units", e);
+  }
+};
+
+
+const managedCategories = ref([]);
+const fetchCategories = async () => {
+  try {
+    const res = await apiFetch("/api/categories");
+    if (res.ok) {
+      managedCategories.value = await res.json();
+    }
+  } catch (e) {
+    console.error("Error fetching categories", e);
+  }
+};
+
 const batchPriceVisible = ref(false);
 const batchPriceForm = ref({ category: 'ALL', type: 'percent', value: 0 });
 
@@ -1003,7 +1031,9 @@ const savePart = async () => {
   }
 };
 
-onMounted(() => {});
+onMounted(() => {
+  fetchCategories();
+  fetchUnits();});
 
 onUnmounted(() => {});
 
@@ -1017,6 +1047,8 @@ const handleKeydown = (e) => {
 };
 
 onMounted(() => {
+  fetchCategories();
+  fetchUnits();
   window.addEventListener("keydown", handleKeydown);
 });
 
