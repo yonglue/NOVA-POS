@@ -73,7 +73,7 @@ const formatMarginPct = (price, cost) => {
     <div class="grid grid-cols-2 gap-4 text-sm">
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.colOem }}
         </p>
@@ -83,7 +83,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.colName }}
         </p>
@@ -91,7 +91,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.colStock }}
         </p>
@@ -105,7 +105,7 @@ const formatMarginPct = (price, cost) => {
         </p>
       </div>
       <div>
-        <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+        <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
           {{ $tv("Unidad base") }}
         </p>
         <p class="font-medium text-primary">
@@ -113,7 +113,7 @@ const formatMarginPct = (price, cost) => {
         </p>
       </div>
       <div>
-        <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+        <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
           {{ $tv("Unidad de empaque") }}
         </p>
         <p class="font-medium text-primary">
@@ -122,7 +122,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.colBin }}
         </p>
@@ -132,7 +132,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.colPriceUsd }}
         </p>
@@ -142,7 +142,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.costPrice }}
         </p>
@@ -152,7 +152,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ tExt.labelTierTaller }}
         </p>
@@ -162,7 +162,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ tExt.labelTierMayorista }}
         </p>
@@ -172,7 +172,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.profit }}
         </p>
@@ -209,7 +209,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.taxRate }}
         </p>
@@ -225,7 +225,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.colCategory }}
         </p>
@@ -235,7 +235,7 @@ const formatMarginPct = (price, cost) => {
       </div>
       <div>
         <p
-          class="text-[11px] font-semibold text-muted uppercase mb-1"
+          class="block text-[11px] font-semibold text-muted uppercase mb-1"
         >
           {{ t.inventory.colBrand }}
         </p>
@@ -244,7 +244,7 @@ const formatMarginPct = (price, cost) => {
     </div>
 
     <div>
-      <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+      <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
         {{ $tv('Código de barras') }}
       </p>
       <div
@@ -271,7 +271,7 @@ const formatMarginPct = (price, cost) => {
     </div>
 
     <div>
-      <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+      <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
         {{ tExt.crossRef }}
       </p>
       <p

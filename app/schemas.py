@@ -206,8 +206,8 @@ __all__ = [
 
 # ──────────────────────────── 配件：JSON 入参 ────────────────────────────
 class PartCreate(BaseModel):
-    base_unit: str = "个"
-    packaging_unit: str = "箱"
+    base_unit: str = "Unidad"
+    packaging_unit: str = "Caja"
     packaging_qty: int = Field(default=1, gt=0)
 
     """POST /api/parts/json 的入参。"""

@@ -402,7 +402,7 @@
             <!-- Código (客户编号) -->
             <div>
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ $tv('Código') }}
               </p>
@@ -414,7 +414,7 @@
             <!-- Tienda (店名) -->
             <div v-if="currentClient?.store_name">
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ "Tienda" }}
               </p>
@@ -426,7 +426,7 @@
             <!-- Nombre (联系人) -->
             <div :class="currentClient?.store_name ? 'col-span-2' : ''">
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ $tv('Nombre (Contacto)') }}
               </p>
@@ -434,7 +434,7 @@
             </div>
             <div>
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ t.clients.colType }}
               </p>
@@ -453,7 +453,7 @@
             </div>
             <div>
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ t.clients.colPhone }}
               </p>
@@ -463,7 +463,7 @@
             </div>
             <div class="col-span-2">
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ t.clients.colRif }}
               </p>
@@ -473,7 +473,7 @@
             </div>
             <div class="col-span-2">
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ t.clients.colAddress }}
               </p>
@@ -482,7 +482,7 @@
             <div
               class="col-span-2 bg-surface-raised dark:bg-surface-raised p-3 rounded-xl border border-line"
             >
-              <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
                 {{ "Plazo de Pago" }}
               </p>
               <p class="text-base font-black text-primary">
@@ -503,7 +503,7 @@
             </div>
             <div class="col-span-2" v-if="currentClient?.notes">
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ "Notas" }}
               </p>

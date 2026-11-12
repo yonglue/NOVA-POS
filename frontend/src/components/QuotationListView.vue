@@ -137,7 +137,7 @@
           class="bg-surface-raised/50 p-4 rounded-xl border border-line grid grid-cols-2 gap-4 text-sm"
         >
           <div class="col-span-2 pb-3 border-b border-line/60">
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colQuoteNo }}
             </p>
             <p class="font-mono text-lg font-black text-accent dark:text-accent">
@@ -145,13 +145,13 @@
             </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colClient }}
             </p>
             <p class="font-bold text-primary">{{ currentQuote.client_name }}</p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colTotalUsd }}
             </p>
             <p class="font-mono text-xl font-black text-emerald-600 dark:text-emerald-400 dark:text-emerald-400">
@@ -159,7 +159,7 @@
             </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colTotalBs }}
             </p>
             <p class="font-mono text-lg font-black text-primary">

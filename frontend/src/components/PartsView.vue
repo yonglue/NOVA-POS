@@ -445,7 +445,6 @@ const tExt = computed(() => {
   return localize({
     allBrands: "Todas las Marcas",
     allCategories: "Todas las Categorías",
-    labelTierTaller: "Precio Taller ($)",
     labelTierMayorista: "Precio Mayorista ($)",
     uncategorized: "Sin categoría",
     batchDelete: "Eliminar Lote",
@@ -513,15 +512,14 @@ const editingPart = ref({
   stock: 0,
   price: 0,
   cost_price: 0,
-  taller_price: 0,
   mayorista_price: 0,
   barcode: "",
   tax_rate: 0.16,
   bin_location: "",
   cross_references: "",
   image_url: "",
-  base_unit: "个",
-  packaging_unit: "箱",
+  base_unit: t.value?.common?.unit || "Unidad",
+  packaging_unit: t.value?.common?.box || "Caja",
   packaging_qty: 1,
 });
 
@@ -710,7 +708,7 @@ const confirmBatchDelete = async () => {
     }
     batchDeleteModalVisible.value = false;
     selectedIds.value = [];
-    showToast("" + t.value.common.success);
+    showToast("" + t.value.common.success, "success");
     emit("refresh-data");
   } catch (e) {
     batchDeleteModalVisible.value = false;
@@ -730,15 +728,14 @@ const openCreateDrawer = () => {
     stock: 0,
     price: 0,
     cost_price: 0,
-    taller_price: 0,
     mayorista_price: 0,
     barcode: "",
     tax_rate: 0.16,
     bin_location: "",
     cross_references: "",
     image_url: "",
-    base_unit: "个",
-    packaging_unit: "箱",
+    base_unit: t.value?.common?.unit || "Unidad",
+    packaging_unit: t.value?.common?.box || "Caja",
     packaging_qty: 1,
   };
   editFiles.value = [];
@@ -766,15 +763,14 @@ const openDetailDrawer = (item, force = false) => {
   editingPart.value = {
     ...item,
     cost_price: item.cost_price ?? 0,
-    taller_price: item.taller_price ?? 0,
     mayorista_price: item.mayorista_price ?? 0,
     barcode: item.barcode || "",
     tax_rate: item.tax_rate ?? 0.16,
     bin_location: item.bin_location || "",
     cross_references: item.cross_references || "",
     image_url: item.image_url || "",
-    base_unit: item.base_unit || "个",
-    packaging_unit: item.packaging_unit || "箱",
+    base_unit: item.base_unit || (t.value?.common?.unit || "Unidad"),
+    packaging_unit: item.packaging_unit || (t.value?.common?.box || "Caja"),
     packaging_qty: item.packaging_qty ?? 1,
   };
   editFiles.value = [];
@@ -799,7 +795,6 @@ const switchToRead = () => {
     editingPart.value = {
       ...latest,
       cost_price: latest.cost_price ?? 0,
-      taller_price: latest.taller_price ?? 0,
       mayorista_price: latest.mayorista_price ?? 0,
       barcode: latest.barcode || "",
       tax_rate: latest.tax_rate ?? 0.16,
@@ -887,7 +882,6 @@ const savePart = async () => {
       stock: Number(editingPart.value.stock ?? 0),
       price: String(editingPart.value.price ?? 0.0),
       cost_price: String(editingPart.value.cost_price ?? 0.0),
-      taller_price: String(editingPart.value.taller_price ?? 0.0),
       mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
       base_unit: String(editingPart.value.base_unit || "个").trim(),
       packaging_unit: String(editingPart.value.packaging_unit || "箱").trim(),
@@ -901,7 +895,6 @@ const savePart = async () => {
     // update 时，未填的金额字段不传 —— 让后端保持原值（PartUpdate 语义）
     if (!isCreate) {
       if (editingPart.value.cost_price == null) delete payload.cost_price;
-      if (editingPart.value.taller_price == null) delete payload.taller_price;
       if (editingPart.value.mayorista_price == null)
         delete payload.mayorista_price;
     }

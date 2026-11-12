@@ -8,48 +8,7 @@
       :subtitle="$tv('Ver todos los documentos y descargas de inventario.')"
     />
 
-    <!-- 第二层：顶部指标卡片（数据来自后端 summary，不再本地 reduce） -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div
-        class="bg-surface p-5 rounded-xl border border-line/80 shadow-xs space-y-2"
-      >
-        <p class="text-xs font-bold text-muted uppercase tracking-wider">
-          {{ tExt.totalTx }}
-        </p>
-        <h3
-          class="text-2xl font-black text-accent dark:text-accent font-mono"
-          data-testid="tx-total"
-        >
-          {{ meta.total || 0 }} <span class="text-sm">{{ tExt.unit }}</span>
-        </h3>
-      </div>
-      <div
-        class="bg-surface p-5 rounded-xl border border-line/80 shadow-xs space-y-2"
-      >
-        <p class="text-xs font-bold text-muted uppercase tracking-wider">
-          {{ tExt.totalOut }}
-        </p>
-        <h3
-          class="text-2xl font-black text-amber-600 dark:text-amber-500 dark:text-amber-500 font-mono"
-          data-testid="tx-sum-out"
-        >
-          $ {{ Number(meta.summary?.out_total || 0).toFixed(2) }}
-        </h3>
-      </div>
-      <div
-        class="bg-surface p-5 rounded-xl border border-line/80 shadow-xs space-y-2"
-      >
-        <p class="text-xs font-bold text-muted uppercase tracking-wider">
-          {{ tExt.totalIn }}
-        </p>
-        <h3
-          class="text-2xl font-black text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-mono"
-          data-testid="tx-sum-in"
-        >
-          $ {{ Number(meta.summary?.in_total || 0).toFixed(2) }}
-        </h3>
-      </div>
-    </div>
+    <!-- 统计卡片已按需求移除 -->
 
     <!-- 第三层：操作工具栏 -->
     <div
@@ -193,21 +152,7 @@
                 {{ tx.part_name }}
               </td>
               <td class="py-2 px-3">
-                <span
-                  class="px-2.5 py-1 rounded-md text-xs font-bold border"
-                  :class="[
-                    ['IN', 'PURCHASE_RECEIVE'].includes(tx.type)
-                      ? 'bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
-                      : tx.type === 'REFUND'
-                        ? 'bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
-                        : 'bg-amber-500/10 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500',
-                    ['IN', 'PURCHASE_RECEIVE'].includes(tx.type)
-                      ? 'border-transparent'
-                      : tx.type === 'REFUND'
-                        ? 'border-transparent'
-                        : 'border-transparent',
-                  ]"
-                >
+                <StatusBadge :type="['IN', 'PURCHASE_RECEIVE'].includes(tx.type) ? 'success' : tx.type === 'REFUND' ? 'danger' : 'warning'">
                   {{
                     ['IN', 'PURCHASE_RECEIVE'].includes(tx.type)
                       ? $tv("Carga de inventario")
@@ -215,7 +160,7 @@
                         ? tExt.typeRefund
                         : $tv("Descargar de inventario")
                   }}
-                </span>
+                </StatusBadge>
               </td>
               <td class="py-2 px-3 font-mono font-bold">
                 {{ tx.quantity }}
@@ -251,46 +196,13 @@
         </table>
       </div>
 
-      <!-- 分页条（内联，跟列表页风格对齐） -->
-      <div
-        class="px-6 py-4 border-t border-line flex flex-wrap items-center justify-between gap-3"
-      >
-        <p class="text-xs text-muted" data-testid="tx-page-indicator">
-          {{ tExt.pageInfo(meta.page || 1, totalPages, meta.total || 0) }}
-        </p>
-        <div class="flex items-center gap-1.5">
-          <button
-            data-testid="tx-page-prev"
-            @click="gotoPage((meta.page || 1) - 1)"
-            :disabled="(meta.page || 1) <= 1"
-            class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-line text-secondary hover:bg-surface-raised disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            ‹ {{ tExt.prev }}
-          </button>
-          <button
-            v-for="p in pageNumbers"
-            :key="p"
-            :data-testid="`tx-page-${p}`"
-            @click="gotoPage(p)"
-            :class="
-              p === (meta.page || 1)
-                ? 'bg-accent text-white border-blue-600 dark:bg-accent  shadow-sm'
-                : 'bg-surface  text-secondary  border-line  hover:bg-surface-raised'
-            "
-            class="min-w-[34px] px-2 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer"
-          >
-            {{ p }}
-          </button>
-          <button
-            data-testid="tx-page-next"
-            @click="gotoPage((meta.page || 1) + 1)"
-            :disabled="(meta.page || 1) >= totalPages"
-            class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-line text-secondary hover:bg-surface-raised disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            {{ tExt.next }} ›
-          </button>
-        </div>
-      </div>
+      <!-- 分页条 (组件化) -->
+      <BasePagination
+        :currentPage="meta.page || 1"
+        :totalPages="totalPages"
+        :totalItems="meta.total || 0"
+        @change-page="gotoPage"
+      />
     </div>
 
     <!-- ==================== 通用右侧 Drawer（保持原样） ==================== -->
@@ -306,9 +218,7 @@
           class="flex items-center justify-between border-b border-line pb-4"
         >
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
-              {{ tExt.colTime }}
-            </p>
+            <BaseLabel>{{ tExt.colTime }}</BaseLabel>
             <p class="font-mono text-sm font-bold text-primary">
               {{ currentTx.timestamp }}
             </p>
@@ -424,6 +334,9 @@
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import ActionButton from "./ui/ActionButton.vue";
+import BaseLabel from "./ui/BaseLabel.vue";
+import StatusBadge from "./ui/StatusBadge.vue";
+import BasePagination from "./ui/BasePagination.vue";
 const txSearchQuery = ref("");
 const txMinAmount = ref("");
 const txMaxAmount = ref("");

@@ -163,7 +163,7 @@
 
           <div class="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
                 {{ tExt.colDate }}
               </p>
               <p class="font-mono font-bold text-primary">
@@ -171,7 +171,7 @@
               </p>
             </div>
             <div>
-              <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
                 {{ tExt.colCategory }}
               </p>
               <p class="font-bold text-primary">
@@ -179,7 +179,7 @@
               </p>
             </div>
             <div class="col-span-2">
-              <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
                 {{ tExt.colDesc }}
               </p>
               <p class="text-primary">
@@ -187,7 +187,7 @@
               </p>
             </div>
             <div>
-              <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
                 {{ tExt.colMethod }}
               </p>
               <p class="text-primary">
@@ -195,7 +195,7 @@
               </p>
             </div>
             <div>
-              <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+              <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
                 {{ tExt.colUser }}
               </p>
               <p class="text-primary">{{ currentExpense?.created_by }}</p>

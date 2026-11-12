@@ -986,4 +986,14 @@ export const PHRASEBOOK = {
   "Vuelto": { zh: "找零", en: "Change", es: "Vuelto" },
   "Fiado": { zh: "挂账", en: "Credit", es: "Fiado" },
   "Efectivo": { zh: "现金", en: "Cash", es: "Efectivo" },
-}
+  "Sobrante (Ganancia)": { zh: "盈余 (利润)", en: "Sobrante (Ganancia)" },
+  "Exportar diferencias": { zh: "导出差异", en: "Exportar diferencias" },
+  "Stock Sistema": { zh: "系统库存", en: "Stock Sistema" },
+  "Cant. Real": { zh: "实际盘点", en: "Cant. Real" },
+  "Motivo (opcional)": { zh: "原因 (可选)", en: "Motivo (opcional)" },
+  "No auditado": { zh: "未盘点", en: "No auditado" },
+  "Sin productos coincidentes": { zh: "没有匹配的商品", en: "Sin productos coincidentes" },
+  "Unidad base": { zh: "基础单位", en: "Unidad base" },
+  "Unidad de empaque": { zh: "包装单位", en: "Unidad de empaque" },
+  "Unidad": { zh: "个", en: "Unidad" },
+};

@@ -15,7 +15,6 @@ const emit = defineEmits(["update:marginPct"]);
 const { t } = useI18n();
 
 const tExt = {
-  labelTierTaller: "Precio Taller ($)",
   labelTierMayorista: "Precio Mayorista ($)",
   labelTaxRate: "Tasa de IVA",
   taxRateStd: "16% (Estándar)",
@@ -86,12 +85,12 @@ const onMarginInput = (raw) => {
     <BaseInput
       v-model="part.base_unit"
       :label="$tv('Unidad base')"
-      :placeholder="'个'"
+      :placeholder="$tv('Unidad')"
     />
     <BaseInput
       v-model="part.packaging_unit"
       :label="$tv('Unidad de empaque')"
-      :placeholder="'箱'"
+      :placeholder="$tv('Caja')"
     />
     <BaseInput
       v-model.number="part.packaging_qty"
@@ -122,12 +121,7 @@ const onMarginInput = (raw) => {
       :allow-calc="true"
       :label="t.inventory.colPriceUsd"
     />
-    <BaseInput
-      v-model.number="part.taller_price"
-      type="number"
-      :allow-calc="true"
-      :label="tExt.labelTierTaller"
-    />
+    
     <BaseInput
       v-model.number="part.mayorista_price"
       type="number"

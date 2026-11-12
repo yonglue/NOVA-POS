@@ -290,7 +290,7 @@
           <div class="grid grid-cols-2 gap-4 text-sm">
             <div class="col-span-2">
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ tExt.colName }}
               </p>
@@ -300,7 +300,7 @@
             </div>
             <div>
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ tExt.colContact }}
               </p>
@@ -310,7 +310,7 @@
             </div>
             <div>
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ tExt.colPhone }}
               </p>
@@ -320,7 +320,7 @@
             </div>
             <div class="col-span-2">
               <p
-                class="text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
                 {{ tExt.colAddress }}
               </p>

@@ -56,26 +56,33 @@
       </nav>
     </div>
 
+    <!-- 🚨 修改点：将按钮组靠左紧挨，并预留右侧空间给总值 -->
     <div
       v-if="activeSection === 'ledger' && canManageInventory"
-      class="flex flex-wrap justify-end gap-3"
+      class="flex items-center justify-between w-full mb-4"
     >
-      <button
-        type="button"
-        data-testid="batch-stock-in"
-        class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
-        @click="openBatchModal('IN')"
-      >
-        {{ $tv("Carga masiva") }}
-      </button>
-      <button
-        type="button"
-        data-testid="batch-stock-out"
-        class="rounded-xl bg-amber-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-amber-700"
-        @click="openBatchModal('OUT')"
-      >
-        {{ $tv("Descarga masiva") }}
-      </button>
+      <!-- 左侧：批量按钮组 -->
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          data-testid="batch-stock-in"
+          class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+          @click="openBatchModal('IN')"
+        >
+          {{ $tv("Carga masiva") }}
+        </button>
+        <button
+          type="button"
+          data-testid="batch-stock-out"
+          class="rounded-xl bg-amber-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-amber-700"
+          @click="openBatchModal('OUT')"
+        >
+          {{ $tv("Descarga masiva") }}
+        </button>
+      </div>
+
+      <!-- 右侧：为了把总值提上来，我们在这里预留一个插槽，或者如果你把总值代码拿出来了，就放这里 -->
+      <!-- <div id="total-value-container"></div> -->
     </div>
 
     <PartsView
@@ -125,18 +132,18 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from "vue";
-import { usePermissions } from "../composables/usePermissions";
-import BatchInventoryModal from "./BatchInventoryModal.vue";
-import InventoryAuditView from "./InventoryAuditView.vue";
-import InventoryStockLedger from "./InventoryStockLedger.vue";
-import PartsView from "./PartsView.vue";
-import TransactionsView from "./TransactionsView.vue";
+import { onMounted, ref } from 'vue';
+import { usePermissions } from '../composables/usePermissions';
+import BatchInventoryModal from './BatchInventoryModal.vue';
+import InventoryAuditView from './InventoryAuditView.vue';
+import InventoryStockLedger from './InventoryStockLedger.vue';
+import PartsView from './PartsView.vue';
+import TransactionsView from './TransactionsView.vue';
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
-  searchQuery: { type: String, default: "" },
-  selectedBrand: { type: String, default: "ALL" },
+  searchQuery: { type: String, default: '' },
+  selectedBrand: { type: String, default: 'ALL' },
   brandsList: { type: Array, default: () => [] },
   bcvRate: { type: Number, default: 0 },
   transactionsList: { type: Array, default: () => [] },
@@ -144,36 +151,36 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-  "update:dirty",
-  "update:searchQuery",
-  "update:selectedBrand",
-  "open-add-modal",
-  "open-gallery",
-  "delete-part",
-  "refresh-data",
-  "export-transactions",
-  "open-tx-modal",
-  "delete-tx",
-  "change-tab",
-  "change-page",
-  "search-change",
-  "load-transactions",
+  'update:dirty',
+  'update:searchQuery',
+  'update:selectedBrand',
+  'open-add-modal',
+  'open-gallery',
+  'delete-part',
+  'refresh-data',
+  'export-transactions',
+  'open-tx-modal',
+  'delete-tx',
+  'change-tab',
+  'change-page',
+  'search-change',
+  'load-transactions',
 ]);
 
 const { hasPermission } = usePermissions();
-const canViewParts = hasPermission("parts:view");
-const canManageInventory = hasPermission("parts:manage");
+const canViewParts = hasPermission('parts:view');
+const canManageInventory = hasPermission('parts:manage');
 const canManageAudit =
-  hasPermission("parts:view") && hasPermission("parts:manage");
-const canViewTransactions = hasPermission("transactions:history");
+  hasPermission('parts:view') && hasPermission('parts:manage');
+const canViewTransactions = hasPermission('transactions:history');
 const activeSection = ref(
   canViewParts
-    ? "products"
+    ? 'products'
     : canViewTransactions
-      ? "transactions"
+      ? 'transactions'
       : canManageAudit
-        ? "audit"
-        : "products",
+        ? 'audit'
+        : 'products',
 );
 const batchDirection = ref(null);
 
@@ -182,23 +189,23 @@ const openBatchModal = (direction) => {
 };
 
 const handleBatchSubmitted = () => {
-  emit("refresh-data");
-  if (canViewTransactions) emit("load-transactions");
+  emit('refresh-data');
+  if (canViewTransactions) emit('load-transactions');
 };
 
 const tabClass = (section) => [
-  "border-b-2 px-4 py-3 text-sm font-bold transition-colors",
+  'border-b-2 px-4 py-3 text-sm font-bold transition-colors',
   activeSection.value === section
-    ? "border-accent text-accent dark:text-accent"
-    : "border-transparent text-muted hover:text-primary",
+    ? 'border-accent text-accent dark:text-accent'
+    : 'border-transparent text-muted hover:text-primary',
 ];
 
 const openTransactions = () => {
-  activeSection.value = "transactions";
-  emit("load-transactions");
+  activeSection.value = 'transactions';
+  emit('load-transactions');
 };
 
 onMounted(() => {
-  if (activeSection.value === "transactions") emit("load-transactions");
+  if (activeSection.value === 'transactions') emit('load-transactions');
 });
 </script>

@@ -143,8 +143,8 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
         taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
         barcode=barcode.strip() or None,
-        base_unit=payload.base_unit.strip() or "个",
-        packaging_unit=payload.packaging_unit.strip() or "箱",
+        base_unit=payload.base_unit.strip() or "Unidad",
+        packaging_unit=payload.packaging_unit.strip() or "Caja",
         packaging_qty=payload.packaging_qty,
     )
     session.add(new_part)

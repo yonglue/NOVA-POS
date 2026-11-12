@@ -557,7 +557,7 @@
       <div class="p-6 space-y-6" v-if="currentOrderDetail">
         <div class="grid grid-cols-2 gap-4 text-sm">
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colSupplier }}
             </p>
             <p class="font-bold text-primary">
@@ -565,7 +565,7 @@
             </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colStatus }}
             </p>
             <p class="font-bold text-primary">
@@ -579,7 +579,7 @@
             </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colTime }}
             </p>
             <p class="font-mono text-primary">
@@ -587,7 +587,7 @@
             </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               PO NO.
             </p>
             <p class="font-mono font-bold text-accent dark:text-accent">
@@ -680,7 +680,7 @@
 
         <div class="grid grid-cols-2 gap-4 text-sm">
           <div class="col-span-2">
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colPart }}
             </p>
             <p class="font-bold text-primary">{{ currentSuggestion.name }}</p>
@@ -689,7 +689,7 @@
             </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colStock }}
             </p>
             <p class="font-bold text-rose-600 dark:text-rose-400 dark:text-rose-400">
@@ -697,7 +697,7 @@
             </p>
           </div>
           <div>
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colLastPrice }}
             </p>
             <p class="font-mono font-bold text-primary">
@@ -705,7 +705,7 @@
             </p>
           </div>
           <div class="col-span-2">
-            <p class="text-[11px] font-semibold text-muted uppercase mb-1">
+            <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
               {{ tExt.colEstCost }}
             </p>
             <p class="font-mono font-bold text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 text-lg">
