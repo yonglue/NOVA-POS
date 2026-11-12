@@ -89,8 +89,8 @@ def export_transactions_excel(
     txs = session.exec(base.order_by(InventoryTransaction.id.desc())).all()
     return _csv_response(
         ([t.id, t.timestamp, t.part_oem, t.part_name, t.type, t.quantity,
-          t.unit_price, t.total_amount, t.customer_or_supplier, t.operator] for t in txs),
-        ["N° Documento", "Fecha", "N° OEM", "Nombre", "Tipo Operación", "Cantidad", "Precio Unit. (USD)", "Total (USD)", "Cliente/Proveedor", "Operador"],
+          t.unit_price, t.total_amount, t.customer_or_supplier, t.reason, t.operator] for t in txs),
+        ["N° Documento", "Fecha", "N° OEM", "Nombre", "Tipo Operación", "Cantidad", "Precio Unit. (USD)", "Total (USD)", "Cliente/Proveedor", "Nota", "Operador"],
         "TOS_Transactions.csv",
     )
 

@@ -217,7 +217,12 @@
                   }}
                 </span>
               </td>
-              <td class="py-2 px-3 font-mono font-bold">{{ tx.quantity }}</td>
+              <td class="py-2 px-3 font-mono font-bold">
+                {{ tx.quantity }}
+                <span v-if="tx.reason" class="block text-[10px] font-normal text-muted">
+                  {{ tx.reason }}
+                </span>
+              </td>
               <td class="py-2 px-3 font-mono text-secondary">
                 $ {{ Number(tx.unit_price || 0).toFixed(2) }}
               </td>
@@ -363,6 +368,10 @@
             <span class="font-bold text-primary">{{
               currentTx.customer_or_supplier || "-"
             }}</span>
+          </div>
+          <div v-if="currentTx.reason" class="flex justify-between items-center">
+            <span class="text-xs font-semibold text-muted">{{ tExt.colReason }}</span>
+            <span class="font-medium text-primary">{{ currentTx.reason }}</span>
           </div>
         </div>
 
@@ -513,6 +522,7 @@ const tExt = computed(() => {
     colPrice: "Precio Unit.",
     colTotal: "Total",
     colTarget: "Cliente / Proveedor",
+    colReason: "Nota",
     colActions: "Acciones",
     typeIn: "Carga de inventario",
     typeOut: "Descargar de inventario",

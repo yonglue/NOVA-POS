@@ -143,6 +143,13 @@
                 }}</span></span
               >
             </div>
+            <div v-if="order.items?.length" class="text-xs text-secondary">
+              {{
+                order.items
+                  .map((item) => `${item.name} (${item.quantity} ${item.unit_label || ""})`)
+                  .join(" · ")
+              }}
+            </div>
           </div>
 
           <div class="flex items-center gap-6">
