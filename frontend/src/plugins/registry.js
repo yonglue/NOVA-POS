@@ -94,12 +94,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         plugin: "fmcg",
         requiredPerm: "financial:view",
       },
-      {
-        key: "quotations",
-        labelKey: "quotations",
-        iconName: "History",
-        requiredPerm: "pos:access",
-      },
+      
       {
         key: "cash_register",
         labelKey: "cashRegister",

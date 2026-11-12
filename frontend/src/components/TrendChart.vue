@@ -43,7 +43,7 @@ const renderChart = () => {
   const isDark = document.documentElement.classList.contains("dark");
 
   const option = {
-    grid: { top: 15, left: 10, right: 20, bottom: 5, containLabel: true },
+    grid: { containLabel: true, top: 15, left: 10, right: 20, bottom: 5, containLabel: true },
     tooltip: {
       trigger: "axis",
       backgroundColor: isDark

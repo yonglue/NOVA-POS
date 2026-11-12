@@ -90,7 +90,7 @@
               <input
                 ref="setupPasswordRef"
                 v-model="setupForm.password"
-                type="password"
+                type="password" autocomplete="current-password"
                 :class="[
                   'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
                   hasSetupPasswordError
@@ -133,7 +133,7 @@
               >
               <input
                 ref="usernameInputRef"
-                v-model="loginForm.username"
+                v-model="loginForm.username" autocomplete="username"
                 type="text"
                 :class="[
                   'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
@@ -235,7 +235,7 @@
               <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('PIN de Seguridad') }}</label>
               <input
                 v-model="resetPinInput"
-                type="password"
+                type="password" autocomplete="current-password"
                 placeholder="••••••••"
                 @keydown.enter="submitResetPassword"
                 class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent transition-all"

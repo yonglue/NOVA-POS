@@ -39,6 +39,7 @@ const hadLoggedInFlag = localStorage.getItem(AUTH_LOGGED_IN_KEY) === "true";
 const hasSession = hadLoggedInFlag && !!getToken();
 if (!hasSession) {
   clearAuthStorage();
+    sessionStorage.removeItem('tos_welcome_shown');
 }
 
 const isLoggedIn = ref(hasSession);
@@ -148,6 +149,7 @@ export function useAuth() {
     currentAdminUser.value = "";
     currentUserObj.value = { ...EMPTY_USER };
     clearAuthStorage();
+    sessionStorage.removeItem('tos_welcome_shown');
     loginForm.value.username = "";
     loginForm.value.password = "";
     loginError.value = "";

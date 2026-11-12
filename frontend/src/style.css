@@ -356,27 +356,6 @@ html.view-transition-active body {
   overflow: hidden !important;
 }
 
-.transition-to-dark
-.transition-to-dark
-.transition-to-light
-.transition-to-light
-@keyframes expand {
-  from {
-    clip-path: circle(0% at var(--x) var(--y));
-  }
-  to {
-    clip-path: circle(var(--r) at var(--x) var(--y));
-  }
-}
-@keyframes shrink {
-  from {
-    clip-path: circle(var(--r) at var(--x) var(--y));
-  }
-  to {
-    clip-path: circle(0% at var(--x) var(--y));
-  }
-}
-
 /* 正在出单进度条动画 */
 @keyframes progress-fill {
   0% {

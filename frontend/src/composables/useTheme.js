@@ -86,12 +86,3 @@ export function useTheme() {
 }
 
 // 防止内存泄漏：组件卸载时清理监听器
-onUnmounted(() => {
-  if (mediaQuery) {
-    if (mediaQuery.removeEventListener) {
-      mediaQuery.removeEventListener("change", updateSystemPref);
-    } else {
-      mediaQuery.removeListener(updateSystemPref);
-    }
-  }
-});

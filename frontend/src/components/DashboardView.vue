@@ -7,10 +7,10 @@
     >
       <div>
         <h1 class="text-xl sm:text-2xl md:text-3xl font-black tracking-tight">
-          {{ t.dashboard.title }}
+          {{ greeting }}
         </h1>
         <p class="text-blue-100 text-xs sm:text-sm mt-1 font-medium">
-          {{ t.dashboard.subtitle }}
+          {{ $tv("Aquí está el resumen de tu negocio hoy.") }}
         </p>
       </div>
     </div>
@@ -290,11 +290,42 @@ import {
   ClipboardList,
 } from "lucide-vue-next";
 import { useI18n, localize } from "../composables/useI18n";
+import { useAuth } from "../composables/useAuth";
+import { useNotifications } from "../composables/useNotifications";
 import { apiFetch } from "../utils/api";
 import TrendChart from "./TrendChart.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
 const { t } = useI18n();
+
+const { currentAdminUser } = useAuth();
+const { showToast } = useNotifications();
+
+const greeting = computed(() => {
+  const hour = new Date().getHours();
+  let timeText = "Buenos días";
+  if (hour >= 12 && hour < 19) timeText = "Buenas tardes";
+  if (hour >= 19 || hour < 6) timeText = "Buenas noches";
+  
+  // 双重保险：先拿响应式变量，如果为空，再尝试从本地缓存拿
+  let username = currentAdminUser.value;
+  if (!username) {
+    username = localStorage.getItem("tos_username") || "Admin";
+  }
+  
+  return `${timeText}, ${username}`;
+});
+
+onMounted(() => {
+  // 避免每次刷新都弹，用 sessionStorage 标记一下
+  if (!sessionStorage.getItem('tos_welcome_shown')) {
+    setTimeout(() => {
+      showToast(`¡Bienvenido de nuevo, ${currentAdminUser.value || 'Admin'}!`, "success");
+      sessionStorage.setItem('tos_welcome_shown', 'true');
+    }, 500);
+  }
+});
+
 
 const timeRange = ref(7);
 

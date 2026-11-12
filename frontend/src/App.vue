@@ -276,14 +276,7 @@
             @navigate="checkAndSwitchTab"
           />
 
-          <QuotationListView
-            v-else-if="
-              activeTab === 'quotations' && hasPermission('pos:access')
-            "
-            @convert-to-pos="handleConvertToPos"
-            @delete-quote="openDeleteModal"
-            @show-toast="(msg, type) => showToast(msg, type)"
-          />
+          
 
           <PosView
             v-else-if="activeTab === 'pos' && hasPermission('pos:access')"
@@ -694,9 +687,7 @@ const AuditLogsView = defineAsyncComponent(
 const PurchaseOrdersView = defineAsyncComponent(
   () => import("./components/ProcurementCenterView.vue"),
 );
-const QuotationListView = defineAsyncComponent(
-  () => import("./components/QuotationListView.vue"),
-);
+
 const GastosView = defineAsyncComponent(
   () => import("./components/GastosView.vue"),
 );
