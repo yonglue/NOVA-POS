@@ -59,13 +59,13 @@ export function useTxActions({ activeTab }) {
         fetchDashboardStats();
       } else {
         showToast(
-          `❌ ${t.value.common.error}: ${await readApiError(res)}`,
+          `${t.value.common.error}: ${await readApiError(res)}`,
         );
       }
     } catch (e) {
       console.error(e);
       const toastServerError = localize("¡Error de conexión al servidor!");
-      showToast("❌ " + toastServerError);
+      showToast("" + toastServerError);
     } finally {
       isSubmittingTx.value = false;
     }

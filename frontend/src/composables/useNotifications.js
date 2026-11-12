@@ -8,7 +8,7 @@
 import { ref } from "vue";
 
 const ERROR_KEYWORDS = [
-  "❌",
+  "",
   "拒绝",
   "不足",
   "失败",

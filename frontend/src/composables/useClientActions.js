@@ -37,7 +37,7 @@ export function useClientActions(onRefresh) {
 
   const handleAddClient = async () => {
     if (!newClient.value.name?.trim()) {
-      return showToast("❌ " + t.value.clients_extra.enterName);
+      return showToast("" + t.value.clients_extra.enterName);
     }
 
     try {
@@ -66,11 +66,11 @@ export function useClientActions(onRefresh) {
 
         showToast("✨ " + getToastMsg("toastClientAdded"));
       } else {
-        showToast(`❌ ${"Error"}: ${await readApiError(res)}`);
+        showToast(`${"Error"}: ${await readApiError(res)}`);
       }
     } catch (e) {
       console.error(e);
-      showToast("❌ " + t.value.common_extra.networkError);
+      showToast("" + t.value.common_extra.networkError);
     }
   };
 
@@ -97,13 +97,13 @@ export function useClientActions(onRefresh) {
       } else {
         deleteClientModalVisible.value = false;
         showToast(
-          `❌ ${t.value.common.error}: ${await readApiError(res)}`,
+          `${t.value.common.error}: ${await readApiError(res)}`,
         );
       }
     } catch (e) {
       console.error(e);
       deleteClientModalVisible.value = false;
-      showToast("❌ " + t.value.common_extra.networkError);
+      showToast("" + t.value.common_extra.networkError);
     }
   };
 

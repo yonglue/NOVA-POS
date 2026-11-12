@@ -264,7 +264,7 @@
       :overlay="false"
       :visible="detailDrawerVisible"
       :title="drawerTitle"
-      :icon="drawerMode === 'read' ? 'Empresa' : drawerMode === 'edit' ? '✏️' : '💰'"
+      :icon="drawerMode === 'read' ? 'Empresa' : drawerMode === 'edit' ? 'Edit3' : 'DollarSign'"
       @close="closeDrawer"
     >
       <!-- 只读态：头部操作 -->

@@ -923,7 +923,7 @@ export const PHRASEBOOK = {
   "Ventas (+)": { zh: "销售 (+)", en: "Sales (+)" },
   "Gastos (-)": { zh: "支出 (-)", en: "Expenses (-)" },
   "Flujo Neto": { zh: "净流水", en: "Net Flow" },
-  "💵 Efectivo $": { zh: "💵 现金 $", en: "💵 Cash $" },
+  "Efectivo $": { zh: "现金 $", en: "Cash $" },
   "💶 Efectivo Bs": { zh: "💶 现金 Bs", en: "💶 Cash Bs" },
   "Cliente / Tienda": { zh: "客户 / 店铺", en: "Client / Store" },
   "Editar": { zh: "编辑", en: "Edit" },
