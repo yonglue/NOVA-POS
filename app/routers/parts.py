@@ -413,6 +413,7 @@ class BatchMovementPayload(BaseModel):
     direction: str
     reason: str
     reference: Optional[str] = ""
+    authorized_by: Optional[str] = ""
     items: List[BatchMovementItem]
 
 
@@ -503,6 +504,7 @@ def create_batch_inventory_movement(
                     total_amount=base_qty * item.unit_price,
                     customer_or_supplier=reference or payload.reason.strip(),
                     operator=actor.username,
+                    authorized_by=payload.authorized_by,
                     batch_no=batch_no,
                     reason=payload.reason.strip(),
                     timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -740,3 +742,39 @@ def get_parts_paginated(
             "low_stock_count": int(low_stock_count),
         },
     }
+
+
+class BatchPricePayload(BaseModel):
+    category: Optional[str] = None
+    brand: Optional[str] = None
+    type: str # "percent" or "fixed"
+    value: float
+
+@router.post("/api/parts/batch-price")
+def update_batch_price(
+    payload: BatchPricePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+):
+    if payload.type not in ("percent", "fixed"):
+        raise HTTPException(status_code=400, detail="type must be percent or fixed")
+    
+    query = select(AutoPart)
+    if payload.category and payload.category != "ALL":
+        query = query.where(AutoPart.category == payload.category)
+    if payload.brand and payload.brand != "ALL":
+        query = query.where(AutoPart.brand == payload.brand)
+    
+    parts = session.exec(query).all()
+    if not parts:
+        return {"status": "success", "updated": 0}
+
+    for part in parts:
+        if payload.type == "percent":
+            part.price = max(0, part.price * (1 + payload.value / 100))
+        else:
+            part.price = max(0, part.price + payload.value)
+        session.add(part)
+    
+    session.commit()
+    return {"status": "success", "updated": len(parts)}

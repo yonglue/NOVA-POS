@@ -69,6 +69,7 @@ class InventoryTransaction(SQLModel, table=True):
     operator: Optional[str] = Field(default=None, max_length=100)
     batch_no: Optional[str] = Field(default=None, max_length=64)
     reason: Optional[str] = Field(default=None, max_length=100)
+    authorized_by: Optional[str] = Field(default=None, max_length=100)
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 

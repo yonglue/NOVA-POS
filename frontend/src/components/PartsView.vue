@@ -62,6 +62,14 @@
           </button>
 
           <button
+            v-if="hasPermission('parts:manage')"
+            @click="batchPriceVisible = true"
+            class="flex items-center justify-center gap-2 h-10 bg-blue-500/10 text-blue-600 border border-blue-200 px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer hover:bg-blue-100 mr-2"
+          >
+            {{ $tv('Ajuste Masivo') }}
+          </button>
+
+          <button
             v-if="hasPermission('parts:manage')" @click.stop="openCreateDrawer"
             class="flex items-center justify-center gap-2 h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
           >
@@ -394,6 +402,36 @@
     />
   </div>
 
+    <!-- 批量调价弹窗 -->
+    <div v-if="batchPriceVisible" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div class="bg-surface rounded-2xl p-6 w-full max-w-md shadow-xl border border-line">
+        <h3 class="text-lg font-bold text-primary mb-4">{{ $tv('Ajuste Masivo de Precios') }}</h3>
+        <div class="space-y-4">
+          <div>
+            <label class="block text-[11px] font-semibold text-muted uppercase mb-1">{{ $tv('Categoría') }}</label>
+            <select v-model="batchPriceForm.category" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent">
+              <option value="ALL">Todas las Categorías</option>
+              <option v-for="c in categoriesList.filter(c => c !== 'ALL')" :key="c" :value="c">{{ c }}</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-muted uppercase mb-1">{{ $tv('Ajuste') }}</label>
+            <div class="flex gap-2">
+              <select v-model="batchPriceForm.type" class="w-1/2 bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent">
+                <option value="percent">% Porcentaje</option>
+                <option value="fixed">$ Fijo</option>
+              </select>
+              <input v-model.number="batchPriceForm.value" type="number" class="w-1/2 bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" placeholder="Ej: 5" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-3 mt-6">
+            <button @click="batchPriceVisible = false" class="px-4 py-2.5 rounded-xl bg-surface-muted text-secondary font-bold text-sm hover:bg-slate-200 transition-colors">{{ $tv('Cancelar') }}</button>
+            <button @click="submitBatchPrice" class="px-4 py-2.5 rounded-xl bg-accent text-white font-bold text-sm hover:bg-accent-hover shadow-sm transition-colors">{{ $tv('Aplicar') }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 打印标签弹窗（已抽成独立组件） -->
     <PartLabelModal ref="labelModalRef" />
 </template>
@@ -440,6 +478,27 @@ const emit = defineEmits([
 ]);
 const { t } = useI18n();
 const { showToast } = useNotifications();
+const batchPriceVisible = ref(false);
+const batchPriceForm = ref({ category: 'ALL', type: 'percent', value: 0 });
+
+const submitBatchPrice = async () => {
+  if (batchPriceForm.value.value === 0) return;
+  try {
+    const res = await apiFetch("/api/parts/batch-price", {
+      method: "POST",
+      body: JSON.stringify(batchPriceForm.value)
+    });
+    if (res.ok) {
+      showToast(localize("Precios actualizados correctamente"), "success");
+      batchPriceVisible.value = false;
+      emit('refresh-data');
+    } else {
+      showToast(await readApiError(res), "error");
+    }
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  }
+};
 
 const tExt = computed(() => {
   return localize({

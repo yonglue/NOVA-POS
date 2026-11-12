@@ -220,6 +220,18 @@
             />
           </label>
         </div>
+          <div class="mt-4">
+            <label class="block text-xs font-bold uppercase tracking-wide text-secondary">
+              {{ $tv("Autorizado por (Opcional)") }}
+            </label>
+            <input
+              v-model="authorizedBy"
+              type="text"
+              class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-normal text-primary outline-none focus:border-accent"
+              :disabled="isSubmitting"
+              placeholder="Ej: Gerente"
+            />
+          </div>
       </div>
 
       <footer
@@ -271,6 +283,7 @@ const props = defineProps({
 const emit = defineEmits(["close", "submitted"]);
 const { showToast } = useNotifications();
 const items = ref([]);
+const authorizedBy = ref("")
 const reason = ref("");
 const reference = ref("");
 const searchQuery = ref("");
@@ -449,6 +462,7 @@ const submit = async () => {
       body: JSON.stringify({
         direction: props.direction,
         reason: reason.value,
+        authorized_by: authorizedBy.value,
         reference: reference.value,
         items: items.value.map((item) => ({
           part_id: item.part.id,
