@@ -262,16 +262,7 @@
     />
 
     <!-- 交接班 Modal -->
-    <PosShiftReportModal
-      v-model:visible="shiftReportModalVisible"
-      :shiftStats="shiftStats"
-      :bcvRate="bcvRate"
-      :t="t"
-      :tExt="tExt"
-      @submit="
-        (payload) => submitShiftHandover(payload.actualCounts, payload.notes)
-      "
-    />
+    <!-- 移除了 Cierre Z 弹窗，请去侧边栏交班对账 -->
 
     <!-- 小票预览 Modal -->
     <div
@@ -2106,7 +2097,7 @@ const openShiftReportModal = async () => {
   } catch (e) {
     console.error("Error fetching daily close", e);
   }
-  shiftReportModalVisible.value = true;
+  // shiftReportModalVisible.value = true; // 已移至交班对账页面
 };
 const confirmReturnOrder = (dbId) => {
   pendingReturnId.value = dbId;

@@ -84,12 +84,7 @@ defineEmits([
       >
         <span>{{ t.pos.salesHistory }}</span>
       </button>
-      <button
-        @click="$emit('open-shift')"
-        class="bg-surface-raised hover:bg-surface-muted text-success border border-line hover:border-success/50 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
-      >
-        <span>{{ t.pos.shiftReport }}</span>
-      </button>
+      <!-- Cierre Z eliminado -->
       <button
         @click="$emit('open-help')"
         class="bg-surface-raised hover:bg-surface-muted text-accent dark:text-accent border border-line hover:border-accent/50 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"

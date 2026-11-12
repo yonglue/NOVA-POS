@@ -1,449 +1,500 @@
-<!-- src/components/CashRegisterView.vue -->
 <template>
-  <div class="space-y-6 w-full pb-24">
-    <!-- 🌟 今日理论日结数据 (Cierre de Caja) -->
-    <div class="bg-surface rounded-xl shadow-sm border border-line overflow-hidden mb-6">
-      <div class="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-4 bg-surface-raised/50">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-          </div>
-          <div>
-            <h2 class="font-bold text-lg text-primary">{{ $tv("Cierre de Caja (Arqueo Teórico)") }}</h2>
-            <p class="text-xs text-muted">{{ $tv("Calcula cuánto debería haber físicamente en la caja hoy.") }}</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <input type="date" v-model="dailyCloseDate" @change="fetchDailyClose" class="bg-surface border border-line rounded-lg px-3 py-1.5 text-sm font-bold font-mono text-primary outline-none focus:border-emerald-500 transition-colors" />
-          <button @click="fetchDailyClose" :disabled="isLoadingDailyClose" class="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg font-bold text-sm transition-all disabled:opacity-50 flex items-center gap-2 shadow-sm">
-            <svg v-if="!isLoadingDailyClose" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-            <div v-else class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-            Actualizar
-          </button>
-        </div>
-      </div>
-
-      <div v-if="dailyCloseData" class="p-5 grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <div class="lg:col-span-1 bg-surface-raised rounded-xl p-4 border border-line/50">
-          <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">{{ $tv("Resumen del Día") }}</h3>
-          <div class="space-y-2.5">
-            <div class="flex justify-between items-center"><span class="text-xs text-secondary">{{ $tv('Ventas (+)') }}</span><span class="font-mono text-sm font-bold text-emerald-500">${{ dailyCloseData.summary.total_sales_usd.toFixed(2) }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-xs text-secondary">Reembolsos (-)</span><span class="font-mono text-sm font-bold text-rose-500">${{ dailyCloseData.summary.total_refund_usd.toFixed(2) }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-xs text-secondary">Cobros Fiado (+)</span><span class="font-mono text-sm font-bold text-blue-500">${{ dailyCloseData.summary.total_repaid_usd.toFixed(2) }}</span></div>
-            <div class="flex justify-between items-center"><span class="text-xs text-secondary">{{ $tv('Gastos (-)') }}</span><span class="font-mono text-sm font-bold text-rose-500">${{ dailyCloseData.summary.total_expenses_usd.toFixed(2) }}</span></div>
-            <div class="pt-3 mt-2 border-t border-line flex justify-between items-center"><span class="text-xs font-bold text-primary">{{ $tv('Flujo Neto') }}</span><span class="font-mono text-base font-black text-primary">${{ dailyCloseData.summary.net_cash_flow_usd.toFixed(2) }}</span></div>
-          </div>
-        </div>
-
-        <div class="lg:col-span-3">
-          <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">{{ $tv("Efectivo Teórico en Caja") }}</h3>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">{{ $tv('Efectivo $') }}</span><span class="font-mono text-xl font-black text-primary">${{ dailyCloseData.expected_cash_drawer.cashUsd.toFixed(2) }}</span></div>
-            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">{{ $tv('💶 Efectivo Bs') }}</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.cashBs.toFixed(2) }}</span></div>
-            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">💳 Card POS</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.cardPos.toFixed(2) }}</span></div>
-            <div class="bg-surface-raised rounded-xl p-4 border border-line/50 flex flex-col justify-center"><span class="text-[10px] font-bold text-secondary mb-1 flex items-center gap-1">{{ $tv("📱 Pago Móvil") }}</span><span class="font-mono text-xl font-black text-primary">Bs {{ dailyCloseData.expected_cash_drawer.pagoMovil.toFixed(2) }}</span></div>
-          </div>
-        </div>
-      </div>
-      <div v-else-if="isLoadingDailyClose" class="h-32 flex items-center justify-center"><div class="w-8 h-8 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin"></div></div>
-    </div>
-
-    <!-- 第一层：页面大标题 -->
+  <div class="space-y-6 max-w-[96rem] mx-auto pb-24">
+    <!-- 页面标题 -->
     <PageHeader
-      :icon="FileText"
-      :title="tExt.title"
-      :subtitle="tExt.subtitle"
-      variant="page"
+      icon="FileCheck"
+      :title="$tv('Cierre de Caja (Arqueo)')"
+      :subtitle="$tv('Concilia el sistema con el dinero real en caja.')"
     />
 
-    <!-- 第二层：统一工具栏 -->
-    <div
-      class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
-    >
-      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-        <div class="w-56 shrink-0">
-          <BaseSearchInput v-model="regSearchQuery" :placeholder="$tv('Buscar...')" />
+    <!-- 3 个核心 Tab -->
+    <div class="border-b border-line mb-6">
+      <nav class="flex flex-wrap gap-2" aria-label="Cierre de caja tabs">
+        <button @click="activeTab = 'operation'" :class="tabClass('operation')">
+          Cierre Diario (Efectivo)
+        </button>
+        <button @click="activeTab = 'fiado'" :class="tabClass('fiado')">
+          Cuentas por Cobrar (Fiado)
+        </button>
+        <button @click="activeTab = 'history'" :class="tabClass('history')">
+          Historial
+        </button>
+      </nav>
+    </div>
+
+    <!-- Tab 1: 实收日结 -->
+    <div v-if="activeTab === 'operation'" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- 左列：系统理论账 -->
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-xs space-y-4">
+        <div class="border-b pb-4">
+          <h3 class="font-bold text-lg text-primary">Sistema (Teórico)</h3>
+        </div>
+
+        <div v-if="isLoading" class="text-center py-10 text-muted">Cargando...</div>
+        
+        <div v-else-if="theoretical" class="space-y-4">
+          <div>
+            <p class="text-xs font-bold text-muted uppercase mb-2">Resumen de Ventas (Hoy)</p>
+            <div class="flex justify-between items-center py-1">
+              <span class="text-sm text-secondary">Ventas Totales</span>
+              <span class="font-mono font-bold text-primary">${{ (theoretical.summary?.total_sales_usd || 0).toFixed(2) }}</span>
+            </div>
+            <div class="flex justify-between items-center py-1">
+              <span class="text-sm text-secondary">Reembolsos (-)</span>
+              <span class="font-mono font-bold text-rose-500">${{ (theoretical.summary?.total_refund_usd || 0).toFixed(2) }}</span>
+            </div>
+          </div>
+
+          <div class="bg-surface-raised p-4 rounded-xl space-y-2 border border-line">
+            <p class="text-xs font-bold text-muted uppercase mb-2">Flujo de Caja (Efectivo)</p>
+            <div class="flex justify-between items-center">
+              <span class="text-sm text-secondary">Cobros Fiado (+)</span>
+              <span class="font-mono font-bold text-blue-500">+${{ (theoretical.summary?.total_repaid_usd || 0).toFixed(2) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右列：实际盘点账 -->
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-xs space-y-4">
+        <div class="border-b pb-4">
+          <h3 class="font-bold text-lg text-primary">Conteo Físico (Real)</h3>
+        </div>
+
+        <div class="space-y-4">
+          <div class="flex items-end gap-3">
+            <div class="flex-1">
+              <BaseLabel>Efectivo USD</BaseLabel>
+              <BaseInput v-model.number="actualValues.cashUsd" type="number" placeholder="0.00" />
+            </div>
+            <div class="w-24 pb-2 text-right">
+              <span class="text-xs text-muted block">Esp: ${{ expected.cashUsd.toFixed(2) }}</span>
+              <span class="text-xs font-bold" :class="diff.cashUsd === 0 ? 'text-emerald-600' : 'text-rose-600'">Diff: ${{ diff.cashUsd.toFixed(2) }}</span>
+            </div>
+          </div>
+
+          <div class="flex items-end gap-3">
+            <div class="flex-1">
+              <BaseLabel>Efectivo Bs</BaseLabel>
+              <BaseInput v-model.number="actualValues.cashBs" type="number" placeholder="0.00" />
+            </div>
+            <div class="w-24 pb-2 text-right">
+              <span class="text-xs text-muted block">Esp: Bs {{ expected.cashBs.toFixed(2) }}</span>
+              <span class="text-xs font-bold" :class="diff.cashBs === 0 ? 'text-emerald-600' : 'text-rose-600'">Diff: Bs {{ diff.cashBs.toFixed(2) }}</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 mt-4">
+            <div>
+              <BaseLabel>Pago Móvil (Bs)</BaseLabel>
+              <BaseInput v-model.number="actualValues.pagoMovil" type="number" placeholder="0.00" />
+            </div>
+            <div>
+              <BaseLabel>Card POS (Bs)</BaseLabel>
+              <BaseInput v-model.number="actualValues.cardPos" type="number" placeholder="0.00" />
+            </div>
+            <div>
+              <BaseLabel>Zelle (USD)</BaseLabel>
+              <BaseInput v-model.number="actualValues.zelle" type="number" placeholder="0.00" />
+            </div>
+            <div>
+              <BaseLabel>USDT (USD)</BaseLabel>
+              <BaseInput v-model.number="actualValues.usdt" type="number" placeholder="0.00" />
+            </div>
+          </div>
+
+          <div class="mt-4 p-4 rounded-xl border" :class="totalDiffStatus === 'ok' ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-sm font-bold">Diferencia Total (USD equiv)</span>
+              <span class="font-mono font-black text-lg" :class="totalDiffStatus === 'ok' ? 'text-emerald-600' : 'text-rose-600'">
+                {{ totalDiffUSD > 0 ? '+' : '' }}${{ totalDiffUSD.toFixed(2) }}
+              </span>
+            </div>
+            <p class="text-xs font-bold" :class="totalDiffStatus === 'ok' ? 'text-emerald-600' : 'text-rose-600'">
+              {{ totalDiffStatus === 'ok' ? 'Sobrante / Cuadrado' : 'Faltante' }}
+            </p>
+          </div>
+
+          <div class="mt-4 pt-4 border-t space-y-4">
+            <div>
+              <BaseLabel>Autorizado / Referencia</BaseLabel>
+              <BaseInput v-model="authorizedBy" placeholder="Ej: Gerente, cheque #123" />
+            </div>
+            <button @click="submitArqueo" :disabled="isSubmitting" class="w-full py-3 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold transition-all disabled:opacity-50">
+              {{ isSubmitting ? 'Procesando...' : 'Confirmar y Cerrar Caja' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- 三个核心指标卡 -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-      <div
-        class="bg-gradient-to-br from-blue-600 to-indigo-700 p-6 rounded-xl shadow-lg text-white space-y-2 relative overflow-hidden hover:scale-[1.01] transition-transform"
-      >
-        <p class="text-xs font-bold text-blue-100 uppercase tracking-wider">
-          {{ tExt.cardSelectedRevenue }}
-        </p>
-        <h3 class="text-3xl font-black font-mono">
-          $ {{ formatNum(summary.selectedRevenue) }}
-        </h3>
-        <p class="text-xs text-blue-200 font-mono">
-          = Bs. {{ formatNum(summary.selectedRevenue * bcvRate) }} (BCV)
-        </p>
-      </div>
-
-      <div
-        class="bg-gradient-to-br from-emerald-500 to-emerald-700 p-6 rounded-xl shadow-lg text-white space-y-2 hover:scale-[1.01] transition-transform"
-      >
-        <p class="text-xs font-bold text-emerald-100 uppercase tracking-wider">
-          {{ tExt.cardTotalRevenue }}
-        </p>
-        <h3 class="text-3xl font-black font-mono">
-          $ {{ formatNum(summary.totalRevenue) }}
-        </h3>
-        <p class="text-xs text-emerald-200 font-semibold">
-          {{ tExt.totalOrders }}: {{ summary.totalOrders }} {{ tExt.unitOrder }}
-        </p>
-      </div>
-
-      <div
-        class="bg-gradient-to-br from-slate-800 to-slate-900 p-6 rounded-xl shadow-lg text-white space-y-2 hover:scale-[1.01] transition-transform"
-      >
-        <p class="text-xs font-bold text-slate-300 uppercase tracking-wider">
-          {{ tExt.cardTotalQty }}
-        </p>
-        <h3 class="text-3xl font-black font-mono">
-          {{ summary.totalQty }}
-          <span class="text-sm font-sans">{{ tExt.unitItem }}</span>
-        </h3>
-        <p class="text-xs text-muted font-semibold">{{ tExt.stockStatus }}</p>
-      </div>
-    </div>
-
-    <!-- 收款渠道拆分 -->
-    <div
-      class="bg-surface/75 backdrop-blur-xl p-6 rounded-xl border border-white/80 shadow-lg space-y-4"
-    >
-      <h3 class="font-bold text-primary text-base flex items-center gap-2">
-        <span></span> {{ tExt.paySplitTitle }}
-      </h3>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
-        >
-          <span class="text-xs font-bold text-muted">{{
-            tExt.payCashUSD
-          }}</span>
-          <div class="text-lg font-black text-primary font-mono">
-            $ {{ formatNum(paymentSplit.cashUsd) }}
-          </div>
-        </div>
-        <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
-        >
-          <span class="text-xs font-bold text-muted">{{ tExt.payZelle }}</span>
-          <div class="text-lg font-black text-primary font-mono">
-            $ {{ formatNum(paymentSplit.zelle) }}
-          </div>
-        </div>
-        <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
-        >
-          <span class="text-xs font-bold text-muted">{{
-            tExt.payPagoMovil
-          }}</span>
-          <div class="text-lg font-black text-primary font-mono">
-            $ {{ formatNum(paymentSplit.pagoMovil) }}
-          </div>
-        </div>
-        <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
-        >
-          <span class="text-xs font-bold text-muted">{{
-            tExt.payTransfer
-          }}</span>
-          <div class="text-lg font-black text-primary font-mono">
-            $ {{ formatNum(paymentSplit.transferBs) }}
-          </div>
-        </div>
-        <div
-          class="bg-surface border border-line/80 p-4 rounded-xl space-y-1 shadow-2xs hover:border-transparent transition-colors"
-        >
-          <span class="text-xs font-bold text-muted">{{ tExt.payUsdt }}</span>
-          <div class="text-lg font-black text-primary font-mono">
-            $ {{ formatNum(paymentSplit.usdt) }}
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 历史交接班对账表 -->
-    <div
-      class="bg-surface/75 backdrop-blur-xl rounded-xl border border-white/80 shadow-lg overflow-hidden"
-    >
-      <div
-        class="p-6 border-b border-line/60 flex items-center justify-between"
-      >
-        <h3 class="font-bold text-primary text-base">{{ tExt.tableTitle }}</h3>
-        <span class="text-xs text-muted font-bold"
-          >{{ tExt.totalRecords }} {{ shiftRecords.length }}
-          {{ tExt.unitRecord }}</span
-        >
-      </div>
+    <!-- Tab 2: 今日赊账明细 -->
+    <div v-if="activeTab === 'fiado'" class="bg-surface p-6 rounded-xl border border-line shadow-xs">
+      <h3 class="font-bold text-lg text-primary mb-4">Ventas a Crédito (Hoy)</h3>
       <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[900px]">
+        <table class="w-full text-left border-collapse min-w-[800px]">
           <thead>
-            <tr
-              class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider"
-            >
-              <th class="py-3.5 px-6">{{ tExt.colTime }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colOperator }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colSystemCash }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colActualCash }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colZellePago }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colDiff }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colNotes }}</th>
+            <tr class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider">
+              <th class="py-3 px-4">Orden</th>
+              <th class="py-3 px-4">Cliente</th>
+              <th class="py-3 px-4 text-right">Total Orden</th>
+              <th class="py-3 px-4 text-right">Pagado</th>
+              <th class="py-3 px-4 text-right text-rose-600">Deuda (Fiado)</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100 text-sm">
-            <tr
-              v-for="(r, i) in shiftRecords"
-              :key="i"
-              class="hover:bg-accent/10 dark:bg-accent/20 transition-colors"
-            >
-              <td class="py-4 px-6 font-mono text-xs text-muted">
-                {{ r.closed_at }}
-              </td>
-              <td class="py-4 px-6 font-bold text-primary">{{ r.operator }}</td>
-              <td class="py-4 px-6 font-mono text-secondary">
-                $ {{ formatNum(r.system_cash_usd) }}
-              </td>
-              <td class="py-4 px-6 font-mono font-bold text-primary">
-                $ {{ formatNum(r.actual_cash_usd) }}
-              </td>
-              <td class="py-4 px-6 font-mono text-secondary">
-                <div class="text-[11px]">
-                  Zelle: ${{ formatNum(r.actual_zelle) }}
-                </div>
-                <div class="text-[11px]">
-                  Pago: Bs.{{ formatNum(r.actual_pago_movil) }}
-                </div>
-              </td>
-              <td class="py-4 px-6">
-                <!-- 盈亏差额高亮显示 -->
-                <span
-                  class="px-2.5 py-1 rounded-md font-mono font-bold border text-xs"
-                  :class="
-                    Number(r.actual_cash_usd || 0) -
-                      Number(r.system_cash_usd || 0) >=
-                    0
-                      ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-950/30 border-transparent'
-                      : 'text-rose-700 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-950/30 border-transparent'
-                  "
-                >
-                  {{
-                    Number(r.actual_cash_usd || 0) -
-                      Number(r.system_cash_usd || 0) >=
-                    0
-                      ? "+"
-                      : ""
-                  }}{{
-                    formatNum(
-                      Number(r.actual_cash_usd || 0) -
-                        Number(r.system_cash_usd || 0),
-                    )
-                  }}
-                </span>
-              </td>
-              <td
-                class="py-4 px-6 text-xs text-muted max-w-[150px] truncate"
-                :title="r.notes"
-              >
-                {{ r.notes || "-" }}
+          <tbody class="divide-y divide-line text-sm">
+            <tr v-for="order in fiadoOrders" :key="order.id">
+              <td class="py-3 px-4 font-mono text-xs text-secondary">{{ order.order_no || order.id }}</td>
+              <td class="py-3 px-4 font-bold text-primary">{{ order.client_name || 'Cliente General' }}</td>
+              <td class="py-3 px-4 text-right font-mono">${{ Number(order.total_usd).toFixed(2) }}</td>
+              <td class="py-3 px-4 text-right font-mono text-emerald-600">${{ Number(order.paid_amount_usd || 0).toFixed(2) }}</td>
+              <td class="py-3 px-4 text-right font-mono font-bold text-rose-600">
+                ${{ (Number(order.total_usd) - Number(order.paid_amount_usd || 0)).toFixed(2) }}
               </td>
             </tr>
-            <tr v-if="shiftRecords.length === 0">
-              <td
-                colspan="7"
-                class="py-16 text-center text-muted text-xs font-bold"
-              >
-                {{ tExt.emptyRecords }}
-              </td>
+            <tr v-if="fiadoOrders.length === 0">
+              <td colspan="5" class="py-8 text-center text-muted">No hay ventas a crédito registradas hoy</td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
+
+    <!-- Tab 3: 历史记录 (平铺) -->
+    <div v-if="activeTab === 'history'" class="bg-surface p-6 rounded-xl border border-line shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <h3 class="font-bold text-lg text-primary">Historial de Cierres Z</h3>
+        <div class="flex items-center gap-3">
+          <BaseDateRange v-model:start-date="historyStartDate" v-model:end-date="historyEndDate" />
+          <button @click="fetchHistory" class="bg-accent hover:bg-accent-hover text-white px-4 py-2 rounded-lg text-sm font-bold transition-colors">Filtrar</button>
+        </div>
+      </div>
+      
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[900px]">
+          <thead>
+            <tr class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider">
+              <th class="py-3 px-4">Fecha / Hora</th>
+              <th class="py-3 px-4">Operador</th>
+              <th class="py-3 px-4 text-right">Esperado (USD)</th>
+              <th class="py-3 px-4 text-right">Real (USD)</th>
+              <th class="py-3 px-4 text-center">Diferencia</th>
+              <th class="py-3 px-4">Notas / Autorizado</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line text-sm">
+            <tr v-for="record in historyRecords" :key="record.id" class="hover:bg-surface-raised transition-colors cursor-pointer" @click="openDetail(record)">
+              <td class="py-3 px-4 font-mono text-xs text-secondary">{{ record.closed_at }}</td>
+              <td class="py-3 px-4 font-bold text-primary">{{ record.operator }}</td>
+              <td class="py-3 px-4 text-right font-mono text-secondary">${{ Number(record.system_cash_usd).toFixed(2) }}</td>
+              <td class="py-3 px-4 text-right font-mono font-bold text-primary">${{ Number(record.actual_cash_usd).toFixed(2) }}</td>
+              <td class="py-3 px-4 text-center font-mono font-bold">
+                <span :class="Number(record.actual_cash_usd) - Number(record.system_cash_usd) < -0.01 ? 'text-rose-600' : 'text-emerald-600'">
+                  {{ (Number(record.actual_cash_usd) - Number(record.system_cash_usd)) > 0 ? '+' : '' }}{{ (Number(record.actual_cash_usd) - Number(record.system_cash_usd)).toFixed(2) }}
+                </span>
+              </td>
+              <td class="py-3 px-4 text-xs text-muted">{{ record.notes || '-' }}</td>
+            </tr>
+            <tr v-if="historyRecords.length === 0">
+              <td colspan="6" class="py-8 text-center text-muted">No hay arqueos registrados</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 🚨 点击历史记录弹出的详情 Modal -->
+    <BaseModal
+      :visible="detailModalVisible"
+      title="Detalle del Arqueo (Cierre Z)"
+      size="lg"
+      @close="detailModalVisible = false"
+    >
+      <div v-if="selectedRecord" class="p-6 space-y-6">
+        <div class="flex justify-between items-center border-b pb-4">
+          <div>
+            <p class="text-sm text-muted">Operador: <span class="font-bold text-primary">{{ selectedRecord.operator }}</span></p>
+            <p class="text-sm text-muted">Fecha: <span class="font-mono text-primary">{{ selectedRecord.closed_at }}</span></p>
+          </div>
+          <div class="text-right">
+            <p class="text-sm text-muted">Diferencia Total</p>
+            <p class="text-xl font-black" :class="Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd) < -0.01 ? 'text-rose-600' : 'text-emerald-600'">
+              ${{ (Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd)).toFixed(2) }}
+            </p>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <h4 class="font-bold text-primary mb-2">Desglose de Monedas</h4>
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="bg-surface-raised text-xs text-muted">
+                <th class="py-2 px-3">Canal</th>
+                <th class="py-2 px-3 text-right">Sistema</th>
+                <th class="py-2 px-3 text-right">Real</th>
+                <th class="py-2 px-3 text-right">Diferencia</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+              <tr>
+                <td class="py-2 px-3">Efectivo USD</td>
+                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.system_cash_usd).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.actual_cash_usd).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd) === 0 ? 'text-emerald-600' : 'text-rose-600'">
+                  ${{ (Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd)).toFixed(2) }}
+                </td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3">Efectivo Bs</td>
+                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.system_cash_bs).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.actual_cash_bs).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_cash_bs) - Number(selectedRecord.system_cash_bs) === 0 ? 'text-emerald-600' : 'text-rose-600'">
+                  Bs {{ (Number(selectedRecord.actual_cash_bs) - Number(selectedRecord.system_cash_bs)).toFixed(2) }}
+                </td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3">Pago Móvil</td>
+                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.system_pago_movil_bs || 0).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.actual_pago_movil_bs || 0).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_pago_movil_bs) - Number(selectedRecord.system_pago_movil_bs) === 0 ? 'text-emerald-600' : 'text-rose-600'">
+                  Bs {{ (Number(selectedRecord.actual_pago_movil_bs || 0) - Number(selectedRecord.system_pago_movil_bs || 0)).toFixed(2) }}
+                </td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3">Card POS</td>
+                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.system_card_pos_bs || 0).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.actual_card_pos_bs || 0).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_card_pos_bs) - Number(selectedRecord.system_card_pos_bs) === 0 ? 'text-emerald-600' : 'text-rose-600'">
+                  Bs {{ (Number(selectedRecord.actual_card_pos_bs || 0) - Number(selectedRecord.system_card_pos_bs || 0)).toFixed(2) }}
+                </td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3">Zelle</td>
+                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.system_zelle_usd || 0).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.actual_zelle_usd || 0).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_zelle_usd) - Number(selectedRecord.system_zelle_usd) === 0 ? 'text-emerald-600' : 'text-rose-600'">
+                  ${{ (Number(selectedRecord.actual_zelle_usd || 0) - Number(selectedRecord.system_zelle_usd || 0)).toFixed(2) }}
+                </td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3">USDT</td>
+                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.system_usdt_usd || 0).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.actual_usdt_usd || 0).toFixed(2) }}</td>
+                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_usdt_usd) - Number(selectedRecord.system_usdt_usd) === 0 ? 'text-emerald-600' : 'text-rose-600'">
+                  ${{ (Number(selectedRecord.actual_usdt_usd || 0) - Number(selectedRecord.system_usdt_usd || 0)).toFixed(2) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="bg-surface-raised p-4 rounded-xl border border-line">
+          <p class="text-xs font-bold text-muted uppercase mb-1">Notas / Autorizado</p>
+          <p class="text-sm text-primary">{{ selectedRecord.notes || 'Sin notas' }}</p>
+        </div>
+      </div>
+    </BaseModal>
   </div>
 </template>
 
 <script setup>
+import { ref, onMounted, computed } from "vue";
+import PageHeader from "./ui/PageHeader.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseLabel from "./ui/BaseLabel.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import { apiFetch, readApiError } from "../utils/api";
+import { useNotifications } from "../composables/useNotifications";
 
-// 🌟 今日理论日结数据
-// 和后端日结接口的统计时区一致（America/Caracas）。
-// toISOString() 是 UTC，当地 20:00 后会查询错误的日结日期。
-const dailyCloseDate = ref(
-  new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }),
-);
-const dailyCloseData = ref(null);
-const isLoadingDailyClose = ref(false);
+const { showToast } = useNotifications();
 
-const fetchDailyClose = async () => {
-  if (!dailyCloseDate.value) return;
-  isLoadingDailyClose.value = true;
+const activeTab = ref("operation");
+const tabClass = (tab) => [
+  "border-b-2 px-4 py-3 text-sm font-bold transition-colors cursor-pointer",
+  activeTab.value === tab
+    ? "border-accent text-accent dark:text-accent"
+    : "border-transparent text-muted hover:text-primary",
+];
+
+const selectedDate = ref(new Date().toLocaleDateString("en-CA"));
+const theoretical = ref(null);
+const isLoading = ref(false);
+const isSubmitting = ref(false);
+const authorizedBy = ref("");
+
+const actualValues = ref({
+  cashUsd: 0, cashBs: 0, pagoMovil: 0, cardPos: 0, zelle: 0, usdt: 0
+});
+
+const fiadoOrders = ref([]);
+const historyStartDate = ref("");
+const historyEndDate = ref("");
+const historyRecords = ref([]);
+
+// 详情弹窗逻辑
+const detailModalVisible = ref(false);
+const selectedRecord = ref(null);
+
+const openDetail = (record) => {
+  selectedRecord.value = record;
+  detailModalVisible.value = true;
+};
+
+const expected = computed(() => {
+  const drawer = theoretical.value?.expected_cash_drawer || {};
+  return {
+    cashUsd: drawer.cashUsd || 0,
+    cashBs: drawer.cashBs || 0,
+    pagoMovil: drawer.pagoMovil || 0,
+    cardPos: drawer.cardPos || 0,
+    zelle: drawer.zelle || 0,
+    usdt: drawer.usdt || 0,
+    transferBs: drawer.transferBs || 0
+  };
+});
+
+const diff = computed(() => {
+  return {
+    cashUsd: (actualValues.value.cashUsd || 0) - expected.value.cashUsd,
+    cashBs: (actualValues.value.cashBs || 0) - expected.value.cashBs,
+  };
+});
+
+const fetchTheoretical = async () => {
+  isLoading.value = true;
   try {
-    const res = await apiFetch(`/api/reports/daily-close?date=${dailyCloseDate.value}`);
+    const res = await apiFetch(`/api/reports/daily-close?date=${selectedDate.value}`);
     if (res.ok) {
-      dailyCloseData.value = await res.json();
+      theoretical.value = await res.json();
+      if (theoretical.value?.expected_cash_drawer) {
+        actualValues.value.cashUsd = theoretical.value.expected_cash_drawer.cashUsd;
+        actualValues.value.cashBs = theoretical.value.expected_cash_drawer.cashBs;
+        actualValues.value.pagoMovil = theoretical.value.expected_cash_drawer.pagoMovil || 0;
+        actualValues.value.cardPos = theoretical.value.expected_cash_drawer.cardPos || 0;
+        actualValues.value.zelle = theoretical.value.expected_cash_drawer.zelle || 0;
+        actualValues.value.usdt = theoretical.value.expected_cash_drawer.usdt || 0;
+      }
     }
   } catch (e) {
-    console.error("Error fetching daily close", e);
+    showToast("Error al cargar datos teóricos", "error");
   } finally {
-    isLoadingDailyClose.value = false;
+    isLoading.value = false;
+  }
+};
+
+const fetchFiadoOrders = async () => {
+  try {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const res = await apiFetch(`/api/pos/orders?start_date=${todayStr}`);
+    if (res.ok) {
+      const data = await res.json();
+      const orders = Array.isArray(data) ? data : data.items || [];
+      fiadoOrders.value = orders.filter(o => o.payment_status === 'UNPAID' || o.payment_status === 'PARTIAL');
+    }
+  } catch (e) {
+    console.error("Error fetching fiado orders", e);
+  }
+};
+
+const fetchHistory = async () => {
+  try {
+    let url = "/api/pos/shift-records";
+    const params = new URLSearchParams();
+    if (historyStartDate.value) params.append("start_date", historyStartDate.value);
+    if (historyEndDate.value) params.append("end_date", historyEndDate.value);
+    if (params.toString()) url += `?${params.toString()}`;
+
+    const res = await apiFetch(url);
+    if (res.ok) {
+      historyRecords.value = await res.json();
+    }
+  } catch (e) {
+    console.error("Error fetching history", e);
+  }
+};
+
+const totalDiffUSD = computed(() => {
+  if (!theoretical.value) return 0;
+  const rate = theoretical.value.bcv_rate || 1;
+  
+  const actualTotal = 
+    (actualValues.value.cashUsd || 0) + 
+    (actualValues.value.zelle || 0) + 
+    (actualValues.value.usdt || 0) + 
+    ((actualValues.value.cashBs || 0) / rate) + 
+    ((actualValues.value.cardPos || 0) / rate) + 
+    ((actualValues.value.pagoMovil || 0) / rate);
+
+  const expectedTotal = 
+    expected.value.cashUsd + 
+    expected.value.zelle + 
+    expected.value.usdt + 
+    (expected.value.cashBs / rate) + 
+    (expected.value.cardPos / rate) + 
+    (expected.value.pagoMovil / rate);
+
+  return actualTotal - expectedTotal;
+});
+
+const totalDiffStatus = computed(() => Math.abs(totalDiffUSD.value) < 0.01 ? 'ok' : 'error');
+
+const submitArqueo = async () => {
+  isSubmitting.value = true;
+  try {
+    const diffTotal = totalDiffUSD.value;
+    const authNote = `Autorizado/Ref: ${authorizedBy.value} | Diferencia: $${diffTotal.toFixed(2)}`;
+
+    const payload = {
+      bcv_rate: theoretical.value?.bcv_rate || 1,
+      system_base_amount_usd: theoretical.value?.summary?.total_sales_usd || 0,
+      system_tax_amount_usd: theoretical.value?.summary?.total_iva_usd || 0,
+      system_igtf_amount_usd: theoretical.value?.summary?.total_igtf_usd || 0,
+      system_total_usd: theoretical.value?.summary?.total_sales_usd || 0,
+      
+      system_cash_usd: expected.value.cashUsd,
+      system_cash_bs: expected.value.cashBs,
+      system_card_pos_bs: expected.value.cardPos,
+      system_pago_movil_bs: expected.value.pagoMovil,
+      system_zelle_usd: expected.value.zelle,
+      system_transfer_bs: expected.value.transferBs,
+      system_usdt_usd: expected.value.usdt,
+      
+      actual_cash_usd: actualValues.value.cashUsd || 0,
+      actual_cash_bs: actualValues.value.cashBs || 0,
+      actual_card_pos_bs: actualValues.value.cardPos || 0,
+      actual_pago_movil_bs: actualValues.value.pagoMovil || 0,
+      actual_zelle_usd: actualValues.value.zelle || 0,
+      actual_transfer_bs: 0,
+      actual_usdt_usd: actualValues.value.usdt || 0,
+      
+      notes: authNote
+    };
+
+    const res = await apiFetch("/api/pos/shift-handover", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+      showToast("Cierre de caja exitoso", "success");
+      authorizedBy.value = "";
+      fetchTheoretical();
+      fetchHistory();
+    } else {
+      showToast(await readApiError(res), "error");
+    }
+  } catch (e) {
+    console.error(e);
+    showToast("Error de red", "error");
+  } finally {
+    isSubmitting.value = false;
   }
 };
 
 onMounted(() => {
-  fetchDailyClose();
-  if (typeof fetchData === 'function') fetchData();
+  fetchTheoretical();
+  fetchFiadoOrders();
+  fetchHistory();
 });
-import BaseSearchInput from "./ui/BaseSearchInput.vue";
-const regSearchQuery = ref("");
-
-import {
-  ClipboardList,
-  CreditCard,
-  BarChart3,
-  Zap,
-  DollarSign,
-  FileText,
-} from "lucide-vue-next";
-import PageHeader from "./ui/PageHeader.vue";
-
-import { ref, computed, onMounted, watch } from "vue";
-import { useI18n, localize } from "../composables/useI18n";
-import { useInventory } from "../composables/useInventory";
-import { apiFetch } from "../utils/api";
-
-const { bcvRate } = useInventory();
-
-const tExt = computed(() => {
-  return localize({
-    title: "Resumen de Ventas y Cierre de Caja",
-    subtitle:
-      "Monitoreo en tiempo real de ingresos diarios, desglose de pagos y auditoría de cierres.",
-    selectDate: "Seleccionar Fecha",
-    todayBtn: "Hoy",
-    cardSelectedRevenue: "Ingresos del Día",
-    cardTotalRevenue: "Ingresos Históricos Totales",
-    cardTotalQty: "Total Productos Vendidos",
-    totalOrders: "Total Pedidos",
-    unitOrder: "pedidos",
-    unitItem: "ítems",
-    stockStatus: "Estado de inventario saludable",
-    paySplitTitle: "Desglose de Canales de Pago",
-    payCashUSD: "Efectivo USD",
-    payZelle: "Zelle",
-    payPagoMovil: "Pago Móvil",
-    payTransfer: "Transferencia (Bs.)",
-    payUsdt: "USDT",
-    tableTitle: "Auditoría de Cierres de Caja",
-    totalRecords: "Total",
-    unitRecord: "registros",
-    colTime: "Hora de Cierre",
-    colOperator: "Cajero",
-    colSystemCash: "Efectivo Esperado",
-    colActualCash: "Efectivo Real (USD)",
-    colZellePago: "ZELLE / PAGOMÓVIL",
-    colDiff: "Diferencia",
-    colNotes: "Notas",
-    emptyRecords: "No hay registros de cierre de caja",
-  });
-});
-
-const todayStr = new Date().toLocaleDateString("en-CA", {
-  timeZone: "America/Caracas",
-});
-const selectedDate = ref(todayStr);
-
-const shiftRecords = ref([]);
-const summary = ref({
-  selectedRevenue: 0,
-  totalRevenue: 0,
-  totalOrders: 0,
-  totalQty: 0,
-});
-const paymentSplit = ref({
-  cashUsd: 0,
-  zelle: 0,
-  pagoMovil: 0,
-  transferBs: 0,
-  usdt: 0,
-});
-
-// 安全数字格式化
-const formatNum = (val) => {
-  const num = Number(val) || 0;
-  return num.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
-
-const fetchData = async () => {
-  try {
-    // 拉取交接班记录
-    const res = await apiFetch("/api/pos/shift-records");
-    if (res.ok) {
-      shiftRecords.value = await res.json();
-    }
-
-    // 拉取销售订单并计算
-    const posRes = await apiFetch("/api/pos/orders");
-    if (posRes.ok) {
-      const orders = await posRes.json();
-      const activeOrders = orders.filter((o) => o.status !== "REFUNDED");
-
-      let tRev = 0,
-        tQty = 0,
-        sRev = 0;
-      let pSplit = {
-        cashUsd: 0,
-        zelle: 0,
-        pagoMovil: 0,
-        transferBs: 0,
-        usdt: 0,
-      };
-
-      activeOrders.forEach((o) => {
-        const isMatchDate = selectedDate.value
-          ? o.time && o.time.startsWith(selectedDate.value)
-          : true;
-        const rev = Number(o.totalUsd) || 0;
-
-        tRev += rev;
-        if (o.items && Array.isArray(o.items)) {
-          o.items.forEach((item) => (tQty += Number(item.quantity) || 0));
-        }
-
-        if (isMatchDate) {
-          sRev += rev;
-
-          // 拆分支付方式（只统计选中日期的）
-          const method = String(o.paymentMethod).toUpperCase();
-          if (method.includes("CASH_USD")) pSplit.cashUsd += rev;
-          else if (method.includes("ZELLE")) pSplit.zelle += rev;
-          else if (method.includes("MOVIL")) pSplit.pagoMovil += rev;
-          else if (method.includes("TRANSFER")) pSplit.transferBs += rev;
-          else if (method.includes("USDT")) pSplit.usdt += rev;
-        }
-      });
-
-      // 修复：如果选的是“全部”，拆分和选中营业额都显示总计
-      summary.value = {
-        selectedRevenue: sRev,
-        totalRevenue: tRev,
-        totalOrders: activeOrders.length,
-        totalQty: tQty,
-      };
-      paymentSplit.value = pSplit;
-    }
-  } catch (e) {
-    console.error("获取收银数据失败:", e);
-  }
-};
-
-watch(selectedDate, fetchData);
-onMounted(fetchData);
 </script>
