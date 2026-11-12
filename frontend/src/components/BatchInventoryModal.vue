@@ -270,7 +270,9 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
+
+
 import { Search, Trash2, X } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { localize } from "../composables/useI18n";
@@ -510,4 +512,34 @@ watch(
 );
 
 onBeforeUnmount(() => clearTimeout(searchTimer));
+
+onMounted(() => {
+  const draft = localStorage.getItem('batch_inventory_draft');
+  if (draft) {
+    try {
+      const parsed = JSON.parse(draft);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        items.value = parsed;
+        // 重新计算金额等，如果原代码有这个需求
+      }
+    } catch (e) {
+      console.error("Failed to parse draft", e);
+    }
+  }
+});
+
+// 监听 items 变化，实时保存
+watch(items, (newVal) => {
+  if (newVal.length > 0) {
+    localStorage.setItem('batch_inventory_draft', JSON.stringify(newVal));
+  } else {
+    localStorage.removeItem('batch_inventory_draft');
+  }
+}, { deep: true });
+
+// 清除草稿的方法
+const clearDraft = () => {
+  localStorage.removeItem('batch_inventory_draft');
+};
+
 </script>
