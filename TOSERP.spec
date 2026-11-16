@@ -5,7 +5,8 @@ datas_list = [
     ('assets', 'assets'), 
     ('frontend/dist', 'frontend/dist'),
     ('alembic', 'alembic'),
-    ('alembic.ini', '.')
+    ('alembic.ini', '.'),
+    ('keys/license_public.pem', 'keys')
 ]
 
 if os.path.exists('.env'):
