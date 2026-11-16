@@ -158,7 +158,7 @@ const fillRemaining = (channel, isBs) => {
           <div class="flex flex-col w-1/2 justify-end items-end">
             <div class="flex items-center gap-2">
               <span class="text-muted font-bold text-sm">{{ $tv('Bs.') }}</span>
-              <PosMoneyInput ref="cardPosInputRef" :model-value="paymentSplit.cardPos" @update:model-value="paymentSplit.cardPos = $event" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" />
+              <PosMoneyInput ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="paymentSplit.cardPos = $event" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" />
             </div>
             <div class="text-[10px] text-muted font-mono mt-0.5">
               ≈ {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? paymentSplit.cardPos / bcvRate : paymentSplit.cardPos).toFixed(2) }}
@@ -175,7 +175,7 @@ const fillRemaining = (channel, isBs) => {
           <div class="flex flex-col w-1/2 justify-end items-end">
             <div class="flex items-center gap-2">
               <span class="text-muted font-bold text-sm">{{ $tv('Bs.') }}</span>
-              <PosMoneyInput ref="pagoMovilInputRef" :model-value="paymentSplit.pagoMovil" @update:model-value="paymentSplit.pagoMovil = $event" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" />
+              <PosMoneyInput ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="paymentSplit.pagoMovil = $event" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" />
             </div>
             <div class="text-[10px] text-muted font-mono mt-0.5">
               ≈ {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? paymentSplit.pagoMovil / bcvRate : paymentSplit.pagoMovil).toFixed(2) }}
@@ -192,7 +192,7 @@ const fillRemaining = (channel, isBs) => {
           <div class="flex flex-col w-1/2 justify-end items-end">
             <div class="flex items-center gap-2">
               <span class="text-muted font-bold text-sm">{{ $tv('Bs.') }}</span>
-              <PosMoneyInput ref="cashBsInputRef" :model-value="paymentSplit.cashBs" @update:model-value="paymentSplit.cashBs = $event" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" />
+              <PosMoneyInput ref="cashBsInputRef" data-channel="cashBs" :model-value="paymentSplit.cashBs" @update:model-value="paymentSplit.cashBs = $event" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" />
             </div>
             <div class="text-[10px] text-muted font-mono mt-0.5">
               ≈ {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? paymentSplit.cashBs / bcvRate : paymentSplit.cashBs).toFixed(2) }}
@@ -209,7 +209,7 @@ const fillRemaining = (channel, isBs) => {
           <div class="flex flex-col w-1/2 justify-end items-end">
             <div class="flex items-center gap-2">
               <span class="text-emerald-600 font-bold text-sm">$</span>
-              <PosMoneyInput ref="cashUsdInputRef" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" />
+              <PosMoneyInput ref="cashUsdInputRef" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" />
             </div>
             <div class="text-[10px] text-emerald-600 font-mono mt-0.5">
               ≈ {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? paymentSplit.cashUsd : paymentSplit.cashUsd * bcvRate).toFixed(2) }}

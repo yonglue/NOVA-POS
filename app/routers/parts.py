@@ -25,7 +25,7 @@ from sqlmodel import Session, select, update
 from app.config import UPLOAD_DIR
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission
-from app.models import Product, InventoryTransaction
+from app.models import Product, InventoryTransaction, OrderItem
 from app.services.audit import log_action
 from app.schemas import PartCreate, PartUpdate
 
@@ -100,7 +100,8 @@ def get_parts(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:view")) 
 ):
-    return session.exec(select(Product)).all()
+    # POS 与商品管理列表只展示未归档商品
+    return session.exec(select(Product).where(Product.is_active == True)).all()
 
 
 @router.get("/api/parts/units")
@@ -376,8 +377,55 @@ def delete_part(
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
 
     part_name = part.name
-    session.delete(part)
-    session.commit()
+    # 有库存流水或销售明细的商品不能物理删除，否则破坏历史账/外键
+    has_inventory_history = session.exec(
+        select(InventoryTransaction.id)
+        .where(InventoryTransaction.part_id == part_id)
+        .limit(1)
+    ).first()
+    has_order_history = session.exec(
+        select(OrderItem.id).where(OrderItem.part_id == part_id).limit(1)
+    ).first()
+
+    if has_inventory_history or has_order_history:
+        part.is_active = False
+        session.add(part)
+        session.commit()
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="ARCHIVE_PART",
+            details=f"Producto archivado por historial: {part_name} (ID: {part_id})",
+        )
+        return {
+            "status": "archived",
+            "message": "商品已有历史记录，已归档隐藏",
+        }
+
+    try:
+        session.delete(part)
+        session.commit()
+    except IntegrityError:
+        # 兜底：仍有未列出的外键引用时，退回归档，避免 500
+        session.rollback()
+        part = session.get(Product, part_id)
+        if not part:
+            raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+        part.is_active = False
+        session.add(part)
+        session.commit()
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="ARCHIVE_PART",
+            details=f"Producto archivado por FK: {part_name} (ID: {part_id})",
+        )
+        return {
+            "status": "archived",
+            "message": "商品已有历史记录，已归档隐藏",
+        }
 
     log_action(
         session=session,
@@ -387,7 +435,7 @@ def delete_part(
         details=f"Producto eliminado: {part_name} (ID: {part_id})",
     )
 
-    return {"status": "success", "message": "Part deleted"}
+    return {"status": "deleted", "message": "商品已彻底删除"}
 
 
 @router.get("/api/parts/search")
@@ -401,6 +449,7 @@ def search_parts(
 
     pattern = f"%{q.strip()}%"
     stmt = select(Product).where(
+        Product.is_active == True,
         or_(
             Product.name.ilike(pattern),
             Product.oem.ilike(pattern),
@@ -423,7 +472,7 @@ def get_procurement_suggestions(
 ):
     # 如果显式传入了 threshold，则使用；否则默认使用商品自身的安全库存 min_stock
     # 这里为了兼容性，依然保留 query 级过滤，但真正的判断在下面
-    query = select(Product)
+    query = select(Product).where(Product.is_active == True)
     if brand and brand != "ALL":
         query = query.where(Product.brand == brand)
     if category and category != "ALL":

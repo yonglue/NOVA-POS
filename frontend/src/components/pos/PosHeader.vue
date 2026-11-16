@@ -9,6 +9,7 @@ import { User,
   Calendar,
   Keyboard,
   History,
+  FileText,
 } from "lucide-vue-next";
 import { useI18n } from "../../composables/useI18n";
 
@@ -23,8 +24,10 @@ defineProps({
 });
 
 defineEmits([
+  "open-client-modal",
   "open-recall",
   "open-history",
+  "open-quotations",
   "open-shift",
   "open-help",
   "confirm-exit",
@@ -95,6 +98,15 @@ defineEmits([
         class="bg-surface-raised hover:bg-surface-muted text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
       >
         <span>{{ t.pos.salesHistory }}</span>
+      </button>
+      <button
+        @click="$emit('open-quotations')"
+        data-testid="pos-quotations-btn"
+        :title="$tv('Historial de Cotizaciones')"
+        class="bg-surface-raised hover:bg-surface-muted text-amber-600 dark:text-amber-400 border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
+      >
+        <FileText :size="14" />
+        <span>{{ $tv("Cotizaciones") }}</span>
       </button>
       <!-- Cierre Z eliminado -->
       <button

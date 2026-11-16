@@ -79,6 +79,8 @@ class Product(SQLModel, table=True):
     taller_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
     barcode: Optional[str] = Field(default=None)
+    # 软删除/归档：有历史流水的商品不能物理删除，只能隐藏
+    is_active: bool = Field(default=True, index=True)
 
 
 class InventoryTransaction(SQLModel, table=True):

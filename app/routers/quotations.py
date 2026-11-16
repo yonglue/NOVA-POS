@@ -17,7 +17,9 @@ from sqlmodel import Session, select
 from app.config import PUBLIC_BASE_URL, UPLOAD_DIR
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission
-from app.models import Product, Client, InventoryTransaction, QuotationRecord, SystemSettings
+from app.models import (
+    Product, Client, InventoryTransaction, QuotationRecord, SystemSettings, Order,
+)
 from app.schemas import CreateQuotationRequest
 from app.services.audit import log_action
 from app.services.config_service import read_system_settings
@@ -26,6 +28,17 @@ from app.services.numbering import make_quotation_no
 from app.services.quotation_pdf import build_quotation_pdf, normalize_lang
 
 router = APIRouter(tags=["报价单"])
+
+
+class _PdfItemAdapter:
+    """把 OrderItem / quotation JSON 适配成 build_quotation_pdf 需要的 item。"""
+
+    def __init__(self, oem, name, quantity, price):
+        self.oem = oem or ""
+        self.name = name or ""
+        self.quantity = quantity
+        self.price = price
+        self.brand = ""
 
 
 @router.get("/api/quotations", response_model=List[QuotationRecord])
@@ -261,6 +274,85 @@ def download_existing_pdf(
         files.sort(key=lambda x: os.path.getmtime(os.path.join(UPLOAD_DIR, x)), reverse=True)
         latest_pdf = os.path.join(UPLOAD_DIR, files[0])
         return FileResponse(latest_pdf, media_type="application/pdf", filename="TOS_Quotation.pdf")
+
+    raise HTTPException(status_code=404, detail=t("QUOTE_PDF_NOT_FOUND"))
+
+
+@router.get("/api/quotations/download/{record_id}")
+def download_a4_pdf(
+    record_id: int,
+    source: Optional[str] = Query(
+        None, description="order / quotation；不传则先按订单再按报价单查找"
+    ),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """按数据库 ID 生成/返回 A4 PDF（历史订单与历史报价单共用）。"""
+    source = (source or "").strip().lower()
+    if source not in {"", "order", "quotation"}:
+        raise HTTPException(status_code=400, detail="Invalid source")
+
+    if source != "quotation":
+        order = session.get(Order, record_id)
+        if order:
+            items = [
+                _PdfItemAdapter(i.oem, i.name, i.quantity, i.price_usd)
+                for i in order.items
+            ]
+            client_obj = session.exec(
+                select(Client).where(Client.name == order.client_name)
+            ).first()
+            pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{order.order_no}.pdf")
+            build_quotation_pdf(
+                pdf_path=pdf_path,
+                quotation_no=order.order_no,
+                client_name=order.client_name,
+                client_obj=client_obj,
+                items=items,
+                total_usd=order.total_usd,
+                total_bs=order.total_bs,
+                lang="es",
+                settings=read_system_settings(session) or SystemSettings(),
+                vendor_name=actor.username,
+            )
+            if os.path.exists(pdf_path):
+                # 不设置 filename，避免浏览器直接下载；新标签页内联预览后可直接打印
+                return FileResponse(pdf_path, media_type="application/pdf")
+
+    if source != "order":
+        record = session.get(QuotationRecord, record_id)
+        if record:
+            items_data = json.loads(record.items_json or "[]")
+            items = [
+                _PdfItemAdapter(
+                    i.get("oem", ""),
+                    i.get("name", ""),
+                    i.get("quantity", 1),
+                    i.get("price", 0.0),
+                )
+                for i in items_data
+            ]
+            client_obj = session.exec(
+                select(Client).where(Client.name == record.client_name)
+            ).first()
+            pdf_path = os.path.join(
+                UPLOAD_DIR, f"quotation_{record.quotation_no}.pdf"
+            )
+            build_quotation_pdf(
+                pdf_path=pdf_path,
+                quotation_no=record.quotation_no,
+                client_name=record.client_name,
+                client_obj=client_obj,
+                items=items,
+                total_usd=record.total_usd,
+                total_bs=record.total_bs,
+                lang=normalize_lang(record.lang),
+                settings=read_system_settings(session) or SystemSettings(),
+                vendor_name=actor.username,
+            )
+            if os.path.exists(pdf_path):
+                # 不设置 filename，避免浏览器直接下载；新标签页内联预览后可直接打印
+                return FileResponse(pdf_path, media_type="application/pdf")
 
     raise HTTPException(status_code=404, detail=t("QUOTE_PDF_NOT_FOUND"))
 

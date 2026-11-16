@@ -86,6 +86,7 @@
       :bcvRate="bcvRate"
       @open-recall="openRecallModal"
       @open-history="openHistoryModal"
+      @open-quotations="openQuotationHistoryModal"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
@@ -147,6 +148,7 @@
             @generate-quote="generatePosQuotation"
             @update:reference="paymentReference = $event"
             @focus-channel="focusPaymentChannel"
+            @keydown="handlePaymentPanelKeydown"
             @close="checkoutModalVisible = false"
           />
         </div>
@@ -158,9 +160,16 @@
       :visible="historyModalVisible"
       :orders="completedOrders"
       @close="historyModalVisible = false"
-      @preview="previewOrderTicket"
-      @reprint="reprintOrderTicket"
+      @preview="printA4Pdf"
+      @reprint="printA4Pdf"
       @return="confirmReturnOrder"
+    />
+
+    <!-- 历史报价单（A4） -->
+    <QuotationHistoryModal
+      :visible="quotationHistoryModalVisible"
+      @close="quotationHistoryModalVisible = false"
+      @print="printA4Pdf"
     />
 
     <!-- 挂单池 -->
@@ -597,7 +606,7 @@
     <!-- 新建客户 Modal -->
     <div
       v-if="newClientModalVisible"
-      @click.self="newClientModalVisible = false"
+      @click.self="closeNewClientModal"
       class="fixed inset-0 bg-slate-950/60 backdrop-blur-md flex items-center justify-center z-[60] p-6"
     >
       <div
@@ -610,7 +619,7 @@
             {{ tExt.createClientTitle }}
           </h3>
           <button
-            @click="newClientModalVisible = false"
+            @click="closeNewClientModal"
             class="text-muted hover:text-primary font-bold text-base p-1"
           >
             ×
@@ -760,7 +769,7 @@
           class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised/50 shrink-0"
         >
           <button
-            @click="newClientModalVisible = false"
+            @click="closeNewClientModal"
             class="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-200 text-secondary hover:bg-slate-300 transition-colors cursor-pointer"
           >
             {{ t.common.cancel }}
@@ -996,7 +1005,7 @@ import {
 const paymentPanelRef = ref(null);
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { apiFetch, formatApiError, readApiError } from "../utils/api";
+import { apiFetch, apiUrl, formatApiError, readApiError } from "../utils/api";
 import { useI18n, localize } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import PosCartTable from "./pos/PosCartTable.vue";
@@ -1005,6 +1014,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import PosHelpModal from "./pos/PosHelpModal.vue";
 import PosHistoryModal from "./pos/PosHistoryModal.vue";
+import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
 
 const { t } = useI18n();
 
@@ -1219,6 +1229,24 @@ const isOverCreditLimit = computed(() => {
   return projectedDebt > limit;
 });
 
+const handlePaymentPanelKeydown = (e) => {
+  if (e.key !== "Enter") return;
+  const channel = e.target?.dataset?.channel;
+  if (channel) {
+    handlePaymentKeydown(e, channel);
+    return;
+  }
+  // 回单号输入框直接 Enter = 快速结账
+  if (
+    e.target?.tagName === "INPUT" &&
+    isFullyPaid.value &&
+    !isSubmitting.value
+  ) {
+    e.preventDefault();
+    handleCheckout();
+  }
+};
+
 const handlePaymentKeydown = (e, channelKey) => {
   const orderSequence = [
     "cardPos",
@@ -1297,6 +1325,12 @@ const handlePaymentKeydown = (e, channelKey) => {
 };
 
 const focusPaymentChannel = (channel) => {
+  // F4~F7 在支付面板未打开时先打开面板，再聚焦对应渠道
+  if (!checkoutModalVisible.value) {
+    checkoutModalVisible.value = true;
+    nextTick(() => focusPaymentChannel(channel));
+    return;
+  }
   if (!paymentPanelRef.value) return;
   const refMap = {
     cardPos: 'cardPosInputRef',
@@ -1377,6 +1411,7 @@ const fetchHeldOrders = async () => {
 
 const completedOrders = ref([]);
 const historyModalVisible = ref(false);
+const quotationHistoryModalVisible = ref(false);
 const shiftReportModalVisible = ref(false);
 const shiftStats = ref({
   cardPos: { amount: 0, count: 0 },
@@ -1519,9 +1554,7 @@ const {
   receiptPreviewVisible,
   previewIframe,
   autoPrintReceipt,
-  previewOrderTicket,
   printFromPreview,
-  reprintOrderTicket
 } = usePosPrint(showToast, systemConfig);
 
 
@@ -1651,6 +1684,12 @@ const clearClient = () => {
 
 const newClientModalVisible = ref(false);
 const isSavingClient = ref(false);
+
+const closeNewClientModal = () => {
+  // 保存中禁止关闭，避免请求回来时弹窗状态错乱
+  if (isSavingClient.value) return;
+  newClientModalVisible.value = false;
+};
 const newClientForm = ref({
   name: "",
   client_code: "",
@@ -2062,6 +2101,35 @@ const fetchCompletedOrders = async () => {
 const openHistoryModal = async () => {
   await fetchCompletedOrders();
   historyModalVisible.value = true;
+};
+
+const printA4Pdf = (record) => {
+  const rawId = record?.dbId ?? record?.order_id ?? record?.id;
+  const id = Number(rawId);
+  if (!Number.isInteger(id) || id <= 0) {
+    showToast(localize("No se pudo identificar el documento."), "error");
+    return;
+  }
+  // 历史订单用 order；历史报价单没有 dbId/orderId，用 quotation 避免同 ID 撞车
+  const isQuotation =
+    Boolean(record?.quotation_no) &&
+    record?.dbId == null &&
+    record?.orderId == null;
+  const source = isQuotation ? "quotation" : "order";
+  const win = window.open(
+    apiUrl(`/api/quotations/download/${id}?source=${source}`),
+    "_blank",
+  );
+  if (!win) {
+    showToast(
+      localize("Habilite las ventanas emergentes para imprimir."),
+      "error",
+    );
+  }
+};
+
+const openQuotationHistoryModal = () => {
+  quotationHistoryModalVisible.value = true;
 };
 const openShiftReportModal = async () => {
   try {
@@ -2522,7 +2590,22 @@ const handleGlobalKeydown = (e) => {
       historyModalVisible.value = false;
       handled = true;
     } // Historial
-    else if (helpModalVisible.value) {
+    else if (quotationHistoryModalVisible.value) {
+      quotationHistoryModalVisible.value = false;
+      handled = true;
+    } else if (recallModalVisible.value) {
+      recallModalVisible.value = false;
+      handled = true;
+    } else if (returnConfirmVisible.value) {
+      returnConfirmVisible.value = false;
+      handled = true;
+    } else if (exitConfirmVisible.value) {
+      exitConfirmVisible.value = false;
+      handled = true;
+    } else if (belowCostModalVisible.value) {
+      belowCostModalVisible.value = false;
+      handled = true;
+    } else if (helpModalVisible.value) {
       helpModalVisible.value = false;
       handled = true;
     } // Atajos
@@ -2550,8 +2633,17 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
-  // 在输入框里时不触发 F3~F7 的快捷操作
-  if (isInput && e.key !== "Escape" && e.key !== "/") return;
+  // F4~F7 必须在输入框里也生效，否则 F5 会触发浏览器刷新
+  const isPaymentFunctionKey = ["F4", "F5", "F6", "F7"].includes(e.key);
+  // 在输入框里时，除 ESC / "/" / F4~F7 外不触发全局快捷操作
+  if (
+    isInput &&
+    !isPaymentFunctionKey &&
+    e.key !== "Escape" &&
+    e.key !== "/"
+  ) {
+    return;
+  }
 
   // 修复：同时支持 F3 或 Ctrl + F 唤起客户选择弹窗
   if (e.key === "F3" || (e.ctrlKey && e.key.toLowerCase() === "f")) {

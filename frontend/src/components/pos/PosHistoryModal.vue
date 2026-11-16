@@ -166,14 +166,14 @@
               <button
                 @click.stop="$emit('preview', order)"
                 class="p-2 bg-surface-raised hover:bg-surface-muted text-primary rounded-lg transition-colors border border-line shadow-sm"
-                :title="$tv('Mostrar recibo')"
+                :title="$tv('Ver A4')"
               >
                 <FileText :size="16" />
               </button>
               <button
                 @click.stop="$emit('reprint', order)"
                 class="p-2 bg-surface-raised hover:bg-surface-muted text-primary rounded-lg transition-colors border border-line shadow-sm"
-                :title="$tv('Reimprimir')"
+                :title="$tv('Imprimir A4')"
               >
                 <Printer :size="16" />
               </button>

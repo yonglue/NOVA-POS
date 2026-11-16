@@ -604,10 +604,34 @@ const parseImages = (imageUrlStr) => {
 const openBatchDeleteModal = () => { if (selectedIds.value.length === 0) return; batchDeleteModalVisible.value = true; };
 const confirmBatchDelete = async () => {
   try {
-    for (const id of selectedIds.value) await apiFetch(`/api/parts/${id}`, { method: "DELETE" });
+    let archived = 0;
+    let deleted = 0;
+    let failed = 0;
+    for (const id of selectedIds.value) {
+      const res = await apiFetch(`/api/parts/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        failed += 1;
+        continue;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data.status === "archived") archived += 1;
+      else deleted += 1;
+    }
     batchDeleteModalVisible.value = false;
     selectedIds.value = [];
-    showToast("" + t.value.common.success, "success");
+    if (failed > 0) {
+      showToast(
+        `删除完成：删除 ${deleted} 个，归档 ${archived} 个，失败 ${failed} 个`,
+        "error",
+      );
+    } else if (archived > 0) {
+      showToast(
+        `删除完成：删除 ${deleted} 个，归档 ${archived} 个（有历史记录）`,
+        "success",
+      );
+    } else {
+      showToast("商品已删除", "success");
+    }
     emit("refresh-data");
   } catch (e) {
     batchDeleteModalVisible.value = false;
