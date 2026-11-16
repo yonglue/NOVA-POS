@@ -143,7 +143,7 @@
             :paymentReference="paymentReference"
             @update:primaryCurrency="primaryCurrency = $event"
             @checkout="confirmAndPrint"
-            @generate-quote="generateQuote"
+            @generate-quote="generatePosQuotation"
             @update:reference="paymentReference = $event"
             @focus-channel="focusPaymentChannel"
             @close="checkoutModalVisible = false"

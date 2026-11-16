@@ -12,7 +12,7 @@ from app.main import app
 from app.models import (
     AdminUser,
     AuditLog,
-    AutoPart,
+    Product,
     CashRegisterSession,
     Client,
     ClientPaymentRecord,

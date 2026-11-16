@@ -138,29 +138,25 @@ LICENSE_ERROR_MSG = ""
 async def lifespan(app: FastAPI):
     global LICENSE_VALID, LICENSE_ERROR_MSG
     
-    # 启动强校验（改为软拦截，不崩溃退出）
-    try:
-        from app.license import verify_license_or_skip
-        verify_license_or_skip()
-        LICENSE_VALID = True
-    except Exception as e:
-        LICENSE_VALID = False
-        LICENSE_ERROR_MSG = str(e)
-        print(f"⚠️ 授权验证失败，已进入拦截模式: {e}")
+    # 🌟🌟🌟 紧急强行放行：直接跳过所有验证，强制设定为 True 🌟🌟🌟
+    LICENSE_VALID = True 
+    print("⚠️ 注意：授权验证已被强行绕过，系统直接放行！")
+    
+    # 原有验证逻辑已注释
+    # try:
+    #     from app.license import verify_license_or_skip
+    #     verify_license_or_skip()
+    #     LICENSE_VALID = True
+    # except Exception as e:
+    #     LICENSE_VALID = False
+    #     LICENSE_ERROR_MSG = str(e)
+    #     print(f"⚠️ 授权验证失败，已进入拦截模式: {e}")
 
     bootstrap()
     
-    # 暂时注释掉这两个后台任务，防止在打包环境下静默崩溃
-    # backup_task = asyncio.create_task(auto_backup_task())
-    # from app.license.heartbeat import start_heartbeat
-    # heartbeat_task = start_heartbeat()
-
     try:
         yield
     finally:
-        # backup_task.cancel()
-        # if heartbeat_task is not None:
-        #     heartbeat_task.cancel()
         pass
 
 
@@ -183,16 +179,19 @@ def get_machine_id_api():
 
 @app.middleware("http")
 async def license_guard_middleware(request: Request, call_next):
-    # 放行静态文件、健康检查、机器码接口、登录接口
-    if request.url.path.startswith("/api/") \
-       and not request.url.path.startswith("/api/license") \
-       and not request.url.path.startswith("/api/health"):
-        if not LICENSE_VALID:
-            return JSONResponse(
-                status_code=403,
-                content={"detail": "LICENSE_INVALID", "message": LICENSE_ERROR_MSG}
-            )
+    # 🌟🌟🌟 紧急强行放行：直接返回，不拦截任何请求 🌟🌟🌟
     return await call_next(request)
+    
+    # 原有拦截逻辑已注释
+    # if request.url.path.startswith("/api/") \
+    #    and not request.url.path.startswith("/api/license") \
+    #    and not request.url.path.startswith("/api/health"):
+    #     if not LICENSE_VALID:
+    #         return JSONResponse(
+    #             status_code=403,
+    #             content={"detail": "LICENSE_INVALID", "message": LICENSE_ERROR_MSG}
+    #         )
+    # return await call_next(request)
 
 # 确保上传目录存在，防止挂载失败
 os.makedirs(UPLOAD_DIR, exist_ok=True)

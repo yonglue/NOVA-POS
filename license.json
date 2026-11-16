@@ -1,0 +1,13 @@
+{
+  "payload": {
+    "machine_id": "\u66ff\u6362\u4e3a\u4f60\u521a\u624d\u83b7\u53d6\u768416\u4f4d\u673a\u5668\u7801",
+    "customer": "Client",
+    "license_id": "TOS-ERP-ACTIVATION-2026-XXXX",
+    "expires_at": "2027-11-16T00:00:00Z",
+    "edition": "Pro",
+    "fingerprint_sources": [
+      "machine_guid"
+    ]
+  },
+  "signature": "Z6nL6ncZiAMfnUKnPSw2PqPZMw0+16jePnTX4jJnysr4Ubdbu6FUhUmRdTEafvVDZeY4GlYK/FvKt1Jfk9SKMY49opU8Wx6omg52p9wcR1PdrC2BSBknFJESoY1Ljg5dLFtNe9u/m7hKmojlHeuCK7rFI8YBFLHph6Yv2QRStp6QRQGcaiJFwh9dCV2/FVsSIV3E4PNK2EwauBIRkhQYBtQ4QotBricUYpI+EbyX8YACs2/SFk+bvoHOXLKQi5huM7piNzdPcDC1TKkc5pXatlAA3zgTIUZfrPHSlERqHEc9FrXT5HV55aaPnkZ/MxL5NMvcDDUUmCfeySjDfZ+F0kzlCfABU7GcCnuAiAuC/FFd2zCThgNhNunC7jiwtnts7qbB9tRoXm+pJutzXkdHWSeBVa1WWtK9ksVbTyONNx9bUjI8QB9ewGvhuui3KlrylX/sf7rhHEb7BpTWKkRF4nHiEV4+PapoRV+x3UWcFangbiHDgf/lG/ZM0FYMusIDlxxitklbLjLxalPfAVCvO5SAKQRxq1QFx/khM6G2wdJpCfl/nj2h5LSHrpaclA2WtUsVdcETE90ukMekaS350Uh2yqFhQAG+ShVT4Rr2UK8efWaKtNyWVtC+/kcKkSHCG/xca/dVJj4bjCAHJ8iUS+ygsqwdNU6FR/3pvovbpwI="
+}
