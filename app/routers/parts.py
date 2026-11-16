@@ -1,0 +1,540 @@
+"""配件主数据：列表 / 新增 / 删除 / 模糊搜索 / 补货建议。"""
+
+from zoneinfo import ZoneInfo
+
+import logging
+logger = logging.getLogger(__name__)
+
+import json
+import math
+import os
+import re
+import shutil
+import io
+import pandas as pd
+from typing import List, Optional
+from uuid import uuid4
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from app.i18n import t
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select, update
+
+from app.config import UPLOAD_DIR
+from app.database import get_session
+from app.deps import Actor, get_current_actor, RequirePermission
+from app.models import Product, InventoryTransaction
+from app.services.audit import log_action
+from app.schemas import PartCreate, PartUpdate
+
+from pydantic import BaseModel
+from datetime import datetime, timezone
+
+router = APIRouter(tags=["配件"])
+
+# 🌟 防护：限制允许上传的图片后缀
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+def _to_decimal(value, field: str, default: str = "0") -> Decimal:
+    """表单字符串 → Decimal。非法输入返回 400，而不是未捕获异常变成 500。"""
+    raw = ("" if value is None else str(value)).strip() or default
+    try:
+        return Decimal(raw)
+    except (InvalidOperation, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail=t("PART_FIELD_INVALID", field=field, value=repr(value)),
+        )
+
+def _ensure_unique_oem_brand(
+    session: Session, oem: str, brand: str, exclude_id: Optional[int] = None
+) -> None:
+    """(oem, brand) 是库存唯一键，重复建档会让按 OEM 的批量操作再次出现歧义。"""
+    stmt = select(Product).where(Product.oem == oem, Product.brand == brand)
+    if exclude_id is not None:
+        stmt = stmt.where(Product.id != exclude_id)
+    if session.exec(stmt).first():
+        raise HTTPException(
+            status_code=409,
+            detail=t("PART_OEM_BRAND_EXISTS", oem=oem, brand=brand),
+        )
+
+
+def _ensure_unique_barcode(
+    session: Session, barcode: Optional[str], exclude_id: Optional[int] = None
+) -> None:
+    """barcode 全局唯一（空值跳过）。空字符串统一按 None 处理。"""
+    if not barcode:
+        return
+    stmt = select(Product).where(Product.barcode == barcode)
+    if exclude_id is not None:
+        stmt = stmt.where(Product.id != exclude_id)
+    if session.exec(stmt).first():
+        raise HTTPException(
+            status_code=409,
+            detail=t("BARCODE_ALREADY_EXISTS", barcode=barcode),
+        )
+
+
+def _save_uploaded_files(files: List[UploadFile]) -> List[str]:
+    """安全地保存上传文件，返回访问路径"""
+    image_paths = []
+    for file in files:
+        if not file.filename:
+            continue
+        ext = os.path.splitext(file.filename)[1].lower()
+        if ext not in ALLOWED_EXTENSIONS:
+            raise HTTPException(status_code=400, detail=t("PART_FILE_UNSUPPORTED", filename=file.filename))
+        
+        file_path = os.path.join(UPLOAD_DIR, file.filename)
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        image_paths.append(f"/uploads/{file.filename}")
+    return image_paths
+
+@router.get("/api/parts", response_model=List[Product])
+def get_parts(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")) 
+):
+    return session.exec(select(Product)).all()
+
+
+def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor, session: Session):
+    """create_part 的核心逻辑（multipart 与 JSON 两个端点共享）。"""
+    oem = payload.oem
+    name = payload.name
+    brand = payload.brand
+    category = payload.category
+    stock = payload.stock
+    price = payload.price
+    cost_price = payload.cost_price
+    taller_price = payload.taller_price
+    mayorista_price = payload.mayorista_price
+    tax_rate = payload.tax_rate
+    cross_references = payload.cross_references
+    bin_location = payload.bin_location
+    barcode = payload.barcode
+
+    _ensure_unique_oem_brand(session, oem, brand)
+    _ensure_unique_barcode(session, barcode.strip() or None)
+    
+    # 精度处理（非法输入 → 400，而不是未捕获的 InvalidOperation → 500）
+    d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_cost_price = _to_decimal(cost_price, "cost_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_tax_rate = _to_decimal(tax_rate, "tax_rate")
+
+    new_part = Product(
+        oem=oem,
+        name=name,
+        brand=brand,
+        category=category,
+        stock=stock,
+        price=float(d_price),
+        cost_price=float(d_cost_price),
+        tax_rate=float(d_tax_rate),
+        cross_references=cross_references,
+        bin_location=bin_location,
+        image_url=json.dumps(image_paths) if image_paths else "",
+        # 🌟 补全必填字段的默认值
+        min_stock=0,
+        max_stock=9999,
+        taller_price=float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        mayorista_price=float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+        barcode=barcode.strip() or None,
+        base_unit=payload.base_unit.strip() or "Unidad",
+        packaging_unit=payload.packaging_unit.strip() or "Caja",
+        packaging_qty=payload.packaging_qty,
+    )
+    session.add(new_part)
+    try:
+        session.commit()
+    except IntegrityError as e:
+        session.rollback()
+        error_msg = str(e)
+        logger.exception(f"❌ Error al guardar en base de datos: {error_msg}")
+        
+        if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
+            raise HTTPException(
+                status_code=409,
+                detail=t("PART_OEM_BRAND_EXISTS", oem=oem, brand=brand),
+            )
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=t("PART_SAVE_FAILED"),
+            )
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="CREATE_PART",
+        details=f"Producto agregado: {name} (OEM: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
+    )
+
+    session.refresh(new_part)
+    return {"status": "success", "message": "Part created successfully", "id": new_part.id}
+
+
+@router.post("/api/parts/json")
+def create_part_json(
+    payload: PartCreate,
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
+    return _create_part_impl(payload, [], actor, session)
+
+
+def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor: Actor, session: Session):
+    """update_part 的核心逻辑（multipart 与 JSON 两个端点共享）。
+
+    new_image_paths = None  → 不动图片
+    new_image_paths = [...]  → 替换为新列表（空列表=清空）
+    """
+    oem = payload.oem
+    name = payload.name
+    brand = payload.brand
+    category = payload.category
+    stock = payload.stock
+    price = payload.price
+    cost_price = payload.cost_price
+    taller_price = payload.taller_price
+    mayorista_price = payload.mayorista_price
+    tax_rate = payload.tax_rate
+    cross_references = payload.cross_references
+    bin_location = payload.bin_location
+    barcode = payload.barcode
+
+    part = session.get(Product, part_id)
+    if not part:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+    stock_delta = stock - part.stock
+
+    if new_image_paths is not None:
+        part.image_url = json.dumps(new_image_paths) if new_image_paths else ""
+
+    _ensure_unique_oem_brand(session, oem, brand, exclude_id=part_id)
+
+    d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    d_tax_rate = _to_decimal(tax_rate, "tax_rate")
+
+    part.oem = oem
+    part.name = name
+    part.brand = brand
+    part.category = category
+    part.price = float(d_price)
+    # 语义修正：不传 cost_price = 保持原值（之前会覆盖成 0）
+    if cost_price not in (None, ""):
+        part.cost_price = float(
+            _to_decimal(cost_price, "cost_price").quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        )
+    # 多级价：Optional 语义 —— 未传/空字符串 = 保持原值；显式传值才更新
+    if taller_price not in (None, ""):
+        part.taller_price = float(_to_decimal(taller_price, "taller_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    if mayorista_price not in (None, ""):
+        part.mayorista_price = float(_to_decimal(mayorista_price, "mayorista_price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    part.tax_rate = float(d_tax_rate)
+    if payload.base_unit is not None:
+        part.base_unit = payload.base_unit.strip() or "个"
+    if payload.packaging_unit is not None:
+        part.packaging_unit = payload.packaging_unit.strip() or "箱"
+    if payload.packaging_qty is not None:
+        part.packaging_qty = payload.packaging_qty
+    part.bin_location = bin_location
+    part.cross_references = cross_references
+    # barcode：None=不改；空串=清空；有值=校验唯一性后更新
+    if barcode is not None:
+        stripped_barcode = barcode.strip() or None
+        _ensure_unique_barcode(session, stripped_barcode, exclude_id=part_id)
+        part.barcode = stripped_barcode
+
+    stock_updated = session.exec(
+        update(Product)
+        .where(
+            Product.id == part_id,
+            Product.stock + stock_delta >= 0,
+        )
+        .values(stock=Product.stock + stock_delta)
+    )
+    if stock_updated.rowcount != 1:
+        session.rollback()
+        raise HTTPException(status_code=400, detail=t("TX_STOCK_INSUFFICIENT"))
+    session.refresh(part)
+    updated_stock = part.stock
+
+    session.add(part)
+    try:
+        session.commit()
+    except IntegrityError as e:
+        session.rollback()
+        error_msg = str(e)
+        logger.exception(f"❌ Error al actualizar en base de datos: {error_msg}")
+        
+        if "UNIQUE constraint failed" in error_msg or "uq_autopart_oem_brand" in error_msg:
+            raise HTTPException(
+                status_code=409,
+                detail=t("PART_OEM_BRAND_EXISTS", oem=oem, brand=brand),
+            )
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=t("PART_UPDATE_FAILED"),
+            )
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="UPDATE_PART",
+        details=f"Producto actualizado: {name} (OEM: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: ${cost_price})",
+    )
+
+    return {"status": "success", "message": "Part updated successfully"}
+
+
+@router.put("/api/parts/{part_id}/json")
+def update_part_json(
+    part_id: int,
+    payload: PartUpdate,
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
+    return _update_part_impl(part_id, payload, None, actor, session)
+
+
+@router.post("/api/parts/{part_id}/images")
+def upload_part_images(
+    part_id: int,
+    files: List[UploadFile] = File(...),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    """给已有商品上传图片（替换旧的图片列表）。"""
+    part = session.get(Product, part_id)
+    if not part:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+    image_paths = _save_uploaded_files(files)
+    if not image_paths:
+        raise HTTPException(status_code=400, detail=t("IMAGE_FILES_REQUIRED"))
+    part.image_url = json.dumps(image_paths)
+    session.add(part)
+    session.commit()
+    return {"status": "success", "image_url": part.image_url, "count": len(image_paths)}
+
+
+@router.delete("/api/parts/{part_id}")
+def delete_part(
+    part_id: int,
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+    session: Session = Depends(get_session),
+):
+    part = session.get(Product, part_id)
+    if not part:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
+
+    part_name = part.name
+    session.delete(part)
+    session.commit()
+
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="DELETE_PART",
+        details=f"Producto eliminado: {part_name} (ID: {part_id})",
+    )
+
+    return {"status": "success", "message": "Part deleted"}
+
+
+@router.get("/api/parts/search")
+def search_parts(
+    q: str = Query(...), 
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view"))
+):
+    if not q or not q.strip():
+        return []
+
+    pattern = f"%{q.strip()}%"
+    stmt = select(Product).where(
+        or_(
+            Product.name.ilike(pattern),
+            Product.oem.ilike(pattern),
+            Product.brand.ilike(pattern),
+            Product.cross_references.ilike(pattern),
+            Product.barcode.ilike(pattern),
+        )
+    ).limit(50)
+    
+    return session.exec(stmt).all()
+
+
+@router.get("/api/procurement/suggestions")
+def get_procurement_suggestions(
+    brand: Optional[str] = None,
+    category: Optional[str] = None,
+    threshold: int = 5,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("procurement:view"))
+):
+    # 如果显式传入了 threshold，则使用；否则默认使用商品自身的安全库存 min_stock
+    # 这里为了兼容性，依然保留 query 级过滤，但真正的判断在下面
+    query = select(Product)
+    if brand and brand != "ALL":
+        query = query.where(Product.brand == brand)
+    if category and category != "ALL":
+        query = query.where(Product.category == category)
+
+    parts = session.exec(query).all()
+    suggestions = []
+    
+    for p in parts:
+        # 1. 判断是否需要补货：优先读取 min_stock，如果没有设置则用 threshold 兜底
+        safe_stock = p.min_stock if p.min_stock > 0 else threshold
+        if p.stock > safe_stock:
+            continue
+
+        # 2. 计算建议补货量
+        # 如果 max_stock >= 9999（系统默认值），或者小于当前库存，视为未设置
+        if p.max_stock and 0 < p.max_stock < 9999 and p.max_stock > p.stock:
+            target_stock = p.max_stock
+        else:
+            # 保底逻辑：补到安全库存的2倍，或者至少补20个
+            target_stock = max(safe_stock * 2, p.stock + 20)
+            
+        suggested_qty = target_stock - p.stock
+        if suggested_qty <= 0:
+            suggested_qty = 20
+
+        # 3. 精度保护：必须用成本价 (cost_price) 计算预估金额，绝不能用售价 (price)
+        d_cost_price = Decimal(str(p.cost_price or 0.0))
+        d_est_cost = d_cost_price * suggested_qty
+
+        suggestions.append({
+            "id": p.id,
+            "oem": p.oem,
+            "name": p.name,
+            "brand": p.brand,
+            "category": p.category,
+            "current_stock": p.stock,
+            "suggested_qty": suggested_qty,
+            "unit_price": float(Decimal(str(p.price))),
+            "cost_price": float(d_cost_price),
+            "estimated_cost": float(d_est_cost),
+        })
+
+    # 按当前库存从低到高排序，最缺的排最前面
+    suggestions.sort(key=lambda x: x["current_stock"])
+
+    return suggestions
+
+
+
+class BatchPricePayload(BaseModel):
+    custom_prices: Optional[dict[str, float]] = None
+    part_ids: Optional[List[int]] = None
+    category: Optional[str] = None
+    brand: Optional[str] = None
+    search: Optional[str] = None
+    type: Optional[str] = None # 已改为可选
+    value: Optional[float] = 0.0 # 已改为可选
+
+@router.post("/api/parts/batch-price")
+def update_batch_price(
+    payload: BatchPricePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:manage")),
+):
+
+    # 防呆校验：如果没有传 custom_prices，且没有传调价类型/数值，直接拦截
+    if not payload.custom_prices and (not payload.type or payload.value == 0):
+        raise HTTPException(status_code=400, detail="Faltan parámetros: debe enviar custom_prices o un ajuste de type/value")
+    if not payload.custom_prices and payload.type not in ("percent", "fixed"):
+        raise HTTPException(status_code=400, detail="type must be percent or fixed")
+    
+    query = select(Product)
+    if payload.part_ids:
+        query = query.where(Product.id.in_(payload.part_ids))
+    elif payload.category and payload.category != "ALL":
+        query = query.where(Product.category == payload.category)
+    if payload.brand and payload.brand != "ALL":
+        query = query.where(Product.brand == payload.brand)
+    if payload.search:
+        keyword = f"%{payload.search}%"
+        query = query.where(or_(Product.oem.ilike(keyword), Product.name.ilike(keyword)))
+    
+    parts = session.exec(query).all()
+    if not parts:
+        return {"status": "success", "updated": 0}
+
+    details_arr = []
+    for part in parts:
+        old_price = part.price  # 修复Bug: 必须在修改前保存老价格
+        
+        if payload.type == "percent":
+            part.price = max(0, part.price * (1 + payload.value / 100))
+        else:
+            part.price = max(0, part.price + payload.value)
+            
+        session.add(part)
+        details_arr.append({
+            "oem": part.oem, 
+            "name": part.name, 
+            "old_price": old_price, 
+            "new_price": part.price
+        })
+    
+    # 记录专门的价格调整日志
+    log = PriceAdjustmentLog(
+        operator=actor.username,
+        adjustment_type=payload.type,
+        adjustment_value=payload.value,
+        affected_count=len(parts),
+        filter_summary=f"Cat: {payload.category or 'ALL'} | Brand: {payload.brand or 'ALL'} | Search: {payload.search or 'None'}",
+        details=json.dumps(details_arr)
+    )
+    session.add(log)
+    session.commit()
+
+    # 修复Bug: 补充全局审计日志，让顶部 Historial 能查到
+    try:
+        from app.services.audit import log_action
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="BATCH_PRICE_UPDATE",
+            details=f"Ajuste masivo de precios: {len(parts)} productos actualizados (Tipo: {payload.type}, Valor: {payload.value})"
+        )
+    except Exception as e:
+        print(f"Failed to write global audit log: {e}")
+
+    return {"status": "success", "updated": len(parts)}
+
+# ==========================================
+# 新增：分类管理 (Category / Departamento)
+# ==========================================
+from app.models import Category
+from sqlalchemy import func
+
+class CategoryPayload(BaseModel):
+    name: str
+
+@router.get("/api/parts/price-history")
+def get_price_history(
+    limit: int = 50,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view"))
+):
+    query = select(PriceAdjustmentLog).order_by(PriceAdjustmentLog.id.desc()).limit(limit)
+    logs = session.exec(query).all()
+    return logs

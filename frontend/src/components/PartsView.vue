@@ -1,0 +1,698 @@
+<!-- src/components/PartsView.vue -->
+<template>
+  <div class="space-y-6 max-w-[96rem] mx-auto pb-24">
+    <!-- 操作工具栏 -->
+    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4">
+      <!-- 左侧：搜索与筛选 -->
+      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+        <!-- 搜索框 (加宽) -->
+        <div class="w-full md:w-64 shrink-0">
+          <BaseSearchInput
+            data-testid="parts-search"
+            :model-value="searchQuery"
+            @update:model-value="$emit('update:searchQuery', $event)"
+            :placeholder="tExt.searchOemName"
+          />
+        </div>
+
+        <!-- 分类下拉 -->
+        <div class="w-32 shrink-0">
+          <BaseSelect
+            v-model="selectedCategory"
+            :options="[
+              { label: tExt.allCategories, value: 'ALL' },
+              ...categoriesList.filter((c) => c !== 'ALL').map((c) => ({ label: c, value: c })),
+            ]"
+          />
+        </div>
+
+        <!-- 品牌下拉 -->
+        <div class="w-32 shrink-0">
+          <BaseSelect
+            :model-value="selectedBrand"
+            @update:model-value="$emit('update:selectedBrand', $event)"
+            :options="[
+              { label: tExt.allBrands, value: 'ALL' },
+              ...brandsList.filter((b) => b !== 'ALL').map((b) => ({ label: b, value: b })),
+            ]"
+          />
+        </div>
+
+        <!-- 日期筛选 -->
+        <div class="shrink-0 max-w-xs">
+          <BaseDateRange v-model:start-date="startDate" v-model:end-date="endDate" />
+        </div>
+      </div>
+
+      <!-- 右侧：操作按钮 -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          v-if="selectedIds.length > 0"
+          @click="openBatchDeleteModal"
+          class="flex items-center justify-center h-10 bg-rose-500/10 hover:bg-rose-100 text-rose-600 px-4 rounded-xl text-xs font-bold transition-all shadow-xs"
+        >
+          <Trash2 :size="14" class="mr-1.5" />
+          {{ tExt.batchDelete }} ({{ selectedIds.length }})
+        </button>
+
+        
+
+        <div class="w-px h-6 bg-line mx-1"></div>
+
+        <button
+          v-if="hasPermission('parts:manage')" @click.stop="openCreateDrawer"
+          class="flex items-center justify-center h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all"
+        >
+          <Plus :size="16" class="mr-1.5" />
+          {{ t.inventory.addBtn }}
+        </button>
+      </div>
+    </div>
+
+    <!-- 数据表格 -->
+    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[1000px]">
+          <thead>
+            <tr class="bg-surface-raised/50 border-b border-line text-[11px] font-bold text-muted uppercase tracking-wider">
+              <th class="py-3 px-4 w-12 text-center">
+                <input
+                  type="checkbox"
+                  :checked="isAllSelected"
+                  @change="toggleSelectAll"
+                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                />
+              </th>
+              <th class="py-3 px-4">{{ t.inventory.colImage }}</th>
+              <th class="py-3 px-4">{{ t.inventory.colOem }}</th>
+              <th class="py-3 px-4">{{ t.inventory.colName }}</th>
+              <th class="py-3 px-4">{{ t.inventory.colBin }}</th>
+              <th class="py-3 px-4 text-right">{{ t.inventory.colStock }}</th>
+              <th class="py-3 px-4 text-right">{{ t.inventory.colPriceUsd }}</th>
+              <th class="py-3 px-4 text-right text-amber-600">Costo</th>
+              <th class="py-3 px-4 text-right text-emerald-600">{{ $tv('Ganancia') }}</th>
+              <th class="py-3 px-4 text-center">{{ t.common.actions }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line text-sm">
+            <tr
+              v-for="item in paginatedParts"
+              :key="item.id || item.oem"
+              :data-testid="'part-row-' + item.oem"
+              class="transition-colors cursor-pointer group align-middle border-l-4 border-transparent hover:bg-surface-raised/40"
+              :class="{ 'bg-accent/5 border-l-accent': detailDrawerVisible && editingPart?.id === item.id }"
+              @click="openDetailDrawer(item)"
+            >
+              <td class="py-3 px-4 text-center" @click.stop>
+                <input
+                  type="checkbox"
+                  :checked="selectedIds.includes(item.id)"
+                  @change="toggleSelect(item.id)"
+                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                />
+              </td>
+              
+              <!-- 图片 -->
+              <td class="py-3 px-4" @click.stop>
+                <div
+                  v-if="parseImages(item.image_url).length > 0"
+                  @click="$emit('open-gallery', parseImages(item.image_url), 0)"
+                  class="w-10 h-10 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 transition-transform shadow-xs relative"
+                >
+                  <img :src="parseImages(item.image_url)[0].startsWith('http') ? parseImages(item.image_url)[0] : apiUrl(parseImages(item.image_url)[0])" class="w-full h-full object-cover" />
+                  <div v-if="parseImages(item.image_url).length > 1" class="absolute bottom-0 right-0 bg-slate-900/70 text-white text-[8px] px-1 rounded-tl">
+                    +{{ parseImages(item.image_url).length - 1 }}
+                  </div>
+                </div>
+                <div v-else class="w-10 h-10 rounded-xl bg-surface-muted border border-line flex items-center justify-center text-muted text-[10px] font-bold">
+                  {{ t.inventory.noImage }}
+                </div>
+              </td>
+
+              <!-- OEM -->
+              <td class="py-3 px-4 font-mono font-bold text-primary">
+                {{ item.oem }}
+              </td>
+
+              <!-- 名称 -->
+              <td class="py-3 px-4 font-medium text-primary">
+                {{ item.name }}
+              </td>
+
+              <!-- 库位 -->
+              <td class="py-3 px-4">
+                <span class="inline-flex items-center bg-surface-muted border border-line text-secondary px-2 py-1 rounded-md text-[11px] font-bold font-mono">
+                  {{ item.bin_location || "—" }}
+                </span>
+              </td>
+
+              <!-- 库存 + 单位 -->
+              <td class="py-3 px-4 text-right">
+                <div class="flex items-center justify-end gap-1.5">
+                  <span class="font-mono text-base font-black" :class="item.stock <= 5 ? 'text-rose-600' : 'text-primary'">
+                    {{ item.stock }}
+                  </span>
+                  <span class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line/50">
+                    {{ normalizeUnit(item.base_unit) }}
+                  </span>
+                </div>
+              </td>
+
+              <!-- 售价 -->
+              <td class="py-3 px-4 text-right font-mono font-bold text-accent">
+                ${{ Number(item.price || 0).toFixed(2) }}
+              </td>
+
+              <!-- 成本 -->
+              <td class="py-3 px-4 text-right font-mono text-amber-600">
+                ${{ Number(item.cost_price || 0).toFixed(2) }}
+              </td>
+
+              <!-- 利润 -->
+              <td class="py-3 px-4 text-right">
+                <div class="flex flex-col items-end">
+                  <span class="font-mono font-black" :class="item.price - (item.cost_price || 0) > 0 ? 'text-emerald-600' : 'text-rose-500'">
+                    ${{ Number((item.price || 0) - (item.cost_price || 0)).toFixed(2) }}
+                  </span>
+                  <span v-if="formatMarginPct(item.price, item.cost_price) !== null" class="text-[10px] text-muted">
+                    ({{ formatMarginPct(item.price, item.cost_price).toFixed(1) }}%)
+                  </span>
+                </div>
+              </td>
+
+              <!-- 操作 -->
+              <td class="py-3 px-4 text-center" @click.stop>
+                <ActionButton icon="Trash2" color="rose" :tooltip="t.common.delete" @click="$emit('delete-part', item)" />
+              </td>
+            </tr>
+            
+            <!-- 无数据 -->
+            <tr v-if="filteredParts.length === 0">
+              <td colspan="10" class="py-16 text-center text-muted text-sm">
+                <PackageX :size="40" class="mx-auto mb-3 text-slate-300" />{{ tExt.emptyParts }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 分页 -->
+      <div v-if="totalPages > 1" class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
+        <span class="text-muted font-medium">
+          {{ tExt.showing }} <strong class="text-primary">{{ (currentPage - 1) * pageSize + 1 }}</strong> {{ tExt.to }}
+          <strong class="text-primary">{{ Math.min(currentPage * pageSize, filteredParts.length) }}</strong> {{ tExt.of }}
+          <strong class="text-primary">{{ filteredParts.length }}</strong> {{ tExt.products }}
+        </span>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2 py-1 shadow-xs">
+            <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
+            <input
+              type="number" min="1" :max="totalPages" v-model.number="jumpPageInput" @keyup.enter="handleJumpPage"
+              class="w-10 text-center font-mono font-bold text-accent bg-transparent outline-none text-xs"
+            />
+            <span class="text-muted text-[11px]">/ {{ totalPages }}</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button @click="currentPage--" :disabled="currentPage === 1" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 hover:bg-surface-muted transition-colors"> {{ $tv('Anterior') }} </button>
+            <button @click="currentPage++" :disabled="currentPage === totalPages" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 hover:bg-surface-muted transition-colors"> {{ $tv('Siguiente') }} </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 商品详情/编辑弹窗 ==================== -->
+    <BaseModal
+      :visible="detailDrawerVisible"
+      :title="drawerMode === 'read' ? 'Detalles del Producto' : drawerMode === 'create' ? $tv('Nuevo Producto') : 'Editar Producto'"
+      size="xl"
+      @close="closeDrawer"
+    >
+      <!-- 弹窗顶部操作栏 (仅详情模式显示) -->
+      <div v-if="drawerMode === 'read'" class="flex justify-end gap-2 px-6 pt-4 pb-2 border-b border-line/50 bg-surface-raised/30">
+        <button v-if="hasPermission('parts:manage')" @click.stop="onDeleteFromDrawer()" class="text-xs text-rose-600 font-bold px-3 py-1.5 rounded-lg hover:bg-rose-50 transition-colors">
+          Eliminar
+        </button>
+        <button @click.stop="openLabelPrinter(editingPart)" class="text-xs text-primary font-bold px-3 py-1.5 rounded-lg hover:bg-surface-muted transition-colors flex items-center gap-1">
+          <Printer :size="14" />{{ $tv('Etiqueta') }}</button>
+        <button v-if="hasPermission('parts:manage')" data-testid="part-edit-btn" @click.stop="switchToEdit" class="text-xs text-accent font-bold px-3 py-1.5 rounded-lg hover:bg-accent/10 transition-colors">
+          Editar
+        </button>
+      </div>
+
+      <div class="p-6 sm:p-8">
+        <Transition name="fade-slide" mode="out-in">
+          <div :key="drawerMode + '-' + (editingPart.id || 'new')" class="w-full">
+            <PartReadView
+              v-if="drawerMode === 'read'"
+              :part="editingPart"
+              @open-gallery="(imgs, idx) => emit('open-gallery', imgs, idx)"
+            />
+            <PartEditForm
+              v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
+              :part="editingPart"
+              :field-errors="fieldErrors"
+              :categoriesList="managedCategories"
+              :unitsList="managedUnits"
+              :margin-pct="marginPct"
+              @update:margin-pct="onMarginInput"
+            />
+          </div>
+        </Transition>
+      </div>
+
+      <!-- 弹窗底部操作栏 (仅编辑/新建模式显示) -->
+      <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
+        <div class="flex justify-end gap-3 p-4 border-t border-line bg-surface-raised/50">
+          <button @click.stop="cancelEditOrCreate" class="px-5 py-2.5 bg-surface border border-line hover:bg-surface-muted text-secondary rounded-xl text-sm font-bold transition-colors">
+            {{ t.common.cancel }}
+          </button>
+          <button data-testid="part-save-btn" @click.stop="savePart" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-sm font-bold shadow-sm transition-colors">
+            {{ drawerMode === "create" ? "Crear Producto" : "Guardar Cambios" }}
+          </button>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- 批量删除确认 -->
+    <ConfirmDialog
+      :visible="batchDeleteModalVisible"
+      overlay-class="bg-slate-900/40"
+      :title="tExt.batchDeleteTitle"
+      :message="tExt.batchDeleteMsg"
+      :cancel-text="t.common.cancel"
+      :confirm-text="t.common.delete"
+      @cancel="batchDeleteModalVisible = false"
+      @confirm="confirmBatchDelete"
+    />
+
+    <!-- 防丢失温馨提示弹窗 -->
+    <ConfirmDialog
+      :visible="unsavedModalVisible"
+      :title="$tv('Cambios sin guardar')"
+      :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
+      icon="⚠"
+      :cancel-text="t.common.cancel"
+      :confirm-text="$tv('Salir sin guardar')"
+      :is-danger="true"
+      @cancel="unsavedModalVisible = false; pendingAction = null;"
+      @confirm="executePendingAction"
+    />
+
+    <!-- 打印标签弹窗 -->
+    <PartLabelModal ref="labelModalRef" />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { usePermissions } from "../composables/usePermissions";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { useNotifications } from "../composables/useNotifications";
+import { apiUrl, apiFetch, readApiError } from "../utils/api";
+import { autoGenerateBarcode, isValidEan13 } from "../utils/barcode";
+import { matchSmartSearch } from "../utils/searchUtils";
+
+import PartLabelModal from "./parts/PartLabelModal.vue";
+import PartReadView from "./parts/PartReadView.vue";
+import PartEditForm from "./parts/PartEditForm.vue";
+import ActionButton from "./ui/ActionButton.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
+
+// 图标
+import { Plus, Trash2, PackageX, Printer, DollarSign } from "lucide-vue-next";
+
+const props = defineProps({
+  partsList: Array,
+  searchQuery: String,
+  selectedBrand: String,
+  brandsList: Array,
+  bcvRate: Number,
+});
+
+const emit = defineEmits([
+  "update:dirty", "open-add-modal", "open-gallery", "delete-part", "refresh-data", "open-audit"
+]);
+
+const { t } = useI18n();
+const { showToast } = useNotifications();
+const { hasPermission } = usePermissions();
+
+// 单位防乱码
+const normalizeUnit = (unit) => {
+  if (unit === "个") return "Unidad";
+  if (unit === "箱") return "Caja";
+  return unit || "Unidad";
+};
+
+// --- 状态数据 ---
+const pageSize = 20;
+const startDate = ref("");
+const endDate = ref("");
+const currentPage = ref(1);
+const jumpPageInput = ref(1);
+const selectedIds = ref([]);
+const batchDeleteModalVisible = ref(false);
+const selectedCategory = ref("ALL");
+
+const managedUnits = ref([]);
+const managedCategories = ref([]);
+const fetchManagedData = async () => {
+  try {
+    const [unitsRes, catsRes] = await Promise.all([
+      apiFetch("/api/units"),
+      apiFetch("/api/categories")
+    ]);
+    if (unitsRes.ok) managedUnits.value = await unitsRes.json();
+    if (catsRes.ok) managedCategories.value = await catsRes.json();
+  } catch (e) {
+    console.error("Error fetching units/categories", e);
+  }
+};
+
+
+
+
+
+// --- 计算属性与过滤 ---
+const tExt = computed(() => {
+  return localize({
+    allBrands: "Todas las Marcas",
+    allCategories: "Todas las Categorías",
+    batchDelete: "Eliminar",
+    emptyParts: "No se encontraron productos",
+    showing: "Mostrando",
+    to: "a", of: "de", products: "productos",
+    jumpTo: "Ir a",
+    searchOemName: "Buscar OEM / nombre...",
+    batchDeleteTitle: "Confirmar Eliminación en Lote",
+    batchDeleteMsg: localizeTemplate("¿Eliminar {n} productos seleccionados? No se puede deshacer.", { n: selectedIds.value.length }),
+  });
+});
+
+const categoriesList = computed(() => {
+  return [
+    "ALL",
+    ...Array.from(new Set(props.partsList.map((p) => p.category || "Sin categoría")))
+  ];
+});
+
+const filteredParts = computed(() => {
+  let result = props.partsList || [];
+  if (startDate.value) result = result.filter((p) => p.timestamp && p.timestamp.slice(0, 10) >= startDate.value);
+  if (endDate.value) result = result.filter((p) => p.timestamp && p.timestamp.slice(0, 10) <= endDate.value);
+
+  return result.filter((i) => {
+    const matchBrand = props.selectedBrand === "ALL" || i.brand === props.selectedBrand;
+    const itemCat = i.category || "Sin categoría";
+    const matchCategory = selectedCategory.value === "ALL" || itemCat === selectedCategory.value;
+    if (!matchBrand || !matchCategory) return false;
+    return matchSmartSearch(i, props.searchQuery, ["oem", "name", "brand", "category", "cross_references", "bin_location", "barcode"]);
+  });
+});
+
+const totalPages = computed(() => Math.ceil(filteredParts.value.length / pageSize) || 1);
+const paginatedParts = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return filteredParts.value.slice(start, start + pageSize);
+});
+
+const handleJumpPage = () => {
+  let target = parseInt(jumpPageInput.value);
+  if (isNaN(target)) return;
+  if (target < 1) target = 1;
+  if (target > totalPages.value) target = totalPages.value;
+  currentPage.value = target;
+  jumpPageInput.value = target;
+};
+
+const formatMarginPct = (price, cost) => {
+  const p = Number(price) || 0;
+  const c = Number(cost) || 0;
+  if (p <= 0 || c <= 0) return null;
+  return +(((p - c) / p) * 100).toFixed(2);
+};
+
+// --- 选择逻辑 ---
+const isAllSelected = computed(() => {
+  if (paginatedParts.value.length === 0) return false;
+  return paginatedParts.value.every((item) => selectedIds.value.includes(item.id));
+});
+const toggleSelectAll = (e) => {
+  if (e.target.checked) {
+    const currentIds = paginatedParts.value.map((i) => i.id);
+    selectedIds.value = Array.from(new Set([...selectedIds.value, ...currentIds]));
+  } else {
+    const currentIds = paginatedParts.value.map((i) => i.id);
+    selectedIds.value = selectedIds.value.filter((id) => !currentIds.includes(id));
+  }
+};
+const toggleSelect = (id) => {
+  if (selectedIds.value.includes(id)) selectedIds.value = selectedIds.value.filter((i) => i !== id);
+  else selectedIds.value.push(id);
+};
+
+watch([() => props.searchQuery, () => props.selectedBrand, selectedCategory], () => {
+  currentPage.value = 1;
+  jumpPageInput.value = 1;
+  selectedIds.value = [];
+});
+
+// --- 弹窗与表单逻辑 ---
+const detailDrawerVisible = ref(false);
+const drawerMode = ref("read");
+const labelModalRef = ref(null);
+const openLabelPrinter = (part) => labelModalRef.value?.open(part);
+const isDirty = ref(false);
+const pendingAction = ref(null);
+const unsavedModalVisible = ref(false);
+let initFlag = false;
+
+const defaultPart = {
+  id: null, oem: "", name: "", brand: "", category: "",
+  stock: 0, price: 0, cost_price: 0, mayorista_price: 0,
+  barcode: "", tax_rate: 0.16, bin_location: "", cross_references: "",
+  image_url: "", base_unit: "Unidad", packaging_unit: "Caja", packaging_qty: 1
+};
+const editingPart = ref({ ...defaultPart });
+const fieldErrors = ref({ oem: "", name: "" });
+const editFiles = ref([]);
+const marginPct = ref(null);
+let _marginLock = false;
+
+const openCreateDrawer = () => {
+  initFlag = true;
+  isDirty.value = false;
+  editingPart.value = { ...defaultPart };
+  editFiles.value = [];
+  fieldErrors.value = { oem: "", name: "" };
+  drawerMode.value = "create";
+  detailDrawerVisible.value = true;
+  nextTick(() => { initFlag = false; });
+};
+
+const openDetailDrawer = (item, force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => { drawerMode.value = "read"; openDetailDrawer(item, true); };
+    unsavedModalVisible.value = true;
+    return;
+  }
+  initFlag = true;
+  isDirty.value = false;
+  drawerMode.value = "read";
+  editingPart.value = {
+    ...item,
+    cost_price: item.cost_price ?? 0,
+    mayorista_price: item.mayorista_price ?? 0,
+    barcode: item.barcode || "",
+    tax_rate: item.tax_rate ?? 0.16,
+    bin_location: item.bin_location || "",
+    cross_references: item.cross_references || "",
+    image_url: item.image_url || "",
+    base_unit: normalizeUnit(item.base_unit),
+    packaging_unit: normalizeUnit(item.packaging_unit),
+    packaging_qty: item.packaging_qty ?? 1,
+  };
+  editFiles.value = [];
+  detailDrawerVisible.value = true;
+  nextTick(() => { initFlag = false; });
+};
+
+const switchToEdit = () => {
+  initFlag = true;
+  fieldErrors.value = { oem: "", name: "" };
+  drawerMode.value = "edit";
+  nextTick(() => { initFlag = false; });
+};
+
+const switchToRead = () => {
+  const latest = props.partsList.find((p) => p.id === editingPart.value.id);
+  if (latest) {
+    editingPart.value = {
+      ...latest,
+      base_unit: normalizeUnit(latest.base_unit),
+      packaging_unit: normalizeUnit(latest.packaging_unit),
+      packaging_qty: latest.packaging_qty ?? 1,
+    };
+  }
+  editFiles.value = [];
+  drawerMode.value = "read";
+  isDirty.value = false;
+};
+
+const cancelEditOrCreate = () => drawerMode.value === "create" ? closeDrawer() : switchToRead();
+
+const closeDrawer = (force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => closeDrawer(true);
+    unsavedModalVisible.value = true;
+    return;
+  }
+  detailDrawerVisible.value = false;
+  editFiles.value = [];
+  drawerMode.value = "read";
+  isDirty.value = false;
+};
+
+const executePendingAction = () => {
+  unsavedModalVisible.value = false;
+  if (pendingAction.value) { pendingAction.value(); pendingAction.value = null; }
+};
+
+const onDeleteFromDrawer = () => { emit("delete-part", editingPart.value); closeDrawer(); };
+
+watch(editingPart, () => {
+  if (initFlag) return;
+  if (drawerMode.value === "edit" || drawerMode.value === "create") isDirty.value = true;
+}, { deep: true });
+
+watch(isDirty, (val) => emit("update:dirty", val));
+
+watch([drawerMode, () => editingPart.value.price, () => editingPart.value.cost_price], () => {
+  if (_marginLock) return;
+  if (drawerMode.value !== "edit") return;
+  marginPct.value = formatMarginPct(editingPart.value.price, editingPart.value.cost_price);
+}, { immediate: true });
+
+function onMarginInput(raw) {
+  const m = parseFloat(raw);
+  if (isNaN(m)) { marginPct.value = null; return; }
+  marginPct.value = m;
+  const c = Number(editingPart.value.cost_price) || 0;
+  if (m < 0 || m >= 100 || c <= 0) return;
+  _marginLock = true;
+  editingPart.value.price = +(c / (1 - m / 100)).toFixed(2);
+  setTimeout(() => { _marginLock = false; }, 0);
+}
+
+const parseImages = (imageUrlStr) => {
+  if (!imageUrlStr) return [];
+  try {
+    const parsed = JSON.parse(imageUrlStr);
+    if (Array.isArray(parsed)) return parsed.slice(0, 5);
+  } catch (e) {
+    if (imageUrlStr.startsWith("http") || imageUrlStr.startsWith("/uploads/")) return [imageUrlStr];
+  }
+  return [];
+};
+
+// 批量删除
+const openBatchDeleteModal = () => { if (selectedIds.value.length === 0) return; batchDeleteModalVisible.value = true; };
+const confirmBatchDelete = async () => {
+  try {
+    for (const id of selectedIds.value) await apiFetch(`/api/parts/${id}`, { method: "DELETE" });
+    batchDeleteModalVisible.value = false;
+    selectedIds.value = [];
+    showToast("" + t.value.common.success, "success");
+    emit("refresh-data");
+  } catch (e) {
+    batchDeleteModalVisible.value = false;
+    showToast("" + t.value.common.error, "error");
+  }
+};
+
+// 保存商品
+const savePart = async () => {
+  const missing = [];
+  if (!String(editingPart.value.oem || "").trim()) missing.push("oem");
+  if (!String(editingPart.value.name || "").trim()) missing.push("name");
+  if (missing.length) {
+    fieldErrors.value = { oem: missing.includes("oem") ? "Obligatorio" : "", name: missing.includes("name") ? "Obligatorio" : "" };
+    showToast(t.value.parts_extra?.requiredFields || "Campos requeridos" + missing.join(", "), "error");
+    return;
+  }
+  fieldErrors.value = { oem: "", name: "" };
+
+  try {
+    const isCreate = drawerMode.value === "create";
+    const url = isCreate ? "/api/parts/json" : `/api/parts/${editingPart.value.id}/json`;
+    const method = isCreate ? "POST" : "PUT";
+
+    const payload = {
+      oem: editingPart.value.oem,
+      name: editingPart.value.name,
+      brand: editingPart.value.brand || "GENERAL",
+      category: editingPart.value.category || "General",
+      stock: Number(editingPart.value.stock ?? 0),
+      price: String(editingPart.value.price ?? 0.0),
+      cost_price: String(editingPart.value.cost_price ?? 0.0),
+      mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
+      base_unit: String(editingPart.value.base_unit || "Unidad").trim(),
+      packaging_unit: String(editingPart.value.packaging_unit || "Caja").trim(),
+      packaging_qty: Number(editingPart.value.packaging_qty ?? 1),
+      barcode: editingPart.value.barcode || "",
+      tax_rate: String(editingPart.value.tax_rate ?? 0.16),
+      bin_location: editingPart.value.bin_location || "",
+      cross_references: editingPart.value.cross_references || "",
+    };
+
+    if (!isCreate) {
+      if (editingPart.value.cost_price == null) delete payload.cost_price;
+      if (editingPart.value.mayorista_price == null) delete payload.mayorista_price;
+    }
+
+    const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+    if (!res.ok) { showToast(await readApiError(res), "error"); return; }
+    const data = await res.json();
+
+    if (editFiles.value.length > 0) {
+      const partId = isCreate ? data.id : editingPart.value.id;
+      if (partId) {
+        const fd = new FormData();
+        editFiles.value.forEach((f) => fd.append("files", f));
+        const imgRes = await apiFetch(`/api/parts/${partId}/images`, { method: "POST", body: fd });
+        if (!imgRes.ok) showToast(await readApiError(imgRes), "error");
+      }
+    }
+
+    editFiles.value = [];
+    isDirty.value = false;
+    if (isCreate) { closeDrawer(true); showToast(t.value.common.success || localize("Creado con éxito"), "success"); }
+    else { drawerMode.value = "read"; showToast(t.value.common.success, "success"); }
+    emit("refresh-data");
+  } catch (e) {
+    console.error(e);
+    showToast("" + t.value.common.error, "error");
+  }
+};
+
+const handleKeydown = (e) => {
+  if (e.key === "Escape") {
+    if (detailDrawerVisible.value) closeDrawer();
+    if (batchDeleteModalVisible.value) batchDeleteModalVisible.value = false;
+  }
+};
+
+onMounted(() => {
+  fetchManagedData();
+  window.addEventListener("keydown", handleKeydown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", handleKeydown);
+});
+</script>

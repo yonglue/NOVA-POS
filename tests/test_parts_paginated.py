@@ -1,0 +1,49 @@
+from sqlmodel import Session
+from app.models import Product
+
+
+def test_parts_paginated(concurrent_client, concurrent_engine):
+    with Session(concurrent_engine) as s:
+        p1 = Product(oem="PAG-001", name="Alpha Bear", brand="B1",
+                      stock=10, price=50.0, cost_price=20.0)
+        p2 = Product(oem="PAG-002", name="Beta Kit", brand="B2",
+                      stock=2, price=80.0, cost_price=40.0)
+        p3 = Product(oem="PAG-003", name="Gamma Cap", brand="B3",
+                      stock=50, price=30.0, cost_price=10.0)
+        s.add_all([p1, p2, p3])
+        s.commit()
+
+    # 1. 默认分页：3 条
+    res = concurrent_client.get("/api/parts/paginated")
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["total"] >= 3
+
+    # 2. low_stock=true：只剩 stock <= 5 的（p2）
+    res = concurrent_client.get("/api/parts/paginated?low_stock=true")
+    assert res.status_code == 200
+    data = res.json()
+    oems = {item["oem"] for item in data["items"]}
+    assert "PAG-002" in oems
+    assert "PAG-001" not in oems
+    assert "PAG-003" not in oems
+
+    # 3. q 搜索：按 OEM 模糊匹配
+    res = concurrent_client.get("/api/parts/paginated?q=PAG-001")
+    assert res.status_code == 200
+    data = res.json()
+    oems = {item["oem"] for item in data["items"]}
+    assert "PAG-001" in oems
+    assert "PAG-002" not in oems
+
+    # 4. q 按名称搜索：搜 "Alpha"
+    res = concurrent_client.get("/api/parts/paginated?q=Alpha")
+    assert res.status_code == 200
+    data = res.json()
+    assert any(item["name"] == "Alpha Bear" for item in data["items"])
+
+    # 5. 分页限制：page_size=1
+    res = concurrent_client.get("/api/parts/paginated?page_size=1")
+    assert res.status_code == 200
+    data = res.json()
+    assert len(data["items"]) == 1

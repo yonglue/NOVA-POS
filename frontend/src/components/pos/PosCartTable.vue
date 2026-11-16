@@ -1,0 +1,390 @@
+<template>
+  <div ref="containerRef" @scroll.passive="handleScroll" :class="{ 'is-scrolling': isScrolling }" class="flex-1 overflow-y-auto overflow-x-hidden bg-surface rounded-xl border border-line relative custom-scrollbar w-full">
+    <table class="w-full text-left border-collapse table-fixed" style="min-width: 800px;">
+      <thead class="sticky top-0 bg-surface-raised z-10 shadow-sm">
+        <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider">
+          <th class="py-2 px-1 w-[40px] text-center">#</th>
+          <th class="py-2 px-1 w-[180px] text-left">OEM</th>
+          <th class="py-2 px-1 text-left">{{ $tv('PRODUCTO') }}</th>
+          <th class="py-2 px-1 w-[100px] text-center">{{ $tv('PRECIO') }}</th>
+          <th class="py-2 px-1 w-[80px] text-center">{{ $tv('CANT.') }}</th>
+          <th class="py-2 px-1 w-[80px] text-center">{{ $tv('UNIDAD') }}</th>
+          <th class="py-2 px-1 w-[100px] text-right pr-4">{{ $tv('SUBTOTAL') }}</th>
+          <th class="py-2 px-1 w-[50px] text-center">{{ $tv('ACCIÓN') }}</th>
+        </tr>
+      </thead>
+      <tbody class="text-sm font-medium">
+        <tr
+          v-for="(row, index) in displayRows"
+          :key="row._key"
+          @click="$emit('select-item', index)"
+          @focusin="$emit('select-item', index)"
+          :class="[
+            'border-b border-line/40 transition-colors cursor-pointer h-[48px]',
+            selectedCartIndex === index ? 'bg-accent/5 border-l-2 border-accent' : 'hover:bg-surface-raised/50 border-l-2 border-transparent'
+          ]"
+        >
+          <td class="py-1 px-1 text-center text-muted text-xs font-mono">{{ index + 1 }}</td>
+          
+          <!-- OEM 搜索框 -->
+          <td class="py-1 px-1 relative">
+            <input
+              :ref="el => setInputRef(el, index)"
+              v-model="row.oem"
+              @input="handleOemInput(index)"
+              @keydown="handleKeyDown($event, index)"
+              @focus="activeRowIndex = index"
+              type="text"
+              class="w-full bg-transparent text-left font-mono font-bold text-primary outline-none uppercase text-sm placeholder:text-muted/30 py-1 px-2 rounded hover:bg-surface-raised focus:bg-surface-raised transition-colors border-0"
+              :placeholder="$tv('Buscar OEM...')"
+            />
+            <!-- 下拉预览 -->
+            <div v-if="activeRowIndex === index && showDropdown && filteredParts.length > 0" class="absolute left-1 top-full mt-1 w-80 bg-surface rounded-lg shadow-xl border border-line overflow-hidden z-50">
+              <div
+                v-for="(part, idx) in filteredParts.slice(0, 5)"
+                :key="part.id"
+                @click.stop="selectPart(index, part)"
+                :class="[
+                  'px-3 py-2 cursor-pointer flex justify-between items-center border-b border-line/50 last:border-0 text-xs',
+                  idx === highlightedIndex ? 'bg-accent/10 border-l-2 border-accent' : 'hover:bg-surface-raised'
+                ]"
+              >
+                <div>
+                  <span class="font-mono font-bold text-accent">{{ part.oem }}</span>
+                  <span class="ml-2 text-primary">{{ part.name }}</span>
+                </div>
+                <div class="font-mono text-muted">$ {{ part.price.toFixed(2) }}</div>
+              </div>
+            </div>
+          </td>
+
+          <!-- 产品名称 -->
+          <td class="py-1 px-1 text-primary truncate text-sm" :title="row.name">
+            {{ row.name }}
+          </td>
+
+          <!-- 单价 -->
+          <td class="py-1 px-1 text-center">
+            <input
+              v-if="row.oem"
+              v-model.number="row.price"
+              @change="updatePrice(index)"
+              type="number"
+              step="0.01"
+              class="w-full bg-transparent text-center font-mono font-bold text-primary outline-none border-0 focus:ring-0 p-0 text-sm"
+            />
+            <span v-else class="text-primary font-mono text-sm opacity-50">-</span>
+          </td>
+          
+          <!-- 数量 -->
+          <td class="py-1 px-1 text-center">
+            <input
+              v-if="row.oem && row.id"
+              :ref="el => setQtyRef(el, index)"
+              v-model.number="row.quantity"
+              @change="updateQty(index)"
+              type="number"
+              min="1"
+              class="w-full bg-transparent text-center font-mono font-bold text-primary outline-none border-0 focus:ring-0 p-0 text-sm no-spinner"
+            />
+            <span v-else class="text-primary font-mono text-sm opacity-50">-</span>
+          </td>
+          
+          <!-- 单位 -->
+          <td class="py-1 px-1 text-center relative" @click.stop>
+            <!-- 下拉选择框（隐藏原生箭头，纯文字展示） -->
+            <select
+              v-if="row.oem && row.packaging_unit && row.packaging_unit !== '↑'"
+              v-model="row.unit_code"
+              @change="changeUnit(index)"
+              class="w-full bg-transparent text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none hover:text-accent transition-colors"
+            >
+              <option value="base" class="bg-surface text-primary">{{ row.base_unit === '↑' || !row.base_unit ? 'Unid' : row.base_unit }}</option>
+              <option value="box" class="bg-surface text-primary">{{ row.packaging_unit }}</option>
+            </select>
+            
+            <!-- 基础单位（不可选） -->
+            <span v-else-if="row.oem" class="text-xs font-bold text-primary">
+              {{ row.base_unit === '↑' || !row.base_unit ? 'Unid' : row.base_unit }}
+            </span>
+            
+            <!-- 空行 -->
+            <span v-else class="text-primary font-mono text-sm opacity-50">-</span>
+          </td>
+          
+          <!-- 小计 -->
+          <td class="py-1 px-1 text-right font-mono font-bold text-primary text-sm pr-4">
+            {{ row.price ? `$ ${(row.price * row.quantity).toFixed(2)}` : '-' }}
+          </td>
+          
+          <!-- 删除 -->
+          <td class="py-1 px-1 text-center">
+            <button v-if="row.oem" @click.stop="removeRow(index)" class="text-rose-500 hover:bg-rose-500/10 p-1 rounded-md transition-colors">
+              <Trash2 :size="16" />
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, nextTick, onMounted, watch, onUnmounted } from "vue";
+import { Trash2 } from "lucide-vue-next";
+
+const props = defineProps({
+  cartItems: { type: Array, required: true },
+  partsList: { type: Array, required: true },
+  selectedCartIndex: { type: Number, default: -1 },
+});
+
+const emit = defineEmits(["select-item", "update-cart", "duplicate-error"]);
+
+const displayRows = ref([]);
+const activeRowIndex = ref(0);
+const showDropdown = ref(false);
+const highlightedIndex = ref(0);
+const inputRefs = ref({});
+const qtyInputRefs = ref({});
+const containerRef = ref(null);
+
+const setInputRef = (el, index) => { if (el) inputRefs.value[index] = el; };
+const setQtyRef = (el, index) => { if (el) qtyInputRefs.value[index] = el; };
+
+const initRows = () => {
+  let rows = props.cartItems.map(item => ({ ...item, _key: Date.now() + Math.random() }));
+  while (rows.length < 20) {
+    rows.push({ _key: Date.now() + Math.random(), oem: "", name: "", price: 0, quantity: 1, id: null });
+  }
+  displayRows.value = rows;
+  nextTick(() => { inputRefs.value[0]?.focus(); });
+};
+
+onMounted(() => initRows());
+
+watch(() => props.cartItems.length, (newLen) => {
+  if (newLen === 0) {
+    displayRows.value = [];
+    initRows();
+    activeRowIndex.value = 0;
+  }
+});
+
+const filteredParts = computed(() => {
+  const q = displayRows.value[activeRowIndex.value]?.oem?.toLowerCase().trim();
+  if (!q) return [];
+  return props.partsList.filter(p => p.oem.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+});
+
+const handleOemInput = (index) => {
+  showDropdown.value = true;
+  highlightedIndex.value = 0;
+  if (!displayRows.value[index].oem) {
+    displayRows.value[index].name = "";
+    displayRows.value[index].price = 0;
+    displayRows.value[index].id = null;
+    emit("update-cart", displayRows.value.filter(r => r.id));
+  }
+};
+
+const handleKeyDown = (e, index) => {
+  if (showDropdown.value && filteredParts.value.length > 0) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      highlightedIndex.value = (highlightedIndex.value + 1) % Math.min(filteredParts.value.length, 5);
+      return;
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      highlightedIndex.value = (highlightedIndex.value - 1 + Math.min(filteredParts.value.length, 5)) % Math.min(filteredParts.value.length, 5);
+      return;
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (filteredParts.value[highlightedIndex.value]) {
+        selectPart(index, filteredParts.value[highlightedIndex.value]);
+      }
+      return;
+    } else if (e.key === "Escape") {
+      showDropdown.value = false;
+      return;
+    }
+  } else {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (index + 1 < displayRows.value.length) inputRefs.value[index + 1]?.focus();
+      return;
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (index > 0) inputRefs.value[index - 1]?.focus();
+      return;
+    } else if (e.key === "Enter") {
+       e.preventDefault();
+       if (displayRows.value[index].id) {
+          if (index + 1 < displayRows.value.length) inputRefs.value[index + 1]?.focus();
+       }
+       return;
+    }
+  }
+  if (e.key === "ArrowRight" && index !== -1) {
+    e.preventDefault();
+    qtyInputRefs.value[index]?.focus();
+  }
+};
+
+const selectPart = (index, part) => {
+  // 1. 全局查重：只要购物车里已经有这个商品，直接拦死！
+  const existingRowIndex = displayRows.value.findIndex(r => r.id === part.id && r.oem !== "");
+  
+  if (existingRowIndex !== -1) {
+    emit("duplicate-error", part.name);
+    
+    // 暴力清空当前输入
+    const row = displayRows.value[index];
+    row.oem = "";
+    row.name = "";
+    row.price = 0;
+    row.id = null;
+    showDropdown.value = false;
+    
+    // 重新获取焦点，不准留下任何脏数据
+    nextTick(() => {
+      if (inputRefs.value[index]) {
+        inputRefs.value[index].value = ""; // 强制 DOM 清空
+        inputRefs.value[index].focus();
+      }
+    });
+    return;
+  }
+
+  // 2. 正常填入
+  const row = displayRows.value[index];
+  row.oem = part.oem;
+  row.name = part.name;
+  row.id = part.id;
+  row.quantity = 1;
+  row.unit_code = "base";
+  row.base_price = part.price;
+  row.packaging_qty = part.packaging_qty || 1;
+  
+  // 容错处理那个该死的 ↑ 符号
+  row.base_unit = (part.base_unit && part.base_unit !== '↑') ? part.base_unit : '个';
+  row.packaging_unit = part.packaging_unit || null;
+  
+  row.packaging_price = part.mayorista_price || (part.price * row.packaging_qty);
+  row.price = part.price;
+  
+  showDropdown.value = false;
+  emit("update-cart", displayRows.value.filter(r => r.id));
+  
+  nextTick(() => {
+    if (index + 1 >= displayRows.value.length) {
+      displayRows.value.push({ _key: Date.now() + Math.random(), oem: "", name: "", price: 0, quantity: 1, id: null });
+    }
+    activeRowIndex.value = index + 1;
+    setTimeout(() => { inputRefs.value[index + 1]?.focus(); }, 10);
+  });
+};
+
+const toggleUnit = (index) => {
+  const row = displayRows.value[index];
+  if (!row || !row.oem || !row.packaging_unit) return;
+  
+  if (row.unit_code === "base") {
+    row.unit_code = "box";
+    row.price = row.packaging_price;
+  } else {
+    row.unit_code = "base";
+    row.price = row.base_price;
+  }
+  
+  emit("update-cart", displayRows.value.filter(r => r.id));
+};
+
+const changeUnit = (index) => {
+  const row = displayRows.value[index];
+  if (!row) return;
+  
+  if (row.unit_code === "box") {
+    row.price = row.packaging_price;
+  } else {
+    row.price = row.base_price;
+  }
+  
+  emit("update-cart", displayRows.value.filter(r => r.id));
+};
+
+const updatePrice = (index) => {
+  const row = displayRows.value[index];
+  if (row && row.price < 0) row.price = 0;
+  emit("update-cart", displayRows.value.filter(r => r.id));
+};
+
+const updateQty = (index) => {
+  emit("update-cart", displayRows.value.filter(r => r.id));
+};
+
+const removeRow = (index) => {
+  displayRows.value[index] = { _key: Date.now() + Math.random(), oem: "", name: "", price: 0, quantity: 1, id: null };
+  emit("update-cart", displayRows.value.filter(r => r.id));
+};
+
+
+
+const isScrolling = ref(false);
+let scrollTimer = null;
+
+const handleScroll = () => {
+  isScrolling.value = true;
+  if (scrollTimer) clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => {
+    isScrolling.value = false;
+  }, 800); // 停止滚动 800ms 后淡出
+};
+
+defineExpose({
+  focusFirstEmptyRow: () => {
+    const idx = displayRows.value.findIndex(r => !r.id);
+    if (idx !== -1) inputRefs.value[idx]?.focus();
+  }
+});
+
+onUnmounted(() => {
+  if (scrollTimer) clearTimeout(scrollTimer);
+});
+</script>
+
+<style scoped>
+/* 极细滚动条宽度 */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+/* 轨道透明 */
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 滑块默认隐藏，但加上过渡动画 */
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 4px;
+  transition: background-color 0.5s ease; /* 0.5秒平滑淡出 */
+}
+
+/* 当 is-scrolling 类存在时，滑块显示（半透明灰） */
+.custom-scrollbar.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.5);
+  transition: background-color 0s; /* 出现时不需要过渡，瞬间出现 */
+}
+
+/* 隐藏数字输入框的上下小箭头 */
+.no-spinner::-webkit-inner-spin-button,
+.no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.no-spinner {
+  -moz-appearance: textfield;
+}
+</style>

@@ -1,0 +1,486 @@
+"""全部数据表定义（统一 SQLModel）。"""
+
+from datetime import datetime, timezone, timedelta
+from app.utils.timezone import VENEZUELA_TZ
+from typing import List, Optional
+import json
+
+from pydantic import NaiveDatetime
+from sqlalchemy import Index
+from sqlmodel import Field, Relationship, SQLModel, Column, Text
+
+# 细粒度权限定义
+ALL_PERMISSIONS = [
+    "pos:access", "pos:checkout", "pos:refund", "pos:hold", "pos:discount",
+    "parts:view", "parts:manage", "parts:import",
+    "clients:view", "clients:manage", "fiado:pay",
+    "quotations:export", "procurement:view", "procurement:manage",
+    "financial:view", "financial:manage", "shift:report", "transactions:history",
+    "settings:manage", "db:maintenance", "users:manage"
+]
+
+
+# ══════════════════════════ 库存与商品 ══════════════════════════
+
+
+class Unit(SQLModel, table=True):
+    __tablename__ = "units"
+    
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True, max_length=50)
+
+class Category(SQLModel, table=True):
+    __tablename__ = "categories"
+    
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True, max_length=100)
+
+
+class PriceAdjustmentLog(SQLModel, table=True):
+    __tablename__ = "price_adjustment_logs"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    operator: str = Field(max_length=100)
+    timestamp: str = Field(default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"))
+    adjustment_type: str = Field(max_length=20) # "percent" or "fixed"
+    adjustment_value: float
+    affected_count: int
+    filter_summary: str = Field(max_length=255)
+    details: Optional[str] = Field(default=None) # JSON 字符串，记录具体商品
+
+class Product(SQLModel, table=True):
+    __tablename__ = "products"
+    # 同一 OEM 允许存在多个品牌，但 (oem, brand) 必须唯一
+    __table_args__ = (
+        Index("uq_product_oem_brand", "oem", "brand", unique=True),
+        Index("uq_product_barcode", "barcode", unique=True),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    oem: str = Field(index=True)
+    name: str
+    brand: str = Field(default="GENERAL")
+    category: str = Field(default="Sin categoría")
+    stock: int = Field(default=0)
+    base_unit: str = Field(default="个")
+    packaging_unit: str = Field(default="箱")
+    packaging_qty: int = Field(default=1)
+
+    price: float = Field(default=0.0)
+    cost_price: float = Field(default=0.0)
+    bin_location: str = Field(default="Estante A-1")
+    image_url: str = Field(default="")
+    cross_references: str = Field(default="")
+    tax_rate: float = Field(default=0.16)
+    
+    # 🌟 补全这些字段，否则数据库会报错
+    min_stock: int = Field(default=0)
+    max_stock: int = Field(default=9999)
+    taller_price: float = Field(default=0.0)
+    mayorista_price: float = Field(default=0.0)
+    barcode: Optional[str] = Field(default=None)
+
+
+class InventoryTransaction(SQLModel, table=True):
+    __tablename__ = "inventorytransaction"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    part_id: Optional[int] = Field(default=None, foreign_key="products.id", index=True) # 🌟 新增：精确关联商品ID
+    part_oem: str = Field(index=True) # 保留兼容老数据
+    part_name: str
+    type: str
+    quantity: int
+    balance_after: Optional[int] = Field(default=None) # 🌟 新增：操作后的库存结余
+    unit_price: float
+    total_amount: float
+    customer_or_supplier: str
+    operator: Optional[str] = Field(default=None, max_length=100)
+    batch_no: Optional[str] = Field(default=None, max_length=64)
+    reason: Optional[str] = Field(default=None, max_length=100)
+    authorized_by: Optional[str] = Field(default=None, max_length=100)
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+# ══════════════════════════ 客户与挂账 ══════════════════════════
+class Client(SQLModel, table=True):
+    __tablename__ = "client"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    client_code: Optional[str] = Field(default=None, index=True) # 手动输入客户编号
+    name: str = Field(index=True)
+    store_name: Optional[str] = Field(default=None)
+    phone: Optional[str] = Field(default="")
+    address: Optional[str] = Field(default="")
+    rif_or_cedula: Optional[str] = Field(default="")
+    client_type: Optional[str] = Field(default="Regular")
+    debt: float = Field(default=0.0)
+    credit_limit: float = Field(default=500.0)
+    notes: Optional[str] = Field(default="")
+    
+    # 🌟 新增：是否为 SENIAT 特殊纳税人（需代扣 IVA）
+    is_special_taxpayer: bool = Field(default=False)
+    payment_terms: int = Field(default=30, sa_column_kwargs={"server_default": "30"}) # 账期天数
+    
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class ClientPaymentRecord(SQLModel, table=True):
+    __tablename__ = "clientpaymentrecord"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    client_id: Optional[int] = Field(default=None, foreign_key="client.id", index=True)  # 🌟 修复：补上缺失的外键关联
+    client_name: str = Field(index=True)
+    amount_usd: float
+    payment_method: str
+    reference_no: Optional[str] = Field(default="")
+    request_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=64)
+    notes: Optional[str] = Field(default="")
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+# ══════════════════════════ 采购与供应商 ══════════════════════════
+class Supplier(SQLModel, table=True):
+    __tablename__ = "suppliers"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True, max_length=150)
+    contact_person: Optional[str] = Field(default=None, max_length=100)
+    phone: Optional[str] = Field(default=None, max_length=50)
+    address: Optional[str] = Field(default=None)
+    debt_usd: float = Field(default=0.0)
+    payment_terms: int = Field(default=30)          # 账期天数（0=即付）
+    credit_limit: float = Field(default=5000.0)       # 信用额度（0=不限）
+    updated_at: Optional[NaiveDatetime] = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
+
+    purchase_orders: List["PurchaseOrder"] = Relationship(back_populates="supplier")
+
+
+class PurchaseOrder(SQLModel, table=True):
+    __tablename__ = "purchase_orders"
+    __table_args__ = (
+        Index("ix_po_supplier_status", "supplier_id", "status"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    po_no: str = Field(index=True, unique=True, max_length=50)
+    supplier_id: int = Field(foreign_key="suppliers.id")
+    status: str = Field(default="PENDING", max_length=30)
+    total_amount_usd: float = Field(default=0.0)
+    paid_amount_usd: float = Field(default=0.0)       # 已付金额
+    payment_status: str = Field(default="UNPAID", max_length=30) # UNPAID / PARTIAL / PAID
+    due_date: Optional[NaiveDatetime] = Field(default=None)      # 到期日
+    items_json: str
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
+    received_at: Optional[NaiveDatetime] = Field(default=None)
+
+    supplier: Optional[Supplier] = Relationship(back_populates="purchase_orders")
+
+
+# ══════════════════════════ POS 销售订单 ══════════════════════════
+_VENEZUELA_TZ = VENEZUELA_TZ  # 向后兼容别名，新代码请用 VENEZUELA_TZ
+
+
+class Order(SQLModel, table=True):
+    __tablename__ = "orders"
+    __table_args__ = (
+        Index("ix_orders_status_created", "status", "created_at"),
+        Index("ix_orders_due_date", "due_date"),
+        Index("ix_orders_client_payment", "client_id", "payment_status"),
+        {"extend_existing": True}
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    order_no: str = Field(index=True, unique=True, max_length=50)
+    client_name: str = Field(max_length=150)
+    # 精确指向挂账客户；老订单可能为空，退款时才回退到按姓名匹配
+    client_id: Optional[int] = Field(default=None, foreign_key="client.id", index=True)
+    # 幂等键：同一 request_id 只会创建一张订单（SQLite 允许多个 NULL）
+    request_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=64)
+    operator: str = Field(max_length=100)
+    
+    base_amount_usd: float = Field(default=0.0)
+    tax_amount_usd: float = Field(default=0.0)
+    igtf_amount_usd: float = Field(default=0.0)
+    
+    total_usd: float
+    total_bs: float
+    bcv_rate: float
+    payment_method: str = Field(max_length=50)
+    payment_reference: Optional[str] = Field(default=None, max_length=150)
+    payment_splits: Optional[str] = Field(default=None) # 🌟 新增：存 JSON 格式的混合支付明细
+    status: str = Field(default="COMPLETED", max_length=30)
+    paid_at_sale_usd: float = Field(default=0.0)
+    paid_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
+    payment_status: str = Field(default="PAID", max_length=30, sa_column_kwargs={"server_default": "PAID"})
+    due_date: Optional[NaiveDatetime] = Field(default=None)
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    )
+
+    items: List["OrderItem"] = Relationship(
+        back_populates="order",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class OrderRefundRecord(SQLModel, table=True):
+    __tablename__ = "order_refund_records"
+    __table_args__ = (
+        Index("ix_order_refund_records_order_id", "order_id", unique=True),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    order_id: int = Field(foreign_key="orders.id")
+    client_id: Optional[int] = Field(default=None, foreign_key="client.id", index=True)
+    refund_amount_usd: float
+    returned_paid_usd: float
+    reversed_debt_usd: float
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    )
+    created_by: str = Field(max_length=100)
+
+
+class OrderItem(SQLModel, table=True):
+    __tablename__ = "order_items"
+    __table_args__ = (
+        Index("ix_order_items_order_id", "order_id"),
+        {"extend_existing": True}
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    order_id: int = Field(foreign_key="orders.id")
+    part_id: Optional[int] = Field(default=None, foreign_key="products.id", index=True)
+    oem: str = Field(max_length=100)
+    name: str = Field(max_length=150)
+    quantity: int
+    price_usd: float
+    subtotal_usd: float
+    
+    # 🌟 新增：卖出那一刻的商品真实成本快照
+    cost_price_usd: float = Field(default=0.0) 
+
+    tax_rate: float = Field(default=0.16)
+    base_subtotal_usd: float = Field(default=0.0)
+    tax_subtotal_usd: float = Field(default=0.0)
+
+    # 🌟 大段3.A：多单位支持
+    # unit_code: 销售单位；None = 主单位，见 fmcg_product_unit
+    # base_quantity: 实际扣库存的 base 单位数量；老订单恒等于 quantity
+    unit_code: Optional[str] = Field(default=None, max_length=32)
+    base_quantity: int = Field(default=0)
+
+    order: Optional[Order] = Relationship(back_populates="items")
+
+
+# ══════════════════════════ 报价单 ══════════════════════════
+class QuotationRecord(SQLModel, table=True):
+    __tablename__ = "quotationrecord"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    quotation_no: str = Field(index=True)
+    client_id: Optional[int] = Field(default=None) # 🌟 恢复客户ID
+    client_name: str
+    total_usd: float
+    total_bs: float
+    bcv_rate: float
+    lang: str
+    items_json: str
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    converted_order_id: Optional[int] = Field(default=None)
+    converted_at: Optional[NaiveDatetime] = Field(default=None)
+
+
+# ══════════════════════════ 收银班结 ══════════════════════════
+class CashRegisterSession(SQLModel, table=True):
+    __tablename__ = "cashregistersession"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    closed_at: str = Field(default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M"))
+    operator: str = Field(default="Elias")
+    bcv_rate_snapshot: float = Field(default=0.0)
+    
+    total_base_amount_usd: float = Field(default=0.0)
+    total_iva_amount_usd: float = Field(default=0.0)
+    total_igtf_amount_usd: float = Field(default=0.0)
+
+    system_cash_usd: float = Field(default=0.0)
+    system_zelle: float = Field(default=0.0)
+    system_pago_movil: float = Field(default=0.0)   # Bs
+    system_transfer_bs: float = Field(default=0.0)  # Bs
+    system_usdt: float = Field(default=0.0)
+    system_card_pos: float = Field(default=0.0)     # Bs
+    system_cash_bs: float = Field(default=0.0)      # Bs
+    actual_cash_usd: float = Field(default=0.0)
+    actual_zelle: float = Field(default=0.0)
+    actual_pago_movil: float = Field(default=0.0)   # Bs
+    actual_transfer_bs: float = Field(default=0.0)  # Bs
+    actual_usdt: float = Field(default=0.0)
+    actual_card_pos: float = Field(default=0.0)     # Bs
+    actual_cash_bs: float = Field(default=0.0)      # Bs
+    total_revenue_usd: float = Field(default=0.0)
+    notes: Optional[str] = Field(default="")
+
+
+# ══════════════════════════ 日常开支 (Gastos) ══════════════════════════
+class Expense(SQLModel, table=True):
+    __tablename__ = "expenses"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    category: str = Field(index=True, max_length=50)
+    description: str = Field(default="", max_length=255)
+    amount: float = Field(default=0.0)
+    currency: str = Field(default="USD", max_length=10)
+    exchange_rate: float = Field(default=1.0)
+    payment_method: str = Field(default="Cash_USD", max_length=50)
+    receipt_url: str = Field(default="")
+    created_by: str = Field(default="Admin", max_length=50)
+    # 业务日期必须用委内瑞拉时区，与 Order.created_at 同源。
+    # datetime.now() 是服务器本地时间（CI = UTC），当地 20:00 后会被记成"明天"，
+    # 导致前端按"今天"过滤财务报表时查不到刚录入的开支。
+    expense_date: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d")
+    )
+    # created_at 用 UTC：这是「录入系统」的时间，用于日结（现金流视角）。
+    # 和 expense_date（业务归属日）语义不同，见 docs/architecture/timezone-policy.md「双日期字段」。
+    created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class HeldOrder(SQLModel, table=True):
+    __tablename__ = "held_orders"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    hold_no: str = Field(index=True)
+    client_name: str
+    payment_method: str
+    items_json: str
+    total_amount: float
+    timestamp: str
+
+class SupplierPaymentRecord(SQLModel, table=True):
+    __tablename__ = "supplierpaymentrecord"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    supplier_id: int = Field(foreign_key="suppliers.id", index=True)
+    supplier_name: str
+    amount_usd: float
+    currency: str = Field(default="USD")  # 记录原币种
+    original_amount: float = Field(default=0.0)  # 原币金额
+    exchange_rate: float = Field(default=1.0)  # 当时的汇率
+    payment_method: str
+    reference_no: Optional[str] = Field(default="")
+    notes: Optional[str] = Field(default="")
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
+
+class SystemSettings(SQLModel, table=True):
+    __tablename__ = "system_settings"
+    
+    id: int = Field(default=1, primary_key=True) # 强制单行表
+    company_name: str = Field(default="TOSTIYK (TK) - AUTOPARTES VENEZUELA")
+    rif: str = Field(default="J-00000000-0")
+    address: str = Field(default="Valera, Estado Trujillo, Venezuela")
+    phone: str = Field(default="+58 412-0000000")
+    email: str = Field(default="tostiyk.ventas@gmail.com")
+    bcv_rate: float = Field(default=36.50)
+
+
+__all__ = [
+    "ALL_PERMISSIONS",
+    "Product",
+    "InventoryTransaction",
+    "Client",
+    "ClientPaymentRecord",
+    "Supplier",
+    "PurchaseOrder",
+    "Order",
+    "OrderItem",
+    "QuotationRecord",
+    "CashRegisterSession",
+    "AdminUser",
+    "StaffUser",
+    "AuditLog",
+    "HeldOrder",
+    "Expense",
+    "SystemSettings",
+]
+
+
+
+
+
+# ══════════════════════════ 账号与审计 ══════════════════════════
+class AdminUser(SQLModel, table=True):
+    __tablename__ = "adminuser"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True)
+    password_hash: str
+    role: str = Field(default="super_admin")
+    token_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class StaffUser(SQLModel, table=True):
+    __tablename__ = "staffuser"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True)
+    password_hash: str
+    role: str = Field(default="staff")
+    permissions_json: str = Field(default="[]", sa_column=Column(Text))
+    token_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+
+    @property
+    def permissions(self) -> list[str]:
+        try:
+            return json.loads(self.permissions_json)
+        except Exception:
+            return []
+
+    @permissions.setter
+    def permissions(self, perm_list: list[str]):
+        self.permissions_json = json.dumps(perm_list)
+
+
+class AuditLog(SQLModel, table=True):
+    __tablename__ = "auditlog"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True)
+    role: str = Field(default="staff")
+    action: str
+    details: str
+    ip_address: Optional[str] = Field(default=None)
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    )
+
+
+__all__ = [
+    "ALL_PERMISSIONS",
+    "Product",
+    "InventoryTransaction",
+    "Client",
+    "ClientPaymentRecord",
+    "Supplier",
+    "PurchaseOrder",
+    "Order",
+    "OrderItem",
+    "QuotationRecord",
+    "CashRegisterSession",
+    "AdminUser",
+    "StaffUser",
+    "AuditLog",
+    "HeldOrder",
+    "Expense",
+    "SystemSettings",
+]
