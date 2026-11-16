@@ -39,6 +39,35 @@ def test_download_a4_pdf_by_order_id(client: TestClient, session: Session):
     assert res.content.startswith(b"%PDF")
 
 
+def test_quotations_list_exposes_pos_fields(client: TestClient, session: Session):
+    record = QuotationRecord(
+        quotation_no="A4-QUOTE-FIELDS",
+        client_name="Cliente POS",
+        operator="cajero1",
+        total_usd=12.5,
+        total_bs=456.25,
+        bcv_rate=36.5,
+        lang="es",
+        items_json="[]",
+    )
+    session.add(record)
+    session.commit()
+    session.refresh(record)
+
+    res = client.get("/api/quotations")
+    assert res.status_code == 200, res.text
+    row = next(
+        item
+        for item in res.json()
+        if item["quotation_no"] == "A4-QUOTE-FIELDS"
+    )
+    assert row["client_name"] == "Cliente POS"
+    assert row["total_usd"] == 12.5
+    assert row["created_at"]
+    assert row["operator"] == "cajero1"
+    assert row["status"] == "QUOTED"
+
+
 def test_download_a4_pdf_by_quotation_id(client: TestClient, session: Session):
     record = QuotationRecord(
         quotation_no="A4-QUOTE-001",

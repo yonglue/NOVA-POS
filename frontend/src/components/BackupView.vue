@@ -766,5 +766,7 @@ const uploadCsv = () => {
 };
 
 const closeImportReport = () => { showImportReport.value = false; };
-const downloadTemplate = () => { window.open(apiUrl("/api/export/template/parts"), "_blank"); };
+const downloadTemplate = () => {
+  apiDownload("/api/export/template/parts", "TOS_Parts_Template.csv");
+};
 </script>

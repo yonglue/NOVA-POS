@@ -289,6 +289,7 @@ class QuotationRecord(SQLModel, table=True):
     quotation_no: str = Field(index=True)
     client_id: Optional[int] = Field(default=None) # 🌟 恢复客户ID
     client_name: str
+    operator: Optional[str] = Field(default=None, max_length=100)
     total_usd: float
     total_bs: float
     bcv_rate: float

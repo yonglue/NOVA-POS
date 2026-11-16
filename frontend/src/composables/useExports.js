@@ -1,4 +1,3 @@
-import { apiUrl } from "../utils/api";
 import { apiDownload } from "../utils/download";
 
 export function useExports() {
@@ -24,7 +23,7 @@ export function useExports() {
   const downloadDatabaseBackup = () =>
     apiDownload("/api/backup/download", "tos_backup.db");
   const downloadPartsTemplate = () =>
-    window.open(apiUrl("/api/export/template/parts"), "_blank");
+    apiDownload("/api/export/template/parts", "TOS_Parts_Template.csv");
   return {
     exportTransactionsExcel,
     exportPartsExcel,

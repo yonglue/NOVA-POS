@@ -41,14 +41,28 @@ class _PdfItemAdapter:
         self.brand = ""
 
 
-@router.get("/api/quotations", response_model=List[QuotationRecord])
+@router.get("/api/quotations")
 def get_quotations(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
 ):
-    return session.exec(
+    """历史报价单列表（主页/POS 共用同一接口）。"""
+    records = session.exec(
         select(QuotationRecord).order_by(QuotationRecord.id.desc()).limit(500)
     ).all()
+    result = []
+    for record in records:
+        data = record.model_dump()
+        # 统一字段：老数据没有 operator / created_at 时给前端稳定的结构
+        data["operator"] = record.operator or "Admin"
+        data["created_at"] = (
+            record.timestamp.isoformat() if record.timestamp else None
+        )
+        data["status"] = (
+            "CONVERTED" if record.converted_order_id else "QUOTED"
+        )
+        result.append(data)
+    return result
 
 
 @router.delete("/api/quotations/{quotation_id}")
@@ -118,6 +132,7 @@ def generate_and_save_quotation(
     record = QuotationRecord(
         quotation_no=quotation_no,
         client_name=client_name,
+        operator=actor.username,
         total_usd=total_usd,
         total_bs=total_bs,
         bcv_rate=float(bcv_rate),

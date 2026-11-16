@@ -1005,7 +1005,7 @@ import {
 const paymentPanelRef = ref(null);
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { apiFetch, apiUrl, formatApiError, readApiError } from "../utils/api";
+import { apiFetch, formatApiError, readApiError } from "../utils/api";
 import { useI18n, localize } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import PosCartTable from "./pos/PosCartTable.vue";
@@ -2103,28 +2103,66 @@ const openHistoryModal = async () => {
   historyModalVisible.value = true;
 };
 
-const printA4Pdf = (record) => {
+const isPrintingA4 = ref(false);
+
+const printA4Pdf = async (record) => {
   const rawId = record?.dbId ?? record?.order_id ?? record?.id;
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) {
     showToast(localize("No se pudo identificar el documento."), "error");
     return;
   }
+  if (isPrintingA4.value) return;
+
   // 历史订单用 order；历史报价单没有 dbId/orderId，用 quotation 避免同 ID 撞车
   const isQuotation =
     Boolean(record?.quotation_no) &&
     record?.dbId == null &&
     record?.orderId == null;
   const source = isQuotation ? "quotation" : "order";
-  const win = window.open(
-    apiUrl(`/api/quotations/download/${id}?source=${source}`),
-    "_blank",
-  );
+
+  // 先同步打开空白页，保住用户手势，避免 await 后被浏览器拦弹窗
+  const win = window.open("about:blank", "_blank");
   if (!win) {
     showToast(
       localize("Habilite las ventanas emergentes para imprimir."),
       "error",
     );
+    return;
+  }
+  try {
+    win.document.title = "Cargando PDF...";
+    win.document.body.textContent = "Cargando PDF...";
+  } catch (_) {
+    /* about:blank 跨域限制时忽略 */
+  }
+
+  isPrintingA4.value = true;
+  try {
+    // 关键：用 apiFetch 带 Authorization 头，不能再 window.open 受保护 API
+    const res = await apiFetch(
+      `/api/quotations/download/${id}?source=${source}`,
+    );
+    if (!res.ok) {
+      throw new Error(await readApiError(res));
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    if (win.closed) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+    win.location.replace(url);
+    // 给浏览器足够时间加载 PDF，再释放临时 URL
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+  } catch (e) {
+    if (win && !win.closed) win.close();
+    showToast(
+      e?.message || localize("No se pudo generar el PDF."),
+      "error",
+    );
+  } finally {
+    isPrintingA4.value = false;
   }
 };
 
