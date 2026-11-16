@@ -103,6 +103,41 @@ def get_parts(
     return session.exec(select(Product)).all()
 
 
+@router.get("/api/parts/units")
+def get_product_units(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """返回 FMCG 多包装单位（按商品分组的前端合并用）。
+
+    没有安装/启用 FMCG 表时返回空数组，POS 仍可回退到
+    Product.base_unit / packaging_unit。
+    """
+    try:
+        from app.plugins.fmcg.models import ProductUnit
+
+        units = session.exec(
+            select(ProductUnit).order_by(
+                ProductUnit.product_id,
+                ProductUnit.is_base.desc(),
+                ProductUnit.qty_per_base,
+            )
+        ).all()
+        return [
+            {
+                "product_id": unit.product_id,
+                "code": unit.code,
+                "name": unit.name,
+                "is_base": unit.is_base,
+                "qty_per_base": float(unit.qty_per_base),
+            }
+            for unit in units
+        ]
+    except Exception as exc:
+        logger.warning("No se pudieron leer las unidades FMCG: %s", exc)
+        return []
+
+
 def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor, session: Session):
     """create_part 的核心逻辑（multipart 与 JSON 两个端点共享）。"""
     oem = payload.oem

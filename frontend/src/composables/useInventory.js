@@ -64,8 +64,38 @@ export function useInventory() {
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data)) {
+        // 先秒出商品列表，FMCG 单位接口失败/慢也不能阻塞 POS 加购
         partsList.value = data;
         putParts(data).catch(() => {});
+
+        // 再把 FMCG 多包装单位合并进商品对象，单位下拉框才能拿到 units 数组。
+        // 老部署没有该接口时静默回退到 Product.base_unit / packaging_unit。
+        try {
+          const unitsRes = await apiFetch("/api/parts/units");
+          if (unitsRes.ok) {
+            const units = await unitsRes.json();
+            if (Array.isArray(units)) {
+              const byProduct = new Map();
+              for (const unit of units) {
+                const list = byProduct.get(unit.product_id) || [];
+                list.push(unit);
+                byProduct.set(unit.product_id, list);
+              }
+              const enriched = data.map((part) => {
+                const productUnits = byProduct.get(part.id) || [];
+                return {
+                  ...part,
+                  units: productUnits,
+                  has_any_units: productUnits.length > 0,
+                };
+              });
+              partsList.value = enriched;
+              putParts(enriched).catch(() => {});
+            }
+          }
+        } catch (_) {
+          /* 没有 FMCG 接口时继续用 Product 上的基础/包装单位 */
+        }
       }
     } catch (e) {
       // 网络错：如果 partsList 还空，再兜底一次缓存

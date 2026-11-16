@@ -94,18 +94,18 @@
           <td class="py-1 px-1 text-center relative" @click.stop>
             <!-- 下拉选择框（隐藏原生箭头，纯文字展示） -->
             <select
-              v-if="row.oem && row.packaging_unit && row.packaging_unit !== '↑'"
+              v-if="row.oem && hasPackagingUnit(row)"
               v-model="row.unit_code"
               @change="changeUnit(index)"
               class="w-full bg-transparent text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none hover:text-accent transition-colors"
             >
-              <option value="base" class="bg-surface text-primary">{{ row.base_unit === '↑' || !row.base_unit ? 'Unid' : row.base_unit }}</option>
-              <option value="box" class="bg-surface text-primary">{{ row.packaging_unit }}</option>
+              <option value="base" class="bg-surface text-primary">{{ baseUnitLabel(row) }}</option>
+              <option :value="boxUnitCode(row)" class="bg-surface text-primary">{{ packagingUnitLabel(row) }}</option>
             </select>
             
             <!-- 基础单位（不可选） -->
             <span v-else-if="row.oem" class="text-xs font-bold text-primary">
-              {{ row.base_unit === '↑' || !row.base_unit ? 'Unid' : row.base_unit }}
+              {{ baseUnitLabel(row) }}
             </span>
             
             <!-- 空行 -->
@@ -178,6 +178,49 @@ const filteredParts = computed(() => {
   if (!q) return [];
   return props.partsList.filter(p => p.oem.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
 });
+
+const FMCG_BASE_FALLBACK = "Unidad";
+const FMCG_BOX_FALLBACK = "Caja";
+
+const fmcgUnit = (row, isBase) => {
+  const units = Array.isArray(row?.units) ? row.units : [];
+  return units.find((unit) => Boolean(unit.is_base) === isBase);
+};
+
+const packagingQtyFor = (part) => {
+  const boxUnit = Array.isArray(part?.units)
+    ? part.units.find((unit) => !unit.is_base)
+    : null;
+  return Math.max(
+    1,
+    Math.trunc(Number(boxUnit?.qty_per_base ?? part?.packaging_qty) || 1),
+  );
+};
+
+const baseUnitLabel = (row) => {
+  const fmcgBase = fmcgUnit(row, true);
+  const raw = String(fmcgBase?.name || row?.base_unit || "").trim();
+  const packaging = String(
+    fmcgUnit(row, false)?.name || row?.packaging_unit || "",
+  ).trim();
+  // 数据里 base_unit 和 packaging_unit 同为 "Caja" 时，两个 option 会重名；
+  // 此时基础单位显示 Unidad，避免下拉框看起来只有包装单位。
+  if (!raw || raw === "↑" || raw === packaging) return FMCG_BASE_FALLBACK;
+  return raw;
+};
+
+const packagingUnitLabel = (row) => {
+  const fmcgBox = fmcgUnit(row, false);
+  const raw = String(fmcgBox?.name || row?.packaging_unit || "").trim();
+  if (!raw || raw === "↑") return FMCG_BOX_FALLBACK;
+  return raw;
+};
+
+const boxUnitCode = (row) => fmcgUnit(row, false)?.code || "box";
+
+const hasPackagingUnit = (row) =>
+  Boolean(row?.packaging_unit && row.packaging_unit !== "↑") ||
+  (Array.isArray(row?.units) && row.units.some((unit) => !unit.is_base));
 
 const handleOemInput = (index) => {
   showDropdown.value = true;
@@ -273,7 +316,9 @@ const selectPart = (index, part) => {
   row.unit_code = "base";
   const basePrice = pickPrice(part, props.clientType);
   row.base_price = basePrice;
-  row.packaging_qty = Math.max(1, Number(part.packaging_qty) || 1);
+  row.packaging_qty = packagingQtyFor(part);
+  row.units = Array.isArray(part.units) ? part.units : [];
+  row.has_any_units = row.units.length > 0 || Boolean(part.has_any_units);
   
   // 容错处理那个该死的 ↑ 符号
   row.base_unit = (part.base_unit && part.base_unit !== '↑') ? part.base_unit : '个';
@@ -299,29 +344,23 @@ const selectPart = (index, part) => {
 
 const toggleUnit = (index) => {
   const row = displayRows.value[index];
-  if (!row || !row.oem || !row.packaging_unit) return;
-  
-  if (row.unit_code === "base") {
-    row.unit_code = "box";
-    row.price = row.packaging_price;
-  } else {
-    row.unit_code = "base";
-    row.price = row.base_price;
-  }
-  
+  if (!row || !row.oem || !hasPackagingUnit(row)) return;
+
+  row.unit_code = row.unit_code === "base" ? boxUnitCode(row) : "base";
+  row.price =
+    row.unit_code === "base" ? row.base_price : row.packaging_price;
+
   emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 
 const changeUnit = (index) => {
   const row = displayRows.value[index];
   if (!row) return;
-  
-  if (row.unit_code === "box") {
-    row.price = row.packaging_price;
-  } else {
-    row.price = row.base_price;
-  }
-  
+
+  // 非 base 都视为包装单位（FMCG code 可能是 "box"/"caja" 等）
+  row.price =
+    row.unit_code === "base" ? row.base_price : row.packaging_price;
+
   emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 

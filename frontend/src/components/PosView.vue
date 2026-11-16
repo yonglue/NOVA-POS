@@ -1784,6 +1784,35 @@ const filteredParts = computed(() => {
     .slice(0, 10);
 });
 
+const packagingQtyFor = (part) => {
+  const boxUnit = Array.isArray(part?.units)
+    ? part.units.find((unit) => !unit.is_base)
+    : null;
+  return Math.max(
+    1,
+    Math.trunc(Number(boxUnit?.qty_per_base ?? part?.packaging_qty) || 1),
+  );
+};
+
+const fmcgUnitName = (item, isBase) => {
+  const unit = Array.isArray(item?.units)
+    ? item.units.find((candidate) => Boolean(candidate.is_base) === isBase)
+    : null;
+  return String(
+    unit?.name || (isBase ? item?.base_unit : item?.packaging_unit) || "",
+  ).trim();
+};
+
+const displayUnitLabel = (item) => {
+  const isPackaging = (item?.unit_code || "base") !== "base";
+  const base = fmcgUnitName(item, true);
+  const packaging = fmcgUnitName(item, false);
+  if (isPackaging) return packaging || "Caja";
+  // base_unit 与 packaging_unit 同名时，基础单位显示 Unidad，避免小票也出现两个 Caja
+  if (!base || base === "↑" || base === packaging) return "Unidad";
+  return base;
+};
+
 const selectAndAddToCart = (part) => {
   if (part.stock <= 0) {
     showToast(`${tExt.value.toastStockError}: ${part.oem}`, "error");
@@ -1797,7 +1826,7 @@ const selectAndAddToCart = (part) => {
     existing.base_quantity = existing.quantity; // 该分支只命中 base 单位
   } else {
     const basePrice = pickPrice(part, selectedClientDetails.value?.client_type);
-    const packagingQty = Math.max(1, Number(part.packaging_qty) || 1);
+    const packagingQty = packagingQtyFor(part);
     props.cartItems.push({
       id: part.id,
       oem: part.oem,
@@ -1815,6 +1844,10 @@ const selectAndAddToCart = (part) => {
       base_unit: part.base_unit || "个",
       packaging_unit: part.packaging_unit || "箱",
       packaging_qty: packagingQty,
+      units: Array.isArray(part.units) ? part.units : [],
+      has_any_units:
+        (Array.isArray(part.units) && part.units.length > 0) ||
+        Boolean(part.has_any_units),
     });
   }
   deskSearchQuery.value = "";
@@ -1834,9 +1867,13 @@ const updateCartUnit = (index, unitCode) => {
   if (part) {
     // 切换单位时按当前客户等级重新取基础价，再乘换算率得到箱价
     item.base_price = pickPrice(part, selectedClientDetails.value?.client_type);
-    item.packaging_qty = Math.max(1, Number(part.packaging_qty) || 1);
+    item.packaging_qty = packagingQtyFor(part);
     item.base_unit = part.base_unit || "个";
     item.packaging_unit = part.packaging_unit || "箱";
+    item.units = Array.isArray(part.units) ? part.units : [];
+    item.has_any_units =
+      (Array.isArray(part.units) && part.units.length > 0) ||
+      Boolean(part.has_any_units);
     item.packaging_price = item.base_price * item.packaging_qty;
   } else {
     if (item.base_price == null) item.base_price = Number(item.price) || 0;
@@ -1845,8 +1882,9 @@ const updateCartUnit = (index, unitCode) => {
   }
 
   item.unit_code = unitCode;
+  // 非 base 都视为包装单位（FMCG code 可能是 "box"/"caja" 等）
   item.price =
-    item.unit_code === "box" ? item.packaging_price : item.base_price;
+    item.unit_code === "base" ? item.base_price : item.packaging_price;
 };
 
 const handleSearchKeydown = (e) => {
@@ -2270,7 +2308,8 @@ const confirmAndPrint = async (overridePin = null) => {
     const belowCostItems = props.cartItems.filter(
       (i) =>
         i.price <
-        (i.cost_price || 0) * (i.unit_code === "box" ? i.packaging_qty : 1),
+        (i.cost_price || 0) *
+          ((i.unit_code || "base") !== "base" ? i.packaging_qty : 1),
     );
     if (belowCostItems.length > 0) {
       belowCostModalVisible.value = true;
@@ -2399,10 +2438,7 @@ const confirmAndPrint = async (overridePin = null) => {
         name: item.name,
         oem: item.oem || "",
         quantity: item.quantity,
-        unit_label:
-          item.unit_code === "box"
-            ? item.packaging_unit || "箱"
-            : item.base_unit || "个",
+        unit_label: displayUnitLabel(item),
         price: item.price,
         tax_rate: item.tax_rate ?? 0.16,
       })),

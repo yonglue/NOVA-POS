@@ -14,11 +14,15 @@ export function usePosCart() {
   const addToCart = (part) => {
     const unitCode = part.unit_code || "base";
     const qty = Math.max(1, Math.trunc(Number(part.quantity) || 1));
+    const boxUnit = Array.isArray(part.units)
+      ? part.units.find((unit) => !unit.is_base)
+      : null;
     const packagingQty = Math.max(
       1,
-      Math.trunc(Number(part.packaging_qty) || 1),
+      Math.trunc(Number(boxUnit?.qty_per_base ?? part.packaging_qty) || 1),
     );
-    const baseQty = unitCode === "box" ? qty * packagingQty : qty;
+    const isPackaging = unitCode !== "base";
+    const baseQty = isPackaging ? qty * packagingQty : qty;
 
     // 同 OEM + 同销售单位才合并；base 和 box 必须保持两行
     const existing = cartItems.value.find(
@@ -26,10 +30,9 @@ export function usePosCart() {
     );
     if (existing) {
       existing.quantity += qty;
-      existing.base_quantity =
-        unitCode === "box"
-          ? existing.quantity * packagingQty
-          : existing.quantity;
+      existing.base_quantity = isPackaging
+        ? existing.quantity * packagingQty
+        : existing.quantity;
     } else {
       cartItems.value.push({
         id: part.id,
@@ -47,6 +50,10 @@ export function usePosCart() {
         base_price: part.base_price ?? part.price,
         packaging_price: part.packaging_price,
         cost_price: part.cost_price,
+        units: Array.isArray(part.units) ? part.units : [],
+        has_any_units:
+          (Array.isArray(part.units) && part.units.length > 0) ||
+          Boolean(part.has_any_units),
       });
     }
   };
