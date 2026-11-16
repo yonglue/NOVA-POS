@@ -2,6 +2,18 @@ from sqlmodel import Session
 from app.models import SystemSettings
 from app.database import engine
 
+def read_system_settings(session: Session = None):
+    """只读获取系统配置：不存在时返回 None，绝不插入/提交。
+
+    打印、导出等“读多写少”的路径应使用本函数，避免并发时争抢
+    system_settings(id=1) 造成 UNIQUE 约束冲突或把读操作变成写操作。
+    """
+    if session is not None:
+        return session.get(SystemSettings, 1)
+    with Session(engine) as new_session:
+        return new_session.get(SystemSettings, 1)
+
+
 def get_system_settings(session: Session = None) -> SystemSettings:
     """获取系统配置，如果没有则初始化默认配置（单行表）。"""
     if session is not None:

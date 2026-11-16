@@ -9,6 +9,7 @@ from app.database import get_session, engine
 from app.deps import Actor, get_current_actor, RequirePermission
 from app.services.audit import log_action
 from app.services.config_service import get_system_settings
+from app.services import fx
 from app.models import SystemSettings
 
 router = APIRouter(tags=["系统设置"])
@@ -75,6 +76,8 @@ def update_bcv_rate(
     settings.bcv_rate = round(payload.rate, 2)
     session.add(settings)
     session.commit()
+    # 汇率立即生效，不能等 fx 的 5 分钟 TTL
+    fx.invalidate_rate_cache()
     
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
                details=f"Actualización manual de tasa: {settings.bcv_rate}")

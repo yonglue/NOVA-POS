@@ -242,6 +242,35 @@ def test_products_packaging_fields_convert_and_validate_client_base_quantity(eng
         assert history_item["unit_label"] == "箱"
 
 
+def test_fmcg_unit_beats_legacy_packaging_qty(engine):
+    """FMCG qty_per_base 必须优先于 Product.packaging_qty（即使 legacy 值 > 1）。"""
+    with Session(engine) as s:
+        p = Product(
+            oem="SKU-FMCG-PRIORITY",
+            name="Drink",
+            stock=100,
+            price=10,
+            cost_price=2,
+            packaging_qty=12,
+        )
+        s.add(p)
+        s.commit()
+        s.refresh(p)
+        s.add(ProductUnit(product_id=p.id, code="box", name="Caja",
+                          is_base=False, qty_per_base=Decimal("24")))
+        s.commit()
+
+        create_pos_order(
+            payload=_payload([_item(oem="SKU-FMCG-PRIORITY", qty=2,
+                                    price=Decimal("10"), unit_code="box")]),
+            actor=_actor(), session=s,
+        )
+        s.refresh(p)
+        assert p.stock == 52, "应按 FMCG 的 24 扣 48，而不是 packaging_qty=12 扣 24"
+        oi = s.exec(select(OrderItem)).first()
+        assert oi.base_quantity == 48
+
+
 def test_client_base_quantity_cannot_override_server_conversion(engine):
     with Session(engine) as s:
         p = Product(

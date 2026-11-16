@@ -17,9 +17,10 @@ from sqlmodel import Session, select
 from app.config import PUBLIC_BASE_URL, UPLOAD_DIR
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission
-from app.models import Product, Client, InventoryTransaction, QuotationRecord
+from app.models import Product, Client, InventoryTransaction, QuotationRecord, SystemSettings
 from app.schemas import CreateQuotationRequest
 from app.services.audit import log_action
+from app.services.config_service import read_system_settings
 import app.services.fx as fx
 from app.services.numbering import make_quotation_no
 from app.services.quotation_pdf import build_quotation_pdf, normalize_lang
@@ -121,7 +122,11 @@ def generate_and_save_quotation(
     )
 
     pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{quotation_no}.pdf")
-    
+
+    # 公司抬头取最新系统设置（同一 session，保证与设置页保存的数据一致）。
+    # 只读：并发报价时绝不能在这里插入 system_settings 行。
+    settings = read_system_settings(session) or SystemSettings()
+
     build_quotation_pdf(
         pdf_path=pdf_path,
         quotation_no=quotation_no,
@@ -131,15 +136,18 @@ def generate_and_save_quotation(
         total_usd=total_usd,
         total_bs=total_bs,
         lang=lang,
+        settings=settings,
+        vendor_name=actor.username,
     )
 
     # 🌟 核心增强：在返回给前端的响应中，直接打包好符合热敏代理标准的 printPayload
     # 这样前端在收到生成报价单成功后，可以直接把 printData 发给 WebSocket 代理打印 42 列精美小票！
+    # 抬头发票信息同样读取系统设置，避免打印出旧公司资料。
     print_payload = {
-        "companyName": "MUNDO REPUESTOS C.A",
-        "companyRif": "J-307219955",
-        "companyAddress": "Valencia, Carabobo, Venezuela",
-        "companyPhone": "+58 412-0000000",
+        "companyName": settings.company_name,
+        "companyRif": settings.rif,
+        "companyAddress": settings.address,
+        "companyPhone": settings.phone,
         "order_no": quotation_no, # 报价单号作为单据编号打印
         "date": datetime.now(ZoneInfo('America/Caracas')).strftime("%Y-%m-%d %H:%M:%S"),
         "client_name": client_name,
@@ -205,7 +213,7 @@ def download_existing_pdf(
                 ) for i in items_data
             ]
             client_obj = session.exec(select(Client).where(Client.name == record.client_name)).first()
-            
+
             build_quotation_pdf(
                 pdf_path=pdf_path,
                 quotation_no=record.quotation_no,
@@ -215,6 +223,7 @@ def download_existing_pdf(
                 total_usd=record.total_usd,
                 total_bs=record.total_bs,
                 lang=normalize_lang(lang or record.lang),
+                settings=read_system_settings(session) or SystemSettings(),
             )
             if os.path.exists(pdf_path):
                 return FileResponse(pdf_path, media_type="application/pdf", filename=f"Quotation_{target_no}.pdf")
@@ -242,6 +251,7 @@ def download_existing_pdf(
                 total_usd=order.total_usd,
                 total_bs=order.total_bs,
                 lang="es",
+                settings=read_system_settings(session) or SystemSettings(),
             )
             if os.path.exists(pdf_path):
                 return FileResponse(pdf_path, media_type="application/pdf", filename=f"Order_{target_no}.pdf")

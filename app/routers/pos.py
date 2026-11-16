@@ -90,6 +90,14 @@ def _idempotent_response(session: Session, request_id: Optional[str]):
         "order_no": existing.order_no,
         "order_id": existing.id,
         "idempotent": True,
+        "total_usd": existing.total_usd,
+        "total_bs": existing.total_bs,
+        "bcv_rate": existing.bcv_rate,
+        "base_amount_usd": existing.base_amount_usd,
+        "tax_amount_usd": existing.tax_amount_usd,
+        "igtf_amount_usd": existing.igtf_amount_usd,
+        "paid_amount_usd": existing.paid_amount_usd,
+        "change_usd": existing.change_usd,
     }
 
 
@@ -131,13 +139,22 @@ def create_pos_order(
         total_bs = pos_checkout.money(total_usd * d_bcv_rate)
 
         # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
-        collected_usd = (
-            Decimal("0.00")
-            if is_legacy_debt_payment
-            else pos_checkout.validate_and_sum_payment_splits(
-                payload.payment_splits, total_usd, d_bcv_rate
+        if is_legacy_debt_payment:
+            collected_usd = Decimal("0.00")
+            change_usd = Decimal("0.00")
+            normalized_splits = {
+                "cashUsd": 0,
+                "cardPos": 0,
+                "pagoMovil": 0,
+                "cashBs": 0,
+            }
+        else:
+            collected_usd, change_usd, normalized_splits = (
+                pos_checkout.validate_and_sum_payment_splits(
+                    payload.payment_splits, total_usd, d_bcv_rate
+                )
             )
-        )
+        tendered_usd = pos_checkout.money(collected_usd + change_usd)
         debt_amount = pos_checkout.money(total_usd - collected_usd)
 
         # 6. 挂账预校验（防并发超额度）
@@ -184,17 +201,17 @@ def create_pos_order(
             bcv_rate=float(d_bcv_rate),
             payment_method=payload.payment_method,
             payment_reference=payload.payment_reference,
+            # 落库的是扣掉找零后的净渠道金额，报表按渠道汇总不会虚增现金
             payment_splits=(
-                json.dumps(
-                    {"cashUsd": 0, "cardPos": 0, "pagoMovil": 0, "cashBs": 0}
-                )
-                if is_legacy_debt_payment
-                else json.dumps(payload.payment_splits) if payload.payment_splits is not None else None
+                json.dumps(normalized_splits, ensure_ascii=False)
+                if normalized_splits is not None
+                else None
             ),
             status="COMPLETED",
             payment_status=payment_status,
             paid_at_sale_usd=float(collected_usd),
             paid_amount_usd=float(collected_usd),
+            change_usd=float(change_usd),
             due_date=due_date,
         )
         session.add(new_order)
@@ -206,13 +223,19 @@ def create_pos_order(
 
         # 9. 原子更新客户欠款
         if debt_amount > 0:
+            # 先在 SQL 层把新欠款 round 到 2 位再比较，避免 0.1 + 0.2 <= 0.3
+            # 因 float 表示成 0.30000000000000004 被误判超额度。
+            rounded_debt = cast(
+                func.round(cast(Client.debt + float(debt_amount), Numeric), 2),
+                Float,
+            )
             debt_updated = session.exec(
                 update(Client)
                 .where(
                     Client.id == client.id,
-                    Client.debt + float(debt_amount) <= Client.credit_limit,
+                    rounded_debt <= Client.credit_limit,
                 )
-                .values(debt=cast(func.round(cast(Client.debt + float(debt_amount), Numeric), 2), Float))
+                .values(debt=rounded_debt)
             )
             if debt_updated.rowcount != 1:
                 raise HTTPException(status_code=400, detail=t("CREDIT_LIMIT_EXCEEDED"))
@@ -225,7 +248,20 @@ def create_pos_order(
             f"POS venta completada, N°: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
         )
 
-        return {"status": "success", "order_no": order_no, "order_id": order_id}
+        return {
+            "status": "success",
+            "order_no": order_no,
+            "order_id": order_id,
+            "total_usd": float(total_usd),
+            "total_bs": float(total_bs),
+            "bcv_rate": float(d_bcv_rate),
+            "base_amount_usd": float(total_base),
+            "tax_amount_usd": float(total_tax),
+            "igtf_amount_usd": float(igtf_amount),
+            "paid_amount_usd": float(collected_usd),
+            "tendered_usd": float(tendered_usd),
+            "change_usd": float(change_usd),
+        }
 
     except IntegrityError:
         session.rollback()
@@ -318,6 +354,7 @@ def get_pos_orders(
             "status": o.status,
             "payment_status": o.payment_status,
             "paid_amount_usd": o.paid_amount_usd,
+            "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "time": time_str,
             "created_at": time_str,
@@ -572,6 +609,7 @@ def get_pos_orders_paginated(
             "status": o.status,
             "payment_status": o.payment_status,
             "paid_amount_usd": o.paid_amount_usd,
+            "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "time": time_str,
             "created_at": time_str,

@@ -45,6 +45,78 @@ def test_pos_credit_limit_exceeded(client: TestClient, session: Session):
     assert updated_part.stock == 5
     print(f"\n✅ 信用额度拦截测试通过：欠款保持 ${updated_client.debt}，库存保持 {updated_part.stock}")
 
+def test_pos_credit_limit_exact_float_boundary(
+    client: TestClient, session: Session
+):
+    """0.1 + 0.2 <= 0.3 必须被当作额度内，不能被 float 误判成超限。"""
+    part = Product(
+        oem="TEST-POS-BOUND",
+        name="额度边界件",
+        brand="GENERAL",
+        stock=10,
+        price=0.2,
+        cost_price=0.1,
+        tax_rate=0.0,
+    )
+    session.add(part)
+    client_obj = Client(name="额度边界客户", debt=0.1, credit_limit=0.3)
+    session.add(client_obj)
+    session.commit()
+
+    payload = {
+        "client_id": client_obj.id,
+        "client_name": client_obj.name,
+        "payment_method": "Pago_Mixto",
+        "payment_splits": {
+            "cashUsd": 0,
+            "cardPos": 0,
+            "pagoMovil": 0,
+            "cashBs": 0,
+        },
+        "items": [
+            {
+                "oem": "TEST-POS-BOUND",
+                "name": "额度边界件",
+                "brand": "GENERAL",
+                "quantity": 1,
+                "price": 0.2,
+            }
+        ],
+    }
+    res = client.post("/api/pos/orders", json=payload)
+    assert res.status_code == 200, res.text
+
+    session.expire_all()
+    updated = session.get(Client, client_obj.id)
+    assert abs(updated.debt - 0.3) < 0.001, f"debt={updated.debt}"
+
+    # 再挂 0.01 必须拒绝，且欠款保持 0.30
+    part2 = Product(
+        oem="TEST-POS-BOUND-2",
+        name="额度边界件2",
+        brand="GENERAL",
+        stock=10,
+        price=0.01,
+        cost_price=0.0,
+        tax_rate=0.0,
+    )
+    session.add(part2)
+    session.commit()
+    payload["items"] = [
+        {
+            "oem": "TEST-POS-BOUND-2",
+            "name": "额度边界件2",
+            "brand": "GENERAL",
+            "quantity": 1,
+            "price": 0.01,
+        }
+    ]
+    res2 = client.post("/api/pos/orders", json=payload)
+    assert res2.status_code == 400, res2.text
+    session.expire_all()
+    assert abs(session.get(Client, client_obj.id).debt - 0.3) < 0.001
+
+
 def test_pos_normal_checkout(client: TestClient, session: Session):
     """测试正常收银：现金结账，扣减库存"""
     part = Product(oem="TEST-POS-002", name="现金测试件", brand="GENERAL", stock=10, price=15.0, cost_price=10.0, tax_rate=0.0)

@@ -79,7 +79,7 @@
           <!-- 数量 -->
           <td class="py-1 px-1 text-center">
             <input
-              v-if="row.oem && row.id"
+              v-if="row.oem"
               :ref="el => setQtyRef(el, index)"
               v-model.number="row.quantity"
               @change="updateQty(index)"
@@ -132,10 +132,12 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, watch, onUnmounted } from "vue";
 import { Trash2 } from "lucide-vue-next";
+import { pickPrice } from "../../utils/pricing";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
   partsList: { type: Array, required: true },
+  clientType: { type: String, default: "Regular" },
   selectedCartIndex: { type: Number, default: -1 },
 });
 
@@ -184,7 +186,7 @@ const handleOemInput = (index) => {
     displayRows.value[index].name = "";
     displayRows.value[index].price = 0;
     displayRows.value[index].id = null;
-    emit("update-cart", displayRows.value.filter(r => r.id));
+    emit("update-cart", displayRows.value.filter(r => r.oem));
   }
 };
 
@@ -233,7 +235,13 @@ const handleKeyDown = (e, index) => {
 
 const selectPart = (index, part) => {
   // 1. 全局查重：只要购物车里已经有这个商品，直接拦死！
-  const existingRowIndex = displayRows.value.findIndex(r => r.id === part.id && r.oem !== "");
+  const existingRowIndex = displayRows.value.findIndex(
+    (r) =>
+      r.oem &&
+      ((r.id != null && part.id != null && r.id === part.id) ||
+        (r.oem === part.oem &&
+          (r.brand || "GENERAL") === (part.brand || "GENERAL"))),
+  );
   
   if (existingRowIndex !== -1) {
     emit("duplicate-error", part.name);
@@ -263,18 +271,22 @@ const selectPart = (index, part) => {
   row.id = part.id;
   row.quantity = 1;
   row.unit_code = "base";
-  row.base_price = part.price;
-  row.packaging_qty = part.packaging_qty || 1;
+  const basePrice = pickPrice(part, props.clientType);
+  row.base_price = basePrice;
+  row.packaging_qty = Math.max(1, Number(part.packaging_qty) || 1);
   
   // 容错处理那个该死的 ↑ 符号
   row.base_unit = (part.base_unit && part.base_unit !== '↑') ? part.base_unit : '个';
   row.packaging_unit = part.packaging_unit || null;
   
-  row.packaging_price = part.mayorista_price || (part.price * row.packaging_qty);
-  row.price = part.price;
+  // 箱价 = 客户等级基础价 × 换算率（mayorista_price 是单价，不是箱价）
+  row.packaging_price = basePrice * row.packaging_qty;
+  row.price = basePrice;
+  row.cost_price = part.cost_price || 0;
+  row.tax_rate = part.tax_rate ?? 0.16;
   
   showDropdown.value = false;
-  emit("update-cart", displayRows.value.filter(r => r.id));
+  emit("update-cart", displayRows.value.filter(r => r.oem));
   
   nextTick(() => {
     if (index + 1 >= displayRows.value.length) {
@@ -297,7 +309,7 @@ const toggleUnit = (index) => {
     row.price = row.base_price;
   }
   
-  emit("update-cart", displayRows.value.filter(r => r.id));
+  emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 
 const changeUnit = (index) => {
@@ -310,22 +322,22 @@ const changeUnit = (index) => {
     row.price = row.base_price;
   }
   
-  emit("update-cart", displayRows.value.filter(r => r.id));
+  emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 
 const updatePrice = (index) => {
   const row = displayRows.value[index];
   if (row && row.price < 0) row.price = 0;
-  emit("update-cart", displayRows.value.filter(r => r.id));
+  emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 
 const updateQty = (index) => {
-  emit("update-cart", displayRows.value.filter(r => r.id));
+  emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 
 const removeRow = (index) => {
   displayRows.value[index] = { _key: Date.now() + Math.random(), oem: "", name: "", price: 0, quantity: 1, id: null };
-  emit("update-cart", displayRows.value.filter(r => r.id));
+  emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 
 

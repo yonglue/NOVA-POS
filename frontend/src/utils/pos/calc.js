@@ -4,7 +4,8 @@
 /** 货品总价（含税，USD） */
 export function goodsTotalUsd(items) {
   const totalCents = items.reduce((sum, item) => {
-    return sum + Math.round(item.price * 100) * item.quantity;
+    // 与后端 money(price × qty) 对齐：先算行总额再舍入，不能先舍单价再乘数量
+    return sum + Math.round(item.price * item.quantity * 100);
   }, 0);
   return totalCents / 100;
 }
@@ -14,7 +15,7 @@ export function baseTotalUsd(items) {
   let totalCents = 0;
   items.forEach((item) => {
     const rate = item.tax_rate ?? 0.16;
-    const lineTotalCents = Math.round(item.price * 100) * item.quantity;
+    const lineTotalCents = Math.round(item.price * item.quantity * 100);
     if (rate > 0) {
       totalCents += Math.round(lineTotalCents / (1.0 + rate));
     } else {
@@ -33,13 +34,14 @@ export function taxTotalUsd(goodsTotal, baseTotal) {
 /** 已付合计（USD） */
 export function paidTotalUsd(split, rate) {
   const r = rate || 1;
-  const cCardCents = Math.round(((Number(split.cardPos) || 0) / r) * 100);
-  const cPagoCents = Math.round(((Number(split.pagoMovil) || 0) / r) * 100);
-  const cBsCents = Math.round(((Number(split.cashBs) || 0) / r) * 100);
-  const cUsdCents = Math.round((Number(split.cashUsd) || 0) * 100);
-
-  const paidCents = cCardCents + cPagoCents + cBsCents + cUsdCents;
-  return paidCents / 100;
+  // 与后端一致：先把所有渠道折算成 USD 求和，最后只舍入一次，
+  // 避免每个渠道先舍入造成 1+1+1 Bs @ rate=3 得到 0.99 而不是 1.00。
+  const totalUsd =
+    (Number(split.cardPos) || 0) / r +
+    (Number(split.pagoMovil) || 0) / r +
+    (Number(split.cashBs) || 0) / r +
+    (Number(split.cashUsd) || 0);
+  return Math.round(totalUsd * 100) / 100;
 }
 
 /** 余额（USD） */

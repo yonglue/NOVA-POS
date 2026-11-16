@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Sequence
+from xml.sax.saxutils import escape as xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -63,14 +64,14 @@ register_fonts()
 
 TEXTS = {
     "es": {
-        "comp_subtitle": "Valera, Trujillo - Venezuela",
         "invoice_no": "Comprobante Nro", "date": "Fecha", "company_info": "[ Información de la Empresa ]",
-        "vendor": "Vendedor", "seller_phone": "Telf. Vendedor", "company_phone": "Telf. Empresa",
+        "vendor": "Vendedor", "company_phone": "Telf. Empresa", "email": "Email",
         "address": "Dirección", "client_info": "[ Datos del Cliente ]", "client": "Cliente",
         "phone": "Teléfono", "default_client": "Cliente General", "default_address": "Valera / Local",
         "sku": "SKU / OEM", "desc": "Descripción", "unit_price": "P. Unit", "qty": "Cant.",
         "subtotal": "Subtotal", "total_usd": "Total USD", "total_ves": "Total VES (BCV)",
-        "thanks": "¡Gracias por su preferencia! - Tostiyk (TK) Productos para Vehículos Pesados y Livianos.",
+        # {company} 由系统设置实时填充，避免把公司名写死在模板里
+        "thanks": "¡Gracias por su preferencia! - {company}",
     },
 }
 
@@ -89,9 +90,27 @@ def build_quotation_pdf(
     total_usd: float,
     total_bs: float,
     lang: str,
+    settings=None,
+    vendor_name: Optional[str] = None,
 ) -> None:
     
     t = TEXTS.get(lang, TEXTS["es"])
+
+    # ─────────── 公司抬头：实时读取系统设置，绝不写死 ───────────
+    # 调用方（routers/quotations.py）会传入当前 session 读到的 settings；
+    # 未传入时兜底实时读库，保证“系统设置”改完立即反映到 A4 抬头。
+    if settings is None:
+        try:
+            from app.services.config_service import read_system_settings
+            settings = read_system_settings()  # 只读，绝不建行/下单
+        except Exception as exc:  # 读库失败也不能阻断 PDF 生成
+            print(f"Aviso: no se pudo leer la configuración de la empresa: {exc}")
+
+    company_name = (getattr(settings, "company_name", "") or "TOS ERP").strip()
+    company_rif = (getattr(settings, "rif", "") or "").strip()
+    company_address = (getattr(settings, "address", "") or "").strip()
+    company_phone = (getattr(settings, "phone", "") or "").strip()
+    company_email = (getattr(settings, "email", "") or "").strip()
     
     # 🌟 4. 根据注册状态智能选择字体，若有自定义用自定义，否则用自带的 STSong-Light
     # 单语部署：一律使用 Noto Sans（Phase 0 注册，支持西语重音）
@@ -103,12 +122,19 @@ def build_quotation_pdf(
         )
         story = []
 
-        comp_title = "TOSTIYK (TK) - TOS ERP"
+        # 抬头一律取系统设置里的最新公司资料，不再使用任何写死的公司名
+        comp_title = company_name
+        comp_subtitle = " · ".join(
+            part for part in (
+                f"RIF: {company_rif}" if company_rif else "",
+                company_address,
+            ) if part
+        )
         
         # ─────────── 样式定义 ───────────
         title_style = ParagraphStyle(
             "TopTitle", fontSize=14, leading=18,
-            textColor=colors.HexColor("#0f172a"), fontName="Helvetica-Bold",
+            textColor=colors.HexColor("#0f172a"), fontName=f"{FONT_FAMILY}-Bold",
         )
         right_meta_style = ParagraphStyle(
             "TopRight", fontSize=9.5, leading=13,
@@ -121,8 +147,8 @@ def build_quotation_pdf(
         
         # 🌟 5. 关键修复：顶部副标题不再使用 Paragraph，彻底避免解析报错
         subtitle_table_data = [
-            [Paragraph(comp_title, title_style), Paragraph(f"{t['invoice_no']}: {quotation_no}", right_meta_style)],
-            [t['comp_subtitle'], f"{t['date']}: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y/%m/%d %H:%M:%S')}"]
+            [Paragraph(xml_escape(comp_title), title_style), Paragraph(f"{t['invoice_no']}: {quotation_no}", right_meta_style)],
+            [comp_subtitle, f"{t['date']}: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y/%m/%d %H:%M:%S')}"]
         ]
         t_top = Table(subtitle_table_data, colWidths=[310, 230])
         t_top.setStyle(TableStyle([
@@ -140,11 +166,19 @@ def build_quotation_pdf(
         # ─────────── 客户与公司信息 ───────────
         company_info_content = [
             Paragraph(t['company_info'], box_style),
-            Paragraph(f"• {t['vendor']}: Elias", box_style),
-            Paragraph(f"• {t['seller_phone']}: +58 412-0000000", box_style),
-            Paragraph(f"• {t['company_phone']}: +58 271-0000000", box_style),
-            Paragraph(f"• {t['address']}: Valera, Estado Trujillo, Venezuela", box_style),
+            Paragraph(f"• {xml_escape(company_name)}", box_style),
+            Paragraph(f"• RIF: {xml_escape(company_rif or '-')}", box_style),
+            Paragraph(f"• {t['company_phone']}: {xml_escape(company_phone or '-')}", box_style),
+            Paragraph(f"• {t['address']}: {xml_escape(company_address or '-')}", box_style),
         ]
+        if company_email:
+            company_info_content.append(
+                Paragraph(f"• {t['email']}: {xml_escape(company_email)}", box_style)
+            )
+        if vendor_name:
+            company_info_content.append(
+                Paragraph(f"• {t['vendor']}: {xml_escape(vendor_name)}", box_style)
+            )
 
         actual_client_name = client_name if client_name != "Cliente General" else t["default_client"]
         actual_client_addr = client_obj.address if client_obj and client_obj.address else t["default_address"]
@@ -259,7 +293,9 @@ def build_quotation_pdf(
 
             canvas.setFont(active_font, 8.5)
             canvas.setFillColor(colors.HexColor("#64748b"))
-            canvas.drawCentredString(612 / 2.0, 50, t["thanks"])
+            canvas.drawCentredString(
+                612 / 2.0, 50, t["thanks"].replace("{company}", company_name)
+            )
             canvas.restoreState()
 
         doc.build(story, onFirstPage=draw_fixed_footer, onLaterPages=draw_fixed_footer)

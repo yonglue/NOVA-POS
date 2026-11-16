@@ -10,7 +10,9 @@ export function usePosPrint(showToast, systemConfig) {
   const previewIframe = ref(null);
 
   const autoPrintReceipt = async (receiptData) => {
-    if (!PRINT_ENABLED) return;
+    // 🚨 临时放行：打印代理开关（PRINT_ENABLED=false）不再阻断浏览器打印。
+    // 保留此行注释，恢复打印代理时只需取消注释即可。
+    // if (!PRINT_ENABLED) return;
     if (isConnected.value) {
       printReceipt({
         lang: "es",

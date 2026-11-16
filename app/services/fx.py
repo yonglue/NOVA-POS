@@ -62,6 +62,14 @@ def get_effective_rate(force_refresh: bool = False) -> RateSnapshot:
     return snapshot
 
 
+def invalidate_rate_cache() -> None:
+    """手动汇率更新后立即失效 5 分钟缓存，避免前后端短时间使用两套汇率。"""
+    global _cached, _cached_at
+    with _lock:
+        _cached = None
+        _cached_at = 0.0
+
+
 def to_usd(amount, currency: str) -> tuple[Decimal, RateSnapshot | None]:
     """把原币金额折算成 USD，返回 (金额, 用到的汇率快照)。"""
     cur = (currency or "USD").strip().upper()

@@ -113,18 +113,15 @@ def resolve_base_qty(session: Session, part: Product, item) -> int:
     elif code.casefold() in {"box", "packaging"} or code.casefold() == (
         (part.packaging_unit or "").strip().casefold()
     ):
-        if part.packaging_qty <= 0:
-            raise HTTPException(
-                status_code=400,
-                detail=t("UNIT_CONVERSION_FAILED", error="invalid packaging quantity"),
-            )
-        if (
-            item.base_quantity is not None
-            or part.packaging_qty > 1
-            or not unit_service.has_any_units(session, part.id)
-        ):
-            base_qty = item.quantity * part.packaging_qty
-        else:
+        # 若该商品在 FMCG 单位表里定义了当前 code，以 qty_per_base 为权威；
+        # 否则回退到 Product.packaging_qty（纯汽配/老数据）。
+        # 注意：不能让客户端传的 base_quantity 决定走哪条分支，否则会绕过 FMCG 单位换算。
+        unit = (
+            unit_service.get_unit_by_code(session, part.id, code)
+            if unit_service.has_any_units(session, part.id)
+            else None
+        )
+        if unit is not None:
             try:
                 base_qty = unit_service.resolve_to_base_int(
                     session, part.id, code, item.quantity
@@ -134,6 +131,13 @@ def resolve_base_qty(session: Session, part: Product, item) -> int:
                     status_code=400,
                     detail=t("UNIT_CONVERSION_FAILED", error=str(e)),
                 )
+        else:
+            if part.packaging_qty <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=t("UNIT_CONVERSION_FAILED", error="invalid packaging quantity"),
+                )
+            base_qty = item.quantity * part.packaging_qty
     elif not unit_service.has_any_units(session, part.id):
         base_qty = item.quantity
     else:
@@ -273,12 +277,46 @@ def validate_totals(total_base: Decimal, total_tax: Decimal, igtf_amount: Decima
     return goods_total, igtf
 
 
+def _normalize_splits_after_change(
+    amounts: dict, change_usd: Decimal, bcv_rate: Decimal
+) -> tuple[dict, Decimal]:
+    """把找零从现金渠道扣掉，返回 (净渠道金额, 未覆盖的找零)。
+
+    payment_splits 落库必须是“净入账”，否则财务报表按渠道汇总现金时
+    会把客户实付（含找零）当成收入，钱箱虚增。
+    """
+    net = {key: float(money(value)) for key, value in amounts.items()}
+    remaining = money(change_usd)
+    if remaining <= 0:
+        return net, Decimal("0.00")
+
+    # 先扣现金 USD
+    cash_usd = Decimal(str(net["cashUsd"]))
+    deduct_usd = min(cash_usd, remaining)
+    net["cashUsd"] = float(money(cash_usd - deduct_usd))
+    remaining = money(remaining - deduct_usd)
+
+    # 再扣现金 Bs（客户用 Bs 找零）
+    if remaining > 0:
+        cash_bs = Decimal(str(net["cashBs"]))
+        deduct_bs = min(cash_bs, money(remaining * bcv_rate))
+        net["cashBs"] = float(money(cash_bs - deduct_bs))
+        remaining = money(remaining - (deduct_bs / bcv_rate))
+
+    return net, remaining
+
+
 def validate_and_sum_payment_splits(
     splits: Optional[dict], total_usd: Decimal, bcv_rate: Decimal
-) -> Decimal:
-    """校验 POS 实收拆分并返回 USD 等值；未提供拆分时兼容旧客户端全额实收。"""
+) -> tuple[Decimal, Decimal, Optional[dict]]:
+    """校验 POS 实收拆分，返回 (净入账USD, 找零USD, 净拆分)。
+
+    允许客户实付 > 应收（现金找零）：入账按应收封顶，找零单独返回；
+    找零只能从现金渠道出，卡/移动支付超收仍拒绝，防止套现。
+    未提供拆分时兼容旧客户端全额实收（无找零）。
+    """
     if splits is None:
-        return total_usd
+        return total_usd, Decimal("0.00"), None
     if bcv_rate <= 0:
         raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
 
@@ -299,16 +337,22 @@ def validate_and_sum_payment_splits(
             detail=t("PAYMENT_MISMATCH", paid="invalid", total=total_usd),
         )
 
-    collected_usd = money(
+    tendered_usd = money(
         amounts["cashUsd"]
         + (amounts["cardPos"] + amounts["pagoMovil"] + amounts["cashBs"]) / bcv_rate
     )
-    if collected_usd > total_usd:
+    collected_usd = min(tendered_usd, total_usd)
+    change_usd = money(max(Decimal("0.00"), tendered_usd - total_usd))
+
+    net_splits, uncovered_change = _normalize_splits_after_change(
+        amounts, change_usd, bcv_rate
+    )
+    if uncovered_change > 0:
         raise HTTPException(
             status_code=400,
-            detail=t("PAYMENT_MISMATCH", paid=collected_usd, total=total_usd),
+            detail=t("PAYMENT_MISMATCH", paid=tendered_usd, total=total_usd),
         )
-    return collected_usd
+    return collected_usd, change_usd, net_splits
 
 
 

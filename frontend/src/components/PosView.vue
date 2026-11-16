@@ -103,6 +103,7 @@
         ref="cartTableRef"
         :cartItems="cartItems"
         :partsList="partsList"
+        :clientType="selectedClientDetails?.client_type || 'Regular'"
         :selectedCartIndex="selectedCartIndex"
         @update-cart="updateCart"
         @duplicate-error="(name) => showToast(`El producto ${name} ya está en el carrito`, 'error')"
@@ -600,7 +601,7 @@
       class="fixed inset-0 bg-slate-950/60 backdrop-blur-md flex items-center justify-center z-[60] p-6"
     >
       <div
-        class="bg-surface rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-line flex flex-col animate-in zoom-in-95 duration-150"
+        class="bg-surface rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-hidden border border-line flex flex-col animate-in zoom-in-95 duration-150"
       >
         <div
           class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
@@ -615,7 +616,7 @@
             ×
           </button>
         </div>
-        <div class="p-5 space-y-4">
+        <div class="p-5 space-y-4 overflow-y-auto min-h-0">
           <div>
             <label class="block text-xs font-semibold text-muted mb-1"
               >{{ t.clients.colName }} *</label
@@ -626,56 +627,113 @@
               :placeholder="$tv('Ej: Empresa Ejemplo C.A.')"
             />
           </div>
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-semibold text-muted mb-1">{{
-                t.clients.colRif
-              }}</label>
-              <div class="flex gap-2">
-                <select
-                  v-model="newClientForm.rif_type"
-                  class="w-16 bg-surface-raised border border-line rounded-xl px-2 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary cursor-pointer"
-                >
-                  <option value="V">V</option>
-                  <option value="E">E</option>
-                  <option value="J">J</option>
-                  <option value="G">G</option>
-                </select>
-                <input
-                  v-model="newClientForm.rif_number"
-                  @input="formatRifNumber"
-                  type="text"
-                  maxlength="9"
-                  class="flex-1 w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-                  placeholder="12345678"
-                />
-              </div>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-muted mb-1">{{
-                t.clients.colPhone
-              }}</label>
-              <div class="flex">
-                <span
-                  class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-line bg-surface-muted text-muted text-sm font-mono font-bold"
-                  >+58</span
-                >
-                <input
-                  v-model="newClientForm.phone"
-                  @input="formatPhoneNumber"
-                  type="text"
-                  maxlength="10"
-                  class="flex-1 w-full bg-surface-raised border border-line rounded-r-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-                  placeholder="4121234567"
-                />
-              </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">{{
+              $tv("Código Cliente")
+            }}</label>
+            <input
+              v-model="newClientForm.client_code"
+              type="text"
+              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+              :placeholder="$tv('Ej: CLI-001')"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">{{
+              $tv("Tienda")
+            }}</label>
+            <input
+              v-model="newClientForm.store_name"
+              type="text"
+              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
+              :placeholder="$tv('Ej: Sucursal Centro')"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">{{
+              t.clients.colPhone
+            }}</label>
+            <div class="flex">
+              <span
+                class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-line bg-surface-muted text-muted text-sm font-mono font-bold"
+                >+58</span
+              >
+              <input
+                v-model="newClientForm.phone"
+                @input="formatPhoneNumber"
+                type="text"
+                maxlength="10"
+                class="flex-1 w-full bg-surface-raised border border-line rounded-r-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+                placeholder="4121234567"
+              />
             </div>
           </div>
           <div>
             <label class="block text-xs font-semibold text-muted mb-1">{{
+              t.clients.colRif
+            }}</label>
+            <div class="flex gap-2">
+              <select
+                v-model="newClientForm.rif_type"
+                class="w-20 bg-surface-raised border border-line rounded-xl px-2 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary cursor-pointer"
+              >
+                <option value="V">V</option>
+                <option value="E">E</option>
+                <option value="J">J</option>
+                <option value="G">G</option>
+              </select>
+              <input
+                v-model="newClientForm.rif_number"
+                @input="formatRifNumber"
+                type="text"
+                maxlength="9"
+                class="flex-1 w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+                placeholder="12345678"
+              />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">{{
+              t.clients.colAddress
+            }}</label>
+            <input
+              v-model="newClientForm.address"
+              type="text"
+              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
+              :placeholder="$tv('Ej: Av. Principal, Valencia')"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">{{
+              $tv("Límite de Crédito ($)")
+            }}</label>
+            <input
+              v-model.number="newClientForm.credit_limit"
+              type="number"
+              min="0"
+              step="0.01"
+              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+              placeholder="500.00"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">{{
+              $tv("Plazo (Días)")
+            }}</label>
+            <input
+              v-model.number="newClientForm.payment_terms"
+              type="number"
+              min="0"
+              step="1"
+              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+              placeholder="30"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">{{
               t.clients.colType
-            }}</label
-            ><select
+            }}</label>
+            <select
               v-model="newClientForm.client_type"
               class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
             >
@@ -683,23 +741,23 @@
               <option value="Mayorista">{{ tExt.clientTypeMayorista }}</option>
             </select>
           </div>
-          <div
-            class="flex items-center gap-3 bg-amber-500/10 dark:bg-amber-950/30 /30 border p-3 rounded-xl"
+          <label
+            for="specialTax"
+            class="flex items-center gap-2.5 py-1 cursor-pointer select-none"
           >
             <input
-              type="checkbox"
               id="specialTax"
+              type="checkbox"
               v-model="newClientForm.is_special_taxpayer"
-              class="w-4 h-4 text-amber-600 dark:text-amber-500 dark:text-amber-500 rounded border-transparent focus:ring-0 cursor-pointer"
-            /><label
-              for="specialTax"
-              class="text-xs font-bold text-amber-900 cursor-pointer"
-              >{{ tExt.isSpecialTaxpayer }}</label
-            >
-          </div>
+              class="w-4 h-4 rounded border-line accent-blue-600 cursor-pointer"
+            />
+            <span class="text-xs font-semibold text-secondary">{{
+              tExt.isSpecialTaxpayer
+            }}</span>
+          </label>
         </div>
         <div
-          class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised/50"
+          class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised/50 shrink-0"
         >
           <button
             @click="newClientModalVisible = false"
@@ -1134,9 +1192,6 @@ const amountOwedUsd = computed(
       0,
       Math.round(totalUsd.value * 100) - Math.round(totalPaidUsd.value * 100),
     ) / 100,
-);
-const hasOverpayment = computed(
-  () => Math.round(totalPaidUsd.value * 100) > Math.round(totalUsd.value * 100),
 );
 const hasInvalidPaymentAmounts = computed(() =>
   Object.values(paymentSplit.value).some((amount) => {
@@ -1598,11 +1653,15 @@ const newClientModalVisible = ref(false);
 const isSavingClient = ref(false);
 const newClientForm = ref({
   name: "",
+  client_code: "",
+  store_name: "",
+  phone: "",
   rif_type: "V",
   rif_number: "",
-  phone: "",
-  client_type: "Regular",
   address: "",
+  credit_limit: 500,
+  payment_terms: 30,
+  client_type: "Regular",
   notes: "",
   is_special_taxpayer: false,
 });
@@ -1622,11 +1681,15 @@ const formatRifNumber = (e) => {
 const prepareCreateClient = (nameToCreate) => {
   newClientForm.value = {
     name: nameToCreate || "",
+    client_code: "",
+    store_name: "",
+    phone: "",
     rif_type: "V",
     rif_number: "",
-    phone: "",
-    client_type: "Regular",
     address: "",
+    credit_limit: 500,
+    payment_terms: 30,
+    client_type: "Regular",
     notes: "",
     is_special_taxpayer: false,
   };
@@ -1659,11 +1722,18 @@ const saveNewClient = async () => {
     : "";
 
   const payload = {
-    name: newClientForm.value.name,
+    name: newClientForm.value.name.trim(),
+    client_code: (newClientForm.value.client_code || "").trim(),
+    store_name: (newClientForm.value.store_name || "").trim(),
     rif_or_cedula: finalRif,
     phone: finalPhone,
+    address: (newClientForm.value.address || "").trim(),
+    credit_limit: Math.max(0, Number(newClientForm.value.credit_limit) || 0),
+    payment_terms: Math.max(
+      0,
+      Math.trunc(Number(newClientForm.value.payment_terms) || 0),
+    ),
     client_type: newClientForm.value.client_type,
-    address: newClientForm.value.address,
     notes: newClientForm.value.notes,
     is_special_taxpayer: newClientForm.value.is_special_taxpayer,
   };
@@ -1679,7 +1749,7 @@ const saveNewClient = async () => {
       newClientModalVisible.value = false;
       quoteClientName.value = data.name;
       quoteClientId.value = data.id ?? null;
-      quoteClientRif.value = data.rif || "";
+      quoteClientRif.value = data.rif_or_cedula || data.rif || "";
       clientFilterQuery.value = "";
       clientModalVisible.value = false;
       showToast("" + tExt.value.toastClientCreated, "success");
@@ -1724,19 +1794,19 @@ const selectAndAddToCart = (part) => {
   );
   if (existing) {
     existing.quantity += 1;
+    existing.base_quantity = existing.quantity; // 该分支只命中 base 单位
   } else {
     const basePrice = pickPrice(part, selectedClientDetails.value?.client_type);
     const packagingQty = Math.max(1, Number(part.packaging_qty) || 1);
     props.cartItems.push({
+      id: part.id,
       oem: part.oem,
       name: part.name,
       brand: part.brand || "GENERAL",
       price: basePrice,
       base_price: basePrice,
-      packaging_price:
-        Number(part.mayorista_price) > 0
-          ? Number(part.mayorista_price)
-          : basePrice * packagingQty,
+      // 整箱价 = 当前客户等级的基础单价 × 换算率；mayorista_price 是单价，不能直接当箱价
+      packaging_price: basePrice * packagingQty,
       cost_price: part.cost_price || 0, // 核心修复：把进货价带入购物车，供红线与拦截使用
       tax_rate: part.tax_rate ?? 0.16,
       quantity: 1,
@@ -1760,16 +1830,20 @@ const updateCartUnit = (index, unitCode) => {
       candidate.oem === item.oem &&
       (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
   );
-  if (item.base_price == null) item.base_price = Number(item.price) || 0;
-  if (item.packaging_qty == null) {
-    item.packaging_qty = Math.max(1, Number(part?.packaging_qty) || 1);
-    item.base_unit = part?.base_unit || "个";
-    item.packaging_unit = part?.packaging_unit || "箱";
-    item.packaging_price =
-      Number(part?.mayorista_price) > 0
-        ? Number(part.mayorista_price)
-        : item.base_price * item.packaging_qty;
+
+  if (part) {
+    // 切换单位时按当前客户等级重新取基础价，再乘换算率得到箱价
+    item.base_price = pickPrice(part, selectedClientDetails.value?.client_type);
+    item.packaging_qty = Math.max(1, Number(part.packaging_qty) || 1);
+    item.base_unit = part.base_unit || "个";
+    item.packaging_unit = part.packaging_unit || "箱";
+    item.packaging_price = item.base_price * item.packaging_qty;
+  } else {
+    if (item.base_price == null) item.base_price = Number(item.price) || 0;
+    const packagingQty = Math.max(1, Number(item.packaging_qty) || 1);
+    item.packaging_price = item.base_price * packagingQty;
   }
+
   item.unit_code = unitCode;
   item.price =
     item.unit_code === "box" ? item.packaging_price : item.base_price;
@@ -2038,11 +2112,8 @@ const executeExitPos = () => {
 };
 
 const handleCheckout = async () => {
-  if (
-    props.cartItems.length === 0 ||
-    hasOverpayment.value ||
-    hasInvalidPaymentAmounts.value
-  ) {
+  // 超收现在合法（现金找零），只拦截负数/非法金额
+  if (props.cartItems.length === 0 || hasInvalidPaymentAmounts.value) {
     return;
   }
   if (amountOwedUsd.value > 0 && !selectedClientDetails.value) {
@@ -2207,6 +2278,37 @@ const confirmAndPrint = async (overridePin = null) => {
     }
   }
 
+  // 前置校验：空数量 / 0 或空价格会直接触发 Pydantic 422，这里先给出可读提示
+  const invalidCartItem = props.cartItems.find((i) => {
+    const qty = Number(i.quantity);
+    const price = Number(i.price);
+    return (
+      !Number.isFinite(qty) ||
+      !Number.isInteger(qty) ||
+      qty <= 0 ||
+      !Number.isFinite(price) ||
+      price <= 0
+    );
+  });
+  if (props.cartItems.length === 0 || invalidCartItem) {
+    showToast(localize("Revise cantidad y precio de los productos."), "error");
+    return;
+  }
+
+  // 统一成后端 schema 能接受的整数数量/4 位小数价格；
+  // base_quantity 不再由前端计算，交给后端按 FMCG 单位表或 packaging_qty 权威换算。
+  const normalizedItems = props.cartItems.map((i) => {
+    const quantity = Math.max(1, Math.trunc(Number(i.quantity) || 0));
+    return {
+      oem: i.oem,
+      name: i.name,
+      brand: i.brand || "GENERAL",
+      quantity,
+      price: Number(Number(i.price).toFixed(4)),
+      unit_code: i.unit_code || "base",
+    };
+  });
+
   isSubmitting.value = true;
 
   try {
@@ -2233,17 +2335,7 @@ const confirmAndPrint = async (overridePin = null) => {
       payment_reference: paymentReference.value,
       payment_splits: { ...split },
       igtf_amount: Number(Number(igtfAmountUsd.value).toFixed(2)),
-      items: props.cartItems.map((i) => ({
-        oem: i.oem,
-        name: i.name,
-        brand: i.brand || "GENERAL",
-        quantity: i.quantity,
-        price: Number(Number(i.price).toFixed(4)),
-        unit_code: i.unit_code || "base",
-        base_quantity:
-          i.quantity * (i.unit_code === "box" ? i.packaging_qty : 1),
-        tax_rate: Number(Number(i.tax_rate ?? 0.16).toFixed(4)),
-      })),
+      items: normalizedItems,
     };
 
     if (overridePin) {
@@ -2299,18 +2391,9 @@ const confirmAndPrint = async (overridePin = null) => {
       client_name: quoteClientName.value || "Cliente General",
       client_rif: quoteClientRif.value || "",
       cashier: props.currentUser?.username || "Admin",
-      exchange_rate: props.bcvRate || 0,
-
-      change: Math.max(
-        0,
-        (paymentSplit.value.cashUsd || 0) +
-          (paymentSplit.value.cardPos || 0) / (props.bcvRate || 1) +
-          (paymentSplit.value.pagoMovil || 0) / (props.bcvRate || 1) +
-          (paymentSplit.value.cashBs || 0) / (props.bcvRate || 1) +
-          (paymentSplit.value.zelle || 0) +
-          (paymentSplit.value.usdt || 0) -
-          totalUsd.value,
-      ),
+      // 一律使用后端返回的权威汇率/总额/找零，避免前端汇率与服务端缓存汇率不一致
+      exchange_rate: Number(data.bcv_rate ?? props.bcvRate ?? 0),
+      change: Number(data.change_usd || 0),
 
       items: props.cartItems.map((item) => ({
         name: item.name,
@@ -2324,10 +2407,12 @@ const confirmAndPrint = async (overridePin = null) => {
         tax_rate: item.tax_rate ?? 0.16,
       })),
 
-      base_usd: totalBaseUsd.value,
-      tax_usd: totalTaxUsd.value,
-      total_usd: totalUsd.value,
-      total_bs: totalUsd.value * (props.bcvRate || 0),
+      base_usd: Number(data.base_amount_usd ?? totalBaseUsd.value),
+      tax_usd: Number(data.tax_amount_usd ?? totalTaxUsd.value),
+      total_usd: Number(data.total_usd ?? totalUsd.value),
+      total_bs: Number(
+        data.total_bs ?? totalUsd.value * (props.bcvRate || 0),
+      ),
       payment: { ...paymentSplit.value },
       reference: paymentReference.value,
     };
@@ -2337,7 +2422,13 @@ const confirmAndPrint = async (overridePin = null) => {
       checkoutSuccessVisible.value = false;
     }, 1500);
 
-    showToast(`${tExt.value.toastCheckoutSuccess} ${data.order_no}`, "success");
+    const changeUsd = Number(data.change_usd || 0);
+    showToast(
+      changeUsd > 0
+        ? `${tExt.value.toastCheckoutSuccess} ${data.order_no} · ${localize("Vuelto")}: $${changeUsd.toFixed(2)}`
+        : `${tExt.value.toastCheckoutSuccess} ${data.order_no}`,
+      "success",
+    );
 
     // ============ 核心：结账成功后的终极清空逻辑 ============
     props.cartItems.splice(0, props.cartItems.length); // 清空表格数据

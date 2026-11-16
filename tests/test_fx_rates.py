@@ -126,6 +126,23 @@ def test_cache_prevents_repeated_online_calls(monkeypatch):
     assert calls["n"] == 1, f"在线接口应只调 1 次，实际 {calls['n']} 次"
 
 
+def test_invalidate_cache_rereads_db_immediately(monkeypatch):
+    """手动改汇率后调用 invalidate，下一次必须立刻读到新值。"""
+    rates = {"value": 40.0}
+    monkeypatch.setattr(
+        "app.services.fx.get_system_settings",
+        lambda: SimpleNamespace(bcv_rate=rates["value"]),
+    )
+
+    assert get_effective_rate().rate == Decimal("40.0000")
+    rates["value"] = 41.0
+    # TTL 内仍是缓存值
+    assert get_effective_rate().rate == Decimal("40.0000")
+
+    fx.invalidate_rate_cache()
+    assert get_effective_rate().rate == Decimal("41.0000")
+
+
 def test_force_refresh_bypasses_cache(monkeypatch):
     calls = {"n": 0}
 

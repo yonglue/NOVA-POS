@@ -215,6 +215,8 @@ class Order(SQLModel, table=True):
     status: str = Field(default="COMPLETED", max_length=30)
     paid_at_sale_usd: float = Field(default=0.0)
     paid_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
+    # 现金找零（客户实付 - 应收），入账仍按 Order.total_usd
+    change_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
     payment_status: str = Field(default="PAID", max_length=30, sa_column_kwargs={"server_default": "PAID"})
     due_date: Optional[NaiveDatetime] = Field(default=None)
     created_at: NaiveDatetime = Field(

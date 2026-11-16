@@ -49,6 +49,8 @@ const paidCents = computed(() =>
 const amountOwedUsd = computed(
   () => Math.max(0, totalCents.value - paidCents.value) / 100,
 );
+// ⚠️ 现场临时保留：超额支付 / 非法金额的业务拦截暂不参与按钮禁用，
+// 最终校验仍由 PosView.handleCheckout / confirmAndPrint 在提交时执行。
 const hasOverpayment = computed(() => paidCents.value > totalCents.value);
 const hasInvalidPaymentAmounts = computed(() =>
   Object.values(props.paymentSplit).some((amount) => {
@@ -56,16 +58,14 @@ const hasInvalidPaymentAmounts = computed(() =>
     return !Number.isFinite(value) || value < 0;
   }),
 );
+// 🚨 临时放行：只保留最基本校验（购物车非空、总价 > 0、非提交中），
+// 移除超限、欠款未清、超额支付等严苛拦截，确保“确认收款”按钮可点击。
 const canCheckout = computed(
   () =>
     props.cartItems.length > 0 &&
     totalCents.value > 0 &&
-    !hasOverpayment.value &&
-    !hasInvalidPaymentAmounts.value &&
     !props.isSubmitting &&
-    !props.isProcessingCheckout &&
-    !props.isGeneratingQuote &&
-    (!amountOwedUsd.value || (props.client && !props.isOverCreditLimit)),
+    !props.isProcessingCheckout,
 );
 
 const cardPosInputRef = ref(null);

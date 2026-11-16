@@ -12,17 +12,41 @@ const paymentRecords = ref([]);
 
 export function usePosCart() {
   const addToCart = (part) => {
-    const existing = cartItems.value.find((i) => i.oem === part.oem);
+    const unitCode = part.unit_code || "base";
+    const qty = Math.max(1, Math.trunc(Number(part.quantity) || 1));
+    const packagingQty = Math.max(
+      1,
+      Math.trunc(Number(part.packaging_qty) || 1),
+    );
+    const baseQty = unitCode === "box" ? qty * packagingQty : qty;
+
+    // 同 OEM + 同销售单位才合并；base 和 box 必须保持两行
+    const existing = cartItems.value.find(
+      (i) => i.oem === part.oem && (i.unit_code || "base") === unitCode,
+    );
     if (existing) {
-      existing.quantity += 1;
+      existing.quantity += qty;
+      existing.base_quantity =
+        unitCode === "box"
+          ? existing.quantity * packagingQty
+          : existing.quantity;
     } else {
       cartItems.value.push({
+        id: part.id,
         oem: part.oem,
         name: part.name,
         brand: part.brand,
         price: part.price,
         tax_rate: part.tax_rate ?? 0.16,
-        quantity: 1,
+        quantity: qty,
+        unit_code: unitCode,
+        base_quantity: baseQty,
+        base_unit: part.base_unit,
+        packaging_unit: part.packaging_unit,
+        packaging_qty: packagingQty,
+        base_price: part.base_price ?? part.price,
+        packaging_price: part.packaging_price,
+        cost_price: part.cost_price,
       });
     }
   };
