@@ -4,19 +4,29 @@ import os
 import shutil
 import tempfile
 from datetime import datetime
+from sqlmodel import Session
 
 from app.services.backup import perform_backup, BACKUP_DIR, get_backup_state
-from app.services.db_restore import start_restore_async, get_restore_state, is_restore_running
+from app.services.db_restore import start_restore_async, get_restore_state
 from app.i18n import t
-from app.deps import require_admin
+from app.deps import Actor, get_current_actor, require_admin
+from app.database import get_session
+from app.services.audit import log_action
 
 router = APIRouter(tags=["备份"])
 
 
 @router.post("/api/backup/trigger", dependencies=[Depends(require_admin)])
-def trigger_manual_backup():
+def trigger_manual_backup(
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
     success = perform_backup()
     if success:
+        log_action(
+            session=session, username=actor.username, role=actor.role,
+            action="BACKUP_CREATE", details="Ejecutó un respaldo manual completo (base + imágenes)",
+        )
         return {"status": "success", "message": "Backup manual exitoso"}
     raise HTTPException(status_code=500, detail=t("BACKUP_CREATE_FAILED"))
 
@@ -27,7 +37,7 @@ def list_backups():
         return []
     files = []
     for f in os.listdir(BACKUP_DIR):
-        if not f.startswith("backup_") or not f.lower().endswith((".sql", ".zip")):
+        if not f.startswith("backup_") or not f.lower().endswith((".sql", ".zip", ".zip.enc")):
             continue
         filepath = os.path.join(BACKUP_DIR, f)
         if not os.path.isfile(filepath):
@@ -37,7 +47,7 @@ def list_backups():
             "filename": f,
             "size_mb": round(stat.st_size / (1024 * 1024), 2),
             "created_at": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
-            "kind": "full" if f.lower().endswith(".zip") else "database",
+            "kind": "full" if f.lower().endswith((".zip", ".zip.enc")) else "database",
         })
     return sorted(files, key=lambda x: x["created_at"], reverse=True)
 
@@ -59,12 +69,16 @@ def download_backup(filename: str):
 
 
 @router.post("/api/backup/upload-restore", dependencies=[Depends(require_admin)])
-async def upload_restore_backup(file: UploadFile = File(...)):
+async def upload_restore_backup(
+    file: UploadFile = File(...),
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
     name = (file.filename or "").lower()
-    if not name.endswith(('.sql', '.zip')):
+    if not name.endswith(('.sql', '.zip', '.enc')):
         raise HTTPException(status_code=400, detail=t("BACKUP_ONLY_SQL"))
 
-    suffix = ".zip" if name.endswith(".zip") else ".sql"
+    suffix = ".enc" if name.endswith(".enc") else (".zip" if name.endswith(".zip") else ".sql")
     fd, temp_filepath = tempfile.mkstemp(prefix="restore_upload_", suffix=suffix)
     os.close(fd)
     try:
@@ -77,6 +91,12 @@ async def upload_restore_backup(file: UploadFile = File(...)):
             pass
         raise
 
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="BACKUP_RESTORE_UPLOAD",
+        details=f"Inició restauración desde archivo: {file.filename}",
+    )
+
     if not start_restore_async(temp_filepath, source_label=file.filename):
         try:
             os.remove(temp_filepath)
@@ -88,19 +108,29 @@ async def upload_restore_backup(file: UploadFile = File(...)):
 
 
 @router.post("/api/backup/restore/{filename}", dependencies=[Depends(require_admin)])
-def restore_backup(filename: str):
+def restore_backup(
+    filename: str,
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
     if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(status_code=400, detail=t("BACKUP_INVALID_FILENAME"))
     filepath = os.path.join(BACKUP_DIR, filename)
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail=t("BACKUP_NOT_FOUND"))
 
-    if not filename.lower().endswith((".sql", ".zip")):
+    if not filename.lower().endswith((".sql", ".zip", ".enc")):
         raise HTTPException(status_code=400, detail=t("BACKUP_ONLY_SQL"))
-    suffix = ".zip" if filename.lower().endswith(".zip") else ".sql"
+    suffix = ".enc" if filename.lower().endswith(".enc") else (".zip" if filename.lower().endswith(".zip") else ".sql")
     fd, temp_copy = tempfile.mkstemp(prefix="restore_copy_", suffix=suffix)
     os.close(fd)
     shutil.copy2(filepath, temp_copy)
+
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="BACKUP_RESTORE",
+        details=f"Inició restauración desde respaldo: {filename}",
+    )
 
     if not start_restore_async(temp_copy, source_label=filename):
         try:

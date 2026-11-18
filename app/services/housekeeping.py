@@ -11,6 +11,12 @@ BACKUP_DIR = _CFG_BACKUP_DIR
 logger = logging.getLogger("housekeeping")
 
 def cleanup_old_backups(retention_days=30):
+    try:
+        from app.services.backup import cleanup_legacy_backup_files
+        cleanup_legacy_backup_files()
+    except Exception as e:
+        print(f"[HOUSEKEEPING] 旧格式备份清理失败: {e}")
+
     """清理过期的数据库备份文件，保留最近 30 天以及每月 1 号的备份"""
     if not BACKUP_DIR.exists():
         return

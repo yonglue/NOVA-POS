@@ -17,6 +17,7 @@ from pathlib import Path
 
 from app.config import DATABASE_URL, UPLOAD_DIR
 from app.services.backup import BACKUP_DIR
+from app.services.backup_crypto import decrypt_file
 
 _LOG = []
 _STATE_LOCK = threading.Lock()
@@ -222,11 +223,25 @@ def restore_database(sql_filepath):
         _log(f"源文件不存在: {sql_filepath}")
         return False, list(_LOG)
 
+    original_path = sql_filepath
     temp_dir = None
+    dec_path = None
     uploads_src = None
-    source_is_zip = sql_filepath.lower().endswith(".zip")
+
+    def cleanup(clean_file=None):
+        _cleanup_temp(clean_file, temp_dir, dec_path, original_path)
+
     try:
-        if source_is_zip:
+        if original_path.lower().endswith(".enc"):
+            _log("解密备份包")
+            dec_path = os.path.join(
+                tempfile.gettempdir(),
+                f"restore_dec_{os.getpid()}_{int(datetime.now().timestamp())}.zip",
+            )
+            decrypt_file(original_path, dec_path)
+            sql_filepath = dec_path
+
+        if sql_filepath.lower().endswith(".zip"):
             _log("解压备份包")
             sql_to_apply, uploads_src, temp_dir = _extract_archive(sql_filepath)
             _log(f"备份包内容: SQL={os.path.basename(sql_to_apply)}, uploads={'sí' if uploads_src else 'no'}")
@@ -234,7 +249,7 @@ def restore_database(sql_filepath):
             sql_to_apply = sql_filepath
     except Exception as e:
         _log(f"读取备份失败: {e}")
-        _cleanup_temp(temp_dir, sql_filepath if source_is_zip else None)
+        cleanup()
         return False, list(_LOG)
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -243,7 +258,7 @@ def restore_database(sql_filepath):
     ok, msg = _dump_snapshot(snapshot_path, parsed)
     if not ok:
         _log(f"前置快照失败，取消恢复: {msg}")
-        _cleanup_temp(temp_dir, sql_filepath)
+        cleanup()
         return False, list(_LOG)
     _log("前置快照完成")
 
@@ -256,7 +271,7 @@ def restore_database(sql_filepath):
         _clean_sql(sql_to_apply, clean_file)
     except Exception as e:
         _log(f"清理 SQL 失败: {e}")
-        _cleanup_temp(clean_file, temp_dir, sql_filepath)
+        cleanup(clean_file)
         return False, list(_LOG)
 
     _log("执行恢复")
@@ -269,7 +284,7 @@ def restore_database(sql_filepath):
             if not up_ok:
                 _log("警告：数据库已恢复，但 uploads 替换失败")
         _dispose_engine()
-        _cleanup_temp(clean_file, temp_dir, sql_filepath)
+        cleanup(clean_file)
         return True, list(_LOG)
 
     _log(f"导入失败: {msg}")
@@ -282,7 +297,7 @@ def restore_database(sql_filepath):
         _log(f"请手动从 {snapshot_path} 恢复")
 
     _dispose_engine()
-    _cleanup_temp(clean_file, temp_dir, sql_filepath)
+    cleanup(clean_file)
     return False, list(_LOG)
 
 

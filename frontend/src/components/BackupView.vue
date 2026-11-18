@@ -125,8 +125,8 @@
           <label class="px-4 py-2 bg-danger hover:bg-danger/90 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2" :class="{'opacity-50 pointer-events-none': isUploading}">
             <Loader2 v-if="isUploading" :size="14" class="animate-spin" />
             <UploadCloud v-else :size="14" />
-            {{ isUploading ? 'Subiendo...' : $tv('Subir .sql / .zip') }}
-            <input type="file" accept=".sql,.zip" class="hidden" @change="handleDbFileSelect" :disabled="isUploading || isRestoring" />
+            {{ isUploading ? 'Subiendo...' : $tv('Subir respaldo') }}
+            <input type="file" accept=".sql,.zip,.enc" class="hidden" @change="handleDbFileSelect" :disabled="isUploading || isRestoring" />
           </label>
         </div>
 
@@ -740,7 +740,7 @@ const tExt = computed(() => {
     manualBackupBtn: "Respaldar ahora",
     uploadProgressSuffix: "subido",
     backupSuccess: "¡Respaldo exitoso!",
-    autoBackupHint: "Incluye base de datos e imágenes",
+    autoBackupHint: "Incluye base de datos e imágenes (cifrado AES-256)",
     lastBackup: "Último respaldo",
     nextBackup: "Próximo respaldo",
     backupOk: "correcto",

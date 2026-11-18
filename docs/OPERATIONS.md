@@ -39,7 +39,10 @@
 
 ## 运维
 服务 `net start/stop TOS-ERP-Backend`
-备份 `C:\TOS-ERP\backups\` 保留 30 天
+备份 `C:\TOS-ERP\backups\` 保留 30 天；新备份为 `backup_*.zip.enc`（数据库 + uploads，AES-256-GCM）
+加密密钥 `.backup_key`（32 字节，权限 600）在项目根目录，**不进入备份包**；丢失后 `.zip.enc` 无法恢复，必须单独保管
+旧版 `.dump` / `.db` 启动时自动移入 `backups/_legacy\`，不删除
+备份/恢复操作写入审计日志：`BACKUP_CREATE` / `BACKUP_RESTORE` / `BACKUP_RESTORE_UPLOAD`
 日志 `logs/backend.log` 等
 
 ## 常见问题

@@ -2,6 +2,9 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Subir respaldo": { zh: "上传备份", en: "Upload backup" },
+  "上传 .zip / .zip.enc（数据库+图片）或 .sql 来替换当前系统": { zh: "上传 .zip / .zip.enc（数据库+图片）或 .sql 来替换当前系统", en: "Upload .zip / .zip.enc (database + images) or .sql to replace the current system" },
+  "Incluye base de datos e imágenes (cifrado AES-256)": { zh: "包含数据库与商品图片（AES-256 加密）", en: "Includes database and images (AES-256 encrypted)" },
   "Incluye base de datos e imágenes": { zh: "包含数据库与商品图片", en: "Includes database and images" },
   "Subir .sql / .zip": { zh: "上传 .sql / .zip", en: "Upload .sql / .zip" },
   "Sube un .zip (base + imágenes) o .sql para reemplazar el sistema actual": { zh: "上传 .zip（数据库+图片）或 .sql 来替换当前系统", en: "Upload a .zip (database + images) or .sql to replace the current system" },

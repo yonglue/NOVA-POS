@@ -98,3 +98,6 @@ deploy/.env.*
 keys/*.enc
 build/
 dist/
+
+# 备份加密密钥（绝不提交）
+.backup_key

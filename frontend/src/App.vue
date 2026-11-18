@@ -64,20 +64,20 @@
             </div>
           </div>
 
-          <!-- 右上角模块与图标 (顺序：BCV -> 语言 -> 主题 -> 用户 -> 退出 -> 离线指示) -->
-          <div class="flex items-center gap-3 h-full">
+          <!-- 右上角模块与图标 -->
+          <div class="flex items-center gap-2 h-full">
             <!-- 1. BCV 汇率 -->
-            <div class="hidden sm:flex items-center gap-1.5 px-2">
+            <div class="hidden sm:flex items-baseline gap-1.5 px-1">
               <span
-                class="text-muted text-[11px] font-bold tracking-wider uppercase"
+                class="text-muted text-[10px] font-semibold tracking-[0.08em] uppercase"
                 >BCV</span
               >
-              <span class="text-primary font-bold font-mono text-sm">{{
+              <span class="text-primary font-semibold font-mono text-[13px]">{{
                 bcvRate
               }}</span>
             </div>
 
-            <div class="h-4 w-[1px] bg-surface-muted/40"></div>
+            <div class="h-4 w-px bg-line/50"></div>
 
             <div class="flex items-center gap-2">
               <!-- 2. 语言切换（国旗 + 语言全称） -->
@@ -87,8 +87,8 @@
               >
                 <!-- 显示层：国旗 + 文字 -->
                 <div class="flex items-center gap-2 pl-2 pr-6 pointer-events-none">
-                  <span class="text-[15px] leading-none">{{ langFlags[currentLang] }}</span>
-                  <span class="text-[11px] font-bold uppercase tracking-wider">{{ langLabels[currentLang] }}</span>
+                  <span class="text-[14px] leading-none">{{ langFlags[currentLang] }}</span>
+                  <span class="text-[10px] font-semibold uppercase tracking-[0.06em]">{{ langLabels[currentLang] }}</span>
                 </div>
 
                 <!-- 交互层：全透明的 select 盖在最上面 -->
@@ -118,20 +118,15 @@
                 </svg>
               </div>
               <!-- 3. 主题切换 -->
-              <div
-                class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface/50 hover:bg-surface-raised/50 transition-colors cursor-pointer text-muted hover:text-primary  [&>button]:!w-full [&>button]:!h-full [&>button]:!p-0 [&>button]:!bg-transparent [&>button]:!border-0 [&>button]:!shadow-none [&>button>svg]:!w-4 [&>button>svg]:!h-4"
-                title="Theme"
-              >
-                <ThemeSwitcher />
-              </div>
+              <ThemeSwitcher />
             </div>
 
+            <div class="h-4 w-px bg-line/50"></div>
+
             <!-- 4. 用户头像与名称 -->
-            <div
-              class="flex items-center gap-2 pl-3 border-l border-line/40 h-5"
-            >
+            <div class="flex items-center gap-2">
               <div
-                class="relative flex items-center justify-center w-7 h-7 rounded-full bg-accent text-white font-bold text-xs uppercase shadow-sm cursor-default"
+                class="relative flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-[11px] uppercase ring-1 ring-line/40 cursor-default"
                 title="User"
               >
                 {{
@@ -140,10 +135,10 @@
                     : "U"
                 }}
                 <span
-                  class="absolute bottom-0 right-0 w-2 h-2 bg-success ring-2 ring-white  rounded-full"
+                  class="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 bg-success ring-2 ring-surface rounded-full"
                 ></span>
               </div>
-              <span class="text-xs font-bold text-primary cursor-default">{{
+              <span class="hidden sm:inline text-xs font-semibold text-primary cursor-default">{{
                 currentUserObj?.username
               }}</span>
             </div>
