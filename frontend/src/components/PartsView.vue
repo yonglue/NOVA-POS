@@ -57,7 +57,9 @@
           {{ tExt.batchDelete }} ({{ selectedIds.length }})
         </AppButton>
 
-        
+        <AppButton variant="secondary" size="md" :icon="Download" @click="exportDialogVisible = true">
+          {{ tExt.exportData }}
+        </AppButton>
 
         <div class="w-px h-6 bg-line mx-1"></div>
 
@@ -309,6 +311,14 @@
       @confirm="executePendingAction"
     />
 
+    <ExportDialog
+      :visible="exportDialogVisible"
+      :default-lang="exportLang"
+      default-format="xlsx"
+      @cancel="exportDialogVisible = false"
+      @confirm="handleExportConfirm"
+    />
+
     <!-- 打印标签弹窗 -->
     <PartLabelModal ref="labelModalRef" />
   </div>
@@ -317,7 +327,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { usePermissions } from "../composables/usePermissions";
-import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { compressImage } from "../utils/image";
@@ -335,9 +345,11 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
+import { useExports } from "../composables/useExports";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -355,6 +367,13 @@ const emit = defineEmits([
 const { t } = useI18n();
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
+const { exportPartsExcel } = useExports();
+const exportDialogVisible = ref(false);
+const exportLang = computed(() => getLanguage());
+const handleExportConfirm = ({ lang, format }) => {
+  exportDialogVisible.value = false;
+  exportPartsExcel({ lang, format });
+};
 
 // 单位防乱码
 const normalizeUnit = (unit) => {
@@ -395,6 +414,7 @@ const fetchManagedData = async () => {
 // --- 计算属性与过滤 ---
 const tExt = computed(() => {
   return localize({
+    exportData: "Exportar",
     allBrands: "Todas las Marcas",
     allCategories: "Todas las Categorías",
     batchDelete: "Eliminar",

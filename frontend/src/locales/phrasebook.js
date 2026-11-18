@@ -2,6 +2,12 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Movimientos": { zh: "流水", en: "Movements" },
+  "Exportar": { zh: "导出", en: "Export" },
+  "Exportar datos": { zh: "导出数据", en: "Export data" },
+  "Idioma del archivo": { zh: "文件语言", en: "File language" },
+  "Formato": { zh: "格式", en: "Format" },
+  "Excel (.xlsx) para revisar y compartir; CSV para reimportar o intercambiar.": { zh: "Excel（.xlsx）用于查看和分享；CSV 用于重新导入或交换。", en: "Excel (.xlsx) for review and sharing; CSV for re-import or exchange." },
   "0% (Exento)": { zh: "0%（免税）", en: "0% (Exempt)" },
   "1. Esperado por Sistema": { zh: "1. 系统应有金额", en: "1. System expected" },
   "16% (Estándar)": { zh: "16%（标准）", en: "16% (Standard)" },

@@ -222,9 +222,22 @@
           <input type="file" ref="fileInputRef" accept=".csv, .xlsx, .xls" @change="handleFileSelect" class="w-full text-xs text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-accent/10 file:text-accent hover:file:bg-accent/20 cursor-pointer" />
           <p class="text-[11px] text-muted mt-3">{{ tExt.fileHint }}</p>
         </div>
-        <AppButton v-if="selectedFile" variant="primary" size="md" block class="mt-2" :icon="UploadCloud" @click="uploadCsv">
-          {{ tExt.btnConfirmImport }} ({{ selectedFile.name }})
-        </AppButton>
+        <label v-if="selectedFile" class="mt-3 flex items-start gap-2 text-xs text-muted cursor-pointer">
+          <input type="checkbox" v-model="syncStock" class="mt-0.5 accent-accent" />
+          <span>{{ tExt.stockSyncLabel }}</span>
+        </label>
+        <div v-if="selectedFile" class="mt-2 flex gap-2">
+          <AppButton variant="secondary" size="md" block :icon="Eye" @click="uploadCsv(true)">
+            {{ tExt.btnPreviewImport }}
+          </AppButton>
+          <AppButton variant="primary" size="md" block :icon="UploadCloud" @click="uploadCsv(false)">
+            {{ tExt.btnConfirmImport }}
+          </AppButton>
+        </div>
+        <div v-if="previewResult" class="mt-2 rounded-lg border border-line bg-surface-raised p-3 text-xs text-muted space-y-1">
+          <p class="font-semibold text-primary">{{ tExt.previewTitle }}</p>
+          <p>{{ tExt.previewCreate }}: {{ previewResult.created_count }} · {{ tExt.previewUpdate }}: {{ previewResult.updated_count }} · {{ tExt.previewSkip }}: {{ previewResult.skipped_count }} · {{ tExt.previewStock }}: {{ previewResult.stock_adjusted_count }}</p>
+        </div>
       </div>
     </div>
 
@@ -420,7 +433,8 @@
 import { ref, onMounted, computed, watch } from "vue";
 import {
   Database, Building2, TrendingUp, ShieldCheck, Eraser, FileSpreadsheet,
-  UploadCloud, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
+  UploadCloud,
+  Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
@@ -645,6 +659,13 @@ const tExt = computed(() => {
     btnDownloadTemplate: "Descargar Plantilla Excel",
     fileHint: "Seleccione un archivo Excel o CSV válido",
     btnConfirmImport: "Confirmar Importación",
+    btnPreviewImport: "Vista previa",
+    stockSyncLabel: "Sincronizar stock (genera movimientos de ajuste)",
+    previewTitle: "Vista previa (no se ha guardado nada)",
+    previewCreate: "Nuevos",
+    previewUpdate: "Actualizados",
+    previewSkip: "Omitidos",
+    previewStock: "Ajustes de stock",
     cleanupTitle: "Limpieza de Base de Datos",
     cleanupSub: "Ejecute VACUUM para liberar espacio y optimizar",
     cleanupWarning: "Nota: La limpieza optimiza el archivo. No cierre el servidor durante el proceso.",
@@ -740,13 +761,20 @@ const importProgress = ref(0);
 const showImportReport = ref(false);
 const importStats = ref({ imported: 0, skipped: 0 });
 const importErrorDetails = ref([]);
+const syncStock = ref(false);
+const previewResult = ref(null);
 
-const uploadCsv = () => {
+const uploadCsv = (preview = false) => {
   if (!selectedFile.value) return;
   isImporting.value = true; importProgress.value = 0;
+  if (!preview) previewResult.value = null;
   const formData = new FormData(); formData.append("file", selectedFile.value);
   const xhr = new XMLHttpRequest();
-  xhr.open("POST", apiUrl("/api/import/parts"), true);
+  const params = new URLSearchParams();
+  if (syncStock.value) params.append("update_stock", "true");
+  if (preview) params.append("dry_run", "true");
+  const qs = params.toString();
+  xhr.open("POST", apiUrl(`/api/import/parts${qs ? "?" + qs : ""}`), true);
   const token = localStorage.getItem("tostiyk_token");
   if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) importProgress.value = Math.round((e.loaded / e.total) * 100); };
@@ -754,6 +782,10 @@ const uploadCsv = () => {
     isImporting.value = false;
     if (xhr.status >= 200 && xhr.status < 300) {
       const data = JSON.parse(xhr.responseText);
+      if (data.dry_run) {
+        previewResult.value = data;
+        return;
+      }
       importStats.value = { imported: data.imported_count, skipped: data.skipped_count };
       importErrorDetails.value = data.errors || [];
       showImportReport.value = true;

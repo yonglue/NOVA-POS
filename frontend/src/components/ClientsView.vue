@@ -38,7 +38,7 @@
           {{ tExt.batchDelete }} ({{ tExt.batchSelected }} {{ selectedIds.length }})
         </AppButton>
 
-        <AppButton variant="secondary" size="md" :icon="FileSpreadsheet" @click="$emit('export-clients')">
+        <AppButton variant="secondary" size="md" :icon="FileSpreadsheet" @click="exportDialogVisible = true">
           {{ tExt.exportClients }}
         </AppButton>
         <AppButton
@@ -622,14 +622,30 @@
       "
       @confirm="executePendingAction"
     />
+
+    <ExportDialog
+      :visible="exportDialogVisible"
+      :default-lang="exportLang"
+      default-format="xlsx"
+      @cancel="exportDialogVisible = false"
+      @confirm="confirmExport"
+    />
   </div>
 </template>
 
 <script setup>
 import { usePermissions } from "../composables/usePermissions";
 const { hasPermission } = usePermissions();
+const exportDialogVisible = ref(false);
+const exportLang = computed(() => getLanguage());
+const confirmExport = ({ lang, format }) => {
+  exportDialogVisible.value = false;
+  emit("export-clients", { lang, format });
+};
 
 import BaseDateRange from "./ui/BaseDateRange.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
+import { getLanguage } from "../composables/useI18n";
 import BaseTable from "./ui/BaseTable.vue";
 
 import { matchSmartSearch } from "../utils/searchUtils";

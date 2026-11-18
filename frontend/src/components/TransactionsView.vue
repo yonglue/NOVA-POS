@@ -237,6 +237,13 @@
       </div>
     </SideDrawer>
   </div>
+  <ExportDialog
+    :visible="exportDialogVisible"
+    :default-lang="exportLang"
+    default-format="xlsx"
+    @cancel="exportDialogVisible = false"
+    @confirm="confirmExport"
+  />
 </template>
 
 <script setup>
@@ -248,6 +255,7 @@ import ActionButton from "./ui/ActionButton.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import BasePagination from "./ui/BasePagination.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
 const txSearchQuery = ref("");
 const selectedCategory = ref("ALL");
 const txMinAmount = ref("");
@@ -267,7 +275,7 @@ import AppSegmented from "./ui/AppSegmented.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 import SideDrawer from "./SideDrawer.vue";
 
 const props = defineProps({
@@ -309,8 +317,16 @@ const emit = defineEmits([
   "search-change",
 ]);
 
+const exportDialogVisible = ref(false);
+const exportLang = computed(() => getLanguage());
 const handleExport = () => {
+  exportDialogVisible.value = true;
+};
+const confirmExport = ({ lang, format }) => {
+  exportDialogVisible.value = false;
   emit("export-transactions", {
+    lang,
+    format,
     q: txSearchQuery.value,
       category: selectedCategory.value,
     txType: currentTab.value,
