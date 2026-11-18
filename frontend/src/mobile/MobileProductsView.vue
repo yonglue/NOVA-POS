@@ -365,7 +365,7 @@
         </header>
         <div class="flex-1 overflow-y-auto p-5 space-y-6 pb-24">
           <div class="w-full aspect-[4/3] bg-surface-muted rounded-xl border border-line flex items-center justify-center overflow-hidden cursor-pointer active:opacity-90" @click="showImageZoom = true">
-            <img v-if="selectedPart.image_url" :src="apiUrl(selectedPart.image_url)" alt="Imagen del producto" class="w-full h-full object-contain" />
+            <img v-if="firstImage" :src="firstImage" alt="Imagen del producto" class="w-full h-full object-contain" />
             <Package v-else :size="64" class="text-muted" />
           </div>
           <div>
@@ -416,14 +416,58 @@
           <button @click="savePart" data-testid="btn-save-part" class="text-accent font-bold text-sm active:opacity-50">{{ labels.save }}</button>
         </header>
         <div class="drawer-form-container flex-1 overflow-y-auto p-5 space-y-4 pb-24" @keydown="handleEnterToNext">
-          <div class="flex flex-col items-center justify-center border-2 border-dashed border-line rounded-xl p-4 bg-surface-raised relative">
-            <button v-if="imagePreview" @click="removeImage" class="absolute top-2 right-2 w-6 h-6 bg-danger text-white rounded-full flex items-center justify-center z-10 active:scale-90"><XCircle :size="14" /></button>
-            <img v-if="imagePreview" :src="imagePreview" alt="Vista previa" class="w-32 h-32 object-cover rounded-lg mb-2 shadow-sm" />
-            <Package v-else :size="48" class="text-muted mb-2" />
-            <label class="cursor-pointer bg-accent/10 text-accent font-bold text-xs px-4 py-2 rounded-lg active:scale-95 transition-transform">
-              {{ labels.photoUpload }}
-              <input type="file" accept="image/*" capture="environment" class="hidden" @change="handleImageUpload" />
-            </label>
+          <div class="border border-line rounded-xl p-3 bg-surface-raised space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-muted uppercase tracking-wider">Imágenes</label>
+              <span class="text-[11px] text-muted">{{ totalImages }}/{{ MAX_IMAGES }}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <!-- 已有图片 -->
+              <div
+                v-for="(img, idx) in existingImages"
+                :key="'old-' + idx"
+                class="relative aspect-square rounded-lg overflow-hidden border border-line bg-surface-muted"
+              >
+                <img :src="apiUrl(img)" :alt="'Imagen ' + (idx + 1)" class="w-full h-full object-cover" />
+                <button
+                  class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center active:scale-90"
+                  aria-label="Eliminar imagen"
+                  @click="removeExistingImage(idx)"
+                ><X :size="12" /></button>
+              </div>
+
+              <!-- 新图预览 -->
+              <div
+                v-for="(src, idx) in newPreviews"
+                :key="'new-' + idx"
+                class="relative aspect-square rounded-lg overflow-hidden border border-accent/60 bg-surface-muted"
+              >
+                <img :src="src" :alt="'Nueva imagen ' + (idx + 1)" class="w-full h-full object-cover" />
+                <button
+                  class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center active:scale-90"
+                  aria-label="Quitar imagen"
+                  @click="removeNewImage(idx)"
+                ><X :size="12" /></button>
+                <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">Nueva</span>
+              </div>
+
+              <!-- 添加入口 -->
+              <label
+                v-if="totalImages < MAX_IMAGES"
+                class="aspect-square rounded-lg border-2 border-dashed border-line text-muted flex flex-col items-center justify-center gap-1 active:bg-surface-muted"
+              >
+                <ImagePlus :size="20" />
+                <span class="text-[10px] font-bold">Añadir</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  class="hidden"
+                  @change="(e) => { addImageFiles(Array.from(e.target.files || [])); e.target.value = ''; }"
+                />
+              </label>
+            </div>
+            <p class="text-[10px] text-muted">Máx. {{ MAX_IMAGES }} · se optimizan a 1600px</p>
           </div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.oem }} *</label><input v-model="formData.oem" data-testid="input-part-oem" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.name }} *</label><input v-model="formData.name" data-testid="input-part-name" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
@@ -446,8 +490,8 @@
 
     <!-- 图片全屏预览 -->
     <Teleport to="body">
-      <div v-if="showImageZoom && selectedPart?.image_url" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
-        <img :src="apiUrl(selectedPart.image_url)" alt="Imagen del producto" class="max-w-full max-h-full object-contain rounded-lg" />
+      <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
+        <img :src="firstImage" alt="Imagen del producto" class="max-w-full max-h-full object-contain rounded-lg" />
         <button class="absolute top-10 right-5 p-3 text-white bg-white/10 rounded-full active:scale-90"><XCircle :size="24" /></button>
       </div>
     </Teleport>
@@ -459,8 +503,9 @@ import { formatMoney, formatNumber } from "../utils/money";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 const { t } = useI18n();
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Search, Package, Plus, Minus, ArrowLeft, Edit3, Trash2, ScanLine, X, XCircle, Boxes, AlertTriangle, FileText, Check, Download } from 'lucide-vue-next';
+import { Search, Package, Plus, Minus, ArrowLeft, Edit3, Trash2, ScanLine, X, XCircle, Boxes, AlertTriangle, FileText, Check, Download, ImagePlus } from 'lucide-vue-next';
 import { apiFetch, apiUrl, readApiError } from "../utils/api";
+import { compressImage } from "../utils/image";
 import { useNotifications } from "../composables/useNotifications";
 import MobileScannerModal from "./MobileScannerModal.vue";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -831,20 +876,44 @@ const closeDetail = () => {
 };
 
 const formData = ref({});
-const imagePreview = ref(null);
-const selectedFile = ref(null);
+const MAX_IMAGES = 5;
+const existingImages = ref([]);   // 已有图片路径
+const newFiles = ref([]);         // 待上传文件（已压缩）
+const newPreviews = ref([]);      // 新图本地预览
+
+const parseImages = (value) => {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.filter(Boolean);
+  } catch {
+    /* 纯路径 */
+  }
+  return value.startsWith("http") || value.startsWith("/uploads/") ? [value] : [];
+};
+
+const firstImage = computed(() => {
+  const list = parseImages(selectedPart.value?.image_url || "");
+  return list.length ? apiUrl(list[0]) : null;
+});
+
+const totalImages = computed(() => existingImages.value.length + newPreviews.value.length);
 
 const openCreateForm = () => {
   formData.value = { oem: "", name: "", brand: "", stock: 1, bin_location: "", price: 0, cost_price: 0, taller_price: 0, mayorista_price: 0 };
-  imagePreview.value = null;
-  selectedFile.value = null;
+  existingImages.value = [];
+  newFiles.value = [];
+  newPreviews.value.forEach((u) => URL.revokeObjectURL(u));
+  newPreviews.value = [];
   drawerMode.value = "create";
 };
 
 const openEditForm = () => {
   formData.value = { ...selectedPart.value };
-  imagePreview.value = selectedPart.value.image_url ? apiUrl(selectedPart.value.image_url) : null;
-  selectedFile.value = null;
+  existingImages.value = parseImages(selectedPart.value.image_url);
+  newFiles.value = [];
+  newPreviews.value.forEach((u) => URL.revokeObjectURL(u));
+  newPreviews.value = [];
   drawerMode.value = "edit";
 };
 
@@ -856,17 +925,33 @@ const closeForm = () => {
   }, 300);
 };
 
-const handleImageUpload = (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  selectedFile.value = file;
-  imagePreview.value = URL.createObjectURL(file);
+const addImageFiles = async (files) => {
+  if (!files.length) return;
+  const room = MAX_IMAGES - totalImages.value;
+  if (room <= 0) {
+    showToast(`Máximo ${MAX_IMAGES} imágenes`, "error");
+    return;
+  }
+  const accepted = files.filter((f) => f.type.startsWith("image/")).slice(0, room);
+  if (files.filter((f) => f.type.startsWith("image/")).length > room) {
+    showToast(`Solo ${accepted.length} imagen(es) añadida(s): límite ${MAX_IMAGES}`, "error");
+  }
+  for (const f of accepted) {
+    const optimized = await compressImage(f);
+    newFiles.value.push(optimized);
+    newPreviews.value.push(URL.createObjectURL(optimized));
+  }
 };
 
-const removeImage = () => {
-  imagePreview.value = null;
-  selectedFile.value = null;
-  formData.value.image_url = "";
+const removeNewImage = (idx) => {
+  const url = newPreviews.value[idx];
+  if (url) URL.revokeObjectURL(url);
+  newPreviews.value.splice(idx, 1);
+  newFiles.value.splice(idx, 1);
+};
+
+const removeExistingImage = (idx) => {
+  existingImages.value.splice(idx, 1);
 };
 
 const adjustStock = async (delta) => {
@@ -894,24 +979,58 @@ const adjustStock = async (delta) => {
 const savePart = async () => {
   if (!formData.value.oem || !formData.value.name) return showToast(t.parts_extra.oemNameRequired);
   const isCreate = drawerMode.value === "create";
-  const url = isCreate ? "/api/parts" : `/api/parts/${formData.value.id}`;
+  const f = formData.value;
+  const payload = {
+    oem: f.oem,
+    name: f.name,
+    brand: f.brand || "GENERAL",
+    category: f.category || "General",
+    stock: Number(f.stock ?? 0),
+    price: String(f.price ?? 0),
+    cost_price: String(f.cost_price ?? 0),
+    taller_price: String(f.taller_price ?? 0),
+    mayorista_price: String(f.mayorista_price ?? 0),
+    tax_rate: String(f.tax_rate ?? 0.16),
+    bin_location: f.bin_location || "Estante A-1",
+    cross_references: f.cross_references || "",
+    barcode: f.barcode || "",
+  };
+  if (f.base_unit) payload.base_unit = f.base_unit;
+  if (f.packaging_unit) payload.packaging_unit = f.packaging_unit;
+  if (f.packaging_qty) payload.packaging_qty = Number(f.packaging_qty);
+
+  const url = isCreate ? "/api/parts/json" : `/api/parts/${f.id}/json`;
   const method = isCreate ? "POST" : "PUT";
-  const formPayload = new FormData();
-  Object.keys(formData.value).forEach((key) => {
-    if (formData.value[key] !== null && formData.value[key] !== undefined) formPayload.append(key, formData.value[key]);
-  });
-  if (selectedFile.value) formPayload.append("files", selectedFile.value);
   try {
-    const res = await apiFetch(url, { method, body: formPayload });
-    if (res.ok) {
-      showToast(isCreate ? localize("Producto creado") : localize("Producto actualizado"));
-      drawerMode.value = "read";
-      if (selectedPart.value) selectedPart.value = null;
-      fetchParts(true);
-    } else {
+    const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+    if (!res.ok) {
       showToast(`Error: ${await readApiError(res)}`);
+      return;
     }
-  } catch (e) { showToast(t.common_extra.networkError); }
+    const data = await res.json();
+    const partId = isCreate ? data.id : f.id;
+
+    // 图片：keep_paths（保留旧图） + 新上传
+    const originalCount = isCreate ? 0 : parseImages(f.image_url || "").length;
+    const removed = !isCreate && existingImages.value.length !== originalCount;
+    if (partId && (newFiles.value.length > 0 || removed)) {
+      const fd = new FormData();
+      newFiles.value.forEach((file) => fd.append("files", file));
+      fd.append("keep_paths", JSON.stringify(isCreate ? [] : existingImages.value));
+      const imgRes = await apiFetch(`/api/parts/${partId}/images`, { method: "POST", body: fd });
+      if (!imgRes.ok) showToast(`Error: ${await readApiError(imgRes)}`);
+    }
+
+    showToast(isCreate ? localize("Producto creado") : localize("Producto actualizado"));
+    newPreviews.value.forEach((u) => URL.revokeObjectURL(u));
+    newPreviews.value = [];
+    newFiles.value = [];
+    drawerMode.value = "read";
+    if (selectedPart.value) selectedPart.value = null;
+    fetchParts(true);
+  } catch (e) {
+    showToast(t.common_extra.networkError);
+  }
 };
 
 const confirmDelete = async () => {
