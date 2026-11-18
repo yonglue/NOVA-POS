@@ -1,40 +1,49 @@
 # ARCHITECTURE — 为什么这么设计
 
+最后核对：2026-11-17（对照 app/、alembic/versions/、frontend/src/）
+
 ## 分层
 Vue → FastAPI main.py → routers/ → deps/schemas → services/ + plugins/ → models.py → PostgreSQL/Alembic
 插件：app/plugins/base.py + registry.py；前端 manifest src/plugins/registry.js
+挂载方式：main.py 末尾统一 `_plugin_registry.install_routes(app)`，插件自身决定挂哪些路由
 
 ## 数据模型
 核心：Product、InventoryTransaction、Order/OrderItem、HeldOrder、CashRegisterSession、Client/ClientPaymentRecord、Supplier/SupplierPaymentRecord、PurchaseOrder、QuotationRecord、Expense、AdminUser/StaffUser、AuditLog、SystemSettings
-FMCG：fmcg_product_unit、fmcg_product_price、fmcg_wallet、fmcg_wallet_ledger（(ref_type,ref_id) 幂等；sum(amount)==balance）
+FMCG：fmcg_product_unit、fmcg_product_price、fmcg_wallet、fmcg_wallet_ledger（`(ref_type,ref_id)` 幂等；`sum(amount)==balance`）
+　　　注：钱包两表**已下线但保留**，见本文末「FMCG 钱包」
 金额：Numeric/Decimal，不用 Float
 
 ## 时区三口径
 - A 委内瑞拉业务 VE naive：Order.created_at/due_date、Expense.expense_date、AuditLog.created_at
 - B UTC 技术：InventoryTransaction.timestamp、PurchaseOrder.created_at
-- C 本地：禁止
-前端 toLocaleDateString('en-CA',{timeZone:'America/Caracas'})；payload default_factory 会覆盖模型，两处都改
+- C 本地时区：禁止
+前端 `toLocaleDateString('en-CA',{timeZone:'America/Caracas'})`；payload 的 `default_factory` 会覆盖模型默认值，**模型和 payload 两处都要改**
 Expense 双字段：expense_date(VE) + created_at(UTC)，不可合并
 
 ## 离线同步
 IndexedDB + online event + request_id 幂等。财务交易禁止自动合并。
 
 ## 数据库迁移
-- HEAD b5d9e3f7a1c8；BASE 8d4738dec4d2；9 个迁移
-- 旧链已删
-- 老库：alembic stamp 8d4738dec4d2
+- 单链 **25 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `8f2c4a6d9b1e`（add_operator_to_quotationrecord）
+- 旧链已删；历史 revision 不得改名或改编号
+- 老库（只有 baseline 的库）：`alembic stamp 8d4738dec4d2`
+- 自查：`alembic heads` 必须**只有一个** head；数字随代码变，以 `ls alembic/versions/*.py | wc -l` 和 `alembic heads` 为准
 
 ## 授权（已签字）
 机器指纹 MachineGuid+主板+CPU（不用 MAC）→ SHA256 前 16 位
 RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 30 分钟仅告警
 
 ## 打印代理：暂停（唯一结论）
-2026-10-28 起归档 .archive/print-agent/，main.py 注释注册，PRINT_ENABLED=false
-收据走 window.print()。本状态以此为准。
+2026-10-28 起停用。当前仓库已无 print-agent 后端代码。
+前端开关在 `frontend/src/composables/usePrintAgent.js` → `PRINT_ENABLED = false`；
+`usePosPrint.js` 已临时放行浏览器打印，收据走 `window.print()`。
+本状态以此为准，不要再提"注释 main.py 注册"。
 
-## 字体：Noto Sans SC
-SIL OFL 1.1，免费商用。assets/fonts/NotoSansSC-Regular.ttf / -Bold.ttf
-STHeiti 必须移除
+## 字体：Noto Sans
+SIL OFL 1.1（`assets/fonts/OFL.txt`），免费商用、可嵌入 PDF。
+实际文件：`assets/fonts/NotoSans-Regular.ttf`、`assets/fonts/NotoSans-Bold.ttf` —— **没有 "SC" 后缀**
+引用点：`app/config.py` 的 `FONT_PATH` / `FONT_PATH_BOLD`；`app/services/quotation_pdf.py`
+STHeiti 已移除，不得再引入（`node_modules` 里的同名字符串与项目无关）
 
 ## 部署
 Windows 单机：PyInstaller + NSSM + PG16 + 8000；局域网 4 客户端浏览器
@@ -42,12 +51,13 @@ Windows 单机：PyInstaller + NSSM + PG16 + 8000；局域网 4 客户端浏览�
 
 ## 客户分类与定价（2026-11-13 调整）
 - **UI 层面**：客户类型下拉框收敛为两档：`Regular`（零售）与 `Mayorista`（批发）。
-- **数据兼容**：原有 `Taller` 枚举值在前后端及 `pricing.js` 中保留（作为服务业降级兼容），仅 UI 不再提供选项，历史数据展示文案统一渲染为 `Servicio`（服务业）。
+- **数据兼容**：`Taller` 不在 UI 出现，但前后端仍保留 —— `models.py` 的 `client_type` 为自由字符串（默认 `Regular`，无枚举约束），`frontend/src/utils/pricing.js` 仍有 `if (tier === "Taller")` 分支，展示文案统一渲染为 `Servicio`（服务业）。
+- **结论**：新增客户只能选两档；历史 `Taller` 客户按服务业价继续算。要真正删掉 `Taller`，得先迁移存量数据，不要只删前端分支。
 
-## FMCG 钱包（Monedero）模块下线决策
-- **决策时间**：2026-11-14
-- **背景**：经业务评估，决定暂停预付费/储值业务，下架该功能。
-- **执行方式**：
-  1. 前端移除 \`Monedero\` 菜单路由配置（\`registry.js\`），注释渲染入口（\`App.vue\`）。
-  2. 后端注释 \`FmcgPlugin\` 中的 \`register_routes\` 方法，停止挂载 \`/api/fmcg/wallets/*\` 路由。
-  3. **数据安全**：\`fmcg_wallet\` 及 \`fmcg_wallet_ledger\` 两张数据表、相关数据模型（\`models.py\`）及 Alembic 迁移历史均**完全保留**。若未来恢复业务，只需恢复前后端代码注册即可。
+## FMCG 钱包（Monedero）：已下线，数据保留
+- **决策**：2026-11-14，业务评估后暂停预付费/储值，功能下架（**不是删数据**）
+- **前端**：`registry.js` 已无 Monedero 路由；`App.vue` 中的菜单定义是注释
+- **后端**：`FmcgPlugin` 仍在 `app/plugins/__init__.py` 注册，但 `register_routes()` 里两行 `include_router` 已注释、方法体为 `pass`，因此 `/api/fmcg/wallets/*` **不挂载**；`app/plugins/fmcg/routers/wallet.py` 文件保留未删
+- **数据安全**：`fmcg_wallet`、`fmcg_wallet_ledger` 两张表、`app/plugins/fmcg/models.py` 及 Alembic 迁移历史**完全保留**
+- **恢复方式**：解开 `register_routes` 里两行注释 + 恢复前端菜单/组件渲染即可，无需建表
+- **注意**：`install_models()` 仍会注册这两张表，autogenerate 不会误判为"待删表"
