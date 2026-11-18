@@ -44,7 +44,7 @@
 
       <!-- 成本 -->
       <div
-        class="bg-surface/75 p-5 rounded-xl border border-white/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-line-strong  cursor-default"
+        class="bg-surface/75 p-5 rounded-xl border border-line/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-line-strong  cursor-default"
       >
         <p class="text-xs font-bold text-muted uppercase tracking-wider">
           {{ tExt.cost }}
@@ -59,7 +59,7 @@
 
       <!-- 开支 -->
       <div
-        class="bg-surface/75 p-5 rounded-xl border border-white/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-transparent  cursor-default"
+        class="bg-surface/75 p-5 rounded-xl border border-line/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-transparent  cursor-default"
       >
         <p class="text-xs font-bold text-muted uppercase tracking-wider">
           {{ tExt.expenses }}
@@ -110,7 +110,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- 营收与利润趋势图 -->
       <div
-        class="bg-surface/75 backdrop-blur-xl rounded-xl border border-white/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
+        class="bg-surface/75 backdrop-blur-xl rounded-xl border border-line/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
       >
         <h3
           class="font-bold text-primary text-base mb-4 flex items-center gap-2"
@@ -122,7 +122,7 @@
 
       <!-- 支付渠道占比图 -->
       <div
-        class="bg-surface/75 backdrop-blur-xl rounded-xl border border-white/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
+        class="bg-surface/75 backdrop-blur-xl rounded-xl border border-line/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
       >
         <div class="flex items-center justify-between mb-4">
           <h3 class="font-bold text-primary text-base flex items-center gap-2">
@@ -134,7 +134,10 @@
             BCV: {{ bcvRate }}
           </span>
         </div>
-        <div ref="pieChartRef" class="w-full h-72"></div>
+        <div v-if="hasPaymentData" ref="pieChartRef" class="w-full h-72"></div>
+        <div v-if="!hasPaymentData" class="flex h-72 items-center justify-center">
+          <AppEmptyState :icon="PieChartIcon" :title="tExt.emptyData" />
+        </div>
       </div>
     </div>
 
@@ -248,8 +251,10 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
+  PieChart as PieChartIcon,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
+import AppEmptyState from "./ui/AppEmptyState.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
@@ -388,6 +393,12 @@ const paymentBreakdown = ref({
   cashUSD: { count: 0, totalUSD: 0 },
   pagoMixto: { count: 0, totalUSD: 0 },
 });
+
+const hasPaymentData = computed(() =>
+  Object.values(paymentBreakdown.value).some(
+    (item) => Number(item.totalUSD) > 0,
+  ),
+);
 
 const rawOrders = ref([]);
 const rawExpenses = ref([]);
@@ -564,7 +575,6 @@ const getChartColors = () => {
     splitLineColor: isDarkMode ? "#334155" : "#e2e8f0", // slate-700 : slate-200
     tooltipBg: isDarkMode ? "rgba(15, 23, 42, 0.9)" : "rgba(15, 23, 42, 0.9)", // 都是深色Tooltip
     pieBorderColor: isDarkMode ? "#1e293b" : "#fff", // slate-800 : white
-    emptyPieColor: isDarkMode ? "#334155" : "#e2e8f0",
   };
 };
 
@@ -630,7 +640,7 @@ const renderTrendChart = () => {
     yAxis: {
       type: "value",
       name: tExt.value.chartAmount,
-      nameTextStyle: { color: colors.textColor, fontSize: 10 },
+      nameTextStyle: { color: colors.textColor, fontSize: 10, align: "left" },
       axisLabel: {
         color: colors.textColor,
         fontSize: 10,
@@ -675,6 +685,13 @@ const renderTrendChart = () => {
 };
 
 const renderPieChart = () => {
+  if (!hasPaymentData.value) {
+    if (pieChartInstance) {
+      pieChartInstance.dispose();
+      pieChartInstance = null;
+    }
+    return;
+  }
   if (!pieChartRef.value) return;
   if (!pieChartInstance) {
     pieChartInstance = echarts.init(pieChartRef.value);
@@ -689,9 +706,6 @@ const renderPieChart = () => {
     { value: pb.pagoMixto.totalUSD, name: getPaymentMethodLabel("Pago_Mixto") },
   ].filter((item) => item.value > 0);
 
-  if (data.length === 0) {
-    data.push({ value: 1, name: tExt.value.emptyData });
-  }
   const colors = getChartColors();
 
   const option = {
@@ -713,10 +727,7 @@ const renderPieChart = () => {
       icon: "circle",
       textStyle: { color: colors.textColor, fontSize: 11, fontWeight: "bold" },
     },
-    color:
-      data.length === 1 && data[0].name === tExt.value.emptyData
-        ? [colors.emptyPieColor]
-        : ["#3b82f6", "#8b5cf6", "#10b981", "#f59e0b", "#6366f1"],
+    color: ["#3b82f6", "#8b5cf6", "#10b981", "#f59e0b", "#6366f1"],
     series: [
       {
         name: tExt.value.paymentBreakdown,
