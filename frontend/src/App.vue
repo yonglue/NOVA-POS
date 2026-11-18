@@ -148,16 +148,6 @@
               }}</span>
             </div>
 
-            <!-- 修改密码按钮 -->
-            <AppButton
-              variant="ghost"
-              size="sm"
-              icon-only
-              :icon="Lock"
-              :tooltip="t.app_extra.changePasswordTitle"
-              @click="showChangePwd = true"
-            />
-
             <!-- 5. 退出登录按钮 -->
             <AppButton
               variant="ghost"
@@ -549,7 +539,6 @@
 
   </div>
   <UpdateBanner :visible="isLoggedIn" />
-  <ChangePasswordModal v-model="showChangePwd" />
 
   <!-- 全局轻提示 -->
   <GlobalToast v-if="toastMessage" :message="toastMessage" :type="toastType" />
@@ -576,10 +565,8 @@ const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || {
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
 
-const ChangePasswordModal = defineAsyncComponent(() => import("./components/ChangePasswordModal.vue"));
-const showChangePwd = ref(false);
 
-import { FileText, Lock, LogOut, Plus, ShieldAlert, XCircle } from "lucide-vue-next";
+import { FileText, LogOut, Plus, ShieldAlert, XCircle } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
 import AppButton from "./components/ui/AppButton.vue";
