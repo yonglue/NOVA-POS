@@ -50,6 +50,8 @@ export function usePosCart() {
         base_price: part.base_price ?? part.price,
         packaging_price: part.packaging_price,
         cost_price: part.cost_price,
+        image_url: part.image_url,
+        stock: part.stock,
         units: Array.isArray(part.units) ? part.units : [],
         has_any_units:
           (Array.isArray(part.units) && part.units.length > 0) ||

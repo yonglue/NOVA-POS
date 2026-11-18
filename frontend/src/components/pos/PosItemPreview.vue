@@ -4,7 +4,7 @@
     <div class="flex-[5] border border-dashed border-line rounded-xl bg-surface-raised flex flex-col items-center justify-center p-6 text-center">
       <template v-if="activeItem">
         <div class="aspect-square w-full max-w-[200px] bg-surface rounded-xl shadow-sm mb-4 overflow-hidden flex items-center justify-center border border-line">
-          <img v-if="activeItem.image_url" :src="activeItem.image_url" alt="Imagen del producto" class="object-contain w-full h-full" />
+          <img v-if="activeImage" :src="activeImage" :alt="activeItem.name" class="object-contain w-full h-full" />
           <PackageX v-else :size="64" class="text-muted/50" />
         </div>
         <h3 class="text-lg font-black text-primary">{{ activeItem.name }}</h3>
@@ -59,16 +59,25 @@
 </template>
 
 <script setup>
+import { computed } from "vue";
 import { formatMoney, formatNumber } from "../../utils/money";
+import { apiUrl } from "../../utils/api";
+import { firstImagePath } from "../../utils/image";
 import { PackageX, ShoppingCart } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 
-defineProps({
+const props = defineProps({
   showBtn: { type: Boolean, default: true },
   activeItem: { type: Object, default: null },
   totalBase: { type: Number, required: true },
   totalTax: { type: Number, required: true },
   totalUsd: { type: Number, required: true },
   hasItems: { type: Boolean, default: true },
+});
+
+// image_url 可能是 JSON 数组字符串，取首图并补上服务器前缀
+const activeImage = computed(() => {
+  const path = firstImagePath(props.activeItem?.image_url);
+  return path ? apiUrl(path) : null;
 });
 </script>

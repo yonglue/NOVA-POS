@@ -336,6 +336,9 @@ const selectPart = (index, part) => {
   row.price = basePrice;
   row.cost_price = part.cost_price || 0;
   row.tax_rate = part.tax_rate ?? 0.16;
+  // 右侧预览需要首图与库存（否则只有占位图标 / "Stock: pcs"）
+  row.image_url = part.image_url || "";
+  row.stock = part.stock;
   
   showDropdown.value = false;
   emit("update-cart", displayRows.value.filter(r => r.oem));

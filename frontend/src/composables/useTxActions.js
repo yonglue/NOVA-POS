@@ -115,6 +115,7 @@ export function useTxActions({ activeTab }) {
         brand: item.brand || "GENERAL",
         price: safePrice,
         cost_price: safeCost,
+        image_url: item.image_url || "",
         quantity: safeQty,
         tax_rate: item.tax_rate ?? 0.16,
       });
