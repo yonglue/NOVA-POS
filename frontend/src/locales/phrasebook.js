@@ -1335,6 +1335,7 @@ export const PHRASEBOOK = {
   "Factura": { zh: "发票", en: "Invoice" },
   "Impreso": { zh: "打印时间", en: "Printed" },
   "RIF": { zh: "税号", en: "Tax ID" },
+  "Volver arriba": { zh: "回到顶部", en: "Back to top" },
   "Tema": { zh: "主题", en: "Theme" },
   "Cambiar idioma": { zh: "切换语言", en: "Change language" },
   "Actualizar tasa BCV": { zh: "刷新 BCV 汇率", en: "Refresh BCV rate" },

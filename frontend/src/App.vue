@@ -273,37 +273,13 @@
         <Transition name="fade">
           <button
             v-if="showFab"
+            type="button"
+            :aria-label="$tv('Volver arriba')"
+            :title="$tv('Volver arriba')"
             @click="scrollToTop"
-            class="fixed bottom-10 right-8 z-40 bg-accent hover:bg-accent-hover text-white shadow-sm flex items-center justify-center overflow-hidden transition-all duration-300 ease-in-out cursor-pointer active:scale-95 group"
-            :class="
-              isFabExpanded
-                ? 'w-32 h-12 rounded-xl px-4'
-                : 'w-12 h-12 rounded-full'
-            "
+            class="fixed bottom-6 right-6 z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-black/15 ring-1 ring-white/10 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-accent-hover hover:shadow-xl active:scale-95"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              class="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:-translate-y-1"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="3"
-                d="M5 10l7-7m0 0l7 7m-7-7v18"
-              />
-            </svg>
-            <span
-              class="whitespace-nowrap font-bold text-sm ml-2 transition-all duration-300"
-              :class="
-                isFabExpanded
-                  ? 'opacity-100 translate-x-0 w-auto'
-                  : 'opacity-0 translate-x-4 w-0'
-              "
-              >{{ "Volver arriba" }}</span
-            >
+            <ArrowUp :size="18" :stroke-width="2.2" />
           </button>
         </Transition>
       </div>
@@ -540,7 +516,7 @@ const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || {
 import GlobalToast from "./components/ui/GlobalToast.vue";
 
 
-import { FileText, Landmark, LogOut, Plus, RefreshCw, ShieldAlert, XCircle } from "lucide-vue-next";
+import { ArrowUp, FileText, Landmark, LogOut, Plus, RefreshCw, ShieldAlert, XCircle } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
 import AppButton from "./components/ui/AppButton.vue";
@@ -1029,19 +1005,10 @@ onMounted(() => window.addEventListener("auth:forbidden", _onForbidden));
 onUnmounted(() => window.removeEventListener("auth:forbidden", _onForbidden));
 
 const mainScrollRef = ref(null);
-const isFabExpanded = ref(true);
 const showFab = ref(false);
-let lastScrollTop = 0;
 
 const handleScroll = (e) => {
-  const scrollTop = e.target.scrollTop;
-  showFab.value = scrollTop > 200;
-  if (scrollTop > lastScrollTop) {
-    isFabExpanded.value = false;
-  } else if (scrollTop < lastScrollTop) {
-    isFabExpanded.value = true;
-  }
-  lastScrollTop = scrollTop <= 0 ? 0 : scrollTop;
+  showFab.value = e.target.scrollTop > 200;
 };
 
 const scrollToTop = () => {

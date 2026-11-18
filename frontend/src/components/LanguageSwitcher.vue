@@ -1,116 +1,54 @@
 <!-- src/components/LanguageSwitcher.vue -->
 <template>
-  <div ref="rootRef" class="relative">
-    <button
-      type="button"
-      data-testid="language-switcher"
-      class="group flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2.5 text-secondary shadow-2xs transition-all duration-200 hover:border-accent/30 hover:bg-surface-raised hover:text-primary"
-      :aria-expanded="open"
-      aria-haspopup="listbox"
-      :title="$tv('Cambiar idioma')"
-      @click="open = !open"
-    >
-      <span class="text-[14px] leading-none">{{ current.flag }}</span>
-      <span class="text-[10px] font-semibold">{{ current.label }}</span>
-      <ChevronDown
-        :size="13"
-        :stroke-width="2.2"
-        class="transition-transform duration-200"
-        :class="open ? 'rotate-180' : ''"
-      />
-    </button>
+  <div
+    class="relative flex h-8 items-center rounded-lg border border-line/70 bg-surface p-0.5 shadow-2xs"
+    role="group"
+    :aria-label="$tv('Cambiar idioma')"
+    data-testid="language-switcher"
+  >
+    <!-- 滑动指示器 -->
+    <span
+      class="pointer-events-none absolute bottom-0.5 top-0.5 w-7 rounded-md bg-accent/12 ring-1 ring-inset ring-accent/20 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      :style="{ transform: `translateX(${activeIndex * 28}px)` }"
+    ></span>
 
-    <Transition name="lang-menu">
-      <div
-        v-if="open"
-        class="absolute right-0 top-[calc(100%+8px)] z-[70] w-44 overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-xl shadow-black/10"
-        role="listbox"
-        :aria-label="$tv('Idioma')"
-      >
-        <button
-          v-for="option in options"
-          :key="option.value"
-          type="button"
-          role="option"
-          :aria-selected="option.value === currentLang"
-          class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-150"
-          :class="
-            option.value === currentLang
-              ? 'bg-accent/10 text-accent'
-              : 'text-secondary hover:bg-surface-raised hover:text-primary'
-          "
-          @click="selectLanguage(option.value)"
-        >
-          <span class="text-[16px] leading-none">{{ option.flag }}</span>
-          <span class="flex-1">
-            <span class="block text-xs font-bold leading-none">{{ option.label }}</span>
-            <span class="mt-1 block text-[9px] font-semibold uppercase tracking-[0.12em] opacity-60">
-              {{ option.short }}
-            </span>
-          </span>
-          <Check v-if="option.value === currentLang" :size="14" :stroke-width="2.4" />
-        </button>
-      </div>
-    </Transition>
+    <button
+      v-for="option in options"
+      :key="option.value"
+      type="button"
+      class="relative z-10 flex h-7 w-7 items-center justify-center rounded-md text-[14px] leading-none transition-all duration-200"
+      :class="
+        currentLang === option.value
+          ? 'opacity-100'
+          : 'opacity-45 grayscale-[0.15] hover:opacity-100 hover:grayscale-0'
+      "
+      :title="option.label"
+      :aria-label="option.label"
+      :aria-pressed="currentLang === option.value"
+      :data-testid="`lang-${option.value}`"
+      @click="setLanguage(option.value)"
+    >
+      {{ option.flag }}
+    </button>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { Check, ChevronDown } from "lucide-vue-next";
+import { computed } from "vue";
 import { useI18n } from "../composables/useI18n";
 
 const { currentLang, setLanguage } = useI18n();
 
-const rootRef = ref(null);
-const open = ref(false);
-
 const options = [
-  { value: "es", label: "Español", short: "ES", flag: "🇪🇸" },
-  { value: "zh", label: "中文", short: "ZH", flag: "🇨🇳" },
-  { value: "en", label: "English", short: "EN", flag: "🇺🇸" },
+  { value: "es", label: "Español", flag: "🇪🇸" },
+  { value: "zh", label: "中文", flag: "🇨🇳" },
+  { value: "en", label: "English", flag: "🇺🇸" },
 ];
 
-const current = computed(
-  () => options.find((option) => option.value === currentLang.value) || options[0],
+const activeIndex = computed(() =>
+  Math.max(
+    0,
+    options.findIndex((option) => option.value === currentLang.value),
+  ),
 );
-
-const selectLanguage = (lang) => {
-  setLanguage(lang);
-  open.value = false;
-};
-
-const onDocumentPointerDown = (event) => {
-  if (open.value && rootRef.value && !rootRef.value.contains(event.target)) {
-    open.value = false;
-  }
-};
-
-const onKeydown = (event) => {
-  if (event.key === "Escape") open.value = false;
-};
-
-onMounted(() => {
-  document.addEventListener("pointerdown", onDocumentPointerDown);
-  document.addEventListener("keydown", onKeydown);
-});
-
-onBeforeUnmount(() => {
-  document.removeEventListener("pointerdown", onDocumentPointerDown);
-  document.removeEventListener("keydown", onKeydown);
-});
 </script>
-
-<style scoped>
-.lang-menu-enter-active,
-.lang-menu-leave-active {
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.lang-menu-enter-from,
-.lang-menu-leave-to {
-  opacity: 0;
-  transform: translateY(-4px) scale(0.98);
-}
-</style>
