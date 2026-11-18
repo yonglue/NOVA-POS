@@ -35,7 +35,7 @@
           <div class="relative z-10">
             <p class="text-xs font-bold text-white/80 uppercase tracking-widest">{{ labels.inventoryValue }}</p>
             <h2 class="text-3xl font-black text-white font-mono tabular-nums mt-1">
-              <span class="text-lg opacity-80">$</span> {{ formatMoney(inventoryStats.value) }}
+              {{ formatMoney(inventoryStats.value) }}
             </h2>
             <div class="flex items-center gap-2 mt-2">
               <span class="bg-black/20 text-white text-[10px] font-bold px-2 py-0.5 rounded">{{ inventoryStats.total }} SKUs</span>
@@ -365,7 +365,7 @@
         </header>
         <div class="flex-1 overflow-y-auto p-5 space-y-6 pb-24">
           <div class="w-full aspect-[4/3] bg-surface-muted rounded-xl border border-line flex items-center justify-center overflow-hidden cursor-pointer active:opacity-90" @click="showImageZoom = true">
-            <img v-if="firstImage" :src="firstImage" alt="Imagen del producto" class="w-full h-full object-contain" />
+            <img v-if="firstImage" :src="firstImage" :alt="labels.productImage" class="w-full h-full object-contain" />
             <Package v-else :size="64" class="text-muted" />
           </div>
           <div>
@@ -418,7 +418,7 @@
         <div class="drawer-form-container flex-1 overflow-y-auto p-5 space-y-4 pb-24" @keydown="handleEnterToNext">
           <div class="border border-line rounded-xl p-3 bg-surface-raised space-y-2">
             <div class="flex items-center justify-between">
-              <label class="text-xs font-bold text-muted uppercase tracking-wider">Imágenes</label>
+              <label class="text-xs font-bold text-muted uppercase tracking-wider">{{ labels.images }}</label>
               <span class="text-[11px] text-muted">{{ totalImages }}/{{ MAX_IMAGES }}</span>
             </div>
             <div class="grid grid-cols-3 gap-2">
@@ -431,7 +431,7 @@
                 <img :src="apiUrl(img)" :alt="'Imagen ' + (idx + 1)" class="w-full h-full object-cover" />
                 <button
                   class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center active:scale-90"
-                  aria-label="Eliminar imagen"
+                  :aria-label="labels.removeImage"
                   @click="removeExistingImage(idx)"
                 ><X :size="12" /></button>
               </div>
@@ -445,10 +445,10 @@
                 <img :src="src" :alt="'Nueva imagen ' + (idx + 1)" class="w-full h-full object-cover" />
                 <button
                   class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center active:scale-90"
-                  aria-label="Quitar imagen"
+                  :aria-label="labels.removeNewImage"
                   @click="removeNewImage(idx)"
                 ><X :size="12" /></button>
-                <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">Nueva</span>
+                <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">{{ labels.newImage }}</span>
               </div>
 
               <!-- 添加入口 -->
@@ -457,7 +457,7 @@
                 class="aspect-square rounded-lg border-2 border-dashed border-line text-muted flex flex-col items-center justify-center gap-1 active:bg-surface-muted"
               >
                 <ImagePlus :size="20" />
-                <span class="text-[10px] font-bold">Añadir</span>
+                <span class="text-[10px] font-bold">{{ labels.addImage }}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -467,7 +467,7 @@
                 />
               </label>
             </div>
-            <p class="text-[10px] text-muted">Máx. {{ MAX_IMAGES }} · se optimizan a 1600px</p>
+            <p class="text-[10px] text-muted">{{ localizeTemplate(labels.maxImages, { n: MAX_IMAGES }) }}</p>
           </div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.oem }} *</label><input v-model="formData.oem" data-testid="input-part-oem" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.name }} *</label><input v-model="formData.name" data-testid="input-part-name" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
@@ -486,14 +486,14 @@
             <div v-else class="w-full bg-surface-muted border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary">
               {{ Number(formData.stock || 0) }}
             </div>
-            <p class="text-[10px] text-muted mt-1">{{ drawerMode === "create" ? "Carga inicial: se registra como entrada (IN)." : "Los ajustes se registran en Movimiento de inventario." }}</p>
+            <p class="text-[10px] text-muted mt-1">{{ drawerMode === "create" ? labels.initialStockHint : labels.adjustStockHint }}</p>
           </div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.binLocation }}</label><input v-model="formData.bin_location" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
 
           <div>
-            <label class="block text-xs font-semibold text-muted mb-1">Referencias cruzadas</label>
-            <input v-model="formData.cross_references" type="text" placeholder="Ej: 12345, 67890 (separadas por coma)" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" />
-            <p class="text-[10px] text-muted mt-1">Códigos equivalentes: número alterno, código de proveedor, código anterior.</p>
+            <label class="block text-xs font-semibold text-muted mb-1">{{ labels.crossReferences }}</label>
+            <input v-model="formData.cross_references" type="text" :placeholder="labels.crossReferencesPlaceholder" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" />
+            <p class="text-[10px] text-muted mt-1">{{ labels.crossReferencesHint }}</p>
           </div>
           <div class="grid grid-cols-3 gap-2">
             <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.priceLabel }}</label><input v-model.number="formData.price" data-testid="input-part-price" type="number" step="0.01" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
@@ -510,7 +510,7 @@
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
-        <img :src="firstImage" alt="Imagen del producto" class="max-w-full max-h-full object-contain rounded-lg" />
+        <img :src="firstImage" :alt="labels.productImage" class="max-w-full max-h-full object-contain rounded-lg" />
         <button class="absolute top-10 right-5 p-3 text-white bg-white/10 rounded-full active:scale-90"><XCircle :size="24" /></button>
       </div>
     </Teleport>
@@ -519,7 +519,7 @@
 
 <script setup>
 import { formatMoney, formatNumber } from "../utils/money";
-import { useI18n, localizeReactive, localize } from "../composables/useI18n";
+import { useI18n, localizeReactive, localize, localizeTemplate } from "../composables/useI18n";
 const { t } = useI18n();
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Search, Package, Plus, Minus, ArrowLeft, Edit3, Trash2, ScanLine, X, XCircle, Boxes, AlertTriangle, FileText, Check, Download, ImagePlus } from 'lucide-vue-next';
@@ -543,6 +543,14 @@ const labels = localizeReactive({
   photoUpload: "Tomar Foto / Subir", oem: "OEM", name: "Nombre", brand: "Marca", stock: "Stock",
   binLocation: "Ubicación", priceLabel: "Precio Venta ($)", costLabel: "Costo ($)", tallerLabel: "Precio Especial ($)", mayorLabel: "Mayorista ($)",
   regular: "Regular", taller: "Especial", mayor: "Mayor", general: "GENERAL",
+  images: "Imágenes", productImage: "Imagen del producto", newImage: "Nueva", addImage: "Añadir",
+  removeImage: "Eliminar imagen", removeNewImage: "Quitar imagen",
+  maxImages: "Máx. {n} · se optimizan a 1600px",
+  initialStockHint: "Carga inicial: se registra como entrada (IN).",
+  adjustStockHint: "Los ajustes se registran en Movimiento de inventario.",
+  crossReferences: "Referencias cruzadas",
+  crossReferencesPlaceholder: "Ej: 12345, 67890 (separadas por coma)",
+  crossReferencesHint: "Códigos equivalentes: número alterno, código de proveedor, código anterior.",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 })
 

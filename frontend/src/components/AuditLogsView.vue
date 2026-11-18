@@ -20,11 +20,11 @@
             v-model="filterRole"
             :options="[
               { label: tExt.allRoles, value: '' },
-              { label: 'SUPER_ADMIN', value: 'super_admin' },
-              { label: 'ADMIN', value: 'admin' },
-              { label: 'STAFF', value: 'staff' },
-              { label: 'CASHIER', value: 'cashier' },
-              { label: 'WAREHOUSE', value: 'warehouse' },
+              { label: getRoleLabel('super_admin'), value: 'super_admin' },
+              { label: getRoleLabel('admin'), value: 'admin' },
+              { label: getRoleLabel('staff'), value: 'staff' },
+              { label: getRoleLabel('cashier'), value: 'cashier' },
+              { label: getRoleLabel('warehouse'), value: 'warehouse' },
             ]"
           />
         </div>
@@ -90,7 +90,7 @@
           </template>
           <template #cell-role="{ row: log }">
             <span class="whitespace-nowrap px-2 py-0.5 rounded-sm font-bold text-[11px] border tracking-wide uppercase" :class="getRoleColorClass(log.role)">
-              {{ log.role || "" }}
+              {{ getRoleLabel(log.role) }}
             </span>
           </template>
           <template #cell-action="{ row: log }">
@@ -99,7 +99,7 @@
             </span>
           </template>
           <template #cell-details="{ row: log }">
-            <span class="text-secondary max-w-xs truncate cursor-help" :title="log.details">{{ log.details }}</span>
+            <span class="text-secondary max-w-xs truncate cursor-help" :title="formatAuditDetails(log.details)">{{ formatAuditDetails(log.details) }}</span>
           </template>
           <template #cell-created_at="{ row: log }">
             <span class="font-mono text-muted">{{ log.created_at }}</span>
@@ -113,24 +113,20 @@
         class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs"
       >
         <span class="text-muted font-medium">
-          {{ "Mostrando" }}
-          <strong class="text-primary">{{
-            (currentPage - 1) * pageSize + 1
-          }}</strong>
-          {{ "a" }}
-          <strong class="text-primary">{{
-            Math.min(currentPage * pageSize, filteredLogs.length)
-          }}</strong>
-          {{ "de" }}
-          <strong class="text-primary">{{ filteredLogs.length }}</strong>
-          {{ "registros" }}
+          {{
+            localizeTemplate("Mostrando {start} a {end} de {total} registros", {
+              start: (currentPage - 1) * pageSize + 1,
+              end: Math.min(currentPage * pageSize, filteredLogs.length),
+              total: filteredLogs.length,
+            })
+          }}
         </span>
 
         <div class="flex items-center gap-3">
           <div
             class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs"
           >
-            <span class="text-muted text-[11px]">{{ "Ir a" }}</span>
+            <span class="text-muted text-[11px]">{{ $tv('Ir a') }}</span>
             <input
               type="number"
               min="1"
@@ -142,7 +138,7 @@
             <span class="text-muted text-[11px]"
               >/ {{ totalPages }} {{ tExt.pageSuffix }}</span
             >
-            <AppButton variant="secondary" size="xs" @click="handleJumpPage">Ir</AppButton>
+            <AppButton variant="secondary" size="xs" @click="handleJumpPage">{{ $tv('Ir') }}</AppButton>
           </div>
 
           <div class="flex items-center gap-1.5">
@@ -212,7 +208,7 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 
 import { ref, computed, onMounted, watch } from "vue";
-import { useI18n, localize } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { apiFetch } from "../utils/api";
 
 const { t, currentLang } = useI18n();
@@ -266,6 +262,7 @@ const actionOptions = [
   "CREATE_PURCHASE_ORDER",
   "CANCEL_PURCHASE_ORDER",
   "EXPORT_AUDIT_LOGS",
+  "EXPORT_FINANCIAL",
 ];
 
 const tExt = computed(() => {
@@ -448,12 +445,37 @@ const getActionLabel = (code) => {
       es: "Exportar Registros de Auditoría",
       en: "Export Audit Logs",
     },
+    EXPORT_FINANCIAL: {
+      zh: "导出财务报表",
+      es: "Exportar Informe Financiero",
+      en: "Export Financial Report",
+    },
   };
 
   if (dict[code]) {
     return dict[code][currentLang.value] || dict[code].es;
   }
   return code;
+};
+
+const getRoleLabel = (role) => {
+  const labels = {
+    super_admin: localize("Super Admin"),
+    admin: localize("Admin"),
+    manager: localize("Manager"),
+    cashier: localize("Cashier"),
+    warehouse: localize("Warehouse"),
+    staff: localize("Staff"),
+  };
+  return labels[role] || role || "-";
+};
+
+const formatAuditDetails = (details) => {
+  if (!details) return "";
+  return String(details).replace(
+    "Exportó informe de ganancias",
+    localize("Exportó informe de ganancias")
+  );
 };
 
 // 动作标签配色

@@ -4,7 +4,7 @@
 
     <!-- 3 个核心 Tab -->
     <div class="border-b border-line mb-6">
-      <nav class="flex flex-wrap gap-2" aria-label="Cierre de caja tabs">
+      <nav class="flex flex-wrap gap-2" :aria-label="$tv('Cierre de caja tabs')">
         <button @click="activeTab = 'operation'" :class="tabClass('operation')">{{ $tv('Cierre Diario (Efectivo)') }}</button>
         <button @click="activeTab = 'fiado'" :class="tabClass('fiado')">{{ $tv('Cuentas por Cobrar (Fiado)') }}</button>
         <button @click="activeTab = 'history'" :class="tabClass('history')">
@@ -28,7 +28,7 @@
           />
         </div>
 
-        <div v-if="isLoading" class="text-center py-10 text-muted">Cargando...</div>
+        <div v-if="isLoading" class="text-center py-10 text-muted">{{ $tv('Cargando...') }}</div>
         
         <div v-else-if="theoretical" class="space-y-4">
           <div>
@@ -62,12 +62,12 @@
         <div class="space-y-4">
           <div class="flex items-end gap-3">
             <div class="flex-1">
-              <BaseLabel>Efectivo USD</BaseLabel>
+              <BaseLabel>{{ $tv('Efectivo USD') }}</BaseLabel>
               <BaseInput v-model.number="actualValues.cashUsd" type="number" placeholder="0.00" />
             </div>
             <div class="w-24 pb-2 text-right">
-              <span class="text-xs text-muted block">Esp: {{ formatMoney(expected.cashUsd) }}</span>
-              <span class="text-xs font-bold" :class="diff.cashUsd === 0 ? 'text-success' : 'text-danger'">Diff: {{ formatMoney(diff.cashUsd) }}</span>
+              <span class="text-xs text-muted block">{{ $tv('Esp:') }} {{ formatMoney(expected.cashUsd) }}</span>
+              <span class="text-xs font-bold" :class="diff.cashUsd === 0 ? 'text-success' : 'text-danger'">{{ $tv('Diff:') }} {{ formatMoney(diff.cashUsd) }}</span>
             </div>
           </div>
 
@@ -77,8 +77,8 @@
               <BaseInput v-model.number="actualValues.cashBs" type="number" placeholder="0.00" />
             </div>
             <div class="w-24 pb-2 text-right">
-              <span class="text-xs text-muted block">Esp: {{ formatBsAmount(expected.cashBs) }}</span>
-              <span class="text-xs font-bold" :class="diff.cashBs === 0 ? 'text-success' : 'text-danger'">Diff: {{ formatBsAmount(diff.cashBs) }}</span>
+              <span class="text-xs text-muted block">{{ $tv('Esp:') }} {{ formatBsAmount(expected.cashBs) }}</span>
+              <span class="text-xs font-bold" :class="diff.cashBs === 0 ? 'text-success' : 'text-danger'">{{ $tv('Diff:') }} {{ formatBsAmount(diff.cashBs) }}</span>
             </div>
           </div>
 
@@ -115,7 +115,7 @@
 
           <div class="mt-4 pt-4 border-t space-y-4">
             <div>
-              <BaseLabel>Autorizado / Referencia</BaseLabel>
+              <BaseLabel>{{ $tv('Autorizado / Referencia') }}</BaseLabel>
               <BaseInput v-model="authorizedBy" :placeholder="$tv('Ej: Gerente, cheque #123')" />
             </div>
             <AppButton variant="primary" size="lg" block :loading="isSubmitting" @click="submitArqueo">

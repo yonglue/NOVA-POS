@@ -124,7 +124,7 @@ const translations = {
     dashboard: {
       title: "TOSTIKYK ERP 经营总览",
       subtitle: "多行业商品与多币种库存智能管理系统",
-      bcvLabel: "当前汇率 BCV =",
+      bcvLabel: "当前汇率 BCV",
       assetTitle: "库存资产 (USD)",
       salesTitle: "累计销售额 (USD)",
       skuTitle: "SKU 总数",
@@ -404,7 +404,7 @@ const translations = {
     dashboard: {
       title: "TOSTIKYK ERP - Resumen",
       subtitle: "Sistema de gestión de inventario y ventas",
-      bcvLabel: "Tasa BCV:",
+      bcvLabel: "Tasa BCV",
       assetTitle: "Valor de Inventario (USD)",
       salesTitle: "Ventas Totales (USD)",
       skuTitle: "SKUs Totales",
@@ -684,7 +684,7 @@ const translations = {
     dashboard: {
       title: "TOSTIKYK ERP - Dashboard",
       subtitle: "Multi-currency Inventory & Sales",
-      bcvLabel: "BCV Rate:",
+      bcvLabel: "BCV Rate",
       assetTitle: "Inventory Value (USD)",
       salesTitle: "Total Sales (USD)",
       skuTitle: "Total SKUs",

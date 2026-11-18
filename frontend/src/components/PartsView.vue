@@ -200,9 +200,13 @@
       <!-- 分页 -->
       <div v-if="totalPages > 1" class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
         <span class="text-muted font-medium">
-          {{ tExt.showing }} <strong class="text-primary">{{ (currentPage - 1) * pageSize + 1 }}</strong> {{ tExt.to }}
-          <strong class="text-primary">{{ Math.min(currentPage * pageSize, filteredParts.length) }}</strong> {{ tExt.of }}
-          <strong class="text-primary">{{ filteredParts.length }}</strong> {{ tExt.products }}
+          {{
+            localizeTemplate("Mostrando {start} a {end} de {total} productos", {
+              start: (currentPage - 1) * pageSize + 1,
+              end: Math.min(currentPage * pageSize, filteredParts.length),
+              total: filteredParts.length,
+            })
+          }}
         </span>
         <div class="flex items-center gap-3">
           <div class="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2 py-1 shadow-xs">
@@ -517,14 +521,14 @@ const partColumns = computed(() => [
   },
   {
     key: "cost_price",
-    label: "Costo",
+    label: localize("Costo"),
     align: "right",
     headerClass: "px-3 text-right text-warning",
     cellClass: "px-3",
   },
   {
     key: "profit",
-    label: "Ganancia",
+    label: localize("Ganancia"),
     align: "right",
     headerClass: "px-3 text-right text-success",
     cellClass: "px-3",

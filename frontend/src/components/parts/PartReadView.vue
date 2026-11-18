@@ -67,11 +67,11 @@ const formatMarginPct = (price, cost) => {
     <!-- 核心数据卡片（售价 & 库存） -->
     <div class="grid grid-cols-2 gap-4">
       <div class="bg-accent/5 border border-accent/20 p-5 rounded-2xl">
-        <p class="text-xs font-bold text-accent uppercase tracking-widest mb-1">Precio Venta</p>
+        <p class="text-xs font-bold text-accent uppercase tracking-widest mb-1">{{ $tv("Precio Venta") }}</p>
         <p class="text-3xl font-black text-accent font-mono">{{ formatMoney(part.price) }}</p>
       </div>
       <div class="bg-surface-raised border border-line p-5 rounded-2xl shadow-xs">
-        <p class="text-xs font-bold text-muted uppercase tracking-widest mb-1">Stock Actual</p>
+        <p class="text-xs font-bold text-muted uppercase tracking-widest mb-1">{{ $tv("Stock Actual") }}</p>
         <div class="flex items-baseline gap-1.5">
           <p class="text-3xl font-black font-mono" :class="part.stock <= 5 ? 'text-danger' : 'text-primary'">
             {{ part.stock }}

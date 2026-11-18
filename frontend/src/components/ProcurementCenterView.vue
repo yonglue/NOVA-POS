@@ -116,7 +116,7 @@
           size="md"
           :icon="RefreshCw"
           @click="fetchOrders"
-        >{{ t.value?.common?.refresh || "Refresh" }}</AppButton>
+        >{{ t.common.refresh }}</AppButton>
 
         <AppButton
           v-if="activeTab === 'orders'"
@@ -884,7 +884,7 @@ const poColumns = computed(() => [
   { key: "time", label: tExt.value.colTime, headerClass: "px-3", cellClass: "px-3" },
   {
     key: "actions",
-    label: "Acciones",
+    label: tExt.value.actions,
     align: "center",
     headerClass: "px-3 text-center",
     cellClass: "px-3 whitespace-nowrap",

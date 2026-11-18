@@ -319,15 +319,20 @@ const permissionGroups = computed(() => {
 
 // 角色下拉框彻底去英文混排，采用专业名称
 const roleOptions = computed(() => [
-  { value: "staff", label: "Empleado" },
-  { value: "cashier", label: "Cajero" },
+  { value: "staff", label: localize("Empleado") },
+  { value: "cashier", label: localize("Cajero") },
   { value: "warehouse", label: localize("Almacén") },
-  { value: "manager", label: "Gerente" },
+  { value: "manager", label: localize("Gerente") },
 ]);
 
 const getRoleLabel = (roleVal) => {
   const role = roleOptions.value.find((r) => r.value === roleVal);
-  return role ? role.label : roleVal.toUpperCase();
+  if (role) return role.label;
+  const fallback = {
+    super_admin: localize("Super Admin"),
+    admin: localize("Admin"),
+  };
+  return fallback[roleVal] || roleVal.toUpperCase();
 };
 
 const getRoleColorClass = (roleVal) => {

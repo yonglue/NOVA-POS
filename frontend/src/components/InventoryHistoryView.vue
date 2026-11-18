@@ -9,7 +9,7 @@
             class="h-9 min-w-44 rounded-lg border border-line bg-surface px-3 text-xs text-primary outline-none focus:border-accent"
           >
             <option value="all">{{ $tv('Todos los tipos') }}</option>
-            <option value="products">Productos</option>
+            <option value="products">{{ $tv("Productos") }}</option>
             <option value="stocktake">{{ $tv('Ajustes de Cantidad') }}</option>
             <option value="prices">{{ $tv('Ajustes de Precios') }}</option>
             <option value="categories">{{ $tv('Departamentos') }}</option>
@@ -99,10 +99,10 @@
     >
       <div v-if="selectedLog" class="space-y-4 p-6">
         <div class="grid gap-3 text-sm sm:grid-cols-2">
-          <p><span class="text-muted">Operador:</span> <strong class="text-primary">{{ selectedLog.username || "—" }}</strong></p>
-          <p><span class="text-muted">Fecha:</span> <strong class="text-primary">{{ formatDate(selectedLog.created_at) }}</strong></p>
-          <p><span class="text-muted">Módulo:</span> <strong class="text-primary">{{ getModule(selectedLog.action) }}</strong></p>
-          <p><span class="text-muted">Acción:</span> <strong class="text-primary">{{ selectedLog.action }}</strong></p>
+          <p><span class="text-muted">{{ $tv("Operador") }}:</span> <strong class="text-primary">{{ selectedLog.username || "—" }}</strong></p>
+          <p><span class="text-muted">{{ $tv("Fecha") }}:</span> <strong class="text-primary">{{ formatDate(selectedLog.created_at) }}</strong></p>
+          <p><span class="text-muted">{{ $tv("Módulo") }}:</span> <strong class="text-primary">{{ $tv(getModule(selectedLog.action)) }}</strong></p>
+          <p><span class="text-muted">{{ $tv("Acción") }}:</span> <strong class="text-primary">{{ selectedLog.action }}</strong></p>
         </div>
         <pre class="max-h-[55vh] overflow-auto rounded-lg bg-surface-raised p-4 text-xs text-secondary whitespace-pre-wrap break-words">{{ selectedLog.details }}</pre>
       </div>

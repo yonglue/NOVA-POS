@@ -19,7 +19,7 @@
             {{ currentUserObj?.username || labels.unknown }}
           </h2>
           <p class="text-[11px] font-bold text-accent uppercase tracking-wider mt-0.5">
-            {{ currentUserObj?.role || labels.staff }}
+            {{ roleLabel }}
           </p>
         </div>
       </div>
@@ -128,6 +128,11 @@ const labels = localizeReactive({
   logout: "Cerrar Sesión",
   unknown: "Unknown",
   staff: "Staff",
+  superAdmin: "Super Admin",
+  admin: "Admin",
+  manager: "Manager",
+  cashier: "Cashier",
+  warehouse: "Warehouse",
 })
 
 const { isDark, setTheme } = useTheme();
@@ -136,6 +141,18 @@ const { currentUserObj, handleLogout } = useAuth();
 const userInitial = computed(() =>
   (currentUserObj.value?.username || "U").charAt(0).toUpperCase(),
 );
+
+const roleLabel = computed(() => {
+  const role = currentUserObj.value?.role;
+  const map = {
+    super_admin: labels.superAdmin,
+    admin: labels.admin,
+    manager: labels.manager,
+    cashier: labels.cashier,
+    warehouse: labels.warehouse,
+  };
+  return map[role] || labels.staff;
+});
 
 const { currentLang, setLanguage } = useI18n();
 

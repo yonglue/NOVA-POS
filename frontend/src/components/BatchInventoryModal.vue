@@ -86,7 +86,7 @@
                     :disabled="!row.part"
                   >
                     <option value="base">{{ $tv('Unidad') }}</option>
-                    <option v-if="row.part?.packaging_qty > 1" value="packaging">Empaque (x{{ row.part.packaging_qty }})</option>
+                    <option v-if="row.part?.packaging_qty > 1" value="packaging">{{ localizeTemplate("Empaque (x{qty})", { qty: row.part.packaging_qty }) }}</option>
                   </select>
                 </td>
 
@@ -167,7 +167,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { Trash2, X } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
-import { localize } from "../composables/useI18n";
+import { localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
 

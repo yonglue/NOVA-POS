@@ -12,7 +12,19 @@ import { User,
   FileText,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
-import { useI18n } from "../../composables/useI18n";
+import { useI18n, localize } from "../../composables/useI18n";
+
+const roleLabel = (role) => {
+  const labels = {
+    super_admin: localize("Super Admin"),
+    admin: localize("Admin"),
+    manager: localize("Manager"),
+    cashier: localize("Cashier"),
+    warehouse: localize("Warehouse"),
+    staff: localize("Staff"),
+  };
+  return labels[role] || role || localize("Staff");
+};
 
 defineProps({
   clientName: { type: String, default: "" },
@@ -132,7 +144,7 @@ defineEmits([
           <div class="text-left">
             <span
               class="text-[9px] text-muted block uppercase font-extrabold tracking-wider leading-none"
-              >{{ currentUser?.role || "staff" }}</span
+              >{{ roleLabel(currentUser?.role) }}</span
             >
             <span
               class="text-xs font-bold text-primary leading-tight block mt-0.5"

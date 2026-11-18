@@ -193,7 +193,15 @@
       </BaseTable>
       <!-- 分页器 -->
       <div class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
-        <span class="text-muted font-medium"> {{ $tv('Mostrando') }} <strong class="text-primary">{{ paginatedAuditList.length }}</strong> {{ $tv('de') }} <strong class="text-primary">{{ dailyAuditList.length }}</strong> {{ $tv('registros') }} </span>
+        <span class="text-muted font-medium">
+          {{
+            localizeTemplate("Mostrando {start} a {end} de {total} registros", {
+              start: dailyAuditList.length ? (currentPage - 1) * pageSize + 1 : 0,
+              end: Math.min(currentPage * pageSize, dailyAuditList.length),
+              total: dailyAuditList.length,
+            })
+          }}
+        </span>
         <div class="flex items-center gap-1.5">
           <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">{{ $tv('Anterior') }}</AppButton>
           <span class="px-3 py-1 font-mono font-bold text-primary">
@@ -249,7 +257,7 @@ import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 // 按需引入 ECharts 核心模块
 
 
-import { useI18n, localize, getLanguage } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { useExports } from "../composables/useExports";
 import { apiFetch } from "../utils/api";

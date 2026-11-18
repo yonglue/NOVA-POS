@@ -227,14 +227,14 @@
             <div class="border-t border-black border-dashed my-1"></div>
 
             <div class="flex flex-col space-y-0.5 text-[10px]">
-              <div>Factura: {{ printData.order_no }}</div>
-              <div>Fecha : {{ printData.date }}</div>
-              <div>Impreso: {{ printData.print_time }}</div>
-              <div>Cliente: {{ printData.client_name }}</div>
+              <div>{{ $tv("Factura") }}: {{ printData.order_no }}</div>
+              <div>{{ $tv("Fecha") }}: {{ printData.date }}</div>
+              <div>{{ $tv("Impreso") }}: {{ printData.print_time }}</div>
+              <div>{{ $tv("Cliente") }}: {{ printData.client_name }}</div>
               <div v-if="printData.client_rif">
-                RIF : {{ printData.client_rif }}
+                {{ $tv("RIF") }}: {{ printData.client_rif }}
               </div>
-              <div>Cajero : {{ printData.cashier }}</div>
+              <div>{{ $tv("Cajero") }}: {{ printData.cashier }}</div>
             </div>
 
             <div class="border-t border-black border-dashed my-1"></div>
@@ -264,11 +264,11 @@
 
             <div class="flex flex-col space-y-0.5 text-[10px]">
               <div class="flex justify-between">
-                <span>Subtotal:</span>
+                <span>{{ $tv('Subtotal') }}:</span>
                 <span>${{ printData.base_usd.toFixed(2) }}</span>
               </div>
               <div class="flex justify-between">
-                <span>IVA:</span>
+                <span>{{ $tv('IVA') }}:</span>
                 <span>${{ printData.tax_usd.toFixed(2) }}</span>
               </div>
               <div class="flex justify-between font-bold">
@@ -831,11 +831,11 @@
         <div class="border-t border-dashed border-black my-1"></div>
         <div class="text-[10px] flex flex-col gap-0.5">
           <div class="flex justify-between">
-            <span>Base Imponible:</span>
+            <span>{{ $tv('Base Imponible') }}:</span>
             <span>${{ printData.base_usd.toFixed(2) }}</span>
           </div>
           <div class="flex justify-between">
-            <span>IVA:</span> <span>${{ printData.tax_usd.toFixed(2) }}</span>
+            <span>{{ $tv('IVA') }}:</span> <span>${{ printData.tax_usd.toFixed(2) }}</span>
           </div>
           <div class="flex justify-between font-black text-sm mt-1">
             <span>{{ $tv('TOTAL USD:') }}</span>

@@ -296,7 +296,7 @@
           </div>
           <div>
             <h3 class="font-bold text-primary text-base">{{ $tv("Cambiar Contraseña") }}</h3>
-            <p class="text-xs text-muted mt-0.5">Actualiza tu clave de acceso de forma segura</p>
+            <p class="text-xs text-muted mt-0.5">{{ $tv("Actualiza tu clave de acceso de forma segura") }}</p>
           </div>
         </div>
 
@@ -420,7 +420,7 @@
             <p class="text-2xl font-black text-success mt-1">{{ importStats.imported }}</p>
           </div>
           <div class="bg-danger/10 p-4 rounded-xl text-center">
-            <p class="text-xs text-danger font-bold">Omitidos / Fallidos</p>
+            <p class="text-xs text-danger font-bold">{{ $tv("Omitidos / Fallidos") }}</p>
             <p class="text-2xl font-black text-danger mt-1">{{ importStats.skipped }}</p>
           </div>
         </div>
@@ -469,7 +469,7 @@ const tabs = [
   { key: "tasas", label: localize("Tasas BCV") },
   { key: "respaldos", label: localize("Respaldos") },
   { key: "exportar", label: localize("Exportación") },
-  { key: "hardware", label: "Hardware" },
+  { key: "hardware", label: localize("Hardware") },
   { key: "seguridad", label: localize("Seguridad") },
   { key: "sistema", label: localize("Sistema") },
 ];

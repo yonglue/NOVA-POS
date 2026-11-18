@@ -166,19 +166,19 @@
               <div class="text-center border-b-2 border-line-strong pb-3 mb-3 relative">
                 <!-- 已退款水印印章 -->
                 <div v-if="selectedOrder.status === 'REFUNDED'" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10 opacity-30 transform -rotate-12">
-                  <span class="text-4xl font-black text-danger border-4 border-danger px-4 py-2 rounded-xl tracking-widest uppercase">ANULADO</span>
+                  <span class="text-4xl font-black text-danger border-4 border-danger px-4 py-2 rounded-xl tracking-widest uppercase">{{ $tv("ANULADO") }}</span>
                 </div>
 
                 <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
                 <p class="text-xs font-bold text-secondary">TOS ERP</p>
                 <p class="text-[10px] text-muted mt-1">Valera, Trujillo - Venezuela</p>
-                <p class="text-[10px] text-muted">Fecha: {{ selectedOrder.time }}</p>
-                <p class="text-[10px] text-muted font-mono mt-1">Pedido: {{ selectedOrder.orderId }}</p>
+                <p class="text-[10px] text-muted">{{ $tv("Fecha") }}: {{ selectedOrder.time }}</p>
+                <p class="text-[10px] text-muted font-mono mt-1">{{ $tv("Pedido") }}: {{ selectedOrder.orderId }}</p>
               </div>
               <div class="mb-3">
                 <p class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ $tv("Datos del Cliente") }}</p>
                 <p class="font-black text-sm mt-0.5">{{ selectedOrder.clientName }}</p>
-                <p class="text-xs text-secondary">Teléfono: {{ selectedOrder.client_phone || 'N/A' }}</p>
+                <p class="text-xs text-secondary">{{ $tv("Teléfono") }}: {{ selectedOrder.client_phone || 'N/A' }}</p>
               </div>
               <!-- 商品明细区：如果商品过多，内部滚动，不顶出底部的合计 -->
               <div class="max-h-[35vh] overflow-y-auto mb-3 pr-1 [&::-webkit-scrollbar]:hidden">
@@ -186,7 +186,7 @@
                   <thead class="sticky top-0 bg-surface shadow-sm z-10">
                     <tr class="border-b border-line-strong text-[10px] text-muted uppercase">
                       <th class="">{{ $tv("Descripción") }}</th>
-                      <th class=" text-center">Cant</th>
+                      <th class=" text-center">{{ $tv("Cant") }}</th>
                       <th class=" text-right">{{ $tv('Subtotal') }}</th>
                     </tr>
                   </thead>
@@ -203,12 +203,12 @@
                 </table>
               </div>
               <div class="border-t border-line-strong pt-2 text-xs space-y-1">
-                <div class="flex justify-between text-secondary"><span>Base:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>IVA:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
+                <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
+                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
                 <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>${{ Number(selectedOrder.totalUsd).toFixed(2) }}</span></div>
                 <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ (selectedOrder.totalUsd * selectedOrder.bcvRate).toFixed(2) }} Bs.</span></div>
 
-                <div class="flex justify-between font-bold mt-2 text-success"><span>Pagado:</span> <span>${{ Number(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0).toFixed(2) }}</span></div>
+                <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>${{ Number(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0).toFixed(2) }}</span></div>
                 <div class="flex justify-between font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
                   <span>{{ $tv("Deuda pendiente:") }}</span>
                   <span>${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)).toFixed(2) }}</span>
@@ -217,7 +217,7 @@
               <!-- 底部附加信息，填满视觉空白 -->
               <div class="mt-4 pt-3 border-t border-dashed border-line-strong text-[10px] text-muted space-y-1">
                 <div class="flex justify-between">
-                  <span>Operador:</span>
+                  <span>{{ $tv("Operador") }}:</span>
                   <span class="font-bold text-secondary">Admin</span>
                 </div>
                 <div class="flex justify-between">
@@ -225,7 +225,7 @@
                   <span class="font-bold text-secondary">{{ selectedOrder.paymentMethod || 'N/A' }}</span>
                 </div>
                 <div class="flex justify-between" v-if="selectedOrder.paymentReference">
-                  <span>Nro. Referencia:</span>
+                  <span>{{ $tv("Nro. Referencia") }}:</span>
                   <span class="font-bold text-secondary">{{ selectedOrder.paymentReference }}</span>
                 </div>
               </div>

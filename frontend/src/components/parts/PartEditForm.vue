@@ -160,7 +160,7 @@ const onMarginInput = (raw) => {
             >
               <X :size="12" />
             </button>
-            <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">Nueva</span>
+            <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">{{ $tv("Nueva") }}</span>
           </div>
 
           <!-- 空位 = 添加入口 -->
