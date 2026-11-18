@@ -101,6 +101,16 @@
       </BaseTable>
     </div>
   </div>
+
+  <ConfirmDialog
+    :visible="confirmState.visible"
+    :title="confirmState.title"
+    :message="confirmState.message"
+    :cancel-text="'Cancelar'"
+    :confirm-text="'Eliminar'"
+    @cancel="confirmState.visible = false"
+    @confirm="runConfirm"
+  />
 </template>
 
 <script setup>
@@ -114,10 +124,21 @@ import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
 
 
 const emit = defineEmits(["change-tab"]);
 const { showToast } = useNotifications();
+
+const confirmState = ref({ visible: false, title: "", message: "", onConfirm: null });
+const askConfirm = (title, message, onConfirm) => {
+  confirmState.value = { visible: true, title, message, onConfirm };
+};
+const runConfirm = async () => {
+  const action = confirmState.value.onConfirm;
+  confirmState.value.visible = false;
+  if (action) await action();
+};
 const { cartItems, clearCart, quoteClientName } = usePosCart();
 
 
@@ -243,19 +264,24 @@ const downloadPdf = async (row) => {
   }
 };
 
-const deleteQuotation = async (row) => {
-  if (!confirm(localizeTemplate('¿Eliminar la cotización {no}?', { no: row.quotation_no }))) return;
-  try {
-    const res = await apiFetch(`/api/quotations/${row.id}`, { method: "DELETE" });
-    if (res.ok) {
-      showToast(localize("Cotización eliminada"), "success");
-      fetchQuotations();
-    } else {
-      showToast(await readApiError(res), "error");
+const deleteQuotation = (row) => {
+  askConfirm(
+    "Eliminar cotización",
+    localizeTemplate('¿Eliminar la cotización {no}? Esta acción no se puede deshacer.', { no: row.quotation_no }),
+    async () => {
+      try {
+        const res = await apiFetch(`/api/quotations/${row.id}`, { method: "DELETE" });
+        if (res.ok) {
+          showToast(localize("Cotización eliminada"), "success");
+          fetchQuotations();
+        } else {
+          showToast(await readApiError(res), "error");
+        }
+      } catch (e) {
+        showToast("Error de red", "error");
+      }
     }
-  } catch (e) {
-    showToast("Error de red", "error");
-  }
+  );
 };
 
 onMounted(() => {

@@ -90,7 +90,7 @@
               'inline-flex px-2 py-0.5 rounded-md text-xs font-semibold',
               c.client_type === 'Mayorista'
                 ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
-                : c.client_type === 'Taller'
+                : c.client_type === 'Especial' || c.client_type === 'Taller'
                   ? 'bg-warning/10 text-warning '
                   : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
             ]"
@@ -358,7 +358,7 @@
                   'whitespace-nowrap inline-flex px-2 py-0.5 rounded-sm text-[11px] font-semibold',
                   currentClient?.client_type === 'Mayorista'
                     ? 'bg-purple-500/10 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400'
-                    : currentClient?.client_type === 'Taller'
+                    : currentClient?.client_type === 'Especial' || currentClient?.client_type === 'Taller'
                       ? 'bg-warning/10  text-warning '
                       : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
                 ]"
@@ -471,6 +471,7 @@
             :options="[
               { label: tExt.regular, value: 'Regular' },
               { label: tExt.mayorista, value: 'Mayorista' },
+              { label: tExt.especial, value: 'Especial' },
             ]"
           />
         </div>
@@ -707,7 +708,7 @@ const tExt = computed(() => {
     confirmRepay: "Confirmar Cobro",
     optional: "Opcional",
     regular: "Regular",
-    taller: "Taller",
+    especial: "Especial",
     mayorista: "Mayorista",
     toastInvalidAmount: "Ingrese un monto válido",
     toastRepaySuccess: "¡Cobro exitoso!",
@@ -744,7 +745,7 @@ const paymentMethods = computed(() => {
 
 const getClientTypeLabel = (type) => {
   if (type === "Mayorista") return tExt.value.mayorista;
-  if (type === "Taller") return tExt.value.taller;
+  if (type === "Especial" || type === "Taller") return tExt.value.especial;
   return tExt.value.regular;
 };
 

@@ -3,7 +3,8 @@ export function pickPrice(part, clientType) {
   if (!part) return 0;
   const retail = Number(part.price) || 0;
   const tier = (clientType || "Regular").trim();
-  if (tier === "Taller") {
+  // "Taller" 为历史数据值，保留兼容；新数据统一用 "Especial"
+  if (tier === "Especial" || tier === "Taller") {
     const v = Number(part.taller_price) || 0;
     return v > 0 ? v : retail;
   }

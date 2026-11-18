@@ -743,6 +743,7 @@
             >
               <option value="Regular">{{ tExt.clientTypeRegular }}</option>
               <option value="Mayorista">{{ tExt.clientTypeMayorista }}</option>
+              <option value="Especial">{{ tExt.clientTypeEspecial }}</option>
             </select>
           </div>
           <label
@@ -1052,6 +1053,7 @@ const tExt = computed(() => {
     newClientBtn: "Nuevo Cliente",
     clientTypeRegular: "Regular (Minorista)",
     clientTypeMayorista: "Mayorista (Distribuidor)",
+    clientTypeEspecial: "Especial",
     isSpecialTaxpayer: "Contribuyente Especial (Retención IVA)",
     exitTitle: "¿Salir de Caja?",
     exitMsg: "¿Seguro? El carrito actual se perderá.",

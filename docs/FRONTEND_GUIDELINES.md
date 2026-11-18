@@ -390,3 +390,31 @@ const src  = apiUrl(firstImagePath(part.image_url)); // 单图场景取首图并
 - 存储为逗号分隔字符串；`/api/parts/search` 已覆盖该字段，按其中任一编码都能搜到商品
 - 桌面端用 chips 输入（Enter / 逗号提交，✕ 删除），移动端为逗号分隔文本框
 - 读图页（`PartReadView`）已展示该字段
+
+---
+
+## 13. 通用行业口径与交互红线（2026-11-18）
+
+**价格档位命名**
+
+- 统一为三档：`Regular` / `Mayorista` / `Especial`。**禁止在任何界面出现 “Taller” 等限定某行业的字眼**
+- 数据库列 `taller_price` 保留（历史字段），界面文案一律写 `Precio Especial ($)`，客户类型写 `Especial`
+- `utils/pricing.js` 的 `pickPrice` 对历史值 `"Taller"` 保留兼容映射，新数据只写 `Especial`
+
+**单位与包装**
+
+- `base_unit` = **Unidad de venta**：销售的最小单位（Unidad / Litro / Metro…）
+- `packaging_unit` = **Empaque**（可选）：整箱单位（Caja / Paquete…）
+- `packaging_qty` = **Unidades por empaque**：一个包装里含多少个销售单位，必须 > 1 才有意义
+- `packaging_qty <= 1` 时界面显示「Sin empaque configurado: se vende solo por {base}」，不显示 `1 Caja = 1 Unidad` 这种无意义换算
+
+**破坏性操作**
+
+- 删除/清空/覆盖类确认**必须**用应用内 `ConfirmDialog`（`components/ConfirmDialog.vue`），**禁止**原生 `window.confirm()` / `alert()`
+- 文案结构：标题动词短语 + 一句对象说明 + `Esta acción no se puede deshacer.`
+- 深色/浅色都要正常；`is-danger` 默认 true
+
+**容器内嵌输入框（避免双层边框）**
+
+- 全局 `@layer base` 给所有 `input` 设了 `border / min-height / background / :focus box-shadow`，自定义容器里再放 `input` 时会出现「外框 + 内框」双层
+- 修法：内层 input 用内联 `style="border:0;background:transparent;box-shadow:none;min-height:0;padding:0"`，只靠容器呈现边框与 focus 状态（`focus-within:border-accent`）

@@ -306,7 +306,7 @@
             <label class="block text-xs font-semibold text-muted mb-1">{{ labels.clientType }}</label>
             <select v-model="formData.client_type" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none">
               <option value="Regular">{{ labels.typeRegular }}</option>
-              <option value="Taller">{{ labels.typeTaller }}</option>
+              <option value="Especial">{{ labels.typeEspecial }}</option>
               <option value="Mayorista">{{ labels.typeMayor }}</option>
             </select>
           </div>
@@ -438,7 +438,7 @@ const labels = localizeReactive({
   collectDebt: "Cobro de Deuda", amount: "Monto", confirm: "Confirmar",
   cancel: "Cancelar", newClient: "Nuevo Cliente", editClient: "Editar Cliente", save: "Guardar",
   clientCode: "Código Cliente", name: "Nombre", store: "Tienda", rifCedula: "RIF / Cédula",
-  clientType: "Tipo de Cliente", typeRegular: "Regular", typeTaller: "Taller", typeMayor: "Mayorista",
+  clientType: "Tipo de Cliente", typeRegular: "Regular", typeEspecial: "Especial", typeMayor: "Mayorista",
   paymentTerms: "Plazo", days: "Días",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar",
   accountStatement: "Estado de Cuenta", shareHint: "Mantén presionada la imagen para guardarla o enviarla.", close: "Cerrar"

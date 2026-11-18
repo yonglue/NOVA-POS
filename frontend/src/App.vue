@@ -415,6 +415,7 @@
               :options="[
                 { label: tExt.optRegular, value: 'Regular' },
                 { label: tExt.optMayorista, value: 'Mayorista' },
+                { label: tExt.optEspecial, value: 'Especial' },
               ]"
             />
             <BaseInput
@@ -813,6 +814,7 @@ const tExt = computed(() => {
     placeholderClientName: "Ej: Empresa Ejemplo C.A.",
     optRegular: "Regular (Minorista)",
     optMayorista: "Mayorista (Distribuidor)",
+    optEspecial: "Especial",
     resetPinTitle: "Verificación de PIN",
     resetPinDesc:
       "Ingrese el PIN de seguridad para restablecer la contraseña del administrador",

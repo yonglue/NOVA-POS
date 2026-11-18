@@ -532,8 +532,8 @@ const labels = localizeReactive({
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales",
   newProduct: "Nuevo Producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   photoUpload: "Tomar Foto / Subir", oem: "OEM", name: "Nombre", brand: "Marca", stock: "Stock",
-  binLocation: "Ubicación", priceLabel: "Precio Venta ($)", costLabel: "Costo ($)", tallerLabel: "Taller ($)", mayorLabel: "Mayorista ($)",
-  regular: "Regular", taller: "Taller", mayor: "Mayor", general: "GENERAL",
+  binLocation: "Ubicación", priceLabel: "Precio Venta ($)", costLabel: "Costo ($)", tallerLabel: "Precio Especial ($)", mayorLabel: "Mayorista ($)",
+  regular: "Regular", taller: "Especial", mayor: "Mayor", general: "GENERAL",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 })
 

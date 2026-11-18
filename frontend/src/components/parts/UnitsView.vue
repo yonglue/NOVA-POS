@@ -25,7 +25,7 @@
               class="w-full max-w-xs"
               @keyup.enter="handleUpdate(unit.id)"
             />
-          </template>
+</template>
           <span v-else class="font-bold text-primary">{{ unit.name }}</span>
         </template>
 
@@ -62,6 +62,17 @@
       </BaseTable>
     </div>
   </div>
+
+
+    <ConfirmDialog
+      :visible="confirmState.visible"
+      :title="confirmState.title"
+      :message="confirmState.message"
+      :cancel-text="'Cancelar'"
+      :confirm-text="'Eliminar'"
+      @cancel="confirmState.visible = false"
+      @confirm="runConfirm"
+    />
 </template>
 
 <script setup>
@@ -69,6 +80,7 @@ import { computed, ref, onMounted } from "vue";
 import { localizeTemplate } from "../../composables/useI18n";
 
 import { Edit3, Trash2, Ruler } from "lucide-vue-next";
+import ConfirmDialog from "../ConfirmDialog.vue"
 import BaseInput from "../ui/BaseInput.vue";
 import BaseTable from "../ui/BaseTable.vue";
 import AppButton from "../ui/AppButton.vue";
@@ -82,6 +94,15 @@ const newUnitName = ref("");
 const editingId = ref(null);
 const editUnitName = ref("");
 const isProcessing = ref(false);
+const confirmState = ref({ visible: false, title: "", message: "", onConfirm: null });
+const askConfirm = (title, message, onConfirm) => {
+  confirmState.value = { visible: true, title, message, onConfirm };
+};
+const runConfirm = async () => {
+  const action = confirmState.value.onConfirm;
+  confirmState.value.visible = false;
+  if (action) await action();
+};
 
 const unitColumns = computed(() => [
   { key: "name", label: localizeTemplate("Nombre de Unidad") },
@@ -148,22 +169,27 @@ const handleUpdate = async (id) => {
   }
 };
 
-const handleDelete = async (unit) => {
-  if (!confirm(localizeTemplate('¿Eliminar la unidad "{name}"?', { name: unit.name }))) return;
-  isProcessing.value = true;
-  try {
-    const res = await apiFetch(`/api/units/${unit.id}`, { method: "DELETE" });
-    if (res.ok) {
-      showToast("Unidad eliminada", "success");
-      fetchUnits();
-    } else {
-      showToast(await readApiError(res), "error");
+const handleDelete = (unit) => {
+  askConfirm(
+    "Eliminar unidad",
+    localizeTemplate('¿Eliminar la unidad "{name}"? Esta acción no se puede deshacer.', { name: unit.name }),
+    async () => {
+      isProcessing.value = true;
+      try {
+        const res = await apiFetch(`/api/units/${unit.id}`, { method: "DELETE" });
+        if (res.ok) {
+          showToast("Unidad eliminada", "success");
+          fetchUnits();
+        } else {
+          showToast(await readApiError(res), "error");
+        }
+      } catch (e) {
+        showToast("Error de red", "error");
+      } finally {
+        isProcessing.value = false;
+      }
     }
-  } catch (e) {
-    showToast("Error de red", "error");
-  } finally {
-    isProcessing.value = false;
-  }
+  );
 };
 
 onMounted(fetchUnits);

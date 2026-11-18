@@ -28,7 +28,7 @@
               class="w-full max-w-xs"
               @keyup.enter="handleUpdate(cat.id)"
             />
-          </template>
+</template>
           <template v-else>
             <span class="font-bold text-primary">{{ cat.name }}</span>
             <span
@@ -80,6 +80,17 @@
       </BaseTable>
     </div>
   </div>
+
+
+    <ConfirmDialog
+      :visible="confirmState.visible"
+      :title="confirmState.title"
+      :message="confirmState.message"
+      :cancel-text="'Cancelar'"
+      :confirm-text="'Eliminar'"
+      @cancel="confirmState.visible = false"
+      @confirm="runConfirm"
+    />
 </template>
 
 <script setup>
@@ -89,6 +100,7 @@ import { localizeTemplate } from "../../composables/useI18n";
 import { Edit3, Trash2, Tags } from "lucide-vue-next";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseTable from "../ui/BaseTable.vue";
+import ConfirmDialog from "../ConfirmDialog.vue"
 import AppButton from "../ui/AppButton.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { useNotifications } from "../../composables/useNotifications";
@@ -100,6 +112,15 @@ const newCategoryName = ref("");
 const editingId = ref(null);
 const editCategoryName = ref("");
 const isProcessing = ref(false);
+const confirmState = ref({ visible: false, title: "", message: "", onConfirm: null });
+const askConfirm = (title, message, onConfirm) => {
+  confirmState.value = { visible: true, title, message, onConfirm };
+};
+const runConfirm = async () => {
+  const action = confirmState.value.onConfirm;
+  confirmState.value.visible = false;
+  if (action) await action();
+};
 
 const categoryColumns = computed(() => [
   { key: "name", label: localizeTemplate("Nombre de Categoría") },
@@ -171,22 +192,27 @@ const handleUpdate = async (id) => {
   }
 };
 
-const handleDelete = async (cat) => {
-  if (!confirm(localizeTemplate('¿Eliminar la categoría "{name}"?', { name: cat.name }))) return;
-  isProcessing.value = true;
-  try {
-    const res = await apiFetch(`/api/categories/${cat.id}`, { method: "DELETE" });
-    if (res.ok) {
-      showToast("Categoría eliminada", "success");
-      fetchCategories();
-    } else {
-      showToast(await readApiError(res), "error");
+const handleDelete = (cat) => {
+  askConfirm(
+    "Eliminar categoría",
+    localizeTemplate('¿Eliminar la categoría "{name}"? Esta acción no se puede deshacer.', { name: cat.name }),
+    async () => {
+      isProcessing.value = true;
+      try {
+        const res = await apiFetch(`/api/categories/${cat.id}`, { method: "DELETE" });
+        if (res.ok) {
+          showToast("Categoría eliminada", "success");
+          fetchCategories();
+        } else {
+          showToast(await readApiError(res), "error");
+        }
+      } catch (e) {
+        showToast("Error de red", "error");
+      } finally {
+        isProcessing.value = false;
+      }
     }
-  } catch (e) {
-    showToast("Error de red", "error");
-  } finally {
-    isProcessing.value = false;
-  }
+  );
 };
 
 onMounted(fetchCategories);

@@ -213,25 +213,33 @@ const onMarginInput = (raw) => {
 
       <div class="grid grid-cols-3 gap-x-4 gap-y-3">
         <div>
-          <BaseLabel>{{ $tv('Unidad base') }}</BaseLabel>
+          <BaseLabel>{{ $tv('Unidad de venta') }}</BaseLabel>
           <BaseSelect v-model="part.base_unit" :options="unitOptions" />
+          <p class="text-[11px] text-muted mt-1">{{ $tv('La unidad mínima en la que vendes (Unidad, Litro, Metro…).') }}</p>
         </div>
         <div>
-          <BaseLabel>{{ $tv('Unidad de empaque') }}</BaseLabel>
+          <BaseLabel>{{ $tv('Empaque') }}</BaseLabel>
           <BaseSelect v-model="part.packaging_unit" :options="packagingUnitOptions" />
+          <p class="text-[11px] text-muted mt-1">{{ $tv('Cómo llega el producto (Caja, Paquete…). Opcional.') }}</p>
         </div>
         <BaseInput
           v-model.number="part.packaging_qty"
           type="number"
           min="1"
           step="1"
-          :label="$tv('Cantidad por empaque')"
+          :label="$tv('Unidades por empaque')"
         />
         <p
           v-if="part.packaging_unit && part.base_unit"
-          class="col-span-3 -mt-1 text-[11px] font-bold text-accent"
+          class="col-span-3 -mt-1 text-[11px] font-bold"
+          :class="Number(part.packaging_qty) > 1 ? 'text-accent' : 'text-muted'"
         >
-          1 {{ part.packaging_unit }} = {{ part.packaging_qty || 1 }} {{ part.base_unit }}
+          <template v-if="Number(part.packaging_qty) > 1">
+            1 {{ part.packaging_unit }} = {{ part.packaging_qty }} {{ part.base_unit }} — puedes vender {{ part.base_unit }} suelta o {{ part.packaging_unit }} completa.
+          </template>
+          <template v-else>
+            Sin empaque configurado: se vende solo por {{ part.base_unit }}.
+          </template>
         </p>
       </div>
     </section>

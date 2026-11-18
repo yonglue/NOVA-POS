@@ -80,6 +80,7 @@ const onBackspace = (e) => {
         type="text"
         :placeholder="chips.length ? '' : placeholder"
         class="flex-1 min-w-[140px] bg-transparent border-0 outline-none text-sm text-primary placeholder:text-muted/60 py-0.5"
+        style="border: 0; background: transparent; box-shadow: none; min-height: 0; padding: 0"
         @keydown.enter.prevent="commit"
         @keydown.,.prevent="commit"
         @keydown.esc="draft = ''"
