@@ -312,45 +312,61 @@ def get_sales_overview(
 
 
 @router.get("/api/reports/trend-7days")
-def get_7day_trend(session: Session = Depends(get_session)):
-    """移动端/PC端通用：近 7 天销售趋势（含补零处理）"""
-    # 同上：按 Order.created_at 的存储时区（VE）算「今天」
+def get_7day_trend(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    session: Session = Depends(get_session),
+):
+    """销售趋势（含补零处理）。默认近 7 天；Dashboard 可传自定义区间。"""
     today = datetime.now(_VENEZUELA_TZ).replace(
         hour=0, minute=0, second=0, microsecond=0, tzinfo=None
     )
-    start_date = today - timedelta(days=6)
+    end = today
+    if end_date:
+        try:
+            end = datetime.strptime(end_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    start = end - timedelta(days=6)
+    if start_date:
+        try:
+            start = datetime.strptime(start_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    if start > end:
+        start, end = end, start
+    if (end - start).days > 366:
+        raise HTTPException(status_code=400, detail="Date range too large (max 366 days)")
 
-    # 查询最近 7 天的已完成订单
     stmt = (
         select(Order.created_at, Order.total_usd)
         .where(Order.status == _COMPLETED)
-        .where(Order.created_at >= start_date)
+        .where(Order.created_at >= start)
+        .where(Order.created_at < end + timedelta(days=1))
     )
     rows = session.execute(stmt).all()
 
-    # 初始化 7 天数据（保证没有订单的日子也是 0，避免图表断层）
     trend_dict = {}
-    for i in range(7):
-        d = start_date + timedelta(days=i)
+    days = (end - start).days + 1
+    for i in range(days):
+        d = start + timedelta(days=i)
         trend_dict[d.strftime("%Y-%m-%d")] = 0.0
 
-    # 聚合金额
     for created_at, total_usd in rows:
         if created_at:
             date_str = created_at.strftime("%Y-%m-%d")
             if date_str in trend_dict:
                 trend_dict[date_str] += float(total_usd or 0.0)
 
-    # 组装前端图表需要的格式
     result = []
-    for i in range(7):
-        d = start_date + timedelta(days=i)
+    for i in range(days):
+        d = start + timedelta(days=i)
         date_str = d.strftime("%Y-%m-%d")
         result.append({
             "date": date_str,
-            "display_date": d.strftime("%m-%d"), # 比如 10-24
-            "weekday": d.strftime("%a"),         # 比如 Mon, Tue
-            "amount": round(trend_dict[date_str], 2)
+            "display_date": d.strftime("%m-%d"),
+            "weekday": d.strftime("%a"),
+            "amount": round(trend_dict[date_str], 2),
         })
 
     return result

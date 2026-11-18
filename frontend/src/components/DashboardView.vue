@@ -185,17 +185,15 @@
           <TrendingUp :size="16" class="text-accent dark:text-accent" />
           {{ tExt.chartTitle }}
         </h3>
-        <!-- 日期选择器 -->
-        <div class="w-36">
-          <BaseSelect
-            v-model="timeRange"
-            :options="[
-              { label: tExt.timeRange7, value: 7 },
-              { label: tExt.timeRange30, value: 30 },
-            ]"
-            size="sm"
-          />
-        </div>
+        <!-- 日期区间 -->
+        <BaseDateRange
+          v-model:start-date="trendStart"
+          v-model:end-date="trendEnd"
+          test-id="dashboard-date-range"
+          :clearable="false"
+          :include-all="false"
+          @change="loadTrend"
+        />
       </div>
       <div class="h-72 w-full">
         <TrendChart :dates="chartData.dates" :amounts="chartData.amounts" />
@@ -230,7 +228,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import TrendChart from "./TrendChart.vue";
-import BaseSelect from "./ui/BaseSelect.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
 
 const { t } = useI18n();
 
@@ -264,7 +262,16 @@ onMounted(() => {
 });
 
 
-const timeRange = ref(7);
+const _todayVE = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+const _addDays = (iso, delta) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+};
+const trendStart = ref(_addDays(_todayVE(), -6));
+const trendEnd = ref(_todayVE());
+const chartData = ref({ dates: [], amounts: [] });
+const trendLoading = ref(false);
 
 // === 应付账款概览 ===
 const payablesStats = ref({ total: 0, dueSoon: 0, overdue: 0, count: 0 });
@@ -302,23 +309,31 @@ const loadPayables = async () => {
   }
 };
 
-onMounted(loadPayables);
-
-const chartData = computed(() => {
-  const days = timeRange.value;
-  const dates = [];
-  const amounts = [];
-
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    dates.push(`${d.getMonth() + 1}-${d.getDate()}`);
-    if (i === 1) amounts.push(15);
-    else if (i === 0) amounts.push(38);
-    else amounts.push(0);
-  }
-  return { dates, amounts };
+onMounted(() => {
+  loadPayables();
+  loadTrend();
 });
+
+const loadTrend = async () => {
+  trendLoading.value = true;
+  try {
+    const params = new URLSearchParams();
+    if (trendStart.value) params.set("start_date", trendStart.value);
+    if (trendEnd.value) params.set("end_date", trendEnd.value);
+    const res = await apiFetch(`/api/reports/trend-7days?${params.toString()}`);
+    if (res.ok) {
+      const rows = await res.json();
+      chartData.value = {
+        dates: rows.map((r) => r.display_date),
+        amounts: rows.map((r) => Number(r.amount || 0)),
+      };
+    }
+  } catch (e) {
+    console.error("加载销售趋势失败:", e);
+  } finally {
+    trendLoading.value = false;
+  }
+};
 
 const tExt = computed(() => {
   return localize({

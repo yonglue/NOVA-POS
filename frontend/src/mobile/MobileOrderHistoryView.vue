@@ -53,6 +53,16 @@
           <X :size="14" />
         </button>
       </div>
+
+      <div class="flex items-center gap-2">
+        <BaseDateRange
+          v-model:start-date="historyStart"
+          v-model:end-date="historyEnd"
+          test-id="mobile-history-date"
+          fluid
+          @change="fetchOrders(true)"
+        />
+      </div>
     </div>
 
     <!-- 骨架屏 (Skeleton) -->
@@ -326,6 +336,7 @@ import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp, RotateCcw } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
+import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -415,6 +426,9 @@ const triggerRefresh = async () => {
 };
 
 // ====== 分页加载 ======
+const historyStart = ref("");
+const historyEnd = ref("");
+
 const fetchOrders = async (reset = false) => {
   if (reset) {
     orderPage.value = 1;
@@ -429,6 +443,8 @@ const fetchOrders = async (reset = false) => {
     const params = new URLSearchParams({ page: String(orderPage.value), page_size: "20" });
     if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
     if (statusFilter.value !== "ALL") params.set("status", statusFilter.value);
+    if (historyStart.value) params.set("start_date", historyStart.value);
+    if (historyEnd.value) params.set("end_date", historyEnd.value);
 
 
     const res = await apiFetch(`/api/pos/orders/paginated?${params.toString()}`);

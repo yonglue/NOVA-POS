@@ -41,8 +41,6 @@
             v-model:start-date="startDate"
             v-model:end-date="endDate"
           />
-          <AppButton variant="secondary" size="sm" @click="setDateToday">{{ $tv("Hoy") }}</AppButton>
-          <AppButton variant="secondary" size="sm" @click="setDateAll">{{ $tv("Todo el Historial") }}</AppButton>
           <AppButton variant="secondary" size="sm" :icon="RefreshCw" :loading="loading" @click="load">
             {{ $tv("Actualizar") }}
           </AppButton>

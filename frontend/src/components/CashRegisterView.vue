@@ -17,8 +17,15 @@
     <div v-if="activeTab === 'operation'" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- 左列：系统理论账 -->
       <div class="bg-surface p-6 rounded-xl border border-line shadow-xs space-y-4">
-        <div class="border-b pb-4">
+        <div class="border-b pb-4 flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-bold text-lg text-primary">{{ $tv('Sistema (Teórico)') }}</h3>
+          <BaseDateRange
+            v-model:start-date="selectedDate"
+            mode="single"
+            :clearable="false"
+            test-id="cash-close-date"
+            @change="fetchTheoretical"
+          />
         </div>
 
         <div v-if="isLoading" class="text-center py-10 text-muted">Cargando...</div>

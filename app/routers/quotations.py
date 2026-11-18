@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import json
 import fitz
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 
@@ -43,13 +43,26 @@ class _PdfItemAdapter:
 
 @router.get("/api/quotations")
 def get_quotations(
+    start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
+    end_date: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD（含当天）"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
 ):
     """历史报价单列表（主页/POS 共用同一接口）。"""
-    records = session.exec(
-        select(QuotationRecord).order_by(QuotationRecord.id.desc()).limit(500)
-    ).all()
+    query = select(QuotationRecord).order_by(QuotationRecord.id.desc())
+    if start_date:
+        try:
+            sd = datetime.strptime(start_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        query = query.where(QuotationRecord.timestamp >= sd)
+    if end_date:
+        try:
+            ed = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        query = query.where(QuotationRecord.timestamp < ed)
+    records = session.exec(query.limit(500)).all()
     result = []
     for record in records:
         data = record.model_dump()

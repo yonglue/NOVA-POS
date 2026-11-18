@@ -8,105 +8,12 @@
 
 
       <div class="flex items-center gap-3 flex-wrap ml-auto">
-        <!-- 自定义时间筛选器 -->
-        <div class="relative">
-          <div
-            @click="isDatePickerVisible = !isDatePickerVisible"
-            class="flex items-center gap-2 bg-surface border border-line-strong hover:border-accent  rounded-md px-3 py-1.5 cursor-pointer shadow-sm transition-colors select-none"
-          >
-            <span
-              class="text-sm font-bold font-mono text-accent dark:text-accent"
-              >{{ startDate }}</span
-            >
-            <span class="text-muted dark:text-muted text-xs font-bold">{{
-              tExt.to
-            }}</span>
-            <span
-              class="text-sm font-bold font-mono text-accent dark:text-accent"
-              >{{ endDate }}</span
-            >
-            <svg
-              class="w-4 h-4 text-muted dark:text-muted ml-1"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-              ></path>
-            </svg>
-          </div>
-
-          <!-- 日历面板 -->
-          <div
-            v-if="isDatePickerVisible"
-            class="absolute top-full right-0 mt-2 bg-surface border border-line-strong rounded-lg shadow-xl z-50 p-4 w-72 animate-in fade-in slide-in-from-top-2"
-          >
-            <div class="flex items-center justify-between mb-4">
-              <AppButton
-                variant="ghost"
-                size="sm"
-                icon-only
-                :icon="ChevronLeft"
-                tooltip="Mes anterior"
-                @click.stop="changeMonth(-1)"
-              />
-              <div class="font-black text-sm text-primary font-mono">
-                {{ currentYear }} {{ tExt.yearUnit }} {{ currentMonth + 1 }}
-                {{ tExt.monthUnit }}
-              </div>
-              <AppButton
-                variant="ghost"
-                size="sm"
-                icon-only
-                :icon="ChevronRight"
-                tooltip="Mes siguiente"
-                @click.stop="changeMonth(1)"
-              />
-            </div>
-
-            <div class="grid grid-cols-7 gap-1 text-center mb-2">
-              <div
-                v-for="day in tExt.weekDays"
-                :key="day"
-                class="text-[10px] font-bold text-muted dark:text-muted"
-              >
-                {{ day }}
-              </div>
-            </div>
-
-            <div class="grid grid-cols-7 gap-1">
-              <div
-                v-for="n in firstDayOfWeek"
-                :key="'empty-' + n"
-                class="h-8"
-              ></div>
-              <button
-                v-for="day in daysInMonth"
-                :key="day"
-                @click.stop="handleDateClick(day)"
-                :class="[
-                  'h-8 rounded-lg text-xs font-bold transition-all flex items-center justify-center',
-                  isSelected(day)
-                    ? 'bg-accent text-white shadow-md'
-                    : isToday(day)
-                      ? 'text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 dark:text-accent'
-                      : 'text-primary hover:bg-surface-raised',
-                ]"
-              >
-                {{ day }}
-              </button>
-            </div>
-
-            <div class="mt-3 pt-3 border-t border-line flex justify-between">
-              <AppButton variant="link" size="xs" @click.stop="setThisMonth">{{ tExt.thisMonth }}</AppButton>
-              <AppButton variant="link" size="xs" @click.stop="isDatePickerVisible = false">{{ tExt.close }}</AppButton>
-            </div>
-          </div>
-        </div>
+        <!-- 统一日期区间 -->
+        <BaseDateRange
+          v-model:start-date="startDate"
+          v-model:end-date="endDate"
+          test-id="financial-date-range"
+        />
 
         <AppButton variant="secondary" size="sm" :icon="Download" @click="exportProfitReport">{{ tExt.exportBtn }}</AppButton>
       </div>
@@ -337,6 +244,7 @@ import { useI18n, localize } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { apiFetch } from "../utils/api";
 import BaseTable from "./ui/BaseTable.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 
 const { t } = useI18n();
@@ -438,57 +346,6 @@ const defaultStart = _toVEDate(new Date(now.getFullYear(), now.getMonth(), 1));
 const defaultEnd = _toVEDate(now);
 const startDate = ref(defaultStart);
 const endDate = ref(defaultEnd);
-
-const isDatePickerVisible = ref(false);
-const currentYear = ref(now.getFullYear());
-const currentMonth = ref(now.getMonth());
-const selectingStartDate = ref(true);
-
-const firstDayOfWeek = computed(() =>
-  new Date(currentYear.value, currentMonth.value, 1).getDay(),
-);
-const daysInMonth = computed(() =>
-  new Date(currentYear.value, currentMonth.value + 1, 0).getDate(),
-);
-
-const changeMonth = (offset) => {
-  const newDate = new Date(currentYear.value, currentMonth.value + offset, 1);
-  currentYear.value = newDate.getFullYear();
-  currentMonth.value = newDate.getMonth();
-};
-
-const handleDateClick = (day) => {
-  const formattedDate = `${currentYear.value}-${String(currentMonth.value + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-
-  if (selectingStartDate.value) {
-    startDate.value = formattedDate;
-    if (endDate.value < startDate.value) endDate.value = formattedDate;
-    selectingStartDate.value = false;
-  } else {
-    endDate.value = formattedDate;
-    selectingStartDate.value = true;
-    isDatePickerVisible.value = false;
-  }
-};
-
-const isSelected = (day) => {
-  const d = `${currentYear.value}-${String(currentMonth.value + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  return d === startDate.value || d === endDate.value;
-};
-
-const isToday = (day) => {
-  const today = _toVEDate(new Date());
-  const d = `${currentYear.value}-${String(currentMonth.value + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  return d === today;
-};
-
-const setThisMonth = () => {
-  startDate.value = defaultStart;
-  endDate.value = defaultEnd;
-  selectingStartDate.value = true;
-  isDatePickerVisible.value = false;
-};
-
 
 // === 分页逻辑 ===
 const currentPage = ref(1);
@@ -865,29 +722,15 @@ onMounted(async () => {
     }
   });
 
-  window.addEventListener("click", handleClickOutside);
   window.addEventListener("resize", handleResize);
 });
 
 onUnmounted(() => {
-  window.removeEventListener("click", handleClickOutside);
   window.removeEventListener("resize", handleResize);
   if (resizeObserver) resizeObserver.disconnect();
   if (trendChartInstance) trendChartInstance.dispose();
   if (pieChartInstance) pieChartInstance.dispose();
 });
-
-const handleClickOutside = (e) => {
-  const picker = document.querySelector(".absolute.top-full.right-0");
-  if (
-    isDatePickerVisible.value &&
-    picker &&
-    !picker.contains(e.target) &&
-    !e.target.closest(".relative")
-  ) {
-    isDatePickerVisible.value = false;
-  }
-};
 
 // ... (exportProfitReport 保持不变，直接保留你原有的即可)
 const exportProfitReport = () => {

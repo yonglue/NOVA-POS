@@ -17,6 +17,12 @@
             <option value="pos">POS / Ventas</option>
             <option value="other">{{ $tv('Otros') }}</option>
           </select>
+          <BaseDateRange
+            v-model:start-date="historyStart"
+            v-model:end-date="historyEnd"
+            test-id="inventory-history-date"
+            @change="onDateChange"
+          />
           <AppButton
             type="button"
             variant="secondary"
@@ -110,6 +116,7 @@ import { localizeTemplate } from "../composables/useI18n";
 import { computed, onMounted, ref, watch } from "vue";
 import BaseModal from "./ui/BaseModal.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
 import AppButton from "./ui/AppButton.vue";
 import { History, RefreshCw } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
@@ -118,6 +125,8 @@ const logs = ref([]);
 const loading = ref(false);
 const errorMessage = ref("");
 const selectedType = ref("all");
+const historyStart = ref("");
+const historyEnd = ref("");
 const currentPage = ref(1);
 const pageSize = 15;
 const detailsVisible = ref(false);
@@ -200,8 +209,10 @@ const fetchHistory = async () => {
   loading.value = true;
   errorMessage.value = "";
   try {
-    // 拉取最近 500 条记录
-    const response = await apiFetch("/api/audit-logs?skip=0&limit=500");
+    const params = new URLSearchParams({ skip: "0", limit: "500" });
+    if (historyStart.value) params.set("start_date", historyStart.value);
+    if (historyEnd.value) params.set("end_date", historyEnd.value);
+    const response = await apiFetch(`/api/audit-logs?${params.toString()}`);
     if (!response.ok) throw new Error(await readApiError(response));
     const result = await response.json();
     logs.value = Array.isArray(result) ? result : (result.data || []);
@@ -215,6 +226,11 @@ const fetchHistory = async () => {
 const openDetails = (log) => {
   selectedLog.value = log;
   detailsVisible.value = true;
+};
+
+const onDateChange = () => {
+  currentPage.value = 1;
+  fetchHistory();
 };
 
 watch(selectedType, () => {

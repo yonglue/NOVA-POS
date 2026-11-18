@@ -24,13 +24,19 @@
 
     <!-- 数据表格区 -->
     <div class="space-y-4">
-      <div class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex justify-between items-center">
+      <div class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap justify-between items-center gap-3">
         <div class="w-full md:w-72">
           <BaseSearchInput
             v-model="searchQuery"
             :placeholder="$tv('Buscar cotización o cliente...')"
           />
         </div>
+        <BaseDateRange
+          v-model:start-date="quoteStart"
+          v-model:end-date="quoteEnd"
+          test-id="quotation-date-range"
+          @change="onDateChange"
+        />
       </div>
 
       <BaseTable
@@ -124,6 +130,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 
 
@@ -145,6 +152,8 @@ const { cartItems, clearCart, quoteClientName } = usePosCart();
 const activeTab = ref("pending"); // 默认展示待处理
 const quotations = ref([]);
 const searchQuery = ref("");
+const quoteStart = ref("");
+const quoteEnd = ref("");
 
 const columns = computed(() => [
   { key: "quotation_no", label: localize("Nro. Cotización"), headerClass: "px-3 w-44", cellClass: "px-3 whitespace-nowrap" },
@@ -174,7 +183,11 @@ const filteredQuotations = computed(() => {
 
 const fetchQuotations = async () => {
   try {
-    const res = await apiFetch("/api/quotations");
+    const params = new URLSearchParams();
+    if (quoteStart.value) params.set("start_date", quoteStart.value);
+    if (quoteEnd.value) params.set("end_date", quoteEnd.value);
+    const url = params.toString() ? `/api/quotations?${params.toString()}` : "/api/quotations";
+    const res = await apiFetch(url);
     if (res.ok) {
       quotations.value = await res.json();
     }
@@ -183,6 +196,10 @@ const fetchQuotations = async () => {
   }
 };
 
+
+const onDateChange = () => {
+  fetchQuotations();
+};
 
 // 一键转入收银台
 const loadToPos = async (row) => {

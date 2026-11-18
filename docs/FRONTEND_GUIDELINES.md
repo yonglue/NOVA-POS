@@ -491,18 +491,35 @@ const src  = apiUrl(firstImagePath(part.image_url)); // 单图场景取首图并
 
 **备份内容**
 
-- 每次备份生成 `backup_YYYYMMDD_HHMMSS.zip`：
+- 每次备份生成 `backup_YYYYMMDD_HHMMSS.zip.enc`（AES-256-GCM）：
   - `database.sql`：PostgreSQL 全库 dump；
   - `uploads/`：商品图片、报价单 PDF 等上传文件。
 - 备份成功后文件权限设为 `600`，同机其他用户不可读。
+- 解密密钥为项目根目录 `.backup_key`（32 字节、600、已 gitignore），**不进入备份包**；丢失后加密备份不可恢复。
+- 旧版 `.dump` / `.db` 启动时自动移入 `backups/_legacy/`，不删除。
+- `BACKUP_CREATE` / `BACKUP_RESTORE` / `BACKUP_RESTORE_UPLOAD` 写入审计日志。
 - 自动备份：应用启动 10 秒后执行一次，之后每 24 小时一次；`/api/backup/status` 返回上次/下次时间与结果。
 - 保留策略：最近 30 个 `backup_*`，另外保留最近 10 个 `pre_restore_*` 快照。
 
 **恢复流程**
 
-- 支持 `.zip`（数据库 + 图片）和 `.sql`（仅数据库）；不再接受 `.dump`。
+- 支持 `.zip` / `.zip.enc`（数据库 + 图片）和 `.sql`（仅数据库）；不再接受 `.dump`。
 - 恢复顺序：生成前置快照 → 恢复数据库 → 成功后替换 `uploads` → `engine.dispose()` 释放连接池。
 - 导入失败自动用前置快照回滚数据库；`uploads` 只在数据库成功后才替换，失败时保持原样。
 - 恢复期间维护中间件对所有 `/api/*` 返回 `503 RESTORE_IN_PROGRESS`，只放行
   `/api/backup/status` 与 `/api/backup/restore-status`。
 - 前端必须轮询 `restore-status`，确认 `running=false` 后再刷新页面，并明确提示成功或“已回滚”。
+
+
+## 17. 日期筛选规范（2026-11-18）
+
+**唯一入口**：`components/ui/BaseDateRange.vue`，页面不得再自绘日历。
+
+- `mode="range"`：流水、销售、支出、库存、审计、报价、采购、客户消费区间。
+- `mode="single"`：截止日期 / 单个业务日期，如收银日结、账龄 as-of。
+- `show-presets`：默认开启；预设为 Hoy、Ayer、Últimos 7 días、Este mes、Mes anterior、Todo。
+- `size="sm"`（36px）用于工具栏；`size="md"`（40px）用于表单；`fluid` 用于移动端整行。
+- 日期显示随语言：es `dd/mm/aaaa`、zh `yyyy/mm/dd`、en `mm/dd/yyyy`；传给后端始终 `YYYY-MM-DD`。
+- 区间结束日包含当天；开始晚于结束时自动交换；清空后筛选为空。
+- 弹层桌面双月、移动端单月底部弹层；禁止裸露原生 `type="date"`。
+- 流水/账龄口径：账龄用 `single` 的 as-of，不得用区间代替。

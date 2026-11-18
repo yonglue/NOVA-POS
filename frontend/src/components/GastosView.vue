@@ -18,6 +18,8 @@
         <BaseDateRange
           v-model:start-date="expenseStartDate"
           v-model:end-date="expenseEndDate"
+          test-id="expense-date-range"
+          @change="onExpenseDateChange"
         />
       </div>
       <div class="flex items-center gap-3 shrink-0">
@@ -467,9 +469,10 @@ const getPaymentMethodLabel = (pm) => {
 
 const fetchExpenses = async () => {
   try {
-    const url = filterMonth.value
-      ? `/api/expenses?month=${filterMonth.value}`
-      : "/api/expenses";
+    const params = new URLSearchParams();
+    if (expenseStartDate.value) params.set("start_date", expenseStartDate.value);
+    if (expenseEndDate.value) params.set("end_date", expenseEndDate.value);
+    const url = params.toString() ? `/api/expenses?${params.toString()}` : "/api/expenses";
     const res = await apiFetch(url);
     if (res.ok) expenses.value = await res.json();
   } catch (e) {
@@ -477,6 +480,11 @@ const fetchExpenses = async () => {
   }
 };
 
+
+const onExpenseDateChange = () => {
+  currentPage.value = 1;
+  fetchExpenses();
+};
 
 const expenseColumns = computed(() => [
   { key: 'expense_date', label: tExt.value.colDate, headerClass: 'px-3', cellClass: 'px-3' },

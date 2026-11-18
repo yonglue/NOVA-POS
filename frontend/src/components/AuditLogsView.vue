@@ -28,6 +28,13 @@
             ]"
           />
         </div>
+        <BaseDateRange
+          v-model:start-date="filterStart"
+          v-model:end-date="filterEnd"
+          :show-presets="true"
+          test-id="audit-date-range"
+          @change="onDateChange"
+        />
         <div class="w-36 shrink-0">
           <BaseSelect
             v-model="filterAction"
@@ -202,6 +209,7 @@ import PageHeader from "./ui/PageHeader.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
 
 import { ref, computed, onMounted, watch } from "vue";
 import { useI18n, localize } from "../composables/useI18n";
@@ -215,6 +223,8 @@ const loading = ref(false);
 const filterUsername = ref("");
 const filterRole = ref("");
 const filterAction = ref("");
+const filterStart = ref("");
+const filterEnd = ref("");
 // 分页状态
 const currentPage = ref(1);
 const pageSize = 10; // 审计日志一般行高较小，可以一页显示15条
@@ -501,7 +511,10 @@ const showWarning = (msg) => {
 const fetchLogs = async () => {
   loading.value = true;
   try {
-    const res = await apiFetch("/api/audit-logs");
+    const params = new URLSearchParams({ skip: "0", limit: "500" });
+    if (filterStart.value) params.set("start_date", filterStart.value);
+    if (filterEnd.value) params.set("end_date", filterEnd.value);
+    const res = await apiFetch(`/api/audit-logs?${params.toString()}`);
     if (res.ok) {
       const resData = await res.json();
       if (Array.isArray(resData)) {
@@ -555,6 +568,11 @@ const exportAuditLogsCsv = () => {
 };
 
 // 前端高能过滤计算属性
+
+const onDateChange = () => {
+  currentPage.value = 1;
+  fetchLogs();
+};
 
 const filteredLogs = computed(() => {
   let result = logsList.value || [];

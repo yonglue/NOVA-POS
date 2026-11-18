@@ -41,6 +41,8 @@ class ExpenseUpdatePayload(ExpenseCreatePayload):
 @router.get("/api/expenses")
 def get_expenses(
     month: Optional[str] = Query(None, description="按月份过滤，格式 YYYY-MM"),
+    start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
+    end_date: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD（含当天）"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("financial:view"))
 ):
@@ -50,6 +52,10 @@ def get_expenses(
     if month:
         # 简单的字符串匹配，假设 expense_date 格式为 YYYY-MM-DD
         query = query.where(Expense.expense_date.like(f"{month}%"))
+    if start_date:
+        query = query.where(Expense.expense_date >= start_date)
+    if end_date:
+        query = query.where(Expense.expense_date <= end_date)
         
     return session.exec(query.limit(500)).all()
 
