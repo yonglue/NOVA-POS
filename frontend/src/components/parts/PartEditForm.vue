@@ -6,7 +6,7 @@ import { autoGenerateBarcode, isValidEan13 } from "../../utils/barcode";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
-import { ImagePlus, X } from "lucide-vue-next";
+import { ImagePlus, X, Tag, Boxes, DollarSign, Warehouse } from "lucide-vue-next";
 import { apiUrl } from "../../utils/api";
 
 const props = defineProps({
@@ -79,192 +79,250 @@ const tExt = {
   taxRateExempt: "0% (Exento)",
 };
 
+const totalImages = computed(
+  () => props.existingImages.length + props.newPreviews.length,
+);
+
+// 固定渲染 maxImages 个格子：空位也占位，既交代上限，又避免图片区下半截空一大块
+const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.value));
+
 const onMarginInput = (raw) => {
   emit("update:marginPct", raw);
 };
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-    <!-- 图片 -->
-    <div class="md:col-span-2">
-      <BaseLabel>Imágenes</BaseLabel>
-      <div class="flex flex-wrap gap-2.5">
-        <!-- 已有图片 -->
-        <div
-          v-for="(img, idx) in existingImages"
-          :key="'old-' + idx"
-          class="relative w-20 h-20 rounded-lg overflow-hidden border border-line bg-surface-muted group"
-        >
-          <img :src="apiUrl(img)" :alt="'Imagen ' + (idx + 1)" class="w-full h-full object-cover" />
-          <button
-            type="button"
-            class="absolute top-1 right-1 w-5 h-5 rounded-md bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-            aria-label="Eliminar imagen"
-            @click="emit('remove-existing', idx)"
+  <div class="space-y-5">
+    <!-- 图片：整行横排，5 个固定格子（空位也占位，交代上限） -->
+    <section>
+      <div class="flex items-center gap-3 mb-2.5">
+        <ImagePlus :size="14" class="text-muted shrink-0" />
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Imágenes</span>
+        <span class="h-px flex-1 bg-line"></span>
+        <span class="text-[11px] font-bold text-muted tabular-nums">{{ totalImages }}/{{ maxImages }}</span>
+      </div>
+
+      <div class="rounded-xl border border-line bg-surface-raised p-3 flex flex-wrap items-center gap-4">
+        <div class="flex flex-wrap gap-2.5">
+          <!-- 已有图片 -->
+          <div
+            v-for="(img, idx) in existingImages"
+            :key="'old-' + idx"
+            class="relative w-[80px] h-[80px] rounded-lg overflow-hidden border border-line bg-surface-muted group"
           >
-            <X :size="12" />
-          </button>
+            <img :src="apiUrl(img)" :alt="'Imagen ' + (idx + 1)" class="w-full h-full object-cover" />
+            <button
+              type="button"
+              class="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/55 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+              aria-label="Eliminar imagen"
+              @click="emit('remove-existing', idx)"
+            >
+              <X :size="12" />
+            </button>
+          </div>
+
+          <!-- 新增预览 -->
+          <div
+            v-for="(src, idx) in newPreviews"
+            :key="'new-' + idx"
+            class="relative w-[80px] h-[80px] rounded-lg overflow-hidden border border-accent/50 bg-surface-muted"
+          >
+            <img :src="src" :alt="'Nueva imagen ' + (idx + 1)" class="w-full h-full object-cover" />
+            <button
+              type="button"
+              class="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/55 text-white flex items-center justify-center"
+              aria-label="Quitar imagen"
+              @click="emit('remove-new', idx)"
+            >
+              <X :size="12" />
+            </button>
+            <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">Nueva</span>
+          </div>
+
+          <!-- 空位 = 添加入口 -->
+          <label
+            v-for="i in emptySlots"
+            :key="'empty-' + i"
+            class="w-[80px] h-[80px] rounded-lg border border-dashed border-line hover:border-accent hover:bg-accent/5 hover:text-accent text-muted/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+          >
+            <ImagePlus :size="16" />
+            <span v-if="i === 1" class="text-[10px] font-bold">Añadir</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              class="hidden"
+              @change="(e) => { emit('add-files', Array.from(e.target.files || [])); e.target.value = ''; }"
+            />
+          </label>
         </div>
 
-        <!-- 新增预览 -->
-        <div
-          v-for="(src, idx) in newPreviews"
-          :key="'new-' + idx"
-          class="relative w-20 h-20 rounded-lg overflow-hidden border border-accent/50 bg-surface-muted group"
-        >
-          <img :src="src" :alt="'Nueva imagen ' + (idx + 1)" class="w-full h-full object-cover" />
-          <button
-            type="button"
-            class="absolute top-1 right-1 w-5 h-5 rounded-md bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-            aria-label="Quitar imagen"
-            @click="emit('remove-new', idx)"
-          >
-            <X :size="12" />
-          </button>
-          <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">Nueva</span>
-        </div>
+        <p class="text-[11px] text-muted leading-relaxed max-w-[260px]">
+          Hasta {{ maxImages }} por producto · JPG / PNG / WEBP.<br />
+          Se optimizan a 1600px antes de subir.
+        </p>
+      </div>
+    </section>
 
-        <!-- 添加入口 -->
-        <label
-          v-if="existingImages.length + newPreviews.length < maxImages"
-          class="w-20 h-20 rounded-lg border border-dashed border-line hover:border-accent hover:text-accent text-muted flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
-        >
-          <ImagePlus :size="18" />
-          <span class="text-[10px] font-bold">Añadir</span>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            class="hidden"
-            @change="(e) => { emit('add-files', Array.from(e.target.files || [])); e.target.value = ''; }"
+    <!-- 识别信息 -->
+    <section>
+      <div class="flex items-center gap-3 mb-2.5">
+        <Tag :size="14" class="text-muted shrink-0" />
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Identificación</span>
+        <span class="h-px flex-1 bg-line"></span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-x-4 gap-y-3">
+        <BaseInput
+          v-model="part.oem"
+          data-testid="part-input-oem"
+          :label="t.inventory.colOem + ' *'"
+          :placeholder="$tv('Ingrese OEM...')"
+          :error="fieldErrors.oem"
+        />
+        <BaseInput
+          v-model="part.name"
+          :label="t.inventory.colName + ' *'"
+          :placeholder="$tv('Ingrese nombre...')"
+          :error="fieldErrors.name"
+        />
+        <BaseInput v-model="part.brand" :label="t.inventory.colBrand" />
+
+        <div class="col-span-2">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[11px] font-semibold text-muted uppercase">{{ $tv('Código de barras') }}</span>
+            <span class="flex items-center gap-2">
+              <span v-if="part.barcode && !isValidEan13(part.barcode)" class="text-[11px] text-danger font-bold">
+                {{ $tv("EAN-13 inválido") }}
+              </span>
+              <span v-else-if="part.barcode" class="text-[11px] text-success font-bold">
+                {{ $tv("EAN-13 válido") }}
+              </span>
+              <AppButton
+                type="button"
+                variant="ghost"
+                size="xs"
+                @click="part.barcode = autoGenerateBarcode(part.oem || part.name)"
+              >Generar</AppButton>
+            </span>
+          </div>
+          <BaseInput
+            v-model="part.barcode"
+            :label="''"
+            :placeholder="'Ej. 7591234567890 (opcional)'"
           />
-        </label>
-      </div>
-      <p class="text-[11px] text-muted mt-1.5">
-        Máximo {{ maxImages }} imágenes (JPG / PNG / WEBP). Se optimizan automáticamente a 1600px.
-      </p>
-    </div>
+        </div>
 
-    <BaseInput
-      v-model="part.oem"
-      data-testid="part-input-oem"
-      :label="t.inventory.colOem + ' *'"
-      :placeholder="$tv('Ingrese OEM...')"
-      :error="fieldErrors.oem"
-    />
-    <BaseInput
-      v-model="part.name"
-      :label="t.inventory.colName + ' *'"
-      :placeholder="$tv('Ingrese nombre...')"
-      :error="fieldErrors.name"
-    />
-    <div>
-      <BaseInput
-        v-model="part.barcode"
-        :label="$tv('Código de barras')"
-        :placeholder="'Ej. 7591234567890 (opcional)'"
-      />
-      <div class="flex items-center gap-2 mt-1.5">
-        <AppButton
-          type="button"
-          variant="secondary"
-          size="xs"
-          @click="part.barcode = autoGenerateBarcode(part.oem || part.name)"
-        >{{ "Generar" }}</AppButton>
-        <span
-          v-if="
-            part.barcode && !isValidEan13(part.barcode)
-          "
-          class="text-xs text-danger  font-bold"
-          >{{ $tv("EAN-13 inválido") }}</span
-        >
-        <span
-          v-else-if="part.barcode"
-          class="text-xs text-success  font-bold"
-          >{{ $tv("EAN-13 válido") }}</span
-        >
+        <div>
+          <BaseLabel>{{ t.inventory.colCategory }}</BaseLabel>
+          <BaseSelect v-model="part.category" :options="categoryOptions" />
+        </div>
       </div>
-    </div>
-    <div>
-      <BaseLabel>{{ t.inventory.colCategory }}</BaseLabel>
-      <BaseSelect
-        v-model="part.category"
-        :options="categoryOptions"
-      />
-    </div>
-    <BaseInput
-      v-model="part.brand"
-      :label="t.inventory.colBrand"
-    />
-    <div>
-      <BaseLabel>{{ $tv('Unidad base') }}</BaseLabel>
-      <BaseSelect v-model="part.base_unit" :options="unitOptions" />
-    </div>
-    <div>
-      <BaseLabel>{{ $tv('Unidad de empaque') }}</BaseLabel>
-      <BaseSelect v-model="part.packaging_unit" :options="packagingUnitOptions" />
-    </div>
-    <div>
-      <BaseInput
-        v-model.number="part.packaging_qty"
-        type="number"
-        min="1"
-        step="1"
-        :label="$tv('Cantidad por empaque')"
-      />
-      <p v-if="part.packaging_unit && part.base_unit" class="text-[11px] text-accent mt-1 font-bold">
-        1 {{ part.packaging_unit }} = {{ part.packaging_qty || 1 }} {{ part.base_unit }}
-      </p>
-    </div>
-    <BaseInput
-      v-model.number="part.cost_price"
-      data-testid="part-input-cost"
-      type="number"
-      :allow-calc="true"
-      :label="t.inventory.costPrice"
-    />
-    <BaseInput
-      :model-value="marginPct ?? ''"
-      data-testid="part-input-margin"
-      @update:model-value="onMarginInput"
-      type="number"
-      :label="t.inventory.profitMargin"
-      :hint="'Ej: 30 → calcula precio'"
-    />
-    <BaseInput
-      v-model.number="part.price"
-      data-testid="part-input-price"
-      type="number"
-      :allow-calc="true"
-      :label="t.inventory.colPriceUsd"
-    />
-    
-    <BaseInput
-      v-model.number="part.mayorista_price"
-      type="number"
-      :allow-calc="true"
-      :label="tExt.labelTierMayorista"
-    />
-    <BaseInput
-      v-model.number="part.stock"
-      type="number"
-      :allow-calc="true"
-      :label="t.inventory.colStock"
-    />
-    <BaseSelect
-      v-model.number="part.tax_rate"
-      :label="tExt.labelTaxRate"
-      :options="[
-        { label: tExt.taxRateStd, value: 0.16 },
-        { label: tExt.taxRateReduced, value: 0.08 },
-        { label: tExt.taxRateExempt, value: 0 },
-      ]"
-    />
-    <BaseInput
-      v-model="part.bin_location"
-      :label="t.inventory.colBin"
-      :placeholder="'Ej. A-01'"
-    />
+    </section>
+
+    <!-- 包装与单位 -->
+    <section>
+      <div class="flex items-center gap-3 mb-2.5">
+        <Boxes :size="14" class="text-muted shrink-0" />
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Empaque y unidades</span>
+        <span class="h-px flex-1 bg-line"></span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-x-4 gap-y-3">
+        <div>
+          <BaseLabel>{{ $tv('Unidad base') }}</BaseLabel>
+          <BaseSelect v-model="part.base_unit" :options="unitOptions" />
+        </div>
+        <div>
+          <BaseLabel>{{ $tv('Unidad de empaque') }}</BaseLabel>
+          <BaseSelect v-model="part.packaging_unit" :options="packagingUnitOptions" />
+        </div>
+        <BaseInput
+          v-model.number="part.packaging_qty"
+          type="number"
+          min="1"
+          step="1"
+          :label="$tv('Cantidad por empaque')"
+        />
+        <p
+          v-if="part.packaging_unit && part.base_unit"
+          class="col-span-3 -mt-1 text-[11px] font-bold text-accent"
+        >
+          1 {{ part.packaging_unit }} = {{ part.packaging_qty || 1 }} {{ part.base_unit }}
+        </p>
+      </div>
+    </section>
+
+    <!-- 价格 -->
+    <section>
+      <div class="flex items-center gap-3 mb-2.5">
+        <DollarSign :size="14" class="text-muted shrink-0" />
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Precios</span>
+        <span class="h-px flex-1 bg-line"></span>
+      </div>
+
+      <div class="grid grid-cols-4 gap-x-4 gap-y-3">
+        <BaseInput
+          v-model.number="part.cost_price"
+          data-testid="part-input-cost"
+          type="number"
+          :allow-calc="true"
+          :label="t.inventory.costPrice"
+        />
+        <BaseInput
+          :model-value="marginPct ?? ''"
+          data-testid="part-input-margin"
+          @update:model-value="onMarginInput"
+          type="number"
+          :label="t.inventory.profitMargin"
+          :hint="'Ej: 30 → calcula precio'"
+        />
+        <BaseInput
+          v-model.number="part.price"
+          data-testid="part-input-price"
+          type="number"
+          :allow-calc="true"
+          :label="t.inventory.colPriceUsd"
+        />
+        <BaseInput
+          v-model.number="part.mayorista_price"
+          type="number"
+          :allow-calc="true"
+          :label="tExt.labelTierMayorista"
+        />
+      </div>
+    </section>
+
+    <!-- 库存与税 -->
+    <section>
+      <div class="flex items-center gap-3 mb-2.5">
+        <Warehouse :size="14" class="text-muted shrink-0" />
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Inventario</span>
+        <span class="h-px flex-1 bg-line"></span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-x-4 gap-y-3">
+        <BaseInput
+          v-model.number="part.stock"
+          type="number"
+          :allow-calc="true"
+          :label="t.inventory.colStock"
+        />
+        <BaseInput
+          v-model="part.bin_location"
+          :label="t.inventory.colBin"
+          :placeholder="'Ej. A-01'"
+        />
+        <BaseSelect
+          v-model.number="part.tax_rate"
+          :label="tExt.labelTaxRate"
+          :options="[
+            { label: tExt.taxRateStd, value: 0.16 },
+            { label: tExt.taxRateReduced, value: 0.08 },
+            { label: tExt.taxRateExempt, value: 0 },
+          ]"
+        />
+      </div>
+    </section>
   </div>
 </template>

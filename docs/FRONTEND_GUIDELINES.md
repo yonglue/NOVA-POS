@@ -291,3 +291,76 @@ grep -rl '<AppSegmented' --include=*.vue . | while read f; do grep -q 'import Ap
 **如果自己写了脚本**：Playwright 里用
 `addInitScript(() => localStorage.setItem('tostiyk_theme','dark'))` + `colorScheme:'dark'`
 即可强制暗色截图，无需点主题按钮。
+
+---
+
+## 11. 商品图片（2026-11-18）
+
+图片是商品的增值信息，不是可选项；三处入口（桌面新建/编辑、移动端新建/编辑、POS 预览）必须同一套规则，否则会出现"能存不能看"或"加一张把旧图冲掉"。
+
+**数据格式**
+
+`Product.image_url` 是**字符串字段**，历史上有两种形态，读的一律走 `utils/image.js` 的 `parseImages()`：
+
+- 旧数据：`/uploads/xxx.png`（单张纯路径）
+- 新数据：`["/uploads/a.png","/uploads/b.png"]`（JSON 数组）
+
+```js
+import { parseImages, firstImagePath } from "@/utils/image";
+const list = parseImages(part.image_url);        // 一律得到数组
+const src  = apiUrl(firstImagePath(part.image_url)); // 单图场景取首图并补前缀
+```
+
+**不要**直接 `:src="part.image_url"`，也不要自己 `JSON.parse`（纯路径会抛异常）。目前 `PartsView` / `PartReadView` / `MobileProductsView` / `PosItemPreview` 都用同一实现。
+
+**上限与压缩**
+
+| 项 | 值 | 位置 |
+|---|---|---|
+| 单商品张数 | 5 | 前后端各校验一次（后端 `MAX_IMAGES_PER_PART`） |
+| 单张大小 | 8MB（后端兜底） | `MAX_IMAGE_BYTES` |
+| 上传前压缩 | 长边 1600px、JPEG q=0.82 | `compressImage()`，<300KB 与 GIF 跳过 |
+| 允许格式 | `.jpg/.jpeg/.png/.webp/.gif` | 后端扩展名白名单 |
+
+手机原图 3–5MB，5 张就是 20MB，不压会拖慢列表加载、白占服务器空间。压缩在前端做，后端仍保留 8MB 硬上限。
+
+**写入语义（关键）**
+
+`POST /api/parts/{id}/images` 是**合并**，不是整表替换：
+
+- `files`：本次新上传（0..N）
+- `keep_paths`：Form 字段，JSON 数组字符串，表示"要保留的旧图"
+
+最终结果 = `keep_paths` + 新上传。因此：
+
+- 只加图 → 传 `keep_paths=全部旧图` + `files=新图`
+- 删单张 → 传 `keep_paths=剩下的旧图`，不带 files
+- 清空 → `keep_paths=[]`，不带 files
+- **从没碰过图 → 不要调这个接口**（否则容易把旧图冲掉）
+
+早期实现是"整表替换"，加一张会把旧图全删；改代码时不要退回这种写法。
+
+**落盘**
+
+文件名用 `uuid4().hex + 扩展名`，**不要**用客户端 `file.filename`（可被构造出 `../` 造成路径穿越/覆盖他人图片）。
+
+**UI 惯例**
+
+- 图片区块放在表单最上方（先图后字，符合建档习惯），标题 `Imágenes` 11px uppercase muted，右上角 `n/5` 计数
+- 已有图缩略图 + 新图预览（新图带 `Nueva` 角标）；每张右上角 ✕ 单独移除，不要"只能全删"
+- 空位用虚线「Añadir」方块，点击打开文件选择（支持多选）
+- 移动端 3 列网格、桌面一行 5 个方块；触摸目标 ≥44px，`active:scale`
+- 图片一律 `object-cover`（缩略图）/ `object-contain`（详情大图），容器 `bg-surface-muted + border-line`，两种主题下都不能出现白块
+
+**POS**
+
+收银右侧预览显示**首图**（`PosItemPreview`），数据需 `PosCartTable.selectPart` 与 `usePosCart.addToCart` 同时透传 `image_url`；只改一处会导致"字段在某层被丢掉"，预览永远是占位图标。
+
+**验收（每次动图片都要做全）**
+
+1. 新建带 2 张图 → 列表缩略图 + `+1` 角标正确
+2. 编辑再加 1 张 → 变 3 张（旧图不丢，这是最容易回归的一条）
+3. 编辑删 1 张 → 剩 2 张
+4. 全删 → 列表无图、详情回落占位图标
+5. 传第 6 张 → 被拦下并提示上限
+6. POS 搜该商品加购并选中 → 右侧显示首图 + `Stock: N`
