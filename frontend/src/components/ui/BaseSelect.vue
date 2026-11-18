@@ -129,7 +129,7 @@ onUnmounted(() => {
           :class="selectedLabel ? 'text-primary' : 'text-muted'"
           class="truncate"
         >
-          {{ selectedLabel || placeholder }}
+          {{ selectedLabel || $tv(placeholder) }}
         </span>
         <span class="flex items-center gap-1 shrink-0">
           <button

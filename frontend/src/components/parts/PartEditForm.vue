@@ -221,6 +221,7 @@ const onMarginInput = (raw) => {
           <CrossReferencesInput
             v-model="part.cross_references"
             :label="$tv('Referencias cruzadas')"
+            :placeholder="$tv('Escriba un código y presione Enter')"
             :hint="$tv('Códigos equivalentes de este producto: número alterno, código de proveedor, código anterior. Enter para añadir.')"
           />
         </div>

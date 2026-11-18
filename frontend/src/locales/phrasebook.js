@@ -629,6 +629,7 @@ export const PHRASEBOOK = {
   "Nueva Contraseña (opcional)": { zh: "新密码（可选）", en: "New Password (optional)" },
   "Información Básica": { zh: "基本信息", en: "Basic Information" },
   "Buscar documento...": { zh: "搜索单据...", en: "Search document..." },
+  "Escriba un código y presione Enter": { zh: "输入编码后按回车", en: "Type a code and press Enter" },
   "Ingrese OEM...": { zh: "输入 OEM...", en: "Enter OEM..." },
   "Ingrese nombre...": { zh: "输入名称...", en: "Enter name..." },
   "Código de barras": { zh: "条形码", en: "Barcode" },
