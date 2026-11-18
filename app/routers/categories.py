@@ -1,10 +1,11 @@
 """通用商品分类管理。"""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlmodel import Session, select
 from app.database import get_session
 from app.deps import Actor, get_current_actor
-from app.models import Category
+from app.models import Category, Product
 from app.i18n import t
 
 router = APIRouter(tags=["分类"])
@@ -12,9 +13,22 @@ router = APIRouter(tags=["分类"])
 class CategoryPayload(BaseModel):
     name: str
 
+def _category_payload(cat: Category, count: int = 0) -> dict:
+    """分类返回体：前端分类页需要 product_count 展示"已登记产品数"。"""
+    return {"id": cat.id, "name": cat.name, "product_count": int(count or 0)}
+
+
 @router.get("/api/categories")
 def get_categories(session: Session = Depends(get_session)):
-    return session.exec(select(Category)).all()
+    """返回分类 + 各分类下已登记的产品数（Part.category 按名称关联）。"""
+    cats = session.exec(select(Category)).all()
+    counts = {
+        name: total
+        for name, total in session.exec(
+            select(Product.category, func.count(Product.id)).group_by(Product.category)
+        ).all()
+    }
+    return [_category_payload(c, counts.get(c.name, 0)) for c in cats]
 
 @router.post("/api/categories")
 def create_category(payload: CategoryPayload, session: Session = Depends(get_session)):
@@ -22,7 +36,7 @@ def create_category(payload: CategoryPayload, session: Session = Depends(get_ses
     session.add(cat)
     session.commit()
     session.refresh(cat)
-    return cat
+    return _category_payload(cat)
 
 @router.put("/api/categories/{category_id}")
 def update_category(category_id: int, payload: CategoryPayload, session: Session = Depends(get_session)):
@@ -31,7 +45,7 @@ def update_category(category_id: int, payload: CategoryPayload, session: Session
     cat.name = payload.name
     session.add(cat)
     session.commit()
-    return cat
+    return _category_payload(cat)
 
 @router.delete("/api/categories/{category_id}")
 def delete_category(category_id: int, session: Session = Depends(get_session)):
