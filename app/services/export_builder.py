@@ -40,7 +40,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("cost_price", "Precio Compra (USD)", "成本价 (USD)", "Cost Price (USD)", "money", 16),
         ("mayorista_price", "Precio Mayorista (USD)", "批发价 (USD)", "Wholesale Price (USD)", "money", 18),
         ("taller_price", "Precio Especial (USD)", "特价 (USD)", "Special Price (USD)", "money", 18),
-        ("tax_rate", "IVA", "税率", "Tax Rate", "pct", 10),
+        ("tax_rate", "IVA (%)", "税率 (%)", "Tax Rate (%)", "pct", 12),
         ("base_unit", "Unidad de venta", "销售单位", "Sale Unit", "text", 16),
         ("packaging_unit", "Empaque", "包装", "Packaging", "text", 14),
         ("packaging_qty", "Unidades por empaque", "每包装数量", "Units per Package", "int", 18),
@@ -211,7 +211,8 @@ def _xlsx_bytes(entity: str, lang: str, headers: Sequence[str], rows: Sequence[S
             elif kind == "money":
                 cell.number_format = money_fmt
             elif kind in ("int", "pct"):
-                cell.number_format = "0" if kind == "int" else "0.00"
+                cell.number_format = "0" if kind == "int" else '0.00"%"'
+
 
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{max(ws.max_row, 1)}"

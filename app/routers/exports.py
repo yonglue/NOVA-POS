@@ -345,7 +345,7 @@ async def import_parts_csv(
             "cost_price": _num(("Precio Compra (USD)", "成本价 (USD)", "cost_price"), 0.0, safe_float),
             "mayorista_price": _num(("Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"), 0.0, safe_float),
             "taller_price": _num(("Precio Especial (USD)", "特价 (USD)", "taller_price"), 0.0, safe_float),
-            "tax_rate": _num(("IVA", "税率", "tax_rate"), 0.16, safe_float),
+            "tax_rate": (lambda v: v / 100 if v > 1 else v)(_num(("IVA (%)", "IVA", "税率 (%)", "税率", "tax_rate"), 0.16, safe_float)),
             "base_unit": str(_pick(row, "Unidad de venta", "销售单位", "base_unit", default="Unidad")).strip() or "Unidad",
             "packaging_unit": str(_pick(row, "Empaque", "包装", "packaging_unit", default="Unidad")).strip() or "Unidad",
             "packaging_qty": _num(("Unidades por empaque", "每包装数量", "packaging_qty"), 1, safe_int) or 1,
