@@ -79,8 +79,17 @@ def _ensure_unique_barcode(
         )
 
 
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 单张上限 8MB（前端已压缩，这里兜底）
+MAX_IMAGES_PER_PART = 5
+
+
 def _save_uploaded_files(files: List[UploadFile]) -> List[str]:
-    """安全地保存上传文件，返回访问路径"""
+    """安全地保存上传文件，返回访问路径。
+
+    - 扩展名白名单
+    - 单张大小上限
+    - 落盘文件名用 uuid（不使用客户端文件名，避免路径穿越/覆盖）
+    """
     image_paths = []
     for file in files:
         if not file.filename:
@@ -88,11 +97,19 @@ def _save_uploaded_files(files: List[UploadFile]) -> List[str]:
         ext = os.path.splitext(file.filename)[1].lower()
         if ext not in ALLOWED_EXTENSIONS:
             raise HTTPException(status_code=400, detail=t("PART_FILE_UNSUPPORTED", filename=file.filename))
-        
-        file_path = os.path.join(UPLOAD_DIR, file.filename)
+
+        stored_name = f"{uuid4().hex}{ext}"
+        file_path = os.path.join(UPLOAD_DIR, stored_name)
+        size = 0
         with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        image_paths.append(f"/uploads/{file.filename}")
+            while chunk := file.file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_IMAGE_BYTES:
+                    buffer.close()
+                    os.remove(file_path)
+                    raise HTTPException(status_code=400, detail="La imagen supera 8MB")
+                buffer.write(chunk)
+        image_paths.append(f"/uploads/{stored_name}")
     return image_paths
 
 @router.get("/api/parts", response_model=List[Product])
@@ -349,21 +366,42 @@ def update_part_json(
 @router.post("/api/parts/{part_id}/images")
 def upload_part_images(
     part_id: int,
-    files: List[UploadFile] = File(...),
+    files: List[UploadFile] = File(default=[]),
+    keep_paths: Optional[str] = Form(default=None),
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
 ):
-    """给已有商品上传图片（替换旧的图片列表）。"""
+    """更新商品图片列表。
+
+    语义：最终图片 = keep_paths（保留下来的旧图） + 本次上传的新图。
+    - 只加图：keep_paths 传全部旧图
+    - 删图：keep_paths 传剩下的旧图，files 可空
+    - 全删：keep_paths 传 "[]"，files 空
+    """
     part = session.get(Product, part_id)
     if not part:
         raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
-    image_paths = _save_uploaded_files(files)
-    if not image_paths:
-        raise HTTPException(status_code=400, detail=t("IMAGE_FILES_REQUIRED"))
-    part.image_url = json.dumps(image_paths)
+
+    kept: List[str] = []
+    if keep_paths:
+        try:
+            parsed = json.loads(keep_paths)
+            if isinstance(parsed, list):
+                kept = [str(p) for p in parsed if str(p).startswith("/uploads/")]
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=400, detail="keep_paths inválido")
+
+    new_paths = _save_uploaded_files(files) if files else []
+    final_paths = kept + new_paths
+    if len(final_paths) > MAX_IMAGES_PER_PART:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Un producto admite como máximo {MAX_IMAGES_PER_PART} imágenes",
+        )
+    part.image_url = json.dumps(final_paths) if final_paths else ""
     session.add(part)
     session.commit()
-    return {"status": "success", "image_url": part.image_url, "count": len(image_paths)}
+    return {"status": "success", "image_url": part.image_url, "count": len(final_paths)}
 
 
 @router.delete("/api/parts/{part_id}")

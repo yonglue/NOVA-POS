@@ -322,7 +322,7 @@
         <!-- Read 模式：展示「付款登记」快捷按钮 -->
         <div
           v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:manage') && (currentSupplier?.debt_usd || 0) > 0"
-          class="px-6 py-4 border-t border-line flex items-center justify-end gap-3 bg-surface shrink-0"
+          class="flex items-center justify-end gap-3"
         >
           <AppButton
             variant="ghost"
@@ -334,7 +334,7 @@
         <!-- Edit/Pay 模式：取消/保存 -->
         <div
           v-if="drawerMode !== 'read'"
-          class="px-6 py-4 border-t border-line flex items-center justify-end gap-3 bg-surface shrink-0"
+          class="flex items-center justify-end gap-3"
         >
           <AppButton variant="secondary" size="md" @click="switchToRead">{{ t.common.cancel }}</AppButton>
           <AppButton

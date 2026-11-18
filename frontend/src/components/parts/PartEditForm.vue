@@ -5,6 +5,9 @@ import { useI18n } from "../../composables/useI18n";
 import { autoGenerateBarcode, isValidEan13 } from "../../utils/barcode";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
+import BaseLabel from "../ui/BaseLabel.vue";
+import { ImagePlus, X } from "lucide-vue-next";
+import { apiUrl } from "../../utils/api";
 
 const props = defineProps({
   part: { type: Object, required: true },
@@ -12,9 +15,17 @@ const props = defineProps({
   marginPct: { type: [Number, String, null], default: null },
   categoriesList: { type: Array, default: () => [] },
   unitsList: { type: Array, default: () => [] },
+  existingImages: { type: Array, default: () => [] },
+  newPreviews: { type: Array, default: () => [] },
+  maxImages: { type: Number, default: 5 },
 });
 
-const emit = defineEmits(["update:marginPct"]);
+const emit = defineEmits([
+  "update:marginPct",
+  "add-files",
+  "remove-existing",
+  "remove-new",
+]);
 
 const { t } = useI18n();
 
@@ -75,6 +86,66 @@ const onMarginInput = (raw) => {
 
 <template>
   <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <!-- 图片 -->
+    <div class="md:col-span-2">
+      <BaseLabel>Imágenes</BaseLabel>
+      <div class="flex flex-wrap gap-2.5">
+        <!-- 已有图片 -->
+        <div
+          v-for="(img, idx) in existingImages"
+          :key="'old-' + idx"
+          class="relative w-20 h-20 rounded-lg overflow-hidden border border-line bg-surface-muted group"
+        >
+          <img :src="apiUrl(img)" :alt="'Imagen ' + (idx + 1)" class="w-full h-full object-cover" />
+          <button
+            type="button"
+            class="absolute top-1 right-1 w-5 h-5 rounded-md bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+            aria-label="Eliminar imagen"
+            @click="emit('remove-existing', idx)"
+          >
+            <X :size="12" />
+          </button>
+        </div>
+
+        <!-- 新增预览 -->
+        <div
+          v-for="(src, idx) in newPreviews"
+          :key="'new-' + idx"
+          class="relative w-20 h-20 rounded-lg overflow-hidden border border-accent/50 bg-surface-muted group"
+        >
+          <img :src="src" :alt="'Nueva imagen ' + (idx + 1)" class="w-full h-full object-cover" />
+          <button
+            type="button"
+            class="absolute top-1 right-1 w-5 h-5 rounded-md bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+            aria-label="Quitar imagen"
+            @click="emit('remove-new', idx)"
+          >
+            <X :size="12" />
+          </button>
+          <span class="absolute bottom-0 inset-x-0 bg-accent/85 text-white text-[9px] font-bold text-center py-0.5">Nueva</span>
+        </div>
+
+        <!-- 添加入口 -->
+        <label
+          v-if="existingImages.length + newPreviews.length < maxImages"
+          class="w-20 h-20 rounded-lg border border-dashed border-line hover:border-accent hover:text-accent text-muted flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+        >
+          <ImagePlus :size="18" />
+          <span class="text-[10px] font-bold">Añadir</span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            class="hidden"
+            @change="(e) => { emit('add-files', Array.from(e.target.files || [])); e.target.value = ''; }"
+          />
+        </label>
+      </div>
+      <p class="text-[11px] text-muted mt-1.5">
+        Máximo {{ maxImages }} imágenes (JPG / PNG / WEBP). Se optimizan automáticamente a 1600px.
+      </p>
+    </div>
+
     <BaseInput
       v-model="part.oem"
       data-testid="part-input-oem"

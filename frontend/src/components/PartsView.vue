@@ -262,7 +262,13 @@
               :categoriesList="managedCategories"
               :unitsList="managedUnits"
               :margin-pct="marginPct"
+              :existing-images="keptImages"
+              :new-previews="editPreviews"
+              :max-images="MAX_IMAGES"
               @update:margin-pct="onMarginInput"
+              @add-files="addImageFiles"
+              @remove-existing="removeExistingImage"
+              @remove-new="removeNewImage"
             />
           </div>
         </Transition>
@@ -270,7 +276,7 @@
 
       <!-- 弹窗底部操作栏 (仅编辑/新建模式显示) -->
       <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
-        <div class="flex justify-end gap-3 p-4 border-t border-line bg-surface-raised/50">
+        <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
           <AppButton variant="primary" size="md" data-testid="part-save-btn" @click.stop="savePart">
             {{ drawerMode === "create" ? "Crear Producto" : "Guardar Cambios" }}
@@ -314,6 +320,7 @@ import { usePermissions } from "../composables/usePermissions";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
+import { compressImage } from "../utils/image";
 import { autoGenerateBarcode, isValidEan13 } from "../utils/barcode";
 import { matchSmartSearch } from "../utils/searchUtils";
 
@@ -519,6 +526,9 @@ const isPartActive = (row) =>
   detailDrawerVisible.value && editingPart.value?.id === row.id;
 const fieldErrors = ref({ oem: "", name: "" });
 const editFiles = ref([]);
+const editPreviews = ref([]);      // 新增图片的本地预览 URL
+const keptImages = ref([]);        // 编辑时保留的旧图路径
+const MAX_IMAGES = 5;
 const marginPct = ref(null);
 let _marginLock = false;
 
@@ -527,6 +537,8 @@ const openCreateDrawer = () => {
   isDirty.value = false;
   editingPart.value = { ...defaultPart };
   editFiles.value = [];
+  editPreviews.value = [];
+  keptImages.value = [];
   fieldErrors.value = { oem: "", name: "" };
   drawerMode.value = "create";
   detailDrawerVisible.value = true;
@@ -556,6 +568,8 @@ const openDetailDrawer = (item, force = false) => {
     packaging_qty: item.packaging_qty ?? 1,
   };
   editFiles.value = [];
+  editPreviews.value = [];
+  keptImages.value = parseImages(item.image_url);
   detailDrawerVisible.value = true;
   nextTick(() => { initFlag = false; });
 };
@@ -578,6 +592,7 @@ const switchToRead = () => {
     };
   }
   editFiles.value = [];
+  editPreviews.value = [];
   drawerMode.value = "read";
   isDirty.value = false;
 };
@@ -592,6 +607,7 @@ const closeDrawer = (force = false) => {
   }
   detailDrawerVisible.value = false;
   editFiles.value = [];
+  editPreviews.value = [];
   drawerMode.value = "read";
   isDirty.value = false;
 };
@@ -678,6 +694,35 @@ const confirmBatchDelete = async () => {
 };
 
 // 保存商品
+const addImageFiles = async (files) => {
+  if (!files.length) return;
+  const room = MAX_IMAGES - keptImages.value.length - editFiles.value.length;
+  if (room <= 0) {
+    showToast(`Máximo ${MAX_IMAGES} imágenes por producto`, "error");
+    return;
+  }
+  const accepted = files.filter((f) => f.type.startsWith("image/")).slice(0, room);
+  if (files.filter((f) => f.type.startsWith("image/")).length > room) {
+    showToast(`Solo se añadieron ${accepted.length} imagen(es): límite ${MAX_IMAGES}`, "error");
+  }
+  for (const f of accepted) {
+    const optimized = await compressImage(f);
+    editFiles.value.push(optimized);
+    editPreviews.value.push(URL.createObjectURL(optimized));
+  }
+};
+
+const removeNewImage = (idx) => {
+  const url = editPreviews.value[idx];
+  if (url) URL.revokeObjectURL(url);
+  editPreviews.value.splice(idx, 1);
+  editFiles.value.splice(idx, 1);
+};
+
+const removeExistingImage = (idx) => {
+  keptImages.value.splice(idx, 1);
+};
+
 const savePart = async () => {
   const missing = [];
   if (!String(editingPart.value.oem || "").trim()) missing.push("oem");
@@ -721,16 +766,27 @@ const savePart = async () => {
     if (!res.ok) { showToast(await readApiError(res), "error"); return; }
     const data = await res.json();
 
-    if (editFiles.value.length > 0) {
-      const partId = isCreate ? data.id : editingPart.value.id;
-      if (partId) {
-        const fd = new FormData();
-        editFiles.value.forEach((f) => fd.append("files", f));
-        const imgRes = await apiFetch(`/api/parts/${partId}/images`, { method: "POST", body: fd });
-        if (!imgRes.ok) showToast(await readApiError(imgRes), "error");
+    const partId = isCreate ? data.id : editingPart.value.id;
+    const originalImages = isCreate ? [] : parseImages(editingPart.value.image_url);
+    const imagesRemoved = isCreate
+      ? false
+      : keptImages.value.length !== originalImages.length;
+    if (partId && (editFiles.value.length > 0 || imagesRemoved)) {
+      const fd = new FormData();
+      editFiles.value.forEach((f) => fd.append("files", f));
+      fd.append("keep_paths", JSON.stringify(isCreate ? [] : keptImages.value));
+      const imgRes = await apiFetch(`/api/parts/${partId}/images`, { method: "POST", body: fd });
+      if (!imgRes.ok) {
+        showToast(await readApiError(imgRes), "error");
+      } else {
+        const imgData = await imgRes.json();
+        editingPart.value.image_url = imgData.image_url || "";
+        keptImages.value = parseImages(imgData.image_url);
       }
     }
 
+    editPreviews.value.forEach((u) => URL.revokeObjectURL(u));
+    editPreviews.value = [];
     editFiles.value = [];
     isDirty.value = false;
     if (isCreate) { closeDrawer(true); showToast(t.value.common.success || localize("Creado con éxito"), "success"); }
