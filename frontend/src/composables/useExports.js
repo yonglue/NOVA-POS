@@ -47,6 +47,11 @@ export function useExports() {
       withExportParams("/api/export/clients", params),
       fallback("TOS_Clients", params),
     );
+  const exportFinancialReport = (params = {}) =>
+    apiDownload(
+      withExportParams("/api/export/financial", params),
+      fallback("TOS_Financial", params),
+    );
   const exportAuditLogs = (params = {}) =>
     apiDownload(
       withExportParams("/api/export/audit-logs", params),
@@ -60,6 +65,7 @@ export function useExports() {
     exportTransactionsExcel,
     exportPartsExcel,
     exportClientsExcel,
+    exportFinancialReport,
     exportAuditLogs,
     downloadDatabaseBackup,
     downloadPartsTemplate,

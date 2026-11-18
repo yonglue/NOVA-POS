@@ -16,9 +16,10 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
-from app.deps import Actor, get_current_actor, require_admin
+from app.deps import Actor, RequirePermission, get_current_actor, require_admin
 from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord
 from app.services.export_builder import build_export, summary_labels, normalize_lang
+from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
 
 router = APIRouter(tags=["导入导出"])
@@ -54,6 +55,30 @@ def _csv_response(rows, header, filename: str) -> StreamingResponse:
         media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+
+@router.get("/api/export/financial")
+def export_financial_report(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    lang: str = Query("es"),
+    format: str = Query("xlsx"),
+    actor: Actor = Depends(RequirePermission("financial:view")),
+    session: Session = Depends(get_session),
+):
+    """利润报表导出：后端统一聚合，Excel 双工作表 / CSV 三语表头。"""
+    try:
+        response = build_financial_export(
+            session, start_date, end_date, normalize_lang(lang), format
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="EXPORT_FINANCIAL",
+        details=f"Exportó informe de ganancias ({format.upper()}, lang={normalize_lang(lang)}, {start_date}~{end_date})",
+    )
+    return response
 
 
 @router.get("/api/export/transactions", dependencies=[Depends(get_current_actor)])

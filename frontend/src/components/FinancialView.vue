@@ -208,8 +208,8 @@
     <ExportDialog
       :visible="exportDialogVisible"
       :default-lang="exportLang"
-      default-format="csv"
-      :allowed-formats="['csv']"
+      default-format="xlsx"
+      :allowed-formats="['xlsx', 'csv']"
       @cancel="exportDialogVisible = false"
       @confirm="confirmFinancialExport"
     />
@@ -251,6 +251,7 @@ import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 
 import { useI18n, localize, getLanguage } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme"; // 引入主题
+import { useExports } from "../composables/useExports";
 import { apiFetch } from "../utils/api";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -259,6 +260,7 @@ import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 
 const { t } = useI18n();
 const { isDark } = useTheme(); // 获取当前主题状态
+const { exportFinancialReport } = useExports();
 
 const exportDialogVisible = ref(false);
 const exportLang = computed(() => getLanguage());
@@ -411,7 +413,7 @@ watch([startDate, endDate], () => {
 
 const dailyAuditList = computed(() => {
   const filtered = rawOrders.value.filter((o) => {
-    if (o.status === "REFUNDED") return false;
+    if (o.status !== "COMPLETED") return false;
     const dateStr = (o.time || o.created_at || "").substring(0, 10);
     return dateStr >= startDate.value && dateStr <= endDate.value;
   });
@@ -778,123 +780,13 @@ onUnmounted(() => {
   if (pieChartInstance) pieChartInstance.dispose();
 });
 
-const FIN_EXPORT_LABELS = {
-  es: {
-    exportTitle: "Informe de Ganancias",
-    to: "a",
-    rateLabel: "Tasa BCV Actual",
-    revenue: "Ingresos Totales",
-    cost: "Costo Total",
-    expenses: "Gastos Diarios",
-    debt: "Cuentas por Cobrar",
-    netProfit: "Utilidad Neta",
-    coreMetrics: "【Indicadores Financieros】",
-    dailyDetails: "【Detalle Diario de Ganancias】",
-    orderNo: "Nro. Orden",
-    time: "Fecha",
-    payMethod: "Método de Pago",
-    revenueUsd: "Ingresos (USD)",
-    revenueVes: "Ingresos (VES)",
-    costUsd: "Costo (USD)",
-    profitUsd: "Ganancia (USD)",
-    profitBs: "Ganancia (Bs.)",
-  },
-  zh: {
-    exportTitle: "利润报告",
-    to: "至",
-    rateLabel: "当前 BCV 汇率",
-    revenue: "总收入",
-    cost: "总成本",
-    expenses: "日常支出",
-    debt: "应收账款",
-    netProfit: "净利润",
-    coreMetrics: "【财务指标】",
-    dailyDetails: "【每日利润明细】",
-    orderNo: "订单号",
-    time: "日期",
-    payMethod: "支付方式",
-    revenueUsd: "收入（USD）",
-    revenueVes: "收入（VES）",
-    costUsd: "成本（USD）",
-    profitUsd: "利润（USD）",
-    profitBs: "利润（Bs.）",
-  },
-  en: {
-    exportTitle: "Profit Report",
-    to: "to",
-    rateLabel: "Current BCV Rate",
-    revenue: "Total Revenue",
-    cost: "Total Cost",
-    expenses: "Daily Expenses",
-    debt: "Accounts Receivable",
-    netProfit: "Net Profit",
-    coreMetrics: "【Financial Indicators】",
-    dailyDetails: "【Daily Profit Detail】",
-    orderNo: "Order No.",
-    time: "Date",
-    payMethod: "Payment Method",
-    revenueUsd: "Revenue (USD)",
-    revenueVes: "Revenue (VES)",
-    costUsd: "Cost (USD)",
-    profitUsd: "Profit (USD)",
-    profitBs: "Profit (Bs.)",
-  },
-};
-
-const csvCell = (value) => {
-  const text = String(value ?? "");
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
-const csvRow = (...cells) => cells.map(csvCell).join(",");
-
-const exportProfitReport = (lang = getLanguage()) => {
-  const ex = FIN_EXPORT_LABELS[lang] || FIN_EXPORT_LABELS.es;
-  const bcv = Number(bcvRate.value || 0);
-  const money = (value) => Number(value || 0).toFixed(2);
-
-  let csvContent = "\uFEFF";
-  csvContent += `${ex.exportTitle} (${startDate.value} ${ex.to} ${endDate.value})\n`;
-  csvContent += `${csvRow(ex.rateLabel, bcv)}\n\n`;
-
-  csvContent += `${ex.coreMetrics}\n`;
-  csvContent += `${csvRow(ex.revenue, `$ ${money(analytics.value.total_revenue_usd)}`, `Bs. ${money(analytics.value.total_revenue_usd * bcv)}`)}\n`;
-  csvContent += `${csvRow(ex.cost, `$ ${money(analytics.value.total_cost_usd)}`, `Bs. ${money(analytics.value.total_cost_usd * bcv)}`)}\n`;
-  csvContent += `${csvRow(ex.expenses, `$ ${money(analytics.value.total_expenses_usd)}`, `Bs. ${money(analytics.value.total_expenses_usd * bcv)}`)}\n`;
-  csvContent += `${csvRow(ex.debt, `$ ${money(analytics.value.total_debt_usd)}`, `Bs. ${money(analytics.value.total_debt_usd * bcv)}`)}\n`;
-  csvContent += `${csvRow(ex.netProfit, `$ ${money(analytics.value.net_profit_usd)}`, `Bs. ${money(analytics.value.net_profit_usd * bcv)}`)}\n\n`;
-
-  csvContent += `${ex.dailyDetails}\n`;
-  csvContent += `${csvRow(ex.orderNo, ex.time, ex.payMethod, ex.revenueUsd, ex.revenueVes, ex.costUsd, ex.profitUsd, ex.profitBs)}\n`;
-
-  dailyAuditList.value.forEach((row) => {
-    const revenue = Number(row.revenue_usd || 0);
-    const cost = Number(row.cost_usd || 0);
-    const profit = Number(row.profit_usd || 0);
-    csvContent += `${csvRow(
-      row.id,
-      row.date,
-      getPaymentMethodLabel(row.payment_method, lang),
-      money(revenue),
-      money(revenue * bcv),
-      money(cost),
-      money(profit),
-      money(profit * bcv),
-    )}\n`;
-  });
-
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `Informe_Ganancias_${lang.toUpperCase()}_${startDate.value}_${endDate.value}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-};
-
-const confirmFinancialExport = ({ lang }) => {
+const confirmFinancialExport = ({ lang, format }) => {
   exportDialogVisible.value = false;
-  exportProfitReport(lang);
+  exportFinancialReport({
+    lang,
+    format,
+    startDate: startDate.value,
+    endDate: endDate.value,
+  });
 };
 </script>
