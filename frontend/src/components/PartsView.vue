@@ -279,7 +279,7 @@
         <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
           <AppButton variant="primary" size="md" data-testid="part-save-btn" @click.stop="savePart">
-            {{ drawerMode === "create" ? "Crear Producto" : "Guardar Cambios" }}
+            {{ drawerMode === "create" ? $tv("Crear Producto") : $tv("Guardar Cambios") }}
           </AppButton>
         </div>
       </template>
@@ -743,8 +743,10 @@ const savePart = async () => {
       name: editingPart.value.name,
       brand: editingPart.value.brand || "GENERAL",
       category: editingPart.value.category || "General",
-      // 新建一律 0：库存只能通过入库/批量流水进入，避免期初数量绕过流水
-      stock: isCreate ? 0 : Number(editingPart.value.stock ?? 0),
+      // 新建可填初始数量（后端会同步写一条 IN「Carga inicial」流水）；编辑回传现值
+      stock: isCreate
+        ? Math.max(0, Number(editingPart.value.stock ?? 0))
+        : Number(editingPart.value.stock ?? 0),
       price: String(editingPart.value.price ?? 0.0),
       cost_price: String(editingPart.value.cost_price ?? 0.0),
       mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),

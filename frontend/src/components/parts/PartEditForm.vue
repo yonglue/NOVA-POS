@@ -1,6 +1,6 @@
 <script setup>
 import AppButton from "../ui/AppButton.vue";
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "../../composables/useI18n";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
@@ -73,11 +73,35 @@ const categoryOptions = computed(() => {
 
 const tExt = {
   labelTierMayorista: "Precio Mayorista ($)",
+  labelTierEspecial: "Precio Especial ($)",
   labelTaxRate: "Tasa de IVA",
   taxRateStd: "16% (Estándar)",
   taxRateReduced: "8% (Reducido)",
   taxRateExempt: "0% (Exento)",
 };
+
+// 销售形态：unit = 只按最小单位卖；pack = 同时按整包装卖（对话式二选一，避免术语）
+const salesMode = ref(Number(props.part?.packaging_qty) > 1 ? "pack" : "unit");
+watch(
+  () => props.part?.packaging_qty,
+  (qty) => { if (Number(qty) > 1) salesMode.value = "pack"; },
+);
+const setSalesMode = (mode) => {
+  salesMode.value = mode;
+  if (mode === "unit") {
+    props.part.packaging_qty = 1;
+  } else if (Number(props.part.packaging_qty) <= 1) {
+    props.part.packaging_qty = 12;
+  }
+};
+
+// 毛利率（只读展示）：(售价 - 成本) / 售价
+const marginDisplay = computed(() => {
+  const cost = Number(props.part?.cost_price) || 0;
+  const price = Number(props.part?.price) || 0;
+  if (cost <= 0 || price <= 0 || price < cost) return "—";
+  return `${(((price - cost) / price) * 100).toFixed(1)}%`;
+});
 
 const totalImages = computed(
   () => props.existingImages.length + props.newPreviews.length,
@@ -97,7 +121,7 @@ const onMarginInput = (raw) => {
     <section>
       <div class="flex items-center gap-3 mb-2.5">
         <ImagePlus :size="14" class="text-muted shrink-0" />
-        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Imágenes</span>
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Imágenes') }}</span>
         <span class="h-px flex-1 bg-line"></span>
         <span class="text-[11px] font-bold text-muted tabular-nums">{{ totalImages }}/{{ maxImages }}</span>
       </div>
@@ -146,7 +170,7 @@ const onMarginInput = (raw) => {
             class="w-[80px] h-[80px] rounded-lg border border-dashed border-line hover:border-accent hover:bg-accent/5 hover:text-accent text-muted/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
           >
             <ImagePlus :size="16" />
-            <span v-if="i === 1" class="text-[10px] font-bold">Añadir</span>
+            <span v-if="i === 1" class="text-[10px] font-bold">{{ $tv('Añadir') }}</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -158,8 +182,8 @@ const onMarginInput = (raw) => {
         </div>
 
         <p class="text-[11px] text-muted leading-relaxed max-w-[260px]">
-          Hasta {{ maxImages }} por producto · JPG / PNG / WEBP.<br />
-          Se optimizan a 1600px antes de subir.
+          {{ $tv('Hasta 5 por producto · JPG / PNG / WEBP.') }}<br />
+          {{ $tv('Se optimizan a 1600px antes de subir.') }}
         </p>
       </div>
     </section>
@@ -168,7 +192,7 @@ const onMarginInput = (raw) => {
     <section>
       <div class="flex items-center gap-3 mb-2.5">
         <Tag :size="14" class="text-muted shrink-0" />
-        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Identificación</span>
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Identificación') }}</span>
         <span class="h-px flex-1 bg-line"></span>
       </div>
 
@@ -196,8 +220,8 @@ const onMarginInput = (raw) => {
         <div class="col-span-2">
           <CrossReferencesInput
             v-model="part.cross_references"
-            label="Referencias cruzadas"
-            hint="Códigos equivalentes de este producto: número alterno, código de proveedor, código anterior. Enter para añadir."
+            :label="$tv('Referencias cruzadas')"
+            :hint="$tv('Códigos equivalentes de este producto: número alterno, código de proveedor, código anterior. Enter para añadir.')"
           />
         </div>
       </div>
@@ -207,38 +231,60 @@ const onMarginInput = (raw) => {
     <section>
       <div class="flex items-center gap-3 mb-2.5">
         <Boxes :size="14" class="text-muted shrink-0" />
-        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Empaque y unidades</span>
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Empaque y unidades') }}</span>
         <span class="h-px flex-1 bg-line"></span>
       </div>
 
       <div class="grid grid-cols-3 gap-x-4 gap-y-3">
+        <div class="col-span-3">
+          <BaseLabel>{{ $tv('¿Cómo vendes este producto?') }}</BaseLabel>
+          <div class="flex flex-wrap gap-2 mt-1">
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-md text-xs font-bold border transition-colors"
+              :class="salesMode === 'unit' ? 'border-accent text-accent bg-accent/10' : 'border-line text-muted hover:text-primary'"
+              @click="setSalesMode('unit')"
+            >
+              {{ $tv('Solo por unidad de venta') }}
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-md text-xs font-bold border transition-colors"
+              :class="salesMode === 'pack' ? 'border-accent text-accent bg-accent/10' : 'border-line text-muted hover:text-primary'"
+              @click="setSalesMode('pack')"
+            >
+              {{ $tv('También por empaque') }}
+            </button>
+          </div>
+        </div>
         <div>
           <BaseLabel>{{ $tv('Unidad de venta') }}</BaseLabel>
           <BaseSelect v-model="part.base_unit" :options="unitOptions" />
           <p class="text-[11px] text-muted mt-1">{{ $tv('La unidad mínima en la que vendes (Unidad, Litro, Metro…).') }}</p>
         </div>
-        <div>
+        <div v-if="salesMode === 'pack'">
           <BaseLabel>{{ $tv('Empaque') }}</BaseLabel>
           <BaseSelect v-model="part.packaging_unit" :options="packagingUnitOptions" />
-          <p class="text-[11px] text-muted mt-1">{{ $tv('Cómo llega el producto (Caja, Paquete…). Opcional.') }}</p>
+          <p class="text-[11px] text-muted mt-1">{{ $tv('Cómo llega el producto (Caja, Paquete…).') }}</p>
         </div>
         <BaseInput
+          v-if="salesMode === 'pack'"
           v-model.number="part.packaging_qty"
           type="number"
-          min="1"
+          min="2"
           step="1"
           :label="$tv('Unidades por empaque')"
         />
         <p
-          v-if="part.packaging_unit && part.base_unit"
+          v-if="salesMode === 'pack' && part.packaging_unit && part.base_unit"
           class="col-span-3 -mt-1 text-[11px] font-bold"
-          :class="Number(part.packaging_qty) > 1 ? 'text-accent' : 'text-muted'"
+          :class="Number(part.packaging_qty) > 1 ? 'text-accent' : 'text-danger'"
         >
           <template v-if="Number(part.packaging_qty) > 1">
             1 {{ part.packaging_unit }} = {{ part.packaging_qty }} {{ part.base_unit }} — puedes vender {{ part.base_unit }} suelta o {{ part.packaging_unit }} completa.
           </template>
           <template v-else>
-            Sin empaque configurado: se vende solo por {{ part.base_unit }}.
+            {{ $tv('Debe ser 2 o más para tener empaque.') }}
           </template>
         </p>
       </div>
@@ -248,11 +294,11 @@ const onMarginInput = (raw) => {
     <section>
       <div class="flex items-center gap-3 mb-2.5">
         <DollarSign :size="14" class="text-muted shrink-0" />
-        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Precios</span>
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Precios') }}</span>
         <span class="h-px flex-1 bg-line"></span>
       </div>
 
-      <div class="grid grid-cols-4 gap-x-4 gap-y-3">
+      <div class="grid grid-cols-3 gap-x-4 gap-y-3">
         <BaseInput
           v-model.number="part.cost_price"
           data-testid="part-input-cost"
@@ -261,25 +307,32 @@ const onMarginInput = (raw) => {
           :label="t.inventory.costPrice"
         />
         <BaseInput
-          :model-value="marginPct ?? ''"
-          data-testid="part-input-margin"
-          @update:model-value="onMarginInput"
-          type="number"
-          :label="t.inventory.profitMargin"
-          :hint="'Ej: 30 → calcula precio'"
-        />
-        <BaseInput
           v-model.number="part.price"
           data-testid="part-input-price"
           type="number"
           :allow-calc="true"
           :label="t.inventory.colPriceUsd"
         />
+        <div>
+          <BaseLabel>{{ $tv('Margen') }}</BaseLabel>
+          <div class="h-[var(--erp-control-height)] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold text-primary tabular-nums">
+            {{ marginDisplay }}
+          </div>
+          <p class="text-[11px] text-muted mt-1">{{ $tv('Calculado: (Precio − Costo) / Precio.') }}</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">
         <BaseInput
           v-model.number="part.mayorista_price"
           type="number"
           :allow-calc="true"
-          :label="tExt.labelTierMayorista"
+          :label="$tv('Precio Mayorista ($)')"
+        />
+        <BaseInput
+          v-model.number="part.taller_price"
+          type="number"
+          :allow-calc="true"
+          :label="$tv('Precio Especial ($)')"
         />
       </div>
     </section>
@@ -288,17 +341,29 @@ const onMarginInput = (raw) => {
     <section>
       <div class="flex items-center gap-3 mb-2.5">
         <Warehouse :size="14" class="text-muted shrink-0" />
-        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">Inventario</span>
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Inventario') }}</span>
         <span class="h-px flex-1 bg-line"></span>
       </div>
 
       <div class="grid grid-cols-3 gap-x-4 gap-y-3">
         <div>
-          <BaseLabel>{{ t.inventory.colStock }}</BaseLabel>
-          <div class="h-[34px] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold text-primary tabular-nums">
-            {{ Number(part.stock || 0) }}
-          </div>
-          <p class="text-[11px] text-muted mt-1">{{ part.id ? 'Los ajustes se registran en Movimiento de inventario.' : 'Se crea en 0; ingrese stock desde Inventario → Movimiento.' }}</p>
+          <BaseInput
+            v-if="!part.id"
+            v-model.number="part.stock"
+            data-testid="part-input-stock"
+            type="number"
+            min="0"
+            step="1"
+            :label="t.inventory.colStock"
+            :hint="$tv('Se registra como carga inicial (IN).')"
+          />
+          <template v-else>
+            <BaseLabel>{{ t.inventory.colStock }}</BaseLabel>
+            <div class="h-[34px] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold text-primary tabular-nums">
+              {{ Number(part.stock || 0) }}
+            </div>
+            <p class="text-[11px] text-muted mt-1">{{ $tv('Los ajustes se registran en Movimiento de inventario.') }}</p>
+          </template>
         </div>
         <BaseInput
           v-model="part.bin_location"
@@ -307,7 +372,7 @@ const onMarginInput = (raw) => {
         />
         <BaseSelect
           v-model.number="part.tax_rate"
-          :label="tExt.labelTaxRate"
+          :label="$tv('Tasa de IVA')"
           :options="[
             { label: tExt.taxRateStd, value: 0.16 },
             { label: tExt.taxRateReduced, value: 0.08 },

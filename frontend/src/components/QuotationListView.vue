@@ -266,7 +266,7 @@ const downloadPdf = async (row) => {
 
 const deleteQuotation = (row) => {
   askConfirm(
-    "Eliminar cotización",
+    localize("Eliminar cotización"),
     localizeTemplate('¿Eliminar la cotización {no}? Esta acción no se puede deshacer.', { no: row.quotation_no }),
     async () => {
       try {

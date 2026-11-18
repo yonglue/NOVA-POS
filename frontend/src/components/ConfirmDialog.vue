@@ -8,7 +8,7 @@ import AppButton from "./ui/AppButton.vue";
 defineProps({
   visible: { type: Boolean, default: false },
   title: { type: String, default: "Confirm" },
-  message: { type: String, default: "Are you sure?" },
+  message: { type: String, default: "¿Está seguro?" },
   icon: { type: String, default: "" },
   cancelText: { type: String, default: "Cancel" },
   confirmText: { type: String, default: "Confirm" },

@@ -174,6 +174,9 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
 
     _ensure_unique_oem_brand(session, oem, brand)
     _ensure_unique_barcode(session, barcode.strip() or None)
+
+    if stock is not None and stock < 0:
+        raise HTTPException(status_code=400, detail="stock no puede ser negativo")
     
     # 精度处理（非法输入 → 400，而不是未捕获的 InvalidOperation → 500）
     d_price = _to_decimal(price, "price").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -204,6 +207,26 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
     )
     session.add(new_part)
     try:
+        session.flush()  # 先拿到 part.id，供库存流水关联
+
+        # 建档时填写的初始数量 = 一次「入库」流水，保证数量与 kardex 同源
+        if stock and stock > 0:
+            session.add(
+                InventoryTransaction(
+                    part_id=new_part.id,
+                    part_oem=new_part.oem,
+                    part_name=new_part.name,
+                    type="IN",
+                    quantity=stock,
+                    balance_after=stock,
+                    unit_price=float(d_cost_price),
+                    total_amount=float(d_cost_price) * stock,
+                    customer_or_supplier="Carga inicial",
+                    operator=actor.username,
+                    batch_no=f"INIT-{new_part.id:06d}",
+                    reason="Carga inicial",
+                )
+            )
         session.commit()
     except IntegrityError as e:
         session.rollback()

@@ -75,7 +75,7 @@
         icon-only
         class="absolute left-6 top-1/2 -translate-y-1/2 !w-12 !h-12 rounded-lg text-white bg-white/10 hover:bg-accent"
         :icon="ChevronLeft"
-        tooltip="Anterior"
+        :tooltip="$tv('Anterior')"
         @click="prev"
       />
 
@@ -85,7 +85,7 @@
         icon-only
         class="absolute right-6 top-1/2 -translate-y-1/2 !w-12 !h-12 rounded-lg text-white bg-white/10 hover:bg-accent"
         :icon="ChevronRight"
-        tooltip="Siguiente"
+        :tooltip="$tv('Siguiente')"
         @click="next"
       />
 
@@ -171,10 +171,23 @@ const next = () => {
   emit("next");
 };
 
-// 支持键盘 + / - 快捷键缩放
+// 键盘：←/→ 切图，Esc 关闭，+/- 缩放，0 复位
 const handleKeydown = (e) => {
   if (!props.visible) return;
-  if (e.key === "+" || e.key === "=") {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    close();
+  } else if (e.key === "ArrowLeft") {
+    if (props.images && props.images.length > 1) {
+      e.preventDefault();
+      prev();
+    }
+  } else if (e.key === "ArrowRight") {
+    if (props.images && props.images.length > 1) {
+      e.preventDefault();
+      next();
+    }
+  } else if (e.key === "+" || e.key === "=") {
     zoomIn();
   } else if (e.key === "-" || e.key === "_") {
     zoomOut();

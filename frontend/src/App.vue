@@ -513,6 +513,7 @@
     <ConfirmDialog
       :visible="deletePartModalVisible"
       :title="tExt.confirmDeletePart"
+      :message="$tv('¿Eliminar este producto? Esta acción no se puede deshacer.')"
       :cancel-text="t.common.cancel"
       :confirm-text="t.common.delete"
       @cancel="deletePartModalVisible = false"
@@ -522,6 +523,7 @@
     <ConfirmDialog
       :visible="deleteClientModalVisible"
       :title="tExt.confirmDeleteClient"
+      :message="$tv('¿Eliminar este cliente? Esta acción no se puede deshacer.')"
       :cancel-text="t.common.cancel"
       :confirm-text="t.common.delete"
       @cancel="deleteClientModalVisible = false"

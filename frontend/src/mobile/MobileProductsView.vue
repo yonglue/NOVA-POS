@@ -474,10 +474,19 @@
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.brand }}</label><input v-model="formData.brand" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           <div>
             <label class="block text-xs font-semibold text-muted mb-1">{{ labels.stock }}</label>
-            <div class="w-full bg-surface-muted border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary">
-              {{ drawerMode === "create" ? 0 : Number(formData.stock || 0) }}
+            <input
+              v-if="drawerMode === 'create'"
+              v-model.number="formData.stock"
+              data-testid="input-part-stock"
+              type="number"
+              min="0"
+              step="1"
+              class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none"
+            />
+            <div v-else class="w-full bg-surface-muted border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary">
+              {{ Number(formData.stock || 0) }}
             </div>
-            <p class="text-[10px] text-muted mt-1">{{ drawerMode === "create" ? "Se crea en 0; use Entrada de inventario para ingresar stock." : "Los ajustes se registran en Movimiento de inventario." }}</p>
+            <p class="text-[10px] text-muted mt-1">{{ drawerMode === "create" ? "Carga inicial: se registra como entrada (IN)." : "Los ajustes se registran en Movimiento de inventario." }}</p>
           </div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.binLocation }}</label><input v-model="formData.bin_location" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
 
@@ -995,7 +1004,7 @@ const savePart = async () => {
     name: f.name,
     brand: f.brand || "GENERAL",
     category: f.category || "General",
-    stock: isCreate ? 0 : Number(f.stock ?? 0),
+    stock: isCreate ? Math.max(0, Number(f.stock ?? 0)) : Number(f.stock ?? 0),
     price: String(f.price ?? 0),
     cost_price: String(f.cost_price ?? 0),
     taller_price: String(f.taller_price ?? 0),

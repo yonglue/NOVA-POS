@@ -418,3 +418,37 @@ const src  = apiUrl(firstImagePath(part.image_url)); // 单图场景取首图并
 
 - 全局 `@layer base` 给所有 `input` 设了 `border / min-height / background / :focus box-shadow`，自定义容器里再放 `input` 时会出现「外框 + 内框」双层
 - 修法：内层 input 用内联 `style="border:0;background:transparent;box-shadow:none;min-height:0;padding:0"`，只靠容器呈现边框与 focus 状态（`focus-within:border-accent`）
+
+---
+
+## 14. 建档表单口径 v2（2026-11-18）
+
+**毛利率只读**
+
+- `Margen` 不再可输入，由 `(Precio − Costo) / Precio` 实时算出（1 位小数），成本或售价为 0 时显示 `—`
+- 售价才是输入项；价格档位 `Precio Mayorista` / `Precio Especial` 并列一行
+- 报表里的利润率来自销售流水（`reports.py`），与表单这个展示值无关
+
+**初始库存**
+
+- 新建商品可填 `Stock`（默认 0）；> 0 时后端在同一个事务里写入 `IN / Carga inicial` 流水（`batch_no = INIT-{id}`）
+- 编辑商品时 `Stock` 仍只读，数量调整只能走库存流水
+- 结论：数量和 kardex 永远同源，不存在“有数无流水”
+
+**包装（对话式，不用术语）**
+
+- UI 先问一个问题：`¿Cómo vendes este producto?`
+  - `Solo por unidad de venta` → 只显示 `Unidad de venta`
+  - `También por empaque` → 再显示 `Empaque` + `Unidades por empaque`
+- 底层仍是 `base_unit / packaging_unit / packaging_qty`，POS 的双单位售卖逻辑不变
+- `packaging_qty <= 1` 时红字提示“Debe ser 2 o más”，禁止无意义换算
+
+**三语（es / zh / en）**
+
+- 任何新增界面文案必须同时进 `locales/phrasebook.js`，否则 zh/en 会回退成西语
+- `ConfirmDialog` 的 `title / message / cancelText / confirmText` 必须走 `$tv()` 或 `localize()`，禁止写死西语
+- 默认 `message` 已改为 `¿Está seguro?`（不再是 `Are you sure?`）
+
+**图片大图键盘操作**
+
+- `ImageGalleryModal`：`←` / `→` 切换，`Esc` 关闭，`+` / `-` 缩放，`0` 复位

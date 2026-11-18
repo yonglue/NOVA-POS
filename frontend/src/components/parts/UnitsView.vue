@@ -68,8 +68,8 @@
       :visible="confirmState.visible"
       :title="confirmState.title"
       :message="confirmState.message"
-      :cancel-text="'Cancelar'"
-      :confirm-text="'Eliminar'"
+      :cancel-text="$tv('Cancelar')"
+      :confirm-text="$tv('Eliminar')"
       @cancel="confirmState.visible = false"
       @confirm="runConfirm"
     />
@@ -77,7 +77,7 @@
 
 <script setup>
 import { computed, ref, onMounted } from "vue";
-import { localizeTemplate } from "../../composables/useI18n";
+import { localize, localizeTemplate } from "../../composables/useI18n";
 
 import { Edit3, Trash2, Ruler } from "lucide-vue-next";
 import ConfirmDialog from "../ConfirmDialog.vue"
@@ -171,7 +171,7 @@ const handleUpdate = async (id) => {
 
 const handleDelete = (unit) => {
   askConfirm(
-    "Eliminar unidad",
+    localize("Eliminar unidad"),
     localizeTemplate('¿Eliminar la unidad "{name}"? Esta acción no se puede deshacer.', { name: unit.name }),
     async () => {
       isProcessing.value = true;
