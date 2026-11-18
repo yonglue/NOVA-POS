@@ -17,7 +17,7 @@
       <span
         v-if="tooltipVisible"
         role="tooltip"
-        class="fixed z-[9999] -translate-x-1/2 -translate-y-full rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white shadow-lg pointer-events-none"
+        class="fixed z-[9999] -translate-x-1/2 -translate-y-full rounded bg-surface-sunken px-2 py-1 text-xs font-medium text-white shadow-lg pointer-events-none"
         :style="{ left: `${tooltipPosition.x}px`, top: `${tooltipPosition.y}px` }"
       >
         {{ tooltip }}
@@ -62,10 +62,10 @@ const iconComponent = computed(() => ICONS[props.icon] || HelpCircle);
 const colorClasses = computed(() => {
   const map = {
     emerald:
-      "bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50",
-    blue: "bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50",
-    rose: "bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50",
-    gray: "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700",
+      "bg-success/15 text-success hover:bg-success/15  ",
+    blue: "bg-accent/15 text-accent hover:bg-accent/15  ",
+    rose: "bg-danger/15 text-danger hover:bg-danger/15  ",
+    gray: "bg-surface-raised text-secondary hover:bg-surface-muted  ",
   };
   return map[props.color] || map.gray;
 });

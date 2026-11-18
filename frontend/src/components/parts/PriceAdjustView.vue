@@ -18,19 +18,19 @@
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="text-xs text-muted uppercase">
-              <th class="py-3 px-4 w-12 text-center border-r border-line">#</th>
-              <th class="py-3 px-4 border-r border-line w-56">OEM</th>
-              <th class="py-3 px-4 border-r border-line">{{ $tv('Producto') }}</th>
-              <th class="py-3 px-4 text-right border-r border-line w-32">{{ $tv('Precio Actual') }}</th>
-              <th class="py-3 px-4 text-right w-40 text-accent">{{ $tv('Nuevo Precio') }}</th>
+              <th class=" px-4 w-12 text-center">#</th>
+              <th class=" px-4 w-56">OEM</th>
+              <th class=" px-4">{{ $tv('Producto') }}</th>
+              <th class=" px-4 text-right w-32">{{ $tv('Precio Actual') }}</th>
+              <th class=" px-4 text-right w-40 text-accent">{{ $tv('Nuevo Precio') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-line text-sm">
             <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : ''">
-              <td class="py-1 px-4 text-center font-mono text-muted border-r border-line">{{ index + 1 }}</td>
+              <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
               
               <!-- OEM 输入框（带下拉预览） -->
-              <td class="py-1 px-2 border-r border-line relative">
+              <td class=" px-2 relative">
                 <input
                   :ref="el => setOemRef(el, index)"
                   v-model="row.oemQuery"
@@ -39,7 +39,7 @@
                   @focus="handleFocus(index)"
                   type="text"
                   :placeholder="$tv('Buscar OEM...')"
-                  class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-slate-300"
+                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
                 />
                 
                 <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 right-0 mt-1 bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
@@ -60,17 +60,17 @@
                 </div>
               </td>
               
-              <td class="py-1 px-4 border-r border-line text-secondary truncate max-w-[200px]">
+              <td class=" px-4 text-secondary truncate max-w-[200px]">
                 <span v-if="row.part">{{ row.part.name }}</span>
-                <span v-else class="text-slate-300 italic text-xs">{{ $tv('Esperando...') }}</span>
+                <span v-else class="text-muted italic text-xs">{{ $tv('Esperando...') }}</span>
               </td>
               
-              <td class="py-1 px-4 text-right font-mono text-muted border-r border-line">
+              <td class=" px-4 text-right font-mono text-muted">
                 <span v-if="row.part">${{ Number(row.part.price).toFixed(2) }}</span>
                 <span v-else>-</span>
               </td>
               
-              <td class="py-1 px-2">
+              <td class=" px-2">
                 <input
                   :ref="el => setPriceRef(el, index)"
                   v-model.number="row.newPrice"
@@ -78,7 +78,7 @@
                   @focus="handleFocus(index)"
                   type="number"
                   placeholder="0.00"
-                  class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-emerald-600 placeholder-slate-300"
+                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-success placeholder-muted placeholder:font-normal"
                   :disabled="!row.part"
                 />
               </td>
@@ -88,9 +88,9 @@
       </div>
 
       <div class="flex justify-end mt-4">
-        <button @click="askConfirm('seleccion')" :disabled="validRowCount === 0 || isProcessing" class="px-8 py-3 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-sm shadow-sm transition-all disabled:opacity-50">
+        <AppButton variant="primary" size="lg" :loading="isProcessing" :disabled="validRowCount === 0" @click="askConfirm('seleccion')">
           {{ isProcessing ? $tv('Aplicando...') : localizeTemplate('Confirmar y Aplicar Precios ({count})', { count: validRowCount }) }}
-        </button>
+        </AppButton>
       </div>
     </div>
 
@@ -102,42 +102,42 @@
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="bg-surface-raised text-xs text-muted uppercase">
-              <th class="py-3 px-4 w-12 text-center border-r border-line">#</th>
-              <th class="py-3 px-4 border-r border-line w-64">Categoría</th>
-              <th class="py-3 px-4 border-r border-line w-48">{{ $tv('Tipo de Ajuste') }}</th>
-              <th class="py-3 px-4 border-r border-line w-40 text-accent">{{ $tv('Valor') }}</th>
-              <th class="py-3 px-4 text-center">{{ $tv('Afectados') }}</th>
+              <th class=" px-4 w-12 text-center">#</th>
+              <th class=" px-4 w-64">Categoría</th>
+              <th class=" px-4 w-48">{{ $tv('Tipo de Ajuste') }}</th>
+              <th class=" px-4 w-40 text-accent">{{ $tv('Valor') }}</th>
+              <th class=" px-4 text-center">{{ $tv('Afectados') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-line text-sm">
             <tr class="hover:bg-surface-raised/50 transition-colors h-16">
-              <td class="py-2 px-4 text-center font-mono text-muted border-r border-line">1</td>
+              <td class=" px-4 text-center font-mono text-muted">1</td>
               
-              <td class="py-1 px-2 border-r border-line">
-                <select v-model="masivoForm.category" class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-primary">
+              <td class=" px-2">
+                <select v-model="masivoForm.category" class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-primary">
                   <option v-for="opt in categoryOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
                 </select>
               </td>
               
-              <td class="py-1 px-2 border-r border-line">
-                <select v-model="masivoForm.type" class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary">
+              <td class=" px-2">
+                <select v-model="masivoForm.type" class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary">
                   <option value="percent">% Porcentaje</option>
                   <option value="fixed">$ Monto Fijo</option>
                 </select>
               </td>
               
-              <td class="py-1 px-2 border-r border-line">
+              <td class=" px-2">
                 <input
                   v-model.number="masivoForm.value"
                   type="number"
                   placeholder="0"
-                  class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-emerald-600 placeholder-slate-300"
+                  class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-success placeholder-muted placeholder:font-normal"
                   style="-moz-appearance: textfield;"
                   @keydown.enter.prevent="askConfirm('masivo')"
                 />
               </td>
               
-              <td class="py-2 px-4 text-center font-mono font-bold text-primary">
+              <td class=" px-4 text-center font-mono font-bold text-primary">
                 {{ masivoAffectedCount }} items
               </td>
             </tr>
@@ -146,9 +146,9 @@
       </div>
 
       <div class="flex justify-end mt-4">
-        <button @click="askConfirm('masivo')" :disabled="masivoAffectedCount === 0 || masivoForm.value === 0 || isProcessing" class="px-8 py-3 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-sm shadow-sm transition-all disabled:opacity-50">
+        <AppButton variant="primary" size="lg" :loading="isProcessing" :disabled="masivoAffectedCount === 0 || masivoForm.value === 0" @click="askConfirm('masivo')">
           {{ isProcessing ? 'Aplicando...' : 'Aplicar a toda la Categoría (' + masivoAffectedCount + ')' }}
-        </button>
+        </AppButton>
       </div>
     </div>
 
@@ -167,6 +167,7 @@
 </template>
 
 <script setup>
+import AppButton from "../ui/AppButton.vue";
 import { ref, computed, onMounted, nextTick } from "vue";
 import BaseLabel from "../ui/BaseLabel.vue";
 import BaseSelect from "../ui/BaseSelect.vue";

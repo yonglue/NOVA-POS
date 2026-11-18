@@ -27,7 +27,7 @@
         </div>
         <div class="flex items-center">
           <div class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface border border-line rounded-lg shadow-sm text-[11px] font-mono text-secondary">
-            BCV: <span class="font-bold text-primary">{{ bcvRate.toFixed(2) }}</span>
+            BCV: <span class="font-bold text-primary">{{ formatNumber(bcvRate) }}</span>
           </div>
         </div>
       </header>
@@ -48,7 +48,7 @@
           <div class="flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory gap-0 [&::-webkit-scrollbar]:hidden -mx-5 touch-pan-x">
             <!-- 卡片 1：今日业绩 -->
             <div class="w-[100vw] shrink-0 snap-center px-5 h-[150px]">
-              <div class="h-full flex flex-col justify-between relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-5 shadow-lg border border-white/10">
+              <div class="h-full flex flex-col justify-between relative overflow-hidden rounded-xl bg-hero p-5 shadow-lg border border-white/10">
                 <div class="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-accent/20 blur-3xl"></div>
                 <div class="relative flex flex-col justify-between h-full">
                   <div>
@@ -56,21 +56,21 @@
                       <TrendingUp :size="12" /> {{ labels.ventasHoy }}
                     </p>
                     <h2 class="text-3xl font-black text-white mt-1 font-mono tabular-nums tracking-tight">
-                      $ {{ formatMoney(stats.todaySalesUSD || 0) }}
+                      {{ formatMoney(stats.todaySalesUSD || 0) }}
                     </h2>
                   </div>
                   <div class="pt-2 border-t border-white/10 grid grid-cols-3 gap-2 text-xs">
                     <div class="flex flex-col">
-                      <span class="text-slate-300 text-[9px]">{{ labels.beneficio }}</span>
-                      <span class="text-emerald-400 font-mono font-bold text-sm">+${{ formatMoney(stats.todayProfitUSD || 0) }}</span>
+                      <span class="text-white/60 text-[9px]">{{ labels.beneficio }}</span>
+                      <span class="text-success font-mono font-bold text-sm">+{{ formatMoney(stats.todayProfitUSD || 0) }}</span>
                     </div>
                     <div class="flex flex-col">
-                      <span class="text-slate-300 text-[9px]">{{ labels.pedidos }}</span>
+                      <span class="text-white/60 text-[9px]">{{ labels.pedidos }}</span>
                       <span class="text-white font-mono font-bold text-sm">{{ stats.todayOrderCount || 0 }}</span>
                     </div>
                     <div class="flex flex-col">
-                      <span class="text-slate-300 text-[9px]">{{ labels.ticketProm }}</span>
-                      <span class="text-white font-mono font-bold text-sm">${{ formatMoney(stats.todayAvgTicketUSD || 0) }}</span>
+                      <span class="text-white/60 text-[9px]">{{ labels.ticketProm }}</span>
+                      <span class="text-white font-mono font-bold text-sm">{{ formatMoney(stats.todayAvgTicketUSD || 0) }}</span>
                     </div>
                   </div>
                 </div>
@@ -83,13 +83,13 @@
         <section class="px-5 grid grid-cols-2 gap-3 mb-4">
           <div @click="switchTab('clients')" class="bg-surface p-3.5 rounded-xl border border-line shadow-sm active:scale-95 transition-transform cursor-pointer">
             <p class="text-[10px] font-bold text-muted uppercase flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> {{ labels.cuentasCobrar }}
+              <span class="w-1.5 h-1.5 rounded-full bg-danger"></span> {{ labels.cuentasCobrar }}
             </p>
-            <p class="text-xl font-black text-danger font-mono mt-1">$ {{ formatMoney(debtSummary.total_debt_usd || 0) }}</p>
+            <p class="text-xl font-black text-danger font-mono mt-1">{{ formatMoney(debtSummary.total_debt_usd || 0) }}</p>
           </div>
           <div @click="switchTab('products')" class="bg-surface p-3.5 rounded-xl border border-line shadow-sm active:scale-95 transition-transform cursor-pointer">
             <p class="text-[10px] font-bold text-muted uppercase flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> {{ labels.alertaStock }}
+              <span class="w-1.5 h-1.5 rounded-full bg-warning"></span> {{ labels.alertaStock }}
             </p>
             <p class="text-xl font-black text-primary font-mono mt-1">{{ stats.lowStockCount || 0 }} <span class="text-xs font-bold text-muted">{{ $tv("ítems") }}</span></p>
           </div>
@@ -145,7 +145,7 @@
                   <p class="text-xs font-bold text-primary truncate max-w-[150px]">{{ order.clientName }}</p>
                   <p class="text-[10px] text-muted font-mono">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
                 </div>
-                <p class="text-sm font-black text-accent font-mono shrink-0">${{ Number(order.totalUsd).toFixed(2) }}</p>
+                <p class="text-sm font-black text-accent font-mono shrink-0">{{ formatMoney(order.totalUsd) }}</p>
               </div>
 
               <!-- 底部引导 -->
@@ -161,7 +161,7 @@
                   <p class="text-xs font-bold text-primary truncate max-w-[150px]">{{ pay.client_name }}</p>
                   <p class="text-[10px] text-muted font-mono">{{ pay.timestamp }}</p>
                 </div>
-                <p class="text-sm font-black text-success font-mono shrink-0">+${{ Number(pay.amount_usd).toFixed(2) }}</p>
+                <p class="text-sm font-black text-success font-mono shrink-0">+{{ formatMoney(pay.amount_usd) }}</p>
               </div>
 
               <!-- 底部引导 -->
@@ -186,6 +186,7 @@
 
 
 <script setup>
+import { formatMoney, formatNumber } from "../utils/money";
 import { ref, onMounted } from "vue";
 import { 
   TrendingUp, ScanLine, PackagePlus, HandCoins, FileText, 
@@ -244,7 +245,6 @@ const setDate = () => {
   // todayDate.value = `${d.getDate().toString().padStart(2, '0')} ${months[d.getMonth()]}, ${d.getFullYear()}`;
 };
 
-const formatMoney = (val) => Number(val || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const loadDashboardData = async () => {
   isLoading.value = true;

@@ -29,7 +29,7 @@
         </h1>
 
         <!-- 库存资产看板 -->
-        <div class="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-4 shadow-lg flex items-center justify-between relative overflow-hidden">
+        <div class="bg-gradient-to-br from-success to-success/85 rounded-2xl p-4 shadow-lg flex items-center justify-between relative overflow-hidden">
           <div class="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full blur-2xl"></div>
           <div class="absolute -right-2 -bottom-4 w-16 h-16 bg-white/10 rounded-full blur-xl"></div>
           <div class="relative z-10">
@@ -136,15 +136,15 @@
           <div class="grid grid-cols-3 gap-2 border-t border-line/60 pt-3 mt-auto">
             <div>
               <p class="text-[9px] text-muted font-bold uppercase">{{ labels.regular }}</p>
-              <p class="text-sm font-black font-mono text-primary mt-0.5">${{ Number(part.price || 0).toFixed(2) }}</p>
+              <p class="text-sm font-black font-mono text-primary mt-0.5">{{ formatMoney(part.price) }}</p>
             </div>
             <div>
               <p class="text-[9px] text-muted font-bold uppercase">{{ labels.taller }}</p>
-              <p class="text-sm font-black font-mono text-info mt-0.5" :class="{'opacity-40': !part.taller_price}">${{ Number(part.taller_price || part.price || 0).toFixed(2) }}</p>
+              <p class="text-sm font-black font-mono text-info mt-0.5" :class="{'opacity-40': !part.taller_price}">{{ formatMoney(part.taller_price || part.price) }}</p>
             </div>
             <div>
               <p class="text-[9px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
-              <p class="text-sm font-black font-mono text-success mt-0.5" :class="{'opacity-40': !part.mayorista_price}">${{ Number(part.mayorista_price || part.price || 0).toFixed(2) }}</p>
+              <p class="text-sm font-black font-mono text-success mt-0.5" :class="{'opacity-40': !part.mayorista_price}">{{ formatMoney(part.mayorista_price || part.price) }}</p>
             </div>
           </div>
           </div>
@@ -327,9 +327,9 @@
           <div class="w-full max-w-sm bg-surface rounded-2xl p-4 flex flex-col items-center shadow-2xl">
             <h3 class="font-bold text-primary mb-1 text-sm">{{ $tv("Cotización Generada") }}</h3>
             <p class="text-[10px] text-muted mb-4 text-center">{{ $tv("Mantén presionada la imagen para guardarla o enviarla.") }}</p>
-            <div class="w-full h-[60vh] bg-white rounded-lg border border-line mb-4 overflow-hidden relative flex items-center justify-center">
+            <div class="w-full h-[60vh] bg-surface rounded-lg border border-line mb-4 overflow-hidden relative flex items-center justify-center">
               <div v-if="!quoteImageUrl" class="animate-spin w-8 h-8 rounded-full border-2 border-accent/30 border-t-accent"></div>
-              <img v-else :src="quoteImageUrl" class="w-full h-full object-contain" />
+              <img v-else :src="quoteImageUrl" alt="Cotización" class="w-full h-full object-contain" />
             </div>
             <div class="flex w-full gap-2">
               <a :href="quoteImageUrl" :download="`Cotizacion_${Date.now()}.png`" class="flex-1 py-3 bg-success text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
@@ -365,7 +365,7 @@
         </header>
         <div class="flex-1 overflow-y-auto p-5 space-y-6 pb-24">
           <div class="w-full aspect-[4/3] bg-surface-muted rounded-xl border border-line flex items-center justify-center overflow-hidden cursor-pointer active:opacity-90" @click="showImageZoom = true">
-            <img v-if="selectedPart.image_url" :src="apiUrl(selectedPart.image_url)" class="w-full h-full object-contain" />
+            <img v-if="selectedPart.image_url" :src="apiUrl(selectedPart.image_url)" alt="Imagen del producto" class="w-full h-full object-contain" />
             <Package v-else :size="64" class="text-muted" />
           </div>
           <div>
@@ -389,14 +389,14 @@
             </div>
             <div class="bg-surface p-4 rounded-xl border border-line">
               <p class="text-[10px] font-bold text-muted uppercase">{{ labels.salePrice }}</p>
-              <p class="text-2xl font-black font-mono text-success mt-1">${{ Number(selectedPart.price || 0).toFixed(2) }}</p>
+              <p class="text-2xl font-black font-mono text-success mt-1">{{ formatMoney(selectedPart.price) }}</p>
             </div>
           </div>
           <div class="bg-surface rounded-xl border border-line overflow-hidden">
             <h3 class="text-[11px] font-bold text-muted uppercase p-3 bg-surface-raised border-b border-line">{{ labels.specialPrices }}</h3>
             <div class="divide-y divide-line">
-              <div class="p-3 flex justify-between text-xs"><span class="font-bold text-primary">{{ labels.taller }}</span><span class="font-mono font-bold text-info">${{ Number(selectedPart.taller_price || 0).toFixed(2) }}</span></div>
-              <div class="p-3 flex justify-between text-xs"><span class="font-bold text-primary">{{ labels.mayor }}</span><span class="font-mono font-bold text-success">${{ Number(selectedPart.mayorista_price || 0).toFixed(2) }}</span></div>
+              <div class="p-3 flex justify-between text-xs"><span class="font-bold text-primary">{{ labels.taller }}</span><span class="font-mono font-bold text-info">{{ formatMoney(selectedPart.taller_price) }}</span></div>
+              <div class="p-3 flex justify-between text-xs"><span class="font-bold text-primary">{{ labels.mayor }}</span><span class="font-mono font-bold text-success">{{ formatMoney(selectedPart.mayorista_price) }}</span></div>
             </div>
           </div>
         </div>
@@ -418,7 +418,7 @@
         <div class="drawer-form-container flex-1 overflow-y-auto p-5 space-y-4 pb-24" @keydown="handleEnterToNext">
           <div class="flex flex-col items-center justify-center border-2 border-dashed border-line rounded-xl p-4 bg-surface-raised relative">
             <button v-if="imagePreview" @click="removeImage" class="absolute top-2 right-2 w-6 h-6 bg-danger text-white rounded-full flex items-center justify-center z-10 active:scale-90"><XCircle :size="14" /></button>
-            <img v-if="imagePreview" :src="imagePreview" class="w-32 h-32 object-cover rounded-lg mb-2 shadow-sm" />
+            <img v-if="imagePreview" :src="imagePreview" alt="Vista previa" class="w-32 h-32 object-cover rounded-lg mb-2 shadow-sm" />
             <Package v-else :size="48" class="text-muted mb-2" />
             <label class="cursor-pointer bg-accent/10 text-accent font-bold text-xs px-4 py-2 rounded-lg active:scale-95 transition-transform">
               {{ labels.photoUpload }}
@@ -447,7 +447,7 @@
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && selectedPart?.image_url" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
-        <img :src="apiUrl(selectedPart.image_url)" class="max-w-full max-h-full object-contain rounded-lg" />
+        <img :src="apiUrl(selectedPart.image_url)" alt="Imagen del producto" class="max-w-full max-h-full object-contain rounded-lg" />
         <button class="absolute top-10 right-5 p-3 text-white bg-white/10 rounded-full active:scale-90"><XCircle :size="24" /></button>
       </div>
     </Teleport>
@@ -455,6 +455,7 @@
 </template>
 
 <script setup>
+import { formatMoney, formatNumber } from "../utils/money";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 const { t } = useI18n();
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
@@ -521,7 +522,6 @@ const showScanner = ref(false);
 const showImageZoom = ref(false);
 const drawerMode = ref("read");
 
-const formatMoney = (val) => Number(val || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const inventoryStats = computed(() => ({
   value: partStats.value.total_value || 0,

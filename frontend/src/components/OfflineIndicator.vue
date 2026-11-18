@@ -12,22 +12,25 @@
       <component :is="iconEl" :size="14" :stroke-width="2.2" />
       <span v-if="label" class="text-xs font-bold">{{ label }}</span>
     </button>
-    <button
+    <AppButton
       v-if="failedCount > 0"
       type="button"
-      class="h-8 rounded-lg bg-rose-500/10 px-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-500/20 dark:text-rose-400"
+      variant="ghost"
+      size="xs"
+      class="text-danger bg-danger/10 hover:bg-danger/20"
+      :tooltip="`Eliminar ${failedCount} pedidos fallidos`"
       data-testid="clear-failed-orders"
-      :title="`Eliminar ${failedCount} pedidos fallidos`"
       @click="clearFailedOrders"
     >
       Eliminar fallidos ({{ failedCount }})
-    </button>
+    </AppButton>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted } from "vue";
 import { Wifi, WifiOff, RefreshCw } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import { useI18n } from "../composables/useI18n";
 import {
   useOfflineQueue,
@@ -65,8 +68,8 @@ const pillClass = computed(() => {
     "flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer select-none";
   if (syncing.value)
     return base + " bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent/30 dark:text-accent";
-  if (!isOnline.value) return base + " bg-rose-500/10 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400/30 ";
-  if (pendingCount.value > 0) return base + " bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400/30 ";
+  if (!isOnline.value) return base + " bg-danger/10  text-danger  ";
+  if (pendingCount.value > 0) return base + " bg-warning/10  text-warning  ";
   return base + " hover:bg-surface-raised text-muted ";
 });
 

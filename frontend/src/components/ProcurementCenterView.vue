@@ -12,8 +12,8 @@
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
           activeTab === 'orders'
-            ? 'border-accent text-accent '
-            : 'border-transparent text-muted hover:text-primary :text-slate-200',
+            ? 'border-accent text-accent'
+            : 'border-transparent text-muted hover:text-primary',
         ]"
       >
         {{ tExt.tabOrders }}
@@ -23,8 +23,8 @@
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
           activeTab === 'suppliers'
-            ? 'border-accent text-accent '
-            : 'border-transparent text-muted hover:text-primary :text-slate-200',
+            ? 'border-accent text-accent'
+            : 'border-transparent text-muted hover:text-primary',
         ]"
       >
         {{ tExt.tabSuppliers }}
@@ -38,8 +38,8 @@
         :class="[
           'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
           activeTab === 'suggestions'
-            ? 'border-accent text-accent '
-            : 'border-transparent text-muted hover:text-primary :text-slate-200',
+            ? 'border-accent text-accent'
+            : 'border-transparent text-muted hover:text-primary',
         ]"
       >
         {{ tExt.tabSuggestions }}
@@ -75,36 +75,11 @@
           v-if="activeTab === 'orders'"
           class="flex items-center gap-1 bg-surface-muted p-1 rounded-lg border border-line shrink-0"
         >
-          <button
-            @click="
-              orderSubTab = 'current';
-              resetOrderPagination();
-              clearOrderSelection();
-            "
-            :class="[
-              'px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer',
-              orderSubTab === 'current'
-                ? 'bg-surface text-accent  shadow-sm'
-                : 'text-muted hover:text-primary',
-            ]"
-          >
-            {{ tExt.subTabCurrent }}
-          </button>
-          <button
-            @click="
-              orderSubTab = 'history';
-              resetOrderPagination();
-              clearOrderSelection();
-            "
-            :class="[
-              'px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer',
-              orderSubTab === 'history'
-                ? 'bg-surface text-accent  shadow-sm'
-                : 'text-muted hover:text-primary',
-            ]"
-          >
-            {{ tExt.subTabHistory }}
-          </button>
+          <AppSegmented
+            :model-value="orderSubTab"
+            :items="orderSubTabItems"
+            @update:model-value="onOrderSubTabChange"
+          />
         </div>
 
         <BaseDateRange
@@ -122,39 +97,34 @@
             class="flex items-center gap-2"
           >
             <span
-              class="text-xs font-bold text-accent  bg-accent/10  px-2 py-1 rounded-md"
+              class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md"
               >{{ selectedOrderIds.length }}</span
             >
-            <button
+            <AppButton
+              variant="ghost"
+              size="sm"
+              class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
               @click="batchCancelOrders"
-              class="h-10 bg-rose-500/10  hover:bg-rose-100 text-rose-600   border px-3 rounded-xl font-bold text-xs cursor-pointer"
-            >
-              {{ tExt.batchVoid }}
-            </button>
-            <button
-              @click="clearOrderSelection"
-              class="text-xs text-muted hover:text-secondary underline cursor-pointer"
-            >
-              {{ tExt.deselect }}
-            </button>
+            >{{ tExt.batchVoid }}</AppButton>
+            <AppButton variant="link" size="xs" @click="clearOrderSelection">{{ tExt.deselect }}</AppButton>
           </div>
         </transition>
 
-        <button
+        <AppButton
           v-if="activeTab === 'orders'"
+          variant="secondary"
+          size="md"
+          :icon="RefreshCw"
           @click="fetchOrders"
-          class="flex items-center justify-center gap-2 h-10 bg-surface border border-line hover:bg-surface-raised text-primary px-4 rounded-xl text-xs font-bold transition-all cursor-pointer"
-        >
-          <RefreshCw :size="14" /> {{ t.value?.common?.refresh || "Refresh" }}
-        </button>
+        >{{ t.value?.common?.refresh || "Refresh" }}</AppButton>
 
-        <button
+        <AppButton
           v-if="activeTab === 'orders'"
+          variant="primary"
+          size="md"
+          :icon="Plus"
           @click="openCreateModal"
-          class="flex items-center justify-center gap-2 h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
-        >
-          <Plus :size="16" /> {{ tExt.newPo }}
-        </button>
+        >{{ tExt.newPo }}</AppButton>
       </div>
     </div>
 
@@ -164,121 +134,77 @@
       class="bg-surface rounded-xl border border-line/80 overflow-hidden flex flex-col mt-4"
     >
       <div class="overflow-x-auto flex-1">
-        <table class="w-full text-left border-collapse min-w-[900px]">
-          <thead>
-            <tr
-              class="bg-transparent border-b border-line text-xs font-medium text-muted"
+        <BaseTable
+          :columns="poColumns"
+          :data="paginatedOrders"
+          selectable
+          row-key="id"
+          v-model:selected-ids="selectedOrderIds"
+          min-width="min-w-[900px]"
+          :empty-text="orderSubTab === 'current' ? tExt.emptyCurrent : tExt.emptyHistory"
+          :empty-icon="ClipboardList"
+          @row-click="openOrderDrawer"
+        >
+          <template #cell-po_no="{ row: order }">
+            <span class="font-mono font-bold text-accent">{{ order.po_no }}</span>
+          </template>
+          <template #cell-supplier="{ row: order }">
+            <span class="font-bold text-primary">{{ getSupplierName(order.supplier_id) }}</span>
+          </template>
+          <template #cell-debt="{ row: order }">
+            <span class="font-mono font-bold text-danger">
+              {{ formatMoney(getSupplierDebt(order.supplier_id)) }}
+            </span>
+          </template>
+          <template #cell-items="{ row: order }">
+            <span class="text-secondary">{{ getItemsCount(order.items_json) }} SKUs</span>
+          </template>
+          <template #cell-status="{ row: order }">
+            <span
+              :class="{
+                'bg-success/10 text-success': order.status === 'RECEIVED',
+                'bg-warning/10 text-warning': order.status === 'PENDING',
+                'bg-surface-muted text-muted': order.status === 'CANCELLED',
+              }"
+              class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold"
             >
-              <th class="py-3 px-3 w-12 text-center">
-                <input
-                  type="checkbox"
-                  :checked="isAllOrdersSelected"
-                  @change="toggleSelectAllOrders"
-                  class="rounded border-line-strong text-accent  focus:ring-0 w-4 h-4 cursor-pointer"
-                />
-              </th>
-              <th class="py-3 px-3">{{ tExt.colPoNo }}</th>
-              <th class="py-3 px-3">{{ tExt.colSupplier }}</th>
-              <th class="py-3 px-3 text-right text-rose-600">
-                {{ tExt.colSupplierDebt }}
-              </th>
-              <th class="py-3 px-3">{{ tExt.colItems }}</th>
-              <th class="py-3 px-3">{{ tExt.colStatus }}</th>
-              <th class="py-3 px-3">{{ tExt.colTime }}</th>
-              <th class="py-3 px-3 text-center">{{ t.common.actions }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line text-sm">
-            <tr v-if="paginatedOrders.length === 0">
-              <td colspan="8" class="py-16 text-center text-muted text-xs">
-                {{
-                  orderSubTab === "current"
-                    ? tExt.emptyCurrent
-                    : tExt.emptyHistory
-                }}
-              </td>
-            </tr>
-
-            <tr
-              v-for="order in paginatedOrders"
-              :key="order.id"
-              @click="openOrderDrawer(order)"
-              :class="[
-                'transition-colors cursor-pointer',
-                selectedOrderIds.includes(order.id)
-                  ? 'bg-accent/10  border-transparent'
-                  : 'hover:bg-surface-raised/80',
-              ]"
-            >
-              <td class="py-3 px-3 text-center" @click.stop>
-                <input
-                  type="checkbox"
-                  :checked="selectedOrderIds.includes(order.id)"
-                  @change="toggleSelectOrder(order)"
-                  class="rounded border-line-strong text-accent  focus:ring-0 w-4 h-4 cursor-pointer"
-                />
-              </td>
-              <td class="py-3 px-3 font-mono font-bold text-accent ">
-                {{ order.po_no }}
-              </td>
-              <td class="py-3 px-3 font-bold text-primary">
-                {{ getSupplierName(order.supplier_id) }}
-              </td>
-              <td class="py-3 px-3 font-mono font-bold text-rose-500  ">
-                $ {{ getSupplierDebt(order.supplier_id).toFixed(2) }}
-              </td>
-              <td class="py-3 px-3 text-secondary">
-                {{ getItemsCount(order.items_json) }} SKUs
-              </td>
-              <td class="py-3 px-3">
-                <span
-                  :class="{
-                    'bg-emerald-500/10  text-emerald-600  ':
-                      order.status === 'RECEIVED',
-                    'bg-amber-500/10  text-amber-600  ': order.status === 'PENDING',
-                    'bg-surface-muted text-muted': order.status === 'CANCELLED',
-                  }"
-                  class="px-2.5 py-1 rounded-lg text-xs font-bold"
-                >
-                  {{
-                    order.status === "RECEIVED"
-                      ? tExt.stReceived
-                      : order.status === "PENDING"
-                        ? tExt.stPending
-                        : tExt.stCancelled
-                  }}
-                </span>
-              </td>
-              <td class="py-3 px-3 text-muted font-mono text-xs">
-                {{ formatDate(order.created_at) }}
-              </td>
-              <td class="py-3 px-3 whitespace-nowrap" @click.stop>
-                <div class="flex items-center justify-center gap-2">
-                  <ActionButton
-                    icon="Eye"
-                    color="blue"
-                    :tooltip="tExt.btnDetail"
-                    @click="openOrderDrawer(order)"
-                  />
-                  <ActionButton
-                    v-if="order.status === 'PENDING'"
-                    icon="XCircle"
-                    color="rose"
-                    :tooltip="tExt.btnVoid"
-                    @click="cancelOrder(order.id)"
-                  />
-                  <ActionButton
-                    v-if="order.status === 'PENDING'"
-                    icon="PackageCheck"
-                    color="emerald"
-                    :tooltip="tExt.btnReceive"
-                    @click="receiveOrder(order.id)"
-                  />
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              {{
+                order.status === "RECEIVED"
+                  ? tExt.stReceived
+                  : order.status === "PENDING"
+                    ? tExt.stPending
+                    : tExt.stCancelled
+              }}
+            </span>
+          </template>
+          <template #cell-time="{ row: order }">
+            <span class="text-muted font-mono text-xs">{{ formatDate(order.created_at) }}</span>
+          </template>
+          <template #cell-actions="{ row: order }">
+            <div class="flex items-center justify-center gap-2" @click.stop>
+              <ActionButton
+                icon="Eye"
+                color="blue"
+                :tooltip="tExt.btnDetail"
+                @click="openOrderDrawer(order)"
+              />
+              <ActionButton
+                v-if="order.status === 'PENDING'"
+                icon="XCircle"
+                color="rose"
+                :tooltip="tExt.btnVoid"
+                @click="cancelOrder(order.id)"
+              />
+              <ActionButton
+                v-if="order.status === 'PENDING'"
+                icon="PackageCheck"
+                color="emerald"
+                :tooltip="tExt.btnReceive"
+                @click="receiveOrder(order.id)"
+              />
+            </div>
+          </template>
+        </BaseTable>
       </div>
 
       <!-- 分页 -->
@@ -311,37 +237,20 @@
               :max="ordersTotalPages"
               v-model.number="jumpOrdersPageInput"
               @keyup.enter="handleJumpOrdersPage"
-              class="w-12 text-center font-mono font-bold text-accent  bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ ordersTotalPages }} {{ tExt.page }}</span
             >
-            <button
-              @click="handleJumpOrdersPage"
-              class="bg-accent/10  hover:bg-blue-100 text-accent  px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
-            >
-              {{ tExt.jumpBtn }}
-            </button>
+            <AppButton variant="secondary" size="xs" @click="handleJumpOrdersPage">{{ tExt.jumpBtn }}</AppButton>
           </div>
 
           <div class="flex items-center gap-1.5">
-            <button
-              @click="ordersCurrentPage--"
-              :disabled="ordersCurrentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
-            >
-              {{ $tv('Anterior') }}
-            </button>
+            <AppButton variant="secondary" size="xs" :disabled="ordersCurrentPage === 1" @click="ordersCurrentPage--">{{ $tv('Anterior') }}</AppButton>
             <span class="px-3 py-1 font-mono font-bold text-primary"
               >{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span
             >
-            <button
-              @click="ordersCurrentPage++"
-              :disabled="ordersCurrentPage === ordersTotalPages"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
-            >
-              {{ $tv('Siguiente') }}
-            </button>
+            <AppButton variant="secondary" size="xs" :disabled="ordersCurrentPage === ordersTotalPages" @click="ordersCurrentPage++">{{ $tv('Siguiente') }}</AppButton>
           </div>
         </div>
       </div>
@@ -383,31 +292,14 @@
     
 
     <!-- 新建采购单弹窗 -->
-    <div
-      v-if="isCreateModalVisible"
-      @click.self="isCreateModalVisible = false"
-      class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 transition-all"
+    <BaseModal
+      :visible="isCreateModalVisible"
+      :title="tExt.createPoTitle"
+      size="xl"
+      panel-class="w-[90vw] max-w-[1000px] h-[85vh] max-h-[850px] overflow-visible"
+      body-class="p-6 flex flex-col min-h-0"
+      @update:visible="isCreateModalVisible = $event"
     >
-      <div
-        class="bg-surface rounded-xl shadow-2xl w-[90vw] max-w-[1000px] h-[85vh] max-h-[850px] border border-line flex flex-col overflow-visible"
-      >
-        <div
-          class="flex items-center justify-between border-b border-line/60 p-6 pb-4 shrink-0 bg-surface-raised/50 rounded-t-3xl"
-        >
-          <div class="flex items-center gap-2">
-            <span class="text-xl"></span>
-            <h3 class="font-bold text-primary text-base">
-              {{ tExt.createPoTitle }}
-            </h3>
-          </div>
-          <button
-            @click="isCreateModalVisible = false"
-            class="text-muted hover:text-primary text-lg font-bold cursor-pointer"
-          >
-            ×
-          </button>
-        </div>
-        <div class="flex-1 p-6 flex flex-col min-h-0 bg-surface">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0 mb-6">
             <!-- 供应商选择 -->
             <div class="relative">
@@ -427,7 +319,7 @@
                       v-for="sup in filteredSuppliers"
                       :key="sup.id"
                       @mousedown.prevent="selectSupplier(sup)"
-                      class="px-4 py-2.5 hover:bg-accent/10  hover:bg-surface-raised cursor-pointer transition-colors flex items-center justify-between border-b border-slate-50 last:border-0"
+                      class="px-4 py-2.5 hover:bg-accent/10 hover:bg-surface-raised cursor-pointer transition-colors flex items-center justify-between border-b border-line last:border-0"
                     >
                       <div class="text-sm font-bold text-primary">
                         {{ sup.name }}
@@ -447,13 +339,12 @@
                     </div>
                   </div>
                 </div>
-                <button
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  class="mb-0.5 shrink-0"
                   @click="openSupplierModal"
-                  type="button"
-                  class="px-4 py-2.5 mb-0.5 bg-accent/10  /30 hover:bg-blue-100 text-accent   border rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
-                >
-                  {{ tExt.newSupBtn }}
-                </button>
+                >{{ tExt.newSupBtn }}</AppButton>
               </div>
             </div>
 
@@ -475,18 +366,8 @@
                 tExt.poItemsLabel
               }}</label>
               <div class="flex items-center gap-3">
-                <button
-                  @click="$emit('navigate', 'parts')"
-                  class="text-xs text-amber-600   hover:text-amber-700  hover:underline cursor-pointer"
-                >
-                  {{ tExt.findPartLink }}
-                </button>
-                <button
-                  @click="addPOLine"
-                  class="text-xs bg-accent/10  /30 hover:bg-blue-100 text-accent   px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-                >
-                  {{ tExt.addLineBtn }}
-                </button>
+                <AppButton variant="link" size="xs" @click="$emit('navigate', 'parts')">{{ tExt.findPartLink }}</AppButton>
+                <AppButton variant="secondary" size="xs" :icon="Plus" @click="addPOLine">{{ tExt.addLineBtn }}</AppButton>
               </div>
             </div>
 
@@ -499,7 +380,7 @@
                 <div class="col-span-5 relative">
                   <div
                     @click="openPartDropdown(item)"
-                    class="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm font-medium outline-none cursor-pointer flex items-center justify-between hover:border-blue-400 transition-colors"
+                    class="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm font-medium outline-none cursor-pointer flex items-center justify-between hover:border-accent transition-colors"
                   >
                     <span v-if="item.oem" class="truncate text-primary"
                       >{{ item.oem }} - {{ item.name }}</span
@@ -534,7 +415,7 @@
                         v-for="p in getFilteredParts(item.searchQuery)"
                         :key="p.id"
                         @click="selectPartForItem(item, p)"
-                        class="p-2 rounded-lg hover:bg-accent/10  hover:bg-surface-raised cursor-pointer transition-colors border hover:border-transparent"
+                        class="p-2 rounded-lg hover:bg-accent/10 hover:bg-surface-raised cursor-pointer transition-colors border hover:border-transparent"
                       >
                         <div class="text-sm font-bold text-primary">
                           {{ p.oem }} - {{ p.name }}
@@ -576,73 +457,49 @@
                 <div
                   class="col-span-2 text-right font-mono font-bold text-primary mt-2"
                 >
-                  $
-                  {{
-                    ((item.quantity || 0) * (item.unit_price || 0)).toFixed(2)
+                  {{ formatMoney((item.quantity || 0) * (item.unit_price || 0))
                   }}
                 </div>
                 <div class="col-span-1 text-center mt-2">
-                  <button
+                  <AppButton
+                    variant="ghost"
+                    size="xs"
+                    icon-only
+                    class="text-danger hover:bg-danger/10"
+                    :icon="Trash2"
+                    tooltip="Quitar línea"
                     @click="removePOLine(index)"
-                    class="text-rose-500   hover:bg-rose-500/10  :bg-rose-900/30 p-1.5 rounded-lg transition-colors cursor-pointer"
-                  ></button>
+                  />
                 </div>
               </div>
             </div>
           </div>
-        </div>
-        <div
-          class="flex items-center justify-between border-t border-line/60 p-6 pt-4 bg-surface-raised/50 shrink-0 rounded-b-3xl"
-        >
+      <template #footer>
+        <div class="flex items-center justify-between">
           <div class="text-sm text-secondary">
             {{ tExt.poTotalLabel }}:
-            <span
-              class="font-black text-accent   text-xl font-mono"
-              >$ {{ totalPOAmount.toFixed(2) }}</span
-            >
+            <span class="font-black text-accent text-xl font-mono">{{ formatMoney(totalPOAmount) }}</span>
           </div>
           <div class="flex items-center gap-3">
-            <button
-              @click="isCreateModalVisible = false"
-              class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-            >
+            <AppButton variant="secondary" size="md" @click="isCreateModalVisible = false">
               {{ t.value?.common?.cancel || "Cancel" }}
-            </button>
-            <button
-              @click="submitPO"
-              :disabled="isSubmittingPO"
-              class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-sm font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50"
-            >
+            </AppButton>
+            <AppButton variant="primary" size="md" :loading="isSubmittingPO" @click="submitPO">
               {{ isSubmittingPO ? tExt.creating : tExt.createPoBtn }}
-            </button>
+            </AppButton>
           </div>
         </div>
-      </div>
-    </div>
+      </template>
+    </BaseModal>
 
     <!-- 新建供应商弹窗 -->
-    <div
-      v-if="isSupplierModalVisible"
-      @click.self="isSupplierModalVisible = false"
-      class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center z-[60] p-6"
+    <BaseModal
+      :visible="isSupplierModalVisible"
+      :title="tExt.newSupTitle"
+      size="md"
+      body-class="p-6 space-y-4"
+      @update:visible="isSupplierModalVisible = $event"
     >
-      <div
-        class="bg-surface rounded-xl shadow-2xl max-w-md w-full overflow-hidden border border-line flex flex-col animate-in zoom-in-95 duration-150"
-      >
-        <div
-          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface-raised/50 shrink-0"
-        >
-          <h3 class="font-extrabold text-base text-primary">
-            {{ tExt.newSupTitle }}
-          </h3>
-          <button
-            @click="isSupplierModalVisible = false"
-            class="text-muted hover:text-primary font-bold text-base p-1 cursor-pointer"
-          >
-            ×
-          </button>
-        </div>
-        <div class="p-5 space-y-4">
           <div class="space-y-4">
             <BaseInput
               v-model="newSupplierForm.name"
@@ -667,33 +524,22 @@
               :placeholder="tExt.optional"
             />
           </div>
-        </div>
 
-        <!-- 底部按钮区 -->
-        <div
-          class="p-5 border-t border-line/60 flex justify-end gap-3 bg-surface-raised/50"
-        >
-          <button
-            @click="isSupplierModalVisible = false"
-            class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
+      <template #footer>
+        <div class="flex justify-end gap-3">
+          <AppButton variant="secondary" size="md" @click="isSupplierModalVisible = false">
             {{ t.value?.common?.cancel || "Cancel" }}
-          </button>
-          <button
-            @click="saveNewSupplier"
-            :disabled="isSavingSupplier"
-            class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50"
-          >
-            {{ isSavingSupplier ? "..." : tExt.saveSupBtn }}
-          </button>
+          </AppButton>
+          <AppButton variant="primary" size="md" :loading="isSavingSupplier" @click="saveNewSupplier">
+            {{ tExt.saveSupBtn }}
+          </AppButton>
         </div>
-      </div>
-    </div>
+      </template>
+    </BaseModal>
 
     <!-- 确认弹窗 -->
     <ConfirmDialog
       :visible="isConfirmVisible"
-      overlay-class="bg-slate-950/60"
       :title="confirmTitle"
       :message="confirmMessage"
       :cancel-text="t.value?.common?.cancel || 'Cancel'"
@@ -816,7 +662,11 @@ import {
   RefreshCw,
   FileText,
   Building2,
+  ClipboardList,
+  X,
 } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import { useI18n, localize } from "../composables/useI18n";
 import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
@@ -829,6 +679,9 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import { formatMoney } from "../utils/money";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
 
 const { t } = useI18n();
@@ -854,7 +707,8 @@ const tExt = computed(() => {
     colItems: "Detalle",
     colStatus: "Estado",
     colTime: "Hora",
-    emptyCurrent: "No hay órdenes pendientes",
+    actions: "Acciones",
+  emptyCurrent: "No hay órdenes pendientes",
     emptyHistory: "No hay historial de órdenes",
     stReceived: "Cargado al inventario",
     stPending: "Pendiente",
@@ -940,6 +794,17 @@ const suppliersList = ref([]);
 
 // 订单状态与分页
 const orderSubTab = ref("current");
+
+const orderSubTabItems = computed(() => [
+  { value: "current", label: tExt.value.subTabCurrent },
+  { value: "history", label: tExt.value.subTabHistory },
+]);
+
+const onOrderSubTabChange = (v) => {
+  orderSubTab.value = v;
+  resetOrderPagination();
+  clearOrderSelection();
+};
 const selectedOrderIds = ref([]);
 const ordersCurrentPage = ref(1);
 const ordersPageSize = 10;
@@ -1003,6 +868,28 @@ const paginatedOrders = computed(() => {
   const start = (ordersCurrentPage.value - 1) * ordersPageSize;
   return displayedOrders.value.slice(start, start + ordersPageSize);
 });
+
+const poColumns = computed(() => [
+  { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-3", cellClass: "px-3" },
+  { key: "supplier", label: tExt.value.colSupplier, headerClass: "px-3", cellClass: "px-3" },
+  {
+    key: "debt",
+    label: tExt.value.colSupplierDebt,
+    align: "right",
+    headerClass: "px-3",
+    cellClass: "px-3 text-danger font-semibold",
+  },
+  { key: "items", label: tExt.value.colItems, headerClass: "px-3", cellClass: "px-3" },
+  { key: "status", label: tExt.value.colStatus, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "time", label: tExt.value.colTime, headerClass: "px-3", cellClass: "px-3" },
+  {
+    key: "actions",
+    label: "Acciones",
+    align: "center",
+    headerClass: "px-3 text-center",
+    cellClass: "px-3 whitespace-nowrap",
+  },
+]);
 
 const resetOrderPagination = () => {
   ordersCurrentPage.value = 1;

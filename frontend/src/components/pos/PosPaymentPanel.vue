@@ -9,7 +9,9 @@ import {
   DollarSign,
   Printer,
 } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
+import { formatMoney } from "../../utils/money";
 import {
   fmtPrimary,
   fmtBsChannel,
@@ -129,7 +131,7 @@ const fillRemaining = (channel, isBs) => {
       <div class="flex items-baseline justify-center gap-1 text-primary">
         <span class="text-4xl font-bold text-muted/70">$</span>
         <span class="text-7xl font-black tracking-tighter leading-none">
-          {{ totalUsd.toFixed(2) }}
+          {{ formatMoney(totalUsd, { withSymbol: false }) }}
         </span>
       </div>
     </div>
@@ -140,12 +142,9 @@ const fillRemaining = (channel, isBs) => {
     <div class="p-5 flex-1 overflow-y-auto">
       <div class="flex items-center justify-between mb-3 px-1">
         <h3 class="font-bold text-xs text-muted uppercase tracking-widest">{{ $tv('Métodos de Pago') }}</h3>
-        <button
-          @click="toggleCurrency"
-          class="text-[11px] font-bold text-accent hover:underline cursor-pointer"
-        >
+        <AppButton variant="link" size="xs" @click="toggleCurrency">
           {{ $tv("Moneda") }}: {{ primaryCurrency === "USD" ? "USD ($)" : "Bs." }}
-        </button>
+        </AppButton>
       </div>
 
       <div class="flex flex-col">
@@ -161,7 +160,7 @@ const fillRemaining = (channel, isBs) => {
               <PosMoneyInput ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="paymentSplit.cardPos = $event" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" />
             </div>
             <div class="text-[10px] text-muted font-mono mt-0.5">
-              ≈ {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? paymentSplit.cardPos / bcvRate : paymentSplit.cardPos).toFixed(2) }}
+              ≈ {{ primaryCurrency === "USD" ? formatMoney(paymentSplit.cardPos / bcvRate) : ("Bs. " + formatMoney(paymentSplit.cardPos, { withSymbol: false })) }}
             </div>
           </div>
         </div>
@@ -178,7 +177,7 @@ const fillRemaining = (channel, isBs) => {
               <PosMoneyInput ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="paymentSplit.pagoMovil = $event" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" />
             </div>
             <div class="text-[10px] text-muted font-mono mt-0.5">
-              ≈ {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? paymentSplit.pagoMovil / bcvRate : paymentSplit.pagoMovil).toFixed(2) }}
+              ≈ {{ primaryCurrency === "USD" ? formatMoney(paymentSplit.pagoMovil / bcvRate) : ("Bs. " + formatMoney(paymentSplit.pagoMovil, { withSymbol: false })) }}
             </div>
           </div>
         </div>
@@ -195,24 +194,24 @@ const fillRemaining = (channel, isBs) => {
               <PosMoneyInput ref="cashBsInputRef" data-channel="cashBs" :model-value="paymentSplit.cashBs" @update:model-value="paymentSplit.cashBs = $event" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" />
             </div>
             <div class="text-[10px] text-muted font-mono mt-0.5">
-              ≈ {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? paymentSplit.cashBs / bcvRate : paymentSplit.cashBs).toFixed(2) }}
+              ≈ {{ primaryCurrency === "USD" ? formatMoney(paymentSplit.cashBs / bcvRate) : ("Bs. " + formatMoney(paymentSplit.cashBs, { withSymbol: false })) }}
             </div>
           </div>
         </div>
 
         <!-- F7 -->
-        <div @click="$emit('focus-channel', 'cashUsd')" class="flex items-center justify-between py-3 border-b border-line/40 hover:bg-emerald-500/5 px-3 -mx-3 transition-all cursor-pointer group relative focus-within:border-l-4 focus-within:border-l-emerald-500 focus-within:pl-4">
+        <div @click="$emit('focus-channel', 'cashUsd')" class="flex items-center justify-between py-3 border-b border-line/40 hover:bg-success/5 px-3 -mx-3 transition-all cursor-pointer group relative focus-within:border-l-4 focus-within:border-l-success focus-within:pl-4">
           <div class="flex flex-col w-1/2">
-            <span class="text-sm font-bold text-emerald-600 group-hover:text-emerald-500 transition-colors">{{ t.pos.payCashUsd }}</span>
-            <span class="text-[10px] font-mono text-emerald-600 mt-0.5">[F7]</span>
+            <span class="text-sm font-bold text-success group-hover:text-success transition-colors">{{ t.pos.payCashUsd }}</span>
+            <span class="text-[10px] font-mono text-success mt-0.5">[F7]</span>
           </div>
           <div class="flex flex-col w-1/2 justify-end items-end">
             <div class="flex items-center gap-2">
-              <span class="text-emerald-600 font-bold text-sm">$</span>
+              <span class="text-success font-bold text-sm">$</span>
               <PosMoneyInput ref="cashUsdInputRef" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" />
             </div>
-            <div class="text-[10px] text-emerald-600 font-mono mt-0.5">
-              ≈ {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? paymentSplit.cashUsd : paymentSplit.cashUsd * bcvRate).toFixed(2) }}
+            <div class="text-[10px] text-success font-mono mt-0.5">
+              ≈ {{ primaryCurrency === "USD" ? formatMoney(paymentSplit.cashUsd) : ("Bs. " + formatMoney(paymentSplit.cashUsd * bcvRate, { withSymbol: false })) }}
             </div>
           </div>
         </div>
@@ -228,29 +227,37 @@ const fillRemaining = (channel, isBs) => {
     <!-- 底部确认区 (只留找零，去掉重复Total) -->
     <div class="bg-surface-raised px-6 py-5 border-t border-line shrink-0">
       <div class="flex justify-end items-end mb-4">
-        <div class="text-right" :class="amountOwedUsd > 0 ? 'text-rose-500' : 'text-emerald-500'">
+        <div class="text-right" :class="amountOwedUsd > 0 ? 'text-danger' : 'text-success'">
           <span class="text-[11px] font-bold">{{ amountOwedUsd > 0 ? $tv("Saldo") : $tv("Vuelto") }}</span><br>
           <span class="font-mono text-3xl font-black leading-none">
-            {{ primaryCurrency === "USD" ? "$" : "Bs." }} {{ (primaryCurrency === "USD" ? Math.abs(balanceRemaining) : Math.abs(balanceRemaining) * bcvRate).toFixed(2) }}
+            {{ primaryCurrency === "USD" ? formatMoney(Math.abs(balanceRemaining)) : ("Bs. " + formatMoney(Math.abs(balanceRemaining) * bcvRate, { withSymbol: false })) }}
           </span>
         </div>
       </div>
 
       <div class="flex items-center gap-2">
-        <button
+        <AppButton
           data-testid="pos-checkout-btn"
-          type="button"
-          @click="handleCheckout"
+          variant="success"
+          size="lg"
+          class="flex-1"
+          :loading="isProcessingCheckout"
           :disabled="!canCheckout"
-          class="flex-1 disabled:bg-surface-muted disabled:text-muted disabled:shadow-none bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-sm shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2 h-12"
+          @click="handleCheckout"
         >
-          <span v-if="isProcessingCheckout" class="animate-spin">⏳</span>
-          <span>{{ isProcessingCheckout ? "Procesando..." : $tv("Confirmar Cobro") }}</span>
-        </button>
-        <button @click="$emit('generate-quote')" :disabled="isGeneratingQuote || cartItems.length === 0" class="w-[100px] shrink-0 flex items-center justify-center gap-1.5 py-3.5 bg-surface-muted hover:bg-line text-primary rounded-xl text-xs font-bold border border-line disabled:opacity-50 transition-colors whitespace-nowrap">
-          <Printer :size="14" />
-          <span>{{ isGeneratingQuote ? "..." : $tv("Imprimir") }}</span>
-        </button>
+          {{ isProcessingCheckout ? "Procesando..." : $tv("Confirmar Cobro") }}
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          size="lg"
+          class="w-[100px] shrink-0"
+          :icon="Printer"
+          :loading="isGeneratingQuote"
+          :disabled="cartItems.length === 0"
+          @click="$emit('generate-quote')"
+        >
+          {{ $tv("Imprimir") }}
+        </AppButton>
       </div>
     </div>
   </div>

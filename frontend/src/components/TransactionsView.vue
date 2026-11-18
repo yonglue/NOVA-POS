@@ -34,40 +34,12 @@
         <div
           class="flex items-center gap-1 bg-surface-muted p-1 rounded-lg border border-line shrink-0"
         >
-          <button
-            data-testid="tx-tab-all"
-            @click="switchTab('ALL')"
-            :class="
-              currentTab === 'ALL'
-                ? 'bg-surface  text-accent dark:text-accent dark:text-accent shadow-sm'
-                : 'text-muted hover:text-primary'
-            "
-            class="px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer"
-          >{{ $tv('Todo') }}</button>
-          <button
-            data-testid="tx-tab-out"
-            @click="switchTab('OUT')"
-            :class="
-              currentTab === 'OUT'
-                ? 'bg-surface  text-accent dark:text-accent dark:text-accent shadow-sm'
-                : 'text-muted hover:text-primary'
-            "
-            class="px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer"
-          >
-            {{ $tv("Descargar de inventario") }}
-          </button>
-          <button
-            data-testid="tx-tab-in"
-            @click="switchTab('IN')"
-            :class="
-              currentTab === 'IN'
-                ? 'bg-surface  text-accent dark:text-accent dark:text-accent shadow-sm'
-                : 'text-muted hover:text-primary'
-            "
-            class="px-4 py-1.5 rounded-md text-sm font-bold transition-all cursor-pointer"
-          >
-            {{ $tv("Carga de inventario") }}
-          </button>
+          <AppSegmented
+            :model-value="currentTab"
+            :items="txTabItems"
+            size="md"
+            @update:model-value="switchTab($event)"
+          />
         </div>
 
         <!-- 日期 -->
@@ -79,18 +51,8 @@
 
       <!-- 右侧：操作按钮 -->
       <div class="flex items-center gap-3 shrink-0">
-        <button
-          @click="handleExport"
-          class="flex items-center justify-center gap-2 h-10 bg-emerald-500/10 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
-        >
-          {{ tExt.exportExcel }}
-        </button>
-        <button
-          @click="$emit('open-tx-modal')"
-          class="flex items-center justify-center gap-2 h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl text-sm font-bold shadow-sm transition-all cursor-pointer"
-        >
-          {{ tExt.newTx }}
-        </button>
+        <AppButton variant="secondary" size="md" :icon="Download" @click="handleExport">{{ tExt.exportExcel }}</AppButton>
+        <AppButton variant="primary" size="md" :icon="Plus" @click="$emit('open-tx-modal')">{{ tExt.newTx }}</AppButton>
       </div>
     </div>
 
@@ -126,10 +88,10 @@
             <span v-if="tx.reason" class="block text-[10px] font-normal text-muted">{{ tx.reason }}</span>
           </template>
           <template #cell-unit_price="{ row: tx }">
-            <span class="font-mono text-secondary">$ {{ Number(tx.unit_price || 0).toFixed(2) }}</span>
+            <span class="font-mono text-secondary">{{ formatMoney(tx.unit_price) }}</span>
           </template>
           <template #cell-total_amount="{ row: tx }">
-            <span class="font-mono font-bold text-primary">$ {{ Number(tx.total_amount || 0).toFixed(2) }}</span>
+            <span class="font-mono font-bold text-primary">{{ formatMoney(tx.total_amount) }}</span>
           </template>
           <template #cell-customer_or_supplier="{ row: tx }">
             <span class="text-secondary">{{ tx.customer_or_supplier || "-" }}</span>
@@ -177,10 +139,10 @@
             class="px-3 py-1.5 rounded-lg text-sm font-bold border"
             :class="[
               ['IN', 'PURCHASE_RECEIVE'].includes(currentTx.type)
-                ? 'bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
+                ? 'bg-success/10  text-success '
                 : currentTx.type === 'REFUND'
-                  ? 'bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 dark:text-rose-400'
-                  : 'bg-amber-500/10 dark:bg-amber-950/30 text-amber-600 dark:text-amber-500 dark:text-amber-500',
+                  ? 'bg-danger/10  text-danger '
+                  : 'bg-warning/10  text-warning ',
               ['IN', 'PURCHASE_RECEIVE'].includes(currentTx.type)
                 ? 'border-transparent'
                 : currentTx.type === 'REFUND'
@@ -237,8 +199,7 @@
               >{{ tExt.colQty }} × {{ tExt.colPrice }}</span
             >
             <span class="font-mono text-primary"
-              >{{ currentTx.quantity }} × $
-              {{ Number(currentTx.unit_price || 0).toFixed(2) }}</span
+              >{{ currentTx.quantity }} × {{ formatMoney(currentTx.unit_price, { withSymbol: false }) }}</span
             >
           </div>
           <div class="h-px w-full bg-surface-muted"></div>
@@ -250,23 +211,25 @@
               class="text-xl font-black font-mono"
               :class="
                 ['IN', 'PURCHASE_RECEIVE'].includes(currentTx.type)
-                  ? 'text-emerald-600 dark:text-emerald-400'
+                  ? 'text-success '
                   : 'text-primary'
               "
             >
-              $ {{ Number(currentTx.total_amount || 0).toFixed(2) }}
+              {{ formatMoney(currentTx.total_amount) }}
             </span>
           </div>
         </div>
 
         <div class="pt-6">
-          <button
+          <AppButton
             v-if="currentTx.type !== 'REFUND'"
+            variant="ghost"
+            size="lg"
+            block
+            class="text-danger bg-danger/10 hover:bg-danger/15"
+            :icon="Trash2"
             @click="handleDeleteFromDrawer"
-            class="w-full py-3 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 rounded-xl font-bold transition-colors flex justify-center items-center gap-2 cursor-pointer"
-          >
-            {{ tExt.btnDelete }} {{ tExt.docSuffix }}
-          </button>
+          >{{ tExt.btnDelete }} {{ tExt.docSuffix }}</AppButton>
           <p v-else class="text-center text-xs text-muted">
             * {{ tExt.refundNoDelete }}
           </p>
@@ -280,6 +243,7 @@
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import { formatMoney } from "../utils/money";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
@@ -298,6 +262,8 @@ import {
   Plus,
   History,
 } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
@@ -358,15 +324,15 @@ const handleExport = () => {
 const currentTab = ref("ALL");
 
 const txColumns = computed(() => [
-  { key: 'timestamp', label: tExt.value.colTime, headerClass: 'py-2 px-3', cellClass: 'py-2 px-3' },
-  { key: 'part_oem', label: tExt.value.colOem, headerClass: 'py-2 px-3', cellClass: 'py-2 px-3' },
-  { key: 'part_name', label: tExt.value.colName, headerClass: 'py-2 px-3', cellClass: 'py-2 px-3' },
-  { key: 'type', label: tExt.value.colType, headerClass: 'py-2 px-3', cellClass: 'py-2 px-3' },
-  { key: 'quantity', label: tExt.value.colQty, headerClass: 'py-2 px-3', cellClass: 'py-2 px-3' },
-  { key: 'unit_price', label: tExt.value.colPrice, headerClass: 'py-2 px-3', cellClass: 'py-2 px-3' },
-  { key: 'total_amount', label: tExt.value.colTotal, headerClass: 'py-2 px-3', cellClass: 'py-2 px-3' },
-  { key: 'customer_or_supplier', label: tExt.value.colTarget, headerClass: 'py-2 px-3', cellClass: 'py-2 px-3' },
-  { key: 'action', label: tExt.value.colActions, headerClass: 'py-2 px-3 text-center', cellClass: 'py-2 px-3 text-center', align: 'center' },
+  { key: 'timestamp', label: tExt.value.colTime, headerClass: 'px-3', cellClass: 'px-3 whitespace-nowrap' },
+  { key: 'part_oem', label: tExt.value.colOem, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'part_name', label: tExt.value.colName, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'type', label: tExt.value.colType, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'quantity', label: tExt.value.colQty, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'unit_price', label: tExt.value.colPrice, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'total_amount', label: tExt.value.colTotal, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'customer_or_supplier', label: tExt.value.colTarget, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'action', label: tExt.value.colActions, headerClass: 'px-3 text-center', cellClass: 'px-3 text-center', align: 'center' },
 ])
 
 const detailDrawerVisible = ref(false);
@@ -434,6 +400,12 @@ const pageNumbers = computed(() => {
   for (let i = begin; i <= end; i++) arr.push(i);
   return arr;
 });
+
+const txTabItems = computed(() => [
+  { value: "ALL", label: localize("Todo"), testId: "tx-tab-all" },
+  { value: "OUT", label: localize("Descargar de inventario"), testId: "tx-tab-out" },
+  { value: "IN", label: localize("Carga de inventario"), testId: "tx-tab-in" },
+]);
 
 const switchTab = (tab) => {
   if (tab === currentTab.value) return;

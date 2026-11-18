@@ -4,28 +4,22 @@
     v-if="visible"
     @click.self="requestClose"
     data-testid="pos-quotation-history-modal"
-    class="fixed inset-0 bg-slate-900/40 backdrop-blur-md flex items-center justify-center z-[60] p-6 cursor-pointer"
+    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-[60] p-6 cursor-pointer"
   >
     <div
       class="bg-surface/95 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
     >
       <!-- 头部 -->
       <div
-        class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
+        class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
       >
         <h3
           class="font-extrabold text-base text-primary flex items-center gap-2"
         >
-          <FileText :size="18" class="text-amber-500" />
+          <FileText :size="16" class="text-muted" />
           <span>{{ $tv("Historial de Cotizaciones") }}</span>
         </h3>
-        <button
-          @click="requestClose"
-          class="text-muted hover:text-primary text-base font-bold p-1 cursor-pointer"
-          :aria-label="$tv('Cerrar')"
-        >
-          ×
-        </button>
+        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="requestClose" />
       </div>
 
       <!-- 工具栏：搜索 + 日期 -->
@@ -47,26 +41,11 @@
             v-model:start-date="startDate"
             v-model:end-date="endDate"
           />
-          <button
-            @click="setDateToday"
-            class="px-3 py-2 bg-surface-muted hover:bg-slate-200 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ $tv("Hoy") }}
-          </button>
-          <button
-            @click="setDateAll"
-            class="px-3 py-2 bg-surface-muted hover:bg-slate-200 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ $tv("Todo el Historial") }}
-          </button>
-          <button
-            @click="load"
-            :disabled="loading"
-            class="px-3 py-2 bg-surface-raised hover:bg-surface-muted text-primary rounded-xl text-xs font-bold border border-line transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-          >
-            <RefreshCw :size="14" :class="{ 'animate-spin': loading }" />
+          <AppButton variant="secondary" size="sm" @click="setDateToday">{{ $tv("Hoy") }}</AppButton>
+          <AppButton variant="secondary" size="sm" @click="setDateAll">{{ $tv("Todo el Historial") }}</AppButton>
+          <AppButton variant="secondary" size="sm" :icon="RefreshCw" :loading="loading" @click="load">
             {{ $tv("Actualizar") }}
-          </button>
+          </AppButton>
         </div>
       </div>
 
@@ -78,28 +57,23 @@
           v-if="loading"
           class="h-48 flex flex-col items-center justify-center gap-3 text-muted"
         >
-          <RefreshCw :size="22" class="animate-spin" />
+          <RefreshCw :size="20" class="animate-spin" />
           <span class="text-xs font-bold">{{ $tv("Cargando...") }}</span>
         </div>
 
         <div
           v-else-if="error"
-          class="h-48 flex flex-col items-center justify-center gap-3 text-rose-500"
+          class="h-48 flex flex-col items-center justify-center gap-3 text-danger"
         >
           <span class="text-xs font-bold">{{ error }}</span>
-          <button
-            @click="load"
-            class="px-4 py-2 bg-surface-raised border border-line rounded-xl text-xs font-bold text-primary hover:bg-surface-muted"
-          >
-            {{ $tv("Reintentar") }}
-          </button>
+          <AppButton variant="secondary" size="sm" :icon="RefreshCw" @click="load">{{ $tv("Reintentar") }}</AppButton>
         </div>
 
         <div
           v-else-if="filteredQuotations.length === 0"
           class="h-48 flex flex-col items-center justify-center gap-2 text-muted"
         >
-          <FileText :size="26" class="opacity-40" />
+          <FileText :size="28" class="opacity-40" />
           <span class="text-sm font-bold">
             {{
               searchQuery || startDate || endDate
@@ -130,13 +104,13 @@
               </span>
               <span
                 v-if="isConverted(q)"
-                class="px-2 py-0.5 bg-emerald-100/60 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 text-[10px] font-black rounded border border-emerald-200/60"
+                class="px-2 py-0.5 bg-success/10 text-success   text-[10px] font-black rounded border border-success"
               >
                 {{ $tv("Convertida") }}
               </span>
               <span
                 v-else
-                class="px-2 py-0.5 bg-amber-100/60 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 text-[10px] font-black rounded border border-amber-200/60"
+                class="px-2 py-0.5 bg-warning/10 text-warning   text-[10px] font-black rounded border border-warning"
               >
                 {{ $tv("Pendiente") }}
               </span>
@@ -157,7 +131,7 @@
             class="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-3 shrink-0 md:w-[280px]"
           >
             <div class="flex flex-col items-start md:items-end">
-              <div class="text-base font-black font-mono text-emerald-600">
+              <div class="text-base font-black font-mono text-success">
                 $ {{ Number(q.total_usd || 0).toFixed(2) }}
               </div>
               <div class="text-[10px] text-muted font-mono font-bold">
@@ -166,24 +140,26 @@
             </div>
 
             <div class="flex items-center gap-2">
-              <button
-                @click.stop="$emit('print', q)"
-                class="p-2 bg-surface-raised hover:bg-surface-muted text-primary rounded-lg transition-colors border border-line shadow-sm"
-                :title="$tv('Ver A4')"
+              <AppButton
+                variant="secondary"
+                size="sm"
+                icon-only
+                :icon="FileText"
+                :tooltip="$tv('Ver A4')"
                 :disabled="loading"
                 data-testid="pos-quotation-preview-btn"
-              >
-                <FileText :size="16" />
-              </button>
-              <button
                 @click.stop="$emit('print', q)"
-                class="p-2 bg-surface-raised hover:bg-surface-muted text-primary rounded-lg transition-colors border border-line shadow-sm"
-                :title="$tv('Imprimir A4')"
+              />
+              <AppButton
+                variant="secondary"
+                size="sm"
+                icon-only
+                :icon="Printer"
+                :tooltip="$tv('Imprimir A4')"
                 :disabled="loading"
                 data-testid="pos-quotation-print-btn"
-              >
-                <Printer :size="16" />
-              </button>
+                @click.stop="$emit('print', q)"
+              />
             </div>
           </div>
           </div>
@@ -192,20 +168,14 @@
 
       <!-- 底部 -->
       <div
-        class="p-5 border-t border-line/60 bg-surface/80 flex items-center justify-between shrink-0"
+        class="px-6 py-4 border-t border-line bg-surface-raised/50 flex items-center justify-between shrink-0"
       >
         <span class="text-xs text-muted font-bold">
           {{ $tv("Encontrados") }}
           <strong class="text-primary">{{ filteredQuotations.length }}</strong>
           {{ $tv("cotizaciones") }}
         </span>
-        <button
-          @click="requestClose"
-          class="px-6 py-2 bg-slate-200 hover:bg-slate-300 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-          :disabled="loading"
-        >
-          {{ $tv("Cerrar") }}
-        </button>
+        <AppButton variant="secondary" size="md" :disabled="loading" @click="requestClose">{{ $tv("Cerrar") }}</AppButton>
       </div>
     </div>
   </div>
@@ -218,7 +188,9 @@ import {
   Printer,
   RefreshCw,
   Search,
+  X,
 } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { localize } from "../../composables/useI18n";
 import { localeDateTime } from "../../utils/date";

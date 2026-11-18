@@ -48,12 +48,12 @@
         <div
           v-if="wallet"
           data-testid="fmcg-wallet-balance-card"
-          class="bg-gradient-to-br from-blue-600 to-blue-700 text-white p-6 rounded-xl shadow-lg"
+          class="bg-gradient-to-br from-accent to-accent-hover text-white p-6 rounded-xl shadow-lg"
         >
           <div class="flex items-start justify-between">
             <div>
               <div
-                class="text-[11px] font-bold uppercase tracking-wider text-blue-100"
+                class="text-[11px] font-bold uppercase tracking-wider text-accent"
               >
                 {{ balanceLabel }}
               </div>
@@ -61,7 +61,7 @@
                 {{ wallet.balance }}
                 <span class="text-lg opacity-70">{{ wallet.currency }}</span>
               </div>
-              <div class="text-xs text-blue-100 mt-2">{{ wallet.phone }}</div>
+              <div class="text-xs text-accent mt-2">{{ wallet.phone }}</div>
             </div>
             <div class="flex justify-center">
               <Wallet :size="32" class="text-accent dark:text-accent" />
@@ -72,7 +72,7 @@
         <div
           v-else-if="queryDone"
           data-testid="fmcg-wallet-empty"
-          class="bg-surface p-6 rounded-xl border text-amber-700 dark:text-amber-400 text-sm"
+          class="bg-surface p-6 rounded-xl border text-warning  text-sm"
         >
           {{ notFoundLabel }}
         </div>
@@ -86,63 +86,43 @@
           <div class="px-6 py-4 border-b border-line">
             <h3 class="text-sm font-bold text-primary">{{ ledgerLabel }}</h3>
           </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse min-w-[600px]">
-              <thead>
-                <tr
-                  class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider"
-                >
-                  <th class="py-3 px-4">{{ timeLabel }}</th>
-                  <th class="py-3 px-4">{{ typeLabel }}</th>
-                  <th class="py-3 px-4 text-right">{{ amountLabel }}</th>
-                  <th class="py-3 px-4 text-right">{{ afterLabel }}</th>
-                  <th class="py-3 px-4">{{ refLabel }}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
-                <tr
-                  v-for="row in wallet.recent_ledger"
-                  :key="row.id"
-                  class="text-sm text-primary hover:bg-surface-raised hover:bg-surface-raised/50"
-                >
-                  <td class="py-3 px-4 text-xs font-mono">
-                    {{ formatTime(row.created_at) }}
-                  </td>
-                  <td class="py-3 px-4">
-                    <span
-                      :class="
-                        row.tx_type === 'credit'
-                          ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 '
-                          : 'text-rose-600 dark:text-rose-400 dark:text-rose-400 '
-                      "
-                      class="font-bold text-xs"
-                    >
-                      {{ row.tx_type === "credit" ? "IN" : "OUT" }}
-                    </span>
-                  </td>
-                  <td
-                    class="py-3 px-4 text-right font-mono font-bold"
-                    :class="
-                      row.tx_type === 'credit'
-                        ? 'text-emerald-600 dark:text-emerald-400 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400 dark:text-rose-400'
-                    "
-                  >
-                    {{ row.amount }}
-                  </td>
-                  <td class="py-3 px-4 text-right font-mono text-xs">
-                    {{ row.balance_after }}
-                  </td>
-                  <td class="py-3 px-4 text-xs">
-                    {{ row.ref_type
-                    }}<span v-if="row.ref_id" class="opacity-60">
-                      / {{ row.ref_id }}</span
-                    >
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <BaseTable
+            :columns="ledgerColumns"
+            :data="wallet.recent_ledger"
+            embedded
+            min-width="min-w-[600px]"
+            :empty-text="ledgerLabel"
+            :empty-icon="Wallet"
+          >
+            <template #cell-created_at="{ row }">
+              <span class="font-mono text-xs">{{ formatTime(row.created_at) }}</span>
+            </template>
+
+            <template #cell-tx_type="{ row }">
+              <span
+                class="font-bold text-xs"
+                :class="row.tx_type === 'credit' ? 'text-success' : 'text-danger'"
+              >{{ row.tx_type === "credit" ? "IN" : "OUT" }}</span>
+            </template>
+
+            <template #cell-amount="{ row }">
+              <span
+                class="font-mono font-bold"
+                :class="row.tx_type === 'credit' ? 'text-success' : 'text-danger'"
+              >{{ row.amount }}</span>
+            </template>
+
+            <template #cell-balance_after="{ row }">
+              <span class="font-mono text-xs">{{ row.balance_after }}</span>
+            </template>
+
+            <template #cell-ref="{ row }">
+              <span class="text-xs">
+                {{ row.ref_type }}
+                <span v-if="row.ref_id" class="text-muted">/ {{ row.ref_id }}</span>
+              </span>
+            </template>
+          </BaseTable>
         </div>
       </div>
 
@@ -235,19 +215,19 @@
               @click="doCredit"
               :disabled="creditLoading"
               data-testid="fmcg-wallet-credit"
-              class="w-full px-5 py-3 rounded-xl bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold shadow-sm transition-all"
+              class="w-full px-5 py-3 rounded-xl bg-success  hover:bg-success/90 disabled:opacity-50 text-white text-sm font-bold shadow-sm transition-all"
             >
               {{ creditLoading ? loadingLabel : creditBtnLabel }}
             </button>
             <div
               v-if="creditResult"
-              class="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-950/30 /30 rounded-lg p-3"
+              class="text-xs text-success  bg-success/10  rounded-lg p-3"
             >
               ✓ {{ creditResult }}
             </div>
             <div
               v-if="creditError"
-              class="text-xs text-rose-700 dark:text-rose-400 bg-rose-500/10 dark:bg-rose-950/30 /30 rounded-lg p-3"
+              class="text-xs text-danger  bg-danger/10  rounded-lg p-3"
             >
               {{ creditError }}
             </div>
@@ -262,11 +242,20 @@
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
+const ledgerColumns = computed(() => [
+  { key: "created_at", label: timeLabel.value },
+  { key: "tx_type", label: typeLabel.value },
+  { key: "amount", label: amountLabel.value, align: "right" },
+  { key: "balance_after", label: afterLabel.value, align: "right" },
+  { key: "ref", label: refLabel.value },
+]);
+
 const walletStartDate = ref("");
 const walletEndDate = ref("");
 
 import { Plus, Wallet } from "lucide-vue-next";
 import PageHeader from "./ui/PageHeader.vue";
+import BaseTable from "./ui/BaseTable.vue";
 
 import { ref, reactive, computed } from "vue";
 import { useI18n, localize } from "../composables/useI18n";

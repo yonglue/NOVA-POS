@@ -1,4 +1,5 @@
 <script setup>
+import AppButton from "../ui/AppButton.vue";
 import { computed, watch } from "vue";
 import { useI18n } from "../../composables/useI18n";
 import { autoGenerateBarcode, isValidEan13 } from "../../utils/barcode";
@@ -94,27 +95,22 @@ const onMarginInput = (raw) => {
         :placeholder="'Ej. 7591234567890 (opcional)'"
       />
       <div class="flex items-center gap-2 mt-1.5">
-        <button
+        <AppButton
           type="button"
-          @click="
-            part.barcode = autoGenerateBarcode(
-              part.oem || part.name,
-            )
-          "
-          class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-3 py-1 rounded-lg font-bold  cursor-pointer"
-        >
-          {{ "Generar" }}
-        </button>
+          variant="secondary"
+          size="xs"
+          @click="part.barcode = autoGenerateBarcode(part.oem || part.name)"
+        >{{ "Generar" }}</AppButton>
         <span
           v-if="
             part.barcode && !isValidEan13(part.barcode)
           "
-          class="text-xs text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold"
+          class="text-xs text-danger  font-bold"
           >{{ $tv("EAN-13 inválido") }}</span
         >
         <span
           v-else-if="part.barcode"
-          class="text-xs text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-bold"
+          class="text-xs text-success  font-bold"
           >{{ $tv("EAN-13 válido") }}</span
         >
       </div>

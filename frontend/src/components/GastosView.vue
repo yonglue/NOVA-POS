@@ -21,12 +21,9 @@
         />
       </div>
       <div class="flex items-center gap-3 shrink-0">
-        <button
-          @click="isAddModalOpen = true"
-          class="flex items-center justify-center gap-2 h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
-        >
-          <Plus :size="16" /> {{ t.expenses.addBtn || "Registrar Gasto" }}
-        </button>
+        <AppButton variant="primary" size="md" :icon="Plus" @click="isAddModalOpen = true">
+          {{ t.expenses.addBtn || "Registrar Gasto" }}
+        </AppButton>
       </div>
     </div>
 
@@ -49,7 +46,7 @@
 
           <template #cell-category="{ row: item }">
             <span
-              class="px-2.5 py-1 rounded-md text-[11px] font-bold border" 
+              class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold border" 
               :class="getCategoryColorClass(item.category || currentExpense?.category)"
             >
               {{ getCategoryLabel(item.category) }}
@@ -63,15 +60,15 @@
           <template #cell-amount="{ row: item }">
             <span
               class="font-mono font-black"
-              :class="item.currency === 'USD' ? 'text-emerald-600 dark:text-emerald-400' : 'text-accent dark:text-accent'"
+              :class="item.currency === 'USD' ? 'text-success ' : 'text-accent dark:text-accent'"
             >
-              {{ item.currency === "USD" ? "$" : "Bs." }}{{ Number(item.amount).toFixed(2) }}
+              {{ item.currency === "USD" ? formatMoney(item.amount) : ("Bs. " + formatNumber(item.amount)) }}
             </span>
           </template>
 
           <template #cell-amount_usd="{ row: item }">
             <span class="font-mono font-bold text-muted">
-              ${{ (item.currency === "USD" ? item.amount : item.amount / item.exchange_rate).toFixed(2) }}
+              {{ formatMoney(item.currency === "USD" ? item.amount : item.amount / item.exchange_rate) }}
             </span>
           </template>
 
@@ -102,25 +99,17 @@
       </span>
       
       <div class="flex items-center gap-1.5">
-        <button 
-          @click="handlePageChange(currentPage - 1)" 
-          :disabled="currentPage === 1"
-          class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer text-xs"
-        >
+        <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="handlePageChange(currentPage - 1)">
           {{ $tv('Anterior') }}
-        </button>
+        </AppButton>
         
         <span class="px-3 py-1 font-mono font-bold text-primary text-xs">
           {{ currentPage }} / {{ totalPages }}
         </span>
         
-        <button 
-          @click="handlePageChange(currentPage + 1)" 
-          :disabled="currentPage === totalPages"
-          class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer text-xs"
-        >
+        <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="handlePageChange(currentPage + 1)">
           {{ $tv('Siguiente') }}
-        </button>
+        </AppButton>
       </div>
     </div>
 
@@ -159,7 +148,7 @@
           <div class="bg-surface-raised p-4 rounded-xl border border-line">
             <div class="text-xs text-muted font-bold uppercase mb-1">{{ $tv('Monto') }}</div>
             <div class="font-mono text-primary font-black text-lg">
-              {{ currentExpense?.currency === 'USD' ? '$' : 'Bs.' }} {{ Number(currentExpense?.amount || 0).toFixed(2) }}
+              {{ currentExpense?.currency === 'USD' ? formatMoney(currentExpense?.amount) : ("Bs. " + formatNumber(currentExpense?.amount)) }}
             </div>
           </div>
           <div class="bg-surface-raised p-4 rounded-xl border border-line">
@@ -178,9 +167,12 @@
 
         <div class="flex gap-3 mt-8">
           
-          <button @click="deleteExpense(currentExpense?.id)" class="flex-1 py-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 font-bold rounded-xl transition-colors">
-            {{ $tv('Eliminar') }}
-          </button>
+          <AppButton
+            variant="ghost"
+            size="lg"
+            class="flex-1 text-danger bg-danger/10 hover:bg-danger/15"
+            @click="deleteExpense(currentExpense?.id)"
+          >{{ $tv('Eliminar') }}</AppButton>
         </div>
       </div>
 
@@ -234,130 +226,110 @@
         </div>
 
         <div class="flex gap-3 mt-8">
-          <button @click="detailDrawerVisible = false" class="flex-1 py-3 bg-surface-muted hover:bg-line text-secondary font-bold rounded-xl transition-colors">
+          <AppButton variant="secondary" size="lg" class="flex-1" @click="detailDrawerVisible = false">
             {{ $t('common.cancel') || 'Cancelar' }}
-          </button>
-          <button @click="saveExpense" class="flex-1 py-3 bg-accent hover:bg-accent-hover text-white font-black rounded-xl shadow-md transition-colors">
+          </AppButton>
+          <AppButton variant="primary" size="lg" class="flex-1" @click="saveExpense">
             {{ $t('common.save') || 'Guardar' }}
-          </button>
+          </AppButton>
         </div>
       </div>
     </SideDrawer>
   </div>
 
-  <!-- ==================== 新增开销弹窗 ==================== -->
-  <div
-    v-if="isAddModalOpen"
-    @click.self="isAddModalOpen = false"
-    class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 transition-opacity"
+    <!-- ==================== 新增开销弹窗 ==================== -->
+  <BaseModal
+    :visible="isAddModalOpen"
+    :title="$tv('Registrar Nuevo Gasto')"
+    size="xl"
+    panel-class="max-w-5xl"
+    body-class="p-6 space-y-4"
+    @update:visible="isAddModalOpen = $event"
   >
-    <div
-      class="bg-surface rounded-xl shadow-2xl w-full max-w-5xl overflow-hidden border border-line flex flex-col max-h-[90vh]"
-    >
-      <div
-        class="px-6 py-4 border-b border-line flex justify-between items-center bg-surface-raised/50"
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+    
+    <div>
+      <label
+        class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+        >{{ $tv("Categoría *") }}</label
       >
-        <h3 class="font-bold text-primary">{{ $tv("Registrar Nuevo Gasto") }}</h3>
-        <button
-          @click="isAddModalOpen = false"
-          class="text-muted hover:text-primary dark:hover:text-slate-200 transition-colors"
+      <select
+        v-model="newExpense.category"
+        class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
+      >
+        <option value="Alquiler">{{ t.expense_ext.rent }}</option>
+        <option value="Salarios">{{ t.expense_ext.salary }}</option>
+        <option value="Servicios">{{ t.expense_ext.utilities }}</option>
+        <option value="Logística">{{ t.expense_ext.logistics }}</option>
+        <option value="Otros">{{ t.expense_ext.misc }}</option>
+      </select>
+    </div>
+    <div>
+      <label
+        class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+        >{{ $tv("Descripción *") }}</label
+      >
+      <input
+        v-model="newExpense.description"
+        type="text"
+        :placeholder="$tv('Ej: Pago de luz del local...')"
+        class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
+      />
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label
+          class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+          >{{ $tv('Monto *') }}</label
         >
-          ×
-        </button>
+        <input
+          v-model.number="newExpense.amount"
+          type="number"
+          step="0.01"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
+        />
       </div>
-      <div class="p-6 space-y-4">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-        
-        <div>
-          <label
-            class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-            >{{ $tv("Categoría *") }}</label
-          >
-          <select
-            v-model="newExpense.category"
-            class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
-          >
-            <option value="Alquiler">{{ t.expense_ext.rent }}</option>
-            <option value="Salarios">{{ t.expense_ext.salary }}</option>
-            <option value="Servicios">{{ t.expense_ext.utilities }}</option>
-            <option value="Logística">{{ t.expense_ext.logistics }}</option>
-            <option value="Otros">{{ t.expense_ext.misc }}</option>
-          </select>
-        </div>
-        <div>
-          <label
-            class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-            >{{ $tv("Descripción *") }}</label
-          >
-          <input
-            v-model="newExpense.description"
-            type="text"
-            :placeholder="$tv('Ej: Pago de luz del local...')"
-            class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
-          />
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label
-              class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-              >{{ $tv('Monto *') }}</label
-            >
-            <input
-              v-model.number="newExpense.amount"
-              type="number"
-              step="0.01"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label
-              class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-              >{{ $tv('Moneda') }}</label
-            >
-            <select
-              v-model="newExpense.currency"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
-            >
-              <option value="USD">USD ($)</option>
-              <option value="VES">{{ $tv('VES (Bs.)') }}</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label
-            class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
-            >{{ $tv("Método de Pago") }}</label
-          >
-          <select
-            v-model="newExpense.payment_method"
-            class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
-          >
-            <option value="Cash_USD">{{ $tv('Efectivo USD') }}</option>
-            <option value="Cash_BS">{{ $tv('Efectivo Bs.') }}</option>
-            <option value="Pago_Movil">{{ $tv("Pago Móvil") }}</option>
-            <option value="Transferencia">{{ $tv('Transferencia') }}</option>
-          </select>
-        </div>
-      
+      <div>
+        <label
+          class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+          >{{ $tv('Moneda') }}</label
+        >
+        <select
+          v-model="newExpense.currency"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
+        >
+          <option value="USD">USD ($)</option>
+          <option value="VES">{{ $tv('VES (Bs.)') }}</option>
+        </select>
       </div>
     </div>
-      <div
-        class="px-6 py-4 border-t border-line flex justify-end gap-3 bg-surface-raised/50"
+    <div>
+      <label
+        class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+        >{{ $tv("Método de Pago") }}</label
       >
-        <button
-          @click="isAddModalOpen = false"
-          class="px-5 py-2.5 bg-slate-200 hover:bg-slate-300 text-primary rounded-xl text-sm font-bold transition-colors"
-        > {{ $tv('Cancelar') }} </button>
-        <button
-          @click="handleCreateExpense"
-          :disabled="isSubmittingExpense"
-          class="px-5 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-sm font-bold shadow-sm transition-all disabled:opacity-50"
-        >
-          {{ isSubmittingExpense ? "Guardando..." : $tv('Guardar Gasto') }}
-        </button>
-      </div>
+      <select
+        v-model="newExpense.payment_method"
+        class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
+      >
+        <option value="Cash_USD">{{ $tv('Efectivo USD') }}</option>
+        <option value="Cash_BS">{{ $tv('Efectivo Bs.') }}</option>
+        <option value="Pago_Movil">{{ $tv("Pago Móvil") }}</option>
+        <option value="Transferencia">{{ $tv('Transferencia') }}</option>
+      </select>
     </div>
+  
   </div>
+
+    <template #footer>
+      <div class="flex justify-end gap-3">
+        <AppButton variant="secondary" size="md" @click="isAddModalOpen = false">{{ $tv('Cancelar') }}</AppButton>
+        <AppButton variant="primary" size="md" :loading="isSubmittingExpense" @click="handleCreateExpense">
+          {{ isSubmittingExpense ? "Guardando..." : $tv('Guardar Gasto') }}
+        </AppButton>
+      </div>
+    </template>
+  </BaseModal>
 </template>
 
 <script setup>
@@ -365,9 +337,9 @@
 // 🌟 分类标签智能配色（适配深色模式）
 const getCategoryColorClass = (category) => {
   const cat = String(category || "").toLowerCase();
-  if (cat.includes("alquiler") || cat.includes("renta")) return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-transparent";
-  if (cat.includes("nomina") || cat.includes("sueldo") || cat.includes("salario")) return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-transparent";
-  if (cat.includes("servicio") || cat.includes("luz") || cat.includes("agua")) return "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-transparent";
+  if (cat.includes("alquiler") || cat.includes("renta")) return "bg-accent/10 text-accent  border-transparent";
+  if (cat.includes("nomina") || cat.includes("sueldo") || cat.includes("salario")) return "bg-success/10 text-success  border-transparent";
+  if (cat.includes("servicio") || cat.includes("luz") || cat.includes("agua")) return "bg-warning/10 text-warning  border-transparent";
   if (cat.includes("logistica") || cat.includes("flete") || cat.includes("transporte")) return "bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-transparent";
   return "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-transparent";
 };
@@ -376,6 +348,7 @@ const searchQuery = ref("");
 const expenseStartDate = ref("");
 const expenseEndDate = ref("");
 
+import { formatMoney, formatNumber } from "../utils/money";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
@@ -385,7 +358,9 @@ import {
   Banknote,
   Plus,
   TrendingDown,
+  X,
 } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
 import BaseInput from "./ui/BaseInput.vue";
@@ -399,6 +374,7 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import ActionButton from "./ui/ActionButton.vue";
 
 const { t } = useI18n();
@@ -503,14 +479,14 @@ const fetchExpenses = async () => {
 
 
 const expenseColumns = computed(() => [
-  { key: 'expense_date', label: tExt.value.colDate, headerClass: 'py-4 px-6', cellClass: 'py-4 px-6' },
-  { key: 'category', label: tExt.value.colCategory, headerClass: 'py-4 px-6', cellClass: 'py-4 px-6' },
-  { key: 'description', label: tExt.value.colDesc, headerClass: 'py-4 px-6', cellClass: 'py-4 px-6' },
-  { key: 'amount', label: tExt.value.colAmount, headerClass: 'py-4 px-6', cellClass: 'py-4 px-6' },
-  { key: 'amount_usd', label: tExt.value.colAmountUsd, headerClass: 'py-4 px-6', cellClass: 'py-4 px-6' },
-  { key: 'payment_method', label: tExt.value.colMethod, headerClass: 'py-4 px-6', cellClass: 'py-4 px-6' },
-  { key: 'created_by', label: tExt.value.colUser, headerClass: 'py-4 px-6', cellClass: 'py-4 px-6' },
-  { key: 'action', label: t.value.common.actions, headerClass: 'py-4 px-6 text-center', cellClass: 'py-4 px-6 text-center whitespace-nowrap', align: 'center' },
+  { key: 'expense_date', label: tExt.value.colDate, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'category', label: tExt.value.colCategory, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'description', label: tExt.value.colDesc, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'amount', label: tExt.value.colAmount, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'amount_usd', label: tExt.value.colAmountUsd, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'payment_method', label: tExt.value.colMethod, headerClass: 'px-3', cellClass: 'px-3 whitespace-nowrap' },
+  { key: 'created_by', label: tExt.value.colUser, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'action', label: t.value.common.actions, headerClass: 'px-3 text-center', cellClass: 'px-3 text-center whitespace-nowrap', align: 'center' },
 ])
 
 const filteredExpenses = computed(() => {

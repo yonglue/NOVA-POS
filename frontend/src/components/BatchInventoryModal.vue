@@ -1,13 +1,13 @@
 <template>
-  <div :class="embedded ? '' : 'fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm md:p-6'" @click.self="!embedded && close()">
-    <section :class="embedded ? 'w-full flex flex-col' : 'flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl'">
+  <div :class="embedded ? '' : 'fixed inset-0 z-[80] flex items-center justify-center erp-modal-overlay p-3 md:p-6'" @click.self="!embedded && close()">
+    <section :class="embedded ? 'w-full flex flex-col' : 'flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl'">
       
-      <header v-if="!embedded" class="flex items-center justify-between border-b border-line px-5 py-4 md:px-7">
+      <header v-if="!embedded" class="flex items-center justify-between border-b border-line bg-surface-raised/50 px-6 py-4">
         <div>
           <h2 class="text-lg font-black text-primary">{{ dialogTitle }}</h2>
           <p class="mt-1 text-xs text-muted">{{ $tv("Escanee un código o busque por producto y presione Enter.") }}</p>
         </div>
-        <button type="button" class="rounded-lg px-3 py-2 text-muted hover:bg-surface-raised hover:text-primary" @click="close"><X :size="20" /></button>
+        <AppButton variant="ghost" size="sm" icon-only :icon="X" tooltip="Cerrar" @click="close" />
       </header>
 
       <div :class="embedded ? 'space-y-6' : 'min-h-0 flex-1 space-y-6 overflow-y-auto p-5 md:p-7'">
@@ -16,22 +16,22 @@
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="bg-surface-raised text-xs text-muted uppercase">
-                <th class="py-3 px-4 w-12 text-center border-r border-line">#</th>
-                <th class="py-3 px-4 border-r border-line w-64">{{ $tv('OEM / Producto') }}</th>
-                <th class="py-3 px-4 border-r border-line text-center w-24">{{ $tv('Stock') }}</th>
-                <th class="py-3 px-4 border-r border-line w-28 text-center">{{ $tv('Cant.') }}</th>
-                <th class="py-3 px-4 border-r border-line w-32">{{ $tv('Unidad') }}</th>
-                <th class="py-3 px-4 border-r border-line w-32 text-right">{{ $tv('Precio') }}</th>
-                <th class="py-3 px-4 border-r border-line w-32 text-right">{{ $tv('Subtotal') }}</th>
-                <th class="py-3 px-4 w-12 text-center"></th>
+                <th class=" px-4 w-12 text-center">#</th>
+                <th class=" px-4 w-64">{{ $tv('OEM / Producto') }}</th>
+                <th class=" px-4 text-center w-24">{{ $tv('Stock') }}</th>
+                <th class=" px-4 w-28 text-center">{{ $tv('Cant.') }}</th>
+                <th class=" px-4 w-32">{{ $tv('Unidad') }}</th>
+                <th class=" px-4 w-32 text-right">{{ $tv('Precio') }}</th>
+                <th class=" px-4 w-32 text-right">{{ $tv('Subtotal') }}</th>
+                <th class=" px-4 w-12 text-center"></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-line text-sm">
               <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : ''">
-                <td class="py-1 px-4 text-center font-mono text-muted border-r border-line">{{ index + 1 }}</td>
+                <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
                 
                 <!-- 1. OEM 列 -->
-                <td class="py-1 px-2 border-r border-line relative">
+                <td class=" px-2 relative">
                   <input
                     :ref="el => setOemRef(el, index)"
                     v-model="row.oemQuery"
@@ -40,7 +40,7 @@
                     @focus="handleFocus(index)"
                     type="text"
                     :placeholder="$tv('Buscar OEM...')"
-                    class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-slate-300"
+                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
                   />
                   
                   <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="absolute z-50 left-0 right-0 mt-1 bg-surface border border-line rounded-lg shadow-xl overflow-hidden" style="top: 100%;">
@@ -57,32 +57,32 @@
                 </td>
                 
                 <!-- 2. 库存只读 -->
-                <td class="py-1 px-4 border-r border-line text-center">
+                <td class=" px-4 text-center">
                   <span v-if="row.part" :class="isInsufficient(row) ? 'text-danger font-bold' : 'text-muted'">{{ row.part.stock }}</span>
                   <span v-else>-</span>
                 </td>
 
                 <!-- 3. 数量列 -->
-                <td class="py-1 px-2 border-r border-line">
+                <td class=" px-2">
                   <input
                     :ref="el => setQtyRef(el, index)"
                     v-model.number="row.quantity"
                     @keydown="handleQtyKeydown($event, index)"
                     @focus="handleFocus(index)"
                     type="number" min="1"
-                    class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-slate-300"
+                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
                     :disabled="!row.part"
                   />
                 </td>
 
                 <!-- 4. 单位列 -->
-                <td class="py-1 px-2 border-r border-line">
+                <td class=" px-2">
                   <select
                     :ref="el => setUnitRef(el, index)"
                     v-model="row.unit"
                     @keydown="handleUnitKeydown($event, index)"
                     @focus="handleFocus(index)"
-                    class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary"
+                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary"
                     :disabled="!row.part"
                   >
                     <option value="base">{{ $tv('Unidad') }}</option>
@@ -91,29 +91,36 @@
                 </td>
 
                 <!-- 5. 价格列 -->
-                <td class="py-1 px-2 border-r border-line">
+                <td class=" px-2">
                   <input
                     :ref="el => setPriceRef(el, index)"
                     v-model.number="row.unit_price"
                     @keydown="handlePriceKeydown($event, index)"
                     @focus="handleFocus(index)"
                     type="number" step="0.01"
-                    class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-secondary placeholder-slate-300"
+                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-secondary placeholder-muted placeholder:font-normal"
                     :disabled="!row.part"
                   />
                 </td>
 
                 <!-- 6. 小计 -->
-                <td class="py-1 px-4 border-r border-line text-right font-mono font-bold text-accent">
+                <td class=" px-4 text-right font-mono font-bold text-accent">
                   <span v-if="row.part">${{ lineTotal(row).toFixed(2) }}</span>
                   <span v-else>-</span>
                 </td>
 
                 <!-- 7. 删除 -->
-                <td class="py-1 px-2 text-center">
-                  <button v-if="row.part" @click="clearRow(index)" class="p-2 text-muted hover:text-danger rounded-lg hover:bg-danger/10 transition-colors" title="Eliminar">
-                    <Trash2 :size="16" />
-                  </button>
+                <td class=" px-2 text-center">
+                  <AppButton
+                    v-if="row.part"
+                    variant="ghost"
+                    size="xs"
+                    icon-only
+                    class="text-muted hover:text-danger hover:bg-danger/10"
+                    :icon="Trash2"
+                    tooltip="Eliminar"
+                    @click="clearRow(index)"
+                  />
                 </td>
               </tr>
             </tbody>
@@ -138,18 +145,18 @@
         </div>
       </div>
 
-      <footer :class="embedded ? 'flex items-center justify-between gap-4 mt-6 pt-4 border-t border-line' : 'flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface-raised/50 px-5 py-4 md:px-7'">
+      <footer :class="embedded ? 'flex items-center justify-between gap-4 mt-6 pt-4 border-t border-line' : 'flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface-raised/50 px-6 py-4'">
         <div class="flex items-center">
           <span class="text-sm font-bold text-secondary mr-3">{{ $tv('Total del movimiento') }}</span>
           <strong class="font-mono text-xl text-primary">${{ totalAmount.toFixed(2) }}</strong>
         </div>
         <div class="flex gap-2">
-          <button v-if="!embedded" type="button" class="rounded-xl border border-line px-5 py-3 text-sm font-bold text-secondary hover:bg-surface" :disabled="isSubmitting" @click="close">
+          <AppButton v-if="!embedded" variant="secondary" size="lg" :disabled="isSubmitting" @click="close">
             {{ $tv("Cancelar") }}
-          </button>
-          <button type="button" class="px-8 py-3 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-sm shadow-sm transition-all disabled:opacity-50" :disabled="!canSubmit" @click="submit">
+          </AppButton>
+          <AppButton variant="primary" size="lg" :loading="isSubmitting" :disabled="!canSubmit" @click="submit">
             {{ isSubmitting ? 'Procesando...' : submitLabel }}
-          </button>
+          </AppButton>
         </div>
       </footer>
     </section>
@@ -162,6 +169,7 @@ import { Trash2, X } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
+import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
   embedded: { type: Boolean, default: false },

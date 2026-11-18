@@ -3,6 +3,7 @@
 import { AlertTriangle } from "lucide-vue-next";
 
 import BaseModal from "./ui/BaseModal.vue";
+import AppButton from "./ui/AppButton.vue";
 
 defineProps({
   visible: { type: Boolean, default: false },
@@ -38,23 +39,8 @@ defineEmits(["cancel", "confirm"]);
 
     <template #footer>
       <div class="flex justify-end gap-3 w-full">
-        <button
-          @click="$emit('cancel')"
-          class="px-5 py-2.5 bg-surface-muted hover:bg-surface-raised text-secondary rounded-xl text-sm font-bold transition-colors cursor-pointer"
-        >
-          {{ cancelText }}
-        </button>
-        <button
-          @click="$emit('confirm')"
-          :class="[
-            'px-5 py-2.5 text-white rounded-xl text-sm font-bold transition-colors cursor-pointer',
-            isDanger
-              ? 'bg-danger hover:bg-red-600'
-              : 'bg-accent hover:bg-accent-hover',
-          ]"
-        >
-          {{ confirmText }}
-        </button>
+        <AppButton variant="secondary" size="md" @click="$emit('cancel')">{{ cancelText }}</AppButton>
+        <AppButton :variant="isDanger ? 'danger' : 'primary'" size="md" @click="$emit('confirm')">{{ confirmText }}</AppButton>
       </div>
     </template>
   </BaseModal>

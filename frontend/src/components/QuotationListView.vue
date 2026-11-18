@@ -59,25 +59,43 @@
         </template>
 
         <template #cell-status="{ row }">
-          <span v-if="row.converted_order_id" class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <span v-if="row.converted_order_id" class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-success/10 text-success ">
             {{ $tv('Convertida') }}
           </span>
-          <span v-else class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <span v-else class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-warning/10 text-warning ">
             Pendiente
           </span>
         </template>
 
         <template #cell-action="{ row }">
           <div class="flex items-center justify-center gap-2" @click.stop>
-            <button v-if="activeTab === 'pending'" @click="loadToPos(row)" :title="$tv('Cargar a Caja')" class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer">
-              <ShoppingCart :size="16" />
-            </button>
-            <button @click="downloadPdf(row)" :title="$tv('Descargar PDF')" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 transition-colors cursor-pointer">
-              <FileText :size="16" />
-            </button>
-            <button @click="deleteQuotation(row)" :title="$tv('Eliminar')" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 transition-colors cursor-pointer">
-              <Trash2 :size="16" />
-            </button>
+            <AppButton
+              v-if="activeTab === 'pending'"
+              variant="ghost"
+              size="xs"
+              icon-only
+              class="text-success hover:bg-success/10"
+              :icon="ShoppingCart"
+              :tooltip="$tv('Cargar a Caja')"
+              @click="loadToPos(row)"
+            />
+            <AppButton
+              variant="ghost"
+              size="xs"
+              icon-only
+              :icon="FileText"
+              :tooltip="$tv('Descargar PDF')"
+              @click="downloadPdf(row)"
+            />
+            <AppButton
+              variant="ghost"
+              size="xs"
+              icon-only
+              class="text-danger hover:bg-danger/10"
+              :icon="Trash2"
+              :tooltip="$tv('Eliminar')"
+              @click="deleteQuotation(row)"
+            />
           </div>
         </template>
       </BaseTable>
@@ -90,6 +108,7 @@ import { ref, computed, onMounted } from "vue";
 import { localize, localizeTemplate } from "../composables/useI18n";
 
 import { FileText, Trash2, ShoppingCart } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
@@ -107,12 +126,12 @@ const quotations = ref([]);
 const searchQuery = ref("");
 
 const columns = computed(() => [
-  { key: "quotation_no", label: localize("Nro. Cotización"), headerClass: "py-3 px-4 w-32", cellClass: "py-3 px-4" },
-  { key: "client_name", label: localize("Cliente"), headerClass: "py-3 px-4", cellClass: "py-3 px-4" },
-  { key: "total_usd", label: localize("Total"), headerClass: "py-3 px-4 text-right", cellClass: "py-3 px-4 text-right", align: "right" },
-  { key: "timestamp", label: localize("Fecha"), headerClass: "py-3 px-4 w-40", cellClass: "py-3 px-4" },
-  { key: "status", label: localize("Estado"), headerClass: "py-3 px-4 w-28", cellClass: "py-3 px-4" },
-  { key: "action", label: localize("Acción"), headerClass: "py-3 px-4 w-32 text-center", cellClass: "py-3 px-4 text-center", align: "center" }
+  { key: "quotation_no", label: localize("Nro. Cotización"), headerClass: "px-3 w-44", cellClass: "px-3 whitespace-nowrap" },
+  { key: "client_name", label: localize("Cliente"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "total_usd", label: localize("Total"), headerClass: "px-3 text-right", cellClass: "px-3 text-right whitespace-nowrap", align: "right" },
+  { key: "timestamp", label: localize("Fecha"), headerClass: "px-3 w-44", cellClass: "px-3 whitespace-nowrap" },
+  { key: "status", label: localize("Estado"), headerClass: "px-3 w-28", cellClass: "px-3" },
+  { key: "action", label: localize("Acción"), headerClass: "px-3 w-32 text-center", cellClass: "px-3 text-center", align: "center" }
 ]);
 
 const filteredQuotations = computed(() => {

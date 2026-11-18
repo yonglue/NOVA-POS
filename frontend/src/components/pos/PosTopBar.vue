@@ -18,7 +18,7 @@
         @keydown="$emit('search-keydown', $event)"
         type="text"
         :placeholder="t.pos.searchPlaceholder"
-        class="w-full h-12 bg-surface-raised/50 hover:bg-surface-raised focus:bg-surface dark:focus:bg-slate-900 border border-line focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-xl pl-11 pr-4 text-sm text-primary placeholder-slate-400 outline-none font-mono shadow-sm transition-all font-bold"
+        class="w-full h-12 bg-surface-raised/50 hover:bg-surface-raised focus:bg-surface border border-line focus:border-accent focus:ring-2 focus:ring-accent/20 rounded-md pl-11 pr-4 text-sm text-primary placeholder:text-muted outline-none font-mono shadow-sm transition-all font-bold"
       />
     </div>
 
@@ -30,13 +30,13 @@
         data-testid="pos-client-btn"
         @click="$emit('open-client-modal')"
         type="button"
-        class="w-full h-12 flex items-center justify-between bg-blue-500/10 /20 hover:bg-blue-100/80 dark:hover:bg-blue-900/40 border /50 px-3.5 rounded-xl shadow-sm transition-all group overflow-hidden cursor-pointer"
+        class="w-full h-12 flex items-center justify-between bg-accent/10 hover:bg-accent/15 border border-accent/25 px-3.5 rounded-md transition-colors group overflow-hidden cursor-pointer"
       >
         <div class="flex items-center gap-3 truncate w-full">
           <div
-            class="w-8 h-8 rounded-full bg-blue-100/50 flex items-center justify-center shrink-0"
+            class="w-8 h-8 rounded-sm bg-accent/15 flex items-center justify-center shrink-0"
           >
-            <User :size="16" class="text-accent dark:text-accent" />
+            <User :size="16" class="text-accent" />
           </div>
           <div
             class="flex flex-col text-left truncate leading-tight flex-1"
@@ -59,19 +59,17 @@
               >
               <span
                 v-if="selectedClientDetails?.debt > 0"
-                class="text-rose-500 dark:text-rose-400 dark:text-rose-400 font-bold shrink-0"
+                class="text-danger  font-bold shrink-0"
               >
-                {{ $tv('Deuda') }}: {{
-                  selectedClientDetails.debt.toFixed(2)
-                }}
+                {{ $tv('Deuda') }}: {{ formatMoney(selectedClientDetails.debt) }}
               </span>
             </div>
           </div>
         </div>
         <div
-          class="shrink-0 text-blue-400 group-hover:text-accent dark:text-accent dark:group-hover:text-blue-300 ml-2"
+          class="shrink-0 text-accent/70 group-hover:text-accent ml-2"
         >
-          <ChevronDown :size="18" />
+          <ChevronDown :size="16" />
         </div>
       </button>
 
@@ -81,7 +79,7 @@
         data-testid="pos-client-btn"
         @click="$emit('open-client-modal')"
         type="button"
-        class="w-full h-12 flex items-center justify-between bg-surface-raised/50 border border-dashed border-line-strong hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-500/10 hover:bg-surface-raised text-muted rounded-xl px-4 text-sm font-bold transition-all shadow-sm cursor-pointer"
+        class="w-full h-12 flex items-center justify-between bg-surface-raised border border-dashed border-line-strong hover:border-accent hover:text-accent rounded-md px-4 text-sm font-bold transition-colors cursor-pointer"
       >
         <div class="flex items-center gap-2 truncate">
           <Search :size="16" />
@@ -99,6 +97,7 @@
 <script setup>
 import { ref } from "vue";
 import { Search, User, ChevronDown } from "lucide-vue-next";
+import { formatMoney } from "../../utils/money";
 
 defineProps({
   modelValue: { type: String, default: "" },

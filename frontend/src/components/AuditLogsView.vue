@@ -43,18 +43,12 @@
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <button
-          @click="exportAuditLogsCsv"
-          class="flex items-center justify-center gap-2 h-10 bg-emerald-500/10 dark:bg-emerald-950/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border px-4 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
-        >
+        <AppButton variant="secondary" size="md" :icon="Download" @click="exportAuditLogsCsv">
           {{ tExt.exportBtn }}
-        </button>
-        <button
-          @click="fetchLogs"
-          class="flex items-center justify-center gap-2 h-10 bg-surface border border-line hover:bg-surface-raised text-primary px-4 rounded-xl text-xs font-bold transition-all cursor-pointer"
-        >
+        </AppButton>
+        <AppButton variant="secondary" size="md" :icon="RefreshCw" @click="fetchLogs">
           {{ t.common.refresh }}
-        </button>
+        </AppButton>
       </div>
     </div>
 
@@ -76,7 +70,7 @@
           :columns="logColumns"
           :data="paginatedLogs"
           :emptyText="tExt.emptyData"
-          minWidth="min-w-[900px]"
+          minWidth="min-w-[1120px]"
         >
           <template #cell-id="{ row: log }">
             <span class="font-mono text-muted">#{{ log.id }}</span>
@@ -88,12 +82,12 @@
             </div>
           </template>
           <template #cell-role="{ row: log }">
-            <span class="px-2.5 py-1 rounded-md font-bold text-[10px] border tracking-wide uppercase" :class="getRoleColorClass(log.role)">
+            <span class="whitespace-nowrap px-2 py-0.5 rounded-sm font-bold text-[11px] border tracking-wide uppercase" :class="getRoleColorClass(log.role)">
               {{ log.role || "" }}
             </span>
           </template>
           <template #cell-action="{ row: log }">
-            <span class="font-mono font-semibold text-primary px-2.5 py-1 rounded-md text-[11px] border" :class="getActionColorClass(log.action)">
+            <span class="whitespace-nowrap font-mono font-semibold text-primary px-2 py-0.5 rounded-sm text-[11px] border" :class="getActionColorClass(log.action)">
               {{ getActionLabel(log.action) }}
             </span>
           </template>
@@ -136,65 +130,49 @@
               :max="totalPages"
               v-model.number="jumpPageInput"
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ totalPages }} {{ tExt.pageSuffix }}</span
             >
-            <button
-              @click="handleJumpPage"
-              class="bg-accent/10  /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
-            >
-              {{ "Ir" }}
-            </button>
+            <AppButton variant="secondary" size="xs" @click="handleJumpPage">Ir</AppButton>
           </div>
 
           <div class="flex items-center gap-1.5">
-            <button
-              @click="currentPage--"
-              :disabled="currentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
-            >
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">
               {{ $tv('Anterior') }}
-            </button>
+            </AppButton>
             <span class="px-3 py-1 font-mono font-bold text-primary">
               {{ currentPage }} / {{ totalPages }}
             </span>
-            <button
-              @click="currentPage++"
-              :disabled="currentPage === totalPages"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
-            >
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">
               {{ $tv('Siguiente') }}
-            </button>
+            </AppButton>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 精美现代提示弹窗 -->
-    <div
-      v-if="warningModalVisible"
-      class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+    <!-- 提示弹窗 -->
+    <BaseModal
+      :visible="warningModalVisible"
+      :title="tExt.tipTitle"
+      size="sm"
+      body-class="p-6 space-y-4 text-center"
+      @update:visible="warningModalVisible = $event"
     >
-      <div
-        class="bg-surface rounded-xl shadow-2xl max-w-sm w-full overflow-hidden border border-line p-6 space-y-5 text-center animate-in fade-in zoom-in-95 duration-150"
-      >
-        <div
-          class="w-12 h-12 rounded-xl bg-amber-500 mx-auto flex items-center justify-center text-white shadow-sm text-xl font-bold"
-        ></div>
-        <div class="space-y-1">
-          <h3 class="font-bold text-base text-primary">{{ tExt.tipTitle }}</h3>
-          <p class="text-xs text-muted leading-relaxed">{{ warningMessage }}</p>
-        </div>
-        <button
-          @click="warningModalVisible = false"
-          class="w-full py-3 bg-slate-900 hover:bg-surface-raised text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer"
-        >
-          {{ t.common.confirm }}
-        </button>
+      <div class="w-10 h-10 rounded-lg bg-warning/10 text-warning mx-auto flex items-center justify-center">
+        <AlertTriangle :size="20" />
       </div>
-    </div>
+      <p class="text-xs text-muted leading-relaxed">{{ warningMessage }}</p>
+      <template #footer>
+        <div class="flex justify-end">
+          <AppButton variant="primary" size="md" @click="warningModalVisible = false">
+            {{ t.common.confirm }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -216,7 +194,9 @@ import {
   Edit3,
   ShieldAlert,
 } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
@@ -477,7 +457,7 @@ const getActionColorClass = (code) => {
       "CREATE_PART",
     ].includes(code)
   ) {
-    return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-transparent";
+    return "bg-success/10 text-success  border-transparent";
   }
   if (
     [
@@ -487,7 +467,7 @@ const getActionColorClass = (code) => {
       "DELETE_QUOTATION",
     ].includes(code)
   ) {
-    return "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-transparent";
+    return "bg-danger/10 text-danger  border-transparent";
   }
   if (
     [
@@ -497,7 +477,7 @@ const getActionColorClass = (code) => {
       "UPDATE_QUOTATION",
     ].includes(code)
   ) {
-    return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-transparent";
+    return "bg-accent/10 text-accent  border-transparent";
   }
   return "bg-surface-muted text-secondary border-transparent";
 };
@@ -507,9 +487,9 @@ const getRoleColorClass = (role) => {
   if (role === "super_admin")
     return "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-transparent";
   if (role === "admin")
-    return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-transparent";
+    return "bg-accent/10 text-accent  border-transparent";
   if (role === "cashier")
-    return "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-transparent";
+    return "bg-warning/10 text-warning  border-transparent";
   return "bg-surface-muted text-secondary border-transparent";
 };
 
@@ -604,12 +584,12 @@ const totalPages = computed(() => {
 
 
 const logColumns = computed(() => [
-  { key: 'id', label: tExt.value.colId, headerClass: 'px-6 py-3 w-16', cellClass: 'px-6 py-4' },
-  { key: 'username', label: tExt.value.colUser, headerClass: 'px-6 py-3', cellClass: 'px-6 py-4' },
-  { key: 'role', label: tExt.value.colRole, headerClass: 'px-6 py-3', cellClass: 'px-6 py-4' },
-  { key: 'action', label: tExt.value.colAction, headerClass: 'px-6 py-3', cellClass: 'px-6 py-4' },
-  { key: 'details', label: tExt.value.colDetails, headerClass: 'px-6 py-3', cellClass: 'px-6 py-4' },
-  { key: 'created_at', label: tExt.value.colTime, headerClass: 'px-6 py-3 text-right', cellClass: 'px-6 py-4 text-right', align: 'right' },
+  { key: 'id', label: tExt.value.colId, headerClass: 'px-3 w-16', cellClass: 'px-3' },
+  { key: 'username', label: tExt.value.colUser, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'role', label: tExt.value.colRole, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'action', label: tExt.value.colAction, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'details', label: tExt.value.colDetails, headerClass: 'px-3', cellClass: 'px-3 min-w-[320px] whitespace-nowrap' },
+  { key: 'created_at', label: tExt.value.colTime, headerClass: 'px-3 text-right whitespace-nowrap', cellClass: 'px-3 text-right whitespace-nowrap', align: 'right' },
 ])
 
 const paginatedLogs = computed(() => {

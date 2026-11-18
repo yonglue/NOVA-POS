@@ -3,7 +3,7 @@
   <div class="space-y-6 max-w-[96rem] mx-auto">
     <!-- 欢迎横幅 (恢复经典的蓝紫渐变，与系统主色调完美统一) -->
     <div
-      class="bg-gradient-to-r from-blue-700 to-indigo-800 dark:from-blue-900 dark:to-indigo-900 rounded-xl p-5 sm:p-6 text-white shadow-sm border flex flex-col justify-center transition-colors"
+      class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-5 sm:p-6 text-white shadow-sm border flex flex-col justify-center transition-colors"
     >
       <div class="relative z-10 flex flex-col justify-center items-start px-8 py-3 md:py-4 w-full">
         <div class="space-y-1">
@@ -18,7 +18,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
       <!-- 卡片 1 (统一主色调底) -->
       <div
-        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-blue-400 dark:hover:border-blue-600 transition-colors duration-200 flex flex-col justify-between"
+        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200 flex flex-col justify-between"
       >
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-muted uppercase tracking-wider">{{
@@ -32,17 +32,17 @@
         </div>
         <div class="mt-4">
           <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
-            $ {{ formatNumber(stats.total_inventory_usd) }}
+            {{ formatMoney(stats.total_inventory_usd) }}
           </div>
           <div class="text-xs text-muted font-mono mt-1">
-            Bs. {{ formatNumber(stats.total_inventory_bs) }}
+            {{ formatBsAmount(stats.total_inventory_bs) }}
           </div>
         </div>
       </div>
 
       <!-- 卡片 2 (统一主色调底) -->
       <div
-        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-blue-400 dark:hover:border-blue-600 transition-colors duration-200 flex flex-col justify-between"
+        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200 flex flex-col justify-between"
       >
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-muted uppercase tracking-wider">{{
@@ -56,17 +56,17 @@
         </div>
         <div class="mt-4">
           <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
-            $ {{ formatNumber(stats.total_sales_usd) }}
+            {{ formatMoney(stats.total_sales_usd) }}
           </div>
           <div class="text-xs text-muted font-mono mt-1">
-            Bs. {{ formatNumber(stats.total_sales_bs) }}
+            {{ formatBsAmount(stats.total_sales_bs) }}
           </div>
         </div>
       </div>
 
       <!-- 卡片 3 (统一主色调底) -->
       <div
-        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-blue-400 dark:hover:border-blue-600 transition-colors duration-200 flex flex-col justify-between"
+        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200 flex flex-col justify-between"
       >
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-muted uppercase tracking-wider">{{
@@ -91,20 +91,20 @@
 
       <!-- 卡片 4 (保留唯一需要警示的红色) -->
       <div
-        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-blue-400 dark:hover:border-blue-600 transition-colors duration-200 flex flex-col justify-between"
+        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200 flex flex-col justify-between"
       >
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-muted uppercase tracking-wider">{{
             t.dashboard.warningTitle
           }}</span>
           <div
-            class="w-10 h-10 rounded-lg bg-rose-500/10 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 flex items-center justify-center"
+            class="w-10 h-10 rounded-lg bg-danger/10  text-danger  flex items-center justify-center"
           >
             <AlertTriangle :size="20" />
           </div>
         </div>
         <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 font-mono">
+          <div class="text-2xl sm:text-3xl font-black text-danger  font-mono">
             {{ stats.low_stock_count || 0 }}
             <span class="text-sm">{{ tExt.itemsUnit }}</span>
           </div>
@@ -117,41 +117,42 @@
 
     <!-- 应付账款概览横幅 -->
     <div
-      class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-blue-400 dark:hover:border-blue-600 transition-colors duration-200"
+      class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200"
     >
       <div class="flex items-center justify-between mb-4">
         <h3 class="font-bold text-primary text-base flex items-center gap-2">
-          <ClipboardList :size="18" class="text-accent dark:text-accent" />
+          <ClipboardList :size="16" class="text-accent dark:text-accent" />
           {{ tExt.payablesTitle }}
         </h3>
-        <button
+        <AppButton
+          variant="link"
+          size="xs"
           @click="$emit('navigate', 'procurement')"
-          class="text-xs font-bold text-accent dark:text-accent hover:text-accent-hover flex items-center gap-1 transition-colors cursor-pointer"
         >
           {{ tExt.viewDetails }} →
-        </button>
+        </AppButton>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div class="bg-surface border border-line rounded-lg p-3">
           <div
-            class="text-[10px] font-bold text-rose-600 dark:text-rose-400 dark:text-rose-400 uppercase tracking-wider mb-1"
+            class="text-[10px] font-bold text-danger  uppercase tracking-wider mb-1"
           >
             {{ tExt.payablesTotal }}
           </div>
-          <div class="font-mono font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 text-xl">
-            ${{ payablesStats.total.toFixed(2) }}
+          <div class="font-mono font-black text-danger  text-xl">
+            {{ formatMoney(payablesStats.total) }}
           </div>
         </div>
         <div
           class="bg-surface border border-line rounded-lg p-3"
         >
           <div
-            class="text-[10px] font-bold text-amber-600 dark:text-amber-500 dark:text-amber-500 uppercase tracking-wider mb-1"
+            class="text-[10px] font-bold text-warning  uppercase tracking-wider mb-1"
           >
             {{ tExt.payablesDueSoon }}
           </div>
-          <div class="font-mono font-black text-amber-600 dark:text-amber-500 dark:text-amber-500 text-xl">
-            ${{ payablesStats.dueSoon.toFixed(2) }}
+          <div class="font-mono font-black text-warning  text-xl">
+            {{ formatMoney(payablesStats.dueSoon) }}
           </div>
         </div>
         <div class="bg-surface-raised/50 border border-line rounded-lg p-3">
@@ -161,7 +162,7 @@
             {{ tExt.payablesOverdue }}
           </div>
           <div class="font-mono font-black text-primary text-xl">
-            ${{ payablesStats.overdue.toFixed(2) }}
+            {{ formatMoney(payablesStats.overdue) }}
           </div>
         </div>
         <div class="bg-surface-raised/50 border border-line rounded-lg p-3">
@@ -181,7 +182,7 @@
     <div class="bg-surface rounded-xl p-5 border border-line shadow-sm">
       <div class="flex items-center justify-between mb-4">
         <h3 class="font-bold text-primary text-base flex items-center gap-2">
-          <TrendingUp :size="18" class="text-accent dark:text-accent" />
+          <TrendingUp :size="16" class="text-accent dark:text-accent" />
           {{ tExt.chartTitle }}
         </h3>
         <!-- 日期选择器 -->
@@ -220,12 +221,14 @@ import {
   Boxes,
   ClipboardList,
 } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 
 const { currentLang } = useI18n();
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch } from "../utils/api";
+import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import TrendChart from "./TrendChart.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
@@ -316,14 +319,6 @@ const chartData = computed(() => {
   }
   return { dates, amounts };
 });
-
-const formatNumber = (val) => {
-  const num = Number(val) || 0;
-  return num.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
 
 const tExt = computed(() => {
   return localize({

@@ -16,11 +16,7 @@
         </div>
       </div>
       <div class="flex items-center gap-3 shrink-0">
-        <button
-          @click="openDrawer('create')"
-          class="px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2 cursor-pointer"
-        >
-          <span class="text-base leading-none">+</span> {{ $tv('Nuevo Empleado') }} </button>
+        <AppButton variant="primary" size="md" :icon="Plus" @click="openDrawer('create')">{{ $tv('Nuevo Empleado') }}</AppButton>
       </div>
     </div>
 
@@ -110,22 +106,26 @@
 
       <template #footer>
         <div class="p-4 border-t border-line bg-surface shrink-0 flex gap-3">
-          <button
+          <AppButton
             type="button"
+            variant="secondary"
+            size="md"
+            class="flex-1"
             @click="drawerVisible = false"
-            class="flex-1 py-2.5 bg-surface-raised hover:bg-surface-muted text-secondary rounded-xl font-bold text-xs transition-colors"
           >
             {{ t.common.cancel || $tv('Cancelar') }}
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             type="submit"
             form="staff-form"
-            :disabled="isSubmittingStaff"
-            class="flex-1 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+            variant="primary"
+            size="md"
+            class="flex-1"
+            :loading="isSubmittingStaff"
           >
             <div v-if="isSubmittingStaff" class="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
             {{ drawerMode === 'create' ? $tv("Crear Empleado") : $tv("Guardar Cambios") }}
-          </button>
+          </AppButton>
         </div>
       </template>
     </SideDrawer>
@@ -137,83 +137,62 @@
       <div class="px-6 py-4 border-b border-line bg-surface-raised/50">
         <h3 class="font-bold text-sm text-primary">{{ t.staff.listTitle }}</h3>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[700px]">
-          <thead>
-            <tr
-              class="bg-surface-raised border-b border-line text-[11px] font-bold text-muted uppercase tracking-wider"
-            >
-              <th class="px-6 py-3 w-16">{{ t.staff.colId }}</th>
-              <th class="px-6 py-3">{{ t.staff.colUser }}</th>
-              <th class="px-6 py-3">{{ t.staff.colRole }}</th>
-              <th class="px-6 py-3">{{ t.staff.colPermissions }}</th>
-              <th class="px-6 py-3">{{ t.staff.colTime }}</th>
-              <th class="px-6 py-3 text-right">{{ t.common.actions }}</th>
-            </tr>
-          </thead>
-          <tbody
-            class="divide-y divide-slate-100 dark:divide-slate-700 text-xs"
+      <BaseTable
+        :columns="staffColumns"
+        :data="staffList"
+        embedded
+        min-width="min-w-[700px]"
+        :empty-text="t.staff.empty"
+        :empty-icon="Users"
+      >
+        <template #cell-id="{ row: s }">
+          <span class="font-mono text-xs text-muted">#{{ s.id }}</span>
+        </template>
+
+        <template #cell-username="{ row: s }">
+          <span class="font-bold text-primary">{{ s.username }}</span>
+        </template>
+
+        <template #cell-role="{ row: s }">
+          <span
+            class="whitespace-nowrap px-2 py-0.5 rounded-sm font-bold text-[11px] border"
+            :class="getRoleColorClass(s.role)"
+          >{{ getRoleLabel(s.role) }}</span>
+        </template>
+
+        <template #cell-permissions="{ row: s }">
+          <span
+            class="whitespace-nowrap inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-accent/25 bg-accent/10 text-[11px] font-mono font-semibold text-accent"
           >
-            <tr
-              v-for="s in staffList"
-              :key="s.id"
-              class="hover:bg-accent/10 dark:bg-accent/20 hover:bg-surface-raised/50 transition-colors"
+            {{ s.permissions ? s.permissions.length : 0 }} {{ t.staff.permissionCount }}
+          </span>
+        </template>
+
+        <template #cell-created_at="{ row: s }">
+          <span class="font-mono text-xs text-muted">{{ s.created_at }}</span>
+        </template>
+
+        <template #cell-actions="{ row: s }">
+          <div class="flex items-center justify-end gap-1.5">
+            <AppButton size="xs" variant="secondary" @click.stop="openDrawer('edit', s)">
+              {{ $tv('Editar') }}
+            </AppButton>
+            <AppButton
+              size="xs"
+              variant="ghost"
+              class="text-danger hover:bg-danger/10"
+              @click.stop="openDeleteStaffModal(s)"
             >
-              <td class="px-6 py-4 font-mono text-muted">
-                #{{ s.id }}
-              </td>
-              <td class="px-6 py-4 font-bold text-primary text-sm">
-                {{ s.username }}
-              </td>
-              <td class="px-6 py-4">
-                <span
-                  class="px-2.5 py-1 rounded-lg font-bold text-[10px] border"
-                  :class="getRoleColorClass(s.role)"
-                >
-                  {{ getRoleLabel(s.role) }}
-                </span>
-              </td>
-              <td class="px-6 py-4">
-                <span
-                  class="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 bg-indigo-500/10 dark:bg-indigo-950/30 /30 border border-indigo-100 px-2.5 py-1 rounded-md"
-                >
-                  <span></span> {{ s.permissions ? s.permissions.length : 0 }}
-                  {{ t.staff.permissionCount }}
-                </span>
-              </td>
-              <td class="px-6 py-4 font-mono text-muted">{{ s.created_at }}</td>
-              <td class="px-6 py-4 text-right">
-                <div class="flex items-center justify-end gap-2">
-                  <button
-                    @click.stop="openDrawer('edit', s)"
-                    class="px-3 py-1.5 bg-blue-500/10 dark:bg-blue-950/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 border border-blue-100 rounded-lg font-bold transition-colors cursor-pointer"
-                  > {{ $tv('Editar') }} </button>
-                  <button
-                    @click.stop="openDeleteStaffModal(s)"
-                    class="px-3 py-1.5 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-100 rounded-lg font-bold transition-colors cursor-pointer"
-                  >
-                    {{ t.common.delete }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="staffList.length === 0">
-              <td
-                colspan="6"
-                class="px-6 py-12 text-center text-muted"
-              >
-                {{ t.staff.empty }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+              {{ t.common.delete }}
+            </AppButton>
+          </div>
+        </template>
+      </BaseTable>
     </div>
 
     <!-- 删除确认弹窗 -->
     <ConfirmDialog
       :visible="deleteStaffModalVisible"
-      overlay-class="bg-slate-900/40"
       :title="t.common.confirm"
       :message="
         targetStaffForDelete
@@ -235,6 +214,8 @@ const staffSearchQuery = ref("");
 
 
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import AppButton from "./ui/AppButton.vue";
 
 import {
   Users,
@@ -244,6 +225,7 @@ import {
   Plus,
   CheckCircle2,
   ShieldCheck,
+  X,
 } from "lucide-vue-next";
 import PageHeader from "./ui/PageHeader.vue";
 import SideDrawer from "./SideDrawer.vue";
@@ -258,6 +240,15 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import { useNotifications } from "../composables/useNotifications";
 
 const { t } = useI18n();
+
+const staffColumns = computed(() => [
+  { key: "id", label: t.value.staff.colId, headerClass: "px-3 w-16", cellClass: "px-3" },
+  { key: "username", label: t.value.staff.colUser, headerClass: "px-3", cellClass: "px-3" },
+  { key: "role", label: t.value.staff.colRole, headerClass: "px-3", cellClass: "px-3" },
+  { key: "permissions", label: t.value.staff.colPermissions, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "created_at", label: t.value.staff.colTime, headerClass: "px-3", cellClass: "px-3" },
+  { key: "actions", label: t.value.common.actions, align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
 const { showToast } = useNotifications();
 const staffList = ref([]);
 
@@ -341,12 +332,12 @@ const getRoleLabel = (roleVal) => {
 
 const getRoleColorClass = (roleVal) => {
   if (roleVal === "cashier")
-    return "bg-amber-500/10 dark:bg-amber-950/30 /30 text-amber-700 dark:text-amber-400  border-transparent ";
+    return "bg-warning/10 text-warning border-warning";
   if (roleVal === "warehouse")
-    return "bg-emerald-500/10 dark:bg-emerald-950/30 /30 text-emerald-700 dark:text-emerald-400  border-transparent ";
+    return "bg-success/10 text-success border-success";
   if (roleVal === "manager")
-    return "bg-purple-500/10 dark:bg-purple-950/30 /30 text-purple-700 dark:text-purple-400  border-transparent ";
-  return "bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent border-transparent ";
+    return "bg-purple-500/10 text-purple-700 border-purple-500/20";
+  return "bg-accent/10 text-accent border-accent/20";
 };
 
 const newStaff = ref({

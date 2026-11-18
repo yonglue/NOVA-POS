@@ -29,7 +29,7 @@
       </h1>
 
       <!-- 今日看板 -->
-      <div class="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl p-4 shadow-sm mb-3 flex items-center justify-between">
+      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm mb-3 flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
           <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
@@ -152,76 +152,76 @@
           <!-- 滚动内容区 -->
           <div class="flex-1 overflow-y-auto bg-surface-raised p-4 flex flex-col justify-center">
             <!-- 收据区 -->
-            <div ref="receiptRef" class="bg-white p-5 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
-              <div class="text-center border-b-2 border-gray-800 pb-3 mb-3 relative">
+            <div ref="receiptRef" class="receipt-paper bg-surface p-5 rounded-xl border border-line mx-auto w-full max-w-[400px] text-black shadow-sm">
+              <div class="text-center border-b-2 border-line-strong pb-3 mb-3 relative">
                 <!-- 已退款水印印章 -->
                 <div v-if="selectedOrder.status === 'REFUNDED'" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10 opacity-30 transform -rotate-12">
-                  <span class="text-4xl font-black text-rose-600 border-4 border-rose-600 px-4 py-2 rounded-xl tracking-widest uppercase">ANULADO</span>
+                  <span class="text-4xl font-black text-danger border-4 border-danger px-4 py-2 rounded-xl tracking-widest uppercase">ANULADO</span>
                 </div>
 
                 <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
-                <p class="text-xs font-bold text-gray-700">TOS ERP</p>
-                <p class="text-[10px] text-gray-500 mt-1">Valera, Trujillo - Venezuela</p>
-                <p class="text-[10px] text-gray-500">Fecha: {{ selectedOrder.time }}</p>
-                <p class="text-[10px] text-gray-500 font-mono mt-1">Pedido: {{ selectedOrder.orderId }}</p>
+                <p class="text-xs font-bold text-secondary">TOS ERP</p>
+                <p class="text-[10px] text-muted mt-1">Valera, Trujillo - Venezuela</p>
+                <p class="text-[10px] text-muted">Fecha: {{ selectedOrder.time }}</p>
+                <p class="text-[10px] text-muted font-mono mt-1">Pedido: {{ selectedOrder.orderId }}</p>
               </div>
               <div class="mb-3">
-                <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">{{ $tv("Datos del Cliente") }}</p>
+                <p class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ $tv("Datos del Cliente") }}</p>
                 <p class="font-black text-sm mt-0.5">{{ selectedOrder.clientName }}</p>
-                <p class="text-xs text-gray-700">Teléfono: {{ selectedOrder.client_phone || 'N/A' }}</p>
+                <p class="text-xs text-secondary">Teléfono: {{ selectedOrder.client_phone || 'N/A' }}</p>
               </div>
               <!-- 商品明细区：如果商品过多，内部滚动，不顶出底部的合计 -->
               <div class="max-h-[35vh] overflow-y-auto mb-3 pr-1 [&::-webkit-scrollbar]:hidden">
                 <table class="w-full text-left">
-                  <thead class="sticky top-0 bg-white shadow-sm z-10">
-                    <tr class="border-b border-gray-300 text-[10px] text-gray-500 uppercase">
-                      <th class="py-1">{{ $tv("Descripción") }}</th>
-                      <th class="py-1 text-center">Cant</th>
-                      <th class="py-1 text-right">{{ $tv('Subtotal') }}</th>
+                  <thead class="sticky top-0 bg-surface shadow-sm z-10">
+                    <tr class="border-b border-line-strong text-[10px] text-muted uppercase">
+                      <th class="">{{ $tv("Descripción") }}</th>
+                      <th class=" text-center">Cant</th>
+                      <th class=" text-right">{{ $tv('Subtotal') }}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="item in selectedOrder.items" :key="item.oem" class="border-b border-gray-100 text-xs">
-                      <td class="py-2 pr-2">
-                        <p class="font-bold text-gray-800">{{ item.name }}</p>
-                        <p class="text-[9px] text-gray-500 font-mono">{{ item.oem }}</p>
+                    <tr v-for="item in selectedOrder.items" :key="item.oem" class="border-b border-line text-xs">
+                      <td class=" pr-2">
+                        <p class="font-bold text-primary">{{ item.name }}</p>
+                        <p class="text-[9px] text-muted font-mono">{{ item.oem }}</p>
                       </td>
-                      <td class="py-2 text-center text-gray-600">{{ item.quantity }}</td>
-                      <td class="py-2 text-right font-bold text-gray-800">${{ Number(item.price * item.quantity).toFixed(2) }}</td>
+                      <td class=" text-center text-secondary">{{ item.quantity }}</td>
+                      <td class=" text-right font-bold text-primary">${{ Number(item.price * item.quantity).toFixed(2) }}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
-              <div class="border-t border-gray-300 pt-2 text-xs space-y-1">
-                <div class="flex justify-between text-gray-600"><span>Base:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-gray-600" v-if="selectedOrder.taxAmountUsd > 0"><span>IVA:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-gray-800"><span>{{ $tv("Total USD:") }}</span> <span>${{ Number(selectedOrder.totalUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-gray-500"><span>{{ $tv("Total Bs:") }}</span> <span>{{ (selectedOrder.totalUsd * selectedOrder.bcvRate).toFixed(2) }} Bs.</span></div>
+              <div class="border-t border-line-strong pt-2 text-xs space-y-1">
+                <div class="flex justify-between text-secondary"><span>Base:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
+                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>IVA:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
+                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>${{ Number(selectedOrder.totalUsd).toFixed(2) }}</span></div>
+                <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ (selectedOrder.totalUsd * selectedOrder.bcvRate).toFixed(2) }} Bs.</span></div>
 
-                <div class="flex justify-between font-bold mt-2 text-emerald-600"><span>Pagado:</span> <span>${{ Number(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0).toFixed(2) }}</span></div>
-                <div class="flex justify-between font-bold text-rose-600" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
+                <div class="flex justify-between font-bold mt-2 text-success"><span>Pagado:</span> <span>${{ Number(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0).toFixed(2) }}</span></div>
+                <div class="flex justify-between font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
                   <span>{{ $tv("Deuda pendiente:") }}</span>
                   <span>${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)).toFixed(2) }}</span>
                 </div>
               </div>
               <!-- 底部附加信息，填满视觉空白 -->
-              <div class="mt-4 pt-3 border-t border-dashed border-gray-300 text-[10px] text-gray-500 space-y-1">
+              <div class="mt-4 pt-3 border-t border-dashed border-line-strong text-[10px] text-muted space-y-1">
                 <div class="flex justify-between">
                   <span>Operador:</span>
-                  <span class="font-bold text-gray-700">Admin</span>
+                  <span class="font-bold text-secondary">Admin</span>
                 </div>
                 <div class="flex justify-between">
                   <span>{{ $tv("Método de pago:") }}</span>
-                  <span class="font-bold text-gray-700">{{ selectedOrder.paymentMethod || 'N/A' }}</span>
+                  <span class="font-bold text-secondary">{{ selectedOrder.paymentMethod || 'N/A' }}</span>
                 </div>
                 <div class="flex justify-between" v-if="selectedOrder.paymentReference">
                   <span>Nro. Referencia:</span>
-                  <span class="font-bold text-gray-700">{{ selectedOrder.paymentReference }}</span>
+                  <span class="font-bold text-secondary">{{ selectedOrder.paymentReference }}</span>
                 </div>
               </div>
 
-              <div class="mt-6 text-center text-[10px] text-gray-500 font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
-              <div class="mt-1 text-center text-[8px] text-gray-400">
+              <div class="mt-6 text-center text-[10px] text-muted font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
+              <div class="mt-1 text-center text-[8px] text-muted">
                 Generado por TOS ERP
               </div>
             </div>

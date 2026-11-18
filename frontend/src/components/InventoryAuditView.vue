@@ -8,21 +8,21 @@
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-surface-raised text-xs text-muted uppercase">
-            <th class="py-3 px-4 w-12 text-center border-r border-line">#</th>
-            <th class="py-3 px-4 border-r border-line w-56">OEM</th>
-            <th class="py-3 px-4 border-r border-line">{{ $tv('Producto') }}</th>
-            <th class="py-3 px-4 text-center border-r border-line w-32">{{ $tv('Stock Sistema') }}</th>
-            <th class="py-3 px-4 text-center border-r border-line w-32">{{ $tv('Cant. Real') }}</th>
-            <th class="py-3 px-4 text-center border-r border-line w-32">{{ $tv('Diferencia') }}</th>
-            <th class="py-3 px-4 w-56">{{ $tv('Motivo (Opcional)') }}</th>
+            <th class=" px-4 w-12 text-center">#</th>
+            <th class=" px-4 w-56">OEM</th>
+            <th class=" px-4">{{ $tv('Producto') }}</th>
+            <th class=" px-4 text-center w-32">{{ $tv('Stock Sistema') }}</th>
+            <th class=" px-4 text-center w-32">{{ $tv('Cant. Real') }}</th>
+            <th class=" px-4 text-center w-32">{{ $tv('Diferencia') }}</th>
+            <th class=" px-4 w-56">{{ $tv('Motivo (Opcional)') }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-line text-sm">
           <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : ''">
-            <td class="py-1 px-4 text-center font-mono text-muted border-r border-line">{{ index + 1 }}</td>
+            <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
             
             <!-- 1. OEM 搜索输入框 -->
-            <td class="py-1 px-2 border-r border-line relative">
+            <td class=" px-2 relative">
               <input
                 :ref="el => setOemRef(el, index)"
                 v-model="row.oemQuery"
@@ -31,7 +31,7 @@
                 @focus="handleFocus(index)"
                 type="text"
                 :placeholder="$tv('Buscar OEM...')"
-                class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-slate-300"
+                class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
               />
               
               <!-- 下拉搜索结果 -->
@@ -49,19 +49,19 @@
             </td>
             
             <!-- 2. 产品名称 -->
-            <td class="py-1 px-4 border-r border-line text-secondary truncate max-w-[200px]">
+            <td class=" px-4 text-secondary truncate max-w-[200px]">
               <span v-if="row.part">{{ row.part.name }}</span>
-              <span v-else class="text-slate-300 italic text-xs">{{ $tv('Esperando...') }}</span>
+              <span v-else class="text-muted italic text-xs">{{ $tv('Esperando...') }}</span>
             </td>
             
             <!-- 3. 系统库存 -->
-            <td class="py-1 px-4 border-r border-line text-center font-mono text-muted">
+            <td class=" px-4 text-center font-mono text-muted">
               <span v-if="row.part">{{ row.part.stock }}</span>
               <span v-else>-</span>
             </td>
             
             <!-- 4. 实际数量输入 -->
-            <td class="py-1 px-2 border-r border-line">
+            <td class=" px-2">
               <input
                 :ref="el => setQtyRef(el, index)"
                 v-model.number="row.actual_qty"
@@ -69,25 +69,25 @@
                 @focus="handleFocus(index)"
                 type="number" min="0"
                 placeholder="0"
-                class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-slate-300"
+                class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-center text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
                 :disabled="!row.part"
               />
             </td>
             
             <!-- 5. 差异计算 -->
-            <td class="py-1 px-4 border-r border-line text-center font-mono font-black">
+            <td class=" px-4 text-center font-mono font-black">
               <span v-if="!row.part || row.actual_qty === null || row.actual_qty === ''" class="text-muted">-</span>
               <span v-else-if="getDiff(row) === 0" class="text-muted">0</span>
-              <span v-else-if="getDiff(row) > 0" class="text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-100">
+              <span v-else-if="getDiff(row) > 0" class="text-success bg-success/10 px-2 py-0.5 rounded border border-success/20">
                 +{{ getDiff(row) }}
               </span>
-              <span v-else class="text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-100">
+              <span v-else class="text-danger bg-danger/10 px-2 py-0.5 rounded border border-danger/20">
                 {{ getDiff(row) }}
               </span>
             </td>
             
             <!-- 6. 原因输入 -->
-            <td class="py-1 px-2">
+            <td class=" px-2">
               <input
                 :ref="el => setReasonRef(el, index)"
                 v-model="row.reason"
@@ -95,7 +95,7 @@
                 @focus="handleFocus(index)"
                 type="text"
                 :placeholder="$tv('Ej: Producto dañado...')"
-                class="w-full h-10 bg-transparent border-none outline-none focus:ring-0 text-xs text-secondary placeholder-slate-300"
+                class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-xs text-secondary placeholder-muted placeholder:font-normal"
                 :disabled="!row.part || row.actual_qty === null || row.actual_qty === '' || getDiff(row) === 0"
               />
             </td>
@@ -106,9 +106,15 @@
 
     <!-- 底部右下角确认按钮 (完美对齐图3) -->
     <div class="flex justify-end mt-4">
-      <button @click="submitAudit" :disabled="!hasChanges || isSubmitting" class="px-8 py-3 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold text-sm shadow-sm transition-all disabled:opacity-50">
+      <AppButton
+        variant="primary"
+        size="lg"
+        :loading="isSubmitting"
+        :disabled="!hasChanges"
+        @click="submitAudit"
+      >
         {{ isSubmitting ? $tv('Enviando...') : localizeTemplate('Confirmar y Enviar Resultados ({count})', { count: validRowCount }) }}
-      </button>
+      </AppButton>
     </div>
   </div>
 </template>
@@ -126,6 +132,7 @@ import { localizeTemplate } from "../composables/useI18n";
 import { ref, computed, onMounted, nextTick } from "vue";
 import { apiFetch, readApiError } from "../utils/api"; 
 import { useNotifications } from "../composables/useNotifications";
+import AppButton from "./ui/AppButton.vue";
 
 const { showToast } = useNotifications();
 const emit = defineEmits(["refresh-data"]);

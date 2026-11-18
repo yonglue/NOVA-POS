@@ -27,31 +27,29 @@
       <!-- 右侧：操作按钮组 -->
       <div class="flex items-center gap-3 flex-wrap w-full md:w-auto">
         <!-- 批量删除按钮 -->
-        <button
+        <AppButton
           v-if="selectedIds.length > 0"
+          variant="ghost"
+          size="md"
+          class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+          :icon="Trash2"
           @click="batchDeleteModalVisible = true"
-          class="flex items-center gap-2 bg-rose-500/10 dark:bg-rose-950/30 /30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 border px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
         >
-          <span
-            >{{ tExt.batchDelete }} ({{ tExt.batchSelected }}
-            {{ selectedIds.length }})</span
-          >
-        </button>
+          {{ tExt.batchDelete }} ({{ tExt.batchSelected }} {{ selectedIds.length }})
+        </AppButton>
 
-        <button
-          @click="$emit('export-clients')"
-          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-500/10 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 border px-4 py-2.5 rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer"
+        <AppButton variant="secondary" size="md" :icon="FileSpreadsheet" @click="$emit('export-clients')">
+          {{ tExt.exportClients }}
+        </AppButton>
+        <AppButton
+          v-if="hasPermission('clients:manage')"
+          variant="primary"
+          size="md"
+          :icon="Plus"
+          @click.stop="openCreateDrawer"
         >
-          <FileSpreadsheet :size="16" />
-          <span>{{ tExt.exportClients }}</span>
-        </button>
-        <button
-          v-if="hasPermission('clients:manage')" @click.stop="openCreateDrawer"
-          class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
-        >
-          <Plus :size="16" />
-          <span>{{ t.clients.addBtn }}</span>
-        </button>
+          {{ t.clients.addBtn }}
+        </AppButton>
       </div>
     </div>
 
@@ -93,7 +91,7 @@
               c.client_type === 'Mayorista'
                 ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
                 : c.client_type === 'Taller'
-                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-500'
+                  ? 'bg-warning/10 text-warning '
                   : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
             ]"
           >
@@ -120,23 +118,43 @@
         <template #cell-debt="{ row: c }">
           <span
             class="font-bold font-mono text-sm"
-            :class="(c.debt || 0) > 0 ? 'text-rose-600 dark:text-rose-500' : 'text-muted'"
+            :class="(c.debt || 0) > 0 ? 'text-danger ' : 'text-muted'"
           >
-            $ {{ (c.debt || 0).toFixed(2) }}
+            {{ formatMoney(c.debt) }}
           </span>
         </template>
         
         <template #cell-action="{ row: c }">
           <div class="flex items-center justify-center gap-2" @click.stop>
-            <button v-if="hasPermission('fiado:pay')" @click="handleRepayClick(c)" title="Cobrar" class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer">
-              <Banknote :size="16" />
-            </button>
-            <button v-if="hasPermission('clients:view')" @click="handleStatementClick(c)" title="Doc" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 transition-colors cursor-pointer">
-              <FileText :size="16" />
-            </button>
-            <button v-if="hasPermission('clients:manage')" @click="$emit('delete-client', c)" title="Elimina" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 transition-colors cursor-pointer">
-              <Trash2 :size="16" />
-            </button>
+            <AppButton
+              v-if="hasPermission('fiado:pay')"
+              variant="ghost"
+              size="xs"
+              icon-only
+              class="text-success hover:bg-success/10"
+              :icon="Banknote"
+              tooltip="Cobrar"
+              @click="handleRepayClick(c)"
+            />
+            <AppButton
+              v-if="hasPermission('clients:view')"
+              variant="ghost"
+              size="xs"
+              icon-only
+              :icon="FileText"
+              tooltip="Estado de cuenta"
+              @click="handleStatementClick(c)"
+            />
+            <AppButton
+              v-if="hasPermission('clients:manage')"
+              variant="ghost"
+              size="xs"
+              icon-only
+              class="text-danger hover:bg-danger/10"
+              :icon="Trash2"
+              tooltip="Eliminar"
+              @click="$emit('delete-client', c)"
+            />
           </div>
         </template>
       </BaseTable>
@@ -165,37 +183,24 @@
               :max="totalPages"
               v-model.number="jumpPageInput"
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ totalPages }} {{ tExt.pageSuffix }}</span
             >
-            <button
-              @click="handleJumpPage"
-              class="bg-accent/10 dark:bg-accent/20 /30 hover:bg-blue-100 dark:hover:bg-blue-800 text-accent dark:text-accent dark:text-accent px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
-            >
-              {{ "Ir" }}
-            </button>
+            <AppButton variant="secondary" size="xs" @click="handleJumpPage">Ir</AppButton>
           </div>
 
           <div class="flex items-center gap-1.5">
-            <button
-              @click="currentPage--"
-              :disabled="currentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
-            >
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">
               {{ $tv('Anterior') }}
-            </button>
+            </AppButton>
             <span class="px-3 py-1 font-mono font-bold text-primary">
               {{ currentPage }} / {{ totalPages }}
             </span>
-            <button
-              @click="currentPage++"
-              :disabled="currentPage === totalPages"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
-            >
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">
               {{ $tv('Siguiente') }}
-            </button>
+            </AppButton>
           </div>
         </div>
       </div>
@@ -204,7 +209,6 @@
     <!-- ==================== 批量删除确认弹窗 ==================== -->
     <ConfirmDialog
       :visible="batchDeleteModalVisible"
-      overlay-class="bg-slate-900/40"
       :title="tExt.batchDeleteTitle"
       :message="tExt.batchDeleteMsg"
       :cancel-text="t.common.cancel"
@@ -240,30 +244,27 @@
       <template #header-actions>
         <div class="flex items-center gap-2 mr-2">
           <template v-if="drawerMode === 'read'">
-            <button
-              v-if="hasPermission('clients:manage')" @click.stop="onDeleteFromDrawer"
-              class="text-xs bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 dark:text-rose-400 dark:text-rose-400 px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer mr-1"
-            > {{ $tv('Eliminar') }} </button>
-            <button
-              v-if="hasPermission('clients:manage')" @click.stop="switchToEdit"
-              class="text-xs bg-accent/10 dark:bg-accent/20 hover:bg-accent/20 text-accent dark:text-accent px-4 py-1.5 rounded-lg font-bold transition-colors cursor-pointer"
-            > {{ $tv('Editar') }} </button>
+            <AppButton
+              v-if="hasPermission('clients:manage')"
+              variant="ghost"
+              size="sm"
+              class="text-danger hover:bg-danger/10 mr-1"
+              @click.stop="onDeleteFromDrawer"
+            >{{ $tv('Eliminar') }}</AppButton>
+            <AppButton
+              v-if="hasPermission('clients:manage')"
+              variant="secondary"
+              size="sm"
+              @click.stop="switchToEdit"
+            >{{ $tv('Editar') }}</AppButton>
           </template>
 
           
           <template v-if="drawerMode === 'edit' || drawerMode === 'create'">
-            <button
-              @click.stop="cancelEditOrCreate"
-              class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-secondary rounded-lg text-xs font-bold transition-colors cursor-pointer"
-            >
-              {{ t.common.cancel }}
-            </button>
-            <button
-              @click.stop="saveClient"
-              class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
-            >
+            <AppButton variant="secondary" size="sm" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
+            <AppButton variant="primary" size="sm" @click.stop="saveClient">
               {{ drawerMode === "create" ? "Crear" : tExt.saveChanges }}
-            </button>
+            </AppButton>
           </template>
         </div>
       </template>
@@ -273,18 +274,17 @@
         <!-- 只读详情态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
-            class="bg-rose-500/10 dark:bg-rose-950/20 dark:bg-rose-950/20 dark:bg-rose-950/30 p-4 rounded-xl border border-rose-100 dark:border-rose-900/50 space-y-1"
+            class="bg-danger/10   p-4 rounded-xl border border-danger  space-y-1"
           >
-            <div class="text-xs text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500 font-semibold">
+            <div class="text-xs text-danger   font-semibold">
               {{ tExt.currentDebt }}
             </div>
             <div class="flex items-baseline gap-2">
-              <span class="font-black text-rose-600 dark:text-rose-400 dark:text-rose-400 text-2xl font-mono"
-                >$ {{ (currentClient?.debt || 0).toFixed(2) }}</span
+              <span class="font-black text-danger  text-2xl font-mono"
+                >{{ formatMoney(currentClient?.debt) }}</span
               >
-              <span class="text-rose-400 dark:text-rose-500 dark:text-rose-500 font-medium text-xs">
-                (Bs.
-                {{ ((currentClient?.debt || 0) * bcvRate).toFixed(2) }})</span
+              <span class="text-danger  font-medium text-xs">
+                ({{ formatBsAmount((currentClient?.debt || 0) * bcvRate) }})</span
               >
             </div>
           </div>
@@ -297,19 +297,19 @@
               <div class="grid grid-cols-4 gap-2 text-center">
                 <div>
                   <p class="text-[10px] text-muted mb-1">{{ $tv('Por Vencer') }}</p>
-                  <p class="text-sm font-bold text-primary">${{ currentAging.current.toFixed(2) }}</p>
+                  <p class="text-sm font-bold text-primary">{{ formatMoney(currentAging.current) }}</p>
                 </div>
                 <div>
                   <p class="text-[10px] text-muted mb-1">{{ $tv("1-30 Días") }}</p>
-                  <p class="text-sm font-bold text-amber-500 dark:text-amber-400">${{ currentAging.overdue_1_30.toFixed(2) }}</p>
+                  <p class="text-sm font-bold text-warning ">{{ formatMoney(currentAging.overdue_1_30) }}</p>
                 </div>
                 <div>
                   <p class="text-[10px] text-muted mb-1">{{ $tv("31-60 Días") }}</p>
-                  <p class="text-sm font-bold text-rose-500 dark:text-rose-400 dark:text-rose-400 dark:text-rose-400 dark:text-rose-500">${{ currentAging.overdue_31_60.toFixed(2) }}</p>
+                  <p class="text-sm font-bold text-danger  ">{{ formatMoney(currentAging.overdue_31_60) }}</p>
                 </div>
                 <div>
                   <p class="text-[10px] text-muted mb-1">{{ $tv("60+ Días") }}</p>
-                  <p class="text-sm font-bold text-red-600">${{ currentAging.overdue_60_plus.toFixed(2) }}</p>
+                  <p class="text-sm font-bold text-red-600">{{ formatMoney(currentAging.overdue_60_plus) }}</p>
                 </div>
               </div>
             </div>
@@ -355,12 +355,12 @@
               </p>
               <span
                 :class="[
-                  'inline-flex px-2.5 py-1 rounded-md text-xs font-semibold',
+                  'whitespace-nowrap inline-flex px-2 py-0.5 rounded-sm text-[11px] font-semibold',
                   currentClient?.client_type === 'Mayorista'
-                    ? 'bg-purple-500/10 dark:bg-purple-950/30 /30 text-purple-600 dark:text-purple-400 dark:text-purple-400 '
+                    ? 'bg-purple-500/10 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400'
                     : currentClient?.client_type === 'Taller'
-                      ? 'bg-amber-500/10 dark:bg-amber-950/30 /30 text-amber-600 dark:text-amber-500 dark:text-amber-500 '
-                      : 'bg-accent/10 dark:bg-accent/20 /30 text-accent dark:text-accent dark:text-accent',
+                      ? 'bg-warning/10  text-warning '
+                      : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
                 ]"
               >
                 {{ getClientTypeLabel(currentClient?.client_type) }}
@@ -405,15 +405,15 @@
               </p>
             </div>
             <div
-              class="col-span-2 bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 p-3 rounded-xl border border-blue-100/30"
+              class="col-span-2 bg-accent/10 dark:bg-accent/20 p-3 rounded-xl border border-accent"
             >
               <p
-                class="text-[11px] font-semibold text-blue-500 dark:text-accent uppercase mb-1"
+                class="text-[11px] font-semibold text-accent dark:text-accent uppercase mb-1"
               >
                 {{ $tv('Límite de Crédito') }}
               </p>
               <p class="text-lg font-black text-accent dark:text-accent">
-                $ {{ (currentClient?.credit_limit || 0).toFixed(2) }}
+                {{ formatMoney(currentClient?.credit_limit) }}
               </p>
             </div>
             <div class="col-span-2" v-if="currentClient?.notes">
@@ -492,43 +492,29 @@
               />
             </div>
             <div class="flex bg-surface-muted p-1 rounded-xl shrink-0 mb-0.5">
-              <button
-                @click="repayForm.currency = 'USD'"
-                :class="
-                  repayForm.currency === 'USD'
-                    ? 'bg-surface  shadow-sm text-accent dark:text-accent dark:text-accent'
-                    : 'text-muted  hover:text-primary dark:hover:text-slate-200'
-                "
-                class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer"
-              >
-                USD ($)
-              </button>
-              <button
-                @click="repayForm.currency = 'BS'"
-                :class="
-                  repayForm.currency === 'BS'
-                    ? 'bg-surface  shadow-sm text-accent dark:text-accent dark:text-accent'
-                    : 'text-muted  hover:text-primary dark:hover:text-slate-200'
-                "
-                class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer"
-              >{{ $tv('Bs.') }}</button>
+              <AppSegmented
+                :model-value="repayForm.currency"
+                :items="repayCurrencyItems"
+                @update:model-value="repayForm.currency = $event"
+              />
             </div>
           </div>
 
           <div
-            class="flex items-center justify-between bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 p-3 rounded-xl border border-blue-100/50"
+            class="flex items-center justify-between bg-accent/10 dark:bg-accent/20 p-3 rounded-xl border border-accent"
           >
-            <span class="text-xs text-accent dark:text-accent dark:text-accent font-semibold"
+            <span class="text-xs text-accent dark:text-accent font-semibold"
               >{{ tExt.usdEquivalent }}:</span
             >
             <span
-              class="text-sm font-black text-accent dark:text-accent dark:text-accent font-mono"
+              class="text-sm font-black text-accent dark:text-accent font-mono"
             >
-              $
               {{
-                repayForm.currency === "USD"
-                  ? (repayForm.amount_paid || 0).toFixed(2)
-                  : ((repayForm.amount_paid || 0) / bcvRate).toFixed(2)
+                formatMoney(
+                  repayForm.currency === "USD"
+                    ? repayForm.amount_paid || 0
+                    : (repayForm.amount_paid || 0) / bcvRate,
+                )
               }}
             </span>
           </div>
@@ -571,23 +557,24 @@
         class="absolute bottom-0 inset-x-0 p-3 bg-surface/95 backdrop-blur-md border-t border-line flex flex-wrap items-center justify-end gap-2 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
       >
 
-        <button
-          @click="downloadStatement(currentClient)"
-          class="flex items-center gap-1.5 px-3 py-2 bg-indigo-500/10 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-        >
-          <FileText :size="14" /> {{ $tv('Estado de cuenta') }} </button>
-        <button
+        <AppButton variant="secondary" size="sm" :icon="FileText" @click="downloadStatement(currentClient)">
+          {{ $tv('Estado de cuenta') }}
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="sm"
+          class="text-[#25D366] bg-[#25D366]/10 hover:bg-[#25D366]/15"
+          :icon="MessageCircle"
           @click="sendWhatsApp(currentClient)"
-          class="flex items-center gap-1.5 px-3 py-2 bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366]/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-        >
-          <MessageCircle :size="16" /> WhatsApp
-        </button>
-        <button
+        >WhatsApp</AppButton>
+        <AppButton
           v-if="(currentClient?.debt || 0) > 0"
+          variant="success"
+          size="md"
+          :icon="Banknote"
+          data-testid="btn-open-repay"
           @click="switchToRepay"
-          class="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-500 text-white rounded-xl font-black text-xs shadow-sm transition-colors cursor-pointer"
-        >
-          <Banknote :size="16" data-testid="btn-open-repay" />{{ $tv('Cobro') }}</button>
+        >{{ $tv('Cobro') }}</AppButton>
       </div>
 
       <!-- 收款状态底部操作栏 -->
@@ -595,20 +582,16 @@
         v-if="drawerMode === 'repay'"
         class="absolute bottom-0 inset-x-0 p-4 bg-surface/95 backdrop-blur-md border-t border-line flex items-center justify-end gap-3 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
       >
-        <button
-          @click="switchToRead"
-          class="px-5 py-2.5 bg-surface-muted hover:bg-surface-raised text-secondary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-        >
-          {{ t.common.cancel }}
-        </button>
-        <button
+        <AppButton variant="secondary" size="md" @click="switchToRead">{{ t.common.cancel }}</AppButton>
+        <AppButton
+          variant="primary"
+          size="md"
           data-testid="btn-repay-submit"
+          :loading="isRepaying"
           @click="submitRepayment"
-          :disabled="isRepaying"
-          class="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:bg-amber-300 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
         >
-          {{ isRepaying ? "..." : tExt.confirmRepay }}
-        </button>
+          {{ tExt.confirmRepay }}
+        </AppButton>
       </div>
 
     </SideDrawer>
@@ -653,11 +636,14 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import { ref, computed, watch, toRefs, onMounted, onUnmounted, getCurrentInstance } from "vue";
+import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, MessageCircle } from 'lucide-vue-next';
 import PageHeader from "./ui/PageHeader.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import { apiFetch, readApiError } from "../utils/api";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -848,15 +834,15 @@ const sortedClients = computed(() => {
 
 
 const clientColumns = computed(() => [
-  { key: 'client_code', label: proxy.$tv('Código'), headerClass: 'py-3 px-3 w-24', cellClass: 'py-3 px-3 font-mono text-xs text-secondary truncate', sortable: true },
-  { key: 'name', label: proxy.$tv('Cliente / Tienda'), headerClass: 'py-3 px-3 w-[20%]', cellClass: 'py-3 px-3', sortable: true },
-  { key: 'client_type', label: proxy.$tv('Tipo'), headerClass: 'py-3 px-3 w-24', cellClass: 'py-3 px-3 whitespace-nowrap', sortable: true },
-  { key: 'phone', label: proxy.$tv('Teléfono'), headerClass: 'py-3 px-3 w-32', cellClass: 'py-3 px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
-  { key: 'address', label: proxy.$tv('Dirección'), headerClass: 'py-3 px-3 w-[22%]', cellClass: 'py-3 px-3 text-xs text-secondary truncate' },
-  { key: 'rif', label: 'RIF', headerClass: 'py-3 px-3 w-24', cellClass: 'py-3 px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
-  { key: 'payment_terms', label: proxy.$tv('Plazo'), headerClass: 'py-3 px-3 w-20 text-center', cellClass: 'py-3 px-3 text-center whitespace-nowrap', sortable: true, align: 'center' },
-  { key: 'debt', label: proxy.$tv('Deuda'), headerClass: 'py-3 px-3 w-24 text-right', cellClass: 'py-3 px-3 text-right whitespace-nowrap', sortable: true, align: 'right' },
-  { key: 'action', label: proxy.$tv('Acción'), headerClass: 'py-3 px-3 w-24 text-center', cellClass: 'py-3 px-3 text-center whitespace-nowrap', align: 'center' },
+  { key: 'client_code', label: proxy.$tv('Código'), headerClass: 'px-3 w-24', cellClass: 'px-3 font-mono text-xs text-secondary truncate', sortable: true },
+  { key: 'name', label: proxy.$tv('Cliente / Tienda'), headerClass: 'px-3 w-[20%]', cellClass: 'px-3', sortable: true },
+  { key: 'client_type', label: proxy.$tv('Tipo'), headerClass: 'px-3 w-24', cellClass: 'px-3 whitespace-nowrap', sortable: true },
+  { key: 'phone', label: proxy.$tv('Teléfono'), headerClass: 'px-3 w-32', cellClass: 'px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
+  { key: 'address', label: proxy.$tv('Dirección'), headerClass: 'px-3 w-[22%]', cellClass: 'px-3 text-xs text-secondary truncate whitespace-nowrap' },
+  { key: 'rif', label: 'RIF', headerClass: 'px-3 w-24', cellClass: 'px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
+  { key: 'payment_terms', label: proxy.$tv('Plazo'), headerClass: 'px-3 w-20 text-center', cellClass: 'px-3 text-center whitespace-nowrap', sortable: true, align: 'center' },
+  { key: 'debt', label: proxy.$tv('Deuda'), headerClass: 'px-3 w-24 text-right', cellClass: 'px-3 text-right whitespace-nowrap', sortable: true, align: 'right' },
+  { key: 'action', label: proxy.$tv('Acción'), headerClass: 'px-3 w-24 text-center', cellClass: 'px-3 text-center whitespace-nowrap', align: 'center' },
 ])
 
 const paginatedClients = computed(() => {
@@ -962,6 +948,11 @@ const editForm = ref({
   payment_terms: 30,
   is_special_taxpayer: false,
 });
+
+const repayCurrencyItems = [
+  { value: "USD", label: "USD ($)" },
+  { value: "BS", label: "Bs." },
+];
 
 const repayForm = ref({
   amount_paid: 0,
@@ -1085,7 +1076,7 @@ const submitRepayment = async () => {
     if (res.ok) {
       const data = await res.json();
       showToast(
-        `${tExt.value.toastRepaySuccess} Equivalente $${data.amount_usd_equivalent.toFixed(2)}, saldo pendiente $${data.remaining_debt.toFixed(2)}`,
+        `${tExt.value.toastRepaySuccess} Equivalente ${formatMoney(data.amount_usd_equivalent)}, saldo pendiente ${formatMoney(data.remaining_debt)}`,
         "success"
       );
 
@@ -1254,12 +1245,12 @@ const sendWhatsApp = (client) => {
     phone = "58" + phone;
   }
   const storeName = client.store_name || client.name;
-  const debtStr = (client.debt || 0).toFixed(2);
+  const debtStr = formatMoney(client.debt, { withSymbol: false });
   const message = `*Estimado(a) ${client.name},*%0A%0A` +
     `Le saluda *TOS-ERP*.%0A` +
     `Le escribimos para recordarle su estado de cuenta actual.%0A%0A` +
     `*Cliente:* ${storeName}%0A` +
-    `*Saldo Pendiente:* $${debtStr}%0A%0A` +
+    `*Saldo Pendiente:* $ ${debtStr}%0A%0A` +
     `Si ya realizó el pago, por favor ignore este mensaje. Adjuntaremos su factura detallada a la brevedad.%0A%0A` +
     `¡Muchas gracias por su preferencia!`;
   window.open(`https://wa.me/${phone}?text=${message}`, "_blank");

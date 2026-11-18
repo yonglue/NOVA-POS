@@ -1,6 +1,7 @@
 <script setup>
 import { useI18n } from "../../composables/useI18n";
 import { apiUrl } from "../../utils/api";
+import { formatMoney } from "../../utils/money";
 
 defineProps({
   part: { type: Object, required: true },
@@ -46,7 +47,7 @@ const formatMarginPct = (price, cost) => {
         @click="emit('open-gallery', parseImages(part.image_url), idx)"
         class="w-24 h-24 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 hover:shadow-md transition-all"
       >
-        <img :src="img.startsWith('http') ? img : apiUrl(img)" class="w-full h-full object-cover" />
+        <img :src="img.startsWith('http') ? img : apiUrl(img)" alt="Imagen del repuesto" class="w-full h-full object-cover" />
       </div>
     </div>
     <div v-else class="w-full h-28 rounded-xl bg-surface-raised/50 border border-dashed border-line flex items-center justify-center text-muted text-sm shadow-inner">
@@ -67,12 +68,12 @@ const formatMarginPct = (price, cost) => {
     <div class="grid grid-cols-2 gap-4">
       <div class="bg-accent/5 border border-accent/20 p-5 rounded-2xl">
         <p class="text-xs font-bold text-accent uppercase tracking-widest mb-1">Precio Venta</p>
-        <p class="text-3xl font-black text-accent font-mono">${{ Number(part.price || 0).toFixed(2) }}</p>
+        <p class="text-3xl font-black text-accent font-mono">{{ formatMoney(part.price) }}</p>
       </div>
       <div class="bg-surface-raised border border-line p-5 rounded-2xl shadow-xs">
         <p class="text-xs font-bold text-muted uppercase tracking-widest mb-1">Stock Actual</p>
         <div class="flex items-baseline gap-1.5">
-          <p class="text-3xl font-black font-mono" :class="part.stock <= 5 ? 'text-rose-600' : 'text-primary'">
+          <p class="text-3xl font-black font-mono" :class="part.stock <= 5 ? 'text-danger' : 'text-primary'">
             {{ part.stock }}
           </p>
           <span class="text-sm font-bold text-secondary">{{ normalizeUnit(part.base_unit) }}</span>
@@ -85,14 +86,14 @@ const formatMarginPct = (price, cost) => {
       <!-- 成本 -->
       <div>
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Costo Unitario') }}</p>
-        <p class="font-mono font-bold text-amber-600">${{ Number(part.cost_price || 0).toFixed(2) }}</p>
+        <p class="font-mono font-bold text-warning">{{ formatMoney(part.cost_price) }}</p>
       </div>
       
       <!-- 利润 -->
       <div>
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Ganancia') }}</p>
-        <p class="font-mono font-bold" :class="(part.price - part.cost_price) > 0 ? 'text-emerald-600' : 'text-rose-600'">
-          ${{ Number((part.price || 0) - (part.cost_price || 0)).toFixed(2) }}
+        <p class="font-mono font-bold" :class="(part.price - part.cost_price) > 0 ? 'text-success' : 'text-danger'">
+          {{ formatMoney((part.price || 0) - (part.cost_price || 0)) }}
           <span class="text-xs text-muted ml-1">({{ formatMarginPct(part.price, part.cost_price) }}%)</span>
         </p>
       </div>
@@ -100,7 +101,7 @@ const formatMarginPct = (price, cost) => {
       <!-- 批发价 -->
       <div>
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayorista') }}</p>
-        <p class="font-mono font-bold text-primary">${{ Number(part.mayorista_price || 0).toFixed(2) }}</p>
+        <p class="font-mono font-bold text-primary">{{ formatMoney(part.mayorista_price) }}</p>
       </div>
 
       <!-- 库位 -->

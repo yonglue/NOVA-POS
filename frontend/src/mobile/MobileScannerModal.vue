@@ -43,7 +43,7 @@
 
     <!-- 摄像头画面 -->
     <div
-      class="flex-1 relative flex flex-col items-center justify-center overflow-hidden bg-slate-900"
+      class="flex-1 relative flex flex-col items-center justify-center overflow-hidden bg-surface-sunken"
     >
       <video
         v-show="!hasCameraError && isCameraReady"
@@ -56,10 +56,10 @@
 
       <div
         v-if="hasCameraError"
-        class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900 text-white p-6 text-center z-10"
+        class="absolute inset-0 flex flex-col items-center justify-center bg-surface-sunken text-white p-6 text-center z-10"
       >
         <div
-          class="w-16 h-16 bg-rose-500/20 rounded-full flex items-center justify-center mb-4"
+          class="w-16 h-16 bg-danger/20 rounded-full flex items-center justify-center mb-4"
         ></div>
         <h3 class="font-bold text-lg mb-2">{{ t.scanner.cameraErrorTitle }}</h3>
         <p class="text-xs text-muted mb-6">{{ t.scanner.cameraErrorDesc }}</p>
@@ -79,16 +79,16 @@
           class="w-64 h-64 border border-white/20 rounded-xl relative shadow-[0_0_0_9999px_rgba(0,0,0,0.7)] overflow-hidden"
         >
           <div
-            class="absolute -top-0.5 -left-0.5 w-8 h-8 border-t-4 border-l-4 border-blue-500 rounded-tl-3xl"
+            class="absolute -top-0.5 -left-0.5 w-8 h-8 border-t-4 border-l-4 border-accent rounded-tl-3xl"
           ></div>
           <div
-            class="absolute -top-0.5 -right-0.5 w-8 h-8 border-t-4 border-r-4 border-blue-500 rounded-tr-3xl"
+            class="absolute -top-0.5 -right-0.5 w-8 h-8 border-t-4 border-r-4 border-accent rounded-tr-3xl"
           ></div>
           <div
-            class="absolute -bottom-0.5 -left-0.5 w-8 h-8 border-b-4 border-l-4 border-blue-500 rounded-bl-3xl"
+            class="absolute -bottom-0.5 -left-0.5 w-8 h-8 border-b-4 border-l-4 border-accent rounded-bl-3xl"
           ></div>
           <div
-            class="absolute -bottom-0.5 -right-0.5 w-8 h-8 border-b-4 border-r-4 border-blue-500 rounded-br-3xl"
+            class="absolute -bottom-0.5 -right-0.5 w-8 h-8 border-b-4 border-r-4 border-accent rounded-br-3xl"
           ></div>
           <div
             class="absolute top-0 left-0 w-full h-1 bg-accent shadow-[0_0_15px_3px_rgba(59,130,246,0.8)] animate-[scan_2.5s_ease-in-out_infinite]"
@@ -104,7 +104,7 @@
     <Transition name="fade">
       <div
         v-if="toastMsg"
-        class="absolute top-24 left-1/2 -translate-x-1/2 z-30 px-4 py-2 bg-emerald-600 dark:bg-emerald-700 text-white rounded-full text-xs font-bold shadow-lg whitespace-nowrap"
+        class="absolute top-24 left-1/2 -translate-x-1/2 z-30 px-4 py-2 bg-success  text-white rounded-full text-xs font-bold shadow-lg whitespace-nowrap"
       >
         {{ toastMsg }}
       </div>
@@ -120,7 +120,7 @@
         class="flex flex-col items-center gap-2 text-white"
       >
         <div
-          class="w-12 h-12 rounded-full bg-slate-700/80 backdrop-blur border border-slate-600 shadow-lg flex items-center justify-center active:scale-95 transition-transform"
+          class="w-12 h-12 rounded-full bg-surface-sunken/80 backdrop-blur border border-line-strong shadow-lg flex items-center justify-center active:scale-95 transition-transform"
         >
           <ImageIcon :size="20" />
         </div>
@@ -137,8 +137,8 @@
           :class="[
             'w-12 h-12 rounded-full border shadow-lg flex items-center justify-center active:scale-95 transition-all',
             isTorchOn
-              ? 'bg-amber-400 border-amber-300 text-primary shadow-amber-500/50'
-              : 'bg-slate-700/80 border-slate-600 backdrop-blur',
+              ? 'bg-warning/15 border-warning text-primary shadow-warning/30'
+              : 'bg-surface-sunken/80 border-line-strong backdrop-blur',
           ]"
         >
           <Zap :size="20" :class="isTorchOn ? 'fill-current' : ''" />
@@ -215,7 +215,7 @@
 
           <button
             @click="resetResult"
-            class="w-full py-3.5 bg-slate-200 text-primary font-bold rounded-xl"
+            class="w-full py-3.5 bg-surface-muted text-primary font-bold rounded-xl"
           >
             {{ t.scanner.continueScan }}
           </button>
@@ -227,15 +227,15 @@
     <Transition name="fade">
       <div
         v-if="showSuccessOverlay"
-        class="fixed inset-0 z-[200] bg-slate-900/90 backdrop-blur-md flex flex-col items-center justify-center"
+        class="fixed inset-0 z-[200] erp-modal-overlay flex flex-col items-center justify-center"
       >
         <div
-          class="w-24 h-24 bg-emerald-500 rounded-full flex items-center justify-center mb-6 animate-bounce shadow-sm"
+          class="w-24 h-24 bg-success rounded-full flex items-center justify-center mb-6 animate-bounce shadow-sm"
         ></div>
         <h2 class="text-2xl font-black text-white mb-2">
           {{ t.scanner.stockInSuccess }}
         </h2>
-        <p class="text-emerald-400 font-bold">{{ t.scanner.dataSynced }}</p>
+        <p class="text-success font-bold">{{ t.scanner.dataSynced }}</p>
       </div>
     </Transition>
 
@@ -309,7 +309,7 @@
               </div>
               <button
                 @click="removeItem(idx)"
-                class="p-2 rounded-lg text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:bg-rose-950/30 dark:bg-rose-950/30 dark:hover:bg-rose-900/30"
+                class="p-2 rounded-lg text-danger  hover:bg-danger/15  "
               >
                 <Trash2 :size="16" />
               </button>
@@ -320,7 +320,7 @@
             <button
               @click="clearCart"
               :disabled="cartItems.length === 0"
-              class="px-4 py-3 bg-slate-200 text-primary font-bold rounded-xl disabled:opacity-40"
+              class="px-4 py-3 bg-surface-muted text-primary font-bold rounded-xl disabled:opacity-40"
             >
               {{ t.scanner.clearCart }}
             </button>

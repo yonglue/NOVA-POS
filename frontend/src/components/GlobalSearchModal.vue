@@ -2,7 +2,7 @@
 <template>
   <div
     v-if="visible"
-    class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-start justify-center pt-[15vh] z-[100]"
+    class="fixed inset-0 erp-modal-overlay flex items-start justify-center pt-[15vh] z-[100]"
     @click.self="$emit('close')"
   >
     <div
@@ -45,20 +45,20 @@
             :class="[
               'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors',
               selectedIndex === index
-                ? 'bg-accent/10 dark:bg-accent/20 border border-blue-100'
+                ? 'bg-accent/10 dark:bg-accent/20 border border-accent'
                 : 'border hover:bg-surface-raised',
             ]"
           >
             <div class="flex items-center gap-3">
               <div
-                class="w-8 h-8 rounded-lg bg-blue-100 text-accent dark:text-accent flex items-center justify-center shrink-0"
+                class="w-8 h-8 rounded-lg bg-accent/15 text-accent dark:text-accent flex items-center justify-center shrink-0"
               >
                 <Package :size="16" />
               </div>
               <div>
                 <p class="text-sm font-bold text-primary">{{ part.name }}</p>
                 <p class="text-xs font-mono text-muted">
-                  {{ part.oem }} <span class="text-slate-300 mx-1">|</span>
+                  {{ part.oem }} <span class="text-white/70 mx-1">|</span>
                   {{ t.common.stockLabel }}: {{ part.stock }}
                 </p>
               </div>
@@ -84,13 +84,13 @@
             :class="[
               'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors',
               selectedIndex === filteredParts.length + index
-                ? 'bg-accent/10 dark:bg-accent/20 border border-blue-100'
+                ? 'bg-accent/10 dark:bg-accent/20 border border-accent'
                 : 'border hover:bg-surface-raised',
             ]"
           >
             <div class="flex items-center gap-3">
               <div
-                class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 flex items-center justify-center shrink-0"
+                class="w-8 h-8 rounded-lg bg-success/15 text-success  flex items-center justify-center shrink-0"
               >
                 <User :size="16" />
               </div>
@@ -103,7 +103,7 @@
             </div>
             <span
               class="text-xs font-bold"
-              :class="(client.debt || 0) > 0 ? 'text-rose-500 dark:text-rose-400 dark:text-rose-400' : 'text-muted'"
+              :class="(client.debt || 0) > 0 ? 'text-danger ' : 'text-muted'"
             >
               {{ t.common.debtLabel }}: ${{ (client.debt || 0).toFixed(2) }}
             </span>

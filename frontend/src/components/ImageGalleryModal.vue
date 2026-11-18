@@ -3,46 +3,54 @@
   <div
     v-if="visible"
     @click.self="close"
-    class="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center z-50 p-4 select-none"
+    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4 select-none"
   >
     <!-- 顶部控制工具栏 -->
     <div class="absolute top-6 right-6 flex items-center gap-3 z-10">
       <!-- 缩放控制按钮组 -->
       <div
-        class="flex items-center bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-1.5 backdrop-blur-md text-white text-xs gap-2 shadow-lg"
+        class="flex items-center bg-surface-sunken/80 border border-line-strong/80 rounded-xl px-3 py-1.5 backdrop-blur-md text-white text-xs gap-2 shadow-lg"
       >
-        <button
+        <AppButton
+          variant="ghost"
+          size="xs"
+          icon-only
+          class="text-white hover:bg-white/10"
+          :icon="Minus"
+          :tooltip="tExt.zoomOut"
           @click="zoomOut"
-          :title="tExt.zoomOut"
-          class="hover:text-blue-400 transition-colors cursor-pointer px-1.5 py-0.5 font-bold text-sm"
-        >
-          −
-        </button>
-        <span class="font-mono text-slate-300 w-12 text-center font-bold"
+        />
+        <span class="font-mono text-white/70 w-12 text-center font-bold"
           >{{ Math.round(scale * 100) }}%</span
         >
-        <button
+        <AppButton
+          variant="ghost"
+          size="xs"
+          icon-only
+          class="text-white hover:bg-white/10"
+          :icon="Plus"
+          :tooltip="tExt.zoomIn"
           @click="zoomIn"
-          :title="tExt.zoomIn"
-          class="hover:text-blue-400 transition-colors cursor-pointer px-1.5 py-0.5 font-bold text-sm"
-        ></button>
-        <button
+        />
+        <AppButton
+          variant="ghost"
+          size="xs"
+          class="text-white bg-white/10 hover:bg-white/20 font-mono ml-1"
+          :tooltip="tExt.reset"
           @click="resetZoom"
-          :title="tExt.reset"
-          class="hover:text-amber-400 transition-colors cursor-pointer text-[10px] bg-slate-700/60 px-2 py-0.5 rounded-lg font-mono ml-1"
-        >
-          1:1
-        </button>
+        >1:1</AppButton>
       </div>
 
       <!-- 关闭按钮 -->
-      <button
+      <AppButton
+        variant="ghost"
+        size="sm"
+        icon-only
+        class="text-white bg-white/10 hover:bg-white/20"
+        :icon="X"
+        :tooltip="tExt.close"
         @click="close"
-        :title="tExt.close"
-        class="w-9 h-9 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-slate-700 text-white flex items-center justify-center text-base font-bold transition-all cursor-pointer shadow-lg"
-      >
-        ×
-      </button>
+      />
     </div>
 
     <!-- 主图显示区域 -->
@@ -54,29 +62,35 @@
         v-if="images && images.length > 0"
         :src="images[index]"
         :style="{ transform: `scale(${scale})` }"
-        class="max-w-full max-h-[80vh] object-contain transition-transform duration-150 ease-out rounded-xl shadow-2xl border border-slate-800/60"
+        class="max-w-full max-h-[80vh] object-contain transition-transform duration-150 ease-out rounded-xl shadow-2xl border border-line-strong/60"
         :alt="tExt.previewAlt"
       />
     </div>
 
     <!-- 底部切图指示器与左右切换按钮 -->
     <template v-if="images && images.length > 1">
-      <button
+      <AppButton
+        variant="ghost"
+        size="md"
+        icon-only
+        class="absolute left-6 top-1/2 -translate-y-1/2 !w-12 !h-12 rounded-lg text-white bg-white/10 hover:bg-accent"
+        :icon="ChevronLeft"
+        tooltip="Anterior"
         @click="prev"
-        class="absolute left-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-accent text-white flex items-center justify-center text-xl font-bold transition-all cursor-pointer shadow-lg backdrop-blur-md"
-      >
-        &lt;
-      </button>
+      />
 
-      <button
+      <AppButton
+        variant="ghost"
+        size="md"
+        icon-only
+        class="absolute right-6 top-1/2 -translate-y-1/2 !w-12 !h-12 rounded-lg text-white bg-white/10 hover:bg-accent"
+        :icon="ChevronRight"
+        tooltip="Siguiente"
         @click="next"
-        class="absolute right-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/80 hover:bg-accent text-white flex items-center justify-center text-xl font-bold transition-all cursor-pointer shadow-lg backdrop-blur-md"
-      >
-        &gt;
-      </button>
+      />
 
       <div
-        class="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-800/80 border border-slate-700/80 px-4 py-1.5 rounded-full text-xs font-mono text-slate-300 backdrop-blur-md"
+        class="absolute bottom-6 left-1/2 -translate-x-1/2 bg-surface-sunken/80 border border-line-strong/80 px-4 py-1.5 rounded-full text-xs font-mono text-white/70 backdrop-blur-md"
       >
         {{ index + 1 }} / {{ images.length }}
       </div>
@@ -85,7 +99,8 @@
 </template>
 
 <script setup>
-import { Plus } from "lucide-vue-next";
+import { Plus, Minus, X, ChevronLeft, ChevronRight } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 
 import { ref, watch, onMounted, onUnmounted, computed } from "vue";
 import { useI18n, localize } from "../composables/useI18n";

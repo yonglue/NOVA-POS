@@ -46,155 +46,154 @@
 
       <!-- 右侧：操作按钮 -->
       <div class="flex items-center gap-2 shrink-0">
-        <button
+        <AppButton
           v-if="selectedIds.length > 0"
+          variant="ghost"
+          size="md"
+          class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+          :icon="Trash2"
           @click="openBatchDeleteModal"
-          class="flex items-center justify-center h-10 bg-rose-500/10 hover:bg-rose-100 text-rose-600 px-4 rounded-xl text-xs font-bold transition-all shadow-xs"
         >
-          <Trash2 :size="14" class="mr-1.5" />
           {{ tExt.batchDelete }} ({{ selectedIds.length }})
-        </button>
+        </AppButton>
 
         
 
         <div class="w-px h-6 bg-line mx-1"></div>
 
-        <button
-          v-if="hasPermission('parts:manage')" @click.stop="openCreateDrawer"
-          class="flex items-center justify-center h-10 bg-accent hover:bg-accent-hover text-white px-5 rounded-xl font-bold text-sm shadow-sm transition-all"
+        <AppButton
+          v-if="hasPermission('parts:manage')"
+          variant="primary"
+          size="md"
+          :icon="Plus"
+          @click.stop="openCreateDrawer"
         >
-          <Plus :size="16" class="mr-1.5" />
           {{ t.inventory.addBtn }}
-        </button>
+        </AppButton>
       </div>
     </div>
 
     <!-- 数据表格 -->
     <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[1000px]">
-          <thead>
-            <tr class="bg-surface-raised/50 border-b border-line text-[11px] font-bold text-muted uppercase tracking-wider">
-              <th class="py-3 px-4 w-12 text-center">
-                <input
-                  type="checkbox"
-                  :checked="isAllSelected"
-                  @change="toggleSelectAll"
-                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
-                />
-              </th>
-              <th class="py-3 px-4">{{ t.inventory.colImage }}</th>
-              <th class="py-3 px-4">{{ t.inventory.colOem }}</th>
-              <th class="py-3 px-4">{{ t.inventory.colName }}</th>
-              <th class="py-3 px-4">{{ t.inventory.colBin }}</th>
-              <th class="py-3 px-4 text-right">{{ t.inventory.colStock }}</th>
-              <th class="py-3 px-4 text-right">{{ t.inventory.colPriceUsd }}</th>
-              <th class="py-3 px-4 text-right text-amber-600">Costo</th>
-              <th class="py-3 px-4 text-right text-emerald-600">{{ $tv('Ganancia') }}</th>
-              <th class="py-3 px-4 text-center">{{ t.common.actions }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line text-sm">
-            <tr
-              v-for="item in paginatedParts"
-              :key="item.id || item.oem"
-              :data-testid="'part-row-' + item.oem"
-              class="transition-colors cursor-pointer group align-middle border-l-4 border-transparent hover:bg-surface-raised/40"
-              :class="{ 'bg-accent/5 border-l-accent': detailDrawerVisible && editingPart?.id === item.id }"
-              @click="openDetailDrawer(item)"
+      <BaseTable
+        embedded
+        v-model:selectedIds="selectedIds"
+        :columns="partColumns"
+        :data="paginatedParts"
+        min-width="min-w-[1000px]"
+        selectable
+        row-key="id"
+        :row-attrs="partRowAttrs"
+        :empty-text="tExt.emptyParts"
+        :empty-icon="PackageX"
+        :is-row-active="isPartActive"
+        @row-click="openDetailDrawer"
+      >
+        <!-- 图片 -->
+        <template #cell-image="{ row }">
+          <div @click.stop>
+            <div
+              v-if="parseImages(row.image_url).length > 0"
+              class="w-10 h-10 rounded-lg overflow-hidden border border-line cursor-pointer hover:scale-105 transition-transform shadow-xs relative"
+              @click="$emit('open-gallery', parseImages(row.image_url), 0)"
             >
-              <td class="py-3 px-4 text-center" @click.stop>
-                <input
-                  type="checkbox"
-                  :checked="selectedIds.includes(item.id)"
-                  @change="toggleSelect(item.id)"
-                  class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
-                />
-              </td>
-              
-              <!-- 图片 -->
-              <td class="py-3 px-4" @click.stop>
-                <div
-                  v-if="parseImages(item.image_url).length > 0"
-                  @click="$emit('open-gallery', parseImages(item.image_url), 0)"
-                  class="w-10 h-10 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 transition-transform shadow-xs relative"
-                >
-                  <img :src="parseImages(item.image_url)[0].startsWith('http') ? parseImages(item.image_url)[0] : apiUrl(parseImages(item.image_url)[0])" class="w-full h-full object-cover" />
-                  <div v-if="parseImages(item.image_url).length > 1" class="absolute bottom-0 right-0 bg-slate-900/70 text-white text-[8px] px-1 rounded-tl">
-                    +{{ parseImages(item.image_url).length - 1 }}
-                  </div>
-                </div>
-                <div v-else class="w-10 h-10 rounded-xl bg-surface-muted border border-line flex items-center justify-center text-muted text-[10px] font-bold">
-                  {{ t.inventory.noImage }}
-                </div>
-              </td>
+              <img
+                :src="parseImages(row.image_url)[0].startsWith('http') ? parseImages(row.image_url)[0] : apiUrl(parseImages(row.image_url)[0])"
+                :alt="row.name || row.oem"
+                class="w-full h-full object-cover"
+              />
+              <div
+                v-if="parseImages(row.image_url).length > 1"
+                class="absolute bottom-0 right-0 bg-surface-sunken/70 text-white text-[8px] px-1 rounded-tl"
+              >
+                +{{ parseImages(row.image_url).length - 1 }}
+              </div>
+            </div>
+            <div
+              v-else
+              class="w-10 h-10 rounded-lg bg-surface-muted border border-line flex items-center justify-center text-muted text-[10px] font-bold"
+            >
+              {{ t.inventory.noImage }}
+            </div>
+          </div>
+        </template>
 
-              <!-- OEM -->
-              <td class="py-3 px-4 font-mono font-bold text-primary">
-                {{ item.oem }}
-              </td>
+        <!-- OEM -->
+        <template #cell-oem="{ row }">
+          <span class="font-mono font-bold text-primary">{{ row.oem }}</span>
+        </template>
 
-              <!-- 名称 -->
-              <td class="py-3 px-4 font-medium text-primary">
-                {{ item.name }}
-              </td>
+        <!-- 名称 -->
+        <template #cell-name="{ row }">
+          <span class="font-medium text-primary">{{ row.name }}</span>
+        </template>
 
-              <!-- 库位 -->
-              <td class="py-3 px-4">
-                <span class="inline-flex items-center bg-surface-muted border border-line text-secondary px-2 py-1 rounded-md text-[11px] font-bold font-mono">
-                  {{ item.bin_location || "—" }}
-                </span>
-              </td>
+        <!-- 库位 -->
+        <template #cell-bin_location="{ row }">
+          <span
+            class="inline-flex items-center bg-surface-muted border border-line text-secondary px-2 py-1 rounded-md text-[11px] font-bold font-mono"
+          >
+            {{ row.bin_location || "—" }}
+          </span>
+        </template>
 
-              <!-- 库存 + 单位 -->
-              <td class="py-3 px-4 text-right">
-                <div class="flex items-center justify-end gap-1.5">
-                  <span class="font-mono text-base font-black" :class="item.stock <= 5 ? 'text-rose-600' : 'text-primary'">
-                    {{ item.stock }}
-                  </span>
-                  <span class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line/50">
-                    {{ normalizeUnit(item.base_unit) }}
-                  </span>
-                </div>
-              </td>
+        <!-- 库存 + 单位 -->
+        <template #cell-stock="{ row }">
+          <div class="flex items-center justify-end gap-1.5">
+            <span
+              class="font-mono text-base font-black"
+              :class="Number(row.stock) <= 5 ? 'text-danger' : 'text-primary'"
+            >
+              {{ row.stock }}
+            </span>
+            <span
+              class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line"
+            >
+              {{ normalizeUnit(row.base_unit) }}
+            </span>
+          </div>
+        </template>
 
-              <!-- 售价 -->
-              <td class="py-3 px-4 text-right font-mono font-bold text-accent">
-                ${{ Number(item.price || 0).toFixed(2) }}
-              </td>
+        <!-- 售价 -->
+        <template #cell-price="{ row }">
+          <span class="font-mono font-bold text-accent">{{ formatMoney(row.price) }}</span>
+        </template>
 
-              <!-- 成本 -->
-              <td class="py-3 px-4 text-right font-mono text-amber-600">
-                ${{ Number(item.cost_price || 0).toFixed(2) }}
-              </td>
+        <!-- 成本 -->
+        <template #cell-cost_price="{ row }">
+          <span class="font-mono text-warning">{{ formatMoney(row.cost_price) }}</span>
+        </template>
 
-              <!-- 利润 -->
-              <td class="py-3 px-4 text-right">
-                <div class="flex flex-col items-end">
-                  <span class="font-mono font-black" :class="item.price - (item.cost_price || 0) > 0 ? 'text-emerald-600' : 'text-rose-500'">
-                    ${{ Number((item.price || 0) - (item.cost_price || 0)).toFixed(2) }}
-                  </span>
-                  <span v-if="formatMarginPct(item.price, item.cost_price) !== null" class="text-[10px] text-muted">
-                    ({{ formatMarginPct(item.price, item.cost_price).toFixed(1) }}%)
-                  </span>
-                </div>
-              </td>
+        <!-- 利润 -->
+        <template #cell-profit="{ row }">
+          <div class="flex flex-col items-end">
+            <span
+              class="font-mono font-black"
+              :class="Number(row.price) - Number(row.cost_price || 0) > 0 ? 'text-success' : 'text-danger'"
+            >
+              {{ formatMoney(Number(row.price || 0) - Number(row.cost_price || 0)) }}
+            </span>
+            <span
+              v-if="formatMarginPct(row.price, row.cost_price) !== null"
+              class="text-[10px] text-muted"
+            >
+              ({{ formatMarginPct(row.price, row.cost_price).toFixed(1) }}%)
+            </span>
+          </div>
+        </template>
 
-              <!-- 操作 -->
-              <td class="py-3 px-4 text-center" @click.stop>
-                <ActionButton icon="Trash2" color="rose" :tooltip="t.common.delete" @click="$emit('delete-part', item)" />
-              </td>
-            </tr>
-            
-            <!-- 无数据 -->
-            <tr v-if="filteredParts.length === 0">
-              <td colspan="10" class="py-16 text-center text-muted text-sm">
-                <PackageX :size="40" class="mx-auto mb-3 text-slate-300" />{{ tExt.emptyParts }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+        <!-- 操作 -->
+        <template #cell-actions="{ row }">
+          <div @click.stop>
+            <ActionButton
+              icon="Trash2"
+              color="rose"
+              :tooltip="t.common.delete"
+              @click="$emit('delete-part', row)"
+            />
+          </div>
+        </template>
+      </BaseTable>
 
       <!-- 分页 -->
       <div v-if="totalPages > 1" class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
@@ -213,8 +212,8 @@
             <span class="text-muted text-[11px]">/ {{ totalPages }}</span>
           </div>
           <div class="flex items-center gap-1">
-            <button @click="currentPage--" :disabled="currentPage === 1" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 hover:bg-surface-muted transition-colors"> {{ $tv('Anterior') }} </button>
-            <button @click="currentPage++" :disabled="currentPage === totalPages" class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 hover:bg-surface-muted transition-colors"> {{ $tv('Siguiente') }} </button>
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">{{ $tv('Anterior') }}</AppButton>
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">{{ $tv('Siguiente') }}</AppButton>
           </div>
         </div>
       </div>
@@ -229,14 +228,23 @@
     >
       <!-- 弹窗顶部操作栏 (仅详情模式显示) -->
       <div v-if="drawerMode === 'read'" class="flex justify-end gap-2 px-6 pt-4 pb-2 border-b border-line/50 bg-surface-raised/30">
-        <button v-if="hasPermission('parts:manage')" @click.stop="onDeleteFromDrawer()" class="text-xs text-rose-600 font-bold px-3 py-1.5 rounded-lg hover:bg-rose-50 transition-colors">
-          Eliminar
-        </button>
-        <button @click.stop="openLabelPrinter(editingPart)" class="text-xs text-primary font-bold px-3 py-1.5 rounded-lg hover:bg-surface-muted transition-colors flex items-center gap-1">
-          <Printer :size="14" />{{ $tv('Etiqueta') }}</button>
-        <button v-if="hasPermission('parts:manage')" data-testid="part-edit-btn" @click.stop="switchToEdit" class="text-xs text-accent font-bold px-3 py-1.5 rounded-lg hover:bg-accent/10 transition-colors">
-          Editar
-        </button>
+        <AppButton
+          v-if="hasPermission('parts:manage')"
+          variant="ghost"
+          size="sm"
+          class="text-danger hover:bg-danger/10"
+          @click.stop="onDeleteFromDrawer()"
+        >Eliminar</AppButton>
+        <AppButton variant="secondary" size="sm" :icon="Printer" @click.stop="openLabelPrinter(editingPart)">
+          {{ $tv('Etiqueta') }}
+        </AppButton>
+        <AppButton
+          v-if="hasPermission('parts:manage')"
+          variant="secondary"
+          size="sm"
+          data-testid="part-edit-btn"
+          @click.stop="switchToEdit"
+        >Editar</AppButton>
       </div>
 
       <div class="p-6 sm:p-8">
@@ -263,12 +271,10 @@
       <!-- 弹窗底部操作栏 (仅编辑/新建模式显示) -->
       <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
         <div class="flex justify-end gap-3 p-4 border-t border-line bg-surface-raised/50">
-          <button @click.stop="cancelEditOrCreate" class="px-5 py-2.5 bg-surface border border-line hover:bg-surface-muted text-secondary rounded-xl text-sm font-bold transition-colors">
-            {{ t.common.cancel }}
-          </button>
-          <button data-testid="part-save-btn" @click.stop="savePart" class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-sm font-bold shadow-sm transition-colors">
+          <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
+          <AppButton variant="primary" size="md" data-testid="part-save-btn" @click.stop="savePart">
             {{ drawerMode === "create" ? "Crear Producto" : "Guardar Cambios" }}
-          </button>
+          </AppButton>
         </div>
       </template>
     </BaseModal>
@@ -276,7 +282,6 @@
     <!-- 批量删除确认 -->
     <ConfirmDialog
       :visible="batchDeleteModalVisible"
-      overlay-class="bg-slate-900/40"
       :title="tExt.batchDeleteTitle"
       :message="tExt.batchDeleteMsg"
       :cancel-text="t.common.cancel"
@@ -316,6 +321,8 @@ import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
 import PartEditForm from "./parts/PartEditForm.vue";
 import ActionButton from "./ui/ActionButton.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import { formatMoney } from "../utils/money";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
@@ -325,6 +332,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 
 // 图标
 import { Plus, Trash2, PackageX, Printer, DollarSign } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
   partsList: Array,
@@ -437,25 +445,6 @@ const formatMarginPct = (price, cost) => {
   return +(((p - c) / p) * 100).toFixed(2);
 };
 
-// --- 选择逻辑 ---
-const isAllSelected = computed(() => {
-  if (paginatedParts.value.length === 0) return false;
-  return paginatedParts.value.every((item) => selectedIds.value.includes(item.id));
-});
-const toggleSelectAll = (e) => {
-  if (e.target.checked) {
-    const currentIds = paginatedParts.value.map((i) => i.id);
-    selectedIds.value = Array.from(new Set([...selectedIds.value, ...currentIds]));
-  } else {
-    const currentIds = paginatedParts.value.map((i) => i.id);
-    selectedIds.value = selectedIds.value.filter((id) => !currentIds.includes(id));
-  }
-};
-const toggleSelect = (id) => {
-  if (selectedIds.value.includes(id)) selectedIds.value = selectedIds.value.filter((i) => i !== id);
-  else selectedIds.value.push(id);
-};
-
 watch([() => props.searchQuery, () => props.selectedBrand, selectedCategory], () => {
   currentPage.value = 1;
   jumpPageInput.value = 1;
@@ -479,6 +468,55 @@ const defaultPart = {
   image_url: "", base_unit: "Unidad", packaging_unit: "Caja", packaging_qty: 1
 };
 const editingPart = ref({ ...defaultPart });
+
+// ---- 列表表格列定义（BaseTable） ----
+const partColumns = computed(() => [
+  { key: "image", label: t.value.inventory.colImage, cellClass: "px-3 whitespace-nowrap" },
+  { key: "oem", label: t.value.inventory.colOem, cellClass: "px-3" },
+  { key: "name", label: t.value.inventory.colName, cellClass: "px-3" },
+  { key: "bin_location", label: t.value.inventory.colBin, cellClass: "px-3" },
+  {
+    key: "stock",
+    label: t.value.inventory.colStock,
+    align: "right",
+    headerClass: "px-3 text-right",
+    cellClass: "px-3",
+  },
+  {
+    key: "price",
+    label: t.value.inventory.colPriceUsd,
+    align: "right",
+    headerClass: "px-3 text-right",
+    cellClass: "px-3",
+  },
+  {
+    key: "cost_price",
+    label: "Costo",
+    align: "right",
+    headerClass: "px-3 text-right text-warning",
+    cellClass: "px-3",
+  },
+  {
+    key: "profit",
+    label: "Ganancia",
+    align: "right",
+    headerClass: "px-3 text-right text-success",
+    cellClass: "px-3",
+  },
+  {
+    key: "actions",
+    label: t.value.common.actions,
+    align: "center",
+    headerClass: "px-3 text-center",
+    cellClass: "px-3 text-center",
+  },
+]);
+
+// E2E 依赖的行标识，迁移后保留
+const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });
+
+const isPartActive = (row) =>
+  detailDrawerVisible.value && editingPart.value?.id === row.id;
 const fieldErrors = ref({ oem: "", name: "" });
 const editFiles = ref([]);
 const marginPct = ref(null);

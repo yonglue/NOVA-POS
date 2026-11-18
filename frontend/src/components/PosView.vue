@@ -1,19 +1,19 @@
 <!-- src/components/PosView.vue -->
 <template>
   <div
-    class="fixed inset-0 bg-slate-950/25 backdrop-blur-md z-40 flex flex-col overflow-hidden text-primary font-sans transition-all"
+    class="fixed inset-0 bg-surface z-40 flex flex-col overflow-hidden text-primary font-sans transition-all"
   >
     <!-- 正在出单的进度条遮罩层 -->
     <Teleport to="body">
       <div
         v-if="isProcessingCheckout"
-        class="fixed inset-0 z-[999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center"
+        class="fixed inset-0 z-[999] erp-modal-overlay flex items-center justify-center"
       >
         <div
           class="bg-surface p-8 rounded-xl shadow-2xl flex flex-col items-center gap-4 border border-line animate-in zoom-in-95 duration-200"
         >
           <div
-            class="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"
+            class="w-12 h-12 border-4 border-success border-t-transparent rounded-full animate-spin"
           ></div>
           <div class="text-primary font-black text-lg">
             {{ "Emitiendo factura..." }}
@@ -22,7 +22,7 @@
             class="w-56 h-2.5 bg-surface-muted rounded-full overflow-hidden mt-2"
           >
             <div
-              class="h-full bg-emerald-500 rounded-full animate-progress"
+              class="h-full bg-success rounded-full animate-progress"
             ></div>
           </div>
         </div>
@@ -32,10 +32,10 @@
     <!-- 结账成功的全屏绿色对勾遮罩 -->
     <div
       v-if="checkoutSuccessVisible"
-      class="fixed inset-0 z-[100] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center flex-col transition-all duration-300"
+      class="fixed inset-0 z-[100] erp-modal-overlay flex items-center justify-center flex-col transition-all duration-300"
     >
       <div
-        class="w-40 h-40 bg-emerald-500 rounded-full flex items-center justify-center shadow-sm animate-pop-in"
+        class="w-40 h-40 bg-success rounded-full flex items-center justify-center shadow-sm animate-pop-in"
       >
         <svg
           class="w-24 h-24 text-white"
@@ -65,8 +65,8 @@
         v-if="toastMessage"
         :class="
           toastType === 'success'
-            ? 'bg-emerald-600/90 border-emerald-400/30'
-            : 'bg-rose-600/90 border-rose-400/30'
+            ? 'bg-success/90 border-success'
+            : 'bg-danger/90 border-danger'
         "
         class="fixed top-2 right-4 z-[100] text-white px-4 py-3 rounded-xl shadow-xl backdrop-blur-md border flex items-center gap-2 text-sm font-bold animate-bounce"
       >
@@ -189,25 +189,20 @@
     <div
       v-if="previewModalVisible"
       @click.self="previewModalVisible = false"
-      class="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-50 p-6 cursor-pointer"
+      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
     >
       <div
         class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
       >
         <div
-          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
+          class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
         >
           <h3
             class="font-extrabold text-base text-primary flex items-center gap-2"
           >
             <span>{{ tExt.ticketTitle }}</span>
           </h3>
-          <button
-            @click="previewModalVisible = false"
-            class="text-muted hover:text-primary text-base font-bold p-1 cursor-pointer"
-          >
-            ×
-          </button>
+          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="previewModalVisible = false" />
         </div>
         <div
           id="receipt-preview-content"
@@ -259,7 +254,7 @@
                     <span v-if="item.oem">[{{ item.oem }}]</span></span
                   >
                   <span class="font-bold"
-                    >${{ (item.price * item.quantity).toFixed(2) }}</span
+                    >{{ formatMoney(item.price * item.quantity) }}</span
                   >
                 </div>
               </div>
@@ -364,22 +359,27 @@
         </div>
 
         <div
-          class="p-5 bg-surface/80 backdrop-blur-md border-t border-line/60 flex gap-4 shrink-0"
+          class="px-6 py-4 border-t border-line bg-surface-raised/50 flex gap-4 shrink-0"
         >
-          <button
-            @click="previewModalVisible = false"
+          <AppButton
+            variant="secondary"
+            size="lg"
+            block
             :disabled="isSubmitting"
-            class="flex-1 py-3 bg-slate-200/80 hover:bg-slate-300 text-primary rounded-xl text-xs font-bold transition-all cursor-pointer"
+            @click="previewModalVisible = false"
           >
             {{ t.pos.backToEdit }}
-          </button>
-          <button
-            @click="confirmAndPrint"
+          </AppButton>
+          <AppButton
+            variant="success"
+            size="lg"
+            block
+            :icon="Printer"
             :disabled="isSubmitting"
-            class="flex-1 py-3 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-500 disabled:bg-slate-300 text-white rounded-xl text-sm font-black shadow-sm transition-all cursor-pointer"
+            @click="confirmAndPrint"
           >
             {{ isSubmitting ? tExt.ticketPrinting : t.pos.confirmAndPrint }}
-          </button>
+          </AppButton>
         </div>
       </div>
     </div>
@@ -393,14 +393,14 @@
     <div
       v-if="clientModalVisible"
       @click.self="clientModalVisible = false"
-      class="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-[60] p-6 cursor-pointer"
+      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-[60] p-6 cursor-pointer"
     >
       <div
         class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
       >
         <!-- 弹窗头部 -->
         <div
-          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
+          class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
         >
           <div class="flex items-center gap-3">
             <h3
@@ -414,12 +414,7 @@
               {{ $tv('↑↓ Navegar | Enter Seleccionar | Esc Cerrar') }}
             </span>
           </div>
-          <button
-            @click="clientModalVisible = false"
-            class="text-muted hover:text-primary text-base font-bold p-1 cursor-pointer"
-          >
-            ×
-          </button>
+          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="clientModalVisible = false" />
         </div>
 
         <!-- 弹窗内容 -->
@@ -446,25 +441,29 @@
 
             <!-- 散客一键直通快捷栏 -->
             <div class="flex items-center justify-between px-1">
-              <button
+              <AppButton
+                variant="ghost"
+                size="sm"
+                class="text-success bg-success/10 ring-1 ring-success/25 hover:bg-success/15"
                 @click="selectClient(null)"
-                type="button"
-                class="px-4 py-2 bg-emerald-500/10 dark:bg-emerald-950/30 /30 hover:bg-emerald-100 border /50 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
               >
-                <span>{{ $tv('Cliente General / Contado') }}</span>
-              </button>
+                {{ $tv('Cliente General / Contado') }}
+              </AppButton>
 
               <div v-if="quoteClientId" class="flex items-center gap-2 text-sm">
                 <span class="text-muted font-medium">
                   {{ $tv('Seleccionado:') }}
                   <strong class="text-primary">{{ $tv(quoteClientName) }}</strong>
                 </span>
-                <button
+                <AppButton
+                  variant="ghost"
+                  size="xs"
+                  class="text-danger hover:bg-danger/10"
+                  :icon="XCircle"
                   @click="clearClient()"
-                  class="text-rose-500 dark:text-rose-400 dark:text-rose-400 hover:text-rose-600 dark:text-rose-400 dark:text-rose-400 font-bold flex items-center gap-1 transition-colors text-xs px-2 py-1 bg-rose-500/10 dark:bg-rose-950/30 /20 rounded-lg"
                 >
-                  <XCircle :size="14" /> {{ "Limpiar" }}
-                </button>
+                  {{ "Limpiar" }}
+                </AppButton>
               </div>
             </div>
           </div>
@@ -480,8 +479,8 @@
               :class="[
                 modalSelectedIndex === idx
                   ? 'border-accent ring-2 ring-accent/20 bg-accent/5'
-                  : 'border-line/80 bg-surface ',
-                isClientOverLimit(c) ? 'border-transparent bg-rose-500/10 /10' : '',
+                  : 'border-line/80 bg-surface',
+                isClientOverLimit(c) ? 'border-transparent bg-danger/10' : '',
                 'p-4 rounded-xl border cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6',
               ]"
             >
@@ -520,13 +519,13 @@
                   </span>
                   <span
                     v-if="c.is_special_taxpayer"
-                    class="px-2 py-0.5 bg-amber-100/40 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded border"
+                    class="px-2 py-0.5 bg-warning/10 text-warning  text-[10px] font-bold rounded border"
                   >
                     {{ "Contribuyente Especial" }}
                   </span>
                   <span
                     v-if="isClientOverLimit(c)"
-                    class="px-2 py-0.5 bg-rose-100 text-rose-700 dark:text-rose-400 text-[10px] font-black rounded border animate-pulse"
+                    class="px-2 py-0.5 bg-danger/15 text-danger  text-[10px] font-black rounded border animate-pulse"
                   >
                     {{ $tv('Crédito Excedido') }}
                   </span>
@@ -545,26 +544,28 @@
                     >{{ $tv('Deuda Actual') }}</span
                   >
                   <span
-                    :class="Number(c.debt) > 0 ? 'text-rose-500 dark:text-rose-400 dark:text-rose-400' : 'text-muted'"
+                    :class="Number(c.debt) > 0 ? 'text-danger ' : 'text-muted'"
                     class="font-black font-mono text-base"
                   >
-                    ${{ Number(c.debt || 0).toFixed(2) }}
+                    {{ formatMoney(c.debt) }}
                   </span>
                   <span class="text-[9px] text-muted font-medium"
-                    >{{ $tv('Límite') }}: ${{
-                      Number(c.credit_limit || 500).toFixed(2)
+                    >{{ $tv('Límite') }}: {{ formatMoney(c.credit_limit || 500)
                     }}</span
                   >
                 </div>
-                <button
-                  class="px-5 py-2.5 bg-blue-500/10 /30 text-accent dark:text-accent rounded-lg text-sm font-bold shadow-sm hover:bg-blue-100 transition-colors shrink-0"
+                <AppButton
+                  variant="primary"
+                  size="sm"
+                  class="shrink-0"
+                  @click.stop="selectClient(c)"
                 >
                   {{
                     modalSelectedIndex === idx
                       ? "⏎ Elegir"
                       : tExt.clientSelectBtn
                   }}
-                </button>
+                </AppButton>
               </div>
             </div>
 
@@ -573,19 +574,21 @@
               class="h-full flex flex-col items-center justify-center text-muted text-sm font-bold gap-3 py-10"
             >
               <span>{{ tExt.clientNotFound }}</span>
-              <button
+              <AppButton
                 v-if="clientFilterQuery.trim()"
+                variant="primary"
+                size="md"
+                :icon="Plus"
                 @click="prepareCreateClient(clientFilterQuery)"
-                class="px-6 py-3 bg-accent text-white rounded-xl font-bold text-sm shadow-md hover:bg-accent-hover transition-colors"
               >
-                + {{ tExt.createThisClient }} (Enter)
-              </button>
+                {{ tExt.createThisClient }} (Enter)
+              </AppButton>
             </div>
           </div>
         </div>
 
         <div
-          class="p-5 bg-surface/80 backdrop-blur-md border-t border-line/60 flex items-center justify-between shrink-0"
+          class="px-6 py-4 border-t border-line bg-surface-raised/50 flex items-center justify-between shrink-0"
         >
           <span class="text-xs text-secondary font-mono font-bold">
             {{ $tv("Encontrados:") }}
@@ -593,12 +596,9 @@
               filteredModalClients.length
             }}</strong>
           </span>
-          <button
-            @click="clientModalVisible = false"
-            class="px-6 py-2 bg-slate-200/80 hover:bg-slate-300 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
+          <AppButton variant="secondary" size="md" @click="clientModalVisible = false">
             {{ t.common.cancel }} (Esc)
-          </button>
+          </AppButton>
         </div>
       </div>
     </div>
@@ -607,23 +607,18 @@
     <div
       v-if="newClientModalVisible"
       @click.self="closeNewClientModal"
-      class="fixed inset-0 bg-slate-950/60 backdrop-blur-md flex items-center justify-center z-[60] p-6"
+      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-[60] p-6"
     >
       <div
         class="bg-surface rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-hidden border border-line flex flex-col animate-in zoom-in-95 duration-150"
       >
         <div
-          class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
+          class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
         >
           <h3 class="font-extrabold text-base text-primary">
             {{ tExt.createClientTitle }}
           </h3>
-          <button
-            @click="closeNewClientModal"
-            class="text-muted hover:text-primary font-bold text-base p-1"
-          >
-            ×
-          </button>
+          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="closeNewClientModal" />
         </div>
         <div class="p-5 space-y-4 overflow-y-auto min-h-0">
           <div>
@@ -758,7 +753,7 @@
               id="specialTax"
               type="checkbox"
               v-model="newClientForm.is_special_taxpayer"
-              class="w-4 h-4 rounded border-line accent-blue-600 cursor-pointer"
+              class="w-4 h-4 rounded border-line accent-[var(--color-accent)] cursor-pointer"
             />
             <span class="text-xs font-semibold text-secondary">{{
               tExt.isSpecialTaxpayer
@@ -768,19 +763,17 @@
         <div
           class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised/50 shrink-0"
         >
-          <button
-            @click="closeNewClientModal"
-            class="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-200 text-secondary hover:bg-slate-300 transition-colors cursor-pointer"
-          >
+          <AppButton variant="secondary" size="md" @click="closeNewClientModal">
             {{ t.common.cancel }}
-          </button>
-          <button
+          </AppButton>
+          <AppButton
+            variant="primary"
+            size="md"
+            :loading="isSavingClient"
             @click="saveNewClient"
-            :disabled="isSavingClient"
-            class="px-6 py-2.5 rounded-xl text-xs font-bold bg-accent text-white hover:bg-accent-hover shadow-md transition-colors cursor-pointer disabled:opacity-50"
           >
-            {{ isSavingClient ? "..." : t.common.save }}
-          </button>
+            {{ t.common.save }}
+          </AppButton>
         </div>
       </div>
     </div>
@@ -796,7 +789,7 @@
 
     <!-- 打印区域 -->
     <div v-if="printData" class="print-only hidden" id="print-section">
-      <div class="font-mono text-xs w-[80mm] text-primary mx-auto p-4 bg-surface">
+      <div class="receipt-paper font-mono text-xs w-[80mm] text-primary mx-auto p-4 bg-surface">
         <div class="text-center mb-2">
           <h2 class="text-base font-black">
             {{ systemConfig.company_name || "TOSTIYK (TK)" }}
@@ -824,12 +817,12 @@
             </div>
             <div class="flex justify-between">
               <span
-                >{{ item.oem }} x {{ item.quantity }} {{ item.unit_label || "" }} @ ${{
-                  item.price.toFixed(2)
+                >{{ item.oem }} x {{ item.quantity }} {{ item.unit_label || "" }} @ {{
+                  formatMoney(item.price, { withSymbol: false })
                 }}</span
               >
               <span class="font-bold"
-                >${{ (item.price * item.quantity).toFixed(2) }}</span
+                >{{ formatMoney(item.price * item.quantity) }}</span
               >
             </div>
           </div>
@@ -901,28 +894,21 @@
       @update:visible="receiptPreviewVisible = $event"
       @close="receiptPreviewVisible = false"
     >
-      <div class="bg-slate-200/50 flex justify-center h-[60vh] overflow-y-auto">
+      <div class="bg-surface-muted/50 flex justify-center h-[60vh] overflow-y-auto">
         <iframe
           ref="previewIframe"
-          class="bg-white shadow-xl rounded-sm w-[320px] h-full border-none"
+          class="bg-surface shadow-xl rounded-sm w-[320px] h-full border-none"
         ></iframe>
       </div>
       
       <template #footer>
         <div class="flex gap-3 w-full">
-          <button
-            @click="receiptPreviewVisible = false"
-            class="flex-1 py-2.5 bg-surface-muted hover:bg-slate-200 rounded-xl font-bold text-primary transition-colors cursor-pointer"
-          >
+          <AppButton variant="secondary" size="lg" block @click="receiptPreviewVisible = false">
             {{ $tv('Cerrar') }}
-          </button>
-          <button
-            @click="printFromPreview"
-            class="flex-1 py-2.5 bg-accent hover:bg-accent-hover rounded-xl font-bold text-white shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Printer :size="18" />
+          </AppButton>
+          <AppButton variant="primary" size="lg" block :icon="Printer" @click="printFromPreview">
             {{ $tv('Imprimir') }}
-          </button>
+          </AppButton>
         </div>
       </template>
     </BaseModal>
@@ -963,6 +949,8 @@
 <script setup>
 import { matchSmartSearch } from "../utils/searchUtils";
 import { pickPrice } from "../utils/pricing";
+import { formatMoney } from "../utils/money";
+import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosTopBar from "./pos/PosTopBar.vue";
 import PosItemPreview from "./pos/PosItemPreview.vue";
@@ -1000,6 +988,7 @@ import {
   ChevronDown,
   Building2,
   AlertTriangle,
+  X,
 } from "lucide-vue-next";
 
 const paymentPanelRef = ref(null);
@@ -2567,7 +2556,7 @@ const confirmAndPrint = async (overridePin = null) => {
     const changeUsd = Number(data.change_usd || 0);
     showToast(
       changeUsd > 0
-        ? `${tExt.value.toastCheckoutSuccess} ${data.order_no} · ${localize("Vuelto")}: $${changeUsd.toFixed(2)}`
+        ? `${tExt.value.toastCheckoutSuccess} ${data.order_no} · ${localize("Vuelto")}: ${formatMoney(changeUsd)}`
         : `${tExt.value.toastCheckoutSuccess} ${data.order_no}`,
       "success",
     );

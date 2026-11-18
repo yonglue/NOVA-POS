@@ -68,10 +68,10 @@
 
     <!-- 底部实时时间胶囊 -->
     <div
-      class="p-3 border-t border-line/60 shrink-0 bg-surface/40 /40 flex flex-col gap-2"
+      class="p-3 border-t border-line/60 shrink-0 bg-surface/40 flex flex-col gap-2"
     >
       <div
-        class="w-full h-10 bg-surface/80 /80 backdrop-blur-md rounded-xl flex items-center justify-center border border-white/80 shadow-sm text-xs font-mono font-semibold text-primary transition-all overflow-hidden"
+        class="w-full h-10 bg-surface/80 backdrop-blur-md rounded-xl flex items-center justify-center border border-white/80 shadow-sm text-xs font-mono font-semibold text-primary transition-all overflow-hidden"
         :class="isCollapsed ? 'px-0' : 'px-3 gap-2'"
       >
         <span

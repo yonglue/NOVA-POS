@@ -29,10 +29,10 @@
         </h1>
 
         <!-- 总欠款主卡 -->
-        <div class="bg-gradient-to-r from-rose-500 to-rose-600 rounded-xl p-4 shadow-sm mb-4 flex items-center justify-between">
+        <div class="bg-gradient-to-r from-danger to-danger/80 rounded-xl p-4 shadow-sm mb-4 flex items-center justify-between">
           <div>
             <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.totalReceivable }}</p>
-            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(totalDebt) }}</h2>
+            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">{{ formatMoney(totalDebt) }}</h2>
             <p class="text-[10px] text-white/80 font-medium mt-1">{{ labels.debtOf }} {{ debtClientCount }} {{ labels.clients }}</p>
           </div>
           <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10">
@@ -106,7 +106,7 @@
                   {{ client.client_code || 'S/N' }}
                 </span>
                 <span class="text-xl font-black font-mono tabular-nums tracking-tight leading-none" :class="Number(client.debt) > 0 ? 'text-danger' : 'text-muted'">
-                  $ {{ formatMoney(client.debt) }}
+                  {{ formatMoney(client.debt) }}
                 </span>
               </div>
             </div>
@@ -170,14 +170,14 @@
           </div>
 
           <!-- 2. 欠款与信用额度 (并排紧凑版) -->
-          <div class="bg-gradient-to-br from-rose-500 to-rose-600 rounded-xl p-4 shadow-sm flex items-center justify-between">
+          <div class="bg-gradient-to-br from-danger to-danger/80 rounded-xl p-4 shadow-sm flex items-center justify-between">
             <div>
               <p class="text-[10px] font-bold text-white/80 uppercase tracking-widest">{{ labels.currentDebt }}</p>
-              <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-0.5">$ {{ formatMoney(selectedClient.debt) }}</h2>
+              <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-0.5">{{ formatMoney(selectedClient.debt) }}</h2>
             </div>
             <div class="text-right border-l border-white/20 pl-4">
               <p class="text-[10px] font-bold text-white/80 uppercase tracking-widest">{{ labels.creditLimit }}</p>
-              <p class="text-base font-bold text-white font-mono mt-0.5">$ {{ formatMoney(selectedClient.credit_limit) }}</p>
+              <p class="text-base font-bold text-white font-mono mt-0.5">{{ formatMoney(selectedClient.credit_limit) }}</p>
             </div>
           </div>
 
@@ -232,8 +232,8 @@
                 <p class="text-[10px] text-muted mt-1 font-mono">{{ (order.time || '').substring(0, 10) }} · {{ order.paymentMethod }}</p>
               </div>
               <div class="text-right shrink-0">
-                <p class="text-sm font-black text-primary font-mono tabular-nums">${{ Number(order.totalUsd || 0).toFixed(2) }}</p>
-                <p class="text-[10px] text-muted" v-if="Number(order.paid_amount_usd || 0) > 0">{{ labels.paid }}: ${{ Number(order.paid_amount_usd || 0).toFixed(2) }}</p>
+                <p class="text-sm font-black text-primary font-mono tabular-nums">{{ formatMoney(order.totalUsd) }}</p>
+                <p class="text-[10px] text-muted" v-if="Number(order.paid_amount_usd || 0) > 0">{{ labels.paid }}: {{ formatMoney(order.paid_amount_usd) }}</p>
               </div>
             </div>
           </div>
@@ -242,10 +242,10 @@
           <div v-if="currentAging && !isDetailLoading" class="bg-surface p-3 rounded-xl border border-line">
             <h3 class="text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ labels.agingTitle }}</h3>
             <div class="grid grid-cols-4 gap-1 text-center text-xs">
-              <div><p class="text-[9px] text-muted">{{ labels.agingCurrent }}</p><p class="font-bold text-primary font-mono mt-0.5">${{ currentAging.current.toFixed(2) }}</p></div>
-              <div><p class="text-[9px] text-muted">{{ labels.aging1_30 }}</p><p class="font-bold text-warning font-mono mt-0.5">${{ currentAging.overdue_1_30.toFixed(2) }}</p></div>
-              <div><p class="text-[9px] text-muted">{{ labels.aging31_60 }}</p><p class="font-bold text-danger font-mono mt-0.5">${{ currentAging.overdue_31_60.toFixed(2) }}</p></div>
-              <div><p class="text-[9px] text-muted">{{ labels.aging60Plus }}</p><p class="font-bold text-danger font-mono mt-0.5">${{ currentAging.overdue_60_plus.toFixed(2) }}</p></div>
+              <div><p class="text-[9px] text-muted">{{ labels.agingCurrent }}</p><p class="font-bold text-primary font-mono mt-0.5">{{ formatMoney(currentAging.current) }}</p></div>
+              <div><p class="text-[9px] text-muted">{{ labels.aging1_30 }}</p><p class="font-bold text-warning font-mono mt-0.5">{{ formatMoney(currentAging.overdue_1_30) }}</p></div>
+              <div><p class="text-[9px] text-muted">{{ labels.aging31_60 }}</p><p class="font-bold text-danger font-mono mt-0.5">{{ formatMoney(currentAging.overdue_31_60) }}</p></div>
+              <div><p class="text-[9px] text-muted">{{ labels.aging60Plus }}</p><p class="font-bold text-danger font-mono mt-0.5">{{ formatMoney(currentAging.overdue_60_plus) }}</p></div>
             </div>
           </div>
 
@@ -339,7 +339,7 @@
               <div v-if="clientPayments.length === 0" class="text-center py-10 text-xs text-muted">{{ labels.noPayments }}</div>
               <div v-else v-for="pay in clientPayments" :key="pay.id" class="bg-success/10 rounded-xl p-4 border border-success/30 flex justify-between items-center">
                 <div>
-                  <p class="font-bold text-success text-lg font-mono tabular-nums">+ ${{ Number(pay.amount_usd).toFixed(2) }}</p>
+                  <p class="font-bold text-success text-lg font-mono tabular-nums">+ {{ formatMoney(pay.amount_usd) }}</p>
                   <p class="text-[11px] text-muted font-mono mt-1">{{ pay.timestamp }}</p>
                   <p v-if="pay.notes" class="text-[10px] text-muted mt-1 opacity-70">{{ pay.notes }}</p>
                 </div>
@@ -358,9 +358,9 @@
         <div class="w-full max-w-sm bg-surface rounded-2xl p-4 flex flex-col items-center shadow-2xl">
           <h3 class="font-bold text-primary mb-1 text-sm">{{ labels.accountStatement }}</h3>
           <p class="text-[10px] text-muted mb-4 text-center">{{ labels.shareHint }}</p>
-          <div class="w-full h-[60vh] bg-white rounded-lg border border-line mb-4 overflow-hidden relative flex items-center justify-center">
+          <div class="w-full h-[60vh] bg-surface rounded-lg border border-line mb-4 overflow-hidden relative flex items-center justify-center">
             <div v-if="!shareImageUrl" class="animate-spin w-8 h-8 rounded-full border-2 border-accent/30 border-t-accent"></div>
-            <img v-else :src="shareImageUrl" class="w-full h-full object-contain" />
+            <img v-else :src="shareImageUrl" alt="Comprobante" class="w-full h-full object-contain" />
           </div>
           <div class="flex flex-col w-full gap-2">
             <button @click="downloadImage" class="w-full py-3 bg-success text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
@@ -379,7 +379,7 @@
           <div class="flex justify-between items-center mb-4">
             <h2 class="font-bold text-sm text-primary">{{ labels.collectDebt }}</h2>
             <div class="text-xs font-bold text-muted bg-surface-raised px-2 py-1 rounded">
-              BCV: {{ bcvRate.toFixed(2) }}
+              BCV: {{ formatNumber(bcvRate) }}
             </div>
           </div>
 
@@ -402,7 +402,7 @@
 
           <div class="flex justify-between items-end mb-4 border-t border-line pt-3">
             <span class="text-xs font-bold text-muted">{{ $tv("Total a abonar:") }}</span>
-            <span class="text-xl font-black text-success font-mono">$ {{ calcTotalUsd.toFixed(2) }}</span>
+            <span class="text-xl font-black text-success font-mono">{{ formatMoney(calcTotalUsd) }}</span>
           </div>
 
           <button @click="submitRepay" :disabled="isRepaying || calcTotalUsd <= 0" class="w-full py-3 bg-success text-white rounded-xl font-bold active:scale-95 transition-transform disabled:opacity-50">
@@ -416,6 +416,7 @@
 </template>
 
 <script setup>
+import { formatMoney, formatNumber } from "../utils/money";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, Clock, X, Users, Download } from "lucide-vue-next";
@@ -481,7 +482,6 @@ const translatePaymentStatus = (status) => {
   return status || 'PENDIENTE';
 };
 
-const formatMoney = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // ============ 下拉刷新逻辑 ============
 const startY = ref(0);

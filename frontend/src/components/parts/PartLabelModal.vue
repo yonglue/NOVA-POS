@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from "vue";
-import { Printer } from "lucide-vue-next";
+import { Printer, X } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
 import BarcodeSvg from "../ui/BarcodeSvg.vue";
 
 const visible = ref(false);
@@ -26,21 +27,16 @@ defineExpose({ open });
   <Teleport to="body">
     <div
       v-if="visible"
-      class="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+      class="fixed inset-0 z-[9999] erp-modal-overlay flex items-center justify-center p-4"
     >
       <div
-        class="bg-surface print:bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col print:shadow-none print:w-auto print:max-w-none"
+        class="bg-surface print:bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden flex flex-col print:shadow-none print:w-auto print:max-w-none"
       >
         <div
-          class="px-4 py-3 border-b border-line flex justify-between items-center bg-surface"
+          class="px-6 py-4 border-b border-line flex justify-between items-center bg-surface-raised/50"
         >
           <h3 class="font-bold text-primary">{{ $tv('Vista Previa de Etiqueta') }}</h3>
-          <button
-            @click="close"
-            class="text-muted hover:text-primary text-xl font-bold"
-          >
-            &times;
-          </button>
+          <AppButton variant="ghost" size="sm" icon-only :icon="X" tooltip="Cerrar" @click="close" />
         </div>
         <div class="p-6 flex justify-center bg-surface-raised">
           <div
@@ -74,17 +70,10 @@ defineExpose({ open });
           </div>
         </div>
         <div
-          class="px-4 py-3 border-t border-line bg-surface flex justify-end gap-2 print:hidden"
+          class="px-6 py-4 border-t border-line bg-surface-raised/50 flex justify-end gap-2 print:hidden"
         >
-          <button
-            @click="close"
-            class="px-4 py-2 text-xs font-bold text-muted hover:text-primary"
-          > {{ $tv('Cancelar') }} </button>
-          <button
-            @click="printLabel"
-            class="px-4 py-2 bg-accent text-white rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer hover:bg-accent-hover transition-colors"
-          >
-            <Printer :size="14" /> {{ $tv('Imprimir') }} </button>
+          <AppButton variant="ghost" size="sm" @click="close">{{ $tv('Cancelar') }}</AppButton>
+          <AppButton variant="primary" size="sm" :icon="Printer" @click="printLabel">{{ $tv('Imprimir') }}</AppButton>
         </div>
       </div>
     </div>

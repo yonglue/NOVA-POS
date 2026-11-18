@@ -3,11 +3,11 @@
   <button
     data-testid="theme-toggle"
     @click="toggleThemeWithTransition($event)"
-    class="group relative flex items-center justify-center w-10 h-10 rounded-xl border border-line/80 /60 shadow-2xs backdrop-blur-md transition-all duration-300 ease-out hover:scale-105 active:scale-95"
+    class="group relative flex items-center justify-center w-10 h-10 rounded-xl border border-line/80 shadow-2xs backdrop-blur-md transition-all duration-300 ease-out hover:scale-105 active:scale-95"
     :class="{
-      'bg-amber-500/10 hover:bg-amber-100/70 hover:bg-surface-raised/80':
+      'bg-warning/10 hover:bg-warning/10 hover:bg-surface-raised/80':
         theme === 'light',
-      'bg-indigo-500/10 hover:bg-indigo-100/40 dark:hover:bg-indigo-800/60':
+      'bg-accent/10 hover:bg-accent/15':
         theme === 'dark',
       'bg-sky-50/80 hover:bg-sky-100/70 hover:bg-surface-raised/80':
         theme === 'system',
@@ -21,8 +21,8 @@
         :stroke-width="2.5"
         :key="currentOption.value"
         :class="{
-          'text-amber-500 dark:text-amber-400': theme === 'light',
-          'text-indigo-500 ': theme === 'dark',
+          'text-warning ': theme === 'light',
+          'text-accent': theme === 'dark',
           'text-sky-500': theme === 'system',
         }"
       />

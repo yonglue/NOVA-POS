@@ -1,190 +1,140 @@
-<!-- src/components/SupplierUnpaidDocsModal.vue -->
 <template>
-  <Transition name="fade">
-    <div
-      v-if="visible"
-      class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4"
-      @click.self="$emit('close')"
-    >
-      <div
-        class="bg-surface rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden border border-line flex flex-col"
-      >
-        <!-- 头部 -->
-        <div
-          class="p-5 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
-        >
-          <div>
-            <h3
-              class="font-extrabold text-base text-primary flex items-center gap-2"
-            >
-              <ClipboardList :size="20" class="text-accent dark:text-accent" />
-              {{ title }}
-            </h3>
-            <p class="text-xs text-muted mt-1">
-              {{ supplier?.name }} · {{ tExt.paymentTerms }}
-              {{ supplier?.payment_terms || 0 }} {{ tExt.days }}
-            </p>
-          </div>
-          <button
-            @click="$emit('close')"
-            class="text-muted hover:text-primary dark:hover:text-slate-200 text-lg font-bold p-1 cursor-pointer"
-          >
-            <XCircle :size="20" />
-          </button>
-        </div>
-
-        <!-- 内容区 -->
-        <div class="flex-1 overflow-y-auto p-6 space-y-4">
-          <!-- Loading -->
-          <div v-if="loading" class="text-center py-10 text-sm text-muted">
-            {{ tExt.loading }}
-          </div>
-
-          <!-- 明细 -->
-          <template v-else-if="data && data.details && data.details.length > 0">
-            <!-- 三色账龄块 -->
-            <div class="grid grid-cols-3 gap-3">
-              <div
-                class="bg-emerald-500/10 dark:bg-emerald-950/30 /20 border p-3 rounded-xl"
-              >
-                <div
-                  class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1"
-                >
-                  {{ tExt.bucketCurrent }}
-                </div>
-                <div class="font-mono font-black text-emerald-700 dark:text-emerald-400 text-lg">
-                  ${{ (data.current_due || 0).toFixed(2) }}
-                </div>
-              </div>
-              <div
-                class="bg-amber-500/10 dark:bg-amber-950/30 /20 border p-3 rounded-xl"
-              >
-                <div
-                  class="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider mb-1"
-                >
-                  {{ tExt.bucket1to30 }}
-                </div>
-                <div class="font-mono font-black text-amber-700 dark:text-amber-400 text-lg">
-                  ${{ (data.overdue_1_30 || 0).toFixed(2) }}
-                </div>
-              </div>
-              <div
-                class="bg-rose-500/10 dark:bg-rose-950/30 /20 border p-3 rounded-xl"
-              >
-                <div
-                  class="text-[10px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider mb-1"
-                >
-                  {{ tExt.bucket30plus }}
-                </div>
-                <div class="font-mono font-black text-rose-700 dark:text-rose-400 text-lg">
-                  ${{ (data.overdue_31_plus || 0).toFixed(2) }}
-                </div>
-              </div>
-            </div>
-
-            <!-- 明细表 -->
-            <div
-              class="bg-surface rounded-xl border border-line overflow-hidden"
-            >
-              <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                  <thead>
-                    <tr
-                      class="bg-surface-raised border-b border-line text-[10px] font-bold text-secondary uppercase tracking-wider"
-                    >
-                      <th class="py-3 px-3">{{ tExt.colPoNo }}</th>
-                      <th class="py-3 px-3">{{ tExt.colDueDate }}</th>
-                      <th class="py-3 px-3 text-right">
-                        {{ tExt.colPoTotal }}
-                      </th>
-                      <th class="py-3 px-3 text-right">{{ tExt.colPoPaid }}</th>
-                      <th class="py-3 px-3 text-right">
-                        {{ tExt.colPoUnpaid }}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody
-                    class="divide-y divide-slate-100 dark:divide-slate-700 text-sm"
-                  >
-                    <tr
-                      v-for="d in data.details"
-                      :key="d.po_no"
-                      class="hover:bg-surface-raised/80 hover:bg-surface-raised/50 transition-colors"
-                    >
-                      <td class="py-3 px-3 font-mono font-bold text-primary">
-                        {{ d.po_no }}
-                      </td>
-                      <td class="py-3 px-3">
-                        <div class="text-primary text-xs">{{ d.due_date }}</div>
-                        <div
-                          v-if="d.overdue_days > 0"
-                          class="text-[10px] font-bold mt-0.5"
-                          :class="
-                            d.overdue_days > 30
-                              ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 '
-                              : 'text-amber-600 dark:text-amber-500 dark:text-amber-500 '
-                          "
-                        >
-                          {{ tExt.overduePrefix }} {{ d.overdue_days }}
-                          {{ tExt.days }}
-                        </div>
-                        <div
-                          v-else
-                          class="text-[10px] text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 font-bold mt-0.5"
-                        >
-                          {{ tExt.notOverdue }}
-                        </div>
-                      </td>
-                      <td class="py-3 px-3 text-right font-mono text-primary">
-                        ${{ (d.total || 0).toFixed(2) }}
-                      </td>
-                      <td class="py-3 px-3 text-right font-mono text-muted">
-                        ${{ (d.paid || 0).toFixed(2) }}
-                      </td>
-                      <td
-                        class="py-3 px-3 text-right font-mono font-bold"
-                        :class="
-                          (d.unpaid || 0) > 0 ? 'text-rose-600 dark:text-rose-400 dark:text-rose-400 ' : 'text-muted'
-                        "
-                      >
-                        ${{ (d.unpaid || 0).toFixed(2) }}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </template>
-
-          <!-- 空状态 -->
-          <div v-else class="text-center py-10">
-            <PackageX :size="48" class="mx-auto text-slate-300 mb-3" />
-            <p class="text-sm text-muted">
-              {{ tExt.noUnpaidDocs }}
-            </p>
-          </div>
-        </div>
-
-        <!-- 底部 -->
-        <div
-          class="px-6 py-4 border-t border-line flex justify-end gap-3 shrink-0 bg-surface-raised/50"
-        >
-          <button
-            @click="$emit('close')"
-            class="px-5 py-2.5 bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ tExt.closeBtn }}
-          </button>
-        </div>
+  <BaseModal
+    :visible="visible"
+    :title="title"
+    size="lg"
+    body-class="p-6 space-y-4"
+    @update:visible="(v) => { if (!v) $emit('close') }"
+  >
+    <template #header>
+      <div>
+        <h3 class="font-extrabold text-base text-primary flex items-center gap-2">
+          <ClipboardList :size="20" class="text-accent" />
+          {{ title }}
+        </h3>
+        <p class="text-xs text-muted mt-1">
+          {{ supplier?.name }} · {{ tExt.paymentTerms }} {{ supplier?.payment_terms || 0 }} {{ tExt.days }}
+        </p>
       </div>
-    </div>
-  </Transition>
-</template>
+    </template>
 
+      <!-- Loading -->
+      <div v-if="loading" class="text-center py-10 text-sm text-muted">
+        {{ tExt.loading }}
+      </div>
+
+      <!-- 明细 -->
+      <template v-else-if="data && data.details && data.details.length > 0">
+        <!-- 三色账龄块 -->
+        <div class="grid grid-cols-3 gap-3">
+          <div
+            class="bg-success/10  border p-3 rounded-xl"
+          >
+            <div
+              class="text-[10px] font-bold text-success  uppercase tracking-wider mb-1"
+            >
+              {{ tExt.bucketCurrent }}
+            </div>
+            <div class="font-mono font-black text-success  text-lg">
+              {{ formatMoney(data.current_due) }}
+            </div>
+          </div>
+          <div
+            class="bg-warning/10  border p-3 rounded-xl"
+          >
+            <div
+              class="text-[10px] font-bold text-warning  uppercase tracking-wider mb-1"
+            >
+              {{ tExt.bucket1to30 }}
+            </div>
+            <div class="font-mono font-black text-warning  text-lg">
+              {{ formatMoney(data.overdue_1_30) }}
+            </div>
+          </div>
+          <div
+            class="bg-danger/10  border p-3 rounded-xl"
+          >
+            <div
+              class="text-[10px] font-bold text-danger  uppercase tracking-wider mb-1"
+            >
+              {{ tExt.bucket30plus }}
+            </div>
+            <div class="font-mono font-black text-danger  text-lg">
+              {{ formatMoney(data.overdue_31_plus) }}
+            </div>
+          </div>
+        </div>
+
+        <!-- 明细表 -->
+        <div
+          class="bg-surface rounded-xl border border-line overflow-hidden"
+        >
+          <div class="overflow-x-auto">
+            <BaseTable
+              :columns="detailColumns"
+              :data="data.details"
+              row-key="po_no"
+              embedded
+              min-width="min-w-[720px]"
+              :empty-text="tExt.colPoNo"
+              :empty-icon="FileText"
+            >
+              <template #cell-po_no="{ row: d }">
+                <span class="font-mono font-bold text-primary">{{ d.po_no }}</span>
+              </template>
+              <template #cell-due_date="{ row: d }">
+                <div class="text-primary text-xs">{{ d.due_date }}</div>
+                <div
+                  v-if="d.overdue_days > 0"
+                  class="text-[10px] font-bold mt-0.5"
+                  :class="d.overdue_days > 30 ? 'text-danger' : 'text-warning'"
+                >
+                  {{ tExt.overduePrefix }} {{ d.overdue_days }} {{ tExt.days }}
+                </div>
+                <div v-else class="text-[10px] text-success font-bold mt-0.5">
+                  {{ tExt.notOverdue }}
+                </div>
+              </template>
+              <template #cell-total="{ row: d }">
+                <span class="font-mono text-primary">{{ formatMoney(d.total) }}</span>
+              </template>
+              <template #cell-paid="{ row: d }">
+                <span class="font-mono text-muted">{{ formatMoney(d.paid) }}</span>
+              </template>
+              <template #cell-unpaid="{ row: d }">
+                <span
+                  class="font-mono font-bold"
+                  :class="(d.unpaid || 0) > 0 ? 'text-danger' : 'text-muted'"
+                >{{ formatMoney(d.unpaid) }}</span>
+              </template>
+            </BaseTable>
+          </div>
+        </div>
+      </template>
+
+      <!-- 空状态 -->
+      <div v-else class="text-center py-10">
+        <PackageX :size="48" class="mx-auto text-white/70 mb-3" />
+        <p class="text-sm text-muted">
+          {{ tExt.noUnpaidDocs }}
+        </p>
+      </div>
+
+    <template #footer>
+      <div class="flex justify-end gap-3">
+        <AppButton variant="secondary" size="md" @click="$emit('close')">{{ tExt.closeBtn }}</AppButton>
+      </div>
+    </template>
+  </BaseModal>
+</template>
 <script setup>
 import { computed } from "vue";
-import { ClipboardList, XCircle, PackageX } from "lucide-vue-next";
+import { ClipboardList, XCircle, PackageX, FileText } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import { useI18n, localize } from "../composables/useI18n";
+import BaseTable from "./ui/BaseTable.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import { formatMoney } from "../utils/money";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -197,6 +147,14 @@ defineEmits(["close"]);
 const { t } = useI18n();
 
 const title = computed(() => "Documentos Pendientes");
+
+const detailColumns = computed(() => [
+  { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "due_date", label: tExt.value.colDueDate, headerClass: "px-3", cellClass: "px-3" },
+  { key: "total", label: tExt.value.colPoTotal, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "paid", label: tExt.value.colPoPaid, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "unpaid", label: tExt.value.colPoUnpaid, align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
 
 const tExt = computed(() => (localize({
   paymentTerms: "Plazo",

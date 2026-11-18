@@ -31,7 +31,7 @@
       <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header
           v-if="activeTab !== 'pos'"
-          class="h-16 bg-surface/30 /30 backdrop-blur-md border-b border-line/20 /20 px-6 flex items-center justify-between shrink-0 z-10 transition-all"
+          class="h-16 bg-surface/30 backdrop-blur-md border-b border-line/20 px-6 flex items-center justify-between shrink-0 z-10 transition-all"
         >
           <div class="flex items-center space-x-4">
             <button
@@ -77,7 +77,7 @@
               }}</span>
             </div>
 
-            <div class="h-4 w-[1px] bg-slate-200/40 /40"></div>
+            <div class="h-4 w-[1px] bg-surface-muted/40"></div>
 
             <div class="flex items-center gap-2">
               <!-- 2. 语言切换（国旗 + 语言全称） -->
@@ -119,7 +119,7 @@
               </div>
               <!-- 3. 主题切换 -->
               <div
-                class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface/50 hover:bg-surface-raised/50 transition-colors cursor-pointer text-muted hover:text-primary dark:hover:text-slate-200 [&>button]:!w-full [&>button]:!h-full [&>button]:!p-0 [&>button]:!bg-transparent [&>button]:!border-0 [&>button]:!shadow-none [&>button>svg]:!w-4 [&>button>svg]:!h-4"
+                class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface/50 hover:bg-surface-raised/50 transition-colors cursor-pointer text-muted hover:text-primary  [&>button]:!w-full [&>button]:!h-full [&>button]:!p-0 [&>button]:!bg-transparent [&>button]:!border-0 [&>button]:!shadow-none [&>button>svg]:!w-4 [&>button>svg]:!h-4"
                 title="Theme"
               >
                 <ThemeSwitcher />
@@ -128,7 +128,7 @@
 
             <!-- 4. 用户头像与名称 -->
             <div
-              class="flex items-center gap-2 pl-3 border-l border-line/40 /40 h-5"
+              class="flex items-center gap-2 pl-3 border-l border-line/40 h-5"
             >
               <div
                 class="relative flex items-center justify-center w-7 h-7 rounded-full bg-accent text-white font-bold text-xs uppercase shadow-sm cursor-default"
@@ -140,7 +140,7 @@
                     : "U"
                 }}
                 <span
-                  class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 ring-2 ring-white dark:ring-slate-900 rounded-full"
+                  class="absolute bottom-0 right-0 w-2 h-2 bg-success ring-2 ring-white  rounded-full"
                 ></span>
               </div>
               <span class="text-xs font-bold text-primary cursor-default">{{
@@ -149,48 +149,25 @@
             </div>
 
             <!-- 修改密码按钮 -->
-            <button
+            <AppButton
+              variant="ghost"
+              size="sm"
+              icon-only
+              :icon="Lock"
+              :tooltip="t.app_extra.changePasswordTitle"
               @click="showChangePwd = true"
-              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-amber-500/10 text-muted hover:text-amber-600 dark:text-amber-500 dark:text-amber-500 dark:hover:text-amber-400 transition-colors cursor-pointer"
-              :title="t.app_extra.changePasswordTitle"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                class="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-                />
-              </svg>
-            </button>
+            />
 
             <!-- 5. 退出登录按钮 -->
-            <button
+            <AppButton
+              variant="ghost"
+              size="sm"
+              icon-only
+              class="hover:bg-danger/10 hover:text-danger"
+              :icon="LogOut"
+              :tooltip="$tv('Cerrar Sesión')"
               @click="handleLogout"
-              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted hover:text-rose-600 dark:text-rose-400 dark:text-rose-400 dark:hover:text-rose-400 dark:text-rose-500 transition-colors cursor-pointer"
-              :title="$tv('Cerrar Sesión')"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                class="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                />
-              </svg>
-            </button>
+            />
 
             <!-- 6. 离线状态指示器 -->
             <OfflineIndicator />
@@ -381,19 +358,8 @@
     >
       <template #header-actions>
         <div class="flex items-center gap-2 mr-2">
-          <button
-            @click.stop="txDialogVisible = false"
-            class="px-4 py-1.5 bg-surface-muted hover:bg-slate-200 text-secondary rounded-lg text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ t.common.cancel }}
-          </button>
-          <button
-            @click.stop="handleAddTx"
-            :disabled="isSubmittingTx"
-            class="px-4 py-1.5 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50"
-          >
-            {{ isSubmittingTx ? "..." : t.common.save }}
-          </button>
+          <AppButton variant="secondary" size="sm" @click.stop="txDialogVisible = false">{{ t.common.cancel }}</AppButton>
+          <AppButton variant="primary" size="sm" :loading="isSubmittingTx" @click.stop="handleAddTx">{{ t.common.save }}</AppButton>
         </div>
       </template>
 
@@ -432,19 +398,13 @@
     </SideDrawer>
 
     <!-- 新增客户弹窗 -->
-    <div
-      v-if="clientDialogVisible"
-      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4"
+    <BaseModal
+      :visible="clientDialogVisible"
+      :title="t.clients.addBtn"
+      size="md"
+      body-class="p-6 space-y-4"
+      @update:visible="clientDialogVisible = $event"
     >
-      <div
-        class="bg-surface rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-line"
-      >
-        <div class="px-6 py-5 border-b border-line">
-          <h3 class="font-bold text-base text-primary">
-            {{ t.clients.addBtn }}
-          </h3>
-        </div>
-        <div class="p-6 space-y-4">
           <div class="grid grid-cols-2 gap-4">
             <BaseInput
               v-model="newClient.name"
@@ -501,44 +461,29 @@
               placeholder="30"
             />
           </div>
-        </div>
 
-        <div
-          class="px-6 py-4 bg-surface-raised border-t border-line flex justify-end gap-3"
-        >
-          <button
-            @click="clientDialogVisible = false"
-            class="px-4 py-2 rounded-xl text-sm font-medium text-secondary hover:bg-slate-200/60 hover:bg-surface-raised transition-colors"
-          >
-            {{ t.common.cancel }}
-          </button>
-          <button
-            @click="handleAddClient(tExt)"
-            class="px-5 py-2 rounded-xl text-sm font-medium bg-accent text-white hover:bg-accent-hover shadow-md"
-          >
-            {{ t.common.save }}
-          </button>
+      <template #footer>
+        <div class="flex justify-end gap-3">
+          <AppButton variant="secondary" size="md" @click="clientDialogVisible = false">{{ t.common.cancel }}</AppButton>
+          <AppButton variant="primary" size="md" @click="handleAddClient(tExt)">{{ t.common.save }}</AppButton>
         </div>
-      </div>
-    </div>
+      </template>
+    </BaseModal>
 
     <!-- 安全密钥验证弹窗 -->
-    <div
-      v-if="resetModalVisible"
-      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4"
+    <BaseModal
+      :visible="resetModalVisible"
+      :title="tExt.resetPinTitle"
+      size="sm"
+      body-class="p-6 space-y-4"
+      @update:visible="resetModalVisible = $event"
     >
-      <div
-        class="erp-modal-content bg-surface rounded-xl shadow-2xl max-w-sm w-full overflow-hidden border border-line/60 /60 p-6 flex flex-col gap-4"
-      >
-        <div class="text-center space-y-1.5">
-          <div
-            class="w-12 h-12 rounded-xl bg-amber-500 mx-auto flex items-center justify-center text-white shadow-sm"
-          ></div>
-          <h3 class="font-bold text-base text-primary">
-            {{ tExt.resetPinTitle }}
-          </h3>
-          <p class="text-xs text-muted">{{ tExt.resetPinDesc }}</p>
+      <div class="text-center space-y-1.5">
+        <div class="w-10 h-10 rounded-lg bg-warning/10 text-warning mx-auto flex items-center justify-center">
+          <ShieldAlert :size="20" />
         </div>
+        <p class="text-xs text-muted">{{ tExt.resetPinDesc }}</p>
+      </div>
 
         <BaseInput
           v-model="resetPinInput"
@@ -547,22 +492,13 @@
           @keyup.enter="submitResetPassword"
         />
 
-        <div class="flex gap-3 pt-1">
-          <button
-            @click="resetModalVisible = false"
-            class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-surface-muted text-secondary hover:bg-slate-200 transition-colors"
-          >
-            {{ t.common.cancel }}
-          </button>
-          <button
-            @click="submitResetPassword"
-            class="flex-1 px-4 py-2.5 rounded-xl text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 shadow-md transition-colors"
-          >
-            {{ tExt.btnConfirmReset }}
-          </button>
+      <template #footer>
+        <div class="flex justify-end gap-3">
+          <AppButton variant="secondary" size="md" @click="resetModalVisible = false">{{ t.common.cancel }}</AppButton>
+          <AppButton variant="danger" size="md" @click="submitResetPassword">{{ tExt.btnConfirmReset }}</AppButton>
         </div>
-      </div>
-    </div>
+      </template>
+    </BaseModal>
 
     <ImageGalleryModal
       :visible="galleryModalVisible"
@@ -575,7 +511,6 @@
 
     <ConfirmDialog
       :visible="deleteModalVisible"
-      overlay-class="bg-slate-900/40"
       :title="tExt.confirmDeleteQuote"
       :message="tExt.confirmDeleteQuoteMsg"
       :cancel-text="t.common.cancel"
@@ -586,7 +521,6 @@
 
     <ConfirmDialog
       :visible="deletePartModalVisible"
-      overlay-class="bg-slate-900/40"
       :title="tExt.confirmDeletePart"
       :cancel-text="t.common.cancel"
       :confirm-text="t.common.delete"
@@ -596,7 +530,6 @@
 
     <ConfirmDialog
       :visible="deleteClientModalVisible"
-      overlay-class="bg-slate-900/40"
       :title="tExt.confirmDeleteClient"
       :cancel-text="t.common.cancel"
       :confirm-text="t.common.delete"
@@ -606,7 +539,6 @@
 
     <ConfirmDialog
       :visible="deleteTxModalVisible"
-      overlay-class="bg-slate-900/40"
       :title="tExt.confirmDeleteTxTitle"
       :message="tExt.confirmDeleteTxMsg"
       :cancel-text="t.common.cancel"
@@ -647,9 +579,11 @@ import GlobalToast from "./components/ui/GlobalToast.vue";
 const ChangePasswordModal = defineAsyncComponent(() => import("./components/ChangePasswordModal.vue"));
 const showChangePwd = ref(false);
 
-import { FileText, Lock, Plus, XCircle } from "lucide-vue-next";
+import { FileText, Lock, LogOut, Plus, ShieldAlert, XCircle } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
+import AppButton from "./components/ui/AppButton.vue";
+import BaseModal from "./components/ui/BaseModal.vue";
 import BaseSelect from "./components/ui/BaseSelect.vue";
 import {
   ref,

@@ -5,62 +5,73 @@
       
       <div class="flex gap-2 items-center">
         <BaseInput v-model="newUnitName" :placeholder="$tv('Nueva unidad...')" class="w-72" @keyup.enter="handleCreate" />
-        <button @click="handleCreate" :disabled="isProcessing" class="h-10 px-5 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold transition-colors whitespace-nowrap shrink-0">{{ $tv('Agregar') }}</button>
+        <AppButton variant="primary" :loading="isProcessing" @click="handleCreate">{{ $tv('Agregar') }}</AppButton>
       </div>
     </div>
 
     <div class="bg-surface rounded-xl border border-line shadow-xs overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[800px]">
-          <thead>
-            <tr class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider">
-              <th class="py-4 px-6">{{ $tv('Nombre de Unidad') }}</th>
-              <th class="py-4 px-6 text-right">{{ $tv('Acciones') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line text-sm">
-            <tr v-for="unit in units" :key="unit.id" class="hover:bg-surface-raised transition-colors">
-              <td class="py-4 px-6">
-                <template v-if="editingId === unit.id">
-                  <BaseInput v-model="editUnitName" @keyup.enter="handleUpdate(unit.id)" class="w-full max-w-xs" />
-                </template>
-                <template v-else>
-                  <span class="font-bold text-primary text-base">{{ unit.name }}</span>
-                </template>
-              </td>
-              <td class="py-4 px-6 text-right">
-                <div class="flex justify-end gap-2">
-                  <template v-if="editingId === unit.id">
-                    <button @click="handleUpdate(unit.id)" class="px-3 py-1.5 text-xs text-emerald-700 bg-emerald-100 font-bold rounded-lg hover:bg-emerald-200 transition-colors">Guardar</button>
-                    <button @click="editingId = null" class="px-3 py-1.5 text-xs text-muted bg-surface-muted font-bold rounded-lg hover:bg-slate-200 transition-colors">Cancelar</button>
-                  </template>
-                  <template v-else>
-                    <button @click="startEdit(unit)" class="p-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors" title="Editar">
-                      <Edit3 :size="16" />
-                    </button>
-                    <button @click="handleDelete(unit)" class="p-1.5 bg-rose-50 text-rose-600 rounded-lg hover:bg-rose-100 transition-colors" title="Eliminar">
-                      <Trash2 :size="16" />
-                    </button>
-                  </template>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="units.length === 0">
-              <td colspan="2" class="py-12 text-center text-muted">{{ $tv('No hay unidades registradas') }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <BaseTable
+        :columns="unitColumns"
+        :data="units"
+        embedded
+        min-width="min-w-[520px]"
+        :empty-text="$tv('No hay unidades registradas')"
+        :empty-icon="Ruler"
+      >
+        <template #cell-name="{ row: unit }">
+          <template v-if="editingId === unit.id">
+            <BaseInput
+              v-model="editUnitName"
+              class="w-full max-w-xs"
+              @keyup.enter="handleUpdate(unit.id)"
+            />
+          </template>
+          <span v-else class="font-bold text-primary">{{ unit.name }}</span>
+        </template>
+
+        <template #cell-actions="{ row: unit }">
+          <div class="flex justify-end gap-1.5">
+            <template v-if="editingId === unit.id">
+              <AppButton size="xs" variant="success" @click.stop="handleUpdate(unit.id)">
+                {{ $tv('Guardar') }}
+              </AppButton>
+              <AppButton size="xs" variant="ghost" @click.stop="editingId = null">
+                {{ $tv('Cancelar') }}
+              </AppButton>
+            </template>
+            <template v-else>
+              <AppButton
+                size="xs"
+                variant="ghost"
+                :icon="Edit3"
+                icon-only
+                :tooltip="$tv('Editar')"
+                @click.stop="startEdit(unit)"
+              />
+              <AppButton
+                size="xs"
+                variant="ghost"
+                :icon="Trash2"
+                icon-only
+                :tooltip="$tv('Eliminar')"
+                @click.stop="handleDelete(unit)"
+              />
+            </template>
+          </div>
+        </template>
+      </BaseTable>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { localizeTemplate } from "../../composables/useI18n";
 
 import { Edit3, Trash2, Ruler } from "lucide-vue-next";
 import BaseInput from "../ui/BaseInput.vue";
+import BaseTable from "../ui/BaseTable.vue";
+import AppButton from "../ui/AppButton.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { useNotifications } from "../../composables/useNotifications";
 
@@ -71,6 +82,11 @@ const newUnitName = ref("");
 const editingId = ref(null);
 const editUnitName = ref("");
 const isProcessing = ref(false);
+
+const unitColumns = computed(() => [
+  { key: "name", label: localizeTemplate("Nombre de Unidad") },
+  { key: "actions", label: localizeTemplate("Acciones"), align: "right" },
+]);
 
 const fetchUnits = async () => {
   try {

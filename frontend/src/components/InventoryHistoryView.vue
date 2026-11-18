@@ -17,73 +17,59 @@
             <option value="pos">POS / Ventas</option>
             <option value="other">{{ $tv('Otros') }}</option>
           </select>
-          <button
+          <AppButton
             type="button"
-            :disabled="loading"
+            variant="secondary"
+            size="sm"
+            :icon="RefreshCw"
+            :loading="loading"
             @click="fetchHistory"
-            class="h-9 px-4 text-xs font-bold text-accent bg-accent/10 rounded-lg hover:bg-accent/20 disabled:opacity-50 transition-colors"
           >
             {{ loading ? $tv('Actualizando...') : $tv('Actualizar') }}
-          </button>
+          </AppButton>
         </div>
       </div>
 
-      <p v-if="errorMessage" role="alert" class="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">
+      <p v-if="errorMessage" role="alert" class="rounded-lg bg-danger/15 px-4 py-3 text-sm text-danger">
         {{ errorMessage }}
       </p>
 
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[850px] text-left border-collapse text-sm">
-          <thead>
-            <tr class="bg-surface-raised text-xs text-muted uppercase">
-              <th class="py-3 px-4 font-semibold">{{ $tv('Fecha') }}</th>
-              <th class="py-3 px-4 font-semibold">{{ $tv('Operador') }}</th>
-              <th class="py-3 px-4 font-semibold">{{ $tv('Módulo') }}</th>
-              <th class="py-3 px-4 font-semibold">{{ $tv('Acción') }}</th>
-              <th class="py-3 px-4 text-right font-semibold">{{ $tv('Detalles') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="log in paginatedLogs"
-              :key="log.id"
-              class="hover:bg-surface-raised/50 transition-colors"
-            >
-              <td class="py-3 px-4 font-mono text-xs text-secondary whitespace-nowrap">
-                {{ formatDate(log.created_at) }}
-              </td>
-              <td class="py-3 px-4 font-bold text-primary">
-                {{ log.username || "—" }}
-              </td>
-              <td class="py-3 px-4 text-secondary">
-                <span :class="getModuleBadge(log.action)">
-                  {{ getModule(log.action) }}
-                </span>
-              </td>
-              <td class="py-3 px-4 text-primary font-bold">
-                {{ log.action }}
-              </td>
-              <td class="py-3 px-4 text-right">
-                <button
-                  v-if="log.details"
-                  type="button"
-                  @click="openDetails(log)"
-                  class="text-[11px] bg-surface-muted text-secondary font-bold px-3 py-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                >{{ $tv('Ver detalles') }}</button>
-                <span v-else class="text-muted">—</span>
-              </td>
-            </tr>
-            <tr v-if="paginatedLogs.length === 0 && !loading">
-              <td colspan="5" class="py-10 text-center text-muted">{{ $tv('No hay historial registrado') }}</td>
-            </tr>
-            <tr v-if="loading && paginatedLogs.length === 0">
-              <td colspan="5" class="py-10 text-center text-muted">
-                Cargando historial...
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <BaseTable
+        :columns="historyColumns"
+        :data="paginatedLogs"
+        embedded
+        min-width="min-w-[850px]"
+        :empty-text="loading ? 'Cargando historial...' : $tv('No hay historial registrado')"
+        :empty-icon="History"
+      >
+        <template #cell-created_at="{ row: log }">
+          <span class="font-mono text-xs text-secondary whitespace-nowrap">
+            {{ formatDate(log.created_at) }}
+          </span>
+        </template>
+
+        <template #cell-username="{ row: log }">
+          <span class="font-bold text-primary">{{ log.username || "—" }}</span>
+        </template>
+
+        <template #cell-module="{ row: log }">
+          <span :class="getModuleBadge(log.action)">{{ getModule(log.action) }}</span>
+        </template>
+
+        <template #cell-action="{ row: log }">
+          <span class="font-bold text-primary">{{ log.action }}</span>
+        </template>
+
+        <template #cell-details="{ row: log }">
+          <AppButton
+            v-if="log.details"
+            size="xs"
+            variant="ghost"
+            @click.stop="openDetails(log)"
+          >{{ $tv('Ver detalles') }}</AppButton>
+          <span v-else class="text-muted">—</span>
+        </template>
+      </BaseTable>
 
       <!-- 简化的分页器 (避免依赖 BasePagination 传参错误) -->
       <div v-if="totalPages > 1" class="flex items-center justify-between pt-4">
@@ -93,16 +79,8 @@
           </span>
         </span>
         <div class="flex gap-2">
-          <button 
-            :disabled="currentPage === 1" 
-            @click="currentPage--"
-            class="px-3 py-1 border border-line rounded-md text-sm disabled:opacity-50"
-          > {{ $tv('Anterior') }} </button>
-          <button 
-            :disabled="currentPage === totalPages" 
-            @click="currentPage++"
-            class="px-3 py-1 border border-line rounded-md text-sm disabled:opacity-50"
-          > {{ $tv('Siguiente') }} </button>
+          <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">{{ $tv('Anterior') }}</AppButton>
+          <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">{{ $tv('Siguiente') }}</AppButton>
         </div>
       </div>
     </section>
@@ -131,6 +109,9 @@ import { localizeTemplate } from "../composables/useI18n";
 
 import { computed, onMounted, ref, watch } from "vue";
 import BaseModal from "./ui/BaseModal.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import AppButton from "./ui/AppButton.vue";
+import { History, RefreshCw } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 
 const logs = ref([]);
@@ -169,9 +150,9 @@ const getType = (action) => {
 // 给模块加点颜色
 const getModuleBadge = (action) => {
   const mod = getModule(action);
-  if (mod === "Ajustes de Cantidad") return "px-2 py-1 rounded text-emerald-600 bg-emerald-50 dark:bg-emerald-500/10";
-  if (mod === "Ajustes de Precios") return "px-2 py-1 rounded text-amber-600 bg-amber-50 dark:bg-amber-500/10";
-  if (mod === "Productos") return "px-2 py-1 rounded text-blue-600 bg-blue-50 dark:bg-blue-500/10";
+  if (mod === "Ajustes de Cantidad") return "px-2 py-1 rounded text-success bg-success/15 ";
+  if (mod === "Ajustes de Precios") return "px-2 py-1 rounded text-warning bg-warning/15 ";
+  if (mod === "Productos") return "px-2 py-1 rounded text-accent bg-accent/15 ";
   return "px-2 py-1 rounded text-secondary bg-surface-raised";
 };
 
@@ -201,6 +182,14 @@ const filteredLogs = computed(() => {
 });
 
 const totalPages = computed(() => Math.ceil(filteredLogs.value.length / pageSize) || 1);
+
+const historyColumns = computed(() => [
+  { key: "created_at", label: localizeTemplate("Fecha") },
+  { key: "username", label: localizeTemplate("Operador") },
+  { key: "module", label: localizeTemplate("Módulo") },
+  { key: "action", label: localizeTemplate("Acción") },
+  { key: "details", label: localizeTemplate("Detalles"), align: "right" },
+]);
 
 const paginatedLogs = computed(() => {
   const start = (currentPage.value - 1) * pageSize;

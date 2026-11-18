@@ -4,12 +4,12 @@
     <div class="flex-[5] border border-dashed border-line rounded-xl bg-surface-raised flex flex-col items-center justify-center p-6 text-center">
       <template v-if="activeItem">
         <div class="aspect-square w-full max-w-[200px] bg-surface rounded-xl shadow-sm mb-4 overflow-hidden flex items-center justify-center border border-line">
-          <img v-if="activeItem.image_url" :src="activeItem.image_url" class="object-contain w-full h-full" />
+          <img v-if="activeItem.image_url" :src="activeItem.image_url" alt="Imagen del producto" class="object-contain w-full h-full" />
           <PackageX v-else :size="64" class="text-muted/50" />
         </div>
         <h3 class="text-lg font-black text-primary">{{ activeItem.name }}</h3>
         <p class="text-sm font-mono text-muted mt-1">OEM: {{ activeItem.oem }}</p>
-        <div class="mt-3 bg-emerald-500/10 text-emerald-600 px-4 py-1.5 rounded-full font-bold text-sm">
+        <div class="mt-3 bg-success/10 text-success px-4 py-1.5 rounded-full font-bold text-sm">
           {{ $tv('Stock') }}: {{ activeItem.stock }} {{ $tv('pcs') }}
         </div>
       </template>
@@ -26,38 +26,42 @@
       <div class="space-y-2">
         <div class="flex justify-between items-center text-sm font-bold text-muted">
           <span>{{ $tv('Base Imponible') }}</span>
-          <span class="font-mono text-primary">$ {{ totalBase.toFixed(2) }}</span>
+          <span class="font-mono text-primary">{{ formatMoney(totalBase) }}</span>
         </div>
         <div class="flex justify-between items-center text-sm font-bold text-muted">
           <span>{{ $tv('IVA') }} (16%)</span>
-          <span class="font-mono text-primary">$ {{ totalTax.toFixed(2) }}</span>
+          <span class="font-mono text-primary">{{ formatMoney(totalTax) }}</span>
         </div>
       </div>
       
       <div class="border-t-2 border-dashed border-line pt-3 mt-2">
         <div class="flex justify-between items-end mb-4">
           <span class="text-base font-black text-primary">{{ $tv('Total a Pagar') }}</span>
-          <span class="text-4xl font-black font-mono text-emerald-600">$ {{ totalUsd.toFixed(2) }}</span>
+          <span class="text-4xl font-black font-mono text-success">{{ formatMoney(totalUsd) }}</span>
         </div>
         
         <!-- 收款按钮移到卡片内部 -->
 
-              <button
+        <AppButton
           v-if="showBtn"
-          @click="$emit('checkout')"
+          variant="success"
+          size="lg"
+          block
           :disabled="!hasItems"
-          class="w-full disabled:bg-surface-muted disabled:text-muted disabled:shadow-none disabled:cursor-not-allowed bg-success hover:bg-success/90 text-white font-black py-3 rounded-xl shadow-lg shadow-success/30 transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.98]"
+          @click="$emit('checkout')"
         >
-          <span>{{ $tv('Cobrar y Facturar') }}</span>
-          <span class="bg-white/20 px-2 py-0.5 rounded text-xs font-mono">F8</span>
-        </button>
+          {{ $tv('Cobrar y Facturar') }}
+          <span class="whitespace-nowrap bg-white/20 px-2 py-0.5 rounded-sm text-[11px] font-mono ml-2">F8</span>
+        </AppButton>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
+import { formatMoney, formatNumber } from "../../utils/money";
 import { PackageX, ShoppingCart } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
 
 defineProps({
   showBtn: { type: Boolean, default: true },

@@ -4,26 +4,21 @@
     v-if="visible"
     @click.self.stop="$emit('close')"
     data-testid="pos-history-modal"
-    class="fixed inset-0 bg-slate-900/40 backdrop-blur-md flex items-center justify-center z-50 p-6 cursor-pointer"
+    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
   >
     <div
       class="bg-surface/95 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
     >
       <!-- 头部 -->
       <div
-        class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
+        class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
       >
         <h3
           class="font-extrabold text-base text-primary flex items-center gap-2"
         >
           <span>{{ tExt.title }}</span>
         </h3>
-        <button
-          @click="$emit('close')"
-          class="text-muted hover:text-primary text-base font-bold p-1 cursor-pointer"
-        >
-          ×
-        </button>
+        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="$emit('close')" />
       </div>
 
       <!-- 工具栏 (搜索与日期) -->
@@ -45,18 +40,8 @@
             v-model:start-date="startDate"
             v-model:end-date="endDate"
           />
-          <button
-            @click="setDateToday"
-            class="px-3 py-2 bg-surface-muted hover:bg-slate-200 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ $tv("Hoy") }}
-          </button>
-          <button
-            @click="setDateAll"
-            class="px-3 py-2 bg-surface-muted hover:bg-slate-200 text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ $tv("Todo el Historial") }}
-          </button>
+          <AppButton variant="secondary" size="sm" @click="setDateToday">{{ $tv("Hoy") }}</AppButton>
+          <AppButton variant="secondary" size="sm" @click="setDateAll">{{ $tv("Todo el Historial") }}</AppButton>
         </div>
       </div>
 
@@ -64,41 +49,8 @@
       <div
         class="px-5 py-3 border-b border-line/60 bg-surface/30 flex items-center gap-2 shrink-0"
       >
-        <button
-          @click="statusFilter = 'ALL'"
-          :class="[
-            'px-4 py-1.5 rounded-lg text-xs font-bold transition-all',
-            statusFilter === 'ALL'
-              ? 'bg-slate-800 text-white shadow-sm'
-              : 'text-secondary hover:bg-surface-muted',
-          ]"
-        >
-          {{ "Todo" }}
-        </button>
-        <button
-          @click="statusFilter = 'COMPLETED'"
-          :class="[
-            'px-4 py-1.5 rounded-lg text-xs font-bold transition-all',
-            statusFilter === 'COMPLETED'
-              ? 'bg-emerald-600 dark:bg-emerald-700 text-white shadow-sm'
-              : 'text-secondary hover:bg-surface-muted',
-          ]"
-        >
-          {{ $tv("Ventas Normales") }}
-        </button>
-        <button
-          @click="statusFilter = 'REFUNDED'"
-          :class="[
-            'px-4 py-1.5 rounded-lg text-xs font-bold transition-all',
-            statusFilter === 'REFUNDED'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'text-secondary hover:bg-surface-muted',
-          ]"
-        >
-          {{ $tv("Descargado de inventario") }}
-        </button>
+        <AppSegmented v-model="statusFilter" :items="statusSegments" />
       </div>
-
       <!-- 列表区 -->
       <div
         class="flex-1 overflow-y-auto p-5 bg-surface/20 space-y-3 custom-scrollbar"
@@ -129,7 +81,7 @@
               </span>
               <span
                 v-if="order.status === 'REFUNDED'"
-                class="px-2 py-0.5 bg-rose-100 text-rose-700 text-[10px] font-black rounded border border-rose-200"
+                class="px-2 py-0.5 bg-danger/15 text-danger text-[10px] font-black rounded border border-danger"
               >
                 {{ $tv("Descargado") }}
               </span>
@@ -152,10 +104,10 @@
               <div
                 :class="[
                   'text-base font-black font-mono',
-                  order.status === 'REFUNDED' ? 'text-muted line-through' : 'text-emerald-600'
+                  order.status === 'REFUNDED' ? 'text-muted line-through' : 'text-success'
                 ]"
               >
-                $ {{ Number(order.totalUsd || 0).toFixed(2) }}
+                {{ formatMoney(order.totalUsd) }}
               </div>
               <div class="text-[10px] text-muted font-bold uppercase">
                 {{ getPaymentMethodLabel(order.paymentMethod) }}
@@ -163,28 +115,32 @@
             </div>
             
             <div class="flex items-center gap-2">
-              <button
+              <AppButton
+                variant="secondary"
+                size="sm"
+                icon-only
+                :icon="FileText"
+                :tooltip="$tv('Ver A4')"
                 @click.stop="$emit('preview', order)"
-                class="p-2 bg-surface-raised hover:bg-surface-muted text-primary rounded-lg transition-colors border border-line shadow-sm"
-                :title="$tv('Ver A4')"
-              >
-                <FileText :size="16" />
-              </button>
-              <button
+              />
+              <AppButton
+                variant="secondary"
+                size="sm"
+                icon-only
+                :icon="Printer"
+                :tooltip="$tv('Imprimir A4')"
                 @click.stop="$emit('reprint', order)"
-                class="p-2 bg-surface-raised hover:bg-surface-muted text-primary rounded-lg transition-colors border border-line shadow-sm"
-                :title="$tv('Imprimir A4')"
-              >
-                <Printer :size="16" />
-              </button>
-              <button
+              />
+              <AppButton
                 v-if="order.status !== 'REFUNDED'"
+                variant="ghost"
+                size="sm"
+                icon-only
+                class="text-danger hover:bg-danger/10"
+                :icon="Undo2"
+                :tooltip="$tv('Descargar de inventario')"
                 @click.stop="$emit('return', order.dbId)"
-                class="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors border border-rose-200 shadow-sm"
-                :title="$tv('Descargar de inventario')"
-              >
-                <Undo2 :size="16" />
-              </button>
+              />
               <span
                 v-else
                 class="p-2 bg-surface-muted text-muted rounded-lg border border-line cursor-not-allowed"
@@ -195,33 +151,28 @@
             </div>
           </div>
         </div>
-<div
+        <AppEmptyState
           v-if="filteredOrders.length === 0"
-          class="flex flex-col items-center justify-center py-20 text-muted"
-        >
-          <span class="text-sm font-bold">{{
+          :icon="History"
+          :title="
             startDate
-              ? `${startDate} ~ ${endDate} ${"Sin registros de ventas"}`
-              : "Sin registros de ventas"
-          }}</span>
-        </div>
+              ? `${startDate} ~ ${endDate} · ${tExt.emptyDateMsg}`
+              : tExt.emptyAllMsg
+          "
+          :description="tExt.emptyHint"
+        />
       </div>
 
       <!-- 底部 -->
       <div
-        class="p-5 border-t border-line/60 /60 bg-surface/80 /80 flex items-center justify-between shrink-0"
+        class="px-6 py-4 border-t border-line bg-surface-raised/50 flex items-center justify-between shrink-0"
       >
         <span class="text-xs text-muted font-bold"
           >{{ $tv("Encontrados") }}
           <strong class="text-primary">{{ filteredOrders.length }}</strong>
           {{ $tv("pedidos") }}</span
         >
-        <button
-          @click="$emit('close')"
-          class="px-6 py-2 bg-slate-200 hover:bg-slate-300 hover:bg-surface-raised text-primary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-        >
-          {{ $tv('Cerrar') }}
-        </button>
+        <AppButton variant="secondary" size="md" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
       </div>
     </div>
   </div>
@@ -229,10 +180,20 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { History, Search, FileText, Printer, Undo2, CheckCircle2 } from "lucide-vue-next";
+import { History, Search, FileText, Printer, Undo2, CheckCircle2, X } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
+import AppEmptyState from "../ui/AppEmptyState.vue";
+import AppSegmented from "../ui/AppSegmented.vue";
 
 import { useI18n, localize } from "../../composables/useI18n";
+import { formatMoney } from "../../utils/money";
 import ConfirmDialog from "../ConfirmDialog.vue";
+
+const statusSegments = computed(() => [
+  { value: "ALL", label: localize("Todo") },
+  { value: "COMPLETED", label: localize("Ventas Normales") },
+  { value: "REFUNDED", label: localize("Descargado de inventario") },
+]);
 
 const props = defineProps({
   visible: Boolean,
@@ -252,6 +213,7 @@ const tExt = computed(() => {
     btnReturn: "Descargar de inventario",
     emptyDateMsg: "Sin registros de ventas",
     emptyAllMsg: "No hay historial",
+    emptyHint: "Las ventas del período seleccionado aparecerán aquí.",
     found: "Encontrados",
     orders: "pedidos",
     btnClose: "Cerrar",

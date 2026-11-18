@@ -10,6 +10,8 @@ import {
   DialogClose,
 } from "reka-ui";
 import { computed } from "vue";
+import { X } from "lucide-vue-next";
+import AppButton from "./AppButton.vue";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -17,6 +19,9 @@ const props = defineProps({
   size: { type: String, default: "md" }, // sm | md | lg | xl
   closable: { type: Boolean, default: true },
   overlayClass: { type: String, default: "" }, // 自定义遮罩类，留空则用 erp-modal-overlay
+  bodyClass: { type: String, default: "p-6" }, // 内容区默认内边距，页面可覆盖
+  panelClass: { type: String, default: "" }, // 面板额外类（宽度/结构例外时用）
+  headerClass: { type: String, default: "" }, // 头部额外背景/颜色（如成功态 bg-success/10）
 });
 const emit = defineEmits(["update:visible", "close"]);
 
@@ -45,30 +50,31 @@ function setOpen(v) {
           'w-[calc(100vw-2rem)] max-h-[90vh] flex flex-col',
           'bg-surface text-primary rounded-xl border border-line shadow-2xl erp-modal-content',
           sizeClass,
+          panelClass,
         ]"
       >
         <header
           v-if="title || $slots.header"
-          class="flex items-center justify-between gap-4 px-6 py-4 border-b border-line shrink-0"
+          :class="['flex items-center justify-between gap-4 px-6 py-4 border-b border-line shrink-0', headerClass]"
         >
           <slot name="header">
             <DialogTitle class="font-extrabold text-base">{{
               title
             }}</DialogTitle>
           </slot>
-          <DialogClose
-            v-if="closable"
-            class="text-muted hover:text-secondary text-lg font-bold p-1 cursor-pointer"
-            aria-label="Close"
-            >×</DialogClose
-          >
+          <div class="flex items-center gap-2 shrink-0">
+            <slot name="header-actions" />
+            <DialogClose v-if="closable" as-child>
+              <AppButton variant="ghost" size="sm" icon-only :icon="X" tooltip="Cerrar" />
+            </DialogClose>
+          </div>
         </header>
 
         <DialogDescription class="sr-only">{{
           title || "Dialog"
         }}</DialogDescription>
 
-        <div class="overflow-y-auto flex-1">
+        <div :class="['overflow-y-auto flex-1', bodyClass]">
           <slot />
         </div>
 

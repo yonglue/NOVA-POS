@@ -28,11 +28,11 @@
             <p class="text-xs font-bold text-muted uppercase mb-2">{{ $tv('Resumen de Ventas (Hoy)') }}</p>
             <div class="flex justify-between items-center py-1">
               <span class="text-sm text-secondary">{{ $tv('Ventas Totales') }}</span>
-              <span class="font-mono font-bold text-primary">${{ (theoretical.summary?.total_sales_usd || 0).toFixed(2) }}</span>
+              <span class="font-mono font-bold text-primary">{{ formatMoney(theoretical.summary?.total_sales_usd) }}</span>
             </div>
             <div class="flex justify-between items-center py-1">
               <span class="text-sm text-secondary">{{ $tv("Reembolsos (-)") }}</span>
-              <span class="font-mono font-bold text-rose-500">${{ (theoretical.summary?.total_refund_usd || 0).toFixed(2) }}</span>
+              <span class="font-mono font-bold text-danger">{{ formatMoney(theoretical.summary?.total_refund_usd) }}</span>
             </div>
           </div>
 
@@ -40,7 +40,7 @@
             <p class="text-xs font-bold text-muted uppercase mb-2">{{ $tv('Flujo de Caja (Efectivo)') }}</p>
             <div class="flex justify-between items-center">
               <span class="text-sm text-secondary">{{ $tv("Cobros Fiado (+)") }}</span>
-              <span class="font-mono font-bold text-blue-500">+${{ (theoretical.summary?.total_repaid_usd || 0).toFixed(2) }}</span>
+              <span class="font-mono font-bold text-accent">+{{ formatMoney(theoretical.summary?.total_repaid_usd) }}</span>
             </div>
           </div>
         </div>
@@ -59,8 +59,8 @@
               <BaseInput v-model.number="actualValues.cashUsd" type="number" placeholder="0.00" />
             </div>
             <div class="w-24 pb-2 text-right">
-              <span class="text-xs text-muted block">Esp: ${{ expected.cashUsd.toFixed(2) }}</span>
-              <span class="text-xs font-bold" :class="diff.cashUsd === 0 ? 'text-emerald-600' : 'text-rose-600'">Diff: ${{ diff.cashUsd.toFixed(2) }}</span>
+              <span class="text-xs text-muted block">Esp: {{ formatMoney(expected.cashUsd) }}</span>
+              <span class="text-xs font-bold" :class="diff.cashUsd === 0 ? 'text-success' : 'text-danger'">Diff: {{ formatMoney(diff.cashUsd) }}</span>
             </div>
           </div>
 
@@ -70,8 +70,8 @@
               <BaseInput v-model.number="actualValues.cashBs" type="number" placeholder="0.00" />
             </div>
             <div class="w-24 pb-2 text-right">
-              <span class="text-xs text-muted block">Esp: Bs {{ expected.cashBs.toFixed(2) }}</span>
-              <span class="text-xs font-bold" :class="diff.cashBs === 0 ? 'text-emerald-600' : 'text-rose-600'">Diff: Bs {{ diff.cashBs.toFixed(2) }}</span>
+              <span class="text-xs text-muted block">Esp: {{ formatBsAmount(expected.cashBs) }}</span>
+              <span class="text-xs font-bold" :class="diff.cashBs === 0 ? 'text-success' : 'text-danger'">Diff: {{ formatBsAmount(diff.cashBs) }}</span>
             </div>
           </div>
 
@@ -94,14 +94,14 @@
             </div>
           </div>
 
-          <div class="mt-4 p-4 rounded-xl border" :class="totalDiffStatus === 'ok' ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'">
+          <div class="mt-4 p-4 rounded-xl border" :class="totalDiffStatus === 'ok' ? 'bg-success/15 border-success' : 'bg-danger/15 border-danger'">
             <div class="flex justify-between items-center mb-1">
               <span class="text-sm font-bold">{{ $tv('Diferencia Total (USD equiv)') }}</span>
-              <span class="font-mono font-black text-lg" :class="totalDiffStatus === 'ok' ? 'text-emerald-600' : 'text-rose-600'">
-                {{ totalDiffUSD > 0 ? '+' : '' }}${{ totalDiffUSD.toFixed(2) }}
+              <span class="font-mono font-black text-lg" :class="totalDiffStatus === 'ok' ? 'text-success' : 'text-danger'">
+                {{ totalDiffUSD > 0 ? '+' : '' }}{{ formatMoney(totalDiffUSD) }}
               </span>
             </div>
-            <p class="text-xs font-bold" :class="totalDiffStatus === 'ok' ? 'text-emerald-600' : 'text-rose-600'">
+            <p class="text-xs font-bold" :class="totalDiffStatus === 'ok' ? 'text-success' : 'text-danger'">
               {{ totalDiffStatus === 'ok' ? $tv('Sobrante / Cuadrado') : $tv('Faltante') }}
             </p>
           </div>
@@ -111,9 +111,9 @@
               <BaseLabel>Autorizado / Referencia</BaseLabel>
               <BaseInput v-model="authorizedBy" :placeholder="$tv('Ej: Gerente, cheque #123')" />
             </div>
-            <button @click="submitArqueo" :disabled="isSubmitting" class="w-full py-3 bg-accent hover:bg-accent-hover text-white rounded-xl font-bold transition-all disabled:opacity-50">
+            <AppButton variant="primary" size="lg" block :loading="isSubmitting" @click="submitArqueo">
               {{ isSubmitting ? $tv('Procesando...') : $tv('Confirmar y Cerrar Caja') }}
-            </button>
+            </AppButton>
           </div>
         </div>
       </div>
@@ -122,32 +122,37 @@
     <!-- Tab 2: 今日赊账明细 -->
     <div v-if="activeTab === 'fiado'" class="bg-surface p-6 rounded-xl border border-line shadow-xs">
       <h3 class="font-bold text-lg text-primary mb-4">{{ $tv('Ventas a Crédito (Hoy)') }}</h3>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[800px]">
-          <thead>
-            <tr class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider">
-              <th class="py-3 px-4">{{ $tv('Orden') }}</th>
-              <th class="py-3 px-4">{{ $tv("Cliente") }}</th>
-              <th class="py-3 px-4 text-right">{{ $tv('Total Orden') }}</th>
-              <th class="py-3 px-4 text-right">{{ $tv("Pagado") }}</th>
-              <th class="py-3 px-4 text-right text-rose-600">{{ $tv('Deuda (Fiado)') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line text-sm">
-            <tr v-for="order in fiadoOrders" :key="order.id">
-              <td class="py-3 px-4 font-mono text-xs text-secondary">{{ order.order_no || order.id }}</td>
-              <td class="py-3 px-4 font-bold text-primary">{{ order.client_name || 'Cliente General' }}</td>
-              <td class="py-3 px-4 text-right font-mono">${{ Number(order.total_usd).toFixed(2) }}</td>
-              <td class="py-3 px-4 text-right font-mono text-emerald-600">${{ Number(order.paid_amount_usd || 0).toFixed(2) }}</td>
-              <td class="py-3 px-4 text-right font-mono font-bold text-rose-600">
-                ${{ (Number(order.total_usd) - Number(order.paid_amount_usd || 0)).toFixed(2) }}
-              </td>
-            </tr>
-            <tr v-if="fiadoOrders.length === 0">
-              <td colspan="5" class="py-8 text-center text-muted">No hay ventas a crédito registradas hoy</td>
-            </tr>
-          </tbody>
-        </table>
+            <div class="overflow-x-auto">
+        <BaseTable
+          :columns="fiadoColumns"
+          :data="fiadoOrders"
+          embedded
+          min-width="min-w-[800px]"
+          :empty-text="$tv('No hay ventas a crédito registradas hoy')"
+          :empty-icon="HandCoins"
+        >
+          <template #cell-order_no="{ row: order }">
+            <span class="font-mono text-xs text-secondary">
+              {{ order.orderId || order.order_no || order.dbId }}
+            </span>
+          </template>
+          <template #cell-client_name="{ row: order }">
+            <span class="font-bold text-primary">
+              {{ order.clientName || order.client_name || 'Cliente General' }}
+            </span>
+          </template>
+          <template #cell-total_usd="{ row: order }">
+            <span class="font-mono">{{ formatMoney(order.total_usd) }}</span>
+          </template>
+          <template #cell-paid="{ row: order }">
+            <span class="font-mono text-success">{{ formatMoney(order.paid_amount_usd || 0) }}</span>
+          </template>
+          <template #cell-debt="{ row: order }">
+            <span class="font-mono font-bold text-danger">
+              {{ formatMoney(Number(order.total_usd) - Number(order.paid_amount_usd || 0)) }}
+            </span>
+          </template>
+        </BaseTable>
       </div>
     </div>
 
@@ -157,40 +162,42 @@
         <h3 class="font-bold text-lg text-primary">{{ $tv('Historial de Cierres Z') }}</h3>
         <div class="flex items-center gap-3">
           <BaseDateRange v-model:start-date="historyStartDate" v-model:end-date="historyEndDate" />
-          <button @click="fetchHistory" class="bg-accent hover:bg-accent-hover text-white px-4 py-2 rounded-lg text-sm font-bold transition-colors">{{ $tv('Filtrar') }}</button>
+          <AppButton variant="secondary" size="md" :icon="Search" @click="fetchHistory">{{ $tv('Filtrar') }}</AppButton>
         </div>
       </div>
       
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[900px]">
-          <thead>
-            <tr class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider">
-              <th class="py-3 px-4">{{ $tv("Fecha / Hora") }}</th>
-              <th class="py-3 px-4">{{ $tv("Operador") }}</th>
-              <th class="py-3 px-4 text-right">{{ $tv('Esperado (USD)') }}</th>
-              <th class="py-3 px-4 text-right">{{ $tv('Real (USD)') }}</th>
-              <th class="py-3 px-4 text-center">{{ $tv("Diferencia") }}</th>
-              <th class="py-3 px-4">{{ $tv("Notas / Autorizado") }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line text-sm">
-            <tr v-for="record in historyRecords" :key="record.id" class="hover:bg-surface-raised transition-colors cursor-pointer" @click="openDetail(record)">
-              <td class="py-3 px-4 font-mono text-xs text-secondary">{{ record.closed_at }}</td>
-              <td class="py-3 px-4 font-bold text-primary">{{ record.operator }}</td>
-              <td class="py-3 px-4 text-right font-mono text-secondary">${{ Number(record.system_cash_usd).toFixed(2) }}</td>
-              <td class="py-3 px-4 text-right font-mono font-bold text-primary">${{ Number(record.actual_cash_usd).toFixed(2) }}</td>
-              <td class="py-3 px-4 text-center font-mono font-bold">
-                <span :class="Number(record.actual_cash_usd) - Number(record.system_cash_usd) < -0.01 ? 'text-rose-600' : 'text-emerald-600'">
-                  {{ (Number(record.actual_cash_usd) - Number(record.system_cash_usd)) > 0 ? '+' : '' }}{{ (Number(record.actual_cash_usd) - Number(record.system_cash_usd)).toFixed(2) }}
-                </span>
-              </td>
-              <td class="py-3 px-4 text-xs text-muted">{{ record.notes || '-' }}</td>
-            </tr>
-            <tr v-if="historyRecords.length === 0">
-              <td colspan="6" class="py-8 text-center text-muted">{{ $tv('No hay arqueos registrados') }}</td>
-            </tr>
-          </tbody>
-        </table>
+            <div class="overflow-x-auto">
+        <BaseTable
+          :columns="historyColumns"
+          :data="historyRecords"
+          embedded
+          min-width="min-w-[900px]"
+          :empty-text="$tv('No hay arqueos registrados')"
+          :empty-icon="ClipboardList"
+          @row-click="openDetail"
+        >
+          <template #cell-closed_at="{ row: record }">
+            <span class="font-mono text-xs text-secondary">{{ record.closed_at }}</span>
+          </template>
+          <template #cell-operator="{ row: record }">
+            <span class="font-bold text-primary">{{ record.operator }}</span>
+          </template>
+          <template #cell-system_cash_usd="{ row: record }">
+            <span class="font-mono text-secondary">{{ formatMoney(record.system_cash_usd) }}</span>
+          </template>
+          <template #cell-actual_cash_usd="{ row: record }">
+            <span class="font-mono font-bold text-primary">{{ formatMoney(record.actual_cash_usd) }}</span>
+          </template>
+          <template #cell-diff="{ row: record }">
+            <span
+              class="font-mono font-bold"
+              :class="cashDiff(record) < -0.01 ? 'text-danger' : 'text-success'"
+            >{{ cashDiff(record) > 0 ? '+' : '' }}{{ formatMoney(cashDiff(record)) }}</span>
+          </template>
+          <template #cell-notes="{ row: record }">
+            <span class="text-xs text-muted">{{ record.notes || '-' }}</span>
+          </template>
+        </BaseTable>
       </div>
     </div>
 
@@ -209,74 +216,38 @@
           </div>
           <div class="text-right">
             <p class="text-sm text-muted">{{ $tv("Diferencia Total") }}</p>
-            <p class="text-xl font-black" :class="Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd) < -0.01 ? 'text-rose-600' : 'text-emerald-600'">
-              ${{ (Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd)).toFixed(2) }}
+            <p class="text-xl font-black" :class="Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd) < -0.01 ? 'text-danger' : 'text-success'">
+              {{ formatMoney(cashDiff(selectedRecord)) }}
             </p>
           </div>
         </div>
 
         <div class="space-y-3">
           <h4 class="font-bold text-primary mb-2">{{ $tv('Desglose de Monedas') }}</h4>
-          <table class="w-full text-left text-sm border-collapse">
-            <thead>
-              <tr class="bg-surface-raised text-xs text-muted">
-                <th class="py-2 px-3">{{ $tv('Canal') }}</th>
-                <th class="py-2 px-3 text-right">{{ $tv("Sistema") }}</th>
-                <th class="py-2 px-3 text-right">{{ $tv("Real") }}</th>
-                <th class="py-2 px-3 text-right">{{ $tv("Diferencia") }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr>
-                <td class="py-2 px-3">Efectivo USD</td>
-                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.system_cash_usd).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.actual_cash_usd).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd) === 0 ? 'text-emerald-600' : 'text-rose-600'">
-                  ${{ (Number(selectedRecord.actual_cash_usd) - Number(selectedRecord.system_cash_usd)).toFixed(2) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="py-2 px-3">{{ $tv("Efectivo Bs") }}</td>
-                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.system_cash_bs).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.actual_cash_bs).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_cash_bs) - Number(selectedRecord.system_cash_bs) === 0 ? 'text-emerald-600' : 'text-rose-600'">
-                  Bs {{ (Number(selectedRecord.actual_cash_bs) - Number(selectedRecord.system_cash_bs)).toFixed(2) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="py-2 px-3">Pago Móvil</td>
-                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.system_pago_movil_bs || 0).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.actual_pago_movil_bs || 0).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_pago_movil_bs) - Number(selectedRecord.system_pago_movil_bs) === 0 ? 'text-emerald-600' : 'text-rose-600'">
-                  Bs {{ (Number(selectedRecord.actual_pago_movil_bs || 0) - Number(selectedRecord.system_pago_movil_bs || 0)).toFixed(2) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="py-2 px-3">Card POS</td>
-                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.system_card_pos_bs || 0).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono">Bs {{ Number(selectedRecord.actual_card_pos_bs || 0).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_card_pos_bs) - Number(selectedRecord.system_card_pos_bs) === 0 ? 'text-emerald-600' : 'text-rose-600'">
-                  Bs {{ (Number(selectedRecord.actual_card_pos_bs || 0) - Number(selectedRecord.system_card_pos_bs || 0)).toFixed(2) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="py-2 px-3">Zelle</td>
-                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.system_zelle_usd || 0).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.actual_zelle_usd || 0).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_zelle_usd) - Number(selectedRecord.system_zelle_usd) === 0 ? 'text-emerald-600' : 'text-rose-600'">
-                  ${{ (Number(selectedRecord.actual_zelle_usd || 0) - Number(selectedRecord.system_zelle_usd || 0)).toFixed(2) }}
-                </td>
-              </tr>
-              <tr>
-                <td class="py-2 px-3">USDT</td>
-                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.system_usdt_usd || 0).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono">${{ Number(selectedRecord.actual_usdt_usd || 0).toFixed(2) }}</td>
-                <td class="py-2 px-3 text-right font-mono font-bold" :class="Number(selectedRecord.actual_usdt_usd) - Number(selectedRecord.system_usdt_usd) === 0 ? 'text-emerald-600' : 'text-rose-600'">
-                  ${{ (Number(selectedRecord.actual_usdt_usd || 0) - Number(selectedRecord.system_usdt_usd || 0)).toFixed(2) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                    <BaseTable
+            :columns="breakdownColumns"
+            :data="breakdownRows"
+            embedded
+            min-width="min-w-[520px]"
+            :empty-text="$tv('Sin datos de arqueo')"
+            :empty-icon="Coins"
+          >
+            <template #cell-channel="{ row }">
+              <span>{{ row.channel }}</span>
+            </template>
+            <template #cell-system="{ row }">
+              <span class="font-mono">{{ row.unit }}{{ formatNumber(row.system) }}</span>
+            </template>
+            <template #cell-actual="{ row }">
+              <span class="font-mono">{{ row.unit }}{{ formatNumber(row.actual) }}</span>
+            </template>
+            <template #cell-diff="{ row }">
+              <span
+                class="font-mono font-bold"
+                :class="row.diff === 0 ? 'text-success' : 'text-danger'"
+              >{{ row.unit }}{{ formatNumber(row.diff) }}</span>
+            </template>
+          </BaseTable>
         </div>
 
         <div class="bg-surface-raised p-4 rounded-xl border border-line">
@@ -295,10 +266,60 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseModal from "./ui/BaseModal.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import AppButton from "./ui/AppButton.vue";
+import { HandCoins, ClipboardList, Coins, Search } from "lucide-vue-next";
+import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 
 const { showToast } = useNotifications();
+
+// 现金差额（实际 - 系统），历史表和明细表共用
+const cashDiff = (record) =>
+  Number(record.actual_cash_usd || 0) - Number(record.system_cash_usd || 0);
+
+const fiadoColumns = computed(() => [
+  { key: "order_no", label: "Orden", headerClass: "px-3", cellClass: "px-3" },
+  { key: "client_name", label: "Cliente", headerClass: "px-3", cellClass: "px-3" },
+  { key: "total_usd", label: "Total Orden", align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "paid", label: "Pagado", align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "debt", label: "Deuda (Fiado)", align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
+
+const historyColumns = computed(() => [
+  { key: "closed_at", label: "Fecha / Hora", headerClass: "px-3", cellClass: "px-3" },
+  { key: "operator", label: "Operador", headerClass: "px-3", cellClass: "px-3" },
+  { key: "system_cash_usd", label: "Esperado (USD)", align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "actual_cash_usd", label: "Real (USD)", align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "diff", label: "Diferencia", align: "center", headerClass: "px-3", cellClass: "px-3" },
+  { key: "notes", label: "Notas / Autorizado", headerClass: "px-3", cellClass: "px-3" },
+]);
+
+const breakdownColumns = computed(() => [
+  { key: "channel", label: "Canal", headerClass: "px-3", cellClass: "px-3" },
+  { key: "system", label: "Sistema", align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "actual", label: "Real", align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "diff", label: "Diferencia", align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
+
+// 结算渠道明细：把 6 个支付渠道从记录里拉平成行，交给 BaseTable 渲染
+const breakdownRows = computed(() => {
+  const r = selectedRecord.value;
+  if (!r) return [];
+  const pairs = [
+    { channel: "Efectivo USD", unit: "$", system: r.system_cash_usd, actual: r.actual_cash_usd },
+    { channel: "Efectivo Bs", unit: "Bs ", system: r.system_cash_bs, actual: r.actual_cash_bs },
+    { channel: "Pago Móvil", unit: "Bs ", system: r.system_pago_movil_bs || 0, actual: r.actual_pago_movil_bs || 0 },
+    { channel: "Card POS", unit: "Bs ", system: r.system_card_pos_bs || 0, actual: r.actual_card_pos_bs || 0 },
+    { channel: "Zelle", unit: "$", system: r.system_zelle_usd || 0, actual: r.actual_zelle_usd || 0 },
+    { channel: "USDT", unit: "$", system: r.system_usdt_usd || 0, actual: r.actual_usdt_usd || 0 },
+  ];
+  return pairs.map((x) => ({
+    ...x,
+    diff: Number(x.actual || 0) - Number(x.system || 0),
+  }));
+});
 
 const activeTab = ref("operation");
 const tabClass = (tab) => [
@@ -434,7 +455,7 @@ const submitArqueo = async () => {
   isSubmitting.value = true;
   try {
     const diffTotal = totalDiffUSD.value;
-    const authNote = computed(() => `${localize("Autorizado/Ref:")} ${authorizedBy.value} | ${localize("Diferencia:")} $${diffTotal.value.toFixed(2)}`);
+    const authNote = computed(() => `${localize("Autorizado/Ref:")} ${authorizedBy.value} | ${localize("Diferencia:")} ${formatMoney(diffTotal.value)}`);
 
     const payload = {
       bcv_rate: theoretical.value?.bcv_rate || 1,

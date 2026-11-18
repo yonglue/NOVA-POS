@@ -1,9 +1,11 @@
 <!-- src/components/pos/PosShiftReportModal.vue -->
 <script setup>
 import { CreditCard, Zap, Lock, DollarSign } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
 
 import { computed, ref, watch } from "vue";
 import BaseModal from "../ui/BaseModal.vue";
+import { formatMoney, formatBsAmount } from "../../utils/money";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -118,7 +120,7 @@ const submit = () => {
               >{{ t.pos.payCardPos }}:</span
             >
             <span class="font-black text-accent dark:text-accent text-sm"
-              >Bs. {{ (shiftStats.cardPos.amount * bcvRate).toFixed(2) }}</span
+              >{{ formatBsAmount(shiftStats.cardPos.amount * bcvRate) }}</span
             >
           </div>
           <div class="bg-surface p-3.5 rounded-lg border border-line">
@@ -126,8 +128,7 @@ const submit = () => {
               >{{ t.pos.payPagoMovil }}:</span
             >
             <span class="font-black text-accent dark:text-accent text-sm"
-              >Bs.
-              {{ (shiftStats.pagoMovil.amount * bcvRate).toFixed(2) }}</span
+              >{{ formatBsAmount(shiftStats.pagoMovil.amount * bcvRate) }}</span
             >
           </div>
           <div class="bg-surface p-3.5 rounded-lg border border-line">
@@ -135,7 +136,7 @@ const submit = () => {
               >🇻🇪 {{ t.pos.payCashBs }}:</span
             >
             <span class="font-black text-success text-sm"
-              >Bs. {{ (shiftStats.cashBs.amount * bcvRate).toFixed(2) }}</span
+              >{{ formatBsAmount(shiftStats.cashBs.amount * bcvRate) }}</span
             >
           </div>
           <div class="bg-surface p-3.5 rounded-lg border border-line">
@@ -143,7 +144,7 @@ const submit = () => {
               >{{ t.pos.payCashUsd }}:</span
             >
             <span class="font-black text-primary text-sm"
-              >${{ shiftStats.cashUsd.amount.toFixed(2) }}</span
+              >{{ formatMoney(shiftStats.cashUsd.amount) }}</span
             >
           </div>
         </div>
@@ -152,14 +153,14 @@ const submit = () => {
         >
           <span class="text-primary">{{ tExt.shiftTotalRevenue }} (USD):</span>
           <span class="text-success text-lg"
-            >${{ shiftStats.totalUsd.toFixed(2) }}</span
+            >{{ formatMoney(shiftStats.totalUsd) }}</span
           >
         </div>
       </div>
 
       <!-- 2. 实盘录入 -->
       <div
-        class="bg-accent/10 dark:bg-accent/20 /10 p-5 rounded-xl border /30 space-y-4 font-mono shadow-sm"
+        class="bg-accent/10 dark:bg-accent/20 p-5 rounded-xl border space-y-4 font-mono shadow-sm"
       >
         <div
           class="text-xs font-black text-accent dark:text-accent uppercase tracking-wider border-b border-transparent pb-2 flex justify-between items-center"
@@ -187,8 +188,7 @@ const submit = () => {
               class="text-xs text-right font-bold pt-1"
               :class="cardPosDiff >= 0 ? 'text-success' : 'text-danger'"
             >
-              {{ tExt.shiftDiff }}: {{ cardPosDiff >= 0 ? "+" : "" }}Bs.
-              {{ cardPosDiff.toFixed(2) }}
+              {{ tExt.shiftDiff }}: {{ cardPosDiff >= 0 ? "+" : "" }}{{ formatBsAmount(cardPosDiff, { withSymbol: false }) }}
             </div>
           </div>
           <div class="bg-surface p-4 rounded-xl border border-line space-y-2">
@@ -208,8 +208,7 @@ const submit = () => {
               class="text-xs text-right font-bold pt-1"
               :class="pagoMovilDiff >= 0 ? 'text-success' : 'text-danger'"
             >
-              {{ tExt.shiftDiff }}: {{ pagoMovilDiff >= 0 ? "+" : "" }}Bs.
-              {{ pagoMovilDiff.toFixed(2) }}
+              {{ tExt.shiftDiff }}: {{ pagoMovilDiff >= 0 ? "+" : "" }}{{ formatBsAmount(pagoMovilDiff, { withSymbol: false }) }}
             </div>
           </div>
           <div class="bg-surface p-4 rounded-xl border border-line space-y-2">
@@ -229,8 +228,7 @@ const submit = () => {
               class="text-xs text-right font-bold pt-1"
               :class="cashBsDiff >= 0 ? 'text-success' : 'text-danger'"
             >
-              {{ tExt.shiftDiff }}: {{ cashBsDiff >= 0 ? "+" : "" }}Bs.
-              {{ cashBsDiff.toFixed(2) }}
+              {{ tExt.shiftDiff }}: {{ cashBsDiff >= 0 ? "+" : "" }}{{ formatBsAmount(cashBsDiff, { withSymbol: false }) }}
             </div>
           </div>
           <div class="bg-surface p-4 rounded-xl border border-line space-y-2">
@@ -250,9 +248,7 @@ const submit = () => {
               class="text-xs text-right font-bold pt-1"
               :class="cashUsdDiff >= 0 ? 'text-success' : 'text-danger'"
             >
-              {{ tExt.shiftDiff }}: {{ cashUsdDiff >= 0 ? "+" : "" }}${{
-                cashUsdDiff.toFixed(2)
-              }}
+              {{ tExt.shiftDiff }}: {{ cashUsdDiff >= 0 ? "+" : "" }}{{ formatMoney(cashUsdDiff) }}
             </div>
           </div>
         </div>
@@ -265,9 +261,7 @@ const submit = () => {
           <span
             :class="totalUsdDiff >= 0 ? 'text-success' : 'text-danger'"
             class="font-black font-mono text-lg"
-            >{{ totalUsdDiff >= 0 ? "+" : "" }}${{
-              totalUsdDiff.toFixed(2)
-            }}</span
+            >{{ totalUsdDiff >= 0 ? "+" : "" }}{{ formatMoney(totalUsdDiff) }}</span
           >
         </div>
       </div>
@@ -287,18 +281,8 @@ const submit = () => {
 
     <template #footer>
       <div class="flex items-center justify-between w-full">
-        <button
-          @click="$emit('update:visible', false)"
-          class="px-6 py-2.5 bg-surface-muted hover:bg-line text-secondary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-        >
-          {{ t.common.cancel }}
-        </button>
-        <button
-          @click="submit"
-          class="px-7 py-3 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-black shadow-lg shadow-accent/30 transition-all cursor-pointer"
-        >
-          {{ tExt.shiftConfirm }}
-        </button>
+        <AppButton variant="secondary" size="md" @click="$emit('update:visible', false)">{{ t.common.cancel }}</AppButton>
+        <AppButton variant="primary" size="md" @click="submit">{{ tExt.shiftConfirm }}</AppButton>
       </div>
     </template>
   </BaseModal>

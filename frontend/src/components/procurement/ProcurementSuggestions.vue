@@ -16,21 +16,11 @@
               class="flex items-center gap-3"
             >
               <span
-                class="text-xs font-bold text-amber-600   bg-amber-500/10  px-2 py-1 rounded-md border"
+                class="text-xs font-bold text-warning bg-warning/10 px-2 py-1 rounded-md border"
                 >{{ tExt.selected }} {{ selectedSuggestionIds.length }}</span
               >
-              <button
-                @click="$emit('generate-po')"
-                class="text-xs bg-amber-500 hover:bg-amber-600 text-white px-3.5 py-2 rounded-xl font-bold transition-colors cursor-pointer shadow-sm"
-              >
-                {{ tExt.addToPo }}
-              </button>
-              <button
-                @click="$emit('update:selectedSuggestionIds', [])"
-                class="text-xs text-muted hover:text-secondary underline cursor-pointer transition-colors"
-              >
-                {{ tExt.deselect }}
-              </button>
+              <AppButton variant="primary" size="sm" @click="$emit('generate-po')">{{ tExt.addToPo }}</AppButton>
+              <AppButton variant="link" size="xs" @click="$emit('update:selectedSuggestionIds', [])">{{ tExt.deselect }}</AppButton>
             </div>
           </transition>
         </div>
@@ -39,69 +29,59 @@
       </div>
 
       <div class="overflow-x-auto flex-1">
-        <table class="w-full text-left border-collapse">
-        <thead>
-          <tr class="bg-surface-raised border-b border-line text-xs text-muted uppercase tracking-wider">
-            <th class="py-3 px-3 w-12 text-center border-r border-line/50">
-              <input
-                type="checkbox"
-                :checked="isAllSuggestionsSelected"
-                @change="$emit('toggle-select-all', $event)"
-                class="rounded border-line-strong text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer"
-              />
-            </th>
-            <th class="py-3 px-4 border-r border-line/50">Producto (OEM & Nombre)</th>
-            <th class="py-3 px-4 w-32 text-center border-r border-line/50">Stock Actual</th>
-            <th class="py-3 px-4 w-32 text-center border-r border-line/50 text-accent">Cant. Sugerida</th>
-            <th class="py-3 px-4 w-32 text-right border-r border-line/50">Último Costo</th>
-            <th class="py-3 px-4 w-32 text-right">Costo Estimado</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-line/50 text-sm">
-          <tr v-if="paginatedSuggestions.length === 0">
-            <td colspan="6" class="py-16 text-center text-muted text-xs italic">
-              {{ tExt.emptySuggestion }}
-            </td>
-          </tr>
+        <BaseTable
+          :columns="suggestionColumns"
+          :data="paginatedSuggestions"
+          row-key="oem"
+          embedded
+          min-width="min-w-[900px]"
+          :empty-text="tExt.emptySuggestion"
+          :empty-icon="PackageSearch"
+          :is-row-active="(item) => selectedSuggestionIds.includes(item.oem)"
+          @row-click="$emit('open-drawer', $event)"
+        >
+          <template #header-select>
+            <input
+              type="checkbox"
+              aria-label="选择全部"
+              :checked="isAllSuggestionsSelected"
+              class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+              @change="$emit('toggle-select-all', $event)"
+            />
+          </template>
 
-          <tr
-            v-for="item in paginatedSuggestions"
-            :key="item.oem"
-            @click="$emit('open-drawer', item)"
-            :class="[
-              'cursor-pointer transition-colors h-12',
-              selectedSuggestionIds.includes(item.oem)
-                ? 'bg-amber-500/5'
-                : 'hover:bg-surface-raised/50'
-            ]"
-          >
-            <td class="py-1 px-3 text-center border-r border-line/50" @click.stop>
-              <input
-                type="checkbox"
-                :checked="selectedSuggestionIds.includes(item.oem)"
-                @change="$emit('toggle-select', item.oem)"
-                class="rounded border-line-strong text-amber-500 focus:ring-0 w-4 h-4 cursor-pointer"
-              />
-            </td>
-            <td class="py-1 px-4 border-r border-line/50">
-              <div class="font-bold text-primary truncate">{{ item.name }}</div>
-              <div class="text-[11px] text-accent font-mono truncate">{{ item.oem }}</div>
-            </td>
-            <td class="py-1 px-4 text-center border-r border-line/50 font-mono font-bold text-rose-500">
-              {{ item.current_stock }}
-            </td>
-            <td class="py-1 px-4 text-center border-r border-line/50 font-mono font-bold text-emerald-600">
-              + {{ item.suggested_qty }}
-            </td>
-            <td class="py-1 px-4 text-right border-r border-line/50 font-mono text-muted">
-              $ {{ Number(item.unit_price).toFixed(2) }}
-            </td>
-            <td class="py-1 px-4 text-right font-mono font-bold text-primary">
-              $ {{ Number(item.estimated_cost).toFixed(2) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+          <template #cell-select="{ row: item }">
+            <input
+              type="checkbox"
+              :aria-label="'选择 ' + item.name"
+              :checked="selectedSuggestionIds.includes(item.oem)"
+              class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+              @click.stop
+              @change="$emit('toggle-select', item.oem)"
+            />
+          </template>
+
+          <template #cell-product="{ row: item }">
+            <div class="font-bold text-primary truncate">{{ item.name }}</div>
+            <div class="text-[11px] text-accent font-mono truncate">{{ item.oem }}</div>
+          </template>
+
+          <template #cell-current_stock="{ row: item }">
+            <span class="font-mono font-bold text-danger">{{ item.current_stock }}</span>
+          </template>
+
+          <template #cell-suggested_qty="{ row: item }">
+            <span class="font-mono font-bold text-success">+ {{ item.suggested_qty }}</span>
+          </template>
+
+          <template #cell-unit_price="{ row: item }">
+            <span class="font-mono text-xs text-muted">{{ formatMoney(item.unit_price) }}</span>
+          </template>
+
+          <template #cell-estimated_cost="{ row: item }">
+            <span class="font-mono font-bold text-primary">{{ formatMoney(item.estimated_cost) }}</span>
+          </template>
+        </BaseTable>
       </div>
 
       <!-- 分页 -->
@@ -137,37 +117,20 @@
               :max="suggestionsTotalPages"
               :value="jumpSuggestionsPageInput" @input="$emit('update:jumpSuggestionsPageInput', Number($event.target.value))"
               @keyup.enter="handleJumpSuggestionsPage"
-              class="w-12 text-center font-mono font-bold text-amber-600   bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-amber-500 text-xs"
+              class="w-12 text-center font-mono font-bold text-warning bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-warning text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ suggestionsTotalPages }} {{ tExt.page }}</span
             >
-            <button
-              @click="handleJumpSuggestionsPage"
-              class="bg-amber-500/10  hover:bg-amber-100 text-amber-600   px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
-            >
-              {{ tExt.jumpBtn }}
-            </button>
+            <AppButton variant="secondary" size="xs" @click="handleJumpSuggestionsPage">{{ tExt.jumpBtn }}</AppButton>
           </div>
 
           <div class="flex items-center gap-1.5">
-            <button
-              @click="suggestionsCurrentPage--"
-              :disabled="suggestionsCurrentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
-            >
-              {{ $tv('Anterior') }}
-            </button>
+            <AppButton variant="secondary" size="xs" :disabled="suggestionsCurrentPage === 1" @click="suggestionsCurrentPage--">{{ $tv('Anterior') }}</AppButton>
             <span class="px-3 py-1 font-mono font-bold text-primary"
               >{{ suggestionsCurrentPage }} / {{ suggestionsTotalPages }}</span
             >
-            <button
-              @click="suggestionsCurrentPage++"
-              :disabled="suggestionsCurrentPage === suggestionsTotalPages"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
-            >
-              {{ $tv('Siguiente') }}
-            </button>
+            <AppButton variant="secondary" size="xs" :disabled="suggestionsCurrentPage === suggestionsTotalPages" @click="suggestionsCurrentPage++">{{ $tv('Siguiente') }}</AppButton>
           </div>
         </div>
       </div>
@@ -175,6 +138,11 @@
 </template>
 
 <script setup>
+import BaseTable from "../ui/BaseTable.vue";
+import { formatMoney } from "../../utils/money";
+import { PackageSearch } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
+
 const props = defineProps({
   tExt: { type: Object, required: true },
   t: { type: Object, required: true },
@@ -187,6 +155,15 @@ const props = defineProps({
   jumpSuggestionsPageInput: { type: Number, default: 1 },
   suggestionsPageSize: { type: Number, default: 10 },
 });
+
+const suggestionColumns = [
+  { key: "select", label: "", headerClass: "px-3 w-12", cellClass: "px-3", align: "center" },
+  { key: "product", label: "Producto (OEM & Nombre)" },
+  { key: "current_stock", label: "Stock Actual", align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
+  { key: "suggested_qty", label: "Cant. Sugerida", align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
+  { key: "unit_price", label: "Último Costo", align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
+  { key: "estimated_cost", label: "Costo Estimado", align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
+];
 
 const emit = defineEmits([
   'update:selectedSuggestionIds',

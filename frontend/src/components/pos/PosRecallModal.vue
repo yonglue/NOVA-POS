@@ -1,6 +1,7 @@
 <!-- src/components/pos/PosRecallModal.vue -->
 <script setup>
 import { PackageX } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 
 defineProps({
@@ -42,18 +43,13 @@ defineEmits(["update:visible", "recall", "delete"]);
           <span class="text-base font-mono font-black text-primary"
             >${{ (order.total_amount || 0).toFixed(2) }}</span
           >
-          <button
-            @click="$emit('recall', order)"
-            class="px-4 py-2 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm"
-          >
-            {{ tExt.recallBtn }}
-          </button>
-          <button
+          <AppButton variant="primary" size="sm" @click="$emit('recall', order)">{{ tExt.recallBtn }}</AppButton>
+          <AppButton
+            variant="ghost"
+            size="sm"
+            class="text-danger hover:bg-danger/10"
             @click="$emit('delete', order.id)"
-            class="px-3.5 py-2 bg-rose-500/10 dark:bg-rose-950/30 hover:bg-rose-100 text-danger border rounded-lg text-xs font-bold transition-all cursor-pointer"
-          >
-            {{ tExt.recallVoid }}
-          </button>
+          >{{ tExt.recallVoid }}</AppButton>
         </div>
       </div>
 
@@ -61,7 +57,7 @@ defineEmits(["update:visible", "recall", "delete"]);
         v-if="heldOrders.length === 0"
         class="flex-1 flex flex-col items-center justify-center py-20 text-muted text-xs font-bold"
       >
-        <PackageX :size="40" class="mb-2 text-slate-300" />
+        <PackageX :size="40" class="mb-2 text-white/70" />
         <span>{{ tExt.recallEmpty }}</span>
       </div>
     </div>
@@ -72,12 +68,7 @@ defineEmits(["update:visible", "recall", "delete"]);
           {{ tExt.recallFound }}:
           <strong class="text-primary">{{ heldOrders.length }}</strong>
         </span>
-        <button
-          @click="$emit('update:visible', false)"
-          class="px-6 py-2 bg-surface-muted hover:bg-line text-secondary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-        >
-          {{ t.common.cancel }}
-        </button>
+        <AppButton variant="secondary" size="md" @click="$emit('update:visible', false)">{{ t.common.cancel }}</AppButton>
       </div>
     </template>
   </BaseModal>

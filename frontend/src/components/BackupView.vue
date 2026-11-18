@@ -50,9 +50,9 @@
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
-          <button @click="saveSettings" class="bg-accent hover:bg-accent-hover text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2">
-            <Save :size="16" /> {{ tExt.btnSaveSettings }}
-          </button>
+          <AppButton variant="primary" size="md" :icon="Save" @click="saveSettings">
+            {{ tExt.btnSaveSettings }}
+          </AppButton>
         </div>
       </div>
     </div>
@@ -87,14 +87,18 @@
           </div>
 
           <div class="flex gap-2 mt-4 pt-4 border-t border-line">
-            <button @click="saveRate" class="flex-1 bg-accent hover:bg-accent-hover text-white py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2">
-              <Save :size="16" /> {{ tExt.btnSaveRate }}
-            </button>
-            <button @click="autoFetchRate" :disabled="isFetchingRate" class="bg-surface-raised hover:bg-surface-muted text-primary border border-line py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50">
-              <Loader2 v-if="isFetchingRate" :size="16" class="animate-spin" />
-              <span v-if="isFetchingRate">{{ tExt.fetching }}</span>
-              <span v-else>{{ tExt.btnFetchOnline }}</span>
-            </button>
+            <AppButton variant="primary" size="md" class="flex-1" :icon="Save" @click="saveRate">
+              {{ tExt.btnSaveRate }}
+            </AppButton>
+            <AppButton
+              variant="secondary"
+              size="md"
+              :loading="isFetchingRate"
+              :icon="RefreshCw"
+              @click="autoFetchRate"
+            >
+              {{ isFetchingRate ? tExt.fetching : tExt.btnFetchOnline }}
+            </AppButton>
           </div>
         </div>
       </div>
@@ -128,10 +132,9 @@
 
         <div class="flex justify-between items-center mt-2">
           <p class="text-xs text-muted">{{ $tv("Se conservan 30 días de respaldo") }}</p>
-          <button @click="triggerBackup" :disabled="isBackingUp" class="px-4 py-2 bg-success hover:bg-success/90 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2">
-            <Loader2 v-if="isBackingUp" :size="14" class="animate-spin" />
+          <AppButton variant="success" size="sm" :loading="isBackingUp" :icon="Save" @click="triggerBackup">
             {{ isBackingUp ? tExt.backingUp : tExt.manualBackupBtn }}
-          </button>
+          </AppButton>
         </div>
 
         <div class="space-y-2 max-h-64 overflow-y-auto custom-scrollbar pr-2">
@@ -141,10 +144,12 @@
               <p class="text-[10px] text-muted mt-1">{{ bf.created_at }} | {{ bf.size_mb }} MB</p>
             </div>
             <div class="flex items-center gap-2">
-              <button @click="downloadBackup(bf.filename)" class="text-xs text-accent hover:text-accent-hover font-bold px-3 py-1.5 bg-accent/10 rounded-lg transition-colors cursor-pointer flex items-center gap-1">
-                <Download :size="14" /> {{ $tv('Descargar') }} </button>
-              <button @click="promptRestore(bf.filename)" class="text-xs text-danger hover:text-danger-hover font-bold px-3 py-1.5 bg-danger/10 rounded-lg transition-colors cursor-pointer flex items-center gap-1">
-                <RotateCcw :size="14" /> {{ $tv('Restaurar') }} </button>
+              <AppButton variant="secondary" size="xs" :icon="Download" @click="downloadBackup(bf.filename)">
+                {{ $tv('Descargar') }}
+              </AppButton>
+              <AppButton variant="ghost" size="xs" class="text-danger hover:bg-danger/10" :icon="RotateCcw" @click="promptRestore(bf.filename)">
+                {{ $tv('Restaurar') }}
+              </AppButton>
             </div>
           </div>
           <div v-if="backupList.length === 0" class="text-center py-6 text-muted text-xs">{{ $tv('Sin copias de seguridad') }}</div>
@@ -167,9 +172,9 @@
             <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ tExt.cleanupWarning }}
           </p>
         </div>
-        <button @click="showCleanupModal = true" class="w-full bg-danger hover:bg-danger/90 text-white py-3.5 rounded-xl text-xs font-bold shadow-sm transition-all shrink-0 cursor-pointer mt-auto">
+        <AppButton variant="danger" size="lg" block class="mt-auto" @click="showCleanupModal = true">
           {{ tExt.btnCleanup }}
-        </button>
+        </AppButton>
       </div>
     </div>
 
@@ -186,21 +191,21 @@
           </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button @click="$emit('export-parts')" class="bg-surface-raised hover:bg-surface-muted border border-line text-primary py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
-            <FileSpreadsheet :size="16" /> {{ tExt.btnExportParts }}
-          </button>
-          <button @click="$emit('export-clients')" class="bg-surface-raised hover:bg-surface-muted border border-line text-primary py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
-            <FileSpreadsheet :size="16" /> {{ tExt.btnExportClients }}
-          </button>
+          <AppButton variant="secondary" size="lg" block :icon="FileSpreadsheet" @click="$emit('export-parts')">
+            {{ tExt.btnExportParts }}
+          </AppButton>
+          <AppButton variant="secondary" size="lg" block :icon="FileSpreadsheet" @click="$emit('export-clients')">
+            {{ tExt.btnExportClients }}
+          </AppButton>
         </div>
-        <button @click="$emit('download-db')" class="w-full bg-slate-900 hover:bg-slate-800 text-white py-3.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer mt-auto">
-          <Database :size="16" /> {{ tExt.btnDownloadDb }}
-        </button>
+        <AppButton variant="secondary" size="lg" block class="mt-auto" :icon="Database" @click="$emit('download-db')">
+          {{ tExt.btnDownloadDb }}
+        </AppButton>
       </div>
 
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
         <div class="flex items-center gap-3 border-b border-line pb-4">
-          <div class="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center font-bold text-lg shadow-sm">
+          <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
             <UploadCloud :size="20" />
           </div>
           <div>
@@ -209,17 +214,17 @@
           </div>
         </div>
         <div class="flex gap-2">
-          <button @click="downloadTemplate" class="flex-1 bg-success/10 hover:bg-success/20 text-success border border-success/20 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer">
-            <Download :size="16" /> {{ tExt.btnDownloadTemplate }}
-          </button>
+          <AppButton variant="ghost" size="md" class="flex-1 text-success bg-success/10 hover:bg-success/15 ring-1 ring-success/25" :icon="Download" @click="downloadTemplate">
+            {{ tExt.btnDownloadTemplate }}
+          </AppButton>
         </div>
         <div class="border-2 border-dashed border-line rounded-xl p-6 text-center hover:bg-surface-raised transition-colors flex-1 flex flex-col justify-center">
           <input type="file" ref="fileInputRef" accept=".csv, .xlsx, .xls" @change="handleFileSelect" class="w-full text-xs text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-accent/10 file:text-accent hover:file:bg-accent/20 cursor-pointer" />
           <p class="text-[11px] text-muted mt-3">{{ tExt.fileHint }}</p>
         </div>
-        <button v-if="selectedFile" @click="uploadCsv" class="w-full bg-accent hover:bg-accent-hover text-white py-3 rounded-xl text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-2">
-          <UploadCloud :size="16" /> {{ tExt.btnConfirmImport }} ({{ selectedFile.name }})
-        </button>
+        <AppButton v-if="selectedFile" variant="primary" size="md" block class="mt-2" :icon="UploadCloud" @click="uploadCsv">
+          {{ tExt.btnConfirmImport }} ({{ selectedFile.name }})
+        </AppButton>
       </div>
     </div>
 
@@ -240,20 +245,18 @@
             <p class="font-bold text-primary text-sm">{{ $tv("Estado del Servicio") }}</p>
             <p class="text-xs text-muted mt-0.5">{{ $tv("Prueba de conexión con Print Agent") }}</p>
           </div>
-          <button @click="checkPrinterStatus" :disabled="isCheckingPrinter" class="px-4 py-2 bg-surface hover:bg-surface-muted border border-line rounded-lg text-xs font-bold text-primary transition-colors cursor-pointer flex items-center gap-2">
-            <Loader2 v-if="isCheckingPrinter" :size="14" class="animate-spin" />
+          <AppButton variant="secondary" size="sm" :loading="isCheckingPrinter" @click="checkPrinterStatus">
             {{ isCheckingPrinter ? 'Verificando...' : $tv('Verificar Estado') }}
-          </button>
+          </AppButton>
         </div>
         <div class="flex items-center justify-between p-4 bg-surface-raised rounded-xl border border-line">
           <div>
             <p class="font-bold text-primary text-sm">{{ $tv("Prueba de Impresión") }}</p>
             <p class="text-xs text-muted mt-0.5">{{ $tv("Envía un ticket de prueba a la impresora") }}</p>
           </div>
-          <button @click="testPrint" :disabled="isTestingPrint" class="px-4 py-2 bg-accent hover:bg-accent-hover text-white rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-50">
-            <Loader2 v-if="isTestingPrint" :size="14" class="animate-spin" />
+          <AppButton variant="primary" size="sm" :loading="isTestingPrint" @click="testPrint">
             {{ isTestingPrint ? 'Imprimiendo...' : $tv('Test de Impresión') }}
-          </button>
+          </AppButton>
         </div>
         <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
           <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
@@ -291,11 +294,9 @@
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
-          <button @click="changePassword" :disabled="isChangingPwd" class="bg-accent hover:bg-accent-hover text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-2 disabled:opacity-50">
-            <Loader2 v-if="isChangingPwd" :size="16" class="animate-spin" />
-            <Save v-else :size="16" />
+          <AppButton variant="primary" size="md" :loading="isChangingPwd" :icon="Save" @click="changePassword">
             {{ isChangingPwd ? 'Guardando...' : $tv('Guardar Contraseña') }}
-          </button>
+          </AppButton>
         </div>
       </div>
     </div>
@@ -325,11 +326,9 @@
         </div>
 
         <div class="pt-4 border-t border-line">
-          <button @click="checkUpdates" :disabled="isCheckingUpdates" class="w-full bg-surface-raised hover:bg-surface-muted border border-line text-primary py-3 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50">
-            <RefreshCw v-if="!isCheckingUpdates" :size="16" />
-            <Loader2 v-else :size="16" class="animate-spin" />
+          <AppButton variant="secondary" size="md" block :loading="isCheckingUpdates" :icon="RefreshCw" @click="checkUpdates">
             {{ isCheckingUpdates ? 'Buscando actualizaciones...' : $tv('Buscar Actualizaciones') }}
-          </button>
+          </AppButton>
         </div>
       </div>
     </div>
@@ -337,7 +336,6 @@
     <!-- ==================== 通用弹窗与提示 ==================== -->
     <ConfirmDialog
       :visible="showCleanupModal"
-      overlay-class="bg-slate-900/60"
       :title="tExt.confirmCleanupTitle"
       :message="tExt.confirmCleanupMsg"
       :cancel-text="t.common.cancel"
@@ -348,7 +346,6 @@
 
     <ConfirmDialog
       :visible="showUploadModal"
-      overlay-class="bg-danger/60 backdrop-blur-sm"
       :title="$tv('ADVERTENCIA CRÍTICA')"
       :message="$tv('¿Estás seguro de que deseas reemplazar TODA la base de datos actual con el archivo que estás subiendo? Esta acción es irreversible y desconectará a todos los usuarios.')"
       :cancel-text="t.common.cancel"
@@ -359,7 +356,6 @@
 
     <ConfirmDialog
       :visible="showRestoreModal"
-      overlay-class="bg-slate-900/60"
       :title="$tv('Confirmar Restauración')"
       :message="$tv('ADVERTENCIA: Esto reemplazará TODOS los datos actuales. Esta acción no se puede deshacer. ¿Está seguro?')"
       :cancel-text="t.common.cancel"
@@ -369,14 +365,14 @@
     />
 
     <!-- 上传恢复全屏遮罩（阻断一切操作，防止 AdminShutdown） -->
-    <div v-if="isUploading" class="fixed inset-0 z-[99999] bg-slate-900/80 backdrop-blur-md flex flex-col items-center justify-center text-white">
+    <div v-if="isUploading" class="fixed inset-0 z-[99999] erp-modal-overlay flex flex-col items-center justify-center text-white">
       <Loader2 class="w-12 h-12 animate-spin text-accent mb-4" />
       <h2 class="text-xl font-bold">{{ $tv('Restaurando base de datos...') }}</h2>
-      <p class="text-sm text-slate-300 mt-2">{{ $tv("Por favor, no cierre ni actualice la página.") }}</p>
+      <p class="text-sm text-white/75 mt-2">{{ $tv("Por favor, no cierre ni actualice la página.") }}</p>
     </div>
 
     <!-- 导入进度遮罩 -->
-    <div v-if="isImporting" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex flex-col items-center justify-center">
+    <div v-if="isImporting" class="fixed inset-0 erp-modal-overlay z-50 flex flex-col items-center justify-center">
       <div class="bg-surface p-8 rounded-xl shadow-2xl w-96 text-center space-y-4">
         <Rocket class="w-12 h-12 text-accent animate-bounce mx-auto" />
         <h3 class="font-bold text-lg text-primary">{{ $tv('Subiendo y analizando datos') }}</h3>
@@ -388,9 +384,13 @@
     </div>
 
     <!-- 导入结果报告弹窗 -->
-    <div v-if="showImportReport" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div class="bg-surface p-6 rounded-xl shadow-2xl max-w-lg w-full space-y-4">
-        <h3 class="font-bold text-lg text-primary">{{ $tv("Reporte de importación") }}</h3>
+    <BaseModal
+      :visible="showImportReport"
+      :title="$tv('Reporte de importación')"
+      size="md"
+      body-class="p-6 space-y-4"
+      @update:visible="(v) => { if (!v) closeImportReport() }"
+    >
         <div class="grid grid-cols-2 gap-4">
           <div class="bg-success/10 p-4 rounded-xl text-center">
             <p class="text-xs text-success font-bold">{{ $tv("Importado con éxito") }}</p>
@@ -407,9 +407,12 @@
             <li v-for="(err, i) in importErrorDetails" :key="i" class="mb-1">{{ err }}</li>
           </ul>
         </div>
-        <button @click="closeImportReport" class="w-full bg-accent hover:bg-accent-hover text-white py-3 rounded-xl font-bold transition-all cursor-pointer">{{ $tv('Entendido') }}</button>
-      </div>
-    </div>
+      <template #footer>
+        <div class="flex justify-end">
+          <AppButton variant="primary" size="md" @click="closeImportReport">{{ $tv('Entendido') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -420,7 +423,9 @@ import {
   UploadCloud, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
   Printer, Laptop, RefreshCw, RotateCcw
 } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import PageHeader from "./ui/PageHeader.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import { useI18n, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, apiUrl, readApiError, formatApiError } from "../utils/api";

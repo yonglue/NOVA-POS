@@ -12,17 +12,17 @@
         <div class="relative">
           <div
             @click="isDatePickerVisible = !isDatePickerVisible"
-            class="flex items-center gap-2 bg-surface border border-line-strong hover:border-blue-400 dark:hover:border-blue-500 rounded-md px-3 py-1.5 cursor-pointer shadow-sm transition-colors select-none"
+            class="flex items-center gap-2 bg-surface border border-line-strong hover:border-accent  rounded-md px-3 py-1.5 cursor-pointer shadow-sm transition-colors select-none"
           >
             <span
-              class="text-sm font-bold font-mono text-accent dark:text-accent dark:text-accent"
+              class="text-sm font-bold font-mono text-accent dark:text-accent"
               >{{ startDate }}</span
             >
             <span class="text-muted dark:text-muted text-xs font-bold">{{
               tExt.to
             }}</span>
             <span
-              class="text-sm font-bold font-mono text-accent dark:text-accent dark:text-accent"
+              class="text-sm font-bold font-mono text-accent dark:text-accent"
               >{{ endDate }}</span
             >
             <svg
@@ -46,46 +46,26 @@
             class="absolute top-full right-0 mt-2 bg-surface border border-line-strong rounded-lg shadow-xl z-50 p-4 w-72 animate-in fade-in slide-in-from-top-2"
           >
             <div class="flex items-center justify-between mb-4">
-              <button
+              <AppButton
+                variant="ghost"
+                size="sm"
+                icon-only
+                :icon="ChevronLeft"
+                tooltip="Mes anterior"
                 @click.stop="changeMonth(-1)"
-                class="p-1.5 hover:bg-surface-raised rounded-lg text-muted transition-colors"
-              >
-                <svg
-                  class="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M15 19l-7-7 7-7"
-                  ></path>
-                </svg>
-              </button>
+              />
               <div class="font-black text-sm text-primary font-mono">
                 {{ currentYear }} {{ tExt.yearUnit }} {{ currentMonth + 1 }}
                 {{ tExt.monthUnit }}
               </div>
-              <button
+              <AppButton
+                variant="ghost"
+                size="sm"
+                icon-only
+                :icon="ChevronRight"
+                tooltip="Mes siguiente"
                 @click.stop="changeMonth(1)"
-                class="p-1.5 hover:bg-surface-raised rounded-lg text-muted transition-colors"
-              >
-                <svg
-                  class="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M9 5l7 7-7 7"
-                  ></path>
-                </svg>
-              </button>
+              />
             </div>
 
             <div class="grid grid-cols-7 gap-1 text-center mb-2">
@@ -113,8 +93,8 @@
                   isSelected(day)
                     ? 'bg-accent text-white shadow-md'
                     : isToday(day)
-                      ? 'text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 /30 dark:text-accent'
-                      : 'text-primary  hover:bg-surface-raised',
+                      ? 'text-accent dark:text-accent bg-accent/10 dark:bg-accent/20 dark:text-accent'
+                      : 'text-primary hover:bg-surface-raised',
                 ]"
               >
                 {{ day }}
@@ -122,28 +102,13 @@
             </div>
 
             <div class="mt-3 pt-3 border-t border-line flex justify-between">
-              <button
-                @click.stop="setThisMonth"
-                class="text-xs font-bold text-accent dark:text-accent dark:text-accent hover:underline"
-              >
-                {{ tExt.thisMonth }}
-              </button>
-              <button
-                @click.stop="isDatePickerVisible = false"
-                class="text-xs font-bold text-muted hover:text-primary dark:hover:text-slate-200"
-              >
-                {{ tExt.close }}
-              </button>
+              <AppButton variant="link" size="xs" @click.stop="setThisMonth">{{ tExt.thisMonth }}</AppButton>
+              <AppButton variant="link" size="xs" @click.stop="isDatePickerVisible = false">{{ tExt.close }}</AppButton>
             </div>
           </div>
         </div>
 
-        <button
-          @click="exportProfitReport"
-          class="flex items-center gap-2 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-md text-sm font-bold shadow-sm transition-colors cursor-pointer"
-        >
-          {{ tExt.exportBtn }}
-        </button>
+        <AppButton variant="secondary" size="sm" :icon="Download" @click="exportProfitReport">{{ tExt.exportBtn }}</AppButton>
       </div>
     </div>
 
@@ -157,79 +122,79 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
       <!-- 营收 -->
       <div
-        class="bg-surface p-4 rounded-xl border border-line shadow-sm space-y-2 transition-colors duration-200 hover:border-blue-400 dark:hover:border-blue-500 cursor-default"
+        class="bg-surface p-4 rounded-xl border border-line shadow-sm space-y-2 transition-colors duration-200 hover:border-accent  cursor-default"
       >
         <p class="text-xs font-bold text-muted uppercase tracking-wider">
           {{ tExt.revenue }}
         </p>
-        <h3 class="text-2xl font-black text-accent dark:text-accent dark:text-accent font-mono">
-          $ {{ formatNum(analytics.total_revenue_usd) }}
+        <h3 class="text-2xl font-black text-accent dark:text-accent font-mono">
+          $ {{ formatNumber(analytics.total_revenue_usd) }}
         </h3>
         <p class="text-xs text-muted dark:text-muted font-mono">
-          Bs. {{ formatNum(analytics.total_revenue_usd * bcvRate) }}
+          {{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }}
         </p>
       </div>
 
       <!-- 成本 -->
       <div
-        class="bg-surface/75 /75 p-5 rounded-xl border border-white/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-line-strong dark:hover:border-slate-500 cursor-default"
+        class="bg-surface/75 p-5 rounded-xl border border-white/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-line-strong  cursor-default"
       >
         <p class="text-xs font-bold text-muted uppercase tracking-wider">
           {{ tExt.cost }}
         </p>
         <h3 class="text-2xl font-black text-primary font-mono">
-          $ {{ formatNum(analytics.total_cost_usd) }}
+          $ {{ formatNumber(analytics.total_cost_usd) }}
         </h3>
         <p class="text-xs text-muted dark:text-muted font-mono">
-          Bs. {{ formatNum(analytics.total_cost_usd * bcvRate) }}
+          {{ formatBsAmount(analytics.total_cost_usd * bcvRate) }}
         </p>
       </div>
 
       <!-- 开支 -->
       <div
-        class="bg-surface/75 /75 p-5 rounded-xl border border-white/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-transparent dark:hover:border-rose-500 cursor-default"
+        class="bg-surface/75 p-5 rounded-xl border border-white/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-transparent  cursor-default"
       >
         <p class="text-xs font-bold text-muted uppercase tracking-wider">
           {{ tExt.expenses }}
         </p>
-        <h3 class="text-2xl font-black text-rose-500 dark:text-rose-400 font-mono">
-          $ {{ formatNum(analytics.total_expenses_usd) }}
+        <h3 class="text-2xl font-black text-danger  font-mono">
+          $ {{ formatNumber(analytics.total_expenses_usd) }}
         </h3>
-        <p class="text-xs text-rose-400 dark:text-rose-500 font-mono font-bold">
-          Bs. {{ formatNum(analytics.total_expenses_usd * bcvRate) }}
+        <p class="text-xs text-danger  font-mono font-bold">
+          {{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }}
         </p>
       </div>
 
       <!-- 欠款 -->
       <div
-        class="bg-surface p-5 rounded-xl border border-line shadow-sm space-y-2 transition-colors duration-200 hover:border-transparent dark:hover:border-amber-600 cursor-default"
+        class="bg-surface p-5 rounded-xl border border-line shadow-sm space-y-2 transition-colors duration-200 hover:border-transparent  cursor-default"
       >
-        <p class="text-xs font-bold text-amber-600 dark:text-amber-500 uppercase tracking-wider">
+        <p class="text-xs font-bold text-warning  uppercase tracking-wider">
           {{ tExt.debt }}
         </p>
-        <h3 class="text-2xl font-black text-amber-700 dark:text-amber-400 font-mono">
-          $ {{ formatNum(analytics.total_debt_usd) }}
+        <h3 class="text-2xl font-black text-warning  font-mono">
+          $ {{ formatNumber(analytics.total_debt_usd) }}
         </h3>
-        <p class="text-xs text-amber-600 dark:text-amber-500 font-mono font-bold">
-          Bs. {{ formatNum(analytics.total_debt_usd * bcvRate) }}
+        <p class="text-xs text-warning  font-mono font-bold">
+          {{ formatBsAmount(analytics.total_debt_usd * bcvRate) }}
         </p>
       </div>
 
       <!-- 净利润 -->
       <div
-        class="bg-surface p-5 rounded-xl border border-line shadow-sm space-y-2 relative overflow-hidden transition-colors duration-200 hover:border-emerald-400 dark:hover:border-emerald-600 cursor-default"
+        class="bg-surface p-5 rounded-xl border border-line shadow-sm space-y-2 relative overflow-hidden transition-colors duration-200 hover:border-success  cursor-default"
       >
         <div
-          class="absolute top-0 right-0 w-16 h-16 bg-emerald-500/10 rounded-bl-full"
+          class="absolute top-0 right-0 w-16 h-16 bg-success/10 rounded-bl-full"
         ></div>
-        <p class="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+        <p class="text-xs font-bold text-success  uppercase tracking-wider">
           {{ tExt.netProfit }}
         </p>
-        <h3 class="text-2xl font-black text-emerald-700 dark:text-emerald-400 font-mono">
-          $ {{ formatNum(analytics.net_profit_usd) }}
+        <h3 class="text-2xl font-black text-success  font-mono">
+          $ {{ formatNumber(analytics.net_profit_usd) }}
         </h3>
-        <p class="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold">
-          Bs. {{ formatNum(analytics.net_profit_usd * bcvRate) }}
+        <p class="text-xs text-success  font-mono font-bold">
+          {{ formatBsAmount(analytics.net_profit_usd * bcvRate) }}
         </p>
       </div>
     </div>
@@ -238,7 +203,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- 营收与利润趋势图 -->
       <div
-        class="bg-surface/75 /75 backdrop-blur-xl rounded-xl border border-white/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
+        class="bg-surface/75 backdrop-blur-xl rounded-xl border border-white/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
       >
         <h3
           class="font-bold text-primary text-base mb-4 flex items-center gap-2"
@@ -250,14 +215,14 @@
 
       <!-- 支付渠道占比图 -->
       <div
-        class="bg-surface/75 /75 backdrop-blur-xl rounded-xl border border-white/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
+        class="bg-surface/75 backdrop-blur-xl rounded-xl border border-white/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
       >
         <div class="flex items-center justify-between mb-4">
           <h3 class="font-bold text-primary text-base flex items-center gap-2">
             <span></span> {{ tExt.paymentBreakdown }}
           </h3>
           <span
-            class="text-xs bg-accent/10 dark:bg-accent/20 dark:bg-accent/20 text-accent dark:text-accent dark:text-accent border /30 px-3 py-1 rounded-xl font-mono font-bold shadow-2xs"
+            class="text-xs bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border px-3 py-1 rounded-xl font-mono font-bold shadow-2xs"
           >
             BCV: {{ bcvRate }}
           </span>
@@ -283,97 +248,54 @@
         </div>
       </div>
 
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[850px]">
-          <thead>
-            <tr
-              class="bg-surface-raised border-b border-line text-xs font-bold text-muted uppercase tracking-wider"
-            >
-              <th class="py-2 px-3">{{ tExt.orderNo }}</th>
-              <th class="py-2 px-3">{{ tExt.time }}</th>
-              <th class="py-2 px-3">{{ tExt.payMethod }}</th>
-              <th class="py-2 px-3">{{ tExt.revenueUsd }}</th>
-              <th class="py-2 px-3">{{ tExt.revenueVes }}</th>
-              <th class="py-2 px-3">{{ tExt.costUsd }}</th>
-              <th class="py-2 px-3">{{ tExt.realProfit }}</th>
-            </tr>
-          </thead>
-          <tbody
-            class="divide-y divide-slate-200/60 dark:divide-slate-700/60 text-sm font-medium"
+      <BaseTable
+        :columns="auditColumns"
+        :data="paginatedAuditList"
+        min-width="min-w-[850px]"
+        :empty-text="tExt.noData"
+        :empty-icon="ClipboardList"
+      >
+        <template #cell-order="{ row }">
+          <span class="font-mono font-bold text-accent">#{{ row.id }}</span>
+        </template>
+        <template #cell-date="{ row }">
+          <span class="text-xs text-muted font-mono">{{ row.date }}</span>
+        </template>
+        <template #cell-payment="{ row }">
+          <span
+            class="whitespace-nowrap bg-accent/10 text-accent border border-accent/20 px-2 py-0.5 rounded-sm text-[11px] font-bold font-mono"
           >
-            <tr
-              v-for="row in paginatedAuditList"
-              :key="row.id"
-              class="transition-colors cursor-pointer group border-l-4 border-transparent hover:bg-surface-raised/50 align-middle"
-            >
-              <td
-                class="py-3 px-3 font-mono font-bold text-accent dark:text-accent"
-              >
-                #{{ row.id }}
-              </td>
-              <td class="py-3 px-3 text-xs text-muted font-mono">
-                {{ row.date }}
-              </td>
-              <td class="py-3 px-3">
-                <span
-                  class="bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border border-accent/20 px-2.5 py-1 rounded-lg text-xs font-bold font-mono"
-                >
-                  {{ getPaymentMethodLabel(row.payment_method) }}
-                </span>
-              </td>
-              <td class="py-3 px-3 font-mono font-bold text-primary">
-                $ {{ formatNum(row.revenue_usd) }}
-              </td>
-              <td
-                class="py-3 px-3 font-mono text-secondary font-bold"
-              >
-                Bs. {{ formatNum(row.revenue_usd * bcvRate) }}
-              </td>
-              <td class="py-3 px-3 font-mono text-muted font-bold">
-                $ {{ formatNum(row.cost_usd) }}
-              </td>
-              <td
-                class="py-3 px-3 font-mono font-bold text-emerald-600 dark:text-emerald-400"
-              >
-                $ {{ formatNum(row.profit_usd) }}
-                <span
-                  class="block text-[11px] text-emerald-700 dark:text-emerald-400/80 dark:text-emerald-500/80 font-normal"
-                >
-                  Bs. {{ formatNum(row.profit_usd * bcvRate) }}
-                </span>
-              </td>
-            </tr>
-            <tr v-if="dailyAuditList.length === 0">
-              <td
-                colspan="7"
-                class="py-16 text-center text-muted dark:text-muted text-xs font-bold"
-              >
-                {{ tExt.noData }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+            {{ getPaymentMethodLabel(row.payment_method) }}
+          </span>
+        </template>
+        <template #cell-usd="{ row }">
+          <span class="font-mono font-bold text-primary">{{ formatMoney(row.revenue_usd) }}</span>
+        </template>
+        <template #cell-ves="{ row }">
+          <span class="font-mono font-bold text-secondary">{{ formatBsAmount(row.revenue_usd * bcvRate) }}</span>
+        </template>
+        <template #cell-cost="{ row }">
+          <span class="font-mono font-bold text-muted">{{ formatMoney(row.cost_usd) }}</span>
+        </template>
+        <template #cell-profit="{ row }">
+          <span class="font-mono font-bold text-success">{{ formatMoney(row.profit_usd) }}</span>
+          <span class="ml-1.5 text-[11px] text-success/75 font-normal">
+            {{ formatBsAmount(row.profit_usd * bcvRate) }}
+          </span>
+        </template>
+      </BaseTable>
       <!-- 分页器 -->
       <div class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
         <span class="text-muted font-medium"> {{ $tv('Mostrando') }} <strong class="text-primary">{{ paginatedAuditList.length }}</strong> {{ $tv('de') }} <strong class="text-primary">{{ dailyAuditList.length }}</strong> {{ $tv('registros') }} </span>
         <div class="flex items-center gap-1.5">
-          <button
-            @click="currentPage--"
-            :disabled="currentPage === 1"
-            class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
-          > {{ $tv('Anterior') }} </button>
+          <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">{{ $tv('Anterior') }}</AppButton>
           <span class="px-3 py-1 font-mono font-bold text-primary">
             {{ currentPage }} / {{ totalPages }}
           </span>
-          <button
-            @click="currentPage++"
-            :disabled="currentPage === totalPages"
-            class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-muted transition-colors cursor-pointer"
-          > {{ $tv('Siguiente') }} </button>
+          <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">{{ $tv('Siguiente') }}</AppButton>
         </div>
       </div>
 
-      </div>
     </div>
   </div>
 </template>
@@ -400,7 +322,10 @@ import {
   CreditCard,
   Download,
   BarChart3,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
@@ -411,18 +336,23 @@ import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 import { useI18n, localize } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { apiFetch } from "../utils/api";
+import BaseTable from "./ui/BaseTable.vue";
+import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 
 const { t } = useI18n();
 const { isDark } = useTheme(); // 获取当前主题状态
 
 
-const formatNum = (val) => {
-  const num = Number(val) || 0;
-  return num.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
+const auditColumns = computed(() => [
+  { key: "order", label: tExt.orderNo, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "date", label: tExt.time, headerClass: "px-3", cellClass: "px-3" },
+  { key: "payment", label: tExt.payMethod, headerClass: "px-3", cellClass: "px-3" },
+  { key: "usd", label: tExt.revenueUsd, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "ves", label: tExt.revenueVes, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "cost", label: tExt.costUsd, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "profit", label: tExt.realProfit, align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
+
 
 // ... (tExt 和之前一模一样，这里为了篇幅省略，直接照搬你原来的 tExt 即可)
 const tExt = computed(() => {

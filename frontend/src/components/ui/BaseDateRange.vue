@@ -14,7 +14,7 @@
         />
         <span
           class="text-xs font-mono font-bold"
-          :class="localStart ? 'text-primary ' : 'text-muted'"
+          :class="localStart ? 'text-primary' : 'text-muted'"
         >
           {{ localStart ? formatDisplayDate(localStart) : "dd/mm/aaaa" }}
         </span>
@@ -41,7 +41,7 @@
         />
         <span
           class="text-xs font-mono font-bold"
-          :class="localEnd ? 'text-primary ' : 'text-muted'"
+          :class="localEnd ? 'text-primary' : 'text-muted'"
         >
           {{ localEnd ? formatDisplayDate(localEnd) : "dd/mm/aaaa" }}
         </span>
@@ -59,7 +59,7 @@
       <button
         v-if="localStart || localEnd"
         @click="clear"
-        class="text-muted hover:text-rose-500 dark:text-rose-400 dark:text-rose-400 px-1.5 ml-1 shrink-0 cursor-pointer transition-colors text-xs font-bold"
+        class="text-muted hover:text-danger  px-1.5 ml-1 shrink-0 cursor-pointer transition-colors text-xs font-bold"
         title="Limpiar fechas"
       >
         ×

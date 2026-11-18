@@ -5,18 +5,20 @@
       class="fixed -top-32 -left-32 w-[500px] h-[500px] bg-accent/20 dark:bg-accent/10 rounded-full blur-[120px] pointer-events-none"
     ></div>
     <div
-      class="fixed -bottom-32 -right-32 w-[500px] h-[500px] bg-indigo-500/20 dark:bg-indigo-500/10 rounded-full blur-[120px] pointer-events-none"
+      class="fixed -bottom-32 -right-32 w-[500px] h-[500px] bg-accent/15 rounded-full blur-[120px] pointer-events-none"
       style="animation-delay: 2s"
     ></div>
 
     <div class="fixed top-6 right-6 z-50">
-      <button
+      <AppButton
+        variant="secondary"
+        size="md"
+        icon-only
+        class="!w-11 !h-11 rounded-lg"
+        :icon="isDark ? Sun : Moon"
+        :tooltip="isDark ? 'Modo claro' : 'Modo oscuro'"
         @click="toggleThemeWithTransition($event)"
-        class="w-11 h-11 rounded-xl flex items-center justify-center backdrop-blur-md border border-line/80 bg-surface/80 dark:bg-slate-800/60 shadow-sm hover:scale-105 active:scale-95 transition-all duration-300"
-      >
-        <Sun v-if="isDark" :size="20" class="text-amber-400" />
-        <Moon v-else :size="20" class="text-indigo-500" />
-      </button>
+      />
     </div>
 
     
@@ -26,7 +28,7 @@
       >
         
       <!-- 左侧：品牌展示区 -->
-      <div class="w-full md:w-5/12 bg-gradient-to-br from-blue-600 to-indigo-700 p-10 flex flex-col justify-center items-center text-white relative">
+      <div class="w-full md:w-5/12 bg-gradient-to-br from-accent to-accent-hover p-10 flex flex-col justify-center items-center text-white relative">
         <div class="z-10 flex flex-col items-center">
           <div class="w-20 h-20 rounded-2xl bg-white/20 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-lg mb-6">
             <Cpu :size="40" />
@@ -43,14 +45,14 @@
           class="py-16 flex flex-col items-center text-muted"
         >
           <div
-            class="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"
+            class="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin mb-4"
           ></div>
           <span class="text-xs font-mono">{{ "Comprobando estado..." }}</span>
         </div>
 
         <div v-else-if="needsSetup">
           <div class="mb-7">
-            <h2 class="text-2xl font-black text-accent dark:text-accent dark:text-accent">
+            <h2 class="text-2xl font-black text-accent dark:text-accent">
               {{ "Bienvenido" }}
             </h2>
             <p class="text-xs text-muted mt-1.5">
@@ -68,9 +70,9 @@
                 v-model="setupForm.username"
                 type="text"
                 :class="[
-                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
+                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300',
                   hasSetupUsernameError
-                    ? 'input-error border-rose-500 ring-rose-500/10 animate-shake'
+                    ? 'input-error border-danger ring-danger animate-shake'
                     : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
                 :placeholder="'Usar admin por defecto'"
@@ -90,9 +92,9 @@
                 v-model="setupForm.password"
                 type="password" autocomplete="current-password"
                 :class="[
-                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
+                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300',
                   hasSetupPasswordError
-                    ? 'input-error border-rose-500 ring-rose-500/10 animate-shake'
+                    ? 'input-error border-danger ring-danger animate-shake'
                     : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
                 :placeholder="$tv('Ingrese contraseña fuerte')"
@@ -102,17 +104,19 @@
                 "
               />
             </div>
-            <button
+            <AppButton
               type="submit"
-              :disabled="isSubmittingSetup"
-              class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold text-sm shadow-xl transition-all active:scale-[0.98]"
+              variant="primary"
+              size="lg"
+              block
+              :loading="isSubmittingSetup"
             >
               {{
                 isSubmittingSetup
                   ? "Inicializando..."
                   : $tv('Completar configuración e iniciar sesión')
               }}
-            </button>
+            </AppButton>
           </form>
         </div>
 
@@ -134,9 +138,9 @@
                 v-model="loginForm.username" autocomplete="username"
                 type="text"
                 :class="[
-                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300 ',
+                  'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 text-sm outline-none transition-all duration-300',
                   hasUsernameError
-                    ? 'input-error border-rose-500 ring-rose-500/10 animate-shake'
+                    ? 'input-error border-danger ring-danger animate-shake'
                     : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
                 @input="
@@ -158,7 +162,7 @@
                   :class="[
                     'w-full bg-surface-raised/70 border rounded-xl px-4 py-3 pr-11 text-sm outline-none transition-all duration-300',
                     hasPasswordError
-                      ? 'input-error border-rose-500 ring-2 ring-rose-500/10 animate-shake'
+                      ? 'input-error border-danger ring-2 ring-danger animate-shake'
                       : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                   ]"
                   @input="
@@ -166,37 +170,33 @@
                     loginError = '';
                   "
                 />
-                <button
-                  type="button"
-                  @click="showLoginPassword = !showLoginPassword"
-                  class="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-accent transition-colors"
-                  tabindex="-1"
-                >
-                  <EyeOff v-if="showLoginPassword" :size="16" />
-                  <Eye v-else :size="16" />
-                </button>
+                <span class="absolute right-2 top-1/2 -translate-y-1/2">
+                  <AppButton
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    icon-only
+                    :icon="showLoginPassword ? EyeOff : Eye"
+                    :tooltip="showLoginPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                    @click="showLoginPassword = !showLoginPassword"
+                  />
+                </span>
               </div>
             </div>
             <div class="flex items-center justify-end pt-1">
-              <button
-                type="button"
-                @click="openResetModal"
-                class="text-xs text-accent hover:text-accent-hover font-bold transition-colors"
-              >
+              <AppButton type="button" variant="link" size="xs" @click="openResetModal">
                 {{ $tv('¿Olvidó su contraseña?') }}
-              </button>
+              </AppButton>
             </div>
-            <button
+            <AppButton
               type="submit"
-              :disabled="isLoggingIn"
-              class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold text-sm shadow-xl transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              variant="primary"
+              size="lg"
+              block
+              :loading="isLoggingIn"
             >
-              <div
-                v-if="isLoggingIn"
-                class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"
-              ></div>
-              <span>{{ isLoggingIn ? "Iniciando..." : $tv('Iniciar Sesión') }}</span>
-            </button>
+              {{ isLoggingIn ? "Iniciando..." : $tv('Iniciar Sesión') }}
+            </AppButton>
             <div class="mt-6 pt-5 border-t border-line/50 text-center">
               <p class="text-[10px] text-muted/70 font-mono tracking-wider">
                 © 2026 TOS ERP · Multimoneda · v1.0
@@ -208,78 +208,63 @@
     </div>
   </div>
 
-    <!-- 🌟 忘记密码弹窗 -->
-    <Teleport to="body">
-      <div v-if="resetModalVisible" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-        <div class="relative w-full max-w-[420px] bg-surface rounded-2xl shadow-2xl border border-line p-7 sm:p-8">
-          <!-- 关闭按钮 -->
-          <button
-            @click="resetModalVisible = false"
-            class="absolute top-4 right-4 p-1.5 text-muted hover:text-primary hover:bg-surface-muted rounded-lg transition-colors"
-          >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-          </button>
+    <!-- 忘记密码弹窗 -->
+    <BaseModal
+      :visible="resetModalVisible"
+      :title="$tv('Recuperar contraseña')"
+      size="sm"
+      panel-class="max-w-[420px]"
+      body-class="p-6 space-y-5"
+      @update:visible="resetModalVisible = $event"
+    >
+      <p class="text-xs text-muted leading-relaxed">
+        {{ $tv('Ingresa el PIN de seguridad para restablecer la contraseña del usuario') }}
+        <strong class="text-primary">"admin"</strong>.
+      </p>
 
-          <!-- 头部 -->
-          <div class="mb-6 pr-8">
-            <h3 class="text-xl font-black text-primary tracking-tight mb-2">{{ $tv("Recuperar contraseña") }}</h3>
-            <p class="text-sm text-muted leading-relaxed"> {{ $tv('Ingresa el PIN de seguridad para restablecer la contraseña del usuario') }} <strong class="text-primary">"admin"</strong>.
-            </p>
-          </div>
-
-          <!-- 表单区 -->
-          <div class="space-y-5">
-            <div>
-              <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('PIN de Seguridad') }}</label>
-              <input
-                v-model="resetPinInput"
-                type="password" autocomplete="current-password"
-                placeholder="••••••••"
-                @keydown.enter="submitResetPassword"
-                class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent transition-all"
-              />
-            </div>
-
-            <div v-if="resetMessage" class="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-start gap-2">
-              <span class="text-base leading-none shrink-0">✓</span>
-              <span>{{ resetMessage }}</span>
-            </div>
-            <div v-if="loginError" class="px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-start gap-2">
-              <span class="text-base leading-none shrink-0">⚠</span>
-              <span>{{ loginError }}</span>
-            </div>
-          </div>
-
-          <!-- 底部操作 -->
-          <div class="flex gap-3 mt-8">
-            <button
-              @click="resetModalVisible = false"
-              class="flex-1 py-3 bg-surface-raised hover:bg-surface-muted text-secondary rounded-xl font-bold text-sm transition-colors"
-            > {{ $tv('Cancelar') }} </button>
-            <button
-              @click="submitResetPassword"
-              :disabled="isSubmittingReset"
-              class="flex-1 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-sm shadow-lg transition-colors disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              <div v-if="isSubmittingReset" class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
-              <span>{{ isSubmittingReset ? "Procesando..." : "Restablecer" }}</span>
-            </button>
-          </div>
-
-          <!-- 底部备注 -->
-          <p class="text-[11px] text-muted/60 text-center mt-4 leading-relaxed">
-            Para otros usuarios, contacta al administrador.
-          </p>
-        </div>
+      <div>
+        <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('PIN de Seguridad') }}</label>
+        <input
+          v-model="resetPinInput"
+          type="password"
+          autocomplete="current-password"
+          placeholder="••••••••"
+          @keydown.enter="submitResetPassword"
+          class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
+        />
       </div>
-    </Teleport>
+
+      <div v-if="resetMessage" class="px-3 py-2 rounded-md bg-success/10 border border-success/30 text-success text-xs font-bold flex items-start gap-2">
+        <span class="leading-none shrink-0">✓</span>
+        <span>{{ resetMessage }}</span>
+      </div>
+      <div v-if="loginError" class="px-3 py-2 rounded-md bg-danger/10 border border-danger/30 text-danger text-xs font-bold flex items-start gap-2">
+        <span class="leading-none shrink-0">⚠</span>
+        <span>{{ loginError }}</span>
+      </div>
+
+      <p class="text-[11px] text-muted text-center leading-relaxed">
+        Para otros usuarios, contacta al administrador.
+      </p>
+
+      <template #footer>
+        <div class="flex justify-end gap-3">
+          <AppButton variant="secondary" size="md" @click="resetModalVisible = false">{{ $tv('Cancelar') }}</AppButton>
+          <AppButton variant="danger" size="md" :loading="isSubmittingReset" @click="submitResetPassword">
+            {{ isSubmittingReset ? "Procesando..." : "Restablecer" }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <script setup>
 import { readApiError } from "../utils/api";
 import { ref, onMounted, computed } from "vue";
-import { Cpu, Moon, Rocket, Sun, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe } from "lucide-vue-next";
+import { Cpu, Moon, Rocket, Sun, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
 import { useI18n } from "../composables/useI18n";

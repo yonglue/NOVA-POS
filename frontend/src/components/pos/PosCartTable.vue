@@ -3,14 +3,14 @@
     <table class="w-full text-left border-collapse table-fixed" style="min-width: 800px;">
       <thead class="sticky top-0 bg-surface-raised z-10 shadow-sm">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider">
-          <th class="py-2 px-1 w-[40px] text-center">#</th>
-          <th class="py-2 px-1 w-[180px] text-left">OEM</th>
-          <th class="py-2 px-1 text-left">{{ $tv('PRODUCTO') }}</th>
-          <th class="py-2 px-1 w-[100px] text-center">{{ $tv('PRECIO') }}</th>
-          <th class="py-2 px-1 w-[80px] text-center">{{ $tv('CANT.') }}</th>
-          <th class="py-2 px-1 w-[80px] text-center">{{ $tv('UNIDAD') }}</th>
-          <th class="py-2 px-1 w-[100px] text-right pr-4">{{ $tv('SUBTOTAL') }}</th>
-          <th class="py-2 px-1 w-[50px] text-center">{{ $tv('ACCIÓN') }}</th>
+          <th class=" px-1 w-[40px] text-center">#</th>
+          <th class=" px-1 w-[180px] text-left">OEM</th>
+          <th class=" px-1 text-left">{{ $tv('PRODUCTO') }}</th>
+          <th class=" px-1 w-[100px] text-center">{{ $tv('PRECIO') }}</th>
+          <th class=" px-1 w-[80px] text-center">{{ $tv('CANT.') }}</th>
+          <th class=" px-1 w-[80px] text-center">{{ $tv('UNIDAD') }}</th>
+          <th class=" px-1 w-[100px] text-right pr-4">{{ $tv('SUBTOTAL') }}</th>
+          <th class=" px-1 w-[50px] text-center">{{ $tv('ACCIÓN') }}</th>
         </tr>
       </thead>
       <tbody class="text-sm font-medium">
@@ -24,10 +24,10 @@
             selectedCartIndex === index ? 'bg-accent/5 border-l-2 border-accent' : 'hover:bg-surface-raised/50 border-l-2 border-transparent'
           ]"
         >
-          <td class="py-1 px-1 text-center text-muted text-xs font-mono">{{ index + 1 }}</td>
+          <td class=" px-1 text-center text-muted text-xs font-mono">{{ index + 1 }}</td>
           
           <!-- OEM 搜索框 -->
-          <td class="py-1 px-1 relative">
+          <td class=" px-1 relative">
             <input
               :ref="el => setInputRef(el, index)"
               v-model="row.oem"
@@ -59,12 +59,12 @@
           </td>
 
           <!-- 产品名称 -->
-          <td class="py-1 px-1 text-primary truncate text-sm" :title="row.name">
+          <td class=" px-1 text-primary truncate text-sm" :title="row.name">
             {{ row.name }}
           </td>
 
           <!-- 单价 -->
-          <td class="py-1 px-1 text-center">
+          <td class=" px-1 text-center">
             <input
               v-if="row.oem"
               v-model.number="row.price"
@@ -77,7 +77,7 @@
           </td>
           
           <!-- 数量 -->
-          <td class="py-1 px-1 text-center">
+          <td class=" px-1 text-center">
             <input
               v-if="row.oem"
               :ref="el => setQtyRef(el, index)"
@@ -91,7 +91,7 @@
           </td>
           
           <!-- 单位 -->
-          <td class="py-1 px-1 text-center relative" @click.stop>
+          <td class=" px-1 text-center relative" @click.stop>
             <!-- 下拉选择框（隐藏原生箭头，纯文字展示） -->
             <select
               v-if="row.oem && hasPackagingUnit(row)"
@@ -113,15 +113,21 @@
           </td>
           
           <!-- 小计 -->
-          <td class="py-1 px-1 text-right font-mono font-bold text-primary text-sm pr-4">
+          <td class=" px-1 text-right font-mono font-bold text-primary text-sm pr-4">
             {{ row.price ? `$ ${(row.price * row.quantity).toFixed(2)}` : '-' }}
           </td>
           
           <!-- 删除 -->
-          <td class="py-1 px-1 text-center">
-            <button v-if="row.oem" @click.stop="removeRow(index)" class="text-rose-500 hover:bg-rose-500/10 p-1 rounded-md transition-colors">
-              <Trash2 :size="16" />
-            </button>
+          <td class=" px-1 text-center">
+            <AppButton
+              v-if="row.oem"
+              variant="ghost"
+              size="sm"
+              icon-only
+              class="text-danger hover:bg-danger/10"
+              :icon="Trash2"
+              @click.stop="removeRow(index)"
+            />
           </td>
         </tr>
       </tbody>
@@ -132,6 +138,7 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, watch, onUnmounted } from "vue";
 import { Trash2 } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
 import { pickPrice } from "../../utils/pricing";
 
 const props = defineProps({

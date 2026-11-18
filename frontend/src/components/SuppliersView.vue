@@ -20,14 +20,13 @@
 
         <div class="flex items-center gap-3">
           <!-- 导出账龄分析表按钮 -->
-          <button
+          <AppButton
             v-if="hasPermission('procurement:manage')"
+            variant="secondary"
+            size="md"
+            :icon="Download"
             @click="exportAgingReport"
-            class="flex items-center justify-center gap-2 bg-emerald-600  hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
-          >
-            <Download :size="16" />
-            <span>{{ "Exportar Antigüedad" }}</span>
-          </button>
+          >Exportar Antigüedad</AppButton>
 
           <transition name="fade">
             <div
@@ -35,157 +34,100 @@
               class="flex items-center gap-3 mr-2"
             >
               <span
-                class="text-xs font-bold text-accent   bg-accent/10  px-2 py-1 rounded-md border border-blue-100"
+                class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md border border-accent"
               >
                 {{ tExt.selected }} {{ selectedIds.length }} {{ tExt.items }}
               </span>
               <!-- 增加权限判断 -->
-              <button
+              <AppButton
                 v-if="hasPermission('procurement:manage')"
+                variant="ghost"
+                size="sm"
+                class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
                 @click="batchDeleteModalVisible = true"
-                class="text-xs bg-rose-500/10  hover:bg-rose-100 :bg-rose-900/50 text-rose-600   border px-3.5 py-2 rounded-xl font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
-              >
-                {{ tExt.batchDelete }}
-              </button>
-              <button
-                @click="selectedIds = []"
-                class="text-xs text-muted hover:text-secondary :text-slate-200 underline cursor-pointer transition-colors"
-              >
-                {{ tExt.deselect }}
-              </button>
+              >{{ tExt.batchDelete }}</AppButton>
+              <AppButton variant="link" size="xs" @click="selectedIds = []">{{ tExt.deselect }}</AppButton>
             </div>
           </transition>
 
           <!-- 增加权限判断 -->
-          <button
+          <AppButton
             v-if="hasPermission('procurement:manage')"
+            variant="primary"
+            size="md"
+            :icon="Plus"
             @click="openDetailDrawer(null)"
-            class="flex-1 md:flex-none flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-all cursor-pointer"
-          >
-            <Plus :size="16" />
-            <span>{{ tExt.addBtn }}</span>
-          </button>
+          >{{ tExt.addBtn }}</AppButton>
         </div>
       </div>
 
-      <!-- 列表表格 -->
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[750px]">
-          <thead>
-            <tr
-              class="bg-surface-raised/75 border-b border-line text-xs font-semibold text-muted uppercase tracking-wider"
-            >
-              <th class="py-3.5 px-4 w-12 text-center">
-                <input
-                  type="checkbox"
-                  :checked="isAllSelected"
-                  @change="toggleSelectAll"
-                  class="rounded border-line-strong text-accent  focus:ring-0 w-4 h-4 cursor-pointer"
-                />
-              </th>
-              <th class="py-3.5 px-6">{{ tExt.colName }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colContact }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colPhone }}</th>
-              <th class="py-3.5 px-6">{{ tExt.colDebt }}</th>
-              <th class="py-3.5 px-6 text-center">{{ t.common.actions }}</th>
-            </tr>
-          </thead>
-          <tbody
-            class="divide-y divide-slate-100  text-sm"
-          >
-            <tr v-if="filteredSuppliers.length === 0">
-              <td
-                colspan="6"
-                class="text-center py-12 text-muted text-xs"
-              >
-                {{ tExt.emptyData }}
-              </td>
-            </tr>
+      <!-- 列表表格（统一走 BaseTable） -->
+      <BaseTable
+        embedded
+        v-model:selectedIds="selectedIds"
+        :columns="supplierColumns"
+        :data="paginatedSuppliers"
+        min-width="min-w-[750px]"
+        selectable
+        row-key="id"
+        :empty-text="tExt.emptyData"
+        :is-row-active="isSupplierActive"
+        @row-click="openDetailDrawer"
+      >
+        <template #cell-contact_person="{ row }">
+          <span class="text-secondary">{{ row.contact_person || "-" }}</span>
+        </template>
 
-            <tr
-              v-for="s in paginatedSuppliers"
-              :key="s.id"
-              @click.stop="openDetailDrawer(s)"
-              :class="[
-                'transition-colors cursor-pointer border-l-4',
-                detailDrawerVisible && currentSupplier?.id === s.id
-                  ? 'bg-accent/5  border-l-accent'
-                  : selectedIds.includes(s.id)
-                    ? 'bg-accent/10  border-transparent'
-                    : 'hover:bg-surface-raised/80 hover:bg-surface-raised/50 border-transparent',
-              ]"
-            >
-              <td class="py-4 px-4 text-center" @click.stop>
-                <input
-                  type="checkbox"
-                  :checked="selectedIds.includes(s.id)"
-                  @change="toggleSelect(s.id)"
-                  class="rounded border-line-strong text-accent  focus:ring-0 w-4 h-4 cursor-pointer"
-                />
-              </td>
-              <td class="py-4 px-6 font-bold text-primary">{{ s.name }}</td>
-              <td class="py-4 px-6 text-secondary">
-                {{ s.contact_person || "-" }}
-              </td>
-              <td class="py-4 px-6 font-mono text-secondary">
-                {{ s.phone || "-" }}
-              </td>
-              <td
-                class="py-4 px-6 font-bold"
-                :class="
-                  (s.debt_usd || 0) > 0
-                    ? 'text-rose-600   '
-                    : 'text-muted'
-                "
-              >
-                $ {{ (s.debt_usd || 0).toFixed(2) }}
-              </td>
-              <td class="py-4 px-6 text-center" @click.stop>
-                <div class="flex items-center justify-center gap-2">
-                  <!-- 增加权限判断 -->
-                  <template v-if="hasPermission('procurement:manage')">
-                    <ActionButton
-                      icon="FileText"
-                      color="blue"
-                      :tooltip="$tv('Estado de cuenta')"
-                      @click="downloadStatement(s)"
-                    />
-                    <ActionButton
-                      v-if="(s.debt_usd || 0) > 0"
-                      icon="ClipboardList"
-                      color="gray"
-                      tooltip="Docs"
-                      @click="openUnpaidDocs(s)"
-                    />
-                    <ActionButton
-                      v-if="(s.debt_usd || 0) > 0"
-                      icon="Banknote"
-                      color="emerald"
-                      :tooltip="tExt.payBtn"
-                      @click="openDrawerPayMode(s)"
-                    />
-                    <ActionButton
-                      icon="Pencil"
-                      color="blue"
-                      :tooltip="t.common.edit"
-                      @click="openDrawerEditMode(s)"
-                    />
-                    <ActionButton
-                      icon="Trash2"
-                      color="rose"
-                      :tooltip="t.common.delete"
-                      @click="promptDelete(s)"
-                    />
-                  </template>
-                  <span v-else class="text-xs text-muted"
-                    >-</span
-                  >
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+        <template #cell-phone="{ row }">
+          <span class="font-mono text-secondary">{{ row.phone || "-" }}</span>
+        </template>
+
+        <template #cell-debt="{ row }">
+          <span :class="['font-bold', (row.debt_usd || 0) > 0 ? 'text-danger' : 'text-muted']">
+            {{ formatMoney(row.debt_usd) }}
+          </span>
+        </template>
+
+        <template #cell-actions="{ row }">
+          <div class="flex items-center justify-center gap-2">
+            <template v-if="hasPermission('procurement:manage')">
+              <ActionButton
+                icon="FileText"
+                color="blue"
+                :tooltip="$tv('Estado de cuenta')"
+                @click.stop="downloadStatement(row)"
+              />
+              <ActionButton
+                v-if="(row.debt_usd || 0) > 0"
+                icon="ClipboardList"
+                color="gray"
+                tooltip="Docs"
+                @click.stop="openUnpaidDocs(row)"
+              />
+              <ActionButton
+                v-if="(row.debt_usd || 0) > 0"
+                icon="Banknote"
+                color="emerald"
+                :tooltip="tExt.payBtn"
+                @click.stop="openDrawerPayMode(row)"
+              />
+              <ActionButton
+                icon="Pencil"
+                color="blue"
+                :tooltip="t.common.edit"
+                @click.stop="openDrawerEditMode(row)"
+              />
+              <ActionButton
+                icon="Trash2"
+                color="rose"
+                :tooltip="t.common.delete"
+                @click.stop="promptDelete(row)"
+              />
+            </template>
+            <span v-else class="text-xs text-muted">-</span>
+          </div>
+        </template>
+      </BaseTable>
 
       <!-- 分页 -->
       <div
@@ -217,37 +159,24 @@
               :max="totalPages"
               v-model.number="jumpPageInput"
               @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent   bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+              class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
             />
             <span class="text-muted text-[11px]"
               >/ {{ totalPages }} {{ tExt.page }}</span
             >
-            <button
-              @click="handleJumpPage"
-              class="bg-accent/10  hover:bg-blue-100 :bg-blue-800 text-accent   px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer text-[11px]"
-            >
-              {{ tExt.jumpBtn }}
-            </button>
+            <AppButton variant="secondary" size="xs" @click="handleJumpPage">{{ tExt.jumpBtn }}</AppButton>
           </div>
 
           <div class="flex items-center gap-1.5">
-            <button
-              @click="currentPage--"
-              :disabled="currentPage === 1"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
-            >
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">
               {{ tExt.prevPage }}
-            </button>
+            </AppButton>
             <span class="px-3 py-1 font-mono font-bold text-primary"
               >{{ currentPage }} / {{ totalPages }}</span
             >
-            <button
-              @click="currentPage++"
-              :disabled="currentPage === totalPages"
-              class="px-3 py-1.5 rounded-lg border border-line bg-surface font-semibold text-secondary disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-raised transition-colors cursor-pointer"
-            >
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">
               {{ tExt.nextPage }}
-            </button>
+            </AppButton>
           </div>
         </div>
       </div>
@@ -271,13 +200,13 @@
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
             v-if="currentSupplier?.id"
-            class="bg-rose-500/10  p-4 rounded-xl border border-rose-100 space-y-1"
+            class="bg-danger/10 p-4 rounded-xl border border-danger space-y-1"
           >
-            <div class="text-xs text-rose-500   font-semibold">
+            <div class="text-xs text-danger font-semibold">
               {{ tExt.colDebt }}
             </div>
-            <div class="font-black text-rose-600   text-2xl font-mono">
-              $ {{ (currentSupplier?.debt_usd || 0).toFixed(2) }}
+            <div class="font-black text-danger text-2xl font-mono">
+              {{ formatMoney(currentSupplier?.debt_usd) }}
             </div>
           </div>
 
@@ -352,13 +281,13 @@
         <!-- 付款态 -->
         <div v-else-if="drawerMode === 'pay'" class="space-y-4">
           <div
-            class="bg-rose-500/10  p-3 rounded-xl border border-rose-100"
+            class="bg-danger/10 p-3 rounded-xl border border-danger"
           >
-            <div class="text-xs text-rose-500   font-bold">
+            <div class="text-xs text-danger font-bold">
               {{ tExt.colDebt }}:
             </div>
-            <div class="text-lg font-black text-rose-600   font-mono">
-              $ {{ (currentSupplier?.debt_usd || 0).toFixed(2) }}
+            <div class="text-lg font-black text-danger font-mono">
+              {{ formatMoney(currentSupplier?.debt_usd) }}
             </div>
           </div>
           <BaseInput
@@ -395,41 +324,33 @@
           v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:manage') && (currentSupplier?.debt_usd || 0) > 0"
           class="px-6 py-4 border-t border-line flex items-center justify-end gap-3 bg-surface shrink-0"
         >
-          <button
+          <AppButton
+            variant="ghost"
+            size="md"
+            class="text-success bg-success/10 ring-1 ring-success/25 hover:bg-success/15"
             @click="switchToPay"
-            class="flex items-center gap-2 px-5 py-2.5 bg-emerald-500/10  text-emerald-600  hover:bg-emerald-500/20 rounded-xl font-bold text-xs transition-colors cursor-pointer"
-          >
-            {{ tExt.payBtn }}
-          </button>
+          >{{ tExt.payBtn }}</AppButton>
         </div>
         <!-- Edit/Pay 模式：取消/保存 -->
         <div
           v-if="drawerMode !== 'read'"
           class="px-6 py-4 border-t border-line flex items-center justify-end gap-3 bg-surface shrink-0"
         >
-          <button
-            @click="switchToRead"
-            class="px-5 py-2.5 bg-surface-muted hover:bg-slate-200 hover:bg-surface-raised text-secondary rounded-xl text-xs font-bold transition-colors cursor-pointer"
-          >
-            {{ t.common.cancel }}
-          </button>
-          <button
+          <AppButton variant="secondary" size="md" @click="switchToRead">{{ t.common.cancel }}</AppButton>
+          <AppButton
             v-if="drawerMode === 'edit'"
-            @input="isDirty = true"
+            variant="primary"
+            size="md"
+            :loading="isSubmitting"
             @click="saveSupplier"
-            :disabled="isSubmitting"
-            class="px-6 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {{ isSubmitting ? tExt.saving : t.common.save }}
-          </button>
-          <button
+          >{{ isSubmitting ? tExt.saving : t.common.save }}</AppButton>
+          <AppButton
             v-if="drawerMode === 'pay'"
+            variant="success"
+            size="md"
+            :loading="isSubmittingPay"
             @click="submitPay"
-            :disabled="isSubmittingPay"
-            class="px-6 py-2.5 bg-emerald-600  hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {{ isSubmittingPay ? tExt.processing : tExt.confirmPay }}
-          </button>
+          >{{ isSubmittingPay ? tExt.processing : tExt.confirmPay }}</AppButton>
         </div>
       </template>
 
@@ -456,7 +377,6 @@
     <!-- 批量删除确认弹窗 -->
     <ConfirmDialog
       :visible="batchDeleteModalVisible"
-      overlay-class="bg-slate-900/60"
       :title="tExt.batchDeleteTitle"
       :message="tExt.batchDeleteMsg"
       :cancel-text="t.common.cancel"
@@ -468,7 +388,6 @@
     <!-- 单个删除确认弹窗 -->
     <ConfirmDialog
       :visible="isSingleDeleteVisible"
-      overlay-class="bg-slate-900/60"
       :title="tExt.deleteTitle"
       :message="tExt.deleteMsg.replace('{name}', deleteTarget?.name || '')"
       :cancel-text="t.common.cancel"
@@ -499,6 +418,8 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import ActionButton from "./ui/ActionButton.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import { formatMoney } from "../utils/money";
 
 import { usePermissions } from "../composables/usePermissions";
 import { ref, computed, onMounted, watch, onUnmounted } from "vue";
@@ -514,6 +435,7 @@ import {
   Download,
   ClipboardList,
 } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
@@ -644,6 +566,40 @@ const openUnpaidDocs = async (supplier) => {
 };
 const drawerMode = ref("read");
 const currentSupplier = ref(null);
+
+// ---- 列表表格列定义（BaseTable） ----
+const supplierColumns = computed(() => [
+  {
+    key: "name",
+    label: tExt.value.colName,
+    cellClass: "px-3 font-bold text-primary",
+  },
+  {
+    key: "contact_person",
+    label: tExt.value.colContact,
+    cellClass: "px-3 whitespace-nowrap",
+  },
+  {
+    key: "phone",
+    label: tExt.value.colPhone,
+    cellClass: "px-3",
+  },
+  {
+    key: "debt",
+    label: tExt.value.colDebt,
+    cellClass: "px-3",
+  },
+  {
+    key: "actions",
+    label: t.value.common.actions,
+    align: "center",
+    headerClass: "px-3 text-center",
+    cellClass: "px-3 text-center",
+  },
+]);
+
+const isSupplierActive = (row) =>
+  detailDrawerVisible.value && currentSupplier.value?.id === row.id;
 const isSubmitting = ref(false);
 const isSubmittingPay = ref(false);
 
@@ -794,33 +750,6 @@ const handleJumpPage = () => {
   if (target < 1) target = 1;
   if (target > totalPages.value) target = totalPages.value;
   currentPage.value = target;
-};
-
-const isAllSelected = computed(
-  () =>
-    paginatedSuppliers.value.length > 0 &&
-    paginatedSuppliers.value.every((item) =>
-      selectedIds.value.includes(item.id),
-    ),
-);
-const toggleSelectAll = (e) => {
-  if (e.target.checked)
-    selectedIds.value = Array.from(
-      new Set([
-        ...selectedIds.value,
-        ...paginatedSuppliers.value.map((i) => i.id),
-      ]),
-    );
-  else
-    selectedIds.value = selectedIds.value.filter(
-      (id) => !paginatedSuppliers.value.map((i) => i.id).includes(id),
-    );
-};
-
-const toggleSelect = (id) => {
-  if (selectedIds.value.includes(id))
-    selectedIds.value = selectedIds.value.filter((i) => i !== id);
-  else selectedIds.value.push(id);
 };
 
 const promptDelete = (sup) => {

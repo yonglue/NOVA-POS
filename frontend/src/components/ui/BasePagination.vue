@@ -16,7 +16,7 @@
         v-for="p in pages"
         :key="p"
         @click="$emit('change-page', p)"
-        :class="p === currentPage ? 'bg-accent text-white border-blue-600 shadow-sm' : 'bg-surface text-secondary border-line hover:bg-surface-raised'"
+        :class="p === currentPage ? 'bg-accent text-white border-accent shadow-sm' : 'bg-surface text-secondary border-line hover:bg-surface-raised'"
         class="min-w-[34px] px-2 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer"
       >
         {{ p }}

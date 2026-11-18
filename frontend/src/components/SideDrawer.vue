@@ -11,7 +11,7 @@
         <div
           v-if="overlay"
           @click="$emit('close')"
-          class="absolute inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
+          class="absolute inset-0 erp-modal-overlay transition-opacity"
         ></div>
 
         <!-- 右侧面板 (pointer-events-auto 保证面板本身可点击) -->
@@ -36,12 +36,7 @@
               <slot name="header-actions"></slot>
 
               <!-- 关闭按钮 -->
-              <button
-                @click="$emit('close')"
-                class="text-muted hover:text-primary text-lg font-bold cursor-pointer w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-muted transition-colors"
-              >
-                ×
-              </button>
+              <AppButton variant="ghost" size="sm" icon-only :icon="X" tooltip="Cerrar" @click="$emit('close')" />
             </div>
           </div>
 
@@ -59,7 +54,8 @@
 </template>
 
 <script setup>
-import { ClipboardList } from "lucide-vue-next";
+import { ClipboardList, X } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
 
 defineProps({
   visible: {

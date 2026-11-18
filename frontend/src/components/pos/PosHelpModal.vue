@@ -3,64 +3,59 @@
   <div
     v-if="visible"
     @click.self="$emit('close')"
-    class="fixed inset-0 bg-slate-950/40 backdrop-blur-md flex items-center justify-center z-50 p-6 cursor-pointer"
+    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
   >
     <div
       class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-white/80 flex flex-col cursor-default"
     >
       <!-- 顶部标题栏 -->
       <div
-        class="p-5 border-b border-line/60 flex items-center justify-between bg-surface/50 shrink-0"
+        class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
       >
         <h3
           class="font-extrabold text-base text-primary flex items-center gap-2"
         >
           <span>{{ tExt.title }}</span>
         </h3>
-        <button
-          @click="$emit('close')"
-          class="text-muted hover:text-primary text-base font-bold p-1 cursor-pointer"
-        >
-          ×
-        </button>
+        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="$emit('close')" />
       </div>
 
       <!-- 快捷键内容区 -->
       <div class="flex-1 overflow-y-auto p-6 space-y-4 text-xs bg-surface/20">
         <!-- 搜索与点选 -->
         <div
-          class="bg-surface/80 backdrop-blur-md p-5 rounded-xl border border-line/80 space-y-3 shadow-2xs"
+          class="bg-surface p-4 rounded-md border border-line space-y-3"
         >
           <div
-            class="font-extrabold text-accent dark:text-accent uppercase tracking-wider mb-1 text-sm"
+            class="font-bold text-muted uppercase tracking-wider mb-1 text-[11px]"
           >
             {{ tExt.groupSearch }}
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-primary">
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.hkFocus }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >{{ tExt.keySlash }}</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.hkSelectResult }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >↑ / ↓</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.hkConfirmAdd }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >{{ tExt.keyEnter }}</span
               >
             </div>
@@ -69,56 +64,56 @@
 
         <!-- 购物车与数量 -->
         <div
-          class="bg-surface/80 backdrop-blur-md p-5 rounded-xl border border-line/80 space-y-3 shadow-2xs"
+          class="bg-surface p-4 rounded-md border border-line space-y-3"
         >
           <div
-            class="font-extrabold text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 uppercase tracking-wider mb-1 text-sm"
+            class="font-bold text-muted uppercase tracking-wider mb-1 text-[11px]"
           >
             {{ tExt.groupCart }}
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-primary">
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.hkSwitchRow }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
                 >↑ / ↓</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.hkQtyAdd }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
                 >+ / =</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.hkQtySub }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
                 >-</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.hkDelete }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
                 >Delete / Backspace</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs col-span-2"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line col-span-2"
             >
               <span class="font-bold">{{ tExt.hkMultiplier }}</span>
               <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 font-bold"
+                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
                 >"3*" {{ tExt.hkMultiplierTag }}</span
               >
             </div>
@@ -127,10 +122,10 @@
 
         <!-- 支付快捷键 -->
         <div
-          class="bg-surface/80 backdrop-blur-md p-5 rounded-xl border border-line/80 space-y-3 shadow-2xs"
+          class="bg-surface p-4 rounded-md border border-line space-y-3"
         >
           <div
-            class="font-extrabold text-emerald-600 dark:text-emerald-400 dark:text-emerald-400 uppercase tracking-wider mb-1 text-sm"
+            class="font-bold text-muted uppercase tracking-wider mb-1 text-[11px]"
           >
             {{ tExt.groupPay }}
           </div>
@@ -142,7 +137,7 @@
                 tExt.payCash
               }}</span>
               <span
-                class="font-mono bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >F4</span
               >
             </div>
@@ -153,7 +148,7 @@
                 tExt.payBs
               }}</span>
               <span
-                class="font-mono bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >F5</span
               >
             </div>
@@ -164,7 +159,7 @@
                 tExt.payPos
               }}</span>
               <span
-                class="font-mono bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >F6</span
               >
             </div>
@@ -175,7 +170,7 @@
                 tExt.payPago
               }}</span>
               <span
-                class="font-mono bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded font-black text-xs"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >F7</span
               >
             </div>
@@ -193,47 +188,47 @@
 
         <!-- 常用系统快捷键 -->
         <div
-          class="bg-surface/80 backdrop-blur-md p-5 rounded-xl border border-line/80 space-y-3 shadow-2xs"
+          class="bg-surface p-4 rounded-md border border-line space-y-3"
         >
           <div
-            class="font-extrabold text-amber-600 dark:text-amber-500 dark:text-amber-500 uppercase tracking-wider mb-1 text-sm"
+            class="font-bold text-muted uppercase tracking-wider mb-1 text-[11px]"
           >
             {{ tExt.groupSys }}
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-primary">
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.sysClient }}</span>
               <span
-                class="font-mono bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded font-bold"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >Ctrl + F</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.sysHold }}</span>
               <span
-                class="font-mono bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded font-bold"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >Ctrl + H</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.sysRecall }}</span>
               <span
-                class="font-mono bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded font-bold"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >Ctrl + R</span
               >
             </div>
             <div
-              class="flex justify-between items-center bg-surface p-3 rounded-xl border border-line/80 shadow-2xs"
+              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
             >
               <span class="font-bold">{{ tExt.sysClear }}</span>
               <span
-                class="font-mono bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded font-bold"
+                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
                 >Ctrl + B</span
               >
             </div>
@@ -243,14 +238,9 @@
 
       <!-- 底部关闭栏 -->
       <div
-        class="p-5 bg-surface/80 backdrop-blur-md border-t border-line/60 flex justify-end shrink-0"
+        class="px-6 py-4 border-t border-line bg-surface-raised/50 flex justify-end shrink-0"
       >
-        <button
-          @click="$emit('close')"
-          class="px-6 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer shadow-md"
-        >
-          {{ tExt.btnClose }}
-        </button>
+        <AppButton variant="primary" size="md" @click="$emit('close')">{{ tExt.btnClose }}</AppButton>
       </div>
     </div>
   </div>
@@ -263,8 +253,10 @@ import {
   ShoppingCart,
   Zap,
   CreditCard,
+  X,
 } from "lucide-vue-next";
 
+import AppButton from "../ui/AppButton.vue";
 import { computed } from "vue";
 import { useI18n, localize } from "../../composables/useI18n";
 

@@ -11,6 +11,7 @@ import { User,
   History,
   FileText,
 } from "lucide-vue-next";
+import AppButton from "../ui/AppButton.vue";
 import { useI18n } from "../../composables/useI18n";
 
 defineProps({
@@ -77,51 +78,54 @@ defineEmits([
       
     </div>
 
-    <div class="flex items-center space-x-2.5">
-      <button
+    <div class="flex items-center gap-2">
+      <AppButton
+        variant="secondary"
+        size="sm"
+        :icon="User"
+        class="mr-1 max-w-[240px]"
         @click="$emit('open-client-modal')"
-        class="bg-surface-raised hover:bg-surface-muted text-accent dark:text-accent border border-line hover:border-accent/50 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02] mr-2"
       >
-        <User :size="14" />
-        <span class="truncate max-w-[200px] min-w-[80px]">{{ clientName || $tv('Cliente General') }}</span>
-      </button>
-      <button
+        <span class="truncate max-w-[180px] min-w-[80px]">{{ clientName || $tv('Cliente General') }}</span>
+      </AppButton>
+      <AppButton
         v-if="heldOrders.length > 0"
+        variant="secondary"
+        size="sm"
+        class="text-warning"
         @click="$emit('open-recall')"
-        class="bg-surface-raised hover:bg-amber-500/10 text-amber-600 dark:text-amber-500 dark:text-amber-500 border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
       >
-        <span> {{ t.pos.holdPool }} ({{ heldOrders.length }}) [Ctrl+R]</span>
-      </button>
-      <button
-        @click="$emit('open-history')"
+        {{ t.pos.holdPool }} ({{ heldOrders.length }}) [Ctrl+R]
+      </AppButton>
+      <AppButton
+        variant="secondary"
+        size="sm"
         data-testid="pos-history-btn"
-        class="bg-surface-raised hover:bg-surface-muted text-indigo-600 dark:text-indigo-400 dark:text-indigo-400 border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
+        @click="$emit('open-history')"
       >
-        <span>{{ t.pos.salesHistory }}</span>
-      </button>
-      <button
-        @click="$emit('open-quotations')"
+        {{ t.pos.salesHistory }}
+      </AppButton>
+      <AppButton
+        variant="secondary"
+        size="sm"
+        :icon="FileText"
         data-testid="pos-quotations-btn"
-        :title="$tv('Historial de Cotizaciones')"
-        class="bg-surface-raised hover:bg-surface-muted text-amber-600 dark:text-amber-400 border border-line hover:border-transparent px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
+        :tooltip="$tv('Historial de Cotizaciones')"
+        @click="$emit('open-quotations')"
       >
-        <FileText :size="14" />
-        <span>{{ $tv("Cotizaciones") }}</span>
-      </button>
+        {{ $tv("Cotizaciones") }}
+      </AppButton>
       <!-- Cierre Z eliminado -->
-      <button
-        @click="$emit('open-help')"
-        class="bg-surface-raised hover:bg-surface-muted text-accent dark:text-accent border border-line hover:border-accent/50 px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-sm hover:scale-[1.02]"
-      >
-        <span>{{ t.pos.shortcutGuide }}</span>
-      </button>
+      <AppButton variant="secondary" size="sm" @click="$emit('open-help')">
+        {{ t.pos.shortcutGuide }}
+      </AppButton>
 
-      <div class="flex items-center gap-2.5 pl-2.5 border-l border-line">
+      <div class="flex items-center gap-2 pl-2.5 border-l border-line">
         <div
-          class="flex items-center gap-2 bg-surface-raised border border-line pl-2 pr-3.5 py-1.5 rounded-xl shadow-sm backdrop-blur-md cursor-pointer transition-all hover:scale-[1.02]"
+          class="flex items-center gap-2 bg-surface-raised border border-line pl-2 pr-3.5 py-1 rounded-md shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
         >
           <div
-            class="relative flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-tr from-accent to-indigo-600 text-white font-black text-xs uppercase shrink-0 shadow-md shadow-accent/20"
+            class="relative flex items-center justify-center w-7 h-7 rounded-sm bg-accent text-white font-black text-xs uppercase shrink-0"
           >
             {{ currentUser?.username ? currentUser.username.charAt(0) : "U" }}
           </div>
@@ -136,12 +140,14 @@ defineEmits([
             >
           </div>
         </div>
-        <button
+        <AppButton
+          variant="secondary"
+          size="sm"
+          class="text-danger"
           @click="$emit('confirm-exit')"
-          class="px-3 py-1.5 bg-surface-raised hover:bg-rose-500/15 border border-line hover:border-transparent text-danger rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm hover:scale-[1.02]"
         >
           {{ t.pos.exit }}
-        </button>
+        </AppButton>
       </div>
     </div>
   </header>
