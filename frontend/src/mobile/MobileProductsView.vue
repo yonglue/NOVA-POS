@@ -472,9 +472,19 @@
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.oem }} *</label><input v-model="formData.oem" data-testid="input-part-oem" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.name }} *</label><input v-model="formData.name" data-testid="input-part-name" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
           <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.brand }}</label><input v-model="formData.brand" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
-          <div class="grid grid-cols-2 gap-3">
-            <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.stock }}</label><input v-model.number="formData.stock" data-testid="input-part-stock" type="number" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
-            <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.binLocation }}</label><input v-model="formData.bin_location" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">{{ labels.stock }}</label>
+            <div class="w-full bg-surface-muted border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary">
+              {{ drawerMode === "create" ? 0 : Number(formData.stock || 0) }}
+            </div>
+            <p class="text-[10px] text-muted mt-1">{{ drawerMode === "create" ? "Se crea en 0; use Entrada de inventario para ingresar stock." : "Los ajustes se registran en Movimiento de inventario." }}</p>
+          </div>
+          <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.binLocation }}</label><input v-model="formData.bin_location" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
+
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">Referencias cruzadas</label>
+            <input v-model="formData.cross_references" type="text" placeholder="Ej: 12345, 67890 (separadas por coma)" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" />
+            <p class="text-[10px] text-muted mt-1">Códigos equivalentes: número alterno, código de proveedor, código anterior.</p>
           </div>
           <div class="grid grid-cols-3 gap-2">
             <div><label class="block text-xs font-semibold text-muted mb-1">{{ labels.priceLabel }}</label><input v-model.number="formData.price" data-testid="input-part-price" type="number" step="0.01" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none" /></div>
@@ -900,7 +910,7 @@ const firstImage = computed(() => {
 const totalImages = computed(() => existingImages.value.length + newPreviews.value.length);
 
 const openCreateForm = () => {
-  formData.value = { oem: "", name: "", brand: "", stock: 1, bin_location: "", price: 0, cost_price: 0, taller_price: 0, mayorista_price: 0 };
+  formData.value = { oem: "", name: "", brand: "", stock: 0, bin_location: "", cross_references: "", price: 0, cost_price: 0, taller_price: 0, mayorista_price: 0 };
   existingImages.value = [];
   newFiles.value = [];
   newPreviews.value.forEach((u) => URL.revokeObjectURL(u));
@@ -985,7 +995,7 @@ const savePart = async () => {
     name: f.name,
     brand: f.brand || "GENERAL",
     category: f.category || "General",
-    stock: Number(f.stock ?? 0),
+    stock: isCreate ? 0 : Number(f.stock ?? 0),
     price: String(f.price ?? 0),
     cost_price: String(f.cost_price ?? 0),
     taller_price: String(f.taller_price ?? 0),
@@ -993,7 +1003,6 @@ const savePart = async () => {
     tax_rate: String(f.tax_rate ?? 0.16),
     bin_location: f.bin_location || "Estante A-1",
     cross_references: f.cross_references || "",
-    barcode: f.barcode || "",
   };
   if (f.base_unit) payload.base_unit = f.base_unit;
   if (f.packaging_unit) payload.packaging_unit = f.packaging_unit;

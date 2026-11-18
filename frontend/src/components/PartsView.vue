@@ -321,7 +321,6 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { compressImage } from "../utils/image";
-import { autoGenerateBarcode, isValidEan13 } from "../utils/barcode";
 import { matchSmartSearch } from "../utils/searchUtils";
 
 import PartLabelModal from "./parts/PartLabelModal.vue";
@@ -744,14 +743,14 @@ const savePart = async () => {
       name: editingPart.value.name,
       brand: editingPart.value.brand || "GENERAL",
       category: editingPart.value.category || "General",
-      stock: Number(editingPart.value.stock ?? 0),
+      // 新建一律 0：库存只能通过入库/批量流水进入，避免期初数量绕过流水
+      stock: isCreate ? 0 : Number(editingPart.value.stock ?? 0),
       price: String(editingPart.value.price ?? 0.0),
       cost_price: String(editingPart.value.cost_price ?? 0.0),
       mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
       base_unit: String(editingPart.value.base_unit || "Unidad").trim(),
       packaging_unit: String(editingPart.value.packaging_unit || "Caja").trim(),
       packaging_qty: Number(editingPart.value.packaging_qty ?? 1),
-      barcode: editingPart.value.barcode || "",
       tax_rate: String(editingPart.value.tax_rate ?? 0.16),
       bin_location: editingPart.value.bin_location || "",
       cross_references: editingPart.value.cross_references || "",

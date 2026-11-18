@@ -2,10 +2,10 @@
 import AppButton from "../ui/AppButton.vue";
 import { computed, watch } from "vue";
 import { useI18n } from "../../composables/useI18n";
-import { autoGenerateBarcode, isValidEan13 } from "../../utils/barcode";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
+import CrossReferencesInput from "./CrossReferencesInput.vue";
 import { ImagePlus, X, Tag, Boxes, DollarSign, Warehouse } from "lucide-vue-next";
 import { apiUrl } from "../../utils/api";
 
@@ -188,34 +188,17 @@ const onMarginInput = (raw) => {
         />
         <BaseInput v-model="part.brand" :label="t.inventory.colBrand" />
 
-        <div class="col-span-2">
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <span class="text-[11px] font-semibold text-muted uppercase">{{ $tv('Código de barras') }}</span>
-            <span class="flex items-center gap-2">
-              <span v-if="part.barcode && !isValidEan13(part.barcode)" class="text-[11px] text-danger font-bold">
-                {{ $tv("EAN-13 inválido") }}
-              </span>
-              <span v-else-if="part.barcode" class="text-[11px] text-success font-bold">
-                {{ $tv("EAN-13 válido") }}
-              </span>
-              <AppButton
-                type="button"
-                variant="ghost"
-                size="xs"
-                @click="part.barcode = autoGenerateBarcode(part.oem || part.name)"
-              >Generar</AppButton>
-            </span>
-          </div>
-          <BaseInput
-            v-model="part.barcode"
-            :label="''"
-            :placeholder="'Ej. 7591234567890 (opcional)'"
-          />
-        </div>
-
         <div>
           <BaseLabel>{{ t.inventory.colCategory }}</BaseLabel>
           <BaseSelect v-model="part.category" :options="categoryOptions" />
+        </div>
+
+        <div class="col-span-2">
+          <CrossReferencesInput
+            v-model="part.cross_references"
+            label="Referencias cruzadas"
+            hint="Códigos equivalentes de este producto: número alterno, código de proveedor, código anterior. Enter para añadir."
+          />
         </div>
       </div>
     </section>
@@ -302,12 +285,13 @@ const onMarginInput = (raw) => {
       </div>
 
       <div class="grid grid-cols-3 gap-x-4 gap-y-3">
-        <BaseInput
-          v-model.number="part.stock"
-          type="number"
-          :allow-calc="true"
-          :label="t.inventory.colStock"
-        />
+        <div>
+          <BaseLabel>{{ t.inventory.colStock }}</BaseLabel>
+          <div class="h-[34px] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold text-primary tabular-nums">
+            {{ Number(part.stock || 0) }}
+          </div>
+          <p class="text-[11px] text-muted mt-1">{{ part.id ? 'Los ajustes se registran en Movimiento de inventario.' : 'Se crea en 0; ingrese stock desde Inventario → Movimiento.' }}</p>
+        </div>
         <BaseInput
           v-model="part.bin_location"
           :label="t.inventory.colBin"
