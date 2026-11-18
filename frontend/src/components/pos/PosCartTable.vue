@@ -1,7 +1,7 @@
 <template>
   <div ref="containerRef" @scroll.passive="handleScroll" :class="{ 'is-scrolling': isScrolling }" class="flex-1 overflow-y-auto overflow-x-hidden bg-surface rounded-xl border border-line relative custom-scrollbar w-full">
     <table class="w-full text-left border-collapse table-fixed" style="min-width: 800px;">
-      <thead class="sticky top-0 bg-surface-raised z-10 shadow-sm">
+      <thead class="sticky top-0 bg-surface-muted z-10 shadow-sm">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider">
           <th class=" px-1 w-[40px] text-center">#</th>
           <th class=" px-1 w-[180px] text-left">OEM</th>

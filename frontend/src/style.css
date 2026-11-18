@@ -693,3 +693,37 @@ html.view-transition-active body {
 .dark .receipt-paper * {
   color: #000000;
 }
+
+/* ==========================================================================
+   主题切换：从触发点开始的圆形揭示动画（View Transition API）
+   ========================================================================== */
+::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  animation: theme-circle-reveal 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  mix-blend-mode: normal;
+}
+
+@keyframes theme-circle-reveal {
+  from {
+    clip-path: circle(
+      0px at var(--theme-reveal-x, 100%) var(--theme-reveal-y, 0px)
+    );
+  }
+  to {
+    clip-path: circle(
+      var(--theme-reveal-r, 150vmax) at var(--theme-reveal-x, 100%)
+        var(--theme-reveal-y, 0px)
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}

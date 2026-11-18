@@ -98,7 +98,7 @@ function rowClass(row) {
       <table class="w-full text-left border-collapse" :class="minWidth">
         <thead>
           <tr
-            class="bg-surface-raised border-b border-line font-semibold text-muted uppercase tracking-wider"
+            class="bg-surface-muted border-b border-line font-semibold text-secondary uppercase tracking-wider"
           >
             <th v-if="selectable" class="px-4 w-12 text-center">
               <input

@@ -31,7 +31,7 @@
       <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header
           v-if="activeTab !== 'pos'"
-          class="h-16 bg-surface/30 backdrop-blur-md border-b border-line/20 px-6 flex items-center justify-between shrink-0 z-10 transition-all"
+          class="h-16 bg-surface/30 backdrop-blur-md border-b border-line/20 px-6 flex items-center justify-between shrink-0 z-40 transition-all"
         >
           <div class="flex items-center space-x-4">
             <button
@@ -66,58 +66,34 @@
 
           <!-- 右上角模块与图标 -->
           <div class="flex items-center gap-2 h-full">
-            <!-- 1. BCV 汇率 -->
-            <div class="hidden sm:flex items-baseline gap-1.5 px-1">
-              <span
-                class="text-muted text-[10px] font-semibold tracking-[0.08em] uppercase"
-                >BCV</span
+            <!-- 1. BCV 汇率：银行图标 + 数值 + 刷新 -->
+            <div
+              class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs"
+              :title="$tv('Tasa BCV')"
+            >
+              <span class="flex h-5 w-5 items-center justify-center rounded-md bg-accent/10 text-accent">
+                <Landmark :size="13" :stroke-width="2" />
+              </span>
+              <span class="text-[9px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
+              <span class="font-mono text-[12px] font-bold text-primary">{{ formattedBcvRate }}</span>
+              <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
+              <button
+                type="button"
+                class="ml-0.5 flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent/10 hover:text-accent disabled:opacity-50"
+                :title="$tv('Actualizar tasa BCV')"
+                :disabled="isBcvRefreshing"
+                @click="refreshBcvRate"
               >
-              <span class="text-primary font-semibold font-mono text-[13px]">{{
-                bcvRate
-              }}</span>
+                <RefreshCw :size="12" :class="isBcvRefreshing ? 'animate-spin' : ''" />
+              </button>
             </div>
 
             <div class="h-4 w-px bg-line/50"></div>
 
             <div class="flex items-center gap-2">
-              <!-- 2. 语言切换（国旗 + 语言全称） -->
-              <div
-                class="relative flex items-center h-8 rounded-lg hover:bg-surface-raised transition-colors text-muted hover:text-primary"
-                title="Language"
-              >
-                <!-- 显示层：国旗 + 文字 -->
-                <div class="flex items-center gap-2 pl-2 pr-6 pointer-events-none">
-                  <span class="text-[14px] leading-none">{{ langFlags[currentLang] }}</span>
-                  <span class="text-[10px] font-semibold uppercase tracking-[0.06em]">{{ langLabels[currentLang] }}</span>
-                </div>
-
-                <!-- 交互层：全透明的 select 盖在最上面 -->
-                <select
-                  :value="currentLang"
-                  @change="setLanguage($event.target.value)"
-                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                >
-                  <option value="es">🇪🇸 Español</option>
-                  <option value="zh">🇨🇳 中文</option>
-                  <option value="en">🇺🇸 English</option>
-                </select>
-
-                <!-- 下拉箭头 -->
-                <svg
-                  class="pointer-events-none absolute right-1.5 w-3 h-3 opacity-60"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M19 9l-7 7-7-7"
-                  />
-                </svg>
-              </div>
-              <!-- 3. 主题切换 -->
+              <!-- 2. 语言切换 -->
+              <LanguageSwitcher />
+              <!-- 3. 主题切换（三段式） -->
               <ThemeSwitcher />
             </div>
 
@@ -564,7 +540,7 @@ const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || {
 import GlobalToast from "./components/ui/GlobalToast.vue";
 
 
-import { FileText, LogOut, Plus, ShieldAlert, XCircle } from "lucide-vue-next";
+import { FileText, Landmark, LogOut, Plus, RefreshCw, ShieldAlert, XCircle } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
 import AppButton from "./components/ui/AppButton.vue";
@@ -608,6 +584,7 @@ import { useI18n, localize } from "./composables/useI18n";
 const Sidebar = defineAsyncComponent(() => import("./components/Sidebar.vue"));
 const SideDrawer = defineAsyncComponent(() => import("./components/SideDrawer.vue"));
 import ThemeSwitcher from "./components/ThemeSwitcher.vue";
+import LanguageSwitcher from "./components/LanguageSwitcher.vue";
 const LoginView = defineAsyncComponent(() => import("./components/LoginView.vue"));
 const ConfirmDialog = defineAsyncComponent(() => import("./components/ConfirmDialog.vue"));
 const ImageGalleryModal = defineAsyncComponent(() => import("./components/ImageGalleryModal.vue"));
@@ -661,10 +638,8 @@ import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
 import UpdateBanner from "./components/UpdateBanner.vue";
 
-const { t, currentLang, setLanguage } = useI18n();
+const { t } = useI18n();
 
-const langFlags = { es: "🇪🇸", zh: "🇨🇳", en: "🇺🇸" };
-const langLabels = { es: "Español", zh: "中文", en: "English" };
 
 const mobileMenuOpen = ref(false);
 const isSidebarCollapsed = ref(false);
@@ -696,6 +671,26 @@ const {
   updateBcvRate,
   refreshAll,
 } = useInventory();
+
+const isBcvRefreshing = ref(false);
+const formattedBcvRate = computed(() =>
+  Number(bcvRate.value || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }),
+);
+
+const refreshBcvRate = async () => {
+  if (isBcvRefreshing.value) return;
+  isBcvRefreshing.value = true;
+  try {
+    await fetchBcvRate();
+  } catch {
+    showToast(localize("Error de conexión"), "error");
+  } finally {
+    isBcvRefreshing.value = false;
+  }
+};
 
 const {
   cartItems,

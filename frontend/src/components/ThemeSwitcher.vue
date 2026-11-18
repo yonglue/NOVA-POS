@@ -1,20 +1,35 @@
 <!-- src/components/ThemeSwitcher.vue -->
 <template>
-  <button
-    data-testid="theme-toggle"
-    @click="toggleThemeWithTransition($event)"
-    class="flex items-center justify-center w-8 h-8 rounded-lg text-muted hover:bg-surface-raised hover:text-primary transition-colors duration-150"
-    :title="`${currentOption.label} →`"
+  <div
+    class="relative flex h-8 items-center rounded-lg border border-line/70 bg-surface p-0.5 shadow-2xs"
+    role="group"
+    :aria-label="$tv('Tema')"
   >
-    <Transition name="fade" mode="out-in">
-      <component
-        :is="currentOption.icon"
-        :size="17"
-        :stroke-width="2"
-        :key="currentOption.value"
-      />
-    </Transition>
-  </button>
+    <!-- 滑动指示器 -->
+    <span
+      class="pointer-events-none absolute bottom-0.5 top-0.5 w-[26px] rounded-md bg-accent/12 ring-1 ring-inset ring-accent/20 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      :style="{ transform: `translateX(${activeIndex * 26}px)` }"
+    ></span>
+
+    <button
+      v-for="option in options"
+      :key="option.value"
+      type="button"
+      class="relative z-10 flex h-7 w-[26px] items-center justify-center rounded-md transition-colors duration-200"
+      :class="
+        theme === option.value
+          ? 'text-accent'
+          : 'text-muted hover:text-primary'
+      "
+      :title="option.label"
+      :aria-label="option.label"
+      :aria-pressed="theme === option.value"
+      :data-testid="`theme-${option.value}`"
+      @click="(event) => setThemeWithTransition(option.value, event)"
+    >
+      <component :is="option.icon" :size="13" :stroke-width="2.1" />
+    </button>
+  </div>
 </template>
 
 <script setup>
@@ -23,7 +38,7 @@ import { Sun, Moon, Monitor } from "lucide-vue-next";
 import { useTheme } from "../composables/useTheme";
 import { useI18n } from "../composables/useI18n";
 
-const { theme, toggleThemeWithTransition } = useTheme();
+const { theme, setThemeWithTransition } = useTheme();
 const { t } = useI18n();
 
 const options = computed(() => [
@@ -32,18 +47,7 @@ const options = computed(() => [
   { value: "system", icon: Monitor, label: t.value.common.themeSystem },
 ]);
 
-const currentOption = computed(
-  () => options.value.find((o) => o.value === theme.value) || options.value[0],
+const activeIndex = computed(() =>
+  Math.max(0, options.value.findIndex((option) => option.value === theme.value)),
 );
 </script>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.15s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>
