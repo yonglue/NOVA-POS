@@ -22,6 +22,7 @@ export const PHRASEBOOK = {
   "Exportar datos": { zh: "导出数据", en: "Export data" },
   "Idioma del archivo": { zh: "文件语言", en: "File language" },
   "Formato": { zh: "格式", en: "Format" },
+  "CSV (.csv) para intercambiar datos y abrir en Excel.": { zh: "CSV（.csv）用于数据交换，可直接用 Excel 打开。", en: "CSV (.csv) for data exchange and opening in Excel." },
   "Excel (.xlsx) para revisar y compartir; CSV para reimportar o intercambiar.": { zh: "Excel（.xlsx）用于查看和分享；CSV 用于重新导入或交换。", en: "Excel (.xlsx) for review and sharing; CSV for re-import or exchange." },
   "0% (Exento)": { zh: "0%（免税）", en: "0% (Exempt)" },
   "1. Esperado por Sistema": { zh: "1. 系统应有金额", en: "1. System expected" },

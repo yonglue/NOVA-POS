@@ -36,6 +36,7 @@ const props = defineProps({
   defaultLang: { type: String, default: "es" },
   defaultFormat: { type: String, default: "xlsx" },
   allowCsv: { type: Boolean, default: true },
+  allowedFormats: { type: Array, default: () => ["xlsx", "csv"] },
 });
 const emit = defineEmits(["cancel", "confirm"]);
 
@@ -52,12 +53,26 @@ watch(
   },
 );
 
+const formatOptions = computed(() => {
+  const allowed = props.allowedFormats || [];
+  const list = [];
+  if (allowed.includes("xlsx")) list.push({ label: "Excel (.xlsx)", value: "xlsx" });
+  if (allowed.includes("csv") && props.allowCsv) list.push({ label: "CSV (.csv)", value: "csv" });
+  return list;
+});
+
+const isCsvOnly = computed(
+  () => formatOptions.value.length === 1 && formatOptions.value[0].value === "csv",
+);
+
 const labels = computed(() =>
   localize({
     title: "Exportar datos",
     langLabel: "Idioma del archivo",
     formatLabel: "Formato",
-    formatHint: "Excel (.xlsx) para revisar y compartir; CSV para reimportar o intercambiar.",
+    formatHint: isCsvOnly.value
+      ? "CSV (.csv) para intercambiar datos y abrir en Excel."
+      : "Excel (.xlsx) para revisar y compartir; CSV para reimportar o intercambiar.",
     cancel: "Cancelar",
     confirm: "Exportar",
   }),
@@ -68,12 +83,6 @@ const langOptions = [
   { label: "中文", value: "zh" },
   { label: "English", value: "en" },
 ];
-
-const formatOptions = computed(() => {
-  const list = [{ label: "Excel (.xlsx)", value: "xlsx" }];
-  if (props.allowCsv) list.push({ label: "CSV (.csv)", value: "csv" });
-  return list;
-});
 
 function confirm() {
   emit("confirm", { lang: lang.value, format: format.value });

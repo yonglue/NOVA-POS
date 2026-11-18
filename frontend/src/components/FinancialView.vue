@@ -15,7 +15,7 @@
           test-id="financial-date-range"
         />
 
-        <AppButton variant="secondary" size="sm" :icon="Download" @click="exportProfitReport">{{ tExt.exportBtn }}</AppButton>
+        <AppButton variant="secondary" size="sm" :icon="Download" @click="exportDialogVisible = true">{{ tExt.exportBtn }}</AppButton>
       </div>
     </div>
 
@@ -204,6 +204,15 @@
       </div>
 
     </div>
+
+    <ExportDialog
+      :visible="exportDialogVisible"
+      :default-lang="exportLang"
+      default-format="csv"
+      :allowed-formats="['csv']"
+      @cancel="exportDialogVisible = false"
+      @confirm="confirmFinancialExport"
+    />
   </div>
 </template>
 
@@ -240,15 +249,19 @@ import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 // 按需引入 ECharts 核心模块
 
 
-import { useI18n, localize } from "../composables/useI18n";
+import { useI18n, localize, getLanguage } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { apiFetch } from "../utils/api";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 
 const { t } = useI18n();
 const { isDark } = useTheme(); // 获取当前主题状态
+
+const exportDialogVisible = ref(false);
+const exportLang = computed(() => getLanguage());
 
 
 const auditColumns = computed(() => [
@@ -304,15 +317,48 @@ const tExt = computed(() => {
   });
 });
 
-const getPaymentMethodLabel = (methodCode) => {
+const PAYMENT_LABELS = {
+  es: {
+    CARD_POS: "Punto de Venta",
+    PAGO_MOVIL: "Pago Móvil",
+    CASH_BS: "Efectivo Bs.",
+    CASH_USD: "Efectivo USD",
+    MIXTO: "Pago Mixto",
+    TRANSFER: "Transferencia",
+    ZELLE: "Zelle",
+  },
+  zh: {
+    CARD_POS: "POS 刷卡",
+    PAGO_MOVIL: "移动支付",
+    CASH_BS: "玻利瓦尔现金",
+    CASH_USD: "美元现金",
+    MIXTO: "混合支付",
+    TRANSFER: "银行转账",
+    ZELLE: "Zelle",
+  },
+  en: {
+    CARD_POS: "POS Card",
+    PAGO_MOVIL: "Mobile Payment",
+    CASH_BS: "Cash Bs.",
+    CASH_USD: "Cash USD",
+    MIXTO: "Mixed Payment",
+    TRANSFER: "Bank Transfer",
+    ZELLE: "Zelle",
+  },
+};
+
+const getPaymentMethodLabel = (methodCode, lang = getLanguage()) => {
   if (!methodCode) return "-";
   const m = String(methodCode).toUpperCase();
+  const labels = PAYMENT_LABELS[lang] || PAYMENT_LABELS.es;
 
-  if (m.includes("CARD_POS")) return "Punto de Venta";
-  if (m.includes("PAGO_MOVIL")) return localize("Pago Móvil");
-  if (m.includes("CASH_BS")) return "Efectivo Bs.";
-  if (m.includes("CASH_USD")) return "Efectivo USD";
-  if (m.includes("MIXTO") || m.includes("MIX")) return "Pago Mixto";
+  if (m.includes("CARD_POS")) return labels.CARD_POS;
+  if (m.includes("PAGO_MOVIL")) return labels.PAGO_MOVIL;
+  if (m.includes("CASH_BS")) return labels.CASH_BS;
+  if (m.includes("CASH_USD")) return labels.CASH_USD;
+  if (m.includes("MIXTO") || m.includes("MIX")) return labels.MIXTO;
+  if (m.includes("ZELLE")) return labels.ZELLE;
+  if (m.includes("TRANSFER")) return labels.TRANSFER;
   return methodCode;
 };
 
@@ -732,38 +778,123 @@ onUnmounted(() => {
   if (pieChartInstance) pieChartInstance.dispose();
 });
 
-// ... (exportProfitReport 保持不变，直接保留你原有的即可)
-const exportProfitReport = () => {
-  const ex = tExt.value;
-  const bcv = bcvRate.value;
+const FIN_EXPORT_LABELS = {
+  es: {
+    exportTitle: "Informe de Ganancias",
+    to: "a",
+    rateLabel: "Tasa BCV Actual",
+    revenue: "Ingresos Totales",
+    cost: "Costo Total",
+    expenses: "Gastos Diarios",
+    debt: "Cuentas por Cobrar",
+    netProfit: "Utilidad Neta",
+    coreMetrics: "【Indicadores Financieros】",
+    dailyDetails: "【Detalle Diario de Ganancias】",
+    orderNo: "Nro. Orden",
+    time: "Fecha",
+    payMethod: "Método de Pago",
+    revenueUsd: "Ingresos (USD)",
+    revenueVes: "Ingresos (VES)",
+    costUsd: "Costo (USD)",
+    profitUsd: "Ganancia (USD)",
+    profitBs: "Ganancia (Bs.)",
+  },
+  zh: {
+    exportTitle: "利润报告",
+    to: "至",
+    rateLabel: "当前 BCV 汇率",
+    revenue: "总收入",
+    cost: "总成本",
+    expenses: "日常支出",
+    debt: "应收账款",
+    netProfit: "净利润",
+    coreMetrics: "【财务指标】",
+    dailyDetails: "【每日利润明细】",
+    orderNo: "订单号",
+    time: "日期",
+    payMethod: "支付方式",
+    revenueUsd: "收入（USD）",
+    revenueVes: "收入（VES）",
+    costUsd: "成本（USD）",
+    profitUsd: "利润（USD）",
+    profitBs: "利润（Bs.）",
+  },
+  en: {
+    exportTitle: "Profit Report",
+    to: "to",
+    rateLabel: "Current BCV Rate",
+    revenue: "Total Revenue",
+    cost: "Total Cost",
+    expenses: "Daily Expenses",
+    debt: "Accounts Receivable",
+    netProfit: "Net Profit",
+    coreMetrics: "【Financial Indicators】",
+    dailyDetails: "【Daily Profit Detail】",
+    orderNo: "Order No.",
+    time: "Date",
+    payMethod: "Payment Method",
+    revenueUsd: "Revenue (USD)",
+    revenueVes: "Revenue (VES)",
+    costUsd: "Cost (USD)",
+    profitUsd: "Profit (USD)",
+    profitBs: "Profit (Bs.)",
+  },
+};
+
+const csvCell = (value) => {
+  const text = String(value ?? "");
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+const csvRow = (...cells) => cells.map(csvCell).join(",");
+
+const exportProfitReport = (lang = getLanguage()) => {
+  const ex = FIN_EXPORT_LABELS[lang] || FIN_EXPORT_LABELS.es;
+  const bcv = Number(bcvRate.value || 0);
+  const money = (value) => Number(value || 0).toFixed(2);
 
   let csvContent = "\uFEFF";
   csvContent += `${ex.exportTitle} (${startDate.value} ${ex.to} ${endDate.value})\n`;
-  csvContent += `${ex.rateLabel},${bcv}\n\n`;
+  csvContent += `${csvRow(ex.rateLabel, bcv)}\n\n`;
 
   csvContent += `${ex.coreMetrics}\n`;
-  csvContent += `${ex.revenue},$ ${analytics.value.total_revenue_usd.toFixed(2)},Bs. ${(analytics.value.total_revenue_usd * bcv).toFixed(2)}\n`;
-  csvContent += `${ex.cost},$ ${analytics.value.total_cost_usd.toFixed(2)},Bs. ${(analytics.value.total_cost_usd * bcv).toFixed(2)}\n`;
-  csvContent += `${ex.expenses},$ ${analytics.value.total_expenses_usd.toFixed(2)},Bs. ${(analytics.value.total_expenses_usd * bcv).toFixed(2)}\n`;
-  csvContent += `${ex.debt},$ ${analytics.value.total_debt_usd.toFixed(2)},Bs. ${(analytics.value.total_debt_usd * bcv).toFixed(2)}\n`;
-  csvContent += `${ex.netProfit},$ ${analytics.value.net_profit_usd.toFixed(2)},Bs. ${(analytics.value.net_profit_usd * bcv).toFixed(2)}\n\n`;
+  csvContent += `${csvRow(ex.revenue, `$ ${money(analytics.value.total_revenue_usd)}`, `Bs. ${money(analytics.value.total_revenue_usd * bcv)}`)}\n`;
+  csvContent += `${csvRow(ex.cost, `$ ${money(analytics.value.total_cost_usd)}`, `Bs. ${money(analytics.value.total_cost_usd * bcv)}`)}\n`;
+  csvContent += `${csvRow(ex.expenses, `$ ${money(analytics.value.total_expenses_usd)}`, `Bs. ${money(analytics.value.total_expenses_usd * bcv)}`)}\n`;
+  csvContent += `${csvRow(ex.debt, `$ ${money(analytics.value.total_debt_usd)}`, `Bs. ${money(analytics.value.total_debt_usd * bcv)}`)}\n`;
+  csvContent += `${csvRow(ex.netProfit, `$ ${money(analytics.value.net_profit_usd)}`, `Bs. ${money(analytics.value.net_profit_usd * bcv)}`)}\n\n`;
 
   csvContent += `${ex.dailyDetails}\n`;
-  csvContent += `${ex.orderNo},${ex.time},${ex.payMethod},${ex.revenueUsd},${ex.revenueVes},${ex.costUsd},${ex.profitUsd},${ex.profitBs}\n`;
+  csvContent += `${csvRow(ex.orderNo, ex.time, ex.payMethod, ex.revenueUsd, ex.revenueVes, ex.costUsd, ex.profitUsd, ex.profitBs)}\n`;
 
   dailyAuditList.value.forEach((row) => {
-    const safeMethod = `"${getPaymentMethodLabel(row.payment_method)}"`;
-    csvContent += `${row.id},${row.date},${safeMethod},${Number(row.revenue_usd).toFixed(2)},${(Number(row.revenue_usd) * bcv).toFixed(2)},${Number(row.cost_usd).toFixed(2)},${Number(row.profit_usd).toFixed(2)},${(Number(row.profit_usd) * bcv).toFixed(2)}\n`;
+    const revenue = Number(row.revenue_usd || 0);
+    const cost = Number(row.cost_usd || 0);
+    const profit = Number(row.profit_usd || 0);
+    csvContent += `${csvRow(
+      row.id,
+      row.date,
+      getPaymentMethodLabel(row.payment_method, lang),
+      money(revenue),
+      money(revenue * bcv),
+      money(cost),
+      money(profit),
+      money(profit * bcv),
+    )}\n`;
   });
 
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `Profit_${startDate.value}_to_${endDate.value}.csv`;
+  link.download = `Informe_Ganancias_${lang.toUpperCase()}_${startDate.value}_${endDate.value}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+};
+
+const confirmFinancialExport = ({ lang }) => {
+  exportDialogVisible.value = false;
+  exportProfitReport(lang);
 };
 </script>
