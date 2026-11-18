@@ -4,6 +4,7 @@
 """
 
 from typing import List, Optional
+from datetime import date
 from pydantic import BaseModel, Field, condecimal
 from decimal import Decimal
 
@@ -87,6 +88,22 @@ class CreatePurchaseOrderRequest(BaseModel):
     supplier_name: str = Field(max_length=150)
     po_no: Optional[str] = Field(default=None, max_length=50)
     items: List[PurchaseItemPayload] = Field(min_length=1)
+    expected_date: Optional[date] = None
+    payment_terms_days: Optional[int] = Field(default=None, ge=0, le=365)
+    supplier_invoice_no: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class ReceivePurchaseOrderItem(BaseModel):
+    oem: str = Field(min_length=1, max_length=100)
+    brand: Optional[str] = Field(default=None, max_length=50)
+    quantity: int = Field(gt=0, le=1_000_000)
+
+
+class ReceivePurchaseOrderRequest(BaseModel):
+    # 兼容旧调用：POST body 为 {} 或缺省 items 时按“收剩余全部”处理。
+    items: List[ReceivePurchaseOrderItem] = Field(default_factory=list)
+    notes: Optional[str] = Field(default=None, max_length=1000)
 
 
 # ──────────────────────────── 供应商付款 ────────────────────────────

@@ -218,7 +218,7 @@ def get_ap_aging(session: Session, as_of: date) -> dict:
         s.id: s for s in session.exec(select(Supplier)).all()
     }
     pos = session.exec(
-        select(PurchaseOrder).where(PurchaseOrder.status == "RECEIVED")
+        select(PurchaseOrder).where(PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED"]))
     ).all()
 
     entities: Dict[int, dict] = {}
@@ -230,7 +230,8 @@ def get_ap_aging(session: Session, as_of: date) -> dict:
         if not received or received >= end_utc:
             continue
         paid = float(allocated.get(po.id, 0.0))
-        unpaid = round(float(po.total_amount_usd or 0.0) - paid, 2)
+        payable = round(float(po.payable_amount_usd or 0.0), 2)
+        unpaid = round(payable - paid, 2)
         if unpaid <= 0.009:
             continue
 
@@ -263,6 +264,7 @@ def get_ap_aging(session: Session, as_of: date) -> dict:
             "po_no": po.po_no,
             "po_id": po.id,
             "total": round(float(po.total_amount_usd), 2),
+            "received": payable,
             "paid": round(paid, 2),
             "unpaid": unpaid,
             "due_date": po.due_date.strftime("%Y-%m-%d") if po.due_date else "N/A",
@@ -385,7 +387,7 @@ def backfill_allocations(session: Session) -> dict:
         }
         pos = session.exec(
             select(PurchaseOrder)
-            .where(PurchaseOrder.supplier_id == supplier.id, PurchaseOrder.status == "RECEIVED")
+            .where(PurchaseOrder.supplier_id == supplier.id, PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED"]))
             .order_by(PurchaseOrder.created_at.asc(), PurchaseOrder.id.asc())
         ).all()
         if not pos:
@@ -410,7 +412,7 @@ def backfill_allocations(session: Session) -> dict:
                         SupplierPaymentAllocation.effective_date <= pay_date,
                     )
                 ).one() or 0.0)
-                unpaid = round(float(po.total_amount_usd or 0.0) - existing, 2)
+                unpaid = round(float(po.payable_amount_usd or 0.0) - existing, 2)
                 if unpaid <= 0.009:
                     continue
                 amount = round(min(remaining, unpaid), 2)

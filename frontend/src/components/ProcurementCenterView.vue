@@ -160,22 +160,33 @@
             <span class="text-secondary">{{ getItemsCount(order.items_json) }} SKUs</span>
           </template>
           <template #cell-status="{ row: order }">
-            <span
-              :class="{
-                'bg-success/10 text-success': order.status === 'RECEIVED',
-                'bg-warning/10 text-warning': order.status === 'PENDING',
-                'bg-surface-muted text-muted': order.status === 'CANCELLED',
-              }"
-              class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold"
-            >
-              {{
-                order.status === "RECEIVED"
-                  ? tExt.stReceived
-                  : order.status === "PENDING"
-                    ? tExt.stPending
-                    : tExt.stCancelled
-              }}
-            </span>
+            <div class="flex flex-col items-start gap-1">
+              <span
+                :class="{
+                  'bg-success/10 text-success': order.status === 'RECEIVED',
+                  'bg-warning/10 text-warning': order.status === 'PENDING',
+                  'bg-accent/10 text-accent': order.status === 'PARTIALLY_RECEIVED',
+                  'bg-surface-muted text-muted': order.status === 'CANCELLED',
+                }"
+                class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold"
+              >
+                {{
+                  order.status === "RECEIVED"
+                    ? tExt.stReceived
+                    : order.status === "PARTIALLY_RECEIVED"
+                      ? tExt.stPartial
+                      : order.status === "PENDING"
+                        ? tExt.stPending
+                        : tExt.stCancelled
+                }}
+              </span>
+              <span
+                v-if="isOrderOverdue(order)"
+                class="whitespace-nowrap rounded-sm bg-danger/10 px-2 py-0.5 text-[10px] font-bold text-danger"
+              >
+                {{ tExt.stOverdue }}
+              </span>
+            </div>
           </template>
           <template #cell-time="{ row: order }">
             <span class="text-muted font-mono text-xs">{{ formatDate(order.created_at) }}</span>
@@ -196,11 +207,11 @@
                 @click="cancelOrder(order.id)"
               />
               <ActionButton
-                v-if="order.status === 'PENDING'"
+                v-if="order.status === 'PENDING' || order.status === 'PARTIALLY_RECEIVED'"
                 icon="PackageCheck"
                 color="emerald"
                 :tooltip="tExt.btnReceive"
-                @click="receiveOrder(order.id)"
+                @click="openReceiveModal(order)"
               />
             </div>
           </template>
@@ -286,7 +297,146 @@
     />
 
     <!-- 订单详情 Drawer -->
-    
+    <SideDrawer
+      :visible="isOrderDrawerVisible"
+      :title="currentOrderDetail?.po_no || tExt.orderDetailTitle"
+      :icon="ClipboardList"
+      width-class="max-w-[720px]"
+      @close="isOrderDrawerVisible = false"
+    >
+      <div v-if="currentOrderDetail" class="space-y-5 p-6">
+        <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
+          <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailSupplier }}</p>
+              <p class="mt-1 font-bold text-primary">{{ getSupplierName(currentOrderDetail.supplier_id) }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailStatus }}</p>
+              <p class="mt-1 font-bold" :class="orderStatusTextClass(currentOrderDetail)">
+                {{ orderStatusLabel(currentOrderDetail) }}
+              </p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailCreated }}</p>
+              <p class="mt-1 font-mono text-secondary">{{ formatDate(currentOrderDetail.created_at) }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailExpected }}</p>
+              <p class="mt-1 font-mono" :class="isOrderOverdue(currentOrderDetail) ? 'font-bold text-danger' : 'text-secondary'">
+                {{ currentOrderDetail.expected_date ? formatDate(currentOrderDetail.expected_date) : tExt.noExpectedDate }}
+              </p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailTerms }}</p>
+              <p class="mt-1 font-mono text-secondary">{{ currentOrderDetail.payment_terms_days ?? 0 }} {{ $tv("días") }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailInvoice }}</p>
+              <p class="mt-1 font-mono text-secondary">{{ currentOrderDetail.supplier_invoice_no || "—" }}</p>
+            </div>
+          </div>
+          <div v-if="currentOrderDetail.notes" class="mt-4 border-t border-line/70 pt-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ tExt.detailNotes }}</p>
+            <p class="mt-1 whitespace-pre-wrap text-xs leading-5 text-secondary">{{ currentOrderDetail.notes }}</p>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-line bg-surface p-4">
+          <div class="mb-3 flex items-center justify-between">
+            <p class="text-xs font-bold uppercase tracking-wider text-muted">{{ tExt.receiveProgress }}</p>
+            <span class="font-mono text-xs font-bold text-accent">{{ orderProgressPercent(currentOrderDetail) }}%</span>
+          </div>
+          <div class="h-2 overflow-hidden rounded-full bg-surface-muted">
+            <div class="h-full rounded-full bg-accent transition-all duration-500" :style="{ width: orderProgressPercent(currentOrderDetail) + '%' }"></div>
+          </div>
+          <div class="mt-3 grid grid-cols-3 gap-3 text-xs">
+            <div>
+              <p class="text-muted">{{ tExt.detailOrderedAmount }}</p>
+              <p class="mt-1 font-mono font-bold text-primary">{{ formatMoney(currentOrderDetail.total_amount_usd) }}</p>
+            </div>
+            <div>
+              <p class="text-muted">{{ tExt.detailReceivedAmount }}</p>
+              <p class="mt-1 font-mono font-bold text-success">{{ formatMoney(orderReceivedAmount(currentOrderDetail)) }}</p>
+            </div>
+            <div>
+              <p class="text-muted">{{ tExt.detailPending }}</p>
+              <p class="mt-1 font-mono font-bold text-warning">{{ formatMoney(orderPendingAmount(currentOrderDetail)) }}</p>
+            </div>
+          </div>
+          <div v-if="orderReceivedAmount(currentOrderDetail) > 0" class="mt-4 grid grid-cols-3 gap-3 border-t border-line/70 pt-3 text-[11px]">
+            <div>
+              <p class="text-muted">{{ $tv("Pagado") }}</p>
+              <p class="mt-1 font-mono font-bold text-success">{{ formatMoney(currentOrderDetail.paid_amount_usd || 0) }}</p>
+            </div>
+            <div>
+              <p class="text-muted">{{ $tv("Saldo") }}</p>
+              <p class="mt-1 font-mono font-bold" :class="orderUnpaidAmount(currentOrderDetail) > 0 ? 'text-warning' : 'text-success'">
+                {{ formatMoney(orderUnpaidAmount(currentOrderDetail)) }}
+              </p>
+            </div>
+            <div>
+              <p class="text-muted">{{ $tv("Vencimiento") }}</p>
+              <p class="mt-1 font-bold text-secondary">
+                {{ orderPaymentStatusLabel(currentOrderDetail.payment_status) }}
+                <span v-if="currentOrderDetail.due_date" class="font-mono font-normal text-muted">· {{ formatDate(currentOrderDetail.due_date) }}</span>
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="mb-2 flex items-center justify-between">
+            <h4 class="text-sm font-bold text-primary">{{ tExt.detailLines }}</h4>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ parsedDetailItems.length }} SKUs</span>
+          </div>
+          <div class="overflow-hidden rounded-xl border border-line">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-surface-muted text-secondary">
+                <tr class="uppercase tracking-wider">
+                  <th class="px-3 py-2 font-bold">{{ $tv("Producto") }}</th>
+                  <th class="px-3 py-2 text-center font-bold">{{ tExt.orderedQty }}</th>
+                  <th class="px-3 py-2 text-center font-bold">{{ tExt.detailReceived }}</th>
+                  <th class="px-3 py-2 text-center font-bold">{{ tExt.detailPending }}</th>
+                  <th class="px-3 py-2 text-right font-bold">{{ $tv("Subtotal") }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(item, index) in parsedDetailItems" :key="index" class="border-t border-line/60">
+                  <td class="px-3 py-2">
+                    <p class="font-bold text-primary">{{ item.name }}</p>
+                    <p class="font-mono text-[10px] text-muted">{{ item.oem }} · {{ item.brand || "GENERAL" }}</p>
+                  </td>
+                  <td class="px-3 py-2 text-center font-mono text-secondary">{{ item.quantity }}</td>
+                  <td class="px-3 py-2 text-center font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</td>
+                  <td class="px-3 py-2 text-center font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</td>
+                  <td class="px-3 py-2 text-right font-mono text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-between gap-3 border-t border-line bg-surface px-6 py-4">
+          <AppButton variant="secondary" size="md" :icon="Printer" @click="printA4PurchaseOrder(currentOrderDetail)">
+            {{ tExt.btnPrintA4 }}
+          </AppButton>
+          <div class="flex items-center gap-3">
+            <AppButton variant="secondary" size="md" @click="isOrderDrawerVisible = false">{{ $tv('Cerrar') }}</AppButton>
+            <AppButton
+              v-if="canReceiveOrder(currentOrderDetail)"
+              variant="primary"
+              size="md"
+              :icon="packageCheckIcon"
+              @click="openReceiveModal(currentOrderDetail)"
+            >
+              {{ tExt.receiveTitle }}
+            </AppButton>
+          </div>
+        </div>
+      </template>
+    </SideDrawer>
 
     <!-- 补货详情 Drawer -->
     
@@ -356,6 +506,36 @@
                 :placeholder="tExt.poRefPlaceholder"
               />
             </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0 mb-4">
+            <BaseInput
+              v-model="poForm.expected_date"
+              type="date"
+              :label="tExt.expectedDateLabel"
+            />
+            <BaseInput
+              v-model.number="poForm.payment_terms_days"
+              type="number"
+              min="0"
+              max="365"
+              :label="tExt.termsLabel"
+            />
+            <BaseInput
+              v-model="poForm.supplier_invoice_no"
+              :label="tExt.invoiceNoLabel"
+              :placeholder="tExt.optional"
+            />
+          </div>
+
+          <div class="shrink-0 mb-4">
+            <label class="mb-1.5 block text-xs font-bold text-muted uppercase">{{ tExt.notesLabel }}</label>
+            <textarea
+              v-model="poForm.notes"
+              rows="2"
+              :placeholder="tExt.poMetaHint"
+              class="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary outline-none transition-colors placeholder:text-muted/60 focus:border-accent"
+            ></textarea>
           </div>
 
           <div class="flex-1 flex flex-col min-h-0">
@@ -482,7 +662,7 @@
           </div>
           <div class="flex items-center gap-3">
             <AppButton variant="secondary" size="md" @click="isCreateModalVisible = false">
-              {{ t.value?.common?.cancel || "Cancel" }}
+              {{ $tv("Cancelar") }}
             </AppButton>
             <AppButton variant="primary" size="md" :loading="isSubmittingPO" @click="submitPO">
               {{ isSubmittingPO ? tExt.creating : tExt.createPoBtn }}
@@ -533,6 +713,95 @@
           <AppButton variant="primary" size="md" :loading="isSavingSupplier" @click="saveNewSupplier">
             {{ tExt.saveSupBtn }}
           </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- 部分收货弹窗 -->
+    <BaseModal
+      :visible="isReceiveModalVisible"
+      :title="tExt.receiveTitle"
+      size="xl"
+      panel-class="w-[90vw] max-w-[820px] h-[80vh] max-h-[780px]"
+      body-class="p-6 flex flex-col min-h-0"
+      @update:visible="isReceiveModalVisible = $event"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised/50 px-4 py-3">
+        <div>
+          <p class="font-mono text-sm font-bold text-accent">{{ receiveOrderRef?.po_no }}</p>
+          <p class="mt-1 text-xs text-muted">{{ getSupplierName(receiveOrderRef?.supplier_id) }}</p>
+        </div>
+        <div class="text-right">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ tExt.receiveTotal }}</p>
+          <p class="font-mono text-xl font-black text-accent">{{ formatMoney(receiveAmount) }}</p>
+        </div>
+      </div>
+
+      <p class="mb-4 shrink-0 text-xs leading-5 text-muted">{{ tExt.receiveSubtitle }}</p>
+
+      <div class="flex-1 overflow-y-auto rounded-xl border border-line">
+        <table class="w-full text-left text-xs">
+          <thead class="sticky top-0 z-10 bg-surface-muted text-secondary">
+            <tr class="uppercase tracking-wider">
+              <th class="px-3 py-2.5 font-bold">{{ $tv("Producto") }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.orderedQty }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.detailReceived }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.detailPending }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.receiveNow }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="line in receiveLines" :key="line.key" class="border-t border-line/60">
+              <td class="px-3 py-2.5">
+                <p class="font-bold text-primary">{{ line.name }}</p>
+                <p class="font-mono text-[10px] text-muted">{{ line.oem }} · {{ line.brand }}</p>
+              </td>
+              <td class="px-3 py-2.5 text-center font-mono text-secondary">{{ line.quantity }}</td>
+              <td class="px-3 py-2.5 text-center font-mono font-bold text-success">{{ line.received }}</td>
+              <td class="px-3 py-2.5 text-center font-mono font-bold text-warning">{{ line.pending }}</td>
+              <td class="px-3 py-2.5">
+                <div class="mx-auto w-24">
+                  <BaseInput
+                    v-model.number="line.receive_qty"
+                    type="number"
+                    min="0"
+                    :max="line.pending"
+                    :disabled="line.pending === 0"
+                    class="text-center"
+                  />
+                  <p v-if="line.receive_qty > line.pending" class="mt-1 text-[10px] font-bold text-danger">
+                    {{ tExt.receiveExcess }}
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <template #footer>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-muted">
+            {{ receivePendingTotal }} {{ tExt.pendingQty }}
+          </p>
+          <div class="flex items-center gap-3">
+            <AppButton variant="secondary" size="md" :disabled="!receiveHasPending" @click="fillReceiveAll">
+              {{ tExt.receiveAll }}
+            </AppButton>
+            <AppButton variant="secondary" size="md" @click="isReceiveModalVisible = false">
+              {{ $tv("Cancelar") }}
+            </AppButton>
+            <AppButton
+              variant="primary"
+              size="md"
+              :icon="packageCheckIcon"
+              :loading="isReceiving"
+              :disabled="!receivePayloadValid"
+              @click="submitReceive"
+            >
+              {{ isReceiving ? tExt.receiving : tExt.receiveConfirm }}
+            </AppButton>
+          </div>
         </div>
       </template>
     </BaseModal>
@@ -663,6 +932,7 @@ import {
   FileText,
   Building2,
   ClipboardList,
+  PackageCheck,
   X,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
@@ -683,6 +953,8 @@ import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney } from "../utils/money";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
+
+const packageCheckIcon = PackageCheck;
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
@@ -712,6 +984,8 @@ const tExt = computed(() => {
     emptyHistory: "No hay historial de órdenes",
     stReceived: "Cargado al inventario",
     stPending: "Pendiente",
+    stPartial: "Parcialmente recibida",
+    stOverdue: "Vencida",
     stCancelled: "Anulado",
     btnDetail: "Detalle",
     btnVoid: "Anular",
@@ -743,6 +1017,11 @@ const tExt = computed(() => {
     totalAmount: "Costo Total",
     suggestionDetailTitle: "Detalle de Reabastecimiento",
     createPoTitle: "Nueva Orden de Compra (PO)",
+    expectedDateLabel: "Fecha estimada de llegada",
+    termsLabel: "Días de crédito",
+    invoiceNoLabel: "Nro. Factura Proveedor",
+    notesLabel: "Notas",
+    poMetaHint: "Opcional: estos datos se guardan con la orden y se usan al recibir.",
     phSupplier: "Buscar o seleccionar proveedor...",
     noSupplierFound: 'No encontrado, use "+Nuevo"',
     newSupBtn: "Nuevo",
@@ -776,6 +1055,42 @@ const tExt = computed(() => {
     confirmVoidMsg: "¿Anular esta orden? No se puede deshacer.",
     confirmReceiveTitle: "Confirmar carga de inventario",
     confirmReceiveMsg: "¿Confirmar carga de inventario? El inventario aumentará.",
+    receiveTitle: "Recibir mercancía",
+    receiveSubtitle: "Indique la cantidad real recibida. Solo se cargará al inventario lo que registre aquí.",
+    receiveAll: "Recibir todo",
+    receiveConfirm: "Confirmar recepción",
+    receiving: "Procesando...",
+    orderedQty: "Ordenado",
+    receivedQty: "Recibido",
+    pendingQty: "Pendiente por recibir",
+    receiveNow: "Recibir ahora",
+    receiveTotal: "Total a recibir",
+    receiveProgress: "Progreso de recepción",
+    receiveNothing: "Nada pendiente por recibir",
+    receiveExcess: "La cantidad no puede superar lo pendiente",
+    receiveSuccess: "Recepción registrada",
+    receivePartialSuccess: "Recepción parcial registrada",
+    detailOverview: "Resumen de la orden",
+    detailLines: "Productos",
+    detailReceived: "Recibido",
+    detailPending: "Pendiente por recibir",
+    detailProgress: "Progreso",
+    detailExpected: "Llegada estimada",
+    detailTerms: "Días de crédito",
+    detailInvoice: "Factura proveedor",
+    detailNotes: "Notas",
+    detailPayment: "Estado de pago",
+    payPaid: "Pagado",
+    payPartial: "Pago parcial",
+    payUnpaid: "Sin pagar",
+    detailCreated: "Creada",
+    detailReceivedAt: "Última recepción",
+    detailReceivedAmount: "Monto recibido",
+    detailOrderedAmount: "Monto ordenado",
+    detailSupplier: "Proveedor",
+    detailStatus: "Estado",
+    overdueShort: "Vencida",
+    noExpectedDate: "Sin fecha",
     toastNoName: "Ingrese el nombre del proveedor",
     toastSupCreated: "Proveedor creado",
     toastOrderVoided: "Orden anulada",
@@ -815,7 +1130,9 @@ const displayedOrders = computed(() => {
 
   // 1. 子Tab过滤
   if (orderSubTab.value === "current") {
-    result = result.filter((o) => o.status === "PENDING");
+    result = result.filter(
+      (o) => o.status === "PENDING" || o.status === "PARTIALLY_RECEIVED",
+    );
   } else {
     result = result.filter(
       (o) => o.status === "RECEIVED" || o.status === "CANCELLED",
@@ -1055,7 +1372,15 @@ const currentSuggestion = ref(null);
 
 const isCreateModalVisible = ref(false);
 const isSubmittingPO = ref(false);
-const poForm = ref({ supplier_name: "", po_no: "", items: [] });
+const poForm = ref({
+  supplier_name: "",
+  po_no: "",
+  expected_date: "",
+  payment_terms_days: 30,
+  supplier_invoice_no: "",
+  notes: "",
+  items: [],
+});
 const showSupplierDropdown = ref(false);
 
 const isSupplierModalVisible = ref(false);
@@ -1122,6 +1447,206 @@ const parsedDetailItems = computed(() => {
     return [];
   }
 });
+
+const isReceiveModalVisible = ref(false);
+const receiveOrderRef = ref(null);
+const receiveLines = ref([]);
+const isReceiving = ref(false);
+
+const orderItemKey = (oem, brand) =>
+  `${String(oem || "").trim().toUpperCase()}::${String(brand || "GENERAL").trim().toUpperCase() || "GENERAL"}`;
+
+const parseReceivedMap = (order) => {
+  if (!order?.received_items_json) return {};
+  try {
+    return JSON.parse(order.received_items_json).reduce((map, item) => {
+      if (item.received_quantity === undefined || item.received_quantity === null) {
+        return map;
+      }
+      map[orderItemKey(item.oem, item.brand)] = Number(item.received_quantity || 0);
+      return map;
+    }, {});
+  } catch {
+    return {};
+  }
+};
+
+const receivedQtyForItem = (order, item) => {
+  const key = orderItemKey(item.oem, item.brand);
+  const map = parseReceivedMap(order);
+  if (key in map) return map[key];
+  if (order?.status === "RECEIVED") return Number(item.quantity || 0);
+  return 0;
+};
+
+const pendingQtyForItem = (order, item) =>
+  Math.max(0, Number(item.quantity || 0) - receivedQtyForItem(order, item));
+
+const orderReceivedAmount = (order) => {
+  if (Number(order?.received_amount_usd) > 0) return Number(order.received_amount_usd);
+  if (order?.status === "RECEIVED") return Number(order.total_amount_usd || 0);
+  return 0;
+};
+
+const orderPendingAmount = (order) =>
+  Math.max(0, Number(order?.total_amount_usd || 0) - orderReceivedAmount(order));
+
+const orderUnpaidAmount = (order) =>
+  Math.max(0, orderReceivedAmount(order) - Number(order?.paid_amount_usd || 0));
+
+const orderPaymentStatusLabel = (status) => {
+  if (status === "PAID") return tExt.value.payPaid;
+  if (status === "PARTIAL") return tExt.value.payPartial;
+  return tExt.value.payUnpaid;
+};
+
+const orderProgressPercent = (order) => {
+  const total = Number(order?.total_amount_usd || 0);
+  if (total <= 0) return 0;
+  return Math.min(100, Math.round((orderReceivedAmount(order) / total) * 100));
+};
+
+const canReceiveOrder = (order) =>
+  order && ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status);
+
+const todayVe = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+
+const isOrderOverdue = (order) =>
+  Boolean(
+    order?.expected_date &&
+      ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status) &&
+      order.expected_date < todayVe()
+  );
+
+const orderStatusLabel = (order) => {
+  if (!order) return "";
+  if (order.status === "RECEIVED") return tExt.value.stReceived;
+  if (order.status === "PARTIALLY_RECEIVED") return tExt.value.stPartial;
+  if (order.status === "PENDING") return tExt.value.stPending;
+  return tExt.value.stCancelled;
+};
+
+const orderStatusTextClass = (order) => {
+  if (order?.status === "RECEIVED") return "text-success";
+  if (order?.status === "PARTIALLY_RECEIVED") return "text-accent";
+  if (order?.status === "PENDING") return "text-warning";
+  return "text-muted";
+};
+
+const receiveAmount = computed(() =>
+  receiveLines.value.reduce(
+    (sum, line) =>
+      sum + Number(line.receive_qty || 0) * Number(line.unit_price || 0),
+    0,
+  ),
+);
+
+const receivePendingTotal = computed(() =>
+  receiveLines.value.reduce((sum, line) => sum + Number(line.pending || 0), 0),
+);
+
+const receiveHasPending = computed(() =>
+  receiveLines.value.some((line) => Number(line.pending || 0) > 0),
+);
+
+const receivePayloadValid = computed(() => {
+  if (!receiveLines.value.some((line) => Number(line.receive_qty || 0) > 0)) {
+    return false;
+  }
+  return receiveLines.value.every((line) => {
+    const qty = Number(line.receive_qty || 0);
+    return (
+      Number.isInteger(qty) &&
+      qty >= 0 &&
+      qty <= Number(line.pending || 0)
+    );
+  });
+});
+
+const openReceiveModal = (order) => {
+  if (!canReceiveOrder(order)) return;
+  receiveOrderRef.value = order;
+  receiveLines.value = parsedItemsFromOrder(order).map((item) => {
+    const received = receivedQtyForItem(order, item);
+    const pending = Math.max(0, Number(item.quantity || 0) - received);
+    return {
+      key: orderItemKey(item.oem, item.brand),
+      oem: item.oem,
+      name: item.name,
+      brand: item.brand || "GENERAL",
+      unit_price: Number(item.unit_price || 0),
+      quantity: Number(item.quantity || 0),
+      received,
+      pending,
+      receive_qty: pending,
+    };
+  });
+  isReceiveModalVisible.value = true;
+};
+
+const parsedItemsFromOrder = (order) => {
+  if (!order?.items_json) return [];
+  try {
+    return JSON.parse(order.items_json);
+  } catch {
+    return [];
+  }
+};
+
+const fillReceiveAll = () => {
+  receiveLines.value.forEach((line) => {
+    line.receive_qty = line.pending;
+  });
+};
+
+const submitReceive = async () => {
+  if (!receivePayloadValid.value || !receiveOrderRef.value) return;
+  const order = receiveOrderRef.value;
+  isReceiving.value = true;
+  try {
+    const payload = {
+      items: receiveLines.value
+        .filter((line) => Number(line.receive_qty) > 0)
+        .map((line) => ({
+          oem: line.oem,
+          brand: line.brand,
+          quantity: Number(line.receive_qty),
+        })),
+    };
+    const res = await apiFetch(`/api/purchase-orders/${order.id}/receive`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    showToast(
+      data.po_status === "RECEIVED"
+        ? tExt.value.receiveSuccess
+        : tExt.value.receivePartialSuccess,
+      "success",
+    );
+    isReceiveModalVisible.value = false;
+    await fetchOrders();
+    await fetchParts();
+    await fetchSuppliers();
+    const refreshed = ordersList.value.find((item) => item.id === order.id);
+    if (refreshed) {
+      currentOrderDetail.value = refreshed;
+      receiveOrderRef.value = refreshed;
+    }
+    if (refreshed?.status === "RECEIVED") {
+      isOrderDrawerVisible.value = false;
+    }
+  } catch (e) {
+    showToast(t.value?.common_extra?.updateError || "Error al actualizar", "error");
+  } finally {
+    isReceiving.value = false;
+  }
+};
 
 const cancelOrder = (id) => {
   showConfirm(
@@ -1246,32 +1771,16 @@ const generatePOFromSuggestions = () => {
   }
 };
 
-const receiveOrder = (id) => {
-  showConfirm(
-    tExt.value.confirmReceiveTitle,
-    tExt.value.confirmReceiveMsg,
-    async () => {
-      try {
-        const res = await apiFetch(`/api/purchase-orders/${id}/receive`, {
-          method: "POST",
-        });
-        if (res.ok) {
-          showToast("" + tExt.value.toastReceiveSuccess);
-          fetchOrders();
-          await fetchParts();
-          await fetchSuppliers();
-          if (currentOrderDetail.value?.id === id)
-            isOrderDrawerVisible.value = false;
-        }
-      } catch (e) {
-        showToast(t.value?.common_extra?.updateError || "Error al actualizar");
-      }
-    },
-  );
-};
-
 const openCreateModal = () => {
-  poForm.value = { supplier_name: "", po_no: "", items: [] };
+  poForm.value = {
+    supplier_name: "",
+    po_no: "",
+    expected_date: "",
+    payment_terms_days: 30,
+    supplier_invoice_no: "",
+    notes: "",
+    items: [],
+  };
   addPOLine();
   showSupplierDropdown.value = false;
   isCreateModalVisible.value = true;
@@ -1309,6 +1818,9 @@ const filteredSuppliers = computed(() => {
 
 const selectSupplier = (sup) => {
   poForm.value.supplier_name = sup.name;
+  if (sup.payment_terms !== undefined && sup.payment_terms !== null) {
+    poForm.value.payment_terms_days = Number(sup.payment_terms);
+  }
   showSupplierDropdown.value = false;
 };
 
@@ -1397,6 +1909,14 @@ const submitPO = async () => {
     const payload = {
       supplier_name: finalSupplierName,
       po_no: poForm.value.po_no.trim() || null,
+      expected_date: poForm.value.expected_date || null,
+      payment_terms_days:
+        poForm.value.payment_terms_days === "" ||
+        poForm.value.payment_terms_days === null
+          ? null
+          : Number(poForm.value.payment_terms_days),
+      supplier_invoice_no: poForm.value.supplier_invoice_no.trim() || null,
+      notes: poForm.value.notes.trim() || null,
       items: validItems.map((i) => ({
         oem: i.oem,
         name: i.name,

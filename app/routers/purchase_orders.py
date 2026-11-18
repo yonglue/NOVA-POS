@@ -28,7 +28,7 @@ from app.models import (
 from app.services.aging import get_ap_aging, parse_as_of, utc_to_ve_date
 from fastapi.responses import StreamingResponse
 from app.services.supplier_statement_pdf import generate_supplier_statement
-from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload
+from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload, ReceivePurchaseOrderRequest
 from app.services.numbering import make_po_no
 from app.services.audit import log_action
 import app.services.purchase_receive as purchase_receive
@@ -199,7 +199,7 @@ def pay_supplier(
         select(PurchaseOrder)
         .where(
             PurchaseOrder.supplier_id == sup.id,
-            PurchaseOrder.status == "RECEIVED",
+            PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED"]),
             PurchaseOrder.payment_status.in_(["UNPAID", "PARTIAL"])
         )
         .order_by(PurchaseOrder.created_at.asc())
@@ -209,19 +209,16 @@ def pay_supplier(
         if remaining_to_allocate <= 0:
             break
         
-        po_unpaid = po.total_amount_usd - po.paid_amount_usd
+        po_payable = round(float(po.payable_amount_usd or 0.0), 2)
+        po_unpaid = round(po_payable - float(po.paid_amount_usd or 0.0), 2)
         if po_unpaid <= 0:
             continue
-            
-        before_paid = po.paid_amount_usd
-        if remaining_to_allocate >= po_unpaid:
-            po.paid_amount_usd = po.total_amount_usd
-            po.payment_status = "PAID"
-            remaining_to_allocate -= po_unpaid
-        else:
-            po.paid_amount_usd += remaining_to_allocate
-            po.payment_status = "PARTIAL"
-            remaining_to_allocate = 0
+
+        before_paid = float(po.paid_amount_usd or 0.0)
+        allocated = round(min(float(remaining_to_allocate), po_unpaid), 2)
+        po.paid_amount_usd = round(before_paid + allocated, 2)
+        po.payment_status = "PAID" if po.paid_amount_usd >= po_payable - 0.009 else "PARTIAL"
+        remaining_to_allocate = round(float(remaining_to_allocate) - allocated, 2)
         
         allocation_amount = round(po.paid_amount_usd - before_paid, 2)
         session.add(SupplierPaymentAllocation(
@@ -236,7 +233,7 @@ def pay_supplier(
             "po_no": po.po_no,
             "amount": allocation_amount,
             "status": po.payment_status,
-            "unpaid_remaining": round(po.total_amount_usd - po.paid_amount_usd, 2),
+            "unpaid_remaining": round(po_payable - po.paid_amount_usd, 2),
         })
         session.add(po)
 
@@ -295,11 +292,20 @@ def create_purchase_order(
 
     total_amount_usd = total_amount_cents / 100
 
+    terms_days = (
+        int(payload.payment_terms_days)
+        if payload.payment_terms_days is not None
+        else int(supplier.payment_terms if supplier.payment_terms is not None else 30)
+    )
     po = PurchaseOrder(
         po_no=po_no,
         supplier_id=supplier.id,
         status="PENDING",
         total_amount_usd=total_amount_usd,
+        expected_date=payload.expected_date,
+        payment_terms_days=terms_days,
+        supplier_invoice_no=(payload.supplier_invoice_no or "").strip() or None,
+        notes=(payload.notes or "").strip() or None,
         items_json=json.dumps(items_snapshot, ensure_ascii=False),
     )
     session.add(po)
@@ -312,7 +318,7 @@ def create_purchase_order(
         username=actor.username,
         role=actor.role,
         action="CREATE_PURCHASE_ORDER",
-        details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, total estimado: ${total_amount_usd:.2f}",
+        details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, total estimado: ${total_amount_usd:.2f}, llegada estimada: {payload.expected_date or 'N/A'}",
     )
 
     return {"status": "success", "po_id": po_id, "po_no": po_no, "message": "Orden de compra creada (pendiente de recepción)"}
@@ -322,7 +328,7 @@ def create_purchase_order(
 def cancel_purchase_order(
     po_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("procurement:view"))
+    actor: Actor = Depends(RequirePermission("procurement:manage"))
 ):
     po = session.get(PurchaseOrder, po_id)
     if not po:
@@ -340,64 +346,173 @@ def cancel_purchase_order(
 
 @router.post("/api/purchase-orders/{po_id}/receive")
 def receive_purchase_order(
-    po_id: int, 
+    po_id: int,
+    payload: Optional[ReceivePurchaseOrderRequest] = None,
     actor: Actor = Depends(RequirePermission("procurement:manage")),
-    session: Session = Depends(get_session)
+    session: Session = Depends(get_session),
 ):
+    """收货：支持整单收货和部分收货；库存/成本/应付只按实收数量入账。"""
     try:
-        # 1. 抢占 PO 状态，防止并发重复收货
-        claimed = session.exec(
-            update(PurchaseOrder)
-            .where(PurchaseOrder.id == po_id, PurchaseOrder.status == "PENDING")
-            .values(status="RECEIVING")
-        )
-        if claimed.rowcount == 0:
-            po_check = session.get(PurchaseOrder, po_id)
-            if not po_check:
-                raise HTTPException(status_code=404, detail=t("PO_NOT_FOUND"))
+        # 行锁串行化同一采购单的并发收货，避免两笔请求重复加库存。
+        po = session.exec(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.id == po_id)
+            .with_for_update()
+        ).first()
+        if not po:
+            raise HTTPException(status_code=404, detail=t("PO_NOT_FOUND"))
+        if po.status == "RECEIVED":
             raise HTTPException(status_code=400, detail=t("PO_ALREADY_RECEIVED"))
+        if po.status not in ("PENDING", "PARTIALLY_RECEIVED"):
+            raise HTTPException(
+                status_code=400,
+                detail=t("PO_STATUS_NOT_RECEIVABLE", status=po.status),
+            )
 
-        po = session.get(PurchaseOrder, po_id)
         supplier = session.get(Supplier, po.supplier_id)
+        parsed_items, _total_order_amount = purchase_receive.parse_po_items(po.items_json)
 
-        # 2. 解析并校验明细
-        parsed_items, total_order_amount = purchase_receive.parse_po_items(po.items_json)
+        def item_key(oem, brand):
+            return (
+                (oem or "").strip().upper(),
+                (brand or "GENERAL").strip().upper() or "GENERAL",
+            )
 
-        # 3. 循环处理商品入库、更新成本和记录流水
+        ordered = {}
         for item in parsed_items:
+            ordered[item_key(item["oem"], item["brand"])] = item
+
+        received_map = {}
+        if po.received_items_json:
+            try:
+                for item in json.loads(po.received_items_json):
+                    key = item_key(item.get("oem"), item.get("brand"))
+                    received_map[key] = int(item.get("received_quantity") or 0)
+            except Exception:
+                received_map = {}
+
+        requested = {}
+        # payload.items 为空（如旧客户端发送 {}）时按“收剩余全部”兼容处理。
+        if payload is not None and payload.items:
+            for line in payload.items:
+                key = item_key(line.oem, line.brand)
+                if key not in ordered:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=t("PO_RECEIVE_ITEM_NOT_FOUND", oem=line.oem),
+                    )
+                requested[key] = requested.get(key, 0) + int(line.quantity)
+        else:
+            # 兼容旧调用：不带明细时整单收剩余数量。
+            for key, item in ordered.items():
+                remaining = int(item["quantity"]) - received_map.get(key, 0)
+                if remaining > 0:
+                    requested[key] = remaining
+
+        receive_rows = []
+        received_amount_cents = 0
+        for key, item in ordered.items():
+            qty = int(requested.get(key, 0))
+            if qty <= 0:
+                continue
+            remaining = int(item["quantity"]) - received_map.get(key, 0)
+            if qty > remaining:
+                raise HTTPException(
+                    status_code=400,
+                    detail=t("PO_RECEIVE_EXCEEDS", oem=item["oem"], pending=remaining),
+                )
+            line_total = (
+                Decimal(str(item["unit_price"])) * Decimal(str(qty))
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            receive_rows.append({
+                "key": key,
+                "item": item,
+                "quantity": qty,
+                "line_total": float(line_total),
+            })
+            received_amount_cents += int(line_total * 100)
+
+        if not receive_rows:
+            raise HTTPException(status_code=400, detail=t("PO_RECEIVE_EMPTY"))
+
+        for row in receive_rows:
+            item = row["item"]
             purchase_receive.process_part_receive(
                 session,
-                item,
+                {
+                    **item,
+                    "quantity": row["quantity"],
+                    "line_total": row["line_total"],
+                },
                 supplier.name if supplier else "Unknown Supplier",
                 actor.username,
             )
+            key = row["key"]
+            received_map[key] = received_map.get(key, 0) + row["quantity"]
 
-        # 4. 更新供应商应付账款
-        purchase_receive.update_supplier_debt(session, supplier, total_order_amount)
+        received_amount = Decimal(received_amount_cents) / Decimal("100")
+        purchase_receive.update_supplier_debt(session, supplier, received_amount)
 
-        # 5. 更新 PO 状态与账期
-        terms_days = supplier.payment_terms if supplier else 30
-        po.due_date = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=terms_days)
-        po.payment_status = "UNPAID"
-        po.paid_amount_usd = 0.0
-        po.status = "RECEIVED"
+        received_snapshot = []
+        fully_received = True
+        for key, item in ordered.items():
+            received_qty = received_map.get(key, 0)
+            if received_qty < int(item["quantity"]):
+                fully_received = False
+            received_snapshot.append({
+                **item,
+                "received_quantity": received_qty,
+                "received_line_total": round(
+                    float(Decimal(str(item["unit_price"])) * Decimal(str(received_qty))), 2
+                ),
+            })
+
+        po.received_amount_usd = round(
+            float(po.received_amount_usd or 0.0) + float(received_amount), 2
+        )
+        po.received_items_json = json.dumps(received_snapshot, ensure_ascii=False)
         po.received_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        po.status = "RECEIVED" if fully_received else "PARTIALLY_RECEIVED"
+        if po.due_date is None:
+            terms_days = int(po.payment_terms_days or 0)
+            po.due_date = po.received_at + timedelta(days=terms_days)
+
+        paid = float(po.paid_amount_usd or 0.0)
+        if paid >= float(po.received_amount_usd) - 0.009:
+            po.payment_status = "PAID"
+        elif paid > 0.009:
+            po.payment_status = "PARTIAL"
+        else:
+            po.payment_status = "UNPAID"
+
         session.add(po)
-        
         session.commit()
 
+        status_label = "completa" if fully_received else "parcial"
         log_action(
             session=session,
             username=actor.username,
             role=actor.role,
             action="RECEIVE_PURCHASE_ORDER",
-            details=f"Recepción de compra completada: {po.po_no}, proveedor: {supplier.name if supplier else 'Desconocido'}, total: ${total_order_amount:.2f}",
+            details=(
+                f"Recepción {status_label} de compra: {po.po_no}, "
+                f"proveedor: {supplier.name if supplier else 'Desconocido'}, "
+                f"recibido ahora: ${float(received_amount):.2f}, "
+                f"acumulado: ${po.received_amount_usd:.2f}, estado: {po.status}"
+            ),
         )
 
         return {
             "status": "success",
             "po_id": po_id,
-            "message": "Recepción exitosa: stock incrementado, movimiento registrado, cuenta por pagar acumulada",
+            "po_status": po.status,
+            "received_now_usd": float(received_amount),
+            "received_total_usd": po.received_amount_usd,
+            "message": (
+                "Recepción completa: stock, costo y cuenta por pagar actualizados"
+                if fully_received
+                else "Recepción parcial registrada: stock, costo y cuenta por pagar actualizados según lo recibido"
+            ),
         }
 
     except HTTPException:

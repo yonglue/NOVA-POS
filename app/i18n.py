@@ -335,6 +335,26 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '该采购单已收货或正在处理，不能重复',
         "en": 'This PO already received or in progress, cannot repeat',
     },
+    'PO_STATUS_NOT_RECEIVABLE': {
+        "es": 'La orden está {status} y no se puede recibir',
+        "zh": '采购单当前状态为 {status}，不能收货',
+        "en": 'PO is {status} and cannot be received',
+    },
+    'PO_RECEIVE_EMPTY': {
+        "es": 'Debe indicar al menos una cantidad a recibir',
+        "zh": '至少填写一行收货数量',
+        "en": 'Enter at least one quantity to receive',
+    },
+    'PO_RECEIVE_ITEM_NOT_FOUND': {
+        "es": 'El producto {oem} no pertenece a esta orden',
+        "zh": '商品 {oem} 不属于该采购单',
+        "en": 'Product {oem} does not belong to this PO',
+    },
+    'PO_RECEIVE_EXCEEDS': {
+        "es": 'La cantidad recibida de {oem} excede lo pendiente ({pending})',
+        "zh": '商品 {oem} 的收货数量超过待收数量（{pending}）',
+        "en": 'Received quantity for {oem} exceeds pending ({pending})',
+    },
     'PO_PARSE_FAILED': {
         "es": 'Error al analizar detalles de la orden: {error}',
         "zh": '解析采购明细失败: {error}',

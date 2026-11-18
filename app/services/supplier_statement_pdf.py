@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import io
 from app.database import engine
 from sqlmodel import Session
-from datetime import datetime
+from datetime import datetime, timedelta
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -106,14 +106,15 @@ def generate_supplier_statement(
     normal_style = ParagraphStyle('Normal', parent=styles['Normal'], fontName=FONT_NAME, fontSize=9, leading=13)
     box_style = ParagraphStyle('BoxText', parent=normal_style, fontSize=9.5, leading=15, textColor=colors.HexColor("#334155"))
     
-    now = datetime.now(ZoneInfo('America/Caracas'))
+    # 账期比较统一用日期，避免数据库 datetime 的 aware/naive 差异影响逾期判断。
+    today_ve = datetime.now(ZoneInfo('America/Caracas')).date()
     total_overdue = 0.0
     unpaid_pos = []
     for o in orders:
         if o.payment_status != "PAID":
             unpaid_pos.append(o)
-            if o.due_date and o.due_date < now:
-                total_overdue += (o.total_amount_usd - o.paid_amount_usd)
+            if o.due_date and o.due_date.date() < today_ve:
+                total_overdue += (o.payable_amount_usd - o.paid_amount_usd)
                 
     company_info_content = [
         Paragraph(f"<b>{company_name}</b>", ParagraphStyle('CName', parent=box_style, fontSize=11, textColor=colors.HexColor("#0f172a"))),
@@ -173,14 +174,15 @@ def generate_supplier_statement(
     row_style = ParagraphStyle('RowStyle', parent=normal_style, fontSize=9, leading=12)
     
     for o in unpaid_pos:
-        unpaid_amt = o.total_amount_usd - o.paid_amount_usd
+        payable_amt = o.payable_amount_usd
+        unpaid_amt = payable_amt - o.paid_amount_usd
         due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else "-"
         created_str = o.created_at.strftime("%Y-%m-%d")
         received_str = o.received_at.strftime("%Y-%m-%d") if o.received_at else created_str
         
         dias_vencidos_str = "0"
         if o.due_date:
-            days = (now - o.due_date).days
+            days = (today_ve - o.due_date.date()).days
             if days > 0:
                 dias_vencidos_str = f"<font color='red'><b>{days}</b></font>"
                 
@@ -190,7 +192,7 @@ def generate_supplier_statement(
             Paragraph(received_str, row_style), 
             Paragraph(due_date_str, row_style),
             Paragraph(dias_vencidos_str, row_style),
-            Paragraph(f"${o.total_amount_usd:,.2f}", row_style),
+            Paragraph(f"${payable_amt:,.2f}", row_style),
             Paragraph(f"${o.paid_amount_usd:,.2f}", row_style),
             Paragraph(f"<font color='red'><b>${unpaid_amt:,.2f}</b></font>", row_style)
         ])

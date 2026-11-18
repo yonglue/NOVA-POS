@@ -214,16 +214,32 @@ class PurchaseOrder(SQLModel, table=True):
     supplier_id: int = Field(foreign_key="suppliers.id")
     status: str = Field(default="PENDING", max_length=30)
     total_amount_usd: float = Field(default=0.0)
+    received_amount_usd: float = Field(default=0.0)   # 已收货金额（部分收货时小于订单总额）
     paid_amount_usd: float = Field(default=0.0)       # 已付金额
     payment_status: str = Field(default="UNPAID", max_length=30) # UNPAID / PARTIAL / PAID
     due_date: Optional[NaiveDatetime] = Field(default=None)      # 到期日
+    expected_date: Optional[date] = Field(default=None)          # 预计到货日
+    payment_terms_days: int = Field(default=30)                  # 下单时账期快照
+    supplier_invoice_no: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default=None)
     items_json: str
+    received_items_json: Optional[str] = Field(default=None)
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     )
     received_at: Optional[NaiveDatetime] = Field(default=None)
 
     supplier: Optional[Supplier] = Relationship(back_populates="purchase_orders")
+
+    @property
+    def payable_amount_usd(self) -> float:
+        """已收货形成的应付金额；老数据按已收货订单回退到订单总额。"""
+        received = float(self.received_amount_usd or 0.0)
+        if received > 0:
+            return received
+        if self.status == "RECEIVED":
+            return float(self.total_amount_usd or 0.0)
+        return 0.0
 
 
 # ══════════════════════════ POS 销售订单 ══════════════════════════

@@ -14,6 +14,10 @@ def test_supplier_statement_pdf(concurrent_client, concurrent_engine):
             supplier_id=sup.id,
             items_json="[]",
             total_amount_usd=100.0,
+            received_amount_usd=100.0,
+            paid_amount_usd=0.0,
+            payment_status="UNPAID",
+            due_date=datetime(2026, 1, 1),
             status="RECEIVED",
         )
         s.add(po)

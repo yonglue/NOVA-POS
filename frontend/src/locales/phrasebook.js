@@ -1341,4 +1341,46 @@ export const PHRASEBOOK = {
   "Actualizar tasa BCV": { zh: "刷新 BCV 汇率", en: "Refresh BCV rate" },
   "Tasa BCV": { zh: "BCV 汇率", en: "BCV Rate" },
 
+
+  "Parcialmente recibida": { zh: "部分收货", en: "Partially received" },
+  "Vencida sin recibir": { zh: "逾期未到货", en: "Overdue, not received" },
+  "Fecha estimada de llegada": { zh: "预计到货日", en: "Expected arrival date" },
+  "Días de crédito": { zh: "账期天数", en: "Payment terms (days)" },
+  "Nro. Factura Proveedor": { zh: "供应商发票号", en: "Supplier invoice no." },
+  "Opcional: estos datos se guardan con la orden y se usan al recibir.": { zh: "选填：这些信息会随采购单保存，并在收货时使用。", en: "Optional: saved with the order and used when receiving." },
+  "Recibir mercancía": { zh: "收货", en: "Receive goods" },
+  "Indique la cantidad real recibida. Solo se cargará al inventario lo que registre aquí.": { zh: "请填写本次实际收到的数量，只有这里登记的数量才会入库。", en: "Enter the actual quantity received. Only what you register here is added to stock." },
+  "Recibir todo": { zh: "全部收货", en: "Receive all" },
+  "Confirmar recepción": { zh: "确认收货", en: "Confirm receipt" },
+  "Ordenado": { zh: "订购", en: "Ordered" },
+  "Recibido": { zh: "已收", en: "Received" },
+  "Pendiente por recibir": { zh: "待收", en: "Pending receipt" },
+  "Recibir ahora": { zh: "本次收货", en: "Receive now" },
+  "Total a recibir": { zh: "本次收货金额", en: "Receipt total" },
+  "Progreso de recepción": { zh: "收货进度", en: "Receipt progress" },
+  "Nada pendiente por recibir": { zh: "没有待收数量", en: "Nothing pending to receive" },
+  "La cantidad no puede superar lo pendiente": { zh: "数量不能超过待收数量", en: "Quantity cannot exceed pending amount" },
+  "Recepción registrada": { zh: "收货已登记", en: "Receipt recorded" },
+  "Recepción parcial registrada": { zh: "部分收货已登记", en: "Partial receipt recorded" },
+  "Resumen de la orden": { zh: "采购单摘要", en: "Order summary" },
+  "Progreso": { zh: "进度", en: "Progress" },
+  "Llegada estimada": { zh: "预计到货", en: "Expected arrival" },
+  "Factura proveedor": { zh: "供应商发票", en: "Supplier invoice" },
+  "Estado de pago": { zh: "付款状态", en: "Payment status" },
+  "Creada": { zh: "创建时间", en: "Created" },
+  "Última recepción": { zh: "最后收货时间", en: "Last receipt" },
+  "Monto recibido": { zh: "已收金额", en: "Received amount" },
+  "Monto ordenado": { zh: "订购金额", en: "Ordered amount" },
+  "Vencida": { zh: "已逾期", en: "Overdue" },
+
+
+  "UNPAID": { zh: "未付款", en: "Unpaid" },
+  "PARTIAL": { zh: "部分付款", en: "Partially paid" },
+  "PAID": { zh: "已付款", en: "Paid" },
+
+
+  "Pago parcial": { zh: "部分付款", en: "Partially paid" },
+  "Sin pagar": { zh: "未付款", en: "Unpaid" },
+  "Pagado": { zh: "已付款", en: "Paid" },
+
 };
