@@ -14,103 +14,143 @@
       </div>
     </div>
 
-    <!-- 核心指标卡片网格 -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-      <!-- 卡片 1 (统一主色调底) -->
-      <div
-        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200 flex flex-col justify-between"
-      >
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{
-            t.dashboard.assetTitle
-          }}</span>
-          <div
-            class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent flex items-center justify-center"
-          >
-            <Package :size="20" />
-          </div>
-        </div>
-        <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
-            {{ formatMoney(stats.total_inventory_usd) }}
-          </div>
-          <div class="text-xs text-muted font-mono mt-1">
-            {{ formatBsAmount(stats.total_inventory_bs) }}
-          </div>
-        </div>
+    <!-- 周期摘要标题 + 全站统一日期控件 -->
+    <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-black text-primary tracking-tight">{{ tExt.periodTitle }}</h2>
+        <p class="text-xs text-muted font-medium mt-1">
+          <span class="font-mono">{{ summary.days }}</span> {{ tExt.daysUnit }}
+          <span class="mx-1 text-muted/60">·</span>
+          {{ tExt.periodHint }}
+        </p>
       </div>
+      <BaseDateRange
+        v-model:start-date="trendStart"
+        v-model:end-date="trendEnd"
+        test-id="dashboard-date-range"
+        :clearable="false"
+        :include-all="false"
+        @change="onPeriodChange"
+      />
+    </div>
 
-      <!-- 卡片 2 (统一主色调底) -->
-      <div
-        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200 flex flex-col justify-between"
-      >
+    <!-- 周期核心指标 -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+      <!-- Ventas -->
+      <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent transition-colors duration-200 flex flex-col justify-between">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{
-            t.dashboard.salesTitle
-          }}</span>
-          <div
-            class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent flex items-center justify-center"
-          >
+          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{ tExt.salesPeriod }}</span>
+          <div class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent flex items-center justify-center">
             <TrendingUp :size="20" />
           </div>
         </div>
         <div class="mt-4">
           <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
-            {{ formatMoney(stats.total_sales_usd) }}
+            {{ formatMoney(summary.sales_usd) }}
           </div>
           <div class="text-xs text-muted font-mono mt-1">
-            {{ formatBsAmount(stats.total_sales_bs) }}
+            {{ formatBsAmount(summary.sales_bs) }}
+          </div>
+          <div class="text-[11px] font-mono mt-1.5 flex items-center gap-1.5">
+            <span :class="deltaClass(summary.sales_delta_pct)">{{ formatDelta(summary.sales_delta_pct) }}</span>
+            <span class="text-muted font-sans">{{ tExt.vsPrev }}</span>
           </div>
         </div>
       </div>
 
-      <!-- 卡片 3 (统一主色调底) -->
-      <div
-        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200 flex flex-col justify-between"
-      >
+      <!-- Beneficio -->
+      <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent transition-colors duration-200 flex flex-col justify-between">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{
-            t.dashboard.skuTitle
-          }}</span>
-          <div
-            class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent flex items-center justify-center"
-          >
-            <Layers :size="20" />
+          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{ tExt.profitPeriod }}</span>
+          <div class="w-10 h-10 rounded-lg bg-success/10 text-success flex items-center justify-center">
+            <Wallet :size="20" />
+          </div>
+        </div>
+        <div class="mt-4">
+          <div class="text-2xl sm:text-3xl font-black text-success font-mono">
+            {{ formatMoney(summary.profit_usd) }}
+          </div>
+          <div class="text-xs text-muted font-mono mt-1">
+            {{ formatNumber(summary.profit_margin_pct, 1) }}% {{ tExt.margin }}
+          </div>
+          <div class="text-[11px] font-mono mt-1.5 flex items-center gap-1.5">
+            <span :class="deltaClass(summary.profit_delta_pct)">{{ formatDelta(summary.profit_delta_pct) }}</span>
+            <span class="text-muted font-sans">{{ tExt.vsPrev }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pedidos -->
+      <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent transition-colors duration-200 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{ tExt.ordersPeriod }}</span>
+          <div class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent flex items-center justify-center">
+            <ShoppingCart :size="20" />
           </div>
         </div>
         <div class="mt-4">
           <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
-            {{ stats.total_skus || 0 }}
-            <span class="text-sm">{{ tExt.itemsUnit }}</span>
+            {{ summary.order_count }}
           </div>
-          <div class="text-xs text-muted mt-1">
-            {{ t.dashboard.skuSub }}
+          <div class="text-xs text-muted mt-1">{{ tExt.ordersSub }}</div>
+          <div class="text-[11px] font-mono mt-1.5 flex items-center gap-1.5">
+            <span :class="deltaClass(summary.order_delta_pct)">{{ formatDelta(summary.order_delta_pct) }}</span>
+            <span class="text-muted font-sans">{{ tExt.vsPrev }}</span>
           </div>
         </div>
       </div>
 
-      <!-- 卡片 4 (保留唯一需要警示的红色) -->
-      <div
-        class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200 flex flex-col justify-between"
-      >
+      <!-- Ticket promedio -->
+      <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent transition-colors duration-200 flex flex-col justify-between">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{
-            t.dashboard.warningTitle
-          }}</span>
-          <div
-            class="w-10 h-10 rounded-lg bg-danger/10  text-danger  flex items-center justify-center"
-          >
-            <AlertTriangle :size="20" />
+          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{ tExt.avgTicketPeriod }}</span>
+          <div class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent flex items-center justify-center">
+            <Receipt :size="20" />
           </div>
         </div>
         <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-danger  font-mono">
-            {{ stats.low_stock_count || 0 }}
-            <span class="text-sm">{{ tExt.itemsUnit }}</span>
+          <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
+            {{ formatMoney(summary.avg_ticket_usd) }}
           </div>
-          <div class="text-xs text-muted mt-1">
-            {{ t.dashboard.warningSub }}
+          <div class="text-xs text-muted mt-1">{{ tExt.avgTicketSub }}</div>
+          <div class="text-[11px] font-mono mt-1.5 flex items-center gap-1.5">
+            <span :class="deltaClass(summary.avg_ticket_delta_pct)">{{ formatDelta(summary.avg_ticket_delta_pct) }}</span>
+            <span class="text-muted font-sans">{{ tExt.vsPrev }}</span>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 库存快照（不随日期变化） -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-surface rounded-xl p-4 border border-line shadow-sm flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.inventoryValue }}</div>
+          <div class="font-mono font-black text-primary text-xl mt-1 truncate">{{ formatMoney(stats.total_inventory_usd) }}</div>
+          <div class="text-[11px] text-muted font-mono truncate">{{ formatBsAmount(stats.total_inventory_bs) }}</div>
+        </div>
+        <div class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
+          <Package :size="18" />
+        </div>
+      </div>
+      <div class="bg-surface rounded-xl p-4 border border-line shadow-sm flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.skusLabel }}</div>
+          <div class="font-mono font-black text-primary text-xl mt-1">{{ stats.total_skus || 0 }}</div>
+          <div class="text-[11px] text-muted truncate">{{ tExt.skusSub }}</div>
+        </div>
+        <div class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
+          <Layers :size="18" />
+        </div>
+      </div>
+      <div class="bg-surface rounded-xl p-4 border border-line shadow-sm flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.warningTitle }}</div>
+          <div class="font-mono font-black text-danger text-xl mt-1">{{ stats.low_stock_count || 0 }}</div>
+          <div class="text-[11px] text-muted truncate">{{ tExt.warningSub }}</div>
+        </div>
+        <div class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0">
+          <AlertTriangle :size="18" />
         </div>
       </div>
     </div>
@@ -185,15 +225,6 @@
           <TrendingUp :size="16" class="text-accent dark:text-accent" />
           {{ tExt.chartTitle }}
         </h3>
-        <!-- 日期区间 -->
-        <BaseDateRange
-          v-model:start-date="trendStart"
-          v-model:end-date="trendEnd"
-          test-id="dashboard-date-range"
-          :clearable="false"
-          :include-all="false"
-          @change="loadTrend"
-        />
       </div>
       <div class="h-72 w-full">
         <TrendChart :dates="chartData.dates" :amounts="chartData.amounts" />
@@ -218,6 +249,8 @@ import {
   Zap,
   Boxes,
   ClipboardList,
+  Wallet,
+  Receipt,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
@@ -273,6 +306,23 @@ const trendEnd = ref(_todayVE());
 const chartData = ref({ dates: [], amounts: [] });
 const trendLoading = ref(false);
 
+const summary = ref({
+  start_date: "",
+  end_date: "",
+  days: 0,
+  sales_usd: 0,
+  sales_bs: 0,
+  net_sales_usd: 0,
+  profit_usd: 0,
+  profit_margin_pct: 0,
+  order_count: 0,
+  avg_ticket_usd: 0,
+  sales_delta_pct: null,
+  profit_delta_pct: null,
+  order_delta_pct: null,
+  avg_ticket_delta_pct: null,
+});
+
 // === 应付账款概览 ===
 const payablesStats = ref({ total: 0, dueSoon: 0, overdue: 0, count: 0 });
 const payablesLoading = ref(false);
@@ -310,9 +360,41 @@ const loadPayables = async () => {
 };
 
 onMounted(() => {
+  loadSummary();
   loadPayables();
   loadTrend();
 });
+
+const loadSummary = async () => {
+  try {
+    const params = new URLSearchParams();
+    if (trendStart.value) params.set("start_date", trendStart.value);
+    if (trendEnd.value) params.set("end_date", trendEnd.value);
+    const res = await apiFetch(`/api/reports/dashboard-summary?${params.toString()}`);
+    if (res.ok) {
+      summary.value = await res.json();
+    }
+  } catch (e) {
+    console.error("加载周期汇总失败:", e);
+  }
+};
+
+const onPeriodChange = () => {
+  loadSummary();
+  loadTrend();
+};
+
+const formatDelta = (value) => {
+  if (value === null || value === undefined) return "—";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  return `${n > 0 ? "+" : ""}${formatNumber(n, 1)}%`;
+};
+
+const deltaClass = (value) => {
+  if (value === null || value === undefined || Number(value) === 0) return "text-muted";
+  return Number(value) > 0 ? "text-success" : "text-danger";
+};
 
 const loadTrend = async () => {
   trendLoading.value = true;
@@ -339,8 +421,22 @@ const tExt = computed(() => {
   return localize({
     itemsUnit: "ítems",
     chartTitle: "Tendencia de Ventas",
-    timeRange7: "Últimos 7 días",
-    timeRange30: "Últimos 30 días",
+    periodTitle: "Resumen del Periodo",
+    periodHint: "datos del periodo seleccionado",
+    daysUnit: "días",
+    salesPeriod: "Ventas del Periodo",
+    profitPeriod: "Beneficio del Periodo",
+    ordersPeriod: "Pedidos",
+    ordersSub: "completados en el periodo",
+    avgTicketPeriod: "Ticket Promedio",
+    avgTicketSub: "por pedido completado",
+    margin: "margen",
+    vsPrev: "vs. periodo anterior",
+    inventoryValue: "Valor del Inventario",
+    skusLabel: "SKUs Activos",
+    skusSub: "productos registrados",
+    warningTitle: "Stock Bajo",
+    warningSub: "requieren reposición",
 
     quickNavTitle: "Navegación Rápida",
     btnPos: "Caja",

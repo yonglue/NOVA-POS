@@ -311,6 +311,84 @@ def get_sales_overview(
 
 
 
+@router.get("/api/reports/dashboard-summary")
+def get_dashboard_summary(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    session: Session = Depends(get_session),
+):
+    """Dashboard 周期汇总：销售、利润、订单、客单价，并返回上一个等长周期对比。
+
+    日期口径为委内瑞拉业务日；end_date 含当天。
+    """
+    today = datetime.now(_VENEZUELA_TZ).replace(
+        hour=0, minute=0, second=0, microsecond=0, tzinfo=None
+    )
+    end_inclusive = today
+    if end_date:
+        try:
+            end_inclusive = datetime.strptime(end_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    start = end_inclusive - timedelta(days=6)
+    if start_date:
+        try:
+            start = datetime.strptime(start_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    if start > end_inclusive:
+        start, end_inclusive = end_inclusive, start
+    if (end_inclusive - start).days > 366:
+        raise HTTPException(status_code=400, detail="Date range too large (max 366 days)")
+
+    end = end_inclusive + timedelta(days=1)
+    days = (end_inclusive - start).days + 1
+    prev_end = start
+    prev_start = start - timedelta(days=days)
+
+    base, tax, _igtf, total, count = _order_totals(session, start, end)
+    cost = _sales_cost(session, start, end)
+    sales = base + tax
+    profit = base - cost
+    avg_ticket = total / count if count else 0.0
+
+    prev_base, prev_tax, _prev_igtf, prev_total, prev_count = _order_totals(
+        session, prev_start, prev_end
+    )
+    prev_cost = _sales_cost(session, prev_start, prev_end)
+    prev_sales = prev_base + prev_tax
+    prev_profit = prev_base - prev_cost
+    prev_avg_ticket = prev_total / prev_count if prev_count else 0.0
+
+    def _delta(current: float, previous: float):
+        if previous == 0:
+            return None
+        return round((current - previous) / previous * 100, 1)
+
+    bcv = float(get_effective_rate().rate)
+    return {
+        "start_date": start.strftime("%Y-%m-%d"),
+        "end_date": end_inclusive.strftime("%Y-%m-%d"),
+        "days": days,
+        "sales_usd": round(sales, 2),
+        "sales_bs": round(sales * bcv, 2),
+        "net_sales_usd": round(base, 2),
+        "profit_usd": round(profit, 2),
+        "profit_margin_pct": round(profit / base * 100, 1) if base else 0.0,
+        "order_count": int(count),
+        "avg_ticket_usd": round(avg_ticket, 2),
+        "prev_sales_usd": round(prev_sales, 2),
+        "prev_profit_usd": round(prev_profit, 2),
+        "prev_order_count": int(prev_count),
+        "prev_avg_ticket_usd": round(prev_avg_ticket, 2),
+        "sales_delta_pct": _delta(sales, prev_sales),
+        "profit_delta_pct": _delta(profit, prev_profit),
+        "order_delta_pct": _delta(float(count), float(prev_count)),
+        "avg_ticket_delta_pct": _delta(avg_ticket, prev_avg_ticket),
+        "bcv_rate": bcv,
+    }
+
+
 @router.get("/api/reports/trend-7days")
 def get_7day_trend(
     start_date: Optional[str] = None,
