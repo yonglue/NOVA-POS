@@ -120,18 +120,27 @@
         <div class="flex justify-between items-center bg-surface-raised p-3 rounded-xl border border-line">
           <div>
             <p class="text-sm font-bold text-primary">{{ $tv('Restaurar desde archivo local') }}</p>
-            <p class="text-[11px] text-muted mt-0.5">{{ $tv('Sube un archivo .sql para reemplazar el sistema actual') }}</p>
+            <p class="text-[11px] text-muted mt-0.5">{{ $tv('Sube un .zip (base + imágenes) o .sql para reemplazar el sistema actual') }}</p>
           </div>
           <label class="px-4 py-2 bg-danger hover:bg-danger/90 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-2" :class="{'opacity-50 pointer-events-none': isUploading}">
             <Loader2 v-if="isUploading" :size="14" class="animate-spin" />
             <UploadCloud v-else :size="14" />
-            {{ isUploading ? 'Subiendo...' : $tv('Subir .sql') }}
-            <input type="file" accept=".sql,.dump" class="hidden" @change="handleDbFileSelect" :disabled="isUploading" />
+            {{ isUploading ? 'Subiendo...' : $tv('Subir .sql / .zip') }}
+            <input type="file" accept=".sql,.zip" class="hidden" @change="handleDbFileSelect" :disabled="isUploading || isRestoring" />
           </label>
         </div>
 
-        <div class="flex justify-between items-center mt-2">
-          <p class="text-xs text-muted">{{ $tv("Se conservan 30 días de respaldo") }}</p>
+        <div class="flex justify-between items-center mt-2 gap-4">
+          <div class="text-xs text-muted space-y-1">
+            <p>{{ tExt.autoBackupHint }}</p>
+            <p v-if="autoStatus?.backup?.last_run">
+              {{ tExt.lastBackup }}: {{ formatDateTime(autoStatus.backup.last_run) }}
+              <span :class="autoStatus.backup.last_success ? 'text-success' : 'text-danger'">
+                · {{ autoStatus.backup.last_success ? tExt.backupOk : tExt.backupFail }}
+              </span>
+            </p>
+            <p v-if="autoStatus?.backup?.next_run">{{ tExt.nextBackup }}: {{ formatDateTime(autoStatus.backup.next_run) }}</p>
+          </div>
           <AppButton variant="success" size="sm" :loading="isBackingUp" :icon="Save" @click="triggerBackup">
             {{ isBackingUp ? tExt.backingUp : tExt.manualBackupBtn }}
           </AppButton>
@@ -372,16 +381,17 @@
       :title="$tv('Confirmar Restauración')"
       :message="$tv('ADVERTENCIA: Esto reemplazará TODOS los datos actuales. Esta acción no se puede deshacer. ¿Está seguro?')"
       :cancel-text="t.common.cancel"
-      confirm-text="Restaurar"
+      :confirm-text="$tv('Restaurar')"
       @cancel="showRestoreModal = false"
       @confirm="executeRestore"
     />
 
     <!-- 上传恢复全屏遮罩（阻断一切操作，防止 AdminShutdown） -->
-    <div v-if="isUploading" class="fixed inset-0 z-[99999] erp-modal-overlay flex flex-col items-center justify-center text-white">
+    <div v-if="isUploading || isRestoring" class="fixed inset-0 z-[99999] erp-modal-overlay flex flex-col items-center justify-center text-white">
       <Loader2 class="w-12 h-12 animate-spin text-accent mb-4" />
       <h2 class="text-xl font-bold">{{ $tv('Restaurando base de datos...') }}</h2>
       <p class="text-sm text-white/75 mt-2">{{ $tv("Por favor, no cierre ni actualice la página.") }}</p>
+      <p v-if="restoreStage" class="text-xs text-white/60 mt-3">{{ restoreStage }}</p>
     </div>
 
     <!-- 导入进度遮罩 -->
@@ -474,6 +484,9 @@ const showRestoreModal = ref(false);
 const targetRestoreFile = ref("");
 const uploadFile = ref(null);
 const isUploading = ref(false);
+const isRestoring = ref(false);
+const restoreStage = ref("");
+const autoStatus = ref(null);
 const showUploadModal = ref(false);
 const pwdForm = ref({ old_password: "", new_password: "", confirm_password: "" });
 const isChangingPwd = ref(false);
@@ -481,6 +494,18 @@ const sysVersion = ref({ version: "", build_date: "" });
 const isCheckingUpdates = ref(false);
 const isCheckingPrinter = ref(false);
 const isTestingPrint = ref(false);
+
+const fetchBackupStatus = async () => {
+  try {
+    const res = await apiFetch("/api/backup/status");
+    if (res.ok) autoStatus.value = await res.json();
+  } catch (e) { console.error(e); }
+};
+
+const formatDateTime = (iso) => {
+  if (!iso) return "-";
+  return String(iso).replace("T", " ").slice(0, 16);
+};
 
 const fetchBackups = async () => {
   try {
@@ -495,7 +520,7 @@ const triggerBackup = async () => {
     const res = await apiFetch("/api/backup/trigger", { method: "POST" });
     if (res.ok) {
       showToast(tExt.value.backupSuccess, "success");
-      await fetchBackups();
+      await Promise.all([fetchBackups(), fetchBackupStatus()]);
     } else {
       showToast(tExt.value.backupFailed, "error");
     }
@@ -515,6 +540,40 @@ const handleDbFileSelect = (e) => {
   e.target.value = ""; // 允许重复选择同一个文件
 };
 
+const pollRestore = async () => {
+  try {
+    const res = await apiFetch("/api/backup/restore-status");
+    if (!res.ok) {
+      restoreStage.value = tExt.value.restoreWaiting;
+      setTimeout(pollRestore, 3000);
+      return;
+    }
+    const st = await res.json();
+    if (st.running) {
+      restoreStage.value = tExt.value.restoreRunning;
+      setTimeout(pollRestore, 2000);
+      return;
+    }
+    isRestoring.value = false;
+    restoreStage.value = "";
+    if (st.success) {
+      showToast(tExt.value.restoreDone, "success");
+    } else {
+      showToast(`${tExt.value.restoreFailed}: ${(st.message || "").split("\n").slice(-2).join(" ")}`, "error");
+    }
+    setTimeout(() => window.location.reload(), 1500);
+  } catch (e) {
+    setTimeout(pollRestore, 3000);
+  }
+};
+
+const beginRestorePolling = () => {
+  isUploading.value = false;
+  isRestoring.value = true;
+  restoreStage.value = tExt.value.restoreRunning;
+  setTimeout(pollRestore, 1500);
+};
+
 const executeUploadRestore = async () => {
   if (!uploadFile.value) return;
   showUploadModal.value = false;
@@ -528,13 +587,7 @@ const executeUploadRestore = async () => {
       body: formData,
     });
     if (res.ok) {
-      // 🌟 后端瞬间返回成功，前端全屏锁死等待后台独立进程完成恢复
-      showToast(t.backup.restoreStarted, "success");
-      
-      // 等 8 秒让后台进程去踢人、删表、导入数据
-      setTimeout(() => {
-        window.location.reload();
-      }, 8000);
+      beginRestorePolling();
     } else {
       showToast(await readApiError(res), "error");
       isUploading.value = false;
@@ -557,8 +610,7 @@ const executeRestore = async () => {
   try {
     const res = await apiFetch(`/api/backup/restore/${targetRestoreFile.value}`, { method: "POST" });
     if (res.ok) {
-      showToast(t.backup.restoreSuccess, "success");
-      setTimeout(() => window.location.reload(), 1500);
+      beginRestorePolling();
     } else {
       showToast(await readApiError(res), "error");
     }
@@ -688,6 +740,15 @@ const tExt = computed(() => {
     manualBackupBtn: "Respaldar ahora",
     uploadProgressSuffix: "subido",
     backupSuccess: "¡Respaldo exitoso!",
+    autoBackupHint: "Incluye base de datos e imágenes",
+    lastBackup: "Último respaldo",
+    nextBackup: "Próximo respaldo",
+    backupOk: "correcto",
+    backupFail: "fallido",
+    restoreRunning: "Restaurando base de datos e imágenes...",
+    restoreWaiting: "Esperando al servidor...",
+    restoreDone: "Restauración completada",
+    restoreFailed: "Restauración fallida (se revirtió al estado anterior)",
     backupFailed: "Error de respaldo",
     networkError: "Error de red",
     importFailed: "Importación fallida",
@@ -749,6 +810,7 @@ const runCleanup = async () => {
 onMounted(() => {
   fetchSettings();
   fetchBackups();
+  fetchBackupStatus();
   fetchSystemVersion();
 });
 

@@ -1,80 +1,196 @@
 import os
 import asyncio
 import subprocess
-from datetime import datetime
+import threading
+import zipfile
+from datetime import datetime, timedelta
+
 from app.database import engine
 
-# 备份目录统一走 config.BACKUP_DIR（冻结后是 exe 同级），
-# 与 backup_daily.bat 的 C:\TOS-ERP\backups 保持一致。
-from app.config import BACKUP_DIR as _CFG_BACKUP_DIR
+# 备份目录统一走 config.BACKUP_DIR（冻结后是 exe 同级）。
+from app.config import BACKUP_DIR as _CFG_BACKUP_DIR, UPLOAD_DIR
 BASE_DIR = str(_CFG_BACKUP_DIR.parent)
 BACKUP_DIR = str(_CFG_BACKUP_DIR)
 os.makedirs(BACKUP_DIR, exist_ok=True)
 
-def _cleanup_old_backups(ext: str):
-    """清理旧备份：只保留最近 30 天的"""
-    backups = [os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR) if f.endswith(ext)]
-    backups.sort(key=os.path.getmtime)
-    if len(backups) > 30:
-        for old_file in backups[:-30]:
+_STATE_LOCK = threading.Lock()
+_BACKUP_LOCK = threading.Lock()
+_STATE = {
+    "last_run": None,
+    "last_success": None,
+    "last_file": None,
+    "last_error": None,
+    "next_run": None,
+    "running": False,
+}
+
+
+def get_backup_state():
+    with _STATE_LOCK:
+        return dict(_STATE)
+
+
+def _set_state(**kwargs):
+    with _STATE_LOCK:
+        _STATE.update(kwargs)
+
+
+def _cleanup_old_backups(keep: int = 30):
+    """只清理 backup_*，保留最近 N 个；pre_restore 快照单独保留最近 10 个。"""
+    backups = [
+        os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR)
+        if f.startswith("backup_") and f.lower().endswith((".sql", ".zip"))
+    ]
+    backups.sort(key=os.path.getmtime, reverse=True)
+    for old_file in backups[keep:]:
+        try:
             os.remove(old_file)
+        except OSError:
+            pass
+
+    snapshots = [
+        os.path.join(BACKUP_DIR, f) for f in os.listdir(BACKUP_DIR)
+        if f.startswith("pre_restore_") and f.lower().endswith(".sql")
+    ]
+    snapshots.sort(key=os.path.getmtime, reverse=True)
+    for old_file in snapshots[10:]:
+        try:
+            os.remove(old_file)
+        except OSError:
+            pass
+
+
+def _pg_dump_bin():
+    import shutil
+    pg18_path = "/opt/homebrew/opt/postgresql@18/bin/pg_dump"
+    if os.path.exists(pg18_path):
+        return pg18_path
+    return shutil.which("pg_dump") or "pg_dump"
+
+
+def _zip_backup(sql_path, zip_path):
+    """把 SQL 与 uploads/ 打进一个 zip；SQL 在压缩包内命名为 database.sql。"""
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        zf.write(sql_path, arcname="database.sql")
+        if os.path.isdir(UPLOAD_DIR):
+            for root, _dirs, files in os.walk(UPLOAD_DIR):
+                for name in files:
+                    full = os.path.join(root, name)
+                    rel = os.path.relpath(full, UPLOAD_DIR)
+                    zf.write(full, arcname=os.path.join("uploads", rel))
+
 
 def perform_backup():
-    """执行备份的核心函数，根据方言自动选择 SQLite 原生或 pg_dump"""
+    """执行备份：PostgreSQL 导出 SQL，再与 uploads/ 一起打包为 zip。"""
+    if not _BACKUP_LOCK.acquire(timeout=60):
+        _set_state(last_success=False, last_error="已有备份任务在执行")
+        print("❌ 已有备份任务在执行，跳过")
+        return False
+    try:
+        return _perform_backup_locked()
+    finally:
+        _BACKUP_LOCK.release()
+
+
+def _perform_backup_locked():
     db_url = str(engine.url)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    if db_url.startswith("postgresql"):
-        backup_filename = f"backup_{timestamp}.sql"
-        backup_filepath = os.path.join(BACKUP_DIR, backup_filename)
-        
-        env = os.environ.copy()
-        if engine.url.password:
-            env["PGPASSWORD"] = engine.url.password
-            
-        # 🌟 智能探测 pg_dump 路径，优先使用 Homebrew 安装的 pg18，避免与本地旧版本冲突
-        import shutil
-        pg_dump_bin = "pg_dump"
-        
-        # 常见 Mac 本地开发环境的 pg18 路径
-        pg18_path = "/opt/homebrew/opt/postgresql@18/bin/pg_dump"
-        if os.path.exists(pg18_path):
-            pg_dump_bin = pg18_path
-        elif shutil.which("pg_dump"):
-            pg_dump_bin = shutil.which("pg_dump")
-
-        cmd = [
-            pg_dump_bin,
-            "-h", engine.url.host or "localhost",
-            "-p", str(engine.url.port or 5432),
-            "-U", engine.url.username,
-            "-d", engine.url.database,
-            "-f", backup_filepath
-        ]
-        
-        try:
-            subprocess.run(cmd, env=env, check=True, capture_output=True)
-            _cleanup_old_backups('.sql')
-            print(f"✅ PostgreSQL 备份成功: {backup_filename}")
-            return True
-        except FileNotFoundError:
-            print("❌ Respaldo PG fallido: pg_dump no encontrado. Verifique que PostgreSQL esté instalado y pg_dump en PATH.")
-            return False
-        except subprocess.CalledProcessError as e:
-            err_msg = e.stderr.decode('utf-8') if e.stderr else str(e)
-            print(f"❌ PG 备份失败: {err_msg}")
-            return False
-    else:
+    if not db_url.startswith("postgresql"):
+        _set_state(last_run=datetime.now().isoformat(timespec="seconds"),
+                   last_success=False, last_error=f"不支持的数据库类型: {db_url}")
         print(f"❌ 不支持的数据库类型: {db_url}")
         return False
 
+    sql_name = f"backup_{timestamp}.sql"
+    sql_path = os.path.join(BACKUP_DIR, sql_name)
+    zip_name = f"backup_{timestamp}.zip"
+    zip_path = os.path.join(BACKUP_DIR, zip_name)
+
+    env = os.environ.copy()
+    if engine.url.password:
+        env["PGPASSWORD"] = engine.url.password
+
+    cmd = [
+        _pg_dump_bin(),
+        "-h", engine.url.host or "localhost",
+        "-p", str(engine.url.port or 5432),
+        "-U", engine.url.username,
+        "-d", engine.url.database,
+        "-f", sql_path,
+    ]
+
+    _set_state(running=True, last_error=None)
+    try:
+        subprocess.run(cmd, env=env, check=True, capture_output=True)
+        if not os.path.exists(sql_path) or os.path.getsize(sql_path) == 0:
+            raise RuntimeError("pg_dump 生成了空文件")
+
+        _zip_backup(sql_path, zip_path)
+        try:
+            os.chmod(zip_path, 0o600)
+        except OSError:
+            pass
+        if not zipfile.is_zipfile(zip_path):
+            raise RuntimeError("备份压缩包校验失败")
+
+        os.remove(sql_path)  # SQL 已进入 zip，不再单独保留
+        _cleanup_old_backups()
+        _set_state(
+            running=False, last_run=datetime.now().isoformat(timespec="seconds"),
+            last_success=True, last_file=zip_name,
+        )
+        print(f"✅ PostgreSQL 备份成功: {zip_name}")
+        return True
+    except FileNotFoundError:
+        try:
+            if os.path.exists(zip_path):
+                os.remove(zip_path)
+        except OSError:
+            pass
+        msg = "pg_dump no encontrado. Verifique PostgreSQL y PATH."
+        _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
+                   last_success=False, last_error=msg)
+        print(f"❌ Respaldo PG fallido: {msg}")
+        return False
+    except subprocess.CalledProcessError as e:
+        try:
+            if os.path.exists(zip_path):
+                os.remove(zip_path)
+        except OSError:
+            pass
+        err = (e.stderr or b"").decode("utf-8", errors="ignore")[:400] if e.stderr else str(e)
+        _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
+                   last_success=False, last_error=err)
+        print(f"❌ PG 备份失败: {err}")
+        return False
+    except Exception as e:
+        try:
+            if os.path.exists(zip_path):
+                os.remove(zip_path)
+        except OSError:
+            pass
+        _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
+                   last_success=False, last_error=str(e)[:400])
+        print(f"❌ 备份失败: {e}")
+        return False
+    finally:
+        _set_state(running=False)
+
+
 async def auto_backup_task():
-    """后台常驻协程，每天自动备份"""
+    """后台常驻协程：启动 10 秒后备份一次，之后每 24 小时一次。"""
     await asyncio.sleep(10)
-    # 🌟 使用 to_thread 丢入线程池，防止阻塞 FastAPI 事件循环
-    await asyncio.to_thread(perform_backup)
-    
     while True:
-        # 每隔 24 小时执行一次
+        next_run = (datetime.now() + timedelta(hours=24)).isoformat(timespec="seconds")
+        _set_state(next_run=next_run)
+        try:
+            from app.services.db_restore import is_restore_running
+            if is_restore_running():
+                print("[AUTO_BACKUP] 恢复进行中，跳过本次自动备份")
+            else:
+                await asyncio.to_thread(perform_backup)
+        except Exception as e:
+            _set_state(last_success=False, last_error=str(e)[:400])
+            print(f"[AUTO_BACKUP] 失败: {e}")
         await asyncio.sleep(86400)
-        await asyncio.to_thread(perform_backup)

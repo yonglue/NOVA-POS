@@ -5,8 +5,8 @@ import shutil
 import tempfile
 from datetime import datetime
 
-from app.services.backup import perform_backup, BACKUP_DIR
-from app.services.db_restore import start_restore_async, get_restore_state
+from app.services.backup import perform_backup, BACKUP_DIR, get_backup_state
+from app.services.db_restore import start_restore_async, get_restore_state, is_restore_running
 from app.i18n import t
 from app.deps import require_admin
 
@@ -27,16 +27,25 @@ def list_backups():
         return []
     files = []
     for f in os.listdir(BACKUP_DIR):
-        if f.lower().endswith(('.sql', '.db', '.dump', '.zip')):
-            filepath = os.path.join(BACKUP_DIR, f)
-            if os.path.isfile(filepath):
-                stat = os.stat(filepath)
-                files.append({
-                    "filename": f,
-                    "size_mb": round(stat.st_size / (1024 * 1024), 2),
-                    "created_at": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
-                })
-    return sorted(files, key=lambda x: x['created_at'], reverse=True)
+        if not f.startswith("backup_") or not f.lower().endswith((".sql", ".zip")):
+            continue
+        filepath = os.path.join(BACKUP_DIR, f)
+        if not os.path.isfile(filepath):
+            continue
+        stat = os.stat(filepath)
+        files.append({
+            "filename": f,
+            "size_mb": round(stat.st_size / (1024 * 1024), 2),
+            "created_at": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+            "kind": "full" if f.lower().endswith(".zip") else "database",
+        })
+    return sorted(files, key=lambda x: x["created_at"], reverse=True)
+
+
+@router.get("/api/backup/status", dependencies=[Depends(require_admin)])
+def backup_status():
+    """自动备份与恢复的实时状态，供前端展示和轮询。"""
+    return {"backup": get_backup_state(), "restore": get_restore_state()}
 
 
 @router.get("/api/backup/download/{filename}", dependencies=[Depends(require_admin)])
@@ -51,10 +60,11 @@ def download_backup(filename: str):
 
 @router.post("/api/backup/upload-restore", dependencies=[Depends(require_admin)])
 async def upload_restore_backup(file: UploadFile = File(...)):
-    if not file.filename or not (file.filename.endswith('.sql') or file.filename.endswith('.dump')):
+    name = (file.filename or "").lower()
+    if not name.endswith(('.sql', '.zip')):
         raise HTTPException(status_code=400, detail=t("BACKUP_ONLY_SQL"))
 
-    suffix = ".sql" if file.filename.endswith(".sql") else ".dump"
+    suffix = ".zip" if name.endswith(".zip") else ".sql"
     fd, temp_filepath = tempfile.mkstemp(prefix="restore_upload_", suffix=suffix)
     os.close(fd)
     try:
@@ -85,7 +95,9 @@ def restore_backup(filename: str):
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail=t("BACKUP_NOT_FOUND"))
 
-    suffix = ".sql" if filename.endswith(".sql") else ".dump"
+    if not filename.lower().endswith((".sql", ".zip")):
+        raise HTTPException(status_code=400, detail=t("BACKUP_ONLY_SQL"))
+    suffix = ".zip" if filename.lower().endswith(".zip") else ".sql"
     fd, temp_copy = tempfile.mkstemp(prefix="restore_copy_", suffix=suffix)
     os.close(fd)
     shutil.copy2(filepath, temp_copy)

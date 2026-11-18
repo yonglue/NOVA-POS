@@ -2,6 +2,18 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Incluye base de datos e imágenes": { zh: "包含数据库与商品图片", en: "Includes database and images" },
+  "Subir .sql / .zip": { zh: "上传 .sql / .zip", en: "Upload .sql / .zip" },
+  "Sube un .zip (base + imágenes) o .sql para reemplazar el sistema actual": { zh: "上传 .zip（数据库+图片）或 .sql 来替换当前系统", en: "Upload a .zip (database + images) or .sql to replace the current system" },
+  "Respaldo automático cada 24 h (base + imágenes)": { zh: "每 24 小时自动备份（数据库+图片）", en: "Automatic backup every 24 h (database + images)" },
+  "Último respaldo": { zh: "上次备份", en: "Last backup" },
+  "Próximo respaldo": { zh: "下次备份", en: "Next backup" },
+  "correcto": { zh: "成功", en: "successful" },
+  "fallido": { zh: "失败", en: "failed" },
+  "Restaurando base de datos e imágenes...": { zh: "正在恢复数据库和图片...", en: "Restoring database and images..." },
+  "Esperando al servidor...": { zh: "等待服务器响应...", en: "Waiting for server..." },
+  "Restauración completada": { zh: "恢复完成", en: "Restore completed" },
+  "Restauración fallida (se revirtió al estado anterior)": { zh: "恢复失败（已回滚到恢复前状态）", en: "Restore failed (rolled back to previous state)" },
   "Movimientos": { zh: "流水", en: "Movements" },
   "Exportar": { zh: "导出", en: "Export" },
   "Exportar datos": { zh: "导出数据", en: "Export data" },

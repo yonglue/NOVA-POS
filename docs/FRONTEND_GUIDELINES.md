@@ -484,3 +484,25 @@ const src  = apiUrl(firstImagePath(part.image_url)); // 单图场景取首图并
 - 新建商品允许带初始库存，写 `IN / Carga inicial (importación)`。
 - 文件里留空的单元格不覆盖原值（避免“导入即清空”）。
 - 导入前先 `dry_run=true` 预览：新增 / 更新 / 跳过 / 库存调整数量，确认后再正式导入。
+
+---
+
+## 16. 备份与恢复规则
+
+**备份内容**
+
+- 每次备份生成 `backup_YYYYMMDD_HHMMSS.zip`：
+  - `database.sql`：PostgreSQL 全库 dump；
+  - `uploads/`：商品图片、报价单 PDF 等上传文件。
+- 备份成功后文件权限设为 `600`，同机其他用户不可读。
+- 自动备份：应用启动 10 秒后执行一次，之后每 24 小时一次；`/api/backup/status` 返回上次/下次时间与结果。
+- 保留策略：最近 30 个 `backup_*`，另外保留最近 10 个 `pre_restore_*` 快照。
+
+**恢复流程**
+
+- 支持 `.zip`（数据库 + 图片）和 `.sql`（仅数据库）；不再接受 `.dump`。
+- 恢复顺序：生成前置快照 → 恢复数据库 → 成功后替换 `uploads` → `engine.dispose()` 释放连接池。
+- 导入失败自动用前置快照回滚数据库；`uploads` 只在数据库成功后才替换，失败时保持原样。
+- 恢复期间维护中间件对所有 `/api/*` 返回 `503 RESTORE_IN_PROGRESS`，只放行
+  `/api/backup/status` 与 `/api/backup/restore-status`。
+- 前端必须轮询 `restore-status`，确认 `running=false` 后再刷新页面，并明确提示成功或“已回滚”。

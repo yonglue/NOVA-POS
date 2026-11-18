@@ -481,14 +481,16 @@ def download_database_backup():
     if not perform_backup():
         raise HTTPException(status_code=500, detail=t("BACKUP_PGDUMP_FAILED"))
     files = sorted(
-        _glob.glob(_os.path.join(_BKDIR, "backup_*.sql")),
+        _glob.glob(_os.path.join(_BKDIR, "backup_*.zip")) + _glob.glob(_os.path.join(_BKDIR, "backup_*.sql")),
         key=_os.path.getmtime, reverse=True,
     )
     if not files:
         raise HTTPException(status_code=500, detail=t("BACKUP_FILE_NOT_CREATED"))
     latest = files[0]
+    is_zip = latest.lower().endswith(".zip")
     return FileResponse(
-        latest, media_type="application/sql",
+        latest,
+        media_type="application/zip" if is_zip else "application/sql",
         filename=_os.path.basename(latest),
     )
 

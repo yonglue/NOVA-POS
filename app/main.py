@@ -153,14 +153,30 @@ async def lifespan(app: FastAPI):
     #     print(f"⚠️ 授权验证失败，已进入拦截模式: {e}")
 
     bootstrap()
-    
+
+    backup_task = asyncio.create_task(auto_backup_task())
     try:
         yield
     finally:
-        pass
+        backup_task.cancel()
 
 
 app = FastAPI(title="TOS ERP API", version=__version__, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def restore_maintenance_guard(request: Request, call_next):
+    """恢复期间阻断业务写请求，只放行状态轮询和前端静态资源。"""
+    from app.services.db_restore import is_restore_running
+
+    path = request.url.path
+    allowed = path.startswith("/api/backup/restore-status") or path.startswith("/api/backup/status")
+    if is_restore_running() and path.startswith("/api/") and not allowed:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "RESTORE_IN_PROGRESS", "message": "系统正在恢复数据，请稍候。"},
+        )
+    return await call_next(request)
 
 # 前端来源白名单由 TK_CORS_ORIGINS 控制
 app.add_middleware(
