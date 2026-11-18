@@ -53,6 +53,46 @@
       </div>
     </div>
 
+    <!-- 应收账款账龄（截至日期） -->
+    <div class="bg-surface p-4 md:p-5 rounded-xl border border-line/80 shadow-xs">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+        <div>
+          <h3 class="text-sm font-black text-primary">{{ tExt.portfolioTitle }}</h3>
+          <p class="text-[11px] text-muted mt-0.5">{{ tExt.portfolioHint }}</p>
+        </div>
+        <BaseDateRange
+          v-model:start-date="agingAsOf"
+          mode="single"
+          size="sm"
+          :clearable="false"
+          test-id="client-aging-as-of"
+          @change="loadPortfolioAging"
+        />
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="bg-surface-raised/60 border border-line rounded-lg p-3">
+          <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.portfolioTotal }}</div>
+          <div class="font-mono font-black text-primary text-lg mt-1">{{ formatMoney(portfolioAging.total_debt) }}</div>
+        </div>
+        <div class="bg-success/10 border border-success/20 rounded-lg p-3">
+          <div class="text-[10px] font-bold text-success uppercase tracking-wider">{{ tExt.portfolioCurrent }}</div>
+          <div class="font-mono font-black text-success text-lg mt-1">{{ formatMoney(portfolioAging.current) }}</div>
+        </div>
+        <div class="bg-warning/10 border border-warning/20 rounded-lg p-3">
+          <div class="text-[10px] font-bold text-warning uppercase tracking-wider">{{ tExt.portfolio1to30 }}</div>
+          <div class="font-mono font-black text-warning text-lg mt-1">{{ formatMoney(portfolioAging.overdue_1_30) }}</div>
+        </div>
+        <div class="bg-danger/10 border border-danger/20 rounded-lg p-3">
+          <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.portfolio31to60 }}</div>
+          <div class="font-mono font-black text-danger text-lg mt-1">{{ formatMoney(portfolioAging.overdue_31_60) }}</div>
+        </div>
+        <div class="bg-danger/15 border border-danger/30 rounded-lg p-3">
+          <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.portfolio60plus }}</div>
+          <div class="font-mono font-black text-danger text-lg mt-1">{{ formatMoney(portfolioAging.overdue_60_plus) }}</div>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== 第三层：数据表格 ==================== -->
     <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col">
       <BaseTable
@@ -293,7 +333,17 @@
             
             <!-- 账龄统计面板 -->
             <div v-if="currentAging" class="col-span-2 mt-4 bg-surface-raised rounded-xl border border-line p-4">
-              <h4 class="text-xs font-bold text-primary mb-3">{{ $tv('Resumen de Antigüedad') }}</h4>
+              <div class="flex items-center justify-between gap-3 mb-3">
+                <h4 class="text-xs font-bold text-primary">{{ $tv('Resumen de Antigüedad') }}</h4>
+                <BaseDateRange
+                  v-model:start-date="agingAsOf"
+                  mode="single"
+                  size="sm"
+                  :clearable="false"
+                  test-id="client-aging-drawer-as-of"
+                  @change="currentClient?.id && fetchAging(currentClient.id)"
+                />
+              </div>
               <div class="grid grid-cols-4 gap-2 text-center">
                 <div>
                   <p class="text-[10px] text-muted mb-1">{{ $tv('Por Vencer') }}</p>
@@ -745,6 +795,13 @@ const tExt = computed(() => {
     updateFailed: "Error al modificar",
     historyFetchFailed: "Error al obtener historial",
     unknownError: "Error desconocido",
+    portfolioTitle: "Antigüedad de Cartera",
+    portfolioHint: "Saldos pendientes a la fecha de corte",
+    portfolioTotal: "Total Pendiente",
+    portfolioCurrent: "Por Vencer",
+    portfolio1to30: "1-30 Días",
+    portfolio31to60: "31-60 Días",
+    portfolio60plus: "60+ Días",
   });
 });
 
@@ -771,6 +828,14 @@ const batchDeleteModalVisible = ref(false);
 // ==================== 分页状态 ====================
 const clientStartDate = ref("");
 const clientEndDate = ref("");
+const agingAsOf = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
+const portfolioAging = ref({
+  total_debt: 0,
+  current: 0,
+  overdue_1_30: 0,
+  overdue_31_60: 0,
+  overdue_60_plus: 0,
+});
 const currentPage = ref(1);
 const pageSize = 20;
 const jumpPageInput = ref(1);
@@ -1275,7 +1340,8 @@ const sendWhatsApp = (client) => {
 
 const fetchAging = async (clientId) => {
   try {
-    const res = await apiFetch(`/api/clients/${clientId}/aging`);
+    const params = new URLSearchParams({ as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/clients/${clientId}/aging?${params.toString()}`);
     if (res && res.ok) {
       currentAging.value = await res.json();
     }
@@ -1284,9 +1350,29 @@ const fetchAging = async (clientId) => {
   }
 };
 
+const loadPortfolioAging = async () => {
+  try {
+    const params = new URLSearchParams({ side: "ar", as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/finance/aging-summary?${params.toString()}`);
+    if (res && res.ok) {
+      const data = await res.json();
+      portfolioAging.value = {
+        total_debt: data.total_debt || 0,
+        current: data.current || 0,
+        overdue_1_30: data.overdue_1_30 || 0,
+        overdue_31_60: data.overdue_31_60 || 0,
+        overdue_60_plus: data.overdue_60_plus || 0,
+      };
+    }
+  } catch (e) {
+    console.error("获取应收账龄失败", e);
+  }
+};
+
 onMounted(() => {
   window.addEventListener("keydown", handleKeydown);
   document.addEventListener("mousedown", handleDocumentClick);
+  loadPortfolioAging();
 });
 
 onUnmounted(() => {

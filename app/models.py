@@ -1,6 +1,6 @@
 """全部数据表定义（统一 SQLModel）。"""
 
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from app.utils.timezone import VENEZUELA_TZ
 from typing import List, Optional
 import json
@@ -138,6 +138,50 @@ class ClientPaymentRecord(SQLModel, table=True):
     request_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=64)
     notes: Optional[str] = Field(default="")
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class ClientPaymentAllocation(SQLModel, table=True):
+    """客户回款核销明细：每笔回款实际冲抵到哪张销售订单。
+
+    effective_date 一律使用委内瑞拉业务日，避免 payment.timestamp(UTC)
+    与 Order.created_at(VE) 混用造成跨日错账。
+    """
+    __tablename__ = "client_payment_allocations"
+    __table_args__ = (
+        Index("ix_cpa_order_effective", "order_id", "effective_date"),
+        Index("ix_cpa_payment", "payment_id"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    payment_id: int = Field(foreign_key="clientpaymentrecord.id", index=True)
+    order_id: int = Field(foreign_key="orders.id", index=True)
+    amount_usd: float
+    effective_date: date = Field(index=True)
+    allocation_type: str = Field(default="FIFO", max_length=20)
+    reconstructed: bool = Field(default=False)
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
+
+
+class SupplierPaymentAllocation(SQLModel, table=True):
+    """供应商付款核销明细：每笔付款实际冲抵到哪张采购单。"""
+    __tablename__ = "supplier_payment_allocations"
+    __table_args__ = (
+        Index("ix_spa_po_effective", "purchase_order_id", "effective_date"),
+        Index("ix_spa_payment", "payment_id"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    payment_id: int = Field(foreign_key="supplierpaymentrecord.id", index=True)
+    purchase_order_id: int = Field(foreign_key="purchase_orders.id", index=True)
+    amount_usd: float
+    effective_date: date = Field(index=True)
+    allocation_type: str = Field(default="FIFO", max_length=20)
+    reconstructed: bool = Field(default=False)
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
 
 
 # ══════════════════════════ 采购与供应商 ══════════════════════════

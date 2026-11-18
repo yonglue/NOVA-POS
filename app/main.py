@@ -43,6 +43,7 @@ from app.routers import (
     reports,
     transactions,
     settings,
+    aging,
 )
 from app.security import hash_password, verify_password
 from app.startup_checks import config_warnings, report
@@ -82,6 +83,17 @@ def bootstrap() -> None:
         print("⚠️  继续启动，依赖 create_all 兜底。生产环境请勿如此。")
 
     init_db()
+
+    # 老库升级后自动重建历史核销明细；失败不阻塞启动，但必须留日志。
+    try:
+        from app.services.aging import backfill_allocations
+        with Session(database.engine) as session:
+            result = backfill_allocations(session)
+        if result.get("created"):
+            print(f"✅ 已重建应收应付核销明细 {result['created']} 行")
+    except Exception as exc:
+        print(f"⚠️  应收应付核销明细重建失败，将在下次启动重试: {exc}")
+
     print(f"🎯 数据库: {database.engine.url.render_as_string(hide_password=True)}")
 
     warnings = config_warnings()
@@ -232,6 +244,7 @@ app.include_router(expenses.router)
 app.include_router(backup.router)
 app.include_router(printer.router)
 app.include_router(system_router.router)
+app.include_router(aging.router)
 
 # 🌟 插件路由挂载（放在核心路由之后）
 from app import plugins as _plugin_registry

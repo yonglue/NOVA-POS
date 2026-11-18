@@ -8,7 +8,7 @@
       <div
         class="p-4 md:p-6 border-b border-line flex flex-wrap items-center justify-between gap-4"
       >
-        <div class="flex items-center gap-3 w-full md:w-auto">
+        <div class="flex items-center gap-3 w-full md:w-auto flex-wrap">
           <div class="w-full md:w-72">
             <BaseSearchInput
               v-model="searchQuery"
@@ -16,6 +16,14 @@
               data-testid="search-procurement"
             />
           </div>
+          <BaseDateRange
+            v-model:start-date="agingAsOf"
+            mode="single"
+            size="sm"
+            :clearable="false"
+            test-id="supplier-aging-as-of"
+            @change="onAgingAsOfChange"
+          />
         </div>
 
         <div class="flex items-center gap-3">
@@ -436,6 +444,7 @@ import {
   ClipboardList,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
@@ -513,6 +522,8 @@ const tExt = computed(() => {
     toastPaySuccess: "Pago exitoso",
     toastPayFailed: "Pago fallido",
     toastInvalidAmount: "El monto debe ser mayor a 0",
+    asOf: "Al",
+    agingReport: "Antigüedad de Proveedores",
   });
 });
 
@@ -534,6 +545,7 @@ const jumpPageInput = ref(1);
 const detailDrawerVisible = ref(false);
 
 // === 未付单据 Modal ===
+const agingAsOf = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
 const unpaidDocsVisible = ref(false);
 const unpaidDocsLoading = ref(false);
 const unpaidDocsSupplier = ref(null);
@@ -544,13 +556,20 @@ const paySuccessVisible = ref(false);
 const paySuccessData = ref(null);
 const paySuccessSupplier = ref(null);
 
+const onAgingAsOfChange = () => {
+  if (unpaidDocsVisible.value && unpaidDocsSupplier.value) {
+    openUnpaidDocs(unpaidDocsSupplier.value);
+  }
+};
+
 const openUnpaidDocs = async (supplier) => {
   unpaidDocsSupplier.value = supplier;
   unpaidDocsData.value = null;
   unpaidDocsVisible.value = true;
   unpaidDocsLoading.value = true;
   try {
-    const res = await apiFetch("/api/suppliers/aging-report");
+    const params = new URLSearchParams({ as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/suppliers/aging-report?${params.toString()}`);
     if (res && res.ok) {
       const arr = await res.json();
       if (Array.isArray(arr)) {
@@ -627,7 +646,8 @@ const drawerTitle = computed(() => {
 
 const exportAgingReport = async () => {
   try {
-    const res = await apiFetch("/api/suppliers/aging-report");
+    const params = new URLSearchParams({ as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/suppliers/aging-report?${params.toString()}`);
     if (!res.ok) throw new Error(tExt.value.fetchReportFailed);
     const data = await res.json();
 
@@ -652,7 +672,7 @@ const exportAgingReport = async () => {
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `${tExt.value.csvAgingFilename}_${localeDate(new Date())}.csv`,
+      `${tExt.value.csvAgingFilename}_${agingAsOf.value}.csv`,
     );
     document.body.appendChild(link);
     link.click();

@@ -30,6 +30,7 @@ from app.models import (
 from app.schemas import ClientPaymentPayload
 from app.services.audit import log_action
 import app.services.client_repayment as client_repay_service
+from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
 import app.services.fx as fx
 
 router = APIRouter(tags=["客户"])
@@ -272,7 +273,8 @@ def client_repayment(
 
         # 4. FIFO 核销订单
         client_repay_service.allocate_payment_to_orders(
-            session, client, amount_usd_eq, payload.target_order_id
+            session, client, amount_usd_eq, payload.target_order_id,
+            payment_record=payment_record,
         )
 
         session.commit()
@@ -522,48 +524,19 @@ def get_client_statement_data(
 @router.get("/api/clients/{client_id}/aging")
 def get_client_aging(
     client_id: int,
+    as_of: Optional[str] = None,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view"))
+    actor: Actor = Depends(RequirePermission("clients:view")),
 ):
-    from datetime import datetime
-    from app.models import Order
-    
-    # 与 Order.due_date（VE naive）同口径，逾期天数计算才正确
-    now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
-    unpaid_orders = session.exec(
-        select(Order)
-        .where(Order.client_id == client_id)
-        .where(Order.payment_status != "PAID")
-    ).all()
-    
-    current = 0.0
-    overdue_1_30 = 0.0
-    overdue_31_60 = 0.0
-    overdue_60_plus = 0.0
-    
-    for o in unpaid_orders:
-        unpaid_amt = o.total_usd - o.paid_amount_usd
-        if unpaid_amt <= 0: continue
-        
-        if not o.due_date or o.due_date >= now:
-            current += unpaid_amt
-        else:
-            days = (now - o.due_date).days
-            if days <= 30:
-                overdue_1_30 += unpaid_amt
-            elif days <= 60:
-                overdue_31_60 += unpaid_amt
-            else:
-                overdue_60_plus += unpaid_amt
-                
-    return {
-        "current": round(current, 2),
-        "overdue_1_30": round(overdue_1_30, 2),
-        "overdue_31_60": round(overdue_31_60, 2),
-        "overdue_60_plus": round(overdue_60_plus, 2),
-        "total_overdue": round(overdue_1_30 + overdue_31_60 + overdue_60_plus, 2),
-        "total_unpaid": round(current + overdue_1_30 + overdue_31_60 + overdue_60_plus, 2)
-    }
+    """客户应收账龄；as_of 为委内瑞拉业务截止日，缺省今天。"""
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    try:
+        as_of_date = parse_as_of(as_of)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    return get_client_aging_as_of(session, client_id, as_of_date)
 
 
 # 🌟 新增：获取客户对账单图片格式（用于无预览困扰的下载和发送）

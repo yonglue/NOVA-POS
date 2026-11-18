@@ -6,7 +6,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Tuple, Optional
 from sqlalchemy import func, cast, Numeric, Float
 from sqlmodel import Session, select, update
-from app.models import Client, Order, ClientPaymentRecord
+from app.models import Client, Order, ClientPaymentRecord, ClientPaymentAllocation
+from app.services.aging import utc_to_ve_date
 from app.schemas import ClientPaymentPayload
 from app.i18n import t
 from fastapi import HTTPException
@@ -72,9 +73,13 @@ def deduct_debt_atomic(session: Session, client: Client, amount_usd_eq: Decimal)
 
 
 def allocate_payment_to_orders(
-    session: Session, client: Client, amount_usd_eq: Decimal, target_order_id: Optional[int]
+    session: Session,
+    client: Client,
+    amount_usd_eq: Decimal,
+    target_order_id: Optional[int],
+    payment_record: Optional[ClientPaymentRecord] = None,
 ) -> None:
-    """FIFO 与 定向核销：将金额分配到未付清的订单上"""
+    """FIFO 与 定向核销：将金额分配到未付清的订单上，并写入核销明细账。"""
     remaining_pay = amount_usd_eq
     
     # 如果前端指定了 target_order_id，优先把它排在队伍最前面
@@ -128,6 +133,16 @@ def allocate_payment_to_orders(
             
         remaining_pay -= pay_for_this
         session.add(o)
+
+        if payment_record is not None:
+            session.add(ClientPaymentAllocation(
+                payment_id=payment_record.id,
+                order_id=o.id,
+                amount_usd=float(pay_for_this),
+                effective_date=utc_to_ve_date(payment_record.timestamp),
+                allocation_type="TARGET" if target_order_id == o.id else "FIFO",
+                reconstructed=False,
+            ))
 
 
 def build_payment_record_and_log(

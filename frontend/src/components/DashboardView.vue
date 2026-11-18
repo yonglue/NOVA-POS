@@ -330,7 +330,9 @@ const payablesLoading = ref(false);
 const loadPayables = async () => {
   payablesLoading.value = true;
   try {
-    const res = await apiFetch("/api/suppliers/aging-report");
+    const params = new URLSearchParams();
+    if (trendEnd.value) params.set("as_of", trendEnd.value);
+    const res = await apiFetch(`/api/suppliers/aging-report?${params.toString()}`);
     if (res && res.ok) {
       const arr = await res.json();
       if (Array.isArray(arr)) {
@@ -382,6 +384,7 @@ const loadSummary = async () => {
 const onPeriodChange = () => {
   loadSummary();
   loadTrend();
+  loadPayables();
 };
 
 const formatDelta = (value) => {

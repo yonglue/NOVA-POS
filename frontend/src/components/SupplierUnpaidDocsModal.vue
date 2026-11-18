@@ -14,6 +14,7 @@
         </h3>
         <p class="text-xs text-muted mt-1">
           {{ supplier?.name }} · {{ tExt.paymentTerms }} {{ supplier?.payment_terms || 0 }} {{ tExt.days }}
+          <span v-if="data?.as_of" class="ml-1 font-mono">· {{ tExt.asOf }} {{ data.as_of }}</span>
         </p>
       </div>
     </template>
@@ -159,6 +160,7 @@ const detailColumns = computed(() => [
 const tExt = computed(() => (localize({
   paymentTerms: "Plazo",
   days: "días",
+  asOf: "Al",
   loading: "Cargando...",
   bucketCurrent: "No Vencido",
   bucket1to30: "Vencido 1-30d",
