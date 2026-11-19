@@ -56,6 +56,7 @@ const { toastMessage, toastType } = useNotifications();
 import {
   Home,
   Package,
+  Truck,
   FileText,
   Users,
   Settings,
@@ -65,6 +66,7 @@ import { usePlugins } from "../composables/usePlugins";
 
 import MobileDashboardView from "./MobileDashboardView.vue";
 import MobileProductsView from "./MobileProductsView.vue";
+import MobileProcurementView from "./MobileProcurementView.vue";
 import MobileOrderHistoryView from "./MobileOrderHistoryView.vue";
 import MobileClientsView from "./MobileClientsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
@@ -141,6 +143,7 @@ const targetOrderId = ref(null);
 const ICON_MAP = {
   Home,
   Package,
+  Truck,
   FileText,
   Users,
   Settings,
@@ -150,6 +153,7 @@ const ICON_MAP = {
 const VIEW_MAP = {
   MobileDashboardView,
   MobileProductsView,
+  MobileProcurementView,
   MobileOrderHistoryView,
   MobileClientsView,
   MobileSettingsView,
@@ -159,6 +163,7 @@ const VIEW_MAP = {
 const MOBILE_LABELS = {
   home: { zh: "首页", es: "Inicio", en: "Home" },
   products: { zh: "产品", es: "Productos", en: "Products" },
+  purchases: { zh: "采购", es: "Compras", en: "Purchases" },
   orders: { zh: "订单", es: "Pedidos", en: "Orders" },
   clients: { zh: "客户", es: "Clientes", en: "Clients" },
   mine: { zh: "我的", es: "Mi Perfil", en: "Me" },

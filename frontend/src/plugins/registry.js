@@ -62,6 +62,18 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         iconName: "TrendingDown",
         requiredPerm: "financial:view",
       },
+      {
+        key: "reports",
+        iconName: "BarChart3",
+        requiredPermsAny: [
+          "financial:view",
+          "procurement:view",
+          "parts:view",
+          "clients:view",
+          "shift:report",
+          "users:manage",
+        ],
+      },
     ],
   },
   {
@@ -155,6 +167,13 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     labelKey: "products",
     iconName: "Package",
     componentKey: "MobileProductsView",
+  },
+  {
+    plugin: "auto_parts",
+    key: "purchases",
+    labelKey: "purchases",
+    iconName: "Truck",
+    componentKey: "MobileProcurementView",
   },
   {
     plugin: "core",

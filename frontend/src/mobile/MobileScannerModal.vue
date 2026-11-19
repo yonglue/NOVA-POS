@@ -1,6 +1,7 @@
 <template>
   <div
     v-if="visible"
+    data-mobile-no-top
     class="fixed inset-0 z-[100] bg-black flex flex-col"
     :class="{ 'transition-transform duration-300 ease-out': !isDragging }"
     :style="{ transform: `translateX(${dragX}px)` }"
@@ -367,7 +368,7 @@ const props = defineProps({
   visible: { type: Boolean, default: false },
   mode: { type: String, default: 'single' }, // 'single' | 'continuous'
 })
-const emit = defineEmits(['close', 'view-detail', 'submit'])
+const emit = defineEmits(['close', 'view-detail', 'submit', 'scan'])
 
 const { t } = useI18n()
 
@@ -486,6 +487,7 @@ const handleScanSuccess = async (code) => {
     console.error("搜索报错", e)
   }
   matchedItems.value = matches
+  if (props.mode === 'single') emit('scan', { code, matches })
 
   if (props.mode === 'continuous') {
     if (matches.length === 1) {
