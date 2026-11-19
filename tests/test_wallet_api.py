@@ -129,17 +129,10 @@ def test_credit_rejects_zero_amount(api):
     assert r.status_code == 400
 
 
-def test_main_app_registers_fmcg_wallet_routes():
-    """集成断言：plugin.register_routes 真的把 3 个端点挂到 app.main:app。
-
-    注意：FastAPI 0.143.0 起 include_router 把子路由包成 _IncludedRouter，
-    不再平铺到 app.routes，因此用 openapi paths 做断言（跨版本稳定）。
-    """
+def test_main_app_does_not_register_disabled_fmcg_wallet_routes():
+    """钱包功能已安全下线，主应用不应再暴露 /api/fmcg/wallets/*。"""
     from app.main import app
     paths = app.openapi()["paths"]
-    assert "/api/fmcg/wallets/credit" in paths
-    assert "/api/fmcg/wallets/debit" in paths
-    assert "/api/fmcg/wallets/{phone}" in paths
-    assert "post" in paths["/api/fmcg/wallets/credit"]
-    assert "post" in paths["/api/fmcg/wallets/debit"]
-    assert "get" in paths["/api/fmcg/wallets/{phone}"]
+    assert "/api/fmcg/wallets/credit" not in paths
+    assert "/api/fmcg/wallets/debit" not in paths
+    assert "/api/fmcg/wallets/{phone}" not in paths

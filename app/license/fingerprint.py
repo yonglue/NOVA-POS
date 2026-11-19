@@ -9,7 +9,7 @@ import subprocess
 import sys
 import platform
 import uuid
-import winreg
+from pathlib import Path
 
 SEP = "\x1f"
 FALLBACK_SALT = "TOS-ERP-FALLBACK-2026"
@@ -37,19 +37,52 @@ def _run_ps(script: str, timeout: int = 10) -> str:
     return out.decode("utf-8", errors="replace").strip()
 
 def _collect_machine_guid() -> str | None:
-    """🌟 核心修改：直接读注册表，彻底避开 PowerShell 权限问题"""
-    try:
-        key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY)
-        v, _ = winreg.QueryValueEx(key, "MachineGuid")
-        return str(v) if v else None
-    except Exception:
+    """跨平台采集稳定机器标识。
+
+    Windows 读注册表 MachineGuid；macOS 读 IOPlatformUUID；
+    Linux 读 systemd machine-id。最后才回退到 MAC + hostname，
+    保证开发环境（macOS）也能生成 machine_id。
+    """
+    if sys.platform == "win32":
         try:
-            # 终极兜底：如果注册表读不到，用 MAC 地址
-            mac = uuid.getnode()
-            node = platform.node()
-            return f"MAC-{mac}-NODE-{node}"
-        except Exception as e:
-            return f"FALLBACK-{e}"
+            import winreg
+            key = winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"SOFTWARE\Microsoft\Cryptography",
+                0,
+                winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+            )
+            v, _ = winreg.QueryValueEx(key, "MachineGuid")
+            if v:
+                return str(v)
+        except Exception:
+            pass
+    elif sys.platform == "darwin":
+        try:
+            out = subprocess.check_output(
+                ["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
+                stderr=subprocess.DEVNULL, timeout=10,
+            ).decode("utf-8", errors="replace")
+            marker = '"IOPlatformUUID" = "'
+            for line in out.splitlines():
+                if marker in line:
+                    return line.split(marker, 1)[1].split('"', 1)[0]
+        except Exception:
+            pass
+    else:
+        for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+            try:
+                raw = Path(path).read_text(encoding="utf-8").strip()
+                if raw:
+                    return raw
+            except Exception:
+                pass
+    try:
+        mac = uuid.getnode()
+        node = platform.node()
+        return f"MAC-{mac}-NODE-{node}"
+    except Exception as e:
+        return f"FALLBACK-{e}"
 
 def _collect_baseboard() -> str | None:
     try:

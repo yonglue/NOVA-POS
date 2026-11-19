@@ -78,16 +78,16 @@ def test_export_transactions_filters_type_and_includes_operator(
         )
         session.commit()
 
-    response = concurrent_client.get("/api/export/transactions?tx_type=IN")
+    response = concurrent_client.get("/api/export/transactions?tx_type=IN&lang=en")
     assert response.status_code == 200
     rows = list(csv.reader(io.StringIO(response.text.lstrip("\ufeff"))))
-    assert rows[0][-1] == "Operador"
+    assert rows[0][-1] == "Operator"
     assert len(rows) == 2
-    assert rows[1][4] == "PURCHASE_RECEIVE"
+    assert rows[1][4] == "Purchase Receipt"
     assert rows[1][-1] == "warehouse_user"
 
-    response = concurrent_client.get("/api/export/transactions?tx_type=OUT")
+    response = concurrent_client.get("/api/export/transactions?tx_type=OUT&lang=en")
     assert response.status_code == 200
     rows = list(csv.reader(io.StringIO(response.text.lstrip("\ufeff"))))
     assert len(rows) == 2
-    assert rows[1][4] == "OUT"
+    assert rows[1][4] == "Out"

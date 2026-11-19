@@ -5,6 +5,8 @@ POST /api/parts/{id}/images。旧 multipart 端点（tests/test_parts_contract.p
 仍然保留，两边都跑。
 """
 
+import json
+
 VALID_JSON = {
     "oem": "OEM-JSON-1",
     "name": "Producto JSON",
@@ -96,7 +98,11 @@ def test_images_endpoint_saves_and_reports_count(client):
     body = res.json()
     assert body["status"] == "success"
     assert body["count"] == 1
-    assert "pic.png" in body["image_url"]
+    # 落盘文件名使用 UUID（避免路径穿越/覆盖），不应包含客户端原始文件名
+    paths = json.loads(body["image_url"])
+    assert len(paths) == 1
+    assert paths[0].startswith("/uploads/")
+    assert paths[0].endswith(".png")
 
 
 def test_images_endpoint_rejects_empty_upload(client):

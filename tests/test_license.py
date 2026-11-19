@@ -1,6 +1,8 @@
 import pytest
 import sys
 from unittest.mock import patch
+
+import app.license.verifier  # 显式加载子模块，保证 patch 目标存在
 from app.license import verify_license_or_skip, LicenseError
 
 def test_verify_license_skip_when_not_frozen():
