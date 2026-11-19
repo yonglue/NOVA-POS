@@ -111,64 +111,20 @@
 
     <!-- 汇总 -->
     <div v-if="currentSection === 'summary'" class="space-y-4">
-      <div v-if="isLoading && !hasLoaded" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div v-for="n in 8" :key="n" class="h-[112px] animate-pulse rounded-xl border border-line/80 bg-surface" />
-      </div>
-      <template v-else>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div
-            v-for="card in summaryCards"
-            :key="card.key"
-            class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{{ card.label }}</p>
-                <p class="mt-2 font-mono text-xl font-black tabular-nums text-primary">{{ card.value }}</p>
-              </div>
-              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" :class="card.iconClass">
-                <component :is="card.icon" :size="17" />
-              </span>
-            </div>
-            <p v-if="card.sub" class="mt-2 text-[11px] text-muted">{{ card.sub }}</p>
-          </div>
+      <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+        <div class="flex items-center justify-between border-b border-line/60 px-4 py-3">
+          <h2 class="text-sm font-bold text-primary">{{ text.topProducts }}</h2>
+          <span class="text-[11px] text-muted">{{ text.topProductsHint }}</span>
         </div>
-
-        <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
-          <div class="flex items-center justify-between border-b border-line/60 px-4 py-3">
-            <h2 class="text-sm font-bold text-primary">{{ text.topProducts }}</h2>
-            <span class="text-[11px] text-muted">{{ text.topProductsHint }}</span>
-          </div>
-          <BaseTable
-            v-if="topProductRows.length"
-            embedded
-            :columns="topProductColumns"
-            :data="topProductRows"
-            row-key="id"
-            min-width="min-w-[620px]"
-          />
-          <div v-else class="px-4 py-10 text-center text-xs text-muted">{{ text.noTopProducts }}</div>
-        </div>
-      </template>
-    </div>
-
-    <!-- 分析型子报表 KPI -->
-    <div
-      v-if="currentSection !== 'summary' && !isOverviewReport && data.kpis.length"
-      class="grid gap-2.5"
-      :class="kpiGridClass"
-    >
-      <div
-        v-for="kpi in data.kpis"
-        :key="'kpi-' + kpi.key"
-        class="rounded-xl border border-line/80 bg-surface px-3.5 py-3 shadow-xs"
-      >
-        <p class="truncate text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">
-          {{ kpi.label }}
-        </p>
-        <p class="mt-1.5 font-mono text-lg font-black tabular-nums text-primary">
-          {{ kpiValue(kpi) }}
-        </p>
+        <BaseTable
+          v-if="topProductRows.length"
+          embedded
+          :columns="topProductColumns"
+          :data="topProductRows"
+          row-key="id"
+          min-width="min-w-[620px]"
+        />
+        <div v-else class="px-4 py-10 text-center text-xs text-muted">{{ text.noTopProducts }}</div>
       </div>
     </div>
 
@@ -178,17 +134,6 @@
         <Info :size="13" class="mt-0.5 shrink-0" />
         <span>{{ scopeNote }}</span>
       </div>
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div
-          v-for="kpi in data.kpis"
-          :key="'overview-kpi-' + kpi.key"
-          class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs"
-        >
-          <p class="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">{{ kpi.label }}</p>
-          <p class="mt-2 font-mono text-xl font-black tabular-nums text-primary">{{ kpiValue(kpi) }}</p>
-        </div>
-      </div>
-
       <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
         <div class="flex items-center justify-between border-b border-line/60 px-4 py-3">
           <h2 class="text-sm font-bold text-primary">{{ text.topProducts }}</h2>
@@ -334,23 +279,13 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
 import {
-  AlertTriangle,
-  BarChart3,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  DollarSign,
   Download,
   Info,
   Layers,
-  Package,
-  Receipt,
   RefreshCw,
-  ShoppingCart,
-  TrendingUp,
-  Truck,
-  Users,
-  Wallet,
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { apiDownload } from "../utils/download";
@@ -712,14 +647,7 @@ const dataRows = computed(() => data.value.rows || []);
 const total = computed(() => Number(data.value.total || 0));
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 const scopeNote = computed(() => data.value.scope_note || "");
-const kpiGridClass = computed(() => {
-  const count = data.value.kpis.length;
-  if (count <= 2) return "grid-cols-1 sm:grid-cols-2";
-  if (count === 3) return "grid-cols-1 sm:grid-cols-3";
-  if (count === 4) return "grid-cols-2 md:grid-cols-4";
-  if (count === 5) return "grid-cols-2 md:grid-cols-3 xl:grid-cols-5";
-  return "grid-cols-2 md:grid-cols-3 xl:grid-cols-6";
-});
+
 const currentExportFormats = computed(() =>
   currentSection.value === "summary" ? ["xlsx", "csv", "pdf"] : ["xlsx", "csv"],
 );
@@ -923,13 +851,7 @@ function formatPct(value) {
   return `${currentLang.value === "es" ? rendered.replace(".", ",") : rendered}%`;
 }
 
-function kpiValue(kpi) {
-  if (!kpi) return "—";
-  if (kpi.kind === "money") return formatMoney(kpi.value);
-  if (kpi.kind === "int") return formatInt(kpi.value);
-  if (kpi.kind === "pct") return formatPct(kpi.value);
-  return String(kpi.value ?? "—");
-}
+
 
 function boolLabel(col, value) {
   if (col.key === "over_limit") return value ? text.value.overLimit : text.value.withinLimit;
@@ -1000,77 +922,7 @@ const totalItems = computed(() => {
 });
 
 const summary = computed(() => data.value.summary || {});
-const summaryCards = computed(() => {
-  const s = summary.value;
-  const t = text.value;
-  const cards = [
-    {
-      key: "revenue_net",
-      label: t.cards.revenue_net,
-      value: formatMoney(s.revenue_net),
-      sub: `${t.cardSub.revenue_total}: ${formatMoney(s.revenue_total)}`,
-      icon: TrendingUp,
-      iconClass: "bg-accent/10 text-accent",
-    },
-    {
-      key: "gross_profit",
-      label: t.cards.gross_profit,
-      value: formatMoney(s.gross_profit),
-      sub: `${t.cardSub.margin}: ${Number(s.margin || 0).toFixed(2)}%`,
-      icon: BarChart3,
-      iconClass: "bg-success/10 text-success",
-    },
-    {
-      key: "net_profit",
-      label: t.cards.net_profit,
-      value: formatMoney(s.net_profit),
-      sub: `${t.cardSub.expenses}: ${formatMoney(s.expenses)}`,
-      icon: DollarSign,
-      iconClass: "bg-warning/10 text-warning",
-    },
-    {
-      key: "orders",
-      label: t.cards.orders,
-      value: formatInt(s.orders),
-      sub: `${t.cardSub.avg_ticket}: ${formatMoney(s.avg_ticket)}`,
-      icon: Receipt,
-      iconClass: "bg-surface-muted text-secondary",
-    },
-    {
-      key: "ar",
-      label: t.cards.ar,
-      value: formatMoney(s.ar),
-      sub: t.cardSub.ar,
-      icon: Users,
-      iconClass: "bg-accent/10 text-accent",
-    },
-    {
-      key: "ap",
-      label: t.cards.ap,
-      value: formatMoney(s.ap),
-      sub: t.cardSub.ap,
-      icon: Truck,
-      iconClass: "bg-danger/10 text-danger",
-    },
-    {
-      key: "inventory_cost",
-      label: t.cards.inventory_cost,
-      value: formatMoney(s.inventory_cost),
-      sub: `${t.cardSub.inventory_retail}: ${formatMoney(s.inventory_retail)}`,
-      icon: Package,
-      iconClass: "bg-surface-muted text-secondary",
-    },
-    {
-      key: "low_stock",
-      label: t.cards.low_stock,
-      value: formatInt(s.low_stock),
-      sub: t.cardSub.low_stock,
-      icon: AlertTriangle,
-      iconClass: "bg-warning/10 text-warning",
-    },
-  ];
-  return cards;
-});
+
 
 const topProductColumns = computed(() => [
   { key: "name", label: text.value.topProduct },
