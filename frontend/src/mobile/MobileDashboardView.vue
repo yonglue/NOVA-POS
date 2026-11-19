@@ -113,26 +113,30 @@
             
             <!-- 面板 1: 收款流水 -->
             <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[calc(100dvh-520px)] min-h-[240px] max-h-[560px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
-              <div v-if="recentPayments.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin cobros") }}</div>
-              <div v-for="pay in recentPayments" :key="pay.id" @click="switchTab('clients')" class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer">
+              <div v-if="recentCollections.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin cobros") }}</div>
+              <div v-for="item in recentCollections" :key="item.id" @click="switchTab(item.source === 'POS' ? 'transactions' : 'clients')" class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer">
                 <div class="flex min-w-0 items-center gap-3">
                   <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
                     <HandCoins :size="16" />
                   </div>
                   <div class="min-w-0">
-                    <p class="truncate text-xs font-bold text-primary">{{ pay.client_name }}</p>
+                    <p class="truncate text-xs font-bold text-primary">{{ item.client_name }}</p>
                     <p class="font-mono text-[10px] text-muted">
-                      {{ (pay.timestamp || '').substring(0, 16).replace('T', ' ') }}
-                      <span v-if="pay.payment_method"> · {{ pay.payment_method }}</span>
+                      {{ (item.timestamp || '').substring(0, 16).replace('T', ' ') }}
+                      <span v-if="item.payment_method"> · {{ item.payment_method }}</span>
+                      <span class="ml-1 rounded bg-surface-muted px-1 py-0.5 text-[9px] font-bold text-secondary">{{ item.source === 'POS' ? 'POS' : $tv('Cobro') }}</span>
                     </p>
-                    <p v-if="pay.reference_no" class="truncate font-mono text-[10px] text-muted">Ref: {{ pay.reference_no }}</p>
+                    <p v-if="item.reference_no" class="truncate font-mono text-[10px] text-muted">Ref: {{ item.reference_no }}</p>
                   </div>
                 </div>
-                <p class="shrink-0 font-mono text-sm font-black text-success">+{{ formatMoney(pay.amount_usd) }}</p>
+                <p class="shrink-0 font-mono text-sm font-black text-success">+{{ formatMoney(item.amount_usd) }}</p>
               </div>
 
-              <!-- 底部引导 -->
-              <div @click="switchTab('clients')" class="flex cursor-pointer items-center justify-center gap-1 py-4 text-[10px] font-bold text-muted transition-all hover:text-accent active:scale-95"> {{ $tv('Ver más en Clientes') }} <ChevronRight :size="14" />
+              <!-- 底部引导：POS 收款看 Pedidos，客户回款看 Clientes -->
+              <div class="flex items-center justify-center gap-2 py-4 text-[10px] font-bold text-muted">
+                <button @click="switchTab('transactions')" class="transition-colors hover:text-accent active:scale-95">{{ $tv('Pedidos') }}</button>
+                <span class="text-line">·</span>
+                <button @click="switchTab('clients')" class="transition-colors hover:text-accent active:scale-95">{{ $tv('Clientes') }}</button>
               </div>
             </div>
 
@@ -192,7 +196,7 @@ const isLoading = ref(true);
 const stats = ref({});
 const debtSummary = ref({});
 const recentOrders = ref([]);
-const recentPayments = ref([]);
+const recentCollections = ref([]);
 const activeActivityTab = ref("cobros");
 const activitySwiper = ref(null);
 
@@ -220,10 +224,11 @@ const setDate = () => {
 const loadDashboardData = async () => {
   isLoading.value = true;
   try {
-    const [statsRes, debtRes, rateRes, ordersRes, settingsRes] = await Promise.all([
+    const [statsRes, debtRes, rateRes, collectionsRes, ordersRes, settingsRes] = await Promise.all([
       apiFetch("/api/dashboard/stats"),
       apiFetch("/api/clients/analytics/debt-summary"),
       apiFetch("/api/settings/bcv-rate"),
+      apiFetch("/api/dashboard/collections?limit=20"),
       apiFetch("/api/pos/orders/paginated?page=1&page_size=20"),
       apiFetch("/api/settings"),
     ]);
@@ -236,7 +241,10 @@ const loadDashboardData = async () => {
     if (debtRes.ok) {
       const d = await debtRes.json();
       debtSummary.value = d;
-      recentPayments.value = d.recent_payments || [];
+    }
+    if (collectionsRes.ok) {
+      const c = await collectionsRes.json();
+      recentCollections.value = c.items || [];
     }
     if (rateRes.ok) {
       const r = await rateRes.json();

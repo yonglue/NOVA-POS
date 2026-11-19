@@ -19,7 +19,7 @@ from sqlalchemy import func
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission
-from app.models import Product, Client, Expense, Order, OrderItem, _VENEZUELA_TZ
+from app.models import Product, Client, Expense, Order, OrderItem, ClientPaymentRecord, _VENEZUELA_TZ
 from app.services.fx import get_effective_rate
 
 router = APIRouter(tags=["看板与财务"])
@@ -154,6 +154,67 @@ def get_dashboard_stats(session: Session = Depends(get_session)):
         "orderCount": int(order_count),
         "bcv_rate": bcv,
     }
+
+
+@router.get("/api/dashboard/collections")
+def get_recent_collections(
+    limit: int = 20,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view")),
+):
+    """统一收款流水：POS 当场实收 + 客户后续回款。
+
+    口径：
+      * POS 当场实收 = Order.paid_at_sale_usd（下单时实际收到的钱，赊账部分为 0）
+      * 客户后续回款 = ClientPaymentRecord.amount_usd
+    两者是不同时间点的现金流入，因此不会把同一笔赊账回款重复计算。
+    已整单退款的订单不计入当前收款流水。
+    """
+    limit = max(1, min(int(limit), 50))
+
+    orders = session.exec(
+        select(Order)
+        .where(Order.paid_at_sale_usd > 0, Order.status != "REFUNDED")
+        .order_by(Order.created_at.desc())
+        .limit(limit)
+    ).all()
+    payments = session.exec(
+        select(ClientPaymentRecord)
+        .order_by(ClientPaymentRecord.timestamp.desc())
+        .limit(limit)
+    ).all()
+
+    rows = []
+    for order in orders:
+        rows.append({
+            "id": f"pos-{order.id}",
+            "source": "POS",
+            "client_name": order.client_name,
+            "amount_usd": float(order.paid_at_sale_usd or 0.0),
+            "payment_method": order.payment_method or "",
+            "reference_no": order.payment_reference or order.order_no,
+            "timestamp": order.created_at,
+            "_ts": order.created_at,
+        })
+    for payment in payments:
+        rows.append({
+            "id": f"cobro-{payment.id}",
+            "source": "COBRO",
+            "client_name": payment.client_name,
+            "amount_usd": float(payment.amount_usd or 0.0),
+            "payment_method": payment.payment_method or "",
+            "reference_no": payment.reference_no or "",
+            "timestamp": payment.timestamp,
+            "_ts": payment.timestamp,
+        })
+
+    rows.sort(key=lambda row: row["_ts"], reverse=True)
+    rows = rows[:limit]
+    for row in rows:
+        row.pop("_ts", None)
+        row["timestamp"] = row["timestamp"].isoformat() if row["timestamp"] else None
+
+    return {"items": rows, "total": len(rows)}
 
 
 @router.get("/api/financial/analytics")
