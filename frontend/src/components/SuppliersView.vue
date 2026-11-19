@@ -35,6 +35,14 @@
             @click="exportAgingReport"
           >Exportar Antigüedad</AppButton>
 
+          <AppButton
+            v-if="hasPermission('procurement:suppliers')"
+            variant="secondary"
+            size="md"
+            :icon="Upload"
+            @click="bulkImportVisible = true"
+          >{{ tExt.importSuppliers }}</AppButton>
+
           <transition name="fade">
             <div
               v-if="selectedIds.length > 0"
@@ -416,6 +424,13 @@
       "
       @confirm="executePendingAction"
     />
+
+    <BulkImportDrawer
+      :visible="bulkImportVisible"
+      kind="suppliers"
+      @close="bulkImportVisible = false"
+      @imported="fetchSuppliers()"
+    />
   </div>
 </template>
 
@@ -440,6 +455,7 @@ import {
   Building2,
   Download,
   ClipboardList,
+  Upload,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -450,6 +466,7 @@ import { useI18n, localize } from "../composables/useI18n";
 import { localeDate } from "../utils/date";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
+import BulkImportDrawer from "./BulkImportDrawer.vue";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 import PaymentSuccessModal from "./PaymentSuccessModal.vue";
 
@@ -462,6 +479,7 @@ const tExt = computed(() => {
   return localize({
     searchPlaceholder: "Buscar proveedor / teléfono...",
     addBtn: "Nuevo Proveedor",
+    importSuppliers: "Importar Proveedores",
     selected: "Seleccionados",
     items: "ítems",
     batchDelete: "Eliminar Lote",
@@ -535,6 +553,7 @@ const searchQuery = computed({
   set: (val) => emit("update:search", val),
 });
 const selectedIds = ref([]);
+const bulkImportVisible = ref(false);
 const batchDeleteModalVisible = ref(false);
 const pageSize = 10;
 const currentPage = ref(1);

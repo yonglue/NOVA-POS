@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 import os
 from app.config import AUTO_CREATE_TABLES, STRICT_MIGRATION
 
-from app.routers import backup, categories, units, inventory
+from app.routers import backup, categories, units, inventory, master_data_import
 from app.services.backup import auto_backup_task
 from app.services.housekeeping import cleanup_old_backups
 import asyncio
@@ -239,6 +239,7 @@ app.include_router(reports.router)
 app.include_router(report_center.router)
 app.include_router(report_exports.router)
 app.include_router(exports.router)
+app.include_router(master_data_import.router)
 app.include_router(auth.router)
 app.include_router(audit_logs.router)
 app.include_router(purchase_orders.router)

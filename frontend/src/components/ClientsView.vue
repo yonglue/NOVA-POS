@@ -43,6 +43,15 @@
         </AppButton>
         <AppButton
           v-if="hasPermission('clients:manage')"
+          variant="secondary"
+          size="md"
+          :icon="Upload"
+          @click="bulkImportVisible = true"
+        >
+          {{ tExt.importClients }}
+        </AppButton>
+        <AppButton
+          v-if="hasPermission('clients:manage')"
           variant="primary"
           size="md"
           :icon="Plus"
@@ -673,6 +682,13 @@
       @confirm="executePendingAction"
     />
 
+    <BulkImportDrawer
+      :visible="bulkImportVisible"
+      kind="clients"
+      @close="bulkImportVisible = false"
+      @imported="$emit('refresh-data'); loadPortfolioAging()"
+    />
+
     <ExportDialog
       :visible="exportDialogVisible"
       :default-lang="exportLang"
@@ -705,7 +721,7 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import { ref, computed, watch, toRefs, onMounted, onUnmounted, getCurrentInstance } from "vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
-import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, MessageCircle } from 'lucide-vue-next';
+import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, MessageCircle, Upload } from 'lucide-vue-next';
 import PageHeader from "./ui/PageHeader.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
@@ -715,6 +731,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
+import BulkImportDrawer from "./BulkImportDrawer.vue";
 import ClientStatementModal from "./ClientStatementModal.vue";
 
 const downloadStatement = async (client) => {
@@ -760,6 +777,7 @@ const { bcvRate } = useInventory();
 const tExt = computed(() => {
   return localize({
     exportClients: "Exportar Clientes",
+    importClients: "Importar Clientes",
     batchDelete: "Eliminar Lote",
     batchSelected: "seleccionados",
     batchDeleteTitle: "Confirmar Eliminación de Clientes",
@@ -823,6 +841,7 @@ const getClientTypeLabel = (type) => {
 };
 
 const selectedIds = ref([]);
+const bulkImportVisible = ref(false);
 const batchDeleteModalVisible = ref(false);
 
 // ==================== 分页状态 ====================
