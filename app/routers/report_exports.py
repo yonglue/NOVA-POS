@@ -9,7 +9,7 @@ from app.database import get_session
 from app.deps import Actor, get_current_actor
 from app.i18n import t
 from app.services.audit import log_action
-from app.services.report_export import build_report_export
+from app.services.report_export import build_multi_report_export, build_report_export
 
 router = APIRouter(tags=["报表中心"])
 
@@ -24,23 +24,38 @@ def export_reportes(
     q: str = "",
     report: str = "",
     mode: str = "",
+    reports: str = "",
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     try:
-        response = build_report_export(
-            session,
-            section=section,
-            lang=lang,
-            fmt=fmt,
-            start_date=start_date,
-            end_date=end_date,
-            q=q,
-            report=report,
-            mode=mode,
-            role=actor.role,
-            permissions=actor.permissions,
-        )
+        if reports:
+            response = build_multi_report_export(
+                session,
+                reports=reports,
+                lang=lang,
+                fmt=fmt,
+                start_date=start_date,
+                end_date=end_date,
+                q=q,
+                mode=mode,
+                role=actor.role,
+                permissions=actor.permissions,
+            )
+        else:
+            response = build_report_export(
+                session,
+                section=section,
+                lang=lang,
+                fmt=fmt,
+                start_date=start_date,
+                end_date=end_date,
+                q=q,
+                report=report,
+                mode=mode,
+                role=actor.role,
+                permissions=actor.permissions,
+            )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=t("PERMISSION_DENIED"))
     except ValueError as exc:
@@ -57,6 +72,10 @@ def export_reportes(
             raise HTTPException(status_code=404, detail="Report section not found")
         if message == "unknown_report":
             raise HTTPException(status_code=404, detail="Report not found")
+        if message in ("invalid_target", "empty_targets"):
+            raise HTTPException(status_code=400, detail="Invalid report selection")
+        if message == "multi_requires_xlsx":
+            raise HTTPException(status_code=400, detail="Multiple reports require Excel (.xlsx)")
         raise HTTPException(status_code=400, detail="Invalid report export request")
 
     log_action(
@@ -64,6 +83,6 @@ def export_reportes(
         username=actor.username,
         role=actor.role,
         action="EXPORT_REPORTS",
-        details=f"Exportó reporte {section}{('/' + report) if report else ''} ({fmt.upper()}, lang={lang}, {start_date}~{end_date})",
+        details=f"Exportó reporte {reports or section}{('/' + report) if report and not reports else ''} ({fmt.upper()}, lang={lang}, {start_date}~{end_date})",
     )
     return response

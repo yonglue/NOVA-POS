@@ -68,7 +68,7 @@
     </button>
 
     <Teleport to="body">
-      <div v-if="panelOpen" class="fixed inset-0 z-[80]" @pointerdown.self="closePanel">
+      <div v-if="panelOpen" class="fixed inset-0" :style="{ zIndex: panelZ }" @pointerdown.self="closePanel">
         <div
           ref="panelRef"
           role="dialog"
@@ -247,6 +247,7 @@ const props = defineProps({
   clearable: { type: Boolean, default: true },
   includeAll: { type: Boolean, default: true },
   testId: { type: String, default: "date-range" },
+  panelZ: { type: Number, default: 80 },
 });
 
 const emit = defineEmits(["update:startDate", "update:endDate", "change"]);

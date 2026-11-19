@@ -31,6 +31,7 @@ from app.services.report_center import (
     normalize_lang,
 )
 from app.services.report_analysis import (
+    CATALOG,
     TITLES_BY_REPORT,
     collect_analysis,
 )
@@ -117,6 +118,13 @@ PDF_LABELS = {
 
 TOTAL_LABEL = {"es": "Total", "zh": "合计", "en": "Total"}
 
+INDEX_LABEL = {"es": "Índice", "zh": "目录", "en": "Index"}
+INDEX_LABELS = {
+    "es": {"report": "Reporte", "section": "Módulo", "period": "Período", "rows": "Filas", "state": "Estado", "with_data": "Con datos", "empty": "Sin datos", "generated": "Generado"},
+    "zh": {"report": "报表", "section": "模块", "period": "期间", "rows": "行数", "state": "状态", "with_data": "有数据", "empty": "无数据", "generated": "生成时间"},
+    "en": {"report": "Report", "section": "Module", "period": "Period", "rows": "Rows", "state": "Status", "with_data": "With data", "empty": "No data", "generated": "Generated"},
+}
+
 
 def _filename(section: str, lang: str, fmt: str) -> str:
     suffix = {"xlsx": "xlsx", "csv": "csv", "pdf": "pdf"}[fmt]
@@ -177,9 +185,10 @@ def _write_data_sheet(
     lang: str,
     *,
     title_suffix: str = "",
+    sheet_name: Optional[str] = None,
 ):
     section = data["section"]
-    title = TITLES[section][lang]
+    title = sheet_name or TITLES[section][lang]
     if title_suffix:
         title = f"{title} {title_suffix}"
     ws = wb.create_sheet(title[:31])
@@ -220,9 +229,9 @@ def _write_data_sheet(
     ws.auto_filter.ref = f"A1:{get_column_letter(max(len(headers), 1))}{max(ws.max_row - (1 if any(key in totals for key in money_keys) else 0), 1)}"
 
 
-def _write_summary_sheet(wb: Workbook, data: dict, lang: str):
+def _write_summary_sheet(wb: Workbook, data: dict, lang: str, sheet_name: Optional[str] = None):
     labels = PDF_LABELS[lang]
-    ws = wb.create_sheet(TITLES["summary"][lang][:31])
+    ws = wb.create_sheet((sheet_name or TITLES["summary"][lang])[:31])
     header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
     _apply_header(ws, [labels["concept"], labels["value"]], [42, 24])
@@ -276,9 +285,9 @@ def _analysis_filename(section: str, report: str, mode: str, lang: str, fmt: str
     return f"TOS_Reporte_{section}_{report}{mode_part}_{day}_{tag}.{suffix}"
 
 
-def _write_analysis_sheet(wb: Workbook, data: dict, lang: str):
+def _write_analysis_sheet(wb: Workbook, data: dict, lang: str, sheet_name: Optional[str] = None):
     report = data.get("report", "")
-    title = (data.get("title") or report)[:31]
+    title = (sheet_name or data.get("title") or report)[:31]
     ws = wb.create_sheet(title)
     columns = data.get("columns") or []
     headers = [col["label"] for col in columns]
@@ -319,8 +328,8 @@ def _write_analysis_sheet(wb: Workbook, data: dict, lang: str):
         ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{max(ws.max_row, 1)}"
 
 
-def _write_overview_sheet(wb: Workbook, data: dict, lang: str):
-    title = TITLES_BY_REPORT.get("overview", {}).get(lang, "Overlook")[:31]
+def _write_overview_sheet(wb: Workbook, data: dict, lang: str, sheet_name: Optional[str] = None):
+    title = (sheet_name or TITLES_BY_REPORT.get("overview", {}).get(lang, "Overlook"))[:31]
     ws = wb.create_sheet(title)
     labels = PDF_LABELS[lang]
     _apply_header(ws, [labels["concept"], labels["value"]], [42, 24])
@@ -342,6 +351,168 @@ def _write_overview_sheet(wb: Workbook, data: dict, lang: str):
     for item in data.get("top_products") or []:
         ws.append([item.get("name") or item.get("oem") or "-", item.get("qty", 0), item.get("amount", 0)])
         ws.cell(row=ws.max_row, column=3).number_format = "#,##0.00"
+
+
+def _target_report_title(section: str, report: str, lang: str) -> str:
+    if report:
+        for item in CATALOG.get(section, []):
+            if item["key"] == report:
+                return item["title"][lang]
+    return TITLES[section][lang]
+
+
+def _target_sheet_name(section: str, report: str, lang: str) -> str:
+    base = TITLES[section][lang]
+    if not report:
+        return base[:31]
+    return f"{base} - {_target_report_title(section, report, lang)}"[:31]
+
+
+def _write_index_sheet(wb: Workbook, entries: list[dict], lang: str, start, end):
+    labels = INDEX_LABELS[lang]
+    ws = wb.create_sheet(INDEX_LABEL[lang][:31])
+    headers = [labels["report"], labels["section"], labels["period"], labels["rows"], labels["state"]]
+    _apply_header(ws, headers, [38, 20, 28, 10, 16])
+    for entry in entries:
+        count = entry["count"]
+        ws.append([
+            entry["title"],
+            TITLES[entry["section"]][lang],
+            f"{start} — {end}",
+            count,
+            labels["with_data"] if count else labels["empty"],
+        ])
+    ws.append([])
+    ws.append([f'{labels["generated"]}: {date.today().isoformat()}'])
+    ws.freeze_panes = "A2"
+
+
+def _parse_report_targets(raw: str) -> list[tuple[str, str]]:
+    targets: list[tuple[str, str]] = []
+    seen = set()
+    for token in (raw or "").split(","):
+        token = token.strip()
+        if not token:
+            continue
+        parts = token.split(":")
+        section = parts[0].strip()
+        report = parts[1].strip() if len(parts) > 1 else ""
+        if section not in REPORT_SECTIONS:
+            raise ValueError("invalid_target")
+        if report and section not in ("sales", "cash"):
+            raise ValueError("invalid_target")
+        if report and report not in {entry["key"] for entry in CATALOG.get(section, [])}:
+            raise ValueError("unknown_report")
+        key = (section, report)
+        if key not in seen:
+            seen.add(key)
+            targets.append(key)
+    if not targets:
+        raise ValueError("empty_targets")
+    return targets
+
+
+def build_multi_report_export(
+    session: Session,
+    *,
+    reports: str,
+    lang: str,
+    fmt: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    q: str = "",
+    mode: str = "",
+    role: str = "staff",
+    permissions: Optional[list[str]] = None,
+) -> StreamingResponse:
+    lang = normalize_lang(lang)
+    fmt = (fmt or "xlsx").lower()
+    permissions = permissions or []
+    if fmt != "xlsx":
+        raise ValueError("multi_requires_xlsx")
+    targets = _parse_report_targets(reports)
+
+    entries = []
+    for section, report in targets:
+        if not actor_allowed(role, permissions, section):
+            raise PermissionError(section)
+        if report and section in ("sales", "cash"):
+            data = collect_analysis(
+                session,
+                section,
+                report,
+                lang=lang,
+                mode=mode,
+                start_date=start_date,
+                end_date=end_date,
+                q=q,
+                page=1,
+                page_size=0,
+            )
+            if report == "overview":
+                has_value = any(
+                    kpi.get("value") not in (None, 0, 0.0, "")
+                    for kpi in (data.get("kpis") or [])
+                )
+                count = len(data.get("top_products") or []) or (1 if has_value else 0)
+            else:
+                count = int(data.get("total") or 0)
+        else:
+            data = collect_section(
+                session,
+                section,
+                lang=lang,
+                start_date=start_date,
+                end_date=end_date,
+                q=q,
+                actor_permissions=permissions,
+                actor_role=role,
+            )
+            count = len(data.get("rows") or [])
+            if section == "summary":
+                count = sum(
+                    1 for value in (data.get("summary") or {}).values()
+                    if value not in (None, 0, 0.0, "")
+                )
+        entries.append({
+            "section": section,
+            "report": report,
+            "title": _target_sheet_name(section, report, lang),
+            "count": count,
+            "data": data,
+        })
+
+    start, end = (start_date or "—", end_date or "—")
+    wb = Workbook()
+    wb.remove(wb.active)
+    _write_index_sheet(wb, entries, lang, start, end)
+
+    for entry in entries:
+        section = entry["section"]
+        report = entry["report"]
+        data = entry["data"]
+        sheet_name = entry["title"]
+        if section == "summary":
+            _write_summary_sheet(wb, data, lang, sheet_name=sheet_name)
+        elif report and section in ("sales", "cash") and report not in ("orders", "sessions"):
+            if report == "overview":
+                _write_overview_sheet(wb, data, lang, sheet_name=sheet_name)
+            else:
+                _write_analysis_sheet(wb, data, lang, sheet_name=sheet_name)
+        else:
+            _write_data_sheet(wb, data, lang, sheet_name=sheet_name)
+
+    stream = io.BytesIO()
+    wb.save(stream)
+    stream.seek(0)
+    tag = LANG_TAG[lang]
+    day = date.today().isoformat()
+    filename = f"TOS_Reportes_Seleccion_{day}_{tag}.xlsx"
+    return StreamingResponse(
+        iter([stream.getvalue()]),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": _content_disposition(filename)},
+    )
 
 
 def build_report_export(

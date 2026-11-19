@@ -21,7 +21,7 @@
         size="md"
         :icon="Layers"
         :disabled="isLoading"
-        @click="allExportVisible = true"
+        @click="openExportCenter"
       >
         {{ text.exportAll }}
       </AppButton>
@@ -318,14 +318,15 @@
       @cancel="currentExportVisible = false"
       @confirm="handleCurrentExport"
     />
-    <ExportDialog
-      :visible="allExportVisible"
-      :title="text.exportAllTitle"
-      :default-lang="lang"
-      default-format="xlsx"
-      :allowed-formats="['xlsx']"
-      @cancel="allExportVisible = false"
-      @confirm="handleAllExport"
+    <ReportExportCenter
+      :visible="exportCenterVisible"
+      :lang="lang"
+      :start-date="startDate"
+      :end-date="endDate"
+      :default-targets="defaultExportTargets"
+      :sections="exportSections"
+      @cancel="exportCenterVisible = false"
+      @confirm="handleExportCenter"
     />
   </div>
 </template>
@@ -362,6 +363,7 @@ import BaseTable from "./ui/BaseTable.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import AppButton from "./ui/AppButton.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
+import ReportExportCenter from "./ReportExportCenter.vue";
 
 const { currentLang } = useI18n();
 const { hasPermission } = usePermissions();
@@ -431,7 +433,7 @@ const TEXT = {
     searchPlaceholder: "Buscar en este reporte...",
     refresh: "Actualizar",
     exportCurrent: "Exportar actual",
-    exportAll: "Exportar todo",
+    exportAll: "Exportar reportes",
     exportCurrentTitle: "Exportar reporte actual",
     exportAllTitle: "Exportar todos los reportes",
     retry: "Reintentar",
@@ -508,7 +510,7 @@ const TEXT = {
     searchPlaceholder: "搜索当前报表...",
     refresh: "刷新",
     exportCurrent: "导出当前",
-    exportAll: "导出全部",
+    exportAll: "导出报表",
     exportCurrentTitle: "导出当前报表",
     exportAllTitle: "导出全部报表",
     retry: "重试",
@@ -585,7 +587,7 @@ const TEXT = {
     searchPlaceholder: "Search this report...",
     refresh: "Refresh",
     exportCurrent: "Export current",
-    exportAll: "Export all",
+    exportAll: "Export reports",
     exportCurrentTitle: "Export current report",
     exportAllTitle: "Export all reports",
     retry: "Retry",
@@ -666,11 +668,28 @@ const data = ref({
   scope_note: "",
 });
 const currentExportVisible = ref(false);
-const allExportVisible = ref(false);
+const exportCenterVisible = ref(false);
 let requestSeq = 0;
 
 const currentTab = computed(() => availableTabs.value.find((tab) => tab.key === currentSection.value));
 const sectionReports = computed(() => SECTION_REPORTS[currentSection.value] || []);
+const exportSections = computed(() =>
+  availableTabs.value.map((tab) => ({
+    key: tab.key,
+    label: text.value.tabs[tab.key],
+    reports: (SECTION_REPORTS[tab.key] || []).map((report) => ({
+      key: report.key,
+      label: text.value.subreports?.[report.key] || report.key,
+    })),
+  })),
+);
+const defaultExportTargets = computed(() => {
+  if (!currentSection.value) return [];
+  if (["sales", "cash"].includes(currentSection.value) && currentReport.value) {
+    return [`${currentSection.value}:${currentReport.value}`];
+  }
+  return [currentSection.value];
+});
 const currentReportDef = computed(() =>
   sectionReports.value.find((report) => report.key === currentReport.value),
 );
@@ -1073,9 +1092,29 @@ async function handleCurrentExport({ lang: exportLang, format }) {
   await downloadReport(currentSection.value, exportLang, format);
 }
 
-async function handleAllExport({ lang: exportLang, format }) {
-  allExportVisible.value = false;
-  await downloadReport("all", exportLang, format);
+function openExportCenter() {
+  exportCenterVisible.value = true;
+}
+
+async function handleExportCenter({ targets, lang: exportLang, format, startDate: exportStart, endDate: exportEnd, mode: exportMode }) {
+  exportCenterVisible.value = false;
+  try {
+    const params = new URLSearchParams({
+      reports: targets,
+      format,
+      lang: exportLang,
+    });
+    if (exportStart) params.set("start_date", exportStart);
+    if (exportEnd) params.set("end_date", exportEnd);
+    if (exportMode) params.set("mode", exportMode);
+    const ok = await apiDownload(
+      `/api/export/reportes?${params.toString()}`,
+      `TOS_Reportes_Seleccion.${format}`,
+    );
+    if (ok) showToast(text.value.exportStarted, "success");
+  } catch (err) {
+    showToast(text.value.exportFailed, "error");
+  }
 }
 
 async function downloadReport(section, exportLang, format) {

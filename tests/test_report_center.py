@@ -361,3 +361,25 @@ def test_sales_analysis_export(client, session):
         f"/api/export/reportes?section=sales&report=products&format=pdf&{params}"
     )
     assert pdf.status_code == 400
+
+
+def test_multi_report_export_has_index_and_selected_sheets(client, session):
+    _seed_reports(session)
+    res = client.get(
+        "/api/export/reportes?reports=summary,sales:overview,sales:products,cash:by_cashier"
+        "&format=xlsx&lang=es&start_date=2026-11-01&end_date=2026-11-30"
+    )
+    assert res.status_code == 200
+    path = "/tmp/test_multi_reports.xlsx"
+    with open(path, "wb") as fh:
+        fh.write(res.content)
+    wb = load_workbook(path)
+    assert wb.sheetnames[0] == "Índice"
+    assert len(wb.sheetnames) >= 5
+    index = wb["Índice"]
+    assert index["A2"].value
+    assert index["D2"].value > 0
+
+    assert client.get(
+        "/api/export/reportes?reports=summary&format=csv"
+    ).status_code == 400
