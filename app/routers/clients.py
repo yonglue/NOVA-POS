@@ -22,6 +22,7 @@ from app.deps import Actor, get_current_actor, RequirePermission
 from app.models import (
     Client,
     ClientPaymentRecord,
+    ClientPaymentAllocation,
     InventoryTransaction,
     Order,
     OrderRefundRecord,
@@ -368,6 +369,21 @@ def delete_client(
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
     
     client_name = client.name
+    if client.debt > 0:
+        raise HTTPException(status_code=400, detail=t("CLIENT_HAS_DEBT", amount=f"{client.debt:.2f}"))
+    client_orders = session.exec(select(Order).where(Order.client_id == client_id)).all()
+    if any(o.status != "OPENING" for o in client_orders):
+        raise HTTPException(status_code=400, detail=t("CLIENT_HAS_ORDERS"))
+
+    payments = session.exec(select(ClientPaymentRecord).where(ClientPaymentRecord.client_id == client_id)).all()
+    payment_ids = [p.id for p in payments]
+    if payment_ids:
+        for allocation in session.exec(select(ClientPaymentAllocation).where(ClientPaymentAllocation.payment_id.in_(payment_ids))).all():
+            session.delete(allocation)
+    for order in client_orders:
+        session.delete(order)
+    for payment in payments:
+        session.delete(payment)
     session.delete(client)
     session.commit()
     log_action(

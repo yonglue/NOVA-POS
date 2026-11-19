@@ -65,6 +65,9 @@
             <div class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ item.label }}</div>
           </div>
         </div>
+        <p v-if="previewData.opening_count" class="text-[11px] font-semibold text-accent">
+          {{ labels.openingDocs }}: {{ previewData.opening_count }}
+        </p>
         <div v-if="previewData.preview?.length" class="divide-y divide-line/60 rounded-lg border border-line bg-surface overflow-hidden">
           <div v-for="row in previewData.preview" :key="`${row.row}-${row.name}`" class="flex items-center justify-between gap-2 px-3 py-2 text-[11px]">
             <span class="truncate font-semibold text-primary">{{ row.name }}</span>
@@ -90,6 +93,9 @@
           <div><div class="font-mono text-base font-black text-primary">{{ result.skipped_count }}</div>{{ labels.skipped }}</div>
           <div><div class="font-mono text-base font-black text-danger">{{ result.error_count }}</div>{{ labels.errors }}</div>
         </div>
+        <p v-if="result.opening_count" class="text-[11px] font-semibold text-accent">
+          {{ labels.openingDocs }}: {{ result.opening_count }}
+        </p>
       </div>
     </div>
 
@@ -128,11 +134,12 @@ const labels = localizeReactive({
   fileHint: "Archivo CSV o Excel (.xlsx). La primera fila debe contener los encabezados.",
   updateExisting: "Actualizar registros existentes",
   overwriteBalances: "Sobrescribir saldo inicial de registros existentes",
-  balanceHint: "Los saldos iniciales se escriben en registros nuevos. Para sobrescribir los existentes, marque la segunda casilla.",
+  balanceHint: "El saldo inicial se registra como documento de apertura y entra en la antigüedad. Solo se sobrescribe si marca la segunda casilla; clientes o proveedores con operaciones no se pueden resetear.",
   preview: "Vista previa",
   confirm: "Confirmar importación",
   previewTitle: "Vista previa de importación",
   totalRows: "Filas leídas",
+  openingDocs: "Documentos iniciales",
   created: "Nuevas",
   updated: "Actualizadas",
   skipped: "Omitidas",

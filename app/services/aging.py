@@ -218,7 +218,7 @@ def get_ap_aging(session: Session, as_of: date) -> dict:
         s.id: s for s in session.exec(select(Supplier)).all()
     }
     pos = session.exec(
-        select(PurchaseOrder).where(PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED"]))
+        select(PurchaseOrder).where(PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]))
     ).all()
 
     entities: Dict[int, dict] = {}
@@ -387,7 +387,7 @@ def backfill_allocations(session: Session) -> dict:
         }
         pos = session.exec(
             select(PurchaseOrder)
-            .where(PurchaseOrder.supplier_id == supplier.id, PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED"]))
+            .where(PurchaseOrder.supplier_id == supplier.id, PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]))
             .order_by(PurchaseOrder.created_at.asc(), PurchaseOrder.id.asc())
         ).all()
         if not pos:

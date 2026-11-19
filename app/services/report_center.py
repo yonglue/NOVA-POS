@@ -400,7 +400,7 @@ def collect_section(
 
     if section == "summary":
         orders = session.exec(
-            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt)
+            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt, Order.status != "OPENING")
         ).all()
         completed = [order for order in orders if order.status == "COMPLETED"]
         order_ids = [order.id for order in completed if order.id is not None]
@@ -427,7 +427,7 @@ def collect_section(
         ar = sum(float(client.debt or 0.0) for client in session.exec(select(Client)).all())
         ap = sum(float(supplier.debt_usd or 0.0) for supplier in session.exec(select(Supplier)).all())
         po_rows = session.exec(
-            select(PurchaseOrder).where(PurchaseOrder.created_at >= start_dt, PurchaseOrder.created_at < end_dt)
+            select(PurchaseOrder).where(PurchaseOrder.created_at >= start_dt, PurchaseOrder.created_at < end_dt, PurchaseOrder.status != "OPENING")
         ).all()
         purchase_total = sum(float(po.total_amount_usd or 0.0) for po in po_rows)
         purchase_payable = sum(float(po.payable_amount_usd or 0.0) for po in po_rows)
@@ -486,7 +486,7 @@ def collect_section(
 
     elif section == "sales":
         orders = session.exec(
-            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt).order_by(Order.created_at.desc())
+            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt, Order.status != "OPENING").order_by(Order.created_at.desc())
         ).all()
         for order in orders:
             row = {
@@ -511,7 +511,11 @@ def collect_section(
         suppliers = {supplier.id: supplier.name for supplier in session.exec(select(Supplier)).all()}
         orders = session.exec(
             select(PurchaseOrder)
-            .where(PurchaseOrder.created_at >= start_dt, PurchaseOrder.created_at < end_dt)
+            .where(
+                PurchaseOrder.created_at >= start_dt,
+                PurchaseOrder.created_at < end_dt,
+                PurchaseOrder.status != "OPENING",
+            )
             .order_by(PurchaseOrder.created_at.desc())
         ).all()
         for order in orders:

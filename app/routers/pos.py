@@ -300,6 +300,7 @@ def get_pos_orders(
 ):
     stmt = (
         select(Order)
+        .where(Order.status != "OPENING")
         .options(selectinload(Order.items))
         .order_by(Order.id.desc())
     )
@@ -550,7 +551,7 @@ def get_pos_orders_paginated(
     import re
     from sqlalchemy import func
 
-    base = select(Order)
+    base = select(Order).where(Order.status != "OPENING")
 
     if status == "UNPAID":
         base = base.where(Order.payment_status != "PAID")

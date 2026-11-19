@@ -3,8 +3,10 @@
 安全契约：
   * 先 dry_run 预览，再执行写库；
   * 已存在的客户/供应商默认跳过，不静默覆盖；
-  * 期初欠款/应付只有显式 overwrite_balances=true 才覆盖；
-  * 支持 CSV 与 Excel；CSV 自动识别逗号/分号分隔与 UTF-8 BOM。
+  * 期初余额只有显式 overwrite_balances=true 才覆盖；
+  * 期初余额生成 `OPENING` 应收/应付单据，进入账龄与核销；
+  * 已有经营单据的客户/供应商禁止重置期初余额，避免抹掉真实欠款；
+  * 支持 CSV 与 Excel (.xlsx)；CSV 自动识别逗号/分号分隔与 UTF-8 BOM。
 """
 
 from __future__ import annotations
@@ -13,18 +15,26 @@ import csv
 import io
 import re
 import unicodedata
+from datetime import date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from openpyxl import load_workbook
-from sqlmodel import Session, select
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission
-from app.models import Client, Supplier
+from app.models import Client, Order, PurchaseOrder, Supplier, VENEZUELA_TZ
 from app.services.audit import log_action
+from app.services.fx import get_effective_rate
+from app.services.opening_balances import (
+    build_client_opening_order,
+    build_supplier_opening_po,
+    update_client_opening_order,
+    update_supplier_opening_po,
+)
 
 router = APIRouter(tags=["主数据导入"])
 
@@ -41,6 +51,7 @@ _CLIENT_ALIASES = {
     "payment_terms": ["payment_terms", "dias credito", "días crédito", "plazo", "账期"],
     "is_special_taxpayer": ["is_special_taxpayer", "contribuyente especial", "especial", "特殊纳税人"],
     "notes": ["notes", "notas", "observaciones", "备注"],
+    "opening_date": ["opening_date", "fecha_saldo_inicial", "fecha inicial", "fecha de corte", "期初日期"],
 }
 
 _SUPPLIER_ALIASES = {
@@ -51,16 +62,17 @@ _SUPPLIER_ALIASES = {
     "debt_usd": ["debt_usd", "debt", "deuda", "saldo", "saldo inicial", "deuda inicial", "期初应付", "应付"],
     "payment_terms": ["payment_terms", "dias credito", "días crédito", "plazo", "账期"],
     "credit_limit": ["credit_limit", "limite credito", "límite de crédito", "limite", "信用额度"],
+    "opening_date": ["opening_date", "fecha_saldo_inicial", "fecha inicial", "fecha de corte", "期初日期"],
 }
 
 _CLIENT_TEMPLATE = [
     "codigo_cliente", "nombre", "nombre_comercial", "rif", "telefono", "direccion",
     "tipo_cliente", "limite_credito", "dias_credito", "deuda_inicial",
-    "contribuyente_especial", "notas",
+    "fecha_saldo_inicial", "contribuyente_especial", "notas",
 ]
 _SUPPLIER_TEMPLATE = [
     "nombre", "contacto", "telefono", "direccion", "dias_credito",
-    "limite_credito", "deuda_inicial",
+    "limite_credito", "deuda_inicial", "fecha_saldo_inicial",
 ]
 
 
@@ -158,18 +170,55 @@ def _boolean(value: Any) -> bool:
     return text in {"1", "true", "si", "sí", "yes", "y", "especial", "是"}
 
 
+def _date(value: Any, default: date) -> date:
+    if value in (None, ""):
+        return default
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = _text(value)
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError("Fecha inválida; use AAAA-MM-DD o DD/MM/AAAA.")
+
+
+def _today() -> date:
+    return datetime.now(VENEZUELA_TZ).date()
+
+
+def _rate() -> float:
+    try:
+        return float(get_effective_rate().rate or 1.0)
+    except Exception:
+        return 1.0
+
+
 def _add_error(errors: list[dict], row_no: int, message: str) -> None:
     if len(errors) < 200:
         errors.append({"row": row_no, "error": message})
 
 
-def _result(dry_run: bool, total: int, created: int, updated: int, skipped: int, errors: list[dict], preview: list[dict]) -> dict:
+def _result(
+    dry_run: bool,
+    total: int,
+    created: int,
+    updated: int,
+    skipped: int,
+    opening: int,
+    errors: list[dict],
+    preview: list[dict],
+) -> dict:
     return {
         "dry_run": dry_run,
         "total_rows": total,
         "created_count": created,
         "updated_count": updated,
         "skipped_count": skipped,
+        "opening_count": opening,
         "error_count": len(errors),
         "errors": errors,
         "preview": preview[:10],
@@ -194,7 +243,7 @@ def clients_template(actor: Actor = Depends(RequirePermission("clients:manage"))
     return _csv_response(
         _CLIENT_TEMPLATE,
         ["CLI-001", "Cliente Ejemplo", "Repuestos Ejemplo", "J-12345678-9", "0414-0000000",
-         "Valencia, Carabobo", "Regular", "500", "30", "0", "No", "Cliente de prueba"],
+         "Valencia, Carabobo", "Regular", "500", "30", "0", "2025-12-31", "No", "Cliente de prueba"],
         "plantilla_clientes.csv",
     )
 
@@ -203,7 +252,7 @@ def clients_template(actor: Actor = Depends(RequirePermission("clients:manage"))
 def suppliers_template(actor: Actor = Depends(RequirePermission("procurement:suppliers"))):
     return _csv_response(
         _SUPPLIER_TEMPLATE,
-        ["Proveedor Ejemplo", "Ana Pérez", "0414-0000000", "Valencia, Carabobo", "30", "5000", "0"],
+        ["Proveedor Ejemplo", "Ana Pérez", "0414-0000000", "Valencia, Carabobo", "30", "5000", "0", "2025-12-31"],
         "plantilla_proveedores.csv",
     )
 
@@ -219,14 +268,34 @@ async def import_clients(
 ):
     rows = _read_rows(await file.read(), file.filename or "", _CLIENT_HEADER_MAP)
     errors: list[dict] = []
-    created = updated = skipped = 0
+    created = updated = skipped = opening_count = 0
     seen: set[str] = set()
     preview: list[dict] = []
+    today = _today()
+    rate = _rate()
 
     clients = session.exec(select(Client)).all()
     by_code = {c.client_code: c for c in clients if c.client_code}
     by_rif = {c.rif_or_cedula: c for c in clients if c.rif_or_cedula}
     by_name = {c.name.lower(): c for c in clients if c.name}
+
+    opening_orders = {
+        o.client_id: o
+        for o in session.exec(select(Order).where(Order.status == "OPENING")).all()
+        if o.client_id is not None
+    }
+    active_ids = {
+        o.client_id
+        for o in session.exec(select(Order).where(Order.status != "OPENING")).all()
+        if o.client_id is not None
+    }
+    active_names = {
+        o.client_name.lower()
+        for o in session.exec(select(Order).where(Order.status != "OPENING")).all()
+        if o.client_name
+    }
+
+    new_with_opening: list[tuple[Client, float, date, int]] = []
 
     for row_no, row in rows:
         name = _text(row.get("name"))
@@ -243,7 +312,17 @@ async def import_clients(
             continue
         seen.add(key)
 
+        try:
+            opening_date = _date(row.get("opening_date"), today)
+        except ValueError as exc:
+            _add_error(errors, row_no, str(exc))
+            continue
+
         existing = (by_code.get(code) if code else None) or (by_rif.get(rif) if rif else None) or by_name.get(name.lower())
+        opening_debt = max(0.0, _number(row.get("debt")))
+        credit_limit = _number(row.get("credit_limit"))
+        payment_terms = max(0, _integer(row.get("payment_terms")))
+
         # 更新已有记录时只覆盖文件中实际提供的列，避免缺列把旧值重置为默认值。
         values = {}
         if row.get("store_name") not in (None, ""):
@@ -258,15 +337,36 @@ async def import_clients(
             values["notes"] = _text(row.get("notes"))
         if row.get("is_special_taxpayer") not in (None, ""):
             values["is_special_taxpayer"] = _boolean(row.get("is_special_taxpayer"))
-        credit_limit = _number(row.get("credit_limit"))
-        payment_terms = _integer(row.get("payment_terms"))
-        opening_debt = _number(row.get("debt"))
 
         if existing:
             if not update_existing:
                 skipped += 1
                 preview.append({"row": row_no, "name": existing.name, "action": "skip"})
                 continue
+
+            has_activity = existing.id in active_ids or existing.name.lower() in active_names
+            opening = opening_orders.get(existing.id)
+
+            if overwrite_balances:
+                if has_activity:
+                    _add_error(
+                        errors, row_no,
+                        "El cliente ya tiene operaciones registradas; no se puede sobrescribir el saldo inicial.",
+                    )
+                    skipped += 1
+                    continue
+                if opening and (
+                    float(opening.paid_amount_usd or 0.0) > 0.009
+                    or float(opening.paid_at_sale_usd or 0.0) > 0.009
+                    or opening.payment_status != "UNPAID"
+                ):
+                    _add_error(
+                        errors, row_no,
+                        "El saldo inicial ya tiene pagos aplicados; no se puede sobrescribir.",
+                    )
+                    skipped += 1
+                    continue
+
             if code:
                 existing.client_code = code
             if rif:
@@ -275,11 +375,23 @@ async def import_clients(
                 if value not in (None, ""):
                     setattr(existing, field, value)
             if row.get("credit_limit") not in (None, ""):
-                existing.credit_limit = credit_limit
+                existing.credit_limit = max(0.0, credit_limit)
             if row.get("payment_terms") not in (None, ""):
-                existing.payment_terms = max(0, payment_terms)
-            if overwrite_balances and row.get("debt") not in (None, ""):
-                existing.debt = max(0.0, opening_debt)
+                existing.payment_terms = payment_terms
+
+            if overwrite_balances:
+                terms = existing.payment_terms if row.get("payment_terms") in (None, "") else payment_terms
+                if opening:
+                    if not dry_run:
+                        update_client_opening_order(opening, existing, opening_debt, opening_date, terms, rate)
+                    opening_count += 1
+                elif opening_debt > 0:
+                    if not dry_run:
+                        session.add(build_client_opening_order(existing, opening_debt, opening_date, terms, rate, actor.username))
+                        session.add(existing)
+                    opening_count += 1
+                existing.debt = opening_debt
+
             updated += 1
             preview.append({"row": row_no, "name": existing.name, "action": "update"})
             continue
@@ -293,9 +405,9 @@ async def import_clients(
             client_type=values.get("client_type", "Regular"),
             notes=values.get("notes", ""),
             is_special_taxpayer=values.get("is_special_taxpayer", False),
-            debt=max(0.0, opening_debt),
+            debt=opening_debt,
             credit_limit=max(0.0, credit_limit) if row.get("credit_limit") not in (None, "") else 500.0,
-            payment_terms=max(0, payment_terms) if row.get("payment_terms") not in (None, "") else 30,
+            payment_terms=payment_terms if row.get("payment_terms") not in (None, "") else 30,
         )
         if not dry_run:
             session.add(client)
@@ -304,23 +416,37 @@ async def import_clients(
             by_code[code] = client
         if rif:
             by_rif[rif] = client
+
+        # 新客户的期初单据要等 flush 拿到 id 后再建；dry-run 只计数。
+        if opening_debt > 0:
+            opening_count += 1
+            new_with_opening.append((client, opening_debt, opening_date, client.payment_terms))
         created += 1
         preview.append({"row": row_no, "name": name, "action": "create"})
 
-    if not dry_run and (created or updated):
+    if not dry_run:
         try:
-            session.commit()
+            session.flush()
+            for client, amount, opening_date, terms in new_with_opening:
+                session.add(build_client_opening_order(client, amount, opening_date, terms, rate, actor.username))
+            if created or updated:
+                session.commit()
         except IntegrityError as exc:
             session.rollback()
             raise HTTPException(status_code=409, detail=f"No se pudo guardar: {exc}")
-        log_action(
-            session=session,
-            username=actor.username,
-            role=actor.role,
-            action="IMPORT_CLIENTS",
-            details=f"Importación de clientes: creados={created}, actualizados={updated}, omitidos={skipped}, errores={len(errors)}",
-        )
-    return _result(dry_run, len(rows), created, updated, skipped, errors, preview)
+        if created or updated:
+            log_action(
+                session=session,
+                username=actor.username,
+                role=actor.role,
+                action="IMPORT_CLIENTS",
+                details=(
+                    f"Importación de clientes: creados={created}, actualizados={updated}, "
+                    f"omitidos={skipped}, documentos_iniciales={opening_count}, errores={len(errors)}"
+                ),
+            )
+
+    return _result(dry_run, len(rows), created, updated, skipped, opening_count, errors, preview)
 
 
 @router.post("/api/import/suppliers")
@@ -334,12 +460,27 @@ async def import_suppliers(
 ):
     rows = _read_rows(await file.read(), file.filename or "", _SUPPLIER_HEADER_MAP)
     errors: list[dict] = []
-    created = updated = skipped = 0
+    created = updated = skipped = opening_count = 0
     seen: set[str] = set()
     preview: list[dict] = []
+    today = _today()
+    rate = _rate()
 
     suppliers = session.exec(select(Supplier)).all()
     by_name = {s.name.lower(): s for s in suppliers if s.name}
+
+    opening_pos = {
+        po.supplier_id: po
+        for po in session.exec(select(PurchaseOrder).where(PurchaseOrder.status == "OPENING")).all()
+        if po.supplier_id is not None
+    }
+    active_supplier_ids = {
+        po.supplier_id
+        for po in session.exec(select(PurchaseOrder).where(PurchaseOrder.status != "OPENING")).all()
+        if po.supplier_id is not None
+    }
+
+    new_with_opening: list[tuple[Supplier, float, date, int]] = []
 
     for row_no, row in rows:
         name = _text(row.get("name"))
@@ -353,30 +494,70 @@ async def import_suppliers(
             continue
         seen.add(key)
 
+        try:
+            opening_date = _date(row.get("opening_date"), today)
+        except ValueError as exc:
+            _add_error(errors, row_no, str(exc))
+            continue
+
         existing = by_name.get(key)
+        opening_debt = max(0.0, _number(row.get("debt_usd")))
+        credit_limit = _number(row.get("credit_limit"))
+        payment_terms = max(0, _integer(row.get("payment_terms")))
+
         values = {
             "contact_person": _text(row.get("contact_person")) or None,
             "phone": _text(row.get("phone")) or None,
             "address": _text(row.get("address")) or None,
         }
-        credit_limit = _number(row.get("credit_limit"))
-        payment_terms = _integer(row.get("payment_terms"))
-        opening_debt = _number(row.get("debt_usd"))
 
         if existing:
             if not update_existing:
                 skipped += 1
                 preview.append({"row": row_no, "name": existing.name, "action": "skip"})
                 continue
+
+            opening = opening_pos.get(existing.id)
+            if overwrite_balances:
+                if existing.id in active_supplier_ids:
+                    _add_error(
+                        errors, row_no,
+                        "El proveedor ya tiene compras registradas; no se puede sobrescribir el saldo inicial.",
+                    )
+                    skipped += 1
+                    continue
+                if opening and (
+                    float(opening.paid_amount_usd or 0.0) > 0.009
+                    or opening.payment_status != "UNPAID"
+                ):
+                    _add_error(
+                        errors, row_no,
+                        "El saldo inicial ya tiene pagos aplicados; no se puede sobrescribir.",
+                    )
+                    skipped += 1
+                    continue
+
             for field, value in values.items():
                 if value:
                     setattr(existing, field, value)
             if row.get("credit_limit") not in (None, ""):
                 existing.credit_limit = max(0.0, credit_limit)
             if row.get("payment_terms") not in (None, ""):
-                existing.payment_terms = max(0, payment_terms)
-            if overwrite_balances and row.get("debt_usd") not in (None, ""):
-                existing.debt_usd = max(0.0, opening_debt)
+                existing.payment_terms = payment_terms
+
+            if overwrite_balances:
+                terms = existing.payment_terms if row.get("payment_terms") in (None, "") else payment_terms
+                if opening:
+                    if not dry_run:
+                        update_supplier_opening_po(opening, existing, opening_debt, opening_date, terms)
+                    opening_count += 1
+                elif opening_debt > 0:
+                    if not dry_run:
+                        session.add(build_supplier_opening_po(existing, opening_debt, opening_date, terms))
+                        session.add(existing)
+                    opening_count += 1
+                existing.debt_usd = opening_debt
+
             updated += 1
             preview.append({"row": row_no, "name": existing.name, "action": "update"})
             continue
@@ -384,27 +565,39 @@ async def import_suppliers(
         supplier = Supplier(
             name=name,
             **values,
-            debt_usd=max(0.0, opening_debt),
+            debt_usd=opening_debt,
             credit_limit=max(0.0, credit_limit) if row.get("credit_limit") not in (None, "") else 5000.0,
-            payment_terms=max(0, payment_terms) if row.get("payment_terms") not in (None, "") else 30,
+            payment_terms=payment_terms if row.get("payment_terms") not in (None, "") else 30,
         )
         if not dry_run:
             session.add(supplier)
         by_name[key] = supplier
+        if opening_debt > 0:
+            opening_count += 1
+            new_with_opening.append((supplier, opening_debt, opening_date, supplier.payment_terms))
         created += 1
         preview.append({"row": row_no, "name": name, "action": "create"})
 
-    if not dry_run and (created or updated):
+    if not dry_run:
         try:
-            session.commit()
+            session.flush()
+            for supplier, amount, opening_date, terms in new_with_opening:
+                session.add(build_supplier_opening_po(supplier, amount, opening_date, terms))
+            if created or updated:
+                session.commit()
         except IntegrityError as exc:
             session.rollback()
             raise HTTPException(status_code=409, detail=f"No se pudo guardar: {exc}")
-        log_action(
-            session=session,
-            username=actor.username,
-            role=actor.role,
-            action="IMPORT_SUPPLIERS",
-            details=f"Importación de proveedores: creados={created}, actualizados={updated}, omitidos={skipped}, errores={len(errors)}",
-        )
-    return _result(dry_run, len(rows), created, updated, skipped, errors, preview)
+        if created or updated:
+            log_action(
+                session=session,
+                username=actor.username,
+                role=actor.role,
+                action="IMPORT_SUPPLIERS",
+                details=(
+                    f"Importación de proveedores: creados={created}, actualizados={updated}, "
+                    f"omitidos={skipped}, documentos_iniciales={opening_count}, errores={len(errors)}"
+                ),
+            )
+
+    return _result(dry_run, len(rows), created, updated, skipped, opening_count, errors, preview)

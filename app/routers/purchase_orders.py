@@ -128,10 +128,19 @@ def delete_supplier(
     if sup.debt_usd > 0:
         raise HTTPException(status_code=400, detail=t("SUPPLIER_HAS_DEBT", amount=f"{sup.debt_usd:.2f}"))
         
-    has_po = session.exec(select(PurchaseOrder).where(PurchaseOrder.supplier_id == supplier_id)).first()
-    if has_po:
+    supplier_pos = session.exec(select(PurchaseOrder).where(PurchaseOrder.supplier_id == supplier_id)).all()
+    if any(po.status != "OPENING" for po in supplier_pos):
         raise HTTPException(status_code=400, detail=t("SUPPLIER_HAS_PO"))
 
+    payments = session.exec(select(SupplierPaymentRecord).where(SupplierPaymentRecord.supplier_id == supplier_id)).all()
+    payment_ids = [p.id for p in payments]
+    if payment_ids:
+        for allocation in session.exec(select(SupplierPaymentAllocation).where(SupplierPaymentAllocation.payment_id.in_(payment_ids))).all():
+            session.delete(allocation)
+    for po in supplier_pos:
+        session.delete(po)
+    for payment in payments:
+        session.delete(payment)
     session.delete(sup)
     session.commit()
     return {"status": "success", "message": "Proveedor eliminado"}
@@ -199,7 +208,7 @@ def pay_supplier(
         select(PurchaseOrder)
         .where(
             PurchaseOrder.supplier_id == sup.id,
-            PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED"]),
+            PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]),
             PurchaseOrder.payment_status.in_(["UNPAID", "PARTIAL"])
         )
         .order_by(PurchaseOrder.created_at.asc())
@@ -551,7 +560,10 @@ def get_purchase_orders(
     actor: Actor = Depends(RequirePermission("procurement:view"))
 ):
     return session.exec(
-        select(PurchaseOrder).order_by(PurchaseOrder.id.desc()).limit(500)
+        select(PurchaseOrder)
+        .where(PurchaseOrder.status != "OPENING")
+        .order_by(PurchaseOrder.id.desc())
+        .limit(500)
     ).all()
 
 @router.get("/api/suppliers/{supplier_id}/statement")

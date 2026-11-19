@@ -285,6 +285,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '供应商名称已存在',
         "en": 'Supplier name already exists',
     },
+    'CLIENT_HAS_DEBT': {
+        "es": 'El cliente tiene deuda pendiente ${amount}, no se puede eliminar',
+        "zh": '客户有欠款 ${amount}，不能删除',
+        "en": 'Client has pending debt ${amount}, cannot delete',
+    },
+    'CLIENT_HAS_ORDERS': {
+        "es": 'El cliente tiene ventas registradas; no se puede eliminar',
+        "zh": '客户已有销售单据，无法删除',
+        "en": 'Client has sales history and cannot be deleted',
+    },
     'SUPPLIER_NOT_FOUND': {
         "es": 'Proveedor no encontrado',
         "zh": '供应商不存在',

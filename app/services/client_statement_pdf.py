@@ -91,13 +91,13 @@ def generate_client_statement(
     normal_style = ParagraphStyle('Normal', parent=styles['Normal'], fontName=FONT_FAMILY, fontSize=9, leading=13)
     box_style = ParagraphStyle('BoxText', parent=normal_style, fontSize=9.5, leading=15, textColor=colors.HexColor("#334155"))
     
-    now = datetime.now(ZoneInfo('America/Caracas'))
+    today_ve = datetime.now(ZoneInfo('America/Caracas')).date()
     total_overdue = 0.0
     unpaid_orders = []
     for o in orders:
         if o.payment_status != "PAID":
             unpaid_orders.append(o)
-            if o.due_date and o.due_date < now:
+            if o.due_date and o.due_date.date() < today_ve:
                 total_overdue += (o.total_usd - o.paid_amount_usd)
                 
     company_info_content = [
@@ -164,7 +164,7 @@ def generate_client_statement(
         created_str = o.created_at.strftime("%Y-%m-%d")
         dias_vencidos_str = "0"
         if o.due_date:
-            days = (now - o.due_date).days
+            days = (today_ve - o.due_date.date()).days
             if days > 0:
                 dias_vencidos_str = f"<font color='red'><b>{days}</b></font>"
                 

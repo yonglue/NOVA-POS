@@ -110,7 +110,7 @@ def get_dashboard_stats(session: Session = Depends(get_session)):
         select(Order).where(
             Order.created_at >= today_start,
             Order.created_at < today_end,
-            Order.status != "REFUNDED"
+            Order.status.notin_(["REFUNDED", "OPENING", "CANCELLED"])
         )
     ).all()
     
@@ -576,7 +576,7 @@ def get_daily_close(
     # 毛额法下：卖出时 +金额，退款后 sales 段保留 +金额、refund 段扣 -金额，净 -金额（正确）。
     # 与计划书手工记账口径一致（sales 含已退款挂账单，refund 单独计负项）。
     sales_orders = session.exec(
-        select(Order).where(Order.created_at >= start_ve, Order.created_at < end_ve, Order.status != "CANCELLED")
+        select(Order).where(Order.created_at >= start_ve, Order.created_at < end_ve, Order.status.notin_(["CANCELLED", "OPENING"]))
     ).all()
     
     total_sales_usd = 0.0
