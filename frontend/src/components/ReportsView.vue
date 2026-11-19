@@ -1,19 +1,30 @@
 <!-- src/components/ReportsView.vue -->
 <template>
   <div class="w-full max-w-[96rem] mx-auto space-y-4 pb-24">
-    <!-- 一级导航：与 Inventarios / Compras 同一套 pill tabs -->
-    <div class="flex flex-wrap items-center gap-2 pb-2">
-      <button
-        v-for="tab in availableTabs"
-        :key="tab.key"
-        type="button"
-        :data-testid="'report-tab-' + tab.key"
-        :class="tabClass(tab.key)"
-        :aria-current="currentSection === tab.key ? 'page' : undefined"
-        @click="selectSection(tab.key)"
+    <!-- 一级导航：与 Inventarios / Compras 同一套 pill tabs；全量导出只保留这一个入口 -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          v-for="tab in availableTabs"
+          :key="tab.key"
+          type="button"
+          :data-testid="'report-tab-' + tab.key"
+          :class="tabClass(tab.key)"
+          :aria-current="currentSection === tab.key ? 'page' : undefined"
+          @click="selectSection(tab.key)"
+        >
+          {{ text.tabs[tab.key] }}
+        </button>
+      </div>
+      <AppButton
+        variant="primary"
+        size="md"
+        :icon="Layers"
+        :disabled="isLoading"
+        @click="allExportVisible = true"
       >
-        {{ text.tabs[tab.key] }}
-      </button>
+        {{ text.exportAll }}
+      </AppButton>
     </div>
 
     <div
@@ -89,15 +100,6 @@
           @click="currentExportVisible = true"
         >
           {{ text.exportCurrent }}
-        </AppButton>
-        <AppButton
-          variant="primary"
-          size="md"
-          :icon="Layers"
-          :disabled="isLoading"
-          @click="allExportVisible = true"
-        >
-          {{ text.exportAll }}
         </AppButton>
       </div>
     </div>
