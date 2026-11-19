@@ -103,7 +103,7 @@
         <section class="mb-6">
           <div class="flex items-center justify-between px-5 mb-2">
             <h2 class="text-[13px] font-black text-primary tracking-wide flex items-center gap-2">
-              {{ activeActivityTab === 'pedidos' ? $tv('Pedidos') : $tv('Cobros') }}
+              {{ canViewCollections && activeActivityTab !== 'pedidos' ? $tv('Cobros') : $tv('Pedidos') }}
             </h2>
 
           </div>
@@ -111,8 +111,8 @@
           <!-- 滑动容器 -->
           <div ref="activitySwiper" @scroll.passive="onActivityScroll" class="flex overflow-x-auto snap-x snap-mandatory gap-3 px-5 pb-2 [&::-webkit-scrollbar]:hidden touch-pan-x">
             
-            <!-- 面板 1: 收款流水 -->
-            <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[calc(100dvh-520px)] min-h-[240px] max-h-[560px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
+            <!-- 面板 1: 收款流水（无 clients:view 的岗位不显示） -->
+            <div v-if="canViewCollections" class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[calc(100dvh-520px)] min-h-[240px] max-h-[560px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
               <div v-if="recentCollections.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin cobros") }}</div>
               <div v-for="item in recentCollections" :key="item.id" @click="switchTab(item.source === 'POS' ? 'transactions' : 'clients')" class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer">
                 <div class="flex min-w-0 items-center gap-3">
@@ -174,12 +174,13 @@
 
 <script setup>
 import { formatMoney, formatNumber } from "../utils/money";
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { 
   TrendingUp, ScanLine, PackagePlus, HandCoins, FileText, ChevronRight
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { localizeReactive } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
 
 const labels = localizeReactive({
   ventasHoy: "Ventas de Hoy", beneficio: "Beneficio", pedidos: "Pedidos", ticketProm: "Ticket Prom.",
@@ -197,7 +198,9 @@ const stats = ref({});
 const debtSummary = ref({});
 const recentOrders = ref([]);
 const recentCollections = ref([]);
-const activeActivityTab = ref("cobros");
+const { hasPermission } = usePermissions();
+const canViewCollections = computed(() => hasPermission("clients:view"));
+const activeActivityTab = ref(canViewCollections.value ? "cobros" : "pedidos");
 const activitySwiper = ref(null);
 
 // 监听滑动，更新顶部胶囊状态
@@ -206,6 +209,10 @@ const onActivityScroll = (e) => {
   const scrollLeft = e.target.scrollLeft;
   const index = Math.round(scrollLeft / width);
   
+  if (!canViewCollections.value) {
+    activeActivityTab.value = 'pedidos';
+    return;
+  }
   activeActivityTab.value = index === 0 ? 'cobros' : 'pedidos';
 };
 
@@ -226,9 +233,9 @@ const loadDashboardData = async () => {
   try {
     const [statsRes, debtRes, rateRes, collectionsRes, ordersRes, settingsRes] = await Promise.all([
       apiFetch("/api/dashboard/stats"),
-      apiFetch("/api/clients/analytics/debt-summary"),
+      canViewCollections.value ? apiFetch("/api/clients/analytics/debt-summary") : Promise.resolve(null),
       apiFetch("/api/settings/bcv-rate"),
-      apiFetch("/api/dashboard/collections?limit=20"),
+      canViewCollections.value ? apiFetch("/api/dashboard/collections?limit=20") : Promise.resolve(null),
       apiFetch("/api/pos/orders/paginated?page=1&page_size=20"),
       apiFetch("/api/settings"),
     ]);
@@ -238,11 +245,11 @@ const loadDashboardData = async () => {
       storeName.value = s.company_name || "TOS ERP";
     }
     if (statsRes.ok) stats.value = await statsRes.json();
-    if (debtRes.ok) {
+    if (debtRes?.ok) {
       const d = await debtRes.json();
       debtSummary.value = d;
     }
-    if (collectionsRes.ok) {
+    if (collectionsRes?.ok) {
       const c = await collectionsRes.json();
       recentCollections.value = c.items || [];
     }
