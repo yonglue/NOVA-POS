@@ -14,10 +14,16 @@
         </div>
       </template>
       <template v-else>
-        <div class="aspect-square w-full max-w-[200px] bg-surface rounded-xl mb-4 flex items-center justify-center border border-line">
-          <ShoppingCart :size="64" class="text-muted/30" />
+        <div class="w-24 h-24 rounded-2xl bg-surface-muted/70 mb-4 flex items-center justify-center border border-line/70">
+          <ShoppingCart :size="36" class="text-muted/45" />
         </div>
-        <p class="text-muted font-bold">{{ $tv('Seleccione un producto') }}</p>
+        <p class="text-sm font-black text-primary">{{ $tv('Carrito vacío') }}</p>
+        <p class="text-xs text-muted font-medium mt-1 max-w-[210px]">{{ $tv('Busque por OEM o nombre para comenzar la venta.') }}</p>
+        <div class="flex flex-wrap items-center justify-center gap-1.5 mt-4">
+          <span class="px-2 py-0.5 rounded-md bg-surface-muted text-[10px] font-bold text-secondary">↑↓</span>
+          <span class="px-2 py-0.5 rounded-md bg-surface-muted text-[10px] font-bold text-secondary">Enter</span>
+          <span class="px-2 py-0.5 rounded-md bg-surface-muted text-[10px] font-bold text-secondary">{{ $tv('F8 Cobrar') }}</span>
+        </div>
       </template>
     </div>
 

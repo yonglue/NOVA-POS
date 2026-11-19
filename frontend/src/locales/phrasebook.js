@@ -251,6 +251,10 @@ export const PHRASEBOOK = {
   "Hora:": { zh: "时间：", en: "Time:" },
   "Hoy": { zh: "今天", en: "Today" },
   "Importación fallida": { zh: "导入失败", en: "Import failed" },
+  "Indicadores del período": { zh: "本期指标", en: "Period indicators" },
+  "Ingresos, costos, gastos y resultado neto.": { zh: "收入、成本、支出与净利润。", en: "Revenue, costs, expenses and net result." },
+  "No hay clientes registrados": { zh: "暂无已登记客户", en: "No registered clients" },
+  "Use Cliente General o cree un cliente nuevo.": { zh: "可使用散客，或新建客户。", en: "Use Walk-in Customer or create a new client." },
   "Importación fallida: error desconocido": { zh: "导入失败：未知错误", en: "Import failed: unknown error" },
   "Importar Productos": { zh: "导入商品", en: "Import Products" },
   "Imprimir": { zh: "打印", en: "Print" },
@@ -1464,5 +1468,10 @@ export const PHRASEBOOK = {
   "Seleccione un archivo primero.": { zh: "请先选择文件。", en: "Select a file first." },
   "Ejecute primero la vista previa.": { zh: "请先执行预览。", en: "Run preview first." },
   "Importación fallida": { zh: "导入失败", en: "Import failed" },
+  "Busque un producto para comenzar": { zh: "搜索商品开始销售", en: "Search a product to start" },
+  "Escriba el OEM o nombre en la primera fila. También puede escanear el código de barras.": { zh: "在第一行输入 OEM 或商品名称，也可以直接扫描条码。", en: "Type the OEM or product name in the first row. You can also scan the barcode." },
+  "Navegar": { zh: "导航", en: "Navigate" },
+  "F8 Cobrar": { zh: "F8 收款", en: "F8 Checkout" },
+  "Busque por OEM o nombre para comenzar la venta.": { zh: "输入 OEM 或名称开始销售。", en: "Search by OEM or name to start the sale." },
 
 };

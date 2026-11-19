@@ -129,9 +129,14 @@ defineEmits([
         {{ $tv("Cotizaciones") }}
       </AppButton>
       <!-- Cierre Z eliminado -->
-      <AppButton variant="secondary" size="sm" @click="$emit('open-help')">
-        {{ t.pos.shortcutGuide }}
-      </AppButton>
+      <AppButton
+        variant="secondary"
+        size="sm"
+        icon-only
+        :icon="Keyboard"
+        :tooltip="t.pos.shortcutGuide"
+        @click="$emit('open-help')"
+      />
 
       <div class="flex items-center gap-2 pl-2.5 border-l border-line">
         <div
@@ -144,11 +149,11 @@ defineEmits([
           </div>
           <div class="text-left">
             <span
-              class="text-[9px] text-muted block uppercase font-extrabold tracking-wider leading-none"
+              class="text-[9px] text-muted block uppercase font-extrabold tracking-wider leading-none truncate max-w-[110px]"
               >{{ roleLabel(currentUser?.role) }}</span
             >
             <span
-              class="text-xs font-bold text-primary leading-tight block mt-0.5"
+              class="text-xs font-bold text-primary leading-tight block mt-0.5 truncate max-w-[110px]"
               >{{ currentUser?.username || "User" }}</span
             >
           </div>
@@ -156,11 +161,12 @@ defineEmits([
         <AppButton
           variant="secondary"
           size="sm"
+          icon-only
+          :icon="LogOut"
+          :tooltip="t.pos.exit"
           class="text-danger"
           @click="$emit('confirm-exit')"
-        >
-          {{ t.pos.exit }}
-        </AppButton>
+        />
       </div>
     </div>
   </header>

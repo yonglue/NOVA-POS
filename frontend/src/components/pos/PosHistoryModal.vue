@@ -7,7 +7,7 @@
     class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
   >
     <div
-      class="bg-surface/95 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-line/80 flex flex-col cursor-default"
+      class="bg-surface/95 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full max-h-[82vh] min-h-[340px] overflow-hidden border border-line/80 flex flex-col cursor-default"
     >
       <!-- 头部 -->
       <div
@@ -51,7 +51,7 @@
       </div>
       <!-- 列表区 -->
       <div
-        class="flex-1 overflow-y-auto p-5 bg-surface/20 space-y-3 custom-scrollbar"
+        class="flex-1 min-h-0 overflow-y-auto p-5 bg-surface/20 space-y-3 custom-scrollbar"
       >
         <div
           v-for="order in filteredOrders"

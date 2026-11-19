@@ -6,6 +6,7 @@
       class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-5 sm:p-6 text-white shadow-sm border flex flex-col justify-center transition-colors"
     >
       <div class="relative z-10 flex flex-col justify-center items-start px-8 py-3 md:py-4 w-full">
+        <Boxes :size="120" class="hidden md:block absolute right-4 top-1/2 -translate-y-1/2 text-white/10 pointer-events-none" />
         <div class="space-y-1">
           <h1 class="text-2xl font-black text-white tracking-wide">{{ $tv('¡Bienvenido a TOS ERP!') }}</h1>
           <p class="text-white/90 text-sm md:text-base font-medium mt-0.5">{{ $tv('Gestión inteligente para tu negocio. Resumen del día:') }} {{ new Date().toLocaleDateString(currentLang === 'zh' ? 'zh-CN' : currentLang === 'en' ? 'en-US' : 'es-VE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }}</p>
@@ -122,35 +123,46 @@
     </div>
 
     <!-- 库存快照（不随日期变化） -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div class="bg-surface rounded-xl p-4 border border-line shadow-sm flex items-center justify-between gap-4">
-        <div class="min-w-0">
-          <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.inventoryValue }}</div>
-          <div class="font-mono font-black text-primary text-xl mt-1 truncate">{{ formatMoney(stats.total_inventory_usd) }}</div>
-          <div class="text-[11px] text-muted font-mono truncate">{{ formatBsAmount(stats.total_inventory_bs) }}</div>
-        </div>
-        <div class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
-          <Package :size="18" />
-        </div>
+    <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-bold text-primary text-base flex items-center gap-2">
+          <Boxes :size="16" class="text-accent" />
+          {{ $tv('Inventario') }}
+        </h3>
+        <AppButton variant="link" size="xs" @click="$emit('navigate', 'parts')">
+          {{ $tv('Ver inventario') }} →
+        </AppButton>
       </div>
-      <div class="bg-surface rounded-xl p-4 border border-line shadow-sm flex items-center justify-between gap-4">
-        <div class="min-w-0">
-          <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.skusLabel }}</div>
-          <div class="font-mono font-black text-primary text-xl mt-1">{{ stats.total_skus || 0 }}</div>
-          <div class="text-[11px] text-muted truncate">{{ tExt.skusSub }}</div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="bg-surface-raised/50 border border-line rounded-lg p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.inventoryValue }}</div>
+            <div class="font-mono font-black text-primary text-xl mt-1 truncate">{{ formatMoney(stats.total_inventory_usd) }}</div>
+            <div class="text-[11px] text-muted font-mono truncate">{{ formatBsAmount(stats.total_inventory_bs) }}</div>
+          </div>
+          <div class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
+            <Package :size="18" />
+          </div>
         </div>
-        <div class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
-          <Layers :size="18" />
+        <div class="bg-surface-raised/50 border border-line rounded-lg p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.skusLabel }}</div>
+            <div class="font-mono font-black text-primary text-xl mt-1">{{ stats.total_skus || 0 }}</div>
+            <div class="text-[11px] text-muted truncate">{{ tExt.skusSub }}</div>
+          </div>
+          <div class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
+            <Layers :size="18" />
+          </div>
         </div>
-      </div>
-      <div class="bg-surface rounded-xl p-4 border border-line shadow-sm flex items-center justify-between gap-4">
-        <div class="min-w-0">
-          <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.warningTitle }}</div>
-          <div class="font-mono font-black text-danger text-xl mt-1">{{ stats.low_stock_count || 0 }}</div>
-          <div class="text-[11px] text-muted truncate">{{ tExt.warningSub }}</div>
-        </div>
-        <div class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0">
-          <AlertTriangle :size="18" />
+        <div class="bg-surface-raised/50 border border-line rounded-lg p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.warningTitle }}</div>
+            <div class="font-mono font-black text-danger text-xl mt-1">{{ stats.low_stock_count || 0 }}</div>
+            <div class="text-[11px] text-muted truncate">{{ tExt.warningSub }}</div>
+          </div>
+          <div class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0">
+            <AlertTriangle :size="18" />
+          </div>
         </div>
       </div>
     </div>
@@ -173,7 +185,7 @@
         </AppButton>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="bg-surface border border-line rounded-lg p-3">
+        <div class="bg-surface-raised/50 border border-line rounded-lg p-3">
           <div
             class="text-[10px] font-bold text-danger  uppercase tracking-wider mb-1"
           >
@@ -184,7 +196,7 @@
           </div>
         </div>
         <div
-          class="bg-surface border border-line rounded-lg p-3"
+          class="bg-surface-raised/50 border border-line rounded-lg p-3"
         >
           <div
             class="text-[10px] font-bold text-warning  uppercase tracking-wider mb-1"

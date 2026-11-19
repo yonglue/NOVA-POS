@@ -396,7 +396,7 @@
       class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-[60] p-6 cursor-pointer"
     >
       <div
-        class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-line/80 flex flex-col cursor-default"
+        class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full max-h-[82vh] min-h-[360px] overflow-hidden border border-line/80 flex flex-col cursor-default"
       >
         <!-- 弹窗头部 -->
         <div
@@ -419,7 +419,7 @@
 
         <!-- 弹窗内容 -->
         <div
-          class="flex-1 flex flex-col overflow-hidden bg-surface-raised/20 p-5"
+          class="flex-1 flex flex-col overflow-hidden min-h-0 bg-surface-raised/20 p-5"
         >
           <div class="space-y-4 shrink-0">
             <!-- 搜索框 -->
@@ -469,7 +469,7 @@
           </div>
 
           <!-- 客户列表 -->
-          <div class="flex-1 overflow-y-auto mt-4 space-y-3 pb-4">
+          <div class="flex-1 min-h-0 overflow-y-auto mt-4 space-y-3 pb-4">
             <div
               v-for="(c, idx) in filteredModalClients"
               :key="c.id"
@@ -571,9 +571,16 @@
 
             <div
               v-if="filteredModalClients.length === 0"
-              class="h-full flex flex-col items-center justify-center text-muted text-sm font-bold gap-3 py-10"
+              class="min-h-[220px] flex flex-col items-center justify-center text-muted text-sm font-bold gap-3 py-8"
             >
-              <span>{{ tExt.clientNotFound }}</span>
+              <div class="w-14 h-14 rounded-2xl bg-surface-muted flex items-center justify-center">
+                <User :size="26" class="text-muted/60" />
+              </div>
+              <span v-if="clientFilterQuery.trim()">{{ tExt.clientNotFound }}</span>
+              <div v-else class="text-center">
+                <p class="text-primary">{{ $tv('No hay clientes registrados') }}</p>
+                <p class="text-xs text-muted font-medium mt-1">{{ $tv('Use Cliente General o cree un cliente nuevo.') }}</p>
+              </div>
               <AppButton
                 v-if="clientFilterQuery.trim()"
                 variant="primary"

@@ -1,5 +1,5 @@
 <template>
-  <div ref="containerRef" @scroll.passive="handleScroll" :class="{ 'is-scrolling': isScrolling }" class="flex-1 overflow-y-auto overflow-x-hidden bg-surface rounded-xl border border-line relative custom-scrollbar w-full">
+  <div ref="containerRef" @scroll.passive="handleScroll" :class="{ 'is-scrolling': isScrolling }" class="flex-1 flex flex-col overflow-y-auto overflow-x-hidden bg-surface rounded-xl border border-line relative custom-scrollbar w-full">
     <table class="w-full text-left border-collapse table-fixed" style="min-width: 800px;">
       <thead class="sticky top-0 bg-surface-muted z-10 shadow-sm">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider">
@@ -10,15 +10,15 @@
           <th class=" px-1 w-[80px] text-center">{{ $tv('CANT.') }}</th>
           <th class=" px-1 w-[80px] text-center">{{ $tv('UNIDAD') }}</th>
           <th class=" px-1 w-[100px] text-right pr-4">{{ $tv('SUBTOTAL') }}</th>
-          <th class=" px-1 w-[50px] text-center">{{ $tv('ACCIÓN') }}</th>
+          <th class=" pl-1 pr-3 w-[56px] text-center">{{ $tv('ACCIÓN') }}</th>
         </tr>
       </thead>
       <tbody class="text-sm font-medium">
         <tr
           v-for="(row, index) in displayRows"
           :key="row._key"
-          @click="$emit('select-item', index)"
-          @focusin="$emit('select-item', index)"
+          @click="selectRow(index)"
+          @focusin="selectRow(index)"
           :class="[
             'border-b border-line/40 transition-colors cursor-pointer h-[48px]',
             selectedCartIndex === index ? 'bg-accent/5 border-l-2 border-accent' : 'hover:bg-surface-raised/50 border-l-2 border-transparent'
@@ -132,12 +132,25 @@
         </tr>
       </tbody>
     </table>
+
+    <div v-if="!cartItems.length" class="flex-1 px-6 py-8 flex flex-col items-center justify-center text-center select-none">
+      <div class="w-14 h-14 rounded-2xl bg-accent/10 text-accent flex items-center justify-center mb-4">
+        <ScanLine :size="28" />
+      </div>
+      <p class="text-sm font-black text-primary">{{ $tv('Busque un producto para comenzar') }}</p>
+      <p class="text-xs text-muted font-medium mt-1 max-w-md">{{ $tv('Escriba el OEM o nombre en la primera fila. También puede escanear el código de barras.') }}</p>
+      <div class="flex flex-wrap items-center justify-center gap-2 mt-4">
+        <span class="px-2.5 py-1 rounded-md bg-surface-raised border border-line text-[10px] font-bold text-secondary">↑↓ {{ $tv('Navegar') }}</span>
+        <span class="px-2.5 py-1 rounded-md bg-surface-raised border border-line text-[10px] font-bold text-secondary">Enter {{ $tv('Agregar') }}</span>
+        <span class="px-2.5 py-1 rounded-md bg-surface-raised border border-line text-[10px] font-bold text-secondary">Esc {{ $tv('Limpiar') }}</span>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, nextTick, onMounted, watch, onUnmounted } from "vue";
-import { Trash2 } from "lucide-vue-next";
+import { ScanLine, Trash2 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { pickPrice } from "../../utils/pricing";
 
@@ -161,11 +174,12 @@ const containerRef = ref(null);
 const setInputRef = (el, index) => { if (el) inputRefs.value[index] = el; };
 const setQtyRef = (el, index) => { if (el) qtyInputRefs.value[index] = el; };
 
+const blankRow = () => ({ _key: Date.now() + Math.random(), oem: "", name: "", price: 0, quantity: 1, id: null });
+
 const initRows = () => {
-  let rows = props.cartItems.map(item => ({ ...item, _key: Date.now() + Math.random() }));
-  while (rows.length < 20) {
-    rows.push({ _key: Date.now() + Math.random(), oem: "", name: "", price: 0, quantity: 1, id: null });
-  }
+  const rows = props.cartItems.map(item => ({ ...item, _key: Date.now() + Math.random() }));
+  // 只保留一条空录入行，避免空购物车被 20 条占位行撑满。
+  rows.push(blankRow());
   displayRows.value = rows;
   nextTick(() => { inputRefs.value[0]?.focus(); });
 };
@@ -228,6 +242,10 @@ const boxUnitCode = (row) => fmcgUnit(row, false)?.code || "box";
 const hasPackagingUnit = (row) =>
   Boolean(row?.packaging_unit && row.packaging_unit !== "↑") ||
   (Array.isArray(row?.units) && row.units.some((unit) => !unit.is_base));
+
+const selectRow = (index) => {
+  if (displayRows.value[index]?.oem) emit("select-item", index);
+};
 
 const handleOemInput = (index) => {
   showDropdown.value = true;
@@ -342,10 +360,11 @@ const selectPart = (index, part) => {
   
   showDropdown.value = false;
   emit("update-cart", displayRows.value.filter(r => r.oem));
+  emit("select-item", index);
   
   nextTick(() => {
     if (index + 1 >= displayRows.value.length) {
-      displayRows.value.push({ _key: Date.now() + Math.random(), oem: "", name: "", price: 0, quantity: 1, id: null });
+      displayRows.value.push(blankRow());
     }
     activeRowIndex.value = index + 1;
     setTimeout(() => { inputRefs.value[index + 1]?.focus(); }, 10);
@@ -385,7 +404,9 @@ const updateQty = (index) => {
 };
 
 const removeRow = (index) => {
-  displayRows.value[index] = { _key: Date.now() + Math.random(), oem: "", name: "", price: 0, quantity: 1, id: null };
+  displayRows.value.splice(index, 1);
+  const last = displayRows.value[displayRows.value.length - 1];
+  if (!last || last.oem) displayRows.value.push(blankRow());
   emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 

@@ -23,13 +23,6 @@
           />
         </div>
 
-        <!-- 金额区间输入 -->
-        <div class="flex items-center gap-1 shrink-0">
-          <input v-model="txMinAmount" type="number" placeholder="Min $" class="w-20 bg-surface-raised border border-line rounded-lg px-2 py-1.5 text-xs outline-none focus:border-accent" />
-          <span class="text-muted text-xs">-</span>
-          <input v-model="txMaxAmount" type="number" placeholder="Max $" class="w-20 bg-surface-raised border border-line rounded-lg px-2 py-1.5 text-xs outline-none focus:border-accent" />
-        </div>
-
         <!-- 切换 Tab -->
         <div
           class="flex items-center gap-1 bg-surface-muted p-1 rounded-lg border border-line shrink-0"
@@ -259,8 +252,6 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import { usePermissions } from "../composables/usePermissions";
 const txSearchQuery = ref("");
 const selectedCategory = ref("ALL");
-const txMinAmount = ref("");
-const txMaxAmount = ref("");
 const txStartDate = ref("");
 const txEndDate = ref("");
 const { hasPermission } = usePermissions();
@@ -297,7 +288,7 @@ const props = defineProps({
 
 // 监听搜索词和日期变化，触发防抖查询
 let searchTimer = null;
-watch([txSearchQuery, txStartDate, txEndDate, txMinAmount, txMaxAmount], () => {
+watch([txSearchQuery, txStartDate, txEndDate], () => {
   if (searchTimer) clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     emit("search-change", {
@@ -305,8 +296,6 @@ watch([txSearchQuery, txStartDate, txEndDate, txMinAmount, txMaxAmount], () => {
       category: selectedCategory.value,
       startDate: txStartDate.value,
       endDate: txEndDate.value,
-      minAmount: txMinAmount.value,
-      maxAmount: txMaxAmount.value,
     });
   }, 300);
 });
@@ -335,8 +324,6 @@ const confirmExport = ({ lang, format }) => {
     txType: currentTab.value,
     startDate: txStartDate.value,
     endDate: txEndDate.value,
-    minAmount: txMinAmount.value,
-    maxAmount: txMaxAmount.value,
   });
 };
 

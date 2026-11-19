@@ -2,10 +2,11 @@
 <template>
   <div class="space-y-6">
     <!-- 顶部标题与导出按钮 -->
-    <div class="flex flex-wrap items-center justify-between gap-4">
-
-    
-
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="min-w-0">
+        <h2 class="text-lg font-black text-primary tracking-tight">{{ $tv('Indicadores del período') }}</h2>
+        <p class="text-xs text-muted font-medium mt-1">{{ $tv('Ingresos, costos, gastos y resultado neto.') }}</p>
+      </div>
 
       <div class="flex items-center gap-3 flex-wrap ml-auto">
         <!-- 统一日期区间 -->
@@ -26,83 +27,60 @@
 
 
     <!-- 顶部核心指标卡片 -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-      <!-- 营收 -->
-      <div
-        class="bg-surface p-4 rounded-xl border border-line shadow-sm space-y-2 transition-colors duration-200 hover:border-accent  cursor-default"
-      >
-        <p class="text-xs font-bold text-muted uppercase tracking-wider">
-          {{ tExt.revenue }}
-        </p>
-        <h3 class="text-2xl font-black text-accent dark:text-accent font-mono">
-          $ {{ formatNumber(analytics.total_revenue_usd) }}
-        </h3>
-        <p class="text-xs text-muted dark:text-muted font-mono">
-          {{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }}
-        </p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-stretch">
+      <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-accent">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.revenue }}</p>
+          <span class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0"><TrendingUp :size="18" /></span>
+        </div>
+        <div class="mt-auto pt-4">
+          <div class="font-mono font-black text-accent text-2xl">{{ formatMoney(analytics.total_revenue_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }}</p>
+        </div>
       </div>
 
-      <!-- 成本 -->
-      <div
-        class="bg-surface/75 p-5 rounded-xl border border-line/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-line-strong  cursor-default"
-      >
-        <p class="text-xs font-bold text-muted uppercase tracking-wider">
-          {{ tExt.cost }}
-        </p>
-        <h3 class="text-2xl font-black text-primary font-mono">
-          $ {{ formatNumber(analytics.total_cost_usd) }}
-        </h3>
-        <p class="text-xs text-muted dark:text-muted font-mono">
-          {{ formatBsAmount(analytics.total_cost_usd * bcvRate) }}
-        </p>
+      <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-accent">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.cost }}</p>
+          <span class="w-9 h-9 rounded-lg bg-surface-muted text-secondary flex items-center justify-center shrink-0"><Boxes :size="18" /></span>
+        </div>
+        <div class="mt-auto pt-4">
+          <div class="font-mono font-black text-primary text-2xl">{{ formatMoney(analytics.total_cost_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_cost_usd * bcvRate) }}</p>
+        </div>
       </div>
 
-      <!-- 开支 -->
-      <div
-        class="bg-surface/75 p-5 rounded-xl border border-line/80 shadow-lg space-y-2 transition-colors duration-200 hover:border-transparent  cursor-default"
-      >
-        <p class="text-xs font-bold text-muted uppercase tracking-wider">
-          {{ tExt.expenses }}
-        </p>
-        <h3 class="text-2xl font-black text-danger  font-mono">
-          $ {{ formatNumber(analytics.total_expenses_usd) }}
-        </h3>
-        <p class="text-xs text-danger  font-mono font-bold">
-          {{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }}
-        </p>
+      <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-danger/40">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.expenses }}</p>
+          <span class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0"><Receipt :size="18" /></span>
+        </div>
+        <div class="mt-auto pt-4">
+          <div class="font-mono font-black text-danger text-2xl">{{ formatMoney(analytics.total_expenses_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }}</p>
+        </div>
       </div>
 
-      <!-- 欠款 -->
-      <div
-        class="bg-surface p-5 rounded-xl border border-line shadow-sm space-y-2 transition-colors duration-200 hover:border-transparent  cursor-default"
-      >
-        <p class="text-xs font-bold text-warning  uppercase tracking-wider">
-          {{ tExt.debt }}
-        </p>
-        <h3 class="text-2xl font-black text-warning  font-mono">
-          $ {{ formatNumber(analytics.total_debt_usd) }}
-        </h3>
-        <p class="text-xs text-warning  font-mono font-bold">
-          {{ formatBsAmount(analytics.total_debt_usd * bcvRate) }}
-        </p>
+      <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-warning/40">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.debt }}</p>
+          <span class="w-9 h-9 rounded-lg bg-warning/10 text-warning flex items-center justify-center shrink-0"><CreditCard :size="18" /></span>
+        </div>
+        <div class="mt-auto pt-4">
+          <div class="font-mono font-black text-warning text-2xl">{{ formatMoney(analytics.total_debt_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }}</p>
+        </div>
       </div>
 
-      <!-- 净利润 -->
-      <div
-        class="bg-surface p-5 rounded-xl border border-line shadow-sm space-y-2 relative overflow-hidden transition-colors duration-200 hover:border-success  cursor-default"
-      >
-        <div
-          class="absolute top-0 right-0 w-16 h-16 bg-success/10 rounded-bl-full"
-        ></div>
-        <p class="text-xs font-bold text-success  uppercase tracking-wider">
-          {{ tExt.netProfit }}
-        </p>
-        <h3 class="text-2xl font-black text-success  font-mono">
-          $ {{ formatNumber(analytics.net_profit_usd) }}
-        </h3>
-        <p class="text-xs text-success  font-mono font-bold">
-          {{ formatBsAmount(analytics.net_profit_usd * bcvRate) }}
-        </p>
+      <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-success/40">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.netProfit }}</p>
+          <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" :class="analytics.net_profit_usd >= 0 ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'"><Wallet :size="18" /></span>
+        </div>
+        <div class="mt-auto pt-4">
+          <div class="font-mono font-black text-2xl" :class="analytics.net_profit_usd >= 0 ? 'text-success' : 'text-danger'">{{ formatMoney(analytics.net_profit_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.net_profit_usd * bcvRate) }}</p>
+        </div>
       </div>
     </div>
 
@@ -117,7 +95,10 @@
         >
           <span></span> {{ tExt.chartTrendTitle }}
         </h3>
-        <div ref="trendChartRef" class="w-full h-72"></div>
+        <div v-if="hasTrendData" ref="trendChartRef" class="w-full h-72"></div>
+        <div v-else class="flex h-72 items-center justify-center">
+          <AppEmptyState :icon="TrendingUp" :title="tExt.emptyData" />
+        </div>
       </div>
 
       <!-- 支付渠道占比图 -->
@@ -252,6 +233,9 @@ import {
   ChevronLeft,
   ChevronRight,
   PieChart as PieChartIcon,
+  Boxes,
+  Wallet,
+  Receipt,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppEmptyState from "./ui/AppEmptyState.vue";
@@ -430,6 +414,8 @@ watch([startDate, endDate], () => {
   currentPage.value = 1;
 });
 
+const hasTrendData = computed(() => dailyAuditList.value.length > 0);
+
 const dailyAuditList = computed(() => {
   const filtered = rawOrders.value.filter((o) => {
     if (o.status !== "COMPLETED") return false;
@@ -579,6 +565,13 @@ const getChartColors = () => {
 };
 
 const renderTrendChart = () => {
+  if (!hasTrendData.value) {
+    if (trendChartInstance) {
+      trendChartInstance.dispose();
+      trendChartInstance = null;
+    }
+    return;
+  }
   if (!trendChartRef.value) return;
   if (!trendChartInstance) {
     trendChartInstance = echarts.init(trendChartRef.value);

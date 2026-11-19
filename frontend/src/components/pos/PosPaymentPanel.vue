@@ -250,7 +250,7 @@ const fillRemaining = (channel, isBs) => {
         <AppButton
           variant="secondary"
           size="lg"
-          class="w-[100px] shrink-0"
+          class="w-[132px] shrink-0"
           :icon="Printer"
           :loading="isGeneratingQuote"
           :disabled="cartItems.length === 0"
