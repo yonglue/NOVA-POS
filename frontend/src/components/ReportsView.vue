@@ -1,0 +1,1102 @@
+<!-- src/components/ReportsView.vue -->
+<template>
+  <div class="w-full max-w-[96rem] mx-auto space-y-4 pb-24">
+    <!-- 一级导航：与 Inventarios / Compras 同一套 pill tabs -->
+    <div class="flex flex-wrap items-center gap-2 pb-2">
+      <button
+        v-for="tab in availableTabs"
+        :key="tab.key"
+        type="button"
+        :data-testid="'report-tab-' + tab.key"
+        :class="tabClass(tab.key)"
+        :aria-current="currentSection === tab.key ? 'page' : undefined"
+        @click="selectSection(tab.key)"
+      >
+        {{ text.tabs[tab.key] }}
+      </button>
+    </div>
+
+    <div
+      v-if="sectionReports.length"
+      class="flex flex-wrap items-center gap-2 rounded-xl border border-line/70 bg-surface px-3 py-2"
+    >
+      <button
+        v-for="report in sectionReports"
+        :key="report.key"
+        type="button"
+        :data-testid="'report-subtab-' + report.key"
+        :class="subreportClass(report.key)"
+        @click="selectSubreport(report.key)"
+      >
+        {{ text.subreports?.[report.key] || report.key }}
+      </button>
+      <div v-if="isProductsReport" class="ml-auto flex items-center gap-1.5">
+        <span class="text-[11px] text-muted">{{ text.modeLabel }}:</span>
+        <button
+          v-for="modeName in ['resumido', 'detallado']"
+          :key="modeName"
+          type="button"
+          class="rounded border px-2.5 py-1 text-[11px] font-bold transition-colors"
+          :class="
+            currentMode === modeName
+              ? 'border-accent bg-accent/5 text-accent'
+              : 'border-line text-secondary hover:border-line-strong'
+          "
+          @click="selectMode(modeName)"
+        >
+          {{ text.modes?.[modeName] || modeName }}
+        </button>
+      </div>
+    </div>
+
+    <!-- 统一工具条 -->
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+        <div v-if="currentSection !== 'summary' && !isOverviewReport" class="w-full sm:w-[260px]">
+          <BaseSearchInput
+            v-model="search"
+            :placeholder="text.searchPlaceholder"
+            @search="handleSearch"
+          />
+        </div>
+        <BaseDateRange
+          :start-date="startDate"
+          :end-date="endDate"
+          :include-all="false"
+          :clearable="false"
+          test-id="report-date-range"
+          @update:startDate="onStartDate"
+          @update:endDate="onEndDate"
+          @change="handleDateChange"
+        />
+        <button
+          type="button"
+          class="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-secondary transition-colors hover:bg-surface-raised hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+          :title="text.refresh"
+          :disabled="isLoading"
+          @click="loadReport(false)"
+        >
+          <RefreshCw :size="14" :class="isLoading ? 'animate-spin' : ''" />
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <AppButton
+          variant="secondary"
+          size="md"
+          :icon="Download"
+          :disabled="isLoading || !currentSection"
+          @click="currentExportVisible = true"
+        >
+          {{ text.exportCurrent }}
+        </AppButton>
+        <AppButton
+          variant="primary"
+          size="md"
+          :icon="Layers"
+          :disabled="isLoading"
+          @click="allExportVisible = true"
+        >
+          {{ text.exportAll }}
+        </AppButton>
+      </div>
+    </div>
+
+    <div v-if="loadError" class="flex items-center justify-between gap-4 rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+      <span>{{ loadError }}</span>
+      <AppButton variant="secondary" size="sm" @click="loadReport(false)">{{ text.retry }}</AppButton>
+    </div>
+
+    <!-- 汇总 -->
+    <div v-if="currentSection === 'summary'" class="space-y-4">
+      <div v-if="isLoading && !hasLoaded" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div v-for="n in 8" :key="n" class="h-[112px] animate-pulse rounded-xl border border-line/80 bg-surface" />
+      </div>
+      <template v-else>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div
+            v-for="card in summaryCards"
+            :key="card.key"
+            class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{{ card.label }}</p>
+                <p class="mt-2 font-mono text-xl font-black tabular-nums text-primary">{{ card.value }}</p>
+              </div>
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" :class="card.iconClass">
+                <component :is="card.icon" :size="17" />
+              </span>
+            </div>
+            <p v-if="card.sub" class="mt-2 text-[11px] text-muted">{{ card.sub }}</p>
+          </div>
+        </div>
+
+        <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+          <div class="flex items-center justify-between border-b border-line/60 px-4 py-3">
+            <h2 class="text-sm font-bold text-primary">{{ text.topProducts }}</h2>
+            <span class="text-[11px] text-muted">{{ text.topProductsHint }}</span>
+          </div>
+          <BaseTable
+            v-if="topProductRows.length"
+            embedded
+            :columns="topProductColumns"
+            :data="topProductRows"
+            row-key="id"
+            min-width="min-w-[620px]"
+          />
+          <div v-else class="px-4 py-10 text-center text-xs text-muted">{{ text.noTopProducts }}</div>
+        </div>
+      </template>
+    </div>
+
+    <!-- 分析型子报表 KPI -->
+    <div
+      v-if="currentSection !== 'summary' && !isOverviewReport && data.kpis.length"
+      class="grid gap-2.5"
+      :class="kpiGridClass"
+    >
+      <div
+        v-for="kpi in data.kpis"
+        :key="'kpi-' + kpi.key"
+        class="rounded-xl border border-line/80 bg-surface px-3.5 py-3 shadow-xs"
+      >
+        <p class="truncate text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">
+          {{ kpi.label }}
+        </p>
+        <p class="mt-1.5 font-mono text-lg font-black tabular-nums text-primary">
+          {{ kpiValue(kpi) }}
+        </p>
+      </div>
+    </div>
+
+    <!-- Ventas / Caja 概览 -->
+    <div v-else-if="isOverviewReport" class="space-y-4">
+      <div v-if="scopeNote" class="flex items-start gap-2 rounded-xl border border-line/60 bg-surface-raised/50 px-4 py-2.5 text-[11px] leading-relaxed text-muted">
+        <Info :size="13" class="mt-0.5 shrink-0" />
+        <span>{{ scopeNote }}</span>
+      </div>
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div
+          v-for="kpi in data.kpis"
+          :key="'overview-kpi-' + kpi.key"
+          class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs"
+        >
+          <p class="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">{{ kpi.label }}</p>
+          <p class="mt-2 font-mono text-xl font-black tabular-nums text-primary">{{ kpiValue(kpi) }}</p>
+        </div>
+      </div>
+
+      <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+        <div class="flex items-center justify-between border-b border-line/60 px-4 py-3">
+          <h2 class="text-sm font-bold text-primary">{{ text.topProducts }}</h2>
+          <span class="text-[11px] text-muted">{{ text.topProductsHint }}</span>
+        </div>
+        <BaseTable
+          v-if="topProductRows.length"
+          embedded
+          :columns="topProductColumns"
+          :data="topProductRows"
+          row-key="id"
+          min-width="min-w-[620px]"
+        />
+        <div v-else class="px-4 py-10 text-center text-xs text-muted">{{ text.noTopProducts }}</div>
+      </div>
+    </div>
+
+    <!-- 明细表 -->
+    <div
+      v-if="currentSection !== 'summary' && !isOverviewReport"
+      class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs"
+    >
+      <div v-if="scopeNote" class="flex items-start gap-2 border-b border-line/60 bg-surface-raised/50 px-4 py-2.5 text-[11px] leading-relaxed text-muted">
+        <Info :size="13" class="mt-0.5 shrink-0" />
+        <span>{{ scopeNote }}</span>
+      </div>
+
+      <div v-if="isLoading && !hasLoaded" class="space-y-3 p-4">
+        <div v-for="n in 6" :key="n" class="h-9 animate-pulse rounded-md bg-surface-raised" />
+      </div>
+
+      <BaseTable
+        v-else
+        embedded
+        :columns="tableColumns"
+        :data="dataRows"
+        row-key="id"
+        :min-width="tableMinWidth"
+        :empty-text="text.noData"
+      >
+        <template
+          v-for="col in tableColumns"
+          :key="'cell-' + col.key"
+          v-slot:[`cell-${col.key}`]="{ row }"
+        >
+          <StatusBadge
+            v-if="isStatusColumn(col)"
+            :type="badgeType(col, row[col.key])"
+          >
+            {{ statusLabel(col, row[col.key]) }}
+          </StatusBadge>
+          <span
+            v-else-if="col.kind === 'money'"
+            class="font-mono tabular-nums"
+            :class="col.key === 'difference_usd' ? differenceClass(row[col.key]) : ''"
+          >
+            {{ formatMoney(row[col.key], col.key) }}
+          </span>
+          <span v-else-if="col.kind === 'int'" class="font-mono tabular-nums">
+            {{ formatInt(row[col.key]) }}
+          </span>
+          <span v-else-if="col.kind === 'pct'" class="font-mono tabular-nums">
+            {{ formatPct(row[col.key]) }}
+          </span>
+          <span v-else-if="col.kind === 'bool'" class="text-xs">
+            {{ boolLabel(col, row[col.key]) }}
+          </span>
+          <span v-else :class="cellClass(col)">
+            {{ formatText(col, row[col.key]) }}
+          </span>
+        </template>
+      </BaseTable>
+
+      <div
+        v-if="totalItems.length"
+        class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line/60 bg-surface-raised/30 px-4 py-3 text-xs text-muted"
+      >
+        <span v-for="item in totalItems" :key="item.key">
+          {{ item.label }}:
+          <strong class="ml-1 font-mono font-bold text-primary">{{ item.value }}</strong>
+        </span>
+      </div>
+
+      <div
+        v-if="!isLoading && total > pageSize"
+        class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3"
+      >
+        <p class="text-xs text-muted">
+          {{ pageInfo }}
+        </p>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-secondary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="page <= 1"
+            :aria-label="text.previous"
+            @click="changePage(page - 1)"
+          >
+            <ChevronLeft :size="15" />
+          </button>
+          <span class="min-w-[70px] text-center font-mono text-xs font-bold text-primary">
+            {{ page }} / {{ totalPages }}
+          </span>
+          <button
+            type="button"
+            class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-secondary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="page >= totalPages"
+            :aria-label="text.next"
+            @click="changePage(page + 1)"
+          >
+            <ChevronRight :size="15" />
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-end gap-2 text-[11px] text-muted">
+      <span>{{ text.updatedAt }}: {{ updatedAt || '—' }}</span>
+    </div>
+
+    <ExportDialog
+      :visible="currentExportVisible"
+      :title="text.exportCurrentTitle"
+      :default-lang="lang"
+      default-format="xlsx"
+      :allowed-formats="currentExportFormats"
+      @cancel="currentExportVisible = false"
+      @confirm="handleCurrentExport"
+    />
+    <ExportDialog
+      :visible="allExportVisible"
+      :title="text.exportAllTitle"
+      :default-lang="lang"
+      default-format="xlsx"
+      :allowed-formats="['xlsx']"
+      @cancel="allExportVisible = false"
+      @confirm="handleAllExport"
+    />
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, ref, watch } from "vue";
+import {
+  AlertTriangle,
+  BarChart3,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  DollarSign,
+  Download,
+  Info,
+  Layers,
+  Package,
+  Receipt,
+  RefreshCw,
+  ShoppingCart,
+  TrendingUp,
+  Truck,
+  Users,
+  Wallet,
+} from "lucide-vue-next";
+import { apiFetch } from "../utils/api";
+import { apiDownload } from "../utils/download";
+import { useI18n } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
+import { useNotifications } from "../composables/useNotifications";
+import BaseDateRange from "./ui/BaseDateRange.vue";
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import StatusBadge from "./ui/StatusBadge.vue";
+import AppButton from "./ui/AppButton.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
+
+const { currentLang } = useI18n();
+const { hasPermission } = usePermissions();
+const { showToast } = useNotifications();
+
+const TABS = [
+  { key: "summary", perms: ["financial:view"] },
+  { key: "sales", perms: ["financial:view"] },
+  { key: "purchases", perms: ["procurement:view"] },
+  { key: "inventory", perms: ["parts:view"] },
+  { key: "clients", perms: ["clients:view"] },
+  { key: "suppliers", perms: ["procurement:view"] },
+  { key: "cash", perms: ["shift:report", "financial:view"] },
+  { key: "expenses", perms: ["financial:view"] },
+  { key: "audit", perms: ["users:manage"] },
+];
+
+const SECTION_REPORTS = {
+  sales: [
+    { key: "overview", defaultMode: "" },
+    { key: "products", defaultMode: "resumido", modes: ["resumido", "detallado"] },
+    { key: "daily", defaultMode: "" },
+    { key: "sellers", defaultMode: "" },
+    { key: "payments", defaultMode: "" },
+    { key: "items", defaultMode: "" },
+    { key: "refunds", defaultMode: "" },
+    { key: "orders", defaultMode: "" },
+  ],
+  cash: [
+    { key: "sessions", defaultMode: "" },
+    { key: "daily", defaultMode: "" },
+    { key: "by_cashier", defaultMode: "" },
+    { key: "audit", defaultMode: "" },
+  ],
+};
+
+const TEXT = {
+  es: {
+    pageTitle: "Reportes",
+    pageDesc: "Consulta y exportación de todos los datos del negocio.",
+    tabs: {
+      summary: "Resumen",
+      sales: "Ventas",
+      purchases: "Compras",
+      inventory: "Inventario",
+      clients: "Clientes",
+      suppliers: "Proveedores",
+      cash: "Caja",
+      expenses: "Gastos",
+      audit: "Auditoría",
+    },
+    subreports: {
+      overview: "Resumen",
+      products: "Productos",
+      daily: "Por día",
+      sellers: "Por vendedor",
+      payments: "Pagos",
+      items: "Transacciones por producto",
+      refunds: "Devoluciones",
+      orders: "Órdenes",
+      sessions: "Sesiones",
+      by_cashier: "Por cajero",
+      audit: "Auditoría de caja",
+    },
+    modes: { resumido: "Resumido", detallado: "Detallado" },
+    modeLabel: "Modo",
+    searchPlaceholder: "Buscar en este reporte...",
+    refresh: "Actualizar",
+    exportCurrent: "Exportar actual",
+    exportAll: "Exportar todo",
+    exportCurrentTitle: "Exportar reporte actual",
+    exportAllTitle: "Exportar todos los reportes",
+    retry: "Reintentar",
+    noData: "Sin registros para este filtro.",
+    noTopProducts: "Sin ventas en el período seleccionado.",
+    topProducts: "Top 5 productos por ventas",
+    topProductsHint: "Ordenado por monto vendido",
+    updatedAt: "Actualizado",
+    previous: "Anterior",
+    next: "Siguiente",
+    pageInfo: "Mostrando {start} a {end} de {total} registros",
+    total: "Total",
+    yes: "Sí",
+    no: "No",
+    active: "Activo",
+    inactive: "Inactivo",
+    overLimit: "Sobre límite",
+    withinLimit: "Dentro del límite",
+    exportStarted: "Exportación iniciada.",
+    exportFailed: "No se pudo exportar.",
+    cards: {
+      revenue_net: "Ingresos netos",
+      gross_profit: "Utilidad bruta",
+      net_profit: "Utilidad neta",
+      orders: "Órdenes",
+      ar: "Cuentas por cobrar",
+      ap: "Cuentas por pagar",
+      inventory_cost: "Inventario a costo",
+      low_stock: "Bajo stock",
+    },
+    cardSub: {
+      revenue_total: "Total facturado",
+      margin: "Margen bruto",
+      expenses: "Gastos del período",
+      avg_ticket: "Ticket promedio",
+      ar: "Saldo actual de clientes",
+      ap: "Saldo actual de proveedores",
+      inventory_retail: "Valor a venta",
+      low_stock: "Productos con stock ≤ 5",
+    },
+    topProduct: "Producto",
+    qty: "Cant.",
+    amount: "Monto (USD)",
+  },
+  zh: {
+    pageTitle: "报表中心",
+    pageDesc: "查看并导出全部经营数据。",
+    tabs: {
+      summary: "汇总",
+      sales: "销售",
+      purchases: "采购",
+      inventory: "库存",
+      clients: "客户",
+      suppliers: "供应商",
+      cash: "收银",
+      expenses: "支出",
+      audit: "审计",
+    },
+    subreports: {
+      overview: "概览",
+      products: "商品",
+      daily: "按日",
+      sellers: "销售员",
+      payments: "支付",
+      items: "商品明细",
+      refunds: "退款",
+      orders: "订单明细",
+      sessions: "关班记录",
+      by_cashier: "按收银员",
+      audit: "收银审计",
+    },
+    modes: { resumido: "汇总", detallado: "明细" },
+    modeLabel: "模式",
+    searchPlaceholder: "搜索当前报表...",
+    refresh: "刷新",
+    exportCurrent: "导出当前",
+    exportAll: "导出全部",
+    exportCurrentTitle: "导出当前报表",
+    exportAllTitle: "导出全部报表",
+    retry: "重试",
+    noData: "当前筛选条件下没有记录。",
+    noTopProducts: "所选期间没有销售数据。",
+    topProducts: "销量前 5 商品",
+    topProductsHint: "按销售金额排序",
+    updatedAt: "更新时间",
+    previous: "上一页",
+    next: "下一页",
+    pageInfo: "正在显示第 {start} 至 {end} 条，共 {total} 条记录",
+    total: "合计",
+    yes: "是",
+    no: "否",
+    active: "启用",
+    inactive: "停用",
+    overLimit: "超额",
+    withinLimit: "额度内",
+    exportStarted: "已开始导出。",
+    exportFailed: "导出失败。",
+    cards: {
+      revenue_net: "净营收",
+      gross_profit: "毛利润",
+      net_profit: "净利润",
+      orders: "订单数",
+      ar: "应收账款",
+      ap: "应付账款",
+      inventory_cost: "库存成本",
+      low_stock: "低库存",
+    },
+    cardSub: {
+      revenue_total: "含税总额",
+      margin: "毛利率",
+      expenses: "本期支出",
+      avg_ticket: "平均客单价",
+      ar: "客户当前欠款",
+      ap: "供应商当前欠款",
+      inventory_retail: "零售价值",
+      low_stock: "库存 ≤ 5 的商品",
+    },
+    topProduct: "商品",
+    qty: "数量",
+    amount: "金额（USD）",
+  },
+  en: {
+    pageTitle: "Reports",
+    pageDesc: "View and export all business data.",
+    tabs: {
+      summary: "Summary",
+      sales: "Sales",
+      purchases: "Purchases",
+      inventory: "Inventory",
+      clients: "Clients",
+      suppliers: "Suppliers",
+      cash: "Cash Register",
+      expenses: "Expenses",
+      audit: "Audit Log",
+    },
+    subreports: {
+      overview: "Overview",
+      products: "Products",
+      daily: "By Day",
+      sellers: "By Seller",
+      payments: "Payments",
+      items: "Product Detail",
+      refunds: "Refunds",
+      orders: "Orders",
+      sessions: "Sessions",
+      by_cashier: "By Cashier",
+      audit: "Cash Audit",
+    },
+    modes: { resumido: "Summary", detallado: "Detailed" },
+    modeLabel: "Mode",
+    searchPlaceholder: "Search this report...",
+    refresh: "Refresh",
+    exportCurrent: "Export current",
+    exportAll: "Export all",
+    exportCurrentTitle: "Export current report",
+    exportAllTitle: "Export all reports",
+    retry: "Retry",
+    noData: "No records for this filter.",
+    noTopProducts: "No sales in the selected period.",
+    topProducts: "Top 5 Products by Sales",
+    topProductsHint: "Sorted by sold amount",
+    updatedAt: "Updated",
+    previous: "Previous",
+    next: "Next",
+    pageInfo: "Showing {start} to {end} of {total} records",
+    total: "Total",
+    yes: "Yes",
+    no: "No",
+    active: "Active",
+    inactive: "Inactive",
+    overLimit: "Over limit",
+    withinLimit: "Within limit",
+    exportStarted: "Export started.",
+    exportFailed: "Export failed.",
+    cards: {
+      revenue_net: "Net Revenue",
+      gross_profit: "Gross Profit",
+      net_profit: "Net Profit",
+      orders: "Orders",
+      ar: "Accounts Receivable",
+      ap: "Accounts Payable",
+      inventory_cost: "Inventory at Cost",
+      low_stock: "Low Stock",
+    },
+    cardSub: {
+      revenue_total: "Total billed",
+      margin: "Gross margin",
+      expenses: "Period expenses",
+      avg_ticket: "Average ticket",
+      ar: "Current client balance",
+      ap: "Current supplier balance",
+      inventory_retail: "Retail value",
+      low_stock: "Items with stock ≤ 5",
+    },
+    topProduct: "Product",
+    qty: "Qty.",
+    amount: "Amount (USD)",
+  },
+};
+
+const text = computed(() => TEXT[currentLang.value] || TEXT.es);
+const lang = computed(() => currentLang.value || "es");
+const locale = computed(() =>
+  lang.value === "zh" ? "zh-CN" : lang.value === "en" ? "en-US" : "es-VE",
+);
+
+const hasAnyPermission = (perms) => perms.some((permission) => hasPermission(permission));
+const availableTabs = computed(() => TABS.filter((tab) => hasAnyPermission(tab.perms)));
+
+const currentSection = ref("summary");
+const currentReport = ref("");
+const currentMode = ref("");
+const startDate = ref(monthStart());
+const endDate = ref(todayIso());
+const search = ref("");
+const page = ref(1);
+const pageSize = 50;
+const isLoading = ref(false);
+const hasLoaded = ref(false);
+const loadError = ref("");
+const updatedAt = ref("");
+const data = ref({
+  columns: [],
+  rows: [],
+  totals: {},
+  summary: {},
+  top_products: [],
+  kpis: [],
+  report: "",
+  mode: "",
+  total: 0,
+  scope_note: "",
+});
+const currentExportVisible = ref(false);
+const allExportVisible = ref(false);
+let requestSeq = 0;
+
+const currentTab = computed(() => availableTabs.value.find((tab) => tab.key === currentSection.value));
+const sectionReports = computed(() => SECTION_REPORTS[currentSection.value] || []);
+const currentReportDef = computed(() =>
+  sectionReports.value.find((report) => report.key === currentReport.value),
+);
+const isAnalysisSection = computed(() =>
+  ["sales", "cash"].includes(currentSection.value),
+);
+const isDetailReport = computed(() =>
+  ["orders", "sessions"].includes(currentReport.value),
+);
+const isOverviewReport = computed(() => currentReport.value === "overview");
+const isProductsReport = computed(() => currentReport.value === "products");
+const tableColumns = computed(() =>
+  (data.value.columns || []).map((col) => ({
+    ...col,
+    headerClass: "px-2 whitespace-nowrap",
+    cellClass: col.key === "details" ? "px-2 max-w-[360px] truncate" : "px-2",
+  })),
+);
+const dataRows = computed(() => data.value.rows || []);
+const total = computed(() => Number(data.value.total || 0));
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
+const scopeNote = computed(() => data.value.scope_note || "");
+const kpiGridClass = computed(() => {
+  const count = data.value.kpis.length;
+  if (count <= 2) return "grid-cols-1 sm:grid-cols-2";
+  if (count === 3) return "grid-cols-1 sm:grid-cols-3";
+  if (count === 4) return "grid-cols-2 md:grid-cols-4";
+  if (count === 5) return "grid-cols-2 md:grid-cols-3 xl:grid-cols-5";
+  return "grid-cols-2 md:grid-cols-3 xl:grid-cols-6";
+});
+const currentExportFormats = computed(() =>
+  currentSection.value === "summary" ? ["xlsx", "csv", "pdf"] : ["xlsx", "csv"],
+);
+const tableMinWidth = computed(() => {
+  const count = tableColumns.value.length;
+  if (count >= 10) return "min-w-[1120px]";
+  if (count >= 7) return "min-w-[980px]";
+  return "min-w-[720px]";
+});
+
+function pad(n) {
+  return String(n).padStart(2, "0");
+}
+function todayIso() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+}
+function monthStart() {
+  const iso = todayIso();
+  return `${iso.slice(0, 7)}-01`;
+}
+
+watch(currentLang, () => {
+  if (currentSection.value) loadReport(false);
+});
+
+watch(availableTabs, (tabs) => {
+  if (tabs.length && !tabs.some((tab) => tab.key === currentSection.value)) {
+    currentSection.value = tabs[0].key;
+    resetSubreport(currentSection.value);
+    loadReport(true);
+  }
+});
+
+onMounted(() => {
+  const first = availableTabs.value[0];
+  if (first) {
+    currentSection.value = first.key;
+    resetSubreport(first.key);
+  }
+  loadReport(true);
+});
+
+function tabClass(key) {
+  return [
+    "border rounded-lg px-4 py-2 text-sm font-bold transition-all cursor-pointer",
+    currentSection.value === key
+      ? "border-accent text-accent bg-accent/5 shadow-sm"
+      : "border-line text-secondary bg-surface hover:border-line-strong hover:text-primary",
+  ];
+}
+
+function subreportClass(key) {
+  return [
+    "border rounded-md px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
+    currentReport.value === key
+      ? "border-accent text-accent bg-accent/5"
+      : "border-line text-secondary bg-surface hover:border-line-strong hover:text-primary",
+  ];
+}
+
+function resetSubreport(section) {
+  const reports = SECTION_REPORTS[section] || [];
+  const first = reports[0];
+  currentReport.value = first?.key || "";
+  currentMode.value = first?.defaultMode || "";
+}
+
+function selectSection(section) {
+  if (currentSection.value === section) return;
+  currentSection.value = section;
+  resetSubreport(section);
+  page.value = 1;
+  search.value = "";
+  loadReport(true);
+}
+
+function selectSubreport(reportKey) {
+  if (currentReport.value === reportKey) return;
+  currentReport.value = reportKey;
+  const definition = currentReportDef.value;
+  currentMode.value = definition?.defaultMode || "";
+  page.value = 1;
+  search.value = "";
+  loadReport(true);
+}
+
+function selectMode(mode) {
+  if (currentMode.value === mode) return;
+  currentMode.value = mode;
+  page.value = 1;
+  loadReport(true);
+}
+
+function handleSearch() {
+  page.value = 1;
+  loadReport(true);
+}
+
+function onStartDate(value) {
+  startDate.value = value || "";
+}
+function onEndDate(value) {
+  endDate.value = value || "";
+}
+function handleDateChange() {
+  page.value = 1;
+  loadReport(true);
+}
+
+function changePage(next) {
+  if (next < 1 || next > totalPages.value) return;
+  page.value = next;
+  loadReport(false);
+}
+
+async function loadReport(resetPage = false) {
+  if (!currentSection.value) return;
+  if (resetPage) page.value = 1;
+  const seq = ++requestSeq;
+  isLoading.value = true;
+  loadError.value = "";
+  try {
+    const params = new URLSearchParams({
+      page: String(page.value),
+      page_size: String(pageSize),
+      lang: lang.value,
+    });
+    if (startDate.value) params.set("start_date", startDate.value);
+    if (endDate.value) params.set("end_date", endDate.value);
+    if (search.value.trim()) params.set("q", search.value.trim());
+    if (isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
+      params.set("report", currentReport.value);
+      if (currentMode.value) params.set("mode", currentMode.value);
+    }
+    const res = await apiFetch(`/api/reports/center/${currentSection.value}?${params.toString()}`);
+    if (!res.ok) {
+      let message = text.value.exportFailed;
+      try {
+        const body = await res.json();
+        message = body.detail || message;
+      } catch (_) {}
+      throw new Error(message);
+    }
+    const payload = await res.json();
+    if (seq !== requestSeq) return;
+    data.value = {
+      columns: payload.columns || [],
+      rows: payload.rows || [],
+      totals: payload.totals || {},
+      summary: payload.summary || {},
+      top_products: payload.top_products || [],
+      kpis: payload.kpis || [],
+      report: payload.report || "",
+      mode: payload.mode || "",
+      total: payload.total || 0,
+      scope_note: payload.scope_note || "",
+    };
+    if (payload.mode) currentMode.value = payload.mode;
+    updatedAt.value = payload.generated_at || "";
+    hasLoaded.value = true;
+  } catch (err) {
+    if (seq !== requestSeq) return;
+    loadError.value = err?.message || text.value.exportFailed;
+  } finally {
+    if (seq === requestSeq) isLoading.value = false;
+  }
+}
+
+function formatInt(value) {
+  if (value === null || value === undefined) return "—";
+  return Number(value || 0).toLocaleString(locale.value, { maximumFractionDigits: 0 });
+}
+
+function formatMoney(value, key = "") {
+  if (value === null || value === undefined) return "—";
+  const number = Number(value || 0);
+  const formatted = number.toLocaleString(locale.value, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (key === "bcv_rate_snapshot" || key === "bcv_rate" || key === "exchange_rate") {
+    return formatted;
+  }
+  if (key === "amount") return formatted;
+  if (key === "total_bs" || key.endsWith("_bs")) return `Bs. ${formatted}`;
+  return `$ ${formatted}`;
+}
+
+function formatText(col, value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (col.value_labels?.[value]) return col.value_labels[value];
+  if (col.kind === "date") {
+    return String(value).replace("T", " ").replace("Z", "").slice(0, 16);
+  }
+  return String(value);
+}
+
+function formatPct(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const rendered = Number(value || 0).toFixed(2);
+  return `${currentLang.value === "es" ? rendered.replace(".", ",") : rendered}%`;
+}
+
+function kpiValue(kpi) {
+  if (!kpi) return "—";
+  if (kpi.kind === "money") return formatMoney(kpi.value);
+  if (kpi.kind === "int") return formatInt(kpi.value);
+  if (kpi.kind === "pct") return formatPct(kpi.value);
+  return String(kpi.value ?? "—");
+}
+
+function boolLabel(col, value) {
+  if (col.key === "over_limit") return value ? text.value.overLimit : text.value.withinLimit;
+  if (col.key === "is_active") return value ? text.value.active : text.value.inactive;
+  return value ? text.value.yes : text.value.no;
+}
+
+function isStatusColumn(col) {
+  return ["order_status", "po_status", "payment_status"].includes(col.kind) ||
+    (col.kind === "bool" && ["over_limit", "is_active"].includes(col.key));
+}
+
+function statusLabel(col, value) {
+  if (col.kind === "bool") return boolLabel(col, value);
+  return col.value_labels?.[value] ?? String(value ?? "—");
+}
+
+function badgeType(col, value) {
+  if (col.kind === "order_status") {
+    return { COMPLETED: "success", REFUNDED: "danger", PENDING: "warning", CANCELLED: "gray" }[value] || "gray";
+  }
+  if (col.kind === "po_status") {
+    return { PENDING: "warning", PARTIALLY_RECEIVED: "warning", RECEIVED: "success", CANCELLED: "gray" }[value] || "gray";
+  }
+  if (col.kind === "payment_status") {
+    return { PAID: "success", PARTIAL: "warning", UNPAID: "danger" }[value] || "gray";
+  }
+  if (col.kind === "bool") {
+    if (col.key === "over_limit") return value ? "danger" : "gray";
+    if (col.key === "is_active") return value ? "success" : "gray";
+    return value ? "success" : "gray";
+  }
+  return "gray";
+}
+
+function differenceClass(value) {
+  const number = Number(value || 0);
+  if (number < 0) return "text-danger";
+  if (number > 0) return "text-success";
+  return "text-muted";
+}
+
+function cellClass(col) {
+  if (col.kind === "code") return "font-mono text-xs";
+  if (col.kind === "date") return "font-mono text-xs text-muted whitespace-nowrap";
+  if (col.key === "details") return "max-w-[360px] truncate";
+  return "";
+}
+
+const pageInfo = computed(() => {
+  const start = total.value ? (page.value - 1) * pageSize + 1 : 0;
+  const end = Math.min(page.value * pageSize, total.value);
+  return text.value.pageInfo
+    .replace("{start}", String(start))
+    .replace("{end}", String(end))
+    .replace("{total}", String(total.value));
+});
+
+const totalItems = computed(() => {
+  const totals = data.value.totals || {};
+  return tableColumns.value
+    .filter((col) => totals[col.key] !== undefined)
+    .map((col) => ({
+      key: col.key,
+      label: col.label,
+      value: col.kind === "money" ? formatMoney(totals[col.key], col.key) : formatInt(totals[col.key]),
+    }));
+});
+
+const summary = computed(() => data.value.summary || {});
+const summaryCards = computed(() => {
+  const s = summary.value;
+  const t = text.value;
+  const cards = [
+    {
+      key: "revenue_net",
+      label: t.cards.revenue_net,
+      value: formatMoney(s.revenue_net),
+      sub: `${t.cardSub.revenue_total}: ${formatMoney(s.revenue_total)}`,
+      icon: TrendingUp,
+      iconClass: "bg-accent/10 text-accent",
+    },
+    {
+      key: "gross_profit",
+      label: t.cards.gross_profit,
+      value: formatMoney(s.gross_profit),
+      sub: `${t.cardSub.margin}: ${Number(s.margin || 0).toFixed(2)}%`,
+      icon: BarChart3,
+      iconClass: "bg-success/10 text-success",
+    },
+    {
+      key: "net_profit",
+      label: t.cards.net_profit,
+      value: formatMoney(s.net_profit),
+      sub: `${t.cardSub.expenses}: ${formatMoney(s.expenses)}`,
+      icon: DollarSign,
+      iconClass: "bg-warning/10 text-warning",
+    },
+    {
+      key: "orders",
+      label: t.cards.orders,
+      value: formatInt(s.orders),
+      sub: `${t.cardSub.avg_ticket}: ${formatMoney(s.avg_ticket)}`,
+      icon: Receipt,
+      iconClass: "bg-surface-muted text-secondary",
+    },
+    {
+      key: "ar",
+      label: t.cards.ar,
+      value: formatMoney(s.ar),
+      sub: t.cardSub.ar,
+      icon: Users,
+      iconClass: "bg-accent/10 text-accent",
+    },
+    {
+      key: "ap",
+      label: t.cards.ap,
+      value: formatMoney(s.ap),
+      sub: t.cardSub.ap,
+      icon: Truck,
+      iconClass: "bg-danger/10 text-danger",
+    },
+    {
+      key: "inventory_cost",
+      label: t.cards.inventory_cost,
+      value: formatMoney(s.inventory_cost),
+      sub: `${t.cardSub.inventory_retail}: ${formatMoney(s.inventory_retail)}`,
+      icon: Package,
+      iconClass: "bg-surface-muted text-secondary",
+    },
+    {
+      key: "low_stock",
+      label: t.cards.low_stock,
+      value: formatInt(s.low_stock),
+      sub: t.cardSub.low_stock,
+      icon: AlertTriangle,
+      iconClass: "bg-warning/10 text-warning",
+    },
+  ];
+  return cards;
+});
+
+const topProductColumns = computed(() => [
+  { key: "name", label: text.value.topProduct },
+  { key: "qty", label: text.value.qty, align: "right" },
+  { key: "amount", label: text.value.amount, align: "right" },
+]);
+
+const topProductRows = computed(() =>
+  (data.value.top_products || []).map((row, idx) => ({
+    id: idx,
+    name: row.name || row.oem || "—",
+    qty: formatInt(row.qty),
+    amount: formatMoney(row.amount),
+  })),
+);
+
+async function handleCurrentExport({ lang: exportLang, format }) {
+  currentExportVisible.value = false;
+  await downloadReport(currentSection.value, exportLang, format);
+}
+
+async function handleAllExport({ lang: exportLang, format }) {
+  allExportVisible.value = false;
+  await downloadReport("all", exportLang, format);
+}
+
+async function downloadReport(section, exportLang, format) {
+  try {
+    const params = new URLSearchParams({
+      section,
+      format,
+      lang: exportLang,
+    });
+    if (startDate.value) params.set("start_date", startDate.value);
+    if (endDate.value) params.set("end_date", endDate.value);
+    if (section !== "all" && search.value.trim()) params.set("q", search.value.trim());
+    if (section === currentSection.value && isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
+      params.set("report", currentReport.value);
+      if (currentMode.value) params.set("mode", currentMode.value);
+    }
+    const ok = await apiDownload(
+      `/api/export/reportes?${params.toString()}`,
+      `TOS_Reporte_${section}.${format}`,
+    );
+    if (ok) showToast(text.value.exportStarted, "success");
+  } catch (err) {
+    showToast(text.value.exportFailed, "error");
+  }
+}
+</script>

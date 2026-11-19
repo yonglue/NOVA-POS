@@ -1,0 +1,704 @@
+"""报表中心数据层。
+
+统一口径：
+- 销售：Order / OrderItem，金额使用订单快照；已完成订单计入汇总。
+- 采购：PurchaseOrder，已收货金额为应付，已付金额为付款。
+- 库存 / 客户 / 供应商：当前快照（不受日期范围影响）。
+- 收银：CashRegisterSession.closed_at（本地业务时间字符串）。
+- 支出：Expense.expense_date（委内瑞拉业务日）。
+- 审计：AuditLog.created_at。
+"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from datetime import date, datetime, timedelta
+from typing import Any, Optional
+
+from sqlmodel import Session, select
+
+from app.models import (
+    AuditLog,
+    CashRegisterSession,
+    Client,
+    Expense,
+    Order,
+    OrderItem,
+    Product,
+    PurchaseOrder,
+    Supplier,
+    _VENEZUELA_TZ,
+)
+
+REPORT_SECTIONS = (
+    "summary",
+    "sales",
+    "purchases",
+    "inventory",
+    "clients",
+    "suppliers",
+    "cash",
+    "expenses",
+    "audit",
+)
+
+# 每个报表需要的权限；admin / super_admin / "*" 不受限制。
+SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
+    "summary": ("financial:view",),
+    "sales": ("financial:view",),
+    "purchases": ("procurement:view",),
+    "inventory": ("parts:view",),
+    "clients": ("clients:view",),
+    "suppliers": ("procurement:view",),
+    "cash": ("shift:report", "financial:view"),
+    "expenses": ("financial:view",),
+    "audit": ("users:manage",),
+}
+
+TITLES = {
+    "summary": {"es": "Resumen", "zh": "汇总", "en": "Summary"},
+    "sales": {"es": "Ventas", "zh": "销售", "en": "Sales"},
+    "purchases": {"es": "Compras", "zh": "采购", "en": "Purchases"},
+    "inventory": {"es": "Inventario", "zh": "库存", "en": "Inventory"},
+    "clients": {"es": "Clientes", "zh": "客户", "en": "Clients"},
+    "suppliers": {"es": "Proveedores", "zh": "供应商", "en": "Suppliers"},
+    "cash": {"es": "Caja", "zh": "收银", "en": "Cash Register"},
+    "expenses": {"es": "Gastos", "zh": "支出", "en": "Expenses"},
+    "audit": {"es": "Auditoría", "zh": "审计", "en": "Audit Log"},
+}
+
+
+def actor_allowed(role: str, permissions: list[str], section: str) -> bool:
+    if role in ("super_admin", "admin") or "*" in (permissions or []):
+        return True
+    return any(permission in (permissions or []) for permission in SECTION_PERMISSIONS[section])
+
+SCOPE_NOTES = {
+    "inventory": {
+        "es": "Inventario actual: el rango de fechas no altera existencias ni valorización.",
+        "zh": "当前库存快照：日期范围不影响库存数量与估值。",
+        "en": "Current inventory snapshot: date range does not change stock or valuation.",
+    },
+    "clients": {
+        "es": "Saldos actuales de clientes: el rango de fechas no altera la deuda.",
+        "zh": "客户当前余额快照：日期范围不影响欠款。",
+        "en": "Current client balances: date range does not change debt.",
+    },
+    "suppliers": {
+        "es": "Saldos actuales de proveedores: el rango de fechas no altera la deuda.",
+        "zh": "供应商当前余额快照：日期范围不影响欠款。",
+        "en": "Current supplier balances: date range does not change debt.",
+    },
+}
+
+ORDER_STATUS = {
+    "COMPLETED": {"es": "Completada", "zh": "已完成", "en": "Completed"},
+    "REFUNDED": {"es": "Reembolsada", "zh": "已退款", "en": "Refunded"},
+    "PENDING": {"es": "Pendiente", "zh": "待处理", "en": "Pending"},
+    "CANCELLED": {"es": "Cancelada", "zh": "已取消", "en": "Cancelled"},
+}
+
+PO_STATUS = {
+    "PENDING": {"es": "Pendiente", "zh": "待收货", "en": "Pending"},
+    "PARTIALLY_RECEIVED": {"es": "Recibida parcial", "zh": "部分收货", "en": "Partially received"},
+    "RECEIVED": {"es": "Recibida", "zh": "已收货", "en": "Received"},
+    "CANCELLED": {"es": "Cancelada", "zh": "已取消", "en": "Cancelled"},
+}
+
+PAYMENT_STATUS = {
+    "UNPAID": {"es": "Sin pagar", "zh": "未付款", "en": "Unpaid"},
+    "PARTIAL": {"es": "Pago parcial", "zh": "部分付款", "en": "Partial"},
+    "PAID": {"es": "Pagada", "zh": "已付款", "en": "Paid"},
+}
+
+PAYMENT_METHOD = {
+    "CASH_USD": {"es": "Efectivo USD", "zh": "美元现金", "en": "Cash USD"},
+    "CASH_BS": {"es": "Efectivo Bs.", "zh": "玻利瓦尔现金", "en": "Cash Bs."},
+    "PAGO_MOVIL": {"es": "Pago Móvil", "zh": "移动支付", "en": "Mobile Payment"},
+    "TRANSFER_BS": {"es": "Transferencia Bs.", "zh": "玻利瓦尔转账", "en": "Transfer Bs."},
+    "TRANSFER": {"es": "Transferencia", "zh": "转账", "en": "Transfer"},
+    "ZELLE": {"es": "Zelle", "zh": "Zelle", "en": "Zelle"},
+    "USDT": {"es": "USDT", "zh": "USDT", "en": "USDT"},
+    "CARD_POS": {"es": "Punto de Venta", "zh": "POS 刷卡", "en": "POS Card"},
+    "MIXTO": {"es": "Pago Mixto", "zh": "混合支付", "en": "Mixed Payment"},
+}
+
+CLIENT_TYPE = {
+    "Regular": {"es": "Regular", "zh": "零售", "en": "Regular"},
+    "Mayorista": {"es": "Mayorista", "zh": "批发", "en": "Wholesale"},
+    "Especial": {"es": "Especial", "zh": "特价", "en": "Special"},
+    "Taller": {"es": "Especial", "zh": "特价", "en": "Special"},
+}
+
+
+def _labels(es: str, zh: str, en: str) -> dict[str, str]:
+    return {"es": es, "zh": zh, "en": en}
+
+
+def _col(key: str, label: dict[str, str], kind: str, align: str = "left") -> dict[str, Any]:
+    return {"key": key, "label": label, "kind": kind, "align": align}
+
+
+# 列定义同时供接口表头和导出复用，避免两边字段漂移。
+COLUMNS: dict[str, list[dict[str, Any]]] = {
+    "sales": [
+        _col("order_no", _labels("Nro. Orden", "订单号", "Order No."), "code"),
+        _col("created_at", _labels("Fecha", "日期", "Date"), "date"),
+        _col("client_name", _labels("Cliente", "客户", "Client"), "text"),
+        _col("operator", _labels("Operador", "操作员", "Operator"), "text"),
+        _col("payment_method", _labels("Método de Pago", "支付方式", "Payment Method"), "payment"),
+        _col("base_amount_usd", _labels("Base (USD)", "净额 (USD)", "Base (USD)"), "money", "right"),
+        _col("tax_amount_usd", _labels("IVA (USD)", "IVA (USD)", "Tax (USD)"), "money", "right"),
+        _col("igtf_amount_usd", _labels("IGTF (USD)", "IGTF (USD)", "IGTF (USD)"), "money", "right"),
+        _col("total_usd", _labels("Total (USD)", "总额 (USD)", "Total (USD)"), "money", "right"),
+        _col("total_bs", _labels("Total (Bs.)", "总额 (Bs.)", "Total (Bs.)"), "money", "right"),
+        _col("status", _labels("Estado", "状态", "Status"), "order_status"),
+        _col("payment_status", _labels("Pago", "付款", "Payment"), "payment_status"),
+    ],
+    "purchases": [
+        _col("po_no", _labels("Nro. Orden", "采购单号", "PO No."), "code"),
+        _col("created_at", _labels("Fecha", "日期", "Date"), "date"),
+        _col("supplier_name", _labels("Proveedor", "供应商", "Supplier"), "text"),
+        _col("status", _labels("Estado", "状态", "Status"), "po_status"),
+        _col("total_amount_usd", _labels("Total (USD)", "总额 (USD)", "Total (USD)"), "money", "right"),
+        _col("received_amount_usd", _labels("Recibido (USD)", "已收货 (USD)", "Received (USD)"), "money", "right"),
+        _col("paid_amount_usd", _labels("Pagado (USD)", "已付款 (USD)", "Paid (USD)"), "money", "right"),
+        _col("payable_amount_usd", _labels("Por Pagar (USD)", "应付 (USD)", "Payable (USD)"), "money", "right"),
+        _col("due_date", _labels("Vence", "到期日", "Due Date"), "date"),
+        _col("expected_date", _labels("Llegada", "预计到货", "Expected"), "date"),
+        _col("payment_status", _labels("Pago", "付款", "Payment"), "payment_status"),
+        _col("supplier_invoice_no", _labels("Factura Proveedor", "供应商发票号", "Supplier Invoice"), "code"),
+    ],
+    "inventory": [
+        _col("oem", _labels("N° OEM", "OEM 编码", "OEM"), "code"),
+        _col("name", _labels("Nombre", "商品名称", "Name"), "text"),
+        _col("brand", _labels("Marca", "品牌", "Brand"), "text"),
+        _col("category", _labels("Categoría", "分类", "Category"), "text"),
+        _col("stock", _labels("Stock", "库存", "Stock"), "int", "right"),
+        _col("cost_price", _labels("Costo (USD)", "成本 (USD)", "Cost (USD)"), "money", "right"),
+        _col("price", _labels("Precio Venta (USD)", "零售价 (USD)", "Retail Price (USD)"), "money", "right"),
+        _col("cost_value", _labels("Valor a Costo (USD)", "库存成本 (USD)", "Value at Cost (USD)"), "money", "right"),
+        _col("retail_value", _labels("Valor a Venta (USD)", "零售价值 (USD)", "Value at Retail (USD)"), "money", "right"),
+        _col("min_stock", _labels("Punto Reposición", "补货线", "Reorder Point"), "int", "right"),
+        _col("is_active", _labels("Activo", "启用", "Active"), "bool", "center"),
+    ],
+    "clients": [
+        _col("client_code", _labels("Código", "客户编号", "Code"), "code"),
+        _col("name", _labels("Nombre", "客户名称", "Name"), "text"),
+        _col("phone", _labels("Teléfono", "电话", "Phone"), "code"),
+        _col("client_type", _labels("Tipo", "类型", "Type"), "client_type"),
+        _col("debt", _labels("Deuda (USD)", "欠款 (USD)", "Debt (USD)"), "money", "right"),
+        _col("credit_limit", _labels("Límite (USD)", "信用额度 (USD)", "Credit Limit (USD)"), "money", "right"),
+        _col("payment_terms", _labels("Plazo (días)", "账期（天）", "Terms (days)"), "int", "right"),
+        _col("over_limit", _labels("Sobre Límite", "超额", "Over Limit"), "bool", "center"),
+    ],
+    "suppliers": [
+        _col("name", _labels("Proveedor", "供应商", "Supplier"), "text"),
+        _col("contact_person", _labels("Contacto", "联系人", "Contact"), "text"),
+        _col("phone", _labels("Teléfono", "电话", "Phone"), "code"),
+        _col("debt_usd", _labels("Deuda (USD)", "欠款 (USD)", "Debt (USD)"), "money", "right"),
+        _col("payment_terms", _labels("Plazo (días)", "账期（天）", "Terms (days)"), "int", "right"),
+        _col("credit_limit", _labels("Límite (USD)", "信用额度 (USD)", "Credit Limit (USD)"), "money", "right"),
+        _col("over_limit", _labels("Sobre Límite", "超额", "Over Limit"), "bool", "center"),
+        _col("updated_at", _labels("Actualizado", "更新时间", "Updated"), "date"),
+    ],
+    "cash": [
+        _col("closed_at", _labels("Cierre", "关班时间", "Closed"), "date"),
+        _col("operator", _labels("Cajero", "收银员", "Cashier"), "text"),
+        _col("total_revenue_usd", _labels("Ingresos (USD)", "营收 (USD)", "Revenue (USD)"), "money", "right"),
+        _col("bcv_rate_snapshot", _labels("Tasa BCV", "BCV 汇率", "BCV Rate"), "money", "right"),
+        _col("system_total_usd", _labels("Sistema (USD)", "系统应有 (USD)", "System (USD)"), "money", "right"),
+        _col("actual_total_usd", _labels("Contado (USD)", "实点 (USD)", "Actual (USD)"), "money", "right"),
+        _col("difference_usd", _labels("Diferencia (USD)", "差异 (USD)", "Difference (USD)"), "money", "right"),
+        _col("system_cash_usd", _labels("Efectivo Sistema", "系统现金", "System Cash"), "money", "right"),
+        _col("actual_cash_usd", _labels("Efectivo Contado", "实点现金", "Actual Cash"), "money", "right"),
+        _col("notes", _labels("Notas", "备注", "Notes"), "text"),
+    ],
+    "expenses": [
+        _col("expense_date", _labels("Fecha", "日期", "Date"), "date"),
+        _col("category", _labels("Categoría", "类别", "Category"), "text"),
+        _col("description", _labels("Descripción", "说明", "Description"), "text"),
+        _col("amount", _labels("Monto", "金额", "Amount"), "money", "right"),
+        _col("currency", _labels("Moneda", "币种", "Currency"), "text"),
+        _col("exchange_rate", _labels("Tasa", "汇率", "Rate"), "money", "right"),
+        _col("amount_usd", _labels("Monto (USD)", "金额 (USD)", "Amount (USD)"), "money", "right"),
+        _col("payment_method", _labels("Método de Pago", "支付方式", "Payment Method"), "payment"),
+        _col("created_by", _labels("Registrado por", "录入人", "Created By"), "text"),
+    ],
+    "audit": [
+        _col("created_at", _labels("Fecha", "时间", "Date"), "date"),
+        _col("username", _labels("Usuario", "用户", "User"), "text"),
+        _col("role", _labels("Rol", "角色", "Role"), "text"),
+        _col("action", _labels("Acción", "操作", "Action"), "text"),
+        _col("details", _labels("Detalle", "详情", "Details"), "text"),
+    ],
+}
+
+MONEY_KEYS = {
+    "summary": (),
+    "sales": ("base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "total_bs"),
+    "purchases": ("total_amount_usd", "received_amount_usd", "paid_amount_usd", "payable_amount_usd"),
+    "inventory": ("cost_value", "retail_value", "stock"),
+    "clients": ("debt", "credit_limit"),
+    "suppliers": ("debt_usd", "credit_limit"),
+    "cash": ("total_revenue_usd", "system_total_usd", "actual_total_usd", "difference_usd", "system_cash_usd", "actual_cash_usd"),
+    "expenses": ("amount_usd",),
+    "audit": (),
+}
+
+
+def normalize_lang(lang: Optional[str]) -> str:
+    value = (lang or "es").strip().lower()[:2]
+    return value if value in ("es", "zh", "en") else "es"
+
+
+def parse_range(
+    start_date: Optional[str], end_date: Optional[str]
+) -> tuple[datetime, datetime, date, date]:
+    today = datetime.now(_VENEZUELA_TZ).date()
+    start = today.replace(day=1)
+    end = today
+    if start_date:
+        try:
+            start = datetime.strptime(start_date, "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise ValueError("invalid_start_date") from exc
+    if end_date:
+        try:
+            end = datetime.strptime(end_date, "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise ValueError("invalid_end_date") from exc
+    if end < start:
+        start, end = end, start
+    if (end - start).days > 3660:
+        raise ValueError("range_too_large")
+    start_dt = datetime.combine(start, datetime.min.time())
+    end_dt = datetime.combine(end + timedelta(days=1), datetime.min.time())
+    return start_dt, end_dt, start, end
+
+
+def _search_match(values: list[Any], q: str) -> bool:
+    if not q:
+        return True
+    return any(q in str(value or "").lower() for value in values)
+
+
+def _money_sum(rows: list[dict], keys: tuple[str, ...]) -> dict[str, float]:
+    return {
+        key: round(sum(float(row.get(key) or 0.0) for row in rows), 2)
+        for key in keys
+    }
+
+
+def _payment_label(method: str, lang: str) -> str:
+    key = (method or "").upper()
+    for token in ("CASH_BS", "CASH_USD", "PAGO_MOVIL", "TRANSFER_BS", "TRANSFER", "CARD_POS", "ZELLE", "USDT", "MIXTO"):
+        if token in key:
+            return PAYMENT_METHOD[token][lang]
+    return method or "-"
+
+
+def _value_label(kind: str, value: Any, lang: str) -> str:
+    if value is None:
+        return ""
+    if kind == "order_status":
+        return ORDER_STATUS.get(str(value), {}).get(lang, str(value))
+    if kind == "po_status":
+        return PO_STATUS.get(str(value), {}).get(lang, str(value))
+    if kind == "payment_status":
+        return PAYMENT_STATUS.get(str(value), {}).get(lang, str(value))
+    if kind == "payment":
+        return _payment_label(str(value), lang)
+    if kind == "client_type":
+        return CLIENT_TYPE.get(str(value), {}).get(lang, str(value))
+    return str(value)
+
+
+def _format_value(kind: str, value: Any, lang: str) -> Any:
+    if value is None:
+        return ""
+    if kind == "bool":
+        return {"es": "Sí", "zh": "是", "en": "Yes"}[lang] if value else {"es": "No", "zh": "否", "en": "No"}[lang]
+    if kind in ("order_status", "po_status", "payment_status", "payment", "client_type"):
+        return _value_label(kind, value, lang)
+    if kind == "date" and hasattr(value, "strftime"):
+        return value.strftime("%Y-%m-%d %H:%M")
+    return value
+
+
+def _columns_for(section: str, lang: str) -> list[dict[str, Any]]:
+    columns = deepcopy(COLUMNS[section])
+    for col in columns:
+        col["label"] = col["label"][lang]
+        mapping = {
+            "order_status": ORDER_STATUS,
+            "po_status": PO_STATUS,
+            "payment_status": PAYMENT_STATUS,
+            "payment": PAYMENT_METHOD,
+            "client_type": CLIENT_TYPE,
+        }.get(col["kind"])
+        if mapping:
+            col["value_labels"] = {
+                key: value[lang] for key, value in mapping.items()
+            }
+    return columns
+
+
+def _cash_total(session_obj: CashRegisterSession) -> tuple[float, float, float]:
+    rate = float(session_obj.bcv_rate_snapshot or 0.0) or 1.0
+    system = (
+        float(session_obj.system_cash_usd or 0.0)
+        + float(session_obj.system_zelle or 0.0)
+        + float(session_obj.system_usdt or 0.0)
+        + (
+            float(session_obj.system_pago_movil or 0.0)
+            + float(session_obj.system_transfer_bs or 0.0)
+            + float(session_obj.system_card_pos or 0.0)
+            + float(session_obj.system_cash_bs or 0.0)
+        ) / rate
+    )
+    actual = (
+        float(session_obj.actual_cash_usd or 0.0)
+        + float(session_obj.actual_zelle or 0.0)
+        + float(session_obj.actual_usdt or 0.0)
+        + (
+            float(session_obj.actual_pago_movil or 0.0)
+            + float(session_obj.actual_transfer_bs or 0.0)
+            + float(session_obj.actual_card_pos or 0.0)
+            + float(session_obj.actual_cash_bs or 0.0)
+        ) / rate
+    )
+    return round(system, 2), round(actual, 2), round(actual - system, 2)
+
+
+def collect_section(
+    session: Session,
+    section: str,
+    *,
+    lang: str = "es",
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    q: str = "",
+    actor_permissions: Optional[list[str]] = None,
+    actor_role: str = "staff",
+) -> dict[str, Any]:
+    lang = normalize_lang(lang)
+    if section not in REPORT_SECTIONS:
+        raise ValueError("unknown_section")
+    start_dt, end_dt, start, end = parse_range(start_date, end_date)
+    q = (q or "").strip().lower()
+    actor_permissions = actor_permissions or []
+    is_admin = actor_role in ("super_admin", "admin") or "*" in actor_permissions
+    if section != "summary" and not is_admin:
+        perms = SECTION_PERMISSIONS[section]
+        if not any(permission in actor_permissions for permission in perms):
+            raise PermissionError(section)
+
+    rows: list[dict[str, Any]] = []
+    summary: dict[str, Any] = {}
+    top_products: list[dict[str, Any]] = []
+
+    if section == "summary":
+        orders = session.exec(
+            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt)
+        ).all()
+        completed = [order for order in orders if order.status == "COMPLETED"]
+        order_ids = [order.id for order in completed if order.id is not None]
+        items = (
+            session.exec(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
+            if order_ids
+            else []
+        )
+        base = sum(float(order.base_amount_usd or 0.0) for order in completed)
+        tax = sum(float(order.tax_amount_usd or 0.0) for order in completed)
+        igtf = sum(float(order.igtf_amount_usd or 0.0) for order in completed)
+        total = sum(float(order.total_usd or 0.0) for order in completed)
+        cost = sum(float(item.cost_price_usd or 0.0) * int(item.quantity or 0) for item in items)
+        expenses = _expense_total(session, start, end)
+        inventory_cost = sum(
+            float(stock or 0) * float(cost_price or 0)
+            for stock, cost_price in session.exec(select(Product.stock, Product.cost_price)).all()
+        )
+        inventory_retail = sum(
+            float(stock or 0) * float(price or 0)
+            for stock, price in session.exec(select(Product.stock, Product.price)).all()
+        )
+        low_stock = len(session.exec(select(Product).where(Product.stock <= 5, Product.is_active == True)).all())  # noqa: E712
+        ar = sum(float(client.debt or 0.0) for client in session.exec(select(Client)).all())
+        ap = sum(float(supplier.debt_usd or 0.0) for supplier in session.exec(select(Supplier)).all())
+        po_rows = session.exec(
+            select(PurchaseOrder).where(PurchaseOrder.created_at >= start_dt, PurchaseOrder.created_at < end_dt)
+        ).all()
+        purchase_total = sum(float(po.total_amount_usd or 0.0) for po in po_rows)
+        purchase_payable = sum(float(po.payable_amount_usd or 0.0) for po in po_rows)
+        cash_count = len(
+            session.exec(
+                select(CashRegisterSession).where(
+                    CashRegisterSession.closed_at >= start.isoformat(),
+                    CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
+                )
+            ).all()
+        )
+
+        grouped: dict[str, dict[str, Any]] = {}
+        for item in items:
+            key = item.oem or item.name or "-"
+            bucket = grouped.setdefault(
+                key,
+                {"oem": item.oem, "name": item.name, "qty": 0, "amount": 0.0},
+            )
+            bucket["qty"] += int(item.quantity or 0)
+            bucket["amount"] += float(item.subtotal_usd or 0.0)
+        top_products = [
+            {**bucket, "amount": round(bucket["amount"], 2)}
+            for bucket in sorted(grouped.values(), key=lambda row: row["amount"], reverse=True)[:5]
+        ]
+
+        summary = {
+            "revenue_net": round(base, 2),
+            "revenue_total": round(base + tax, 2),
+            "tax": round(tax, 2),
+            "igtf": round(igtf, 2),
+            "collected": round(total, 2),
+            "cost": round(cost, 2),
+            "gross_profit": round(base - cost, 2),
+            "expenses": round(expenses, 2),
+            "net_profit": round(base - cost - expenses, 2),
+            "margin": round((base - cost) / base * 100, 2) if base else 0.0,
+            "orders": len(completed),
+            "avg_ticket": round(total / len(completed), 2) if completed else 0.0,
+            "inventory_cost": round(inventory_cost, 2),
+            "inventory_retail": round(inventory_retail, 2),
+            "low_stock": low_stock,
+            "ar": round(ar, 2),
+            "ap": round(ap, 2),
+            "purchase_total": round(purchase_total, 2),
+            "purchase_payable": round(purchase_payable, 2),
+            "cash_sessions": cash_count,
+            "bcv_rate": 0.0,
+        }
+        try:
+            from app.services.fx import get_effective_rate
+
+            summary["bcv_rate"] = round(float(get_effective_rate().rate), 2)
+        except Exception:
+            summary["bcv_rate"] = 0.0
+
+    elif section == "sales":
+        orders = session.exec(
+            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt).order_by(Order.created_at.desc())
+        ).all()
+        for order in orders:
+            row = {
+                "id": order.id,
+                "order_no": order.order_no,
+                "created_at": order.created_at,
+                "client_name": order.client_name,
+                "operator": order.operator,
+                "payment_method": order.payment_method,
+                "base_amount_usd": round(float(order.base_amount_usd or 0.0), 2),
+                "tax_amount_usd": round(float(order.tax_amount_usd or 0.0), 2),
+                "igtf_amount_usd": round(float(order.igtf_amount_usd or 0.0), 2),
+                "total_usd": round(float(order.total_usd or 0.0), 2),
+                "total_bs": round(float(order.total_bs or 0.0), 2),
+                "status": order.status,
+                "payment_status": order.payment_status,
+            }
+            if _search_match([row["order_no"], row["client_name"], row["operator"], row["payment_method"]], q):
+                rows.append(row)
+
+    elif section == "purchases":
+        suppliers = {supplier.id: supplier.name for supplier in session.exec(select(Supplier)).all()}
+        orders = session.exec(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.created_at >= start_dt, PurchaseOrder.created_at < end_dt)
+            .order_by(PurchaseOrder.created_at.desc())
+        ).all()
+        for order in orders:
+            row = {
+                "id": order.id,
+                "po_no": order.po_no,
+                "created_at": order.created_at,
+                "supplier_name": suppliers.get(order.supplier_id, "-"),
+                "status": order.status,
+                "total_amount_usd": round(float(order.total_amount_usd or 0.0), 2),
+                "received_amount_usd": round(float(order.received_amount_usd or 0.0), 2),
+                "paid_amount_usd": round(float(order.paid_amount_usd or 0.0), 2),
+                "payable_amount_usd": round(float(order.payable_amount_usd or 0.0), 2),
+                "due_date": order.due_date,
+                "expected_date": order.expected_date,
+                "payment_status": order.payment_status,
+                "supplier_invoice_no": order.supplier_invoice_no,
+            }
+            if _search_match([row["po_no"], row["supplier_name"], row["supplier_invoice_no"]], q):
+                rows.append(row)
+
+    elif section == "inventory":
+        products = session.exec(select(Product).order_by(Product.oem.asc())).all()
+        for product in products:
+            row = {
+                "id": product.id,
+                "oem": product.oem,
+                "name": product.name,
+                "brand": product.brand,
+                "category": product.category,
+                "stock": int(product.stock or 0),
+                "cost_price": round(float(product.cost_price or 0.0), 2),
+                "price": round(float(product.price or 0.0), 2),
+                "cost_value": round(float(product.stock or 0) * float(product.cost_price or 0.0), 2),
+                "retail_value": round(float(product.stock or 0) * float(product.price or 0.0), 2),
+                "min_stock": int(product.min_stock or 0),
+                "is_active": bool(product.is_active),
+            }
+            if _search_match([row["oem"], row["name"], row["brand"], row["category"]], q):
+                rows.append(row)
+
+    elif section == "clients":
+        clients = session.exec(select(Client).order_by(Client.name.asc())).all()
+        for client in clients:
+            limit = float(client.credit_limit or 0.0)
+            debt = float(client.debt or 0.0)
+            row = {
+                "id": client.id,
+                "client_code": client.client_code or "",
+                "name": client.name,
+                "phone": client.phone or "",
+                "client_type": client.client_type or "Regular",
+                "debt": round(debt, 2),
+                "credit_limit": round(limit, 2),
+                "payment_terms": int(client.payment_terms or 0),
+                "over_limit": bool(limit > 0 and debt > limit),
+            }
+            if _search_match([row["client_code"], row["name"], row["phone"]], q):
+                rows.append(row)
+
+    elif section == "suppliers":
+        suppliers = session.exec(select(Supplier).order_by(Supplier.name.asc())).all()
+        for supplier in suppliers:
+            limit = float(supplier.credit_limit or 0.0)
+            debt = float(supplier.debt_usd or 0.0)
+            row = {
+                "id": supplier.id,
+                "name": supplier.name,
+                "contact_person": supplier.contact_person or "",
+                "phone": supplier.phone or "",
+                "debt_usd": round(debt, 2),
+                "payment_terms": int(supplier.payment_terms or 0),
+                "credit_limit": round(limit, 2),
+                "over_limit": bool(limit > 0 and debt > limit),
+                "updated_at": supplier.updated_at,
+            }
+            if _search_match([row["name"], row["contact_person"], row["phone"]], q):
+                rows.append(row)
+
+    elif section == "cash":
+        sessions = session.exec(
+            select(CashRegisterSession)
+            .where(
+                CashRegisterSession.closed_at >= start.isoformat(),
+                CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
+            )
+            .order_by(CashRegisterSession.closed_at.desc())
+        ).all()
+        for cash_session in sessions:
+            system_total, actual_total, difference = _cash_total(cash_session)
+            row = {
+                "id": cash_session.id,
+                "closed_at": cash_session.closed_at,
+                "operator": cash_session.operator,
+                "total_revenue_usd": round(float(cash_session.total_revenue_usd or 0.0), 2),
+                "bcv_rate_snapshot": round(float(cash_session.bcv_rate_snapshot or 0.0), 2),
+                "system_total_usd": system_total,
+                "actual_total_usd": actual_total,
+                "difference_usd": difference,
+                "system_cash_usd": round(float(cash_session.system_cash_usd or 0.0), 2),
+                "actual_cash_usd": round(float(cash_session.actual_cash_usd or 0.0), 2),
+                "notes": cash_session.notes or "",
+            }
+            if _search_match([row["operator"], row["notes"]], q):
+                rows.append(row)
+
+    elif section == "expenses":
+        expenses = session.exec(
+            select(Expense)
+            .where(Expense.expense_date >= start.isoformat(), Expense.expense_date <= end.isoformat())
+            .order_by(Expense.expense_date.desc())
+        ).all()
+        for expense in expenses:
+            rate = float(expense.exchange_rate or 1.0) or 1.0
+            amount = float(expense.amount or 0.0)
+            amount_usd = amount if (expense.currency or "USD").upper() == "USD" else amount / rate
+            row = {
+                "id": expense.id,
+                "expense_date": expense.expense_date,
+                "category": expense.category,
+                "description": expense.description,
+                "amount": round(amount, 2),
+                "currency": expense.currency,
+                "exchange_rate": round(rate, 4),
+                "amount_usd": round(amount_usd, 2),
+                "payment_method": expense.payment_method,
+                "created_by": expense.created_by,
+            }
+            if _search_match([row["category"], row["description"], row["created_by"]], q):
+                rows.append(row)
+
+    elif section == "audit":
+        logs = session.exec(
+            select(AuditLog)
+            .where(
+                AuditLog.created_at >= start.isoformat(),
+                AuditLog.created_at <= f"{end.isoformat()} 23:59:59",
+            )
+            .order_by(AuditLog.created_at.desc())
+        ).all()
+        for log in logs:
+            row = {
+                "id": log.id,
+                "created_at": log.created_at,
+                "username": log.username,
+                "role": log.role,
+                "action": log.action,
+                "details": log.details,
+            }
+            if _search_match([row["username"], row["role"], row["action"], row["details"]], q):
+                rows.append(row)
+
+    totals = _money_sum(rows, MONEY_KEYS[section])
+    return {
+        "section": section,
+        "title": TITLES[section][lang],
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "scope_note": SCOPE_NOTES.get(section, {}).get(lang, ""),
+        "columns": _columns_for(section, lang) if section != "summary" else [],
+        "rows": rows,
+        "total": len(rows),
+        "totals": totals,
+        "summary": summary,
+        "top_products": top_products,
+        "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def _expense_total(session: Session, start: date, end: date) -> float:
+    usd = 0.0
+    other = 0.0
+    for expense in session.exec(
+        select(Expense).where(Expense.expense_date >= start.isoformat(), Expense.expense_date <= end.isoformat())
+    ).all():
+        amount = float(expense.amount or 0.0)
+        if (expense.currency or "USD").upper() == "USD":
+            usd += amount
+        else:
+            other += amount / (float(expense.exchange_rate or 1.0) or 1.0)
+    return round(usd + other, 2)
+
+
+def format_rows(section: str, rows: list[dict[str, Any]], lang: str) -> list[list[Any]]:
+    """按列定义格式化导出矩阵。"""
+    lang = normalize_lang(lang)
+    return [
+        [_format_value(col["kind"], row.get(col["key"]), lang) for col in COLUMNS[section]]
+        for row in rows
+    ]
