@@ -1,46 +1,38 @@
 <!-- src/components/ProcurementCenterView.vue -->
 <template>
-  <div class="space-y-6 w-full pb-24">
+  <div class="space-y-4 w-full max-w-[96rem] mx-auto pb-24">
 
-    <!-- 第二层：一级导航 (Underline Tabs) -->
-    <div class="flex items-center gap-6 border-b border-line pb-px">
+    <!-- 一级导航：与 Inventarios 保持同一套 pill tabs -->
+    <div class="flex flex-wrap items-center gap-2 pb-2">
       <button
+        type="button"
         @click="
           activeTab = 'orders';
           resetOrderPagination();
         "
-        :class="[
-          'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
-          activeTab === 'orders'
-            ? 'border-accent text-accent'
-            : 'border-transparent text-muted hover:text-primary',
-        ]"
+        :class="procurementTabClass('orders')"
+        :aria-current="activeTab === 'orders' ? 'page' : undefined"
       >
         {{ tExt.tabOrders }}
       </button>
-      <button data-testid="tab-suppliers"
+      <button
+        type="button"
+        data-testid="tab-suppliers"
         @click="activeTab = 'suppliers'"
-        :class="[
-          'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
-          activeTab === 'suppliers'
-            ? 'border-accent text-accent'
-            : 'border-transparent text-muted hover:text-primary',
-        ]"
+        :class="procurementTabClass('suppliers')"
+        :aria-current="activeTab === 'suppliers' ? 'page' : undefined"
       >
         {{ tExt.tabSuppliers }}
       </button>
       <button
+        type="button"
         data-testid="tab-suggestions"
         @click="
           activeTab = 'suggestions';
           resetSuggestionPagination();
         "
-        :class="[
-          'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer',
-          activeTab === 'suggestions'
-            ? 'border-accent text-accent'
-            : 'border-transparent text-muted hover:text-primary',
-        ]"
+        :class="procurementTabClass('suggestions')"
+        :aria-current="activeTab === 'suggestions' ? 'page' : undefined"
       >
         {{ tExt.tabSuggestions }}
       </button>
@@ -49,7 +41,7 @@
     <!-- 第三层：统一操作栏 -->
     <div
       v-if="activeTab === 'orders'"
-      class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
     >
       <!-- 左侧：筛选、搜索、日期 -->
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
@@ -131,10 +123,10 @@
     <!-- ================= 模块一：采购订单列表 ================= -->
     <div
       v-if="activeTab === 'orders'"
-      class="bg-surface rounded-xl border border-line/80 overflow-hidden flex flex-col mt-4"
+      class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col"
     >
-      <div class="overflow-x-auto flex-1">
-        <BaseTable
+      <BaseTable
+          embedded
           :columns="poColumns"
           :data="paginatedOrders"
           selectable
@@ -215,8 +207,7 @@
               />
             </div>
           </template>
-        </BaseTable>
-      </div>
+      </BaseTable>
 
       <!-- 分页 -->
       <div
@@ -239,7 +230,7 @@
 
         <div class="flex items-center gap-3">
           <div
-            class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs"
+            class="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2 py-1 shadow-xs"
           >
             <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
             <input
@@ -451,48 +442,62 @@
       @update:visible="isCreateModalVisible = $event"
     >
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0 mb-6">
-            <!-- 供应商选择 -->
+            <!-- 供应商选择：与 Inventarios 行内选择器一致的点击展开模式 -->
             <div class="relative">
               <div class="flex gap-2 items-end">
-                <div class="relative flex-1">
-                  <BaseInput
-                    v-model="poForm.supplier_name"
-                    @focus="handleSupplierFocus"
-                    :label="tExt.colSupplier"
-                    :placeholder="tExt.phSupplier"
-                  />
+                <div
+                  ref="supplierPickerRef"
+                  class="relative flex-1"
+                  @keydown.esc.stop.prevent="showSupplierDropdown = false"
+                >
+                  <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ tExt.colSupplier }}</label>
+                  <button
+                    type="button"
+                    class="flex h-10 w-full items-center justify-between rounded-lg border border-line bg-surface px-3 text-left text-sm outline-none transition-colors hover:border-accent focus:border-accent"
+                    :aria-expanded="showSupplierDropdown"
+                    aria-haspopup="listbox"
+                    @click="toggleSupplierPicker"
+                  >
+                    <span
+                      :class="poForm.supplier_name ? 'text-primary' : 'text-muted'"
+                      class="truncate"
+                    >{{ poForm.supplier_name || tExt.phSupplier }}</span>
+                    <ChevronDown :size="16" class="shrink-0 text-muted" />
+                  </button>
+
                   <div
                     v-if="showSupplierDropdown"
-                    class="absolute top-full left-0 mt-1 w-full bg-surface border border-line rounded-xl shadow-xl z-50 py-1 max-h-48 overflow-y-auto"
+                    class="absolute left-0 top-full z-[120] mt-1 w-full min-w-[320px] space-y-2 rounded-xl border border-line bg-surface p-2 shadow-2xl"
                   >
-                    <div
-                      v-for="sup in filteredSuppliers"
-                      :key="sup.id"
-                      @mousedown.prevent="selectSupplier(sup)"
-                      class="px-4 py-2.5 hover:bg-accent/10 hover:bg-surface-raised cursor-pointer transition-colors flex items-center justify-between border-b border-line last:border-0"
-                    >
-                      <div class="text-sm font-bold text-primary">
-                        {{ sup.name }}
+                    <BaseSearchInput
+                      v-model="supplierSearchQuery"
+                      :placeholder="tExt.phSupplier"
+                      autocomplete="off"
+                    />
+                    <div class="max-h-56 overflow-y-auto">
+                      <button
+                        v-for="sup in filteredSuppliers"
+                        :key="sup.id"
+                        type="button"
+                        class="flex w-full items-center justify-between rounded-lg border-b border-line px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-surface-raised"
+                        @mousedown.prevent
+                        @click="selectSupplier(sup)"
+                      >
+                        <span class="truncate text-sm font-bold text-primary">{{ sup.name }}</span>
+                        <span class="shrink-0 font-mono text-[10px] text-muted">
+                          {{ tExt.colSupplierDebt }}: ${{ sup.debt_usd || 0 }}
+                        </span>
+                      </button>
+                      <div v-if="filteredSuppliers.length === 0" class="px-3 py-4 text-center text-xs text-muted">
+                        {{ tExt.noSupplierFound }}
                       </div>
-                      <div class="text-[10px] text-muted font-mono">
-                        {{ tExt.colSupplierDebt }}: ${{ sup.debt_usd || 0 }}
-                      </div>
-                    </div>
-                    <div
-                      v-if="
-                        poForm.supplier_name.trim() &&
-                        filteredSuppliers.length === 0
-                      "
-                      class="px-4 py-3 text-center text-xs text-muted"
-                    >
-                      {{ tExt.noSupplierFound }}
                     </div>
                   </div>
                 </div>
                 <AppButton
                   variant="secondary"
-                  size="sm"
-                  class="mb-0.5 shrink-0"
+                  size="md"
+                  class="shrink-0"
                   @click="openSupplierModal"
                 >{{ tExt.newSupBtn }}</AppButton>
               </div>
@@ -933,6 +938,7 @@ import {
   Building2,
   ClipboardList,
   PackageCheck,
+  ChevronDown,
   X,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
@@ -1382,6 +1388,15 @@ const poForm = ref({
   items: [],
 });
 const showSupplierDropdown = ref(false);
+const supplierSearchQuery = ref("");
+const supplierPickerRef = ref(null);
+
+const procurementTabClass = (tab) => [
+  "border rounded-lg px-4 py-2 text-sm font-bold transition-all cursor-pointer",
+  activeTab.value === tab
+    ? "border-accent text-accent bg-accent/5 shadow-sm"
+    : "border-transparent text-muted hover:text-primary hover:bg-surface-raised",
+];
 
 const isSupplierModalVisible = ref(false);
 const isSavingSupplier = ref(false);
@@ -1411,6 +1426,10 @@ const executeConfirm = async () => {
 
 const handleKeydown = (e) => {
   if (e.key === "Escape") {
+    if (showSupplierDropdown.value) {
+      showSupplierDropdown.value = false;
+      return;
+    }
     if (isConfirmVisible.value) isConfirmVisible.value = false;
     else if (isSupplierModalVisible.value) isSupplierModalVisible.value = false;
     else if (isCreateModalVisible.value) isCreateModalVisible.value = false;
@@ -1684,10 +1703,6 @@ const fetchSuppliers = async () => {
   }
 };
 
-const handleSupplierFocus = () => {
-  showSupplierDropdown.value = true;
-  fetchSuppliers(); // 每次聚焦输入框，强制向后端要最新数据
-};
 
 watch(activeTab, (newVal) => {
   if (newVal === "suggestions") fetchSuggestions();
@@ -1783,6 +1798,7 @@ const openCreateModal = () => {
   };
   addPOLine();
   showSupplierDropdown.value = false;
+  supplierSearchQuery.value = "";
   isCreateModalVisible.value = true;
 };
 
@@ -1804,7 +1820,7 @@ const removePOLine = (index) => {
 
 const filteredSuppliers = computed(() => {
   let result = suppliersList.value || [];
-  const q = orderSearchQuery.value?.toLowerCase() || "";
+  const q = supplierSearchQuery.value?.toLowerCase().trim() || "";
   if (q) {
     result = result.filter(
       (s) =>
@@ -1821,14 +1837,24 @@ const selectSupplier = (sup) => {
   if (sup.payment_terms !== undefined && sup.payment_terms !== null) {
     poForm.value.payment_terms_days = Number(sup.payment_terms);
   }
+  supplierSearchQuery.value = "";
   showSupplierDropdown.value = false;
 };
 
-let blurTimeout = null;
-const hideSupplierDropdownDelayed = () => {
-  blurTimeout = setTimeout(() => {
+const toggleSupplierPicker = () => {
+  if (showSupplierDropdown.value) {
     showSupplierDropdown.value = false;
-  }, 200);
+    return;
+  }
+  supplierSearchQuery.value = "";
+  showSupplierDropdown.value = true;
+  fetchSuppliers();
+};
+
+const onSupplierOutsideClick = (event) => {
+  if (!showSupplierDropdown.value) return;
+  if (supplierPickerRef.value?.contains(event.target)) return;
+  showSupplierDropdown.value = false;
 };
 
 const openPartDropdown = (item) => {
@@ -1867,6 +1893,7 @@ const totalPOAmount = computed(() => {
 });
 
 const openSupplierModal = () => {
+  showSupplierDropdown.value = false;
   newSupplierForm.value = {
     name: "",
     contact_person: "",
@@ -1972,10 +1999,12 @@ onMounted(() => {
   fetchOrders();
   fetchSuppliers();
   window.addEventListener("keydown", handleKeydown);
+  document.addEventListener("mousedown", onSupplierOutsideClick);
 });
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
+  document.removeEventListener("mousedown", onSupplierOutsideClick);
 });
 </script>
 
