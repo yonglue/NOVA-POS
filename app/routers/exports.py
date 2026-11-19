@@ -262,7 +262,7 @@ def export_clients_csv(
     ]
     return build_export("clients", lang_n, fmt, rows, summary)
 
-@router.post("/api/import/parts", dependencies=[Depends(require_admin)])
+@router.post("/api/import/parts", dependencies=[Depends(RequirePermission("parts:import"))])
 async def import_parts_csv(
     file: UploadFile = File(...),
     update_stock: bool = Query(False, description="按差额同步库存并生成流水；默认只更新主数据"),

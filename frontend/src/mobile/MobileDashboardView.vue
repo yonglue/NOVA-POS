@@ -9,7 +9,7 @@
     <div class="absolute top-0 inset-x-0 flex items-center justify-center z-50 pointer-events-none" :style="{ height: `${pullDistance}px`, opacity: pullDistance > 20 ? 1 : 0 }">
       <div class="flex items-center gap-2 text-muted text-xs font-bold">
         <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        <span v-else>{{ pullDistance > 60 ? $tv('Suelta para actualizar') : $tv('Desliza para actualizar') }}</span>
+        <span v-else>{{ pullDistance > 90 ? $tv('Suelta para actualizar') : $tv('Desliza para actualizar') }}</span>
       </div>
     </div>
 
@@ -103,7 +103,7 @@
         <section class="mb-6">
           <div class="flex items-center justify-between px-5 mb-2">
             <h2 class="text-[13px] font-black text-primary tracking-wide flex items-center gap-2">
-              {{ activeActivityTab === 'inventario' ? $tv('Inventario') : activeActivityTab === 'pedidos' ? $tv('Pedidos') : $tv('Cobros') }}
+              {{ activeActivityTab === 'pedidos' ? $tv('Pedidos') : $tv('Cobros') }}
             </h2>
 
           </div>
@@ -111,34 +111,33 @@
           <!-- 滑动容器 -->
           <div ref="activitySwiper" @scroll.passive="onActivityScroll" class="flex overflow-x-auto snap-x snap-mandatory gap-3 px-5 pb-2 [&::-webkit-scrollbar]:hidden touch-pan-x">
             
-            <!-- 面板 1: 出入库 -->
-            <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[260px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
-              <div v-if="recentTransactions.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin actividad") }}</div>
-              <div v-for="tx in recentTransactions" :key="tx.id" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0">
-                <div class="flex items-center gap-3">
-                  <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" :class="tx.type === 'IN' || tx.type === 'PURCHASE_RECEIVE' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'">
-                    <ArrowUpRight v-if="tx.type === 'IN' || tx.type === 'PURCHASE_RECEIVE'" :size="16" />
-                    <ArrowDownRight v-else :size="16" />
+            <!-- 面板 1: 收款流水 -->
+            <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[calc(100dvh-520px)] min-h-[240px] max-h-[560px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
+              <div v-if="recentPayments.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin cobros") }}</div>
+              <div v-for="pay in recentPayments" :key="pay.id" @click="switchTab('clients')" class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer">
+                <div class="flex min-w-0 items-center gap-3">
+                  <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
+                    <HandCoins :size="16" />
                   </div>
                   <div class="min-w-0">
-                    <p class="text-xs font-bold text-primary line-clamp-1">{{ tx.part_name || tx.name || tx.part_oem || $tv('Producto') }}</p>
-                    <p class="text-[10px] text-muted font-mono">{{ (tx.timestamp || '').substring(11, 16) || tx.timestamp || '' }}</p>
+                    <p class="truncate text-xs font-bold text-primary">{{ pay.client_name }}</p>
+                    <p class="font-mono text-[10px] text-muted">
+                      {{ (pay.timestamp || '').substring(0, 16).replace('T', ' ') }}
+                      <span v-if="pay.payment_method"> · {{ pay.payment_method }}</span>
+                    </p>
+                    <p v-if="pay.reference_no" class="truncate font-mono text-[10px] text-muted">Ref: {{ pay.reference_no }}</p>
                   </div>
                 </div>
-                <div class="text-right shrink-0">
-                  <p class="text-sm font-black font-mono" :class="tx.type === 'IN' || tx.type === 'PURCHASE_RECEIVE' ? 'text-success' : 'text-danger'">
-                    {{ tx.type === 'IN' || tx.type === 'PURCHASE_RECEIVE' ? '+' : '-' }}{{ tx.quantity }}
-                  </p>
-                </div>
+                <p class="shrink-0 font-mono text-sm font-black text-success">+{{ formatMoney(pay.amount_usd) }}</p>
               </div>
-              
+
               <!-- 底部引导 -->
-              <div @click="switchTab('products')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all"> {{ $tv('Ver más en Productos') }} <ChevronRight :size="14" />
+              <div @click="switchTab('clients')" class="flex cursor-pointer items-center justify-center gap-1 py-4 text-[10px] font-bold text-muted transition-all hover:text-accent active:scale-95"> {{ $tv('Ver más en Clientes') }} <ChevronRight :size="14" />
               </div>
             </div>
 
             <!-- 面板 2: 订单 -->
-            <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[260px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
+            <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[calc(100dvh-520px)] min-h-[240px] max-h-[560px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
               <div v-if="recentOrders.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv('Sin pedidos') }}</div>
               <div v-for="order in recentOrders" :key="order.orderId" @click="switchTab('orders')" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0 active:bg-surface-muted cursor-pointer">
                 <div class="min-w-0">
@@ -150,22 +149,6 @@
 
               <!-- 底部引导 -->
               <div @click="switchTab('transactions')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all"> {{ $tv('Ver más en Pedidos') }} <ChevronRight :size="14" />
-              </div>
-            </div>
-
-            <!-- 面板 3: 还款 -->
-            <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[260px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
-              <div v-if="recentPayments.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin cobros") }}</div>
-              <div v-for="pay in recentPayments" :key="pay.id" @click="switchTab('clients')" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0 active:bg-surface-muted cursor-pointer">
-                <div class="min-w-0">
-                  <p class="text-xs font-bold text-primary truncate max-w-[150px]">{{ pay.client_name }}</p>
-                  <p class="text-[10px] text-muted font-mono">{{ pay.timestamp }}</p>
-                </div>
-                <p class="text-sm font-black text-success font-mono shrink-0">+{{ formatMoney(pay.amount_usd) }}</p>
-              </div>
-
-              <!-- 底部引导 -->
-              <div @click="switchTab('clients')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all"> {{ $tv('Ver más en Clientes') }} <ChevronRight :size="14" />
               </div>
             </div>
 
@@ -189,8 +172,7 @@
 import { formatMoney, formatNumber } from "../utils/money";
 import { ref, onMounted } from "vue";
 import { 
-  TrendingUp, ScanLine, PackagePlus, HandCoins, FileText, 
-  ArrowUpRight, ArrowDownRight, ChevronRight 
+  TrendingUp, ScanLine, PackagePlus, HandCoins, FileText, ChevronRight
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { localizeReactive } from "../composables/useI18n";
@@ -209,10 +191,9 @@ const isLoading = ref(true);
 
 const stats = ref({});
 const debtSummary = ref({});
-const recentTransactions = ref([]);
 const recentOrders = ref([]);
 const recentPayments = ref([]);
-const activeActivityTab = ref("inventario");
+const activeActivityTab = ref("cobros");
 const activitySwiper = ref(null);
 
 // 监听滑动，更新顶部胶囊状态
@@ -221,17 +202,7 @@ const onActivityScroll = (e) => {
   const scrollLeft = e.target.scrollLeft;
   const index = Math.round(scrollLeft / width);
   
-  if (index === 0) activeActivityTab.value = 'inventario';
-  else if (index === 1) activeActivityTab.value = 'pedidos';
-  else if (index === 2) activeActivityTab.value = 'cobros';
-};
-
-// 点击胶囊，让滑动容器滑过去
-const scrollToActivity = (index) => {
-  if (!activitySwiper.value) return;
-  const width = activitySwiper.value.clientWidth;
-  // 加上 gap 的宽度 (approx 12px)
-  activitySwiper.value.scrollTo({ left: index * (width + 12), behavior: 'smooth' });
+  activeActivityTab.value = index === 0 ? 'cobros' : 'pedidos';
 };
 
 // 切换 Tab (使用自定义事件，如果你的系统底层用不同的方式，请告诉我)
@@ -249,11 +220,10 @@ const setDate = () => {
 const loadDashboardData = async () => {
   isLoading.value = true;
   try {
-    const [statsRes, debtRes, rateRes, txRes, ordersRes, settingsRes] = await Promise.all([
+    const [statsRes, debtRes, rateRes, ordersRes, settingsRes] = await Promise.all([
       apiFetch("/api/dashboard/stats"),
       apiFetch("/api/clients/analytics/debt-summary"),
       apiFetch("/api/settings/bcv-rate"),
-      apiFetch("/api/transactions?page=1&page_size=20"),
       apiFetch("/api/pos/orders/paginated?page=1&page_size=20"),
       apiFetch("/api/settings"),
     ]);
@@ -271,10 +241,6 @@ const loadDashboardData = async () => {
     if (rateRes.ok) {
       const r = await rateRes.json();
       bcvRate.value = r.rate || 36.50;
-    }
-    if (txRes.ok) {
-      const txData = await txRes.json();
-      recentTransactions.value = Array.isArray(txData) ? txData : (txData.items || []);
     }
     if (ordersRes.ok) {
       const oData = await ordersRes.json();
@@ -304,13 +270,13 @@ const onTouchMove = (e) => {
   const diff = e.touches[0].clientY - startY.value;
   if (diff > 0 && window.scrollY <= 0) {
     pullDistance.value = Math.pow(diff, 0.85); 
-    if (pullDistance.value > 80) pullDistance.value = 80 + (pullDistance.value - 80) * 0.2;
+    if (pullDistance.value > 100) pullDistance.value = 100 + (pullDistance.value - 100) * 0.2;
   }
 };
 const onTouchEnd = () => {
   if (!isSwipingDown.value) return;
   isSwipingDown.value = false;
-  if (pullDistance.value > 60) {
+  if (pullDistance.value > 90) {
     triggerRefresh();
   } else {
     pullDistance.value = 0;

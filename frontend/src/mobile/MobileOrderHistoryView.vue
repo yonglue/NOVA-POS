@@ -12,7 +12,7 @@
     >
       <div class="flex items-center gap-2 text-muted text-xs font-bold transition-opacity" :class="pullDistance > 20 ? 'opacity-100' : 'opacity-0'">
         <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        <span v-else>{{ pullDistance > 60 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
+        <span v-else>{{ pullDistance > 90 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
       </div>
     </div>
 
@@ -237,59 +237,24 @@
             </div>
           </div>
 
-          <!-- 底部固定操作栏 -->
-          <div class="p-4 bg-surface border-t border-line shrink-0 pb-[calc(env(safe-area-inset-bottom)+16px)] flex gap-3">
-            <button 
-              v-if="selectedOrder.status !== 'REFUNDED'"
-              @click="handleRefund" 
-              :disabled="isRefunding" 
-              class="flex-1 py-3.5 bg-danger/10 text-danger rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform disabled:opacity-50"
-            >
-              <div v-if="isRefunding" class="w-5 h-5 rounded-full border-2 border-danger/30 border-t-danger animate-spin"></div>
-              <RotateCcw v-else :size="20" />
-              {{ labels.refundBtn }}
-            </button>
-            
-            <div v-else class="flex-1 py-3.5 bg-surface-muted text-muted rounded-xl font-bold text-sm flex justify-center items-center gap-2"> {{ $tv('Pedido Anulado') }} </div>
-
-            <button 
+          <!-- 底部固定操作栏：移动端只保留收款，退款统一走桌面 POS -->
+          <div v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' || selectedOrder.status === 'REFUNDED'" class="flex shrink-0 gap-3 border-t border-line bg-surface p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
+            <button
               v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' && selectedOrder.status !== 'REFUNDED'"
-              @click="openPayModal" 
-              class="flex-1 py-3.5 bg-success text-white rounded-xl font-bold text-sm flex justify-center items-center gap-2 active:scale-95 transition-transform shadow-lg"
+              @click="openPayModal"
+              class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-success py-3.5 text-sm font-bold text-white shadow-lg transition-transform active:scale-95"
             >
               <Wallet :size="20" /> {{ labels.collectBtn }}
             </button>
+            <div v-else class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-surface-muted py-3.5 text-sm font-bold text-muted">
+              {{ $tv('Pedido Anulado') }}
+            </div>
           </div>
         </div>
       </Transition>
     </Teleport>
     </Teleport>
   </div>
-
-  <!-- 退货二次确认弹窗 -->
-  <Teleport to="body">
-    <Transition name="slide-down">
-      <div v-if="showRefundConfirm" class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 px-4" @click.self="showRefundConfirm = false">
-        <div class="bg-surface w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden flex flex-col p-6 text-center">
-          <div class="w-16 h-16 bg-danger/10 text-danger rounded-full flex items-center justify-center mx-auto mb-4">
-            <RotateCcw :size="32" />
-          </div>
-          <h2 class="font-bold text-xl text-primary mb-2">{{ labels.refundConfirmTitle }}</h2>
-          <p class="text-sm text-muted mb-6 leading-relaxed">{{ labels.refundConfirmDesc }}</p>
-          
-          <div class="flex flex-col gap-2 w-full">
-            <button @click="executeRefund" :disabled="isRefunding" class="w-full py-3.5 bg-danger text-white rounded-xl font-bold active:scale-95 transition-transform disabled:opacity-50 flex justify-center items-center gap-2">
-              <div v-if="isRefunding" class="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin"></div>
-              <span v-else>{{ $tv("Sí, Reembolsar") }}</span>
-            </button>
-            <button @click="showRefundConfirm = false" :disabled="isRefunding" class="w-full py-3.5 bg-surface-muted text-primary rounded-xl font-bold active:scale-95 transition-transform">
-              {{ labels.cancel }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
 
   <!-- 收款弹窗 -->
   <Teleport to="body">
@@ -333,7 +298,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp, RotateCcw } from "lucide-vue-next";
+import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import BaseDateRange from "../components/ui/BaseDateRange.vue";
@@ -352,8 +317,6 @@ const labels = localizeReactive({
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
-  refundBtn: "Reembolsar", refunded: "Reembolsado", refundConfirmTitle: "Confirmar Reembolso", 
-  refundConfirmDesc: "¿Estás seguro de anular este pedido? El stock se restaurará al inventario y la deuda del cliente se ajustará automáticamente.",
   pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 })
 
@@ -403,14 +366,14 @@ const onTouchMove = (e) => {
   const diff = currentY - startY.value;
   if (diff > 0 && window.scrollY <= 0) {
     pullDistance.value = Math.pow(diff, 0.85); 
-    if (pullDistance.value > 80) pullDistance.value = 80 + (pullDistance.value - 80) * 0.2;
+    if (pullDistance.value > 100) pullDistance.value = 100 + (pullDistance.value - 100) * 0.2;
   }
 };
 
 const onTouchEnd = () => {
   if (!isSwipingDown.value) return;
   isSwipingDown.value = false;
-  if (pullDistance.value > 60) {
+  if (pullDistance.value > 90) {
     triggerRefresh();
   } else {
     pullDistance.value = 0;
@@ -491,41 +454,6 @@ const downloadReceipt = async () => {
     alert(t.common_extra.imageError);
   } finally {
     isDownloading.value = false;
-  }
-};
-
-
-const isRefunding = ref(false);
-const showRefundConfirm = ref(false); // 控制二次确认弹窗
-
-// 点击退货按钮，先打开弹窗
-const handleRefund = () => {
-  if (!selectedOrder.value || isRefunding.value) return;
-  showRefundConfirm.value = true;
-};
-
-// 真正执行退货
-const executeRefund = async () => {
-  if (!selectedOrder.value || isRefunding.value) return;
-  
-  isRefunding.value = true;
-  try {
-    const res = await apiFetch(`/api/pos/orders/${selectedOrder.value.dbId}/refund`, {
-      method: "POST"
-    });
-    if (res.ok) {
-      showToast("Reembolso exitoso", "success");
-      selectedOrder.value = null;
-      fetchOrders(true); // 重新拉取第一页刷新列表
-      window.dispatchEvent(new Event('refresh-app-data'));
-    } else {
-      showToast(`Error: ${await readApiError(res)}`, "error");
-    }
-  } catch (e) {
-    showToast(localize("Error de red"), "error");
-  } finally {
-    isRefunding.value = false;
-    showRefundConfirm.value = false;
   }
 };
 

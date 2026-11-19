@@ -22,7 +22,7 @@ def test_receive_po_existing_part(concurrent_client, concurrent_engine):
         po_id = po.id
         sup_id = sup.id
 
-    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive")
+    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json={"confirm_price_anomaly": True})
     assert res.status_code == 200, res.text
 
     with Session(concurrent_engine) as s:
@@ -70,7 +70,7 @@ def test_receive_po_new_part(concurrent_client, concurrent_engine):
         s.commit(); s.refresh(po)
         po_id = po.id
 
-    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive")
+    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json={"confirm_price_anomaly": True})
     assert res.status_code == 200, res.text
 
     with Session(concurrent_engine) as s:

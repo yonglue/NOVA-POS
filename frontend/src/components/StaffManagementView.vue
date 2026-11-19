@@ -59,7 +59,11 @@
               v-model="newStaff.role"
               :label="t.staff.roleLabel"
               :options="roleOptions"
+              @change="handleRoleChange"
             />
+            <p class="text-[11px] leading-relaxed text-muted -mt-2">
+              {{ localize("La plantilla del puesto se aplica automáticamente; puede ajustar las excepciones abajo.") }}
+            </p>
           </div>
         </div>
 
@@ -139,7 +143,7 @@
       </div>
       <BaseTable
         :columns="staffColumns"
-        :data="staffList"
+        :data="safeFilteredList"
         embedded
         min-width="min-w-[700px]"
         :empty-text="t.staff.empty"
@@ -235,6 +239,7 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 
 import { useI18n, localize } from "../composables/useI18n";
+import { ROLE_TEMPLATES, expandLegacyPermissions } from "../utils/staffPermissions";
 import { apiFetch, readApiError } from "../utils/api";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { useNotifications } from "../composables/useNotifications";
@@ -267,51 +272,63 @@ const permissionGroups = computed(() => {
     {
       title: t.value.staff.permGroupPos || "POS & Caja",
       permissions: [
-        { key: "pos:access", label: "Acceder a Caja" },
-        { key: "pos:checkout", label: "Cobrar y Facturar" },
-        { key: "pos:refund", label: localize("Procesar descargas de inventario") },
-        { key: "pos:hold", label: localize("Retener/Recuperar Pedidos") },
-        { key: "pos:discount", label: localize("Descuentos y Cambios de Precio") },
+        { key: "pos:access", label: localize("Acceder a Caja") },
+        { key: "pos:checkout", label: localize("Cobrar y Facturar") },
+        { key: "pos:refund", label: localize("Procesar devoluciones y reembolsos") },
+        { key: "pos:hold", label: localize("Retener y recuperar pedidos") },
+        { key: "pos:discount", label: localize("Aplicar descuentos y cambios de precio") },
       ],
     },
     {
       title: t.value.staff.permGroupInventory || "Inventario",
       permissions: [
-        { key: "parts:view", label: localize("Ver Inventario") },
-        { key: "parts:manage", label: localize("Editar Productos") },
-        { key: "parts:import", label: "Importar/Exportar CSV" },
+        { key: "parts:view", label: localize("Ver inventario") },
+        { key: "parts:manage", label: localize("Editar productos y precios") },
+        { key: "parts:stock_adjust", label: localize("Ajustar stock y movimientos") },
+        { key: "parts:import", label: localize("Importar y exportar CSV") },
       ],
     },
     {
       title: t.value.staff.permGroupClients || "Clientes",
       permissions: [
-        { key: "clients:view", label: localize("Ver Clientes") },
-        { key: "clients:manage", label: localize("Editar Clientes") },
-        { key: "fiado:pay", label: localize("Cobrar Crédito (Fiado)") },
+        { key: "clients:view", label: localize("Ver clientes") },
+        { key: "clients:manage", label: localize("Editar clientes") },
+        { key: "fiado:pay", label: localize("Cobrar crédito (fiado)") },
+      ],
+    },
+    {
+      title: localize("Compras"),
+      permissions: [
+        { key: "procurement:view", label: localize("Ver compras y proveedores") },
+        { key: "procurement:create", label: localize("Crear órdenes de compra") },
+        { key: "procurement:receive", label: localize("Recibir mercancía") },
+        { key: "procurement:cancel", label: localize("Anular órdenes de compra") },
+        { key: "procurement:pay", label: localize("Pagar proveedores") },
+        { key: "procurement:suppliers", label: localize("Crear y editar proveedores") },
       ],
     },
     {
       title: t.value.staff.permGroupQuotations || "Cotizaciones",
       permissions: [
-        { key: "quotations:export", label: "Exportar PDF Cotizaciones" },
-        { key: "procurement:view", label: localize("Gestión de Compras") },
+        { key: "quotations:export", label: localize("Exportar cotizaciones en PDF") },
       ],
     },
     {
       title: t.value.staff.permGroupFinancial || "Finanzas",
       permissions: [
-        { key: "financial:view", label: "Ver Finanzas" },
-        { key: "financial:manage", label: "Gestionar Gastos" },
-        { key: "shift:report", label: "Cierre de Caja (Z)" },
-        { key: "transactions:history", label: "Historial de Movimientos" },
+        { key: "financial:view", label: localize("Ver finanzas") },
+        { key: "financial:manage", label: localize("Gestionar gastos") },
+        { key: "shift:report", label: localize("Cierre de caja (Z)") },
+        { key: "transactions:history", label: localize("Historial de movimientos") },
       ],
     },
     {
       title: t.value.staff.permGroupSettings || "Sistema",
       permissions: [
-        { key: "settings:manage", label: localize("Configuración de Empresa") },
-        { key: "db:maintenance", label: "Mantenimiento de DB" },
-        { key: "users:manage", label: localize("Gestión de Personal") },
+        { key: "settings:manage", label: localize("Configuración de empresa") },
+        { key: "settings:rate_manage", label: localize("Actualizar tasa BCV") },
+        { key: "db:maintenance", label: localize("Mantenimiento de base de datos") },
+        { key: "users:manage", label: localize("Gestión de personal") },
       ],
     },
   ];
@@ -323,14 +340,15 @@ const roleOptions = computed(() => [
   { value: "cashier", label: localize("Cajero") },
   { value: "warehouse", label: localize("Almacén") },
   { value: "manager", label: localize("Gerente") },
+  { value: "accountant", label: localize("Contador") },
 ]);
 
 const getRoleLabel = (roleVal) => {
   const role = roleOptions.value.find((r) => r.value === roleVal);
   if (role) return role.label;
   const fallback = {
-    super_admin: localize("Super Admin"),
-    admin: localize("Admin"),
+    super_admin: localize("Superadministrador"),
+    admin: localize("Administrador"),
   };
   return fallback[roleVal] || roleVal.toUpperCase();
 };
@@ -342,6 +360,8 @@ const getRoleColorClass = (roleVal) => {
     return "bg-success/10 text-success border-success";
   if (roleVal === "manager")
     return "bg-purple-500/10 text-purple-700 border-purple-500/20";
+  if (roleVal === "accountant")
+    return "bg-sky-500/10 text-sky-700 border-sky-500/20";
   return "bg-accent/10 text-accent border-accent/20";
 };
 
@@ -349,7 +369,7 @@ const newStaff = ref({
   username: "",
   password: "",
   role: "staff",
-  permissions: ["pos:access", "pos:checkout", "parts:view"],
+  permissions: [...ROLE_TEMPLATES.staff],
 });
 
 const drawerVisible = ref(false);
@@ -368,7 +388,7 @@ const openDrawer = (mode, staff = null) => {
       username: "",
       password: "",
       role: "staff",
-      permissions: ["pos:access", "pos:checkout", "parts:view"],
+      permissions: [...ROLE_TEMPLATES.staff],
     };
     editingStaffId.value = null;
   } else {
@@ -376,7 +396,7 @@ const openDrawer = (mode, staff = null) => {
       username: staff.username,
       password: "", // 编辑时密码留空代表不修改
       role: staff.role,
-      permissions: [...(staff.permissions || [])],
+      permissions: expandLegacyPermissions([...(staff.permissions || [])]),
     };
     editingStaffId.value = staff.id;
   }
@@ -476,6 +496,10 @@ const toggleGroup = (groupPermissions) => {
     });
   }
   newStaff.value.permissions = currentPerms;
+};
+
+const handleRoleChange = (role) => {
+  newStaff.value.permissions = [...(ROLE_TEMPLATES[role] || ROLE_TEMPLATES.staff)];
 };
 
 const handleCheckboxChange = (key, checked) => {

@@ -324,8 +324,15 @@ def get_debt_summary(
         "total_debt_usd": float(total_debt),
         "recent_repaid_usd": float(total_repaid_usd),
         "recent_payments": [
-            {"id": p.id, "client_name": p.client_name, "amount_usd": p.amount_usd, "timestamp": p.timestamp}
-            for p in recent_payments[:5]
+            {
+                "id": p.id,
+                "client_name": p.client_name,
+                "amount_usd": p.amount_usd,
+                "payment_method": p.payment_method,
+                "reference_no": p.reference_no or "",
+                "timestamp": p.timestamp,
+            }
+            for p in recent_payments[:20]
         ]
     }
 

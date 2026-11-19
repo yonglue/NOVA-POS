@@ -58,7 +58,7 @@ def test_receive_po_brand_match_ok(concurrent_client, concurrent_engine):
         s.add(po); s.commit(); s.refresh(po)
         po_id = po.id
 
-    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive")
+    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json={"confirm_price_anomaly": True})
     assert res.status_code == 200, res.text
 
     with Session(concurrent_engine) as s:
@@ -93,7 +93,7 @@ def test_receive_po_ledger_balance_matches_stock(concurrent_client, concurrent_e
                            items_json=json.dumps(items))
         s.add(po); s.commit(); s.refresh(po); po_id = po.id
 
-    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive")
+    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json={"confirm_price_anomaly": True})
     assert res.status_code == 200, res.text
     with Session(concurrent_engine) as s:
         p = s.get(Product, pid)
@@ -114,7 +114,7 @@ def test_receive_po_ledger_balance_matches_stock(concurrent_client, concurrent_e
                            items_json=json.dumps(items))
         s.add(po); s.commit(); s.refresh(po); po_id = po.id
 
-    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive")
+    res = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json={"confirm_price_anomaly": True})
     assert res.status_code == 200, res.text
     with Session(concurrent_engine) as s:
         p = s.exec(select(Product).where(Product.oem == "LEDGER-ELSE")).first()

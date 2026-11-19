@@ -927,21 +927,31 @@
     @confirm="processReturnOrder"
   />
 
-  <!-- 低于成本价警告弹窗 (使用统一组件) -->
-  <ConfirmDialog
-    :visible="belowCostModalVisible"
-    :title="$tv('Precio bajo costo')"
-    :message="$tv('Hay productos vendidos por debajo del costo. ¿Continuar?')"
+  <!-- 高额退款授权弹窗：仅管理员密码可通过 -->
+  <ApprovalPasswordModal
+    :visible="refundApprovalVisible"
+    :title="$tv('Devolución de alto valor')"
+    :message="refundApprovalError || $tv('Esta devolución supera el límite configurado. Ingrese la contraseña de administrador para continuar.')"
+    :confirm-text="$tv('Autorizar devolución')"
     :cancel-text="$tv('Cancelar')"
-    :confirm-text="'Forzar'"
-    is-danger
-    @cancel="belowCostModalVisible = false"
-    @confirm="
-      () => {
-        belowCostModalVisible = false;
-        confirmAndPrint('forced-bypass');
-      }
-    "
+    :loading="refundLoading"
+    :error="refundApprovalError"
+    @cancel="closeRefundApproval"
+    @confirm="processReturnOrder"
+  />
+
+  <!-- 低于成本价授权弹窗：店长可直接确认，收银员必须输入店长/管理员密码 -->
+  <ApprovalPasswordModal
+    :visible="belowCostModalVisible"
+    :title="$tv('Venta por debajo del costo')"
+    :message="$tv('Hay productos vendidos por debajo del costo. Autorice para continuar.')"
+    :require-password="!canApproveBelowCost"
+    :confirm-text="canApproveBelowCost ? $tv('Continuar') : $tv('Autorizar y cobrar')"
+    :cancel-text="$tv('Cancelar')"
+    :loading="isSubmitting"
+    :error="belowCostApprovalError"
+    @cancel="closeBelowCostModal"
+    @confirm="handleBelowCostApproval"
   />
 
   <!-- 结账成功提示动画 -->
@@ -997,16 +1007,20 @@ const paymentPanelRef = ref(null);
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { apiFetch, formatApiError, readApiError } from "../utils/api";
 import { useI18n, localize } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
 import { localeDateTime } from "../utils/date";
 import PosCartTable from "./pos/PosCartTable.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import PosHelpModal from "./pos/PosHelpModal.vue";
 import PosHistoryModal from "./pos/PosHistoryModal.vue";
 import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
 
 const { t } = useI18n();
+const { hasPermission } = usePermissions();
+const canApproveBelowCost = computed(() => hasPermission("pos:discount"));
 
 const tExt = computed(() => {
   return localize({
@@ -2204,29 +2218,49 @@ const confirmReturnOrder = (dbId) => {
   returnConfirmVisible.value = true;
 };
 
-const processReturnOrder = async () => {
+const closeRefundApproval = () => {
+  if (refundLoading.value) return;
+  refundApprovalVisible.value = false;
+  refundApprovalError.value = "";
+};
+
+const processReturnOrder = async (approvalPin = null) => {
   const dbId = pendingReturnId.value;
   if (!dbId) return;
 
+  refundLoading.value = true;
+  refundApprovalError.value = "";
   try {
     const res = await apiFetch(`/api/pos/orders/${dbId}/refund`, {
       method: "POST",
+      ...(approvalPin
+        ? { body: JSON.stringify({ approval_pin: approvalPin }) }
+        : {}),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      // 特别针对 409 给出明确的用户提示
-      if (res.status === 409) {
+      const message = formatApiError(err, res.status);
+      // 403 是后端的高额退款管理员授权线，不是普通失败。
+      if (res.status === 403) {
+        returnConfirmVisible.value = false;
+        refundApprovalError.value = message;
+        refundApprovalVisible.value = true;
+      } else if (res.status === 409) {
         showToast("No se puede descargar: el producto ya no existe o la orden ya fue procesada.", "error");
       } else {
-        showToast(formatApiError(err, res.status), "error");
+        showToast(message, "error");
       }
       return; // 失败时保留弹窗，不关闭
     }
-    returnConfirmVisible.value = false; // 只有成功时才关闭弹窗
+    returnConfirmVisible.value = false;
+    refundApprovalVisible.value = false;
+    refundApprovalError.value = "";
     showToast("" + tExt.value.toastReturnSuccess, "success");
     fetchCompletedOrders();
   } catch (e) {
     showToast("" + tExt.value.toastReturnError, "error");
+  } finally {
+    refundLoading.value = false;
   }
 };
 
@@ -2393,15 +2427,32 @@ const generatePosQuotation = async () => {
   }
 };
 
-const belowCostModalVisible = ref(false); // 新增：低于成本警告弹窗
+const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
+const belowCostApprovalError = ref("");
 const returnConfirmVisible = ref(false); // 新增：退货确认弹窗
 const pendingReturnId = ref(null);
+const refundApprovalVisible = ref(false);
+const refundApprovalError = ref("");
+const refundLoading = ref(false);
 
-const confirmAndPrint = async (overridePin = null) => {
+const closeBelowCostModal = () => {
+  if (isSubmitting.value) return;
+  belowCostModalVisible.value = false;
+  belowCostApprovalError.value = "";
+};
+
+const handleBelowCostApproval = (approvalPin) => {
+  belowCostModalVisible.value = false;
+  belowCostApprovalError.value = "";
+  confirmAndPrint(approvalPin || null, true);
+};
+
+const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
   if (isSubmitting.value) return;
 
-  // 拦截：检查是否有商品售价低于成本价
-  if (!overridePin) {
+  // 拦截：检查是否有商品售价低于成本价。授权岗位确认一次即可；
+  // 非授权岗位必须把店长/管理员密码交给后端验证，不能由前端伪造 bypass。
+  if (!skipPriceCheck) {
     const belowCostItems = props.cartItems.filter(
       (i) =>
         i.price <
@@ -2410,7 +2461,7 @@ const confirmAndPrint = async (overridePin = null) => {
     );
     if (belowCostItems.length > 0) {
       belowCostModalVisible.value = true;
-      return; // 中断提交，等待弹窗确认
+      return; // 中断提交，等待授权弹窗确认
     }
   }
 
@@ -2510,6 +2561,15 @@ const confirmAndPrint = async (overridePin = null) => {
       const errMsg = (errorData && errorData.detail)
         ? formatApiError(errorData, res.status)
         : tExt.value.toastCheckoutError;
+
+      // 低于成本价授权失败时保留/重开授权弹窗，避免收银员看不到失败原因。
+      if (
+        res.status === 403 &&
+        /(costo|autoriz|contrase[aá]|gerente|administrador)/i.test(errMsg)
+      ) {
+        belowCostApprovalError.value = errMsg;
+        belowCostModalVisible.value = true;
+      }
 
       throw new Error(errMsg);
     }
@@ -2632,7 +2692,7 @@ const handleGlobalKeydown = (e) => {
       exitConfirmVisible.value = false;
       handled = true;
     } else if (belowCostModalVisible.value) {
-      belowCostModalVisible.value = false;
+      closeBelowCostModal();
       handled = true;
     } else if (helpModalVisible.value) {
       helpModalVisible.value = false;

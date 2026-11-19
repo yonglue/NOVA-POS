@@ -8,8 +8,9 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Dict, Tuple, Optional
 from sqlmodel import Session, select, update, func, cast, Numeric, Float
 
-from app.models import Product, Supplier, PurchaseOrder, InventoryTransaction
+from app.models import Product, Supplier, PurchaseOrder, InventoryTransaction, AdminUser
 from app.i18n import t
+from app.security import verify_password
 from fastapi import HTTPException
 
 
@@ -56,6 +57,102 @@ def parse_po_items(items_json: str) -> Tuple[List[Dict], Decimal]:
 
     total_order_amount = Decimal(total_order_amount_cents) / Decimal("100")
     return parsed_items, total_order_amount
+
+
+def _find_admin_approver(session: Session, password: Optional[str]) -> Optional[str]:
+    if not password or not password.strip():
+        return None
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(password.strip(), admin.password_hash):
+            return admin.username
+    return None
+
+
+def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[Dict]:
+    """对比本次收货价与商品当前成本/售价，返回异常行。
+
+    当前成本是上一次收货后的加权平均成本，作为“最近采购价”的稳定基线。
+    """
+    from app.services.config_service import get_system_settings
+
+    settings = get_system_settings(session)
+    alert_pct = Decimal(str(getattr(settings, "purchase_price_alert_pct", 30.0) or 0.0))
+    admin_pct = Decimal(str(getattr(settings, "purchase_price_admin_pct", 50.0) or 0.0))
+
+    anomalies = []
+    for row in receive_rows:
+        item = row["item"]
+        part = session.exec(
+            select(Product).where(
+                Product.oem == item["oem"],
+                Product.brand == (item.get("brand") or "GENERAL"),
+            )
+        ).first()
+        if not part:
+            continue
+        baseline = Decimal(str(part.cost_price or 0.0))
+        if baseline <= 0:
+            continue
+        unit_price = Decimal(str(item["unit_price"]))
+        deviation_pct = ((unit_price - baseline) / baseline) * Decimal("100")
+        sale_price = Decimal(str(part.price or 0.0))
+        above_sale = sale_price > 0 and unit_price > sale_price
+        if abs(deviation_pct) < alert_pct and not above_sale:
+            continue
+
+        requires_admin = abs(deviation_pct) >= admin_pct or above_sale
+        anomalies.append({
+            "oem": item["oem"],
+            "brand": item.get("brand") or "GENERAL",
+            "name": item.get("name") or item["oem"],
+            "unit_price": float(unit_price),
+            "baseline_cost": float(baseline),
+            "sale_price": float(sale_price),
+            "deviation_pct": float(deviation_pct.quantize(Decimal("0.01"))),
+            "above_sale": above_sale,
+            "requires_admin": requires_admin,
+        })
+    return anomalies
+
+
+def assert_price_anomalies(
+    session: Session,
+    receive_rows: List[Dict],
+    actor,
+    confirm: bool,
+    approval_pin: Optional[str],
+) -> Optional[str]:
+    anomalies = detect_price_anomalies(session, receive_rows)
+    if not anomalies:
+        return None
+    actor_is_admin = getattr(actor, "role", "") in {"admin", "super_admin"}
+    requires_admin = any(a["requires_admin"] for a in anomalies) and not actor_is_admin
+
+    if not confirm:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PURCHASE_PRICE_ANOMALY",
+                "message": t("PURCHASE_PRICE_ANOMALY", count=len(anomalies)),
+                "items": anomalies,
+                "requires_admin": requires_admin,
+            },
+        )
+
+    if requires_admin:
+        approver = _find_admin_approver(session, approval_pin)
+        if not approver:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "PURCHASE_PRICE_REQUIRES_ADMIN",
+                    "message": t("PURCHASE_PRICE_REQUIRES_ADMIN"),
+                    "items": anomalies,
+                    "requires_admin": True,
+                },
+            )
+        return approver
+    return None
 
 
 def process_part_receive(

@@ -118,26 +118,29 @@
           </div>
         </div>
 
-        <div class="mt-3 px-4">
+        <div v-if="orderProgressPercent(order) < 100" class="mt-3 px-4">
           <div class="flex items-center justify-between text-[10px] font-bold text-muted">
             <span>{{ labels.receiveProgress }}</span>
             <span>{{ orderProgressPercent(order) }}%</span>
           </div>
-          <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-muted">
-            <div class="h-full rounded-full bg-accent transition-all" :style="{ width: orderProgressPercent(order) + '%' }"></div>
+          <div class="mt-1 h-1 overflow-hidden rounded-full bg-surface-muted">
+            <div
+              class="h-full rounded-full bg-accent/80 transition-all"
+              :style="{ width: orderProgressPercent(order) + '%' }"
+            ></div>
           </div>
         </div>
 
         <div class="mt-3 flex items-center justify-between gap-3 border-t border-line/60 px-4 py-3">
-          <div class="flex items-center gap-1.5 text-[10px] text-muted">
-            <CalendarDays :size="13" />
-            <span>{{ labels.expected }} {{ formatDate(order.expected_date) }}</span>
-            <span v-if="isOverdue(order)" class="font-bold text-danger">· {{ labels.overdue }}</span>
+          <div class="flex min-w-0 flex-1 items-center gap-1.5 text-[10px] text-muted">
+            <CalendarDays :size="13" class="shrink-0" />
+            <span class="truncate">{{ labels.expected }} {{ formatDate(order.expected_date) }}</span>
+            <span v-if="isOverdue(order)" class="shrink-0 font-bold text-danger">· {{ labels.overdue }}</span>
           </div>
           <button
-            v-if="isReceivable(order)"
+            v-if="isReceivable(order) && canReceive"
             type="button"
-            class="flex items-center gap-1 rounded-lg bg-accent px-3 py-2 text-[11px] font-bold text-white shadow-sm active:scale-95"
+            class="flex shrink-0 items-center gap-1 rounded-lg bg-accent px-3 py-2 text-[11px] font-bold text-white shadow-sm active:scale-95"
             @click.stop="openReceive(order)"
           >
             <PackageCheck :size="14" />
@@ -146,7 +149,7 @@
           <button
             v-else
             type="button"
-            class="rounded-lg bg-surface-muted px-3 py-2 text-[11px] font-bold text-secondary active:scale-95"
+            class="shrink-0 rounded-lg bg-surface-muted px-3 py-2 text-[11px] font-bold text-secondary active:scale-95"
             @click.stop="openDetail(order)"
           >
             {{ labels.detail }}
@@ -162,7 +165,7 @@
 
     <!-- Detalle de orden -->
     <Teleport to="body">
-      <div v-if="detailVisible && detailOrder" data-mobile-no-top class="fixed inset-0 z-[160] flex flex-col bg-surface">
+      <div v-if="detailVisible && detailOrder" data-mobile-no-top class="fixed inset-0 z-[160] flex flex-col bg-surface" :style="swipeStyle">
         <header class="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
           <button type="button" class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-muted text-primary active:scale-90" :aria-label="labels.close" @click="detailVisible = false">
             <ArrowLeft :size="21" />
@@ -235,7 +238,7 @@
           </section>
         </div>
 
-        <footer class="border-t border-line bg-surface px-4 pb-[calc(14px+env(safe-area-inset-bottom))] pt-3">
+        <footer v-if="canReceive" class="border-t border-line bg-surface px-4 pb-[calc(14px+env(safe-area-inset-bottom))] pt-3">
           <button type="button" class="w-full rounded-xl bg-accent py-3.5 text-sm font-black text-white shadow-lg shadow-accent/20 active:scale-[0.98] disabled:opacity-40" :disabled="!isReceivable(detailOrder)" @click="openReceive(detailOrder)">
             {{ isReceivable(detailOrder) ? labels.receiveTitle : labels.nothingPending }}
           </button>
@@ -245,7 +248,7 @@
 
     <!-- Recepción -->
     <Teleport to="body">
-      <div v-if="receiveVisible && receiveOrder" data-mobile-no-top class="fixed inset-0 z-[170] flex flex-col bg-surface">
+      <div v-if="receiveVisible && receiveOrder" data-mobile-no-top class="fixed inset-0 z-[170] flex flex-col bg-surface" :style="swipeStyle">
         <header class="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
           <button type="button" class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-muted text-primary active:scale-90" :aria-label="labels.close" @click="receiveVisible = false">
             <ArrowLeft :size="21" />
@@ -336,13 +339,26 @@
             <button type="button" class="rounded-xl bg-surface-muted px-4 py-3 text-xs font-bold text-secondary active:scale-95 disabled:opacity-40" :disabled="!receiveHasPending" @click="fillReceiveAll">
               {{ labels.receiveAll }}
             </button>
-            <button type="button" class="flex-1 rounded-xl bg-accent py-3 text-xs font-black text-white shadow-lg shadow-accent/20 active:scale-[0.98] disabled:opacity-40" :disabled="!receiveValid || isReceiving" @click="confirmReceive">
+            <button type="button" class="flex-1 rounded-xl bg-accent py-3 text-xs font-black text-white shadow-lg shadow-accent/20 active:scale-[0.98] disabled:opacity-40" :disabled="!receiveValid || isReceiving" @click="confirmReceive()">
               {{ isReceiving ? labels.receiving : labels.receiveConfirm }}
             </button>
           </div>
         </footer>
       </div>
     </Teleport>
+
+    <ApprovalPasswordModal
+      :visible="priceAnomalyVisible"
+      :title="$tv('Precio de compra anormal')"
+      :message="priceAnomalyMessage"
+      :require-password="priceAnomalyRequiresAdmin"
+      :confirm-text="priceAnomalyRequiresAdmin ? $tv('Autorizar recepción') : $tv('Continuar')"
+      :cancel-text="$tv('Cancelar')"
+      :loading="isReceiving"
+      :error="priceAnomalyError"
+      @cancel="closePriceAnomaly"
+      @confirm="handlePriceAnomalyConfirm"
+    />
 
     <MobileScannerModal
       :visible="scannerVisible"
@@ -354,7 +370,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -369,10 +385,12 @@ import {
   Truck,
 } from "lucide-vue-next";
 import { formatMoney } from "../utils/money";
-import { apiFetch, readApiError } from "../utils/api";
+import { apiFetch, formatApiError, readApiError } from "../utils/api";
 import { useI18n } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import MobileScannerModal from "./MobileScannerModal.vue";
+import ApprovalPasswordModal from "../components/ApprovalPasswordModal.vue";
 
 const { currentLang } = useI18n();
 const { showToast } = useNotifications();
@@ -441,6 +459,8 @@ const LABELS = {
 };
 
 const labels = computed(() => LABELS[currentLang.value] || LABELS.es);
+const { hasPermission } = usePermissions();
+const canReceive = hasPermission("procurement:receive");
 
 const orders = ref([]);
 const suppliers = ref([]);
@@ -451,8 +471,52 @@ const search = ref("");
 
 const detailVisible = ref(false);
 const detailOrder = ref(null);
+const swipeX = ref(0);
+const isSwiping = ref(false);
+let touchStartX = 0;
+let touchStartY = 0;
+
+const swipeStyle = computed(() => ({
+  transform: `translateX(${swipeX.value}px)`,
+  transition: isSwiping.value ? "none" : "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+}));
+
+const onSwipeStart = (event) => {
+  if (priceAnomalyVisible.value) return;
+  if (!detailVisible.value && !receiveVisible.value) return;
+  touchStartX = event.touches[0].clientX;
+  touchStartY = event.touches[0].clientY;
+  isSwiping.value = true;
+};
+
+const onSwipeMove = (event) => {
+  if (!isSwiping.value) return;
+  const deltaX = event.touches[0].clientX - touchStartX;
+  const deltaY = event.touches[0].clientY - touchStartY;
+  if (deltaX > 0 && Math.abs(deltaX) > Math.abs(deltaY) && touchStartX < 50) {
+    swipeX.value = Math.pow(deltaX, 1.05);
+  }
+};
+
+const onSwipeEnd = () => {
+  if (!isSwiping.value) return;
+  isSwiping.value = false;
+  if (swipeX.value > 100) {
+    if (receiveVisible.value) {
+      receiveVisible.value = false;
+    } else if (detailVisible.value) {
+      detailVisible.value = false;
+    }
+  }
+  swipeX.value = 0;
+};
 const receiveVisible = ref(false);
 const receiveOrder = ref(null);
+const priceAnomalyVisible = ref(false);
+const priceAnomalyItems = ref([]);
+const priceAnomalyRequiresAdmin = ref(false);
+const priceAnomalyError = ref("");
+const priceAnomalyHeader = ref("");
 const receiveLines = ref([]);
 const receiveFilter = ref("");
 const isReceiving = ref(false);
@@ -626,6 +690,14 @@ const fillReceiveAll = () => {
 
 const receiveTotal = computed(() => receiveLines.value.reduce((sum, line) => sum + Number(line.receive_qty || 0) * Number(line.unit_price || 0), 0));
 
+const priceAnomalyMessage = computed(() => {
+  const lines = priceAnomalyItems.value.map((item) => {
+    const direction = Number(item.deviation_pct || 0) > 0 ? "+" : "";
+    return `${item.oem}: $${Number(item.unit_price || 0).toFixed(2)} vs costo $${Number(item.baseline_cost || 0).toFixed(2)} (${direction}${Number(item.deviation_pct || 0).toFixed(2)}%)`;
+  });
+  return [priceAnomalyHeader.value, ...lines].filter(Boolean).join("\n");
+});
+
 const receivePendingAfter = computed(() => receiveLines.value.reduce((sum, line) => sum + Math.max(0, Number(line.pending || 0) - Number(line.receive_qty || 0)) * Number(line.unit_price || 0), 0));
 
 const receiveValid = computed(() => {
@@ -656,24 +728,55 @@ const handleScanResult = ({ code, matches }) => {
   showToast(`${code} · ${line.name} ${labels.value.scanAdded}`);
 };
 
-const confirmReceive = async () => {
+const closePriceAnomaly = () => {
+  if (isReceiving.value) return;
+  priceAnomalyVisible.value = false;
+  priceAnomalyError.value = "";
+  priceAnomalyItems.value = [];
+};
+
+const handlePriceAnomalyConfirm = (pin = null) => {
+  if (priceAnomalyRequiresAdmin.value && !pin) {
+    priceAnomalyError.value = "Ingrese la contraseña de administrador.";
+    return;
+  }
+  priceAnomalyVisible.value = false;
+  priceAnomalyError.value = "";
+  confirmReceive(true, pin);
+};
+
+const confirmReceive = async (confirmAnomaly = false, approvalPin = null) => {
   if (!receiveValid.value || !receiveOrder.value || isReceiving.value) return;
   isReceiving.value = true;
   try {
+    const payload = {
+      items: receiveLines.value
+        .filter((line) => Number(line.receive_qty || 0) > 0)
+        .map((line) => ({
+          oem: line.oem,
+          brand: line.brand,
+          quantity: Number(line.receive_qty),
+        })),
+      ...(confirmAnomaly ? { confirm_price_anomaly: true } : {}),
+      ...(approvalPin ? { approval_pin: approvalPin } : {}),
+    };
     const res = await apiFetch(`/api/purchase-orders/${receiveOrder.value.id}/receive`, {
       method: "POST",
-      body: JSON.stringify({
-        items: receiveLines.value
-          .filter((line) => Number(line.receive_qty || 0) > 0)
-          .map((line) => ({
-            oem: line.oem,
-            brand: line.brand,
-            quantity: Number(line.receive_qty),
-          })),
-      }),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      showToast(await readApiError(res), "error");
+      let errorPayload = null;
+      try { errorPayload = await res.json(); } catch (e) {}
+      const detail = errorPayload?.detail;
+      if (res.status === 409 && (detail?.code === "PURCHASE_PRICE_ANOMALY" || detail?.code === "PURCHASE_PRICE_REQUIRES_ADMIN")) {
+        priceAnomalyItems.value = detail.items || [];
+        priceAnomalyRequiresAdmin.value = !!detail.requires_admin;
+        priceAnomalyHeader.value = detail.message || "";
+        priceAnomalyError.value = detail.code === "PURCHASE_PRICE_REQUIRES_ADMIN" ? (detail.message || "") : "";
+        priceAnomalyVisible.value = true;
+        return;
+      }
+      showToast(errorPayload ? formatApiError(errorPayload, res.status) : await readApiError(res), "error");
       return;
     }
     const data = await res.json();
@@ -716,5 +819,16 @@ const loadOrders = async () => {
   }
 };
 
-onMounted(loadOrders);
+onMounted(() => {
+  loadOrders();
+  window.addEventListener("touchstart", onSwipeStart, { passive: true });
+  window.addEventListener("touchmove", onSwipeMove, { passive: false });
+  window.addEventListener("touchend", onSwipeEnd, { passive: true });
+});
+
+onUnmounted(() => {
+  window.removeEventListener("touchstart", onSwipeStart);
+  window.removeEventListener("touchmove", onSwipeMove);
+  window.removeEventListener("touchend", onSwipeEnd);
+});
 </script>

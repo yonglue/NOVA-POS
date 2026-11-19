@@ -111,7 +111,7 @@
         >{{ t.common.refresh }}</AppButton>
 
         <AppButton
-          v-if="activeTab === 'orders'"
+          v-if="activeTab === 'orders' && canCreatePurchase"
           variant="primary"
           size="md"
           :icon="Plus"
@@ -192,14 +192,14 @@
                 @click="openOrderDrawer(order)"
               />
               <ActionButton
-                v-if="order.status === 'PENDING'"
+                v-if="order.status === 'PENDING' && canCancelPurchase"
                 icon="XCircle"
                 color="rose"
                 :tooltip="tExt.btnVoid"
                 @click="cancelOrder(order.id)"
               />
               <ActionButton
-                v-if="order.status === 'PENDING' || order.status === 'PARTIALLY_RECEIVED'"
+                v-if="(order.status === 'PENDING' || order.status === 'PARTIALLY_RECEIVED') && canReceivePurchase"
                 icon="PackageCheck"
                 color="emerald"
                 :tooltip="tExt.btnReceive"
@@ -416,7 +416,7 @@
           <div class="flex items-center gap-3">
             <AppButton variant="secondary" size="md" @click="isOrderDrawerVisible = false">{{ $tv('Cerrar') }}</AppButton>
             <AppButton
-              v-if="canReceiveOrder(currentOrderDetail)"
+              v-if="canReceiveOrder(currentOrderDetail) && canReceivePurchase"
               variant="primary"
               size="md"
               :icon="packageCheckIcon"
@@ -802,7 +802,7 @@
               :icon="packageCheckIcon"
               :loading="isReceiving"
               :disabled="!receivePayloadValid"
-              @click="submitReceive"
+              @click="submitReceive()"
             >
               {{ isReceiving ? tExt.receiving : tExt.receiveConfirm }}
             </AppButton>
@@ -810,6 +810,20 @@
         </div>
       </template>
     </BaseModal>
+
+    <!-- 采购价异常确认 / 管理员授权 -->
+    <ApprovalPasswordModal
+      :visible="priceAnomalyVisible"
+      :title="$tv('Precio de compra anormal')"
+      :message="priceAnomalyMessage"
+      :require-password="priceAnomalyRequiresAdmin"
+      :confirm-text="priceAnomalyRequiresAdmin ? $tv('Autorizar recepción') : $tv('Continuar')"
+      :cancel-text="$tv('Cancelar')"
+      :loading="isReceiving"
+      :error="priceAnomalyError"
+      @cancel="closePriceAnomaly"
+      @confirm="handlePriceAnomalyConfirm"
+    />
 
     <!-- 确认弹窗 -->
     <ConfirmDialog
@@ -946,7 +960,9 @@ import AppSegmented from "./ui/AppSegmented.vue";
 import { useI18n, localize } from "../composables/useI18n";
 import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
+import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
+import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
 import SuppliersView from "./SuppliersView.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
@@ -964,6 +980,10 @@ const packageCheckIcon = PackageCheck;
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
+const { hasPermission } = usePermissions();
+const canCreatePurchase = hasPermission("procurement:create");
+const canCancelPurchase = hasPermission("procurement:cancel");
+const canReceivePurchase = hasPermission("procurement:receive");
 const { partsList, fetchParts, bcvRate } = useInventory();
 
 const emit = defineEmits(["navigate"]);
@@ -1470,6 +1490,11 @@ const parsedDetailItems = computed(() => {
 const isReceiveModalVisible = ref(false);
 const receiveOrderRef = ref(null);
 const receiveLines = ref([]);
+const priceAnomalyVisible = ref(false);
+const priceAnomalyItems = ref([]);
+const priceAnomalyRequiresAdmin = ref(false);
+const priceAnomalyError = ref("");
+const priceAnomalyHeader = ref("");
 const isReceiving = ref(false);
 
 const orderItemKey = (oem, brand) =>
@@ -1565,6 +1590,14 @@ const receivePendingTotal = computed(() =>
   receiveLines.value.reduce((sum, line) => sum + Number(line.pending || 0), 0),
 );
 
+const priceAnomalyMessage = computed(() => {
+  const lines = priceAnomalyItems.value.map((item) => {
+    const direction = Number(item.deviation_pct || 0) > 0 ? "+" : "";
+    return `${item.oem}: $${Number(item.unit_price || 0).toFixed(2)} vs costo $${Number(item.baseline_cost || 0).toFixed(2)} (${direction}${Number(item.deviation_pct || 0).toFixed(2)}%)`;
+  });
+  return [priceAnomalyHeader.value, ...lines].filter(Boolean).join("\n");
+});
+
 const receiveHasPending = computed(() =>
   receiveLines.value.some((line) => Number(line.pending || 0) > 0),
 );
@@ -1582,6 +1615,23 @@ const receivePayloadValid = computed(() => {
     );
   });
 });
+
+const closePriceAnomaly = () => {
+  if (isReceiving.value) return;
+  priceAnomalyVisible.value = false;
+  priceAnomalyError.value = "";
+  priceAnomalyItems.value = [];
+};
+
+const handlePriceAnomalyConfirm = (pin = null) => {
+  if (priceAnomalyRequiresAdmin.value && !pin) {
+    priceAnomalyError.value = "Ingrese la contraseña de administrador.";
+    return;
+  }
+  priceAnomalyVisible.value = false;
+  priceAnomalyError.value = "";
+  submitReceive(true, pin);
+};
 
 const openReceiveModal = (order) => {
   if (!canReceiveOrder(order)) return;
@@ -1619,7 +1669,7 @@ const fillReceiveAll = () => {
   });
 };
 
-const submitReceive = async () => {
+const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
   if (!receivePayloadValid.value || !receiveOrderRef.value) return;
   const order = receiveOrderRef.value;
   isReceiving.value = true;
@@ -1632,12 +1682,33 @@ const submitReceive = async () => {
           brand: line.brand,
           quantity: Number(line.receive_qty),
         })),
+      ...(confirmAnomaly ? { confirm_price_anomaly: true } : {}),
+      ...(approvalPin ? { approval_pin: approvalPin } : {}),
     };
     const res = await apiFetch(`/api/purchase-orders/${order.id}/receive`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
+      let errorPayload = null;
+      try { errorPayload = await res.json(); } catch (e) {}
+      const detail = errorPayload?.detail;
+      if (res.status === 409 && detail?.code === "PURCHASE_PRICE_ANOMALY") {
+        priceAnomalyItems.value = detail.items || [];
+        priceAnomalyRequiresAdmin.value = !!detail.requires_admin;
+        priceAnomalyHeader.value = detail.message || "";
+        priceAnomalyError.value = "";
+        priceAnomalyVisible.value = true;
+        return;
+      }
+      if (res.status === 409 && detail?.code === "PURCHASE_PRICE_REQUIRES_ADMIN") {
+        priceAnomalyItems.value = detail.items || [];
+        priceAnomalyRequiresAdmin.value = true;
+        priceAnomalyHeader.value = detail.message || "";
+        priceAnomalyError.value = detail.message || "";
+        priceAnomalyVisible.value = true;
+        return;
+      }
       showToast(await readApiError(res), "error");
       return;
     }

@@ -16,11 +16,12 @@ import { useI18n, localize } from "../../composables/useI18n";
 
 const roleLabel = (role) => {
   const labels = {
-    super_admin: localize("Super Admin"),
-    admin: localize("Admin"),
+    super_admin: localize("Superadministrador"),
+    admin: localize("Administrador"),
     manager: localize("Manager"),
     cashier: localize("Cashier"),
     warehouse: localize("Warehouse"),
+    accountant: localize("Contador"),
     staff: localize("Staff"),
   };
   return labels[role] || role || localize("Staff");

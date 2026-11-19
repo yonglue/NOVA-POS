@@ -1,6 +1,6 @@
 <!-- src/components/ui/ExportDialog.vue -->
 <template>
-  <BaseModal :visible="visible" :title="labels.title" size="sm" @close="$emit('cancel')">
+  <BaseModal :visible="visible" :title="title || labels.title" size="sm" @close="$emit('cancel')">
     <div class="space-y-5">
       <div>
         <label class="block text-xs font-medium text-muted mb-2">{{ labels.langLabel }}</label>
@@ -58,6 +58,7 @@ const formatOptions = computed(() => {
   const list = [];
   if (allowed.includes("xlsx")) list.push({ label: "Excel (.xlsx)", value: "xlsx" });
   if (allowed.includes("csv") && props.allowCsv) list.push({ label: "CSV (.csv)", value: "csv" });
+  if (allowed.includes("pdf")) list.push({ label: "PDF (.pdf)", value: "pdf" });
   return list;
 });
 
@@ -65,14 +66,25 @@ const isCsvOnly = computed(
   () => formatOptions.value.length === 1 && formatOptions.value[0].value === "csv",
 );
 
+const formatHint = computed(() => {
+  if (format.value === "pdf") {
+    return localize("PDF para imprimir o enviar el resumen ejecutivo.");
+  }
+  if (isCsvOnly.value) {
+    return localize("CSV (.csv) para intercambiar datos y abrir en Excel.");
+  }
+  if (format.value === "csv") {
+    return localize("CSV (.csv) para reimportar o intercambiar datos.");
+  }
+  return localize("Excel (.xlsx) para revisar, compartir y conservar varias hojas.");
+});
+
 const labels = computed(() =>
   localize({
     title: "Exportar datos",
     langLabel: "Idioma del archivo",
     formatLabel: "Formato",
-    formatHint: isCsvOnly.value
-      ? "CSV (.csv) para intercambiar datos y abrir en Excel."
-      : "Excel (.xlsx) para revisar y compartir; CSV para reimportar o intercambiar.",
+    formatHint: formatHint.value,
     cancel: "Cancelar",
     confirm: "Exportar",
   }),

@@ -129,7 +129,11 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         iconName: "ShieldAlert",
         requiredPerm: "users:manage",
       },
-      { key: "backup", iconName: "Database", requiredPerm: "settings:manage" },
+      {
+        key: "backup",
+        iconName: "Database",
+        requiredPermsAny: ["settings:manage", "db:maintenance"],
+      },
     ],
   },
 ]);
@@ -167,6 +171,7 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     labelKey: "products",
     iconName: "Package",
     componentKey: "MobileProductsView",
+    requiredPerm: "parts:view",
   },
   {
     plugin: "auto_parts",
@@ -174,6 +179,7 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     labelKey: "purchases",
     iconName: "Truck",
     componentKey: "MobileProcurementView",
+    requiredPerm: "procurement:view",
   },
   {
     plugin: "core",
@@ -181,6 +187,7 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     labelKey: "orders",
     iconName: "FileText",
     componentKey: "MobileOrderHistoryView",
+    requiredPermsAny: ["pos:access", "transactions:history"],
   },
   {
     plugin: "core",
@@ -188,6 +195,7 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     labelKey: "clients",
     iconName: "Users",
     componentKey: "MobileClientsView",
+    requiredPerm: "clients:view",
   },
   {
     plugin: "core",

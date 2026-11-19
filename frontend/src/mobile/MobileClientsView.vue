@@ -12,7 +12,7 @@
     >
       <div class="flex items-center gap-2 text-muted text-xs font-bold transition-opacity" :class="pullDistance > 20 ? 'opacity-100' : 'opacity-0'">
         <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        <span v-else>{{ pullDistance > 60 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
+        <span v-else>{{ pullDistance > 90 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
       </div>
     </div>
 
@@ -165,7 +165,6 @@
             </div>
             <div class="flex items-center gap-0.5 shrink-0 -mr-2">
               <button @click="openEditForm" data-testid="btn-edit-client" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors active:scale-90"><Edit3 :size="18" /></button>
-              <button @click="confirmDelete" data-testid="btn-delete-client" class="p-2 rounded-full text-danger hover:bg-danger/10 transition-colors active:scale-90"><Trash2 :size="18" /></button>
             </div>
           </div>
 
@@ -419,7 +418,7 @@
 import { formatMoney, formatNumber } from "../utils/money";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, Trash2, FileText, MapPin, Clock, X, Users, Download } from "lucide-vue-next";
+import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus, Edit3, FileText, MapPin, Clock, X, Users, Download } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
@@ -501,14 +500,14 @@ const onTouchMove = (e) => {
   const diff = currentY - startY.value;
   if (diff > 0 && window.scrollY <= 0) {
     pullDistance.value = Math.pow(diff, 0.85); 
-    if (pullDistance.value > 80) pullDistance.value = 80 + (pullDistance.value - 80) * 0.2;
+    if (pullDistance.value > 100) pullDistance.value = 100 + (pullDistance.value - 100) * 0.2;
   }
 };
 
 const onTouchEnd = () => {
   if (!isSwipingDown.value) return;
   isSwipingDown.value = false;
-  if (pullDistance.value > 60) {
+  if (pullDistance.value > 90) {
     triggerRefresh();
   } else {
     pullDistance.value = 0;
@@ -716,14 +715,6 @@ const saveClient = async () => {
   }
 };
 
-const confirmDelete = async () => {
-  if (!confirm(t.clients_extra.confirmDelete)) return;
-  try {
-    const res = await apiFetch(`/api/clients/${selectedClient.value.id}`, { method: "DELETE" });
-    if (res.ok) { showToast(t.clients_extra.deleted); selectedClient.value = null; await fetchClients(true); }
-  } catch (e) { showToast(t.common_extra.networkError); }
-};
-
 const submitRepay = async () => {
   if (isRepaying.value) return;
   
@@ -849,6 +840,7 @@ onUnmounted(() => {
 
 
 const onGlobalTouchStart = (e) => {
+  if (!selectedClient.value) return;
   if (drawerMode.value === 'read' || drawerMode.value === 'create' || drawerMode.value === 'edit') {
     touchStartX = e.touches[0].clientX;
     touchStartY = e.touches[0].clientY;

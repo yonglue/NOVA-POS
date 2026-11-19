@@ -1,0 +1,66 @@
+"""A+ 权限矩阵回归：动作拆分、旧总括权限兼容、岗位边界。"""
+
+from app.deps import Actor, _has_permission
+from app.models import ALL_PERMISSIONS
+
+
+def actor(permissions, role="staff"):
+    return Actor(username="qa", role=role, permissions=permissions)
+
+
+def test_new_codes_are_registered():
+    for code in (
+        "procurement:create",
+        "procurement:receive",
+        "procurement:cancel",
+        "procurement:pay",
+        "procurement:suppliers",
+        "parts:stock_adjust",
+        "settings:rate_manage",
+    ):
+        assert code in ALL_PERMISSIONS
+
+
+def test_warehouse_can_receive_but_not_create_cancel_or_pay():
+    warehouse = actor([
+        "parts:view",
+        "parts:stock_adjust",
+        "procurement:view",
+        "procurement:receive",
+        "transactions:history",
+    ])
+    assert _has_permission(warehouse, "procurement:receive") is True
+    assert _has_permission(warehouse, "procurement:create") is False
+    assert _has_permission(warehouse, "procurement:cancel") is False
+    assert _has_permission(warehouse, "procurement:pay") is False
+    assert _has_permission(warehouse, "procurement:suppliers") is False
+    assert _has_permission(warehouse, "settings:rate_manage") is False
+
+
+def test_warehouse_can_adjust_stock_without_product_edit():
+    warehouse = actor(["parts:view", "parts:stock_adjust"])
+    assert _has_permission(warehouse, "parts:stock_adjust") is True
+    assert _has_permission(warehouse, "parts:manage") is False
+
+
+def test_cashier_cannot_change_bcv_rate():
+    cashier = actor(["pos:access", "pos:checkout"])
+    assert _has_permission(cashier, "settings:rate_manage") is False
+
+
+def test_legacy_umbrella_permissions_keep_working():
+    legacy_procurement = actor(["procurement:manage"])
+    assert _has_permission(legacy_procurement, "procurement:create") is True
+    assert _has_permission(legacy_procurement, "procurement:receive") is True
+    assert _has_permission(legacy_procurement, "procurement:pay") is True
+
+    legacy_parts = actor(["parts:manage"])
+    assert _has_permission(legacy_parts, "parts:stock_adjust") is True
+
+    legacy_settings = actor(["settings:manage"])
+    assert _has_permission(legacy_settings, "settings:rate_manage") is True
+
+
+def test_admin_and_super_admin_bypass():
+    assert _has_permission(actor([], role="admin"), "procurement:pay") is True
+    assert _has_permission(actor([], role="super_admin"), "parts:manage") is True

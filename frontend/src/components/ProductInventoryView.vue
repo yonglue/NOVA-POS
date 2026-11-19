@@ -120,7 +120,7 @@
       v-else-if="activeSection === 'ledger' && canViewParts"
       :parts="partsList"
       :categoriesList="categoriesList"
-      :can-manage-inventory="canManageInventory"
+      :can-manage-inventory="canAdjustStock"
       @open-batch-modal="openBatchModal"
     />
 
@@ -199,8 +199,9 @@ const emit = defineEmits([
 const { hasPermission } = usePermissions();
 const canViewParts = hasPermission('parts:view');
 const canManageInventory = hasPermission('parts:manage');
-const canManageAudit =
-  hasPermission('parts:view') && hasPermission('parts:manage');
+const canAdjustStock =
+  hasPermission('parts:manage') || hasPermission('parts:stock_adjust');
+const canManageAudit = hasPermission('parts:view') && canAdjustStock;
 const canViewTransactions = hasPermission('transactions:history');
 
 const categoriesList = ref([]);

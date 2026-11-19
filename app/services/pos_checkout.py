@@ -4,19 +4,23 @@ POS 结账核心业务逻辑。
 """
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timedelta
+import json
 from typing import List, Optional, Tuple
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func, cast, Numeric, Float
 from sqlmodel import Session, select, update
 
 from app.models import (
+    AdminUser,
     Product,
     Client,
     InventoryTransaction,
     Order,
     OrderItem,
     OrderRefundRecord,
+    StaffUser,
 )
+from app.security import verify_password
 from app.schemas import POSOrderCreatePayload
 from app.services.numbering import make_order_no
 from app.plugins.fmcg.services import unit as unit_service
@@ -157,6 +161,125 @@ def resolve_base_qty(session: Session, part: Product, item) -> int:
             detail=t("UNIT_CONVERSION_FAILED", error="base quantity does not match unit"),
         )
     return base_qty
+
+
+def _find_price_approver(session: Session, password: Optional[str]) -> Optional[str]:
+    """用店长/管理员密码确认价格授权；返回授权人用户名。"""
+    if not password or not password.strip():
+        return None
+    clean_password = password.strip()
+
+    # 管理员账号天然拥有全权限；员工只允许 manager 且实际拥有 pos:discount。
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(clean_password, admin.password_hash):
+            return admin.username
+
+    for staff in session.exec(select(StaffUser).where(StaffUser.role == "manager")).all():
+        try:
+            permissions = json.loads(staff.permissions_json or "[]")
+        except Exception:
+            permissions = []
+        from app.deps import Actor, has_permission
+        approver = Actor(
+            username=staff.username,
+            role=staff.role,
+            permissions=permissions,
+        )
+        if not has_permission(approver, "pos:discount"):
+            continue
+        if verify_password(clean_password, staff.password_hash):
+            return staff.username
+    return None
+
+
+def _find_admin_approver(session: Session, password: Optional[str]) -> Optional[str]:
+    """只接受 AdminUser 密码；店长不能给自己授权。"""
+    if not password or not password.strip():
+        return None
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(password.strip(), admin.password_hash):
+            return admin.username
+    return None
+
+
+def assert_refund_redline(
+    session: Session,
+    order: Order,
+    actor,
+    approval_pin: Optional[str],
+) -> Optional[str]:
+    """高额退款红线。
+
+    当前退款为全单退款，退款比例恒为 100%，所以实际以金额阈值为主；
+    比例阈值保留给未来部分退款，避免把“小额外全退”也升级给管理员。
+    管理员本人可直接操作；店长/其他退款岗位超过阈值必须输入管理员密码。
+    """
+    from app.services.config_service import get_system_settings
+
+    settings = get_system_settings(session)
+    amount = money(order.total_usd)
+    total = money(order.total_usd)
+    ratio_pct = (amount / total * Decimal("100")) if total > 0 else Decimal("100")
+
+    amount_threshold = Decimal(str(getattr(settings, "refund_approval_amount_usd", 100.0) or 0.0))
+    ratio_threshold = Decimal(str(getattr(settings, "refund_approval_ratio_pct", 30.0) or 0.0))
+
+    if getattr(actor, "role", "") in {"admin", "super_admin"}:
+        return None
+    if amount <= amount_threshold or ratio_pct < ratio_threshold:
+        return None
+
+    approver = _find_admin_approver(session, approval_pin)
+    if not approver:
+        raise HTTPException(
+            status_code=403,
+            detail=t(
+                "POS_REFUND_REQUIRES_ADMIN",
+                amount=f"{amount:.2f}",
+                threshold=f"{amount_threshold:.2f}",
+            ),
+        )
+    return approver
+
+
+def assert_price_redlines(
+    session: Session,
+    items: List,
+    approval_pin: Optional[str],
+    actor,
+) -> Optional[str]:
+    """拦截低于成本价的销售。
+
+    授权岗位（拥有 pos:discount 的店长/管理员）确认即可放行；
+    收银员等非授权岗位必须提供店长/管理员密码。返回授权人用户名。
+    """
+    from app.deps import has_permission
+
+    below_cost = []
+    for item in items:
+        part = resolve_part(session, item.oem, item.brand)
+        base_qty = resolve_base_qty(session, part, item)
+        unit_cost = (
+            Decimal(str(getattr(part, "cost_price", 0.0) or 0.0))
+            * Decimal(base_qty)
+            / Decimal(item.quantity)
+        )
+        if Decimal(str(item.price)) < unit_cost:
+            below_cost.append((item.oem, unit_cost, Decimal(str(item.price))))
+
+    if not below_cost:
+        return None
+
+    if has_permission(actor, "pos:discount"):
+        return actor.username
+
+    approver = _find_price_approver(session, approval_pin)
+    if not approver:
+        raise HTTPException(
+            status_code=403,
+            detail=t("POS_BELOW_COST_REQUIRES_APPROVAL"),
+        )
+    return approver
 
 
 def prepare_order_items(

@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 from app.models import SystemSettings
 from app.database import engine
@@ -15,14 +16,24 @@ def read_system_settings(session: Session = None):
 
 
 def get_system_settings(session: Session = None) -> SystemSettings:
-    """获取系统配置，如果没有则初始化默认配置（单行表）。"""
+    """获取系统配置，如果没有则初始化默认配置（单行表）。
+
+    首次初始化可能被多个请求同时触发：插入方在 UNIQUE(id=1) 上竞争，
+    输的一方回滚后重新读取赢家写入的行，而不是把 500 抛给业务接口。
+    """
     if session is not None:
         settings = session.get(SystemSettings, 1)
         if not settings:
             settings = SystemSettings(id=1)
             session.add(settings)
-            session.commit()
-            session.refresh(settings)
+            try:
+                session.commit()
+                session.refresh(settings)
+            except IntegrityError:
+                session.rollback()
+                settings = session.get(SystemSettings, 1)
+                if settings is None:
+                    raise
         return settings
     else:
         with Session(engine) as new_session:

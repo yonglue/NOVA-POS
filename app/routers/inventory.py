@@ -98,7 +98,7 @@ _VENEZUELA_TZ = ZoneInfo("America/Caracas")
 def create_batch_inventory_movement(
     payload: BatchMovementPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:manage")),
+    actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
 ):
     if payload.direction not in ("IN", "OUT"):
         raise HTTPException(status_code=400, detail="direction must be IN or OUT")
@@ -215,7 +215,7 @@ class AuditPayload(BaseModel):
 def audit_inventory(
     payload: AuditPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:manage")),
+    actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
 ):
     """接收前端提交的盘点单，比对系统库存并生成损益流水"""
     changed_count = 0
@@ -287,7 +287,7 @@ class StockInPayload(BaseModel):
 def mobile_stock_in(
     payload: StockInPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("parts:manage")),
+    actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
 ):
     """移动端连续扫码极速入库（不挂供应商应付，按档案成本记账）"""
     if not payload.items:

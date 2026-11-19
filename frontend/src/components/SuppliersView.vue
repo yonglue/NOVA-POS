@@ -29,7 +29,6 @@
         <div class="flex items-center gap-3">
           <!-- 导出账龄分析表按钮 -->
           <AppButton
-            v-if="hasPermission('procurement:manage')"
             variant="secondary"
             size="md"
             :icon="Download"
@@ -48,7 +47,7 @@
               </span>
               <!-- 增加权限判断 -->
               <AppButton
-                v-if="hasPermission('procurement:manage')"
+                v-if="hasPermission('procurement:suppliers')"
                 variant="ghost"
                 size="sm"
                 class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
@@ -60,7 +59,7 @@
 
           <!-- 增加权限判断 -->
           <AppButton
-            v-if="hasPermission('procurement:manage')"
+            v-if="hasPermission('procurement:suppliers')"
             variant="primary"
             size="md"
             :icon="Plus"
@@ -98,41 +97,40 @@
 
         <template #cell-actions="{ row }">
           <div class="flex items-center justify-center gap-2">
-            <template v-if="hasPermission('procurement:manage')">
-              <ActionButton
-                icon="FileText"
-                color="blue"
-                :tooltip="$tv('Estado de cuenta')"
-                @click.stop="downloadStatement(row)"
-              />
-              <ActionButton
-                v-if="(row.debt_usd || 0) > 0"
-                icon="ClipboardList"
-                color="gray"
-                tooltip="Docs"
-                @click.stop="openUnpaidDocs(row)"
-              />
-              <ActionButton
-                v-if="(row.debt_usd || 0) > 0"
-                icon="Banknote"
-                color="emerald"
-                :tooltip="tExt.payBtn"
-                @click.stop="openDrawerPayMode(row)"
-              />
-              <ActionButton
-                icon="Pencil"
-                color="blue"
-                :tooltip="t.common.edit"
-                @click.stop="openDrawerEditMode(row)"
-              />
-              <ActionButton
-                icon="Trash2"
-                color="rose"
-                :tooltip="t.common.delete"
-                @click.stop="promptDelete(row)"
-              />
-            </template>
-            <span v-else class="text-xs text-muted">-</span>
+            <ActionButton
+              icon="FileText"
+              color="blue"
+              :tooltip="$tv('Estado de cuenta')"
+              @click.stop="downloadStatement(row)"
+            />
+            <ActionButton
+              v-if="(row.debt_usd || 0) > 0"
+              icon="ClipboardList"
+              color="gray"
+              tooltip="Docs"
+              @click.stop="openUnpaidDocs(row)"
+            />
+            <ActionButton
+              v-if="(row.debt_usd || 0) > 0 && hasPermission('procurement:pay')"
+              icon="Banknote"
+              color="emerald"
+              :tooltip="tExt.payBtn"
+              @click.stop="openDrawerPayMode(row)"
+            />
+            <ActionButton
+              v-if="hasPermission('procurement:suppliers')"
+              icon="Pencil"
+              color="blue"
+              :tooltip="t.common.edit"
+              @click.stop="openDrawerEditMode(row)"
+            />
+            <ActionButton
+              v-if="hasPermission('procurement:suppliers')"
+              icon="Trash2"
+              color="rose"
+              :tooltip="t.common.delete"
+              @click.stop="promptDelete(row)"
+            />
           </div>
         </template>
       </BaseTable>
@@ -329,7 +327,7 @@
       <template #footer>
         <!-- Read 模式：展示「付款登记」快捷按钮 -->
         <div
-          v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:manage') && (currentSupplier?.debt_usd || 0) > 0"
+          v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:pay') && (currentSupplier?.debt_usd || 0) > 0"
           class="flex items-center justify-end gap-3"
         >
           <AppButton

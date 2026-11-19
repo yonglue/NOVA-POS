@@ -685,6 +685,31 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '对账错误：付款总额 (${paid:.2f}) 与发票总额 (${total:.2f}) 不一致',
         "en": 'Reconciliation error: total payments (${paid:.2f}) do not match invoice total (${total:.2f})',
     },
+    'PURCHASE_PRICE_ANOMALY': {
+        "es": 'Se detectaron {count} precio(s) de compra fuera del rango normal. Confirme para continuar.',
+        "zh": '检测到 {count} 条采购价异常，请确认后继续。',
+        "en": 'Detected {count} purchase price anomaly line(s). Confirm to continue.',
+    },
+    'PURCHASE_PRICE_REQUIRES_ADMIN': {
+        "es": 'Precio de compra fuera del límite permitido. Se requiere contraseña de administrador.',
+        "zh": '采购价超出允许范围，需要管理员密码授权。',
+        "en": 'Purchase price exceeds the allowed range. Administrator password required.',
+    },
+    'POS_REFUND_REQUIRES_ADMIN': {
+        "es": 'Devolución de ${amount} supera el límite de ${threshold}. Se requiere contraseña de administrador.',
+        "zh": '退款金额 ${amount} 超过 ${threshold} 的授权线，需要管理员密码。',
+        "en": 'Refund ${amount} exceeds the ${threshold} approval threshold. Administrator password required.',
+    },
+    'POS_BELOW_COST_REQUIRES_APPROVAL': {
+        "es": 'Hay productos vendidos por debajo del costo. Se requiere autorización de un gerente o administrador.',
+        "zh": '存在低于成本价的商品，需要店长或管理员授权。',
+        "en": 'Some items are below cost. Manager or administrator approval is required.',
+    },
+    'POS_APPROVAL_INVALID': {
+        "es": 'Contraseña de autorización inválida o el usuario no puede autorizar esta operación.',
+        "zh": '授权密码错误，或该用户无权批准此操作。',
+        "en": 'Invalid approval password, or this user cannot approve the operation.',
+    },
 }
 
 

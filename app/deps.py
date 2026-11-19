@@ -15,6 +15,37 @@ from app.models import StaffUser, AdminUser
 
 logger = logging.getLogger(__name__)
 
+# 旧总括权限 → 新动作权限。历史账号仍保留 procurement:manage / parts:manage，
+# 避免升级后仓库/采购人员突然失去已有权限；新岗位模板只发动作权限。
+PERMISSION_IMPLICATIONS = {
+    "procurement:manage": {
+        "procurement:create",
+        "procurement:receive",
+        "procurement:cancel",
+        "procurement:pay",
+        "procurement:suppliers",
+    },
+    "parts:manage": {"parts:stock_adjust"},
+    "settings:manage": {"settings:rate_manage"},
+}
+
+
+def has_permission(actor: "Actor", required_permission: str) -> bool:
+    if actor.role in ("super_admin", "admin") or "*" in actor.permissions:
+        return True
+    if required_permission in actor.permissions:
+        return True
+    return any(
+        required_permission in implied
+        for umbrella, implied in PERMISSION_IMPLICATIONS.items()
+        if umbrella in actor.permissions
+    )
+
+
+# 测试与旧代码兼容别名
+_has_permission = has_permission
+
+
 @dataclass
 class Actor:
     """当前请求的操作人身份。"""
@@ -86,7 +117,11 @@ def get_current_actor(
             detail=t("AUTH_TOKEN_INVALID"),
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return Actor(username=staff.username, role=staff.role, permissions=permissions)
+    # 员工账号永远不能通过 role="admin" 绕过权限；admin 只存在于 AdminUser 表。
+    staff_role = staff.role if staff.role in {
+        "staff", "cashier", "warehouse", "manager", "accountant"
+    } else "staff"
+    return Actor(username=staff.username, role=staff_role, permissions=permissions)
 
 
 def require_admin(actor: Actor = Depends(get_current_actor)) -> Actor:
@@ -102,10 +137,7 @@ class RequirePermission:
         self.required_permission = required_permission
 
     def __call__(self, actor: Actor = Depends(get_current_actor)) -> Actor:
-        if actor.role in ("super_admin", "admin") or "*" in actor.permissions:
-            return actor
-            
-        if self.required_permission not in actor.permissions:
+        if not _has_permission(actor, self.required_permission):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=t("AUTH_PERMISSION_MISSING", permission=self.required_permission)

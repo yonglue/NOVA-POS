@@ -26,7 +26,7 @@ from app.models import (
     OrderItem,
     _VENEZUELA_TZ,
 )
-from app.schemas import HeldOrderCreatePayload, POSOrderCreatePayload, ShiftHandoverPayload
+from app.schemas import HeldOrderCreatePayload, POSOrderCreatePayload, RefundPayload, ShiftHandoverPayload
 from app.services.numbering import make_order_no
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
@@ -120,6 +120,12 @@ def create_pos_order(
         deduped_items = pos_checkout.merge_cart_items(payload.items)
         if not deduped_items:
             raise HTTPException(status_code=400, detail=t("ORDER_EMPTY"))
+
+        # 2.5 价格红线：低于成本价必须有授权岗位确认，或提供店长/管理员密码。
+        # 这一步只读校验，不扣库存；先拦掉，避免先扣库存再回滚。
+        price_approver = pos_checkout.assert_price_redlines(
+            session, deduped_items, payload.force_override_pin, actor
+        )
 
         # 3. 处理明细（扣库存、算税、生成流水）
         total_base, total_tax, items_to_create = pos_checkout.prepare_order_items(
@@ -248,6 +254,12 @@ def create_pos_order(
             f"POS venta completada, N°: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
         )
 
+        if price_approver:
+            log_action(
+                session, actor.username, actor.role, "POS_BELOW_COST_APPROVED",
+                f"Venta bajo costo autorizada, N°: {order_no}, autorizado por: {price_approver}"
+            )
+
         return {
             "status": "success",
             "order_no": order_no,
@@ -366,6 +378,7 @@ def get_pos_orders(
 @router.post("/api/pos/orders/{order_id}/refund")
 def refund_pos_order(
     order_id: int,
+    payload: Optional[RefundPayload] = None,
     actor: Actor = Depends(RequirePermission("pos:refund")),
     session: Session = Depends(get_session),
 ):
@@ -375,14 +388,27 @@ def refund_pos_order(
     order_no = order.order_no
 
     try:
-        # 1. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
+        # 1. 高额退款授权：管理员本人放行；店长超过阈值必须输入管理员密码。
+        refund_approver = pos_checkout.assert_refund_redline(
+            session, order, actor, payload.approval_pin if payload else None
+        )
+
+        # 2. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
         pos_checkout.process_refund_transactions(
             session, order, actor.username
         )
 
         session.commit()
         log_action(session, actor.username, actor.role, "POS_REFUND", f"Ejecutar devolución POS, N°: {order_no}")
-        
+        if refund_approver:
+            log_action(
+                session,
+                actor.username,
+                actor.role,
+                "POS_REFUND_HIGH_VALUE_APPROVED",
+                f"Devolución de alto valor autorizada, N°: {order_no}, autorizado por: {refund_approver}",
+            )
+
         return {"status": "success", "message": f"Pedido {order_no} devuelto y stock revertido exitosamente"}
         
     except HTTPException:

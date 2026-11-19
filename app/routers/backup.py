@@ -9,14 +9,14 @@ from sqlmodel import Session
 from app.services.backup import perform_backup, BACKUP_DIR, get_backup_state
 from app.services.db_restore import start_restore_async, get_restore_state
 from app.i18n import t
-from app.deps import Actor, get_current_actor, require_admin
+from app.deps import Actor, get_current_actor, RequirePermission
 from app.database import get_session
 from app.services.audit import log_action
 
 router = APIRouter(tags=["备份"])
 
 
-@router.post("/api/backup/trigger", dependencies=[Depends(require_admin)])
+@router.post("/api/backup/trigger", dependencies=[Depends(RequirePermission("db:maintenance"))])
 def trigger_manual_backup(
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
@@ -31,7 +31,7 @@ def trigger_manual_backup(
     raise HTTPException(status_code=500, detail=t("BACKUP_CREATE_FAILED"))
 
 
-@router.get("/api/backup/list", dependencies=[Depends(require_admin)])
+@router.get("/api/backup/list", dependencies=[Depends(RequirePermission("db:maintenance"))])
 def list_backups():
     if not os.path.exists(BACKUP_DIR):
         return []
@@ -52,13 +52,13 @@ def list_backups():
     return sorted(files, key=lambda x: x["created_at"], reverse=True)
 
 
-@router.get("/api/backup/status", dependencies=[Depends(require_admin)])
+@router.get("/api/backup/status", dependencies=[Depends(RequirePermission("db:maintenance"))])
 def backup_status():
     """自动备份与恢复的实时状态，供前端展示和轮询。"""
     return {"backup": get_backup_state(), "restore": get_restore_state()}
 
 
-@router.get("/api/backup/download/{filename}", dependencies=[Depends(require_admin)])
+@router.get("/api/backup/download/{filename}", dependencies=[Depends(RequirePermission("db:maintenance"))])
 def download_backup(filename: str):
     if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(status_code=400, detail=t("BACKUP_INVALID_FILENAME"))
@@ -68,7 +68,7 @@ def download_backup(filename: str):
     return FileResponse(filepath, media_type="application/octet-stream", filename=filename)
 
 
-@router.post("/api/backup/upload-restore", dependencies=[Depends(require_admin)])
+@router.post("/api/backup/upload-restore", dependencies=[Depends(RequirePermission("db:maintenance"))])
 async def upload_restore_backup(
     file: UploadFile = File(...),
     actor: Actor = Depends(get_current_actor),
@@ -107,7 +107,7 @@ async def upload_restore_backup(
     return {"status": "success", "message": "El proceso de restauración se ha iniciado en segundo plano."}
 
 
-@router.post("/api/backup/restore/{filename}", dependencies=[Depends(require_admin)])
+@router.post("/api/backup/restore/{filename}", dependencies=[Depends(RequirePermission("db:maintenance"))])
 def restore_backup(
     filename: str,
     actor: Actor = Depends(get_current_actor),
@@ -142,6 +142,6 @@ def restore_backup(
     return {"status": "success", "message": "El proceso de restauración se ha iniciado en segundo plano."}
 
 
-@router.get("/api/backup/restore-status", dependencies=[Depends(require_admin)])
+@router.get("/api/backup/restore-status", dependencies=[Depends(RequirePermission("db:maintenance"))])
 def restore_status():
     return get_restore_state()

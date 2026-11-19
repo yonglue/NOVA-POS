@@ -20,6 +20,11 @@ class SystemSettingsPayload(BaseModel):
     address: str
     phone: str
     email: Optional[str] = ""
+    # 安全阈值允许前端按需保存；不传则保留数据库原值。
+    refund_approval_amount_usd: Optional[float] = None
+    refund_approval_ratio_pct: Optional[float] = None
+    purchase_price_alert_pct: Optional[float] = None
+    purchase_price_admin_pct: Optional[float] = None
 
 class BcvRatePayload(BaseModel):
     rate: float
@@ -38,7 +43,11 @@ def get_settings(
         "address": settings.address,
         "phone": settings.phone,
         "email": settings.email,
-        "bcv_rate": settings.bcv_rate
+        "bcv_rate": settings.bcv_rate,
+        "refund_approval_amount_usd": settings.refund_approval_amount_usd,
+        "refund_approval_ratio_pct": settings.refund_approval_ratio_pct,
+        "purchase_price_alert_pct": settings.purchase_price_alert_pct,
+        "purchase_price_admin_pct": settings.purchase_price_admin_pct
     }
 
 @router.post("/api/settings")
@@ -54,6 +63,14 @@ def update_settings(
     settings.address = payload.address
     settings.phone = payload.phone
     settings.email = payload.email
+    if payload.refund_approval_amount_usd is not None:
+        settings.refund_approval_amount_usd = max(0.0, float(payload.refund_approval_amount_usd))
+    if payload.refund_approval_ratio_pct is not None:
+        settings.refund_approval_ratio_pct = max(0.0, min(100.0, float(payload.refund_approval_ratio_pct)))
+    if payload.purchase_price_alert_pct is not None:
+        settings.purchase_price_alert_pct = max(0.0, min(1000.0, float(payload.purchase_price_alert_pct)))
+    if payload.purchase_price_admin_pct is not None:
+        settings.purchase_price_admin_pct = max(0.0, min(1000.0, float(payload.purchase_price_admin_pct)))
     session.add(settings)
     session.commit()
 
@@ -70,7 +87,7 @@ def get_bcv_rate(session: Session = Depends(get_session)):
 def update_bcv_rate(
     payload: BcvRatePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access"))
+    actor: Actor = Depends(RequirePermission("settings:rate_manage"))
 ):
     settings = get_system_settings(session)
     settings.bcv_rate = round(payload.rate, 2)

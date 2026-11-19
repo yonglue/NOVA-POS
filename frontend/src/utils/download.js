@@ -19,7 +19,7 @@ export async function apiDownload(url, fallbackName = "download") {
   try {
     const res = await apiFetch(url);
     if (!res.ok) {
-      if (res.status === 401 || res.status === 403) return;
+      if (res.status === 401 || res.status === 403) return false;
       throw new Error(`${t("common_ext.downloadFailed")} (${res.status})`);
     }
     const blob = await res.blob();
@@ -32,6 +32,7 @@ export async function apiDownload(url, fallbackName = "download") {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
+    return true;
   } catch (e) {
     console.error("[apiDownload]", e);
     window.dispatchEvent(
@@ -39,5 +40,6 @@ export async function apiDownload(url, fallbackName = "download") {
         detail: { message: e.message || t("common_ext.downloadFailed"), status: -1 },
       }),
     );
+    return false;
   }
 }

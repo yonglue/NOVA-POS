@@ -17,7 +17,7 @@
       </Transition>
     </main>
 
-    <!-- 底部导航 (5 个 Tab) -->
+    <!-- 底部导航 (5 个业务 Tab；Mi Perfil 移入右上角头像入口) -->
     <!-- 修复：给底部加上 pb-safe，避免被 iOS 的底部横条遮挡 -->
     <nav
       class="fixed bottom-0 left-0 right-0 bg-surface border-t border-line flex items-center justify-around z-40 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))]"
@@ -48,7 +48,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import GlobalToast from '../components/ui/GlobalToast.vue';
 import { useNotifications } from '../composables/useNotifications';
 
@@ -71,6 +71,7 @@ import MobileOrderHistoryView from "./MobileOrderHistoryView.vue";
 import MobileClientsView from "./MobileClientsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
 import { useI18n } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
 
 useTheme();
 
@@ -170,18 +171,36 @@ const MOBILE_LABELS = {
 };
 
 const { currentLang } = useI18n();
+const { hasPermission, hasAnyPermission } = usePermissions();
 
-const tabs = computed(() => {
-  return getMobileTabs().map((t) => ({
-    key: t.key,
-    label: MOBILE_LABELS[t.labelKey]?.[currentLang.value] || t.labelKey,
-    icon: ICON_MAP[t.iconName],
-    componentKey: t.componentKey,
-  }));
+const canAccessTab = (tab) => {
+  if (tab.requiredPerm && !hasPermission(tab.requiredPerm)) return false;
+  if (tab.requiredPermsAny?.length && !hasAnyPermission(tab.requiredPermsAny)) return false;
+  return true;
+};
+
+const allTabs = computed(() => {
+  return getMobileTabs()
+    .filter(canAccessTab)
+    .map((t) => ({
+      key: t.key,
+      label: MOBILE_LABELS[t.labelKey]?.[currentLang.value] || t.labelKey,
+      icon: ICON_MAP[t.iconName],
+      componentKey: t.componentKey,
+    }));
 });
 
+// Mi Perfil 只作为头像入口，不占底部主 tab。
+const tabs = computed(() => allTabs.value.filter((t) => t.key !== "mine"));
+
+watch(allTabs, (availableTabs) => {
+  if (!availableTabs.some((tab) => tab.key === activeTab.value)) {
+    activeTab.value = availableTabs[0]?.key || "home";
+  }
+}, { immediate: true });
+
 const currentView = computed(() => {
-  const tab = tabs.value.find((t) => t.key === activeTab.value);
+  const tab = allTabs.value.find((t) => t.key === activeTab.value);
   return tab ? VIEW_MAP[tab.componentKey] : null;
 });
 </script>

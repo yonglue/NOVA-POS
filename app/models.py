@@ -10,13 +10,17 @@ from sqlalchemy import Index
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
 
 # 细粒度权限定义
+# procurement:manage / parts:manage 保留为兼容旧账号的总括权限；
+# 新界面按动作授权，总括权限仅作为历史兼容，不再作为岗位模板。
 ALL_PERMISSIONS = [
     "pos:access", "pos:checkout", "pos:refund", "pos:hold", "pos:discount",
-    "parts:view", "parts:manage", "parts:import",
+    "parts:view", "parts:manage", "parts:stock_adjust", "parts:import",
     "clients:view", "clients:manage", "fiado:pay",
-    "quotations:export", "procurement:view", "procurement:manage",
+    "quotations:export", "procurement:view",
+    "procurement:create", "procurement:receive", "procurement:cancel",
+    "procurement:pay", "procurement:suppliers", "procurement:manage",
     "financial:view", "financial:manage", "shift:report", "transactions:history",
-    "settings:manage", "db:maintenance", "users:manage"
+    "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage"
 ]
 
 
@@ -453,6 +457,11 @@ class SystemSettings(SQLModel, table=True):
     phone: str = Field(default="+58 412-0000000")
     email: str = Field(default="tostiyk.ventas@gmail.com")
     bcv_rate: float = Field(default=36.50)
+    # 安全阈值（可在“Respaldos > Empresa”中调整，不能写死在前端）
+    refund_approval_amount_usd: float = Field(default=100.0)
+    refund_approval_ratio_pct: float = Field(default=30.0)
+    purchase_price_alert_pct: float = Field(default=30.0)
+    purchase_price_admin_pct: float = Field(default=50.0)
 
 
 __all__ = [

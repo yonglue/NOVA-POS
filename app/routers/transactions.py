@@ -146,7 +146,7 @@ def get_transactions(
 @router.post("/api/transactions", response_model=InventoryTransaction)
 def create_transaction(
     payload: ManualTransactionPayload, # 🌟 改为接收自定义载荷
-    actor: Actor = Depends(RequirePermission("parts:manage")),
+    actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     session: Session = Depends(get_session),
 ):
     # 🌟 校验类型合法性
@@ -227,7 +227,7 @@ def create_transaction(
 @router.delete("/api/transactions/{tx_id}")
 def delete_transaction(
     tx_id: int,
-    actor: Actor = Depends(RequirePermission("parts:manage")),
+    actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     session: Session = Depends(get_session),
 ):
     tx = session.get(InventoryTransaction, tx_id)

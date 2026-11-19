@@ -159,6 +159,9 @@
               activeTab === 'financial' && hasPermission('financial:view')
             "
           />
+          <ReportsView
+            v-else-if="activeTab === 'reports'"
+          />
           <GastosView
             v-else-if="
               activeTab === 'expenses' && hasPermission('financial:view')
@@ -250,7 +253,7 @@
 
           <BackupView
             v-else-if="
-              activeTab === 'backup' && hasPermission('settings:manage')
+              activeTab === 'backup' && (hasPermission('settings:manage') || hasPermission('db:maintenance'))
             "
             @export-parts="exportPartsExcel"
             @import-parts="handleImportParts"
@@ -500,6 +503,7 @@ const pageTitles = {
   dashboard: { title: 'Resumen', desc: 'Visión general del negocio.' },
   financial: { title: 'Finanzas', desc: 'Gestión de ingresos y gastos.' },
   expenses: { title: 'Gastos', desc: 'Registro de gastos operativos.' },
+  reports: { title: 'Reportes', desc: 'Consulta y exportación de todos los datos del negocio.' },
   parts: { title: 'Inventario', desc: 'Gestiona los productos, existencias y movimientos.' },
   procurement: { title: 'Compras', desc: 'Gestión de proveedores y órdenes de compra.' },
   clients: { title: 'Clientes', desc: 'Directorio de clientes y cuentas por cobrar.' },
@@ -572,6 +576,9 @@ const DashboardView = defineAsyncComponent(
 );
 const FinancialView = defineAsyncComponent(
   () => import("./components/FinancialView.vue"),
+);
+const ReportsView = defineAsyncComponent(
+  () => import("./components/ReportsView.vue"),
 );
 const ProductInventoryView = defineAsyncComponent(
   () => import("./components/ProductInventoryView.vue"),
@@ -823,6 +830,7 @@ const handleExitPos = () => {
     hasPermission("clients:view") ||
     hasPermission("financial:view") ||
     hasPermission("settings:manage") ||
+    hasPermission("db:maintenance") ||
     hasPermission("users:manage") ||
     role === "admin" ||
     role === "super_admin";

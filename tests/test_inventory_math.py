@@ -35,7 +35,7 @@ def test_create_and_receive_po_via_api(client: TestClient, session: Session):
     po_id = res.json().get("po_id")
 
     # 3. 发起 POST 请求：确认收货
-    receive_res = client.post(f"/api/purchase-orders/{po_id}/receive")
+    receive_res = client.post(f"/api/purchase-orders/{po_id}/receive", json={"confirm_price_anomaly": True})
     assert receive_res.status_code == 200, f"收货失败: {receive_res.text}"
 
     # 4. 验证数据库：库存和成本是否精准联动

@@ -1,6 +1,7 @@
 // 权限判定 + 默认落地页决策。
 // 依赖 useAuth 单例暴露的 currentUserObj，与 App.vue 内部状态保持同源。
 import { useAuth } from "./useAuth";
+import { LEGACY_PERMISSION_EXPANSIONS } from "../utils/staffPermissions";
 
 export function usePermissions() {
   const { currentUserObj } = useAuth();
@@ -12,13 +13,25 @@ export function usePermissions() {
     const perms = currentUserObj.value?.permissions || [];
     if (role === "super_admin" || role === "admin" || perms.includes("*"))
       return true;
-    return perms.includes(permKey);
+    if (perms.includes(permKey)) return true;
+    // 兼容旧账号：总括权限仍然放行其覆盖的动作权限。
+    return Object.entries(LEGACY_PERMISSION_EXPANSIONS).some(
+      ([umbrella, children]) => perms.includes(umbrella) && children.includes(permKey),
+    );
   };
+
+  const hasAnyPermission = (permKeys = []) =>
+    permKeys.some((key) => hasPermission(key));
 
   // 获取用户默认应当进入的页面
   const getDefaultAllowedTab = () => {
     const role = currentUserObj.value?.role || "staff";
     if (role === "super_admin" || role === "admin") return "dashboard";
+
+    // 岗位模板的默认落点，避免仓库/会计落到不相关的第一个页面。
+    if (role === "warehouse" && hasPermission("parts:view")) return "parts";
+    if (role === "accountant" && hasPermission("financial:view")) return "financial";
+    if (role === "cashier" && hasPermission("pos:access")) return "desk";
 
     if (hasPermission("parts:view")) return "parts";
     if (hasPermission("clients:view")) return "clients";
@@ -30,5 +43,5 @@ export function usePermissions() {
     return "dashboard";
   };
 
-  return { hasPermission, getDefaultAllowedTab };
+  return { hasPermission, hasAnyPermission, getDefaultAllowedTab };
 }

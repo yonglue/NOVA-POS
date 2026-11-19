@@ -52,7 +52,7 @@
       <!-- 右侧：操作按钮 -->
       <div class="flex items-center gap-3 shrink-0">
         <AppButton variant="secondary" size="md" :icon="Download" @click="handleExport">{{ tExt.exportExcel }}</AppButton>
-        <AppButton variant="primary" size="md" :icon="Plus" @click="$emit('open-tx-modal')">{{ tExt.newTx }}</AppButton>
+        <AppButton v-if="canAdjustStock" variant="primary" size="md" :icon="Plus" @click="$emit('open-tx-modal')">{{ tExt.newTx }}</AppButton>
       </div>
     </div>
 
@@ -98,7 +98,7 @@
           </template>
           <template #cell-action="{ row: tx }">
             <div @click.stop>
-              <ActionButton v-if="tx.type !== 'REFUND'" icon="Trash2" color="rose" :tooltip="tExt.btnDelete" @click="$emit('delete-tx', tx)" />
+              <ActionButton v-if="tx.type !== 'REFUND' && canAdjustStock" icon="Trash2" color="rose" :tooltip="tExt.btnDelete" @click="$emit('delete-tx', tx)" />
             </div>
           </template>
         </BaseTable>
@@ -256,12 +256,15 @@ import BaseLabel from "./ui/BaseLabel.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
+import { usePermissions } from "../composables/usePermissions";
 const txSearchQuery = ref("");
 const selectedCategory = ref("ALL");
 const txMinAmount = ref("");
 const txMaxAmount = ref("");
 const txStartDate = ref("");
 const txEndDate = ref("");
+const { hasPermission } = usePermissions();
+const canAdjustStock = hasPermission("parts:stock_adjust");
 
 import {
   ClipboardList,

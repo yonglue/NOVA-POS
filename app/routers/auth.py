@@ -15,8 +15,8 @@ from app.config import (
     TRUST_PROXY,
 )
 from app.database import get_session
-from app.deps import Actor, get_current_actor, require_admin # 🌟 引入 require_admin
-from app.models import AdminUser, StaffUser
+from app.deps import Actor, get_current_actor, RequirePermission, has_permission, PERMISSION_IMPLICATIONS
+from app.models import AdminUser, StaffUser, ALL_PERMISSIONS
 from app.schemas import CreateStaffPayload, LoginPayload, ResetPasswordPayload
 from app.security import (
     create_access_token,
@@ -32,6 +32,30 @@ from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["鉴权与员工"])
+
+STAFF_ROLES = {"staff", "cashier", "warehouse", "manager", "accountant"}
+
+
+def _validate_staff_grants(actor: Actor, role: str, permissions: list[str]) -> None:
+    """非管理员只能授予自己已经拥有的权限，防止通过员工管理越权。"""
+    if role not in STAFF_ROLES:
+        raise HTTPException(status_code=400, detail="Rol de empleado inválido")
+
+    if actor.role in ("super_admin", "admin"):
+        return
+
+    for permission in permissions:
+        if permission not in ALL_PERMISSIONS:
+            raise HTTPException(status_code=400, detail=f"Permiso inválido: {permission}")
+        if has_permission(actor, permission):
+            continue
+        implied = PERMISSION_IMPLICATIONS.get(permission)
+        if implied and all(has_permission(actor, child) for child in implied):
+            continue
+        raise HTTPException(
+            status_code=403,
+            detail=f"No puede otorgar un permiso que no posee: {permission}",
+        )
 
 
 def _client_ip(request: Request) -> str:
@@ -157,7 +181,7 @@ def get_current_me(
 
 @router.get("/api/staff")
 def get_staff_list(
-    actor: Actor = Depends(require_admin), # 🌟 修复：仅管理员可见
+    actor: Actor = Depends(RequirePermission("users:manage")),
     session: Session = Depends(get_session),
 ):
     staffs = session.exec(select(StaffUser)).all()
@@ -180,14 +204,15 @@ def get_staff_list(
 @router.post("/api/staff")
 def create_staff(
     payload: CreateStaffPayload,
-    actor: Actor = Depends(require_admin), # 🌟 修复：仅管理员可操作
+    actor: Actor = Depends(RequirePermission("users:manage")),
     session: Session = Depends(get_session),
 ):
     existing = session.exec(select(StaffUser).where(StaffUser.username == payload.username)).first()
     if existing:
         raise HTTPException(status_code=400, detail=t("AUTH_STAFF_EXISTS"))
 
-    permissions_list = getattr(payload, "permissions", [])
+    permissions_list = getattr(payload, "permissions", []) or []
+    _validate_staff_grants(actor, payload.role, permissions_list)
     
     new_staff = StaffUser(
         username=payload.username,
@@ -219,7 +244,7 @@ class ChangePasswordPayload(BaseModel):
 @router.delete("/api/staff/{staff_id}")
 def delete_staff(
     staff_id: int,
-    actor: Actor = Depends(require_admin),
+    actor: Actor = Depends(RequirePermission("users:manage")),
     session: Session = Depends(get_session),
 ):
     """删除员工（仅限管理员）"""
@@ -243,7 +268,7 @@ def delete_staff(
 def update_staff(
     staff_id: int,
     payload: dict,
-    actor: Actor = Depends(require_admin),
+    actor: Actor = Depends(RequirePermission("users:manage")),
     session: Session = Depends(get_session),
 ):
     """更新员工的密码、角色或权限（仅限管理员）"""
@@ -251,14 +276,21 @@ def update_staff(
     if not staff:
         raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
 
-    # 更新角色
+    next_role = payload.get("role", staff.role)
+    next_permissions = payload.get("permissions", None)
+    if next_permissions is None:
+        try:
+            next_permissions = json.loads(staff.permissions_json or "[]")
+        except Exception:
+            next_permissions = []
+
+    _validate_staff_grants(actor, next_role, next_permissions)
+
     if "role" in payload:
-        staff.role = payload["role"]
-        
-    # 更新权限
+        staff.role = next_role
+
     if "permissions" in payload:
-        import json
-        staff.permissions_json = json.dumps(payload["permissions"])
+        staff.permissions_json = json.dumps(next_permissions)
 
     # 只有当密码不为空时才更新密码
     if payload.get("password"):
@@ -283,7 +315,7 @@ def change_password(
     actor: Actor = Depends(get_current_actor),
 ):
     # 查找当前用户（正确导入 AdminUser 和 StaffUser）
-    from app.models import AdminUser, StaffUser
+    from app.models import AdminUser, StaffUser, ALL_PERMISSIONS
     
     user = session.exec(select(AdminUser).where(AdminUser.username == actor.username)).first()
     if not user:

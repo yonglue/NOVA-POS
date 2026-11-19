@@ -1,11 +1,18 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-8">
-    <header class="px-5 pt-8 pb-6">
-      <h1 class="text-2xl font-black text-primary flex items-center gap-2">
-        <Settings :size="22" class="text-accent shrink-0" />
-        <span>{{ labels.title }}</span>
-      </h1>
-      <p class="text-xs text-muted mt-1">{{ labels.subtitle }}</p>
+    <header class="px-5 pt-6 pb-6">
+      <div class="flex items-start gap-2">
+        <button @click="backHome" class="-ml-2 shrink-0 rounded-full p-2 text-muted active:scale-90" aria-label="Volver">
+          <ArrowLeft :size="20" />
+        </button>
+        <div class="min-w-0">
+          <h1 class="flex items-center gap-2 text-2xl font-black text-primary">
+            <Settings :size="22" class="shrink-0 text-accent" />
+            <span>{{ labels.title }}</span>
+          </h1>
+          <p class="mt-1 text-xs text-muted">{{ labels.subtitle }}</p>
+        </div>
+      </div>
     </header>
 
     <!-- 用户信息卡片 -->
@@ -112,7 +119,7 @@
 
 <script setup>
 import { computed, ref, defineAsyncComponent } from "vue";
-import { Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
+import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
 import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
@@ -126,13 +133,14 @@ const labels = localizeReactive({
   preferences: "Preferencias",
   darkMode: "Modo Oscuro",
   logout: "Cerrar Sesión",
-  unknown: "Unknown",
-  staff: "Staff",
-  superAdmin: "Super Admin",
-  admin: "Admin",
-  manager: "Manager",
-  cashier: "Cashier",
-  warehouse: "Warehouse",
+  unknown: "Desconocido",
+  staff: "Empleado",
+  superAdmin: "Superadministrador",
+  admin: "Administrador",
+  manager: "Gerente",
+  cashier: "Cajero",
+  warehouse: "Almacén",
+  accountant: "Contador",
 })
 
 const { isDark, setTheme } = useTheme();
@@ -142,6 +150,10 @@ const userInitial = computed(() =>
   (currentUserObj.value?.username || "U").charAt(0).toUpperCase(),
 );
 
+const backHome = () => {
+  window.dispatchEvent(new CustomEvent("switch-mobile-tab", { detail: "home" }));
+};
+
 const roleLabel = computed(() => {
   const role = currentUserObj.value?.role;
   const map = {
@@ -150,6 +162,7 @@ const roleLabel = computed(() => {
     manager: labels.manager,
     cashier: labels.cashier,
     warehouse: labels.warehouse,
+    accountant: labels.accountant,
   };
   return map[role] || labels.staff;
 });

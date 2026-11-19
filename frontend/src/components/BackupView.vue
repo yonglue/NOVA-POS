@@ -49,6 +49,31 @@
           </div>
         </div>
 
+        <div class="border-t border-line pt-5 space-y-4">
+          <div>
+            <h4 class="text-sm font-black text-primary">{{ $tv("Seguridad operativa") }}</h4>
+            <p class="mt-1 text-xs text-muted">{{ $tv("Estos límites se aplican a devoluciones y recepciones de compra.") }}</p>
+          </div>
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Límite de devolución (USD)") }}</label>
+              <input v-model.number="settings.refund_approval_amount_usd" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Devolución: % mínimo de la orden") }}</label>
+              <input v-model.number="settings.refund_approval_ratio_pct" type="number" min="0" max="100" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Alerta de precio de compra (%)") }}</label>
+              <input v-model.number="settings.purchase_price_alert_pct" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Autorización admin precio (%)") }}</label>
+              <input v-model.number="settings.purchase_price_admin_pct" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+            </div>
+          </div>
+        </div>
+
         <div class="flex justify-end pt-4 border-t border-line">
           <AppButton variant="primary" size="md" :icon="Save" @click="saveSettings">
             {{ tExt.btnSaveSettings }}
@@ -80,17 +105,18 @@
             <div class="flex items-center gap-3">
               <div class="relative flex-1">
                 <span class="absolute left-4 top-3 text-sm font-bold text-muted">{{ $tv('Bs.') }}</span>
-                <input v-model.number="rateInput" type="number" step="0.01" class="w-full bg-surface border border-line rounded-xl pl-12 pr-4 py-2.5 text-lg outline-none focus:border-accent font-black font-mono text-primary transition-colors" />
+                <input v-model.number="rateInput" type="number" step="0.01" :disabled="!canManageRate" class="w-full bg-surface border border-line rounded-xl pl-12 pr-4 py-2.5 text-lg outline-none focus:border-accent font-black font-mono text-primary transition-colors disabled:opacity-60 disabled:cursor-not-allowed" />
               </div>
               <div class="text-xs font-bold text-muted whitespace-nowrap">/ 1 USD</div>
             </div>
           </div>
 
           <div class="flex gap-2 mt-4 pt-4 border-t border-line">
-            <AppButton variant="primary" size="md" class="flex-1" :icon="Save" @click="saveRate">
+            <AppButton v-if="canManageRate" variant="primary" size="md" class="flex-1" :icon="Save" @click="saveRate">
               {{ tExt.btnSaveRate }}
             </AppButton>
             <AppButton
+              v-if="canManageRate"
               variant="secondary"
               size="md"
               :loading="isFetchingRate"
@@ -455,6 +481,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, apiUrl, readApiError, formatApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { useInventory } from "../composables/useInventory";
+import { usePermissions } from "../composables/usePermissions";
 import ConfirmDialog from "./ConfirmDialog.vue";
 
 defineEmits(["export-parts", "export-clients", "download-db"]);
@@ -462,6 +489,8 @@ defineEmits(["export-parts", "export-clients", "download-db"]);
 const { t } = useI18n();
 const { showToast } = useNotifications();
 const { bcvRate, updateBcvRate } = useInventory();
+const { hasPermission } = usePermissions();
+const canManageRate = hasPermission("settings:rate_manage");
 
 const activeTab = ref("empresa");
 const tabs = [
@@ -476,7 +505,17 @@ const tabs = [
 
 const rateInput = ref(36.5);
 const isFetchingRate = ref(false);
-const settings = ref({ company_name: "", rif: "", address: "", phone: "", email: "" });
+const settings = ref({
+  company_name: "",
+  rif: "",
+  address: "",
+  phone: "",
+  email: "",
+  refund_approval_amount_usd: 100,
+  refund_approval_ratio_pct: 30,
+  purchase_price_alert_pct: 30,
+  purchase_price_admin_pct: 50,
+});
 const backupList = ref([]);
 const isBackingUp = ref(false);
 const showCleanupModal = ref(false);

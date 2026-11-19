@@ -104,6 +104,9 @@ class ReceivePurchaseOrderRequest(BaseModel):
     # 兼容旧调用：POST body 为 {} 或缺省 items 时按“收剩余全部”处理。
     items: List[ReceivePurchaseOrderItem] = Field(default_factory=list)
     notes: Optional[str] = Field(default=None, max_length=1000)
+    # 采购价异常：前端确认后传 true；超过管理员红线时还需 approval_pin。
+    confirm_price_anomaly: bool = False
+    approval_pin: Optional[str] = Field(default=None, max_length=100)
 
 
 # ──────────────────────────── 供应商付款 ────────────────────────────
@@ -137,7 +140,14 @@ class POSOrderCreatePayload(BaseModel):
     igtf_amount: NonNegativeMoney = Decimal("0.00")
     # 幂等键：前端一次结算生成一个 UUID，重试时复用
     request_id: Optional[str] = Field(default=None, max_length=64)
+    # 低于成本价销售时，非授权岗位需要输入店长/管理员密码；授权岗位可留空。
+    force_override_pin: Optional[str] = Field(default=None, max_length=100)
     items: List[POSItemPayload]
+
+
+class RefundPayload(BaseModel):
+    # 高额退款时，店长必须输入管理员密码；管理员本人操作可留空。
+    approval_pin: Optional[str] = Field(default=None, max_length=100)
 
 
 class HeldOrderCreatePayload(BaseModel):

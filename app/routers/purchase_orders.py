@@ -66,7 +66,7 @@ def get_suppliers(
 def create_supplier(
     payload: SupplierCreatePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("procurement:manage"))
+    actor: Actor = Depends(RequirePermission("procurement:suppliers"))
 ):
     """新建供应商"""
     existing = session.exec(select(Supplier).where(Supplier.name == payload.name)).first()
@@ -91,7 +91,7 @@ def update_supplier(
     supplier_id: int,
     payload: SupplierUpdatePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("procurement:manage"))
+    actor: Actor = Depends(RequirePermission("procurement:suppliers"))
 ):
     """修改供应商"""
     sup = session.get(Supplier, supplier_id)
@@ -118,7 +118,7 @@ def update_supplier(
 def delete_supplier(
     supplier_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("procurement:manage"))
+    actor: Actor = Depends(RequirePermission("procurement:suppliers"))
 ):
     """删除供应商（带有安全检查）"""
     sup = session.get(Supplier, supplier_id)
@@ -143,7 +143,7 @@ def pay_supplier(
     supplier_id: int,
     payload: SupplierPaymentPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("procurement:manage")),
+    actor: Actor = Depends(RequirePermission("procurement:pay")),
 ):
     sup = session.get(Supplier, supplier_id)
     if not sup:
@@ -258,7 +258,7 @@ def pay_supplier(
 @router.post("/api/purchase-orders")
 def create_purchase_order(
     payload: CreatePurchaseOrderRequest,
-    actor: Actor = Depends(RequirePermission("procurement:manage")),
+    actor: Actor = Depends(RequirePermission("procurement:create")),
     session: Session = Depends(get_session),
 ):
     supplier_name = payload.supplier_name.strip()
@@ -328,7 +328,7 @@ def create_purchase_order(
 def cancel_purchase_order(
     po_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("procurement:manage"))
+    actor: Actor = Depends(RequirePermission("procurement:cancel"))
 ):
     po = session.get(PurchaseOrder, po_id)
     if not po:
@@ -348,7 +348,7 @@ def cancel_purchase_order(
 def receive_purchase_order(
     po_id: int,
     payload: Optional[ReceivePurchaseOrderRequest] = None,
-    actor: Actor = Depends(RequirePermission("procurement:manage")),
+    actor: Actor = Depends(RequirePermission("procurement:receive")),
     session: Session = Depends(get_session),
 ):
     """收货：支持整单收货和部分收货；库存/成本/应付只按实收数量入账。"""
@@ -435,6 +435,15 @@ def receive_purchase_order(
         if not receive_rows:
             raise HTTPException(status_code=400, detail=t("PO_RECEIVE_EMPTY"))
 
+        # 价格红线：异常先拦，确认后才允许真正加库存/成本。
+        price_approver = purchase_receive.assert_price_anomalies(
+            session,
+            receive_rows,
+            actor,
+            bool(payload and payload.confirm_price_anomaly),
+            payload.approval_pin if payload else None,
+        )
+
         for row in receive_rows:
             item = row["item"]
             purchase_receive.process_part_receive(
@@ -489,6 +498,15 @@ def receive_purchase_order(
         session.commit()
 
         status_label = "completa" if fully_received else "parcial"
+        if price_approver:
+            log_action(
+                session=session,
+                username=actor.username,
+                role=actor.role,
+                action="PURCHASE_PRICE_ANOMALY_APPROVED",
+                details=f"Recepción con precio anormal autorizada, N°: {po.po_no}, autorizado por: {price_approver}",
+            )
+
         log_action(
             session=session,
             username=actor.username,

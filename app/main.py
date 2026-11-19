@@ -41,6 +41,8 @@ from app.routers import (
     purchase_orders,
     quotations,
     reports,
+    report_center,
+    report_exports,
     transactions,
     settings,
     aging,
@@ -234,6 +236,8 @@ app.include_router(clients.router)
 app.include_router(transactions.router)
 app.include_router(quotations.router)
 app.include_router(reports.router)
+app.include_router(report_center.router)
+app.include_router(report_exports.router)
 app.include_router(exports.router)
 app.include_router(auth.router)
 app.include_router(audit_logs.router)
