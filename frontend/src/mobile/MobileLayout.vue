@@ -9,6 +9,7 @@
         <!-- 修复：给顶部加上 pt-safe，避免内容顶进状态栏 -->
         <div
           :key="activeTab"
+          ref="scrollContainer"
           class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
         >
           <component :is="currentView" v-if="currentView" :initialOrderId="targetOrderId" />
@@ -70,6 +71,37 @@ import MobileSettingsView from "./MobileSettingsView.vue";
 import { useI18n } from "../composables/useI18n";
 
 useTheme();
+
+const scrollContainer = ref(null);
+
+const scrollToTop = () => {
+  const container = scrollContainer.value;
+  if (!container || container.scrollTop <= 0) return;
+  container.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+// Tocar la franja superior de la pantalla (título/zona segura) vuelve arriba.
+// Se usa un listener global en vez de un overlay para no bloquear avatar,
+// botones de escaneo, filtros ni ningún control del encabezado.
+const handleTopEdgeTap = (event) => {
+  const container = scrollContainer.value;
+  if (!container || container.scrollTop <= 0) return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest("button, a, input, textarea, select, label, [role='button'], [data-mobile-no-top]")) {
+    return;
+  }
+  const safeTop = parseFloat(getComputedStyle(container).paddingTop) || 0;
+  if (event.clientY > safeTop + 20) return;
+  scrollToTop();
+};
+
+onMounted(() => {
+  document.addEventListener("click", handleTopEdgeTap, true);
+});
+onUnmounted(() => {
+  document.removeEventListener("click", handleTopEdgeTap, true);
+});
 
 const handleTabChange = (key) => {
   targetOrderId.value = null; // 🌟 手动点击底部导航时，清空接力单号
