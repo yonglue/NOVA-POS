@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tos
+          POSTGRES_PASSWORD: ci_test_pw
+          POSTGRES_DB: tos_erp_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tos -d tos_erp_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # 应用自身的库：迁移、备份演练用它
+      TK_DATABASE_URL: postgresql+psycopg://tos:ci_test_pw@localhost:5432/tos_erp_ci
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify Alembic migration chain + schema drift (PostgreSQL)
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - name: Backup & Restore Drill (DBA verification)
+        run: python scripts/drill_backup_restore.py
+
+      # 1) SQLite 冒烟：最快暴露语法/导入错误，同时验证 SQLite 兼容迁移
+      - name: pytest (SQLite smoke)
+        run: pytest tests/ -q -x
+
+      # 2) PostgreSQL 权威：TEST_DB_URL 决定测试方言（tests/conftest.py），
+      #    tests/test_env_contract.py 会断言"确实跑在 PG 上"，防止静默回退。
+      #    注意：该用例集会对 TEST_DB_URL 指向的库执行 drop_all，
+      #    所以这里指向 CI 专用库，绝不能指向共享库。
+      - name: pytest (PostgreSQL + coverage)
+        env:
+          TEST_DB_URL: postgresql+psycopg://tos:ci_test_pw@localhost:5432/tos_erp_ci
+          TK_TEST_REDIS_URL: redis://localhost:6379/15
+        run: pytest tests/ -q --cov=app --cov-report=term --cov-fail-under=50
+
+      # 3) SQLite 外键强制：验证 TK_SQLITE_FK=1 时外键真的生效。
+      #    本地默认关闭（快速迭代），CI 显式开启跑一遍作为安全网。
+      - name: pytest (SQLite + FK enforced)
+        env:
+          TK_SQLITE_FK: "1"
+        run: pytest tests/test_sqlite_fk.py -v
+
+  frontend:
+    name: Frontend (build + size)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install deps
+        working-directory: frontend
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            echo "WARN: no lockfile, fallback to npm install"
+            npm install
+          fi
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Check bundle size
+        run: python3 scripts/check_bundle_size.py frontend/dist

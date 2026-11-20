@@ -1,0 +1,138 @@
+<script setup>
+import { useI18n } from "../../composables/useI18n";
+import { apiUrl } from "../../utils/api";
+import { formatMoney } from "../../utils/money";
+
+defineProps({
+  part: { type: Object, required: true },
+});
+
+const emit = defineEmits(["open-gallery"]);
+const { t } = useI18n();
+
+// 单位防乱码与兜底
+const normalizeUnit = (unit) => {
+  if (unit === "个") return "Unidad";
+  if (unit === "箱") return "Caja";
+  return unit || "Unidad";
+};
+
+const parseImages = (imageUrlStr) => {
+  if (!imageUrlStr) return [];
+  try {
+    const parsed = JSON.parse(imageUrlStr);
+    if (Array.isArray(parsed)) return parsed.slice(0, 5);
+  } catch (e) {
+    if (imageUrlStr.startsWith("http") || imageUrlStr.startsWith("/uploads/"))
+      return [imageUrlStr];
+  }
+  return [];
+};
+
+const formatMarginPct = (price, cost) => {
+  const p = Number(price) || 0;
+  const c = Number(cost) || 0;
+  if (p <= 0 || c <= 0) return null;
+  return +(((p - c) / p) * 100).toFixed(2);
+};
+</script>
+
+<template>
+  <div class="space-y-6">
+    <!-- 图片展示区 -->
+    <div v-if="parseImages(part.image_url).length > 0" class="flex flex-wrap gap-3">
+      <div
+        v-for="(img, idx) in parseImages(part.image_url)"
+        :key="idx"
+        @click="emit('open-gallery', parseImages(part.image_url), idx)"
+        class="w-24 h-24 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 hover:shadow-md transition-all"
+      >
+        <img :src="img.startsWith('http') ? img : apiUrl(img)" alt="Imagen del repuesto" class="w-full h-full object-cover" />
+      </div>
+    </div>
+    <div v-else class="w-full h-28 rounded-xl bg-surface-raised/50 border border-dashed border-line flex items-center justify-center text-muted text-sm shadow-inner">
+      {{ t.inventory.noImage }}
+    </div>
+
+    <!-- 商品主标题 -->
+    <div>
+      <h2 class="text-2xl font-black text-primary leading-tight">{{ part.name }}</h2>
+      <div class="flex items-center gap-2 mt-2">
+        <span class="font-mono text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md">{{ part.oem }}</span>
+        <span v-if="part.brand" class="text-xs font-bold text-muted uppercase tracking-wider">{{ part.brand }}</span>
+        <span v-if="part.category" class="text-xs text-muted">| {{ part.category }}</span>
+      </div>
+    </div>
+
+    <!-- 核心数据卡片（售价 & 库存） -->
+    <div class="grid grid-cols-2 gap-4">
+      <div class="bg-accent/5 border border-accent/20 p-5 rounded-2xl">
+        <p class="text-xs font-bold text-accent uppercase tracking-widest mb-1">{{ $tv("Precio Venta") }}</p>
+        <p class="text-3xl font-black text-accent font-mono">{{ formatMoney(part.price) }}</p>
+      </div>
+      <div class="bg-surface-raised border border-line p-5 rounded-2xl shadow-xs">
+        <p class="text-xs font-bold text-muted uppercase tracking-widest mb-1">{{ $tv("Stock Actual") }}</p>
+        <div class="flex items-baseline gap-1.5">
+          <p class="text-3xl font-black font-mono" :class="part.stock <= 5 ? 'text-danger' : 'text-primary'">
+            {{ part.stock }}
+          </p>
+          <span class="text-sm font-bold text-secondary">{{ normalizeUnit(part.base_unit) }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 其他详细信息 -->
+    <div class="grid grid-cols-2 gap-x-8 gap-y-5 text-sm bg-surface p-6 rounded-2xl border border-line shadow-xs">
+      <!-- 成本 -->
+      <div>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Costo Unitario') }}</p>
+        <p class="font-mono font-bold text-warning">{{ formatMoney(part.cost_price) }}</p>
+      </div>
+      
+      <!-- 利润 -->
+      <div>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Ganancia') }}</p>
+        <p class="font-mono font-bold" :class="(part.price - part.cost_price) > 0 ? 'text-success' : 'text-danger'">
+          {{ formatMoney((part.price || 0) - (part.cost_price || 0)) }}
+          <span class="text-xs text-muted ml-1">({{ formatMarginPct(part.price, part.cost_price) }}%)</span>
+        </p>
+      </div>
+
+      <!-- 批发价 -->
+      <div>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayorista') }}</p>
+        <p class="font-mono font-bold text-primary">{{ formatMoney(part.mayorista_price) }}</p>
+      </div>
+
+      <!-- 库位 -->
+      <div>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Ubicación</p>
+        <p class="font-mono font-bold text-primary">{{ part.bin_location || '-' }}</p>
+      </div>
+
+      <!-- 包装单位 -->
+      <div>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Unidad de Empaque') }}</p>
+        <p class="font-bold text-primary">
+          <!-- 如果换算率是1，说明没配好，就只显示单位 -->
+          {{ normalizeUnit(part.packaging_unit) }} 
+          <span v-if="part.packaging_qty > 1" class="text-muted text-xs">
+            ({{ part.packaging_qty }} {{ normalizeUnit(part.base_unit) }})
+          </span>
+        </p>
+      </div>
+
+      <!-- 条码 (如果有) -->
+      <div v-if="part.barcode">
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Código de Barras') }}</p>
+        <p class="font-mono text-primary">{{ part.barcode }}</p>
+      </div>
+    </div>
+
+    <!-- 备注 -->
+    <div v-if="part.cross_references" class="bg-surface p-5 rounded-2xl border border-line shadow-xs">
+      <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('Notas Adicionales') }}</p>
+      <p class="text-sm text-secondary whitespace-pre-wrap">{{ part.cross_references }}</p>
+    </div>
+  </div>
+</template>

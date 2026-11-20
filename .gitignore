@@ -1,0 +1,110 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+
+# 证书与密钥
+*.pem
+!keys/license_public.pem
+*.key
+
+# 本地数据库/日志
+*.db
+*.sqlite3
+*.log
+logs/
+pytest_report.log
+
+# 临时文件
+print_temp.bin
+tree.txt
+tree_after.txt
+
+# 敏感文件（绝不入仓库）
+.env
+.env.*
+!.env.example
+.jwt_secret
+*.secret
+
+# 运行时数据
+backups/
+uploads/
+.archive/
+
+# macOS / IDE
+.DS_Store
+**/.DS_Store
+.vscode/
+
+# 备份脚本产物
+*.bak
+*~
+
+# Playwright 根目录输出
+test-results/
+playwright-report/
+
+# 防止根目录误生成 Node 依赖文件（前端依赖在 frontend/）
+/package.json
+/package-lock.json
+.pgdata/
+frontend/test-results/
+frontend/playwright-report/
+# OS generated
+.DS_Store
+
+# Logs
+*.log
+
+# Test artifacts
+.pytest_cache/
+test-results/
+playwright-report/
+
+# Deprecated
+tos_erp.db
+
+# ── 测试/覆盖产物 ──
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+
+# ── 重构期间临时备份目录（git 已追踪所以历史仍在） ──
+_refactor_*/
+
+# ── 根目录散落的实验脚本（正式测试在 tests/） ──
+/test_*.py
+/test_*.png
+
+# ── 生产密钥与部署临时文件 ──
+.env
+**/.env
+**/.env.bak*
+**/*.bak
+**/*.bak2
+deploy/.env
+deploy/.env.*
+!deploy/.env.production.example
+keys/*.enc
+build/
+dist/
+
+# 备份加密密钥（绝不提交）
+.backup_key
+
+# ── 客户 License 与发布产物（绝不提交） ──
+/license.json
+/license_*.json
+/release/
+deploy/redist/*.exe
+build_setup/

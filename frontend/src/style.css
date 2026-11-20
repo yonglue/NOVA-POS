@@ -1,0 +1,737 @@
+@import "tailwindcss";
+
+/* Tailwind v4：用 class 切换深色模式 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   1. 设计令牌 —— 全站唯一色彩/圆角/密度来源
+   --------------------------------------------------------------------------
+   规则：
+   - 组件只允许使用语义类名（bg-surface / text-primary / border-line ...），
+     禁止写死色值、禁止 bg-white。
+   - 深色模式默认不需要 dark: 变体（token 自动切换）。唯一例外是状态色的
+     半透明叠加（如徽章 bg-emerald-500/10），允许成对写 dark: 变体。
+   - 圆角只有两档：control = 6px、card = 10px。别再引入第三档。
+   ========================================================================== */
+@theme {
+  /* ----- 表面层级 ----- */
+  --color-surface: #ffffff;        /* 页面/卡片底 */
+  --color-surface-raised: #f8fafc; /* 次级底（输入框、工具栏） */
+  --color-surface-muted: #f1f5f9;  /* 更沉（表头、悬浮态） */
+  --color-surface-sunken: #f1f5f9; /* 历史别名，指向 muted，勿另起一档 */
+
+  /* ----- 文字层级 ----- */
+  --color-primary: #0f172a;
+  --color-secondary: #475569;
+  --color-muted: #64748b;
+
+  /* ----- 边框层级 ----- */
+  --color-line: #e2e8f0;
+  --color-line-strong: #cbd5e1;
+
+  /* ----- 品牌色 ----- */
+  --color-accent: #1d4ed8;
+  --color-accent-hover: #1e40af;
+
+  /* ----- 深色信息头（明暗主题都需要深底浅字）----- */
+  --color-hero: #0f172a;
+  --color-hero-soft: #1e293b;
+
+  /* ----- 遮罩（弹窗背景）----- */
+  --color-scrim: rgba(15, 23, 42, 0.55);
+
+  /* ----- 状态色 ----- */
+  --color-danger: #dc2626;
+  --color-success: #059669;
+  --color-warning: #d97706;
+  --color-info: #0284c7;
+
+  /* ----- 圆角：只保留 6 / 10 两档 ----- */
+  --radius-sm: 4px;
+  --radius-md: 6px;   /* control */
+  --radius-lg: 6px;   /* control（历史类名指向同一档） */
+  --radius-xl: 10px;  /* card */
+  --radius-2xl: 10px; /* 归并到 card 档，避免出现第三档 */
+  --radius-3xl: 10px;
+
+  /* ----- ERP 高密度基线（组件与全局样式共用） ----- */
+  --erp-row-height: 32px;      /* 表格行高（含 24px 行内操作按钮时约 33px） */
+  --erp-control-height: 34px;  /* 输入框/下拉框/中号按钮基线 */
+  --erp-font-size: 13px;       /* 正文 */
+  --erp-header-font-size: 11px; /* 表头 */
+}
+
+/* 深色模式：只覆盖值，不改类名 */
+.dark {
+  --color-scrim: rgba(2, 6, 23, 0.72);
+
+  --color-surface: #1e293b;
+  --color-surface-raised: #1e293b;
+  --color-surface-muted: #334155;
+  --color-surface-sunken: #020617;
+
+  --color-primary: #f1f5f9;
+  --color-secondary: #cbd5e1;
+  --color-muted: #94a3b8;
+
+  --color-line: #334155;
+  --color-line-strong: #475569;
+
+  --color-accent: #3b82f6;
+  --color-accent-hover: #60a5fa;
+
+  --color-danger: #ef4444;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-info: #38bdf8;
+}
+
+/* ==========================================================================
+   2. 基础层：页面底色、滚动条、表单与表格的密度基线
+   --------------------------------------------------------------------------
+   全部放在 @layer base 且不使用 !important —— 业务组件里的工具类可以正常覆盖，
+   共享组件（BaseTable / AppButton ...）的设计意图不再被全局样式劫持。
+   ========================================================================== */
+@layer base {
+  :root {
+    --background: #f8fafc;
+    --foreground: #0f172a;
+  }
+  .dark {
+    --background: #0f172a;
+    --foreground: #f1f5f9;
+  }
+
+  html {
+    background-color: var(--background);
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    scrollbar-gutter: stable;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family:
+      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+      Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -0.011em;
+    font-variant-numeric: tabular-nums;
+    transition:
+      background-color 0.3s ease,
+      color 0.3s ease;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-muted);
+  }
+
+  /* ----- 表单控件：统一 34px 高 / 13px 字 ----- */
+  /* 复选框/单选框跟随主题（原生控件在深色下会露白底，必须自绘外观） */
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 4px;
+    background-color: var(--color-surface-raised);
+    cursor: pointer;
+    position: relative;
+    transition: background-color 0.12s, border-color 0.12s;
+  }
+  input[type="radio"] {
+    border-radius: 9999px;
+  }
+  input[type="checkbox"]:hover,
+  input[type="radio"]:hover {
+    border-color: var(--color-accent);
+  }
+  input[type="checkbox"]:checked,
+  input[type="radio"]:checked {
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+  /* 对勾 */
+  input[type="checkbox"]:checked::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 1px;
+    width: 6px;
+    height: 10px;
+    border-right: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(45deg);
+  }
+  /* 圆点 */
+  input[type="radio"]:checked::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: #fff;
+  }
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    min-height: var(--erp-control-height);
+    padding-block: 4px;
+    padding-inline: 10px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    font-size: var(--erp-font-size);
+    color: var(--color-primary);
+    background-color: var(--color-surface);
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-muted);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent);
+  }
+
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* ----- 表格密度：32px 行 / 11px 表头 / 13px 正文 ----- */
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  table thead th {
+    padding-block: 8px;
+    padding-inline: 12px;
+    font-size: var(--erp-header-font-size);
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    border-bottom: 1px solid var(--color-line);
+    white-space: nowrap;
+  }
+
+  table tbody td {
+    padding-block: 4px;
+    padding-inline: 12px;
+    font-size: var(--erp-font-size);
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  table tbody tr {
+    height: var(--erp-row-height);
+    transition: background-color 0.1s ease;
+  }
+
+  /* 行内含输入框的表格（盘点/审计）不压扁 */
+  .audit-table tbody tr {
+    height: auto;
+  }
+
+  /* ----- 按钮点击微反馈（不做缩放，避免整站抖动） ----- */
+  button:not(:disabled) {
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+}
+
+/* ==========================================================================
+   3. 组件层：可复用的原子样式（供不使用 Vue 组件的场景直接套类名）
+   ========================================================================== */
+@layer components {
+  /* 标准卡片 */
+  .erp-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    padding: 16px;
+  }
+
+  /* 标准输入框（语义类，等价于 @layer base 的控件基线） */
+  .erp-input {
+    min-height: var(--erp-control-height);
+    padding-block: 4px;
+    padding-inline: 10px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    font-size: var(--erp-font-size);
+    color: var(--color-primary);
+    background-color: var(--color-surface);
+  }
+
+  /* 标准数据表（配合全局密度基线使用） */
+  .erp-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+}
+
+/* ==========================================================================
+   4. 动画
+   ========================================================================== */
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.erp-modal-content {
+  animation: modalFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.erp-modal-overlay {
+  /* 全站统一遮罩：浅色模式 55% 深靛、深色模式 72% 近黑 */
+  background-color: var(--color-scrim);
+  backdrop-filter: blur(6px);
+}
+
+html.view-transition-active,
+html.view-transition-active body {
+  overflow: hidden !important;
+}
+
+@keyframes progress-fill {
+  0% {
+    width: 0%;
+  }
+  70% {
+    width: 90%;
+  }
+  85% {
+    width: 90%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.animate-progress {
+  animation: progress-fill 1.4s steps(10, end) forwards;
+}
+
+/* ==========================================================================
+   5. 旧调色板 → 暗色映射（Step 3 全部迁移完成后整块删除）
+   --------------------------------------------------------------------------
+   存量页面直接用了旧调色板：bg-*-50/100 浅底 + text-*-600/700 深字 + slate 灰阶。
+   在暗色下这些组合会变成"亮白底 + 深灰字"，既是刺眼白块也读不清。
+   这里按色相做整族翻译（不逐个改页面，也不要求业务代码补 dark:）：
+     - 浅底 → 同色 500 档的半透明叠加，保留语义色，不再是白块
+     - 深字 → 同色 300/400 档，暗底上对比度达标
+     - slate/gray 灰阶 → surface / line token
+   注意边界：这是过渡兜底，新代码仍禁止直用旧调色板（见规范第 3 节）。
+   ========================================================================== */
+
+
+/* blue */
+.dark .bg-blue-50 { background-color: color-mix(in srgb, var(--color-blue-500) 12%, transparent); }
+.dark .bg-blue-100 { background-color: color-mix(in srgb, var(--color-blue-500) 18%, transparent); }
+.dark .bg-blue-200 { background-color: color-mix(in srgb, var(--color-blue-500) 26%, transparent); }
+.dark .hover\:bg-blue-50:hover { background-color: color-mix(in srgb, var(--color-blue-500) 16%, transparent); }
+.dark .hover\:bg-blue-100:hover { background-color: color-mix(in srgb, var(--color-blue-500) 24%, transparent); }
+.dark .hover\:bg-blue-200:hover { background-color: color-mix(in srgb, var(--color-blue-500) 32%, transparent); }
+.dark .text-blue-500 { color: var(--color-blue-400); }
+.dark .text-blue-600,
+.dark .text-blue-700,
+.dark .text-blue-800 { color: var(--color-blue-300); }
+.dark .border-blue-100,
+.dark .border-blue-200 { border-color: color-mix(in srgb, var(--color-blue-400) 30%, transparent); }
+
+/* indigo */
+.dark .bg-indigo-50 { background-color: color-mix(in srgb, var(--color-indigo-500) 12%, transparent); }
+.dark .bg-indigo-100 { background-color: color-mix(in srgb, var(--color-indigo-500) 18%, transparent); }
+.dark .bg-indigo-200 { background-color: color-mix(in srgb, var(--color-indigo-500) 26%, transparent); }
+.dark .hover\:bg-indigo-50:hover { background-color: color-mix(in srgb, var(--color-indigo-500) 16%, transparent); }
+.dark .hover\:bg-indigo-100:hover { background-color: color-mix(in srgb, var(--color-indigo-500) 24%, transparent); }
+.dark .hover\:bg-indigo-200:hover { background-color: color-mix(in srgb, var(--color-indigo-500) 32%, transparent); }
+.dark .text-indigo-500 { color: var(--color-indigo-400); }
+.dark .text-indigo-600,
+.dark .text-indigo-700,
+.dark .text-indigo-800 { color: var(--color-indigo-300); }
+.dark .border-indigo-100,
+.dark .border-indigo-200 { border-color: color-mix(in srgb, var(--color-indigo-400) 30%, transparent); }
+
+/* violet */
+.dark .bg-violet-50 { background-color: color-mix(in srgb, var(--color-violet-500) 12%, transparent); }
+.dark .bg-violet-100 { background-color: color-mix(in srgb, var(--color-violet-500) 18%, transparent); }
+.dark .bg-violet-200 { background-color: color-mix(in srgb, var(--color-violet-500) 26%, transparent); }
+.dark .hover\:bg-violet-50:hover { background-color: color-mix(in srgb, var(--color-violet-500) 16%, transparent); }
+.dark .hover\:bg-violet-100:hover { background-color: color-mix(in srgb, var(--color-violet-500) 24%, transparent); }
+.dark .hover\:bg-violet-200:hover { background-color: color-mix(in srgb, var(--color-violet-500) 32%, transparent); }
+.dark .text-violet-500 { color: var(--color-violet-400); }
+.dark .text-violet-600,
+.dark .text-violet-700,
+.dark .text-violet-800 { color: var(--color-violet-300); }
+.dark .border-violet-100,
+.dark .border-violet-200 { border-color: color-mix(in srgb, var(--color-violet-400) 30%, transparent); }
+
+/* purple */
+.dark .bg-purple-50 { background-color: color-mix(in srgb, var(--color-purple-500) 12%, transparent); }
+.dark .bg-purple-100 { background-color: color-mix(in srgb, var(--color-purple-500) 18%, transparent); }
+.dark .bg-purple-200 { background-color: color-mix(in srgb, var(--color-purple-500) 26%, transparent); }
+.dark .hover\:bg-purple-50:hover { background-color: color-mix(in srgb, var(--color-purple-500) 16%, transparent); }
+.dark .hover\:bg-purple-100:hover { background-color: color-mix(in srgb, var(--color-purple-500) 24%, transparent); }
+.dark .hover\:bg-purple-200:hover { background-color: color-mix(in srgb, var(--color-purple-500) 32%, transparent); }
+.dark .text-purple-500 { color: var(--color-purple-400); }
+.dark .text-purple-600,
+.dark .text-purple-700,
+.dark .text-purple-800 { color: var(--color-purple-300); }
+.dark .border-purple-100,
+.dark .border-purple-200 { border-color: color-mix(in srgb, var(--color-purple-400) 30%, transparent); }
+
+/* fuchsia */
+.dark .bg-fuchsia-50 { background-color: color-mix(in srgb, var(--color-fuchsia-500) 12%, transparent); }
+.dark .bg-fuchsia-100 { background-color: color-mix(in srgb, var(--color-fuchsia-500) 18%, transparent); }
+.dark .bg-fuchsia-200 { background-color: color-mix(in srgb, var(--color-fuchsia-500) 26%, transparent); }
+.dark .hover\:bg-fuchsia-50:hover { background-color: color-mix(in srgb, var(--color-fuchsia-500) 16%, transparent); }
+.dark .hover\:bg-fuchsia-100:hover { background-color: color-mix(in srgb, var(--color-fuchsia-500) 24%, transparent); }
+.dark .hover\:bg-fuchsia-200:hover { background-color: color-mix(in srgb, var(--color-fuchsia-500) 32%, transparent); }
+.dark .text-fuchsia-500 { color: var(--color-fuchsia-400); }
+.dark .text-fuchsia-600,
+.dark .text-fuchsia-700,
+.dark .text-fuchsia-800 { color: var(--color-fuchsia-300); }
+.dark .border-fuchsia-100,
+.dark .border-fuchsia-200 { border-color: color-mix(in srgb, var(--color-fuchsia-400) 30%, transparent); }
+
+/* pink */
+.dark .bg-pink-50 { background-color: color-mix(in srgb, var(--color-pink-500) 12%, transparent); }
+.dark .bg-pink-100 { background-color: color-mix(in srgb, var(--color-pink-500) 18%, transparent); }
+.dark .bg-pink-200 { background-color: color-mix(in srgb, var(--color-pink-500) 26%, transparent); }
+.dark .hover\:bg-pink-50:hover { background-color: color-mix(in srgb, var(--color-pink-500) 16%, transparent); }
+.dark .hover\:bg-pink-100:hover { background-color: color-mix(in srgb, var(--color-pink-500) 24%, transparent); }
+.dark .hover\:bg-pink-200:hover { background-color: color-mix(in srgb, var(--color-pink-500) 32%, transparent); }
+.dark .text-pink-500 { color: var(--color-pink-400); }
+.dark .text-pink-600,
+.dark .text-pink-700,
+.dark .text-pink-800 { color: var(--color-pink-300); }
+.dark .border-pink-100,
+.dark .border-pink-200 { border-color: color-mix(in srgb, var(--color-pink-400) 30%, transparent); }
+
+/* rose */
+.dark .bg-rose-50 { background-color: color-mix(in srgb, var(--color-rose-500) 12%, transparent); }
+.dark .bg-rose-100 { background-color: color-mix(in srgb, var(--color-rose-500) 18%, transparent); }
+.dark .bg-rose-200 { background-color: color-mix(in srgb, var(--color-rose-500) 26%, transparent); }
+.dark .hover\:bg-rose-50:hover { background-color: color-mix(in srgb, var(--color-rose-500) 16%, transparent); }
+.dark .hover\:bg-rose-100:hover { background-color: color-mix(in srgb, var(--color-rose-500) 24%, transparent); }
+.dark .hover\:bg-rose-200:hover { background-color: color-mix(in srgb, var(--color-rose-500) 32%, transparent); }
+.dark .text-rose-500 { color: var(--color-rose-400); }
+.dark .text-rose-600,
+.dark .text-rose-700,
+.dark .text-rose-800 { color: var(--color-rose-300); }
+.dark .border-rose-100,
+.dark .border-rose-200 { border-color: color-mix(in srgb, var(--color-rose-400) 30%, transparent); }
+
+/* red */
+.dark .bg-red-50 { background-color: color-mix(in srgb, var(--color-red-500) 12%, transparent); }
+.dark .bg-red-100 { background-color: color-mix(in srgb, var(--color-red-500) 18%, transparent); }
+.dark .bg-red-200 { background-color: color-mix(in srgb, var(--color-red-500) 26%, transparent); }
+.dark .hover\:bg-red-50:hover { background-color: color-mix(in srgb, var(--color-red-500) 16%, transparent); }
+.dark .hover\:bg-red-100:hover { background-color: color-mix(in srgb, var(--color-red-500) 24%, transparent); }
+.dark .hover\:bg-red-200:hover { background-color: color-mix(in srgb, var(--color-red-500) 32%, transparent); }
+.dark .text-red-500 { color: var(--color-red-400); }
+.dark .text-red-600,
+.dark .text-red-700,
+.dark .text-red-800 { color: var(--color-red-300); }
+.dark .border-red-100,
+.dark .border-red-200 { border-color: color-mix(in srgb, var(--color-red-400) 30%, transparent); }
+
+/* orange */
+.dark .bg-orange-50 { background-color: color-mix(in srgb, var(--color-orange-500) 12%, transparent); }
+.dark .bg-orange-100 { background-color: color-mix(in srgb, var(--color-orange-500) 18%, transparent); }
+.dark .bg-orange-200 { background-color: color-mix(in srgb, var(--color-orange-500) 26%, transparent); }
+.dark .hover\:bg-orange-50:hover { background-color: color-mix(in srgb, var(--color-orange-500) 16%, transparent); }
+.dark .hover\:bg-orange-100:hover { background-color: color-mix(in srgb, var(--color-orange-500) 24%, transparent); }
+.dark .hover\:bg-orange-200:hover { background-color: color-mix(in srgb, var(--color-orange-500) 32%, transparent); }
+.dark .text-orange-500 { color: var(--color-orange-400); }
+.dark .text-orange-600,
+.dark .text-orange-700,
+.dark .text-orange-800 { color: var(--color-orange-300); }
+.dark .border-orange-100,
+.dark .border-orange-200 { border-color: color-mix(in srgb, var(--color-orange-400) 30%, transparent); }
+
+/* amber */
+.dark .bg-amber-50 { background-color: color-mix(in srgb, var(--color-amber-500) 12%, transparent); }
+.dark .bg-amber-100 { background-color: color-mix(in srgb, var(--color-amber-500) 18%, transparent); }
+.dark .bg-amber-200 { background-color: color-mix(in srgb, var(--color-amber-500) 26%, transparent); }
+.dark .hover\:bg-amber-50:hover { background-color: color-mix(in srgb, var(--color-amber-500) 16%, transparent); }
+.dark .hover\:bg-amber-100:hover { background-color: color-mix(in srgb, var(--color-amber-500) 24%, transparent); }
+.dark .hover\:bg-amber-200:hover { background-color: color-mix(in srgb, var(--color-amber-500) 32%, transparent); }
+.dark .text-amber-500 { color: var(--color-amber-400); }
+.dark .text-amber-600,
+.dark .text-amber-700,
+.dark .text-amber-800 { color: var(--color-amber-300); }
+.dark .border-amber-100,
+.dark .border-amber-200 { border-color: color-mix(in srgb, var(--color-amber-400) 30%, transparent); }
+
+/* yellow */
+.dark .bg-yellow-50 { background-color: color-mix(in srgb, var(--color-yellow-500) 12%, transparent); }
+.dark .bg-yellow-100 { background-color: color-mix(in srgb, var(--color-yellow-500) 18%, transparent); }
+.dark .bg-yellow-200 { background-color: color-mix(in srgb, var(--color-yellow-500) 26%, transparent); }
+.dark .hover\:bg-yellow-50:hover { background-color: color-mix(in srgb, var(--color-yellow-500) 16%, transparent); }
+.dark .hover\:bg-yellow-100:hover { background-color: color-mix(in srgb, var(--color-yellow-500) 24%, transparent); }
+.dark .hover\:bg-yellow-200:hover { background-color: color-mix(in srgb, var(--color-yellow-500) 32%, transparent); }
+.dark .text-yellow-500 { color: var(--color-yellow-400); }
+.dark .text-yellow-600,
+.dark .text-yellow-700,
+.dark .text-yellow-800 { color: var(--color-yellow-300); }
+.dark .border-yellow-100,
+.dark .border-yellow-200 { border-color: color-mix(in srgb, var(--color-yellow-400) 30%, transparent); }
+
+/* lime */
+.dark .bg-lime-50 { background-color: color-mix(in srgb, var(--color-lime-500) 12%, transparent); }
+.dark .bg-lime-100 { background-color: color-mix(in srgb, var(--color-lime-500) 18%, transparent); }
+.dark .bg-lime-200 { background-color: color-mix(in srgb, var(--color-lime-500) 26%, transparent); }
+.dark .hover\:bg-lime-50:hover { background-color: color-mix(in srgb, var(--color-lime-500) 16%, transparent); }
+.dark .hover\:bg-lime-100:hover { background-color: color-mix(in srgb, var(--color-lime-500) 24%, transparent); }
+.dark .hover\:bg-lime-200:hover { background-color: color-mix(in srgb, var(--color-lime-500) 32%, transparent); }
+.dark .text-lime-500 { color: var(--color-lime-400); }
+.dark .text-lime-600,
+.dark .text-lime-700,
+.dark .text-lime-800 { color: var(--color-lime-300); }
+.dark .border-lime-100,
+.dark .border-lime-200 { border-color: color-mix(in srgb, var(--color-lime-400) 30%, transparent); }
+
+/* green */
+.dark .bg-green-50 { background-color: color-mix(in srgb, var(--color-green-500) 12%, transparent); }
+.dark .bg-green-100 { background-color: color-mix(in srgb, var(--color-green-500) 18%, transparent); }
+.dark .bg-green-200 { background-color: color-mix(in srgb, var(--color-green-500) 26%, transparent); }
+.dark .hover\:bg-green-50:hover { background-color: color-mix(in srgb, var(--color-green-500) 16%, transparent); }
+.dark .hover\:bg-green-100:hover { background-color: color-mix(in srgb, var(--color-green-500) 24%, transparent); }
+.dark .hover\:bg-green-200:hover { background-color: color-mix(in srgb, var(--color-green-500) 32%, transparent); }
+.dark .text-green-500 { color: var(--color-green-400); }
+.dark .text-green-600,
+.dark .text-green-700,
+.dark .text-green-800 { color: var(--color-green-300); }
+.dark .border-green-100,
+.dark .border-green-200 { border-color: color-mix(in srgb, var(--color-green-400) 30%, transparent); }
+
+/* emerald */
+.dark .bg-emerald-50 { background-color: color-mix(in srgb, var(--color-emerald-500) 12%, transparent); }
+.dark .bg-emerald-100 { background-color: color-mix(in srgb, var(--color-emerald-500) 18%, transparent); }
+.dark .bg-emerald-200 { background-color: color-mix(in srgb, var(--color-emerald-500) 26%, transparent); }
+.dark .hover\:bg-emerald-50:hover { background-color: color-mix(in srgb, var(--color-emerald-500) 16%, transparent); }
+.dark .hover\:bg-emerald-100:hover { background-color: color-mix(in srgb, var(--color-emerald-500) 24%, transparent); }
+.dark .hover\:bg-emerald-200:hover { background-color: color-mix(in srgb, var(--color-emerald-500) 32%, transparent); }
+.dark .text-emerald-500 { color: var(--color-emerald-400); }
+.dark .text-emerald-600,
+.dark .text-emerald-700,
+.dark .text-emerald-800 { color: var(--color-emerald-300); }
+.dark .border-emerald-100,
+.dark .border-emerald-200 { border-color: color-mix(in srgb, var(--color-emerald-400) 30%, transparent); }
+
+/* teal */
+.dark .bg-teal-50 { background-color: color-mix(in srgb, var(--color-teal-500) 12%, transparent); }
+.dark .bg-teal-100 { background-color: color-mix(in srgb, var(--color-teal-500) 18%, transparent); }
+.dark .bg-teal-200 { background-color: color-mix(in srgb, var(--color-teal-500) 26%, transparent); }
+.dark .hover\:bg-teal-50:hover { background-color: color-mix(in srgb, var(--color-teal-500) 16%, transparent); }
+.dark .hover\:bg-teal-100:hover { background-color: color-mix(in srgb, var(--color-teal-500) 24%, transparent); }
+.dark .hover\:bg-teal-200:hover { background-color: color-mix(in srgb, var(--color-teal-500) 32%, transparent); }
+.dark .text-teal-500 { color: var(--color-teal-400); }
+.dark .text-teal-600,
+.dark .text-teal-700,
+.dark .text-teal-800 { color: var(--color-teal-300); }
+.dark .border-teal-100,
+.dark .border-teal-200 { border-color: color-mix(in srgb, var(--color-teal-400) 30%, transparent); }
+
+/* cyan */
+.dark .bg-cyan-50 { background-color: color-mix(in srgb, var(--color-cyan-500) 12%, transparent); }
+.dark .bg-cyan-100 { background-color: color-mix(in srgb, var(--color-cyan-500) 18%, transparent); }
+.dark .bg-cyan-200 { background-color: color-mix(in srgb, var(--color-cyan-500) 26%, transparent); }
+.dark .hover\:bg-cyan-50:hover { background-color: color-mix(in srgb, var(--color-cyan-500) 16%, transparent); }
+.dark .hover\:bg-cyan-100:hover { background-color: color-mix(in srgb, var(--color-cyan-500) 24%, transparent); }
+.dark .hover\:bg-cyan-200:hover { background-color: color-mix(in srgb, var(--color-cyan-500) 32%, transparent); }
+.dark .text-cyan-500 { color: var(--color-cyan-400); }
+.dark .text-cyan-600,
+.dark .text-cyan-700,
+.dark .text-cyan-800 { color: var(--color-cyan-300); }
+.dark .border-cyan-100,
+.dark .border-cyan-200 { border-color: color-mix(in srgb, var(--color-cyan-400) 30%, transparent); }
+
+/* sky */
+.dark .bg-sky-50 { background-color: color-mix(in srgb, var(--color-sky-500) 12%, transparent); }
+.dark .bg-sky-100 { background-color: color-mix(in srgb, var(--color-sky-500) 18%, transparent); }
+.dark .bg-sky-200 { background-color: color-mix(in srgb, var(--color-sky-500) 26%, transparent); }
+.dark .hover\:bg-sky-50:hover { background-color: color-mix(in srgb, var(--color-sky-500) 16%, transparent); }
+.dark .hover\:bg-sky-100:hover { background-color: color-mix(in srgb, var(--color-sky-500) 24%, transparent); }
+.dark .hover\:bg-sky-200:hover { background-color: color-mix(in srgb, var(--color-sky-500) 32%, transparent); }
+.dark .text-sky-500 { color: var(--color-sky-400); }
+.dark .text-sky-600,
+.dark .text-sky-700,
+.dark .text-sky-800 { color: var(--color-sky-300); }
+.dark .border-sky-100,
+.dark .border-sky-200 { border-color: color-mix(in srgb, var(--color-sky-400) 30%, transparent); }
+
+
+/* 中性灰阶（结构性底色，统一收敛到 token） */
+.dark .bg-slate-50,
+.dark .bg-slate-100 { background-color: var(--color-surface-raised); }
+.dark .bg-slate-200,
+.dark .bg-slate-300 { background-color: var(--color-line); }
+.dark .hover\:bg-slate-100:hover,
+.dark .hover\:bg-slate-200:hover,
+.dark .hover\:bg-slate-300:hover { background-color: var(--color-surface-raised); }
+.dark .text-slate-500 { color: var(--color-muted); }
+.dark .text-slate-600 { color: var(--color-secondary); }
+.dark .text-slate-700,
+.dark .text-slate-800,
+.dark .text-slate-900 { color: var(--color-primary); }
+.dark .border-slate-100,
+.dark .border-slate-200 { border-color: var(--color-line); }
+.dark .border-slate-300 { border-color: var(--color-line-strong); }
+.dark .bg-gray-50,
+.dark .bg-gray-100 { background-color: var(--color-surface-raised); }
+.dark .bg-gray-200,
+.dark .bg-gray-300 { background-color: var(--color-line); }
+.dark .hover\:bg-gray-100:hover,
+.dark .hover\:bg-gray-200:hover,
+.dark .hover\:bg-gray-300:hover { background-color: var(--color-surface-raised); }
+.dark .text-gray-500 { color: var(--color-muted); }
+.dark .text-gray-600 { color: var(--color-secondary); }
+.dark .text-gray-700,
+.dark .text-gray-800,
+.dark .text-gray-900 { color: var(--color-primary); }
+.dark .border-gray-100,
+.dark .border-gray-200 { border-color: var(--color-line); }
+.dark .border-gray-300 { border-color: var(--color-line-strong); }
+.dark .bg-zinc-50,
+.dark .bg-zinc-100 { background-color: var(--color-surface-raised); }
+.dark .bg-zinc-200,
+.dark .bg-zinc-300 { background-color: var(--color-line); }
+.dark .hover\:bg-zinc-100:hover,
+.dark .hover\:bg-zinc-200:hover,
+.dark .hover\:bg-zinc-300:hover { background-color: var(--color-surface-raised); }
+.dark .text-zinc-500 { color: var(--color-muted); }
+.dark .text-zinc-600 { color: var(--color-secondary); }
+.dark .text-zinc-700,
+.dark .text-zinc-800,
+.dark .text-zinc-900 { color: var(--color-primary); }
+.dark .border-zinc-100,
+.dark .border-zinc-200 { border-color: var(--color-line); }
+.dark .border-zinc-300 { border-color: var(--color-line-strong); }
+.dark .bg-neutral-50,
+.dark .bg-neutral-100 { background-color: var(--color-surface-raised); }
+.dark .bg-neutral-200,
+.dark .bg-neutral-300 { background-color: var(--color-line); }
+.dark .hover\:bg-neutral-100:hover,
+.dark .hover\:bg-neutral-200:hover,
+.dark .hover\:bg-neutral-300:hover { background-color: var(--color-surface-raised); }
+.dark .text-neutral-500 { color: var(--color-muted); }
+.dark .text-neutral-600 { color: var(--color-secondary); }
+.dark .text-neutral-700,
+.dark .text-neutral-800,
+.dark .text-neutral-900 { color: var(--color-primary); }
+.dark .border-neutral-100,
+.dark .border-neutral-200 { border-color: var(--color-line); }
+.dark .border-neutral-300 { border-color: var(--color-line-strong); }
+.dark .bg-stone-50,
+.dark .bg-stone-100 { background-color: var(--color-surface-raised); }
+.dark .bg-stone-200,
+.dark .bg-stone-300 { background-color: var(--color-line); }
+.dark .hover\:bg-stone-100:hover,
+.dark .hover\:bg-stone-200:hover,
+.dark .hover\:bg-stone-300:hover { background-color: var(--color-surface-raised); }
+.dark .text-stone-500 { color: var(--color-muted); }
+.dark .text-stone-600 { color: var(--color-secondary); }
+.dark .text-stone-700,
+.dark .text-stone-800,
+.dark .text-stone-900 { color: var(--color-primary); }
+.dark .border-stone-100,
+.dark .border-stone-200 { border-color: var(--color-line); }
+.dark .border-stone-300 { border-color: var(--color-line-strong); }
+
+/* 打印小票预览区必须保持纯白底黑字（不受暗色影响） */
+.dark .barcode-paper,
+.dark .receipt-paper {
+  background-color: #ffffff;
+  color: #000000;
+}
+.dark .receipt-paper * {
+  color: #000000;
+}
+
+/* ==========================================================================
+   主题切换：从触发点开始的圆形揭示动画（View Transition API）
+   ========================================================================== */
+::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  animation: theme-circle-reveal 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  mix-blend-mode: normal;
+}
+
+@keyframes theme-circle-reveal {
+  from {
+    clip-path: circle(
+      0px at var(--theme-reveal-x, 100%) var(--theme-reveal-y, 0px)
+    );
+  }
+  to {
+    clip-path: circle(
+      var(--theme-reveal-r, 150vmax) at var(--theme-reveal-x, 100%)
+        var(--theme-reveal-y, 0px)
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+
+/* License 只读期：写操作按钮灰化，但仍可点击以弹出只读说明 */
+.license-read-only [data-license-write] {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+  filter: grayscale(0.15);
+}

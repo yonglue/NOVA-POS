@@ -1,0 +1,2224 @@
+<!-- src/components/ProcurementCenterView.vue -->
+<template>
+  <div class="space-y-4 w-full max-w-[96rem] mx-auto pb-24">
+
+    <!-- 一级导航：与 Inventarios 保持同一套 pill tabs -->
+    <div class="flex flex-wrap items-center gap-2 pb-2">
+      <button
+        type="button"
+        @click="
+          activeTab = 'orders';
+          resetOrderPagination();
+        "
+        :class="procurementTabClass('orders')"
+        :aria-current="activeTab === 'orders' ? 'page' : undefined"
+      >
+        {{ tExt.tabOrders }}
+      </button>
+      <button
+        type="button"
+        data-testid="tab-suppliers"
+        @click="activeTab = 'suppliers'"
+        :class="procurementTabClass('suppliers')"
+        :aria-current="activeTab === 'suppliers' ? 'page' : undefined"
+      >
+        {{ tExt.tabSuppliers }}
+      </button>
+      <button
+        type="button"
+        data-testid="tab-suggestions"
+        @click="
+          activeTab = 'suggestions';
+          resetSuggestionPagination();
+        "
+        :class="procurementTabClass('suggestions')"
+        :aria-current="activeTab === 'suggestions' ? 'page' : undefined"
+      >
+        {{ tExt.tabSuggestions }}
+      </button>
+    </div>
+
+    <!-- 第三层：统一操作栏 -->
+    <div
+      v-if="activeTab === 'orders'"
+      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
+    >
+      <!-- 左侧：筛选、搜索、日期 -->
+      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+        <div class="w-56 shrink-0 relative">
+          <Search class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+          <input
+            data-testid="search-procurement"
+            v-model="orderSearchQuery"
+            type="text"
+            :placeholder="
+              activeTab === 'orders'
+                ? $tv('Buscar orden...')
+                : activeTab === 'suggestions'
+                  ? $tv('Buscar producto...')
+                  : $tv('Buscar proveedor...')
+            "
+            class="w-full h-10 bg-surface border border-line rounded-xl pl-9 pr-3 text-xs font-bold outline-none focus:border-accent"
+          />
+        </div>
+
+        <!-- 订单专属筛选 (子Tab) -->
+        <div
+          v-if="activeTab === 'orders'"
+          class="flex items-center gap-1 bg-surface-muted p-1 rounded-lg border border-line shrink-0"
+        >
+          <AppSegmented
+            :model-value="orderSubTab"
+            :items="orderSubTabItems"
+            @update:model-value="onOrderSubTabChange"
+          />
+        </div>
+
+        <BaseDateRange
+          v-model:start-date="orderStartDate"
+          v-model:end-date="orderEndDate"
+        />
+      </div>
+
+      <!-- 右侧：按钮 -->
+      <div class="flex items-center gap-3 shrink-0">
+        <!-- 批量操作 -->
+        <transition name="fade">
+          <div
+            v-if="activeTab === 'orders' && selectedOrderIds.length > 0"
+            class="flex items-center gap-2"
+          >
+            <span
+              class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md"
+              >{{ selectedOrderIds.length }}</span
+            >
+            <AppButton
+              variant="ghost"
+              size="sm"
+              class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+              write-action
+              @click="batchCancelOrders"
+            >{{ tExt.batchVoid }}</AppButton>
+            <AppButton variant="link" size="xs" @click="clearOrderSelection">{{ tExt.deselect }}</AppButton>
+          </div>
+        </transition>
+
+        <AppButton
+          v-if="activeTab === 'orders'"
+          variant="secondary"
+          size="md"
+          :icon="RefreshCw"
+          @click="fetchOrders"
+        >{{ t.common.refresh }}</AppButton>
+
+        <AppButton
+          v-if="activeTab === 'orders' && canCreatePurchase"
+          variant="primary"
+          size="md"
+          :icon="Plus"
+          write-action
+          @click="openCreateModal"
+        >{{ tExt.newPo }}</AppButton>
+      </div>
+    </div>
+
+    <!-- ================= 模块一：采购订单列表 ================= -->
+    <div
+      v-if="activeTab === 'orders'"
+      class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col"
+    >
+      <BaseTable
+          embedded
+          :columns="poColumns"
+          :data="paginatedOrders"
+          selectable
+          row-key="id"
+          v-model:selected-ids="selectedOrderIds"
+          min-width="min-w-[900px]"
+          :empty-text="orderSubTab === 'current' ? tExt.emptyCurrent : tExt.emptyHistory"
+          :empty-icon="ClipboardList"
+          @row-click="openOrderDrawer"
+        >
+          <template #cell-po_no="{ row: order }">
+            <span class="font-mono font-bold text-accent">{{ order.po_no }}</span>
+          </template>
+          <template #cell-supplier="{ row: order }">
+            <span class="font-bold text-primary">{{ getSupplierName(order.supplier_id) }}</span>
+          </template>
+          <template #cell-debt="{ row: order }">
+            <span class="font-mono font-bold text-danger">
+              {{ formatMoney(getSupplierDebt(order.supplier_id)) }}
+            </span>
+          </template>
+          <template #cell-items="{ row: order }">
+            <span class="text-secondary">{{ getItemsCount(order.items_json) }} SKUs</span>
+          </template>
+          <template #cell-status="{ row: order }">
+            <div class="flex flex-col items-start gap-1">
+              <span
+                :class="{
+                  'bg-success/10 text-success': order.status === 'RECEIVED',
+                  'bg-warning/10 text-warning': order.status === 'PENDING',
+                  'bg-accent/10 text-accent': order.status === 'PARTIALLY_RECEIVED',
+                  'bg-surface-muted text-muted': order.status === 'CANCELLED',
+                }"
+                class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold"
+              >
+                {{
+                  order.status === "RECEIVED"
+                    ? tExt.stReceived
+                    : order.status === "PARTIALLY_RECEIVED"
+                      ? tExt.stPartial
+                      : order.status === "PENDING"
+                        ? tExt.stPending
+                        : tExt.stCancelled
+                }}
+              </span>
+              <span
+                v-if="isOrderOverdue(order)"
+                class="whitespace-nowrap rounded-sm bg-danger/10 px-2 py-0.5 text-[10px] font-bold text-danger"
+              >
+                {{ tExt.stOverdue }}
+              </span>
+            </div>
+          </template>
+          <template #cell-time="{ row: order }">
+            <span class="text-muted font-mono text-xs">{{ formatDate(order.created_at) }}</span>
+          </template>
+          <template #cell-actions="{ row: order }">
+            <div class="flex items-center justify-center gap-2" @click.stop>
+              <ActionButton
+                icon="Eye"
+                color="blue"
+                :tooltip="tExt.btnDetail"
+                @click="openOrderDrawer(order)"
+              />
+              <ActionButton
+                v-if="order.status === 'PENDING' && canCancelPurchase"
+                icon="XCircle"
+                color="rose"
+                :tooltip="tExt.btnVoid"
+                @click="cancelOrder(order.id)"
+              />
+              <ActionButton
+                v-if="(order.status === 'PENDING' || order.status === 'PARTIALLY_RECEIVED') && canReceivePurchase"
+                icon="PackageCheck"
+                color="emerald"
+                :tooltip="tExt.btnReceive"
+                @click="openReceiveModal(order)"
+              />
+            </div>
+          </template>
+      </BaseTable>
+
+      <!-- 分页 -->
+      <div
+        v-if="ordersTotalPages > 1"
+        class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs shrink-0"
+      >
+        <span class="text-muted font-medium">
+          {{ tExt.showing }}
+          <strong class="text-primary">{{
+            (ordersCurrentPage - 1) * ordersPageSize + 1
+          }}</strong>
+          {{ tExt.to }}
+          <strong class="text-primary">{{
+            Math.min(ordersCurrentPage * ordersPageSize, displayedOrders.length)
+          }}</strong>
+          {{ tExt.of }}
+          <strong class="text-primary">{{ displayedOrders.length }}</strong>
+          {{ tExt.items }}.
+        </span>
+
+        <div class="flex items-center gap-3">
+          <div
+            class="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2 py-1 shadow-xs"
+          >
+            <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
+            <input
+              type="number"
+              min="1"
+              :max="ordersTotalPages"
+              v-model.number="jumpOrdersPageInput"
+              @keyup.enter="handleJumpOrdersPage"
+              class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+            />
+            <span class="text-muted text-[11px]"
+              >/ {{ ordersTotalPages }} {{ tExt.page }}</span
+            >
+            <AppButton variant="secondary" size="xs" @click="handleJumpOrdersPage">{{ tExt.jumpBtn }}</AppButton>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <AppButton variant="secondary" size="xs" :disabled="ordersCurrentPage === 1" @click="ordersCurrentPage--">{{ $tv('Anterior') }}</AppButton>
+            <span class="px-3 py-1 font-mono font-bold text-primary"
+              >{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span
+            >
+            <AppButton variant="secondary" size="xs" :disabled="ordersCurrentPage === ordersTotalPages" @click="ordersCurrentPage++">{{ $tv('Siguiente') }}</AppButton>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 模块二：智能补货 ================= -->
+    <ProcurementSuggestions
+      v-if="activeTab === 'suggestions'"
+      :tExt="tExt"
+      :t="t"
+      :selectedSuggestionIds="selectedSuggestionIds"
+      @update:selectedSuggestionIds="selectedSuggestionIds = $event"
+      :suggestionsCurrentPage="suggestionsCurrentPage"
+      @update:suggestionsCurrentPage="suggestionsCurrentPage = $event"
+      :jumpSuggestionsPageInput="jumpSuggestionsPageInput"
+      @update:jumpSuggestionsPageInput="jumpSuggestionsPageInput = $event"
+      :isAllSuggestionsSelected="isAllSuggestionsSelected"
+      :paginatedSuggestions="paginatedSuggestions"
+      :suggestionsTotalPages="suggestionsTotalPages"
+      :suggestionsPageSize="suggestionsPageSize"
+      :filteredSuggestions="filteredSuggestions"
+      @generate-po="generatePOFromSuggestions"
+      @fetch-suggestions="fetchSuggestions"
+      @toggle-select-all="toggleSelectAllSuggestions"
+      @toggle-select="toggleSuggestionSelect"
+      @open-drawer="openSuggestionDrawer"
+    />
+
+    <!-- ================= 模块三：供应商管理 ================= -->
+    <SuppliersView
+      v-if="activeTab === 'suppliers'"
+      v-model:search="orderSearchQuery"
+    />
+
+    <!-- 订单详情 Drawer -->
+    <SideDrawer
+      :visible="isOrderDrawerVisible"
+      :title="currentOrderDetail?.po_no || tExt.orderDetailTitle"
+      :icon="ClipboardList"
+      width-class="max-w-[720px]"
+      @close="isOrderDrawerVisible = false"
+    >
+      <div v-if="currentOrderDetail" class="space-y-5 p-6">
+        <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
+          <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailSupplier }}</p>
+              <p class="mt-1 font-bold text-primary">{{ getSupplierName(currentOrderDetail.supplier_id) }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailStatus }}</p>
+              <p class="mt-1 font-bold" :class="orderStatusTextClass(currentOrderDetail)">
+                {{ orderStatusLabel(currentOrderDetail) }}
+              </p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailCreated }}</p>
+              <p class="mt-1 font-mono text-secondary">{{ formatDate(currentOrderDetail.created_at) }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailExpected }}</p>
+              <p class="mt-1 font-mono" :class="isOrderOverdue(currentOrderDetail) ? 'font-bold text-danger' : 'text-secondary'">
+                {{ currentOrderDetail.expected_date ? formatDate(currentOrderDetail.expected_date) : tExt.noExpectedDate }}
+              </p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailTerms }}</p>
+              <p class="mt-1 font-mono text-secondary">{{ currentOrderDetail.payment_terms_days ?? 0 }} {{ $tv("días") }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.detailInvoice }}</p>
+              <p class="mt-1 font-mono text-secondary">{{ currentOrderDetail.supplier_invoice_no || "—" }}</p>
+            </div>
+          </div>
+          <div v-if="currentOrderDetail.notes" class="mt-4 border-t border-line/70 pt-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ tExt.detailNotes }}</p>
+            <p class="mt-1 whitespace-pre-wrap text-xs leading-5 text-secondary">{{ currentOrderDetail.notes }}</p>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-line bg-surface p-4">
+          <div class="mb-3 flex items-center justify-between">
+            <p class="text-xs font-bold uppercase tracking-wider text-muted">{{ tExt.receiveProgress }}</p>
+            <span class="font-mono text-xs font-bold text-accent">{{ orderProgressPercent(currentOrderDetail) }}%</span>
+          </div>
+          <div class="h-2 overflow-hidden rounded-full bg-surface-muted">
+            <div class="h-full rounded-full bg-accent transition-all duration-500" :style="{ width: orderProgressPercent(currentOrderDetail) + '%' }"></div>
+          </div>
+          <div class="mt-3 grid grid-cols-3 gap-3 text-xs">
+            <div>
+              <p class="text-muted">{{ tExt.detailOrderedAmount }}</p>
+              <p class="mt-1 font-mono font-bold text-primary">{{ formatMoney(currentOrderDetail.total_amount_usd) }}</p>
+            </div>
+            <div>
+              <p class="text-muted">{{ tExt.detailReceivedAmount }}</p>
+              <p class="mt-1 font-mono font-bold text-success">{{ formatMoney(orderReceivedAmount(currentOrderDetail)) }}</p>
+            </div>
+            <div>
+              <p class="text-muted">{{ tExt.detailPending }}</p>
+              <p class="mt-1 font-mono font-bold text-warning">{{ formatMoney(orderPendingAmount(currentOrderDetail)) }}</p>
+            </div>
+          </div>
+          <div v-if="orderReceivedAmount(currentOrderDetail) > 0" class="mt-4 grid grid-cols-3 gap-3 border-t border-line/70 pt-3 text-[11px]">
+            <div>
+              <p class="text-muted">{{ $tv("Pagado") }}</p>
+              <p class="mt-1 font-mono font-bold text-success">{{ formatMoney(currentOrderDetail.paid_amount_usd || 0) }}</p>
+            </div>
+            <div>
+              <p class="text-muted">{{ $tv("Saldo") }}</p>
+              <p class="mt-1 font-mono font-bold" :class="orderUnpaidAmount(currentOrderDetail) > 0 ? 'text-warning' : 'text-success'">
+                {{ formatMoney(orderUnpaidAmount(currentOrderDetail)) }}
+              </p>
+            </div>
+            <div>
+              <p class="text-muted">{{ $tv("Vencimiento") }}</p>
+              <p class="mt-1 font-bold text-secondary">
+                {{ orderPaymentStatusLabel(currentOrderDetail.payment_status) }}
+                <span v-if="currentOrderDetail.due_date" class="font-mono font-normal text-muted">· {{ formatDate(currentOrderDetail.due_date) }}</span>
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="mb-2 flex items-center justify-between">
+            <h4 class="text-sm font-bold text-primary">{{ tExt.detailLines }}</h4>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ parsedDetailItems.length }} SKUs</span>
+          </div>
+          <div class="overflow-hidden rounded-xl border border-line">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-surface-muted text-secondary">
+                <tr class="uppercase tracking-wider">
+                  <th class="px-3 py-2 font-bold">{{ $tv("Producto") }}</th>
+                  <th class="px-3 py-2 text-center font-bold">{{ tExt.orderedQty }}</th>
+                  <th class="px-3 py-2 text-center font-bold">{{ tExt.detailReceived }}</th>
+                  <th class="px-3 py-2 text-center font-bold">{{ tExt.detailPending }}</th>
+                  <th class="px-3 py-2 text-right font-bold">{{ $tv("Subtotal") }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(item, index) in parsedDetailItems" :key="index" class="border-t border-line/60">
+                  <td class="px-3 py-2">
+                    <p class="font-bold text-primary">{{ item.name }}</p>
+                    <p class="font-mono text-[10px] text-muted">{{ item.oem }} · {{ item.brand || "GENERAL" }}</p>
+                  </td>
+                  <td class="px-3 py-2 text-center font-mono text-secondary">{{ item.quantity }}</td>
+                  <td class="px-3 py-2 text-center font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</td>
+                  <td class="px-3 py-2 text-center font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</td>
+                  <td class="px-3 py-2 text-right font-mono text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-between gap-3 border-t border-line bg-surface px-6 py-4">
+          <AppButton variant="secondary" size="md" :icon="Printer" @click="printA4PurchaseOrder(currentOrderDetail)">
+            {{ tExt.btnPrintA4 }}
+          </AppButton>
+          <div class="flex items-center gap-3">
+            <AppButton variant="secondary" size="md" @click="isOrderDrawerVisible = false">{{ $tv('Cerrar') }}</AppButton>
+            <AppButton
+              v-if="canReceiveOrder(currentOrderDetail) && canReceivePurchase"
+              variant="primary"
+              size="md"
+              :icon="packageCheckIcon"
+              write-action
+              @click="openReceiveModal(currentOrderDetail)"
+            >
+              {{ tExt.receiveTitle }}
+            </AppButton>
+          </div>
+        </div>
+      </template>
+    </SideDrawer>
+
+    <!-- 补货详情 Drawer -->
+    
+
+    <!-- 新建采购单弹窗 -->
+    <BaseModal
+      :visible="isCreateModalVisible"
+      :title="tExt.createPoTitle"
+      size="xl"
+      panel-class="w-[90vw] max-w-[1000px] h-[85vh] max-h-[850px] overflow-visible"
+      body-class="p-6 flex flex-col min-h-0"
+      @update:visible="isCreateModalVisible = $event"
+    >
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0 mb-6">
+            <!-- 供应商选择：与 Inventarios 行内选择器一致的点击展开模式 -->
+            <div class="relative">
+              <div class="flex gap-2 items-end">
+                <div
+                  ref="supplierPickerRef"
+                  class="relative flex-1"
+                  @keydown.esc.stop.prevent="showSupplierDropdown = false"
+                >
+                  <label class="mb-1.5 block text-xs font-semibold text-secondary">{{ tExt.colSupplier }}</label>
+                  <button
+                    type="button"
+                    class="flex h-10 w-full items-center justify-between rounded-lg border border-line bg-surface px-3 text-left text-sm outline-none transition-colors hover:border-accent focus:border-accent"
+                    :aria-expanded="showSupplierDropdown"
+                    aria-haspopup="listbox"
+                    @click="toggleSupplierPicker"
+                  >
+                    <span
+                      :class="poForm.supplier_name ? 'text-primary' : 'text-muted'"
+                      class="truncate"
+                    >{{ poForm.supplier_name || tExt.phSupplier }}</span>
+                    <ChevronDown :size="16" class="shrink-0 text-muted" />
+                  </button>
+
+                  <div
+                    v-if="showSupplierDropdown"
+                    class="absolute left-0 top-full z-[120] mt-1 w-full min-w-[320px] space-y-2 rounded-xl border border-line bg-surface p-2 shadow-2xl"
+                  >
+                    <BaseSearchInput
+                      v-model="supplierSearchQuery"
+                      :placeholder="tExt.phSupplier"
+                      autocomplete="off"
+                    />
+                    <div class="max-h-56 overflow-y-auto">
+                      <button
+                        v-for="sup in filteredSuppliers"
+                        :key="sup.id"
+                        type="button"
+                        class="flex w-full items-center justify-between rounded-lg border-b border-line px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-surface-raised"
+                        @mousedown.prevent
+                        @click="selectSupplier(sup)"
+                      >
+                        <span class="truncate text-sm font-bold text-primary">{{ sup.name }}</span>
+                        <span class="shrink-0 font-mono text-[10px] text-muted">
+                          {{ tExt.colSupplierDebt }}: ${{ sup.debt_usd || 0 }}
+                        </span>
+                      </button>
+                      <div v-if="filteredSuppliers.length === 0" class="px-3 py-4 text-center text-xs text-muted">
+                        {{ tExt.noSupplierFound }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <AppButton
+                  variant="secondary"
+                  size="md"
+                  class="shrink-0"
+                  write-action
+                  @click="openSupplierModal"
+                >{{ tExt.newSupBtn }}</AppButton>
+              </div>
+            </div>
+
+            <!-- 单号 -->
+            <div>
+              <BaseInput
+                v-model="poForm.po_no"
+                :label="tExt.poRefLabel"
+                :placeholder="tExt.poRefPlaceholder"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0 mb-4">
+            <BaseInput
+              v-model="poForm.expected_date"
+              type="date"
+              :label="tExt.expectedDateLabel"
+            />
+            <BaseInput
+              v-model.number="poForm.payment_terms_days"
+              type="number"
+              min="0"
+              max="365"
+              :label="tExt.termsLabel"
+            />
+            <BaseInput
+              v-model="poForm.supplier_invoice_no"
+              :label="tExt.invoiceNoLabel"
+              :placeholder="tExt.optional"
+            />
+          </div>
+
+          <div class="shrink-0 mb-4">
+            <label class="mb-1.5 block text-xs font-bold text-muted uppercase">{{ tExt.notesLabel }}</label>
+            <textarea
+              v-model="poForm.notes"
+              rows="2"
+              :placeholder="tExt.poMetaHint"
+              class="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary outline-none transition-colors placeholder:text-muted/60 focus:border-accent"
+            ></textarea>
+          </div>
+
+          <div class="flex-1 flex flex-col min-h-0">
+            <div
+              class="flex items-center justify-between border-b border-line pb-2 shrink-0 mb-3"
+            >
+              <label class="block text-xs font-bold text-muted uppercase">{{
+                tExt.poItemsLabel
+              }}</label>
+              <div class="flex items-center gap-3">
+                <AppButton variant="link" size="xs" @click="$emit('navigate', 'parts')">{{ tExt.findPartLink }}</AppButton>
+                <AppButton variant="secondary" size="xs" :icon="Plus" @click="addPOLine">{{ tExt.addLineBtn }}</AppButton>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto space-y-3 pr-2 pb-10">
+              <div
+                v-for="(item, index) in poForm.items"
+                :key="index"
+                class="grid grid-cols-12 gap-3 items-start bg-surface-raised/50 p-3 rounded-xl border border-line/60 relative"
+              >
+                <div class="col-span-5 relative">
+                  <div
+                    @click="openPartDropdown(item)"
+                    class="w-full bg-surface border border-line rounded-lg px-3 py-2 text-sm font-medium outline-none cursor-pointer flex items-center justify-between hover:border-accent transition-colors"
+                  >
+                    <span v-if="item.oem" class="truncate text-primary"
+                      >{{ item.oem }} - {{ item.name }}</span
+                    >
+                    <span v-else class="text-muted">{{
+                      tExt.searchPartPlaceholder
+                    }}</span>
+                    <svg
+                      class="w-4 h-4 text-muted shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M19 9l-7 7-7-7"
+                      ></path>
+                    </svg>
+                  </div>
+                  <div
+                    v-if="item.showDropdown"
+                    class="absolute top-full left-0 mt-1 w-[500px] bg-surface border border-line rounded-xl shadow-2xl z-[100] p-2 space-y-2"
+                  >
+                    <BaseSearchInput
+                      v-model="item.searchQuery"
+                      :placeholder="tExt.searchPartDropdown"
+                    />
+                    <div class="max-h-64 overflow-y-auto space-y-1">
+                      <div
+                        v-for="p in getFilteredParts(item.searchQuery)"
+                        :key="p.id"
+                        @click="selectPartForItem(item, p)"
+                        class="p-2 rounded-lg hover:bg-accent/10 hover:bg-surface-raised cursor-pointer transition-colors border hover:border-transparent"
+                      >
+                        <div class="text-sm font-bold text-primary">
+                          {{ p.oem }} - {{ p.name }}
+                        </div>
+                        <div class="text-[10px] text-muted font-mono">
+                          {{ tExt.stockLabel }}: {{ p.stock }} |
+                          {{ tExt.lastPriceLabel }}: ${{ p.cost_price || 0 }}
+                        </div>
+                      </div>
+                      <div
+                        v-if="getFilteredParts(item.searchQuery).length === 0"
+                        class="text-center py-4 text-xs text-muted"
+                      >
+                        {{ tExt.noPartFound }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="col-span-2">
+                  <BaseInput
+                    v-model.number="item.quantity"
+                    type="number"
+                    min="1"
+                    :placeholder="tExt.qtyLabel"
+                  />
+                </div>
+
+                <div class="col-span-2">
+                  <BaseInput
+                    v-model.number="item.unit_price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    :placeholder="tExt.priceLabel"
+                  />
+                </div>
+
+                <div
+                  class="col-span-2 text-right font-mono font-bold text-primary mt-2"
+                >
+                  {{ formatMoney((item.quantity || 0) * (item.unit_price || 0))
+                  }}
+                </div>
+                <div class="col-span-1 text-center mt-2">
+                  <AppButton
+                    variant="ghost"
+                    size="xs"
+                    icon-only
+                    class="text-danger hover:bg-danger/10"
+                    write-action
+                    :icon="Trash2"
+                    tooltip="Quitar línea"
+                    @click="removePOLine(index)"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+      <template #footer>
+        <div class="flex items-center justify-between">
+          <div class="text-sm text-secondary">
+            {{ tExt.poTotalLabel }}:
+            <span class="font-black text-accent text-xl font-mono">{{ formatMoney(totalPOAmount) }}</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <AppButton variant="secondary" size="md" @click="isCreateModalVisible = false">
+              {{ $tv("Cancelar") }}
+            </AppButton>
+            <AppButton variant="primary" size="md" write-action :loading="isSubmittingPO" @click="submitPO">
+              {{ isSubmittingPO ? tExt.creating : tExt.createPoBtn }}
+            </AppButton>
+          </div>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- 新建供应商弹窗 -->
+    <BaseModal
+      :visible="isSupplierModalVisible"
+      :title="tExt.newSupTitle"
+      size="md"
+      body-class="p-6 space-y-4"
+      @update:visible="isSupplierModalVisible = $event"
+    >
+          <div class="space-y-4">
+            <BaseInput
+              v-model="newSupplierForm.name"
+              :label="tExt.colSupplier + ' *'"
+              :placeholder="tExt.phSupplier"
+            />
+            <div class="grid grid-cols-2 gap-4">
+              <BaseInput
+                v-model="newSupplierForm.contact_person"
+                :label="tExt.contactLabel"
+                :placeholder="tExt.phContact"
+              />
+              <BaseInput
+                v-model="newSupplierForm.phone"
+                :label="tExt.phoneLabel"
+                :placeholder="tExt.phPhone"
+              />
+            </div>
+            <BaseInput
+              v-model="newSupplierForm.address"
+              :label="tExt.addressLabel"
+              :placeholder="tExt.optional"
+            />
+          </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-3">
+          <AppButton variant="secondary" size="md" @click="isSupplierModalVisible = false">
+            {{ t.value?.common?.cancel || "Cancel" }}
+          </AppButton>
+          <AppButton variant="primary" size="md" write-action :loading="isSavingSupplier" @click="saveNewSupplier">
+            {{ tExt.saveSupBtn }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- 部分收货弹窗 -->
+    <BaseModal
+      :visible="isReceiveModalVisible"
+      :title="tExt.receiveTitle"
+      size="xl"
+      panel-class="w-[90vw] max-w-[820px] h-[80vh] max-h-[780px]"
+      body-class="p-6 flex flex-col min-h-0"
+      @update:visible="isReceiveModalVisible = $event"
+    >
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised/50 px-4 py-3">
+        <div>
+          <p class="font-mono text-sm font-bold text-accent">{{ receiveOrderRef?.po_no }}</p>
+          <p class="mt-1 text-xs text-muted">{{ getSupplierName(receiveOrderRef?.supplier_id) }}</p>
+        </div>
+        <div class="text-right">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ tExt.receiveTotal }}</p>
+          <p class="font-mono text-xl font-black text-accent">{{ formatMoney(receiveAmount) }}</p>
+        </div>
+      </div>
+
+      <p class="mb-4 shrink-0 text-xs leading-5 text-muted">{{ tExt.receiveSubtitle }}</p>
+
+      <div class="flex-1 overflow-y-auto rounded-xl border border-line">
+        <table class="w-full text-left text-xs">
+          <thead class="sticky top-0 z-10 bg-surface-muted text-secondary">
+            <tr class="uppercase tracking-wider">
+              <th class="px-3 py-2.5 font-bold">{{ $tv("Producto") }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.orderedQty }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.detailReceived }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.detailPending }}</th>
+              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.receiveNow }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="line in receiveLines" :key="line.key" class="border-t border-line/60">
+              <td class="px-3 py-2.5">
+                <p class="font-bold text-primary">{{ line.name }}</p>
+                <p class="font-mono text-[10px] text-muted">{{ line.oem }} · {{ line.brand }}</p>
+              </td>
+              <td class="px-3 py-2.5 text-center font-mono text-secondary">{{ line.quantity }}</td>
+              <td class="px-3 py-2.5 text-center font-mono font-bold text-success">{{ line.received }}</td>
+              <td class="px-3 py-2.5 text-center font-mono font-bold text-warning">{{ line.pending }}</td>
+              <td class="px-3 py-2.5">
+                <div class="mx-auto w-24">
+                  <BaseInput
+                    v-model.number="line.receive_qty"
+                    type="number"
+                    min="0"
+                    :max="line.pending"
+                    :disabled="line.pending === 0"
+                    class="text-center"
+                  />
+                  <p v-if="line.receive_qty > line.pending" class="mt-1 text-[10px] font-bold text-danger">
+                    {{ tExt.receiveExcess }}
+                  </p>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <template #footer>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-muted">
+            {{ receivePendingTotal }} {{ tExt.pendingQty }}
+          </p>
+          <div class="flex items-center gap-3">
+            <AppButton variant="secondary" size="md" :disabled="!receiveHasPending" @click="fillReceiveAll">
+              {{ tExt.receiveAll }}
+            </AppButton>
+            <AppButton variant="secondary" size="md" @click="isReceiveModalVisible = false">
+              {{ $tv("Cancelar") }}
+            </AppButton>
+            <AppButton
+              variant="primary"
+              size="md"
+              :icon="packageCheckIcon"
+              write-action
+              :loading="isReceiving"
+              :disabled="!receivePayloadValid"
+              @click="submitReceive()"
+            >
+              {{ isReceiving ? tExt.receiving : tExt.receiveConfirm }}
+            </AppButton>
+          </div>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- 采购价异常确认 / 管理员授权 -->
+    <ApprovalPasswordModal
+      :visible="priceAnomalyVisible"
+      :title="$tv('Precio de compra anormal')"
+      :message="priceAnomalyMessage"
+      :require-password="priceAnomalyRequiresAdmin"
+      :confirm-text="priceAnomalyRequiresAdmin ? $tv('Autorizar recepción') : $tv('Continuar')"
+      :cancel-text="$tv('Cancelar')"
+      :loading="isReceiving"
+      :error="priceAnomalyError"
+      @cancel="closePriceAnomaly"
+      @confirm="handlePriceAnomalyConfirm"
+    />
+
+    <!-- 确认弹窗 -->
+    <ConfirmDialog
+      write-action
+      :visible="isConfirmVisible"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :cancel-text="t.value?.common?.cancel || 'Cancel'"
+      :confirm-text="tExt.confirmBtn"
+      @cancel="isConfirmVisible = false"
+      @confirm="executeConfirm"
+    />
+  </div>
+
+  <!-- A4 打印区域 -->
+  <Teleport to="body">
+    <div v-if="a4PrintData" class="a4-print-only" id="a4-print-section">
+      <div class="a4-header">
+        
+        <div class="document-info">
+          <h2>{{ $tv("Carga de inventario") }}</h2>
+          <p>
+            <strong>{{ "Nro:" }}</strong> {{ a4PrintData.po_no }}
+          </p>
+          <p>
+            <strong>{{ $tv('Fecha:') }}</strong>
+            {{ formatDate(a4PrintData.created_at) }}
+          </p>
+        </div>
+      </div>
+
+      <div class="a4-parties">
+        <div class="supplier-box">
+          <h3>{{ $tv('Info Proveedor') }}</h3>
+          <p>
+            <strong>{{ $tv('Nombre:') }}</strong>
+            {{ getSupplierName(a4PrintData.supplier_id) }}
+          </p>
+          <p>
+            <strong>{{ $tv('Estado:') }}</strong>
+            {{
+              a4PrintData.status === "PENDING"
+                ? "Pendiente"
+                : a4PrintData.status === "RECEIVED"
+                  ? $tv("Cargado al inventario")
+                  : "Anulado"
+            }}
+          </p>
+        </div>
+      </div>
+
+      <table class="a4-table">
+        <thead>
+          <tr>
+            <th width="5%">#</th>
+            <th width="40%">{{ $tv('Nombre / Descripción') }}</th>
+            <th width="20%">{{ $tv('Código OEM') }}</th>
+            <th width="10%">{{ $tv('Cantidad') }}</th>
+            <th width="12%">{{ tExt.colUnitPrice }}</th>
+            <th width="13%">{{ tExt.colSubtotal }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(item, index) in parsedA4DetailItems" :key="index">
+            <td>{{ index + 1 }}</td>
+            <td>{{ item.name }}</td>
+            <td>{{ item.oem }}</td>
+            <td>{{ item.quantity }}</td>
+            <td>${{ Number(item.unit_price || 0).toFixed(2) }}</td>
+            <td>
+              ${{ Number(item.quantity * item.unit_price || 0).toFixed(2) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="a4-totals">
+        <div class="total-box">
+          <p>
+            {{ $tv('Monto total (USD):')
+            }}<strong
+              >${{
+                Number(a4PrintData.total_amount_usd || 0).toFixed(2)
+              }}</strong
+            >
+          </p>
+          <p>
+            {{ $tv('Monto total (VES):')
+            }}<strong
+              >Bs.
+              {{
+                Number((a4PrintData.total_amount_usd || 0) * bcvRate).toFixed(2)
+              }}</strong
+            >
+          </p>
+        </div>
+      </div>
+
+      <div class="a4-signatures">
+        <div class="sign-box">
+          <p>{{ $tv('Firma quien entrega:') }}</p>
+          <div class="sign-line"></div>
+        </div>
+        <div class="sign-box">
+          <p>{{ $tv('Firma / Sello receptor:') }}</p>
+          <div class="sign-line"></div>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<script setup>
+import { ref, onMounted, onUnmounted, computed, watch } from "vue";
+import {
+  Package,
+  Search,
+  XCircle,
+  Trash2,
+  Printer,
+  Plus,
+  ShoppingCart,
+  Zap,
+  CheckCircle2,
+  RefreshCw,
+  FileText,
+  Building2,
+  ClipboardList,
+  PackageCheck,
+  ChevronDown,
+  X,
+} from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
+import { useI18n, localize } from "../composables/useI18n";
+import { useInventory } from "../composables/useInventory";
+import { useNotifications } from "../composables/useNotifications";
+import { usePermissions } from "../composables/usePermissions";
+import { apiFetch, readApiError } from "../utils/api";
+import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
+import SuppliersView from "./SuppliersView.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import SideDrawer from "./SideDrawer.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import ActionButton from "./ui/ActionButton.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import { formatMoney } from "../utils/money";
+import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
+
+const packageCheckIcon = PackageCheck;
+
+const { t } = useI18n();
+const { showToast } = useNotifications();
+const { hasPermission } = usePermissions();
+const canCreatePurchase = hasPermission("procurement:create");
+const canCancelPurchase = hasPermission("procurement:cancel");
+const canReceivePurchase = hasPermission("procurement:receive");
+const { partsList, fetchParts, bcvRate } = useInventory();
+
+const emit = defineEmits(["navigate"]);
+
+const tExt = computed(() => {
+  return localize({
+    tabOrders: "Órdenes de Compra",
+    tabSuggestions: "Reabastecimiento",
+    tabSuppliers: "Proveedores",
+    newPo: "Nueva Orden",
+    subTabCurrent: "Pendientes",
+    subTabHistory: "Historial",
+    selected: "Seleccionados",
+    batchVoid: "Anular Lote",
+    deselect: "Deseleccionar",
+    colPoNo: "Nro. Orden",
+    colSupplier: "Proveedor",
+    colSupplierDebt: "Deuda Proveedor",
+    colItems: "Detalle",
+    colStatus: "Estado",
+    colTime: "Hora",
+    actions: "Acciones",
+  emptyCurrent: "No hay órdenes pendientes",
+    emptyHistory: "No hay historial de órdenes",
+    stReceived: "Cargado al inventario",
+    stPending: "Pendiente",
+    stPartial: "Parcialmente recibida",
+    stOverdue: "Vencida",
+    stCancelled: "Anulado",
+    btnDetail: "Detalle",
+    btnVoid: "Anular",
+    btnReceive: "Carga de inventario",
+    showing: "Mostrando",
+    to: "a",
+    of: "de",
+    items: "registros",
+    jumpTo: "Ir a",
+    page: "Página",
+    jumpBtn: "Ir",
+    prevPage: localize("Anterior"),
+    nextPage: localize("Siguiente"),
+    suggestionTitle: "Sugerencias de Reabastecimiento",
+    suggestionSubtitle: "Sistema filtra productos con stock menor a 5",
+    addToPo: "Añadir a Orden",
+    colPart: "Producto (OEM & Nombre)",
+    colStock: "Stock Actual",
+    colSuggestQty: "Cant. Sugerida",
+    colLastPrice: "Último Costo",
+    colEstCost: "Costo Estimado",
+    searchOrderSupplier: "Buscar orden/proveedor...",
+    colUnitPrice: "P. Unitario (USD)",
+    colSubtotal: "Subtotal (USD)",
+    emptySuggestion: "¡Stock saludable, no hay sugerencias!",
+    unit: "uds",
+    suggestions: "sugerencias",
+    orderDetailTitle: "Detalle de Orden",
+    totalAmount: "Costo Total",
+    suggestionDetailTitle: "Detalle de Reabastecimiento",
+    createPoTitle: "Nueva Orden de Compra (PO)",
+    expectedDateLabel: "Fecha estimada de llegada",
+    termsLabel: "Días de crédito",
+    invoiceNoLabel: "Nro. Factura Proveedor",
+    notesLabel: "Notas",
+    poMetaHint: "Opcional: estos datos se guardan con la orden y se usan al recibir.",
+    phSupplier: "Buscar o seleccionar proveedor...",
+    noSupplierFound: 'No encontrado, use "+Nuevo"',
+    newSupBtn: "Nuevo",
+    poRefLabel: "Nro. de Orden (Ref)",
+    poRefPlaceholder: "Dejar vacío para autogenerar",
+    poItemsLabel: "Detalle de Productos",
+    findPartLink: "¿No encuentra? Ir a inventario",
+    addLineBtn: "Añadir línea",
+    searchPartPlaceholder: "Buscar y seleccionar...",
+    searchPartDropdown: "Buscar por OEM o nombre...",
+    stockLabel: "Stock",
+    lastPriceLabel: "Costo",
+    noPartFound: "No se encontraron productos",
+    qtyLabel: "Cantidad",
+    priceLabel: "Precio Costo",
+    poTotalLabel: "Costo Total",
+    creating: "Creando...",
+    createPoBtn: "Confirmar Orden",
+    newSupTitle: "Nuevo Proveedor",
+    contactLabel: "Contacto",
+    phoneLabel: "Teléfono",
+    addressLabel: "Dirección",
+    optional: "Opcional",
+    phContact: "Ej: Juan",
+    phPhone: "Ej: +58 412...",
+    saving: "Guardando...",
+    saveSupBtn: "Guardar Proveedor",
+    confirmBtn: "Confirmar",
+    btnPrintA4: "Imprimir A4",
+    confirmVoidTitle: "Confirmar Anulación",
+    confirmVoidMsg: "¿Anular esta orden? No se puede deshacer.",
+    confirmReceiveTitle: "Confirmar carga de inventario",
+    confirmReceiveMsg: "¿Confirmar carga de inventario? El inventario aumentará.",
+    receiveTitle: "Recibir mercancía",
+    receiveSubtitle: "Indique la cantidad real recibida. Solo se cargará al inventario lo que registre aquí.",
+    receiveAll: "Recibir todo",
+    receiveConfirm: "Confirmar recepción",
+    receiving: "Procesando...",
+    orderedQty: "Ordenado",
+    receivedQty: "Recibido",
+    pendingQty: "Pendiente por recibir",
+    receiveNow: "Recibir ahora",
+    receiveTotal: "Total a recibir",
+    receiveProgress: "Progreso de recepción",
+    receiveNothing: "Nada pendiente por recibir",
+    receiveExcess: "La cantidad no puede superar lo pendiente",
+    receiveSuccess: "Recepción registrada",
+    receivePartialSuccess: "Recepción parcial registrada",
+    detailOverview: "Resumen de la orden",
+    detailLines: "Productos",
+    detailReceived: "Recibido",
+    detailPending: "Pendiente por recibir",
+    detailProgress: "Progreso",
+    detailExpected: "Llegada estimada",
+    detailTerms: "Días de crédito",
+    detailInvoice: "Factura proveedor",
+    detailNotes: "Notas",
+    detailPayment: "Estado de pago",
+    payPaid: "Pagado",
+    payPartial: "Pago parcial",
+    payUnpaid: "Sin pagar",
+    detailCreated: "Creada",
+    detailReceivedAt: "Última recepción",
+    detailReceivedAmount: "Monto recibido",
+    detailOrderedAmount: "Monto ordenado",
+    detailSupplier: "Proveedor",
+    detailStatus: "Estado",
+    overdueShort: "Vencida",
+    noExpectedDate: "Sin fecha",
+    toastNoName: "Ingrese el nombre del proveedor",
+    toastSupCreated: "Proveedor creado",
+    toastOrderVoided: "Orden anulada",
+    toastReceiveSuccess: "Carga de inventario exitosa",
+    toastPoCreated: "Orden creada",
+    toastBatchVoided: "Anulados",
+  });
+});
+
+const activeTab = ref("orders");
+const orderSearchQuery = ref("");
+const orderStartDate = ref("");
+const orderEndDate = ref("");
+const ordersList = ref([]);
+const suppliersList = ref([]);
+
+// 订单状态与分页
+const orderSubTab = ref("current");
+
+const orderSubTabItems = computed(() => [
+  { value: "current", label: tExt.value.subTabCurrent },
+  { value: "history", label: tExt.value.subTabHistory },
+]);
+
+const onOrderSubTabChange = (v) => {
+  orderSubTab.value = v;
+  resetOrderPagination();
+  clearOrderSelection();
+};
+const selectedOrderIds = ref([]);
+const ordersCurrentPage = ref(1);
+const ordersPageSize = 10;
+const jumpOrdersPageInput = ref(1);
+
+const displayedOrders = computed(() => {
+  let result = ordersList.value;
+
+  // 1. 子Tab过滤
+  if (orderSubTab.value === "current") {
+    result = result.filter(
+      (o) => o.status === "PENDING" || o.status === "PARTIALLY_RECEIVED",
+    );
+  } else {
+    result = result.filter(
+      (o) => o.status === "RECEIVED" || o.status === "CANCELLED",
+    );
+  }
+
+  // 2. 搜索词过滤 (单号或供应商名)
+  const q = orderSearchQuery.value?.toLowerCase() || "";
+  if (q) {
+    result = result.filter(
+      (o) =>
+        o.po_no?.toLowerCase().includes(q) ||
+        o.supplier_name?.toLowerCase().includes(q) ||
+        (o.supplier && o.supplier.toLowerCase().includes(q)),
+    );
+  }
+
+  // 3. 日期过滤
+  if (orderStartDate.value)
+    result = result.filter(
+      (o) => o.created_at && o.created_at.slice(0, 10) >= orderStartDate.value,
+    );
+  if (orderEndDate.value)
+    result = result.filter(
+      (o) => o.created_at && o.created_at.slice(0, 10) <= orderEndDate.value,
+    );
+
+  return result;
+});
+
+const displayedSuppliers = computed(() => {
+  let result = suppliersList.value || [];
+  const q = orderSearchQuery.value?.toLowerCase() || "";
+  if (q) {
+    result = result.filter(
+      (s) =>
+        s.name?.toLowerCase().includes(q) ||
+        s.contact_person?.toLowerCase().includes(q) ||
+        s.phone?.includes(q),
+    );
+  }
+  // 供应商数据通常没有精确的创建日期，这里我们暂时跳过日期过滤，或者如果后端有 created_at 可以加上
+  return result;
+});
+
+const ordersTotalPages = computed(
+  () => Math.ceil(displayedOrders.value.length / ordersPageSize) || 1,
+);
+const paginatedOrders = computed(() => {
+  const start = (ordersCurrentPage.value - 1) * ordersPageSize;
+  return displayedOrders.value.slice(start, start + ordersPageSize);
+});
+
+const poColumns = computed(() => [
+  { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-3", cellClass: "px-3" },
+  { key: "supplier", label: tExt.value.colSupplier, headerClass: "px-3", cellClass: "px-3" },
+  {
+    key: "debt",
+    label: tExt.value.colSupplierDebt,
+    align: "right",
+    headerClass: "px-3",
+    cellClass: "px-3 text-danger font-semibold",
+  },
+  { key: "items", label: tExt.value.colItems, headerClass: "px-3", cellClass: "px-3" },
+  { key: "status", label: tExt.value.colStatus, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "time", label: tExt.value.colTime, headerClass: "px-3", cellClass: "px-3" },
+  {
+    key: "actions",
+    label: tExt.value.actions,
+    align: "center",
+    headerClass: "px-3 text-center",
+    cellClass: "px-3 whitespace-nowrap",
+  },
+]);
+
+const resetOrderPagination = () => {
+  ordersCurrentPage.value = 1;
+  jumpOrdersPageInput.value = 1;
+};
+
+const handleJumpOrdersPage = () => {
+  let target = parseInt(jumpOrdersPageInput.value);
+  if (isNaN(target)) return;
+  if (target < 1) target = 1;
+  if (target > ordersTotalPages.value) target = ordersTotalPages.value;
+  ordersCurrentPage.value = target;
+};
+
+const isAllOrdersSelected = computed(() => {
+  if (paginatedOrders.value.length === 0) return false;
+  return paginatedOrders.value.every((o) =>
+    selectedOrderIds.value.includes(o.id),
+  );
+});
+
+const toggleSelectAllOrders = (e) => {
+  if (e.target.checked) {
+    const currentIds = paginatedOrders.value.map((o) => o.id);
+    selectedOrderIds.value = Array.from(
+      new Set([...selectedOrderIds.value, ...currentIds]),
+    );
+  } else {
+    const currentIds = paginatedOrders.value.map((o) => o.id);
+    selectedOrderIds.value = selectedOrderIds.value.filter(
+      (id) => !currentIds.includes(id),
+    );
+  }
+};
+
+const toggleSelectOrder = (order) => {
+  if (selectedOrderIds.value.includes(order.id)) {
+    selectedOrderIds.value = selectedOrderIds.value.filter(
+      (id) => id !== order.id,
+    );
+  } else {
+    selectedOrderIds.value.push(order.id);
+  }
+};
+
+const clearOrderSelection = () => {
+  selectedOrderIds.value = [];
+};
+
+watch(ordersCurrentPage, (val) => {
+  jumpOrdersPageInput.value = val;
+});
+
+const batchCancelOrders = () => {
+  const pendingIds = selectedOrderIds.value.filter((id) => {
+    const order = ordersList.value.find((o) => o.id === id);
+    return order && order.status === "PENDING";
+  });
+  if (pendingIds.length === 0)
+    return showToast("" + tExt.value.emptyCurrent);
+  showConfirm(
+    tExt.value.confirmVoidTitle,
+    tExt.value.confirmVoidMsg,
+    async () => {
+      let successCount = 0;
+      for (const id of pendingIds) {
+        try {
+          const res = await apiFetch(`/api/purchase-orders/${id}/cancel`, {
+            method: "PUT",
+          });
+          if (res.ok) successCount++;
+        } catch (e) {}
+      }
+      showToast(`${tExt.value.toastBatchVoided} ${successCount}`);
+      selectedOrderIds.value = [];
+      fetchOrders();
+    },
+  );
+};
+
+// 智能补货状态与分页
+const suggestionsList = ref([]);
+const selectedSuggestionIds = ref([]);
+const suggestionsCurrentPage = ref(1);
+const suggestionsPageSize = 10;
+const jumpSuggestionsPageInput = ref(1);
+
+const filteredSuggestions = computed(() => {
+  const query = orderSearchQuery.value.trim().toLowerCase();
+  if (!query) return suggestionsList.value;
+  return suggestionsList.value.filter(
+    (item) =>
+      item.oem?.toLowerCase().includes(query) ||
+      item.name?.toLowerCase().includes(query) ||
+      item.brand?.toLowerCase().includes(query),
+  );
+});
+const suggestionsTotalPages = computed(
+  () => Math.ceil(filteredSuggestions.value.length / suggestionsPageSize) || 1,
+);
+const paginatedSuggestions = computed(() => {
+  const start = (suggestionsCurrentPage.value - 1) * suggestionsPageSize;
+  return filteredSuggestions.value.slice(start, start + suggestionsPageSize);
+});
+
+const resetSuggestionPagination = () => {
+  suggestionsCurrentPage.value = 1;
+  jumpSuggestionsPageInput.value = 1;
+};
+
+watch(orderSearchQuery, () => {
+  if (activeTab.value === "suggestions") resetSuggestionPagination();
+});
+
+const handleJumpSuggestionsPage = () => {
+  let target = parseInt(jumpSuggestionsPageInput.value);
+  if (isNaN(target)) return;
+  if (target < 1) target = 1;
+  if (target > suggestionsTotalPages.value)
+    target = suggestionsTotalPages.value;
+  suggestionsCurrentPage.value = target;
+};
+
+const isAllSuggestionsSelected = computed(() => {
+  if (paginatedSuggestions.value.length === 0) return false;
+  return paginatedSuggestions.value.every((item) =>
+    selectedSuggestionIds.value.includes(item.oem),
+  );
+});
+
+const toggleSelectAllSuggestions = (e) => {
+  if (e.target.checked) {
+    const currentOems = paginatedSuggestions.value.map((item) => item.oem);
+    selectedSuggestionIds.value = Array.from(
+      new Set([...selectedSuggestionIds.value, ...currentOems]),
+    );
+  } else {
+    const currentOems = paginatedSuggestions.value.map((item) => item.oem);
+    selectedSuggestionIds.value = selectedSuggestionIds.value.filter(
+      (oem) => !currentOems.includes(oem),
+    );
+  }
+};
+
+const toggleSuggestionSelect = (oem) => {
+  if (selectedSuggestionIds.value.includes(oem))
+    selectedSuggestionIds.value = selectedSuggestionIds.value.filter(
+      (id) => id !== oem,
+    );
+  else selectedSuggestionIds.value.push(oem);
+};
+
+watch(suggestionsCurrentPage, (val) => {
+  jumpSuggestionsPageInput.value = val;
+});
+
+// 抽屉与弹窗状态
+const isOrderDrawerVisible = ref(false);
+const currentOrderDetail = ref(null);
+
+const isSuggestionDrawerVisible = ref(false);
+const currentSuggestion = ref(null);
+
+const isCreateModalVisible = ref(false);
+const isSubmittingPO = ref(false);
+const poForm = ref({
+  supplier_name: "",
+  po_no: "",
+  expected_date: "",
+  payment_terms_days: 30,
+  supplier_invoice_no: "",
+  notes: "",
+  items: [],
+});
+const showSupplierDropdown = ref(false);
+const supplierSearchQuery = ref("");
+const supplierPickerRef = ref(null);
+
+const procurementTabClass = (tab) => [
+  "border rounded-lg px-4 py-2 text-sm font-bold transition-all cursor-pointer",
+  activeTab.value === tab
+    ? "border-accent text-accent bg-accent/5 shadow-sm"
+    : "border-transparent text-muted hover:text-primary hover:bg-surface-raised",
+];
+
+const isSupplierModalVisible = ref(false);
+const isSavingSupplier = ref(false);
+const newSupplierForm = ref({
+  name: "",
+  contact_person: "",
+  phone: "",
+  address: "",
+});
+
+const isConfirmVisible = ref(false);
+const confirmTitle = ref("");
+const confirmMessage = ref("");
+let confirmCallback = null;
+
+const showConfirm = (title, message, action) => {
+  confirmTitle.value = title;
+  confirmMessage.value = message;
+  confirmCallback = action;
+  isConfirmVisible.value = true;
+};
+
+const executeConfirm = async () => {
+  if (confirmCallback) await confirmCallback();
+  isConfirmVisible.value = false;
+};
+
+const handleKeydown = (e) => {
+  if (e.key === "Escape") {
+    if (showSupplierDropdown.value) {
+      showSupplierDropdown.value = false;
+      return;
+    }
+    if (isConfirmVisible.value) isConfirmVisible.value = false;
+    else if (isSupplierModalVisible.value) isSupplierModalVisible.value = false;
+    else if (isCreateModalVisible.value) isCreateModalVisible.value = false;
+    else if (isOrderDrawerVisible.value) isOrderDrawerVisible.value = false;
+    else if (isSuggestionDrawerVisible.value)
+      isSuggestionDrawerVisible.value = false;
+  }
+};
+
+const openOrderDrawer = (order) => {
+  currentOrderDetail.value = order;
+  isOrderDrawerVisible.value = true;
+};
+
+const openSuggestionDrawer = (item) => {
+  currentSuggestion.value = item;
+  isSuggestionDrawerVisible.value = true;
+};
+
+const addSuggestionToCart = () => {
+  if (!currentSuggestion.value) return;
+  if (!selectedSuggestionIds.value.includes(currentSuggestion.value.oem)) {
+    selectedSuggestionIds.value.push(currentSuggestion.value.oem);
+  }
+  isSuggestionDrawerVisible.value = false;
+  showToast("" + tExt.value.addToPo);
+};
+
+const parsedDetailItems = computed(() => {
+  if (!currentOrderDetail.value?.items_json) return [];
+  try {
+    return JSON.parse(currentOrderDetail.value.items_json);
+  } catch (e) {
+    return [];
+  }
+});
+
+const isReceiveModalVisible = ref(false);
+const receiveOrderRef = ref(null);
+const receiveLines = ref([]);
+const priceAnomalyVisible = ref(false);
+const priceAnomalyItems = ref([]);
+const priceAnomalyRequiresAdmin = ref(false);
+const priceAnomalyError = ref("");
+const priceAnomalyHeader = ref("");
+const isReceiving = ref(false);
+
+const orderItemKey = (oem, brand) =>
+  `${String(oem || "").trim().toUpperCase()}::${String(brand || "GENERAL").trim().toUpperCase() || "GENERAL"}`;
+
+const parseReceivedMap = (order) => {
+  if (!order?.received_items_json) return {};
+  try {
+    return JSON.parse(order.received_items_json).reduce((map, item) => {
+      if (item.received_quantity === undefined || item.received_quantity === null) {
+        return map;
+      }
+      map[orderItemKey(item.oem, item.brand)] = Number(item.received_quantity || 0);
+      return map;
+    }, {});
+  } catch {
+    return {};
+  }
+};
+
+const receivedQtyForItem = (order, item) => {
+  const key = orderItemKey(item.oem, item.brand);
+  const map = parseReceivedMap(order);
+  if (key in map) return map[key];
+  if (order?.status === "RECEIVED") return Number(item.quantity || 0);
+  return 0;
+};
+
+const pendingQtyForItem = (order, item) =>
+  Math.max(0, Number(item.quantity || 0) - receivedQtyForItem(order, item));
+
+const orderReceivedAmount = (order) => {
+  if (Number(order?.received_amount_usd) > 0) return Number(order.received_amount_usd);
+  if (order?.status === "RECEIVED") return Number(order.total_amount_usd || 0);
+  return 0;
+};
+
+const orderPendingAmount = (order) =>
+  Math.max(0, Number(order?.total_amount_usd || 0) - orderReceivedAmount(order));
+
+const orderUnpaidAmount = (order) =>
+  Math.max(0, orderReceivedAmount(order) - Number(order?.paid_amount_usd || 0));
+
+const orderPaymentStatusLabel = (status) => {
+  if (status === "PAID") return tExt.value.payPaid;
+  if (status === "PARTIAL") return tExt.value.payPartial;
+  return tExt.value.payUnpaid;
+};
+
+const orderProgressPercent = (order) => {
+  const total = Number(order?.total_amount_usd || 0);
+  if (total <= 0) return 0;
+  return Math.min(100, Math.round((orderReceivedAmount(order) / total) * 100));
+};
+
+const canReceiveOrder = (order) =>
+  order && ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status);
+
+const todayVe = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+
+const isOrderOverdue = (order) =>
+  Boolean(
+    order?.expected_date &&
+      ["PENDING", "PARTIALLY_RECEIVED"].includes(order.status) &&
+      order.expected_date < todayVe()
+  );
+
+const orderStatusLabel = (order) => {
+  if (!order) return "";
+  if (order.status === "RECEIVED") return tExt.value.stReceived;
+  if (order.status === "PARTIALLY_RECEIVED") return tExt.value.stPartial;
+  if (order.status === "PENDING") return tExt.value.stPending;
+  return tExt.value.stCancelled;
+};
+
+const orderStatusTextClass = (order) => {
+  if (order?.status === "RECEIVED") return "text-success";
+  if (order?.status === "PARTIALLY_RECEIVED") return "text-accent";
+  if (order?.status === "PENDING") return "text-warning";
+  return "text-muted";
+};
+
+const receiveAmount = computed(() =>
+  receiveLines.value.reduce(
+    (sum, line) =>
+      sum + Number(line.receive_qty || 0) * Number(line.unit_price || 0),
+    0,
+  ),
+);
+
+const receivePendingTotal = computed(() =>
+  receiveLines.value.reduce((sum, line) => sum + Number(line.pending || 0), 0),
+);
+
+const priceAnomalyMessage = computed(() => {
+  const lines = priceAnomalyItems.value.map((item) => {
+    const direction = Number(item.deviation_pct || 0) > 0 ? "+" : "";
+    return `${item.oem}: $${Number(item.unit_price || 0).toFixed(2)} vs costo $${Number(item.baseline_cost || 0).toFixed(2)} (${direction}${Number(item.deviation_pct || 0).toFixed(2)}%)`;
+  });
+  return [priceAnomalyHeader.value, ...lines].filter(Boolean).join("\n");
+});
+
+const receiveHasPending = computed(() =>
+  receiveLines.value.some((line) => Number(line.pending || 0) > 0),
+);
+
+const receivePayloadValid = computed(() => {
+  if (!receiveLines.value.some((line) => Number(line.receive_qty || 0) > 0)) {
+    return false;
+  }
+  return receiveLines.value.every((line) => {
+    const qty = Number(line.receive_qty || 0);
+    return (
+      Number.isInteger(qty) &&
+      qty >= 0 &&
+      qty <= Number(line.pending || 0)
+    );
+  });
+});
+
+const closePriceAnomaly = () => {
+  if (isReceiving.value) return;
+  priceAnomalyVisible.value = false;
+  priceAnomalyError.value = "";
+  priceAnomalyItems.value = [];
+};
+
+const handlePriceAnomalyConfirm = (pin = null) => {
+  if (priceAnomalyRequiresAdmin.value && !pin) {
+    priceAnomalyError.value = "Ingrese la contraseña de administrador.";
+    return;
+  }
+  priceAnomalyVisible.value = false;
+  priceAnomalyError.value = "";
+  submitReceive(true, pin);
+};
+
+const openReceiveModal = (order) => {
+  if (!canReceiveOrder(order)) return;
+  receiveOrderRef.value = order;
+  receiveLines.value = parsedItemsFromOrder(order).map((item) => {
+    const received = receivedQtyForItem(order, item);
+    const pending = Math.max(0, Number(item.quantity || 0) - received);
+    return {
+      key: orderItemKey(item.oem, item.brand),
+      oem: item.oem,
+      name: item.name,
+      brand: item.brand || "GENERAL",
+      unit_price: Number(item.unit_price || 0),
+      quantity: Number(item.quantity || 0),
+      received,
+      pending,
+      receive_qty: pending,
+    };
+  });
+  isReceiveModalVisible.value = true;
+};
+
+const parsedItemsFromOrder = (order) => {
+  if (!order?.items_json) return [];
+  try {
+    return JSON.parse(order.items_json);
+  } catch {
+    return [];
+  }
+};
+
+const fillReceiveAll = () => {
+  receiveLines.value.forEach((line) => {
+    line.receive_qty = line.pending;
+  });
+};
+
+const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
+  if (!receivePayloadValid.value || !receiveOrderRef.value) return;
+  const order = receiveOrderRef.value;
+  isReceiving.value = true;
+  try {
+    const payload = {
+      items: receiveLines.value
+        .filter((line) => Number(line.receive_qty) > 0)
+        .map((line) => ({
+          oem: line.oem,
+          brand: line.brand,
+          quantity: Number(line.receive_qty),
+        })),
+      ...(confirmAnomaly ? { confirm_price_anomaly: true } : {}),
+      ...(approvalPin ? { approval_pin: approvalPin } : {}),
+    };
+    const res = await apiFetch(`/api/purchase-orders/${order.id}/receive`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      let errorPayload = null;
+      try { errorPayload = await res.json(); } catch (e) {}
+      const detail = errorPayload?.detail;
+      if (res.status === 409 && detail?.code === "PURCHASE_PRICE_ANOMALY") {
+        priceAnomalyItems.value = detail.items || [];
+        priceAnomalyRequiresAdmin.value = !!detail.requires_admin;
+        priceAnomalyHeader.value = detail.message || "";
+        priceAnomalyError.value = "";
+        priceAnomalyVisible.value = true;
+        return;
+      }
+      if (res.status === 409 && detail?.code === "PURCHASE_PRICE_REQUIRES_ADMIN") {
+        priceAnomalyItems.value = detail.items || [];
+        priceAnomalyRequiresAdmin.value = true;
+        priceAnomalyHeader.value = detail.message || "";
+        priceAnomalyError.value = detail.message || "";
+        priceAnomalyVisible.value = true;
+        return;
+      }
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    showToast(
+      data.po_status === "RECEIVED"
+        ? tExt.value.receiveSuccess
+        : tExt.value.receivePartialSuccess,
+      "success",
+    );
+    isReceiveModalVisible.value = false;
+    await fetchOrders();
+    await fetchParts();
+    await fetchSuppliers();
+    const refreshed = ordersList.value.find((item) => item.id === order.id);
+    if (refreshed) {
+      currentOrderDetail.value = refreshed;
+      receiveOrderRef.value = refreshed;
+    }
+    if (refreshed?.status === "RECEIVED") {
+      isOrderDrawerVisible.value = false;
+    }
+  } catch (e) {
+    showToast(t.value?.common_extra?.updateError || "Error al actualizar", "error");
+  } finally {
+    isReceiving.value = false;
+  }
+};
+
+const cancelOrder = (id) => {
+  showConfirm(
+    tExt.value.confirmVoidTitle,
+    tExt.value.confirmVoidMsg,
+    async () => {
+      try {
+        const res = await apiFetch(`/api/purchase-orders/${id}/cancel`, {
+          method: "PUT",
+        });
+        if (res.ok) {
+          showToast("" + tExt.value.toastOrderVoided);
+          fetchOrders();
+          if (currentOrderDetail.value?.id === id)
+            isOrderDrawerVisible.value = false;
+        }
+      } catch (e) {
+        showToast(t.value?.common_extra?.updateError || "Error al actualizar");
+      }
+    },
+  );
+};
+
+const getSupplierDebt = (id) => {
+  const sup = suppliersList.value.find((s) => s.id === id);
+  return sup ? sup.debt_usd || 0 : 0;
+};
+
+const fetchSuppliers = async () => {
+  try {
+    const res = await apiFetch("/api/suppliers");
+    if (res.ok) suppliersList.value = await res.json();
+  } catch (e) {
+    console.error(e);
+  }
+};
+
+
+watch(activeTab, (newVal) => {
+  if (newVal === "suggestions") fetchSuggestions();
+  else if (newVal === "orders") fetchOrders();
+});
+
+const formatDate = (dateStr) => {
+  if (!dateStr) return "-";
+  return dateStr.replace("T", " ").substring(0, 16);
+};
+
+const getSupplierName = (id) => {
+  const sup = suppliersList.value.find((s) => s.id === id);
+  return sup ? sup.name : `Supplier #${id}`;
+};
+
+const getItemsCount = (jsonStr) => {
+  try {
+    return JSON.parse(jsonStr).length;
+  } catch (e) {
+    return 0;
+  }
+};
+
+const fetchOrders = async () => {
+  try {
+    const res = await apiFetch("/api/purchase-orders");
+    if (res.ok) {
+      ordersList.value = await res.json();
+      clearOrderSelection();
+      if (ordersCurrentPage.value > ordersTotalPages.value)
+        ordersCurrentPage.value = ordersTotalPages.value;
+    }
+  } catch (e) {
+    console.error(e);
+  }
+};
+
+const fetchSuggestions = async () => {
+  try {
+    const res = await apiFetch("/api/procurement/suggestions");
+    if (res.ok) {
+      const data = await res.json();
+      suggestionsList.value = Array.isArray(data) ? data.filter(Boolean) : [];
+      selectedSuggestionIds.value = [];
+      resetSuggestionPagination();
+    } else {
+      showToast(await readApiError(res), "error");
+    }
+  } catch (error) {
+    console.error("Failed to load procurement suggestions", error);
+    showToast(t.common_extra.networkError, "error");
+  }
+};
+
+const generatePOFromSuggestions = () => {
+  if (selectedSuggestionIds.value.length === 0) return;
+  poForm.value = { supplier_name: "", po_no: "", items: [] };
+  selectedSuggestionIds.value.forEach((oem) => {
+    const item = suggestionsList.value.find((s) => s.oem === oem);
+    if (item) {
+      poForm.value.items.push({
+        oem: item.oem,
+        name: item.name,
+        brand: item.brand || "GENERAL",
+        quantity: item.suggested_qty,
+        unit_price: item.cost_price || 0,
+        searchQuery: "",
+        showDropdown: false,
+      });
+    }
+  });
+  showSupplierDropdown.value = false;
+  isCreateModalVisible.value = true;
+  
+  // 🚀 交互闭环：关闭弹窗后清空选中，并重新拉取补货数据
+  // (注意：这里只是重置UI状态，实际提交采购单由后续弹窗内逻辑处理)
+  selectedSuggestionIds.value = [];
+  if (typeof fetchSuggestions === 'function') {
+    fetchSuggestions();
+  }
+};
+
+const openCreateModal = () => {
+  poForm.value = {
+    supplier_name: "",
+    po_no: "",
+    expected_date: "",
+    payment_terms_days: 30,
+    supplier_invoice_no: "",
+    notes: "",
+    items: [],
+  };
+  addPOLine();
+  showSupplierDropdown.value = false;
+  supplierSearchQuery.value = "";
+  isCreateModalVisible.value = true;
+};
+
+const addPOLine = () => {
+  poForm.value.items.push({
+    oem: "",
+    name: "",
+    brand: "",
+    quantity: 1,
+    unit_price: 0,
+    searchQuery: "",
+    showDropdown: false,
+  });
+};
+
+const removePOLine = (index) => {
+  poForm.value.items.splice(index, 1);
+};
+
+const filteredSuppliers = computed(() => {
+  let result = suppliersList.value || [];
+  const q = supplierSearchQuery.value?.toLowerCase().trim() || "";
+  if (q) {
+    result = result.filter(
+      (s) =>
+        s.name?.toLowerCase().includes(q) ||
+        s.contact_person?.toLowerCase().includes(q) ||
+        s.phone?.includes(q),
+    );
+  }
+  return result;
+});
+
+const selectSupplier = (sup) => {
+  poForm.value.supplier_name = sup.name;
+  if (sup.payment_terms !== undefined && sup.payment_terms !== null) {
+    poForm.value.payment_terms_days = Number(sup.payment_terms);
+  }
+  supplierSearchQuery.value = "";
+  showSupplierDropdown.value = false;
+};
+
+const toggleSupplierPicker = () => {
+  if (showSupplierDropdown.value) {
+    showSupplierDropdown.value = false;
+    return;
+  }
+  supplierSearchQuery.value = "";
+  showSupplierDropdown.value = true;
+  fetchSuppliers();
+};
+
+const onSupplierOutsideClick = (event) => {
+  if (!showSupplierDropdown.value) return;
+  if (supplierPickerRef.value?.contains(event.target)) return;
+  showSupplierDropdown.value = false;
+};
+
+const openPartDropdown = (item) => {
+  poForm.value.items.forEach((i) => {
+    if (i !== item) i.showDropdown = false;
+  });
+  item.showDropdown = !item.showDropdown;
+  item.searchQuery = "";
+};
+
+const getFilteredParts = (query) => {
+  if (!query || !query.trim()) return partsList.value.slice(0, 10);
+  const q = query.toLowerCase().trim();
+  return partsList.value
+    .filter(
+      (p) =>
+        p.oem.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
+    )
+    .slice(0, 20);
+};
+
+const selectPartForItem = (item, part) => {
+  item.oem = part.oem;
+  item.name = part.name;
+  item.brand = part.brand;
+  item.unit_price = part.cost_price || part.price || 0;
+  item.showDropdown = false;
+};
+
+const totalPOAmount = computed(() => {
+  return poForm.value.items.reduce(
+    (sum, item) =>
+      sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0),
+    0,
+  );
+});
+
+const openSupplierModal = () => {
+  showSupplierDropdown.value = false;
+  newSupplierForm.value = {
+    name: "",
+    contact_person: "",
+    phone: "",
+    address: "",
+  };
+  isSupplierModalVisible.value = true;
+};
+
+const saveNewSupplier = async () => {
+  if (!newSupplierForm.value.name.trim())
+    return showToast("" + tExt.value.toastNoName);
+  isSavingSupplier.value = true;
+  try {
+    const res = await apiFetch("/api/suppliers", {
+      method: "POST",
+      body: JSON.stringify(newSupplierForm.value),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      showToast("" + tExt.value.toastSupCreated);
+      await fetchSuppliers();
+      poForm.value.supplier_name = data.name;
+      isSupplierModalVisible.value = false;
+    }
+  } catch (e) {
+    showToast(t.value?.common_extra?.updateError || "Error al actualizar");
+  } finally {
+    isSavingSupplier.value = false;
+  }
+};
+
+const submitPO = async () => {
+  const finalSupplierName = poForm.value.supplier_name.trim() || "Default";
+  const validItems = poForm.value.items.filter((i) => i.oem && i.quantity > 0);
+  if (validItems.length === 0) return showToast(t.value?.common_extra?.updateError || "Error al actualizar");
+
+  isSubmittingPO.value = true;
+  try {
+    const payload = {
+      supplier_name: finalSupplierName,
+      po_no: poForm.value.po_no.trim() || null,
+      expected_date: poForm.value.expected_date || null,
+      payment_terms_days:
+        poForm.value.payment_terms_days === "" ||
+        poForm.value.payment_terms_days === null
+          ? null
+          : Number(poForm.value.payment_terms_days),
+      supplier_invoice_no: poForm.value.supplier_invoice_no.trim() || null,
+      notes: poForm.value.notes.trim() || null,
+      items: validItems.map((i) => ({
+        oem: i.oem,
+        name: i.name,
+        brand: i.brand,
+        quantity: Number(i.quantity),
+        unit_price: Number(i.unit_price),
+      })),
+    };
+    const res = await apiFetch("/api/purchase-orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      showToast("" + tExt.value.toastPoCreated);
+      isCreateModalVisible.value = false;
+      fetchOrders();
+      fetchSuppliers();
+      fetchSuggestions();
+    }
+  } catch (e) {
+    showToast(t.value?.common_extra?.updateError || "Error al actualizar");
+  } finally {
+    isSubmittingPO.value = false;
+  }
+};
+
+// 新增：A4 打印控制
+const a4PrintData = ref(null);
+
+const parsedA4DetailItems = computed(() => {
+  if (!a4PrintData.value?.items_json) return [];
+  try {
+    return JSON.parse(a4PrintData.value.items_json);
+  } catch (e) {
+    return [];
+  }
+});
+
+const printA4PurchaseOrder = (order) => {
+  if (!order) return;
+  a4PrintData.value = order;
+  // 延迟 100ms 让 Vue 渲染完 A4 DOM，再唤起打印
+  setTimeout(() => {
+    window.print();
+    // 打印完毕/取消后清理，避免占用内存
+    setTimeout(() => {
+      a4PrintData.value = null;
+    }, 1000);
+  }, 100);
+};
+
+onMounted(() => {
+  fetchOrders();
+  fetchSuppliers();
+  window.addEventListener("keydown", handleKeydown);
+  document.addEventListener("mousedown", onSupplierOutsideClick);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", handleKeydown);
+  document.removeEventListener("mousedown", onSupplierOutsideClick);
+});
+</script>
+
+<style>
+/* 屏幕端永远隐藏打印区域 */
+@media screen {
+  .a4-print-only {
+    display: none !important;
+  }
+}
+
+/* 打印端隐藏所有网页元素，只保留打印区域 */
+@media print {
+  /* 隐藏所有东西 */
+  body > * {
+    display: none !important;
+  }
+
+  /* 单独显示打印区域 */
+  #a4-print-section {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 20mm;
+    background: white;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #000;
+  }
+
+  /* 隐藏浏览器自带的页边距 */
+  @page {
+    margin: 0;
+  }
+
+  /* 以下为 A4 表格排版 */
+  .a4-header {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 2px solid #333;
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+  }
+  .company-info h1 {
+    font-size: 24px;
+    margin: 0 0 5px 0;
+  }
+  .company-info p {
+    font-size: 12px;
+    margin: 2px 0;
+    color: #555;
+  }
+
+  .document-info {
+    text-align: right;
+  }
+  .document-info h2 {
+    font-size: 20px;
+    margin: 0 0 10px 0;
+    text-transform: uppercase;
+  }
+  .document-info p {
+    font-size: 13px;
+    margin: 4px 0;
+  }
+
+  .a4-parties {
+    margin-bottom: 20px;
+  }
+  .supplier-box {
+    border: 1px solid #ccc;
+    padding: 10px;
+    border-radius: 4px;
+  }
+  .supplier-box h3 {
+    font-size: 14px;
+    margin: 0 0 8px 0;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 4px;
+  }
+  .supplier-box p {
+    font-size: 13px;
+    margin: 4px 0;
+  }
+
+  .a4-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 20px;
+  }
+  .a4-table th,
+  .a4-table td {
+    border: 1px solid #333;
+    padding: 8px;
+    font-size: 12px;
+  }
+  .a4-table th {
+    background-color: #f0f0f0;
+    font-weight: bold;
+    text-align: left;
+  }
+
+  .a4-totals {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 40px;
+  }
+  .total-box {
+    width: 300px;
+    border-top: 2px solid #333;
+    padding-top: 10px;
+  }
+  .total-box p {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    margin: 5px 0;
+  }
+
+  .a4-signatures {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 60px;
+  }
+  .sign-box {
+    width: 200px;
+    text-align: center;
+  }
+  .sign-box p {
+    font-size: 13px;
+    font-weight: bold;
+    margin-bottom: 40px;
+  }
+  .sign-line {
+    border-bottom: 1px solid #333;
+  }
+}
+</style>

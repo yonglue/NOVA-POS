@@ -1,0 +1,579 @@
+"""
+POS 结账核心业务逻辑。
+注意：此模块内部绝对不能调用 session.commit()，事务控制完全交由路由层负责。
+"""
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from datetime import datetime, timedelta
+import json
+from typing import List, Optional, Tuple
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, cast, Numeric, Float
+from sqlmodel import Session, select, update
+
+from app.models import (
+    AdminUser,
+    Product,
+    Client,
+    InventoryTransaction,
+    Order,
+    OrderItem,
+    OrderRefundRecord,
+    StaffUser,
+)
+from app.security import verify_password
+from app.schemas import POSOrderCreatePayload
+from app.services.numbering import make_order_no
+from app.plugins.fmcg.services import unit as unit_service
+from app.plugins.fmcg.services.exceptions import FmcgError
+from app.i18n import t
+from fastapi import HTTPException
+
+_DEBT_KEYWORDS = ("Fiado", "Debt", "挂账")
+
+
+def is_debt_payment(payment_method: str) -> bool:
+    return any(k in payment_method for k in _DEBT_KEYWORDS)
+
+
+def money(value) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def merge_cart_items(items: List) -> List:
+    """合并购物车中重复的商品项（根据 OEM, 品牌, 价格, 单位）"""
+    merged = {}
+    for item in items:
+        unit_key = (item.unit_code or "").strip().lower() or None
+        merge_key = (
+            item.oem,
+            (item.brand or "GENERAL").strip(),
+            str(money(item.price)),
+            unit_key,
+        )
+        if merge_key in merged:
+            merged[merge_key].quantity += item.quantity
+            if (
+                merged[merge_key].base_quantity is not None
+                and item.base_quantity is not None
+            ):
+                merged[merge_key].base_quantity += item.base_quantity
+            else:
+                merged[merge_key].base_quantity = None
+        else:
+            merged[merge_key] = type(item)(
+                oem=item.oem,
+                name=item.name,
+                brand=merge_key[1],
+                price=item.price,
+                quantity=item.quantity,
+                unit_code=item.unit_code,
+                base_quantity=item.base_quantity,
+            )
+    return list(merged.values())
+
+
+def resolve_client(session: Session, payload: POSOrderCreatePayload) -> Tuple[Optional[Client], str]:
+    """根据 ID 或 名字 查找客户"""
+    client_name = payload.client_name.strip() if payload.client_name else "Cliente General"
+    client = None
+
+    if payload.client_id is not None:
+        client = session.get(Client, payload.client_id)
+        if not client:
+            raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+        client_name = client.name
+    else:
+        matches = session.exec(select(Client).where(Client.name == client_name)).all()
+        if len(matches) == 1:
+            client = matches[0]
+        elif len(matches) > 1 and is_debt_payment(payload.payment_method):
+            raise HTTPException(
+                status_code=400,
+                detail=t("DUPLICATE_CLIENT_NAME", client_name=client_name),
+            )
+    return client, client_name
+
+
+def resolve_part(session: Session, oem: str, brand: Optional[str]) -> Product:
+    """根据 OEM 和 品牌 查找唯一商品"""
+    matches = session.exec(select(Product).where(Product.oem == oem)).all()
+    if not matches:
+        raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND", oem=oem))
+    if len(matches) > 1:
+        wanted = (brand or "").strip()
+        matches = [p for p in matches if p.brand == wanted]
+        if len(matches) != 1:
+            raise HTTPException(status_code=400, detail=t("OEM_AMBIGUOUS_BRAND", oem=oem))
+    return matches[0]
+
+
+def resolve_base_qty(session: Session, part: Product, item) -> int:
+    """单位换算：销售单位 -> base 单位"""
+    code = (item.unit_code or "").strip()
+    if not code:
+        base_qty = item.quantity
+    elif code.casefold() == "base" or code.casefold() == (part.base_unit or "").strip().casefold():
+        base_qty = item.quantity
+    elif code.casefold() in {"box", "packaging"} or code.casefold() == (
+        (part.packaging_unit or "").strip().casefold()
+    ):
+        # 若该商品在 FMCG 单位表里定义了当前 code，以 qty_per_base 为权威；
+        # 否则回退到 Product.packaging_qty（纯汽配/老数据）。
+        # 注意：不能让客户端传的 base_quantity 决定走哪条分支，否则会绕过 FMCG 单位换算。
+        unit = (
+            unit_service.get_unit_by_code(session, part.id, code)
+            if unit_service.has_any_units(session, part.id)
+            else None
+        )
+        if unit is not None:
+            try:
+                base_qty = unit_service.resolve_to_base_int(
+                    session, part.id, code, item.quantity
+                )
+            except FmcgError as e:
+                raise HTTPException(
+                    status_code=400,
+                    detail=t("UNIT_CONVERSION_FAILED", error=str(e)),
+                )
+        else:
+            if part.packaging_qty <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=t("UNIT_CONVERSION_FAILED", error="invalid packaging quantity"),
+                )
+            base_qty = item.quantity * part.packaging_qty
+    elif not unit_service.has_any_units(session, part.id):
+        base_qty = item.quantity
+    else:
+        try:
+            base_qty = unit_service.resolve_to_base_int(
+                session, part.id, code, item.quantity
+            )
+        except FmcgError as e:
+            raise HTTPException(
+                status_code=400,
+                detail=t("UNIT_CONVERSION_FAILED", error=str(e)),
+            )
+
+    if item.base_quantity is not None and item.base_quantity != base_qty:
+        raise HTTPException(
+            status_code=400,
+            detail=t("UNIT_CONVERSION_FAILED", error="base quantity does not match unit"),
+        )
+    return base_qty
+
+
+def _find_price_approver(session: Session, password: Optional[str]) -> Optional[str]:
+    """用店长/管理员密码确认价格授权；返回授权人用户名。"""
+    if not password or not password.strip():
+        return None
+    clean_password = password.strip()
+
+    # 管理员账号天然拥有全权限；员工只允许 manager 且实际拥有 pos:discount。
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(clean_password, admin.password_hash):
+            return admin.username
+
+    for staff in session.exec(select(StaffUser).where(StaffUser.role == "manager")).all():
+        try:
+            permissions = json.loads(staff.permissions_json or "[]")
+        except Exception:
+            permissions = []
+        from app.deps import Actor, has_permission
+        approver = Actor(
+            username=staff.username,
+            role=staff.role,
+            permissions=permissions,
+        )
+        if not has_permission(approver, "pos:discount"):
+            continue
+        if verify_password(clean_password, staff.password_hash):
+            return staff.username
+    return None
+
+
+def _find_admin_approver(session: Session, password: Optional[str]) -> Optional[str]:
+    """只接受 AdminUser 密码；店长不能给自己授权。"""
+    if not password or not password.strip():
+        return None
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(password.strip(), admin.password_hash):
+            return admin.username
+    return None
+
+
+def assert_refund_redline(
+    session: Session,
+    order: Order,
+    actor,
+    approval_pin: Optional[str],
+) -> Optional[str]:
+    """高额退款红线。
+
+    当前退款为全单退款，退款比例恒为 100%，所以实际以金额阈值为主；
+    比例阈值保留给未来部分退款，避免把“小额外全退”也升级给管理员。
+    管理员本人可直接操作；店长/其他退款岗位超过阈值必须输入管理员密码。
+    """
+    from app.services.config_service import get_system_settings
+
+    settings = get_system_settings(session)
+    amount = money(order.total_usd)
+    total = money(order.total_usd)
+    ratio_pct = (amount / total * Decimal("100")) if total > 0 else Decimal("100")
+
+    amount_threshold = Decimal(str(getattr(settings, "refund_approval_amount_usd", 100.0) or 0.0))
+    ratio_threshold = Decimal(str(getattr(settings, "refund_approval_ratio_pct", 30.0) or 0.0))
+
+    if getattr(actor, "role", "") in {"admin", "super_admin"}:
+        return None
+    if amount <= amount_threshold or ratio_pct < ratio_threshold:
+        return None
+
+    approver = _find_admin_approver(session, approval_pin)
+    if not approver:
+        raise HTTPException(
+            status_code=403,
+            detail=t(
+                "POS_REFUND_REQUIRES_ADMIN",
+                amount=f"{amount:.2f}",
+                threshold=f"{amount_threshold:.2f}",
+            ),
+        )
+    return approver
+
+
+def assert_price_redlines(
+    session: Session,
+    items: List,
+    approval_pin: Optional[str],
+    actor,
+) -> Optional[str]:
+    """拦截低于成本价的销售。
+
+    授权岗位（拥有 pos:discount 的店长/管理员）确认即可放行；
+    收银员等非授权岗位必须提供店长/管理员密码。返回授权人用户名。
+    """
+    from app.deps import has_permission
+
+    below_cost = []
+    for item in items:
+        part = resolve_part(session, item.oem, item.brand)
+        base_qty = resolve_base_qty(session, part, item)
+        unit_cost = (
+            Decimal(str(getattr(part, "cost_price", 0.0) or 0.0))
+            * Decimal(base_qty)
+            / Decimal(item.quantity)
+        )
+        if Decimal(str(item.price)) < unit_cost:
+            below_cost.append((item.oem, unit_cost, Decimal(str(item.price))))
+
+    if not below_cost:
+        return None
+
+    if has_permission(actor, "pos:discount"):
+        return actor.username
+
+    approver = _find_price_approver(session, approval_pin)
+    if not approver:
+        raise HTTPException(
+            status_code=403,
+            detail=t("POS_BELOW_COST_REQUIRES_APPROVAL"),
+        )
+    return approver
+
+
+def prepare_order_items(
+    session: Session,
+    deduped_items: List,
+    client_name: str,
+    operator: Optional[str] = None,
+) -> Tuple[Decimal, Decimal, List[dict]]:
+    """
+    处理每个商品：扣减库存、生成库存流水、计算税费。
+    ⚠️ 注意：这里包含数据库更新操作，但绝不在此处 commit。
+    """
+    total_base_amount = Decimal("0.00")
+    total_tax_amount = Decimal("0.00")
+    order_items_to_create = []
+
+    for item in deduped_items:
+        if item.quantity <= 0:
+            raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
+
+        part = resolve_part(session, item.oem, item.brand)
+        part_id = part.id
+        part_name = part.name
+        base_qty = resolve_base_qty(session, part, item)
+        part_cost_price = (
+            Decimal(str(getattr(part, "cost_price", 0.0)))
+            * Decimal(base_qty)
+            / Decimal(item.quantity)
+        )
+
+        # 原子扣库存
+        result = session.exec(
+            update(Product)
+            .where(Product.id == part_id, Product.stock >= base_qty)
+            .values(stock=Product.stock - base_qty)
+        )
+        if result.rowcount != 1:
+            current = session.get(Product, part_id)
+            available = current.stock if current else 0
+            raise HTTPException(status_code=400, detail=t("INSUFFICIENT_STOCK", part_name=part_name, available=available))
+
+        d_price = Decimal(str(item.price))
+        if d_price <= 0:
+            raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
+        d_quantity = Decimal(str(item.quantity))
+        line_total = money(d_price * d_quantity)
+        base_unit_price = d_price * d_quantity / Decimal(base_qty)
+
+        # 生成库存流水
+        current_part = session.get(Product, part_id)
+        balance = current_part.stock if current_part else 0
+        unit_label = (
+            part.packaging_unit
+            if item.unit_code
+            and (
+                item.unit_code.casefold() in {"box", "packaging"}
+                or item.unit_code.casefold()
+                == (part.packaging_unit or "").strip().casefold()
+            )
+            else part.base_unit
+        )
+        
+        session.add(InventoryTransaction(
+            part_id=part_id,
+            part_oem=item.oem,
+            part_name=item.name,
+            type="OUT",
+            quantity=base_qty,
+            balance_after=balance,
+            unit_price=float(base_unit_price),
+            total_amount=float(line_total),
+            customer_or_supplier=client_name,
+            operator=operator,
+            reason=f"POS: {item.quantity} {unit_label}",
+        ))
+
+        # 算税
+        item_tax_rate = Decimal(str(getattr(part, "tax_rate", 0.16)))
+        if item_tax_rate > 0:
+            base_sub = money(line_total / (Decimal("1.0") + item_tax_rate))
+            tax_sub = money(line_total - base_sub)
+        else:
+            base_sub = line_total
+            tax_sub = Decimal("0.00")
+
+        total_base_amount += base_sub
+        total_tax_amount += tax_sub
+
+        order_items_to_create.append({
+            "part_id": part_id,
+            "oem": item.oem,
+            "name": item.name,
+            "quantity": item.quantity,
+            "base_quantity": base_qty,
+            "unit_code": (item.unit_code or None),
+            "price_usd": float(d_price),
+            "subtotal_usd": float(line_total),
+            "cost_price_usd": float(part_cost_price),
+            "tax_rate": float(item_tax_rate),
+            "base_subtotal_usd": float(base_sub),
+            "tax_subtotal_usd": float(tax_sub),
+        })
+
+    return total_base_amount, total_tax_amount, order_items_to_create
+
+
+def validate_totals(total_base: Decimal, total_tax: Decimal, igtf_amount: Decimal):
+    """校验总价与 IGTF"""
+    goods_total = money(total_base + total_tax)
+    igtf = money(igtf_amount)
+    if igtf < 0:
+        raise HTTPException(status_code=400, detail=t("IGTF_NEGATIVE"))
+    
+    max_igtf = money(goods_total * Decimal("0.03")) + Decimal("0.01")
+    if igtf > max_igtf:
+        raise HTTPException(status_code=400, detail=t("IGTF_EXCEEDED", max_igtf=max_igtf))
+        
+    return goods_total, igtf
+
+
+def _normalize_splits_after_change(
+    amounts: dict, change_usd: Decimal, bcv_rate: Decimal
+) -> tuple[dict, Decimal]:
+    """把找零从现金渠道扣掉，返回 (净渠道金额, 未覆盖的找零)。
+
+    payment_splits 落库必须是“净入账”，否则财务报表按渠道汇总现金时
+    会把客户实付（含找零）当成收入，钱箱虚增。
+    """
+    net = {key: float(money(value)) for key, value in amounts.items()}
+    remaining = money(change_usd)
+    if remaining <= 0:
+        return net, Decimal("0.00")
+
+    # 先扣现金 USD
+    cash_usd = Decimal(str(net["cashUsd"]))
+    deduct_usd = min(cash_usd, remaining)
+    net["cashUsd"] = float(money(cash_usd - deduct_usd))
+    remaining = money(remaining - deduct_usd)
+
+    # 再扣现金 Bs（客户用 Bs 找零）
+    if remaining > 0:
+        cash_bs = Decimal(str(net["cashBs"]))
+        deduct_bs = min(cash_bs, money(remaining * bcv_rate))
+        net["cashBs"] = float(money(cash_bs - deduct_bs))
+        remaining = money(remaining - (deduct_bs / bcv_rate))
+
+    return net, remaining
+
+
+def validate_and_sum_payment_splits(
+    splits: Optional[dict], total_usd: Decimal, bcv_rate: Decimal
+) -> tuple[Decimal, Decimal, Optional[dict]]:
+    """校验 POS 实收拆分，返回 (净入账USD, 找零USD, 净拆分)。
+
+    允许客户实付 > 应收（现金找零）：入账按应收封顶，找零单独返回；
+    找零只能从现金渠道出，卡/移动支付超收仍拒绝，防止套现。
+    未提供拆分时兼容旧客户端全额实收（无找零）。
+    """
+    if splits is None:
+        return total_usd, Decimal("0.00"), None
+    if bcv_rate <= 0:
+        raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
+
+    try:
+        amounts = {
+            key: Decimal(str(splits.get(key, 0)))
+            for key in ("cashUsd", "cardPos", "pagoMovil", "cashBs")
+        }
+    except (InvalidOperation, TypeError, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail=t("PAYMENT_MISMATCH", paid="invalid", total=total_usd),
+        )
+
+    if any(not amount.is_finite() or amount < 0 for amount in amounts.values()):
+        raise HTTPException(
+            status_code=400,
+            detail=t("PAYMENT_MISMATCH", paid="invalid", total=total_usd),
+        )
+
+    tendered_usd = money(
+        amounts["cashUsd"]
+        + (amounts["cardPos"] + amounts["pagoMovil"] + amounts["cashBs"]) / bcv_rate
+    )
+    collected_usd = min(tendered_usd, total_usd)
+    change_usd = money(max(Decimal("0.00"), tendered_usd - total_usd))
+
+    net_splits, uncovered_change = _normalize_splits_after_change(
+        amounts, change_usd, bcv_rate
+    )
+    if uncovered_change > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=t("PAYMENT_MISMATCH", paid=tendered_usd, total=total_usd),
+        )
+    return collected_usd, change_usd, net_splits
+
+
+
+def process_refund_transactions(
+    session: Session, order: Order, created_by: str
+) -> OrderRefundRecord:
+    """回滚库存与客户账款，并记录全单退款。调用方负责提交事务。"""
+    for item in order.items:
+        part = session.get(Product, item.part_id) if item.part_id else None
+        if part is not None and part.oem != item.oem:
+            part = None
+        if part is None:
+            candidates = session.exec(select(Product).where(Product.oem == item.oem)).all()
+            if len(candidates) != 1:
+                raise HTTPException(status_code=409, detail=t("REFUND_ITEM_AMBIGUOUS", oem=item.oem))
+            part = candidates[0]
+
+        refund_base_qty = item.base_quantity if item.base_quantity and item.base_quantity > 0 else item.quantity
+        restored = session.exec(
+            update(Product)
+            .where(Product.id == part.id)
+            .values(stock=Product.stock + refund_base_qty)
+        )
+        if restored.rowcount != 1:
+            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
+
+        current_part = session.get(Product, part.id)
+        balance = current_part.stock if current_part else 0
+        is_packaging = (item.unit_code or "").strip().casefold() in {
+            "box",
+            "packaging",
+            (part.packaging_unit or "").strip().casefold(),
+        }
+        unit_label = part.packaging_unit if is_packaging else part.base_unit
+        
+        session.add(InventoryTransaction(
+            part_id=part.id,
+            part_oem=part.oem,
+            part_name=item.name,
+            type="REFUND",
+            quantity=refund_base_qty,
+            balance_after=balance,
+            unit_price=item.price_usd * item.quantity / refund_base_qty,
+            total_amount=item.subtotal_usd,
+            customer_or_supplier=f"退货回滚-{order.client_name}",
+            operator=created_by,
+            reason=f"POS refund: {item.quantity} {unit_label}",
+        ))
+
+    claimed = session.exec(
+        update(Order)
+        .where(Order.id == order.id, Order.status != "REFUNDED")
+        .values(status="REFUNDED")
+    )
+    if claimed.rowcount == 0:
+        raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
+
+    total = money(order.total_usd)
+    paid_at_sale = min(total, max(Decimal("0.00"), money(order.paid_at_sale_usd)))
+    paid_to_date = min(total, max(Decimal("0.00"), money(order.paid_amount_usd)))
+    subsequent_repayments = max(
+        Decimal("0.00"), paid_to_date - paid_at_sale
+    )
+    returned_paid = min(total, paid_at_sale + subsequent_repayments)
+    reversed_debt = max(Decimal("0.00"), total - returned_paid)
+
+    client = None
+    if order.client_id is not None:
+        client = session.get(Client, order.client_id)
+    else:
+        candidates = session.exec(
+            select(Client).where(Client.name == order.client_name)
+        ).all()
+        if len(candidates) == 1:
+            client = candidates[0]
+
+    if reversed_debt > 0 and client is None:
+        raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_GONE"))
+
+    if reversed_debt > 0:
+        debt_reversal = session.exec(
+            update(Client)
+            .where(
+                Client.id == client.id,
+                Client.debt >= float(reversed_debt),
+            )
+            .values(debt=cast(func.round(cast(Client.debt - float(reversed_debt), Numeric), 2), Float))
+        )
+        if debt_reversal.rowcount != 1:
+            raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
+
+    refund_record = OrderRefundRecord(
+        order_id=order.id,
+        client_id=client.id if client else None,
+        refund_amount_usd=float(total),
+        returned_paid_usd=float(returned_paid),
+        reversed_debt_usd=float(reversed_debt),
+        created_by=created_by,
+    )
+    session.add(refund_record)
+    return refund_record

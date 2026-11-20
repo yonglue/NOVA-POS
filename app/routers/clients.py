@@ -1,0 +1,592 @@
+import logging
+logger = logging.getLogger(__name__)
+
+import pymupdf as fitz
+from datetime import timezone
+from typing import Optional
+"""客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
+
+from decimal import Decimal, ROUND_HALF_UP
+from fastapi import APIRouter, Depends, HTTPException, Request
+from app.i18n import t
+from fastapi.responses import StreamingResponse
+import io
+from app.services.client_statement_pdf import generate_client_statement
+from sqlalchemy import or_, func, func
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select, update
+import re
+
+from app.database import get_session
+from app.deps import Actor, get_current_actor, RequirePermission 
+from app.models import (
+    Client,
+    ClientPaymentRecord,
+    ClientPaymentAllocation,
+    InventoryTransaction,
+    Order,
+    OrderRefundRecord,
+    _VENEZUELA_TZ,
+)
+from app.schemas import ClientPaymentPayload
+from app.services.audit import log_action
+import app.services.client_repayment as client_repay_service
+from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
+import app.services.fx as fx
+
+router = APIRouter(tags=["客户"])
+
+
+def _idempotent_repayment_response(session: Session, request_id: Optional[str]):
+    if not request_id:
+        return None
+    existing = session.exec(
+        select(ClientPaymentRecord).where(ClientPaymentRecord.request_id == request_id)
+    ).first()
+    if not existing:
+        return None
+    curr_client = session.get(Client, existing.client_id) if existing.client_id else None
+    return {
+        "status": "success",
+        "amount_usd_equivalent": existing.amount_usd,
+        "remaining_debt": curr_client.debt if curr_client else 0.0,
+        "idempotent": True,
+    }
+
+
+@router.get("/api/clients", response_model=list[Client])
+def get_clients(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    return session.exec(select(Client).order_by(Client.id.desc())).all()
+
+@router.post("/api/clients")
+def create_client(
+    client: Client,
+    actor: Actor = Depends(RequirePermission("clients:manage")),
+    session: Session = Depends(get_session),
+):
+    # 1. 放宽电话号码校验：允许 + 号、数字、横杠、空格，长度 8-15 位 (兼容本地号码 04xx 和 +58)
+    if client.phone and client.phone != "":
+        if not re.match(r"^[\d\+\-\s]{8,15}$", client.phone):
+            raise HTTPException(status_code=400, detail=t("CLIENT_PHONE_FORMAT"))
+    
+    # 2. 放宽 RIF 校验：横杠 '-' 变为可选，且自动忽略大小写
+    if client.rif_or_cedula and client.rif_or_cedula != "":
+        # 将输入转成大写，去除前后空格
+        rif_clean = client.rif_or_cedula.strip().upper()
+        if not re.match(r"^[VEJG]-?\d{8,9}(-\d)?$", rif_clean, re.IGNORECASE):
+            raise HTTPException(status_code=400, detail=t("CLIENT_RIF_FORMAT"))
+        
+        # 把整理好的干净 RIF 重新赋值给要存库的数据
+        client.rif_or_cedula = rif_clean
+
+    session.add(client)
+    session.commit()
+    session.refresh(client)
+    
+    # 修复事务过期 Bug：必须在 log_action 之前 dump，否则 log_action 的 commit 会让对象失效
+    client_data = client.model_dump()
+    
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="CREATE_CLIENT",
+        details=f"Nuevo cliente: {client.name} (RIF: {client.rif_or_cedula})",
+    )
+    
+    return client_data
+
+
+@router.get("/api/clients/paginated")
+def get_clients_paginated(
+    page: int = 1,
+    page_size: int = 20,
+    q: Optional[str] = None,
+    status: str = "ALL",
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    """移动端专用分页接口，自带全局欠款统计"""
+    from sqlalchemy import or_, func
+    from app.models import Client
+    
+    base_query = select(Client)
+    
+    # 1. 搜索过滤
+    if q:
+        from sqlalchemy import func
+        # 1. 原始模式 (正常模糊匹配)
+        pattern = f"%{q}%"
+        
+        # 2. 清洗模式 (去除用户输入中的 - 和 空格，全部转小写)
+        clean_q = q.replace("-", "").replace(" ", "").lower()
+        clean_pattern = f"%{clean_q}%"
+        
+        # 对数据库字段也进行同等清洗的 SQL 表达式
+        clean_code = func.lower(func.replace(func.replace(Client.client_code, "-", ""), " ", ""))
+        clean_phone = func.lower(func.replace(func.replace(Client.phone, "-", ""), " ", ""))
+        clean_rif = func.lower(func.replace(func.replace(Client.rif_or_cedula, "-", ""), " ", ""))
+        
+        search_cond = or_(
+            # 常规匹配
+            Client.name.ilike(pattern),
+            Client.client_code.ilike(pattern),
+            Client.phone.ilike(pattern),
+            Client.store_name.ilike(pattern),
+            Client.rif_or_cedula.ilike(pattern),
+            
+            # 🌟 终极智能匹配：忽略横杠和空格
+            clean_code.like(clean_pattern),
+            clean_phone.like(clean_pattern),
+            clean_rif.like(clean_pattern)
+        )
+        base_query = base_query.where(search_cond)
+
+    # 2. 状态过滤
+    if status == "DEBT":
+        base_query = base_query.where(Client.debt >= 0.01)
+    elif status == "CLEAN":
+        base_query = base_query.where(Client.debt <= 0)
+
+    # 3. 计算总数（用于判断是否还有下一页）
+    # 为了性能，直接 count(1)
+    count_query = select(func.count()).select_from(base_query.subquery())
+    total_items = session.exec(count_query).one()
+
+    # 4. 全局欠款统计（不受当前分页和搜索限制，算全量）
+    total_debt_query = select(func.sum(Client.debt)).where(Client.debt > 0)
+    total_debt = session.exec(total_debt_query).one() or 0.0
+
+    debt_count_query = select(func.count(Client.id)).where(Client.debt > 0)
+    debt_client_count = session.exec(debt_count_query).one()
+
+    # 5. 分页查询
+    query = base_query.order_by(Client.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    clients = session.exec(query).all()
+
+    return {
+        "items": clients,
+        "total": total_items,
+        "total_debt": float(total_debt),
+        "debt_client_count": debt_client_count
+    }
+
+@router.get("/api/clients/{client_id}")
+def get_client(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    client_data = client.model_dump()
+    return client_data
+
+@router.put("/api/clients/{client_id}")
+def update_client(
+    client_id: int,
+    client_data: Client, # 直接使用 Client 模型接收前端传来的数据
+    actor: Actor = Depends(RequirePermission("clients:manage")),
+    session: Session = Depends(get_session),
+):
+    # 1. 去数据库里找这个客户
+    db_client = session.get(Client, client_id)
+    if not db_client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+
+    # 2. 校验电话格式（和新建保持一样的宽松规则）
+    if client_data.phone and client_data.phone != "":
+        if not re.match(r"^[\d\+\-\s]{8,15}$", client_data.phone):
+            raise HTTPException(status_code=400, detail=t("CLIENT_PHONE_FORMAT"))
+    
+    # 3. 校验 RIF 格式
+    if client_data.rif_or_cedula and client_data.rif_or_cedula != "":
+        rif_clean = client_data.rif_or_cedula.strip().upper()
+        if not re.match(r"^[VEJG]-?\d{8,9}(-\d)?$", rif_clean, re.IGNORECASE):
+            raise HTTPException(status_code=400, detail=t("CLIENT_RIF_FORMAT"))
+        client_data.rif_or_cedula = rif_clean
+
+    # 4. 更新数据
+    db_client.name = client_data.name
+    db_client.client_code = client_data.client_code  # 🌟 补上客户编号更新
+    db_client.store_name = client_data.store_name 
+    db_client.client_type = client_data.client_type
+    db_client.phone = client_data.phone
+    db_client.address = client_data.address
+    db_client.rif_or_cedula = client_data.rif_or_cedula
+    db_client.notes = client_data.notes
+    db_client.credit_limit = client_data.credit_limit
+    db_client.payment_terms = client_data.payment_terms  # 🌟 补上账期天数更新
+    
+    # 注意：debt（欠款）不能直接让前端随意修改，所以这里不要更新 debt 字段
+
+    # 5. 保存并记录日志
+    session.add(db_client)
+    session.commit()
+    session.refresh(db_client)
+    
+    log_action(
+        session=session, 
+        username=actor.username, 
+        role=actor.role, 
+        action="UPDATE_CLIENT",
+        details=f"Cliente actualizado: {db_client.name} (ID: {db_client.id})",
+    )
+    
+    return db_client
+
+
+@router.post("/api/clients/repay")
+def client_repayment(
+    payload: ClientPaymentPayload,
+    request: Request,  # 🌟 注入 Request 对象
+    actor: Actor = Depends(RequirePermission("fiado:pay")),
+    session: Session = Depends(get_session),
+):
+    try:
+        req_id = (request.headers.get("X-Request-Id") or "").strip() or None
+        cached = _idempotent_repayment_response(session, req_id)
+        if cached is not None:
+            return cached
+
+        # 1. 获取客户
+        client = client_repay_service.resolve_client(session, payload)
+        
+        # 2. 计算折合美元总额
+        bcv_rate = fx.get_effective_rate().rate
+        amount_usd_eq = client_repay_service.calculate_amount_usd_eq(payload, bcv_rate)
+
+        # Claim the unique request ID before changing debt so concurrent retries
+        # cannot both apply the same payment.
+        payment_record, log_details = client_repay_service.build_payment_record_and_log(
+            payload, client, amount_usd_eq, bcv_rate
+        )
+        payment_record.request_id = req_id
+        session.add(payment_record)
+        session.flush()
+
+        # 3. 原子扣减欠款
+        client_repay_service.deduct_debt_atomic(session, client, amount_usd_eq)
+
+        # 4. FIFO 核销订单
+        client_repay_service.allocate_payment_to_orders(
+            session, client, amount_usd_eq, payload.target_order_id,
+            payment_record=payment_record,
+        )
+
+        session.commit()
+        session.refresh(client)
+
+    except IntegrityError:
+        session.rollback()
+        cached = _idempotent_repayment_response(session, req_id)
+        if cached is not None:
+            return cached
+        raise HTTPException(status_code=409, detail=t("CLIENT_REPAY_FAILED"))
+    except HTTPException:
+        session.rollback()
+        raise
+    except Exception as e:
+        session.rollback()
+        logger.exception(f"❌ 客户还款发生严重异常: {e}")
+        raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
+
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="CLIENT_REPAYMENT",
+        details=log_details,
+    )
+    return {
+        "status": "success",
+        "amount_usd_equivalent": float(amount_usd_eq),
+        "remaining_debt": client.debt,
+        "bcv_rate": float(bcv_rate),
+    }
+
+@router.get("/api/clients/analytics/debt-summary")
+def get_debt_summary(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    total_debt = session.exec(select(func.sum(Client.debt)).where(Client.debt > 0)).one() or 0.0
+    
+    # 获取最近还款记录流水
+    recent_payments = session.exec(
+        select(ClientPaymentRecord).order_by(ClientPaymentRecord.id.desc()).limit(50)
+    ).all()
+    
+    total_repaid_usd = sum(p.amount_usd for p in recent_payments)
+
+    return {
+        "total_debt_usd": float(total_debt),
+        "recent_repaid_usd": float(total_repaid_usd),
+        "recent_payments": [
+            {
+                "id": p.id,
+                "client_name": p.client_name,
+                "amount_usd": p.amount_usd,
+                "payment_method": p.payment_method,
+                "reference_no": p.reference_no or "",
+                "timestamp": p.timestamp,
+            }
+            for p in recent_payments[:20]
+        ]
+    }
+
+@router.get("/api/clients/{client_name}/unpaid-orders")
+def get_client_unpaid_orders(
+    client_name: str, 
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    transactions = session.exec(
+        select(InventoryTransaction)
+        .where(InventoryTransaction.customer_or_supplier == client_name)
+        .where(InventoryTransaction.type == "OUT")
+        .order_by(InventoryTransaction.id.desc())
+    ).all()
+
+    payments = session.exec(
+        select(ClientPaymentRecord)
+        .where(ClientPaymentRecord.client_name == client_name)
+        .order_by(ClientPaymentRecord.id.desc())
+    ).all()
+
+    return {"transactions": transactions, "payments": payments}
+
+@router.delete("/api/clients/{client_id}")
+def delete_client(
+    client_id: int,
+    actor: Actor = Depends(RequirePermission("clients:manage")),
+    session: Session = Depends(get_session),
+):
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    
+    client_name = client.name
+    if client.debt > 0:
+        raise HTTPException(status_code=400, detail=t("CLIENT_HAS_DEBT", amount=f"{client.debt:.2f}"))
+    client_orders = session.exec(select(Order).where(Order.client_id == client_id)).all()
+    if any(o.status != "OPENING" for o in client_orders):
+        raise HTTPException(status_code=400, detail=t("CLIENT_HAS_ORDERS"))
+
+    payments = session.exec(select(ClientPaymentRecord).where(ClientPaymentRecord.client_id == client_id)).all()
+    payment_ids = [p.id for p in payments]
+    if payment_ids:
+        for allocation in session.exec(select(ClientPaymentAllocation).where(ClientPaymentAllocation.payment_id.in_(payment_ids))).all():
+            session.delete(allocation)
+    for order in client_orders:
+        session.delete(order)
+    for payment in payments:
+        session.delete(payment)
+    session.delete(client)
+    session.commit()
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="DELETE_CLIENT",
+        details=f"Perfil de cliente eliminado: {client_name} (ID: {client_id})",
+    )
+    return {"status": "success", "message": f"客户 {client_name} 已成功删除"}
+
+@router.get("/api/clients/{client_id}/statement")
+def get_client_statement(
+    client_id: int,
+    lang: str = "es",
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    """下载客户对账单 PDF"""
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+        
+    orders = session.exec(
+        select(Order).where((Order.client_id == client_id) | (Order.client_name == client.name))
+    ).all()
+    from sqlalchemy import or_
+    payments = session.exec(
+        select(ClientPaymentRecord).where(
+            or_(
+                ClientPaymentRecord.client_id == client_id,
+                ClientPaymentRecord.client_name == client.name
+            )
+        )
+    ).all()
+    
+    pdf_bytes = generate_client_statement(client, orders, payments, lang=lang, db_session=session)
+    
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=client_statement_{client_id}.pdf"}
+    )
+
+
+@router.get("/api/clients/{client_id}/statement-data")
+def get_client_statement_data(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view")),
+):
+    """Return a chronological customer debt ledger as JSON."""
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+
+    orders = session.exec(
+        select(Order).where(
+            (Order.client_id == client_id)
+            | ((Order.client_id.is_(None)) & (Order.client_name == client.name))
+        )
+    ).all()
+    payments = session.exec(
+        select(ClientPaymentRecord).where(
+            (ClientPaymentRecord.client_id == client_id)
+            | (
+                (ClientPaymentRecord.client_id.is_(None))
+                & (ClientPaymentRecord.client_name == client.name)
+            )
+        )
+    ).all()
+    refunds = session.exec(
+        select(OrderRefundRecord).where(OrderRefundRecord.client_id == client_id)
+    ).all()
+
+    transactions = []
+
+    def utc_timestamp(value, source_timezone):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=source_timezone)
+        return value.astimezone(timezone.utc)
+
+    for order in orders:
+        timestamp = utc_timestamp(order.created_at, _VENEZUELA_TZ)
+        transactions.append({
+            "timestamp": timestamp.isoformat(),
+            "type": "ORDER_CHARGE",
+            "reference": order.order_no,
+            "amount_usd": round(order.total_usd, 2),
+            "balance_change_usd": round(order.total_usd, 2),
+            "_sort_timestamp": timestamp,
+            "_sort_order": 0,
+        })
+        paid_at_sale = round(order.paid_at_sale_usd or 0.0, 2)
+        if paid_at_sale > 0:
+            transactions.append({
+                "timestamp": timestamp.isoformat(),
+                "type": "POS_PAYMENT",
+                "reference": order.order_no,
+                "amount_usd": paid_at_sale,
+                "balance_change_usd": -paid_at_sale,
+                "_sort_timestamp": timestamp,
+                "_sort_order": 1,
+            })
+
+    for payment in payments:
+        timestamp = utc_timestamp(payment.timestamp, timezone.utc)
+        transactions.append({
+            "timestamp": timestamp.isoformat(),
+            "type": "CLIENT_REPAYMENT",
+            "reference": payment.reference_no or f"PAY-{payment.id}",
+            "amount_usd": round(payment.amount_usd, 2),
+            "payment_method": payment.payment_method,
+            "notes": payment.notes,
+            "balance_change_usd": -round(payment.amount_usd, 2),
+            "_sort_timestamp": timestamp,
+            "_sort_order": 2,
+        })
+
+    for refund in refunds:
+        order = next((item for item in orders if item.id == refund.order_id), None)
+        timestamp = utc_timestamp(refund.created_at, _VENEZUELA_TZ)
+        transactions.append({
+            "timestamp": timestamp.isoformat(),
+            "type": "ORDER_REFUND",
+            "reference": order.order_no if order else f"ORDER-{refund.order_id}",
+            "amount_usd": round(refund.refund_amount_usd, 2),
+            "returned_paid_usd": round(refund.returned_paid_usd, 2),
+            "reversed_debt_usd": round(refund.reversed_debt_usd, 2),
+            "balance_change_usd": -round(refund.reversed_debt_usd, 2),
+            "_sort_timestamp": timestamp,
+            "_sort_order": 3,
+        })
+
+    transactions.sort(
+        key=lambda item: (
+            item["_sort_timestamp"],
+            item["_sort_order"],
+            item["reference"],
+        )
+    )
+    balance = 0.0
+    for transaction in transactions:
+        balance = round(balance + transaction["balance_change_usd"], 2)
+        transaction["balance_after_usd"] = balance
+        transaction.pop("_sort_timestamp")
+        transaction.pop("_sort_order")
+
+    stored_debt = round(client.debt, 2)
+    return {
+        "client_id": client.id,
+        "currency": "USD",
+        "opening_balance_usd": 0.0,
+        "transactions": transactions,
+        "closing_balance_usd": balance,
+        "stored_debt_usd": stored_debt,
+        "balance_difference_usd": round(balance - stored_debt, 2),
+    }
+
+# 🌟 新增：获取客户账龄统计（未到期 / 逾期1-30天 / 逾期31-60天 / 逾期60天以上）
+@router.get("/api/clients/{client_id}/aging")
+def get_client_aging(
+    client_id: int,
+    as_of: Optional[str] = None,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view")),
+):
+    """客户应收账龄；as_of 为委内瑞拉业务截止日，缺省今天。"""
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    try:
+        as_of_date = parse_as_of(as_of)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    return get_client_aging_as_of(session, client_id, as_of_date)
+
+
+# 🌟 新增：获取客户对账单图片格式（用于无预览困扰的下载和发送）
+@router.get("/api/clients/{client_id}/statement-image")
+def get_client_statement_image(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("clients:view"))
+):
+    from fastapi.responses import StreamingResponse
+    from app.services.client_statement_pdf import generate_client_statement
+    
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+        
+    orders = session.exec(select(Order).where(Order.client_id == client.id)).all()
+    payments = session.exec(select(ClientPaymentRecord).where(ClientPaymentRecord.client_name == client.name)).all()
+    
+    # 1. 生成 PDF 流
+    pdf_bytes = generate_client_statement(client, orders, payments, lang="es", db_session=session)
+    
+    # 2. 用 PyMuPDF 将 PDF 转为 PNG
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    page = doc.load_page(0)  # 默认取第一页（因为对账单核心都在首页）
+    pix = page.get_pixmap(dpi=150) # 150 DPI 保证高清
+    img_bytes = pix.tobytes("png")
+    doc.close()
+    
+    return StreamingResponse(io.BytesIO(img_bytes), media_type="image/png")

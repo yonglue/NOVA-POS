@@ -1,0 +1,271 @@
+﻿; TOS ERP - Inno Setup Script
+; Compatible with Inno Setup 6.x and 7.x
+
+#define MyAppName "TOS ERP"
+#define MyAppVersion "4.5.0"
+#define MyAppPublisher "TOS Tech"
+#define MyAppExeName "TOSERP.exe"
+#define PgInstallerName "postgresql-16.x-windows-x64.exe"
+
+[Setup]
+AppId={{8B9D5F2C-4A3E-4B7D-9F1C-2E8A7D5F3B1C}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName=C:\TOS-ERP
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+OutputDir=..\build_setup
+OutputBaseFilename=TOSERP_Setup_{#MyAppVersion}
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+UninstallDisplayIcon={app}\{#MyAppExeName}
+DisableWelcomePage=no
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
+
+[Files]
+Source: "..\dist\TOSERP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencryption
+Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "post_install.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "backup_daily.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "install_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "uninstall_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "nssm_setup.md"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "nssm.exe"; DestDir: "{app}\deploy"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+; post_install.bat is executed from [Code] CurStepChanged(ssPostInstall)
+
+[UninstallRun]
+Filename: "{app}\deploy\nssm.exe"; Parameters: "stop TOS-ERP-Backend"; Flags: runhidden; RunOnceId: "StopService"
+Filename: "{app}\deploy\nssm.exe"; Parameters: "remove TOS-ERP-Backend confirm"; Flags: runhidden; RunOnceId: "RemoveService"
+Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""TOS-ERP-8000"""; Flags: runhidden; RunOnceId: "RemoveFirewall"
+Filename: "schtasks"; Parameters: "/Delete /TN ""TOS-ERP-Backup"" /F"; Flags: runhidden; RunOnceId: "RemoveTask"
+
+[Code]
+var
+  PgPasswordPage: TInputQueryWizardPage;
+  AdminPasswordPage: TInputQueryWizardPage;
+  PgWasMissing: Boolean;
+  PgBinDir: String;
+  PgServiceName: String;
+
+function FindPostgreSQL(var BinDir, ServiceName: String): Boolean;
+var
+  Roots: TArrayOfString;
+  InstallKey: String;
+  I: Integer;
+  BaseDir: String;
+begin
+  Result := False;
+  BinDir := '';
+  ServiceName := '';
+  if RegGetSubkeyNames(HKLM, 'SOFTWARE\PostgreSQL\Installations', Roots) then
+  begin
+    for I := 0 to GetArrayLength(Roots) - 1 do
+    begin
+      InstallKey := 'SOFTWARE\PostgreSQL\Installations\' + Roots[I];
+      if RegQueryStringValue(HKLM, InstallKey, 'Base Directory', BaseDir) then
+      begin
+        if (BaseDir <> '') and (BaseDir[Length(BaseDir)] <> '\') then
+          BaseDir := BaseDir + '\';
+        if FileExists(BaseDir + 'bin\psql.exe') then
+        begin
+          BinDir := BaseDir + 'bin';
+          if Pos('postgresql-', Roots[I]) = 1 then
+            ServiceName := Roots[I]
+          else
+            ServiceName := 'postgresql-x64-' + Roots[I];
+          Result := True;
+          Exit;
+        end;
+      end;
+    end;
+  end;
+  if (not Result) and FileExists('C:\Program Files\PostgreSQL\16\bin\psql.exe') then
+  begin
+    BinDir := 'C:\Program Files\PostgreSQL\16\bin';
+    ServiceName := 'postgresql-x64-16';
+    Result := True;
+  end;
+end;
+
+function IsPostgreSqlInstalled(): Boolean;
+var
+  B, S: String;
+begin
+  Result := FindPostgreSQL(B, S);
+end;
+
+function GetPgPassword(Param: String): String;
+begin
+  Result := PgPasswordPage.Values[0];
+end;
+
+function GetAdminPassword(Param: String): String;
+begin
+  Result := AdminPasswordPage.Values[0];
+end;
+
+procedure InitializeWizard;
+begin
+  PgWasMissing := not IsPostgreSqlInstalled;
+
+  PgPasswordPage := CreateInputQueryPage(wpSelectDir,
+    'PostgreSQL Superuser Password',
+    'Access PostgreSQL to create the TOS ERP database',
+    'If PostgreSQL 16 is not installed yet, the installer will install it automatically.' + #13#10 +
+    'Set the postgres password that will be used for the new installation.' + #13#10 +
+    'If PostgreSQL already exists, enter its existing postgres password.' + #13#10 + #13#10 +
+    'TOS ERP will use it to create a dedicated database. The business DB password is generated randomly.');
+  PgPasswordPage.Add('postgres password:', True);
+
+  AdminPasswordPage := CreateInputQueryPage(PgPasswordPage.ID,
+    'TOS ERP Administrator Password',
+    'Set admin login password',
+    'Set the administrator (admin) login password. Minimum 8 characters, recommend letters + digits.');
+  AdminPasswordPage.Add('Admin password:', True);
+  AdminPasswordPage.Add('Confirm password:', True);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+
+  if CurPageID = PgPasswordPage.ID then begin
+    if Trim(PgPasswordPage.Values[0]) = '' then begin
+      MsgBox('Please enter the PostgreSQL superuser password.', mbError, MB_OK);
+      Result := False;
+    end else if Pos('"', PgPasswordPage.Values[0]) > 0 then begin
+      MsgBox('The PostgreSQL password cannot contain double quotes.', mbError, MB_OK);
+      Result := False;
+    end;
+  end else if CurPageID = AdminPasswordPage.ID then begin
+    if Length(AdminPasswordPage.Values[0]) < 8 then begin
+      MsgBox('Admin password must be at least 8 characters.', mbError, MB_OK);
+      Result := False;
+    end else if AdminPasswordPage.Values[0] <> AdminPasswordPage.Values[1] then begin
+      MsgBox('The two passwords do not match.', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
+function RunPostgresInstaller(): Boolean;
+var
+  ResultCode: Integer;
+  Params: String;
+begin
+  Result := False;
+  if not PgWasMissing then begin
+    Result := True;
+    Exit;
+  end;
+
+  Params :=
+    '--mode unattended ' +
+    '--unattendedmodeui minimal ' +
+    '--superpassword "' + PgPasswordPage.Values[0] + '" ' +
+    '--servicepassword "' + PgPasswordPage.Values[0] + '" ' +
+    '--serverport 5432 ' +
+    '--prefix "C:\Program Files\PostgreSQL\16" ' +
+    '--datadir "C:\Program Files\PostgreSQL\16\data" ' +
+    '--enable-components server,commandlinetools';
+
+  Log('Installing PostgreSQL 16: ' + Params);
+  try
+    ExtractTemporaryFile('{#PgInstallerName}');
+  except
+    Log('Failed to extract PostgreSQL installer from the setup package.');
+    Exit;
+  end;
+  if not Exec(ExpandConstant('{tmp}\{#PgInstallerName}'), Params, '', SW_SHOW,
+              ewWaitUntilTerminated, ResultCode) then begin
+    Log('Failed to start PostgreSQL installer.');
+    Exit;
+  end;
+  Log('PostgreSQL installer exit code: ' + IntToStr(ResultCode));
+  Result := (ResultCode = 0);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  NeedsRestart := False;
+
+  if PgWasMissing then begin
+    if not RunPostgresInstaller() then begin
+      Result := 'PostgreSQL 16 installation failed. Check the installer log and try again.';
+      Exit;
+    end;
+    Sleep(5000);
+    if not FindPostgreSQL(PgBinDir, PgServiceName) then begin
+      Result := 'PostgreSQL was installed but could not be detected. Check the service name and installation path.';
+      Exit;
+    end;
+  end else begin
+    if PgBinDir = '' then
+      FindPostgreSQL(PgBinDir, PgServiceName);
+  end;
+end;
+
+function RunPostInstall(): Boolean;
+var
+  ResultCode: Integer;
+  Params: String;
+begin
+  ResultCode := -1;
+  Params := '/c ""' + ExpandConstant('{app}\deploy\post_install.bat') + '"' +
+            ' "' + PgPasswordPage.Values[0] + '"' +
+            ' "' + AdminPasswordPage.Values[0] + '"' +
+            ' "' + ExpandConstant('{app}') + '"' +
+            ' "' + PgBinDir + '"' +
+            ' "' + PgServiceName + '" < nul"';
+  Log('Running post_install: ' + Params);
+  Result := Exec(ExpandConstant('{cmd}'), Params, ExpandConstant('{app}'),
+                 SW_HIDE, ewWaitUntilTerminated, ResultCode)
+            and (ResultCode = 0);
+  if not Result then
+    Log('post_install.bat failed, exit code=' + IntToStr(ResultCode));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  if PgBinDir = '' then
+    FindPostgreSQL(PgBinDir, PgServiceName);
+  if PgBinDir = '' then
+  begin
+    MsgBox('PostgreSQL was not detected after installation.' + #13#10 +
+           'Check the PostgreSQL service and installation path.',
+           mbError, MB_OK);
+    RaiseException('PostgreSQL not detected');
+  end;
+  if not RunPostInstall() then
+  begin
+    MsgBox('La configuracion del sistema fallo.' + #13#10 +
+           'Revise los logs en ' + ExpandConstant('{app}') + '\logs' + #13#10 +
+           'y vuelva a ejecutar el instalador.',
+           mbError, MB_OK);
+    RaiseException('post_install.bat failed');
+  end;
+end;

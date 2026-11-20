@@ -1,0 +1,1018 @@
+<!-- src/components/SuppliersView.vue -->
+<template>
+  <div class="space-y-6">
+    <div
+      class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden"
+    >
+      <!-- 顶部操作栏 -->
+      <div
+        class="p-4 md:p-6 border-b border-line flex flex-wrap items-center justify-between gap-4"
+      >
+        <div class="flex items-center gap-3 w-full md:w-auto flex-wrap">
+          <div class="w-full md:w-72">
+            <BaseSearchInput
+              v-model="searchQuery"
+              :placeholder="tExt.searchPlaceholder"
+              data-testid="search-procurement"
+            />
+          </div>
+          <BaseDateRange
+            v-model:start-date="agingAsOf"
+            mode="single"
+            size="sm"
+            :clearable="false"
+            test-id="supplier-aging-as-of"
+            @change="onAgingAsOfChange"
+          />
+        </div>
+
+        <div class="flex items-center gap-3">
+          <!-- 导出账龄分析表按钮 -->
+          <AppButton
+            variant="secondary"
+            size="md"
+            :icon="Download"
+            @click="exportAgingReport"
+          >Exportar Antigüedad</AppButton>
+
+          <AppButton
+            v-if="hasPermission('procurement:suppliers')"
+            variant="secondary"
+            size="md"
+            :icon="Upload"
+            write-action
+            @click="bulkImportVisible = true"
+          >{{ tExt.importSuppliers }}</AppButton>
+
+          <transition name="fade">
+            <div
+              v-if="selectedIds.length > 0"
+              class="flex items-center gap-3 mr-2"
+            >
+              <span
+                class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md border border-accent"
+              >
+                {{ tExt.selected }} {{ selectedIds.length }} {{ tExt.items }}
+              </span>
+              <!-- 增加权限判断 -->
+              <AppButton
+                v-if="hasPermission('procurement:suppliers')"
+                variant="ghost"
+                size="sm"
+                class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+                write-action
+                @click="batchDeleteModalVisible = true"
+              >{{ tExt.batchDelete }}</AppButton>
+              <AppButton variant="link" size="xs" @click="selectedIds = []">{{ tExt.deselect }}</AppButton>
+            </div>
+          </transition>
+
+          <!-- 增加权限判断 -->
+          <AppButton
+            v-if="hasPermission('procurement:suppliers')"
+            variant="primary"
+            size="md"
+            :icon="Plus"
+            write-action
+            @click="openDetailDrawer(null)"
+          >{{ tExt.addBtn }}</AppButton>
+        </div>
+      </div>
+
+      <!-- 列表表格（统一走 BaseTable） -->
+      <BaseTable
+        embedded
+        v-model:selectedIds="selectedIds"
+        :columns="supplierColumns"
+        :data="paginatedSuppliers"
+        min-width="min-w-[750px]"
+        selectable
+        row-key="id"
+        :empty-text="tExt.emptyData"
+        :is-row-active="isSupplierActive"
+        @row-click="openDetailDrawer"
+      >
+        <template #cell-contact_person="{ row }">
+          <span class="text-secondary">{{ row.contact_person || "-" }}</span>
+        </template>
+
+        <template #cell-phone="{ row }">
+          <span class="font-mono text-secondary">{{ row.phone || "-" }}</span>
+        </template>
+
+        <template #cell-debt="{ row }">
+          <span :class="['font-bold', (row.debt_usd || 0) > 0 ? 'text-danger' : 'text-muted']">
+            {{ formatMoney(row.debt_usd) }}
+          </span>
+        </template>
+
+        <template #cell-actions="{ row }">
+          <div class="flex items-center justify-center gap-2">
+            <ActionButton
+              icon="FileText"
+              color="blue"
+              :tooltip="$tv('Estado de cuenta')"
+              @click.stop="downloadStatement(row)"
+            />
+            <ActionButton
+              v-if="(row.debt_usd || 0) > 0"
+              icon="ClipboardList"
+              color="gray"
+              tooltip="Docs"
+              @click.stop="openUnpaidDocs(row)"
+            />
+            <ActionButton
+              v-if="(row.debt_usd || 0) > 0 && hasPermission('procurement:pay')"
+              icon="Banknote"
+              color="emerald"
+              :tooltip="tExt.payBtn"
+              @click.stop="openDrawerPayMode(row)"
+            />
+            <ActionButton
+              v-if="hasPermission('procurement:suppliers')"
+              icon="Pencil"
+              color="blue"
+              :tooltip="t.common.edit"
+              @click.stop="openDrawerEditMode(row)"
+            />
+            <ActionButton
+              v-if="hasPermission('procurement:suppliers')"
+              icon="Trash2"
+              color="rose"
+              :tooltip="t.common.delete"
+              @click.stop="promptDelete(row)"
+            />
+          </div>
+        </template>
+      </BaseTable>
+
+      <!-- 分页 -->
+      <div
+        v-if="totalPages > 1"
+        class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs"
+      >
+        <span class="text-muted font-medium">
+          {{ tExt.showing }}
+          <strong class="text-primary">{{
+            (currentPage - 1) * pageSize + 1
+          }}</strong>
+          {{ tExt.to }}
+          <strong class="text-primary">{{
+            Math.min(currentPage * pageSize, filteredSuppliers.length)
+          }}</strong>
+          {{ tExt.of }}
+          <strong class="text-primary">{{ filteredSuppliers.length }}</strong>
+          {{ tExt.suppliers }}
+        </span>
+
+        <div class="flex items-center gap-3">
+          <div
+            class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs"
+          >
+            <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
+            <input
+              type="number"
+              min="1"
+              :max="totalPages"
+              v-model.number="jumpPageInput"
+              @keyup.enter="handleJumpPage"
+              class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+            />
+            <span class="text-muted text-[11px]"
+              >/ {{ totalPages }} {{ tExt.page }}</span
+            >
+            <AppButton variant="secondary" size="xs" @click="handleJumpPage">{{ tExt.jumpBtn }}</AppButton>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">
+              {{ tExt.prevPage }}
+            </AppButton>
+            <span class="px-3 py-1 font-mono font-bold text-primary"
+              >{{ currentPage }} / {{ totalPages }}</span
+            >
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">
+              {{ tExt.nextPage }}
+            </AppButton>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 通用右侧 Drawer -->
+    <SideDrawer
+      :overlay="false"
+      :visible="detailDrawerVisible"
+      :title="drawerTitle"
+      :icon="drawerMode === 'read' ? 'Empresa' : drawerMode === 'edit' ? 'Edit3' : 'DollarSign'"
+      @close="closeDrawer"
+    >
+      <!-- 只读态：头部操作 -->
+      <template #header-actions>
+      </template>
+
+      <!-- 内容区 -->
+      <div class="p-6 pb-24 relative">
+        <!-- 只读态 -->
+        <div v-if="drawerMode === 'read'" class="space-y-5">
+          <div
+            v-if="currentSupplier?.id"
+            class="bg-danger/10 p-4 rounded-xl border border-danger space-y-1"
+          >
+            <div class="text-xs text-danger font-semibold">
+              {{ tExt.colDebt }}
+            </div>
+            <div class="font-black text-danger text-2xl font-mono">
+              {{ formatMoney(currentSupplier?.debt_usd) }}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4 text-sm">
+            <div class="col-span-2">
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ tExt.colName }}
+              </p>
+              <p class="font-bold text-primary text-base">
+                {{ currentSupplier?.name }}
+              </p>
+            </div>
+            <div>
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ tExt.colContact }}
+              </p>
+              <p class="text-primary">
+                {{ currentSupplier?.contact_person || "-" }}
+              </p>
+            </div>
+            <div>
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ tExt.colPhone }}
+              </p>
+              <p class="font-mono text-primary">
+                {{ currentSupplier?.phone || "-" }}
+              </p>
+            </div>
+            <div class="col-span-2">
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ tExt.colAddress }}
+              </p>
+              <p class="text-primary">{{ currentSupplier?.address || "-" }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 新增/编辑态 -->
+        <div v-else-if="drawerMode === 'edit'" class="space-y-4">
+          <BaseInput
+            v-model="formData.name"
+            :label="tExt.colName + ' *'"
+            :placeholder="tExt.phName"
+          />
+          <div class="grid grid-cols-2 gap-4">
+            <BaseInput
+              v-model="formData.contact_person"
+              :label="tExt.colContact"
+              :placeholder="tExt.phContact"
+            />
+            <BaseInput
+              v-model="formData.phone"
+              :label="tExt.colPhone"
+              :placeholder="tExt.phPhone"
+            />
+          </div>
+          <BaseInput
+            v-model="formData.address"
+            :label="tExt.colAddress"
+            :placeholder="tExt.optional"
+          />
+        </div>
+
+        <!-- 付款态 -->
+        <div v-else-if="drawerMode === 'pay'" class="space-y-4">
+          <div
+            class="bg-danger/10 p-3 rounded-xl border border-danger"
+          >
+            <div class="text-xs text-danger font-bold">
+              {{ tExt.colDebt }}:
+            </div>
+            <div class="text-lg font-black text-danger font-mono">
+              {{ formatMoney(currentSupplier?.debt_usd) }}
+            </div>
+          </div>
+          <BaseInput
+            v-model.number="payForm.amount_paid"
+            type="number"
+            step="0.01"
+            :label="tExt.amountPaid + ' *'"
+          />
+
+          <div class="grid grid-cols-2 gap-3">
+            <BaseSelect
+              v-model="payForm.payment_method"
+              :label="tExt.payMethod"
+              :options="[
+                { label: tExt.pmCashUsd, value: 'Cash_USD' },
+                { label: tExt.pmCashBs, value: 'Cash_BS' },
+                { label: tExt.pmTransfer, value: 'Bank_Transfer' },
+                { label: 'Zelle', value: 'Zelle' },
+              ]"
+            />
+            <BaseInput
+              v-model="payForm.reference_no"
+              :label="tExt.referenceNo"
+              :placeholder="tExt.optional"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部操作区 -->
+      <template #footer>
+        <!-- Read 模式：展示「付款登记」快捷按钮 -->
+        <div
+          v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:pay') && (currentSupplier?.debt_usd || 0) > 0"
+          class="flex items-center justify-end gap-3"
+        >
+          <AppButton
+            variant="ghost"
+            size="md"
+            class="text-success bg-success/10 ring-1 ring-success/25 hover:bg-success/15"
+            write-action
+            @click="switchToPay"
+          >{{ tExt.payBtn }}</AppButton>
+        </div>
+        <!-- Edit/Pay 模式：取消/保存 -->
+        <div
+          v-if="drawerMode !== 'read'"
+          class="flex items-center justify-end gap-3"
+        >
+          <AppButton variant="secondary" size="md" @click="switchToRead">{{ t.common.cancel }}</AppButton>
+          <AppButton
+            v-if="drawerMode === 'edit'"
+            variant="primary"
+            size="md"
+            write-action
+            :loading="isSubmitting"
+            @click="saveSupplier"
+          >{{ isSubmitting ? tExt.saving : t.common.save }}</AppButton>
+          <AppButton
+            v-if="drawerMode === 'pay'"
+            variant="success"
+            size="md"
+            write-action
+            :loading="isSubmittingPay"
+            @click="submitPay"
+          >{{ isSubmittingPay ? tExt.processing : tExt.confirmPay }}</AppButton>
+        </div>
+      </template>
+
+      
+    </SideDrawer>
+
+    <!-- 未付单据明细 Modal -->
+    <SupplierUnpaidDocsModal
+      :visible="unpaidDocsVisible"
+      :supplier="unpaidDocsSupplier"
+      :data="unpaidDocsData"
+      :loading="unpaidDocsLoading"
+      @close="unpaidDocsVisible = false"
+    />
+
+    <!-- 付款成功核销反馈 Modal -->
+    <PaymentSuccessModal
+      :visible="paySuccessVisible"
+      :data="paySuccessData"
+      :supplier="paySuccessSupplier"
+      @close="paySuccessVisible = false"
+    />
+
+    <!-- 批量删除确认弹窗 -->
+    <ConfirmDialog
+      write-action
+      :visible="batchDeleteModalVisible"
+      :title="tExt.batchDeleteTitle"
+      :message="tExt.batchDeleteMsg"
+      :cancel-text="t.common.cancel"
+      :confirm-text="t.common.delete"
+      @cancel="batchDeleteModalVisible = false"
+      @confirm="confirmBatchDelete"
+    />
+
+    <!-- 单个删除确认弹窗 -->
+    <ConfirmDialog
+      write-action
+      :visible="isSingleDeleteVisible"
+      :title="tExt.deleteTitle"
+      :message="tExt.deleteMsg.replace('{name}', deleteTarget?.name || '')"
+      :cancel-text="t.common.cancel"
+      :confirm-text="t.common.delete"
+      @cancel="isSingleDeleteVisible = false"
+      @confirm="executeSingleDelete"
+    />
+
+    <ConfirmDialog
+      :visible="unsavedModalVisible"
+      title="Cambios sin guardar"
+      :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
+      icon="⚠"
+      :cancel-text="t.common.cancel"
+      :confirm-text="$tv('Salir sin guardar')"
+      :is-danger="true"
+      @cancel="
+        unsavedModalVisible = false;
+        pendingAction = null;
+      "
+      @confirm="executePendingAction"
+    />
+
+    <BulkImportDrawer
+      :visible="bulkImportVisible"
+      kind="suppliers"
+      @close="bulkImportVisible = false"
+      @imported="fetchSuppliers()"
+    />
+  </div>
+</template>
+
+<script setup>
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
+import ActionButton from "./ui/ActionButton.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import { formatMoney } from "../utils/money";
+
+import { usePermissions } from "../composables/usePermissions";
+import { ref, computed, onMounted, watch, onUnmounted } from "vue";
+import {
+  Search,
+  AlertTriangle,
+  XCircle,
+  Trash2,
+  Plus,
+  CheckCircle2,
+  Wallet,
+  Building2,
+  Download,
+  ClipboardList,
+  Upload,
+} from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
+import { apiFetch, readApiError } from "../utils/api";
+import { useNotifications } from "../composables/useNotifications";
+import { useInventory } from "../composables/useInventory";
+import { useI18n, localize } from "../composables/useI18n";
+import { localeDate } from "../utils/date";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import SideDrawer from "./SideDrawer.vue";
+import BulkImportDrawer from "./BulkImportDrawer.vue";
+import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
+import PaymentSuccessModal from "./PaymentSuccessModal.vue";
+
+const { hasPermission } = usePermissions();
+const { t } = useI18n();
+const { showToast } = useNotifications();
+const { bcvRate } = useInventory();
+
+const tExt = computed(() => {
+  return localize({
+    searchPlaceholder: "Buscar proveedor / teléfono...",
+    addBtn: "Nuevo Proveedor",
+    importSuppliers: "Importar Proveedores",
+    selected: "Seleccionados",
+    items: "ítems",
+    batchDelete: "Eliminar Lote",
+    deselect: "Deseleccionar",
+    colName: "Proveedor",
+    colContact: "Contacto",
+    colPhone: "Teléfono",
+    colDebt: "Deuda Pendiente",
+    colAddress: "Dirección",
+    emptyData: "No se encontraron proveedores",
+    payBtn: "Pagar",
+    showing: "Mostrando",
+    to: "a",
+    of: "de",
+    suppliers: "proveedores",
+    jumpTo: "Ir a",
+    page: "Página",
+    jumpBtn: "Ir",
+    prevPage: localize("Anterior"),
+    nextPage: localize("Siguiente"),
+    addTitle: "Nuevo Proveedor",
+    editTitle: "Editar Proveedor",
+    payTitle: "Pago a Proveedor",
+    amountPaid: "Monto a Pagar",
+    payMethod: "Método de Pago",
+    referenceNo: "Referencia",
+    optional: "Opcional",
+    saving: "Guardando...",
+    processing: "Procesando...",
+    confirmPay: "Confirmar Pago",
+    pmCashUsd: "Efectivo USD",
+    pmCashBs: "Efectivo Bs.",
+    pmTransfer: "Transferencia",
+    phName: "Ej: Distribuidora CA",
+    phContact: "Ej: Juan",
+    phPhone: "Ej: +58 412...",
+    batchDeleteTitle: "Confirmar Eliminación en Lote",
+    batchDeleteMsg:
+      "¿Eliminar los proveedores seleccionados? No se puede deshacer.",
+    fetchReportFailed: "Error al obtener reporte",
+    csvAgingHeader:
+      "Proveedor,Deuda_Total_USD,No_Vencido_USD,Vencido_1_30_USD,Vencido_30+_USD,Total_Vencido_USD,Nro_Orden,Vencimiento,Días_Vencido,No_Pagado_USD",
+    csvAgingFilename: "Analisis_Vencimientos_Proveedor",
+    exportSuccess: "Exportación exitosa",
+    exportFailed: "Exportación fallida",
+    downloadFailed: "Error de descarga",
+    statementFilename: "Estado_Cuenta",
+    statementFailed: "Error al generar estado de cuenta, reintente",
+    deleteTitle: "Confirmar Eliminación",
+    deleteMsg: "¿Eliminar al proveedor {name}? No se puede deshacer.",
+    toastNoName: "Ingrese el nombre del proveedor",
+    toastSaved: "Guardado con éxito",
+    toastSaveFailed: "Error al guardar",
+    toastNetworkError: t.value.common_extra.connectionError,
+    toastDeleted: "Eliminado",
+    toastPaySuccess: "Pago exitoso",
+    toastPayFailed: "Pago fallido",
+    toastInvalidAmount: "El monto debe ser mayor a 0",
+    asOf: "Al",
+    agingReport: "Antigüedad de Proveedores",
+  });
+});
+
+const suppliersList = ref([]);
+const props = defineProps({
+  search: { type: String, default: "" },
+});
+const emit = defineEmits(["update:search"]);
+const searchQuery = computed({
+  get: () => props.search,
+  set: (val) => emit("update:search", val),
+});
+const selectedIds = ref([]);
+const bulkImportVisible = ref(false);
+const batchDeleteModalVisible = ref(false);
+const pageSize = 10;
+const currentPage = ref(1);
+const jumpPageInput = ref(1);
+
+const detailDrawerVisible = ref(false);
+
+// === 未付单据 Modal ===
+const agingAsOf = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
+const unpaidDocsVisible = ref(false);
+const unpaidDocsLoading = ref(false);
+const unpaidDocsSupplier = ref(null);
+const unpaidDocsData = ref(null);
+
+// === 付款成功反馈 Modal ===
+const paySuccessVisible = ref(false);
+const paySuccessData = ref(null);
+const paySuccessSupplier = ref(null);
+
+const onAgingAsOfChange = () => {
+  if (unpaidDocsVisible.value && unpaidDocsSupplier.value) {
+    openUnpaidDocs(unpaidDocsSupplier.value);
+  }
+};
+
+const openUnpaidDocs = async (supplier) => {
+  unpaidDocsSupplier.value = supplier;
+  unpaidDocsData.value = null;
+  unpaidDocsVisible.value = true;
+  unpaidDocsLoading.value = true;
+  try {
+    const params = new URLSearchParams({ as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/suppliers/aging-report?${params.toString()}`);
+    if (res && res.ok) {
+      const arr = await res.json();
+      if (Array.isArray(arr)) {
+        const found = arr.find((x) => x.supplier_id === supplier.id);
+        unpaidDocsData.value = found || null;
+      }
+    }
+  } catch (e) {
+    unpaidDocsData.value = null;
+  } finally {
+    unpaidDocsLoading.value = false;
+  }
+};
+const drawerMode = ref("read");
+const currentSupplier = ref(null);
+
+// ---- 列表表格列定义（BaseTable） ----
+const supplierColumns = computed(() => [
+  {
+    key: "name",
+    label: tExt.value.colName,
+    cellClass: "px-3 font-bold text-primary",
+  },
+  {
+    key: "contact_person",
+    label: tExt.value.colContact,
+    cellClass: "px-3 whitespace-nowrap",
+  },
+  {
+    key: "phone",
+    label: tExt.value.colPhone,
+    cellClass: "px-3",
+  },
+  {
+    key: "debt",
+    label: tExt.value.colDebt,
+    cellClass: "px-3",
+  },
+  {
+    key: "actions",
+    label: t.value.common.actions,
+    align: "center",
+    headerClass: "px-3 text-center",
+    cellClass: "px-3 text-center",
+  },
+]);
+
+const isSupplierActive = (row) =>
+  detailDrawerVisible.value && currentSupplier.value?.id === row.id;
+const isSubmitting = ref(false);
+const isSubmittingPay = ref(false);
+
+const formData = ref({ name: "", contact_person: "", phone: "", address: "" });
+const payForm = ref({
+  amount_paid: 0,
+  payment_method: "Cash_USD",
+  reference_no: "",
+});
+
+const isSingleDeleteVisible = ref(false);
+const deleteTarget = ref(null);
+
+const drawerTitle = computed(() => {
+  if (drawerMode.value === "read")
+    return currentSupplier.value?.id
+      ? tExt.value.editTitle
+      : tExt.value.addTitle;
+  if (drawerMode.value === "edit")
+    return currentSupplier.value?.id
+      ? tExt.value.editTitle
+      : tExt.value.addTitle;
+  return tExt.value.payTitle;
+});
+
+const exportAgingReport = async () => {
+  try {
+    const params = new URLSearchParams({ as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/suppliers/aging-report?${params.toString()}`);
+    if (!res.ok) throw new Error(tExt.value.fetchReportFailed);
+    const data = await res.json();
+
+    // 生成带 BOM 的 CSV，防止 Excel 乱码
+    let csvContent = tExt.value.csvAgingHeader + "\n";
+
+    data.forEach((sup) => {
+      if (sup.details.length === 0) {
+        csvContent += `"${sup.supplier_name}",${sup.total_debt},${sup.current_due},${sup.overdue_1_30},${sup.overdue_31_plus},${sup.total_overdue},,,,\n`;
+      } else {
+        sup.details.forEach((d) => {
+          csvContent += `"${sup.supplier_name}",${sup.total_debt},${sup.current_due},${sup.overdue_1_30},${sup.overdue_31_plus},${sup.total_overdue},"${d.po_no}","${d.due_date}",${d.overdue_days},${d.unpaid}\n`;
+        });
+      }
+    });
+
+    const blob = new Blob(["\uFEFF" + csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute(
+      "download",
+      `${tExt.value.csvAgingFilename}_${agingAsOf.value}.csv`,
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(tExt.value.exportSuccess);
+  } catch (e) {
+    showToast(tExt.value.exportFailed + ": " + e.message);
+  }
+};
+
+const fetchSuppliers = async () => {
+  try {
+    const res = await apiFetch("/api/suppliers");
+    if (res.ok) suppliersList.value = await res.json();
+  } catch (e) {
+    console.error(e);
+  }
+};
+
+const saveSupplier = async () => {
+  if (!formData.value.name?.trim()) {
+    showToast(t.suppliers_extra.nameRequired, "error");
+    return;
+  }
+  if (isSubmitting.value) return;
+  isSubmitting.value = true;
+  try {
+    const isEdit = !!currentSupplier.value?.id;
+    const url = isEdit ? `/api/suppliers/${currentSupplier.value.id}` : "/api/suppliers";
+    const method = isEdit ? "PUT" : "POST";
+
+    const res = await apiFetch(url, {
+      method,
+      body: JSON.stringify(formData.value),
+    });
+
+    if (res.ok) {
+      showToast(isEdit ? localize("Proveedor actualizado") : localize("Proveedor creado"), "success");
+      await fetchSuppliers();
+      if (isEdit) {
+        // 编辑成功：刷新当前详情并切回只读
+        try {
+          const updated = await res.json();
+          if (updated && updated.id) currentSupplier.value = updated;
+        } catch (_) {}
+        switchToRead();
+      } else {
+        closeDrawer();
+      }
+    } else {
+      let errMsg = localize("Error al guardar");
+      try {
+        errMsg = await readApiError(res);
+      } catch (_) {}
+      showToast(errMsg, "error");
+    }
+  } catch (e) {
+    showToast(t.common_extra.connectionError, "error");
+  } finally {
+    isSubmitting.value = false;
+  }
+};
+
+const filteredSuppliers = computed(() => {
+  if (!String(searchQuery.value || '').trim()) return suppliersList.value;
+  const q = String(searchQuery.value || '').toLowerCase().trim();
+  return suppliersList.value.filter(
+    (s) => s.name.toLowerCase().includes(q) || (s.phone && s.phone.includes(q)),
+  );
+});
+
+const totalPages = computed(
+  () => Math.ceil(filteredSuppliers.value.length / pageSize) || 1,
+);
+const paginatedSuppliers = computed(() =>
+  filteredSuppliers.value.slice(
+    (currentPage.value - 1) * pageSize,
+    currentPage.value * pageSize,
+  ),
+);
+
+watch(searchQuery, () => {
+  currentPage.value = 1;
+  jumpPageInput.value = 1;
+  selectedIds.value = [];
+});
+watch(currentPage, (val) => {
+  jumpPageInput.value = val;
+});
+
+const handleJumpPage = () => {
+  let target = parseInt(jumpPageInput.value);
+  if (isNaN(target)) return;
+  if (target < 1) target = 1;
+  if (target > totalPages.value) target = totalPages.value;
+  currentPage.value = target;
+};
+
+const promptDelete = (sup) => {
+  deleteTarget.value = sup;
+  isSingleDeleteVisible.value = true;
+};
+
+const executeSingleDelete = async () => {
+  if (!deleteTarget.value) return;
+  try {
+    const res = await apiFetch(`/api/suppliers/${deleteTarget.value.id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      showToast("" + tExt.value.toastDeleted);
+      fetchSuppliers();
+      if (currentSupplier.value?.id === deleteTarget.value.id) closeDrawer();
+    } else if (res.status !== 403) {
+      showToast(`${t.common.error}: ${await readApiError(res)}`);
+    }
+  } catch (e) {
+    showToast("" + tExt.value.toastNetworkError);
+  } finally {
+    isSingleDeleteVisible.value = false;
+    deleteTarget.value = null;
+  }
+};
+
+// ================= Drawer 逻辑 =================
+
+const openDrawerEditMode = (sup) => {
+  currentSupplier.value = { ...sup };
+  formData.value = { ...sup };
+  drawerMode.value = "edit";
+  detailDrawerVisible.value = true;
+};
+
+const openDrawerPayMode = (sup) => {
+  currentSupplier.value = { ...sup };
+  payForm.value = {
+    amount_paid: sup.debt_usd,
+    payment_method: "Cash_USD",
+    reference_no: "",
+  };
+  drawerMode.value = "pay";
+  detailDrawerVisible.value = true;
+};
+
+const switchToEdit = () => {
+  formData.value = { ...currentSupplier.value };
+  drawerMode.value = "edit";
+};
+
+const downloadStatement = async (supplier) => {
+  if (!supplier) return;
+  try {
+    const res = await apiFetch(
+      `/api/suppliers/${supplier.id}/statement?lang=es`,
+    );
+    if (!res.ok) throw new Error(tExt.value.downloadFailed);
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${tExt.value.statementFilename}_${supplier.name}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error(e);
+    showToast(tExt.value.statementFailed, 'error');
+  }
+};
+
+const switchToPay = () => {
+  payForm.value = {
+    amount_paid: currentSupplier.value?.debt_usd || 0,
+    payment_method: "Cash_USD",
+    reference_no: "",
+  };
+  drawerMode.value = "pay";
+};
+const switchToRead = () => {
+  drawerMode.value = "read";
+};
+
+const confirmBatchDelete = async () => {
+  let errs = [];
+  for (const id of selectedIds.value) {
+    const res = await apiFetch(`/api/suppliers/${id}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 403) {
+      errs.push(await readApiError(res));
+    }
+  }
+  batchDeleteModalVisible.value = false;
+  selectedIds.value = [];
+  fetchSuppliers();
+  if (errs.length > 0) showToast(`${errs[0]}`);
+  else showToast("" + tExt.value.toastDeleted);
+};
+
+const submitPay = async () => {
+  if (payForm.value.amount_paid <= 0)
+    return showToast(tExt.value.toastInvalidAmount);
+  isSubmittingPay.value = true;
+  try {
+    const res = await apiFetch(
+      `/api/suppliers/${currentSupplier.value.id}/pay`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          amount_paid: payForm.value.amount_paid,
+          currency: payForm.value.payment_method === "Cash_BS" ? "BS" : "USD",
+          exchange_rate: bcvRate.value,
+          payment_method: payForm.value.payment_method,
+          reference_no: payForm.value.reference_no,
+        }),
+      },
+    );
+    if (res.ok) {
+      const data = await res.json();
+      // 详细核销反馈 Modal（大额付款需重点确认）
+      paySuccessData.value = data;
+      paySuccessSupplier.value = currentSupplier.value;
+      paySuccessVisible.value = true;
+      if (currentSupplier.value)
+        currentSupplier.value.debt_usd = data.remaining_debt || 0;
+      drawerMode.value = "read";
+      fetchSuppliers();
+    } else if (res.status !== 403) {
+      showToast(`${tExt.value.toastPayFailed}: ${await readApiError(res)}`);
+    }
+  } catch (e) {
+    showToast(tExt.value.toastNetworkError);
+  } finally {
+    isSubmittingPay.value = false;
+  }
+};
+
+onMounted(() => {
+  fetchSuppliers();
+});
+
+const isDirty = ref(false);
+const pendingAction = ref(null);
+const unsavedModalVisible = ref(false);
+
+const openDetailDrawer = (sup, force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => openDetailDrawer(sup, true);
+    unsavedModalVisible.value = true;
+    return;
+  }
+  isDirty.value = false;
+  if (sup) {
+    currentSupplier.value = { ...sup };
+    drawerMode.value = "read";
+  } else {
+    currentSupplier.value = {};
+    formData.value = { name: "", contact_person: "", phone: "", address: "" };
+    drawerMode.value = "edit";
+  }
+  detailDrawerVisible.value = true;
+};
+
+const cancelEditOrCreate = () => {
+  if (!currentSupplier.value?.id) {
+    closeDrawer();
+  } else {
+    drawerMode.value = "read";
+    isDirty.value = false;
+  }
+};
+
+const closeDrawer = (force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => closeDrawer(true);
+    unsavedModalVisible.value = true;
+    return;
+  }
+  detailDrawerVisible.value = false;
+  drawerMode.value = "read";
+  isDirty.value = false;
+};
+
+const executePendingAction = () => {
+  unsavedModalVisible.value = false;
+  if (pendingAction.value) {
+    pendingAction.value();
+    pendingAction.value = null;
+  }
+};
+
+const handleDocumentClick = (e) => {
+  if (!detailDrawerVisible.value) return;
+  if (e.target.closest("#side-drawer-panel")) return;
+  if (
+    e.target.closest("tr") ||
+    e.target.closest("button") ||
+    e.target.closest("input") ||
+    e.target.closest("select")
+  )
+    return;
+  closeDrawer();
+};
+
+const handleKeydown = (e) => {
+  if (e.key === "Escape" && detailDrawerVisible.value) closeDrawer();
+};
+
+onMounted(() => {
+  document.addEventListener("mousedown", handleDocumentClick);
+  window.addEventListener("keydown", handleKeydown);
+});
+
+onUnmounted(() => {
+  document.removeEventListener("mousedown", handleDocumentClick);
+  window.removeEventListener("keydown", handleKeydown);
+});
+</script>

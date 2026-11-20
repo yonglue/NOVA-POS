@@ -1,0 +1,654 @@
+"""POS 收银：下单（扣库存 + 落订单）/ 历史订单 / 退货回滚 / 云端挂单。"""
+
+import logging
+logger = logging.getLogger(__name__)
+
+from datetime import datetime, timedelta
+from typing import Optional
+from decimal import Decimal, ROUND_HALF_UP
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from app.i18n import t
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
+from sqlalchemy import func, cast, Numeric, Float
+from sqlmodel import Session, select, update
+
+from app.database import get_session
+from app.deps import Actor, RequirePermission
+from app.models import (
+    Product,
+    CashRegisterSession,
+    Client,
+    HeldOrder,
+    InventoryTransaction,
+    Order,
+    OrderItem,
+    _VENEZUELA_TZ,
+)
+from app.schemas import HeldOrderCreatePayload, POSOrderCreatePayload, RefundPayload, ShiftHandoverPayload
+from app.services.numbering import make_order_no
+import app.services.fx as fx
+import app.services.pos_checkout as pos_checkout
+from app.services.audit import log_action
+import json
+
+router = APIRouter(tags=["POS 收银"])
+
+
+def _serialize_order_items(session: Session, orders: list[Order]) -> dict[int, list[dict]]:
+    part_ids = {
+        item.part_id
+        for order in orders
+        for item in order.items
+        if item.part_id is not None
+    }
+    parts_by_id = {}
+    if part_ids:
+        parts_by_id = {
+            part.id: part
+            for part in session.exec(
+                select(Product).where(Product.id.in_(part_ids))
+            ).all()
+        }
+
+    serialized = {}
+    for order in orders:
+        serialized[order.id] = []
+        for item in order.items:
+            part = parts_by_id.get(item.part_id)
+            unit_code = (item.unit_code or "").strip().casefold()
+            base_unit = (part.base_unit if part else "个") or "个"
+            packaging_unit = (part.packaging_unit if part else "箱") or "箱"
+            is_packaging = unit_code in {"box", "packaging"} or (
+                unit_code
+                and unit_code == packaging_unit.strip().casefold()
+                and unit_code != base_unit.strip().casefold()
+            )
+            serialized[order.id].append({
+                "oem": item.oem,
+                "name": item.name,
+                "quantity": item.quantity,
+                "base_quantity": item.base_quantity or item.quantity,
+                "unit_code": item.unit_code,
+                "unit_label": packaging_unit if is_packaging else base_unit,
+                "price": item.price_usd,
+                "cost_price": item.cost_price_usd,
+            })
+    return serialized
+
+def _idempotent_response(session: Session, request_id: Optional[str]):
+    if not request_id:
+        return None
+    existing = session.exec(
+        select(Order).where(Order.request_id == request_id)
+    ).first()
+    if not existing:
+        return None
+    return {
+        "status": "success",
+        "order_no": existing.order_no,
+        "order_id": existing.id,
+        "idempotent": True,
+        "total_usd": existing.total_usd,
+        "total_bs": existing.total_bs,
+        "bcv_rate": existing.bcv_rate,
+        "base_amount_usd": existing.base_amount_usd,
+        "tax_amount_usd": existing.tax_amount_usd,
+        "igtf_amount_usd": existing.igtf_amount_usd,
+        "paid_amount_usd": existing.paid_amount_usd,
+        "change_usd": existing.change_usd,
+    }
+
+
+@router.post("/api/pos/orders")
+def create_pos_order(
+    payload: POSOrderCreatePayload,
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+    session: Session = Depends(get_session),
+):
+    request_id = (payload.request_id or "").strip() or None
+    cached = _idempotent_response(session, request_id)
+    if cached is not None:
+        return cached
+
+    try:
+        # 1. 查客户
+        client, client_name = pos_checkout.resolve_client(session, payload)
+
+        # 2. 合并购物车
+        deduped_items = pos_checkout.merge_cart_items(payload.items)
+        if not deduped_items:
+            raise HTTPException(status_code=400, detail=t("ORDER_EMPTY"))
+
+        # 2.5 价格红线：低于成本价必须有授权岗位确认，或提供店长/管理员密码。
+        # 这一步只读校验，不扣库存；先拦掉，避免先扣库存再回滚。
+        price_approver = pos_checkout.assert_price_redlines(
+            session, deduped_items, payload.force_override_pin, actor
+        )
+
+        # 3. 处理明细（扣库存、算税、生成流水）
+        total_base, total_tax, items_to_create = pos_checkout.prepare_order_items(
+            session, deduped_items, client_name, actor.username
+        )
+
+        # 4. 计算总额并校验 IGTF
+        goods_total, igtf_amount = pos_checkout.validate_totals(total_base, total_tax, payload.igtf_amount)
+        total_usd = pos_checkout.money(goods_total + igtf_amount)
+
+        is_legacy_debt_payment = pos_checkout.is_debt_payment(payload.payment_method)
+
+        # 5. 汇率校验与计算 Bs 总额
+        d_bcv_rate = fx.get_effective_rate().rate
+        if d_bcv_rate <= 0:
+            raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
+        total_bs = pos_checkout.money(total_usd * d_bcv_rate)
+
+        # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
+        if is_legacy_debt_payment:
+            collected_usd = Decimal("0.00")
+            change_usd = Decimal("0.00")
+            normalized_splits = {
+                "cashUsd": 0,
+                "cardPos": 0,
+                "pagoMovil": 0,
+                "cashBs": 0,
+            }
+        else:
+            collected_usd, change_usd, normalized_splits = (
+                pos_checkout.validate_and_sum_payment_splits(
+                    payload.payment_splits, total_usd, d_bcv_rate
+                )
+            )
+        tendered_usd = pos_checkout.money(collected_usd + change_usd)
+        debt_amount = pos_checkout.money(total_usd - collected_usd)
+
+        # 6. 挂账预校验（防并发超额度）
+        if debt_amount > 0:
+            if client is None:
+                raise HTTPException(status_code=400, detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name))
+            projected_debt = pos_checkout.money(Decimal(str(client.debt)) + debt_amount)
+            credit_limit = pos_checkout.money(client.credit_limit)
+            if projected_debt > credit_limit:
+                raise HTTPException(
+                    status_code=400,
+                    detail=t("POS_CREDIT_LIMIT_EXCEEDED",
+                             debt=pos_checkout.money(client.debt),
+                             total_usd=debt_amount,
+                             credit_limit=credit_limit),
+                )
+
+        # 7. 生成订单头
+        order_no = make_order_no()
+        if collected_usd == 0:
+            payment_status = "UNPAID"
+        elif debt_amount > 0:
+            payment_status = "PARTIAL"
+        else:
+            payment_status = "PAID"
+        due_date = None
+        if debt_amount > 0 and client and client.payment_terms:
+            # 与 Order.created_at 同口径（VE naive），否则逾期计算会差 4 小时
+            due_date = (
+                datetime.now(_VENEZUELA_TZ) + timedelta(days=client.payment_terms)
+            ).replace(tzinfo=None)
+
+        new_order = Order(
+            order_no=order_no,
+            client_name=client_name,
+            client_id=client.id if client else None,
+            request_id=request_id,
+            operator=actor.username,
+            base_amount_usd=float(total_base),
+            tax_amount_usd=float(total_tax),
+            igtf_amount_usd=float(igtf_amount),
+            total_usd=float(total_usd),
+            total_bs=float(total_bs),
+            bcv_rate=float(d_bcv_rate),
+            payment_method=payload.payment_method,
+            payment_reference=payload.payment_reference,
+            # 落库的是扣掉找零后的净渠道金额，报表按渠道汇总不会虚增现金
+            payment_splits=(
+                json.dumps(normalized_splits, ensure_ascii=False)
+                if normalized_splits is not None
+                else None
+            ),
+            status="COMPLETED",
+            payment_status=payment_status,
+            paid_at_sale_usd=float(collected_usd),
+            paid_amount_usd=float(collected_usd),
+            change_usd=float(change_usd),
+            due_date=due_date,
+        )
+        session.add(new_order)
+        session.flush() # 获取 new_order.id
+
+        # 8. 批量生成订单明细
+        for oi in items_to_create:
+            session.add(OrderItem(order_id=new_order.id, **oi))
+
+        # 9. 原子更新客户欠款
+        if debt_amount > 0:
+            # 先在 SQL 层把新欠款 round 到 2 位再比较，避免 0.1 + 0.2 <= 0.3
+            # 因 float 表示成 0.30000000000000004 被误判超额度。
+            rounded_debt = cast(
+                func.round(cast(Client.debt + float(debt_amount), Numeric), 2),
+                Float,
+            )
+            debt_updated = session.exec(
+                update(Client)
+                .where(
+                    Client.id == client.id,
+                    rounded_debt <= Client.credit_limit,
+                )
+                .values(debt=rounded_debt)
+            )
+            if debt_updated.rowcount != 1:
+                raise HTTPException(status_code=400, detail=t("CREDIT_LIMIT_EXCEEDED"))
+
+        order_id = new_order.id
+        session.commit()
+
+        log_action(
+            session, actor.username, actor.role, "POS_ORDER",
+            f"POS venta completada, N°: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
+        )
+
+        if price_approver:
+            log_action(
+                session, actor.username, actor.role, "POS_BELOW_COST_APPROVED",
+                f"Venta bajo costo autorizada, N°: {order_no}, autorizado por: {price_approver}"
+            )
+
+        return {
+            "status": "success",
+            "order_no": order_no,
+            "order_id": order_id,
+            "total_usd": float(total_usd),
+            "total_bs": float(total_bs),
+            "bcv_rate": float(d_bcv_rate),
+            "base_amount_usd": float(total_base),
+            "tax_amount_usd": float(total_tax),
+            "igtf_amount_usd": float(igtf_amount),
+            "paid_amount_usd": float(collected_usd),
+            "tendered_usd": float(tendered_usd),
+            "change_usd": float(change_usd),
+        }
+
+    except IntegrityError:
+        session.rollback()
+        cached = _idempotent_response(session, request_id)
+        if cached is not None:
+            return cached
+        raise HTTPException(status_code=409, detail=t("ORDER_CREATE_CONFLICT"))
+    except HTTPException:
+        session.rollback()
+        raise
+    except Exception as e:
+        session.rollback()
+        logger.exception(f"❌ Error en cobro: {e}")
+        raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
+
+
+@router.get("/api/pos/orders")
+def get_pos_orders(
+    date: Optional[str] = Query(None, description="可选筛选日期，格式 YYYY-MM-DD"),
+    q: Optional[str] = Query(None, description="搜索单号或客户名"),
+    limit: int = Query(200, description="返回条数限制"),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access"))
+):
+    stmt = (
+        select(Order)
+        .where(Order.status != "OPENING")
+        .options(selectinload(Order.items))
+        .order_by(Order.id.desc())
+    )
+    
+    # 🌟 核心修复：全方位智能模糊搜索（单号、客户、商品名、OEM）
+    if q:
+        import re
+        from sqlalchemy import func, func, cast, Numeric, Float
+        from app.models import OrderItem
+        
+        # 清洗查询词
+        clean_q = re.sub(r'[^A-Z0-9]', '', q.upper())
+        search_pattern = f"%{clean_q}%"
+        
+        # 1. 清洗订单号与客户名
+        clean_order_no = func.upper(func.replace(func.replace(Order.order_no, '-', ''), ' ', ''))
+        clean_client_name = func.upper(func.replace(func.replace(Order.client_name, '-', ''), ' ', ''))
+        
+        # 2. 子查询：匹配商品明细的名称和 OEM 号
+        item_match_subq = select(OrderItem.order_id).where(
+            func.upper(func.replace(func.replace(OrderItem.name, '-', ''), ' ', '')).like(search_pattern) |
+            func.upper(func.replace(func.replace(OrderItem.oem, '-', ''), ' ', '')).like(search_pattern)
+        ).subquery()
+
+        # 3. 组合所有搜索条件
+        stmt = stmt.where(
+            clean_order_no.like(search_pattern) | 
+            clean_client_name.like(search_pattern) |
+            Order.id.in_(select(item_match_subq.c.order_id))
+        )
+    else:
+        # 如果没有搜索词，才限制条数（防止首屏加载 5000 条卡死）
+        stmt = stmt.limit(limit)
+
+    if date:
+        try:
+            start = datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        stmt = stmt.where(
+            Order.created_at >= start,
+            Order.created_at < start + timedelta(days=1),
+        )
+
+    orders = session.exec(stmt).all()
+
+    items_by_order = _serialize_order_items(session, orders)
+    result = []
+    for o in orders:
+        time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
+
+        result.append({
+            "orderId": o.order_no,
+            "dbId": o.id,
+            "clientId": o.client_id,
+            "clientName": o.client_name,
+            "baseAmountUsd": o.base_amount_usd,
+            "taxAmountUsd": o.tax_amount_usd,
+            "igtfAmountUsd": o.igtf_amount_usd,
+            "totalUsd": o.total_usd,
+            "paymentMethod": o.payment_method,
+            "paymentReference": o.payment_reference,
+            "bcvRate": o.bcv_rate,
+            "status": o.status,
+            "payment_status": o.payment_status,
+            "paid_amount_usd": o.paid_amount_usd,
+            "change_usd": o.change_usd,
+            "total_usd": o.total_usd,
+            "time": time_str,
+            "created_at": time_str,
+            "items": items_by_order[o.id],
+        })
+    return result
+
+
+@router.post("/api/pos/orders/{order_id}/refund")
+def refund_pos_order(
+    order_id: int,
+    payload: Optional[RefundPayload] = None,
+    actor: Actor = Depends(RequirePermission("pos:refund")),
+    session: Session = Depends(get_session),
+):
+    order = session.get(Order, order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
+    order_no = order.order_no
+
+    try:
+        # 1. 高额退款授权：管理员本人放行；店长超过阈值必须输入管理员密码。
+        refund_approver = pos_checkout.assert_refund_redline(
+            session, order, actor, payload.approval_pin if payload else None
+        )
+
+        # 2. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
+        pos_checkout.process_refund_transactions(
+            session, order, actor.username
+        )
+
+        session.commit()
+        log_action(session, actor.username, actor.role, "POS_REFUND", f"Ejecutar devolución POS, N°: {order_no}")
+        if refund_approver:
+            log_action(
+                session,
+                actor.username,
+                actor.role,
+                "POS_REFUND_HIGH_VALUE_APPROVED",
+                f"Devolución de alto valor autorizada, N°: {order_no}, autorizado por: {refund_approver}",
+            )
+
+        return {"status": "success", "message": f"Pedido {order_no} devuelto y stock revertido exitosamente"}
+        
+    except HTTPException:
+        session.rollback()
+        raise
+    except Exception as e:
+        session.rollback()
+        logger.exception(f"❌ Error en devolución: {e}")
+        raise HTTPException(status_code=500, detail=t("REFUND_INTERNAL_ERROR"))
+
+
+@router.get("/api/held-orders")
+def get_held_orders(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:hold"))
+):
+    return session.exec(select(HeldOrder).order_by(HeldOrder.id.desc())).all()
+
+
+@router.post("/api/held-orders")
+def create_held_order(
+    payload: HeldOrderCreatePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:hold"))
+):
+    if not payload.items:
+        raise HTTPException(status_code=400, detail=t("HELD_ORDER_EMPTY"))
+
+    now = datetime.now(_VENEZUELA_TZ)
+    items_payload = [
+        {
+            "oem": item.oem,
+            "name": item.name,
+            "brand": item.brand,
+            "quantity": item.quantity,
+            "price": float(item.price),
+        }
+        for item in payload.items
+    ]
+    total_amount = _money(
+        sum(Decimal(str(item.price)) * item.quantity for item in payload.items)
+    )
+
+    held = HeldOrder(
+        hold_no=f"HOLD-{now.strftime('%Y%m%d-%H%M%S%f')}",
+        client_name=payload.client_name.strip() or "Cliente General",
+        payment_method=payload.payment_method,
+        items_json=json.dumps(items_payload, ensure_ascii=False),
+        total_amount=float(total_amount),
+        timestamp=now.strftime("%Y-%m-%d %H:%M:%S"),
+    )
+    session.add(held)
+    session.commit()
+    session.refresh(held)
+    return {"status": "success", "held_order": held}
+
+
+@router.delete("/api/held-orders/{order_id}")
+def delete_held_order(
+    order_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:hold"))
+):
+    held = session.get(HeldOrder, order_id)
+    if not held:
+        raise HTTPException(status_code=404, detail=t("HELD_ORDER_NOT_FOUND"))
+    session.delete(held)
+    session.commit()
+    return {"status": "success", "message": "Pedido en espera eliminado"}
+
+
+@router.post("/api/pos/shift-handover")
+def create_shift_handover(
+    payload: ShiftHandoverPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:report"))
+):
+    session_record = CashRegisterSession(
+        closed_at=datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        operator=actor.username,
+        bcv_rate_snapshot=float(payload.bcv_rate),
+        total_base_amount_usd=float(payload.system_base_amount_usd),
+        total_iva_amount_usd=float(payload.system_tax_amount_usd),
+        total_igtf_amount_usd=float(payload.system_igtf_amount_usd),
+        system_card_pos=float(payload.system_card_pos_bs),
+        system_pago_movil=float(payload.system_pago_movil_bs),
+        system_cash_bs=float(payload.system_cash_bs),
+        system_cash_usd=float(payload.system_cash_usd),
+        system_zelle=float(payload.system_zelle_usd),
+        system_transfer_bs=float(payload.system_transfer_bs),
+        system_usdt=float(payload.system_usdt_usd),
+        actual_card_pos=float(payload.actual_card_pos_bs),
+        actual_pago_movil=float(payload.actual_pago_movil_bs),
+        actual_cash_bs=float(payload.actual_cash_bs),
+        actual_cash_usd=float(payload.actual_cash_usd),
+        actual_zelle=float(payload.actual_zelle_usd),
+        actual_transfer_bs=float(payload.actual_transfer_bs),
+        actual_usdt=float(payload.actual_usdt_usd),
+        total_revenue_usd=float(payload.system_total_usd),
+        notes=payload.notes,
+    )
+    session.add(session_record)
+    session.commit()
+    session.refresh(session_record)
+
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_HANDOVER",
+        f"Cierre de caja archivado, efectivo real: ${float(payload.actual_cash_usd):.2f}, "
+        f"ventas totales: ${float(payload.system_total_usd):.2f}",
+    )
+
+    return {"status": "success", "message": "Cierre de caja archivado exitosamente"}
+
+
+@router.get("/api/pos/shift-records")
+def get_shift_records(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:report"))
+):
+    records = session.exec(select(CashRegisterSession).order_by(CashRegisterSession.id.desc())).all()
+    return records
+
+# ══════════════════════════ 移动端流水分页接口 ══════════════════════════
+@router.get("/api/pos/orders/paginated")
+def get_pos_orders_paginated(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    q: Optional[str] = None,
+    status: str = "ALL",
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """移动端流水列表分页：服务端过滤 + 今日聚合 + 内联 client_phone。"""
+    import re
+    from sqlalchemy import func
+
+    base = select(Order).where(Order.status != "OPENING")
+
+    if status == "UNPAID":
+        base = base.where(Order.payment_status != "PAID")
+    elif status == "PAID":
+        base = base.where(Order.payment_status == "PAID")
+
+    if start_date:
+        try:
+            sd = datetime.strptime(start_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        base = base.where(Order.created_at >= sd)
+
+    if end_date:
+        try:
+            ed = datetime.strptime(end_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        base = base.where(Order.created_at < ed + timedelta(days=1))
+
+    if q:
+        clean_q = re.sub(r"[^A-Z0-9]", "", q.upper())
+        search_pattern = f"%{clean_q}%"
+        clean_order_no = func.upper(func.replace(func.replace(Order.order_no, "-", ""), " ", ""))
+        clean_client_name = func.upper(func.replace(func.replace(Order.client_name, "-", ""), " ", ""))
+        item_match_subq = select(OrderItem.order_id).where(
+            func.upper(func.replace(func.replace(OrderItem.name, "-", ""), " ", "")).like(search_pattern) |
+            func.upper(func.replace(func.replace(OrderItem.oem, "-", ""), " ", "")).like(search_pattern)
+        ).subquery()
+        base = base.where(
+            clean_order_no.like(search_pattern) |
+            clean_client_name.like(search_pattern) |
+            Order.id.in_(select(item_match_subq.c.order_id))
+        )
+
+    total = session.exec(select(func.count()).select_from(base.subquery())).one()
+
+    # 全局今日聚合（不受过滤影响，供顶部看板用）
+    now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    today_start = now_ve.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_count, today_sales = session.exec(select(
+        func.count(Order.id),
+        func.coalesce(func.sum(Order.total_usd), 0.0),
+    ).where(Order.created_at >= today_start)).one()
+    pending_count = session.exec(
+        select(func.count(Order.id)).where(Order.payment_status != "PAID")
+    ).one()
+
+    orders = session.exec(
+        base.options(selectinload(Order.items))
+        .order_by(Order.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    # 批量补 client_phone（一次 IN 查询，不做 N+1）
+    client_ids = list({o.client_id for o in orders if o.client_id})
+    client_phones: dict[int, Optional[str]] = {}
+    if client_ids:
+        rows = session.exec(
+            select(Client.id, Client.phone).where(Client.id.in_(client_ids))
+        ).all()
+        client_phones = {cid: phone for cid, phone in rows}
+
+    items_by_order = _serialize_order_items(session, orders)
+    result = []
+    for o in orders:
+        time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
+        result.append({
+            "orderId": o.order_no,
+            "dbId": o.id,
+            "clientId": o.client_id,
+            "clientName": o.client_name,
+            "client_phone": client_phones.get(o.client_id) if o.client_id else None,
+            "baseAmountUsd": o.base_amount_usd,
+            "taxAmountUsd": o.tax_amount_usd,
+            "igtfAmountUsd": o.igtf_amount_usd,
+            "totalUsd": o.total_usd,
+            "paymentMethod": o.payment_method,
+            "paymentReference": o.payment_reference,
+            "bcvRate": o.bcv_rate,
+            "status": o.status,
+            "payment_status": o.payment_status,
+            "paid_amount_usd": o.paid_amount_usd,
+            "change_usd": o.change_usd,
+            "total_usd": o.total_usd,
+            "time": time_str,
+            "created_at": time_str,
+            "items": items_by_order[o.id],
+        })
+
+    return {
+        "items": result,
+        "total": int(total),
+        "today_stats": {
+            "sales": float(today_sales),
+            "count": int(today_count),
+            "pending": int(pending_count),
+        },
+    }

@@ -1,0 +1,1434 @@
+<!-- src/components/ClientsView.vue -->
+<template>
+  <div class="space-y-6 w-full pb-24">
+    <!-- ==================== 第一层：页面大标题 ==================== -->
+
+    <!-- ==================== 第二层：操作工具栏 ==================== -->
+    <div
+      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
+    >
+      <!-- 左侧：搜索框 -->
+      <div class="flex items-center gap-3 w-full md:w-auto">
+        <div class="w-full md:w-72">
+          <BaseSearchInput
+            data-testid="search-clients"
+            :model-value="clientSearchQuery"
+            @update:model-value="$emit('update:clientSearchQuery', $event)"
+            :placeholder="tExt.searchPlaceholder"
+          />
+        </div>
+
+        <BaseDateRange
+          v-model:start-date="clientStartDate"
+          v-model:end-date="clientEndDate"
+        />
+      </div>
+
+      <!-- 右侧：操作按钮组 -->
+      <div class="flex items-center gap-3 flex-wrap w-full md:w-auto">
+        <!-- 批量删除按钮 -->
+        <AppButton
+          v-if="selectedIds.length > 0"
+          variant="ghost"
+          size="md"
+          class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+          write-action
+          :icon="Trash2"
+          @click="batchDeleteModalVisible = true"
+        >
+          {{ tExt.batchDelete }} ({{ tExt.batchSelected }} {{ selectedIds.length }})
+        </AppButton>
+
+        <AppButton variant="secondary" size="md" :icon="FileSpreadsheet" @click="exportDialogVisible = true">
+          {{ tExt.exportClients }}
+        </AppButton>
+        <AppButton
+          v-if="hasPermission('clients:manage')"
+          variant="secondary"
+          size="md"
+          :icon="Upload"
+          write-action
+          @click="bulkImportVisible = true"
+        >
+          {{ tExt.importClients }}
+        </AppButton>
+        <AppButton
+          v-if="hasPermission('clients:manage')"
+          variant="primary"
+          size="md"
+          :icon="Plus"
+          write-action
+          @click.stop="openCreateDrawer"
+        >
+          {{ t.clients.addBtn }}
+        </AppButton>
+      </div>
+    </div>
+
+    <!-- 应收账款账龄（截至日期） -->
+    <div class="bg-surface p-4 md:p-5 rounded-xl border border-line/80 shadow-xs">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+        <div>
+          <h3 class="text-sm font-black text-primary">{{ tExt.portfolioTitle }}</h3>
+          <p class="text-[11px] text-muted mt-0.5">{{ tExt.portfolioHint }}</p>
+        </div>
+        <BaseDateRange
+          v-model:start-date="agingAsOf"
+          mode="single"
+          size="sm"
+          :clearable="false"
+          test-id="client-aging-as-of"
+          @change="loadPortfolioAging"
+        />
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="bg-surface-raised/60 border border-line rounded-lg p-3">
+          <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.portfolioTotal }}</div>
+          <div class="font-mono font-black text-primary text-lg mt-1">{{ formatMoney(portfolioAging.total_debt) }}</div>
+        </div>
+        <div class="bg-success/10 border border-success/20 rounded-lg p-3">
+          <div class="text-[10px] font-bold text-success uppercase tracking-wider">{{ tExt.portfolioCurrent }}</div>
+          <div class="font-mono font-black text-success text-lg mt-1">{{ formatMoney(portfolioAging.current) }}</div>
+        </div>
+        <div class="bg-warning/10 border border-warning/20 rounded-lg p-3">
+          <div class="text-[10px] font-bold text-warning uppercase tracking-wider">{{ tExt.portfolio1to30 }}</div>
+          <div class="font-mono font-black text-warning text-lg mt-1">{{ formatMoney(portfolioAging.overdue_1_30) }}</div>
+        </div>
+        <div class="bg-danger/10 border border-danger/20 rounded-lg p-3">
+          <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.portfolio31to60 }}</div>
+          <div class="font-mono font-black text-danger text-lg mt-1">{{ formatMoney(portfolioAging.overdue_31_60) }}</div>
+        </div>
+        <div class="bg-danger/15 border border-danger/30 rounded-lg p-3">
+          <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.portfolio60plus }}</div>
+          <div class="font-mono font-black text-danger text-lg mt-1">{{ formatMoney(portfolioAging.overdue_60_plus) }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 第三层：数据表格 ==================== -->
+    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col">
+      <BaseTable
+        class="border-0 shadow-none rounded-none flex-1"
+        :columns="clientColumns"
+        :data="paginatedClients"
+        :selectable="true"
+        :selectedIds="selectedIds"
+        @update:selectedIds="selectedIds = $event"
+        rowKey="id"
+        :emptyText="t.clients.empty"
+        :sortKey="sortKey"
+        :sortOrder="sortOrder"
+        @sort="({ key, order }) => { sortKey = key; sortOrder = order; }"
+        :isRowActive="(c) => detailDrawerVisible && currentClient?.id === c.id"
+        @row-click="openDetailDrawer"
+        minWidth="min-w-[900px]"
+      >
+        <template #cell-client_code="{ row: c }">
+          {{ c.client_code || '-' }}
+        </template>
+        
+        <template #cell-name="{ row: c }">
+          <div class="font-bold text-primary truncate" :title="c.store_name || c.name">
+            {{ c.store_name || c.name }}
+          </div>
+          <div v-if="c.store_name" class="text-xs text-muted truncate mt-0.5" :title="c.name">
+            {{ c.name }}
+          </div>
+        </template>
+        
+        <template #cell-client_type="{ row: c }">
+          <span
+            :class="[
+              'inline-flex px-2 py-0.5 rounded-md text-xs font-semibold',
+              c.client_type === 'Mayorista'
+                ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
+                : c.client_type === 'Especial' || c.client_type === 'Taller'
+                  ? 'bg-warning/10 text-warning '
+                  : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
+            ]"
+          >
+            {{ getClientTypeLabel(c.client_type) }}
+          </span>
+        </template>
+        
+        <template #cell-phone="{ row: c }">
+          {{ c.phone || '-' }}
+        </template>
+        
+        <template #cell-address="{ row: c }">
+          {{ c.address || '-' }}
+        </template>
+        
+        <template #cell-rif="{ row: c }">
+          {{ c.rif_or_cedula || '-' }}
+        </template>
+        
+        <template #cell-payment_terms="{ row: c }">
+          <span class="font-mono text-xs text-secondary">{{ c.payment_terms || 30 }}</span>
+        </template>
+        
+        <template #cell-debt="{ row: c }">
+          <span
+            class="font-bold font-mono text-sm"
+            :class="(c.debt || 0) > 0 ? 'text-danger ' : 'text-muted'"
+          >
+            {{ formatMoney(c.debt) }}
+          </span>
+        </template>
+        
+        <template #cell-action="{ row: c }">
+          <div class="flex items-center justify-center gap-2" @click.stop>
+            <AppButton
+              v-if="hasPermission('fiado:pay')"
+              variant="ghost"
+              size="xs"
+              icon-only
+              class="text-success hover:bg-success/10"
+              :icon="Banknote"
+              tooltip="Cobrar"
+              @click="handleRepayClick(c)"
+            />
+            <AppButton
+              v-if="hasPermission('clients:view')"
+              variant="ghost"
+              size="xs"
+              icon-only
+              :icon="FileText"
+              tooltip="Estado de cuenta"
+              @click="handleStatementClick(c)"
+            />
+            <AppButton
+              v-if="hasPermission('clients:manage')"
+              variant="ghost"
+              size="xs"
+              icon-only
+              class="text-danger hover:bg-danger/10"
+              :icon="Trash2"
+              tooltip="Eliminar"
+              @click="$emit('delete-client', c)"
+            />
+          </div>
+        </template>
+      </BaseTable>
+
+      <!-- 第四层：分页组件 -->
+      <div
+        v-if="totalPages > 1"
+        class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs"
+      >
+        <span class="text-muted font-medium">
+          {{ localizeTemplate('Mostrando {start} a {end} de {total}', {
+            start: (currentPage - 1) * pageSize + 1,
+            end: Math.min(currentPage * pageSize, filteredClients.length),
+            total: filteredClients.length
+          }) }} {{ $tv('Clientes') }}</span
+        >
+
+        <div class="flex items-center gap-3">
+          <div
+            class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs"
+          >
+            <span class="text-muted text-[11px]">{{ "Ir a" }}</span>
+            <input
+              type="number"
+              min="1"
+              :max="totalPages"
+              v-model.number="jumpPageInput"
+              @keyup.enter="handleJumpPage"
+              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
+            />
+            <span class="text-muted text-[11px]"
+              >/ {{ totalPages }} {{ tExt.pageSuffix }}</span
+            >
+            <AppButton variant="secondary" size="xs" @click="handleJumpPage">Ir</AppButton>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">
+              {{ $tv('Anterior') }}
+            </AppButton>
+            <span class="px-3 py-1 font-mono font-bold text-primary">
+              {{ currentPage }} / {{ totalPages }}
+            </span>
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">
+              {{ $tv('Siguiente') }}
+            </AppButton>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 批量删除确认弹窗 ==================== -->
+    <ConfirmDialog
+      write-action
+      :visible="batchDeleteModalVisible"
+      :title="tExt.batchDeleteTitle"
+      :message="tExt.batchDeleteMsg"
+      :cancel-text="t.common.cancel"
+      :confirm-text="t.common.delete"
+      @cancel="batchDeleteModalVisible = false"
+      @confirm="confirmBatchDelete"
+    />
+
+    <!-- ==================== 通用右侧 Drawer ==================== -->
+    <SideDrawer
+      :overlay="false"
+      :visible="detailDrawerVisible"
+      :title="
+        drawerMode === 'read'
+          ? t.clients.title
+          : drawerMode === 'create'
+            ? $tv('Nuevo Cliente')
+            : drawerMode === 'repay'
+              ? tExt.repayTitle
+              : tExt.editTitle
+      "
+      :icon="
+        drawerMode === 'read'
+          ? User
+          : drawerMode === 'create'
+            ? Plus
+            : drawerMode === 'repay'
+              ? DollarSign
+              : Edit3
+      "
+      @close="closeDrawer"
+    >
+      <template #header-actions>
+        <div class="flex items-center gap-2 mr-2">
+          <template v-if="drawerMode === 'read'">
+            <AppButton
+              v-if="hasPermission('clients:manage')"
+              variant="ghost"
+              size="sm"
+              class="text-danger hover:bg-danger/10 mr-1"
+              write-action
+              @click.stop="onDeleteFromDrawer"
+            >{{ $tv('Eliminar') }}</AppButton>
+            <AppButton
+              v-if="hasPermission('clients:manage')"
+              variant="secondary"
+              size="sm"
+              write-action
+              @click.stop="switchToEdit"
+            >{{ $tv('Editar') }}</AppButton>
+          </template>
+
+          
+          <template v-if="drawerMode === 'edit' || drawerMode === 'create'">
+            <AppButton variant="secondary" size="sm" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
+            <AppButton variant="primary" size="sm" write-action @click.stop="saveClient">
+              {{ drawerMode === "create" ? "Crear" : tExt.saveChanges }}
+            </AppButton>
+          </template>
+        </div>
+      </template>
+
+      <!-- 内容区 -->
+      <div class="p-6 pb-24 relative">
+        <!-- 只读详情态 -->
+        <div v-if="drawerMode === 'read'" class="space-y-5">
+          <div
+            class="bg-danger/10   p-4 rounded-xl border border-danger  space-y-1"
+          >
+            <div class="text-xs text-danger   font-semibold">
+              {{ tExt.currentDebt }}
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span class="font-black text-danger  text-2xl font-mono"
+                >{{ formatMoney(currentClient?.debt) }}</span
+              >
+              <span class="text-danger  font-medium text-xs">
+                ({{ formatBsAmount((currentClient?.debt || 0) * bcvRate) }})</span
+              >
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4 text-sm">
+            
+            <!-- 账龄统计面板 -->
+            <div v-if="currentAging" class="col-span-2 mt-4 bg-surface-raised rounded-xl border border-line p-4">
+              <div class="flex items-center justify-between gap-3 mb-3">
+                <h4 class="text-xs font-bold text-primary">{{ $tv('Resumen de Antigüedad') }}</h4>
+                <BaseDateRange
+                  v-model:start-date="agingAsOf"
+                  mode="single"
+                  size="sm"
+                  :clearable="false"
+                  test-id="client-aging-drawer-as-of"
+                  @change="currentClient?.id && fetchAging(currentClient.id)"
+                />
+              </div>
+              <div class="grid grid-cols-4 gap-2 text-center">
+                <div>
+                  <p class="text-[10px] text-muted mb-1">{{ $tv('Por Vencer') }}</p>
+                  <p class="text-sm font-bold text-primary">{{ formatMoney(currentAging.current) }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-muted mb-1">{{ $tv("1-30 Días") }}</p>
+                  <p class="text-sm font-bold text-warning ">{{ formatMoney(currentAging.overdue_1_30) }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-muted mb-1">{{ $tv("31-60 Días") }}</p>
+                  <p class="text-sm font-bold text-danger  ">{{ formatMoney(currentAging.overdue_31_60) }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] text-muted mb-1">{{ $tv("60+ Días") }}</p>
+                  <p class="text-sm font-bold text-red-600">{{ formatMoney(currentAging.overdue_60_plus) }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Código (客户编号) -->
+            <div>
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ $tv('Código') }}
+              </p>
+              <p class="font-mono font-bold text-primary">
+                {{ currentClient?.client_code || "-" }}
+              </p>
+            </div>
+
+            <!-- Tienda (店名) -->
+            <div v-if="currentClient?.store_name">
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ "Tienda" }}
+              </p>
+              <p class="font-bold text-primary">
+                {{ currentClient?.store_name }}
+              </p>
+            </div>
+
+            <!-- Nombre (联系人) -->
+            <div :class="currentClient?.store_name ? 'col-span-2' : ''">
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ $tv('Nombre (Contacto)') }}
+              </p>
+              <p class="font-bold text-primary">{{ currentClient?.name }}</p>
+            </div>
+            <div>
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ t.clients.colType }}
+              </p>
+              <span
+                :class="[
+                  'whitespace-nowrap inline-flex px-2 py-0.5 rounded-sm text-[11px] font-semibold',
+                  currentClient?.client_type === 'Mayorista'
+                    ? 'bg-purple-500/10 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400'
+                    : currentClient?.client_type === 'Especial' || currentClient?.client_type === 'Taller'
+                      ? 'bg-warning/10  text-warning '
+                      : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
+                ]"
+              >
+                {{ getClientTypeLabel(currentClient?.client_type) }}
+              </span>
+            </div>
+            <div>
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ t.clients.colPhone }}
+              </p>
+              <p class="font-mono text-primary">
+                {{ currentClient?.phone || "-" }}
+              </p>
+            </div>
+            <div class="col-span-2">
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ t.clients.colRif }}
+              </p>
+              <p class="font-mono text-primary">
+                {{ currentClient?.rif_or_cedula || "-" }}
+              </p>
+            </div>
+            <div class="col-span-2">
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ t.clients.colAddress }}
+              </p>
+              <p class="text-primary">{{ currentClient?.address || "-" }}</p>
+            </div>
+            <div
+              class="col-span-2 bg-surface-raised dark:bg-surface-raised p-3 rounded-xl border border-line"
+            >
+              <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
+                {{ "Plazo de Pago" }}
+              </p>
+              <p class="text-base font-black text-primary">
+                {{ currentClient?.payment_terms || 30 }} {{ $tv('Días') }}
+              </p>
+            </div>
+            <div
+              class="col-span-2 bg-accent/10 dark:bg-accent/20 p-3 rounded-xl border border-accent"
+            >
+              <p
+                class="text-[11px] font-semibold text-accent dark:text-accent uppercase mb-1"
+              >
+                {{ $tv('Límite de Crédito') }}
+              </p>
+              <p class="text-lg font-black text-accent dark:text-accent">
+                {{ formatMoney(currentClient?.credit_limit) }}
+              </p>
+            </div>
+            <div class="col-span-2" v-if="currentClient?.notes">
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
+                {{ "Notas" }}
+              </p>
+              <p class="text-primary text-xs">{{ currentClient?.notes }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 编辑态 -->
+        <div
+          v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
+          class="space-y-4"
+          @input="isDirty = true"
+        >
+          <BaseInput
+            v-model="editForm.name"
+            :label="t.clients.colName + ' *'"
+          />
+          <BaseInput v-model="editForm.client_code" :label="$tv('Código Cliente')" />
+          <BaseInput v-model="editForm.store_name" :label="'Tienda'" />
+          <BaseInput v-model="editForm.phone" :label="t.clients.colPhone" />
+          <BaseInput
+            v-model="editForm.rif_or_cedula"
+            :label="t.clients.colRif"
+          />
+
+          <BaseInput
+            v-model="editForm.address"
+            :label="t.clients.colAddress"
+            class="col-span-2"
+          />
+          <div class="grid grid-cols-2 gap-4">
+            <BaseInput
+              v-model.number="editForm.credit_limit"
+              type="number"
+              :label="$tv('Límite de Crédito ($)')"
+            />
+            <BaseInput
+              v-model.number="editForm.payment_terms"
+              type="number"
+              :label="$tv('Plazo (Días)')"
+              placeholder="30"
+            />
+          </div>
+
+          <!-- 客户类型 -->
+          <BaseSelect
+            v-model="editForm.client_type"
+            :label="t.clients.colType"
+            :options="[
+              { label: tExt.regular, value: 'Regular' },
+              { label: tExt.mayorista, value: 'Mayorista' },
+              { label: tExt.especial, value: 'Especial' },
+            ]"
+          />
+        </div>
+
+        <!-- 收款编辑态 -->
+        <div v-else-if="drawerMode === 'repay'" class="space-y-5">
+          <div class="flex items-end gap-3">
+            <div class="flex-1">
+              <label class="block text-xs font-semibold text-muted mb-1">{{
+                tExt.amountPaid
+              }}</label>
+              <input
+                data-testid="input-repay-amount"
+                v-model.number="repayForm.amount_paid"
+                type="number"
+                step="0.01"
+                min="0"
+                class="w-full bg-surface border border-line-strong rounded-md px-3 py-1.5 text-lg font-black font-mono text-primary outline-none focus:border-accent focus:ring-0 transition-colors"
+              />
+            </div>
+            <div class="flex bg-surface-muted p-1 rounded-xl shrink-0 mb-0.5">
+              <AppSegmented
+                :model-value="repayForm.currency"
+                :items="repayCurrencyItems"
+                @update:model-value="repayForm.currency = $event"
+              />
+            </div>
+          </div>
+
+          <div
+            class="flex items-center justify-between bg-accent/10 dark:bg-accent/20 p-3 rounded-xl border border-accent"
+          >
+            <span class="text-xs text-accent dark:text-accent font-semibold"
+              >{{ tExt.usdEquivalent }}:</span
+            >
+            <span
+              class="text-sm font-black text-accent dark:text-accent font-mono"
+            >
+              {{
+                formatMoney(
+                  repayForm.currency === "USD"
+                    ? repayForm.amount_paid || 0
+                    : (repayForm.amount_paid || 0) / bcvRate,
+                )
+              }}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <BaseSelect
+                v-model="repayForm.payment_method"
+                :label="tExt.payMethod"
+                :options="paymentMethods"
+              />
+            </div>
+            <div>
+              <BaseInput
+                v-model="repayForm.reference_no"
+                :label="tExt.referenceNo"
+                :placeholder="tExt.optional"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">{{
+                tExt.referenceNo
+              }}</label>
+              <input
+                v-model="repayForm.reference_no"
+                type="text"
+                :placeholder="tExt.optional"
+                class="w-full bg-surface-raised border border-line rounded-md px-3 py-1.5 text-sm font-mono outline-none focus:border-accent focus:ring-0"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部操作区 -->
+
+      <!-- 统一后的底部操作栏 -->
+      <div
+        v-if="drawerMode === 'read'"
+        class="absolute bottom-0 inset-x-0 p-3 bg-surface/95 backdrop-blur-md border-t border-line flex flex-wrap items-center justify-end gap-2 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
+      >
+
+        <AppButton variant="secondary" size="sm" :icon="FileText" @click="downloadStatement(currentClient)">
+          {{ $tv('Estado de cuenta') }}
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          size="sm"
+          class="text-[#25D366] bg-[#25D366]/10 hover:bg-[#25D366]/15"
+          :icon="MessageCircle"
+          @click="sendWhatsApp(currentClient)"
+        >WhatsApp</AppButton>
+        <AppButton
+          v-if="(currentClient?.debt || 0) > 0"
+          variant="success"
+          size="md"
+          :icon="Banknote"
+          data-testid="btn-open-repay"
+          write-action
+          @click="switchToRepay"
+        >{{ $tv('Cobro') }}</AppButton>
+      </div>
+
+      <!-- 收款状态底部操作栏 -->
+      <div
+        v-if="drawerMode === 'repay'"
+        class="absolute bottom-0 inset-x-0 p-4 bg-surface/95 backdrop-blur-md border-t border-line flex items-center justify-end gap-3 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
+      >
+        <AppButton variant="secondary" size="md" @click="switchToRead">{{ t.common.cancel }}</AppButton>
+        <AppButton
+          variant="primary"
+          size="md"
+          data-testid="btn-repay-submit"
+          write-action
+          :loading="isRepaying"
+          @click="submitRepayment"
+        >
+          {{ tExt.confirmRepay }}
+        </AppButton>
+      </div>
+
+    </SideDrawer>
+
+    <ClientStatementModal
+      v-model:visible="statementModalVisible"
+      :client="currentClient"
+      :statement-data="clientStatementData"
+      :loading="statementLoading"
+      :t-ext="tExt"
+      @download-pdf="downloadStatementPdf"
+      @print="printStatement"
+    />
+
+    <!-- 防丢失弹窗 -->
+    <ConfirmDialog
+      :visible="unsavedModalVisible"
+      title="Cambios sin guardar"
+      :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
+      icon="⚠"
+      :cancel-text="t.common.cancel"
+      :confirm-text="$tv('Salir sin guardar')"
+      :is-danger="true"
+      @cancel="
+        unsavedModalVisible = false;
+        pendingAction = null;
+      "
+      @confirm="executePendingAction"
+    />
+
+    <BulkImportDrawer
+      :visible="bulkImportVisible"
+      kind="clients"
+      @close="bulkImportVisible = false"
+      @imported="$emit('refresh-data'); loadPortfolioAging()"
+    />
+
+    <ExportDialog
+      :visible="exportDialogVisible"
+      :default-lang="exportLang"
+      default-format="xlsx"
+      @cancel="exportDialogVisible = false"
+      @confirm="confirmExport"
+    />
+  </div>
+</template>
+
+<script setup>
+import { usePermissions } from "../composables/usePermissions";
+const { hasPermission } = usePermissions();
+const exportDialogVisible = ref(false);
+const exportLang = computed(() => getLanguage());
+const confirmExport = ({ lang, format }) => {
+  exportDialogVisible.value = false;
+  emit("export-clients", { lang, format });
+};
+
+import BaseDateRange from "./ui/BaseDateRange.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
+import { getLanguage } from "../composables/useI18n";
+import BaseTable from "./ui/BaseTable.vue";
+
+import { matchSmartSearch } from "../utils/searchUtils";
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
+import { ref, computed, watch, toRefs, onMounted, onUnmounted, getCurrentInstance } from "vue";
+import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
+import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, MessageCircle, Upload } from 'lucide-vue-next';
+import PageHeader from "./ui/PageHeader.vue";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { localeDateTime } from "../utils/date";
+import { apiFetch, readApiError } from "../utils/api";
+import { formatMoney, formatBsAmount } from "../utils/money";
+import { useNotifications } from "../composables/useNotifications";
+import { useInventory } from "../composables/useInventory";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import SideDrawer from "./SideDrawer.vue";
+import BulkImportDrawer from "./BulkImportDrawer.vue";
+import ClientStatementModal from "./ClientStatementModal.vue";
+
+const downloadStatement = async (client) => {
+  if (!client) return;
+  try {
+    // 改为请求图片接口
+    const res = await apiFetch(`/api/clients/${client.id}/statement-image`);
+    if (!res.ok) throw new Error(tExt.value.downloadFailed);
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    // 后缀改为 .png
+    a.download = `${tExt.value.statementFilename}_${client.name}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error(e);
+    showToast(tExt.value.statementFailed, 'error');
+  }
+};
+
+const props = defineProps({
+  clientsList: Array,
+  clientSearchQuery: String,
+});
+const { clientSearchQuery } = toRefs(props);
+
+const emit = defineEmits([
+  "update:clientSearchQuery",
+  "open-add-client",
+  "export-clients",
+  "delete-client",
+  "refresh-data",
+]);
+const { t } = useI18n();
+const { proxy } = getCurrentInstance();
+const { showToast } = useNotifications();
+const { bcvRate } = useInventory();
+
+const tExt = computed(() => {
+  return localize({
+    exportClients: "Exportar Clientes",
+    importClients: "Importar Clientes",
+    batchDelete: "Eliminar Lote",
+    batchSelected: "seleccionados",
+    batchDeleteTitle: "Confirmar Eliminación de Clientes",
+    batchDeleteMsg: localizeTemplate("¿Eliminar {n} clientes seleccionados? No se puede deshacer.", { n: selectedIds.value.length }),
+    repay: "Cobrar",
+    repayTitle: "Cobro de Deuda",
+    currentDebt: "Deuda Actual",
+    amountPaid: "Monto a Cobrar",
+    usdEquivalent: "Equivalente USD",
+    payMethod: "Método de Pago",
+    referenceNo: "Nro. Referencia",
+    confirmRepay: "Confirmar Cobro",
+    optional: "Opcional",
+    regular: "Regular",
+    especial: "Especial",
+    mayorista: "Mayorista",
+    toastInvalidAmount: "Ingrese un monto válido",
+    toastRepaySuccess: "¡Cobro exitoso!",
+    toastRepayFailed: "Cobro fallido",
+    toastNetworkError: "Error de conexión",
+    searchPlaceholder: "Buscar cliente / teléfono...",
+    pageSuffix: "página",
+    editTitle: "Editar Cliente",
+    saveChanges: "Guardar cambios",
+    generatedTime: "Generado:",
+    payMethodHeader: "Método de Pago",
+    bcvEquivalent: "Equivalente BCV actual",
+    downloadFailed: "Error de descarga",
+    statementFilename: "Estado_Cuenta_Cliente",
+    statementFailed: "Error al generar estado de cuenta, reintente",
+    nameRequired: "El nombre no puede estar vacío",
+    updateSuccess: "Cliente actualizado",
+    updateFailed: "Error al modificar",
+    historyFetchFailed: "Error al obtener historial",
+    unknownError: "Error desconocido",
+    portfolioTitle: "Antigüedad de Cartera",
+    portfolioHint: "Saldos pendientes a la fecha de corte",
+    portfolioTotal: "Total Pendiente",
+    portfolioCurrent: "Por Vencer",
+    portfolio1to30: "1-30 Días",
+    portfolio31to60: "31-60 Días",
+    portfolio60plus: "60+ Días",
+  });
+});
+
+const paymentMethods = computed(() => {
+  return [
+    { value: "Cash_USD", label: "Efectivo USD" },
+    { value: "Cash_BS", label: "Efectivo Bs." },
+    { value: "Pago_Movil", label: localize("Pago Móvil") },
+    { value: "Card_POS", label: "Punto de Venta" },
+    { value: "Bank_Transfer", label: "Transferencia" },
+    { value: "Zelle", label: "Zelle" },
+  ];
+});
+
+const getClientTypeLabel = (type) => {
+  if (type === "Mayorista") return tExt.value.mayorista;
+  if (type === "Especial" || type === "Taller") return tExt.value.especial;
+  return tExt.value.regular;
+};
+
+const selectedIds = ref([]);
+const bulkImportVisible = ref(false);
+const batchDeleteModalVisible = ref(false);
+
+// ==================== 分页状态 ====================
+const clientStartDate = ref("");
+const clientEndDate = ref("");
+const agingAsOf = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
+const portfolioAging = ref({
+  total_debt: 0,
+  current: 0,
+  overdue_1_30: 0,
+  overdue_31_60: 0,
+  overdue_60_plus: 0,
+});
+const currentPage = ref(1);
+const pageSize = 20;
+const jumpPageInput = ref(1);
+
+
+const sortKey = ref('');
+const sortOrder = ref(null); // 'asc', 'desc', null
+
+const handleSort = (key) => {
+  if (sortKey.value === key) {
+    if (sortOrder.value === 'asc') {
+      sortOrder.value = 'desc';
+    } else if (sortOrder.value === 'desc') {
+      sortOrder.value = null;
+      sortKey.value = '';
+    } else {
+      sortOrder.value = 'asc';
+    }
+  } else {
+    sortKey.value = key;
+    sortOrder.value = 'asc';
+  }
+};
+
+const filteredClients = computed(() => {
+  let result = props.clientsList || [];
+  if (clientStartDate.value)
+    result = result.filter(
+      (c) => c.timestamp && c.timestamp.slice(0, 10) >= clientStartDate.value,
+    );
+  if (clientEndDate.value)
+    result = result.filter(
+      (c) => c.timestamp && c.timestamp.slice(0, 10) <= clientEndDate.value,
+    );
+  // 原有的过滤逻辑保留
+
+  return props.clientsList.filter((c) => {
+    const q = props.clientSearchQuery?.toLowerCase() || "";
+    return (
+      !q ||
+      c.name.toLowerCase().includes(q) ||
+      (c.store_name && c.store_name.toLowerCase().includes(q)) ||
+      (c.rif_or_cedula && c.rif_or_cedula.toLowerCase().includes(q))
+    );
+  });
+});
+
+// 分页计算属性
+const totalPages = computed(() => {
+  return Math.ceil(filteredClients.value.length / pageSize) || 1;
+});
+
+
+const sortedClients = computed(() => {
+  const arr = [...filteredClients.value];
+  if (!sortKey.value || !sortOrder.value) return arr;
+  
+  return arr.sort((a, b) => {
+    let valA = a[sortKey.value];
+    let valB = b[sortKey.value];
+    
+    // 处理 null / undefined
+    if (valA == null) valA = '';
+    if (valB == null) valB = '';
+    
+    // 数字按大小排，字符串按本地字母排
+    if (typeof valA === 'number' && typeof valB === 'number') {
+      return sortOrder.value === 'asc' ? valA - valB : valB - valA;
+    } else {
+      const strA = String(valA).toLowerCase();
+      const strB = String(valB).toLowerCase();
+      return sortOrder.value === 'asc' 
+        ? strA.localeCompare(strB, 'es')
+        : strB.localeCompare(strA, 'es');
+    }
+  });
+});
+
+
+const clientColumns = computed(() => [
+  { key: 'client_code', label: proxy.$tv('Código'), headerClass: 'px-3 w-24', cellClass: 'px-3 font-mono text-xs text-secondary truncate', sortable: true },
+  { key: 'name', label: proxy.$tv('Cliente / Tienda'), headerClass: 'px-3 w-[20%]', cellClass: 'px-3', sortable: true },
+  { key: 'client_type', label: proxy.$tv('Tipo'), headerClass: 'px-3 w-24', cellClass: 'px-3 whitespace-nowrap', sortable: true },
+  { key: 'phone', label: proxy.$tv('Teléfono'), headerClass: 'px-3 w-32', cellClass: 'px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
+  { key: 'address', label: proxy.$tv('Dirección'), headerClass: 'px-3 w-[22%]', cellClass: 'px-3 text-xs text-secondary truncate whitespace-nowrap' },
+  { key: 'rif', label: 'RIF', headerClass: 'px-3 w-24', cellClass: 'px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
+  { key: 'payment_terms', label: proxy.$tv('Plazo'), headerClass: 'px-3 w-20 text-center', cellClass: 'px-3 text-center whitespace-nowrap', sortable: true, align: 'center' },
+  { key: 'debt', label: proxy.$tv('Deuda'), headerClass: 'px-3 w-24 text-right', cellClass: 'px-3 text-right whitespace-nowrap', sortable: true, align: 'right' },
+  { key: 'action', label: proxy.$tv('Acción'), headerClass: 'px-3 w-24 text-center', cellClass: 'px-3 text-center whitespace-nowrap', align: 'center' },
+])
+
+const paginatedClients = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return sortedClients.value.slice(start, start + pageSize);
+});
+
+// 跳转处理
+const handleJumpPage = () => {
+  let target = parseInt(jumpPageInput.value);
+  if (isNaN(target)) return;
+  if (target < 1) target = 1;
+  if (target > totalPages.value) target = totalPages.value;
+  currentPage.value = target;
+  jumpPageInput.value = target;
+};
+
+// 监听搜索变化，重置页码
+
+watch(
+  () => props.clientSearchQuery,
+  () => {
+    currentPage.value = 1;
+    jumpPageInput.value = 1;
+  },
+);
+
+watch(currentPage, (val) => {
+  jumpPageInput.value = val;
+});
+
+// 全选逻辑：只全选当前页
+const isAllSelected = computed(() => {
+  if (paginatedClients.value.length === 0) return false;
+  return paginatedClients.value.every((item) =>
+    selectedIds.value.includes(item.id),
+  );
+});
+
+const toggleSelectAll = (e) => {
+  if (e.target.checked) {
+    const currentIds = paginatedClients.value.map((i) => i.id);
+    selectedIds.value = Array.from(
+      new Set([...selectedIds.value, ...currentIds]),
+    );
+  } else {
+    const currentIds = paginatedClients.value.map((i) => i.id);
+    selectedIds.value = selectedIds.value.filter(
+      (id) => !currentIds.includes(id),
+    );
+  }
+};
+
+const toggleSelect = (id) => {
+  if (selectedIds.value.includes(id)) {
+    selectedIds.value = selectedIds.value.filter((i) => i !== id);
+  } else {
+    selectedIds.value.push(id);
+  }
+};
+
+const confirmBatchDelete = async () => {
+  try {
+    for (const id of selectedIds.value) {
+      await apiFetch(`/api/clients/${id}`, { method: "DELETE" });
+    }
+    batchDeleteModalVisible.value = false;
+    selectedIds.value = [];
+    showToast("" + t.value.common.success);
+    emit("refresh-data");
+  } catch (e) {
+    batchDeleteModalVisible.value = false;
+    showToast("" + t.value.common.error);
+  }
+};
+
+const detailDrawerVisible = ref(false);
+const drawerMode = ref("read");
+const currentClient = ref(null)
+const currentAging = ref(null);
+watch(() => currentClient.value?.id, (newId) => {
+  if (newId) {
+    fetchAging(newId);
+  } else {
+    currentAging.value = null;
+  }
+});
+
+const isRepaying = ref(false);
+const isSavingEdit = ref(false);
+
+// 编辑表单状态 (加入 store_name)
+const editForm = ref({
+  client_code: "",
+  name: "",
+  store_name: "",
+  client_type: "Regular",
+  phone: "",
+  address: "",
+  rif_or_cedula: "",
+  notes: "",
+  credit_limit: 500,
+  payment_terms: 30,
+  is_special_taxpayer: false,
+});
+
+const repayCurrencyItems = [
+  { value: "USD", label: "USD ($)" },
+  { value: "BS", label: "Bs." },
+];
+
+const repayForm = ref({
+  amount_paid: 0,
+  currency: "USD",
+  payment_method: "Cash_USD",
+  reference_no: "",
+  notes: "",
+});
+
+// 切换到编辑态 (加入 store_name)
+const switchToEdit = () => {
+  if (!currentClient.value) return;
+  editForm.value = {
+    name: currentClient.value.name || "",
+    store_name: currentClient.value.store_name || "",
+    client_type: currentClient.value.client_type || "Regular",
+    phone: currentClient.value.phone || "",
+    address: currentClient.value.address || "",
+    credit_limit: currentClient.value.credit_limit || 500.0,
+    payment_terms: currentClient.value.payment_terms || 30,
+    rif_or_cedula: currentClient.value.rif_or_cedula || "",
+    notes: currentClient.value.notes || "",
+  };
+  drawerMode.value = "edit";
+};
+
+// 保存编辑
+const saveClient = async () => {
+  if (!editForm.value.name) {
+    showToast(tExt.value.nameRequired);
+    return;
+  }
+
+  isSavingEdit.value = true;
+  try {
+    const isCreate = drawerMode.value === "create";
+    const url = isCreate ? "/api/clients" : `/api/clients/${currentClient.value.id}`;
+    const method = isCreate ? "POST" : "PUT";
+    
+    const res = await apiFetch(url, {
+      method: method,
+      body: JSON.stringify(editForm.value),
+    });
+
+    if (res.ok) {
+      const updated = await res.json();
+      isDirty.value = false; // 保存成功后，先重置脏数据标记
+      if (isCreate) {
+        showToast(tExt.value.createSuccess || localize("Cliente creado con éxito"));
+        closeDrawer(true); // 强制关闭，跳过拦截
+        emit("refresh-data");
+      } else {
+        currentClient.value = { ...updated };
+        showToast(tExt.value.updateSuccess);
+        drawerMode.value = "read";
+        emit("refresh-data");
+      }
+    } else {
+      showToast(`${tExt.value.updateFailed}: ${await readApiError(res)}`);
+    }
+  } catch (e) {
+    console.error(e);
+    showToast(t.value.common.error);
+  } finally {
+    isSavingEdit.value = false;
+  }
+};
+
+const handleRepayClick = (client) => {
+  openDetailDrawer(client);
+  switchToRepay();
+};
+
+const handleStatementClick = (client) => {
+  currentClient.value = { ...client };
+  openStatementModal();
+};
+
+const switchToRepay = () => {
+  repayForm.value = {
+    amount_paid: currentClient.value?.debt || 0,
+    currency: "USD",
+    payment_method: "Cash_USD",
+    reference_no: "",
+    notes: "",
+  };
+  drawerMode.value = "repay";
+};
+
+const switchToRead = () => {
+  drawerMode.value = "read";
+};
+
+const onDeleteFromDrawer = () => {
+  emit("delete-client", currentClient.value);
+  closeDrawer();
+};
+
+const submitRepayment = async () => {
+  if (repayForm.value.amount_paid <= 0) {
+    showToast(tExt.value.toastInvalidAmount);
+    return;
+  }
+
+  isRepaying.value = true;
+  try {
+    const payload = {
+      client_name: currentClient.value.name,
+      amount_paid: repayForm.value.amount_paid,
+      currency: repayForm.value.currency,
+      payment_method: repayForm.value.payment_method,
+      reference_no: repayForm.value.reference_no,
+      notes: repayForm.value.notes,
+    };
+
+    const res = await apiFetch("/api/clients/repay", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      showToast(
+        `${tExt.value.toastRepaySuccess} Equivalente ${formatMoney(data.amount_usd_equivalent)}, saldo pendiente ${formatMoney(data.remaining_debt)}`,
+        "success"
+      );
+
+      if (currentClient.value) {
+        currentClient.value.debt = data.remaining_debt;
+      }
+
+      drawerMode.value = "read";
+      emit("refresh-data");
+    } else {
+      showToast(
+        `${tExt.value.toastRepayFailed}: ${await readApiError(res)}`,
+      );
+    }
+  } catch (e) {
+    console.error(e);
+    showToast("" + tExt.value.toastNetworkError);
+  } finally {
+    isRepaying.value = false;
+  }
+};
+
+// 对账单逻辑
+const statementModalVisible = ref(false);
+const clientStatementData = ref(null);
+const statementLoading = ref(false);
+
+const openStatementModal = async () => {
+  if (!currentClient.value?.id) return;
+  statementModalVisible.value = true;
+  clientStatementData.value = null;
+  statementLoading.value = true;
+  try {
+    const res = await apiFetch(
+      `/api/clients/${currentClient.value.id}/statement-data`,
+    );
+    if (!res.ok) throw new Error(await readApiError(res));
+    clientStatementData.value = await res.json();
+  } catch (e) {
+    console.error(e);
+    showToast(tExt.value.historyFetchFailed);
+  } finally {
+    statementLoading.value = false;
+  }
+};
+
+const downloadStatementPdf = async () => {
+  if (!currentClient.value || !currentClient.value.id) return;
+  try {
+    const res = await apiFetch(`/api/clients/${currentClient.value.id}/statement`);
+    if (!res.ok) throw new Error("Error al descargar PDF");
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `client_statement_${currentClient.value.id}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (e) {
+    console.error(e);
+    showToast(t.common_extra.pdfError);
+  }
+};
+
+const printStatement = () => {
+  window.print();
+};
+
+// ================= 客户抽屉核心拦截逻辑 =================
+const isDirty = ref(false);
+const pendingAction = ref(null);
+const unsavedModalVisible = ref(false);
+
+const openCreateDrawer = () => {
+  isDirty.value = false;
+  currentClient.value = { id: null };
+  editForm.value = {
+    id: null,
+    name: "",
+    store_name: "",
+    client_type: "Regular",
+    phone: "",
+    address: "",
+    rif_or_cedula: "",
+    credit_limit: 0,
+    payment_terms: 0,
+  };
+  drawerMode.value = "create";
+  detailDrawerVisible.value = true;
+};
+
+const openDetailDrawer = (client, force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => openDetailDrawer(client, true);
+    unsavedModalVisible.value = true;
+    return;
+  }
+  isDirty.value = false;
+  currentClient.value = { ...client };
+  editForm.value = { ...client };
+  drawerMode.value = "read";
+  detailDrawerVisible.value = true;
+};
+
+const cancelEditOrCreate = () => {
+  if (drawerMode.value === "create") {
+    closeDrawer();
+  } else {
+    drawerMode.value = "read";
+    isDirty.value = false;
+  }
+};
+
+const closeDrawer = (force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => closeDrawer(true);
+    unsavedModalVisible.value = true;
+    return;
+  }
+  detailDrawerVisible.value = false;
+  drawerMode.value = "read";
+  isDirty.value = false;
+};
+
+const executePendingAction = () => {
+  unsavedModalVisible.value = false;
+  if (pendingAction.value) {
+    pendingAction.value();
+    pendingAction.value = null;
+  }
+};
+
+const handleDocumentClick = (e) => {
+  if (!detailDrawerVisible.value) return;
+  if (e.target.closest("#side-drawer-panel")) return;
+  if (
+    e.target.closest("tr") ||
+    e.target.closest("button") ||
+    e.target.closest("input") ||
+    e.target.closest("select")
+  )
+    return;
+  closeDrawer();
+};
+
+const handleKeydown = (e) => {
+  if (e.key === "Escape") {
+    if (detailDrawerVisible.value) closeDrawer();
+  }
+};
+
+
+
+const sendWhatsApp = (client) => {
+  if (!client) return;
+  let phone = (client.phone || "").replace(/[^0-9]/g, "");
+  if (!phone) {
+    showToast(t.clients_extra.noPhone);
+    return;
+  }
+  if (phone.startsWith("0")) {
+    phone = "58" + phone.substring(1);
+  } else if (!phone.startsWith("58")) {
+    phone = "58" + phone;
+  }
+  const storeName = client.store_name || client.name;
+  const debtStr = formatMoney(client.debt, { withSymbol: false });
+  const message = `*Estimado(a) ${client.name},*%0A%0A` +
+    `Le saluda *TOS-ERP*.%0A` +
+    `Le escribimos para recordarle su estado de cuenta actual.%0A%0A` +
+    `*Cliente:* ${storeName}%0A` +
+    `*Saldo Pendiente:* $ ${debtStr}%0A%0A` +
+    `Si ya realizó el pago, por favor ignore este mensaje. Adjuntaremos su factura detallada a la brevedad.%0A%0A` +
+    `¡Muchas gracias por su preferencia!`;
+  window.open(`https://wa.me/${phone}?text=${message}`, "_blank");
+};
+
+const fetchAging = async (clientId) => {
+  try {
+    const params = new URLSearchParams({ as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/clients/${clientId}/aging?${params.toString()}`);
+    if (res && res.ok) {
+      currentAging.value = await res.json();
+    }
+  } catch (e) {
+    console.error("获取账龄失败", e);
+  }
+};
+
+const loadPortfolioAging = async () => {
+  try {
+    const params = new URLSearchParams({ side: "ar", as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/finance/aging-summary?${params.toString()}`);
+    if (res && res.ok) {
+      const data = await res.json();
+      portfolioAging.value = {
+        total_debt: data.total_debt || 0,
+        current: data.current || 0,
+        overdue_1_30: data.overdue_1_30 || 0,
+        overdue_31_60: data.overdue_31_60 || 0,
+        overdue_60_plus: data.overdue_60_plus || 0,
+      };
+    }
+  } catch (e) {
+    console.error("获取应收账龄失败", e);
+  }
+};
+
+onMounted(() => {
+  window.addEventListener("keydown", handleKeydown);
+  document.addEventListener("mousedown", handleDocumentClick);
+  loadPortfolioAging();
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", handleKeydown);
+  document.removeEventListener("mousedown", handleDocumentClick);
+});
+// =======================================================
+</script>
+
+<style scoped>
+/* 打印对账单专用样式 */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #statement-print-area,
+  #statement-print-area * {
+    visibility: visible;
+  }
+  #statement-print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 20px;
+    background: white;
+  }
+  .fixed > div > .p-5.border-b {
+    display: none !important;
+  }
+}
+</style>

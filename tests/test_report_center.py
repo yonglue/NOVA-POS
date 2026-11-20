@@ -1,0 +1,385 @@
+from datetime import date, datetime
+
+from openpyxl import load_workbook
+
+from app.deps import Actor, get_current_actor
+from app.main import app
+from app.models import (
+    AuditLog,
+    CashRegisterSession,
+    Client,
+    Expense,
+    Order,
+    OrderItem,
+    Product,
+    PurchaseOrder,
+    Supplier,
+)
+
+
+def _seed_reports(session):
+    product = Product(
+        oem="RPT-OEM-1",
+        name="RPT Producto",
+        brand="RPT",
+        category="RPT",
+        stock=10,
+        cost_price=20,
+        price=30,
+        min_stock=3,
+    )
+    client = Client(
+        client_code="RPT-CLI",
+        name="RPT Cliente",
+        phone="0414-1234567",
+        debt=100,
+        credit_limit=50,
+        payment_terms=30,
+    )
+    supplier = Supplier(
+        name="RPT Proveedor",
+        contact_person="RPT Contacto",
+        phone="0414-7654321",
+        debt_usd=80,
+        credit_limit=100,
+        payment_terms=15,
+    )
+    session.add(product)
+    session.add(client)
+    session.add(supplier)
+    session.flush()
+
+    order = Order(
+        order_no="RPT-ORDER-1",
+        client_id=client.id,
+        client_name=client.name,
+        operator="RPT",
+        base_amount_usd=100,
+        tax_amount_usd=16,
+        igtf_amount_usd=0,
+        total_usd=116,
+        total_bs=104400,
+        bcv_rate=900,
+        payment_method="CASH_USD",
+        status="COMPLETED",
+        payment_status="PAID",
+        created_at=datetime(2026, 11, 18, 10, 0),
+    )
+    session.add(order)
+    session.flush()
+    session.add(
+        OrderItem(
+            order_id=order.id,
+            oem=product.oem,
+            name=product.name,
+            quantity=2,
+            price_usd=50,
+            subtotal_usd=100,
+            cost_price_usd=20,
+            tax_rate=0.16,
+            base_subtotal_usd=100,
+            tax_subtotal_usd=16,
+        )
+    )
+    session.add(
+        PurchaseOrder(
+            po_no="RPT-PO-1",
+            supplier_id=supplier.id,
+            status="PARTIALLY_RECEIVED",
+            total_amount_usd=100,
+            received_amount_usd=50,
+            paid_amount_usd=20,
+            payment_status="PARTIAL",
+            expected_date=date(2026, 11, 20),
+            due_date=datetime(2026, 12, 18),
+            payment_terms_days=15,
+            supplier_invoice_no="RPT-F-001",
+            items_json="[]",
+            created_at=datetime(2026, 11, 18, 9, 0),
+        )
+    )
+    session.add(
+        Expense(
+            category="RPT",
+            description="RPT Gasto",
+            amount=10,
+            currency="USD",
+            exchange_rate=1,
+            payment_method="CASH_USD",
+            expense_date="2026-11-18",
+            created_by="RPT",
+        )
+    )
+    session.add(
+        CashRegisterSession(
+            closed_at="2026-11-18 18:00",
+            operator="RPT-Cajero",
+            bcv_rate_snapshot=900,
+            total_revenue_usd=116,
+            total_base_amount_usd=100,
+            total_iva_amount_usd=16,
+            system_cash_usd=100,
+            actual_cash_usd=95,
+            notes="RPT cierre",
+        )
+    )
+    session.add(
+        AuditLog(
+            username="RPT",
+            role="admin",
+            action="RPT_ACTION",
+            details="RPT audit",
+            created_at="2026-11-18 12:00:00",
+        )
+    )
+    session.flush()
+
+
+def test_report_center_sales_and_localized_columns(client, session):
+    _seed_reports(session)
+
+    res = client.get(
+        "/api/reports/center/sales?start_date=2026-11-01&end_date=2026-11-30&lang=zh"
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["section"] == "sales"
+    assert body["title"] == "销售"
+    assert body["total"] == 1
+    assert body["rows"][0]["order_no"] == "RPT-ORDER-1"
+    assert body["rows"][0]["total_usd"] == 116
+    status_col = next(col for col in body["columns"] if col["key"] == "status")
+    assert status_col["label"] == "状态"
+    assert status_col["value_labels"]["COMPLETED"] == "已完成"
+    assert body["totals"]["total_usd"] == 116
+
+
+def test_report_center_summary_totals(client, session):
+    _seed_reports(session)
+
+    res = client.get(
+        "/api/reports/center/summary?start_date=2026-11-01&end_date=2026-11-30&lang=es"
+    )
+    assert res.status_code == 200
+    summary = res.json()["summary"]
+    assert summary["revenue_net"] == 100
+    assert summary["revenue_total"] == 116
+    assert summary["cost"] == 40
+    assert summary["gross_profit"] == 60
+    assert summary["expenses"] == 10
+    assert summary["net_profit"] == 50
+    assert summary["orders"] == 1
+    assert summary["ar"] == 100
+    assert summary["ap"] == 80
+    assert summary["inventory_cost"] == 200
+    assert summary["low_stock"] == 0
+
+
+def test_report_center_sections_have_data(client, session):
+    _seed_reports(session)
+    expected = {
+        "purchases": "RPT-PO-1",
+        "inventory": "RPT-OEM-1",
+        "clients": "RPT Cliente",
+        "suppliers": "RPT Proveedor",
+        "cash": "RPT-Cajero",
+        "expenses": "RPT Gasto",
+        "audit": "RPT_ACTION",
+    }
+    for section, marker in expected.items():
+        res = client.get(
+            f"/api/reports/center/{section}?start_date=2026-11-01&end_date=2026-11-30&lang=es"
+        )
+        assert res.status_code == 200, section
+        body = res.json()
+        assert body["total"] >= 1, section
+        assert marker in str(body["rows"]), section
+
+
+def test_report_center_permission_is_section_scoped(client, session):
+    _seed_reports(session)
+
+    def staff_actor():
+        return Actor(username="staff_rpt", role="staff", permissions=["clients:view"])
+
+    app.dependency_overrides[get_current_actor] = staff_actor
+    try:
+        assert client.get("/api/reports/center/summary").status_code == 403
+        assert client.get("/api/reports/center/sales").status_code == 403
+        available = client.get("/api/reports/available").json()["sections"]
+        assert [section["key"] for section in available] == ["clients"]
+        assert client.get("/api/reports/center/clients").status_code == 200
+        assert client.get("/api/reports/center/inventory").status_code == 403
+        all_res = client.get("/api/export/reportes?section=all&format=xlsx")
+        assert all_res.status_code == 200
+        path = "/tmp/test_report_staff_all.xlsx"
+        with open(path, "wb") as fh:
+            fh.write(all_res.content)
+        wb = load_workbook(path)
+        assert wb.sheetnames == ["Clientes"]
+        assert client.get("/api/export/reportes?section=clients&format=csv").status_code == 200
+    finally:
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="test_bot", role="super_admin", permissions=["*"]
+        )
+
+
+def test_report_export_all_has_one_sheet_per_section(client, session):
+    _seed_reports(session)
+
+    res = client.get(
+        "/api/export/reportes?section=all&format=xlsx&lang=zh"
+        "&start_date=2026-11-01&end_date=2026-11-30"
+    )
+    assert res.status_code == 200
+    assert "spreadsheetml" in res.headers["content-type"]
+    path = "/tmp/test_report_center_all.xlsx"
+    with open(path, "wb") as fh:
+        fh.write(res.content)
+    wb = load_workbook(path)
+    assert wb.sheetnames == [
+        "汇总",
+        "销售",
+        "采购",
+        "库存",
+        "客户",
+        "供应商",
+        "收银",
+        "支出",
+        "审计",
+    ]
+    assert wb["销售"]["A2"].value == "RPT-ORDER-1"
+
+
+def test_report_summary_pdf(client, session):
+    _seed_reports(session)
+
+    res = client.get(
+        "/api/export/reportes?section=summary&format=pdf&lang=zh"
+        "&start_date=2026-11-01&end_date=2026-11-30"
+    )
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "application/pdf"
+    assert res.content.startswith(b"%PDF")
+
+
+def test_sales_subreport_catalog(client, session):
+    res = client.get("/api/reports/center/sales/reports?lang=es")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["section"] == "sales"
+    assert [item["key"] for item in body["reports"]] == [
+        "overview",
+        "products",
+        "daily",
+        "sellers",
+        "payments",
+        "items",
+        "refunds",
+        "orders",
+    ]
+    assert body["reports"][1]["title"] == "Por producto"
+    assert body["reports"][1]["modes"] == ["resumido", "detallado"]
+
+    cash = client.get("/api/reports/center/cash/reports?lang=zh").json()
+    assert [item["key"] for item in cash["reports"]] == [
+        "sessions",
+        "daily",
+        "by_cashier",
+        "audit",
+    ]
+
+
+def test_sales_analysis_reports_use_real_items(client, session):
+    _seed_reports(session)
+    params = "start_date=2026-11-01&end_date=2026-11-30&lang=zh"
+
+    overview = client.get(f"/api/reports/center/sales?report=overview&{params}").json()
+    assert overview["report"] == "overview"
+    assert len(overview["kpis"]) == 8
+    assert overview["top_products"][0]["name"] == "RPT Producto"
+    assert overview["top_products"][0]["qty"] == 2
+    assert overview["top_products"][0]["amount"] == 100
+
+    products = client.get(f"/api/reports/center/sales?report=products&{params}").json()
+    assert products["mode"] == "resumido"
+    assert products["total"] == 1
+    row = products["rows"][0]
+    assert row["units"] == 2
+    assert row["revenue"] == 100
+    assert row["cost"] == 40
+    assert row["profit"] == 60
+    assert row["margin"] == 60
+    assert row["rank"] == 1
+
+    daily = client.get(f"/api/reports/center/sales?report=daily&{params}").json()
+    assert daily["title"] == "按日"
+    assert daily["rows"][0]["units"] == 2
+    assert daily["rows"][0]["revenue_net"] == 100
+    assert daily["rows"][0]["cost"] == 40
+
+    payments = client.get(f"/api/reports/center/sales?report=payments&{params}").json()
+    assert payments["rows"][0]["amount"] == 116
+    assert payments["rows"][0]["orders"] == 1
+
+
+def test_cash_analysis_reports(client, session):
+    _seed_reports(session)
+    params = "start_date=2026-11-01&end_date=2026-11-30&lang=es"
+
+    daily = client.get(f"/api/reports/center/cash?report=daily&{params}").json()
+    assert daily["rows"][0]["sessions"] == 1
+    assert daily["rows"][0]["difference"] == -5
+
+    by_cashier = client.get(f"/api/reports/center/cash?report=by_cashier&{params}").json()
+    assert by_cashier["rows"][0]["operator"] == "RPT-Cajero"
+    assert by_cashier["rows"][0]["difference"] == -5
+
+
+def test_sales_analysis_export(client, session):
+    _seed_reports(session)
+    params = "start_date=2026-11-01&end_date=2026-11-30&lang=es"
+
+    res = client.get(
+        f"/api/export/reportes?section=sales&report=products&mode=detallado&format=xlsx&{params}"
+    )
+    assert res.status_code == 200
+    path = "/tmp/test_sales_products.xlsx"
+    with open(path, "wb") as fh:
+        fh.write(res.content)
+    wb = load_workbook(path)
+    assert wb.sheetnames
+    assert wb[wb.sheetnames[0]]["C2"].value == "RPT-OEM-1"
+
+    overview = client.get(
+        f"/api/export/reportes?section=sales&report=overview&format=xlsx&{params}"
+    )
+    assert overview.status_code == 200
+    assert "spreadsheetml" in overview.headers["content-type"]
+
+    pdf = client.get(
+        f"/api/export/reportes?section=sales&report=products&format=pdf&{params}"
+    )
+    assert pdf.status_code == 400
+
+
+def test_multi_report_export_has_index_and_selected_sheets(client, session):
+    _seed_reports(session)
+    res = client.get(
+        "/api/export/reportes?reports=summary,sales:overview,sales:products,cash:by_cashier"
+        "&format=xlsx&lang=es&start_date=2026-11-01&end_date=2026-11-30"
+    )
+    assert res.status_code == 200
+    path = "/tmp/test_multi_reports.xlsx"
+    with open(path, "wb") as fh:
+        fh.write(res.content)
+    wb = load_workbook(path)
+    assert wb.sheetnames[0] == "Índice"
+    assert len(wb.sheetnames) >= 5
+    index = wb["Índice"]
+    assert index["A2"].value
+    assert index["D2"].value > 0
+
+    assert client.get(
+        "/api/export/reportes?reports=summary&format=csv"
+    ).status_code == 400

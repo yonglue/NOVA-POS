@@ -1,0 +1,115 @@
+"""系统设置：公司抬头配置 / 数据清理与一键归档 / 汇率配置。"""
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException
+from app.i18n import t
+from pydantic import BaseModel
+from sqlmodel import Session, text
+
+from app.database import get_session, engine
+from app.deps import Actor, get_current_actor, RequirePermission
+from app.services.audit import log_action
+from app.services.config_service import get_system_settings
+from app.services import fx
+from app.models import SystemSettings
+
+router = APIRouter(tags=["系统设置"])
+
+class SystemSettingsPayload(BaseModel):
+    company_name: str
+    rif: str
+    address: str
+    phone: str
+    email: Optional[str] = ""
+    # 安全阈值允许前端按需保存；不传则保留数据库原值。
+    refund_approval_amount_usd: Optional[float] = None
+    refund_approval_ratio_pct: Optional[float] = None
+    purchase_price_alert_pct: Optional[float] = None
+    purchase_price_admin_pct: Optional[float] = None
+
+class BcvRatePayload(BaseModel):
+    rate: float
+
+@router.get("/api/settings")
+def get_settings(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor)
+):
+    """获取当前系统抬头配置。"""
+    settings = get_system_settings(session)
+    # 返回字典格式兼容前端
+    return {
+        "company_name": settings.company_name,
+        "rif": settings.rif,
+        "address": settings.address,
+        "phone": settings.phone,
+        "email": settings.email,
+        "bcv_rate": settings.bcv_rate,
+        "refund_approval_amount_usd": settings.refund_approval_amount_usd,
+        "refund_approval_ratio_pct": settings.refund_approval_ratio_pct,
+        "purchase_price_alert_pct": settings.purchase_price_alert_pct,
+        "purchase_price_admin_pct": settings.purchase_price_admin_pct
+    }
+
+@router.post("/api/settings")
+def update_settings(
+    payload: SystemSettingsPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage"))
+):
+    """更新系统抬头配置。"""
+    settings = get_system_settings(session)
+    settings.company_name = payload.company_name
+    settings.rif = payload.rif
+    settings.address = payload.address
+    settings.phone = payload.phone
+    settings.email = payload.email
+    if payload.refund_approval_amount_usd is not None:
+        settings.refund_approval_amount_usd = max(0.0, float(payload.refund_approval_amount_usd))
+    if payload.refund_approval_ratio_pct is not None:
+        settings.refund_approval_ratio_pct = max(0.0, min(100.0, float(payload.refund_approval_ratio_pct)))
+    if payload.purchase_price_alert_pct is not None:
+        settings.purchase_price_alert_pct = max(0.0, min(1000.0, float(payload.purchase_price_alert_pct)))
+    if payload.purchase_price_admin_pct is not None:
+        settings.purchase_price_admin_pct = max(0.0, min(1000.0, float(payload.purchase_price_admin_pct)))
+    session.add(settings)
+    session.commit()
+
+    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_SETTINGS",
+               details=f"Actualizar configuración de empresa: {settings.company_name}")
+    return {"status": "success", "message": "Configuración de la empresa guardada"}
+
+@router.get("/api/settings/bcv-rate")
+def get_bcv_rate(session: Session = Depends(get_session)):
+    settings = get_system_settings(session)
+    return {"rate": settings.bcv_rate}
+
+@router.post("/api/settings/bcv-rate")
+def update_bcv_rate(
+    payload: BcvRatePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:rate_manage"))
+):
+    settings = get_system_settings(session)
+    settings.bcv_rate = round(payload.rate, 2)
+    session.add(settings)
+    session.commit()
+    # 汇率立即生效，不能等 fx 的 5 分钟 TTL
+    fx.invalidate_rate_cache()
+    
+    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
+               details=f"Actualización manual de tasa: {settings.bcv_rate}")
+    return {"status": "success", "rate": settings.bcv_rate}
+
+@router.post("/api/settings/cleanup")
+def cleanup_database(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("db:maintenance"))
+):
+    try:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            conn.execute(text("VACUUM;"))
+        log_action(session=session, username=actor.username, role=actor.role, action="DB_CLEANUP",
+                   details="Ejecutando VACUUM y limpieza de fragmentación")
+        return {"status": "success", "message": "Limpieza de base de datos exitosa"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=t("SETTINGS_CLEANUP_FAILED", error=str(e)))

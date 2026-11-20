@@ -1,0 +1,380 @@
+"""登录、管理员重置、员工账号管理。"""
+
+import hmac
+import json
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from app.i18n import t
+from sqlmodel import select,  Session, select
+
+from app.config import (
+    DEFAULT_ADMIN_PASSWORD,
+    DEFAULT_ADMIN_USERNAME,
+    MASTER_SECURITY_PIN,
+    TRUST_PROXY,
+)
+from app.database import get_session
+from app.deps import Actor, get_current_actor, RequirePermission, has_permission, PERMISSION_IMPLICATIONS
+from app.models import AdminUser, StaffUser, ALL_PERMISSIONS
+from app.schemas import CreateStaffPayload, LoginPayload, ResetPasswordPayload
+from app.security import (
+    create_access_token,
+    hash_password,
+    needs_rehash,
+    verify_password,
+)
+from app.services.audit import log_action
+from app.services.ratelimit import login_limiter, reset_pin_limiter
+
+from pydantic import BaseModel
+
+
+logger = logging.getLogger(__name__)
+router = APIRouter(tags=["鉴权与员工"])
+
+STAFF_ROLES = {"staff", "cashier", "warehouse", "manager", "accountant"}
+
+
+def _validate_staff_grants(actor: Actor, role: str, permissions: list[str]) -> None:
+    """非管理员只能授予自己已经拥有的权限，防止通过员工管理越权。"""
+    if role not in STAFF_ROLES:
+        raise HTTPException(status_code=400, detail="Rol de empleado inválido")
+
+    if actor.role in ("super_admin", "admin"):
+        return
+
+    for permission in permissions:
+        if permission not in ALL_PERMISSIONS:
+            raise HTTPException(status_code=400, detail=f"Permiso inválido: {permission}")
+        if has_permission(actor, permission):
+            continue
+        implied = PERMISSION_IMPLICATIONS.get(permission)
+        if implied and all(has_permission(actor, child) for child in implied):
+            continue
+        raise HTTPException(
+            status_code=403,
+            detail=f"No puede otorgar un permiso que no posee: {permission}",
+        )
+
+
+def _client_ip(request: Request) -> str:
+    """取客户端 IP。"""
+    if TRUST_PROXY:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _reject_if_locked(limiter, key: str) -> None:
+    wait = limiter.retry_after(key)
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=t("AUTH_RATE_LIMITED", wait=wait),
+            headers={"Retry-After": str(wait)},
+        )
+
+
+@router.post("/api/auth/login")
+def login_user(
+    payload: LoginPayload,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    rate_key = f"{_client_ip(request)}|{payload.username.strip().lower()}"
+    _reject_if_locked(login_limiter, rate_key)
+
+    for model in (AdminUser, StaffUser):
+        user = session.exec(select(model).where(model.username == payload.username)).first()
+        if not user or not verify_password(payload.password, user.password_hash):
+            continue
+
+        if needs_rehash(user.password_hash):
+            user.password_hash = hash_password(payload.password)
+            session.add(user)
+            session.commit()
+
+        login_limiter.reset(rate_key)
+        
+        # 🌟 核心修复：解析并返回权限数组
+        permissions_list = []
+        if user.role in ("super_admin", "admin"):
+            permissions_list = ["*"]
+        elif hasattr(user, "permissions_json"):
+            try:
+                permissions_list = json.loads(user.permissions_json)
+            except Exception:
+                permissions_list = []
+
+        return {
+            "status": "success",
+            "username": user.username,
+            "role": user.role,
+            "permissions": permissions_list, # 🌟 把权限数组返回给前端！
+            "access_token": create_access_token(
+                user.username, user.role,
+                token_version=getattr(user, "token_version", 0),
+            ),
+            "token_type": "bearer",
+        }
+
+    remaining = login_limiter.record_failure(rate_key)
+    if remaining <= 2:
+        detail = t(
+            "AUTH_LOGIN_FAILED_WARN",
+            failed=login_limiter.max_attempts - remaining,
+            max=login_limiter.max_attempts,
+            minutes=login_limiter.lockout_seconds // 60,
+        )
+    else:
+        detail = t("AUTH_LOGIN_FAILED")
+    raise HTTPException(status_code=401, detail=detail)
+
+
+# 已废弃弱密码警告函数，依赖 setup 向导
+
+
+@router.post("/api/auth/reset-admin")
+def reset_admin_password(
+    payload: ResetPasswordPayload,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    rate_key = f"reset|{_client_ip(request)}"
+    _reject_if_locked(reset_pin_limiter, rate_key)
+
+    if not hmac.compare_digest(payload.security_pin, MASTER_SECURITY_PIN):
+        reset_pin_limiter.record_failure(rate_key)
+        raise HTTPException(status_code=403, detail=t("AUTH_MASTER_KEY_WRONG"))
+
+    reset_pin_limiter.reset(rate_key)
+
+    user = session.exec(select(AdminUser).where(AdminUser.username == DEFAULT_ADMIN_USERNAME)).first()
+    default_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
+    if user:
+        user.password_hash = default_hash
+        user.token_version = (getattr(user, "token_version", 0) or 0) + 1
+        session.add(user)
+    else:
+        session.add(AdminUser(
+            username=DEFAULT_ADMIN_USERNAME,
+            password_hash=default_hash,
+            role="super_admin",
+        ))
+    session.commit()
+    return {"status": "success", "message": "Contraseña restablecida correctamente"}
+
+
+@router.get("/api/auth/me")
+def get_current_me(
+    actor: Actor = Depends(get_current_actor),
+):
+    """轻量校验当前 Token，并返回实时角色/权限。前端 401 复核与刷新会话都走这里。"""
+    return {
+        "username": actor.username,
+        "role": actor.role,
+        "permissions": actor.permissions,
+    }
+
+
+@router.get("/api/staff")
+def get_staff_list(
+    actor: Actor = Depends(RequirePermission("users:manage")),
+    session: Session = Depends(get_session),
+):
+    staffs = session.exec(select(StaffUser)).all()
+    result = []
+    for s in staffs:
+        try:
+            perms = json.loads(s.permissions_json) if hasattr(s, "permissions_json") else []
+        except Exception:
+            perms = []
+        result.append({
+            "id": s.id,
+            "username": s.username,
+            "role": s.role,
+            "permissions": perms,
+            "created_at": getattr(s, "created_at", "")
+        })
+    return result
+
+
+@router.post("/api/staff")
+def create_staff(
+    payload: CreateStaffPayload,
+    actor: Actor = Depends(RequirePermission("users:manage")),
+    session: Session = Depends(get_session),
+):
+    existing = session.exec(select(StaffUser).where(StaffUser.username == payload.username)).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=t("AUTH_STAFF_EXISTS"))
+
+    permissions_list = getattr(payload, "permissions", []) or []
+    _validate_staff_grants(actor, payload.role, permissions_list)
+    
+    new_staff = StaffUser(
+        username=payload.username,
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+        permissions_json=json.dumps(permissions_list) if permissions_list else "[]"
+    )
+    session.add(new_staff)
+    session.commit()
+
+    try:
+        log_action(
+            session=session, username=actor.username, role=getattr(actor, "role", "user"),
+            action="CREATE_STAFF",
+            details=f"Nuevo empleado creado: {payload.username}, rol: {payload.role}",
+        )
+    except Exception:
+        pass
+    return {"status": "success", "message": "Empleado creado correctamente"}
+
+
+
+
+
+class ChangePasswordPayload(BaseModel):
+    old_password: str
+    new_password: str
+
+@router.delete("/api/staff/{staff_id}")
+def delete_staff(
+    staff_id: int,
+    actor: Actor = Depends(RequirePermission("users:manage")),
+    session: Session = Depends(get_session),
+):
+    """删除员工（仅限管理员）"""
+    staff = session.get(StaffUser, staff_id)
+    if not staff:
+        raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
+    
+    username = staff.username
+    session.delete(staff)
+    session.commit()
+    
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="DELETE_STAFF",
+        details=f"Empleado eliminado: {username} (ID: {staff_id})",
+    )
+    return {"status": "success", "message": "Empleado eliminado correctamente"}
+
+
+@router.put("/api/staff/{staff_id}")
+def update_staff(
+    staff_id: int,
+    payload: dict,
+    actor: Actor = Depends(RequirePermission("users:manage")),
+    session: Session = Depends(get_session),
+):
+    """更新员工的密码、角色或权限（仅限管理员）"""
+    staff = session.get(StaffUser, staff_id)
+    if not staff:
+        raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
+
+    next_role = payload.get("role", staff.role)
+    next_permissions = payload.get("permissions", None)
+    if next_permissions is None:
+        try:
+            next_permissions = json.loads(staff.permissions_json or "[]")
+        except Exception:
+            next_permissions = []
+
+    _validate_staff_grants(actor, next_role, next_permissions)
+
+    if "role" in payload:
+        staff.role = next_role
+
+    if "permissions" in payload:
+        staff.permissions_json = json.dumps(next_permissions)
+
+    # 只有当密码不为空时才更新密码
+    if payload.get("password"):
+        staff.password_hash = hash_password(payload["password"])
+        staff.token_version = (getattr(staff, "token_version", 0) or 0) + 1
+
+    session.add(staff)
+    session.commit()
+    
+    log_action(
+        session=session, username=actor.username, role=actor.role,
+        action="UPDATE_STAFF",
+        details=f"Empleado modificado: {staff.username} (ID: {staff_id})",
+    )
+    return {"status": "success", "message": "Empleado actualizado correctamente"}
+
+
+@router.put("/api/auth/password")
+def change_password(
+    payload: ChangePasswordPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    # 查找当前用户（正确导入 AdminUser 和 StaffUser）
+    from app.models import AdminUser, StaffUser, ALL_PERMISSIONS
+    
+    user = session.exec(select(AdminUser).where(AdminUser.username == actor.username)).first()
+    if not user:
+        user = session.exec(select(StaffUser).where(StaffUser.username == actor.username)).first()
+        
+    if not user:
+        raise HTTPException(status_code=404, detail=t("USER_NOT_FOUND"))
+        
+    if not verify_password(payload.old_password, user.password_hash):
+        raise HTTPException(status_code=400, detail=t("CURRENT_PASSWORD_WRONG"))
+        
+    if len(payload.new_password) < 8:
+        raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
+        
+    user.password_hash = hash_password(payload.new_password)
+    user.token_version = (getattr(user, "token_version", 0) or 0) + 1
+    session.add(user)
+    session.commit()
+    
+    return {"ok": True}
+
+
+@router.get("/api/auth/setup-status")
+def check_setup_status(session: Session = Depends(get_session)):
+    """检查系统是否已经初始化（是否有管理员账号）"""
+    from app.models import AdminUser
+    admin = session.exec(select(AdminUser)).first()
+    return {"setup_needed": admin is None}
+
+class SetupPayload(BaseModel):
+    username: str
+    password: str
+
+@router.post("/api/auth/setup")
+def setup_admin(payload: SetupPayload, request: Request, session: Session = Depends(get_session)):
+    """首次初始化：创建超级管理员（仅限本机、仅一次）"""
+    from app.models import AdminUser
+    from app.security import hash_password
+
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(
+            status_code=403,
+            detail="La inicialización solo está permitida desde el equipo local.",
+        )
+
+    existing = session.exec(select(AdminUser)).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=t("AUTH_ALREADY_INITIALIZED"))
+
+    if len(payload.password) < 8:
+        raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
+
+    admin = AdminUser(
+        username=payload.username,
+        password_hash=hash_password(payload.password),
+        role="super_admin"
+    )
+    session.add(admin)
+    session.commit()
+
+    return {"status": "success", "message": "Administrador creado"}

@@ -1,0 +1,846 @@
+<!-- src/components/PartsView.vue -->
+<template>
+  <div class="space-y-6 max-w-[96rem] mx-auto pb-24">
+    <!-- 操作工具栏 -->
+    <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4">
+      <!-- 左侧：搜索与筛选 -->
+      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+        <!-- 搜索框 (加宽) -->
+        <div class="w-full md:w-64 shrink-0">
+          <BaseSearchInput
+            data-testid="parts-search"
+            :model-value="searchQuery"
+            @update:model-value="$emit('update:searchQuery', $event)"
+            :placeholder="tExt.searchOemName"
+          />
+        </div>
+
+        <!-- 分类下拉 -->
+        <div class="w-32 shrink-0">
+          <BaseSelect
+            v-model="selectedCategory"
+            :options="[
+              { label: tExt.allCategories, value: 'ALL' },
+              ...categoriesList.filter((c) => c !== 'ALL').map((c) => ({ label: c, value: c })),
+            ]"
+          />
+        </div>
+
+        <!-- 品牌下拉 -->
+        <div class="w-32 shrink-0">
+          <BaseSelect
+            :model-value="selectedBrand"
+            @update:model-value="$emit('update:selectedBrand', $event)"
+            :options="[
+              { label: tExt.allBrands, value: 'ALL' },
+              ...brandsList.filter((b) => b !== 'ALL').map((b) => ({ label: b, value: b })),
+            ]"
+          />
+        </div>
+
+        <!-- 日期筛选 -->
+        <div class="shrink-0 max-w-xs">
+          <BaseDateRange v-model:start-date="startDate" v-model:end-date="endDate" />
+        </div>
+      </div>
+
+      <!-- 右侧：操作按钮 -->
+      <div class="flex items-center gap-2 shrink-0">
+        <AppButton
+          v-if="selectedIds.length > 0"
+          variant="ghost"
+          size="md"
+          class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+          write-action
+          :icon="Trash2"
+          @click="openBatchDeleteModal"
+        >
+          {{ tExt.batchDelete }} ({{ selectedIds.length }})
+        </AppButton>
+
+        <AppButton variant="secondary" size="md" :icon="Download" @click="exportDialogVisible = true">
+          {{ tExt.exportData }}
+        </AppButton>
+
+        <div class="w-px h-6 bg-line mx-1"></div>
+
+        <AppButton
+          v-if="hasPermission('parts:manage')"
+          variant="primary"
+          size="md"
+          :icon="Plus"
+          write-action
+          @click.stop="openCreateDrawer"
+        >
+          {{ t.inventory.addBtn }}
+        </AppButton>
+      </div>
+    </div>
+
+    <!-- 数据表格 -->
+    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
+      <BaseTable
+        embedded
+        v-model:selectedIds="selectedIds"
+        :columns="partColumns"
+        :data="paginatedParts"
+        min-width="min-w-[1000px]"
+        selectable
+        row-key="id"
+        :row-attrs="partRowAttrs"
+        :empty-text="tExt.emptyParts"
+        :empty-icon="PackageX"
+        :is-row-active="isPartActive"
+        @row-click="openDetailDrawer"
+      >
+        <!-- 图片 -->
+        <template #cell-image="{ row }">
+          <div @click.stop>
+            <div
+              v-if="parseImages(row.image_url).length > 0"
+              class="w-10 h-10 rounded-lg overflow-hidden border border-line cursor-pointer hover:scale-105 transition-transform shadow-xs relative"
+              @click="$emit('open-gallery', parseImages(row.image_url), 0)"
+            >
+              <img
+                :src="parseImages(row.image_url)[0].startsWith('http') ? parseImages(row.image_url)[0] : apiUrl(parseImages(row.image_url)[0])"
+                :alt="row.name || row.oem"
+                class="w-full h-full object-cover"
+              />
+              <div
+                v-if="parseImages(row.image_url).length > 1"
+                class="absolute bottom-0 right-0 bg-surface-sunken/70 text-white text-[8px] px-1 rounded-tl"
+              >
+                +{{ parseImages(row.image_url).length - 1 }}
+              </div>
+            </div>
+            <div
+              v-else
+              class="w-10 h-10 rounded-lg bg-surface-muted border border-line flex items-center justify-center text-muted text-[10px] font-bold"
+            >
+              {{ t.inventory.noImage }}
+            </div>
+          </div>
+        </template>
+
+        <!-- OEM -->
+        <template #cell-oem="{ row }">
+          <span class="font-mono font-bold text-primary">{{ row.oem }}</span>
+        </template>
+
+        <!-- 名称 -->
+        <template #cell-name="{ row }">
+          <span class="font-medium text-primary">{{ row.name }}</span>
+        </template>
+
+        <!-- 库位 -->
+        <template #cell-bin_location="{ row }">
+          <span
+            class="inline-flex items-center bg-surface-muted border border-line text-secondary px-2 py-1 rounded-md text-[11px] font-bold font-mono"
+          >
+            {{ row.bin_location || "—" }}
+          </span>
+        </template>
+
+        <!-- 库存 + 单位 -->
+        <template #cell-stock="{ row }">
+          <div class="flex items-center justify-end gap-1.5">
+            <span
+              class="font-mono text-base font-black"
+              :class="Number(row.stock) <= 5 ? 'text-danger' : 'text-primary'"
+            >
+              {{ row.stock }}
+            </span>
+            <span
+              class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line"
+            >
+              {{ normalizeUnit(row.base_unit) }}
+            </span>
+          </div>
+        </template>
+
+        <!-- 售价 -->
+        <template #cell-price="{ row }">
+          <span class="font-mono font-bold text-accent">{{ formatMoney(row.price) }}</span>
+        </template>
+
+        <!-- 成本 -->
+        <template #cell-cost_price="{ row }">
+          <span class="font-mono text-warning">{{ formatMoney(row.cost_price) }}</span>
+        </template>
+
+        <!-- 利润 -->
+        <template #cell-profit="{ row }">
+          <div class="flex flex-col items-end">
+            <span
+              class="font-mono font-black"
+              :class="Number(row.price) - Number(row.cost_price || 0) > 0 ? 'text-success' : 'text-danger'"
+            >
+              {{ formatMoney(Number(row.price || 0) - Number(row.cost_price || 0)) }}
+            </span>
+            <span
+              v-if="formatMarginPct(row.price, row.cost_price) !== null"
+              class="text-[10px] text-muted"
+            >
+              ({{ formatMarginPct(row.price, row.cost_price).toFixed(1) }}%)
+            </span>
+          </div>
+        </template>
+
+        <!-- 操作 -->
+        <template #cell-actions="{ row }">
+          <div @click.stop>
+            <ActionButton
+              icon="Trash2"
+              color="rose"
+              :tooltip="t.common.delete"
+              @click="$emit('delete-part', row)"
+            />
+          </div>
+        </template>
+      </BaseTable>
+
+      <!-- 分页 -->
+      <div v-if="totalPages > 1" class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
+        <span class="text-muted font-medium">
+          {{
+            localizeTemplate("Mostrando {start} a {end} de {total} productos", {
+              start: (currentPage - 1) * pageSize + 1,
+              end: Math.min(currentPage * pageSize, filteredParts.length),
+              total: filteredParts.length,
+            })
+          }}
+        </span>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2 py-1 shadow-xs">
+            <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
+            <input
+              type="number" min="1" :max="totalPages" v-model.number="jumpPageInput" @keyup.enter="handleJumpPage"
+              class="w-10 text-center font-mono font-bold text-accent bg-transparent outline-none text-xs"
+            />
+            <span class="text-muted text-[11px]">/ {{ totalPages }}</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">{{ $tv('Anterior') }}</AppButton>
+            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">{{ $tv('Siguiente') }}</AppButton>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 商品详情/编辑弹窗 ==================== -->
+    <BaseModal
+      :visible="detailDrawerVisible"
+      :title="drawerMode === 'read' ? 'Detalles del Producto' : drawerMode === 'create' ? $tv('Nuevo Producto') : 'Editar Producto'"
+      size="xl"
+      @close="closeDrawer"
+    >
+      <!-- 弹窗顶部操作栏 (仅详情模式显示) -->
+      <div v-if="drawerMode === 'read'" class="flex justify-end gap-2 px-6 pt-4 pb-2 border-b border-line/50 bg-surface-raised/30">
+        <AppButton
+          v-if="hasPermission('parts:manage')"
+          variant="ghost"
+          size="sm"
+          class="text-danger hover:bg-danger/10"
+          write-action
+          @click.stop="onDeleteFromDrawer()"
+        >Eliminar</AppButton>
+        <AppButton variant="secondary" size="sm" :icon="Printer" @click.stop="openLabelPrinter(editingPart)">
+          {{ $tv('Etiqueta') }}
+        </AppButton>
+        <AppButton
+          v-if="hasPermission('parts:manage')"
+          variant="secondary"
+          size="sm"
+          write-action
+          data-testid="part-edit-btn"
+          @click.stop="switchToEdit"
+        >Editar</AppButton>
+      </div>
+
+      <div class="p-6 sm:p-8">
+        <Transition name="fade-slide" mode="out-in">
+          <div :key="drawerMode + '-' + (editingPart.id || 'new')" class="w-full">
+            <PartReadView
+              v-if="drawerMode === 'read'"
+              :part="editingPart"
+              @open-gallery="(imgs, idx) => emit('open-gallery', imgs, idx)"
+            />
+            <PartEditForm
+              v-else-if="drawerMode === 'edit' || drawerMode === 'create'"
+              :part="editingPart"
+              :field-errors="fieldErrors"
+              :categoriesList="managedCategories"
+              :unitsList="managedUnits"
+              :margin-pct="marginPct"
+              :existing-images="keptImages"
+              :new-previews="editPreviews"
+              :max-images="MAX_IMAGES"
+              @update:margin-pct="onMarginInput"
+              @add-files="addImageFiles"
+              @remove-existing="removeExistingImage"
+              @remove-new="removeNewImage"
+            />
+          </div>
+        </Transition>
+      </div>
+
+      <!-- 弹窗底部操作栏 (仅编辑/新建模式显示) -->
+      <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
+        <div class="flex justify-end gap-3">
+          <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
+          <AppButton variant="primary" size="md" write-action data-testid="part-save-btn" @click.stop="savePart">
+            {{ drawerMode === "create" ? $tv("Crear Producto") : $tv("Guardar Cambios") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- 批量删除确认 -->
+    <ConfirmDialog
+      write-action
+      :visible="batchDeleteModalVisible"
+      :title="tExt.batchDeleteTitle"
+      :message="tExt.batchDeleteMsg"
+      :cancel-text="t.common.cancel"
+      :confirm-text="t.common.delete"
+      @cancel="batchDeleteModalVisible = false"
+      @confirm="confirmBatchDelete"
+    />
+
+    <!-- 防丢失温馨提示弹窗 -->
+    <ConfirmDialog
+      :visible="unsavedModalVisible"
+      :title="$tv('Cambios sin guardar')"
+      :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
+      icon="⚠"
+      :cancel-text="t.common.cancel"
+      :confirm-text="$tv('Salir sin guardar')"
+      :is-danger="true"
+      @cancel="unsavedModalVisible = false; pendingAction = null;"
+      @confirm="executePendingAction"
+    />
+
+    <ExportDialog
+      :visible="exportDialogVisible"
+      :default-lang="exportLang"
+      default-format="xlsx"
+      @cancel="exportDialogVisible = false"
+      @confirm="handleExportConfirm"
+    />
+
+    <!-- 打印标签弹窗 -->
+    <PartLabelModal ref="labelModalRef" />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { usePermissions } from "../composables/usePermissions";
+import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import { useNotifications } from "../composables/useNotifications";
+import { apiUrl, apiFetch, readApiError } from "../utils/api";
+import { compressImage } from "../utils/image";
+import { matchSmartSearch } from "../utils/searchUtils";
+
+import PartLabelModal from "./parts/PartLabelModal.vue";
+import PartReadView from "./parts/PartReadView.vue";
+import PartEditForm from "./parts/PartEditForm.vue";
+import ActionButton from "./ui/ActionButton.vue";
+import BaseTable from "./ui/BaseTable.vue";
+import { formatMoney } from "../utils/money";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
+import BaseDateRange from "./ui/BaseDateRange.vue";
+import ExportDialog from "./ui/ExportDialog.vue";
+import { useExports } from "../composables/useExports";
+
+// 图标
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download } from "lucide-vue-next";
+import AppButton from "./ui/AppButton.vue";
+
+const props = defineProps({
+  partsList: Array,
+  searchQuery: String,
+  selectedBrand: String,
+  brandsList: Array,
+  bcvRate: Number,
+});
+
+const emit = defineEmits([
+  "update:dirty", "open-add-modal", "open-gallery", "delete-part", "refresh-data", "open-audit"
+]);
+
+const { t } = useI18n();
+const { showToast } = useNotifications();
+const { hasPermission } = usePermissions();
+const { exportPartsExcel } = useExports();
+const exportDialogVisible = ref(false);
+const exportLang = computed(() => getLanguage());
+const handleExportConfirm = ({ lang, format }) => {
+  exportDialogVisible.value = false;
+  exportPartsExcel({ lang, format });
+};
+
+// 单位防乱码
+const normalizeUnit = (unit) => {
+  if (unit === "个") return "Unidad";
+  if (unit === "箱") return "Caja";
+  return unit || "Unidad";
+};
+
+// --- 状态数据 ---
+const pageSize = 20;
+const startDate = ref("");
+const endDate = ref("");
+const currentPage = ref(1);
+const jumpPageInput = ref(1);
+const selectedIds = ref([]);
+const batchDeleteModalVisible = ref(false);
+const selectedCategory = ref("ALL");
+
+const managedUnits = ref([]);
+const managedCategories = ref([]);
+const fetchManagedData = async () => {
+  try {
+    const [unitsRes, catsRes] = await Promise.all([
+      apiFetch("/api/units"),
+      apiFetch("/api/categories")
+    ]);
+    if (unitsRes.ok) managedUnits.value = await unitsRes.json();
+    if (catsRes.ok) managedCategories.value = await catsRes.json();
+  } catch (e) {
+    console.error("Error fetching units/categories", e);
+  }
+};
+
+
+
+
+
+// --- 计算属性与过滤 ---
+const tExt = computed(() => {
+  return localize({
+    exportData: "Exportar",
+    allBrands: "Todas las Marcas",
+    allCategories: "Todas las Categorías",
+    batchDelete: "Eliminar",
+    emptyParts: "No se encontraron productos",
+    showing: "Mostrando",
+    to: "a", of: "de", products: "productos",
+    jumpTo: "Ir a",
+    searchOemName: "Buscar OEM / nombre...",
+    batchDeleteTitle: "Confirmar Eliminación en Lote",
+    batchDeleteMsg: localizeTemplate("¿Eliminar {n} productos seleccionados? No se puede deshacer.", { n: selectedIds.value.length }),
+  });
+});
+
+const categoriesList = computed(() => {
+  return [
+    "ALL",
+    ...Array.from(new Set(props.partsList.map((p) => p.category || "Sin categoría")))
+  ];
+});
+
+const filteredParts = computed(() => {
+  let result = props.partsList || [];
+  if (startDate.value) result = result.filter((p) => p.timestamp && p.timestamp.slice(0, 10) >= startDate.value);
+  if (endDate.value) result = result.filter((p) => p.timestamp && p.timestamp.slice(0, 10) <= endDate.value);
+
+  return result.filter((i) => {
+    const matchBrand = props.selectedBrand === "ALL" || i.brand === props.selectedBrand;
+    const itemCat = i.category || "Sin categoría";
+    const matchCategory = selectedCategory.value === "ALL" || itemCat === selectedCategory.value;
+    if (!matchBrand || !matchCategory) return false;
+    return matchSmartSearch(i, props.searchQuery, ["oem", "name", "brand", "category", "cross_references", "bin_location", "barcode"]);
+  });
+});
+
+const totalPages = computed(() => Math.ceil(filteredParts.value.length / pageSize) || 1);
+const paginatedParts = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return filteredParts.value.slice(start, start + pageSize);
+});
+
+const handleJumpPage = () => {
+  let target = parseInt(jumpPageInput.value);
+  if (isNaN(target)) return;
+  if (target < 1) target = 1;
+  if (target > totalPages.value) target = totalPages.value;
+  currentPage.value = target;
+  jumpPageInput.value = target;
+};
+
+const formatMarginPct = (price, cost) => {
+  const p = Number(price) || 0;
+  const c = Number(cost) || 0;
+  if (p <= 0 || c <= 0) return null;
+  return +(((p - c) / p) * 100).toFixed(2);
+};
+
+watch([() => props.searchQuery, () => props.selectedBrand, selectedCategory], () => {
+  currentPage.value = 1;
+  jumpPageInput.value = 1;
+  selectedIds.value = [];
+});
+
+// --- 弹窗与表单逻辑 ---
+const detailDrawerVisible = ref(false);
+const drawerMode = ref("read");
+const labelModalRef = ref(null);
+const openLabelPrinter = (part) => labelModalRef.value?.open(part);
+const isDirty = ref(false);
+const pendingAction = ref(null);
+const unsavedModalVisible = ref(false);
+let initFlag = false;
+
+const defaultPart = {
+  id: null, oem: "", name: "", brand: "", category: "",
+  stock: 0, price: 0, cost_price: 0, mayorista_price: 0,
+  barcode: "", tax_rate: 0.16, bin_location: "", cross_references: "",
+  image_url: "", base_unit: "Unidad", packaging_unit: "Caja", packaging_qty: 1
+};
+const editingPart = ref({ ...defaultPart });
+
+// ---- 列表表格列定义（BaseTable） ----
+const partColumns = computed(() => [
+  { key: "image", label: t.value.inventory.colImage, cellClass: "px-3 whitespace-nowrap" },
+  { key: "oem", label: t.value.inventory.colOem, cellClass: "px-3" },
+  { key: "name", label: t.value.inventory.colName, cellClass: "px-3" },
+  { key: "bin_location", label: t.value.inventory.colBin, cellClass: "px-3" },
+  {
+    key: "stock",
+    label: t.value.inventory.colStock,
+    align: "right",
+    headerClass: "px-3 text-right",
+    cellClass: "px-3",
+  },
+  {
+    key: "price",
+    label: t.value.inventory.colPriceUsd,
+    align: "right",
+    headerClass: "px-3 text-right",
+    cellClass: "px-3",
+  },
+  {
+    key: "cost_price",
+    label: localize("Costo"),
+    align: "right",
+    headerClass: "px-3 text-right text-warning",
+    cellClass: "px-3",
+  },
+  {
+    key: "profit",
+    label: localize("Ganancia"),
+    align: "right",
+    headerClass: "px-3 text-right text-success",
+    cellClass: "px-3",
+  },
+  {
+    key: "actions",
+    label: t.value.common.actions,
+    align: "center",
+    headerClass: "px-3 text-center",
+    cellClass: "px-3 text-center",
+  },
+]);
+
+// E2E 依赖的行标识，迁移后保留
+const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });
+
+const isPartActive = (row) =>
+  detailDrawerVisible.value && editingPart.value?.id === row.id;
+const fieldErrors = ref({ oem: "", name: "" });
+const editFiles = ref([]);
+const editPreviews = ref([]);      // 新增图片的本地预览 URL
+const keptImages = ref([]);        // 编辑时保留的旧图路径
+const MAX_IMAGES = 5;
+const marginPct = ref(null);
+let _marginLock = false;
+
+const openCreateDrawer = () => {
+  initFlag = true;
+  isDirty.value = false;
+  editingPart.value = { ...defaultPart };
+  editFiles.value = [];
+  editPreviews.value = [];
+  keptImages.value = [];
+  fieldErrors.value = { oem: "", name: "" };
+  drawerMode.value = "create";
+  detailDrawerVisible.value = true;
+  nextTick(() => { initFlag = false; });
+};
+
+const openDetailDrawer = (item, force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => { drawerMode.value = "read"; openDetailDrawer(item, true); };
+    unsavedModalVisible.value = true;
+    return;
+  }
+  initFlag = true;
+  isDirty.value = false;
+  drawerMode.value = "read";
+  editingPart.value = {
+    ...item,
+    cost_price: item.cost_price ?? 0,
+    mayorista_price: item.mayorista_price ?? 0,
+    barcode: item.barcode || "",
+    tax_rate: item.tax_rate ?? 0.16,
+    bin_location: item.bin_location || "",
+    cross_references: item.cross_references || "",
+    image_url: item.image_url || "",
+    base_unit: normalizeUnit(item.base_unit),
+    packaging_unit: normalizeUnit(item.packaging_unit),
+    packaging_qty: item.packaging_qty ?? 1,
+  };
+  editFiles.value = [];
+  editPreviews.value = [];
+  keptImages.value = parseImages(item.image_url);
+  detailDrawerVisible.value = true;
+  nextTick(() => { initFlag = false; });
+};
+
+const switchToEdit = () => {
+  initFlag = true;
+  fieldErrors.value = { oem: "", name: "" };
+  drawerMode.value = "edit";
+  nextTick(() => { initFlag = false; });
+};
+
+const switchToRead = () => {
+  const latest = props.partsList.find((p) => p.id === editingPart.value.id);
+  if (latest) {
+    editingPart.value = {
+      ...latest,
+      base_unit: normalizeUnit(latest.base_unit),
+      packaging_unit: normalizeUnit(latest.packaging_unit),
+      packaging_qty: latest.packaging_qty ?? 1,
+    };
+  }
+  editFiles.value = [];
+  editPreviews.value = [];
+  drawerMode.value = "read";
+  isDirty.value = false;
+};
+
+const cancelEditOrCreate = () => drawerMode.value === "create" ? closeDrawer() : switchToRead();
+
+const closeDrawer = (force = false) => {
+  if (!force && detailDrawerVisible.value && isDirty.value) {
+    pendingAction.value = () => closeDrawer(true);
+    unsavedModalVisible.value = true;
+    return;
+  }
+  detailDrawerVisible.value = false;
+  editFiles.value = [];
+  editPreviews.value = [];
+  drawerMode.value = "read";
+  isDirty.value = false;
+};
+
+const executePendingAction = () => {
+  unsavedModalVisible.value = false;
+  if (pendingAction.value) { pendingAction.value(); pendingAction.value = null; }
+};
+
+const onDeleteFromDrawer = () => { emit("delete-part", editingPart.value); closeDrawer(); };
+
+watch(editingPart, () => {
+  if (initFlag) return;
+  if (drawerMode.value === "edit" || drawerMode.value === "create") isDirty.value = true;
+}, { deep: true });
+
+watch(isDirty, (val) => emit("update:dirty", val));
+
+watch([drawerMode, () => editingPart.value.price, () => editingPart.value.cost_price], () => {
+  if (_marginLock) return;
+  if (drawerMode.value !== "edit") return;
+  marginPct.value = formatMarginPct(editingPart.value.price, editingPart.value.cost_price);
+}, { immediate: true });
+
+function onMarginInput(raw) {
+  const m = parseFloat(raw);
+  if (isNaN(m)) { marginPct.value = null; return; }
+  marginPct.value = m;
+  const c = Number(editingPart.value.cost_price) || 0;
+  if (m < 0 || m >= 100 || c <= 0) return;
+  _marginLock = true;
+  editingPart.value.price = +(c / (1 - m / 100)).toFixed(2);
+  setTimeout(() => { _marginLock = false; }, 0);
+}
+
+const parseImages = (imageUrlStr) => {
+  if (!imageUrlStr) return [];
+  try {
+    const parsed = JSON.parse(imageUrlStr);
+    if (Array.isArray(parsed)) return parsed.slice(0, 5);
+  } catch (e) {
+    if (imageUrlStr.startsWith("http") || imageUrlStr.startsWith("/uploads/")) return [imageUrlStr];
+  }
+  return [];
+};
+
+// 批量删除
+const openBatchDeleteModal = () => { if (selectedIds.value.length === 0) return; batchDeleteModalVisible.value = true; };
+const confirmBatchDelete = async () => {
+  try {
+    let archived = 0;
+    let deleted = 0;
+    let failed = 0;
+    for (const id of selectedIds.value) {
+      const res = await apiFetch(`/api/parts/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        failed += 1;
+        continue;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data.status === "archived") archived += 1;
+      else deleted += 1;
+    }
+    batchDeleteModalVisible.value = false;
+    selectedIds.value = [];
+    if (failed > 0) {
+      showToast(
+        `删除完成：删除 ${deleted} 个，归档 ${archived} 个，失败 ${failed} 个`,
+        "error",
+      );
+    } else if (archived > 0) {
+      showToast(
+        `删除完成：删除 ${deleted} 个，归档 ${archived} 个（有历史记录）`,
+        "success",
+      );
+    } else {
+      showToast("商品已删除", "success");
+    }
+    emit("refresh-data");
+  } catch (e) {
+    batchDeleteModalVisible.value = false;
+    showToast("" + t.value.common.error, "error");
+  }
+};
+
+// 保存商品
+const addImageFiles = async (files) => {
+  if (!files.length) return;
+  const room = MAX_IMAGES - keptImages.value.length - editFiles.value.length;
+  if (room <= 0) {
+    showToast(`Máximo ${MAX_IMAGES} imágenes por producto`, "error");
+    return;
+  }
+  const accepted = files.filter((f) => f.type.startsWith("image/")).slice(0, room);
+  if (files.filter((f) => f.type.startsWith("image/")).length > room) {
+    showToast(`Solo se añadieron ${accepted.length} imagen(es): límite ${MAX_IMAGES}`, "error");
+  }
+  for (const f of accepted) {
+    const optimized = await compressImage(f);
+    editFiles.value.push(optimized);
+    editPreviews.value.push(URL.createObjectURL(optimized));
+  }
+};
+
+const removeNewImage = (idx) => {
+  const url = editPreviews.value[idx];
+  if (url) URL.revokeObjectURL(url);
+  editPreviews.value.splice(idx, 1);
+  editFiles.value.splice(idx, 1);
+};
+
+const removeExistingImage = (idx) => {
+  keptImages.value.splice(idx, 1);
+};
+
+const savePart = async () => {
+  const missing = [];
+  if (!String(editingPart.value.oem || "").trim()) missing.push("oem");
+  if (!String(editingPart.value.name || "").trim()) missing.push("name");
+  if (missing.length) {
+    fieldErrors.value = { oem: missing.includes("oem") ? "Obligatorio" : "", name: missing.includes("name") ? "Obligatorio" : "" };
+    showToast(t.value.parts_extra?.requiredFields || "Campos requeridos" + missing.join(", "), "error");
+    return;
+  }
+  fieldErrors.value = { oem: "", name: "" };
+
+  try {
+    const isCreate = drawerMode.value === "create";
+    const url = isCreate ? "/api/parts/json" : `/api/parts/${editingPart.value.id}/json`;
+    const method = isCreate ? "POST" : "PUT";
+
+    const payload = {
+      oem: editingPart.value.oem,
+      name: editingPart.value.name,
+      brand: editingPart.value.brand || "GENERAL",
+      category: editingPart.value.category || "General",
+      // 新建可填初始数量（后端会同步写一条 IN「Carga inicial」流水）；编辑回传现值
+      stock: isCreate
+        ? Math.max(0, Number(editingPart.value.stock ?? 0))
+        : Number(editingPart.value.stock ?? 0),
+      price: String(editingPart.value.price ?? 0.0),
+      cost_price: String(editingPart.value.cost_price ?? 0.0),
+      mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
+      base_unit: String(editingPart.value.base_unit || "Unidad").trim(),
+      packaging_unit: String(editingPart.value.packaging_unit || "Caja").trim(),
+      packaging_qty: Number(editingPart.value.packaging_qty ?? 1),
+      tax_rate: String(editingPart.value.tax_rate ?? 0.16),
+      bin_location: editingPart.value.bin_location || "",
+      cross_references: editingPart.value.cross_references || "",
+    };
+
+    if (!isCreate) {
+      if (editingPart.value.cost_price == null) delete payload.cost_price;
+      if (editingPart.value.mayorista_price == null) delete payload.mayorista_price;
+    }
+
+    const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+    if (!res.ok) { showToast(await readApiError(res), "error"); return; }
+    const data = await res.json();
+
+    const partId = isCreate ? data.id : editingPart.value.id;
+    const originalImages = isCreate ? [] : parseImages(editingPart.value.image_url);
+    const imagesRemoved = isCreate
+      ? false
+      : keptImages.value.length !== originalImages.length;
+    if (partId && (editFiles.value.length > 0 || imagesRemoved)) {
+      const fd = new FormData();
+      editFiles.value.forEach((f) => fd.append("files", f));
+      fd.append("keep_paths", JSON.stringify(isCreate ? [] : keptImages.value));
+      const imgRes = await apiFetch(`/api/parts/${partId}/images`, { method: "POST", body: fd });
+      if (!imgRes.ok) {
+        showToast(await readApiError(imgRes), "error");
+      } else {
+        const imgData = await imgRes.json();
+        editingPart.value.image_url = imgData.image_url || "";
+        keptImages.value = parseImages(imgData.image_url);
+      }
+    }
+
+    editPreviews.value.forEach((u) => URL.revokeObjectURL(u));
+    editPreviews.value = [];
+    editFiles.value = [];
+    isDirty.value = false;
+    if (isCreate) { closeDrawer(true); showToast(t.value.common.success || localize("Creado con éxito"), "success"); }
+    else { drawerMode.value = "read"; showToast(t.value.common.success, "success"); }
+    emit("refresh-data");
+  } catch (e) {
+    console.error(e);
+    showToast("" + t.value.common.error, "error");
+  }
+};
+
+const handleKeydown = (e) => {
+  if (e.key === "Escape") {
+    if (detailDrawerVisible.value) closeDrawer();
+    if (batchDeleteModalVisible.value) batchDeleteModalVisible.value = false;
+  }
+};
+
+onMounted(() => {
+  fetchManagedData();
+  window.addEventListener("keydown", handleKeydown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", handleKeydown);
+});
+</script>
