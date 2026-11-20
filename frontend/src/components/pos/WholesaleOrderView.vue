@@ -168,14 +168,17 @@ const submit = async () => {
 const openDeliveryNote = async (orderId) => {
   try {
     const resp = await apiFetch(`/api/pos/orders/${orderId}/delivery-note`);
-    if (!resp.ok) throw new Error('delivery note');
+    if (!resp.ok) throw new Error('No se pudo generar la nota de entrega.');
+    if (!(resp.headers.get('content-type') || '').includes('pdf'))
+      throw new Error('La nota de entrega no se generó (respuesta no PDF).');
     const blob = await resp.blob();
     previewUrl.value = URL.createObjectURL(blob);
     previewName.value = `nota-entrega-${orderId}.pdf`;
     previewTitle.value = 'Nota de entrega';
     previewVisible.value = true;
   } catch (e) {
-    /* 送货单生成失败不阻断：可从历史里补打 */
+    // 单据已创建成功，只是送货单没出来：提示后可从历史补打
+    notify(e?.message || 'No se pudo previsualizar la nota de entrega.');
   }
 };
 </script>
@@ -290,9 +293,12 @@ const openDeliveryNote = async (orderId) => {
             <input
               v-model="deliveryAddress"
               type="text"
-              placeholder="Dirección de entrega"
+              :placeholder="client?.address || 'Dirección de entrega (opcional)'"
               class="w-full rounded border border-line bg-surface-raised px-2 py-1.5 text-sm text-primary outline-none focus:border-primary"
             />
+            <p class="text-[11px] text-muted">
+              Se imprime en la nota de entrega. Vacío = dirección del cliente.
+            </p>
           </section>
 
           <!-- 客户单号 -->
@@ -303,9 +309,12 @@ const openDeliveryNote = async (orderId) => {
             <input
               v-model="clientRef"
               type="text"
-              placeholder="Pedido / PO del cliente"
+              placeholder="PO-1234 (opcional)"
               class="w-full rounded border border-line bg-surface-raised px-2 py-1.5 text-sm text-primary outline-none focus:border-primary"
             />
+            <p class="text-[11px] text-muted">
+              N° de orden de compra del cliente; sale impreso en la nota para cruzar cuentas.
+            </p>
           </section>
         </div>
 

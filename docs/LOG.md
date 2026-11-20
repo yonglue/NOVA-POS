@@ -14,7 +14,12 @@
 - 结账：`POSOrderCreatePayload` 接收上述字段；到期日改为「单据账期优先，缺省回落客户档案账期」，送货日期非法格式只忽略不阻断下单；响应与历史列表回读四个字段。
 - 送货单：`build_delivery_note_pdf` 支持覆盖送货地址、打印 `Entrega:` 与 `Ref. cliente:` 两行 meta；仍不印价格。
 - 前端：POS 顶部 `Mayorista` 入口 → `WholesaleOrderView`（全屏第二外壳，复用 `PosCartTable` + `/api/pos/orders`）；单据级账期、送货日期/地址、客户单号、行级折扣（`PosCartTable` 新增 `showDiscount` 列，折扣按标价重算并回写父级合计）、客户欠款/可用额度；下单后自动预览送货单。
-- 测试：`tests/test_wholesale_orders.py` 3 项（单据账期覆盖/回读、缺省回落客户档案、送货单 PDF）。
+- 测试：`tests/test_wholesale_orders.py` 4 项（单据账期覆盖/回读、缺省回落客户档案、送货单 PDF、未知 API 路径真 404）。
+
+### 2026-11-20 送货单预览 404 修复
+- 根因：桌面版 SPA 兜底 `/{full_path:path}` 对 `api/` 未匹配路径返回 `200 {"error":"Not Found"}`，前端把这段 JSON 当 PDF 塞进 iframe，预览和白页一致。
+- 后端：兜底改为 `raise HTTPException(404)`；送货单 meta 去掉与 `Nro:` 重复的 `Pedido:` 行。
+- 前端：`PosView.previewDeliveryNote` 与批发页预览增加 `content-type` 必须含 `pdf` 的守卫，失败给 toast 而不是空白 iframe。
 
 ### 2026-11-20 逾期看板 + 送货单
 - 新增 `app/services/receivables.py`（按客户聚合逾期单，业务日口径）；接口 `GET /api/pos/receivables/overdue`。

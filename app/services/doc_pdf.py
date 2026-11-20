@@ -565,7 +565,6 @@ def build_delivery_note_pdf(
         doc_no=f"Nro: {getattr(order, 'order_no', '-')}",
         meta_lines=[
             f"Fecha: {date_text}",
-            f"Pedido: {getattr(order, 'order_no', '-')}",
             "Documento de entrega — no sustituye factura",
             *extra_meta,
         ],

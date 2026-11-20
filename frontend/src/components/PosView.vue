@@ -1906,6 +1906,8 @@ const previewDeliveryNote = async (order) => {
   try {
     const res = await apiFetch(`/api/pos/orders/${orderId}/delivery-note`);
     if (!res.ok) throw new Error(await readApiError(res));
+    if (!(res.headers.get("content-type") || "").includes("pdf"))
+      throw new Error("La nota de entrega no se generó (respuesta no PDF).");
     const blob = await res.blob();
     if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
     pdfPreviewObjectUrl = URL.createObjectURL(blob);

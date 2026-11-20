@@ -124,3 +124,9 @@ def test_wholesale_delivery_note_has_address_and_no_prices(
     note = client.get(f"/api/pos/orders/{order_id}/delivery-note")
     assert note.status_code == 200
     assert note.headers["content-type"] == "application/pdf"
+
+
+def test_unknown_api_path_returns_real_404(client: TestClient):
+    """SPA 兜底不能把未注册的 API 路径变成 200+JSON（前端会当 PDF 打开）。"""
+    res = client.get("/api/definitely-not-a-route")
+    assert res.status_code == 404

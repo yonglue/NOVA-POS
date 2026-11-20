@@ -107,6 +107,17 @@ defineEmits([
         <span class="truncate max-w-[180px] min-w-[80px]">{{ clientName || $tv('Cliente General') }}</span>
       </AppButton>
       <AppButton
+        variant="secondary"
+        size="sm"
+        :icon="Truck"
+        class="text-accent border-accent/40"
+        data-testid="pos-wholesale-btn"
+        :tooltip="$tv('Pedido mayorista a crédito')"
+        @click="$emit('open-wholesale')"
+      >
+        {{ $tv("Mayorista") }}
+      </AppButton>
+      <AppButton
         v-if="heldOrders.length > 0"
         variant="secondary"
         size="sm"
@@ -134,16 +145,6 @@ defineEmits([
         @click="$emit('open-overdue')"
       >
         {{ $tv("Vencidos") }}<span v-if="overdueCount > 0" class="ml-1 font-black">({{ overdueCount }})</span>
-      </AppButton>
-      <AppButton
-        variant="secondary"
-        size="sm"
-        :icon="Truck"
-        data-testid="pos-wholesale-btn"
-        :tooltip="$tv('Pedido mayorista a crédito')"
-        @click="$emit('open-wholesale')"
-      >
-        {{ $tv("Mayorista") }}
       </AppButton>
       <AppButton
         variant="secondary"
