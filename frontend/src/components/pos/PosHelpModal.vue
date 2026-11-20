@@ -1,27 +1,15 @@
 <!-- src/components/pos/PosHelpModal.vue -->
 <template>
-  <div
-    v-if="visible"
-    @click.self="$emit('close')"
-    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
+  <BaseModal
+    :visible="visible"
+    :title="tExt.title"
+    size="xl"
+    panel-class="max-w-4xl"
+    body-class="p-6 space-y-4 text-xs bg-surface/20"
+    @update:visible="$emit('update:visible', $event)"
+    @close="$emit('close')"
   >
-    <div
-      class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-line/80 flex flex-col cursor-default"
-    >
-      <!-- 顶部标题栏 -->
-      <div
-        class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
-      >
-        <h3
-          class="font-extrabold text-base text-primary flex items-center gap-2"
-        >
-          <span>{{ tExt.title }}</span>
-        </h3>
-        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="$emit('close')" />
-      </div>
-
       <!-- 快捷键内容区 -->
-      <div class="flex-1 overflow-y-auto p-6 space-y-4 text-xs bg-surface/20">
         <!-- 搜索与点选 -->
         <div
           class="bg-surface p-4 rounded-md border border-line space-y-3"
@@ -234,16 +222,12 @@
             </div>
           </div>
         </div>
-      </div>
-
-      <!-- 底部关闭栏 -->
-      <div
-        class="px-6 py-4 border-t border-line bg-surface-raised/50 flex justify-end shrink-0"
-      >
-        <AppButton variant="primary" size="md" @click="$emit('close')">{{ tExt.btnClose }}</AppButton>
-      </div>
-    </div>
-  </div>
+      <template #footer>
+        <div class="flex justify-end">
+          <AppButton variant="primary" size="md" @click="$emit('close')">{{ tExt.btnClose }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
 </template>
 
 <script setup>
@@ -257,6 +241,7 @@ import {
 } from "lucide-vue-next";
 
 import AppButton from "../ui/AppButton.vue";
+import BaseModal from "../ui/BaseModal.vue";
 import { computed } from "vue";
 import { useI18n, localize } from "../../composables/useI18n";
 

@@ -59,6 +59,7 @@ RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 3
 - **逾期口径**：`payment_status != PAID` 且 `total_usd > paid_amount_usd` 且 `due_date < 业务日`（委内瑞拉）；`REFUNDED` 单排除。服务在 `app/services/receivables.py`，接口 `GET /api/pos/receivables/overdue`（`as_of` 可选）。
 - **看板**：POS 顶部 `Vencidos (N)` 入口 → `PosReceivablesModal`：总额/客户数/单据数 + 按客户聚合（最长逾期天数、最早到期、电话、额度），展开看每张单的 `Vence / 逾期 / Abonado / Total / Saldo`，可直接发 WhatsApp 催款（本地号自动补 `58`）。
 - **送货单**：`NOTA DE ENTREGA` A4，**只印数量不印价格**（避免成本/售价外泄），带 `CONDICIONES` 与三栏签名（Entregado / Recibido / Fecha）。生成器 `doc_pdf.build_delivery_note_pdf`，接口 `GET /api/pos/orders/{id}/delivery-note`，打印前统一走 `PdfPreviewModal` 预览再打。
+- **关账 ACTA（Cierre Z）**：`ACTA DE CIERRE DE CAJA` A4，按 7 个渠道（Efectivo USD/Bs、Pago Móvil、Card POS、Transferencia、Zelle、USDT）列「Sistema / Real / Diferencia」，合计含 Tasa BCV、当日销售、差额合计，备注带盘点说明与授权人，末尾三栏签名。生成器 `doc_pdf.build_shift_close_pdf`，接口 `GET /api/pos/shift-records/{id}/pdf`；理论值统一取自 `GET /api/reports/daily-close`（含 `bcv_rate / total_iva_usd / total_igtf_usd / ticket_count`）。
 - **入口位置**：POS 销售历史每行新增送货单按钮；打印不改单据号，重打始终覆盖 `entrega_{order_no}.pdf`。
 
 ## 赊账（批发）显示口径（2026-11-20）

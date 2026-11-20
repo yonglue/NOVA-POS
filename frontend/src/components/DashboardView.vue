@@ -6,7 +6,6 @@
       class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-5 sm:p-6 text-white shadow-sm border flex flex-col justify-center transition-colors"
     >
       <div class="relative z-10 flex flex-col justify-center items-start px-8 py-3 md:py-4 w-full">
-        <Boxes :size="120" class="hidden md:block absolute right-4 top-1/2 -translate-y-1/2 text-white/10 pointer-events-none" />
         <div class="space-y-1">
           <h1 class="text-2xl font-black text-white tracking-wide">{{ $tv('¡Bienvenido a TOS ERP!') }}</h1>
           <p class="text-white/90 text-sm md:text-base font-medium mt-0.5">{{ $tv('Gestión inteligente para tu negocio. Resumen del día:') }} {{ new Date().toLocaleDateString(currentLang === 'zh' ? 'zh-CN' : currentLang === 'en' ? 'en-US' : 'es-VE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }}</p>
@@ -36,88 +35,26 @@
     </div>
 
     <!-- 周期核心指标 -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-      <!-- Ventas -->
-      <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent transition-colors duration-200 flex flex-col justify-between">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{ tExt.salesPeriod }}</span>
-          <div class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent flex items-center justify-center">
-            <TrendingUp :size="20" />
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div
+        v-for="card in kpiCards"
+        :key="card.key"
+        class="group relative bg-surface rounded-xl border border-line shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 p-4 sm:p-5 overflow-hidden"
+      >
+        <div class="absolute inset-x-0 top-0 h-[3px]" :class="card.barClass"></div>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-[11px] font-bold text-muted uppercase tracking-wider truncate">{{ card.label }}</p>
+            <p class="mt-2 text-[26px] leading-none font-black font-mono tabular-nums" :class="card.valueClass">{{ card.value }}</p>
+          </div>
+          <div class="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center" :class="card.iconClass">
+            <component :is="card.icon" :size="18" />
           </div>
         </div>
-        <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
-            {{ formatMoney(summary.sales_usd) }}
-          </div>
-          <div class="text-xs text-muted font-mono mt-1">
-            {{ formatBsAmount(summary.sales_bs) }}
-          </div>
-          <div class="text-[11px] font-mono mt-1.5 flex items-center gap-1.5">
-            <span :class="deltaClass(summary.sales_delta_pct)">{{ formatDelta(summary.sales_delta_pct) }}</span>
-            <span class="text-muted font-sans">{{ tExt.vsPrev }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Beneficio -->
-      <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent transition-colors duration-200 flex flex-col justify-between">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{ tExt.profitPeriod }}</span>
-          <div class="w-10 h-10 rounded-lg bg-success/10 text-success flex items-center justify-center">
-            <Wallet :size="20" />
-          </div>
-        </div>
-        <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-success font-mono">
-            {{ formatMoney(summary.profit_usd) }}
-          </div>
-          <div class="text-xs text-muted font-mono mt-1">
-            {{ formatNumber(summary.profit_margin_pct, 1) }}% {{ tExt.margin }}
-          </div>
-          <div class="text-[11px] font-mono mt-1.5 flex items-center gap-1.5">
-            <span :class="deltaClass(summary.profit_delta_pct)">{{ formatDelta(summary.profit_delta_pct) }}</span>
-            <span class="text-muted font-sans">{{ tExt.vsPrev }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Pedidos -->
-      <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent transition-colors duration-200 flex flex-col justify-between">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{ tExt.ordersPeriod }}</span>
-          <div class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent flex items-center justify-center">
-            <ShoppingCart :size="20" />
-          </div>
-        </div>
-        <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
-            {{ summary.order_count }}
-          </div>
-          <div class="text-xs text-muted mt-1">{{ tExt.ordersSub }}</div>
-          <div class="text-[11px] font-mono mt-1.5 flex items-center gap-1.5">
-            <span :class="deltaClass(summary.order_delta_pct)">{{ formatDelta(summary.order_delta_pct) }}</span>
-            <span class="text-muted font-sans">{{ tExt.vsPrev }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Ticket promedio -->
-      <div class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent transition-colors duration-200 flex flex-col justify-between">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-muted uppercase tracking-wider">{{ tExt.avgTicketPeriod }}</span>
-          <div class="w-10 h-10 rounded-lg bg-accent/10 dark:bg-accent/20 text-accent flex items-center justify-center">
-            <Receipt :size="20" />
-          </div>
-        </div>
-        <div class="mt-4">
-          <div class="text-2xl sm:text-3xl font-black text-primary font-mono">
-            {{ formatMoney(summary.avg_ticket_usd) }}
-          </div>
-          <div class="text-xs text-muted mt-1">{{ tExt.avgTicketSub }}</div>
-          <div class="text-[11px] font-mono mt-1.5 flex items-center gap-1.5">
-            <span :class="deltaClass(summary.avg_ticket_delta_pct)">{{ formatDelta(summary.avg_ticket_delta_pct) }}</span>
-            <span class="text-muted font-sans">{{ tExt.vsPrev }}</span>
-          </div>
+        <div class="mt-2 text-xs text-muted font-mono truncate">{{ card.sub }}</div>
+        <div class="mt-3 flex items-center gap-2">
+          <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" :class="deltaPillClass(card.delta)">{{ formatDelta(card.delta) }}</span>
+          <span class="text-[11px] text-muted">{{ tExt.vsPrev }}</span>
         </div>
       </div>
     </div>
@@ -134,7 +71,7 @@
         </AppButton>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div class="bg-surface-raised/50 border border-line rounded-lg p-3.5 flex items-center justify-between gap-3">
+        <div class="bg-surface-raised/60 border border-line rounded-lg p-4 flex items-center justify-between gap-3 hover:border-accent/50 transition-colors">
           <div class="min-w-0">
             <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.inventoryValue }}</div>
             <div class="font-mono font-black text-primary text-xl mt-1 truncate">{{ formatMoney(stats.total_inventory_usd) }}</div>
@@ -144,20 +81,20 @@
             <Package :size="18" />
           </div>
         </div>
-        <div class="bg-surface-raised/50 border border-line rounded-lg p-3.5 flex items-center justify-between gap-3">
+        <div class="bg-surface-raised/60 border border-line rounded-lg p-4 flex items-center justify-between gap-3 hover:border-accent/50 transition-colors">
           <div class="min-w-0">
             <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.skusLabel }}</div>
-            <div class="font-mono font-black text-primary text-xl mt-1">{{ stats.total_skus || 0 }}</div>
+            <div class="font-mono font-black text-primary text-xl mt-1 tabular-nums">{{ stats.total_skus || 0 }}</div>
             <div class="text-[11px] text-muted truncate">{{ tExt.skusSub }}</div>
           </div>
           <div class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0">
             <Layers :size="18" />
           </div>
         </div>
-        <div class="bg-surface-raised/50 border border-line rounded-lg p-3.5 flex items-center justify-between gap-3">
+        <div class="bg-surface-raised/60 border border-line rounded-lg p-4 flex items-center justify-between gap-3 hover:border-danger/40 transition-colors">
           <div class="min-w-0">
             <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.warningTitle }}</div>
-            <div class="font-mono font-black text-danger text-xl mt-1">{{ stats.low_stock_count || 0 }}</div>
+            <div class="font-mono font-black text-danger text-xl mt-1 tabular-nums">{{ stats.low_stock_count || 0 }}</div>
             <div class="text-[11px] text-muted truncate">{{ tExt.warningSub }}</div>
           </div>
           <div class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0">
@@ -410,6 +347,61 @@ const deltaClass = (value) => {
   if (value === null || value === undefined || Number(value) === 0) return "text-muted";
   return Number(value) > 0 ? "text-success" : "text-danger";
 };
+
+// 差额胶囊：正负用底色区分，零值保持中性
+const deltaPillClass = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return "bg-surface-muted text-muted";
+  return n > 0 ? "bg-success/10 text-success" : "bg-danger/10 text-danger";
+};
+
+// 四张 KPI 卡片的唯一数据源：模板只负责排版，避免四段复制粘贴走样
+const kpiCards = computed(() => [
+  {
+    key: "sales",
+    label: tExt.value.salesPeriod,
+    value: formatMoney(summary.value.sales_usd),
+    sub: formatBsAmount(summary.value.sales_bs),
+    delta: summary.value.sales_delta_pct,
+    icon: TrendingUp,
+    barClass: "bg-accent",
+    iconClass: "bg-accent/10 text-accent",
+    valueClass: "text-primary",
+  },
+  {
+    key: "profit",
+    label: tExt.value.profitPeriod,
+    value: formatMoney(summary.value.profit_usd),
+    sub: `${formatNumber(summary.value.profit_margin_pct, 1)}% ${tExt.value.margin}`,
+    delta: summary.value.profit_delta_pct,
+    icon: Wallet,
+    barClass: "bg-success",
+    iconClass: "bg-success/10 text-success",
+    valueClass: "text-success",
+  },
+  {
+    key: "orders",
+    label: tExt.value.ordersPeriod,
+    value: summary.value.order_count,
+    sub: tExt.value.ordersSub,
+    delta: summary.value.order_delta_pct,
+    icon: ShoppingCart,
+    barClass: "bg-accent/70",
+    iconClass: "bg-accent/10 text-accent",
+    valueClass: "text-primary",
+  },
+  {
+    key: "ticket",
+    label: tExt.value.avgTicketPeriod,
+    value: formatMoney(summary.value.avg_ticket_usd),
+    sub: tExt.value.avgTicketSub,
+    delta: summary.value.avg_ticket_delta_pct,
+    icon: Receipt,
+    barClass: "bg-accent/40",
+    iconClass: "bg-accent/10 text-accent",
+    valueClass: "text-primary",
+  },
+]);
 
 const loadTrend = async () => {
   trendLoading.value = true;

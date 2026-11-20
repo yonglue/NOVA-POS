@@ -2,40 +2,9 @@
 <template>
   <div class="space-y-4 w-full max-w-[96rem] mx-auto pb-24">
 
-    <!-- 一级导航：与 Inventarios 保持同一套 pill tabs -->
-    <div class="flex flex-wrap items-center gap-2 pb-2">
-      <button
-        type="button"
-        @click="
-          activeTab = 'orders';
-          resetOrderPagination();
-        "
-        :class="procurementTabClass('orders')"
-        :aria-current="activeTab === 'orders' ? 'page' : undefined"
-      >
-        {{ tExt.tabOrders }}
-      </button>
-      <button
-        type="button"
-        data-testid="tab-suppliers"
-        @click="activeTab = 'suppliers'"
-        :class="procurementTabClass('suppliers')"
-        :aria-current="activeTab === 'suppliers' ? 'page' : undefined"
-      >
-        {{ tExt.tabSuppliers }}
-      </button>
-      <button
-        type="button"
-        data-testid="tab-suggestions"
-        @click="
-          activeTab = 'suggestions';
-          resetSuggestionPagination();
-        "
-        :class="procurementTabClass('suggestions')"
-        :aria-current="activeTab === 'suggestions' ? 'page' : undefined"
-      >
-        {{ tExt.tabSuggestions }}
-      </button>
+    <!-- 一级导航：统一使用 AppSegmented，与 Inventarios / Clientes 的二级 tab 对齐 -->
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <AppSegmented :model-value="activeTab" :items="procurementTabs" size="md" @update:model-value="onTabChange" />
     </div>
 
     <!-- 第三层：统一操作栏 -->
@@ -1329,12 +1298,18 @@ const showSupplierDropdown = ref(false);
 const supplierSearchQuery = ref("");
 const supplierPickerRef = ref(null);
 
-const procurementTabClass = (tab) => [
-  "border rounded-lg px-4 py-2 text-sm font-bold transition-all cursor-pointer",
-  activeTab.value === tab
-    ? "border-accent text-accent bg-accent/5 shadow-sm"
-    : "border-transparent text-muted hover:text-primary hover:bg-surface-raised",
-];
+const procurementTabs = computed(() => [
+  { value: "orders", label: tExt.value.tabOrders },
+  { value: "suppliers", label: tExt.value.tabSuppliers },
+  { value: "suggestions", label: tExt.value.tabSuggestions },
+]);
+
+// 切换 tab 时保留原来的分页重置行为
+const onTabChange = (value) => {
+  activeTab.value = value;
+  if (value === "orders") resetOrderPagination();
+  if (value === "suggestions") resetSuggestionPagination();
+};
 
 const isSupplierModalVisible = ref(false);
 const isSavingSupplier = ref(false);

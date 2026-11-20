@@ -580,8 +580,15 @@ def get_daily_close(
     ).all()
     
     total_sales_usd = 0.0
+    total_iva_usd = 0.0
+    total_igtf_usd = 0.0
+    ticket_count = 0
     for o in sales_orders:
         total_sales_usd += o.total_usd
+        total_iva_usd += float(o.tax_amount_usd or 0)
+        total_igtf_usd += float(o.igtf_amount_usd or 0)
+        if o.status != "REFUNDED":
+            ticket_count += 1
         if o.payment_splits:
             try:
                 splits = json.loads(o.payment_splits)
@@ -652,12 +659,16 @@ def get_daily_close(
 
     return {
         "date": date,
+        "bcv_rate": _effective_rate(),
         "summary": {
             "total_sales_usd": round(total_sales_usd, 2),
             "total_refund_usd": round(total_refund_usd, 2),
             "total_repaid_usd": round(total_repaid_usd, 2),
             "total_expenses_usd": round(total_expenses_usd, 2),
-            "net_cash_flow_usd": round(net_revenue, 2)
+            "net_cash_flow_usd": round(net_revenue, 2),
+            "total_iva_usd": round(total_iva_usd, 2),
+            "total_igtf_usd": round(total_igtf_usd, 2),
+            "ticket_count": ticket_count,
         },
         "expected_cash_drawer": channels  # 理论现金箱应有多少钱（各渠道）
     }

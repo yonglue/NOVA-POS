@@ -38,7 +38,7 @@ import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
-from app.services.doc_pdf import build_delivery_note_pdf
+from app.services.doc_pdf import build_delivery_note_pdf, build_shift_close_pdf
 from app.services.receivables import overdue_summary, business_today
 
 router = APIRouter(tags=["POS 收银"])
@@ -555,7 +555,33 @@ def create_shift_handover(
         f"ventas totales: ${float(payload.system_total_usd):.2f}",
     )
 
-    return {"status": "success", "message": "Cierre de caja archivado exitosamente"}
+    return {
+        "status": "success",
+        "message": "Cierre de caja archivado exitosamente",
+        "id": session_record.id,
+    }
+
+
+@router.get("/api/pos/shift-records/{record_id}/pdf")
+def get_shift_record_pdf(
+    record_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:report")),
+):
+    """Acta de cierre de caja (A4) —— 各渠道系统 vs 实盘 + 签字位。"""
+    record = session.get(CashRegisterSession, record_id)
+    if not record:
+        raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
+    pdf_path = os.path.join(UPLOAD_DIR, f"cierre_z_{record.id}.pdf")
+    build_shift_close_pdf(
+        pdf_path=pdf_path,
+        record=record,
+        settings=read_system_settings(session),
+        operator_label=actor.username,
+    )
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="PDF generation failed")
+    return FileResponse(pdf_path, media_type="application/pdf")
 
 
 @router.get("/api/pos/shift-records")

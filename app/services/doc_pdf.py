@@ -690,3 +690,96 @@ def build_purchase_order_pdf(
         signatures=("Firma quien entrega", "Firma / Sello receptor"),
         footer_note="Documento generado por TOS ERP",
     )
+
+
+SHIFT_CLOSE_COLUMNS = (
+    ("Canal", 0.34, "left"),
+    ("Sistema", 0.22, "right"),
+    ("Real", 0.22, "right"),
+    ("Diferencia", 0.22, "right"),
+)
+
+
+def build_shift_close_pdf(
+    *,
+    pdf_path: str,
+    record,
+    settings=None,
+    company_name: Optional[str] = None,
+    operator_label: str = "Operador",
+) -> None:
+    """Cierre de caja (Acta Z) A4：各渠道系统 vs 实盘、差额、备注与签字。"""
+    company_dict = company_from_settings(settings)
+    rate = float(getattr(record, "bcv_rate_snapshot", 0) or 0)
+
+    channels = [
+        ("Efectivo USD", "$", record.system_cash_usd, record.actual_cash_usd),
+        ("Efectivo Bs", "Bs ", record.system_cash_bs, record.actual_cash_bs),
+        ("Pago Móvil", "Bs ", record.system_pago_movil, record.actual_pago_movil),
+        ("Card POS", "Bs ", record.system_card_pos, record.actual_card_pos),
+        ("Transferencia", "Bs ", record.system_transfer_bs, record.actual_transfer_bs),
+        ("Zelle", "$", record.system_zelle, record.actual_zelle),
+        ("USDT", "$", record.system_usdt, record.actual_usdt),
+    ]
+
+    rows = []
+    total_diff_usd = 0.0
+    for label, unit, system, actual in channels:
+        system = float(system or 0)
+        actual = float(actual or 0)
+        diff = round(actual - system, 2)
+        if unit == "Bs ":
+            total_diff_usd += diff / rate if rate else 0
+        else:
+            total_diff_usd += diff
+        rows.append(
+            [
+                label,
+                f"{unit}{system:,.2f}",
+                f"{unit}{actual:,.2f}",
+                f"{unit}{diff:+,.2f}" if abs(diff) >= 0.005 else f"{unit}0.00",
+            ]
+        )
+
+    totals = [
+        ("Tasa BCV", f"{rate:,.2f}", False),
+        ("Ventas del día (USD)", f"${float(getattr(record, 'total_revenue_usd', 0) or 0):,.2f}", True),
+        ("Diferencia total (USD equiv.)", f"${total_diff_usd:+,.2f}", True),
+    ]
+
+    build_a4_document(
+        pdf_path=pdf_path,
+        title="ACTA DE CIERRE DE CAJA",
+        doc_no=f"Nro: Z-{getattr(record, 'id', '-')}",
+        meta_lines=[
+            f"Fecha de cierre: {getattr(record, 'closed_at', '-')}",
+            f"Operador: {getattr(record, 'operator', '-')}",
+            "Documento interno — arqueo de caja (Cierre Z)",
+        ],
+        company=company_dict,
+        left_title="EMPRESA",
+        left_lines=[
+            f"RIF: {company_dict['rif'] or '-'}",
+            f"Dirección: {company_dict['address'] or '-'}",
+            f"Teléfono: {company_dict['phone'] or '-'}",
+            f"Despachado por: {operator_label}",
+        ],
+        right_title="RESUMEN FISCAL",
+        right_lines=[
+            f"Base imponible: ${float(getattr(record, 'total_base_amount_usd', 0) or 0):,.2f}",
+            f"IVA: ${float(getattr(record, 'total_iva_amount_usd', 0) or 0):,.2f}",
+            f"IGTF: ${float(getattr(record, 'total_igtf_amount_usd', 0) or 0):,.2f}",
+        ],
+        columns=SHIFT_CLOSE_COLUMNS,
+        rows=rows,
+        totals=totals,
+        notes=(
+            "OBSERVACIONES",
+            [
+                f"Notas / autorizado: {getattr(record, 'notes', '') or 'Sin notas'}",
+                "Los montos en Bs se comparan contra el sistema a la tasa de cierre indicada.",
+            ],
+        ),
+        signatures=["Contado por", "Revisado por", "Aprobado por"],
+        footer_note="Documento de control interno — generado por TOS ERP",
+    )

@@ -64,6 +64,18 @@ defineEmits([
         POS v3.1
       </span>
 
+      <AppButton
+        variant="primary"
+        size="sm"
+        :icon="Truck"
+        class="shadow-sm"
+        data-testid="pos-wholesale-btn"
+        :tooltip="$tv('Pedido mayorista a crédito')"
+        @click="$emit('open-wholesale')"
+      >
+        {{ $tv("Mayorista") }}
+      </AppButton>
+
       <!-- 打印状态指示灯 -->
       <div
         class="flex items-center justify-center p-1 cursor-pointer transition-all"
@@ -105,17 +117,6 @@ defineEmits([
         @click="$emit('open-client-modal')"
       >
         <span class="truncate max-w-[180px] min-w-[80px]">{{ clientName || $tv('Cliente General') }}</span>
-      </AppButton>
-      <AppButton
-        variant="secondary"
-        size="sm"
-        :icon="Truck"
-        class="text-accent border-accent/40"
-        data-testid="pos-wholesale-btn"
-        :tooltip="$tv('Pedido mayorista a crédito')"
-        @click="$emit('open-wholesale')"
-      >
-        {{ $tv("Mayorista") }}
       </AppButton>
       <AppButton
         v-if="heldOrders.length > 0"

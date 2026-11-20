@@ -1,27 +1,15 @@
 <!-- src/components/pos/QuotationHistoryModal.vue -->
 <template>
-  <div
-    v-if="visible"
-    @click.self="requestClose"
+  <BaseModal
+    :visible="visible"
+    :title="$tv('Historial de Cotizaciones')"
+    size="xl"
+    panel-class="max-w-5xl"
+    body-class="p-0"
     data-testid="pos-quotation-history-modal"
-    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-[60] p-6 cursor-pointer"
+    @update:visible="!loading && $emit('update:visible', $event)"
+    @close="requestClose"
   >
-    <div
-      class="bg-surface/95 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full max-h-[82vh] min-h-[340px] overflow-hidden border border-line/80 flex flex-col cursor-default"
-    >
-      <!-- 头部 -->
-      <div
-        class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
-      >
-        <h3
-          class="font-extrabold text-base text-primary flex items-center gap-2"
-        >
-          <FileText :size="16" class="text-muted" />
-          <span>{{ $tv("Historial de Cotizaciones") }}</span>
-        </h3>
-        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="requestClose" />
-      </div>
-
       <!-- 工具栏：搜索 + 日期 -->
       <div
         class="p-4 border-b border-line/60 bg-surface/40 shrink-0 flex flex-wrap gap-4 items-center"
@@ -164,19 +152,17 @@
         </template>
       </div>
 
-      <!-- 底部 -->
-      <div
-        class="px-6 py-4 border-t border-line bg-surface-raised/50 flex items-center justify-between shrink-0"
-      >
+      <template #footer>
+        <div class="flex items-center justify-between">
         <span class="text-xs text-muted font-bold">
           {{ $tv("Encontrados") }}
           <strong class="text-primary">{{ filteredQuotations.length }}</strong>
           {{ $tv("cotizaciones") }}
         </span>
         <AppButton variant="secondary" size="md" :disabled="loading" @click="requestClose">{{ $tv("Cerrar") }}</AppButton>
-      </div>
-    </div>
-  </div>
+        </div>
+      </template>
+    </BaseModal>
 </template>
 
 <script setup>
@@ -189,6 +175,7 @@ import {
   X,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
+import BaseModal from "../ui/BaseModal.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { localize } from "../../composables/useI18n";
 import { localeDateTime } from "../../utils/date";

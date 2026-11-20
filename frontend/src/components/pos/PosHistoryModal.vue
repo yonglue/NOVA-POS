@@ -1,26 +1,15 @@
 <!-- src/components/pos/PosHistoryModal.vue -->
 <template>
-  <div
-    v-if="visible"
-    @click.self.stop="$emit('close')"
+  <BaseModal
+    :visible="visible"
+    :title="tExt.title"
+    size="xl"
+    panel-class="max-w-5xl"
+    body-class="p-0"
     data-testid="pos-history-modal"
-    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
+    @update:visible="$emit('update:visible', $event)"
+    @close="$emit('close')"
   >
-    <div
-      class="bg-surface/95 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full max-h-[82vh] min-h-[340px] overflow-hidden border border-line/80 flex flex-col cursor-default"
-    >
-      <!-- 头部 -->
-      <div
-        class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
-      >
-        <h3
-          class="font-extrabold text-base text-primary flex items-center gap-2"
-        >
-          <span>{{ tExt.title }}</span>
-        </h3>
-        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="$emit('close')" />
-      </div>
-
       <!-- 工具栏 (搜索与日期) -->
       <div
         class="p-4 border-b border-line/60 bg-surface/40 shrink-0 flex flex-wrap gap-4 items-center"
@@ -51,7 +40,7 @@
       </div>
       <!-- 列表区 -->
       <div
-        class="flex-1 min-h-0 overflow-y-auto p-5 bg-surface/20 space-y-3 custom-scrollbar"
+        class="p-5 bg-surface/20 space-y-3"
       >
         <div
           v-for="order in filteredOrders"
@@ -200,25 +189,24 @@
         />
       </div>
 
-      <!-- 底部 -->
-      <div
-        class="px-6 py-4 border-t border-line bg-surface-raised/50 flex items-center justify-between shrink-0"
-      >
-        <span class="text-xs text-muted font-bold"
-          >{{ $tv("Encontrados") }}
-          <strong class="text-primary">{{ filteredOrders.length }}</strong>
-          {{ $tv("pedidos") }}</span
-        >
-        <AppButton variant="secondary" size="md" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
-      </div>
-    </div>
-  </div>
+      <template #footer>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-muted font-bold"
+            >{{ $tv("Encontrados") }}
+            <strong class="text-primary">{{ filteredOrders.length }}</strong>
+            {{ $tv("pedidos") }}</span
+          >
+          <AppButton variant="secondary" size="md" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
 </template>
 
 <script setup>
 import { ref, computed } from "vue";
-import { History, Search, FileText, Printer, Receipt, Undo2, CheckCircle2, X, Truck } from "lucide-vue-next";
+import { History, Search, FileText, Printer, Receipt, Undo2, CheckCircle2, Truck } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
+import BaseModal from "../ui/BaseModal.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 

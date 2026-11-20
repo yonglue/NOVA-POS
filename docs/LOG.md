@@ -9,6 +9,17 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 UI 一致性收口 + Cierre de Caja 完善
+- 首页：横幅去掉右侧装饰图案，只留标题与日期；四张 KPI 卡改数据驱动渲染（顶部色条、图标 chip、delta 胶囊、等宽数字），库存/应付卡统一内边距与 hover。
+- Compras：一级三 tab 由手写 pill 换成共享 `AppSegmented`（与 Caja/Clientes 等页同款），分页状态在切换时重置。
+- POS 头部：`Mayorista` 从右侧客户区移到左侧 `POS v3.1` 徽标旁，实心主色 + Truck 图标 + tooltip，保留 `data-testid`。
+- POS 弹窗：历史、帮助、报价历史三个自绘遮罩统一改 `BaseModal` 外壳（xl 面板、右上关闭、`#footer` 按钮区），不再各自实现遮罩与关闭图标。
+- 关账后端：`GET /api/reports/daily-close` 增 `bcv_rate`、`total_iva_usd`、`total_igtf_usd`、`ticket_count`；新增 `build_shift_close_pdf`（A4「ACTA DE CIERRE DE CAJA」，7 渠道系统/实盘/差额 + 合计 + 备注 + 三栏签名）；新增 `GET /api/pos/shift-records/{id}/pdf`；`shift-handover` 返回 `id` 供前端预览。
+- 关账前端：Tab1 改为「左侧系统账（销售/客单/流水/税基/税率/单数/同日已关闭提示）+ 右侧 7 渠道盘点表（可一键填系统值或清空）+ 差额与授权校验」，提交前必须实盘现金 USD 与 Bs 都数过，差额非零必须填授权说明；成功后直接预览 Z 报告；历史表每行增加报告按钮。
+- 修正关账页三处误导：实盘不再用系统值预填（只做参考）、未开始盘点时差额显示中性「Pendiente de conteo」而非绿色「Cuadrado」、差额文案按符号区分「Sobrante / Faltante」。
+- 测试：新增 `tests/test_shift_close.py` 3 项（汇总字段、Z PDF 文本、未知 id 404）；全量 293 passed / 4 skipped。
+
+
 ### 2026-11-20 批发开单（赊账出货 + 送货单）
 - 后端：`Order` 增 `payment_terms_days / delivery_date / delivery_address / client_ref`，迁移 `d7a2f4c9e6b1`（四列全可空，POS 现结单不受影响）。
 - 结账：`POSOrderCreatePayload` 接收上述字段；到期日改为「单据账期优先，缺省回落客户档案账期」，送货日期非法格式只忽略不阻断下单；响应与历史列表回读四个字段。
