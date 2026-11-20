@@ -361,7 +361,7 @@ def _item_rows(items, use_tax_col: bool = False):
         oem = _field(item, "oem", "") or ""
         name = (_field(item, "name", "") or "").strip() or f"Producto {oem}".strip()
         qty = Decimal(str(_field(item, "quantity", 0) or 0))
-        price = Decimal(str(_field(item, "price", _field(item, "unit_price", 0)) or 0)).quantize(
+        price = Decimal(str(_field(item, "price", _field(item, "unit_price", _field(item, "price_usd", 0))) or 0)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
         amount = (price * qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -399,12 +399,21 @@ def build_order_pdf(
     due = getattr(order, "due_date", None)
     due_text = due.strftime("%Y/%m/%d") if hasattr(due, "strftime") else "-"
 
+    created = getattr(order, "created_at", None)
+    terms_days = None
+    if debt > 0 and due is not None and created is not None and hasattr(due, "date") and hasattr(created, "date"):
+        terms_days = (due.date() - created.date()).days
+
     client_lines = [
         f"{getattr(order, 'client_name', '') or 'Cliente General'}",
         f"RIF: {getattr(client_obj, 'rif', '') or '-'}" if client_obj else "",
         f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}" if client_obj else "",
         f"Dirección: {getattr(client_obj, 'address', '') or '-'}" if client_obj else "",
+        f"Plazo: {terms_days} días" if terms_days is not None and terms_days > 0 else "",
         f"Vence: {due_text}" if debt > 0 else "",
+        f"Deuda actual: {money(getattr(client_obj, 'debt', 0) or 0)}"
+        if debt > 0 and client_obj and float(getattr(client_obj, "debt", 0) or 0) > 0
+        else "",
     ]
     company_lines = [
         f"RIF: {company_dict['rif'] or '-'}",

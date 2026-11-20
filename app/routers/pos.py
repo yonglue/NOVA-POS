@@ -99,6 +99,8 @@ def _idempotent_response(session: Session, request_id: Optional[str]):
         "igtf_amount_usd": existing.igtf_amount_usd,
         "paid_amount_usd": existing.paid_amount_usd,
         "change_usd": existing.change_usd,
+        "payment_status": existing.payment_status,
+        "due_date": existing.due_date.strftime("%Y-%m-%d") if existing.due_date else None,
     }
 
 
@@ -261,6 +263,13 @@ def create_pos_order(
                 f"Venta bajo costo autorizada, N°: {order_no}, autorizado por: {price_approver}"
             )
 
+        # 赊账信息：到期日、账期与挂账后的客户累计欠款（小票/前端要显示）
+        client_debt_after = None
+        if client is not None:
+            client_debt_after = session.exec(
+                select(Client.debt).where(Client.id == client.id)
+            ).one()
+
         return {
             "status": "success",
             "order_no": order_no,
@@ -274,6 +283,10 @@ def create_pos_order(
             "paid_amount_usd": float(collected_usd),
             "tendered_usd": float(tendered_usd),
             "change_usd": float(change_usd),
+            "payment_status": payment_status,
+            "due_date": due_date.strftime("%Y-%m-%d") if due_date else None,
+            "payment_terms": int(client.payment_terms) if client and client.payment_terms else 0,
+            "client_debt_after": float(client_debt_after or 0),
         }
 
     except IntegrityError:
@@ -352,6 +365,8 @@ def get_pos_orders(
             "status": o.status,
             "payment_status": o.payment_status,
             "paid_amount_usd": o.paid_amount_usd,
+            "due_date": o.due_date.strftime("%Y-%m-%d") if o.due_date else None,
+            "client_id": o.client_id,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "time": time_str,

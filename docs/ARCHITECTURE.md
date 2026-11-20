@@ -55,6 +55,14 @@ RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 3
 - 客户/供应商对账单为 A4 横向（landscape）独立版式：列多、按客户看账目，页脚统一 `Página x de y`；公司抬头只出现一次，占位符（-/N/A）按空值处理。
 - 报表 PDF 走同一套 A4 抬头 + 页码：经营汇总（KPI + Top 商品）、销售汇总、采购汇总（KPI + 明细表），由 `report_export.build_summary_pdf` 生成。
 
+## 赊账（批发）显示口径（2026-11-20）
+- **口径**：一张单只有 `payment_status` 一个真相：`PAID / PARTIAL / UNPAID`，逾期由 `due_date < 今天` 且仍有余额推导，不额外落库状态（避免两套状态打架）。
+- **结账面板**：固定三格 `A cobrar / Recibido / A crédito`；挂账时展示客户 `Cupo` 与 `Disponible`、到期日预览（今天+`payment_terms`）；未选客户禁止确认。
+- **按钮文案**：有挂账额时显示 `Confirmar y Fiar`，全额收清才是 `Confirmar Cobro`；`Todo a crédito` 一键把各渠道清零。
+- **历史列表**：四色徽章 `PAGADO / PARCIAL / SIN PAGO / VENCIDO N días`，并显示 `Abonado / Saldo / Vence` 行。
+- **打印**：80mm 小票与 A4 订单在欠款时必打印 `Abonado / Saldo / Plazo N días / Vence / Deuda total`；`Deuda total` 取结账响应里的 `client_debt_after`（历史补打没有该字段则不出行）。
+- **接口**：`POST /api/pos/orders` 返回 `payment_status / due_date / payment_terms / client_debt_after`；`GET /api/pos/orders` 补 `due_date / client_id`。
+
 ## 搜索（2026-11-20）
 - **一套规则，两处实现**：后端 `app/services/search.py` + `app/utils/search_text.py`；前端 `frontend/src/utils/searchUtils.js`。规则必须逐字一致，改动要同步两边。
 - **归一化**：小写、去重音（NFKD）、标点/连字符当空格；词内再按「字母段 / 数字段」切开（`350ml → 350 | ml`，`ABC-123 → abc | 123`）。

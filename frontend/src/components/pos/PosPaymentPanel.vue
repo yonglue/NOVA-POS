@@ -54,6 +54,32 @@ const amountOwedUsd = computed(
 // ⚠️ 现场临时保留：超额支付 / 非法金额的业务拦截暂不参与按钮禁用，
 // 最终校验仍由 PosView.handleCheckout / confirmAndPrint 在提交时执行。
 const hasOverpayment = computed(() => paidCents.value > totalCents.value);
+
+// ── 赊账（批发场景）：应收 / 实收 / 本次挂账 一目了然 ─────────────
+const hasClient = computed(() => Boolean(props.client));
+const owedUsd = computed(() => amountOwedUsd.value);
+const isCreditSale = computed(() => owedUsd.value > 0.009);
+const clientDebt = computed(() => Number(props.client?.debt) || 0);
+const creditLimit = computed(() => Number(props.client?.credit_limit) || 0);
+const creditAvailable = computed(() =>
+  Math.max(0, Math.round((creditLimit.value - clientDebt.value - owedUsd.value) * 100) / 100),
+);
+const overCredit = computed(
+  () => isCreditSale.value && hasClient.value && clientDebt.value + owedUsd.value > creditLimit.value + 0.009,
+);
+
+// 到期日预览：今天（VE）+ 客户账期
+const _veToday = () => {
+  const parts = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+  return parts; // YYYY-MM-DD
+};
+const dueDatePreview = computed(() => {
+  const terms = Number(props.client?.payment_terms) || 0;
+  if (!isCreditSale.value || terms <= 0) return "";
+  const base = new Date(`${_veToday()}T12:00:00`);
+  base.setDate(base.getDate() + terms);
+  return base.toLocaleDateString("en-CA");
+});
 const hasInvalidPaymentAmounts = computed(() =>
   Object.values(props.paymentSplit).some((amount) => {
     const value = Number(amount);
@@ -67,8 +93,15 @@ const canCheckout = computed(
     props.cartItems.length > 0 &&
     totalCents.value > 0 &&
     !props.isSubmitting &&
-    !props.isProcessingCheckout,
+    !props.isProcessingCheckout &&
+    // 挂账必须有真实客户，否则欠款无处落账
+    (!isCreditSale.value || hasClient.value),
 );
+
+// 一键全额挂账：清空所有渠道金额（赊销走"实收 0 → 全部计入欠款"）
+const creditAll = () => {
+  for (const key of Object.keys(props.paymentSplit)) props.paymentSplit[key] = 0;
+};
 
 const cardPosInputRef = ref(null);
 const pagoMovilInputRef = ref(null);
@@ -136,15 +169,57 @@ const fillRemaining = (channel, isBs) => {
       </div>
     </div>
 
+    <!-- 应收 / 实收 / 本次挂账：赊销时一眼看清差额去哪了 -->
+    <div class="px-4 pb-3 grid grid-cols-3 gap-2 shrink-0">
+      <div class="rounded-lg bg-surface-raised border border-line/70 px-3 py-2">
+        <div class="text-[10px] font-bold text-muted uppercase">{{ $tv("A cobrar") }}</div>
+        <div class="font-mono font-black text-primary text-sm">{{ formatMoney(totalUsd) }}</div>
+      </div>
+      <div class="rounded-lg bg-surface-raised border border-line/70 px-3 py-2">
+        <div class="text-[10px] font-bold text-muted uppercase">{{ $tv("Recibido") }}</div>
+        <div class="font-mono font-black text-success text-sm">{{ formatMoney(totalPaidUsd) }}</div>
+      </div>
+      <div
+        :class="isCreditSale ? 'rounded-lg bg-warning/10 border border-warning/40 px-3 py-2' : 'rounded-lg bg-surface-raised border border-line/70 px-3 py-2'"
+      >
+        <div class="text-[10px] font-bold uppercase" :class="isCreditSale ? 'text-warning' : 'text-muted'">{{ $tv("A crédito") }}</div>
+        <div class="font-mono font-black text-sm" :class="isCreditSale ? 'text-warning' : 'text-muted'">{{ formatMoney(owedUsd) }}</div>
+      </div>
+    </div>
+
+    <!-- 客户额度 / 到期日：挂账前必须让收银员看到 -->
+    <div v-if="isCreditSale" class="px-4 pb-3 shrink-0 space-y-1">
+      <div v-if="!hasClient" class="text-[11px] font-bold text-danger bg-danger/10 border border-danger/30 rounded-lg px-3 py-2">
+        {{ $tv("Seleccione un cliente para fiar (Ctrl+F)") }}
+      </div>
+      <div v-else class="flex items-center justify-between gap-2 text-[11px] font-bold bg-warning/10 border border-warning/30 rounded-lg px-3 py-2">
+        <span class="text-warning">
+          {{ $tv("Cupo") }}: {{ formatMoney(clientDebt) }} / {{ formatMoney(creditLimit) }}
+        </span>
+        <span :class="overCredit ? 'text-danger' : 'text-warning'">
+          {{ overCredit ? $tv("Cupo insuficiente") : $tv("Disponible") + ": " + formatMoney(creditAvailable) }}
+        </span>
+      </div>
+      <div v-if="dueDatePreview" class="text-[11px] font-bold text-secondary px-1">
+        {{ $tv("Vence") }}: <span class="font-mono">{{ dueDatePreview }}</span>
+        <span v-if="client?.payment_terms" class="text-muted"> ({{ client.payment_terms }} {{ $tv("días") }})</span>
+      </div>
+    </div>
+
     <div class="h-px w-full bg-line/60"></div>
 
     <!-- 支付输入列表区 -->
     <div class="p-5 flex-1 overflow-y-auto">
       <div class="flex items-center justify-between mb-3 px-1">
         <h3 class="font-bold text-xs text-muted uppercase tracking-widest">{{ $tv('Métodos de Pago') }}</h3>
-        <AppButton variant="link" size="xs" @click="toggleCurrency">
-          {{ $tv("Moneda") }}: {{ primaryCurrency === "USD" ? "USD ($)" : "Bs." }}
-        </AppButton>
+        <div class="flex items-center gap-1">
+          <AppButton v-if="totalPaidUsd > 0" variant="link" size="xs" class="text-warning" @click="creditAll">
+            {{ $tv("Todo a crédito") }}
+          </AppButton>
+          <AppButton variant="link" size="xs" @click="toggleCurrency">
+            {{ $tv("Moneda") }}: {{ primaryCurrency === "USD" ? "USD ($)" : "Bs." }}
+          </AppButton>
+        </div>
       </div>
 
       <div class="flex flex-col">
@@ -246,7 +321,7 @@ const fillRemaining = (channel, isBs) => {
           :disabled="!canCheckout"
           @click="handleCheckout"
         >
-          {{ isProcessingCheckout ? "Procesando..." : $tv("Confirmar Cobro") }}
+          {{ isProcessingCheckout ? "Procesando..." : isCreditSale ? $tv("Confirmar y Fiar") : $tv("Confirmar Cobro") }}
         </AppButton>
         <AppButton
           variant="secondary"

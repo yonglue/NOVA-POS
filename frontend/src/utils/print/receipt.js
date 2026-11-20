@@ -103,6 +103,8 @@ export function buildReceiptModel(data = {}) {
     },
     payments,
     dueDate: data.due_date || "",
+    terms: num(data.payment_terms ?? data.paymentTerms),
+    clientDebt: num(data.client_debt_after ?? data.clientDebt),
   };
 }
 
@@ -198,9 +200,11 @@ export function renderThermalHtml(data = {}) {
     ${totals.rate > 0 ? `<div class="row"><span>${esc("Tasa BCV:")}</span><span>${formatNumber(totals.rate)} Bs/$</span></div>` : ""}
     ${totals.totalBs > 0 ? `<div class="row b"><span>${esc("Total Bs:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>` : ""}
     ${hasDebt ? `
-      <div class="row"><span>${esc("Pagado:")}</span><span>${money(totals.paid)}</span></div>
-      <div class="row b"><span>${esc("Deuda:")}</span><span>${money(totals.debt)}</span></div>
+      <div class="row"><span>${esc("Abonado:")}</span><span>${money(totals.paid)}</span></div>
+      <div class="row b"><span>${esc("Saldo:")}</span><span>${money(totals.debt)}</span></div>
+      ${model.terms > 0 ? `<div class="row"><span>${esc("Plazo:")}</span><span>${model.terms} ${esc("días")}</span></div>` : ""}
       ${model.dueDate ? `<div class="row"><span>${esc("Vence:")}</span><span>${esc(model.dueDate)}</span></div>` : ""}
+      ${model.clientDebt > 0.001 ? `<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(model.clientDebt)}</span></div>` : ""}
     ` : ""}
   </div>
 

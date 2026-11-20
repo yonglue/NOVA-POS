@@ -129,6 +129,7 @@ export function usePosPrint(showToast, systemConfig) {
       total_usd: order.totalUsd ?? order.total_usd ?? 0,
       total_bs: order.totalBs ?? order.total_bs ?? 0,
       paid_amount_usd: order.paid_amount_usd ?? 0,
+      due_date: order.due_date || "",
       change_usd: order.change_usd ?? 0,
       payment: order.paymentSplits || order.payment || {},
       reference: order.paymentReference || "",

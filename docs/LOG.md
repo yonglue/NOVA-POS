@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 赊账显示闭环（面板 / 历史 / 打印）
+- 后端：结账响应补 `payment_status / due_date / payment_terms / client_debt_after`；历史列表补 `due_date / client_id`；幂等响应同步补字段。
+- 结账面板：三格金额（应收/实收/挂账）+ 客户额度与可用额度 + 到期日预览 + `Todo a crédito` + 挂账时按钮改为 `Confirmar y Fiar`；未选客户不能挂账。
+- 历史弹窗：四色付款徽章（含 `VENCIDO N días`）+ `Abonado / Saldo / Vence` 一行。
+- 打印：80mm 补 `Abonado / Saldo / Plazo / Vence / Deuda total`；A4 订单补 `Plazo N días`、`Deuda actual`；`doc_pdf` 单价格式补 `price_usd` 兜底。
+- 测试：`tests/test_pos_financials.py` 新增赊销响应断言（due_date/账期/累计欠款）。
+
 ### 2026-11-20 搜索铺开：客户 / 供应商 / 单据
 - `client.search_words`、`suppliers.search_words` 新增列 + `before_flush` 维护；迁移 `c4d8e2f6a1b9` 建列并分批回填（本地已 upgrade）。
 - `app/services/search.py` 增加 `search_clauses(model, q)`（分页列表用，包含式 AND）与 `sql_words/order_search_clauses`（单据归一化，PG `translate+regexp_replace`，SQLite 回退）。

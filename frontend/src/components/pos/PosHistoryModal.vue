@@ -74,6 +74,12 @@
               >
                 {{ order.orderId }}
               </span>
+              <span
+                v-if="payBadge(order)"
+                :class="['px-2 py-0.5 text-[10px] font-black rounded border', payBadge(order).cls]"
+              >
+                {{ payBadge(order).label }}
+              </span>
               <span class="text-sm font-bold text-primary truncate">
                 {{ order.clientName }}
               </span>
@@ -89,6 +95,21 @@
               <span>{{ order.time }}</span>
               <span class="w-1 h-1 rounded-full bg-line-strong"></span>
               <span>{{ $tv("Operador") }}: <span class="font-bold text-secondary">{{ order.operator || 'Admin' }}</span></span>
+            </div>
+
+            <div
+              v-if="order.payment_status && order.payment_status !== 'PAID'"
+              class="text-[11px] font-mono flex items-center gap-2 text-muted"
+            >
+              <span>{{ $tv("Abonado") }}: <span class="font-bold text-secondary">{{ formatMoney(order.paid_amount_usd || 0) }}</span></span>
+              <span class="w-1 h-1 rounded-full bg-line-strong"></span>
+              <span>
+                {{ $tv("Saldo") }}: <span class="font-bold text-warning">{{ formatMoney((order.totalUsd || 0) - (order.paid_amount_usd || 0)) }}</span>
+              </span>
+              <span class="w-1 h-1 rounded-full bg-line-strong"></span>
+              <span>
+                {{ $tv("Vence") }}: <span class="font-bold text-secondary">{{ order.due_date || "-" }}</span>
+              </span>
             </div>
             
             <div class="text-xs text-secondary truncate w-full pr-4" :title="order.items.map(i => `${i.name} (x${i.quantity})`).join(' · ')">
@@ -264,6 +285,29 @@ const setDateToday = () => {
 const setDateAll = () => {
   startDate.value = "";
   endDate.value = "";
+};
+
+/** 付款状态徽章：现结/部分/全赊/逾期，全站统一四色。 */
+const payBadge = (order) => {
+  if (order.status === "REFUNDED") return null;
+  const status = String(order.payment_status || "").toUpperCase();
+  const due = order.due_date || "";
+  const owed = Number(order.totalUsd || order.total_usd || 0) -
+    Number(order.paid_amount_usd || 0);
+  const overdueDays = due && owed > 0.009 ? daysBetween(due, todayStr) : 0;
+  if (overdueDays > 0) {
+    return { label: `${localize("Vencido")} ${overdueDays}d`, cls: "bg-danger/15 text-danger border-danger/40" };
+  }
+  if (status === "UNPAID") return { label: localize("Sin pago"), cls: "bg-sky-500/10 text-sky-600 border-sky-500/30" };
+  if (status === "PARTIAL") return { label: localize("Parcial"), cls: "bg-warning/15 text-warning border-warning/40" };
+  if (status === "PAID") return { label: localize("Pagado"), cls: "bg-success/12 text-success border-success/35" };
+  return null;
+};
+
+const daysBetween = (fromDate, toDate) => {
+  const a = new Date(`${fromDate}T12:00:00`);
+  const b = new Date(`${toDate}T12:00:00`);
+  return Math.round((b - a) / 86400000);
 };
 
 const filteredOrders = computed(() => {

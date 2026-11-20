@@ -2290,6 +2290,11 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       // 一律使用后端返回的权威汇率/总额/找零，避免前端汇率与服务端缓存汇率不一致
       exchange_rate: Number(data.bcv_rate ?? props.bcvRate ?? 0),
       change: Number(data.change_usd || 0),
+      // 赊账三件套：到期日 / 账期 / 挂账后的累计欠款
+      due_date: data.due_date || "",
+      payment_terms: Number(data.payment_terms || 0),
+      client_debt_after: Number(data.client_debt_after || 0),
+      paid_amount_usd: Number(data.paid_amount_usd || 0),
 
       items: props.cartItems.map((item) => ({
         name: item.name,
