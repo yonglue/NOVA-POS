@@ -1,33 +1,24 @@
 <!-- src/components/ProcurementCenterView.vue -->
 <template>
-  <div class="space-y-4 w-full max-w-[96rem] mx-auto pb-24">
+  <div class="space-y-6 w-full max-w-[96rem] mx-auto pb-24">
 
     <!-- 一级导航：统一使用 AppSegmented，与 Inventarios / Clientes 的二级 tab 对齐 -->
     <div class="flex items-center justify-between gap-3 flex-wrap">
       <AppSegmented :model-value="activeTab" :items="procurementTabs" size="md" @update:model-value="onTabChange" />
     </div>
 
-    <!-- 第三层：统一操作栏 -->
+    <!-- 第二层：统一操作栏（订单） -->
     <div
       v-if="activeTab === 'orders'"
-      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
+      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4"
     >
       <!-- 左侧：筛选、搜索、日期 -->
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-        <div class="w-56 shrink-0 relative">
-          <Search class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-          <input
+        <div class="w-full md:w-72 shrink-0">
+          <BaseSearchInput
             data-testid="search-procurement"
             v-model="orderSearchQuery"
-            type="text"
-            :placeholder="
-              activeTab === 'orders'
-                ? $tv('Buscar orden...')
-                : activeTab === 'suggestions'
-                  ? $tv('Buscar producto...')
-                  : $tv('Buscar proveedor...')
-            "
-            class="w-full h-10 bg-surface border border-line rounded-xl pl-9 pr-3 text-xs font-bold outline-none focus:border-accent"
+            :placeholder="$tv('Buscar orden...')"
           />
         </div>
 
@@ -59,7 +50,7 @@
           >
             <span
               class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md"
-              >{{ selectedOrderIds.length }}</span
+              >{{ tExt.selected }} {{ selectedOrderIds.length }}</span
             >
             <AppButton
               variant="ghost"
@@ -192,23 +183,63 @@
       </div>
     </div>
 
+    <!-- 第二层：统一操作栏（补货） -->
+    <div
+      v-if="activeTab === 'suggestions'"
+      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4"
+    >
+      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+        <div class="w-full md:w-72 shrink-0">
+          <BaseSearchInput
+            data-testid="search-suggestions"
+            v-model="orderSearchQuery"
+            :placeholder="$tv('Buscar producto...')"
+          />
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 shrink-0 flex-wrap">
+        <transition name="fade">
+          <div
+            v-if="selectedSuggestionIds.length > 0"
+            class="flex items-center gap-2"
+          >
+            <span class="rounded-md bg-accent/10 px-2 py-1 text-xs font-bold text-accent">
+              {{ tExt.selected }} {{ selectedSuggestionIds.length }}
+            </span>
+            <AppButton
+              variant="primary"
+              size="md"
+              :icon="Plus"
+              write-action
+              @click="generatePOFromSuggestions"
+            >{{ tExt.addToPo }}</AppButton>
+            <AppButton variant="link" size="xs" @click="selectedSuggestionIds = []">{{ tExt.deselect }}</AppButton>
+          </div>
+        </transition>
+
+        <AppButton
+          variant="secondary"
+          size="md"
+          :icon="RefreshCw"
+          @click="fetchSuggestions"
+        >{{ t.common.refresh }}</AppButton>
+      </div>
+    </div>
+
     <!-- ================= 模块二：智能补货 ================= -->
     <ProcurementSuggestions
       v-if="activeTab === 'suggestions'"
       :tExt="tExt"
       :t="t"
       :selectedSuggestionIds="selectedSuggestionIds"
-      @update:selectedSuggestionIds="selectedSuggestionIds = $event"
       :suggestionsCurrentPage="suggestionsCurrentPage"
       @update:suggestionsCurrentPage="suggestionsCurrentPage = $event"
-      :jumpSuggestionsPageInput="jumpSuggestionsPageInput"
-      @update:jumpSuggestionsPageInput="jumpSuggestionsPageInput = $event"
       :isAllSuggestionsSelected="isAllSuggestionsSelected"
       :paginatedSuggestions="paginatedSuggestions"
       :suggestionsTotalPages="suggestionsTotalPages"
       :suggestionsPageSize="suggestionsPageSize"
       :filteredSuggestions="filteredSuggestions"
-      @generate-po="generatePOFromSuggestions"
       @fetch-suggestions="fetchSuggestions"
       @toggle-select-all="toggleSelectAllSuggestions"
       @toggle-select="toggleSuggestionSelect"
@@ -365,7 +396,66 @@
     </SideDrawer>
 
     <!-- 补货详情 Drawer -->
-    
+    <SideDrawer
+      :visible="isSuggestionDrawerVisible"
+      :title="currentSuggestion?.name || tExt.suggestionDetailTitle"
+      :icon="Package"
+      width-class="max-w-[560px]"
+      @close="isSuggestionDrawerVisible = false"
+    >
+      <div v-if="currentSuggestion" class="space-y-5 p-6">
+        <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
+          <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">OEM</p>
+              <p class="mt-1 font-mono font-bold text-accent">{{ currentSuggestion.oem }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ $tv("Marca") }}</p>
+              <p class="mt-1 font-bold text-primary">{{ currentSuggestion.brand || "GENERAL" }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ $tv("Categoría") }}</p>
+              <p class="mt-1 text-secondary">{{ currentSuggestion.category || "—" }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.colStock }}</p>
+              <p class="mt-1 font-mono font-black" :class="currentSuggestion.current_stock <= 5 ? 'text-danger' : 'text-warning'">
+                {{ currentSuggestion.current_stock }}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-line bg-surface p-4">
+          <h4 class="mb-3 text-xs font-bold uppercase tracking-wider text-muted">{{ tExt.suggestionTitle }}</h4>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-secondary">{{ tExt.colSuggestQty }}</span>
+              <span class="font-mono font-black text-success">+ {{ currentSuggestion.suggested_qty }}</span>
+            </div>
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-secondary">{{ tExt.colLastPrice }}</span>
+              <span class="font-mono font-bold text-primary">{{ formatMoney(currentSuggestion.cost_price ?? currentSuggestion.unit_price) }}</span>
+            </div>
+            <div class="flex items-center justify-between border-t border-line pt-3 text-sm">
+              <span class="font-bold text-secondary">{{ tExt.colEstCost }}</span>
+              <span class="font-mono font-black text-accent">{{ formatMoney(currentSuggestion.estimated_cost) }}</span>
+            </div>
+          </div>
+        </section>
+
+        <p class="text-[11px] leading-5 text-muted">{{ tExt.suggestionSubtitle }}</p>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-end gap-3 border-t border-line bg-surface px-6 py-4">
+          <AppButton variant="secondary" size="md" @click="isSuggestionDrawerVisible = false">{{ $tv('Cerrar') }}</AppButton>
+          <AppButton variant="primary" size="md" :icon="Plus" write-action @click="addSuggestionToCart">
+            {{ tExt.addToPo }}
+          </AppButton>
+        </div>
+      </template>
+    </SideDrawer>
 
     <!-- 新建采购单弹窗 -->
     <BaseModal
@@ -788,7 +878,6 @@
 import { ref, onMounted, onUnmounted, computed, watch } from "vue";
 import {
   Package,
-  Search,
   XCircle,
   Trash2,
   Printer,
@@ -855,7 +944,7 @@ const tExt = computed(() => {
     colSupplierDebt: "Deuda Proveedor",
     colItems: "Detalle",
     colStatus: "Estado",
-    colTime: "Hora",
+    colTime: "Fecha",
     actions: "Acciones",
   emptyCurrent: "No hay órdenes pendientes",
     emptyHistory: "No hay historial de órdenes",
@@ -1169,7 +1258,6 @@ const suggestionsList = ref([]);
 const selectedSuggestionIds = ref([]);
 const suggestionsCurrentPage = ref(1);
 const suggestionsPageSize = 10;
-const jumpSuggestionsPageInput = ref(1);
 
 const filteredSuggestions = computed(() => {
   const query = orderSearchQuery.value.trim().toLowerCase();
@@ -1191,21 +1279,11 @@ const paginatedSuggestions = computed(() => {
 
 const resetSuggestionPagination = () => {
   suggestionsCurrentPage.value = 1;
-  jumpSuggestionsPageInput.value = 1;
 };
 
 watch(orderSearchQuery, () => {
   if (activeTab.value === "suggestions") resetSuggestionPagination();
 });
-
-const handleJumpSuggestionsPage = () => {
-  let target = parseInt(jumpSuggestionsPageInput.value);
-  if (isNaN(target)) return;
-  if (target < 1) target = 1;
-  if (target > suggestionsTotalPages.value)
-    target = suggestionsTotalPages.value;
-  suggestionsCurrentPage.value = target;
-};
 
 const isAllSuggestionsSelected = computed(() => {
   if (paginatedSuggestions.value.length === 0) return false;
@@ -1235,10 +1313,6 @@ const toggleSuggestionSelect = (oem) => {
     );
   else selectedSuggestionIds.value.push(oem);
 };
-
-watch(suggestionsCurrentPage, (val) => {
-  jumpSuggestionsPageInput.value = val;
-});
 
 // 抽屉与弹窗状态
 const isOrderDrawerVisible = ref(false);
@@ -1270,7 +1344,10 @@ const procurementTabs = computed(() => [
 
 // 切换 tab 时保留原来的分页重置行为
 const onTabChange = (value) => {
+  if (value === activeTab.value) return;
   activeTab.value = value;
+  // 各 tab 独立检索，切换时清空共享搜索，避免上一页的过滤词污染下一页
+  orderSearchQuery.value = "";
   if (value === "orders") resetOrderPagination();
   if (value === "suggestions") resetSuggestionPagination();
 };

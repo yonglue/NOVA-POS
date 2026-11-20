@@ -1,13 +1,10 @@
 <!-- src/components/SuppliersView.vue -->
 <template>
   <div class="space-y-6">
+    <!-- 顶部操作栏（与 Clientes / Gastos 一致：独立卡片） -->
     <div
-      class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden"
+      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
     >
-      <!-- 顶部操作栏 -->
-      <div
-        class="p-4 md:p-6 border-b border-line flex flex-wrap items-center justify-between gap-4"
-      >
         <div class="flex items-center gap-3 w-full md:w-auto flex-wrap">
           <div class="w-full md:w-72">
             <BaseSearchInput
@@ -77,8 +74,10 @@
             @click="openDetailDrawer(null)"
           >{{ tExt.addBtn }}</AppButton>
         </div>
-      </div>
+    </div>
 
+    <!-- 列表卡片 -->
+    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col">
       <!-- 列表表格（统一走 BaseTable） -->
       <BaseTable
         embedded
@@ -107,7 +106,7 @@
         </template>
 
         <template #cell-actions="{ row }">
-          <div class="flex items-center justify-center gap-2">
+          <div class="flex items-center justify-start gap-2">
             <ActionButton
               icon="FileText"
               color="blue"
@@ -596,9 +595,9 @@ const supplierColumns = computed(() => [
   {
     key: "actions",
     label: t.value.common.actions,
-    align: "center",
-    headerClass: "px-3 text-center",
-    cellClass: "px-3 text-center",
+    align: "left",
+    headerClass: "px-3 text-left",
+    cellClass: "px-3 text-left",
   },
 ]);
 

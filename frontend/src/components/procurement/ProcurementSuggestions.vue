@@ -4,31 +4,6 @@
       
       class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col"
     >
-      <div
-        v-if="selectedSuggestionIds.length > 0"
-        class="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-surface/50 p-4 shrink-0"
-      >
-        <div class="flex items-center gap-4 flex-wrap">
-          
-
-          <transition name="fade">
-            <div
-              v-if="selectedSuggestionIds.length > 0"
-              class="flex items-center gap-3"
-            >
-              <span
-                class="text-xs font-bold text-warning bg-warning/10 px-2 py-1 rounded-md border"
-                >{{ tExt.selected }} {{ selectedSuggestionIds.length }}</span
-              >
-              <AppButton variant="primary" size="sm" @click="$emit('generate-po')">{{ tExt.addToPo }}</AppButton>
-              <AppButton variant="link" size="xs" @click="$emit('update:selectedSuggestionIds', [])">{{ tExt.deselect }}</AppButton>
-            </div>
-          </transition>
-        </div>
-
-
-      </div>
-
       <div class="overflow-x-auto flex-1">
         <BaseTable
           :columns="suggestionColumns"
@@ -76,11 +51,21 @@
           </template>
 
           <template #cell-unit_price="{ row: item }">
-            <span class="font-mono text-xs text-muted">{{ formatMoney(item.unit_price) }}</span>
+            <span class="font-mono text-xs text-muted">{{ formatMoney(item.cost_price ?? item.unit_price) }}</span>
           </template>
 
           <template #cell-estimated_cost="{ row: item }">
             <span class="font-mono font-bold text-primary">{{ formatMoney(item.estimated_cost) }}</span>
+          </template>
+          <template #cell-actions="{ row: item }">
+            <div class="flex items-center justify-end" @click.stop>
+              <ActionButton
+                icon="Eye"
+                color="blue"
+                :tooltip="$tv('Detalle')"
+                @click="$emit('open-drawer', item)"
+              />
+            </div>
           </template>
         </BaseTable>
       </div>
@@ -102,7 +87,7 @@ import BaseTable from "../ui/BaseTable.vue";
 import BasePagination from "../ui/BasePagination.vue";
 import { formatMoney } from "../../utils/money";
 import { PackageSearch } from "lucide-vue-next";
-import AppButton from "../ui/AppButton.vue";
+import ActionButton from "../ui/ActionButton.vue";
 
 const props = defineProps({
   tExt: { type: Object, required: true },
@@ -113,7 +98,6 @@ const props = defineProps({
   filteredSuggestions: { type: Array, required: true },
   selectedSuggestionIds: { type: Array, default: () => [] },
   suggestionsCurrentPage: { type: Number, default: 1 },
-  jumpSuggestionsPageInput: { type: Number, default: 1 },
   suggestionsPageSize: { type: Number, default: 10 },
 });
 
@@ -124,24 +108,15 @@ const suggestionColumns = [
   { key: "suggested_qty", label: "Cant. Sugerida", align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
   { key: "unit_price", label: "Último Costo", align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
   { key: "estimated_cost", label: "Costo Estimado", align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
+  { key: "actions", label: "Acciones", align: "right", headerClass: "px-3 w-24 text-right", cellClass: "px-3 text-right" },
 ];
 
 const emit = defineEmits([
-  'update:selectedSuggestionIds',
   'update:suggestionsCurrentPage',
-  'update:jumpSuggestionsPageInput',
-  'generate-po',
   'fetch-suggestions',
   'toggle-select-all',
   'toggle-select',
   'open-drawer',
 ]);
 
-const handleJumpSuggestionsPage = () => {
-  let target = parseInt(props.jumpSuggestionsPageInput);
-  if (isNaN(target)) return;
-  if (target < 1) target = 1;
-  if (target > props.suggestionsTotalPages) target = props.suggestionsTotalPages;
-  emit('update:suggestionsCurrentPage', target);
-};
 </script>

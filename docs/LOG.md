@@ -9,6 +9,16 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 Compras 页面重构（三 Tab 展示/操作统一）
+- 三个 Tab 统一为「独立工具栏卡片 + 独立表格卡片」：工具栏不再塞在表格卡片内，间距统一 `space-y-6`，与 Clientes / Gastos / Reportes 一致。
+- 订单 Tab：手写搜索框换成共享 `BaseSearchInput`（支持清空/图标/焦点样式），工具栏 padding 对齐其他页；批量操作文案改「Seleccionados N」。
+- 补货 Tab：新增独立工具栏（商品搜索、已选数量、Añadir a Orden、Deseleccionar、Actualizar），选中操作从表格内部移到工具栏；表格增加「Detalle」眼睛操作，行点击/眼睛都能打开详情。
+- 供应商 Tab：工具栏从表格卡片内拆出为独立卡片，搜索/账龄日期/导出/导入/新建与列表面板分离；操作列由居中改为左对齐，按钮数量不同的行左缘不再跳动。
+- 修复补货详情 Drawer：模板里只剩注释、实际抽屉早已丢失，点击行/眼睛无反应；按订单 Drawer 同款结构恢复（OEM/品牌/分类/库存、建议数量、成本、预估金额、Cerrar/Añadir a Orden），并修 `addSuggestionToCart` 落选后可继续生成 PO。
+- 补货「Último Costo」改取 `cost_price`（此前误用售价 `unit_price`，与 Costo Estimado 对不上）；订单时间列标题 `Hora` 改 `Fecha`，与值（日期+时间）一致。
+- 切换 Tab 时清空共享搜索词，避免订单页的过滤条件污染供应商/补货列表。
+- 验证：三 Tab 搜索、行详情、补货选中→加入订单→打开新建 PO 弹窗、订单批量选择、供应商分页与操作列均正常；`ERRORS 0`、无 Vue warning；`npm run build`、`ui:check`、`pytest 296 passed / 4 skipped`。
+
 ### 2026-11-20 全站分页统一（首/末页 + 页码 + 跳页）
 - `BasePagination.vue` 重写为完整分页：首页/上一页/页码窗口（>7 页折叠 1 … cur±2 … last）/下一页/末页 + “Ir a [n] / total”，Enter 与按钮均可跳转，越界自动 clamp；`tx-page-indicator` 与 `tx-page-first/prev/next/last` testid 齐备。
 - 迁移到共享组件的页面：Inventario（Productos）、Clientes、Auditoría、Compras（Órdenes/Historial/Reabastecimiento）、Gastos、Finanzas（每日流水）、Movimientos（Transactions 改「Mostrando …」）、Historial（Inventario）、Proveedores、Reportes（服务端分页）、Cotizaciones（原本完全无分页，新增 20/页）。
