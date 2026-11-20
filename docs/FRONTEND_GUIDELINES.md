@@ -47,7 +47,9 @@
 
 客户端预览单据 PDF 统一用 `components/ui/PdfPreviewModal.vue`（iframe 预览 + Imprimir / Descargar），不要再 `window.open` 后直接 `print()`。
 
-列表/弹窗里的模糊搜索统一用 `utils/searchUtils.js`：`matchSmartSearch` 只做布尔过滤，需要排序时用 `filterBySmartSearch`；不要在组件里另写 `includes`/`filter` 规则。
+列表/弹窗里的模糊搜索统一用 `utils/searchUtils.js`：`filterBySmartSearch` 直接返回「过滤 + 按匹配分排序」的结果（推荐）；只有需要纯布尔判断时才用 `matchSmartSearch`。不要在组件里另写 `includes`/`filter` 规则，也不要在前端另拼一套归一化逻辑。
+
+服务端分页列表（客户/供应商/商品分页/单据）的搜索参数统一走后端 `app/services/search.py`："分页 + count" 用 `search_clauses`，需要排名时用 `search_products` / `order_search_clauses`。
 
 ---
 

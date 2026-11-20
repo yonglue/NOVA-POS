@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 搜索铺开：客户 / 供应商 / 单据
+- `client.search_words`、`suppliers.search_words` 新增列 + `before_flush` 维护；迁移 `c4d8e2f6a1b9` 建列并分批回填（本地已 upgrade）。
+- `app/services/search.py` 增加 `search_clauses(model, q)`（分页列表用，包含式 AND）与 `sql_words/order_search_clauses`（单据归一化，PG `translate+regexp_replace`，SQLite 回退）。
+- 接入点：`GET /api/clients`、`GET /api/suppliers`（新增 `q` 参数）、商品分页 `/api/inventory/parts`、批量调价搜索、POS 历史两处搜索（单号 / 客户 / 明细）。
+- 前端：`PartsView`、`GlobalSearchModal`（商品+客户）、POS 客户选择器全部改为 `filterBySmartSearch` 排序过滤；`ClientsView` 去掉未使用的匹配器导入。
+- 新增用例 `tests/test_search.py` 3 项（客户词串+接口、供应商接口、单据三路命中）。
+
 ### 2026-11-20 商品搜索：词前缀 + 数字字母切分
 - 新增 `app/utils/search_text.py`（归一化/切词）与 `app/services/search.py`（前缀 AND + 排序 + 模糊兜底），`GET /api/parts/search` 改走统一服务。
 - `Product.search_words` 新增列，`before_flush` 自动维护；迁移 `b6d4e2f1a9c3` 建列并分批回填。

@@ -61,8 +61,11 @@ RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 3
 - **匹配**：查询切词后，每个词只需是某个词的前缀，顺序不限、全部命中；前缀不中退回词内包含，连写串（OEM 尾号/条码）再兜一层。
 - **排序**：条码/OEM 完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先。`0` 分即不匹配。
 - **索引字段**：`Product.search_words` 由 `before_flush` 事件统一维护（任何写入路径都不会漏），旧数据由迁移 `b6d4e2f1a9c3` 分批回填；默认品牌（GENERAL）和占位分类不进索引，避免噪音词。
-- **已接入**：商品（`GET /api/parts/search`、POS 本地搜索、商品列表、全局搜索、盘点/批量、移动扫码）。
-- **未接入**：客户、供应商、单据搜索仍走旧 `ILIKE`，下一步按同一规则迁移。
+- **已接入**：
+  - 商品：`GET /api/parts/search`（前缀 + 打分）、商品列表/全局搜索/POS/移动端分页（`search_clauses` 包含式 AND）。
+  - 客户 / 供应商：`client.search_words`、`suppliers.search_words`（同一 `before_flush` 维护）；`GET /api/clients?q=`、`GET /api/suppliers?q=` 走 `search_clauses`。
+  - 单据：`order_search_clauses` 覆盖单号 / 客户名 / 明细商品名或 OEM，PG 侧用 `translate + regexp_replace` 现算归一化串（不依赖 `unaccent` 扩展），SQLite 退回 `lower + replace`。
+- **两套过滤口径**：需要 `count` + 稳定分页的列表用 `search_clauses`（每个词包含式 AND，不排序）；POS/搜索面板/选择框用 `search_products` / `filterBySmartSearch`（前缀 + 打分排序 + 模糊兜底）。
 
 ## 打印代理：暂停（唯一结论）
 2026-10-28 起停用。当前仓库已无 print-agent 后端代码。
