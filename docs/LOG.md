@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 逾期看板 + 送货单
+- 新增 `app/services/receivables.py`（按客户聚合逾期单，业务日口径）；接口 `GET /api/pos/receivables/overdue`。
+- 新增 `doc_pdf.build_delivery_note_pdf`（NOTA DE ENTREGA：只印数量、双签收）；接口 `GET /api/pos/orders/{id}/delivery-note`。
+- 前端：`PosReceivablesModal`（汇总 + 客户聚合 + 展开明细 + WhatsApp 催款）、POS 顶部 `Vencidos (N)` 入口、历史每行送货单按钮 + `PdfPreviewModal` 预览。
+- 测试：`tests/test_receivables_delivery.py` 4 项（分组/排除已付与退货/接口/送货单 PDF 文本且不含金额）。
+
 ### 2026-11-20 赊账显示闭环（面板 / 历史 / 打印）
 - 后端：结账响应补 `payment_status / due_date / payment_terms / client_debt_after`；历史列表补 `due_date / client_id`；幂等响应同步补字段。
 - 结账面板：三格金额（应收/实收/挂账）+ 客户额度与可用额度 + 到期日预览 + `Todo a crédito` + 挂账时按钮改为 `Confirmar y Fiar`；未选客户不能挂账。

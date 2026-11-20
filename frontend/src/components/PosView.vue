@@ -85,7 +85,9 @@
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
       @open-recall="openRecallModal"
+      :overdueCount="overdueSummary.clients_count || 0"
       @open-history="openHistoryModal"
+      @open-overdue="openOverdueModal"
       @open-quotations="openQuotationHistoryModal"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
@@ -163,6 +165,7 @@
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
       @thermal="reprintOrderTicket"
+      @delivery="previewDeliveryNote"
       @return="confirmReturnOrder"
     />
 
@@ -666,6 +669,23 @@
   />
 
   <!-- 结账成功提示动画 -->
+
+    <!-- 逾期应收看板 -->
+    <PosReceivablesModal
+      v-model:visible="overdueModalVisible"
+      :loading="overdueLoading"
+      :summary="overdueSummary"
+      :company-name="systemConfig?.company_name || ''"
+      @refresh="fetchOverdue"
+    />
+
+    <!-- 送货单 / 签收单 A4 预览 -->
+    <PdfPreviewModal
+      v-model:visible="pdfPreviewVisible"
+      :src="pdfPreviewUrl"
+      :title="pdfPreviewTitle"
+      :filename="pdfPreviewName"
+    />
 </template>
 
 <script setup>
@@ -675,6 +695,8 @@ import { formatMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosTopBar from "./pos/PosTopBar.vue";
+import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
+import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import PosItemPreview from "./pos/PosItemPreview.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";
@@ -1808,6 +1830,70 @@ const openHistoryModal = async () => {
   historyModalVisible.value = true;
 };
 
+// ── 逾期应收看板 ──────────────────────────────────────────────
+const overdueModalVisible = ref(false);
+const overdueLoading = ref(false);
+const overdueSummary = ref({
+  as_of: "",
+  clients: [],
+  clients_count: 0,
+  orders_count: 0,
+  total_overdue_usd: 0,
+});
+
+const fetchOverdue = async () => {
+  overdueLoading.value = true;
+  try {
+    const res = await apiFetch("/api/pos/receivables/overdue");
+    if (!res.ok) throw new Error("No se pudo cargar cuentas vencidas");
+    overdueSummary.value = await res.json();
+  } catch (e) {
+    showToast(e.message || tExt.value.toastCheckoutError, "error");
+  } finally {
+    overdueLoading.value = false;
+  }
+};
+
+const openOverdueModal = () => {
+  overdueModalVisible.value = true;
+  fetchOverdue();
+};
+
+// ── 送货单 / 签收单 A4 ─────────────────────────────────────────
+const pdfPreviewVisible = ref(false);
+const pdfPreviewUrl = ref("");
+const pdfPreviewName = ref("");
+const pdfPreviewTitle = ref("");
+let pdfPreviewObjectUrl = "";
+
+const releasePdfPreview = () => {
+  if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
+  pdfPreviewObjectUrl = "";
+  pdfPreviewUrl.value = "";
+};
+
+watch(pdfPreviewVisible, (open) => {
+  if (!open) releasePdfPreview();
+});
+
+const previewDeliveryNote = async (order) => {
+  const orderId = order?.dbId;
+  if (!orderId) return;
+  try {
+    const res = await apiFetch(`/api/pos/orders/${orderId}/delivery-note`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
+    pdfPreviewObjectUrl = URL.createObjectURL(blob);
+    pdfPreviewUrl.value = pdfPreviewObjectUrl;
+    pdfPreviewName.value = `entrega_${order.orderId || orderId}.pdf`;
+    pdfPreviewTitle.value = `${localize("Nota de entrega")} ${order.orderId || orderId}`;
+    pdfPreviewVisible.value = true;
+  } catch (e) {
+    showToast(e.message || tExt.value.toastCheckoutError, "error");
+  }
+};
+
 const isPrintingA4 = ref(false);
 
 const printA4Pdf = async (record) => {
@@ -2360,6 +2446,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
         });
     }
     fetchCompletedOrders().catch(() => {});
+    fetchOverdue().catch(() => {});
   } catch (err) {
     showToast(err.message || tExt.value.toastCheckoutError, "error");
   } finally {
@@ -2511,6 +2598,7 @@ onMounted(() => {
 
   focusSearch();
   fetchCompletedOrders();
+  fetchOverdue();
   fetchSystemSettings();
   fetchHeldOrders();
 });

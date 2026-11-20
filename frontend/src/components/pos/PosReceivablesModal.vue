@@ -1,0 +1,167 @@
+<!-- src/components/pos/PosReceivablesModal.vue -->
+<template>
+  <BaseModal
+    :visible="visible"
+    :title="$tv('Cuentas por cobrar vencidas')"
+    size="lg"
+    @update:visible="$emit('update:visible', $event)"
+  >
+    <div class="flex flex-col gap-4 min-h-[320px]">
+      <!-- 汇总 -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="rounded-xl border border-line bg-surface-raised px-4 py-3">
+          <div class="text-[10px] font-bold uppercase text-muted tracking-wider">{{ $tv("Total vencido") }}</div>
+          <div class="font-mono font-black text-danger text-2xl leading-tight">
+            {{ formatMoney(summary.total_overdue_usd || 0) }}
+          </div>
+        </div>
+        <div class="rounded-xl border border-line bg-surface-raised px-4 py-3">
+          <div class="text-[10px] font-bold uppercase text-muted tracking-wider">{{ $tv("Clientes") }}</div>
+          <div class="font-mono font-black text-primary text-2xl leading-tight">{{ summary.clients_count || 0 }}</div>
+        </div>
+        <div class="rounded-xl border border-line bg-surface-raised px-4 py-3">
+          <div class="text-[10px] font-bold uppercase text-muted tracking-wider">{{ $tv("Facturas") }}</div>
+          <div class="font-mono font-black text-primary text-2xl leading-tight">{{ summary.orders_count || 0 }}</div>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-muted font-bold">
+        {{ $tv("Corte") }}: <span class="font-mono text-secondary">{{ summary.as_of || "-" }}</span>
+        · {{ $tv("Solo se listan facturas con saldo y fecha de vencimiento pasada") }}
+      </div>
+
+      <AppEmptyState
+        v-if="!loading && !(summary.clients || []).length"
+        :icon="CheckCircle2"
+        :title="$tv('Sin cuentas vencidas')"
+        :description="$tv('Todas las facturas a crédito están al día.')"
+      />
+
+      <div v-else class="flex flex-col gap-2">
+        <div
+          v-for="row in summary.clients"
+          :key="row.client_id || row.client_name"
+          class="rounded-xl border border-danger/30 bg-danger/5 overflow-hidden"
+        >
+          <div class="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer" @click="toggle(row)">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold text-primary truncate">{{ row.client_name }}</span>
+                <span class="px-2 py-0.5 rounded border border-danger/40 bg-danger/10 text-danger text-[10px] font-black">
+                  {{ row.max_days_overdue }} {{ $tv("días") }}
+                </span>
+                <span v-if="row.phone" class="text-[11px] text-muted font-mono">{{ row.phone }}</span>
+              </div>
+              <div class="text-[11px] text-muted font-mono mt-1">
+                {{ $tv("Vence desde") }}: {{ row.oldest_due }} ·
+                {{ $tv("Deuda total cliente") }}: {{ formatMoney(row.debt) }} /
+                {{ formatMoney(row.credit_limit) }}
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="font-mono font-black text-danger">{{ formatMoney(row.overdue_amount) }}</div>
+              <AppButton
+                v-if="row.phone"
+                variant="secondary"
+                size="sm"
+                :icon="MessageCircle"
+                :tooltip="$tv('Enviar recordatorio por WhatsApp')"
+                @click.stop="openWhatsApp(row)"
+              />
+              <ChevronDown
+                :size="16"
+                class="text-muted transition-transform"
+                :class="expanded.has(row.client_id || row.client_name) ? 'rotate-180' : ''"
+              />
+            </div>
+          </div>
+
+          <div v-if="expanded.has(row.client_id || row.client_name)" class="border-t border-danger/20 bg-surface">
+            <div
+              v-for="order in row.orders"
+              :key="order.order_id"
+              class="grid grid-cols-12 gap-2 items-center px-4 py-2 text-[11px] border-b border-line/40 last:border-0"
+            >
+              <span class="col-span-3 font-mono font-bold text-accent">{{ order.order_no }}</span>
+              <span class="col-span-2 font-mono text-muted">{{ order.due_date }}</span>
+              <span class="col-span-2 font-mono" :class="order.days_overdue > 0 ? 'text-danger font-bold' : 'text-muted'">
+                {{ order.days_overdue > 0 ? order.days_overdue + "d" : "-" }}
+              </span>
+              <span class="col-span-2 font-mono text-secondary">{{ formatMoney(order.paid_usd) }}</span>
+              <span class="col-span-2 font-mono font-bold text-primary">{{ formatMoney(order.total_usd) }}</span>
+              <span class="col-span-1 text-right font-mono font-black text-danger">{{ formatMoney(order.outstanding_usd) }}</span>
+            </div>
+            <div class="px-4 py-2 text-[10px] text-muted font-mono grid grid-cols-12 gap-2">
+              <span class="col-span-3">{{ $tv("Factura") }}</span>
+              <span class="col-span-2">{{ $tv("Vence") }}</span>
+              <span class="col-span-2">{{ $tv("Atraso") }}</span>
+              <span class="col-span-2">{{ $tv("Abonado") }}</span>
+              <span class="col-span-2">{{ $tv("Total") }}</span>
+              <span class="col-span-1 text-right">{{ $tv("Saldo") }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <template #footer>
+      <AppButton variant="secondary" size="md" :loading="loading" @click="$emit('refresh')">
+        {{ $tv("Actualizar") }}
+      </AppButton>
+      <AppButton variant="primary" size="md" class="ml-auto" @click="$emit('update:visible', false)">
+        {{ $tv("Cerrar") }}
+      </AppButton>
+    </template>
+  </BaseModal>
+</template>
+
+<script setup>
+import { ref, computed, watch } from "vue";
+import { ChevronDown, MessageCircle, CheckCircle2 } from "lucide-vue-next";
+import BaseModal from "../ui/BaseModal.vue";
+import AppButton from "../ui/AppButton.vue";
+import AppEmptyState from "../ui/AppEmptyState.vue";
+import { formatMoney } from "../../utils/money";
+import { localize } from "../../composables/useI18n";
+
+const props = defineProps({
+  visible: Boolean,
+  loading: Boolean,
+  summary: { type: Object, default: () => ({ clients: [] }) },
+  companyName: { type: String, default: "" },
+});
+const emit = defineEmits(["update:visible", "refresh"]);
+
+const expanded = ref(new Set());
+const toggle = (row) => {
+  const key = row.client_id || row.client_name;
+  const next = new Set(expanded.value);
+  next.has(key) ? next.delete(key) : next.add(key);
+  expanded.value = next;
+};
+
+watch(
+  () => props.visible,
+  (open) => {
+    if (!open) return;
+    // 打开时默认展开最久逾期的一个客户，减少一次点击
+    const rows = props.summary?.clients || [];
+    expanded.value = new Set(rows.length && rows[0] ? [rows[0].client_id || rows[0].client_name] : []);
+  },
+);
+
+const moneyText = (value) => formatMoney(value || 0, { withSymbol: true });
+
+const openWhatsApp = (row) => {
+  const digits = String(row.phone || "").replace(/\D/g, "");
+  if (!digits) return;
+  // 本地号码 0412xxxxxxx → 国际格式 58412xxxxxxx
+  const intl = digits.startsWith("58") ? digits : "58" + digits.replace(/^0/, "");
+  const text =
+    `Hola ${row.client_name}, le escribimos de ${props.companyName || "la empresa"}. ` +
+    `Su cuenta presenta un saldo vencido de ${moneyText(row.overdue_amount)} ` +
+    `(${row.orders.length} factura(s), la más antigua vencida hace ${row.max_days_overdue} días). ` +
+    `Por favor indíquenos cuándo puede realizar el abono. Gracias.`;
+  window.open(`https://wa.me/${intl}?text=${encodeURIComponent(text)}`, "_blank");
+};
+</script>

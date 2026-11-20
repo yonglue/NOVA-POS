@@ -159,6 +159,15 @@
                 @click.stop="$emit('thermal', order)"
               />
               <AppButton
+                variant="secondary"
+                size="sm"
+                icon-only
+                :icon="Truck"
+                :tooltip="$tv('Nota de entrega (A4)')"
+                data-testid="pos-delivery-btn"
+                @click.stop="$emit('delivery', order)"
+              />
+              <AppButton
                 v-if="order.status !== 'REFUNDED'"
                 variant="ghost"
                 size="sm"
@@ -208,7 +217,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { History, Search, FileText, Printer, Receipt, Undo2, CheckCircle2, X } from "lucide-vue-next";
+import { History, Search, FileText, Printer, Receipt, Undo2, CheckCircle2, X, Truck } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
@@ -227,7 +236,7 @@ const props = defineProps({
   visible: Boolean,
   orders: Array,
 });
-const emit = defineEmits(["close", "reprint", "return", "preview", "thermal"]);
+const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "delivery"]);
 
 const { t } = useI18n();
 

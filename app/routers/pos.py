@@ -8,6 +8,7 @@ from typing import Optional
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -33,6 +34,12 @@ import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 from app.services.audit import log_action
 import json
+import os
+
+from app.config import UPLOAD_DIR
+from app.services.config_service import read_system_settings
+from app.services.doc_pdf import build_delivery_note_pdf
+from app.services.receivables import overdue_summary, business_today
 
 router = APIRouter(tags=["POS 收银"])
 
@@ -649,3 +656,46 @@ def get_pos_orders_paginated(
             "pending": int(pending_count),
         },
     }
+
+
+@router.get("/api/pos/orders/{order_id}/delivery-note")
+def get_delivery_note_pdf(
+    order_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """送货单/签收单（A4，不含金额），赊销出货时打给客户签字。"""
+    order = session.get(Order, order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
+
+    items = session.exec(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    client_obj = session.get(Client, order.client_id) if order.client_id else None
+    pdf_path = os.path.join(UPLOAD_DIR, f"entrega_{order.order_no}.pdf")
+    build_delivery_note_pdf(
+        pdf_path=pdf_path,
+        order=order,
+        items=items,
+        client_obj=client_obj,
+        settings=read_system_settings(session),
+        vendor_name=actor.username,
+    )
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="PDF generation failed")
+    return FileResponse(pdf_path, media_type="application/pdf")
+
+
+@router.get("/api/pos/receivables/overdue")
+def get_overdue_receivables(
+    as_of: Optional[str] = Query(None, description="业务截止日 YYYY-MM-DD，缺省今天（委内瑞拉）"),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """应收逾期看板：按客户聚合已过期未结清的销售单。"""
+    target = business_today()
+    if as_of:
+        try:
+            target = datetime.strptime(as_of, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    return overdue_summary(session, target)

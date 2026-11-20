@@ -10,6 +10,7 @@ import { User,
   Keyboard,
   History,
   FileText,
+  AlertTriangle,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { useI18n, localize } from "../../composables/useI18n";
@@ -35,12 +36,14 @@ defineProps({
   isConnected: { type: Boolean, default: false },
   currentDateTime: { type: String, default: "" },
   bcvRate: { type: Number, default: 1 },
+  overdueCount: { type: Number, default: 0 },
 });
 
 defineEmits([
   "open-client-modal",
   "open-recall",
   "open-history",
+  "open-overdue",
   "open-quotations",
   "open-shift",
   "open-help",
@@ -117,6 +120,18 @@ defineEmits([
         @click="$emit('open-history')"
       >
         {{ t.pos.salesHistory }}
+      </AppButton>
+      <!-- 到期赊账：有逾期才亮红，没逾期也留入口备查 -->
+      <AppButton
+        variant="secondary"
+        size="sm"
+        :icon="AlertTriangle"
+        :class="overdueCount > 0 ? 'text-danger border-danger/40' : 'text-muted'"
+        data-testid="pos-overdue-btn"
+        :tooltip="$tv('Cuentas por cobrar vencidas')"
+        @click="$emit('open-overdue')"
+      >
+        {{ $tv("Vencidos") }}<span v-if="overdueCount > 0" class="ml-1 font-black">({{ overdueCount }})</span>
       </AppButton>
       <AppButton
         variant="secondary"

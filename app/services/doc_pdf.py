@@ -483,6 +483,96 @@ def build_order_pdf(
     )
 
 
+DELIVERY_COLUMNS = (
+    ("SKU / OEM", 0.20, "left"),
+    ("Descripción", 0.50, "left"),
+    ("Cant.", 0.14, "center"),
+    ("Unidad", 0.16, "center"),
+)
+
+
+def _delivery_rows(items) -> list:
+    """送货单只出数量，不出价格（避免把成本/售价带到客户手上）。"""
+    rows = []
+    for item in items:
+        oem = str(_field(item, "oem", "") or "")
+        name = str(_field(item, "name", "") or "")
+        qty = float(_field(item, "quantity", 0) or 0)
+        unit_code = str(_field(item, "unit_code", "") or "").strip().casefold()
+        if unit_code in {"box", "caja", "packaging"}:
+            unit = "Caja"
+        elif unit_code:
+            unit = unit_code[:1].upper() + unit_code[1:]
+        else:
+            unit = "Und."
+        rows.append([oem, name, f"{qty:g}", unit])
+    return rows
+
+
+def build_delivery_note_pdf(
+    *,
+    pdf_path: str,
+    order,
+    items: Sequence,
+    client_obj=None,
+    settings=None,
+    vendor_name: Optional[str] = None,
+) -> None:
+    """送货单 / 签收单（A4）：赊销出货时客户签收用，不含金额与价格。"""
+    company_dict = company_from_settings(settings)
+    created = getattr(order, "created_at", None)
+    date_text = created.strftime("%Y/%m/%d %H:%M") if hasattr(created, "strftime") else ve_now()
+
+    client_lines = [
+        f"{getattr(order, 'client_name', '') or 'Cliente General'}",
+        f"RIF: {getattr(client_obj, 'rif', '') or '-'}" if client_obj else "",
+        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}" if client_obj else "",
+        f"Dirección: {getattr(client_obj, 'address', '') or '-'}" if client_obj else "",
+    ]
+    company_lines = [
+        f"RIF: {company_dict['rif'] or '-'}",
+        f"Dirección: {company_dict['address'] or '-'}",
+        f"Teléfono: {company_dict['phone'] or '-'}",
+        f"Email: {company_dict['email']}" if company_dict.get("email") else "",
+        f"Despachado por: {vendor_name}" if vendor_name else "",
+    ]
+
+    rows = _delivery_rows(items)
+    total_units = sum(float(row[2].replace(",", "")) for row in rows) if rows else 0.0
+    totals = [
+        ("Líneas", str(len(rows)), False),
+        ("Unidades totales", f"{total_units:g}", True),
+    ]
+
+    build_a4_document(
+        pdf_path=pdf_path,
+        title="NOTA DE ENTREGA",
+        doc_no=f"Nro: {getattr(order, 'order_no', '-')}",
+        meta_lines=[
+            f"Fecha: {date_text}",
+            f"Pedido: {getattr(order, 'order_no', '-')}",
+            "Documento de entrega — no sustituye factura",
+        ],
+        company=company_dict,
+        left_title="EMPRESA",
+        left_lines=company_lines,
+        right_title="CLIENTE",
+        right_lines=client_lines,
+        columns=DELIVERY_COLUMNS,
+        rows=rows,
+        totals=totals,
+        notes=(
+            "CONDICIONES",
+            [
+                "Recibido conforme: se verificó cantidad y estado de la mercancía.",
+                "Este documento no es una factura fiscal ni genera cobro por sí mismo.",
+            ],
+        ),
+        signatures=["Entregado por", "Recibido por (Nombre / Firma)", "Fecha de recepción"],
+        footer_note="Documento de control interno — generado por TOS ERP",
+    )
+
+
 def build_purchase_order_pdf(
     *,
     pdf_path: str,
