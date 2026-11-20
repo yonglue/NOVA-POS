@@ -104,69 +104,6 @@
       </div>
     </div>
 
-    <!-- 应付账款概览横幅 -->
-    <div
-      class="bg-surface rounded-xl p-4 sm:p-5 border border-line shadow-sm hover:border-accent  transition-colors duration-200"
-    >
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="font-bold text-primary text-base flex items-center gap-2">
-          <ClipboardList :size="16" class="text-accent dark:text-accent" />
-          {{ tExt.payablesTitle }}
-        </h3>
-        <AppButton
-          variant="link"
-          size="xs"
-          @click="$emit('navigate', 'procurement')"
-        >
-          {{ tExt.viewDetails }} →
-        </AppButton>
-      </div>
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="bg-surface-raised/50 border border-line rounded-lg p-3">
-          <div
-            class="text-[10px] font-bold text-danger  uppercase tracking-wider mb-1"
-          >
-            {{ tExt.payablesTotal }}
-          </div>
-          <div class="font-mono font-black text-danger  text-xl">
-            {{ formatMoney(payablesStats.total) }}
-          </div>
-        </div>
-        <div
-          class="bg-surface-raised/50 border border-line rounded-lg p-3"
-        >
-          <div
-            class="text-[10px] font-bold text-warning  uppercase tracking-wider mb-1"
-          >
-            {{ tExt.payablesDueSoon }}
-          </div>
-          <div class="font-mono font-black text-warning  text-xl">
-            {{ formatMoney(payablesStats.dueSoon) }}
-          </div>
-        </div>
-        <div class="bg-surface-raised/50 border border-line rounded-lg p-3">
-          <div
-            class="text-[10px] font-bold text-secondary uppercase tracking-wider mb-1"
-          >
-            {{ tExt.payablesOverdue }}
-          </div>
-          <div class="font-mono font-black text-primary text-xl">
-            {{ formatMoney(payablesStats.overdue) }}
-          </div>
-        </div>
-        <div class="bg-surface-raised/50 border border-line rounded-lg p-3">
-          <div
-            class="text-[10px] font-bold text-secondary uppercase tracking-wider mb-1"
-          >
-            {{ tExt.payablesSuppliers }}
-          </div>
-          <div class="font-mono font-black text-primary text-xl">
-            {{ payablesStats.count }}
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- 动态趋势图 -->
     <div class="bg-surface rounded-xl p-5 border border-line shadow-sm">
       <div class="flex items-center justify-between mb-4">
@@ -197,7 +134,6 @@ import {
   ShoppingCart,
   Zap,
   Boxes,
-  ClipboardList,
   Wallet,
   Receipt,
 } from "lucide-vue-next";
@@ -272,47 +208,8 @@ const summary = ref({
   avg_ticket_delta_pct: null,
 });
 
-// === 应付账款概览 ===
-const payablesStats = ref({ total: 0, dueSoon: 0, overdue: 0, count: 0 });
-const payablesLoading = ref(false);
-
-const loadPayables = async () => {
-  payablesLoading.value = true;
-  try {
-    const params = new URLSearchParams();
-    if (trendEnd.value) params.set("as_of", trendEnd.value);
-    const res = await apiFetch(`/api/suppliers/aging-report?${params.toString()}`);
-    if (res && res.ok) {
-      const arr = await res.json();
-      if (Array.isArray(arr)) {
-        let total = 0,
-          dueSoon = 0,
-          overdue = 0,
-          count = 0;
-        for (const sup of arr) {
-          total += sup.total_debt || 0;
-          dueSoon += sup.current_due || 0;
-          overdue += sup.total_overdue || 0;
-          count += 1;
-        }
-        payablesStats.value = {
-          total: Math.round(total * 100) / 100,
-          dueSoon: Math.round(dueSoon * 100) / 100,
-          overdue: Math.round(overdue * 100) / 100,
-          count,
-        };
-      }
-    }
-  } catch (e) {
-    // 静默失败
-  } finally {
-    payablesLoading.value = false;
-  }
-};
-
 onMounted(() => {
   loadSummary();
-  loadPayables();
   loadTrend();
 });
 

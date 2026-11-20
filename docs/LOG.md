@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 首页与 POS 细节统一
+- 首页移除「Resumen de Cuentas por Pagar」整块，应付信息只在采购/供应商页呈现。
+- POS 客户选择弹窗与新建客户弹窗改 `BaseModal`（xl/5xl、右上关闭、footer 按钮区），与历史/帮助/报价弹窗同一外壳；弹窗内 ESC 只关弹窗，不再连带弹「退出收银台」。
+- POS 与批发开单支持 ESC 退出确认：POS 弹「¿Salir de Caja?」并回到后台；Mayorista 弹「¿Salir de Mayorista?」并退回 POS 收银台。批发界面打开时 POS 层不再拦截 ESC（避免弹错对话框）；商品搜索框有内容时 ESC 优先清空/收下拉。
+- POS 商品区去掉 `border-white/60` 玻璃边，改语义 `border-line/80` + `shadow-sm`，暗色/亮色都不再出现白边。
+- POS 顶部汇率改为与首页一致的 BCV 胶囊（银行图标 + 数值 + Bs/USD + 刷新），刷新按钮复用首页 `refreshBcvRate`。
 ### 2026-11-20 关账渠道口径 + 全量演示数据
 - `daily-close` 的现金箱改为「真实拆分优先，支付方式兜底」：拆分全 0 或缺失时按 `payment_method` + 本单实收（`paid_at_sale_usd`）入账；`Fiado/Crédito/Abono` 一律不进箱（回款走 `ClientPaymentRecord` 段）；老单据 `paid_at_sale=0` 但 `payment_status=PAID` 按总额兜底。顺手修掉 Bs 开支按当日汇率二次换算的尾差。
 - 报表中心「Resumen」补齐 8 张 KPI 卡（净收入 / 毛利 / 净利 / 订单 / 应收 / 应付 / 库存成本 / 低库存），此前只渲染 Top 5 商品，页面大半空白；卡片文案沿用已有 `cards/cardSub` 三语文案。

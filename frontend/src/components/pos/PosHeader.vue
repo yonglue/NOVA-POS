@@ -9,6 +9,8 @@ import { User,
   Calendar,
   Keyboard,
   History,
+  Landmark,
+  RefreshCw,
   FileText,
   AlertTriangle,
   Truck,
@@ -37,6 +39,7 @@ defineProps({
   isConnected: { type: Boolean, default: false },
   currentDateTime: { type: String, default: "" },
   bcvRate: { type: Number, default: 1 },
+  isBcvRefreshing: { type: Boolean, default: false },
   overdueCount: { type: Number, default: 0 },
 });
 
@@ -50,6 +53,7 @@ defineEmits([
   "open-shift",
   "open-help",
   "confirm-exit",
+  "refresh-rate",
 ]);
 </script>
 
@@ -98,12 +102,31 @@ defineEmits([
         </svg>
       </div>
 
-      <span class="text-sm font-bold text-secondary">{{
-        currentDateTime
-      }}</span>
-      <span class="text-sm text-success font-mono font-bold"
-        >{{ t.dashboard.bcvLabel }}: {{ bcvRate }}</span
+      <span class="text-sm font-bold text-secondary">{{ currentDateTime }}</span>
+
+      <!-- BCV 汇率胶囊：与首页顶部保持一致 -->
+      <div
+        class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs"
+        :title="$tv('Tasa BCV')"
       >
+        <span class="flex h-5 w-5 items-center justify-center rounded-md bg-accent/10 text-accent">
+          <Landmark :size="13" :stroke-width="2" />
+        </span>
+        <span class="text-[9px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
+        <span class="font-mono text-[12px] font-bold text-primary">
+          {{ Number(bcvRate || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+        </span>
+        <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
+        <button
+          type="button"
+          class="ml-0.5 flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent/10 hover:text-accent disabled:opacity-50"
+          :title="$tv('Actualizar tasa BCV')"
+          :disabled="isBcvRefreshing"
+          @click="$emit('refresh-rate')"
+        >
+          <RefreshCw :size="12" :class="isBcvRefreshing ? 'animate-spin' : ''" />
+        </button>
+      </div>
 
       
     </div>

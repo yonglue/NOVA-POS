@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { X, ShoppingCart, User, Calendar, MapPin, FileText, Printer, Loader2 } from 'lucide-vue-next';
 import PosCartTable from './PosCartTable.vue';
 import PdfPreviewModal from '../ui/PdfPreviewModal.vue';
+import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
 import { filterBySmartSearch } from '../../utils/searchUtils';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
@@ -16,6 +17,42 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close', 'refresh']);
+
+/* ───────── ESC 退出确认 ───────── */
+const exitConfirmVisible = ref(false);
+const requestExit = () => {
+  exitConfirmVisible.value = true;
+};
+const handleEsc = (e) => {
+  if (e.key !== 'Escape') return;
+  if (clientOpen.value) {
+    clientOpen.value = false;
+    e.preventDefault();
+    return;
+  }
+  if (previewVisible.value) {
+    previewVisible.value = false;
+    e.preventDefault();
+    return;
+  }
+  if (exitConfirmVisible.value) {
+    exitConfirmVisible.value = false;
+    e.preventDefault();
+    return;
+  }
+  if (document.querySelector('.erp-modal-content')) return;
+  const active = document.activeElement;
+  // 搜索框里还有内容时，ESC 先用于清空/收起下拉
+  if (
+    active &&
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) &&
+    String(active.value || '').trim()
+  )
+    return;
+  exitConfirmVisible.value = true;
+};
+onMounted(() => window.addEventListener('keydown', handleEsc));
+onBeforeUnmount(() => window.removeEventListener('keydown', handleEsc));
 
 /* ───────── 本地购物车（与 POS 购物车互不干扰）───────── */
 const cartItems = ref([]);
@@ -192,7 +229,7 @@ const openDeliveryNote = async (orderId) => {
         <h2 class="text-base font-semibold text-primary">Pedido mayorista</h2>
         <span class="text-xs text-muted">Crédito · Nota de entrega</span>
       </div>
-      <button class="p-2 rounded hover:bg-surface-muted text-muted" @click="emit('close')">
+      <button class="p-2 rounded hover:bg-surface-muted text-muted" @click="requestExit">
         <X class="w-5 h-5" />
       </button>
     </header>
@@ -362,6 +399,15 @@ const openDeliveryNote = async (orderId) => {
     >
       {{ toast }}
     </div>
+
+    <ConfirmDialog
+      :visible="exitConfirmVisible"
+      icon="⚠"
+      title="¿Salir de Mayorista?"
+      message="Volverá a la caja POS. El pedido mayorista sin guardar se perderá."
+      @cancel="exitConfirmVisible = false"
+      @confirm="emit('close')"
+    />
 
     <PdfPreviewModal
       v-if="previewVisible"

@@ -238,6 +238,7 @@
             :quoteClientId="quoteClientId"
             :quoteClientName="quoteClientName"
             :bcvRate="bcvRate"
+            :isBcvRefreshing="isBcvRefreshing"
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
             @add-to-cart="addToCart"
@@ -248,6 +249,7 @@
               fetchClients();
             "
             @exit-pos="handleExitPos"
+            @refresh-bcv="refreshBcvRate"
             @clear-cart="cartItems = []"
             @refresh-clients="fetchClients"
           />

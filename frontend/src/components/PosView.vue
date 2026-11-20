@@ -84,6 +84,8 @@
       :isConnected="isConnected"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
+      :isBcvRefreshing="isBcvRefreshing"
+      @refresh-rate="$emit('refresh-bcv')"
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
       @open-history="openHistoryModal"
@@ -100,7 +102,7 @@
     <div class="flex-1 flex overflow-hidden p-2 gap-2">
       <!-- 左侧：商品搜索与购物车 -->
       <div
-        class="flex-1 flex flex-col bg-surface/75 backdrop-blur-xl rounded-xl border border-white/60 overflow-hidden shadow-lg"
+        class="flex-1 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm"
       >
         <PosCartTable
         @select-item="(index) => (selectedCartIndex = index)"
@@ -195,44 +197,30 @@
       @close="helpModalVisible = false"
     />
 
-    <!-- 客户快速搜索 Modal -->
-    <div
-      v-if="clientModalVisible"
-      @click.self="clientModalVisible = false"
-      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-[60] p-6 cursor-pointer"
+    <!-- 客户快速搜索 Modal（统一 BaseModal 外壳） -->
+    <BaseModal
+      v-model:visible="clientModalVisible"
+      size="xl"
+      panel-class="max-w-5xl"
+      body-class="p-0"
+      :title="tExt.clientModalTitle"
     >
-      <div
-        class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full max-h-[82vh] min-h-[360px] overflow-hidden border border-line/80 flex flex-col cursor-default"
-      >
-        <!-- 弹窗头部 -->
-        <div
-          class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
-        >
-          <div class="flex items-center gap-3">
-            <h3
-              class="font-extrabold text-base text-primary flex items-center gap-2"
-            >
-              <span>{{ tExt.clientModalTitle }}</span>
-            </h3>
-            <span
-              class="text-[11px] bg-surface-muted text-muted px-2.5 py-0.5 rounded-full font-mono"
-            >
-              {{ $tv('↑↓ Navegar | Enter Seleccionar | Esc Cerrar') }}
-            </span>
-          </div>
-          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="clientModalVisible = false" />
+      <template #header>
+        <div class="flex items-center gap-3 min-w-0">
+          <h3 class="font-extrabold text-base text-primary truncate">
+            {{ tExt.clientModalTitle }}
+          </h3>
+          <span class="hidden sm:inline text-[11px] bg-surface-muted text-muted px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
+            {{ $tv('↑↓ Navegar | Enter Seleccionar | Esc Cerrar') }}
+          </span>
         </div>
+      </template>
 
-        <!-- 弹窗内容 -->
-        <div
-          class="flex-1 flex flex-col overflow-hidden min-h-0 bg-surface-raised/20 p-5"
-        >
-          <div class="space-y-4 shrink-0">
-            <!-- 搜索框 -->
+      <div class="flex flex-col min-h-0">
+        <div class="px-6 pt-5 pb-4 border-b border-line/60 bg-surface-raised/20 shrink-0">
+          <div class="space-y-4">
             <div class="relative">
-              <div
-                class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none"
-              >
+              <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                 <Search class="h-5 w-5 text-muted" />
               </div>
               <input
@@ -245,7 +233,6 @@
               />
             </div>
 
-            <!-- 散客一键直通快捷栏 -->
             <div class="flex items-center justify-between px-1">
               <AppButton
                 variant="ghost"
@@ -273,324 +260,247 @@
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- 客户列表 -->
-          <div class="flex-1 min-h-0 overflow-y-auto mt-4 space-y-3 pb-4">
-            <div
-              v-for="(c, idx) in filteredModalClients"
-              :key="c.id"
-              :data-testid="'pos-client-item-' + c.id"
-              @click="selectClient(c)"
-              @mouseenter="modalSelectedIndex = idx"
-              :class="[
-                modalSelectedIndex === idx
-                  ? 'border-accent ring-2 ring-accent/20 bg-accent/5'
-                  : 'border-line/80 bg-surface',
-                isClientOverLimit(c) ? 'border-transparent bg-danger/10' : '',
-                'p-4 rounded-xl border cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6',
-              ]"
-            >
-              <div class="flex items-center gap-4 w-[35%] shrink-0">
-                <div
-                  class="w-12 h-12 rounded-full bg-surface-muted flex items-center justify-center shrink-0"
-                >
-                  <Building2 :size="20" class="text-muted" />
-                </div>
-                <div class="flex flex-col truncate">
-                  <span class="font-bold text-base text-primary truncate">{{
-                    c.store_name || c.name
-                  }}</span>
-                  <span
-                    class="text-xs text-muted font-medium flex flex-wrap gap-2 mt-1"
-                  >
-                    <span v-if="c.store_name" class="truncate">{{
-                      c.name
-                    }}</span>
-                    <span v-if="c.phone" class="truncate">{{ c.phone }}</span>
-                    <span v-if="c.rif" class="truncate font-mono"
-                      >ID: {{ c.rif }}</span
-                    >
-                  </span>
-                </div>
+        <div class="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-3">
+          <div
+            v-for="(c, idx) in filteredModalClients"
+            :key="c.id"
+            :data-testid="'pos-client-item-' + c.id"
+            @click="selectClient(c)"
+            @mouseenter="modalSelectedIndex = idx"
+            :class="[
+              modalSelectedIndex === idx
+                ? 'border-accent ring-2 ring-accent/20 bg-accent/5'
+                : 'border-line/80 bg-surface',
+              isClientOverLimit(c) ? 'border-transparent bg-danger/10' : '',
+              'p-4 rounded-xl border cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6',
+            ]"
+          >
+            <div class="flex items-center gap-4 w-[35%] shrink-0">
+              <div class="w-12 h-12 rounded-full bg-surface-muted flex items-center justify-center shrink-0">
+                <Building2 :size="20" class="text-muted" />
               </div>
-
-              <div
-                class="flex-1 flex flex-col min-w-0 border-l border-line/50 pl-6"
-              >
-                <div class="flex flex-wrap gap-1.5 mb-1">
-                  <span
-                    class="px-2 py-0.5 bg-surface-muted text-secondary text-[10px] font-bold rounded"
-                  >
-                    {{ c.client_type || "Regular" }}
-                  </span>
-                  <span
-                    v-if="c.is_special_taxpayer"
-                    class="px-2 py-0.5 bg-warning/10 text-warning  text-[10px] font-bold rounded border"
-                  >
-                    {{ "Contribuyente Especial" }}
-                  </span>
-                  <span
-                    v-if="isClientOverLimit(c)"
-                    class="px-2 py-0.5 bg-danger/15 text-danger  text-[10px] font-black rounded border animate-pulse"
-                  >
-                    {{ $tv('Crédito Excedido') }}
-                  </span>
-                </div>
-                <span class="text-xs text-muted truncate">{{
-                  c.address || $tv('No hay dirección')
-                }}</span>
-              </div>
-
-              <div
-                class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-line/50 pl-6"
-              >
-                <div class="flex flex-col items-end gap-0.5">
-                  <span
-                    class="text-[10px] text-muted font-bold uppercase tracking-wider"
-                    >{{ $tv('Deuda Actual') }}</span
-                  >
-                  <span
-                    :class="Number(c.debt) > 0 ? 'text-danger ' : 'text-muted'"
-                    class="font-black font-mono text-base"
-                  >
-                    {{ formatMoney(c.debt) }}
-                  </span>
-                  <span class="text-[9px] text-muted font-medium"
-                    >{{ $tv('Límite') }}: {{ formatMoney(c.credit_limit || 500)
-                    }}</span
-                  >
-                </div>
-                <AppButton
-                  variant="primary"
-                  size="sm"
-                  class="shrink-0"
-                  @click.stop="selectClient(c)"
-                >
-                  {{
-                    modalSelectedIndex === idx
-                      ? "⏎ Elegir"
-                      : tExt.clientSelectBtn
-                  }}
-                </AppButton>
+              <div class="flex flex-col truncate">
+                <span class="font-bold text-base text-primary truncate">{{ c.store_name || c.name }}</span>
+                <span class="text-xs text-muted font-medium flex flex-wrap gap-2 mt-1">
+                  <span v-if="c.store_name" class="truncate">{{ c.name }}</span>
+                  <span v-if="c.phone" class="truncate">{{ c.phone }}</span>
+                  <span v-if="c.rif" class="truncate font-mono">ID: {{ c.rif }}</span>
+                </span>
               </div>
             </div>
 
-            <div
-              v-if="filteredModalClients.length === 0"
-              class="min-h-[220px] flex flex-col items-center justify-center text-muted text-sm font-bold gap-3 py-8"
-            >
-              <div class="w-14 h-14 rounded-2xl bg-surface-muted flex items-center justify-center">
-                <User :size="26" class="text-muted/60" />
+            <div class="flex-1 flex flex-col min-w-0 border-l border-line/50 pl-6">
+              <div class="flex flex-wrap gap-1.5 mb-1">
+                <span class="px-2 py-0.5 bg-surface-muted text-secondary text-[10px] font-bold rounded">
+                  {{ c.client_type || "Regular" }}
+                </span>
+                <span
+                  v-if="c.is_special_taxpayer"
+                  class="px-2 py-0.5 bg-warning/10 text-warning text-[10px] font-bold rounded border border-warning/30"
+                >
+                  {{ "Contribuyente Especial" }}
+                </span>
+                <span
+                  v-if="isClientOverLimit(c)"
+                  class="px-2 py-0.5 bg-danger/15 text-danger text-[10px] font-black rounded border border-danger/30"
+                >
+                  {{ $tv('Crédito Excedido') }}
+                </span>
               </div>
-              <span v-if="clientFilterQuery.trim()">{{ tExt.clientNotFound }}</span>
-              <div v-else class="text-center">
-                <p class="text-primary">{{ $tv('No hay clientes registrados') }}</p>
-                <p class="text-xs text-muted font-medium mt-1">{{ $tv('Use Cliente General o cree un cliente nuevo.') }}</p>
+              <span class="text-xs text-muted truncate">{{ c.address || $tv('No hay dirección') }}</span>
+            </div>
+
+            <div class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-line/50 pl-6">
+              <div class="flex flex-col items-end gap-0.5">
+                <span class="text-[10px] text-muted font-bold uppercase tracking-wider">{{ $tv('Deuda Actual') }}</span>
+                <span
+                  :class="Number(c.debt) > 0 ? 'text-danger' : 'text-muted'"
+                  class="font-black font-mono text-base"
+                >
+                  {{ formatMoney(c.debt) }}
+                </span>
+                <span class="text-[9px] text-muted font-medium">{{ $tv('Límite') }}: {{ formatMoney(c.credit_limit || 500) }}</span>
               </div>
-              <AppButton
-                v-if="clientFilterQuery.trim()"
-                variant="primary"
-                size="md"
-                :icon="Plus"
-                @click="prepareCreateClient(clientFilterQuery)"
-              >
-                {{ tExt.createThisClient }} (Enter)
+              <AppButton variant="primary" size="sm" class="shrink-0" @click.stop="selectClient(c)">
+                {{ modalSelectedIndex === idx ? "⏎ Elegir" : tExt.clientSelectBtn }}
               </AppButton>
             </div>
           </div>
-        </div>
 
-        <div
-          class="px-6 py-4 border-t border-line bg-surface-raised/50 flex items-center justify-between shrink-0"
-        >
+          <div
+            v-if="filteredModalClients.length === 0"
+            class="min-h-[220px] flex flex-col items-center justify-center text-muted text-sm font-bold gap-3 py-8"
+          >
+            <div class="w-14 h-14 rounded-2xl bg-surface-muted flex items-center justify-center">
+              <User :size="26" class="text-muted/60" />
+            </div>
+            <span v-if="clientFilterQuery.trim()">{{ tExt.clientNotFound }}</span>
+            <div v-else class="text-center">
+              <p class="text-primary">{{ $tv('No hay clientes registrados') }}</p>
+              <p class="text-xs text-muted font-medium mt-1">{{ $tv('Use Cliente General o cree un cliente nuevo.') }}</p>
+            </div>
+            <AppButton
+              v-if="clientFilterQuery.trim()"
+              variant="primary"
+              size="md"
+              :icon="Plus"
+              @click="prepareCreateClient(clientFilterQuery)"
+            >
+              {{ tExt.createThisClient }} (Enter)
+            </AppButton>
+          </div>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="flex items-center justify-between">
           <span class="text-xs text-secondary font-mono font-bold">
             {{ $tv("Encontrados:") }}
-            <strong class="text-primary">{{
-              filteredModalClients.length
-            }}</strong>
+            <strong class="text-primary">{{ filteredModalClients.length }}</strong>
           </span>
           <AppButton variant="secondary" size="md" @click="clientModalVisible = false">
             {{ t.common.cancel }} (Esc)
           </AppButton>
         </div>
-      </div>
-    </div>
+      </template>
+    </BaseModal>
 
-    <!-- 新建客户 Modal -->
-    <div
-      v-if="newClientModalVisible"
-      @click.self="closeNewClientModal"
-      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-[60] p-6"
+    <!-- 新建客户 Modal（统一 BaseModal 外壳） -->
+    <BaseModal
+      v-model:visible="newClientModalVisible"
+      size="md"
+      :title="tExt.createClientTitle"
+      body-class="p-5 space-y-4"
+      @close="closeNewClientModal"
     >
-      <div
-        class="bg-surface rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-hidden border border-line flex flex-col animate-in zoom-in-95 duration-150"
-      >
-        <div
-          class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
-        >
-          <h3 class="font-extrabold text-base text-primary">
-            {{ tExt.createClientTitle }}
-          </h3>
-          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="closeNewClientModal" />
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colName }} *</label>
+        <input
+          v-model="newClientForm.name"
+          type="text"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary"
+          :placeholder="$tv('Ej: Empresa Ejemplo C.A.')"
+        />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Código Cliente") }}</label>
+        <input
+          v-model="newClientForm.client_code"
+          type="text"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+          :placeholder="$tv('Ej: CLI-001')"
+        />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Tienda") }}</label>
+        <input
+          v-model="newClientForm.store_name"
+          type="text"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
+          :placeholder="$tv('Ej: Sucursal Centro')"
+        />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colPhone }}</label>
+        <div class="flex">
+          <span class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-line bg-surface-muted text-muted text-sm font-mono font-bold">+58</span>
+          <input
+            v-model="newClientForm.phone"
+            @input="formatPhoneNumber"
+            type="text"
+            maxlength="10"
+            class="flex-1 w-full bg-surface-raised border border-line rounded-r-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+            placeholder="4121234567"
+          />
         </div>
-        <div class="p-5 space-y-4 overflow-y-auto min-h-0">
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1"
-              >{{ t.clients.colName }} *</label
-            ><input
-              v-model="newClientForm.name"
-              type="text"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary"
-              :placeholder="$tv('Ej: Empresa Ejemplo C.A.')"
-            />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">{{
-              $tv("Código Cliente")
-            }}</label>
-            <input
-              v-model="newClientForm.client_code"
-              type="text"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-              :placeholder="$tv('Ej: CLI-001')"
-            />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">{{
-              $tv("Tienda")
-            }}</label>
-            <input
-              v-model="newClientForm.store_name"
-              type="text"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
-              :placeholder="$tv('Ej: Sucursal Centro')"
-            />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">{{
-              t.clients.colPhone
-            }}</label>
-            <div class="flex">
-              <span
-                class="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-line bg-surface-muted text-muted text-sm font-mono font-bold"
-                >+58</span
-              >
-              <input
-                v-model="newClientForm.phone"
-                @input="formatPhoneNumber"
-                type="text"
-                maxlength="10"
-                class="flex-1 w-full bg-surface-raised border border-line rounded-r-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-                placeholder="4121234567"
-              />
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">{{
-              t.clients.colRif
-            }}</label>
-            <div class="flex gap-2">
-              <select
-                v-model="newClientForm.rif_type"
-                class="w-20 bg-surface-raised border border-line rounded-xl px-2 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary cursor-pointer"
-              >
-                <option value="V">V</option>
-                <option value="E">E</option>
-                <option value="J">J</option>
-                <option value="G">G</option>
-              </select>
-              <input
-                v-model="newClientForm.rif_number"
-                @input="formatRifNumber"
-                type="text"
-                maxlength="9"
-                class="flex-1 w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-                placeholder="12345678"
-              />
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">{{
-              t.clients.colAddress
-            }}</label>
-            <input
-              v-model="newClientForm.address"
-              type="text"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
-              :placeholder="$tv('Ej: Av. Principal, Valencia')"
-            />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">{{
-              $tv("Límite de Crédito ($)")
-            }}</label>
-            <input
-              v-model.number="newClientForm.credit_limit"
-              type="number"
-              min="0"
-              step="0.01"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-              placeholder="500.00"
-            />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">{{
-              $tv("Plazo (Días)")
-            }}</label>
-            <input
-              v-model.number="newClientForm.payment_terms"
-              type="number"
-              min="0"
-              step="1"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
-              placeholder="30"
-            />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">{{
-              t.clients.colType
-            }}</label>
-            <select
-              v-model="newClientForm.client_type"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
-            >
-              <option value="Regular">{{ tExt.clientTypeRegular }}</option>
-              <option value="Mayorista">{{ tExt.clientTypeMayorista }}</option>
-              <option value="Especial">{{ tExt.clientTypeEspecial }}</option>
-            </select>
-          </div>
-          <label
-            for="specialTax"
-            class="flex items-center gap-2.5 py-1 cursor-pointer select-none"
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colRif }}</label>
+        <div class="flex gap-2">
+          <select
+            v-model="newClientForm.rif_type"
+            class="w-20 bg-surface-raised border border-line rounded-xl px-2 py-2.5 text-sm outline-none focus:border-accent font-bold text-primary cursor-pointer"
           >
-            <input
-              id="specialTax"
-              type="checkbox"
-              v-model="newClientForm.is_special_taxpayer"
-              class="w-4 h-4 rounded border-line accent-[var(--color-accent)] cursor-pointer"
-            />
-            <span class="text-xs font-semibold text-secondary">{{
-              tExt.isSpecialTaxpayer
-            }}</span>
-          </label>
+            <option value="V">V</option>
+            <option value="E">E</option>
+            <option value="J">J</option>
+            <option value="G">G</option>
+          </select>
+          <input
+            v-model="newClientForm.rif_number"
+            @input="formatRifNumber"
+            type="text"
+            maxlength="9"
+            class="flex-1 w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+            placeholder="12345678"
+          />
         </div>
-        <div
-          class="p-5 border-t border-line flex justify-end gap-3 bg-surface-raised/50 shrink-0"
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colAddress }}</label>
+        <input
+          v-model="newClientForm.address"
+          type="text"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent text-primary"
+          :placeholder="$tv('Ej: Av. Principal, Valencia')"
+        />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Límite de Crédito ($)") }}</label>
+        <input
+          v-model.number="newClientForm.credit_limit"
+          type="number"
+          min="0"
+          step="0.01"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+          placeholder="500.00"
+        />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Plazo (Días)") }}</label>
+        <input
+          v-model.number="newClientForm.payment_terms"
+          type="number"
+          min="0"
+          step="1"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+          placeholder="30"
+        />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ t.clients.colType }}</label>
+        <select
+          v-model="newClientForm.client_type"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-semibold text-primary cursor-pointer"
         >
+          <option value="Regular">{{ tExt.clientTypeRegular }}</option>
+          <option value="Mayorista">{{ tExt.clientTypeMayorista }}</option>
+          <option value="Especial">{{ tExt.clientTypeEspecial }}</option>
+        </select>
+      </div>
+      <label for="specialTax" class="flex items-center gap-2.5 py-1 cursor-pointer select-none">
+        <input
+          id="specialTax"
+          type="checkbox"
+          v-model="newClientForm.is_special_taxpayer"
+          class="w-4 h-4 rounded border-line accent-[var(--color-accent)] cursor-pointer"
+        />
+        <span class="text-xs font-semibold text-secondary">{{ tExt.isSpecialTaxpayer }}</span>
+      </label>
+
+      <template #footer>
+        <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click="closeNewClientModal">
             {{ t.common.cancel }}
           </AppButton>
-          <AppButton
-            variant="primary"
-            size="md"
-            :loading="isSavingClient"
-            @click="saveNewClient"
-          >
+          <AppButton variant="primary" size="md" :loading="isSavingClient" @click="saveNewClient">
             {{ t.common.save }}
           </AppButton>
         </div>
-      </div>
-    </div>
+      </template>
+    </BaseModal>
 
     <ConfirmDialog
       :visible="exitConfirmVisible"
@@ -853,6 +763,7 @@ const props = defineProps({
   quoteClientId: { type: [Number, String], default: null },
   quoteClientName: { type: String, default: "" },
   bcvRate: Number,
+  isBcvRefreshing: { type: Boolean, default: false },
   currentDateTime: String,
   currentUser: Object,
 });
@@ -863,6 +774,7 @@ const emit = defineEmits([
   "exit-pos",
   "clear-cart",
   "refresh-clients",
+  "refresh-bcv",
 ]);
 
 const deskSearchQuery = ref("");
@@ -882,6 +794,17 @@ const updateCart = (newCart) => {
 };
 const activeItemRef = ref(null);
 const exitConfirmVisible = ref(false);
+let lastModalCloseAt = 0;
+let modalOpenAtEsc = false;
+const markModalClosed = () => {
+  lastModalCloseAt = Date.now();
+};
+// 捕获阶段先记下"按下 ESC 的那一刻是否有弹窗"，避免 Radix 先卸载弹窗导致误判
+const captureEscState = (e) => {
+  if (e.key === "Escape") {
+    modalOpenAtEsc = !!document.querySelector(".erp-modal-content");
+  }
+};
 
 const itemInputQuantities = ref([]);
 
@@ -2522,6 +2445,23 @@ const handleGlobalKeydown = (e) => {
     } else if (checkoutModalVisible.value) {
       checkoutModalVisible.value = false;
       handled = true;
+    } else if (
+      !document.querySelector(".erp-modal-content") &&
+      !modalOpenAtEsc &&
+      !wholesaleVisible.value &&
+      Date.now() - lastModalCloseAt > 300
+    ) {
+      // 没有弹窗时：ESC 询问是否退出收银台（商品搜索框有内容时让位于下拉/清空逻辑）
+      const active = document.activeElement;
+      const editingCartSearch =
+        active &&
+        active.tagName === "INPUT" &&
+        active.value.trim() &&
+        String(active.placeholder || "").toUpperCase().includes("BUSCAR");
+      if (!editingCartSearch) {
+        exitConfirmVisible.value = true;
+        handled = true;
+      }
     }
 
     if (handled) {
@@ -2621,6 +2561,8 @@ const handleKeydown = (e) => {
 onMounted(() => {
   window.addEventListener("keydown", handleKeydown);
   window.addEventListener("keydown", handleGlobalKeydown);
+  document.addEventListener("erp:modal-closed", markModalClosed);
+  document.addEventListener("keydown", captureEscState, true);
 
   focusSearch();
   fetchCompletedOrders();
@@ -2632,6 +2574,8 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
   window.removeEventListener("keydown", handleGlobalKeydown);
+  document.removeEventListener("erp:modal-closed", markModalClosed);
+  document.removeEventListener("keydown", captureEscState, true);
   if (toastTimer) clearTimeout(toastTimer);
 
   // 额外清理，防止异步请求回调到已销毁的组件上

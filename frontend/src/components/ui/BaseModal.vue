@@ -34,7 +34,13 @@ const sizeClass = computed(
 
 function setOpen(v) {
   emit("update:visible", v);
-  if (!v) emit("close");
+  if (!v) {
+    emit("close");
+    // 通知页面层：刚刚有弹窗因 ESC/点击关闭，避免同一次 ESC 又触发"退出确认"
+    if (typeof document !== "undefined") {
+      document.dispatchEvent(new CustomEvent("erp:modal-closed"));
+    }
+  }
 }
 </script>
 
