@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-19 小票与 A4 单据收口
+- **小票**：新建 `frontend/src/utils/print/receipt.js` 作为唯一 80mm 渲染器（模型归一 + 转义 + 缺失字段不出行 + 补打 COPIA 标记）；删除 `utils/pos/receipt.js`、`PosView` 的 DOM 打印区与两处不可达预览弹窗，原生 `<button>` 再减。
+- **历史补打**：`PosHistoryModal` 新增 80mm 补打动作，不再用 A4 PDF 打热敏纸；接口补 `paymentSplits` / `operator` / `totalBs` 以便还原支付明细。
+- **A4**：新增 `app/services/doc_pdf.py`（A4、统一抬头/双方信息/合计/页码），订单、报价单、采购单全部改由它出 PDF；删除 `ProcurementCenterView` 的前端 A4 排版与 `@media print`，改为拉 `/api/purchase-orders/{id}/pdf`。
+- **数据**：`PurchaseOrder.bcv_rate` 下单汇率快照（迁移 `e3c9b1d4f2a7`），A4 重打不再随打印日汇率漂移。
+- 测试：新增 `tests/test_purchase_order_pdf.py`；`test_pos_a4_download` 等 11 项 PDF 相关用例通过。
+
 ### 2026-11-19 定位表述统一：行业通用
 - README、PROJECT_HANDOFF 的产品定位句由「汽配 / FMCG」改为「**行业通用**零售与批发，不绑定具体行业」
 - 2026-11-13 条目标题的「汽配通用化」改为「行业通用化」（只换行业词，事实不变）

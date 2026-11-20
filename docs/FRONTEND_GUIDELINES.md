@@ -40,6 +40,11 @@
 
 小票、条码、标签这类"必须白纸黑字"的区域，加 `receipt-paper` 类（`style.css` 第 5 节），否则暗色模式下会变成深底。
 
+**打印单据只允许两种实现（2026-11-19）**：
+1. 80mm 小票：`utils/print/receipt.js` 的 `renderThermalHtml()`，经隐藏 iframe 打印；不得在页面里再拼一套小票 DOM，也不得依赖后端出票（离线要能打）。
+2. A4 单据：后端 `app/services/doc_pdf.py` 生成 PDF，前端拉流后开窗打印；不得在前端用 `@media print` 自绘 A4 表格。
+金额在小票里走 `utils/money.js`（`formatMoney` / `formatBsAmount`），不要在渲染器里另写千分位。
+
 ---
 
 ## 2. 圆角：只有两档

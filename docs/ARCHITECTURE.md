@@ -39,6 +39,21 @@ IndexedDB + online event + request_id 幂等。财务交易禁止自动合并。
 机器指纹 MachineGuid+主板+CPU（不用 MAC）→ SHA256 前 16 位
 RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 30 分钟仅告警
 
+## 单据与打印（2026-11-19）
+### 小票（80mm）
+- **唯一渲染器**：`frontend/src/utils/print/receipt.js` 的 `renderThermalHtml()`。结账、历史补打、预览都走它，禁止再手写小票 DOM。
+- 数据先经 `buildReceiptModel()` 归一：缺失字段不出行，不打印 `0.00` 占位；用户文本必须转义。
+- 固定西语（对客单据），不随界面语言切换；纸宽 80mm、可打印区 72mm、`@page margin: 0`。
+- 补打统一加 `COPIA / REIMPRESIÓN` 标记；补打入口与原件走同一个渲染器。
+- 离线必须能出票：渲染在前端完成，不依赖后端接口。
+
+### A4
+- **唯一出单源**：`app/services/doc_pdf.py`，固定 A4；抬头、双方信息、明细、合计、备注、签名、`Página x de y` 都在这里。
+- 已接入：销售订单（`build_order_pdf`）、报价单（`build_quotation_pdf`）、采购单（`build_purchase_order_pdf`，端点 `/api/purchase-orders/{id}/pdf`）。
+- 前端不得再自行拼 A4 版式（原 `ProcurementCenterView` 的 `a4-table` 已删除），只负责拉 PDF 并调用浏览器打印。
+- 采购单金额以 `PurchaseOrder.bcv_rate`（下单汇率快照）为准，重打不随打印日汇率漂移；快照缺失时单据上标注「No registrada」。
+- 客户/供应商对账单仍为独立 landscape 版式（内容形态不同），不并入 A4 单据模板。
+
 ## 打印代理：暂停（唯一结论）
 2026-10-28 起停用。当前仓库已无 print-agent 后端代码。
 前端开关在 `frontend/src/composables/usePrintAgent.js` → `PRINT_ENABLED = false`；
