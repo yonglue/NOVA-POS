@@ -3,7 +3,7 @@
 > 日期：2026-11-20  
 > 本地源码：`/Users/elias/tos-erp`  
 > 当前分支：`feat/refactor-procurement-ui`  
-> 当前 HEAD：`2f05967 style: polish dashboard, finance cards and POS empty states`  
+> 当前 HEAD：`41a4533 chore: consolidate offline installer, trial licensing and handoff docs`  
 > 版本：`4.5.0`
 
 ---
@@ -358,11 +358,12 @@ http://服务器局域网IP:8000
 - 远程：`https://github.com/yonglue/TOS-ERP.git`
 - 远程默认分支：`main`
 - 本地当前分支：`feat/refactor-procurement-ui`
-- 本地 HEAD：`2f05967`
+- 本地 HEAD：`41a4533`
 - 远程 `main`：`25693bc`
 - 本地 HEAD 与远程 `main` **没有共同祖先**
-- 本地 HEAD 相对远程 `main`：50 个本地提交 / 279 个远程提交
-- 远程 `feat/refactor-procurement-ui` 比本地少 38 个提交，可 fast-forward
+- 本地 HEAD 相对远程 `main`：51 个本地提交 / 279 个远程提交
+- 远程 `feat/refactor-procurement-ui` 与本地 HEAD 一致
+- 远程 `release/20261120` 已创建，指向本地 HEAD
 
 含义：
 
