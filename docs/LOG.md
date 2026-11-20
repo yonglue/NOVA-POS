@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-17
+最后核对：2026-11-20
 
 ## 当前版本
 - 后端 `4.5.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,15 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-11-20 全站分页统一（首/末页 + 页码 + 跳页）
+- `BasePagination.vue` 重写为完整分页：首页/上一页/页码窗口（>7 页折叠 1 … cur±2 … last）/下一页/末页 + “Ir a [n] / total”，Enter 与按钮均可跳转，越界自动 clamp；`tx-page-indicator` 与 `tx-page-first/prev/next/last` testid 齐备。
+- 迁移到共享组件的页面：Inventario（Productos）、Clientes、Auditoría、Compras（Órdenes/Historial/Reabastecimiento）、Gastos、Finanzas（每日流水）、Movimientos（Transactions 改「Mostrando …」）、Historial（Inventario）、Proveedores、Reportes（服务端分页）、Cotizaciones（原本完全无分页，新增 20/页）。
+- 此前只有上一页/下一页的页面（Gastos、Movimientos、Historial、Finanzas、Reabastecimiento）与只有左右箭头的 Reportes 一并补齐，全站分页信息文案统一为「Mostrando X a Y de N …」。
+- Compras「Reabastecimiento」空选中状态下的空 header 条（p-6 留白）改为选中后才显示；表格贴顶，消除白块。
+- 清理 `phrasebook` 中已无引用的 `Cotización v1.0` 死键，全局版本只剩后端 `4.5.0` 一个来源。
+- 实机验证（1500×1000，admin/es）：Productos 558→末页 541-558、跳 7 = 121-140；Clientes 80→61-80；Gastos 246→241-246；Compras Historial 140→131-140、跳 8 = 71-80；Cotizaciones 108→101-108；Auditoría 500、Proveedores 25、Movimientos 13680、Historial 500、Finanzas 200、Reportes 279 均末页可达；`ERRORS 0`。
+- 回归：`npm run build`、`npm run ui:check` 通过；`pytest` 296 passed / 4 skipped。
 
 ### 2026-11-20 采购操作列 + 全局版本号
 - 采购单列表操作列：`justify-center` → `justify-start`，有/无「Anular」的行按钮左缘对齐；列头改左对齐。

@@ -95,24 +95,20 @@
         </BaseTable>
     
     <!-- 分页器 -->
-    <div v-if="totalPages > 1" class="flex flex-wrap items-center justify-between gap-4 mt-4 px-2 py-3 bg-surface rounded-xl border border-line">
-      <span class="text-xs text-muted font-bold">
-        {{ localizeTemplate('Mostrando {start} - {end} de {total} gastos', { start: (currentPage - 1) * pageSize + 1, end: Math.min(currentPage * pageSize, filteredExpenses.length), total: filteredExpenses.length }) }}
-      </span>
-      
-      <div class="flex items-center gap-1.5">
-        <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="handlePageChange(currentPage - 1)">
-          {{ $tv('Anterior') }}
-        </AppButton>
-        
-        <span class="px-3 py-1 font-mono font-bold text-primary text-xs">
-          {{ currentPage }} / {{ totalPages }}
-        </span>
-        
-        <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="handlePageChange(currentPage + 1)">
-          {{ $tv('Siguiente') }}
-        </AppButton>
-      </div>
+    <div v-if="totalPages > 1" class="mt-4 overflow-hidden rounded-xl border border-line bg-surface">
+      <BasePagination
+        :currentPage="currentPage"
+        :totalPages="totalPages"
+        :totalItems="filteredExpenses.length"
+        :infoText="
+          localizeTemplate('Mostrando {start} - {end} de {total} gastos', {
+            start: (currentPage - 1) * pageSize + 1,
+            end: Math.min(currentPage * pageSize, filteredExpenses.length),
+            total: filteredExpenses.length,
+          })
+        "
+        @change-page="handlePageChange($event)"
+      />
     </div>
 
       </div>
@@ -377,6 +373,7 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import ActionButton from "./ui/ActionButton.vue";
 

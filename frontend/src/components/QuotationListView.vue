@@ -39,9 +39,11 @@
         />
       </div>
 
+      <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs flex flex-col">
       <BaseTable
+        embedded
         :columns="columns"
-        :data="filteredQuotations"
+        :data="paginatedQuotations"
         :emptyText="activeTab === 'pending' ? $tv('No hay cotizaciones pendientes') : $tv('No hay historial de cotizaciones')"
         minWidth="min-w-[900px]"
       >
@@ -114,6 +116,23 @@
           </div>
         </template>
       </BaseTable>
+
+      <div v-if="totalPages > 1">
+        <BasePagination
+          :currentPage="currentPage"
+          :totalPages="totalPages"
+          :totalItems="filteredQuotations.length"
+          :infoText="
+            localizeTemplate('Mostrando {start} a {end} de {total}', {
+              start: (currentPage - 1) * pageSize + 1,
+              end: Math.min(currentPage * pageSize, filteredQuotations.length),
+              total: filteredQuotations.length,
+            }) + ' ' + $tv('Cotizaciones')
+          "
+          @change-page="currentPage = $event"
+        />
+      </div>
+      </div>
     </div>
   </div>
 
@@ -145,6 +164,7 @@ import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -181,6 +201,9 @@ const columns = computed(() => [
   { key: "action", label: localize("Acción"), headerClass: "px-3 w-32 text-center", cellClass: "px-3 text-center", align: "center" }
 ]);
 
+const currentPage = ref(1);
+const pageSize = 20;
+
 const filteredQuotations = computed(() => {
   // 1. 先按 Tab 过滤（根据是否转单）
   let list = quotations.value;
@@ -196,6 +219,21 @@ const filteredQuotations = computed(() => {
   return list.filter(
     item => item.quotation_no.toLowerCase().includes(q) || item.client_name.toLowerCase().includes(q)
   );
+});
+
+const totalPages = computed(
+  () => Math.ceil(filteredQuotations.value.length / pageSize) || 1,
+);
+const paginatedQuotations = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return filteredQuotations.value.slice(start, start + pageSize);
+});
+
+watch([activeTab, searchQuery, quoteStart, quoteEnd], () => {
+  currentPage.value = 1;
+});
+watch(totalPages, (tp) => {
+  if (currentPage.value > tp) currentPage.value = tp;
 });
 
 const fetchQuotations = async () => {

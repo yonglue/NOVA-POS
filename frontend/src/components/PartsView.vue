@@ -200,30 +200,20 @@
       </BaseTable>
 
       <!-- 分页 -->
-      <div v-if="totalPages > 1" class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
-        <span class="text-muted font-medium">
-          {{
-            localizeTemplate("Mostrando {start} a {end} de {total} productos", {
+      <div v-if="totalPages > 1">
+        <BasePagination
+          :currentPage="currentPage"
+          :totalPages="totalPages"
+          :totalItems="filteredParts.length"
+          :infoText="
+            localizeTemplate('Mostrando {start} a {end} de {total} productos', {
               start: (currentPage - 1) * pageSize + 1,
               end: Math.min(currentPage * pageSize, filteredParts.length),
               total: filteredParts.length,
             })
-          }}
-        </span>
-        <div class="flex items-center gap-3">
-          <div class="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2 py-1 shadow-xs">
-            <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
-            <input
-              type="number" min="1" :max="totalPages" v-model.number="jumpPageInput" @keyup.enter="handleJumpPage"
-              class="w-10 text-center font-mono font-bold text-accent bg-transparent outline-none text-xs"
-            />
-            <span class="text-muted text-[11px]">/ {{ totalPages }}</span>
-          </div>
-          <div class="flex items-center gap-1">
-            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">{{ $tv('Anterior') }}</AppButton>
-            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">{{ $tv('Siguiente') }}</AppButton>
-          </div>
-        </div>
+          "
+          @change-page="currentPage = $event"
+        />
       </div>
     </div>
 
@@ -347,6 +337,7 @@ import PartReadView from "./parts/PartReadView.vue";
 import PartEditForm from "./parts/PartEditForm.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import { formatMoney } from "../utils/money";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseModal from "./ui/BaseModal.vue";

@@ -77,17 +77,21 @@
         </template>
       </BaseTable>
 
-      <!-- 简化的分页器 (避免依赖 BasePagination 传参错误) -->
-      <div v-if="totalPages > 1" class="flex items-center justify-between pt-4">
-        <span class="text-sm text-muted">
-          {{ localizeTemplate('Mostrando {start} a {end} de {total} registros', { start: (currentPage - 1) * pageSize + 1, end: Math.min(currentPage * pageSize, filteredLogs.length), total: filteredLogs.length }) }}<span class="hidden">
-          {{ Math.min(currentPage * pageSize, filteredLogs.length) }} 
-          </span>
-        </span>
-        <div class="flex gap-2">
-          <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">{{ $tv('Anterior') }}</AppButton>
-          <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">{{ $tv('Siguiente') }}</AppButton>
-        </div>
+      <!-- 分页 -->
+      <div v-if="totalPages > 1">
+        <BasePagination
+          :currentPage="currentPage"
+          :totalPages="totalPages"
+          :totalItems="filteredLogs.length"
+          :infoText="
+            localizeTemplate('Mostrando {start} a {end} de {total} registros', {
+              start: (currentPage - 1) * pageSize + 1,
+              end: Math.min(currentPage * pageSize, filteredLogs.length),
+              total: filteredLogs.length,
+            })
+          "
+          @change-page="currentPage = $event"
+        />
       </div>
     </section>
 
@@ -116,6 +120,7 @@ import { localizeTemplate } from "../composables/useI18n";
 import { computed, onMounted, ref, watch } from "vue";
 import BaseModal from "./ui/BaseModal.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import AppButton from "./ui/AppButton.vue";
 import { History, RefreshCw } from "lucide-vue-next";

@@ -211,50 +211,21 @@
         </template>
       </BaseTable>
 
-      <!-- 第四层：分页组件 -->
-      <div
-        v-if="totalPages > 1"
-        class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs"
-      >
-        <span class="text-muted font-medium">
-          {{ localizeTemplate('Mostrando {start} a {end} de {total}', {
-            start: (currentPage - 1) * pageSize + 1,
-            end: Math.min(currentPage * pageSize, filteredClients.length),
-            total: filteredClients.length
-          }) }} {{ $tv('Clientes') }}</span
-        >
-
-        <div class="flex items-center gap-3">
-          <div
-            class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs"
-          >
-            <span class="text-muted text-[11px]">{{ "Ir a" }}</span>
-            <input
-              type="number"
-              min="1"
-              :max="totalPages"
-              v-model.number="jumpPageInput"
-              @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent dark:text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
-            />
-            <span class="text-muted text-[11px]"
-              >/ {{ totalPages }} {{ tExt.pageSuffix }}</span
-            >
-            <AppButton variant="secondary" size="xs" @click="handleJumpPage">Ir</AppButton>
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">
-              {{ $tv('Anterior') }}
-            </AppButton>
-            <span class="px-3 py-1 font-mono font-bold text-primary">
-              {{ currentPage }} / {{ totalPages }}
-            </span>
-            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">
-              {{ $tv('Siguiente') }}
-            </AppButton>
-          </div>
-        </div>
+      <!-- 分页 -->
+      <div v-if="totalPages > 1">
+        <BasePagination
+          :currentPage="currentPage"
+          :totalPages="totalPages"
+          :totalItems="filteredClients.length"
+          :infoText="
+            localizeTemplate('Mostrando {start} a {end} de {total}', {
+              start: (currentPage - 1) * pageSize + 1,
+              end: Math.min(currentPage * pageSize, filteredClients.length),
+              total: filteredClients.length,
+            }) + ' ' + $tv('Clientes')
+          "
+          @change-page="currentPage = $event"
+        />
       </div>
     </div>
 
@@ -721,6 +692,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { getLanguage } from "../composables/useI18n";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";

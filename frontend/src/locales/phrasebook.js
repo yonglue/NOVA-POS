@@ -974,7 +974,6 @@ export const PHRASEBOOK = {
   "- Efectivo USD:": { zh: "- 现金 USD：", en: "- Cash USD:" },
   "Compras": { zh: "采购", en: "Purchases" },
   "Gestione órdenes de compra y proveedores.": { zh: "管理采购订单和供应商。", en: "Manage purchase orders and suppliers." },
-  "Cotización v1.0": { zh: "报价 v1.0", en: "Quotation v1.0" },
   "Gestión de cuentas por pagar y datos de proveedores.": { zh: "管理应付账款和供应商数据。", en: "Manage accounts payable and supplier data." },
   "7 Días": { zh: "7 天", en: "7 Days" },
   "30 Días": { zh: "30 天", en: "30 Days" },

@@ -102,6 +102,7 @@
         :currentPage="meta.page || 1"
         :totalPages="totalPages"
         :totalItems="meta.total || 0"
+        :infoText="pageInfoText"
         @change-page="gotoPage"
       />
     </div>
@@ -394,6 +395,18 @@ const totalPages = computed(() => {
   const ps = props.meta.page_size || 20;
   const total = props.meta.total || 0;
   return Math.max(1, Math.ceil(total / ps));
+});
+
+const pageInfoText = computed(() => {
+  const total = props.meta.total || 0;
+  if (!total) return "";
+  const size = props.meta.page_size || 20;
+  const page = props.meta.page || 1;
+  return localizeTemplate("Mostrando {start} a {end} de {total} registros", {
+    start: (page - 1) * size + 1,
+    end: Math.min(page * size, total),
+    total,
+  });
 });
 
 const pageNumbers = computed(() => {

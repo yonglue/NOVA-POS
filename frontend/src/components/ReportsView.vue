@@ -228,36 +228,14 @@
         </span>
       </div>
 
-      <div
-        v-if="!isLoading && total > pageSize"
-        class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3"
-      >
-        <p class="text-xs text-muted">
-          {{ pageInfo }}
-        </p>
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-secondary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="page <= 1"
-            :aria-label="text.previous"
-            @click="changePage(page - 1)"
-          >
-            <ChevronLeft :size="15" />
-          </button>
-          <span class="min-w-[70px] text-center font-mono text-xs font-bold text-primary">
-            {{ page }} / {{ totalPages }}
-          </span>
-          <button
-            type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-secondary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="page >= totalPages"
-            :aria-label="text.next"
-            @click="changePage(page + 1)"
-          >
-            <ChevronRight :size="15" />
-          </button>
-        </div>
+      <div v-if="!isLoading && total > pageSize">
+        <BasePagination
+          :currentPage="page"
+          :totalPages="totalPages"
+          :totalItems="total"
+          :infoText="pageInfo"
+          @change-page="changePage($event)"
+        />
       </div>
     </div>
 
@@ -291,8 +269,6 @@
 import { computed, onMounted, ref, watch } from "vue";
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Info,
   Layers,
@@ -306,6 +282,7 @@ import { useNotifications } from "../composables/useNotifications";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import AppButton from "./ui/AppButton.vue";
 import ExportDialog from "./ui/ExportDialog.vue";

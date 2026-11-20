@@ -181,51 +181,14 @@
       </BaseTable>
 
       <!-- 分页 -->
-      <div
-        v-if="ordersTotalPages > 1"
-        class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs shrink-0"
-      >
-        <span class="text-muted font-medium">
-          {{ tExt.showing }}
-          <strong class="text-primary">{{
-            (ordersCurrentPage - 1) * ordersPageSize + 1
-          }}</strong>
-          {{ tExt.to }}
-          <strong class="text-primary">{{
-            Math.min(ordersCurrentPage * ordersPageSize, displayedOrders.length)
-          }}</strong>
-          {{ tExt.of }}
-          <strong class="text-primary">{{ displayedOrders.length }}</strong>
-          {{ tExt.items }}.
-        </span>
-
-        <div class="flex items-center gap-3">
-          <div
-            class="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2 py-1 shadow-xs"
-          >
-            <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
-            <input
-              type="number"
-              min="1"
-              :max="ordersTotalPages"
-              v-model.number="jumpOrdersPageInput"
-              @keyup.enter="handleJumpOrdersPage"
-              class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
-            />
-            <span class="text-muted text-[11px]"
-              >/ {{ ordersTotalPages }} {{ tExt.page }}</span
-            >
-            <AppButton variant="secondary" size="xs" @click="handleJumpOrdersPage">{{ tExt.jumpBtn }}</AppButton>
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <AppButton variant="secondary" size="xs" :disabled="ordersCurrentPage === 1" @click="ordersCurrentPage--">{{ $tv('Anterior') }}</AppButton>
-            <span class="px-3 py-1 font-mono font-bold text-primary"
-              >{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span
-            >
-            <AppButton variant="secondary" size="xs" :disabled="ordersCurrentPage === ordersTotalPages" @click="ordersCurrentPage++">{{ $tv('Siguiente') }}</AppButton>
-          </div>
-        </div>
+      <div v-if="ordersTotalPages > 1">
+        <BasePagination
+          :currentPage="ordersCurrentPage"
+          :totalPages="ordersTotalPages"
+          :totalItems="displayedOrders.length"
+          :infoText="`${tExt.showing} ${(ordersCurrentPage - 1) * ordersPageSize + 1} ${tExt.to} ${Math.min(ordersCurrentPage * ordersPageSize, displayedOrders.length)} ${tExt.of} ${displayedOrders.length} ${tExt.items}`"
+          @change-page="ordersCurrentPage = $event"
+        />
       </div>
     </div>
 
@@ -858,6 +821,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney } from "../utils/money";
