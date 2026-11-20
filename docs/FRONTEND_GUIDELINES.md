@@ -47,6 +47,8 @@
 
 客户端预览单据 PDF 统一用 `components/ui/PdfPreviewModal.vue`（iframe 预览 + Imprimir / Descargar），不要再 `window.open` 后直接 `print()`。
 
+列表/弹窗里的模糊搜索统一用 `utils/searchUtils.js`：`matchSmartSearch` 只做布尔过滤，需要排序时用 `filterBySmartSearch`；不要在组件里另写 `includes`/`filter` 规则。
+
 ---
 
 ## 2. 圆角：只有两档

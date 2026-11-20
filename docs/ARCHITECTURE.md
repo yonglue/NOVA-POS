@@ -55,6 +55,15 @@ RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 3
 - 客户/供应商对账单为 A4 横向（landscape）独立版式：列多、按客户看账目，页脚统一 `Página x de y`；公司抬头只出现一次，占位符（-/N/A）按空值处理。
 - 报表 PDF 走同一套 A4 抬头 + 页码：经营汇总（KPI + Top 商品）、销售汇总、采购汇总（KPI + 明细表），由 `report_export.build_summary_pdf` 生成。
 
+## 搜索（2026-11-20）
+- **一套规则，两处实现**：后端 `app/services/search.py` + `app/utils/search_text.py`；前端 `frontend/src/utils/searchUtils.js`。规则必须逐字一致，改动要同步两边。
+- **归一化**：小写、去重音（NFKD）、标点/连字符当空格；词内再按「字母段 / 数字段」切开（`350ml → 350 | ml`，`ABC-123 → abc | 123`）。
+- **匹配**：查询切词后，每个词只需是某个词的前缀，顺序不限、全部命中；前缀不中退回词内包含，连写串（OEM 尾号/条码）再兜一层。
+- **排序**：条码/OEM 完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先。`0` 分即不匹配。
+- **索引字段**：`Product.search_words` 由 `before_flush` 事件统一维护（任何写入路径都不会漏），旧数据由迁移 `b6d4e2f1a9c3` 分批回填；默认品牌（GENERAL）和占位分类不进索引，避免噪音词。
+- **已接入**：商品（`GET /api/parts/search`、POS 本地搜索、商品列表、全局搜索、盘点/批量、移动扫码）。
+- **未接入**：客户、供应商、单据搜索仍走旧 `ILIKE`，下一步按同一规则迁移。
+
 ## 打印代理：暂停（唯一结论）
 2026-10-28 起停用。当前仓库已无 print-agent 后端代码。
 前端开关在 `frontend/src/composables/usePrintAgent.js` → `PRINT_ENABLED = false`；

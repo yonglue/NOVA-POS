@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 商品搜索：词前缀 + 数字字母切分
+- 新增 `app/utils/search_text.py`（归一化/切词）与 `app/services/search.py`（前缀 AND + 排序 + 模糊兜底），`GET /api/parts/search` 改走统一服务。
+- `Product.search_words` 新增列，`before_flush` 自动维护；迁移 `b6d4e2f1a9c3` 建列并分批回填。
+- 前端 `searchUtils.js` 升级为同规则打分版：`matchSmartSearch` 兼容旧布尔用法，新增 `filterBySmartSearch` 用于排序；POS 搜索改为按分数排序取前 10。
+- 验证用例：`co la 35ml → Coca Cola Lata 350ml`；`amor de hi 2008` / `amo delan hi 2008 → Amortiguador Delantero ... Hilux 2008`（有库存优先）。新增 `tests/test_search.py` 7 项。
+
 ### 2026-11-19 第三轮：报表 A4、采购/销售汇总、PDF 内嵌预览
 - **报表**：`build_summary_pdf` 从 Letter 改为 **A4**，抬头沿用单据规范（公司名一次、缺失占位符不打印）、页脚 `Página x de y`；新增「销售汇总」「采购汇总」两张：KPI 卡片 + 明细表，状态与支付方式转西语标签。
 - **导出**：`/api/export/reportes` 的 `format=pdf` 从只允许 summary 扩到 summary / sales / purchases；子报表（orders/sessions）仍只出 Excel。
