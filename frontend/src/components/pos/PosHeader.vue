@@ -17,6 +17,8 @@ import { User,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { useI18n, localize } from "../../composables/useI18n";
+import { onMounted } from "vue";
+import { appVersion, loadAppVersion } from "../../utils/appVersion";
 
 const roleLabel = (role) => {
   const labels = {
@@ -43,6 +45,8 @@ defineProps({
   overdueCount: { type: Number, default: 0 },
 });
 
+onMounted(loadAppVersion);
+
 defineEmits([
   "open-client-modal",
   "open-recall",
@@ -63,9 +67,9 @@ defineEmits([
   >
     <div class="flex items-center space-x-3">
       <span
-        class="text-white text-xs px-2.5 py-1 rounded-lg font-mono font-bold shadow-sm bg-accent"
+        class="text-white text-xs px-2.5 py-1 rounded-lg font-mono font-bold shadow-sm bg-accent whitespace-nowrap shrink-0"
       >
-        POS v3.1
+        POS<span v-if="appVersion"> v{{ appVersion }}</span>
       </span>
 
       <AppButton
@@ -102,11 +106,11 @@ defineEmits([
         </svg>
       </div>
 
-      <span class="text-sm font-bold text-secondary">{{ currentDateTime }}</span>
+      <span class="text-sm font-bold text-secondary whitespace-nowrap shrink-0">{{ currentDateTime }}</span>
 
       <!-- BCV 汇率胶囊：与首页顶部保持一致 -->
       <div
-        class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs"
+        class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs shrink-0"
         :title="$tv('Tasa BCV')"
       >
         <span class="flex h-5 w-5 items-center justify-center rounded-md bg-accent/10 text-accent">

@@ -199,7 +199,7 @@
             </AppButton>
             <div class="mt-6 pt-5 border-t border-line/50 text-center">
               <p class="text-[10px] text-muted/70 font-mono tracking-wider">
-                © 2026 TOS ERP · Multimoneda · v1.0
+                © 2026 TOS ERP · Multimoneda<span v-if="appVersion"> · v{{ appVersion }}</span>
               </p>
             </div>
           </form>
@@ -269,6 +269,7 @@ import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
 import { useI18n } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
+import { appVersion, loadAppVersion } from "../utils/appVersion";
 
 const {
   loginForm,
@@ -306,6 +307,7 @@ const setupUsernameRef = ref(null);
 const setupPasswordRef = ref(null);
 
 onMounted(async () => {
+  loadAppVersion();
   needsSetup.value = await checkSetupStatus();
   isChecking.value = false;
 });

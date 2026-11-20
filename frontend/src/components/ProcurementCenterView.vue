@@ -155,7 +155,7 @@
             <span class="text-muted font-mono text-xs">{{ formatDate(order.created_at) }}</span>
           </template>
           <template #cell-actions="{ row: order }">
-            <div class="flex items-center justify-center gap-2" @click.stop>
+            <div class="flex items-center justify-start gap-2" @click.stop>
               <ActionButton
                 icon="Eye"
                 color="blue"
@@ -1115,8 +1115,8 @@ const poColumns = computed(() => [
   {
     key: "actions",
     label: tExt.value.actions,
-    align: "center",
-    headerClass: "px-3 text-center",
+    align: "left",
+    headerClass: "px-3 text-left",
     cellClass: "px-3 whitespace-nowrap",
   },
 ]);

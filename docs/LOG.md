@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 采购操作列 + 全局版本号
+- 采购单列表操作列：`justify-center` → `justify-start`，有/无「Anular」的行按钮左缘对齐；列头改左对齐。
+- `ActionButton` 的 tooltip 从浅色底白字（亮色主题下几乎不可见）改为 `bg-primary/text-surface`，并改为按钮下方显示、左右按视口收边；零件、开支等所有用该按钮的表格同步受益。
+- 版本号统一：新增 `frontend/src/utils/appVersion.js` 作为唯一来源（读 `/api/system/version` → 后端 `4.5.0`）。登录页 `v1.0`、POS 徽标 `v3.1` 均改为动态版本；备份页/移动端原本就读该接口，保持不变。
+- POS 顶部徽标、日期、汇率胶囊加 `whitespace-nowrap`/`shrink-0`，窄屏不再折行。
 ### 2026-11-20 首页与 POS 细节统一
 - 首页移除「Resumen de Cuentas por Pagar」整块，应付信息只在采购/供应商页呈现。
 - POS 客户选择弹窗与新建客户弹窗改 `BaseModal`（xl/5xl、右上关闭、footer 按钮区），与历史/帮助/报价弹窗同一外壳；弹窗内 ESC 只关弹窗，不再连带弹「退出收银台」。
