@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-19 第二轮：对账单 A4 与移动端小票抬头
+- **对账单**：客户/供应商对账单从 Letter 横向改为 **A4 横向**，列宽按 782pt 重排；页脚改为 `Página x de y`（两遍渲染的 canvas 子类）；公司块的 RIF / 地址 / 电话为空或占位符时不再打印短横线；客户对账单删掉与「Fecha Emisión」完全重复的「Fecha Entrega」列。
+- **移动端小票**：`MobileOrderHistoryView` 抬头改为读取 `/api/settings` 的真实公司名 / RIF / 地址 / 电话 / 邮箱，删掉重复的 TOS ERP 行与硬编码城市；金额统一走 `utils/money.js`；操作员取订单真实 `operator`；Bs 合计优先用订单存储的 `totalBs`。
+- **接口**：POS 分页历史补 `operator` / `totalBs`，移动端与桌面补打共用同一份数据口径。
+
 ### 2026-11-19 小票与 A4 单据收口
 - **小票**：新建 `frontend/src/utils/print/receipt.js` 作为唯一 80mm 渲染器（模型归一 + 转义 + 缺失字段不出行 + 补打 COPIA 标记）；删除 `utils/pos/receipt.js`、`PosView` 的 DOM 打印区与两处不可达预览弹窗，原生 `<button>` 再减。
 - **历史补打**：`PosHistoryModal` 新增 80mm 补打动作，不再用 A4 PDF 打热敏纸；接口补 `paymentSplits` / `operator` / `totalBs` 以便还原支付明细。

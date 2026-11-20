@@ -52,7 +52,7 @@ RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 3
 - 已接入：销售订单（`build_order_pdf`）、报价单（`build_quotation_pdf`）、采购单（`build_purchase_order_pdf`，端点 `/api/purchase-orders/{id}/pdf`）。
 - 前端不得再自行拼 A4 版式（原 `ProcurementCenterView` 的 `a4-table` 已删除），只负责拉 PDF 并调用浏览器打印。
 - 采购单金额以 `PurchaseOrder.bcv_rate`（下单汇率快照）为准，重打不随打印日汇率漂移；快照缺失时单据上标注「No registrada」。
-- 客户/供应商对账单仍为独立 landscape 版式（内容形态不同），不并入 A4 单据模板。
+- 客户/供应商对账单为 A4 横向（landscape）独立版式：列多、按客户看账目，页脚统一 `Página x de y`；公司抬头只出现一次，占位符（-/N/A）按空值处理。
 
 ## 打印代理：暂停（唯一结论）
 2026-10-28 起停用。当前仓库已无 print-agent 后端代码。
