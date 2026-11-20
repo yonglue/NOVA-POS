@@ -26,6 +26,7 @@ from app.services.config_service import read_system_settings
 import app.services.fx as fx
 from app.services.numbering import make_quotation_no
 from app.services.quotation_pdf import build_quotation_pdf, normalize_lang
+from app.services.doc_pdf import build_order_pdf
 
 router = APIRouter(tags=["报价单"])
 
@@ -330,16 +331,12 @@ def download_a4_pdf(
             client_obj = session.exec(
                 select(Client).where(Client.name == order.client_name)
             ).first()
-            pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{order.order_no}.pdf")
-            build_quotation_pdf(
+            pdf_path = os.path.join(UPLOAD_DIR, f"order_{order.order_no}.pdf")
+            build_order_pdf(
                 pdf_path=pdf_path,
-                quotation_no=order.order_no,
-                client_name=order.client_name,
-                client_obj=client_obj,
+                order=order,
                 items=items,
-                total_usd=order.total_usd,
-                total_bs=order.total_bs,
-                lang="es",
+                client_obj=client_obj,
                 settings=read_system_settings(session) or SystemSettings(),
                 vendor_name=actor.username,
             )

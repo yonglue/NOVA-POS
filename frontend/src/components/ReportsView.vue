@@ -649,7 +649,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 const scopeNote = computed(() => data.value.scope_note || "");
 
 const currentExportFormats = computed(() =>
-  currentSection.value === "summary" ? ["xlsx", "csv", "pdf"] : ["xlsx", "csv"],
+  ["summary", "sales", "purchases"].includes(currentSection.value) ? ["xlsx", "csv", "pdf"] : ["xlsx", "csv"],
 );
 const tableMinWidth = computed(() => {
   const count = tableColumns.value.length;

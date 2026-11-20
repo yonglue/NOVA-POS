@@ -340,7 +340,7 @@ import { useI18n, localize, localizeTemplate, getLanguage } from "../composables
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { compressImage } from "../utils/image";
-import { matchSmartSearch } from "../utils/searchUtils";
+import { filterBySmartSearch } from "../utils/searchUtils";
 
 import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
@@ -444,18 +444,24 @@ const categoriesList = computed(() => {
   ];
 });
 
+const SEARCH_FIELDS = ["oem", "name", "brand", "category", "cross_references", "bin_location", "barcode"];
+
 const filteredParts = computed(() => {
   let result = props.partsList || [];
   if (startDate.value) result = result.filter((p) => p.timestamp && p.timestamp.slice(0, 10) >= startDate.value);
   if (endDate.value) result = result.filter((p) => p.timestamp && p.timestamp.slice(0, 10) <= endDate.value);
 
-  return result.filter((i) => {
+  result = result.filter((i) => {
     const matchBrand = props.selectedBrand === "ALL" || i.brand === props.selectedBrand;
     const itemCat = i.category || "Sin categoría";
     const matchCategory = selectedCategory.value === "ALL" || itemCat === selectedCategory.value;
-    if (!matchBrand || !matchCategory) return false;
-    return matchSmartSearch(i, props.searchQuery, ["oem", "name", "brand", "category", "cross_references", "bin_location", "barcode"]);
+    return matchBrand && matchCategory;
   });
+
+  // 有关键词时按匹配分排序，无关键词保持原有顺序
+  return props.searchQuery?.trim()
+    ? filterBySmartSearch(result, props.searchQuery, SEARCH_FIELDS)
+    : result;
 });
 
 const totalPages = computed(() => Math.ceil(filteredParts.value.length / pageSize) || 1);

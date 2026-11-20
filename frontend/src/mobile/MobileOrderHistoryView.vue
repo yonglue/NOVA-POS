@@ -154,9 +154,9 @@
                   <span class="text-4xl font-black text-danger border-4 border-danger px-4 py-2 rounded-xl tracking-widest uppercase">{{ $tv("ANULADO") }}</span>
                 </div>
 
-                <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
-                <p class="text-xs font-bold text-secondary">TOS ERP</p>
-                <p class="text-[10px] text-muted mt-1">Valera, Trujillo - Venezuela</p>
+                <h1 class="text-xl font-black uppercase tracking-tight">{{ company.name }}</h1>
+                <p class="text-[10px] text-muted mt-1">{{ companyLine }}</p>
+                <p class="text-[10px] text-muted">{{ contactLine }}</p>
                 <p class="text-[10px] text-muted">{{ $tv("Fecha") }}: {{ selectedOrder.time }}</p>
                 <p class="text-[10px] text-muted font-mono mt-1">{{ $tv("Pedido") }}: {{ selectedOrder.orderId }}</p>
               </div>
@@ -182,28 +182,28 @@
                         <p class="text-[9px] text-muted font-mono">{{ item.oem }}</p>
                       </td>
                       <td class=" text-center text-secondary">{{ item.quantity }}</td>
-                      <td class=" text-right font-bold text-primary">${{ Number(item.price * item.quantity).toFixed(2) }}</td>
+                      <td class=" text-right font-bold text-primary">{{ formatMoney(item.amount ?? item.price * item.quantity) }}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
               <div class="border-t border-line-strong pt-2 text-xs space-y-1">
-                <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>${{ Number(selectedOrder.totalUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ (selectedOrder.totalUsd * selectedOrder.bcvRate).toFixed(2) }} Bs.</span></div>
+                <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>{{ formatMoney(selectedOrder.baseAmountUsd) }}</span></div>
+                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>{{ formatMoney(selectedOrder.taxAmountUsd) }}</span></div>
+                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
+                <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ formatBsAmount(totalBs) }}</span></div>
 
-                <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>${{ Number(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0).toFixed(2) }}</span></div>
+                <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>{{ formatMoney(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) }}</span></div>
                 <div class="flex justify-between font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
                   <span>{{ $tv("Deuda pendiente:") }}</span>
-                  <span>${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)).toFixed(2) }}</span>
+                  <span>{{ formatMoney(selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)) }}</span>
                 </div>
               </div>
               <!-- 底部附加信息，填满视觉空白 -->
               <div class="mt-4 pt-3 border-t border-dashed border-line-strong text-[10px] text-muted space-y-1">
                 <div class="flex justify-between">
                   <span>{{ $tv("Operador") }}:</span>
-                  <span class="font-bold text-secondary">Admin</span>
+                  <span class="font-bold text-secondary">{{ selectedOrder.operator || '-' }}</span>
                 </div>
                 <div class="flex justify-between">
                   <span>{{ $tv("Método de pago:") }}</span>
@@ -283,10 +283,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -321,6 +322,14 @@ const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
 
 const receiptRef = ref(null);
+const company = ref({ name: "TOS ERP", rif: "", address: "", phone: "", email: "" });
+const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.rif}` : "", company.value.address].filter(Boolean).join(" · "));
+const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
+const totalBs = computed(() => {
+  const o = selectedOrder.value;
+  if (!o) return 0;
+  return Number(o.totalBs ?? o.total_bs ?? 0) || Number(o.totalUsd) * Number(o.bcvRate || 0);
+});
 const isDownloading = ref(false);
 const showPayModal = ref(false);
 const payAmount = ref(0);
@@ -552,6 +561,19 @@ const onGlobalTouchEnd = () => {
 
 onMounted(() => {
   fetchOrders(true);
+  apiFetch("/api/settings")
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      if (!data) return;
+      company.value = {
+        name: data.company_name || "TOS ERP",
+        rif: data.rif || "",
+        address: data.address || "",
+        phone: data.phone || "",
+        email: data.email || "",
+      };
+    })
+    .catch(() => {});
   window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
   window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
   window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });

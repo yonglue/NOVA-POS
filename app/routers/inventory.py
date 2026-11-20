@@ -13,6 +13,7 @@ from sqlalchemy import func
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.search import search_clauses
 from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction
 from app.i18n import t
@@ -45,17 +46,15 @@ def get_parts_paginated(
     actor: Actor = Depends(RequirePermission("parts:view")),
 ):
     """移动端商品列表分页：服务端过滤 + 全局库存聚合，消灭全量拉取。"""
-    from sqlalchemy import case as sa_case, func, or_
+    from sqlalchemy import and_, case as sa_case, func, or_
 
     base = select(Product)
 
     if q:
-        pattern = f"%{q.strip()}%"
-        base = base.where(or_(
-            Product.name.ilike(pattern),
-            Product.oem.ilike(pattern),
-            Product.brand.ilike(pattern),
-        ))
+        # 统一搜索：数字字母分离 + 词序无关（「co la 35ml」可命中）
+        clauses = search_clauses(Product, q)
+        if clauses:
+            base = base.where(and_(*clauses))
 
     if low_stock:
         base = base.where(Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5))

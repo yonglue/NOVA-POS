@@ -844,102 +844,12 @@
     />
   </div>
 
-  <!-- A4 打印区域 -->
-  <Teleport to="body">
-    <div v-if="a4PrintData" class="a4-print-only" id="a4-print-section">
-      <div class="a4-header">
-        
-        <div class="document-info">
-          <h2>{{ $tv("Carga de inventario") }}</h2>
-          <p>
-            <strong>{{ "Nro:" }}</strong> {{ a4PrintData.po_no }}
-          </p>
-          <p>
-            <strong>{{ $tv('Fecha:') }}</strong>
-            {{ formatDate(a4PrintData.created_at) }}
-          </p>
-        </div>
-      </div>
-
-      <div class="a4-parties">
-        <div class="supplier-box">
-          <h3>{{ $tv('Info Proveedor') }}</h3>
-          <p>
-            <strong>{{ $tv('Nombre:') }}</strong>
-            {{ getSupplierName(a4PrintData.supplier_id) }}
-          </p>
-          <p>
-            <strong>{{ $tv('Estado:') }}</strong>
-            {{
-              a4PrintData.status === "PENDING"
-                ? "Pendiente"
-                : a4PrintData.status === "RECEIVED"
-                  ? $tv("Cargado al inventario")
-                  : "Anulado"
-            }}
-          </p>
-        </div>
-      </div>
-
-      <table class="a4-table">
-        <thead>
-          <tr>
-            <th width="5%">#</th>
-            <th width="40%">{{ $tv('Nombre / Descripción') }}</th>
-            <th width="20%">{{ $tv('Código OEM') }}</th>
-            <th width="10%">{{ $tv('Cantidad') }}</th>
-            <th width="12%">{{ tExt.colUnitPrice }}</th>
-            <th width="13%">{{ tExt.colSubtotal }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(item, index) in parsedA4DetailItems" :key="index">
-            <td>{{ index + 1 }}</td>
-            <td>{{ item.name }}</td>
-            <td>{{ item.oem }}</td>
-            <td>{{ item.quantity }}</td>
-            <td>${{ Number(item.unit_price || 0).toFixed(2) }}</td>
-            <td>
-              ${{ Number(item.quantity * item.unit_price || 0).toFixed(2) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="a4-totals">
-        <div class="total-box">
-          <p>
-            {{ $tv('Monto total (USD):')
-            }}<strong
-              >${{
-                Number(a4PrintData.total_amount_usd || 0).toFixed(2)
-              }}</strong
-            >
-          </p>
-          <p>
-            {{ $tv('Monto total (VES):')
-            }}<strong
-              >Bs.
-              {{
-                Number((a4PrintData.total_amount_usd || 0) * bcvRate).toFixed(2)
-              }}</strong
-            >
-          </p>
-        </div>
-      </div>
-
-      <div class="a4-signatures">
-        <div class="sign-box">
-          <p>{{ $tv('Firma quien entrega:') }}</p>
-          <div class="sign-line"></div>
-        </div>
-        <div class="sign-box">
-          <p>{{ $tv('Firma / Sello receptor:') }}</p>
-          <div class="sign-line"></div>
-        </div>
-      </div>
-    </div>
-  </Teleport>
+  <PdfPreviewModal
+    v-model:visible="pdfPreviewVisible"
+    :src="pdfPreviewUrl"
+    :title="pdfPreviewTitle"
+    :filename="pdfPreviewName"
+  />
 </template>
 
 <script setup>
@@ -979,6 +889,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney } from "../utils/money";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
@@ -2048,29 +1959,41 @@ const submitPO = async () => {
   }
 };
 
-// 新增：A4 打印控制
-const a4PrintData = ref(null);
+const pdfPreviewVisible = ref(false);
+const pdfPreviewUrl = ref("");
+const pdfPreviewName = ref("");
+const pdfPreviewTitle = ref("");
+let pdfPreviewObjectUrl = "";
 
-const parsedA4DetailItems = computed(() => {
-  if (!a4PrintData.value?.items_json) return [];
-  try {
-    return JSON.parse(a4PrintData.value.items_json);
-  } catch (e) {
-    return [];
-  }
+const releasePdfPreview = () => {
+  if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
+  pdfPreviewObjectUrl = "";
+  pdfPreviewUrl.value = "";
+};
+
+watch(pdfPreviewVisible, (open) => {
+  if (!open) releasePdfPreview();
 });
 
-const printA4PurchaseOrder = (order) => {
-  if (!order) return;
-  a4PrintData.value = order;
-  // 延迟 100ms 让 Vue 渲染完 A4 DOM，再唤起打印
-  setTimeout(() => {
-    window.print();
-    // 打印完毕/取消后清理，避免占用内存
-    setTimeout(() => {
-      a4PrintData.value = null;
-    }, 1000);
-  }, 100);
+const printA4PurchaseOrder = async (order) => {
+  const id = Number(order?.id ?? order?.po_id);
+  if (!Number.isInteger(id) || id <= 0) {
+    showToast(localize("No se pudo identificar la orden."), "error");
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/purchase-orders/${id}/pdf`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    releasePdfPreview();
+    pdfPreviewObjectUrl = URL.createObjectURL(blob);
+    pdfPreviewUrl.value = pdfPreviewObjectUrl;
+    pdfPreviewName.value = `orden_compra_${order?.po_no || id}.pdf`;
+    pdfPreviewTitle.value = `${localize("Orden de compra")} ${order?.po_no || id}`;
+    pdfPreviewVisible.value = true;
+  } catch (e) {
+    showToast(e.message || localize("Error al imprimir"), "error");
+  }
 };
 
 onMounted(() => {
@@ -2088,137 +2011,4 @@ onUnmounted(() => {
 
 <style>
 /* 屏幕端永远隐藏打印区域 */
-@media screen {
-  .a4-print-only {
-    display: none !important;
-  }
-}
-
-/* 打印端隐藏所有网页元素，只保留打印区域 */
-@media print {
-  /* 隐藏所有东西 */
-  body > * {
-    display: none !important;
-  }
-
-  /* 单独显示打印区域 */
-  #a4-print-section {
-    display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 20mm;
-    background: white;
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    color: #000;
-  }
-
-  /* 隐藏浏览器自带的页边距 */
-  @page {
-    margin: 0;
-  }
-
-  /* 以下为 A4 表格排版 */
-  .a4-header {
-    display: flex;
-    justify-content: space-between;
-    border-bottom: 2px solid #333;
-    padding-bottom: 10px;
-    margin-bottom: 20px;
-  }
-  .company-info h1 {
-    font-size: 24px;
-    margin: 0 0 5px 0;
-  }
-  .company-info p {
-    font-size: 12px;
-    margin: 2px 0;
-    color: #555;
-  }
-
-  .document-info {
-    text-align: right;
-  }
-  .document-info h2 {
-    font-size: 20px;
-    margin: 0 0 10px 0;
-    text-transform: uppercase;
-  }
-  .document-info p {
-    font-size: 13px;
-    margin: 4px 0;
-  }
-
-  .a4-parties {
-    margin-bottom: 20px;
-  }
-  .supplier-box {
-    border: 1px solid #ccc;
-    padding: 10px;
-    border-radius: 4px;
-  }
-  .supplier-box h3 {
-    font-size: 14px;
-    margin: 0 0 8px 0;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 4px;
-  }
-  .supplier-box p {
-    font-size: 13px;
-    margin: 4px 0;
-  }
-
-  .a4-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: 20px;
-  }
-  .a4-table th,
-  .a4-table td {
-    border: 1px solid #333;
-    padding: 8px;
-    font-size: 12px;
-  }
-  .a4-table th {
-    background-color: #f0f0f0;
-    font-weight: bold;
-    text-align: left;
-  }
-
-  .a4-totals {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 40px;
-  }
-  .total-box {
-    width: 300px;
-    border-top: 2px solid #333;
-    padding-top: 10px;
-  }
-  .total-box p {
-    display: flex;
-    justify-content: space-between;
-    font-size: 14px;
-    margin: 5px 0;
-  }
-
-  .a4-signatures {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 60px;
-  }
-  .sign-box {
-    width: 200px;
-    text-align: center;
-  }
-  .sign-box p {
-    font-size: 13px;
-    font-weight: bold;
-    margin-bottom: 40px;
-  }
-  .sign-line {
-    border-bottom: 1px solid #333;
-  }
-}
 </style>

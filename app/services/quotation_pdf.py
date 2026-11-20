@@ -93,211 +93,68 @@ def build_quotation_pdf(
     settings=None,
     vendor_name: Optional[str] = None,
 ) -> None:
-    
-    t = TEXTS.get(lang, TEXTS["es"])
+    """报价单 A4：版式统一走 app/services/doc_pdf.py，不再自带一套排版。"""
+    # 局部导入，避免 doc_pdf 反向依赖本模块的字体注册时形成循环
+    from app.services.doc_pdf import (
+        ITEM_COLUMNS,
+        build_a4_document,
+        company_from_settings,
+        money,
+        ve_now,
+    )
 
-    # ─────────── 公司抬头：实时读取系统设置，绝不写死 ───────────
-    # 调用方（routers/quotations.py）会传入当前 session 读到的 settings；
-    # 未传入时兜底实时读库，保证“系统设置”改完立即反映到 A4 抬头。
     if settings is None:
         try:
             from app.services.config_service import read_system_settings
-            settings = read_system_settings()  # 只读，绝不建行/下单
-        except Exception as exc:  # 读库失败也不能阻断 PDF 生成
+
+            settings = read_system_settings()
+        except Exception as exc:  # 读库失败不能阻断 PDF 生成
             print(f"Aviso: no se pudo leer la configuración de la empresa: {exc}")
 
-    company_name = (getattr(settings, "company_name", "") or "TOS ERP").strip()
-    company_rif = (getattr(settings, "rif", "") or "").strip()
-    company_address = (getattr(settings, "address", "") or "").strip()
-    company_phone = (getattr(settings, "phone", "") or "").strip()
-    company_email = (getattr(settings, "email", "") or "").strip()
-    
-    # 🌟 4. 根据注册状态智能选择字体，若有自定义用自定义，否则用自带的 STSong-Light
-    # 单语部署：一律使用 Noto Sans（Phase 0 注册，支持西语重音）
-    active_font = FONT_FAMILY
-    
-    try:
-        doc = SimpleDocTemplate(
-            pdf_path, pagesize=letter, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=100,
-        )
-        story = []
+    company = company_from_settings(settings)
+    rate = (float(total_bs) / float(total_usd)) if float(total_usd or 0) > 0 else 0.0
 
-        # 抬头一律取系统设置里的最新公司资料，不再使用任何写死的公司名
-        comp_title = company_name
-        comp_subtitle = " · ".join(
-            part for part in (
-                f"RIF: {company_rif}" if company_rif else "",
-                company_address,
-            ) if part
-        )
-        
-        # ─────────── 样式定义 ───────────
-        title_style = ParagraphStyle(
-            "TopTitle", fontSize=14, leading=18,
-            textColor=colors.HexColor("#0f172a"), fontName=f"{FONT_FAMILY}-Bold",
-        )
-        right_meta_style = ParagraphStyle(
-            "TopRight", fontSize=9.5, leading=13,
-            alignment=2, textColor=colors.HexColor("#1e293b"), fontName=active_font,
-        )
-        box_style = ParagraphStyle(
-            "BoxStyle", fontSize=9.5, leading=15,
-            textColor=colors.HexColor("#1e293b"), fontName=active_font,
-        )
-        
-        # 🌟 5. 关键修复：顶部副标题不再使用 Paragraph，彻底避免解析报错
-        subtitle_table_data = [
-            [Paragraph(xml_escape(comp_title), title_style), Paragraph(f"{t['invoice_no']}: {quotation_no}", right_meta_style)],
-            [comp_subtitle, f"{t['date']}: {datetime.now(ZoneInfo('America/Caracas')).strftime('%Y/%m/%d %H:%M:%S')}"]
-        ]
-        t_top = Table(subtitle_table_data, colWidths=[310, 230])
-        t_top.setStyle(TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ("FONTNAME", (0, 1), (0, 1), active_font), # 副标题直接使用表格原生渲染
-            ("FONTNAME", (1, 0), (1, 1), active_font),
-            ("FONTSIZE", (0, 1), (0, 1), 8.5),
-            ("TEXTCOLOR", (0, 1), (0, 1), colors.HexColor("#64748b")),
-            ("ALIGN", (1, 0), (1, 1), "RIGHT"),
-        ]))
-        story.append(t_top)
-        story.append(Spacer(1, 12))
+    client_lines = [
+        f"{client_name or 'Cliente General'}",
+        f"RIF: {getattr(client_obj, 'rif', '') or '-'}" if client_obj else "",
+        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}" if client_obj else "",
+        f"Dirección: {getattr(client_obj, 'address', '') or '-'}" if client_obj else "",
+    ]
+    company_lines = [
+        f"RIF: {company['rif'] or '-'}",
+        f"Dirección: {company['address'] or '-'}",
+        f"Teléfono: {company['phone'] or '-'}",
+        f"Email: {company['email']}" if company.get("email") else "",
+        f"Vendedor: {vendor_name}" if vendor_name else "",
+    ]
 
-        # ─────────── 客户与公司信息 ───────────
-        company_info_content = [
-            Paragraph(t['company_info'], box_style),
-            Paragraph(f"• {xml_escape(company_name)}", box_style),
-            Paragraph(f"• RIF: {xml_escape(company_rif or '-')}", box_style),
-            Paragraph(f"• {t['company_phone']}: {xml_escape(company_phone or '-')}", box_style),
-            Paragraph(f"• {t['address']}: {xml_escape(company_address or '-')}", box_style),
-        ]
-        if company_email:
-            company_info_content.append(
-                Paragraph(f"• {t['email']}: {xml_escape(company_email)}", box_style)
-            )
-        if vendor_name:
-            company_info_content.append(
-                Paragraph(f"• {t['vendor']}: {xml_escape(vendor_name)}", box_style)
-            )
+    totals = [
+        ("TOTAL USD", money(total_usd), True),
+        ("Total Bs", money(total_bs, "Bs."), False),
+        ("Tasa BCV", f"{rate:,.2f} Bs/$" if rate else "-", False),
+    ]
 
-        actual_client_name = client_name if client_name != "Cliente General" else t["default_client"]
-        actual_client_addr = client_obj.address if client_obj and client_obj.address else t["default_address"]
-        
-        client_info_content = [
-            Paragraph(t['client_info'], box_style),
-            Paragraph(f"• {t['client']}: {actual_client_name}", box_style),
-            Paragraph(f"• {t['phone']}: {client_obj.phone if client_obj and client_obj.phone else 'N/A'}", box_style),
-            Paragraph(f"• {t['address']}: {actual_client_addr}", box_style),
-        ]
-
-        t_info = Table([[company_info_content, client_info_content]], colWidths=[270, 270])
-        t_info.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
-            ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#cbd5e1")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("TOPPADDING", (0, 0), (-1, -1), 10),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
-            ("LEFTPADDING", (0, 0), (-1, -1), 12),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 12),
-        ]))
-        story.append(t_info)
-        story.append(Spacer(1, 16))
-
-        # ─────────── 商品明细表 ───────────
-        th_style = ParagraphStyle(
-            "THStyle", fontSize=9.5, leading=12,
-            textColor=colors.HexColor("#0f172a"), fontName=active_font,
-        )
-        th_right_style = ParagraphStyle(
-            "THRightStyle", fontSize=9.5, leading=12,
-            alignment=2, textColor=colors.HexColor("#0f172a"), fontName=active_font,
-        )
-
-        table_data = [[
-            Paragraph(t["sku"], th_style),
-            Paragraph(t["desc"], th_style),
-            Paragraph(t["unit_price"], th_right_style),
-            Paragraph(t["qty"], th_right_style),
-            Paragraph(t["subtotal"], th_right_style),
-            Paragraph(t["total_usd"], th_right_style),
-        ]]
-
-        td_style = ParagraphStyle(
-            "TDStyle", fontSize=9.5, leading=13,
-            textColor=colors.HexColor("#1e293b"), fontName=active_font,
-        )
-        td_right_style = ParagraphStyle(
-            "TDRightStyle", fontSize=9.5, leading=13,
-            alignment=2, textColor=colors.HexColor("#1e293b"), fontName=active_font,
-        )
-
-        for item in items:
-            d_price = Decimal(str(item.price))
-            d_qty = Decimal(str(item.quantity))
-            subtotal = (d_price * d_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-            # 单语部署：商品名原样保留（历史中文名如存在，按原文打印，不静默截断）
-            clean_name = item.name.strip() or f"Producto OEM {item.oem}"
-
-            table_data.append([
-                Paragraph(str(item.oem), td_style),
-                Paragraph(clean_name, td_style),
-                Paragraph(f"${d_price:.2f}", td_right_style),
-                Paragraph(str(d_qty), td_right_style),
-                Paragraph(f"${subtotal:.2f}", td_right_style),
-                Paragraph(f"${subtotal:.2f}", td_right_style),
-            ])
-
-        t_items = Table(table_data, colWidths=[100, 170, 65, 45, 80, 80])
-        t_items.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-            ("TOPPADDING", (0, 0), (-1, -1), 8),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
-        ]))
-        story.append(t_items)
-
-        # ─────────── 底部合计 ───────────
-        def draw_fixed_footer(canvas, document):
-            canvas.saveState()
-            total_left_style = ParagraphStyle(
-                "TotalLeft", fontSize=11, leading=15,
-                textColor=colors.HexColor("#0f172a"), fontName=active_font,
-            )
-            total_right_style = ParagraphStyle(
-                "TotalRight", fontSize=11, leading=15,
-                alignment=2, textColor=colors.HexColor("#059669"), fontName=active_font,
-            )
-
-            d_total_usd = Decimal(str(total_usd)).quantize(Decimal("0.01"))
-            d_total_bs = Decimal(str(total_bs)).quantize(Decimal("0.01"))
-
-            t_total = Table(
-                [[
-                    Paragraph(f"{t['total_usd']}: ${d_total_usd:.2f}", total_left_style),
-                    Paragraph(f"{t['total_ves']}: Bs. {d_total_bs:,.2f}", total_right_style),
-                ]],
-                colWidths=[270, 270],
-            )
-            t_total.setStyle(TableStyle([
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("TOPPADDING", (0, 0), (-1, -1), 8),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-                ("LINEABOVE", (0, 0), (-1, -1), 1, colors.HexColor("#94a3b8")),
-            ]))
-
-            t_total.wrap(540, 100)
-            t_total.drawOn(canvas, 36, 75)
-
-            canvas.setFont(active_font, 8.5)
-            canvas.setFillColor(colors.HexColor("#64748b"))
-            canvas.drawCentredString(
-                612 / 2.0, 50, t["thanks"].replace("{company}", company_name)
-            )
-            canvas.restoreState()
-
-        doc.build(story, onFirstPage=draw_fixed_footer, onLaterPages=draw_fixed_footer)
-    except Exception as e:
-        print(f"Error al generar PDF: {e}")
+    build_a4_document(
+        pdf_path=pdf_path,
+        title="COTIZACIÓN",
+        doc_no=f"Nro: {quotation_no}",
+        meta_lines=[f"Fecha: {ve_now()}"],
+        company=company,
+        left_title="EMPRESA",
+        left_lines=company_lines,
+        right_title="CLIENTE",
+        right_lines=client_lines,
+        columns=ITEM_COLUMNS,
+        rows=[
+            [
+                getattr(item, "oem", "") or "",
+                (getattr(item, "name", "") or "").strip(),
+                money(getattr(item, "price", 0) or 0),
+                f"{float(getattr(item, 'quantity', 0) or 0):g}",
+                money((float(getattr(item, "price", 0) or 0)) * float(getattr(item, "quantity", 0) or 0)),
+            ]
+            for item in items
+        ],
+        totals=totals,
+        footer_note="Cotización generada por TOS ERP — precios sujetos a disponibilidad",
+    )

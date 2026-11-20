@@ -18,15 +18,17 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from app.i18n import t
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
 from app.config import UPLOAD_DIR
 from app.database import get_session
+from app.services.search import search_clauses
 from app.deps import Actor, get_current_actor, RequirePermission
 from app.models import Product, InventoryTransaction, OrderItem
 from app.services.audit import log_action
+from app.services.search import search_products
 from app.schemas import PartCreate, PartUpdate
 
 from pydantic import BaseModel
@@ -508,19 +510,7 @@ def search_parts(
     if not q or not q.strip():
         return []
 
-    pattern = f"%{q.strip()}%"
-    stmt = select(Product).where(
-        Product.is_active == True,
-        or_(
-            Product.name.ilike(pattern),
-            Product.oem.ilike(pattern),
-            Product.brand.ilike(pattern),
-            Product.cross_references.ilike(pattern),
-            Product.barcode.ilike(pattern),
-        )
-    ).limit(50)
-    
-    return session.exec(stmt).all()
+    return search_products(session, q, limit=50)
 
 
 @router.get("/api/procurement/suggestions")
@@ -614,8 +604,9 @@ def update_batch_price(
     if payload.brand and payload.brand != "ALL":
         query = query.where(Product.brand == payload.brand)
     if payload.search:
-        keyword = f"%{payload.search}%"
-        query = query.where(or_(Product.oem.ilike(keyword), Product.name.ilike(keyword)))
+        clauses = search_clauses(Product, payload.search)
+        if clauses:
+            query = query.where(and_(*clauses))
     
     parts = session.exec(query).all()
     if not parts:

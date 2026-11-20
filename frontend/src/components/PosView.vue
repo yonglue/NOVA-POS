@@ -162,6 +162,7 @@
       @close="historyModalVisible = false"
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
+      @thermal="reprintOrderTicket"
       @return="confirmReturnOrder"
     />
 
@@ -184,205 +185,6 @@
 
     <!-- 交接班 Modal -->
     <!-- 移除了 Cierre Z 弹窗，请去侧边栏交班对账 -->
-
-    <!-- 小票预览 Modal -->
-    <div
-      v-if="previewModalVisible"
-      @click.self="previewModalVisible = false"
-      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
-    >
-      <div
-        class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-line/80 flex flex-col cursor-default"
-      >
-        <div
-          class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
-        >
-          <h3
-            class="font-extrabold text-base text-primary flex items-center gap-2"
-          >
-            <span>{{ tExt.ticketTitle }}</span>
-          </h3>
-          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="previewModalVisible = false" />
-        </div>
-        <div
-          id="receipt-preview-content"
-          class="flex-1 overflow-y-auto p-4 sm:p-6 bg-surface-raised/50"
-        >
-          <div
-            class="w-[300px] mx-auto bg-surface text-primary font-mono text-[11px] leading-tight pb-6 pt-4 px-2 shadow-md border border-line"
-          >
-            <div class="text-center mb-2">
-              <div class="text-[15px] font-black uppercase tracking-tight">
-                {{ printData.company_name }}
-              </div>
-              <div class="text-[10px] mt-0.5">
-                RIF: {{ printData.rif || "J-00000000-0" }}
-              </div>
-              <div class="text-[10px]">
-                {{ printData.address || "Valencia, Carabobo" }}
-              </div>
-              <div class="text-[10px]">Tel: {{ printData.phone || "N/A" }}</div>
-            </div>
-
-            <div class="border-t border-black border-dashed my-1"></div>
-
-            <div class="flex flex-col space-y-0.5 text-[10px]">
-              <div>{{ $tv("Factura") }}: {{ printData.order_no }}</div>
-              <div>{{ $tv("Fecha") }}: {{ printData.date }}</div>
-              <div>{{ $tv("Impreso") }}: {{ printData.print_time }}</div>
-              <div>{{ $tv("Cliente") }}: {{ printData.client_name }}</div>
-              <div v-if="printData.client_rif">
-                {{ $tv("RIF") }}: {{ printData.client_rif }}
-              </div>
-              <div>{{ $tv("Cajero") }}: {{ printData.cashier }}</div>
-            </div>
-
-            <div class="border-t border-black border-dashed my-1"></div>
-
-            <div class="space-y-1">
-              <div
-                v-for="(item, idx) in printData.items"
-                :key="idx"
-                class="flex flex-col"
-              >
-                <div class="uppercase truncate">
-                  {{ item.name }} ({{ item.quantity }} {{ item.unit_label || "" }})
-                </div>
-                <div class="flex justify-between">
-                  <span class="pl-2"
-                    >x{{ item.quantity }} {{ item.unit_label || "" }} @ {{ item.price.toFixed(2) }}
-                    <span v-if="item.oem">[{{ item.oem }}]</span></span
-                  >
-                  <span class="font-bold"
-                    >{{ formatMoney(item.price * item.quantity) }}</span
-                  >
-                </div>
-              </div>
-            </div>
-
-            <div class="border-t border-black border-dashed my-1"></div>
-
-            <div class="flex flex-col space-y-0.5 text-[10px]">
-              <div class="flex justify-between">
-                <span>{{ $tv('Subtotal') }}:</span>
-                <span>${{ printData.base_usd.toFixed(2) }}</span>
-              </div>
-              <div class="flex justify-between">
-                <span>{{ $tv('IVA') }}:</span>
-                <span>${{ printData.tax_usd.toFixed(2) }}</span>
-              </div>
-              <div class="flex justify-between font-bold">
-                <span>{{ $tv("Total $:") }}</span>
-                <span>${{ printData.total_usd.toFixed(2) }}</span>
-              </div>
-              <div class="flex justify-between">
-                <span>{{ $tv("Total Bs:") }}</span>
-                <span>Bs.{{ printData.total_bs.toFixed(2) }}</span>
-              </div>
-              <div class="flex justify-between">
-                <span>Tasa:</span>
-                <span>{{ printData.exchange_rate.toFixed(2) }} Bs/$</span>
-              </div>
-            </div>
-
-            <div class="border-t border-black border-dashed my-1"></div>
-
-            <div class="flex flex-col space-y-0.5 text-[10px]">
-              <div>{{ $tv('Pagos:') }}</div>
-              <div
-                v-if="printData.payment.cardPos > 0"
-                class="flex justify-between"
-              >
-                <span> - {{ $tv("Punto de Venta") }}</span>
-                <span>Bs.{{ printData.payment.cardPos.toFixed(2) }}</span>
-              </div>
-              <div
-                v-if="printData.payment.pagoMovil > 0"
-                class="flex justify-between"
-              >
-                <span> - Pago Movil</span>
-                <span>Bs.{{ printData.payment.pagoMovil.toFixed(2) }}</span>
-              </div>
-              <div
-                v-if="printData.payment.cashBs > 0"
-                class="flex justify-between"
-              >
-                <span> {{ $tv('- Efectivo Bs') }}</span>
-                <span>Bs.{{ printData.payment.cashBs.toFixed(2) }}</span>
-              </div>
-              <div
-                v-if="printData.payment.cashUsd > 0"
-                class="flex justify-between"
-              >
-                <span> {{ $tv('- Efectivo USD') }}</span>
-                <span>${{ printData.payment.cashUsd.toFixed(2) }}</span>
-              </div>
-              <div
-                v-if="printData.payment.zelle > 0"
-                class="flex justify-between"
-              >
-                <span> - Zelle</span>
-                <span>${{ printData.payment.zelle.toFixed(2) }}</span>
-              </div>
-              <div
-                v-if="printData.payment.usdt > 0"
-                class="flex justify-between"
-              >
-                <span> - USDT</span>
-                <span>${{ printData.payment.usdt.toFixed(2) }}</span>
-              </div>
-              <div
-                v-if="printData.change > 0"
-                class="flex justify-between font-bold mt-1"
-              >
-                <span>{{ $tv('Vuelto:') }}</span>
-                <span>${{ printData.change.toFixed(2) }}</span>
-              </div>
-            </div>
-
-            <div class="border-t border-black border-dashed my-1"></div>
-
-            <div class="text-center text-[10px] space-y-0.5 mt-2">
-              <div>{{ $tv('¡Gracias por su compra!') }}</div>
-              <div>{{ "Cambios dentro de 7 dias con recibo" }}</div>
-              <div>Tel: {{ printData.phone || "N/A" }}</div>
-              <div class="font-bold">TOS ERP</div>
-            </div>
-
-            <div class="mt-4 flex flex-col items-center">
-              <div
-                class="h-8 w-4/5 bg-[repeating-linear-gradient(90deg,#000,#000_2px,transparent_2px,transparent_4px)]"
-              ></div>
-              <div class="text-[9px] mt-1">{{ printData.order_no }}</div>
-            </div>
-          </div>
-        </div>
-
-        <div
-          class="px-6 py-4 border-t border-line bg-surface-raised/50 flex gap-4 shrink-0"
-        >
-          <AppButton
-            variant="secondary"
-            size="lg"
-            block
-            :disabled="isSubmitting"
-            @click="previewModalVisible = false"
-          >
-            {{ t.pos.backToEdit }}
-          </AppButton>
-          <AppButton
-            variant="success"
-            size="lg"
-            block
-            :icon="Printer"
-            :disabled="isSubmitting"
-            @click="confirmAndPrint"
-          >
-            {{ isSubmitting ? tExt.ticketPrinting : t.pos.confirmAndPrint }}
-          </AppButton>
-        </div>
-      </div>
-    </div>
 
     <PosHelpModal
       :visible="helpModalVisible"
@@ -795,104 +597,6 @@
       @confirm="executeExitPos"
     />
 
-    <!-- 打印区域 -->
-    <div v-if="printData" class="print-only hidden" id="print-section">
-      <div class="receipt-paper font-mono text-xs w-[80mm] text-primary mx-auto p-4 bg-surface">
-        <div class="text-center mb-2">
-          <h2 class="text-base font-black">
-            {{ systemConfig.company_name || "TOSTIYK (TK)" }}
-          </h2>
-          <p class="text-[10px]">
-            RIF: {{ systemConfig.rif || "J-00000000-0" }}
-          </p>
-          <p class="text-[10px]">
-            {{ systemConfig.address || "Valencia, Carabobo" }}
-          </p>
-          <p class="text-[10px]">Tel: {{ systemConfig.phone || "N/A" }}</p>
-        </div>
-        <div class="border-t border-dashed border-black my-1"></div>
-        <div class="text-[10px] leading-tight">
-          <p>{{ tExt.printOrderNo }} {{ printData.order_no }}</p>
-          <p>{{ tExt.printDate }} {{ printData.date }}</p>
-          <p>{{ tExt.printClient }} {{ printData.client_name }}</p>
-          <p>{{ tExt.printOperator }} {{ printData.operator }}</p>
-        </div>
-        <div class="border-t border-dashed border-black my-1"></div>
-        <div class="text-[10px]">
-          <div v-for="(item, idx) in printData.items" :key="idx" class="mb-1">
-            <div class="font-bold">
-              {{ item.name }} ({{ item.quantity }} {{ item.unit_label || "" }})
-            </div>
-            <div class="flex justify-between">
-              <span
-                >{{ item.oem }} x {{ item.quantity }} {{ item.unit_label || "" }} @ {{
-                  formatMoney(item.price, { withSymbol: false })
-                }}</span
-              >
-              <span class="font-bold"
-                >{{ formatMoney(item.price * item.quantity) }}</span
-              >
-            </div>
-          </div>
-        </div>
-        <div class="border-t border-dashed border-black my-1"></div>
-        <div class="text-[10px] flex flex-col gap-0.5">
-          <div class="flex justify-between">
-            <span>{{ $tv('Base Imponible') }}:</span>
-            <span>${{ printData.base_usd.toFixed(2) }}</span>
-          </div>
-          <div class="flex justify-between">
-            <span>{{ $tv('IVA') }}:</span> <span>${{ printData.tax_usd.toFixed(2) }}</span>
-          </div>
-          <div class="flex justify-between font-black text-sm mt-1">
-            <span>{{ $tv('TOTAL USD:') }}</span>
-            <span>${{ printData.total_usd.toFixed(2) }}</span>
-          </div>
-          <div class="flex justify-between font-black text-sm">
-            <span>{{ $tv('TOTAL VES:') }}</span>
-            <span>Bs. {{ printData.total_bs.toFixed(2) }}</span>
-          </div>
-        </div>
-        <div class="border-t border-dashed border-black my-1"></div>
-        <div class="text-[10px]">
-          <p class="font-bold">{{ tExt.printPaymentTitle }}</p>
-          <div
-            v-if="printData.payment.cardPos > 0"
-            class="flex justify-between"
-          >
-            <span>- {{ $tv("Punto de Venta") }}:</span>
-            <span>Bs. {{ printData.payment.cardPos.toFixed(2) }}</span>
-          </div>
-          <div
-            v-if="printData.payment.pagoMovil > 0"
-            class="flex justify-between"
-          >
-            <span>{{ $tv("- Pago Móvil:") }}</span>
-            <span>Bs. {{ printData.payment.pagoMovil.toFixed(2) }}</span>
-          </div>
-          <div v-if="printData.payment.cashBs > 0" class="flex justify-between">
-            <span>{{ $tv('- Efectivo Bs:') }}</span>
-            <span>Bs. {{ printData.payment.cashBs.toFixed(2) }}</span>
-          </div>
-          <div
-            v-if="printData.payment.cashUsd > 0"
-            class="flex justify-between"
-          >
-            <span>{{ $tv('- Efectivo USD:') }}</span>
-            <span>${{ printData.payment.cashUsd.toFixed(2) }}</span>
-          </div>
-          <p v-if="printData.reference" class="mt-1">
-            Ref: {{ printData.reference }}
-          </p>
-        </div>
-        <div class="border-t border-dashed border-black my-2"></div>
-        <div class="text-center text-[10px]">
-          <p>{{ tExt.printThanks }}</p>
-          <p class="font-bold">TOS ERP</p>
-        </div>
-      </div>
-    </div>
-
     <!-- 小票预览弹窗 (iframe) -->
     <!-- 小票预览 Modal (统一使用 BaseModal) -->
     <BaseModal
@@ -965,7 +669,7 @@
 </template>
 
 <script setup>
-import { matchSmartSearch } from "../utils/searchUtils";
+import { filterBySmartSearch } from "../utils/searchUtils";
 import { pickPrice } from "../utils/pricing";
 import { formatMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
@@ -975,7 +679,6 @@ import PosItemPreview from "./pos/PosItemPreview.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";
 import PosShiftReportModal from "./pos/PosShiftReportModal.vue";
-import { generateReceiptHtml } from "../utils/pos/receipt";
 import {
   goodsTotalUsd as calcGoodsTotal,
   baseTotalUsd as calcBaseTotal,
@@ -1532,7 +1235,6 @@ const submitShiftHandover = async (actualCounts, handoverNotes) => {
   }
 };
 
-const previewModalVisible = ref(false);
 const pendingRequestId = ref(null);
 const makeRequestId = () => {
   try {
@@ -1541,9 +1243,6 @@ const makeRequestId = () => {
     return `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 };
-watch(previewModalVisible, (visible) => {
-  if (!visible) pendingRequestId.value = null;
-});
 const isPreviewReady = ref(false);
 const helpModalVisible = ref(false);
 const toastMessage = ref("");
@@ -1567,6 +1266,7 @@ const {
   previewIframe,
   autoPrintReceipt,
   printFromPreview,
+  reprintOrderTicket,
 } = usePosPrint(showToast, systemConfig);
 
 
@@ -1662,16 +1362,15 @@ watch(clientFilterQuery, () => {
   modalSelectedIndex.value = 0;
 });
 
-const filteredModalClients = computed(() => {
-  if (!clientFilterQuery.value.trim()) return localClientsList.value;
-  return localClientsList.value.filter((c) =>
-    matchSmartSearch(c, clientFilterQuery.value, [
-      "name",
-      "phone",
-      "rif_or_cedula",
-    ]),
-  );
-});
+const filteredModalClients = computed(() =>
+  clientFilterQuery.value.trim()
+    ? filterBySmartSearch(
+        localClientsList.value,
+        clientFilterQuery.value,
+        ["name", "store_name", "phone", "rif_or_cedula", "client_code"],
+      )
+    : localClientsList.value,
+);
 
 // 移除了原本会覆盖用户当前选择的 watch（props 仅作初始化兜底）
 // POS 页面以收银员当前选择为准
@@ -1821,18 +1520,12 @@ const saveNewClient = async () => {
 };
 
 const filteredParts = computed(() => {
-  if (!deskSearchQuery.value.trim()) return [];
-  return props.partsList
-    .filter((p) =>
-      matchSmartSearch(p, deskSearchQuery.value, [
-        "oem",
-        "name",
-        "brand",
-        "cross_references",
-        "barcode",
-      ]),
-    )
-    .slice(0, 10);
+  return filterBySmartSearch(
+    props.partsList,
+    deskSearchQuery.value,
+    ["oem", "name", "brand", "cross_references", "barcode"],
+    10,
+  );
 });
 
 const packagingQtyFor = (part) => {
@@ -2679,10 +2372,7 @@ const handleGlobalKeydown = (e) => {
   // 新增：处理收银台各类弹窗的 ESC 关闭逻辑
   if (e.key === "Escape") {
     let handled = false;
-    if (previewModalVisible.value) {
-      previewModalVisible.value = false;
-      handled = true;
-    } else if (historyModalVisible.value) {
+    if (historyModalVisible.value) {
       historyModalVisible.value = false;
       handled = true;
     } // Historial
@@ -2871,82 +2561,4 @@ input[type="number"].no-spinner {
   animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
 }
 
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  #print-section,
-  #print-section * {
-    visibility: visible;
-  }
-  #print-section {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    margin: 0;
-    padding: 5px;
-    font-family: "Courier New", Courier, monospace;
-    font-size: 12px;
-    color: #000;
-    background: #fff;
-    line-height: 1.2;
-  }
-  @page {
-    size: auto;
-    margin: 0mm;
-  }
-  .print-header,
-  .print-footer {
-    text-align: center;
-  }
-  .print-header h2 {
-    font-size: 16px;
-    margin: 0 0 4px 0;
-  }
-  .print-header p,
-  .print-footer p {
-    margin: 0;
-    font-size: 10px;
-  }
-  .divider {
-    text-align: center;
-    margin: 4px 0;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .print-meta p {
-    margin: 2px 0;
-    font-size: 11px;
-  }
-  .print-items table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  .print-items th,
-  .print-items td {
-    padding: 2px 0;
-    font-size: 11px;
-  }
-  .print-items th {
-    border-bottom: 1px dashed #000;
-  }
-  .print-totals p {
-    display: flex;
-    justify-content: space-between;
-    margin: 2px 0;
-    font-size: 11px;
-  }
-  .print-totals .bold {
-    font-weight: bold;
-    font-size: 13px;
-  }
-  .print-payments p {
-    margin: 2px 0;
-    font-size: 10px;
-  }
-  .print-footer {
-    margin-top: 10px;
-  }
-}
 </style>

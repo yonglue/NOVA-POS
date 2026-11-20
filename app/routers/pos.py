@@ -11,10 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
-from sqlalchemy import func, cast, Numeric, Float
+from sqlalchemy import and_, func, cast, Numeric, Float
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.search import order_search_clauses
 from app.deps import Actor, RequirePermission
 from app.models import (
     Product,
@@ -305,32 +306,15 @@ def get_pos_orders(
         .order_by(Order.id.desc())
     )
     
-    # 🌟 核心修复：全方位智能模糊搜索（单号、客户、商品名、OEM）
+    # 统一搜索：单号 / 客户名 / 明细商品（词序无关、去重音、忽略横杠）
     if q:
-        import re
-        from sqlalchemy import func, func, cast, Numeric, Float
         from app.models import OrderItem
-        
-        # 清洗查询词
-        clean_q = re.sub(r'[^A-Z0-9]', '', q.upper())
-        search_pattern = f"%{clean_q}%"
-        
-        # 1. 清洗订单号与客户名
-        clean_order_no = func.upper(func.replace(func.replace(Order.order_no, '-', ''), ' ', ''))
-        clean_client_name = func.upper(func.replace(func.replace(Order.client_name, '-', ''), ' ', ''))
-        
-        # 2. 子查询：匹配商品明细的名称和 OEM 号
-        item_match_subq = select(OrderItem.order_id).where(
-            func.upper(func.replace(func.replace(OrderItem.name, '-', ''), ' ', '')).like(search_pattern) |
-            func.upper(func.replace(func.replace(OrderItem.oem, '-', ''), ' ', '')).like(search_pattern)
-        ).subquery()
 
-        # 3. 组合所有搜索条件
-        stmt = stmt.where(
-            clean_order_no.like(search_pattern) | 
-            clean_client_name.like(search_pattern) |
-            Order.id.in_(select(item_match_subq.c.order_id))
+        clauses = order_search_clauses(
+            Order, OrderItem, q, regexp=session.get_bind().dialect.name == "postgresql"
         )
+        if clauses:
+            stmt = stmt.where(and_(*clauses))
     else:
         # 如果没有搜索词，才限制条数（防止首屏加载 5000 条卡死）
         stmt = stmt.limit(limit)
@@ -363,6 +347,7 @@ def get_pos_orders(
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "paymentReference": o.payment_reference,
+            "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,
             "status": o.status,
             "payment_status": o.payment_status,
@@ -371,6 +356,7 @@ def get_pos_orders(
             "total_usd": o.total_usd,
             "time": time_str,
             "created_at": time_str,
+            "operator": o.operator,
             "items": items_by_order[o.id],
         })
     return result
@@ -573,19 +559,11 @@ def get_pos_orders_paginated(
         base = base.where(Order.created_at < ed + timedelta(days=1))
 
     if q:
-        clean_q = re.sub(r"[^A-Z0-9]", "", q.upper())
-        search_pattern = f"%{clean_q}%"
-        clean_order_no = func.upper(func.replace(func.replace(Order.order_no, "-", ""), " ", ""))
-        clean_client_name = func.upper(func.replace(func.replace(Order.client_name, "-", ""), " ", ""))
-        item_match_subq = select(OrderItem.order_id).where(
-            func.upper(func.replace(func.replace(OrderItem.name, "-", ""), " ", "")).like(search_pattern) |
-            func.upper(func.replace(func.replace(OrderItem.oem, "-", ""), " ", "")).like(search_pattern)
-        ).subquery()
-        base = base.where(
-            clean_order_no.like(search_pattern) |
-            clean_client_name.like(search_pattern) |
-            Order.id.in_(select(item_match_subq.c.order_id))
+        clauses = order_search_clauses(
+            Order, OrderItem, q, regexp=session.get_bind().dialect.name == "postgresql"
         )
+        if clauses:
+            base = base.where(and_(*clauses))
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
@@ -626,12 +604,15 @@ def get_pos_orders_paginated(
             "clientId": o.client_id,
             "clientName": o.client_name,
             "client_phone": client_phones.get(o.client_id) if o.client_id else None,
+            "operator": o.operator,
+            "totalBs": o.total_bs,
             "baseAmountUsd": o.base_amount_usd,
             "taxAmountUsd": o.tax_amount_usd,
             "igtfAmountUsd": o.igtf_amount_usd,
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "paymentReference": o.payment_reference,
+            "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,
             "status": o.status,
             "payment_status": o.payment_status,
@@ -640,6 +621,7 @@ def get_pos_orders_paginated(
             "total_usd": o.total_usd,
             "time": time_str,
             "created_at": time_str,
+            "operator": o.operator,
             "items": items_by_order[o.id],
         })
 

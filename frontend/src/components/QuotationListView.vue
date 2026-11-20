@@ -89,6 +89,14 @@
               variant="ghost"
               size="xs"
               icon-only
+              :icon="Eye"
+              :tooltip="$tv('Vista previa')"
+              @click="previewPdf(row)"
+            />
+            <AppButton
+              variant="ghost"
+              size="xs"
+              icon-only
               :icon="FileText"
               :tooltip="$tv('Descargar PDF')"
               @click="downloadPdf(row)"
@@ -119,18 +127,25 @@
     @cancel="confirmState.visible = false"
     @confirm="runConfirm"
   />
+  <PdfPreviewModal
+    v-model:visible="pdfPreviewVisible"
+    :src="pdfPreviewUrl"
+    :title="pdfPreviewTitle"
+    :filename="pdfPreviewName"
+  />
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { localize, localizeTemplate } from "../composables/useI18n";
 
-import { FileText, Trash2, ShoppingCart } from "lucide-vue-next";
+import { Eye, FileText, Trash2, ShoppingCart } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
 import BaseTable from "./ui/BaseTable.vue";
+import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -263,6 +278,35 @@ const loadToPos = async (row) => {
 const formatDate = (isoStr) => {
   if (!isoStr) return "-";
   return new Date(isoStr).toLocaleString("es-VE");
+};
+
+const pdfPreviewVisible = ref(false);
+const pdfPreviewUrl = ref("");
+const pdfPreviewName = ref("");
+const pdfPreviewTitle = ref("");
+let pdfPreviewObjectUrl = "";
+
+watch(pdfPreviewVisible, (open) => {
+  if (open) return;
+  if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
+  pdfPreviewObjectUrl = "";
+  pdfPreviewUrl.value = "";
+});
+
+const previewPdf = async (row) => {
+  try {
+    const res = await apiFetch(`/api/quotation/pdf/download?quotation_no=${row.quotation_no}`);
+    if (!res.ok) throw new Error("Error al generar PDF");
+    const blob = await res.blob();
+    if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
+    pdfPreviewObjectUrl = URL.createObjectURL(blob);
+    pdfPreviewUrl.value = pdfPreviewObjectUrl;
+    pdfPreviewName.value = `${row.quotation_no}.pdf`;
+    pdfPreviewTitle.value = `${localize("Cotización")} ${row.quotation_no}`;
+    pdfPreviewVisible.value = true;
+  } catch (e) {
+    showToast("Error al generar PDF", "error");
+  }
 };
 
 const downloadPdf = async (row) => {

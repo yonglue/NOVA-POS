@@ -6,7 +6,8 @@ from typing import List, Optional
 import json
 
 from pydantic import NaiveDatetime
-from sqlalchemy import Index
+from sqlalchemy import event, Index
+from sqlalchemy.orm import Session as SASession
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
 
 # 细粒度权限定义
@@ -83,8 +84,30 @@ class Product(SQLModel, table=True):
     taller_price: float = Field(default=0.0)
     mayorista_price: float = Field(default=0.0)
     barcode: Optional[str] = Field(default=None)
+    # 搜索索引词串：小写/去重音/数字字母切分后拼接，由 before_flush 自动维护
+    search_words: Optional[str] = Field(default=None)
     # 软删除/归档：有历史流水的商品不能物理删除，只能隐藏
     is_active: bool = Field(default=True, index=True)
+
+
+@event.listens_for(SASession, "before_flush")
+def _refresh_product_search_words(session, flush_context, instances):
+    """任何创建/更新路径都自动重算 search_words，避免派生字段漏更。"""
+    from app.utils.search_text import client_search_words, product_search_words, supplier_search_words
+
+    for obj in list(session.new) + list(session.dirty):
+        if isinstance(obj, Product):
+            obj.search_words = product_search_words(
+                obj.oem, obj.name, obj.brand, obj.category, obj.cross_references, obj.barcode
+            )
+        elif isinstance(obj, Client):
+            obj.search_words = client_search_words(
+                obj.name, obj.store_name, obj.phone, obj.rif_or_cedula, obj.client_code
+            )
+        elif isinstance(obj, Supplier):
+            obj.search_words = supplier_search_words(
+                obj.name, obj.contact_person, obj.phone, obj.address
+            )
 
 
 class InventoryTransaction(SQLModel, table=True):
@@ -126,7 +149,10 @@ class Client(SQLModel, table=True):
     # 🌟 新增：是否为 SENIAT 特殊纳税人（需代扣 IVA）
     is_special_taxpayer: bool = Field(default=False)
     payment_terms: int = Field(default=30, sa_column_kwargs={"server_default": "30"}) # 账期天数
-    
+
+    # 搜索索引词串（姓名/店名/电话/税号/编号），由 before_flush 自动维护
+    search_words: Optional[str] = Field(default=None)
+
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
@@ -203,6 +229,8 @@ class Supplier(SQLModel, table=True):
     updated_at: Optional[NaiveDatetime] = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     )
+    # 搜索索引词串（名称/联系人/电话/地址），由 before_flush 自动维护
+    search_words: Optional[str] = Field(default=None)
 
     purchase_orders: List["PurchaseOrder"] = Relationship(back_populates="supplier")
 
@@ -218,6 +246,8 @@ class PurchaseOrder(SQLModel, table=True):
     supplier_id: int = Field(foreign_key="suppliers.id")
     status: str = Field(default="PENDING", max_length=30)
     total_amount_usd: float = Field(default=0.0)
+    # 下单时的 BCV 汇率快照：A4 单据重打必须用这个，不能按打印日实时汇率重算
+    bcv_rate: Optional[float] = Field(default=None)
     received_amount_usd: float = Field(default=0.0)   # 已收货金额（部分收货时小于订单总额）
     paid_amount_usd: float = Field(default=0.0)       # 已付金额
     payment_status: str = Field(default="UNPAID", max_length=30) # UNPAID / PARTIAL / PAID

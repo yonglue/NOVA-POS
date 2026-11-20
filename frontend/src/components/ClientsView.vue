@@ -722,7 +722,6 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import { getLanguage } from "../composables/useI18n";
 import BaseTable from "./ui/BaseTable.vue";
 
-import { matchSmartSearch } from "../utils/searchUtils";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";

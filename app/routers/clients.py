@@ -12,12 +12,13 @@ from app.i18n import t
 from fastapi.responses import StreamingResponse
 import io
 from app.services.client_statement_pdf import generate_client_statement
-from sqlalchemy import or_, func, func
+from sqlalchemy import and_, or_, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 import re
 
 from app.database import get_session
+from app.services.search import search_clauses
 from app.deps import Actor, get_current_actor, RequirePermission 
 from app.models import (
     Client,
@@ -117,33 +118,10 @@ def get_clients_paginated(
     
     # 1. 搜索过滤
     if q:
-        from sqlalchemy import func
-        # 1. 原始模式 (正常模糊匹配)
-        pattern = f"%{q}%"
-        
-        # 2. 清洗模式 (去除用户输入中的 - 和 空格，全部转小写)
-        clean_q = q.replace("-", "").replace(" ", "").lower()
-        clean_pattern = f"%{clean_q}%"
-        
-        # 对数据库字段也进行同等清洗的 SQL 表达式
-        clean_code = func.lower(func.replace(func.replace(Client.client_code, "-", ""), " ", ""))
-        clean_phone = func.lower(func.replace(func.replace(Client.phone, "-", ""), " ", ""))
-        clean_rif = func.lower(func.replace(func.replace(Client.rif_or_cedula, "-", ""), " ", ""))
-        
-        search_cond = or_(
-            # 常规匹配
-            Client.name.ilike(pattern),
-            Client.client_code.ilike(pattern),
-            Client.phone.ilike(pattern),
-            Client.store_name.ilike(pattern),
-            Client.rif_or_cedula.ilike(pattern),
-            
-            # 🌟 终极智能匹配：忽略横杠和空格
-            clean_code.like(clean_pattern),
-            clean_phone.like(clean_pattern),
-            clean_rif.like(clean_pattern)
-        )
-        base_query = base_query.where(search_cond)
+        # 统一搜索：换行/横杠/重音都不影响（「J-12345678」可搜「j12345678」）
+        clauses = search_clauses(Client, q)
+        if clauses:
+            base_query = base_query.where(and_(*clauses))
 
     # 2. 状态过滤
     if status == "DEBT":

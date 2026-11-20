@@ -11,11 +11,12 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from app.i18n import t
 from pydantic import BaseModel
-from sqlalchemy import func, cast, Numeric, Float
+from sqlalchemy import and_, func, cast, Numeric, Float
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.search import search_clauses
 from app.deps import Actor, RequirePermission
 from app.models import (
     Product,
@@ -30,6 +31,7 @@ from fastapi.responses import StreamingResponse
 from app.services.supplier_statement_pdf import generate_supplier_statement
 from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload, ReceivePurchaseOrderRequest
 from app.services.numbering import make_po_no
+from app.services.config_service import read_system_settings
 from app.services.audit import log_action
 import app.services.purchase_receive as purchase_receive
 from app.services.fx import to_usd
@@ -55,11 +57,17 @@ class SupplierUpdatePayload(BaseModel):
 
 @router.get("/api/suppliers")
 def get_suppliers(
+    q: Optional[str] = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("procurement:view"))
 ):
-    """获取所有供应商列表"""
-    return session.exec(select(Supplier).order_by(Supplier.name)).all()
+    """获取供应商列表；`q` 支持名称/联系人/电话/地址的模糊搜索。"""
+    stmt = select(Supplier).order_by(Supplier.name)
+    if q and q.strip():
+        clauses = search_clauses(Supplier, q)
+        if clauses:
+            stmt = stmt.where(and_(*clauses))
+    return session.exec(stmt).all()
 
 
 @router.post("/api/suppliers")
@@ -316,6 +324,7 @@ def create_purchase_order(
         supplier_invoice_no=(payload.supplier_invoice_no or "").strip() or None,
         notes=(payload.notes or "").strip() or None,
         items_json=json.dumps(items_snapshot, ensure_ascii=False),
+        bcv_rate=float(getattr(read_system_settings(session), "bcv_rate", 0) or 0) or None,
     )
     session.add(po)
     session.commit()
@@ -341,7 +350,7 @@ def cancel_purchase_order(
 ):
     po = session.get(PurchaseOrder, po_id)
     if not po:
-        raise HTTPException(status_code=404, detail=t("PO_NOT_FOUND"))
+        raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
     if po.status != "PENDING":
         raise HTTPException(status_code=400, detail=t("PO_MUST_BE_PENDING"))
     
@@ -369,7 +378,7 @@ def receive_purchase_order(
             .with_for_update()
         ).first()
         if not po:
-            raise HTTPException(status_code=404, detail=t("PO_NOT_FOUND"))
+            raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
         if po.status == "RECEIVED":
             raise HTTPException(status_code=400, detail=t("PO_ALREADY_RECEIVED"))
         if po.status not in ("PENDING", "PARTIALLY_RECEIVED"):
@@ -565,6 +574,45 @@ def get_purchase_orders(
         .order_by(PurchaseOrder.id.desc())
         .limit(500)
     ).all()
+
+@router.get("/api/purchase-orders/{po_id}/pdf")
+def get_purchase_order_pdf(
+    po_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("procurement:view")),
+):
+    """采购订单 A4 PDF：抬头、合计、签名、页码统一由 doc_pdf 生成。"""
+    from app.services.doc_pdf import build_purchase_order_pdf
+
+    po = session.get(PurchaseOrder, po_id)
+    if not po:
+        raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
+
+    supplier_obj = session.get(Supplier, po.supplier_id)
+    try:
+        items = json.loads(po.items_json or "[]")
+    except Exception:
+        items = []
+
+    settings = read_system_settings(session)
+
+    buf = io.BytesIO()
+    build_purchase_order_pdf(
+        pdf_path=buf,
+        po=po,
+        supplier_obj=supplier_obj,
+        items=items,
+        settings=settings,
+        vendor_name=actor.username,
+        rate=float(getattr(settings, "bcv_rate", 0) or 0),
+    )
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="PO_{po.po_no}.pdf"'},
+    )
+
 
 @router.get("/api/suppliers/{supplier_id}/statement")
 def get_supplier_statement(
