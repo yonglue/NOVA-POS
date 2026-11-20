@@ -4,7 +4,7 @@
 Perfil estándar:
 - 600 SKU, 25 proveedores, 80 clientes, 5 operadores
 - ~4.500 órdenes POS, ~10.000 líneas, ~150 órdenes de compra
-- 1 año: 2025-11-19 .. 2026-11-18 (zona horaria de Venezuela)
+- 1 año móvil：END = 今天（VE 时区），START = END - 365 天
 - Conserva: adminuser, staffuser existentes, system_settings, categories y units.
 - Reconstruye únicamente las tablas de negocio.
 
@@ -60,8 +60,8 @@ from app.plugins.fmcg.models import ProductPrice, ProductUnit, Wallet, WalletLed
 from app.security import hash_password
 
 VE_TZ = timezone(timedelta(hours=-4))
-START = date(2025, 11, 19)
-END = date(2026, 11, 18)
+START = datetime.now(VE_TZ).date() - timedelta(days=365)
+END = datetime.now(VE_TZ).date()
 SEED = 20261118
 TARGET_ORDERS = 4500
 TARGET_POS = 150
@@ -491,7 +491,7 @@ def create_purchase(
     total = q2(sum(item["line_total"] for item in items))
     created_day = day - timedelta(days=rng.randint(2, 5))
     created_at = utc_from_ve(datetime.combine(created_day, time(10, 30)))
-    po_no = f"PO-{day:%Y%m%d}-{receipt_sequence:03d}"
+    po_no = f"PO-{created_day:%Y%m%d}-{receipt_sequence:03d}"
     po = PurchaseOrder(
         po_no=po_no,
         supplier_id=supplier.id,
@@ -1028,7 +1028,8 @@ def create_expenses(session: Session, days: list[date], operators: list[str]) ->
             amount_value = amount
             session.add(Expense(
                 category=cat, description=desc, amount=amount_value, currency=cur,
-                exchange_rate=rate, payment_method=rng.choice(["Cash_USD", "Pago_Movil", "Transferencia"]),
+                exchange_rate=rate,
+                payment_method="Cash_BS" if cur != "USD" else rng.choice(["Cash_USD", "Transferencia"]),
                 receipt_url="", created_by=rng.choice(operators),
                 expense_date=expense_day.isoformat(),
                 created_at=utc_from_ve(datetime.combine(expense_day, time(10, 0))),
@@ -1056,7 +1057,12 @@ def create_expenses(session: Session, days: list[date], operators: list[str]) ->
             amount_value = q2(rng.uniform(lo, hi))
         session.add(Expense(
             category=cat, description=desc, amount=amount_value, currency=cur,
-            exchange_rate=rate, payment_method=rng.choice(["Cash_USD", "Pago_Movil", "Cash_BS", "Transferencia"]),
+            exchange_rate=rate,
+            payment_method=(
+                rng.choice(["Cash_BS", "Pago_Movil", "Transferencia"])
+                if cur != "USD"
+                else rng.choice(["Cash_USD", "Zelle", "Transferencia"])
+            ),
             receipt_url="", created_by=rng.choice(operators),
             expense_date=expense_day.isoformat(),
             created_at=utc_from_ve(datetime.combine(expense_day, time(rng.randint(9, 18), rng.randint(0, 59)))),

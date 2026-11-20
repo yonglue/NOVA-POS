@@ -568,6 +568,58 @@ def get_daily_close(
         elif "USDT" in m: channels["usdt"] += amount_usd
         else: channels["other"] += amount_usd
 
+    SPLIT_FIELDS = ("cashUsd", "cashBs", "cardPos", "pagoMovil", "transfer", "zelle", "usdt")
+
+    def _split_amounts(o) -> dict:
+        """解析订单收款拆分；全为 0（旧版整单挂账/批发赊销）视为没有拆分。"""
+        raw = getattr(o, "payment_splits", None)
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+        except Exception:
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        amounts = {}
+        for key in SPLIT_FIELDS:
+            try:
+                value = float(data.get(key, 0) or 0)
+            except (TypeError, ValueError):
+                value = 0.0
+            if value:
+                amounts[key] = value
+        return amounts
+
+    def apply_order_channels(o, sign: int):
+        """把一张订单的实收金额记到对应渠道。
+
+        优先级：真实拆分 > 订单支付方式推断。
+        推断只按「本单实收」入账（paid_at_sale_usd），整单挂账的赊销不会虚增现金箱。
+        """
+        splits = _split_amounts(o)
+        if splits:
+            for key, value in splits.items():
+                channels[key] += sign * value
+            return
+
+        method = (o.payment_method or "").upper()
+        # 赊销（Fiado / 挂账）卖货时不进现金箱，回款在 ClientPaymentRecord 段体现
+        if "FIADO" in method or "CREDIT" in method or "ABONO" in method:
+            return
+
+        if o.status == "REFUNDED":
+            paid_usd = float(o.total_usd or 0)
+        else:
+            paid_usd = float(getattr(o, "paid_at_sale_usd", 0) or 0)
+            # 老单据没有 paid_at_sale 字段（默认 0），按「已付款」全额兜底
+            if abs(paid_usd) < 0.005 and (o.payment_status or "").upper() == "PAID":
+                paid_usd = float(getattr(o, "paid_amount_usd", 0) or o.total_usd or 0)
+        if abs(paid_usd) < 0.005:
+            return  # 全额挂账：现金箱没有流入/流出
+        rate = float(o.bcv_rate or 0) or _effective_rate()
+        add_to_channel(o.payment_method, sign * paid_usd, sign * paid_usd * rate)
+
     # 1. 汇总销售 (正向)
     # 毛销售额口径：包含已退款订单（status=REFUNDED），仅排除 CANCELLED。
     # 修复 bug：原条件 `status == "COMPLETED"` 会让"卖了再退"的订单从 sales 段消失（-金额），
@@ -589,19 +641,7 @@ def get_daily_close(
         total_igtf_usd += float(o.igtf_amount_usd or 0)
         if o.status != "REFUNDED":
             ticket_count += 1
-        if o.payment_splits:
-            try:
-                splits = json.loads(o.payment_splits)
-                # 假设前端传的 splits 里的 Bs 金额已经是对的
-                channels["cashUsd"] += splits.get("cashUsd", 0)
-                channels["cashBs"] += splits.get("cashBs", 0)
-                channels["cardPos"] += splits.get("cardPos", 0)
-                channels["pagoMovil"] += splits.get("pagoMovil", 0)
-            except: pass
-        else:
-            # 老数据没有 splits，用总额做兜底
-            bcv = o.bcv_rate or _effective_rate()
-            add_to_channel(o.payment_method, o.total_usd, o.total_usd * bcv)
+        apply_order_channels(o, +1)
 
     # 2. 汇总退款 (负向)
     refund_orders = session.exec(
@@ -611,18 +651,8 @@ def get_daily_close(
     total_refund_usd = 0.0
     for o in refund_orders:
         total_refund_usd += o.total_usd
-        # 退款是从现金箱里拿钱出去，所以对应渠道要扣减
-        if o.payment_splits:
-            try:
-                splits = json.loads(o.payment_splits)
-                channels["cashUsd"] -= splits.get("cashUsd", 0)
-                channels["cashBs"] -= splits.get("cashBs", 0)
-                channels["cardPos"] -= splits.get("cardPos", 0)
-                channels["pagoMovil"] -= splits.get("pagoMovil", 0)
-            except: pass
-        else:
-            bcv = o.bcv_rate or _effective_rate()
-            add_to_channel(o.payment_method, -o.total_usd, -o.total_usd * bcv)
+        # 退款是从现金箱里拿钱出去，按原收款渠道扣减
+        apply_order_channels(o, -1)
 
     # 3. 汇总客户还款 (正向)
     repayments = session.exec(
@@ -646,9 +676,12 @@ def get_daily_close(
     total_expenses_usd = 0.0
     for e in expenses:
         # 开支记录统一转成 USD 计算
-        expense_usd = e.amount if e.currency == "USD" else e.amount / (e.exchange_rate or _effective_rate())
+        rate = float(e.exchange_rate or 0) or _effective_rate()
+        expense_usd = e.amount if e.currency == "USD" else e.amount / rate
         total_expenses_usd += expense_usd
-        add_to_channel(e.payment_method, -expense_usd)
+        # Bs 开支按原始 Bs 金额扣对应渠道，避免用当日汇率二次换算产生尾差
+        expense_bs = -e.amount if e.currency != "USD" else -expense_usd * rate
+        add_to_channel(e.payment_method, -expense_usd, expense_bs)
 
     # 5. 计算理论净利润
     net_revenue = total_sales_usd - total_refund_usd + total_repaid_usd - total_expenses_usd

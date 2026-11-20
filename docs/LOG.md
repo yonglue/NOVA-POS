@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 关账渠道口径 + 全量演示数据
+- `daily-close` 的现金箱改为「真实拆分优先，支付方式兜底」：拆分全 0 或缺失时按 `payment_method` + 本单实收（`paid_at_sale_usd`）入账；`Fiado/Crédito/Abono` 一律不进箱（回款走 `ClientPaymentRecord` 段）；老单据 `paid_at_sale=0` 但 `payment_status=PAID` 按总额兜底。顺手修掉 Bs 开支按当日汇率二次换算的尾差。
+- 报表中心「Resumen」补齐 8 张 KPI 卡（净收入 / 毛利 / 净利 / 订单 / 应收 / 应付 / 库存成本 / 低库存），此前只渲染 Top 5 商品，页面大半空白；卡片文案沿用已有 `cards/cardSub` 三语文案。
+- 演示数据：`scripts/seed_year_standard.py` 改为「一年移动窗口」（END=今天 VE），修正开支币种与支付方式错配、采购单号日期与创建日不一致；对开发库执行 `--apply`，灌入 600 SKU / 80 客户 / 25 供应商 / 4500 销售 / 150 采购 / 246 开支 / 180 报价 / 311 关账记录。执行前已 `pg_dump` 备份到 `backups/tos_erp_before_seed_*.dump`。
+- 现场核验：POS 开单→收银→清空购物车链路、收银历史/欠款看板、Compras 三个 tab、报表 9 个 tab、关账「Usar sistema」7 渠道对齐与差额判定均正常。
 ### 2026-11-20 UI 一致性收口 + Cierre de Caja 完善
 - 首页：横幅去掉右侧装饰图案，只留标题与日期；四张 KPI 卡改数据驱动渲染（顶部色条、图标 chip、delta 胶囊、等宽数字），库存/应付卡统一内边距与 hover。
 - Compras：一级三 tab 由手写 pill 换成共享 `AppSegmented`（与 Caja/Clientes 等页同款），分页状态在切换时重置。
