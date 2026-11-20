@@ -48,7 +48,7 @@ RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 3
 - 离线必须能出票：渲染在前端完成，不依赖后端接口。
 
 ### A4
-- **唯一出单源**：`app/services/doc_pdf.py`，固定 A4；抬头、双方信息、明细、合计、备注、签名、`Página x de y` 都在这里。
+- **唯一出单源**：`app/services/doc_pdf.py`，固定 A4；抬头只放公司名，法定信息（RIF/地址/电话/邮箱）只在「EMPRESA」区块出现一次，明细、合计、备注、签名、`Página x de y` 都在这里。
 - 已接入：销售订单（`build_order_pdf`）、报价单（`build_quotation_pdf`）、采购单（`build_purchase_order_pdf`，端点 `/api/purchase-orders/{id}/pdf`）。
 - 前端不得再自行拼 A4 版式（原 `ProcurementCenterView` 的 `a4-table` 已删除），只负责拉 PDF 并调用浏览器打印。
 - 采购单金额以 `PurchaseOrder.bcv_rate`（下单汇率快照）为准，重打不随打印日汇率漂移；快照缺失时单据上标注「No registrada」。

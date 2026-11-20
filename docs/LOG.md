@@ -14,6 +14,7 @@
 - **历史补打**：`PosHistoryModal` 新增 80mm 补打动作，不再用 A4 PDF 打热敏纸；接口补 `paymentSplits` / `operator` / `totalBs` 以便还原支付明细。
 - **A4**：新增 `app/services/doc_pdf.py`（A4、统一抬头/双方信息/合计/页码），订单、报价单、采购单全部改由它出 PDF；删除 `ProcurementCenterView` 的前端 A4 排版与 `@media print`，改为拉 `/api/purchase-orders/{id}/pdf`。
 - **数据**：`PurchaseOrder.bcv_rate` 下单汇率快照（迁移 `e3c9b1d4f2a7`），A4 重打不再随打印日汇率漂移。
+- 版面：A4 抬头只保留公司名，RIF / 地址 / 电话 / 邮箱 / 经办人集中到下方「EMPRESA」区块，客户与供应商首行去掉重复前缀，消除抬头重复。
 - 测试：新增 `tests/test_purchase_order_pdf.py`；`test_pos_a4_download` 等 11 项 PDF 相关用例通过。
 
 ### 2026-11-19 定位表述统一：行业通用
