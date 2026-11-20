@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-19 定位表述统一：行业通用
+- README、PROJECT_HANDOFF 的产品定位句由「汽配 / FMCG」改为「**行业通用**零售与批发，不绑定具体行业」
+- 2026-11-13 条目标题的「汽配通用化」改为「行业通用化」（只换行业词，事实不变）
+- ARCHITECTURE 新增决策条款「行业定位：通用，不绑定汽配」；FRONTEND_GUIDELINES 的 `OEM` 提及补注「商品参考编号，历史字段名 `oem`」，交叉参考改为「不绑定具体行业」
+- 未改代码：`oem`、`taller_price` 等历史字段名保留
+
 ### 2026-11-17 文档一致化
 - 文档与代码对齐：迁移改为「25 个 / HEAD `8f2c4a6d9b1e` / BASE `8d4738dec4d2`」；字体文件名改为 `NotoSans-Regular.ttf` / `-Bold.ttf`（原文误写 `NotoSansSC-*`）
 - 打印代理改为「仓库已无后端代码、前端 `PRINT_ENABLED=false`」；FMCG 钱包统一表述为「已下线、表保留、`register_routes` 为 `pass`」
@@ -27,9 +33,9 @@
 - **Gastos 模块**：增加分页器；重写详情抽屉（无遮罩、ESC/点击空白关闭）；新增弹窗对齐 PartsView 尺寸。
 - **清理与优化**：移除全局 Toast 颜色误判；清理死代码、Debug 日志与残留原生 alert；修复 Dashboard 横幅冗余。
 
-### 2026-11-13 全站 i18n 补全与汽配通用化
+### 2026-11-13 全站 i18n 补全与行业通用化
 - **三语补全**：彻底扫描全站，修复 `localizeTemplate` / `$tv` 未导入报错（Dashboard、PriceAdjust、Inventory 等）；补齐 `phrasebook.js` 缺失的百余条词条（涵盖 POS、库存、客户、交班、报价单等）；动态拼接字符串（如分页 `Mostrando...`、确认按钮 `Confirmar...`）全面接入 `localizeTemplate`。
-- **汽配通用化**：客户类型移除 `Taller` 选项（三档变两档，老数据兼容保留），显示文案改为 `Servicio`（服务业/Service）；产品示例数据替换为 `ABC-12345`、`Empresa Ejemplo C.A.` 等通用文案，去除行业局限。
+- **行业通用化**：客户类型移除 `Taller` 选项（三档变两档，老数据兼容保留），显示文案改为 `Servicio`（服务业/Service）；产品示例数据替换为 `ABC-12345`、`Empresa Ejemplo C.A.` 等通用文案，去除行业局限。
 - **修复遗漏**：Dashboard 日期基于 `currentLang` 本地化；`pageTitles` 引入 `localize()`，修复报价单页面顶部标题缺失；原生硬编码 `confirm()` 替换为 `localizeTemplate`。
 
 ### 2026-11-12 文档瘦身、字体替换与资损排查

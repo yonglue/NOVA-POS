@@ -7,6 +7,12 @@ Vue → FastAPI main.py → routers/ → deps/schemas → services/ + plugins/ �
 插件：app/plugins/base.py + registry.py；前端 manifest src/plugins/registry.js
 挂载方式：main.py 末尾统一 `_plugin_registry.install_routes(app)`，插件自身决定挂哪些路由
 
+## 行业定位：通用，不绑定汽配（2026-11-19）
+- TOS ERP 是**行业通用**的零售 / 批发 ERP，不绑定汽配，也不绑定 FMCG；任何行业客户拿到同一套系统应能直接建档使用。
+- 界面文案、示例数据、导出模板、帮助文案**不得出现限定某行业的字眼**（`Taller`、`repuesto`、`autopart` 等）。`Taller` 仅作为历史数据值兼容保留，UI 不出现（见「客户分类与定价」）。
+- 历史字段名不改（`oem` = 商品参考编号、`taller_price` = 特殊价）：改名要动迁移与前后端契约，收益低；只在可见文案里用通用词。
+- 判断标准：新增文案/示例数据先问「换一个行业还成立吗」，不成立就重写。
+
 ## 数据模型
 核心：Product、InventoryTransaction、Order/OrderItem、HeldOrder、CashRegisterSession、Client/ClientPaymentRecord、Supplier/SupplierPaymentRecord、PurchaseOrder、QuotationRecord、Expense、AdminUser/StaffUser、AuditLog、SystemSettings
 FMCG：fmcg_product_unit、fmcg_product_price、fmcg_wallet、fmcg_wallet_ledger（`(ref_type,ref_id)` 幂等；`sum(amount)==balance`）

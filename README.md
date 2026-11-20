@@ -1,6 +1,6 @@
 # TOS ERP
 
-委内瑞拉市场的汽配 / FMCG 零售与批发管理系统。Windows 单机部署（服务端 + PostgreSQL），局域网多客户端走浏览器访问。
+面向委内瑞拉市场的**行业通用**零售与批发管理系统（不绑定具体行业，一套系统适配不同品类）。Windows 单机部署（服务端 + PostgreSQL），局域网多客户端走浏览器访问。
 
 ## 技术栈
 - 前端：Vue 3 + Vite + Tailwind（只允许用 Token 变量，禁止 bg-white / dark:*）
