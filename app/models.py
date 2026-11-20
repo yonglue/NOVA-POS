@@ -451,7 +451,7 @@ class SystemSettings(SQLModel, table=True):
     __tablename__ = "system_settings"
     
     id: int = Field(default=1, primary_key=True) # 强制单行表
-    company_name: str = Field(default="TOSTIYK (TK) - AUTOPARTES VENEZUELA")
+    company_name: str = Field(default="MI EMPRESA C.A")
     rif: str = Field(default="J-00000000-0")
     address: str = Field(default="Valera, Estado Trujillo, Venezuela")
     phone: str = Field(default="+58 412-0000000")

@@ -93,7 +93,7 @@ def generate_supplier_statement(
         with Session(engine) as _s:
             settings = _s.get(SystemSettings, 1)
     
-    company_name = settings.company_name if settings else "MUNDO REPUESTOS C.A"
+    company_name = settings.company_name if settings else "MI EMPRESA C.A"
     company_rif = settings.rif if settings else "J-00000000-0"
     company_address = settings.address if settings else "Valera, Estado Trujillo"
     company_phone = settings.phone if settings else "+58 271-0000000"

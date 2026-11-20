@@ -14,6 +14,7 @@
 - 2026-11-13 条目标题的「汽配通用化」改为「行业通用化」（只换行业词，事实不变）
 - ARCHITECTURE 新增决策条款「行业定位：通用，不绑定汽配」；FRONTEND_GUIDELINES 的 `OEM` 提及补注「商品参考编号，历史字段名 `oem`」，交叉参考改为「不绑定具体行业」
 - 未改代码：`oem`、`taller_price` 等历史字段名保留
+- 同日续：用户可见行业词清零（B 层）——`PartReadView` 图片 alt、对账单 PDF 两处兜底公司名、`SystemSettings.company_name` 默认值、客户导入模板示例公司名，统一改为通用文案（`MI EMPRESA C.A` / `Comercial Ejemplo` / `Imagen del producto`）；无迁移、无接口契约变化
 
 ### 2026-11-17 文档一致化
 - 文档与代码对齐：迁移改为「25 个 / HEAD `8f2c4a6d9b1e` / BASE `8d4738dec4d2`」；字体文件名改为 `NotoSans-Regular.ttf` / `-Bold.ttf`（原文误写 `NotoSansSC-*`）

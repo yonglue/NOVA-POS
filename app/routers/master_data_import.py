@@ -242,7 +242,7 @@ def _csv_response(headers: list[str], sample: list[str], filename: str) -> Respo
 def clients_template(actor: Actor = Depends(RequirePermission("clients:manage"))):
     return _csv_response(
         _CLIENT_TEMPLATE,
-        ["CLI-001", "Cliente Ejemplo", "Repuestos Ejemplo", "J-12345678-9", "0414-0000000",
+        ["CLI-001", "Cliente Ejemplo", "Comercial Ejemplo", "J-12345678-9", "0414-0000000",
          "Valencia, Carabobo", "Regular", "500", "30", "0", "2025-12-31", "No", "Cliente de prueba"],
         "plantilla_clientes.csv",
     )

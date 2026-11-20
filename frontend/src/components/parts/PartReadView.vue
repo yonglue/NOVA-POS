@@ -47,7 +47,7 @@ const formatMarginPct = (price, cost) => {
         @click="emit('open-gallery', parseImages(part.image_url), idx)"
         class="w-24 h-24 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 hover:shadow-md transition-all"
       >
-        <img :src="img.startsWith('http') ? img : apiUrl(img)" alt="Imagen del repuesto" class="w-full h-full object-cover" />
+        <img :src="img.startsWith('http') ? img : apiUrl(img)" alt="Imagen del producto" class="w-full h-full object-cover" />
       </div>
     </div>
     <div v-else class="w-full h-28 rounded-xl bg-surface-raised/50 border border-dashed border-line flex items-center justify-center text-muted text-sm shadow-inner">
