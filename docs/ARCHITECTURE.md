@@ -53,6 +53,7 @@ RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 3
 - 前端不得再自行拼 A4 版式（原 `ProcurementCenterView` 的 `a4-table` 已删除），只负责拉 PDF 并调用浏览器打印。
 - 采购单金额以 `PurchaseOrder.bcv_rate`（下单汇率快照）为准，重打不随打印日汇率漂移；快照缺失时单据上标注「No registrada」。
 - 客户/供应商对账单为 A4 横向（landscape）独立版式：列多、按客户看账目，页脚统一 `Página x de y`；公司抬头只出现一次，占位符（-/N/A）按空值处理。
+- 报表 PDF 走同一套 A4 抬头 + 页码：经营汇总（KPI + Top 商品）、销售汇总、采购汇总（KPI + 明细表），由 `report_export.build_summary_pdf` 生成。
 
 ## 打印代理：暂停（唯一结论）
 2026-10-28 起停用。当前仓库已无 print-agent 后端代码。

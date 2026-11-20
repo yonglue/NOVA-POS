@@ -45,6 +45,8 @@
 2. A4 单据：后端 `app/services/doc_pdf.py` 生成 PDF，前端拉流后开窗打印；不得在前端用 `@media print` 自绘 A4 表格。
 金额在小票里走 `utils/money.js`（`formatMoney` / `formatBsAmount`），不要在渲染器里另写千分位。
 
+客户端预览单据 PDF 统一用 `components/ui/PdfPreviewModal.vue`（iframe 预览 + Imprimir / Descargar），不要再 `window.open` 后直接 `print()`。
+
 ---
 
 ## 2. 圆角：只有两档

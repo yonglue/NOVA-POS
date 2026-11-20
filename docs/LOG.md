@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-19 第三轮：报表 A4、采购/销售汇总、PDF 内嵌预览
+- **报表**：`build_summary_pdf` 从 Letter 改为 **A4**，抬头沿用单据规范（公司名一次、缺失占位符不打印）、页脚 `Página x de y`；新增「销售汇总」「采购汇总」两张：KPI 卡片 + 明细表，状态与支付方式转西语标签。
+- **导出**：`/api/export/reportes` 的 `format=pdf` 从只允许 summary 扩到 summary / sales / purchases；子报表（orders/sessions）仍只出 Excel。
+- **预览**：新增 `ui/PdfPreviewModal.vue`（iframe + Imprimir / Descargar），采购单打印改为「先预览再打印」，报价单列表加「Vista previa」；不再 window.open 后盲打。
+- **修复**：报价单 EMPRESA 区块重复公司名、客户首行重复「Cliente:」前缀。
+
 ### 2026-11-19 第二轮：对账单 A4 与移动端小票抬头
 - **对账单**：客户/供应商对账单从 Letter 横向改为 **A4 横向**，列宽按 782pt 重排；页脚改为 `Página x de y`（两遍渲染的 canvas 子类）；公司块的 RIF / 地址 / 电话为空或占位符时不再打印短横线；客户对账单删掉与「Fecha Emisión」完全重复的「Fecha Entrega」列。
 - **移动端小票**：`MobileOrderHistoryView` 抬头改为读取 `/api/settings` 的真实公司名 / RIF / 地址 / 电话 / 邮箱，删掉重复的 TOS ERP 行与硬编码城市；金额统一走 `utils/money.js`；操作员取订单真实 `operator`；Bs 合计优先用订单存储的 `totalBs`。
