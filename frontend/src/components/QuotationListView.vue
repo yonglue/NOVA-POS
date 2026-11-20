@@ -98,6 +98,7 @@
               size="xs"
               icon-only
               class="text-danger hover:bg-danger/10"
+              write-action
               :icon="Trash2"
               :tooltip="$tv('Eliminar')"
               @click="deleteQuotation(row)"
@@ -109,6 +110,7 @@
   </div>
 
   <ConfirmDialog
+    write-action
     :visible="confirmState.visible"
     :title="confirmState.title"
     :message="confirmState.message"

@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24">
     <header class="sticky top-0 z-10 border-b border-line bg-surface-raised/90 px-5 pb-3 pt-6 backdrop-blur-xl">
-      <div class="flex items-start justify-between gap-3">
+      <div class="flex items-start gap-3">
         <div>
           <h1 class="flex items-center gap-2 text-xl font-black text-primary">
             <Truck :size="22" class="text-accent" />
@@ -9,15 +9,6 @@
           </h1>
           <p class="mt-1 text-[11px] font-semibold text-muted">{{ labels.subtitle }}</p>
         </div>
-        <button
-          type="button"
-          class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-muted shadow-sm active:scale-95 disabled:opacity-50"
-          :aria-label="labels.refresh"
-          :disabled="loading"
-          @click="loadOrders"
-        >
-          <RefreshCw :size="18" :class="loading ? 'animate-spin' : ''" />
-        </button>
       </div>
 
       <div class="relative mt-4 overflow-hidden rounded-2xl bg-gradient-to-br from-accent to-accent/80 p-4 text-white shadow-lg">
@@ -339,7 +330,7 @@
             <button type="button" class="rounded-xl bg-surface-muted px-4 py-3 text-xs font-bold text-secondary active:scale-95 disabled:opacity-40" :disabled="!receiveHasPending" @click="fillReceiveAll">
               {{ labels.receiveAll }}
             </button>
-            <button type="button" class="flex-1 rounded-xl bg-accent py-3 text-xs font-black text-white shadow-lg shadow-accent/20 active:scale-[0.98] disabled:opacity-40" :disabled="!receiveValid || isReceiving" @click="confirmReceive()">
+            <button type="button" class="flex-1 rounded-xl bg-accent py-3 text-xs font-black text-white shadow-lg shadow-accent/20 active:scale-[0.98] disabled:opacity-40" data-license-write :disabled="!receiveValid || isReceiving" @click="confirmReceive()">
               {{ isReceiving ? labels.receiving : labels.receiveConfirm }}
             </button>
           </div>
@@ -379,7 +370,6 @@ import {
   Minus,
   PackageCheck,
   Plus,
-  RefreshCw,
   ScanLine,
   Search,
   Truck,
@@ -818,6 +808,9 @@ const loadOrders = async () => {
     loading.value = false;
   }
 };
+
+const refresh = () => loadOrders();
+defineExpose({ refresh });
 
 onMounted(() => {
   loadOrders();

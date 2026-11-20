@@ -1,25 +1,10 @@
 <template>
   <div 
     class="min-h-full bg-surface-raised pb-24 relative overflow-hidden"
-    @touchstart.passive="onTouchStart"
-    @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
   >
-    <!-- 下拉刷新指示器 -->
-    <div 
-      class="absolute top-0 inset-x-0 flex items-center justify-center overflow-hidden z-0"
-      :style="{ height: `${pullDistance}px` }"
-    >
-      <div class="flex items-center gap-2 text-muted text-xs font-bold transition-opacity" :class="pullDistance > 20 ? 'opacity-100' : 'opacity-0'">
-        <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        <span v-else>{{ pullDistance > 90 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
-      </div>
-    </div>
-
     <!-- 内容包裹层 -->
     <div 
       class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
-      :style="{ transform: `translateY(${pullDistance}px)`, transition: isSwipingDown ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)' }"
     >
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
@@ -66,7 +51,7 @@
     </div>
 
     <!-- 骨架屏 (Skeleton) -->
-      <div v-if="isLoading && !isRefreshing" class="px-4 mt-4 space-y-3">
+      <div v-if="isLoading" class="px-4 mt-4 space-y-3">
         <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-4 border border-line shadow-sm animate-pulse">
           <div class="flex justify-between items-start mb-2">
             <div class="flex-1 min-w-0 pr-3">
@@ -129,8 +114,8 @@
           <div class="inline-block w-6 h-6 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
         </div>
 
-        <div ref="ordersSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-        <ListEndHint :has-data="orders.length > 0" />
+        <div v-if="orders.length > 0" ref="ordersSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
+        <ListEndHint v-if="orders.length > 0" :has-data="true" />
       </div>
     </div>
 
@@ -242,6 +227,7 @@
             <button
               v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' && selectedOrder.status !== 'REFUNDED'"
               @click="openPayModal"
+              data-license-write
               class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-success py-3.5 text-sm font-bold text-white shadow-lg transition-transform active:scale-95"
             >
               <Wallet :size="20" /> {{ labels.collectBtn }}
@@ -286,7 +272,7 @@
           </div>
           <div class="px-5 py-4 border-t border-line bg-surface flex justify-end gap-2">
             <button @click="showPayModal = false" class="px-4 py-2 text-sm font-bold text-muted active:opacity-50">{{ labels.cancel }}</button>
-            <button @click="submitOrderPayment" :disabled="isPaying" class="px-6 py-2 bg-success text-white rounded-xl text-sm font-bold shadow-md disabled:opacity-50 active:scale-95 transition-transform">
+            <button @click="submitOrderPayment" data-license-write :disabled="isPaying" class="px-6 py-2 bg-success text-white rounded-xl text-sm font-bold shadow-md disabled:opacity-50 active:scale-95 transition-transform">
               {{ isPaying ? labels.processing : labels.confirm }}
             </button>
           </div>
@@ -348,56 +334,16 @@ const translatePaymentStatus = (status) => {
   return status || 'PENDIENTE';
 };
 
-// ====== 下拉刷新逻辑 ======
-const startY = ref(0);
-const pullDistance = ref(0);
-const isRefreshing = ref(false);
-const isSwipingDown = ref(false);
-
-const onTouchStart = (e) => {
-  if (window.scrollY > 0 || isRefreshing.value) return;
-  startY.value = e.touches[0].clientY;
-  isSwipingDown.value = true;
-};
-
-const onTouchMove = (e) => {
-  if (!isSwipingDown.value) return;
-  const currentY = e.touches[0].clientY;
-  const diff = currentY - startY.value;
-  if (diff > 0 && window.scrollY <= 0) {
-    pullDistance.value = Math.pow(diff, 0.85); 
-    if (pullDistance.value > 100) pullDistance.value = 100 + (pullDistance.value - 100) * 0.2;
-  }
-};
-
-const onTouchEnd = () => {
-  if (!isSwipingDown.value) return;
-  isSwipingDown.value = false;
-  if (pullDistance.value > 90) {
-    triggerRefresh();
-  } else {
-    pullDistance.value = 0;
-  }
-};
-
-const triggerRefresh = async () => {
-  isRefreshing.value = true;
-  pullDistance.value = 50; 
-  await fetchOrders(true);
-  isRefreshing.value = false;
-  pullDistance.value = 0;
-};
-
 // ====== 分页加载 ======
 const historyStart = ref("");
 const historyEnd = ref("");
 
-const fetchOrders = async (reset = false) => {
+const fetchOrders = async (reset = false, silent = false) => {
   if (reset) {
     orderPage.value = 1;
     orderHasMore.value = true;
     orders.value = [];
-    isLoading.value = true;
+    if (!silent) isLoading.value = true;
   } else {
     if (!orderHasMore.value || isLoadingMore.value) return;
     isLoadingMore.value = true;
@@ -429,6 +375,9 @@ const fetchOrders = async (reset = false) => {
 };
 
 let searchTimeout = null;
+const refresh = () => fetchOrders(true, true);
+defineExpose({ refresh });
+
 const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => fetchOrders(true), 500);

@@ -32,6 +32,7 @@
           variant="ghost"
           size="md"
           class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+          write-action
           :icon="Trash2"
           @click="batchDeleteModalVisible = true"
         >
@@ -46,6 +47,7 @@
           variant="secondary"
           size="md"
           :icon="Upload"
+          write-action
           @click="bulkImportVisible = true"
         >
           {{ tExt.importClients }}
@@ -55,6 +57,7 @@
           variant="primary"
           size="md"
           :icon="Plus"
+          write-action
           @click.stop="openCreateDrawer"
         >
           {{ t.clients.addBtn }}
@@ -257,6 +260,7 @@
 
     <!-- ==================== 批量删除确认弹窗 ==================== -->
     <ConfirmDialog
+      write-action
       :visible="batchDeleteModalVisible"
       :title="tExt.batchDeleteTitle"
       :message="tExt.batchDeleteMsg"
@@ -298,12 +302,14 @@
               variant="ghost"
               size="sm"
               class="text-danger hover:bg-danger/10 mr-1"
+              write-action
               @click.stop="onDeleteFromDrawer"
             >{{ $tv('Eliminar') }}</AppButton>
             <AppButton
               v-if="hasPermission('clients:manage')"
               variant="secondary"
               size="sm"
+              write-action
               @click.stop="switchToEdit"
             >{{ $tv('Editar') }}</AppButton>
           </template>
@@ -311,7 +317,7 @@
           
           <template v-if="drawerMode === 'edit' || drawerMode === 'create'">
             <AppButton variant="secondary" size="sm" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
-            <AppButton variant="primary" size="sm" @click.stop="saveClient">
+            <AppButton variant="primary" size="sm" write-action @click.stop="saveClient">
               {{ drawerMode === "create" ? "Crear" : tExt.saveChanges }}
             </AppButton>
           </template>
@@ -633,6 +639,7 @@
           size="md"
           :icon="Banknote"
           data-testid="btn-open-repay"
+          write-action
           @click="switchToRepay"
         >{{ $tv('Cobro') }}</AppButton>
       </div>
@@ -647,6 +654,7 @@
           variant="primary"
           size="md"
           data-testid="btn-repay-submit"
+          write-action
           :loading="isRepaying"
           @click="submitRepayment"
         >

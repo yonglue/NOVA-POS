@@ -5,7 +5,7 @@
       
       <div class="flex gap-2 items-center">
         <BaseInput v-model="newUnitName" :placeholder="$tv('Nueva unidad...')" class="w-72" @keyup.enter="handleCreate" />
-        <AppButton variant="primary" :loading="isProcessing" @click="handleCreate">{{ $tv('Agregar') }}</AppButton>
+        <AppButton variant="primary" write-action :loading="isProcessing" @click="handleCreate">{{ $tv('Agregar') }}</AppButton>
       </div>
     </div>
 
@@ -32,7 +32,7 @@
         <template #cell-actions="{ row: unit }">
           <div class="flex justify-end gap-1.5">
             <template v-if="editingId === unit.id">
-              <AppButton size="xs" variant="success" @click.stop="handleUpdate(unit.id)">
+              <AppButton size="xs" variant="success" write-action @click.stop="handleUpdate(unit.id)">
                 {{ $tv('Guardar') }}
               </AppButton>
               <AppButton size="xs" variant="ghost" @click.stop="editingId = null">
@@ -53,6 +53,7 @@
                 variant="ghost"
                 :icon="Trash2"
                 icon-only
+                write-action
                 :tooltip="$tv('Eliminar')"
                 @click.stop="handleDelete(unit)"
               />
@@ -65,6 +66,7 @@
 
 
     <ConfirmDialog
+      write-action
       :visible="confirmState.visible"
       :title="confirmState.title"
       :message="confirmState.message"

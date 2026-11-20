@@ -282,6 +282,7 @@ const translations = {
       partNetworkError: "❌ 网络异常或服务器连接失败",
       genQuoteFailed: "生成报价单失败",
       fetchImageFailed: "获取图片失败",
+      licenseReadOnly: "许可证已到期，当前为只读模式。",
     },
     auth_ext: {
       expired: "登录已过期，请重新登录",
@@ -563,6 +564,7 @@ const translations = {
       partNetworkError: "❌ Error de red o conexión al servidor fallida",
       genQuoteFailed: "Error al generar presupuesto",
       fetchImageFailed: "Error al obtener la imagen",
+      licenseReadOnly: "La licencia venció. El sistema está en modo de solo lectura.",
     },
     auth_ext: {
       expired: "La sesión ha expirado, inicie sesión de nuevo",
@@ -844,6 +846,7 @@ const translations = {
       partNetworkError: "❌ Network error or server connection failed",
       genQuoteFailed: "Failed to generate quotation",
       fetchImageFailed: "Failed to fetch image",
+      licenseReadOnly: "The license expired. The system is in read-only mode.",
     },
     auth_ext: {
       expired: "Login expired, please log in again",

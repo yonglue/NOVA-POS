@@ -7,8 +7,8 @@
 - `alembic.ini` 纯 ASCII（自查：`LC_ALL=C grep -n '[^ -~]' alembic.ini` 无输出）
 - 根路由 `/api/health` 可访问（`app/main.py`）
 - `FONT_PATH` / `FONT_PATH_BOLD` 指向 `assets/fonts/NotoSans-Regular.ttf` 与 `-Bold.ttf`（`app/config.py`）
-- `TOSERP.spec` 的 `datas` 含 `assets` / `frontend/dist` / `alembic` / `alembic.ini` / `keys/license_public.pem`；`hiddenimports=[]`，不 collect_submodules('app')
-- `scripts/get_machine_id.ps1` ⚠ **当前仓库不存在**，装机前必须补齐，否则客户取不到机器码
+- `TOSERP.spec` 的 `datas` 含 `assets` / `frontend/dist` / `alembic` / `alembic.ini` / `keys/license_public.pem`；`hiddenimports=['app.main']`，入口为 `launcher.py`
+- `scripts/get_machine_id.ps1` 已补齐；打包时必须进入交付包，否则客户取不到机器码
 
 ## 打包（Win11）
     python -m venv .venv
@@ -18,8 +18,12 @@
 
 验证：无 license → LicenseError；有 license → Uvicorn running；浏览器完整 SPA
 
+> Windows 构建入口已改为 `launcher.py`，PyInstaller 输出 onedir：`dist\TOSERP\TOSERP.exe`。安装器依赖此目录结构。
+
 ## 交付包
-`dist/TOSERP/` + `deploy/`(含 nssm.exe) + `docs/deploy-guide.md` + `scripts/get_machine_id.ps1`（待补）+ `assets/fonts/NotoSans-*.ttf` + `license.json`
+`dist/TOSERP/` + `deploy/`(含 nssm.exe) + `docs/deploy-guide.md` + `scripts/get_machine_id.ps1`+ `assets/fonts/NotoSans-*.ttf`
+
+`license.json` 按客户机器码单独签发，不放进通用交付包。
 
 ## 装机
 1. PG16（UTF8，记 superuser 密码）
@@ -30,7 +34,7 @@
 
 ## License
 客户：`get_machine_id.ps1` 得机器码 + 采集源
-供应商：`issue_license.py --machine-id <ID> --sources "machine_guid,baseboard,cpu" ...`
+供应商：`python scripts/make_license.py --machine-id <ID> --sources "machine_guid,baseboard,cpu" ...`
 `--sources` 必须与客户实际采集一致
 客户放 `C:\TOS-ERP\license.json`，`net start TOS-ERP-Backend`
 

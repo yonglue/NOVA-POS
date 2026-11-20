@@ -15,6 +15,8 @@ defineProps({
   // 保留原 API 以兼容旧调用，但在 BaseModal 中由统一 token 驱动，故忽略
   overlayClass: { type: String, default: "" },
   isDanger: { type: Boolean, default: true },
+  // 仅删除/恢复/作废等写操作传 true；退出 POS、普通确认不要传。
+  writeAction: { type: Boolean, default: false },
 });
 defineEmits(["cancel", "confirm"]);
 </script>
@@ -40,7 +42,7 @@ defineEmits(["cancel", "confirm"]);
     <template #footer>
       <div class="flex justify-end gap-3 w-full">
         <AppButton variant="secondary" size="md" @click="$emit('cancel')">{{ cancelText }}</AppButton>
-        <AppButton :variant="isDanger ? 'danger' : 'primary'" size="md" @click="$emit('confirm')">{{ confirmText }}</AppButton>
+        <AppButton :variant="isDanger ? 'danger' : 'primary'" size="md" :write-action="writeAction" @click="$emit('confirm')">{{ confirmText }}</AppButton>
       </div>
     </template>
   </BaseModal>

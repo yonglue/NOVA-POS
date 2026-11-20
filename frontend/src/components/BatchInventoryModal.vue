@@ -154,7 +154,7 @@
           <AppButton v-if="!embedded" variant="secondary" size="lg" :disabled="isSubmitting" @click="close">
             {{ $tv("Cancelar") }}
           </AppButton>
-          <AppButton variant="primary" size="lg" :loading="isSubmitting" :disabled="!canSubmit" @click="submit">
+          <AppButton variant="primary" size="lg" write-action :loading="isSubmitting" :disabled="!canSubmit" @click="submit">
             {{ isSubmitting ? 'Procesando...' : submitLabel }}
           </AppButton>
         </div>

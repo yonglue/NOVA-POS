@@ -13,6 +13,12 @@ set "BACKUP_DIR=%INSTALL_DIR%\backups"
 set "LOG_DIR=%INSTALL_DIR%\logs"
 set "LOG_FILE=%LOG_DIR%\backup.log"
 set "PG_BIN=C:\Program Files\PostgreSQL\16\bin"
+REM Installer supports PG 14-18; fall back to the detected version to avoid backup failure.
+if not exist "%PG_BIN%\pg_dump.exe" (
+    for %%V in (18 17 16 15 14) do (
+        if exist "C:\Program Files\PostgreSQL\%%V\bin\pg_dump.exe" set "PG_BIN=C:\Program Files\PostgreSQL\%%V\bin"
+    )
+)
 set "RETENTION_DAYS=30"
 
 if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"

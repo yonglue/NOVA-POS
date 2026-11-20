@@ -33,6 +33,8 @@ const props = defineProps({
   block: { type: Boolean, default: false },
   tooltip: { type: String, default: "" },
   type: { type: String, default: "button" },
+  // 标记为写操作：License 只读期会禁用并弹只读提示，导出/打印/查询不要加。
+  writeAction: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["click"]);
@@ -104,6 +106,7 @@ function onClick(e) {
     :type="type"
     :class="classes"
     :disabled="disabled || loading"
+    :data-license-write="writeAction ? '' : undefined"
     :aria-label="tooltip || undefined"
     :title="tooltip || undefined"
     @click="onClick"

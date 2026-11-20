@@ -3,10 +3,12 @@ setlocal
 chcp 65001 >nul 2>&1
 
 set "ISCC=C:\Program Files\Inno Setup 7\ISCC.exe"
+if not exist "%ISCC%" set "ISCC=C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+if not exist "%ISCC%" set "ISCC=C:\Program Files\Inno Setup 6\ISCC.exe"
 
 if not exist "%ISCC%" (
-    echo [ERROR] ISCC.exe not found at %ISCC%
-    echo        Please install Inno Setup 7 from https://jrsoftware.org/isdl.php
+    echo [ERROR] ISCC.exe not found - Inno Setup 6 or 7 required.
+    echo        Install Inno Setup from https://jrsoftware.org/isdl.php
     pause
     exit /b 1
 )
@@ -20,6 +22,14 @@ if not exist "%~dp0nssm.exe" (
     echo         Download NSSM 2.24 win64 from https://nssm.cc/download
     echo         Extract win64\nssm.exe and copy to: %~dp0nssm.exe
     echo         Verify SHA256 against deploy\nssm.exe.sha256.
+    pause
+    exit /b 1
+)
+
+if not exist "%~dp0redist\postgresql-16.x-windows-x64.exe" (
+    echo [ERROR] PostgreSQL 16 offline installer is missing.
+    echo         Put it here: %~dp0redist\postgresql-16.x-windows-x64.exe
+    echo         Rename the official EDB installer to exactly this filename.
     pause
     exit /b 1
 )

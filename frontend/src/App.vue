@@ -9,10 +9,11 @@
   <!-- 优先级 3：已登录 且 是 PC 端 -->
   <div
     v-else
-    class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300"
+    class="h-screen w-screen overflow-hidden bg-surface-raised text-primary transition-colors duration-300 flex flex-col"
   >
+    <LicenseStatusBar />
     <div
-      class="flex flex-col md:flex-row h-full w-full overflow-hidden bg-surface-raised text-primary"
+      class="flex flex-col md:flex-row flex-1 min-h-0 w-full overflow-hidden bg-surface-raised text-primary"
     >
       <Sidebar
         v-model:is-collapsed="isSidebarCollapsed"
@@ -299,7 +300,7 @@
       <template #header-actions>
         <div class="flex items-center gap-2 mr-2">
           <AppButton variant="secondary" size="sm" @click.stop="txDialogVisible = false">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="sm" :loading="isSubmittingTx" @click.stop="handleAddTx">{{ t.common.save }}</AppButton>
+          <AppButton variant="primary" size="sm" :loading="isSubmittingTx" write-action @click.stop="handleAddTx">{{ t.common.save }}</AppButton>
         </div>
       </template>
 
@@ -406,7 +407,7 @@
       <template #footer>
         <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click="clientDialogVisible = false">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="md" @click="handleAddClient(tExt)">{{ t.common.save }}</AppButton>
+          <AppButton variant="primary" size="md" write-action @click="handleAddClient(tExt)">{{ t.common.save }}</AppButton>
         </div>
       </template>
     </BaseModal>
@@ -451,6 +452,7 @@
     />
 
     <ConfirmDialog
+      write-action
       :visible="deleteModalVisible"
       :title="tExt.confirmDeleteQuote"
       :message="tExt.confirmDeleteQuoteMsg"
@@ -461,6 +463,7 @@
     />
 
     <ConfirmDialog
+      write-action
       :visible="deletePartModalVisible"
       :title="tExt.confirmDeletePart"
       :message="$tv('¿Eliminar este producto? Esta acción no se puede deshacer.')"
@@ -471,6 +474,7 @@
     />
 
     <ConfirmDialog
+      write-action
       :visible="deleteClientModalVisible"
       :title="tExt.confirmDeleteClient"
       :message="$tv('¿Eliminar este cliente? Esta acción no se puede deshacer.')"
@@ -481,6 +485,7 @@
     />
 
     <ConfirmDialog
+      write-action
       :visible="deleteTxModalVisible"
       :title="tExt.confirmDeleteTxTitle"
       :message="tExt.confirmDeleteTxMsg"
@@ -518,6 +523,7 @@ const pageTitles = {
 const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || { title: 'TOS ERP', desc: '' }));
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
+import LicenseStatusBar from "./components/LicenseStatusBar.vue";
 
 
 import { ArrowUp, FileText, Landmark, LogOut, Plus, RefreshCw, ShieldAlert, XCircle } from "lucide-vue-next";

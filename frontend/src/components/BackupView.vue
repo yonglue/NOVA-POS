@@ -75,7 +75,7 @@
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
-          <AppButton variant="primary" size="md" :icon="Save" @click="saveSettings">
+          <AppButton variant="primary" size="md" :icon="Save" write-action @click="saveSettings">
             {{ tExt.btnSaveSettings }}
           </AppButton>
         </div>
@@ -112,7 +112,7 @@
           </div>
 
           <div class="flex gap-2 mt-4 pt-4 border-t border-line">
-            <AppButton v-if="canManageRate" variant="primary" size="md" class="flex-1" :icon="Save" @click="saveRate">
+            <AppButton v-if="canManageRate" variant="primary" size="md" class="flex-1" :icon="Save" write-action @click="saveRate">
               {{ tExt.btnSaveRate }}
             </AppButton>
             <AppButton
@@ -182,7 +182,7 @@
               <AppButton variant="secondary" size="xs" :icon="Download" @click="downloadBackup(bf.filename)">
                 {{ $tv('Descargar') }}
               </AppButton>
-              <AppButton variant="ghost" size="xs" class="text-danger hover:bg-danger/10" :icon="RotateCcw" @click="promptRestore(bf.filename)">
+              <AppButton variant="ghost" size="xs" class="text-danger hover:bg-danger/10" :icon="RotateCcw" write-action @click="promptRestore(bf.filename)">
                 {{ $tv('Restaurar') }}
               </AppButton>
             </div>
@@ -207,7 +207,7 @@
             <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ tExt.cleanupWarning }}
           </p>
         </div>
-        <AppButton variant="danger" size="lg" block class="mt-auto" @click="showCleanupModal = true">
+        <AppButton variant="danger" size="lg" block class="mt-auto" write-action @click="showCleanupModal = true">
           {{ tExt.btnCleanup }}
         </AppButton>
       </div>
@@ -265,7 +265,7 @@
           <AppButton variant="secondary" size="md" block :icon="Eye" @click="uploadCsv(true)">
             {{ tExt.btnPreviewImport }}
           </AppButton>
-          <AppButton variant="primary" size="md" block :icon="UploadCloud" @click="uploadCsv(false)">
+          <AppButton variant="primary" size="md" block :icon="UploadCloud" write-action @click="uploadCsv(false)">
             {{ tExt.btnConfirmImport }}
           </AppButton>
         </div>
@@ -383,6 +383,7 @@
 
     <!-- ==================== 通用弹窗与提示 ==================== -->
     <ConfirmDialog
+      write-action
       :visible="showCleanupModal"
       :title="tExt.confirmCleanupTitle"
       :message="tExt.confirmCleanupMsg"
@@ -393,6 +394,7 @@
     />
 
     <ConfirmDialog
+      write-action
       :visible="showUploadModal"
       :title="$tv('ADVERTENCIA CRÍTICA')"
       :message="$tv('¿Estás seguro de que deseas reemplazar TODA la base de datos actual con el archivo que estás subiendo? Esta acción es irreversible y desconectará a todos los usuarios.')"
@@ -403,6 +405,7 @@
     />
 
     <ConfirmDialog
+      write-action
       :visible="showRestoreModal"
       :title="$tv('Confirmar Restauración')"
       :message="$tv('ADVERTENCIA: Esto reemplazará TODOS los datos actuales. Esta acción no se puede deshacer. ¿Está seguro?')"

@@ -72,15 +72,23 @@ def _verify_signature(payload: dict, sig_b64: str, pub_key) -> None:
         raise LicenseError("License 签名无效（可能被篡改，或非本产品签发）") from e
 
 
-def _check_expiry(payload: dict) -> None:
+def _expiry_time(payload: dict) -> datetime:
     expires = payload.get("expires_at", "")
     try:
-        exp = datetime.strptime(expires, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return datetime.strptime(expires, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except Exception as e:
         raise LicenseError(f"expires_at 格式非法：{expires}") from e
-    now = datetime.now(timezone.utc)
-    if now > exp:
-        raise LicenseError(f"License 已过期：{expires}（当前 UTC {now.strftime('%Y-%m-%dT%H:%M:%SZ')}）")
+
+
+def _is_expired(payload: dict) -> bool:
+    return datetime.now(timezone.utc) > _expiry_time(payload)
+
+
+def _check_expiry(payload: dict) -> None:
+    if _is_expired(payload):
+        expires = payload.get("expires_at", "")
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        raise LicenseError(f"License 已过期：{expires}（当前 UTC {now}）")
 
 
 def _check_license_id(payload: dict) -> None:
@@ -89,15 +97,12 @@ def _check_license_id(payload: dict) -> None:
         raise LicenseError(f"license_id 缺失或格式非法：{lid!r}")
 
 
-def strict_verify() -> dict:
-    """严格校验，成功返回 payload，失败 raise LicenseError。"""
-    path = get_license_path()
-    if not path.exists():
-        raise LicenseError(f"License 文件不存在：{path}\n请联系供应商获取 license.json")
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as e:
-        raise LicenseError(f"License 文件解析失败：{e}") from e
+def inspect_license_document(doc: dict) -> tuple[dict, bool]:
+    """校验一份 License 文档，返回 (payload, expired)。
+
+    签名、license_id、机器指纹必须通过；expires_at 过期只作为状态返回，
+    不 raise。这样过期后仍可启动只读服务、导出数据并激活续期。
+    """
     if not isinstance(doc, dict) or "payload" not in doc or "signature" not in doc:
         raise LicenseError("License 文件结构非法（缺少 payload/signature）")
     payload = doc["payload"]
@@ -110,17 +115,39 @@ def strict_verify() -> dict:
 
     # 验签通过后才信任 payload 内容
     _check_license_id(payload)
-    _check_expiry(payload)
     try:
         verify_against(payload)
     except FingerprintError as e:
         raise LicenseError(str(e)) from e
 
+    expired = _is_expired(payload)
     logger.info(
-        "License 校验通过：customer=%s, expires=%s, edition=%s",
-        payload.get("customer"), payload.get("expires_at"), payload.get("edition"),
+        "License 校验通过：customer=%s, expires=%s, edition=%s, expired=%s",
+        payload.get("customer"), payload.get("expires_at"),
+        payload.get("edition"), expired,
     )
+    return payload, expired
+
+
+def inspect_license() -> tuple[dict, bool]:
+    """读取并校验 license.json，返回 (payload, expired)。"""
+    path = get_license_path()
+    if not path.exists():
+        raise LicenseError(f"License 文件不存在：{path}\n请联系供应商获取 license.json")
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        raise LicenseError(f"License 文件解析失败：{e}") from e
+
+    return inspect_license_document(doc)
+
+
+def strict_verify() -> dict:
+    """严格校验，成功返回 payload；过期或非法均 raise LicenseError。"""
+    payload, expired = inspect_license()
+    if expired:
+        _check_expiry(payload)
     return payload
 
 
-__all__ = ["strict_verify", "get_license_path", "get_public_key_path"]
+__all__ = ["strict_verify", "inspect_license", "inspect_license_document", "get_license_path", "get_public_key_path"]

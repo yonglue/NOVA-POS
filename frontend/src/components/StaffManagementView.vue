@@ -16,7 +16,7 @@
         </div>
       </div>
       <div class="flex items-center gap-3 shrink-0">
-        <AppButton variant="primary" size="md" :icon="Plus" @click="openDrawer('create')">{{ $tv('Nuevo Empleado') }}</AppButton>
+        <AppButton variant="primary" size="md" :icon="Plus" write-action @click="openDrawer('create')">{{ $tv('Nuevo Empleado') }}</AppButton>
       </div>
     </div>
 
@@ -96,7 +96,7 @@
                     type="checkbox"
                     :checked="newStaff.permissions.includes(p.key)"
                     @change="(e) => handleCheckboxChange(p.key, e.target.checked)"
-                    class="mt-0.5 rounded border-line-strong bg-surface text-accent focus:ring-0 w-4 h-4 cursor-pointer"
+                    class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer"
                   />
                   <span class="font-medium group-hover:text-accent transition-colors leading-tight">{{ p.label }}</span>
                 </label>
@@ -125,6 +125,7 @@
             variant="primary"
             size="md"
             class="flex-1"
+            write-action
             :loading="isSubmittingStaff"
           >
             <div v-if="isSubmittingStaff" class="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
@@ -178,13 +179,14 @@
 
         <template #cell-actions="{ row: s }">
           <div class="flex items-center justify-end gap-1.5">
-            <AppButton size="xs" variant="secondary" @click.stop="openDrawer('edit', s)">
+            <AppButton size="xs" variant="secondary" write-action @click.stop="openDrawer('edit', s)">
               {{ $tv('Editar') }}
             </AppButton>
             <AppButton
               size="xs"
               variant="ghost"
               class="text-danger hover:bg-danger/10"
+              write-action
               @click.stop="openDeleteStaffModal(s)"
             >
               {{ t.common.delete }}
@@ -196,6 +198,7 @@
 
     <!-- 删除确认弹窗 -->
     <ConfirmDialog
+      write-action
       :visible="deleteStaffModalVisible"
       :title="t.common.confirm"
       :message="

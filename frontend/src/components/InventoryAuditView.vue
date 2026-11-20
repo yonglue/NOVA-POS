@@ -109,6 +109,7 @@
       <AppButton
         variant="primary"
         size="lg"
+        write-action
         :loading="isSubmitting"
         :disabled="!hasChanges"
         @click="submitAudit"

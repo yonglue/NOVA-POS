@@ -49,7 +49,7 @@
         <AppButton variant="secondary" size="md" block :icon="Eye" :loading="previewing" :disabled="importing" @click="preview">
           {{ labels.preview }}
         </AppButton>
-        <AppButton variant="primary" size="md" block :icon="UploadCloud" :loading="importing" :disabled="previewing" @click="confirmImport">
+        <AppButton variant="primary" size="md" block :icon="UploadCloud" write-action :loading="importing" :disabled="previewing" @click="confirmImport">
           {{ labels.confirm }}
         </AppButton>
       </div>

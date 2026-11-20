@@ -182,6 +182,22 @@ export const apiFetch = async (url, options = {}) => {
     );
   }
 
+  // License 到期：后端统一返回 423。广播给全局 License 状态条处理。
+  if (response.status === 423 && !isAuthPublicPath(url)) {
+    let message = t("common_ext.licenseReadOnly");
+    try {
+      const data = await response.clone().json();
+      if (data?.message) message = data.message;
+    } catch {
+      // 后端没有 JSON body 时用本地兜底文案
+    }
+    window.dispatchEvent(
+      new CustomEvent("license:read-only", {
+        detail: { url, message },
+      }),
+    );
+  }
+
   if (response.status === 401 && !isAuthPublicPath(url)) {
     if (!token) {
       if (localStorage.getItem(AUTH_LOGGED_IN_KEY) === "true") {

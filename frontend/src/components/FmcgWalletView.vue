@@ -213,6 +213,7 @@
             </div>
             <button
               @click="doCredit"
+              data-license-write
               :disabled="creditLoading"
               data-testid="fmcg-wallet-credit"
               class="w-full px-5 py-3 rounded-xl bg-success  hover:bg-success/90 disabled:opacity-50 text-white text-sm font-bold shadow-sm transition-all"

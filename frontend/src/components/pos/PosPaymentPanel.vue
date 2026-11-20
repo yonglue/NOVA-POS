@@ -240,6 +240,7 @@ const fillRemaining = (channel, isBs) => {
           data-testid="pos-checkout-btn"
           variant="success"
           size="lg"
+          write-action
           class="flex-1"
           :loading="isProcessingCheckout"
           :disabled="!canCheckout"

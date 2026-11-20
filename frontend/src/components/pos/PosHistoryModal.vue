@@ -135,6 +135,7 @@
                 size="sm"
                 icon-only
                 class="text-danger hover:bg-danger/10"
+                write-action
                 :icon="Undo2"
                 :tooltip="$tv('Descargar de inventario')"
                 @click.stop="$emit('return', order.dbId)"

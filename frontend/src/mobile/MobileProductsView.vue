@@ -1,25 +1,10 @@
 <template>
   <div 
     class="min-h-full bg-surface-raised pb-28 relative overflow-hidden"
-    @touchstart.passive="onTouchStart"
-    @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
   >
-    <!-- 下拉刷新指示器 -->
-    <div 
-      class="absolute top-0 inset-x-0 flex items-center justify-center overflow-hidden z-0"
-      :style="{ height: `${pullDistance}px` }"
-    >
-      <div class="flex items-center gap-2 text-muted text-xs font-bold transition-opacity" :class="pullDistance > 20 ? 'opacity-100' : 'opacity-0'">
-        <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        <span v-else>{{ pullDistance > 90 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
-      </div>
-    </div>
-
     <!-- 内容包裹层（用于实现下拉位移） -->
     <div 
       class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
-      :style="{ transform: `translateY(${pullDistance}px)`, transition: isSwipingDown ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)' }"
     >
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-4">
@@ -80,7 +65,7 @@
         </div>
 
         <!-- 骨架屏 (Skeleton) -->
-        <div v-if="partIsLoading && !isRefreshing" class="space-y-3">
+        <div v-if="partIsLoading" class="space-y-3">
           <div v-for="i in 5" :key="i" class="bg-surface rounded-2xl p-4 border border-line shadow-sm animate-pulse">
             <div class="flex justify-between items-start mb-2">
               <div class="flex-1 min-w-0 pr-3">
@@ -147,8 +132,8 @@
           <div class="inline-block w-6 h-6 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
         </div>
 
-        <div ref="partsSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-        <ListEndHint :has-data="parts.length > 0" />
+        <div v-if="parts.length > 0" ref="partsSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
+        <ListEndHint v-if="parts.length > 0" :has-data="true" />
       </div>
 
       <!-- ========== 2. 盘点 Tab ========== -->
@@ -159,7 +144,7 @@
         </div>
 
         <!-- 骨架屏 -->
-        <div v-if="partIsLoading && !isRefreshing" class="space-y-3">
+        <div v-if="partIsLoading" class="space-y-3">
           <div v-for="i in 4" :key="i" class="bg-surface rounded-xl p-4 border border-line shadow-sm animate-pulse flex justify-between items-center">
             <div class="flex-1 pr-3">
               <div class="w-1/2 h-5 bg-surface-muted rounded mb-2"></div>
@@ -195,6 +180,7 @@
               <button
                 v-if="realStocks[part.id] != null && realStocks[part.id] !== part.stock"
                 @click="submitSingleAudit(part)"
+                data-license-write
                 :disabled="isSubmittingAudit[part.id]"
                 class="w-full py-1.5 bg-success text-white rounded-lg text-xs font-bold shadow-sm active:scale-95 transition-transform disabled:opacity-50"
               >
@@ -205,8 +191,8 @@
           </div>
         </template>
 
-        <div ref="partsSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-        <ListEndHint :has-data="parts.length > 0" />
+        <div v-if="parts.length > 0" ref="partsSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
+        <ListEndHint v-if="parts.length > 0" :has-data="true" />
       </div>
 
     </div>
@@ -249,15 +235,15 @@
                 <p class="text-2xl font-black font-mono" :class="getStockClass(selectedPart.stock)">{{ selectedPart.stock }}</p>
                 <div v-if="canAdjustStock" class="flex flex-col gap-1">
                   <!-- 防连点锁 -->
-                  <button @click.stop="adjustStock(1)" :disabled="isAdjusting" class="w-7 h-7 bg-success/10 text-success rounded-md flex items-center justify-center active:scale-90 disabled:opacity-50"><Plus :size="14" /></button>
-                  <button @click.stop="adjustStock(-1)" :disabled="isAdjusting" class="w-7 h-7 bg-danger/10 text-danger rounded-md flex items-center justify-center active:scale-90 disabled:opacity-50"><Minus :size="14" /></button>
+                  <button @click.stop="adjustStock(1)" data-license-write :disabled="isAdjusting" class="w-7 h-7 bg-success/10 text-success rounded-md flex items-center justify-center active:scale-90 disabled:opacity-50"><Plus :size="14" /></button>
+                  <button @click.stop="adjustStock(-1)" data-license-write :disabled="isAdjusting" class="w-7 h-7 bg-danger/10 text-danger rounded-md flex items-center justify-center active:scale-90 disabled:opacity-50"><Minus :size="14" /></button>
                 </div>
               </div>
             </div>
             <div class="rounded-xl border border-line bg-surface p-4">
               <div class="flex items-center justify-between">
                 <p class="text-[10px] font-bold uppercase text-muted">{{ labels.salePrice }}</p>
-                <button v-if="canManagePrice" @click="openPriceEditor" data-testid="btn-edit-price" class="rounded-full p-1 text-accent active:scale-90">
+                <button v-if="canManagePrice" @click="openPriceEditor" data-license-write data-testid="btn-edit-price" class="rounded-full p-1 text-accent active:scale-90">
                   <Edit3 :size="15" />
                 </button>
               </div>
@@ -290,7 +276,7 @@
           <input v-model.number="priceDraft" type="number" min="0" step="0.01" inputmode="decimal" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-3 font-mono text-lg font-bold text-primary outline-none focus:border-accent" />
           <div class="mt-5 flex gap-2">
             <button @click="closePriceEditor" class="flex-1 rounded-xl bg-surface-muted py-3 text-sm font-bold text-secondary active:scale-95">{{ labels.cancel }}</button>
-            <button @click="savePrice" :disabled="isSavingPrice" class="flex-1 rounded-xl bg-accent py-3 text-sm font-bold text-white active:scale-95 disabled:opacity-50">{{ isSavingPrice ? '...' : labels.save }}</button>
+            <button @click="savePrice" data-license-write :disabled="isSavingPrice" class="flex-1 rounded-xl bg-accent py-3 text-sm font-bold text-white active:scale-95 disabled:opacity-50">{{ isSavingPrice ? '...' : labels.save }}</button>
           </div>
         </div>
       </div>
@@ -374,54 +360,13 @@ const inventoryStats = computed(() => ({
 
 const getStockClass = (stock) => Number(stock) <= 0 ? "text-danger" : Number(stock) < 10 ? "text-warning" : "text-success";
 
-// ====== 下拉刷新逻辑 ======
-const startY = ref(0);
-const pullDistance = ref(0);
-const isRefreshing = ref(false);
-const isSwipingDown = ref(false);
-
-const onTouchStart = (e) => {
-  if (window.scrollY > 0 || isRefreshing.value) return;
-  startY.value = e.touches[0].clientY;
-  isSwipingDown.value = true;
-};
-
-const onTouchMove = (e) => {
-  if (!isSwipingDown.value) return;
-  const currentY = e.touches[0].clientY;
-  const diff = currentY - startY.value;
-  if (diff > 0 && window.scrollY <= 0) {
-    // 增加阻力系数，让下拉越来越难
-    pullDistance.value = Math.pow(diff, 0.85); 
-    if (pullDistance.value > 100) pullDistance.value = 100 + (pullDistance.value - 100) * 0.2;
-  }
-};
-
-const onTouchEnd = () => {
-  if (!isSwipingDown.value) return;
-  isSwipingDown.value = false;
-  if (pullDistance.value > 90) {
-    triggerRefresh();
-  } else {
-    pullDistance.value = 0;
-  }
-};
-
-const triggerRefresh = async () => {
-  isRefreshing.value = true;
-  pullDistance.value = 50; // 停留在刷新状态
-  await fetchParts(true);
-  isRefreshing.value = false;
-  pullDistance.value = 0;
-};
-
 // ====== 分页加载 ======
-const fetchParts = async (reset = false) => {
+const fetchParts = async (reset = false, silent = false) => {
   if (reset) {
     partPage.value = 1;
     partHasMore.value = true;
     parts.value = [];
-    partIsLoading.value = true;
+    if (!silent) partIsLoading.value = true;
   } else {
     if (!partHasMore.value || partIsLoadingMore.value) return;
     partIsLoadingMore.value = true;
@@ -449,6 +394,9 @@ const fetchParts = async (reset = false) => {
     partIsLoadingMore.value = false;
   }
 };
+
+const refresh = () => fetchParts(true, true);
+defineExpose({ refresh });
 
 let searchTimeout = null;
 const handleSearchInput = () => {

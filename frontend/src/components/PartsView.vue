@@ -51,6 +51,7 @@
           variant="ghost"
           size="md"
           class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+          write-action
           :icon="Trash2"
           @click="openBatchDeleteModal"
         >
@@ -68,6 +69,7 @@
           variant="primary"
           size="md"
           :icon="Plus"
+          write-action
           @click.stop="openCreateDrawer"
         >
           {{ t.inventory.addBtn }}
@@ -239,6 +241,7 @@
           variant="ghost"
           size="sm"
           class="text-danger hover:bg-danger/10"
+          write-action
           @click.stop="onDeleteFromDrawer()"
         >Eliminar</AppButton>
         <AppButton variant="secondary" size="sm" :icon="Printer" @click.stop="openLabelPrinter(editingPart)">
@@ -248,6 +251,7 @@
           v-if="hasPermission('parts:manage')"
           variant="secondary"
           size="sm"
+          write-action
           data-testid="part-edit-btn"
           @click.stop="switchToEdit"
         >Editar</AppButton>
@@ -284,7 +288,7 @@
       <template v-if="drawerMode === 'edit' || drawerMode === 'create'" #footer>
         <div class="flex justify-end gap-3">
           <AppButton variant="secondary" size="md" @click.stop="cancelEditOrCreate">{{ t.common.cancel }}</AppButton>
-          <AppButton variant="primary" size="md" data-testid="part-save-btn" @click.stop="savePart">
+          <AppButton variant="primary" size="md" write-action data-testid="part-save-btn" @click.stop="savePart">
             {{ drawerMode === "create" ? $tv("Crear Producto") : $tv("Guardar Cambios") }}
           </AppButton>
         </div>
@@ -293,6 +297,7 @@
 
     <!-- 批量删除确认 -->
     <ConfirmDialog
+      write-action
       :visible="batchDeleteModalVisible"
       :title="tExt.batchDeleteTitle"
       :message="tExt.batchDeleteMsg"

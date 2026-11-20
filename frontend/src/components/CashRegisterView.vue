@@ -118,7 +118,7 @@
               <BaseLabel>{{ $tv('Autorizado / Referencia') }}</BaseLabel>
               <BaseInput v-model="authorizedBy" :placeholder="$tv('Ej: Gerente, cheque #123')" />
             </div>
-            <AppButton variant="primary" size="lg" block :loading="isSubmitting" @click="submitArqueo">
+            <AppButton variant="primary" size="lg" block write-action :loading="isSubmitting" @click="submitArqueo">
               {{ isSubmitting ? $tv('Procesando...') : $tv('Confirmar y Cerrar Caja') }}
             </AppButton>
           </div>

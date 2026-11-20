@@ -88,7 +88,7 @@
       </div>
 
       <div class="flex justify-end mt-4">
-        <AppButton variant="primary" size="lg" :loading="isProcessing" :disabled="validRowCount === 0" @click="askConfirm('seleccion')">
+        <AppButton variant="primary" size="lg" write-action :loading="isProcessing" :disabled="validRowCount === 0" @click="askConfirm('seleccion')">
           {{ isProcessing ? $tv('Aplicando...') : localizeTemplate('Confirmar y Aplicar Precios ({count})', { count: validRowCount }) }}
         </AppButton>
       </div>
@@ -146,7 +146,7 @@
       </div>
 
       <div class="flex justify-end mt-4">
-        <AppButton variant="primary" size="lg" :loading="isProcessing" :disabled="masivoAffectedCount === 0 || masivoForm.value === 0" @click="askConfirm('masivo')">
+        <AppButton variant="primary" size="lg" write-action :loading="isProcessing" :disabled="masivoAffectedCount === 0 || masivoForm.value === 0" @click="askConfirm('masivo')">
           {{ isProcessing ? 'Aplicando...' : 'Aplicar a toda la Categoría (' + masivoAffectedCount + ')' }}
         </AppButton>
       </div>
@@ -154,6 +154,7 @@
 
     <!-- 确认弹窗 -->
     <ConfirmDialog
+      write-action
       :visible="confirmVisible"
       :title="$tv('Confirmar Ajuste de Precios')"
       :message="confirmMessage"

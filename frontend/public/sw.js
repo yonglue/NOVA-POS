@@ -1,5 +1,5 @@
 // 每次发版修改这里的版本号
-const CACHE_VERSION = 'v1.1.0';
+const CACHE_VERSION = 'v1.1.1';
 const STATIC_CACHE_NAME = `tos-erp-static-${CACHE_VERSION}`;
 const API_CACHE_NAME = `tos-erp-api-${CACHE_VERSION}`;
 
@@ -27,6 +27,12 @@ self.addEventListener('fetch', (e) => {
 
   // 非 GET 请求（比如新增、修改、删除）不走缓存
   if (e.request.method !== 'GET') {
+    return;
+  }
+
+  // License 状态/机器码/激活必须实时请求，绝不使用缓存，
+  // 否则试用到期后可能读到旧的“有效”状态。
+  if (url.pathname.startsWith('/api/license/')) {
     return;
   }
 

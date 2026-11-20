@@ -23,7 +23,7 @@
         />
       </div>
       <div class="flex items-center gap-3 shrink-0">
-        <AppButton variant="primary" size="md" :icon="Plus" @click="isAddModalOpen = true">
+        <AppButton variant="primary" size="md" :icon="Plus" write-action @click="isAddModalOpen = true">
           {{ t.expenses.addBtn || "Registrar Gasto" }}
         </AppButton>
       </div>
@@ -173,6 +173,7 @@
             variant="ghost"
             size="lg"
             class="flex-1 text-danger bg-danger/10 hover:bg-danger/15"
+            write-action
             @click="deleteExpense(currentExpense?.id)"
           >{{ $tv('Eliminar') }}</AppButton>
         </div>
@@ -231,7 +232,7 @@
           <AppButton variant="secondary" size="lg" class="flex-1" @click="detailDrawerVisible = false">
             {{ $t('common.cancel') || 'Cancelar' }}
           </AppButton>
-          <AppButton variant="primary" size="lg" class="flex-1" @click="saveExpense">
+          <AppButton variant="primary" size="lg" class="flex-1" write-action @click="saveExpense">
             {{ $t('common.save') || 'Guardar' }}
           </AppButton>
         </div>

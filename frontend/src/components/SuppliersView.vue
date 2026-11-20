@@ -40,6 +40,7 @@
             variant="secondary"
             size="md"
             :icon="Upload"
+            write-action
             @click="bulkImportVisible = true"
           >{{ tExt.importSuppliers }}</AppButton>
 
@@ -59,6 +60,7 @@
                 variant="ghost"
                 size="sm"
                 class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+                write-action
                 @click="batchDeleteModalVisible = true"
               >{{ tExt.batchDelete }}</AppButton>
               <AppButton variant="link" size="xs" @click="selectedIds = []">{{ tExt.deselect }}</AppButton>
@@ -71,6 +73,7 @@
             variant="primary"
             size="md"
             :icon="Plus"
+            write-action
             @click="openDetailDrawer(null)"
           >{{ tExt.addBtn }}</AppButton>
         </div>
@@ -342,6 +345,7 @@
             variant="ghost"
             size="md"
             class="text-success bg-success/10 ring-1 ring-success/25 hover:bg-success/15"
+            write-action
             @click="switchToPay"
           >{{ tExt.payBtn }}</AppButton>
         </div>
@@ -355,6 +359,7 @@
             v-if="drawerMode === 'edit'"
             variant="primary"
             size="md"
+            write-action
             :loading="isSubmitting"
             @click="saveSupplier"
           >{{ isSubmitting ? tExt.saving : t.common.save }}</AppButton>
@@ -362,6 +367,7 @@
             v-if="drawerMode === 'pay'"
             variant="success"
             size="md"
+            write-action
             :loading="isSubmittingPay"
             @click="submitPay"
           >{{ isSubmittingPay ? tExt.processing : tExt.confirmPay }}</AppButton>
@@ -390,6 +396,7 @@
 
     <!-- 批量删除确认弹窗 -->
     <ConfirmDialog
+      write-action
       :visible="batchDeleteModalVisible"
       :title="tExt.batchDeleteTitle"
       :message="tExt.batchDeleteMsg"
@@ -401,6 +408,7 @@
 
     <!-- 单个删除确认弹窗 -->
     <ConfirmDialog
+      write-action
       :visible="isSingleDeleteVisible"
       :title="tExt.deleteTitle"
       :message="tExt.deleteMsg.replace('{name}', deleteTarget?.name || '')"

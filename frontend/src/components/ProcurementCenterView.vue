@@ -96,6 +96,7 @@
               variant="ghost"
               size="sm"
               class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
+              write-action
               @click="batchCancelOrders"
             >{{ tExt.batchVoid }}</AppButton>
             <AppButton variant="link" size="xs" @click="clearOrderSelection">{{ tExt.deselect }}</AppButton>
@@ -115,6 +116,7 @@
           variant="primary"
           size="md"
           :icon="Plus"
+          write-action
           @click="openCreateModal"
         >{{ tExt.newPo }}</AppButton>
       </div>
@@ -420,6 +422,7 @@
               variant="primary"
               size="md"
               :icon="packageCheckIcon"
+              write-action
               @click="openReceiveModal(currentOrderDetail)"
             >
               {{ tExt.receiveTitle }}
@@ -498,6 +501,7 @@
                   variant="secondary"
                   size="md"
                   class="shrink-0"
+                  write-action
                   @click="openSupplierModal"
                 >{{ tExt.newSupBtn }}</AppButton>
               </div>
@@ -651,6 +655,7 @@
                     size="xs"
                     icon-only
                     class="text-danger hover:bg-danger/10"
+                    write-action
                     :icon="Trash2"
                     tooltip="Quitar línea"
                     @click="removePOLine(index)"
@@ -669,7 +674,7 @@
             <AppButton variant="secondary" size="md" @click="isCreateModalVisible = false">
               {{ $tv("Cancelar") }}
             </AppButton>
-            <AppButton variant="primary" size="md" :loading="isSubmittingPO" @click="submitPO">
+            <AppButton variant="primary" size="md" write-action :loading="isSubmittingPO" @click="submitPO">
               {{ isSubmittingPO ? tExt.creating : tExt.createPoBtn }}
             </AppButton>
           </div>
@@ -715,7 +720,7 @@
           <AppButton variant="secondary" size="md" @click="isSupplierModalVisible = false">
             {{ t.value?.common?.cancel || "Cancel" }}
           </AppButton>
-          <AppButton variant="primary" size="md" :loading="isSavingSupplier" @click="saveNewSupplier">
+          <AppButton variant="primary" size="md" write-action :loading="isSavingSupplier" @click="saveNewSupplier">
             {{ tExt.saveSupBtn }}
           </AppButton>
         </div>
@@ -800,6 +805,7 @@
               variant="primary"
               size="md"
               :icon="packageCheckIcon"
+              write-action
               :loading="isReceiving"
               :disabled="!receivePayloadValid"
               @click="submitReceive()"
@@ -827,6 +833,7 @@
 
     <!-- 确认弹窗 -->
     <ConfirmDialog
+      write-action
       :visible="isConfirmVisible"
       :title="confirmTitle"
       :message="confirmMessage"

@@ -7,7 +7,7 @@
       <!-- 新增分类 -->
       <div class="flex gap-2 items-center">
         <BaseInput v-model="newCategoryName" :placeholder="$tv('Nueva categoría...')" class="w-72" @keyup.enter="handleCreate" />
-        <AppButton variant="primary" :loading="isProcessing" @click="handleCreate">{{ $tv('Agregar') }}</AppButton>
+        <AppButton variant="primary" write-action :loading="isProcessing" @click="handleCreate">{{ $tv('Agregar') }}</AppButton>
       </div>
     </div>
 
@@ -50,7 +50,7 @@
         <template #cell-actions="{ row: cat }">
           <div class="flex justify-end gap-1.5">
             <template v-if="editingId === cat.id">
-              <AppButton size="xs" variant="success" @click.stop="handleUpdate(cat.id)">
+              <AppButton size="xs" variant="success" write-action @click.stop="handleUpdate(cat.id)">
                 {{ $tv('Guardar') }}
               </AppButton>
               <AppButton size="xs" variant="ghost" @click.stop="editingId = null">
@@ -71,6 +71,7 @@
                 variant="ghost"
                 :icon="Trash2"
                 icon-only
+                write-action
                 :tooltip="$tv('Eliminar')"
                 @click.stop="handleDelete(cat)"
               />
@@ -83,6 +84,7 @@
 
 
     <ConfirmDialog
+      write-action
       :visible="confirmState.visible"
       :title="confirmState.title"
       :message="confirmState.message"

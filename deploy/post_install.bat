@@ -26,20 +26,12 @@ for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptogra
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 48;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "JWT_SECRET=%%P"
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 6;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "MASTER_PIN=%%P"
 
-REM ---------- 使用 pgpass 文件，彻底绕过 PGPASSWORD 环境变量的转义坑 ----------
+REM Use a pgpass file to avoid PGPASSWORD quoting issues.
 set "PGPASS_FILE=%TEMP%\tos_pgpass_%RANDOM%.conf"
 echo localhost:5432:*:postgres:%PG_PASS%> "!PGPASS_FILE!"
 set "PGPASSFILE=!PGPASS_FILE!"
 
-echo [INFO] Initializing PostgreSQL via built-in Python...
-set "PG_SUPER_PASS=%PG_PASS%"
-start /wait "" "%INSTALL_DIR%\TOSERP.exe" --init-db
-if errorlevel 1 (
-    echo [ERROR] Failed to initialize PG database.
-    exit /b 1
-)
-
-echo [INFO] Writing .env...
+echo [INFO] Writing .env (must exist before --init-db so app.config reads the same DB URL)...
 set "ENV_FILE=%INSTALL_DIR%\.env"
 > "%ENV_FILE%" echo TK_DATABASE_URL=postgresql+psycopg://tos_erp:!DB_PWD!@localhost:5432/tos_erp
 >> "%ENV_FILE%" echo TK_JWT_SECRET=!JWT_SECRET!
@@ -59,7 +51,29 @@ set "CRED_FILE=%INSTALL_DIR%\deploy\db_credentials.bat"
 >> "%CRED_FILE%" echo set "PGPASSWORD=!DB_PWD!"
 >> "%CRED_FILE%" echo set "PGDATABASE=tos_erp"
 
-REM --- 权限收紧 ---
+echo [INFO] Initializing PostgreSQL via built-in Python...
+set "PG_SUPER_PASS=%PG_PASS%"
+start /wait "" "%INSTALL_DIR%\TOSERP.exe" --init-db
+if errorlevel 1 (
+    echo [ERROR] Failed to initialize PG database.
+    if defined PGPASS_FILE del /q "!PGPASS_FILE!" >nul 2>&1
+    exit /b 1
+)
+if defined PGPASS_FILE del /q "!PGPASS_FILE!" >nul 2>&1
+
+REM ---------- Verify the app DB user can actually connect ----------
+set "PGPASSFILE="
+call "%CRED_FILE%"
+"%PG_BIN%\psql.exe" -h %PGHOST% -p %PGPORT% -U %PGUSER% -d %PGDATABASE% -c "SELECT 1;" >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] tos_erp cannot connect to the database after --init-db.
+    echo         .env and PostgreSQL role password are out of sync.
+    pause
+    exit /b 1
+)
+set "PGPASSWORD="
+
+REM Tighten file permissions.
 icacls "%ENV_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
 icacls "%CRED_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
 

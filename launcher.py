@@ -155,6 +155,7 @@ def main():
 
 def init_database():
     import psycopg
+    from psycopg import sql
     from app.config import DATABASE_URL
     import urllib.parse
     import logging
@@ -187,15 +188,31 @@ def init_database():
         with conn.cursor() as cur:
             cur.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (db_user,))
             if not cur.fetchone():
-                cur.execute(f"CREATE USER {db_user} WITH PASSWORD %s;", (db_pass,))
+                cur.execute(
+                    sql.SQL("CREATE USER {} WITH PASSWORD {}").format(
+                        sql.Identifier(db_user), sql.Literal(db_pass)
+                    )
+                )
             else:
-                cur.execute(f"ALTER USER {db_user} WITH PASSWORD %s;", (db_pass,))
-            
+                cur.execute(
+                    sql.SQL("ALTER USER {} WITH PASSWORD {}").format(
+                        sql.Identifier(db_user), sql.Literal(db_pass)
+                    )
+                )
+
             cur.execute("SELECT 1 FROM pg_database WHERE datname=%s", (db_name,))
             if not cur.fetchone():
-                cur.execute(f"CREATE DATABASE {db_name} OWNER {db_user} ENCODING 'UTF8';")
-            
-            cur.execute(f"GRANT ALL PRIVILEGES ON DATABASE {db_name} TO {db_user};")
+                cur.execute(
+                    sql.SQL("CREATE DATABASE {} OWNER {} ENCODING 'UTF8'").format(
+                        sql.Identifier(db_name), sql.Identifier(db_user)
+                    )
+                )
+
+            cur.execute(
+                sql.SQL("GRANT ALL PRIVILEGES ON DATABASE {} TO {}").format(
+                    sql.Identifier(db_name), sql.Identifier(db_user)
+                )
+            )
         log_print("[OK] Database initialized successfully via Python.")
     except Exception as e:
         log_print(f"[ERROR] DB init failed: {e}")

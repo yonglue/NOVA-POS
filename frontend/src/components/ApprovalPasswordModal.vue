@@ -84,6 +84,7 @@ function submit() {
         <AppButton
           variant="primary"
           size="md"
+          write-action
           :loading="loading"
           :disabled="requirePassword && !password.trim()"
           @click="submit"

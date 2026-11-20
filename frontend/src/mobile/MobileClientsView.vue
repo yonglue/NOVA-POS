@@ -1,26 +1,6 @@
 <template>
-  <div 
-    class="min-h-full bg-surface-raised pb-24 relative overflow-hidden"
-    @touchstart.passive="onTouchStart"
-    @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
-  >
-    <!-- 下拉刷新指示器 -->
-    <div 
-      class="absolute top-0 inset-x-0 flex items-center justify-center overflow-hidden z-0"
-      :style="{ height: `${pullDistance}px` }"
-    >
-      <div class="flex items-center gap-2 text-muted text-xs font-bold transition-opacity" :class="pullDistance > 20 ? 'opacity-100' : 'opacity-0'">
-        <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        <span v-else>{{ pullDistance > 90 ? labels.releaseToRefresh : labels.pullToRefresh }}</span>
-      </div>
-    </div>
-
-    <!-- 内容包裹层 -->
-    <div 
-      class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
-      :style="{ transform: `translateY(${pullDistance}px)`, transition: isSwipingDown ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)' }"
-    >
+  <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
+    <div class="relative z-10 bg-surface-raised flex flex-col min-h-screen">
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line">
         <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
@@ -41,14 +21,21 @@
         </div>
         
         <div class="flex flex-col gap-3">
-          <!-- 搜索框 -->
+          <!-- 状态 Tab：与 Productos / Pedidos / Compras 保持同一顺序 -->
+          <div class="flex w-full bg-surface-muted p-1 rounded-xl">
+            <button @click="handleTabChange('ALL')" :class="statusFilter === 'ALL' ? 'bg-surface shadow-sm text-primary' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabAll }}</button>
+            <button @click="handleTabChange('DEBT')" :class="statusFilter === 'DEBT' ? 'bg-surface shadow-sm text-danger' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabDebt }}</button>
+            <button @click="handleTabChange('CLEAN')" :class="statusFilter === 'CLEAN' ? 'bg-surface shadow-sm text-success' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabClean }}</button>
+          </div>
+
+          <!-- 搜索框：统一放在 Tab 下方，和其余移动端模块对齐 -->
           <div class="relative w-full">
-            <Search :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <Search :size="18" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
               v-model="searchQuery" @input="handleSearchInput"
               type="text"
               :placeholder="labels.searchPlaceholder"
-              class="w-full bg-surface border border-line rounded-xl pl-10 pr-10 py-2.5 text-sm outline-none transition-colors shadow-sm"
+              class="w-full bg-surface border border-line rounded-xl pl-10 pr-10 py-3 text-sm outline-none transition-colors shadow-sm"
             />
             <button
               v-if="searchQuery"
@@ -58,18 +45,11 @@
               <X :size="14" />
             </button>
           </div>
-          
-          <!-- 状态 Tab -->
-          <div class="flex w-full bg-surface-muted p-1 rounded-xl">
-            <button @click="handleTabChange('ALL')" :class="statusFilter === 'ALL' ? 'bg-surface shadow-sm text-primary' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabAll }}</button>
-            <button @click="handleTabChange('DEBT')" :class="statusFilter === 'DEBT' ? 'bg-surface shadow-sm text-danger' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabDebt }}</button>
-            <button @click="handleTabChange('CLEAN')" :class="statusFilter === 'CLEAN' ? 'bg-surface shadow-sm text-success' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 outline-none focus:outline-none">{{ labels.tabClean }}</button>
-          </div>
         </div>
       </div>
 
       <!-- 骨架屏 (Skeleton) -->
-      <div v-if="isLoading && !isRefreshing" class="px-5 mt-4 space-y-3">
+      <div v-if="isLoading" class="px-5 mt-4 space-y-3">
         <div v-for="i in 5" :key="i" class="bg-surface rounded-xl p-4 border border-line shadow-sm animate-pulse">
           <div class="flex justify-between items-center mb-3">
             <div class="w-1/2 h-5 bg-surface-muted rounded"></div>
@@ -118,8 +98,8 @@
           <div class="inline-block w-6 h-6 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
         </div>
 
-        <div ref="loadMoreTrigger" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-        <ListEndHint :has-data="clients.length > 0" />
+        <div v-if="clients.length > 0" ref="loadMoreTrigger" data-testid="list-end-sentinel" class="h-10 w-full"></div>
+        <ListEndHint v-if="clients.length > 0" :has-data="true" />
       </div>
     </div>
 
@@ -127,6 +107,7 @@
     <button
       @click="openCreateForm"
       data-testid="btn-add-client"
+      data-license-write
       class="fixed bottom-[calc(85px+env(safe-area-inset-bottom))] right-5 w-14 h-14 bg-accent text-white rounded-full shadow-xl flex items-center justify-center z-[60] active:scale-95 transition-transform"
     >
       <Plus :size="24" />
@@ -164,7 +145,7 @@
               <p class="text-[11px] text-muted truncate mt-0.5">{{ selectedClient.store_name || labels.noStore }}</p>
             </div>
             <div class="flex items-center gap-0.5 shrink-0 -mr-2">
-              <button @click="openEditForm" data-testid="btn-edit-client" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors active:scale-90"><Edit3 :size="18" /></button>
+              <button @click="openEditForm" data-license-write data-testid="btn-edit-client" class="p-2 rounded-full text-accent hover:bg-accent/10 transition-colors active:scale-90"><Edit3 :size="18" /></button>
             </div>
           </div>
 
@@ -291,7 +272,7 @@
         <header class="px-5 py-4 flex items-center justify-between border-b border-line shrink-0">
           <button @click="closeForm" class="text-secondary font-bold text-sm active:opacity-50">{{ labels.cancel }}</button>
           <h2 class="font-bold text-sm text-primary">{{ drawerMode === 'create' ? labels.newClient : labels.editClient }}</h2>
-          <button @click="saveClient" :disabled="isSaving" data-testid="btn-save-client" class="text-accent font-bold text-sm active:opacity-50 disabled:opacity-50">
+          <button @click="saveClient" data-license-write :disabled="isSaving" data-testid="btn-save-client" class="text-accent font-bold text-sm active:opacity-50 disabled:opacity-50">
             {{ isSaving ? '...' : labels.save }}
           </button>
         </header>
@@ -482,53 +463,13 @@ const translatePaymentStatus = (status) => {
 };
 
 
-// ============ 下拉刷新逻辑 ============
-const startY = ref(0);
-const pullDistance = ref(0);
-const isRefreshing = ref(false);
-const isSwipingDown = ref(false);
-
-const onTouchStart = (e) => {
-  if (window.scrollY > 0 || isRefreshing.value) return;
-  startY.value = e.touches[0].clientY;
-  isSwipingDown.value = true;
-};
-
-const onTouchMove = (e) => {
-  if (!isSwipingDown.value) return;
-  const currentY = e.touches[0].clientY;
-  const diff = currentY - startY.value;
-  if (diff > 0 && window.scrollY <= 0) {
-    pullDistance.value = Math.pow(diff, 0.85); 
-    if (pullDistance.value > 100) pullDistance.value = 100 + (pullDistance.value - 100) * 0.2;
-  }
-};
-
-const onTouchEnd = () => {
-  if (!isSwipingDown.value) return;
-  isSwipingDown.value = false;
-  if (pullDistance.value > 90) {
-    triggerRefresh();
-  } else {
-    pullDistance.value = 0;
-  }
-};
-
-const triggerRefresh = async () => {
-  isRefreshing.value = true;
-  pullDistance.value = 50; 
-  await fetchClients(true);
-  isRefreshing.value = false;
-  pullDistance.value = 0;
-};
-
 // ============ 数据请求逻辑 ============
-const fetchClients = async (reset = false) => {
+const fetchClients = async (reset = false, silent = false) => {
   if (reset) {
     page.value = 1;
     hasMore.value = true;
     clients.value = [];
-    isLoading.value = true;
+    if (!silent) isLoading.value = true;
   } else {
     if (!hasMore.value || isLoadingMore.value) return;
     isLoadingMore.value = true;
@@ -555,6 +496,9 @@ const fetchClients = async (reset = false) => {
     isLoadingMore.value = false;
   }
 };
+
+const refresh = () => fetchClients(true, true);
+defineExpose({ refresh });
 
 const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);

@@ -3,18 +3,41 @@
   <div
     class="h-[100dvh] w-screen flex flex-col bg-surface-raised text-primary overflow-hidden"
   >
+    <!-- License 状态：移动端与桌面端共用同一个顶部提示条 -->
+    <LicenseStatusBar />
+
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
-      <Transition name="fade-slide" mode="out-in">
-        <!-- 修复：给顶部加上 pt-safe，避免内容顶进状态栏 -->
+      <!-- 全局下拉刷新：所有移动端页面共用同一个手势和指示器 -->
+      <div class="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+6px)] z-50 flex justify-center">
         <div
-          :key="activeTab"
-          ref="scrollContainer"
-          class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
+          class="flex items-center gap-2 rounded-full border border-line bg-surface/95 px-3 py-2 text-xs font-bold text-secondary shadow-lg backdrop-blur-md transition-opacity"
+          :style="{
+            transform: `translateY(${Math.min(pullDistance, 64)}px)`,
+            opacity: pullDistance > 8 || isRefreshing ? 1 : 0,
+          }"
         >
-          <component :is="currentView" v-if="currentView" :initialOrderId="targetOrderId" />
+          <RefreshCw :size="14" :class="isRefreshing ? 'animate-spin text-accent' : 'text-accent/70'" />
+          <span>{{ isRefreshing ? $tv('Actualizando...') : isReady ? $tv('Suelta para actualizar') : $tv('Desliza para actualizar') }}</span>
         </div>
-      </Transition>
+      </div>
+
+      <!-- 滚动容器保持稳定，只切换内部页面；否则切 Tab 后下拉刷新手势会绑在已移除的旧节点上 -->
+      <div
+        ref="scrollContainer"
+        class="absolute inset-0 overflow-y-auto overscroll-y-contain pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
+      >
+        <Transition name="fade-slide" mode="out-in">
+          <!-- 过渡节点必须是单根元素；子页面可能含 Teleport 多根节点，因此加一层壳 -->
+          <div v-if="currentView" :key="activeTab" class="min-h-full">
+            <component
+              :is="currentView"
+              ref="currentViewRef"
+              :initialOrderId="targetOrderId"
+            />
+          </div>
+        </Transition>
+      </div>
     </main>
 
     <!-- 底部导航 (5 个业务 Tab；Mi Perfil 移入右上角头像入口) -->
@@ -50,6 +73,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import GlobalToast from '../components/ui/GlobalToast.vue';
+import LicenseStatusBar from '../components/LicenseStatusBar.vue';
 import { useNotifications } from '../composables/useNotifications';
 
 const { toastMessage, toastType } = useNotifications();
@@ -60,6 +84,7 @@ import {
   FileText,
   Users,
   Settings,
+  RefreshCw,
 } from "lucide-vue-next";
 import { useTheme } from "../composables/useTheme";
 import { usePlugins } from "../composables/usePlugins";
@@ -72,10 +97,23 @@ import MobileClientsView from "./MobileClientsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
+import { usePullToRefresh } from "../composables/usePullToRefresh";
 
 useTheme();
 
 const scrollContainer = ref(null);
+const currentViewRef = ref(null);
+
+const refreshCurrentView = async () => {
+  const view = currentViewRef.value;
+  if (view && typeof view.refresh === "function") {
+    await view.refresh();
+    return;
+  }
+  window.dispatchEvent(new Event("mobile-refresh"));
+};
+
+const { pullDistance, isRefreshing, isReady } = usePullToRefresh(scrollContainer, refreshCurrentView);
 
 const scrollToTop = () => {
   const container = scrollContainer.value;
@@ -202,6 +240,10 @@ watch(allTabs, (availableTabs) => {
 const currentView = computed(() => {
   const tab = allTabs.value.find((t) => t.key === activeTab.value);
   return tab ? VIEW_MAP[tab.componentKey] : null;
+});
+
+watch(activeTab, () => {
+  if (scrollContainer.value) scrollContainer.value.scrollTop = 0;
 });
 </script>
 

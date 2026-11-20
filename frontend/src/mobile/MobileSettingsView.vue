@@ -175,7 +175,10 @@ const langs = [
   { value: "en", label: "English" },
 ];
 
-const { serverVersion, buildDate } = useAppVersion();
+const { serverVersion, buildDate, check } = useAppVersion();
+
+const refresh = () => check();
+defineExpose({ refresh });
 
 const showChangePwd = ref(false);
 </script>

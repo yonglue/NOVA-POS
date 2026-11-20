@@ -61,14 +61,14 @@ if not exist "%SCRIPT_DIR%nssm.exe" (
 )
 if not exist "%DIST_DIR%\TOSERP.exe" (
     echo [ERROR] %DIST_DIR%\TOSERP.exe not found
-    echo         Build first on a Windows machine: pyinstaller build.spec
+    echo         Build first on a Windows machine: powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
     echo         Then copy dist\TOSERP next to this deploy\ folder.
     pause
     exit /b 1
 )
 sc query "%PG_SERVICE%" >nul 2>&1
 if %errorLevel% neq 0 (
-    echo [ERROR] PostgreSQL 16 service not found: %PG_SERVICE%
+    echo [ERROR] PostgreSQL service not found: %PG_SERVICE%
     echo         Install PostgreSQL 16 from https://www.postgresql.org/download/windows/
     pause
     exit /b 1
@@ -293,7 +293,7 @@ echo.
 echo  IMPORTANT - Save these now:
 echo    1. Admin password (you remember it)
 echo    2. %INSTALL_DIR%\.env contains database secrets - DO NOT DELETE
-echo    3. %SCRIPT_DIR%db_credentials.bat - backup tool depends on it
+echo    3. %INSTALL_DIR%\deploy\db_credentials.bat - backup tool depends on it
 echo.
 echo  Next steps:
 echo    1. Generate machine ID:

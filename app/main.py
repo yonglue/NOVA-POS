@@ -46,9 +46,11 @@ from app.routers import (
     transactions,
     settings,
     aging,
+    license as license_router,
 )
 from app.security import hash_password, verify_password
 from app.startup_checks import config_warnings, report
+from app.services import license_state
 from app.routers import expenses
 from app.routers import printer
 from app.routers import system as system_router
@@ -144,28 +146,10 @@ def bootstrap() -> None:
     report(warnings)
 
 
-# ====== 🌟 授权状态全局变量 ======
-LICENSE_VALID = True
-LICENSE_ERROR_MSG = ""
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global LICENSE_VALID, LICENSE_ERROR_MSG
-    
-    # 🌟🌟🌟 紧急强行放行：直接跳过所有验证，强制设定为 True 🌟🌟🌟
-    LICENSE_VALID = True 
-    print("⚠️ 注意：授权验证已被强行绕过，系统直接放行！")
-    
-    # 原有验证逻辑已注释
-    # try:
-    #     from app.license import verify_license_or_skip
-    #     verify_license_or_skip()
-    #     LICENSE_VALID = True
-    # except Exception as e:
-    #     LICENSE_VALID = False
-    #     LICENSE_ERROR_MSG = str(e)
-    #     print(f"⚠️ 授权验证失败，已进入拦截模式: {e}")
-
+    # 有 License：过期可启动为只读；缺失则自动进入 30 天试用；签名错误/机器码不符仍 fail-fast。
+    license_state.initialize()
     bootstrap()
 
     backup_task = asyncio.create_task(auto_backup_task())
@@ -201,27 +185,34 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ====== 🌟 授权拦截相关中间件和接口 ======
-@app.get("/api/license/machine_id")
-def get_machine_id_api():
-    from app.license.fingerprint import compute_machine_id
-    return {"machine_id": compute_machine_id()}
+# ====== License 到期只读闸门 ======
+READ_ONLY_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+READ_ONLY_ALLOWLIST = {
+    "/api/auth/login",
+    "/api/auth/password",
+    "/api/license/activate",
+    "/api/backup/trigger",  # 备份是数据安全动作，不算业务写入
+}
+
 
 @app.middleware("http")
-async def license_guard_middleware(request: Request, call_next):
-    # 🌟🌟🌟 紧急强行放行：直接返回，不拦截任何请求 🌟🌟🌟
+async def license_read_only_guard(request: Request, call_next):
+    path = request.url.path
+    if (
+        request.method in READ_ONLY_METHODS
+        and path.startswith("/api/")
+        and path not in READ_ONLY_ALLOWLIST
+        and license_state.is_read_only()
+    ):
+        return JSONResponse(
+            status_code=423,
+            content={
+                "detail": "LICENSE_READ_ONLY",
+                "code": "LICENSE_READ_ONLY",
+                "message": "La licencia venció. El sistema está en modo de solo lectura.",
+            },
+        )
     return await call_next(request)
-    
-    # 原有拦截逻辑已注释
-    # if request.url.path.startswith("/api/") \
-    #    and not request.url.path.startswith("/api/license") \
-    #    and not request.url.path.startswith("/api/health"):
-    #     if not LICENSE_VALID:
-    #         return JSONResponse(
-    #             status_code=403,
-    #             content={"detail": "LICENSE_INVALID", "message": LICENSE_ERROR_MSG}
-    #         )
-    # return await call_next(request)
 
 # 确保上传目录存在，防止挂载失败
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -250,6 +241,7 @@ app.include_router(backup.router)
 app.include_router(printer.router)
 app.include_router(system_router.router)
 app.include_router(aging.router)
+app.include_router(license_router.router)
 
 # 🌟 插件路由挂载（放在核心路由之后）
 from app import plugins as _plugin_registry

@@ -5,6 +5,7 @@
 #define MyAppVersion "4.5.0"
 #define MyAppPublisher "TOS Tech"
 #define MyAppExeName "TOSERP.exe"
+#define PgInstallerName "postgresql-16.x-windows-x64.exe"
 
 [Setup]
 AppId={{8B9D5F2C-4A3E-4B7D-9F1C-2E8A7D5F3B1C}
@@ -36,6 +37,7 @@ Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; Group
 [Files]
 Source: "..\dist\TOSERP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencryption
 Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "post_install.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "backup_daily.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
@@ -62,7 +64,6 @@ Filename: "schtasks"; Parameters: "/Delete /TN ""TOS-ERP-Backup"" /F"; Flags: ru
 var
   PgPasswordPage: TInputQueryWizardPage;
   AdminPasswordPage: TInputQueryWizardPage;
-  PgNotInstalledPage: TOutputMsgWizardPage;
   PgWasMissing: Boolean;
   PgBinDir: String;
   PgServiceName: String;
@@ -89,7 +90,10 @@ begin
         if FileExists(BaseDir + 'bin\psql.exe') then
         begin
           BinDir := BaseDir + 'bin';
-          ServiceName := 'postgresql-x64-' + Roots[I];
+          if Pos('postgresql-', Roots[I]) = 1 then
+            ServiceName := Roots[I]
+          else
+            ServiceName := 'postgresql-x64-' + Roots[I];
           Result := True;
           Exit;
         end;
@@ -124,25 +128,14 @@ end;
 procedure InitializeWizard;
 begin
   PgWasMissing := not IsPostgreSqlInstalled;
-  
-  if PgWasMissing then begin
-    PgNotInstalledPage := CreateOutputMsgPage(wpWelcome,
-      'PostgreSQL 16 is required',
-      'TOS ERP needs PostgreSQL 16 database',
-      'PostgreSQL 16 was NOT detected on this machine.' + #13#10 + #13#10 +
-      'Please follow these steps:' + #13#10 +
-      '  1. Exit this installer' + #13#10 +
-      '  2. Download PostgreSQL 16 from https://www.postgresql.org/download/windows/' + #13#10 +
-      '  3. Install it (remember the superuser password)' + #13#10 +
-      '  4. Run TOSERP_Setup.exe again' + #13#10 + #13#10 +
-      'If PostgreSQL 16 is installed but in a non-default path, contact support.');
-  end;
 
   PgPasswordPage := CreateInputQueryPage(wpSelectDir,
     'PostgreSQL Superuser Password',
     'Access PostgreSQL to create the TOS ERP database',
-    'Enter the superuser (postgres) password you set when installing PostgreSQL 16.' + #13#10 +
-    'TOS ERP will use it to create a dedicated database (the business DB password is randomly generated).');
+    'If PostgreSQL 16 is not installed yet, the installer will install it automatically.' + #13#10 +
+    'Set the postgres password that will be used for the new installation.' + #13#10 +
+    'If PostgreSQL already exists, enter its existing postgres password.' + #13#10 + #13#10 +
+    'TOS ERP will use it to create a dedicated database. The business DB password is generated randomly.');
   PgPasswordPage.Add('postgres password:', True);
 
   AdminPasswordPage := CreateInputQueryPage(PgPasswordPage.ID,
@@ -157,15 +150,12 @@ function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
 
-  if PgWasMissing and (CurPageID = PgNotInstalledPage.ID) then begin
-    MsgBox('Please install PostgreSQL 16 first, then run this installer again.', mbError, MB_OK);
-    Result := False;
-    Exit;
-  end;
-
   if CurPageID = PgPasswordPage.ID then begin
     if Trim(PgPasswordPage.Values[0]) = '' then begin
       MsgBox('Please enter the PostgreSQL superuser password.', mbError, MB_OK);
+      Result := False;
+    end else if Pos('"', PgPasswordPage.Values[0]) > 0 then begin
+      MsgBox('The PostgreSQL password cannot contain double quotes.', mbError, MB_OK);
       Result := False;
     end;
   end else if CurPageID = AdminPasswordPage.ID then begin
@@ -176,6 +166,64 @@ begin
       MsgBox('The two passwords do not match.', mbError, MB_OK);
       Result := False;
     end;
+  end;
+end;
+
+function RunPostgresInstaller(): Boolean;
+var
+  ResultCode: Integer;
+  Params: String;
+begin
+  Result := False;
+  if not PgWasMissing then begin
+    Result := True;
+    Exit;
+  end;
+
+  Params :=
+    '--mode unattended ' +
+    '--unattendedmodeui minimal ' +
+    '--superpassword "' + PgPasswordPage.Values[0] + '" ' +
+    '--servicepassword "' + PgPasswordPage.Values[0] + '" ' +
+    '--serverport 5432 ' +
+    '--prefix "C:\Program Files\PostgreSQL\16" ' +
+    '--datadir "C:\Program Files\PostgreSQL\16\data" ' +
+    '--enable-components server,commandlinetools';
+
+  Log('Installing PostgreSQL 16: ' + Params);
+  try
+    ExtractTemporaryFile('{#PgInstallerName}');
+  except
+    Log('Failed to extract PostgreSQL installer from the setup package.');
+    Exit;
+  end;
+  if not Exec(ExpandConstant('{tmp}\{#PgInstallerName}'), Params, '', SW_SHOW,
+              ewWaitUntilTerminated, ResultCode) then begin
+    Log('Failed to start PostgreSQL installer.');
+    Exit;
+  end;
+  Log('PostgreSQL installer exit code: ' + IntToStr(ResultCode));
+  Result := (ResultCode = 0);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  NeedsRestart := False;
+
+  if PgWasMissing then begin
+    if not RunPostgresInstaller() then begin
+      Result := 'PostgreSQL 16 installation failed. Check the installer log and try again.';
+      Exit;
+    end;
+    Sleep(5000);
+    if not FindPostgreSQL(PgBinDir, PgServiceName) then begin
+      Result := 'PostgreSQL was installed but could not be detected. Check the service name and installation path.';
+      Exit;
+    end;
+  end else begin
+    if PgBinDir = '' then
+      FindPostgreSQL(PgBinDir, PgServiceName);
   end;
 end;
 
@@ -205,6 +253,13 @@ begin
     Exit;
   if PgBinDir = '' then
     FindPostgreSQL(PgBinDir, PgServiceName);
+  if PgBinDir = '' then
+  begin
+    MsgBox('PostgreSQL was not detected after installation.' + #13#10 +
+           'Check the PostgreSQL service and installation path.',
+           mbError, MB_OK);
+    RaiseException('PostgreSQL not detected');
+  end;
   if not RunPostInstall() then
   begin
     MsgBox('La configuracion del sistema fallo.' + #13#10 +

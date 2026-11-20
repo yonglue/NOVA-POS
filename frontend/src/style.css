@@ -727,3 +727,11 @@ html.view-transition-active body {
     animation: none;
   }
 }
+
+
+/* License 只读期：写操作按钮灰化，但仍可点击以弹出只读说明 */
+.license-read-only [data-license-write] {
+  opacity: 0.55;
+  cursor: not-allowed !important;
+  filter: grayscale(0.15);
+}

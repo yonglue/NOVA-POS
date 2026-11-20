@@ -93,6 +93,25 @@ def check_once() -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     now_str = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
+        # 试用模式下没有 license.json，不能走 strict_verify；由 trial 自己检查回拨/到期。
+        from app.services import license_state
+        if license_state.is_trial():
+            state = license_state.status()
+            ok = bool(state.get("valid"))
+            status = {
+                "ok": ok,
+                "checked_at": now_str,
+                "error": None if ok else state.get("message"),
+                "time_drift": bool(state.get("tampered")),
+                "time_drift_detail": state.get("message") if state.get("tampered") else None,
+            }
+            if ok:
+                logger.info("✅ 试用期心跳正常（剩余 %s 天）", state.get("days_left"))
+            else:
+                logger.warning("⚠️ 试用期已失效：%s", state.get("message"))
+            _LAST_STATUS.update(status)
+            return status
+
         payload = strict_verify()
         drift, drift_detail = _check_time_drift(payload)
         status = {

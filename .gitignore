@@ -101,3 +101,10 @@ dist/
 
 # 备份加密密钥（绝不提交）
 .backup_key
+
+# ── 客户 License 与发布产物（绝不提交） ──
+/license.json
+/license_*.json
+/release/
+deploy/redist/*.exe
+build_setup/

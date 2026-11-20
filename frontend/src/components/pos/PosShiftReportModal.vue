@@ -282,7 +282,7 @@ const submit = () => {
     <template #footer>
       <div class="flex items-center justify-between w-full">
         <AppButton variant="secondary" size="md" @click="$emit('update:visible', false)">{{ t.common.cancel }}</AppButton>
-        <AppButton variant="primary" size="md" @click="submit">{{ tExt.shiftConfirm }}</AppButton>
+        <AppButton variant="primary" size="md" write-action @click="submit">{{ tExt.shiftConfirm }}</AppButton>
       </div>
     </template>
   </BaseModal>

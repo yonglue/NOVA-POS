@@ -1,29 +1,21 @@
 <template>
-  <div 
-    class="min-h-full bg-surface-raised pb-6 relative overflow-hidden"
-    @touchstart.passive="onTouchStart"
-    @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
-  >
-    <!-- 下拉刷新指示器 -->
-    <div class="absolute top-0 inset-x-0 flex items-center justify-center z-50 pointer-events-none" :style="{ height: `${pullDistance}px`, opacity: pullDistance > 20 ? 1 : 0 }">
-      <div class="flex items-center gap-2 text-muted text-xs font-bold">
-        <div v-if="isRefreshing" class="w-4 h-4 rounded-full border-2 border-accent/30 border-t-accent animate-spin"></div>
-        <span v-else>{{ pullDistance > 90 ? $tv('Suelta para actualizar') : $tv('Desliza para actualizar') }}</span>
-      </div>
-    </div>
-
-    <!-- 内容位移包裹层 -->
-    <div class="relative z-10 bg-surface-raised h-full" :style="{ transform: `translateY(${pullDistance}px)`, transition: isSwipingDown ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)' }">
+  <div class="min-h-full bg-surface-raised pb-6 relative overflow-hidden">
+    <div class="relative z-10 bg-surface-raised h-full">
       
       <!-- 1. 极简页头 (无日期，店名置顶，汇率在下，头像可点) -->
       <header class="px-5 pt-6 pb-4 flex flex-col gap-2">
         <div class="flex justify-between items-center">
           <h1 class="text-xl font-black text-primary leading-tight">{{ storeName }}</h1>
-          <!-- 点击头像跳转 Mi Perfil -->
-          <div @click="switchTab('mine')" class="w-9 h-9 rounded-full bg-gradient-to-tr from-accent to-accent-hover flex items-center justify-center text-white font-bold text-sm shadow-sm cursor-pointer active:scale-95 transition-transform">
+          <!-- 点击头像跳转 Mi Perfil；外圈+状态点是明确的个人入口提示 -->
+          <button
+            type="button"
+            @click="switchTab('mine')"
+            :aria-label="$tv('Mi Perfil')"
+            class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-white font-bold text-sm shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised cursor-pointer active:scale-95 transition-transform"
+          >
             {{ userInitial }}
-          </div>
+            <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-raised bg-success" aria-hidden="true"></span>
+          </button>
         </div>
         <div class="flex items-center">
           <div class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface border border-line rounded-lg shadow-sm text-[11px] font-mono text-secondary">
@@ -228,8 +220,8 @@ const setDate = () => {
 };
 
 
-const loadDashboardData = async () => {
-  isLoading.value = true;
+const loadDashboardData = async (silent = false) => {
+  if (!silent) isLoading.value = true;
   try {
     const [statsRes, debtRes, rateRes, collectionsRes, ordersRes, settingsRes] = await Promise.all([
       apiFetch("/api/dashboard/stats"),
@@ -265,45 +257,12 @@ const loadDashboardData = async () => {
   } catch (err) {
     console.error(err);
   } finally {
-    isLoading.value = false;
+    if (!silent) isLoading.value = false;
   }
 };
 
-// ====== 下拉刷新逻辑 ======
-const startY = ref(0);
-const pullDistance = ref(0);
-const isRefreshing = ref(false);
-const isSwipingDown = ref(false);
-
-const onTouchStart = (e) => {
-  if (window.scrollY > 0 || isRefreshing.value) return;
-  startY.value = e.touches[0].clientY;
-  isSwipingDown.value = true;
-};
-const onTouchMove = (e) => {
-  if (!isSwipingDown.value) return;
-  const diff = e.touches[0].clientY - startY.value;
-  if (diff > 0 && window.scrollY <= 0) {
-    pullDistance.value = Math.pow(diff, 0.85); 
-    if (pullDistance.value > 100) pullDistance.value = 100 + (pullDistance.value - 100) * 0.2;
-  }
-};
-const onTouchEnd = () => {
-  if (!isSwipingDown.value) return;
-  isSwipingDown.value = false;
-  if (pullDistance.value > 90) {
-    triggerRefresh();
-  } else {
-    pullDistance.value = 0;
-  }
-};
-const triggerRefresh = async () => {
-  isRefreshing.value = true;
-  pullDistance.value = 50;
-  await loadDashboardData();
-  isRefreshing.value = false;
-  pullDistance.value = 0;
-};
+const refresh = () => loadDashboardData(true);
+defineExpose({ refresh });
 
 onMounted(() => {
   setDate();

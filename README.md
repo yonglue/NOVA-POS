@@ -22,6 +22,15 @@ uvicorn app.main:app --reload --port 8000
 cd frontend && npm install && npm run dev
 ```
 
+## Windows 构建 / 装机
+见 `docs/deploy-guide.md`。Windows 上执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
+```
+
+输出 `dist\TOSERP\TOSERP.exe`（onedir）。安装器：`deploy\build_setup.bat`。
+
 ## 目录
 - `app/` 后端：`routers/` 接口、`services/` 业务、`plugins/` 行业插件、`models.py` 数据模型
 - `frontend/` 前端：`src/plugins/registry.js` 插件清单、`src/utils/pricing.js` 定价
