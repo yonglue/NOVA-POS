@@ -6,6 +6,7 @@
           <th class=" px-1 w-[40px] text-center">#</th>
           <th class=" px-1 w-[180px] text-left">OEM</th>
           <th class=" px-1 text-left">{{ $tv('PRODUCTO') }}</th>
+          <th v-if="showDiscount" class=" px-1 w-[72px] text-center">%</th>
           <th class=" px-1 w-[100px] text-center">{{ $tv('PRECIO') }}</th>
           <th class=" px-1 w-[80px] text-center">{{ $tv('CANT.') }}</th>
           <th class=" px-1 w-[80px] text-center">{{ $tv('UNIDAD') }}</th>
@@ -61,6 +62,22 @@
           <!-- 产品名称 -->
           <td class=" px-1 text-primary truncate text-sm" :title="row.name">
             {{ row.name }}
+          </td>
+
+          <!-- 折扣 %（批发） -->
+          <td v-if="showDiscount" class=" px-1 text-center">
+            <input
+              v-if="row.oem"
+              v-model.number="row.discount_percent"
+              @change="applyDiscount(index)"
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              class="w-full bg-transparent text-center font-mono text-xs text-warning outline-none border-0 focus:ring-0 p-0 no-spinner"
+              :title="$tv('Descuento por línea')"
+            />
+            <span v-else class="text-muted font-mono text-xs">-</span>
           </td>
 
           <!-- 单价 -->
@@ -159,6 +176,8 @@ const props = defineProps({
   partsList: { type: Array, required: true },
   clientType: { type: String, default: "Regular" },
   selectedCartIndex: { type: Number, default: -1 },
+  // 批发开单：显示行折扣列（POS 快速收银保持不显示）
+  showDiscount: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["select-item", "update-cart", "duplicate-error"]);
@@ -339,6 +358,7 @@ const selectPart = (index, part) => {
   row.id = part.id;
   row.quantity = 1;
   row.unit_code = "base";
+  row.discount_percent = 0;
   const basePrice = pickPrice(part, props.clientType);
   row.base_price = basePrice;
   row.packaging_qty = packagingQtyFor(part);
@@ -379,6 +399,7 @@ const toggleUnit = (index) => {
   row.price =
     row.unit_code === "base" ? row.base_price : row.packaging_price;
 
+  if (props.showDiscount) applyDiscount(index);
   emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 
@@ -390,6 +411,17 @@ const changeUnit = (index) => {
   row.price =
     row.unit_code === "base" ? row.base_price : row.packaging_price;
 
+  if (props.showDiscount) applyDiscount(index);
+};
+
+/** 行折扣：按基础/包装价重算单价，折扣永远作用在标价上，不叠加。 */
+const applyDiscount = (index) => {
+  const row = displayRows.value[index];
+  if (!row || !row.oem) return;
+  const base = Number(row.unit_code === "base" ? row.base_price : row.packaging_price) || 0;
+  const pct = Math.min(100, Math.max(0, Number(row.discount_percent) || 0));
+  row.price = Number((base * (1 - pct / 100)).toFixed(2));
+  // 折扣改了单价就必须同步父组件，否则合计仍是原价
   emit("update-cart", displayRows.value.filter(r => r.oem));
 };
 

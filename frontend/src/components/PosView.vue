@@ -88,6 +88,7 @@
       :overdueCount="overdueSummary.clients_count || 0"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
+      @open-wholesale="wholesaleVisible = true"
       @open-quotations="openQuotationHistoryModal"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
@@ -679,6 +680,17 @@
       @refresh="fetchOverdue"
     />
 
+    <!-- 批发开单（赊账 + 送货单） -->
+    <WholesaleOrderView
+      v-if="wholesaleVisible"
+      :partsList="partsList"
+      :clientsList="localClientsList"
+      :bcvRate="bcvRate"
+      :currentUser="currentUser"
+      @close="wholesaleVisible = false"
+      @refresh="refreshAfterWholesale"
+    />
+
     <!-- 送货单 / 签收单 A4 预览 -->
     <PdfPreviewModal
       v-model:visible="pdfPreviewVisible"
@@ -696,6 +708,7 @@ import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosTopBar from "./pos/PosTopBar.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
+import WholesaleOrderView from "./pos/WholesaleOrderView.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import PosItemPreview from "./pos/PosItemPreview.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
@@ -1851,6 +1864,17 @@ const fetchOverdue = async () => {
     showToast(e.message || tExt.value.toastCheckoutError, "error");
   } finally {
     overdueLoading.value = false;
+  }
+};
+
+const wholesaleVisible = ref(false);
+
+// 批发单落库后刷新收银台数据（库存/客户欠款/历史）
+const refreshAfterWholesale = async () => {
+  try {
+    await fetchOverdue();
+  } catch (e) {
+    /* 刷新失败不影响已成功的单据 */
   }
 };
 

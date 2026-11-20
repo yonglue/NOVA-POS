@@ -142,6 +142,12 @@ class POSOrderCreatePayload(BaseModel):
     request_id: Optional[str] = Field(default=None, max_length=64)
     # 低于成本价销售时，非授权岗位需要输入店长/管理员密码；授权岗位可留空。
     force_override_pin: Optional[str] = Field(default=None, max_length=100)
+    # ── 批发单据字段（POS 不传时全部为 None，行为不变）──────────────
+    # 单据级账期：覆盖客户档案账期，只影响这一单的到期日
+    payment_terms_days: Optional[int] = Field(default=None, ge=0, le=3650)
+    delivery_date: Optional[str] = Field(default=None, max_length=20)   # YYYY-MM-DD
+    delivery_address: Optional[str] = Field(default=None, max_length=300)
+    client_ref: Optional[str] = Field(default=None, max_length=100)     # 客户订单号/PO
     items: List[POSItemPayload]
 
 

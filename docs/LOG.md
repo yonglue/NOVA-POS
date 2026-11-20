@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-20 批发开单（赊账出货 + 送货单）
+- 后端：`Order` 增 `payment_terms_days / delivery_date / delivery_address / client_ref`，迁移 `d7a2f4c9e6b1`（四列全可空，POS 现结单不受影响）。
+- 结账：`POSOrderCreatePayload` 接收上述字段；到期日改为「单据账期优先，缺省回落客户档案账期」，送货日期非法格式只忽略不阻断下单；响应与历史列表回读四个字段。
+- 送货单：`build_delivery_note_pdf` 支持覆盖送货地址、打印 `Entrega:` 与 `Ref. cliente:` 两行 meta；仍不印价格。
+- 前端：POS 顶部 `Mayorista` 入口 → `WholesaleOrderView`（全屏第二外壳，复用 `PosCartTable` + `/api/pos/orders`）；单据级账期、送货日期/地址、客户单号、行级折扣（`PosCartTable` 新增 `showDiscount` 列，折扣按标价重算并回写父级合计）、客户欠款/可用额度；下单后自动预览送货单。
+- 测试：`tests/test_wholesale_orders.py` 3 项（单据账期覆盖/回读、缺省回落客户档案、送货单 PDF）。
+
 ### 2026-11-20 逾期看板 + 送货单
 - 新增 `app/services/receivables.py`（按客户聚合逾期单，业务日口径）；接口 `GET /api/pos/receivables/overdue`。
 - 新增 `doc_pdf.build_delivery_note_pdf`（NOTA DE ENTREGA：只印数量、双签收）；接口 `GET /api/pos/orders/{id}/delivery-note`。

@@ -523,12 +523,27 @@ def build_delivery_note_pdf(
     created = getattr(order, "created_at", None)
     date_text = created.strftime("%Y/%m/%d %H:%M") if hasattr(created, "strftime") else ve_now()
 
+    # 批发单可以指定与客户档案不同的送货地址
+    delivery_address = getattr(order, "delivery_address", None) or (
+        getattr(client_obj, "address", "") if client_obj else ""
+    )
     client_lines = [
         f"{getattr(order, 'client_name', '') or 'Cliente General'}",
         f"RIF: {getattr(client_obj, 'rif', '') or '-'}" if client_obj else "",
         f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}" if client_obj else "",
-        f"Dirección: {getattr(client_obj, 'address', '') or '-'}" if client_obj else "",
+        f"Dirección: {delivery_address or '-'}",
     ]
+
+    delivery_day = getattr(order, "delivery_date", None)
+    client_ref = getattr(order, "client_ref", None)
+    extra_meta = []
+    if delivery_day:
+        # date 或 datetime 都兼容
+        extra_meta.append(
+            f"Entrega: {delivery_day.strftime('%Y/%m/%d') if hasattr(delivery_day, 'strftime') else delivery_day}"
+        )
+    if client_ref:
+        extra_meta.append(f"Ref. cliente: {client_ref}")
     company_lines = [
         f"RIF: {company_dict['rif'] or '-'}",
         f"Dirección: {company_dict['address'] or '-'}",
@@ -552,6 +567,7 @@ def build_delivery_note_pdf(
             f"Fecha: {date_text}",
             f"Pedido: {getattr(order, 'order_no', '-')}",
             "Documento de entrega — no sustituye factura",
+            *extra_meta,
         ],
         company=company_dict,
         left_title="EMPRESA",

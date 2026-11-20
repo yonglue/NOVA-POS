@@ -69,6 +69,14 @@ RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 3
 - **打印**：80mm 小票与 A4 订单在欠款时必打印 `Abonado / Saldo / Plazo N días / Vence / Deuda total`；`Deuda total` 取结账响应里的 `client_debt_after`（历史补打没有该字段则不出行）。
 - **接口**：`POST /api/pos/orders` 返回 `payment_status / due_date / payment_terms / client_debt_after`；`GET /api/pos/orders` 补 `due_date / client_id`。
 
+## 批发开单（2026-11-20）
+- 入口：POS 顶部 `Mayorista` → `WholesaleOrderView`（全屏覆盖层），与 POS 共用 `PosCartTable`、`utils/pos/calc` 和同一个 `POST /api/pos/orders`；**不另建订单表、不另算价格/税/额度**。
+- 单据字段：`payment_terms_days`（单据级账期，覆盖客户档案）、`delivery_date`、`delivery_address`（默认取客户地址、可改）、`client_ref`（客户 PO/单号）。均落 `orders` 表，POS 现结单为 NULL。
+- 到期日：`debt > 0` 时用「单据账期 ?? 客户账期」，仍以委内瑞拉时间 + N 天写 `due_date`；POS 现结单行为不变。
+- 收款口径：批发页不收款（`payment_splits` 全 0），整单进应收；需要部分收款时仍在 POS 结账面板操作。
+- 行级折扣：折扣作用在标价（`base_price`/`packaging_price`）上算单价，`price` 仍是最终成交价，后端只认 `price`；切换单位后折扣重算。
+- 送货单：`GET /api/pos/orders/{id}/delivery-note`，批发字段存在时多印 `Entrega` 与 `Ref. cliente`，地址优先 `delivery_address`。
+
 ## 搜索（2026-11-20）
 - **一套规则，两处实现**：后端 `app/services/search.py` + `app/utils/search_text.py`；前端 `frontend/src/utils/searchUtils.js`。规则必须逐字一致，改动要同步两边。
 - **归一化**：小写、去重音（NFKD）、标点/连字符当空格；词内再按「字母段 / 数字段」切开（`350ml → 350 | ml`，`ABC-123 → abc | 123`）。

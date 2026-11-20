@@ -11,6 +11,7 @@ import { User,
   History,
   FileText,
   AlertTriangle,
+  Truck,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { useI18n, localize } from "../../composables/useI18n";
@@ -44,6 +45,7 @@ defineEmits([
   "open-recall",
   "open-history",
   "open-overdue",
+  "open-wholesale",
   "open-quotations",
   "open-shift",
   "open-help",
@@ -132,6 +134,16 @@ defineEmits([
         @click="$emit('open-overdue')"
       >
         {{ $tv("Vencidos") }}<span v-if="overdueCount > 0" class="ml-1 font-black">({{ overdueCount }})</span>
+      </AppButton>
+      <AppButton
+        variant="secondary"
+        size="sm"
+        :icon="Truck"
+        data-testid="pos-wholesale-btn"
+        :tooltip="$tv('Pedido mayorista a crédito')"
+        @click="$emit('open-wholesale')"
+      >
+        {{ $tv("Mayorista") }}
       </AppButton>
       <AppButton
         variant="secondary"

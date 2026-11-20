@@ -196,12 +196,24 @@ def create_pos_order(
             payment_status = "PARTIAL"
         else:
             payment_status = "PAID"
+        # 单据级账期优先（批发开单），否则回落到客户档案账期
+        terms_days = payload.payment_terms_days
+        if terms_days is None and client and client.payment_terms:
+            terms_days = int(client.payment_terms)
         due_date = None
-        if debt_amount > 0 and client and client.payment_terms:
+        if debt_amount > 0 and terms_days and terms_days > 0:
             # 与 Order.created_at 同口径（VE naive），否则逾期计算会差 4 小时
             due_date = (
-                datetime.now(_VENEZUELA_TZ) + timedelta(days=client.payment_terms)
+                datetime.now(_VENEZUELA_TZ) + timedelta(days=int(terms_days))
             ).replace(tzinfo=None)
+
+        # 批发单据的送货信息（格式不合法就不落库，不阻断下单）
+        delivery_day = None
+        if payload.delivery_date:
+            try:
+                delivery_day = datetime.strptime(payload.delivery_date, "%Y-%m-%d").date()
+            except ValueError:
+                delivery_day = None
 
         new_order = Order(
             order_no=order_no,
@@ -229,6 +241,10 @@ def create_pos_order(
             paid_amount_usd=float(collected_usd),
             change_usd=float(change_usd),
             due_date=due_date,
+            payment_terms_days=int(terms_days) if terms_days else None,
+            delivery_date=delivery_day,
+            delivery_address=(payload.delivery_address or "").strip() or None,
+            client_ref=(payload.client_ref or "").strip() or None,
         )
         session.add(new_order)
         session.flush() # 获取 new_order.id
@@ -292,8 +308,11 @@ def create_pos_order(
             "change_usd": float(change_usd),
             "payment_status": payment_status,
             "due_date": due_date.strftime("%Y-%m-%d") if due_date else None,
-            "payment_terms": int(client.payment_terms) if client and client.payment_terms else 0,
+            "payment_terms": int(terms_days) if terms_days else 0,
             "client_debt_after": float(client_debt_after or 0),
+            "delivery_date": delivery_day.isoformat() if delivery_day else None,
+            "delivery_address": (payload.delivery_address or "").strip() or None,
+            "client_ref": (payload.client_ref or "").strip() or None,
         }
 
     except IntegrityError:
@@ -374,6 +393,10 @@ def get_pos_orders(
             "paid_amount_usd": o.paid_amount_usd,
             "due_date": o.due_date.strftime("%Y-%m-%d") if o.due_date else None,
             "client_id": o.client_id,
+            "payment_terms_days": o.payment_terms_days,
+            "delivery_date": o.delivery_date.isoformat() if o.delivery_date else None,
+            "delivery_address": o.delivery_address,
+            "client_ref": o.client_ref,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "time": time_str,

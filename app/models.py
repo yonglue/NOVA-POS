@@ -315,6 +315,11 @@ class Order(SQLModel, table=True):
     change_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
     payment_status: str = Field(default="PAID", max_length=30, sa_column_kwargs={"server_default": "PAID"})
     due_date: Optional[NaiveDatetime] = Field(default=None)
+    # ── 批发单据（POS 现结单为 None）──────────────────────────────
+    payment_terms_days: Optional[int] = Field(default=None)   # 本单账期，覆盖客户档案
+    delivery_date: Optional[date] = Field(default=None)       # 约定送货日
+    delivery_address: Optional[str] = Field(default=None)     # 送货地址
+    client_ref: Optional[str] = Field(default=None, max_length=100)  # 客户订单号/PO
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     )
