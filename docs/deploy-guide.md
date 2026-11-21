@@ -30,7 +30,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 
 脚本会依次：
 1. 创建 `.venv`
-2. 安装 `requirements.txt` + PyInstaller
+2. 安装 `requirements-prod.txt` + PyInstaller
 3. 构建前端 `frontend/dist`
 4. 执行 `pyinstaller --noconfirm --clean TOSERP.spec`
 5. 输出 `dist\TOSERP\TOSERP.exe`

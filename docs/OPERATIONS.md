@@ -8,7 +8,8 @@
 - `alembic.ini` 纯 ASCII：`LC_ALL=C grep -n '[^ -~]' alembic.ini` 应无输出
 - `app/main.py` 的 `GET /api/health` 可用
 - `assets/fonts/NotoSans-Regular.ttf` 与 `NotoSans-Bold.ttf` 存在；`FONT_PATH` / `FONT_PATH_BOLD` 指向它们
-- `TOSERP.spec` 含 `assets`、`frontend/dist`、`alembic`、`alembic.ini`、`keys/license_public.pem`；入口 `launcher.py`，`hiddenimports=['app.main']`
+- `TOSERP.spec` 含 `frontend/dist`、`alembic`、`alembic.ini`、`keys/license_public.pem`；入口 `launcher.py`，`hiddenimports=['app.main']`
+- `assets/` 不重复进 PyInstaller，由安装器复制到 `{app}\assets`；`FONT_PATH` / `FONT_PATH_BOLD` 指向它
 - `scripts/get_machine_id.ps1` 必须进交付包，否则客户取不到机器码
 - `frontend/dist` 是最新构建，不是旧产物
 
@@ -16,7 +17,7 @@
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt pyinstaller
+.venv\Scripts\pip install -r requirements-prod.txt pyinstaller
 
 cd frontend
 npm run build

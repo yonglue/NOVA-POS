@@ -2,7 +2,7 @@
 import os
 
 datas_list = [
-    ('assets', 'assets'),
+    # assets 由安装器复制到 exe 同级的 assets/，这里不再重复打包
     ('frontend/dist', 'frontend/dist'),
     ('alembic', 'alembic'),
     ('alembic.ini', '.'),
@@ -19,7 +19,11 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        # 仅开发/测试或未使用的模块：避免 PyInstaller hook 误收集
+        'tkinter', '_pytest', 'pytest', 'pytest_cov', 'httpx',
+        'matplotlib', 'pandas', 'IPython', 'jupyter', 'notebook',
+    ],
     noarchive=False,
     optimize=0,
 )
