@@ -213,8 +213,8 @@ cd /Users/elias/tos-erp
 | `scripts/db_data.py` | 统一入口，已参数化 | **优先使用** |
 | `scripts/factory_reset.py` | 已改为调用 `db_data.clear_data` | 可用；交互更友好 |
 | `scripts/seed_huge_data.py` | 已改为调用 `db_data.seed_data(profile="huge")` | 可用；等价于 `db_data seed --profile huge` |
-| `scripts/seed_general_data.py` | 已修复 `AutoPart` 导入；只补缺失数据，不清库 | 旧版通用演示，不用于正式重置 |
-| `scripts/seed_global_data.py` | 可运行，但只清一部分表，且会清掉分类/单位 | 旧版轻量数据；已加 `RESET` 确认，不建议正式环境使用 |
+
+已移除：`scripts/seed_general_data.py`、`scripts/seed_global_data.py`。两者是旧版演示入口，一个只补数据不清库、一个只清部分表，和统一入口冲突；历史版本仍可从 git 恢复。
 
 ## 10. 安全红线
 

@@ -11,7 +11,6 @@ import os
 import re
 import shutil
 import io
-import pandas as pd
 from typing import List, Optional
 from uuid import uuid4
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP

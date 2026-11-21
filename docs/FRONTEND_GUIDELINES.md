@@ -86,8 +86,6 @@
 | 组件 | 用途 | 关键 props |
 |---|---|---|
 | `AppButton` | 所有按钮 | `variant` primary/secondary/ghost/danger/success/link、`size` xs(24，仅表格行内)/sm(28)/md(34)/lg(40)、`icon`、`iconOnly`、`loading`、`block` |
-| `AppCard` | 卡片/面板 | `padding` none/sm/md/lg、`bordered`、`shadow`、`flat` |
-| `AppSpinner` | 唯一加载态 | `size` sm/md/lg、`label` |
 | `AppEmptyState` | 唯一空状态 | `icon`、`title`、`description`、默认插槽放操作按钮 |
 | `BaseTable` | **只读**数据表 | `columns`、`data`、`selectable`、`sortKey`、`emptyText`、`emptyIcon`、`embedded`（嵌卡片时关自身边框）、`rowAttrs`（如 data-testid）|
 | `BaseModal` | 弹窗 | `visible`、`title`、`size` sm/md/lg/xl |
@@ -229,7 +227,7 @@
 - 删除不生效的 `tailwind.config.js`（Tailwind v4 只读 CSS 里的 `@theme`）。
 - `bg-white` 全部改为 `bg-surface`（小票/标签走 `receipt-paper`）。
 - 清理 49 处残缺 class token（` /30` 之类）与 157 处重复 token。
-- 新增 `AppButton` / `AppCard` / `AppSpinner` / `AppEmptyState` 与 `utils/money.js`。
+- 新增 `AppButton` / `AppEmptyState` / `DialogShell` 与 `utils/money.js`；`AppCard`、`AppSpinner`、`useSwipeBack` 已确认无引用并清理。
 
 已完成（Step 3 A/B/C 批，2026-11-17）：
 - A 批：`StaffManagementView`（6 列）、`FmcgWalletView`（5 列，视图已停用，仅编译验证）、`procurement/ProcurementSuggestions`（6 列，表头全选经 `header-<key>` 插槽保留）、`parts/PriceAdjustView`（录入网格视觉统一，16 处竖线移除）。
