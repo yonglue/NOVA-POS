@@ -18,26 +18,28 @@
           </span>
         </div>
 
-        <!-- 老板首屏：库存资本与风险数字，横向滚动避免挤压 -->
-        <div class="flex gap-2 overflow-x-auto pb-1 -mx-5 px-5 [&::-webkit-scrollbar]:hidden">
-          <div v-if="hasPermission('data:cost_view')" class="min-w-[118px] flex-1 rounded-xl bg-gradient-to-br from-success to-success/80 p-3 text-white shadow-sm">
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
-            <p class="mt-1 font-mono text-xl font-black tabular-nums">{{ formatMoney(inventoryStats.value) }}</p>
-            <p class="mt-0.5 text-[9px] text-white/75">{{ labels.inventoryValueHint }}</p>
+        <!-- 老板首屏：库存资本与风险数字，固定两行避免横向裁切 -->
+        <div class="grid grid-cols-3 gap-2">
+          <div v-if="hasPermission('data:cost_view')" class="col-span-3 flex items-center justify-between gap-4 rounded-xl bg-gradient-to-br from-success to-success/80 px-4 py-3 text-white shadow-sm">
+            <div class="min-w-0">
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
+              <p class="mt-0.5 text-[9px] text-white/75">{{ labels.inventoryValueHint }}</p>
+            </div>
+            <p class="shrink-0 font-mono text-[clamp(20px,6vw,26px)] font-black leading-none tabular-nums">{{ formatMoney(inventoryStats.value) }}</p>
           </div>
-          <div class="min-w-[104px] flex-1 rounded-xl border border-line bg-surface p-3 shadow-xs">
+          <div class="min-w-0 rounded-xl border border-line bg-surface p-3 shadow-xs">
             <p class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ labels.totalSkus }}</p>
-            <p class="mt-1 font-mono text-xl font-black tabular-nums text-primary">{{ inventoryStats.total }}</p>
+            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-primary">{{ inventoryStats.total }}</p>
             <p class="mt-0.5 text-[9px] text-muted">{{ labels.productsCount }}</p>
           </div>
-          <button type="button" @click="setStockFilter('low')" class="min-w-[104px] flex-1 rounded-xl border border-warning/30 bg-warning/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
+          <button type="button" @click="setStockFilter('low')" class="min-w-0 rounded-xl border border-warning/30 bg-warning/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
             <p class="text-[9px] font-bold uppercase tracking-wider text-warning">{{ labels.lowStockFilter }}</p>
-            <p class="mt-1 font-mono text-xl font-black tabular-nums text-warning">{{ inventoryStats.lowStock }}</p>
+            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-warning">{{ inventoryStats.lowStock }}</p>
             <p class="mt-0.5 text-[9px] text-muted">{{ labels.alerts }}</p>
           </button>
-          <button type="button" @click="setStockFilter('out')" class="min-w-[104px] flex-1 rounded-xl border border-danger/30 bg-danger/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
+          <button type="button" @click="setStockFilter('out')" class="min-w-0 rounded-xl border border-danger/30 bg-danger/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
             <p class="text-[9px] font-bold uppercase tracking-wider text-danger">{{ labels.outOfStock }}</p>
-            <p class="mt-1 font-mono text-xl font-black tabular-nums text-danger">{{ inventoryStats.outOfStock }}</p>
+            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-danger">{{ inventoryStats.outOfStock }}</p>
             <p class="mt-0.5 text-[9px] text-muted">{{ labels.needRestock }}</p>
           </button>
         </div>
