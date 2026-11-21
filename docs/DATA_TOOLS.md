@@ -102,14 +102,14 @@ cd /Users/elias/tos-erp
 .venv/bin/python scripts/db_data.py seed --profile standard --yes
 ```
 
-默认规模：
+当前 `standard` 规模：
 
 | 项目 | 数量 |
 |---|---:|
-| 销售单 | 4,500 |
-| 采购单 | 150 |
+| 销售单 | 450,000 |
+| 采购单 | 32,000 |
 | SKU | 600（12 类 × 50） |
-| 客户 | 80 |
+| 客户 | 60,000 |
 | 供应商 | 25 |
 | 操作员 | 5 |
 
@@ -130,19 +130,19 @@ cd /Users/elias/tos-erp
 | 项目 | 数量 |
 |---|---:|
 | 销售单 | 30,000 |
-| 采购单 | 300 |
+| 采购单 | 22,000 |
 | SKU | 1,200（12 类 × 100） |
-| 客户 | 200 |
+| 客户 | 45,000 |
 | 供应商 | 25 |
 | 操作员 | 5 |
 
-海量生成会比标准慢很多，建议在没人用系统时跑。生成过程中不要中断进程。
+生成耗时会随订单、客户和采购数量增长，建议在没人用系统时跑。生成过程中不要中断进程；控制台会显示 `Operacion` 进度条、写入速率和 ETA。
 
-也可以直接走旧入口（现在是安全别名）：
+直接使用统一入口：
 
 ```bash
-.venv/bin/python scripts/seed_huge_data.py
-.venv/bin/python scripts/seed_huge_data.py --yes
+.venv/bin/python scripts/db_data.py seed --profile huge
+.venv/bin/python scripts/db_data.py seed --profile huge --yes
 ```
 
 ## 7. 自定义规模
@@ -212,9 +212,8 @@ cd /Users/elias/tos-erp
 |---|---|---|
 | `scripts/db_data.py` | 统一入口，已参数化 | **优先使用** |
 | `scripts/factory_reset.py` | 已改为调用 `db_data.clear_data` | 可用；交互更友好 |
-| `scripts/seed_huge_data.py` | 已改为调用 `db_data.seed_data(profile="huge")` | 可用；等价于 `db_data seed --profile huge` |
 
-已移除：`scripts/seed_general_data.py`、`scripts/seed_global_data.py`。两者是旧版演示入口，一个只补数据不清库、一个只清部分表，和统一入口冲突；历史版本仍可从 git 恢复。
+已移除：`scripts/seed_general_data.py`、`scripts/seed_global_data.py`、`scripts/seed_huge_data.py`。前两个是旧版演示入口，一个只补数据不清库、一个只清部分表；`seed_huge_data.py` 只是 `db_data seed --profile huge` 的别名。历史版本仍可从 git 恢复。
 
 ## 10. 安全红线
 

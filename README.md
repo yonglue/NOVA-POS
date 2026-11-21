@@ -11,6 +11,16 @@
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）
 
 ## 本地启动（开发）
+
+一键启动前后端并打印手机/局域网访问地址：
+
+```bash
+./scripts/start-dev.sh
+./scripts/start-dev.sh --stop   # 停止
+```
+
+手动分别启动：
+
 ```bash
 # 后端
 python -m venv .venv && source .venv/bin/activate

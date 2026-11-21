@@ -25,6 +25,7 @@ FRONTEND_HOST="${VITE_HOST:-0.0.0.0}"
 FRONTEND_PORT="${VITE_PORT:-5173}"
 
 RESTART=0
+STOP=0
 OPEN_BROWSER=0
 BACKEND_PID=""
 FRONTEND_PID=""
@@ -38,6 +39,7 @@ Options:
   --backend-port PORT   后端端口，默认 8000
   --frontend-port PORT  前端端口，默认 5173
   --restart             启动前结束占用这两个端口的旧进程
+  --stop                只停止占用这两个端口的旧进程，不启动
   --open                启动后打开电脑浏览器
   -h, --help            显示帮助
 
@@ -218,6 +220,10 @@ while [ "$#" -gt 0 ]; do
       RESTART=1
       shift
       ;;
+    --stop)
+      STOP=1
+      shift
+      ;;
     --open)
       OPEN_BROWSER=1
       shift
@@ -234,6 +240,15 @@ done
 
 is_port "$BACKEND_PORT" || die "后端端口无效: $BACKEND_PORT"
 is_port "$FRONTEND_PORT" || die "前端端口无效: $FRONTEND_PORT"
+
+if [ "$STOP" -eq 1 ]; then
+  echo "🛑 停止占用端口 $BACKEND_PORT / $FRONTEND_PORT 的进程..."
+  kill_port_listeners "$BACKEND_PORT"
+  kill_port_listeners "$FRONTEND_PORT"
+  echo "✅ 已停止（如端口已空闲则无需处理）。"
+  exit 0
+fi
+
 [ -x "$ROOT_DIR/.venv/bin/uvicorn" ] || die "缺少 .venv/bin/uvicorn，请先安装后端依赖。"
 [ -x "$ROOT_DIR/frontend/node_modules/.bin/vite" ] || die "缺少 frontend/node_modules，请先执行 npm install。"
 command -v curl >/dev/null 2>&1 || die "缺少 curl，无法检查服务是否就绪。"

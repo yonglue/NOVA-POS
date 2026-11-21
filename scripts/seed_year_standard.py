@@ -20,6 +20,7 @@ import json
 import math
 import random
 import string
+import time as timer
 from itertools import accumulate
 import sys
 from collections import defaultdict
@@ -233,17 +234,93 @@ def daily_order_counts(days: list[date]) -> dict[date, int]:
         weight *= rng.uniform(0.82, 1.18)
         weights[day] = weight
     total_weight = sum(weights.values())
-    counts = {day: max(5, int(round(TARGET_ORDERS * weights[day] / total_weight))) for day in days}
+    # Sin este mínimo dinámico, TARGET_ORDERS < 5 * días hábiles entra en
+    # un bucle infinito: todos los días quedan en 5 y ya no pueden bajar.
+    if TARGET_ORDERS >= 5 * len(days):
+        min_per_day = 5
+    elif TARGET_ORDERS >= len(days):
+        min_per_day = 1
+    else:
+        min_per_day = 0
+    counts = {
+        day: max(min_per_day, int(round(TARGET_ORDERS * weights[day] / total_weight)))
+        for day in days
+    }
     diff = TARGET_ORDERS - sum(counts.values())
     while diff != 0:
         day = rng.choice(days)
         if diff > 0:
             counts[day] += 1
             diff -= 1
-        elif counts[day] > 5:
+        elif counts[day] > min_per_day:
             counts[day] -= 1
             diff += 1
     return counts
+
+
+class ProgressBar:
+    """Progreso compacto para cargas largas, sin dependencias externas."""
+
+    def __init__(self, total: int, label: str, *, width: int = 26, stream=None):
+        self.total = max(0, int(total))
+        self.label = label
+        self.width = max(10, int(width))
+        self.stream = stream or sys.stderr
+        self.tty = bool(getattr(self.stream, "isatty", lambda: False)())
+        self.started = timer.monotonic()
+        self.last_render = 0.0
+        self.last_bucket = -1
+        self.done = 0
+
+    @staticmethod
+    def _eta(seconds: float) -> str:
+        seconds = max(0, int(seconds))
+        hours, rem = divmod(seconds, 3600)
+        minutes, secs = divmod(rem, 60)
+        return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
+
+    def _line(self, done: int, suffix: str = "") -> str:
+        pct = 100.0 if self.total == 0 else min(100.0, done * 100.0 / self.total)
+        elapsed = max(0.001, timer.monotonic() - self.started)
+        rate = done / elapsed
+        remaining = max(0, self.total - done)
+        eta = self._eta(remaining / rate) if rate > 0 else "--:--"
+        filled = int(pct / 100.0 * self.width)
+        bar = "#" * filled + "-" * (self.width - filled)
+        tail = f" | {suffix}" if suffix else ""
+        return (
+            f"{self.label:<12} {pct:5.1f}% [{bar}] "
+            f"{done:>9,}/{self.total:<9,} {rate:>7,.0f}/s ETA {eta}{tail}"
+        )
+
+    def update(self, done: int, suffix: str = "") -> None:
+        self.done = max(0, int(done))
+        if self.total <= 0 or self.done >= self.total:
+            return
+        now = timer.monotonic()
+        if now - self.last_render < 0.5 and self.done < self.total:
+            return
+        self.last_render = now
+        line = self._line(self.done, suffix)
+        if self.tty:
+            self.stream.write("\r" + line)
+            self.stream.flush()
+        else:
+            bucket = int(self.done * 10 / self.total)
+            if bucket != self.last_bucket:
+                self.last_bucket = bucket
+                self.stream.write(line + "\n")
+                self.stream.flush()
+
+    def close(self, suffix: str = "") -> None:
+        if self.total <= 0:
+            return
+        line = self._line(self.total, suffix)
+        if self.tty:
+            self.stream.write("\r" + line + "\n")
+        else:
+            self.stream.write(line + "\n")
+        self.stream.flush()
 
 
 def ensure_catalogs(session: Session) -> None:
@@ -1166,21 +1243,26 @@ def recompute_inventory_balances(session: Session, products: list[Product]) -> N
         )
     ).all()
     running: dict[int, int] = defaultdict(int)
-    for tx in transactions:
+    progress = ProgressBar(len(transactions), "Kardex")
+    for index, tx in enumerate(transactions, 1):
         if tx.part_id is None:
+            progress.update(index)
             continue
         signed = tx.quantity if tx.type in ("IN", "PURCHASE_RECEIVE", "REFUND") else -tx.quantity
         running[tx.part_id] += signed
         tx.balance_after = running[tx.part_id]
         session.add(tx)
+        progress.update(index)
     for product in products:
         product.stock = running.get(product.id, 0)
         session.add(product)
     session.commit()
+    progress.close(f"movimientos={len(transactions):,}")
 
 def seed() -> None:
     days = open_dates()
     counts = daily_order_counts(days)
+    planned_orders = sum(counts.values())
     with Session(engine, expire_on_commit=False) as session:
         print("Limpiando tablas de negocio...")
         session.exec(text(
@@ -1194,7 +1276,8 @@ def seed() -> None:
         if settings:
             print(f"Empresa conservada: {settings.company_name} / BCV {settings.bcv_rate}")
 
-        print("Creando 600 productos, unidades FMCG y precios...")
+        total_products = PRODUCTS_PER_CATEGORY * len(CATEGORY_CODES)
+        print(f"Creando {total_products:,} productos, unidades FMCG y precios...")
         products, units_by_product, price_rows, _unit_names = seed_products(session)
         suppliers, clients = seed_suppliers_and_clients(session)
 
@@ -1248,6 +1331,7 @@ def seed() -> None:
                 po_plan[day].append(po_status())
         for day in pending_days:
             po_plan[day].append("PENDING")
+        planned_purchases = sum(len(items) for items in po_plan.values())
 
         # Ajustes de precios al inicio de la fecha hábil correspondiente.
         adjustment_at: dict[date, list[tuple[str, float]]] = defaultdict(list)
@@ -1259,7 +1343,13 @@ def seed() -> None:
         records: list[dict] = []
         pos: list[PurchaseOrder] = []
         po_seq = 0
-        print(f"Generando operación diaria ({len(days)} días, {TARGET_ORDERS} ventas)...")
+        total_work = planned_purchases + planned_orders
+        progress = ProgressBar(total_work, "Operacion")
+        work_done = 0
+        print(
+            f"Generando operación diaria ({len(days)} días, "
+            f"{planned_orders:,} ventas, {planned_purchases:,} compras)..."
+        )
         for day in days:
             for category, factor in adjustment_at.get(day, []):
                 apply_price_adjustment(session, products, price_rows, day, category, factor, "admin")
@@ -1270,6 +1360,8 @@ def seed() -> None:
                     session, day, suppliers, products, stock, operators,
                     purchase_status, po_seq,
                 ))
+                work_done += 1
+                progress.update(work_done, f"{day.isoformat()} compras")
 
             rate = rate_for(day)
             for sequence in range(1, counts[day] + 1):
@@ -1279,11 +1371,13 @@ def seed() -> None:
                 )
                 if result:
                     records.append(result[2])
-            if len(records) % 500 < 20:
-                session.commit()
-                print(f"  {day.isoformat()} · ventas acumuladas: {len(records)}")
+                work_done += 1
+                progress.update(work_done, f"{day.isoformat()} ventas")
+                if work_done % 500 == 0:
+                    session.commit()
 
         session.commit()
+        progress.close(f"compras={len(pos):,} ventas={len(records):,}")
         print(f"Ventas creadas: {len(records)} / objetivo {TARGET_ORDERS}")
 
         refunds = seed_refunds(session, records, stock, rng)
