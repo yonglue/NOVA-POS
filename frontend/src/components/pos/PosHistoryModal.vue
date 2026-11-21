@@ -148,7 +148,7 @@
                 @click.stop="$emit('thermal', order)"
               />
               <AppButton
-                v-if="order.status !== 'REFUNDED'"
+                v-if="canRefund && order.status !== 'REFUNDED'"
                 variant="ghost"
                 size="sm"
                 icon-only
@@ -159,7 +159,7 @@
                 @click.stop="$emit('return', order.dbId)"
               />
               <span
-                v-else
+                v-else-if="order.status === 'REFUNDED'"
                 class="p-2 bg-surface-muted text-muted rounded-lg border border-line cursor-not-allowed"
                 :title="$tv('Ya descargado')"
               >
@@ -214,6 +214,7 @@ const statusSegments = computed(() => [
 const props = defineProps({
   visible: Boolean,
   orders: Array,
+  canRefund: { type: Boolean, default: true },
 });
 const emit = defineEmits(["close", "reprint", "return", "preview", "thermal"]);
 

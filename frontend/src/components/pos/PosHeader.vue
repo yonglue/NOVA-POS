@@ -46,6 +46,7 @@ defineProps({
   contextTitle: { type: String, default: "" },
   contextSubtitle: { type: String, default: "" },
   showHoldActions: { type: Boolean, default: true },
+  showQuotations: { type: Boolean, default: true },
   historyLabel: { type: String, default: "" },
 });
 
@@ -204,11 +205,12 @@ defineEmits([
       </div>
 
       <AppButton
+        v-if="showQuotations"
         variant="secondary"
         size="sm"
         class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="FileText"
-        :tooltip="$tv('Cotizaciones') + ' (F8)'"
+        :tooltip="$tv('Cotizaciones')"
         data-testid="pos-quotations-btn"
         @click="$emit('open-quotations')"
       >

@@ -432,7 +432,7 @@ export const PHRASEBOOK = {
   "Sistema actualizado a v{v}, refresque para aplicar": { zh: "系统已更新至 v{v}，请刷新以应用", en: "System updated to v{v}, refresh to apply" },
   "Sistema filtra productos con stock menor a 5": { zh: "系统筛选库存低于 5 的商品", en: "System filters products with stock below 5" },
   "Solo hoy": { zh: "仅今天", en: "Today only" },
-  "Solo tiene permisos de caja. Cerrando sesión de forma segura.": { zh: "您只有收银权限。正在安全退出登录。", en: "You only have cashier permissions. Logging out safely." },
+  "Esta cuenta solo opera Detal. Cerrando sesión de forma segura.": { zh: "该账号只使用 Detal。正在安全退出登录。", en: "This account only uses Detal. Logging out safely." },
   "Stock Actual": { zh: "当前库存", en: "Current Stock" },
   "Stock insuficiente": { zh: "库存不足", en: "Insufficient stock" },
   "Subtotal": { zh: "小计", en: "Subtotal" },

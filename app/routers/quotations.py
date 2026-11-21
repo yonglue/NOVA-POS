@@ -47,9 +47,9 @@ def get_quotations(
     start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
     end_date: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD（含当天）"),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access"))
+    actor: Actor = Depends(RequirePermission("quotations:export"))
 ):
-    """历史报价单列表（主页/POS 共用同一接口）。"""
+    """历史报价单列表（后台报价页与管理员的 POS 历史共用同一接口）。"""
     query = select(QuotationRecord).order_by(QuotationRecord.id.desc())
     if start_date:
         try:
@@ -83,7 +83,7 @@ def get_quotations(
 def delete_quotation(
     quotation_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access"))
+    actor: Actor = Depends(RequirePermission("quotations:export"))
 ):
     record = session.get(QuotationRecord, quotation_id)
     if not record:

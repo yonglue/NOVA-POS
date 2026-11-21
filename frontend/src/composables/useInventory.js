@@ -155,7 +155,7 @@ export function useInventory() {
     }
   };
   const fetchQuotations = async () => {
-    if (!checkUserPermission("pos:access")) return;
+    if (!checkUserPermission("quotations:export")) return;
     const data = await safeJson("/api/quotations");
     if (data) quotationsList.value = data;
   };
@@ -196,7 +196,7 @@ export function useInventory() {
     if (checkUserPermission("clients:view")) tasks.push(fetchClients());
     if (checkUserPermission("transactions:history"))
       tasks.push(fetchTransactions());
-    if (checkUserPermission("pos:access")) tasks.push(fetchQuotations());
+    if (checkUserPermission("quotations:export")) tasks.push(fetchQuotations());
     return Promise.all(tasks);
   };
 

@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   Banknote,
   CreditCard,
-  Printer,
   Smartphone,
   Wallet,
 } from "lucide-vue-next";
@@ -25,14 +24,12 @@ const props = defineProps({
   balanceRemaining: { type: Number, required: true },
   isSubmitting: { type: Boolean, default: false },
   isProcessingCheckout: { type: Boolean, default: false },
-  isGeneratingQuote: { type: Boolean, default: false },
   t: { type: Object, required: true },
   paymentReference: { type: String, default: "" },
 });
 const emit = defineEmits([
   "update:primaryCurrency",
   "checkout",
-  "generate-quote",
   "update:reference",
   "focus-channel",
   "close",
@@ -299,18 +296,6 @@ const money = (usd, opts = {}) =>
         @click="handleCheckout"
       >
         {{ isProcessingCheckout ? $tv("Procesando…") : $tv("Cobrar y facturar") }}
-      </AppButton>
-      <AppButton
-        variant="ghost"
-        size="sm"
-        block
-        class="mt-1"
-        :icon="Printer"
-        :loading="isGeneratingQuote"
-        :disabled="cartItems.length === 0"
-        @click="$emit('generate-quote')"
-      >
-        {{ $tv("Cotizar") }}
       </AppButton>
     </div>
   </div>

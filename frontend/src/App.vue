@@ -205,7 +205,7 @@
           />
 
           <QuotationListView
-            v-if="activeTab === 'quotations' && hasPermission('pos:access')"
+            v-if="activeTab === 'quotations' && hasPermission('quotations:export')"
             @change-tab="handleTabChange"
           />
         <ClientsView
@@ -739,7 +739,7 @@ const canAccessTab = (tab) => {
     case "pos":
       return hasPermission("pos:access");
     case "quotations":
-      return hasPermission("pos:access");
+      return hasPermission("quotations:export");
     case "backup":
       return (
         hasPermission("settings:manage") || hasPermission("db:maintenance")
@@ -848,7 +848,7 @@ const tExt = computed(() => {
     confirmDeleteTxTitle: "Confirmar eliminación de transacción",
     confirmDeleteTxMsg: "Se restaurará automáticamente el inventario.",
     toastPosExit:
-      "Solo tiene permisos de caja. Cerrando sesión de forma segura.",
+      "Esta cuenta solo opera Detal. Cerrando sesión de forma segura.",
     toastClientDeleted: "¡Cliente eliminado con éxito!",
     toastPartAdded: "¡Producto registrado con éxito!",
     toastClientAdded: "¡Cliente creado con éxito!",
@@ -880,15 +880,21 @@ const handleExitPos = () => {
     hasPermission("users:manage") ||
     role === "admin" ||
     role === "super_admin";
+  const targetTab = getDefaultAllowedTab();
+  // POS 是独立全屏层。只有确实能落到非 POS 后台页面时才切页；
+  // 否则（例如 cashier 默认仍为 pos）必须退出登录，不能把用户送回 POS。
+  const canLeavePos =
+    hasBackendAccess && targetTab !== "pos" && canAccessTab(targetTab);
 
-  if (!hasBackendAccess) {
+  if (!canLeavePos) {
     showToast(tExt.value.toastPosExit);
     setTimeout(() => {
       handleLogout();
     }, 1500);
-  } else {
-    activeTab.value = getDefaultAllowedTab();
+    return;
   }
+
+  activeTab.value = targetTab;
 };
 
 const checkAndSwitchTab = (tab) => {

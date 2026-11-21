@@ -20,9 +20,11 @@
         @click.stop.prevent="handleMenuClick('dashboard')"
         class="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
       >
-        <div class="w-8 h-8 bg-accent rounded-lg flex items-center justify-center text-white shrink-0 shadow-sm">
-          <CpuIcon :size="20" />
-        </div>
+        <img
+          src="/logo.svg"
+          alt="TOS ERP"
+          class="w-8 h-8 shrink-0 object-contain drop-shadow-sm"
+        />
         <span class="text-lg font-black text-primary leading-tight tracking-wide whitespace-nowrap">TOS ERP</span>
       </div>
 
@@ -91,7 +93,7 @@
 </template>
 
 <script setup>
-import { ChevronsLeft, ChevronsRight,  BarChart3, Calculator, ClipboardList, CpuIcon, Database, FileText, History, LayoutDashboard, Package, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Users, Wallet } from "lucide-vue-next";;
+import { ChevronsLeft, ChevronsRight,  BarChart3, Calculator, ClipboardList, Database, FileText, History, LayoutDashboard, Package, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Users, Wallet } from "lucide-vue-next";;
 
 import { ref, computed  } from "vue";;;
 import { useI18n } from "../composables/useI18n";

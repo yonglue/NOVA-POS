@@ -30,8 +30,12 @@
       <!-- 左侧：品牌展示区 -->
       <div class="w-full md:w-5/12 bg-gradient-to-br from-accent to-accent-hover p-10 flex flex-col justify-center items-center text-white relative">
         <div class="z-10 flex flex-col items-center">
-          <div class="w-20 h-20 rounded-2xl bg-white/20 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-lg mb-6">
-            <Cpu :size="40" />
+          <div class="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-white p-2 shadow-xl shadow-black/20">
+            <img
+              src="/logo.svg"
+              alt="TOS ERP"
+              class="h-16 w-16 object-contain"
+            />
           </div>
         </div>
       </div>
@@ -262,7 +266,7 @@
 <script setup>
 import { readApiError } from "../utils/api";
 import { ref, onMounted, computed } from "vue";
-import { Cpu, Moon, Rocket, Sun, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
+import { Moon, Rocket, Sun, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useAuth } from "../composables/useAuth";

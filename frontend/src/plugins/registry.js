@@ -100,7 +100,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     items: [
       { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // POS 置顶并高亮
       { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
-        { key: "quotations", iconName: "FileText", requiredPerm: "pos:access" },
+      { key: "quotations", iconName: "FileText", requiredPerm: "quotations:export" },
       /*
       {
         key: "fmcg_wallet",

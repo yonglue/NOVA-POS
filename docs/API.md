@@ -96,6 +96,8 @@
 | POST | `/api/quotations/{id}/mark-converted` | 标记已转销售 |
 | GET | `/api/quotation/pdf/download`、`/api/quotations/download/{id}` | 报价 PDF |
 
+> 报价列表 `GET /api/quotations` 与删除 `DELETE /api/quotations/{id}` 需要 `quotations:export`；生成与 `mark-converted` 仍按 `pos:access`。
+
 ## 财务 / 报表 / 导出
 
 | 方法 | 路径 | 说明 |

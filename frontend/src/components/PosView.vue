@@ -1,7 +1,7 @@
 <!-- src/components/PosView.vue -->
 <template>
   <div
-    class="fixed inset-0 bg-surface z-40 flex flex-col overflow-hidden text-primary font-sans transition-all"
+    class="fixed inset-0 bg-surface-raised z-40 flex flex-col overflow-hidden text-primary font-sans transition-all"
   >
     <!-- 正在出单的进度条遮罩层 -->
     <Teleport to="body">
@@ -88,66 +88,66 @@
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
       :hasItems="cartItems.length > 0"
+      :showHoldActions="canHoldOrders"
+      :showQuotations="false"
       @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
       @open-wholesale="wholesaleVisible = true"
-      @open-quotations="openQuotationHistoryModal"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
       @checkout="checkoutModalVisible = true"
     />
 
-    <!-- 中间主工作区 -->
-    <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
-      <!-- 顶部操作区：搜索 + 客户 + 商品数量摘要 -->
-      <PosTopBar
-        ref="posTopBarRef"
-        v-model="deskSearchQuery"
-        :quoteClientName="quoteClientName"
-        :selectedClientDetails="selectedClientDetails"
-        :t="t"
-        asideWidthClass="w-[25%]"
-        @search-keydown="handleSearchKeydown"
-        @open-client-modal="openClientSearchModal"
-      >
-        <template #search-results>
-          <div
-            v-if="deskSearchQuery.trim() && filteredParts.length"
-            class="absolute left-0 right-0 top-[calc(100%+4px)] z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
+    <!-- 顶部操作区：搜索 + 客户 + 商品数量摘要；与 Mayor 一样直接位于顶栏下 -->
+    <PosTopBar
+      ref="posTopBarRef"
+      v-model="deskSearchQuery"
+      :quoteClientName="quoteClientName"
+      :selectedClientDetails="selectedClientDetails"
+      :t="t"
+      asideWidthClass="w-[25%]"
+      @search-keydown="handleSearchKeydown"
+      @open-client-modal="openClientSearchModal"
+    >
+      <template #search-results>
+        <div
+          v-if="deskSearchQuery.trim() && filteredParts.length"
+          class="absolute left-0 right-0 top-[calc(100%+4px)] z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
+        >
+          <button
+            v-for="(part, idx) in filteredParts.slice(0, 7)"
+            :key="part.id || part.oem"
+            type="button"
+            class="flex w-full items-center gap-3 border-b border-line/50 px-4 py-2.5 text-left transition-colors last:border-0"
+            :class="idx === selectedIndex ? 'bg-accent/10' : 'hover:bg-surface-raised'"
+            @click="selectAndAddToCart(part)"
           >
-            <button
-              v-for="(part, idx) in filteredParts.slice(0, 7)"
-              :key="part.id || part.oem"
-              type="button"
-              class="flex w-full items-center gap-3 border-b border-line/50 px-4 py-2.5 text-left transition-colors last:border-0"
-              :class="idx === selectedIndex ? 'bg-accent/10' : 'hover:bg-surface-raised'"
-              @click="selectAndAddToCart(part)"
-            >
-              <span class="font-mono text-[11px] font-black text-accent">{{ part.oem }}</span>
-              <span class="min-w-0 flex-1 truncate text-xs font-bold text-primary">{{ part.name }}</span>
-              <span class="font-mono text-[11px] font-bold text-muted">Stock {{ part.stock ?? 0 }}</span>
-              <span class="font-mono text-xs font-black text-success">{{ formatMoney(part.base_price || part.price || 0) }}</span>
-            </button>
-            <div class="flex items-center justify-between bg-surface-raised px-4 py-1.5 text-[10px] font-bold text-muted">
-              <span>{{ filteredParts.length }} resultados</span>
-              <span>↑↓ moverse · Enter agregar · Esc cerrar</span>
-            </div>
+            <span class="font-mono text-[11px] font-black text-accent">{{ part.oem }}</span>
+            <span class="min-w-0 flex-1 truncate text-xs font-bold text-primary">{{ part.name }}</span>
+            <span class="font-mono text-[11px] font-bold text-muted">Stock {{ part.stock ?? 0 }}</span>
+            <span class="font-mono text-xs font-black text-success">{{ formatMoney(part.base_price || part.price || 0) }}</span>
+          </button>
+          <div class="flex items-center justify-between bg-surface-raised px-4 py-1.5 text-[10px] font-bold text-muted">
+            <span>{{ filteredParts.length }} resultados</span>
+            <span>↑↓ moverse · Enter agregar · Esc cerrar</span>
           </div>
-        </template>
+        </div>
+      </template>
 
-        <template #aside>
-          <div class="flex h-full w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 text-muted">
-            <ShoppingCart :size="14" class="shrink-0" />
-            <span class="whitespace-nowrap text-[11px] font-black uppercase tracking-[0.06em]">
-              {{ cartItems.length }} {{ cartItems.length === 1 ? $tv('artículo') : $tv('artículos') }}
-            </span>
-          </div>
-        </template>
-      </PosTopBar>
+      <template #aside>
+        <div class="flex h-full w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 text-muted">
+          <ShoppingCart :size="14" class="shrink-0" />
+          <span class="whitespace-nowrap text-[11px] font-black uppercase tracking-[0.06em]">
+            {{ cartItems.length }} {{ cartItems.length === 1 ? $tv('artículo') : $tv('artículos') }}
+          </span>
+        </div>
+      </template>
+    </PosTopBar>
 
-      <div class="flex-1 min-h-0 flex gap-2">
+    <!-- 中间主工作区：与 Mayor 使用同一层 padding、间距和横向容器 -->
+    <div class="flex-1 min-h-0 flex overflow-hidden p-2 gap-2">
         <!-- 左列：商品明细 -->
         <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
           <PosCartTable
@@ -163,8 +163,8 @@
           />
         </div>
 
-        <!-- 右列：商品大图与支付面板切换区 -->
-        <div class="w-[25%] min-h-0 flex flex-col shrink-0 relative h-full overflow-hidden">
+        <!-- 右列：商品大图与支付面板切换区；容器语义与 Mayor 保持一致 -->
+        <aside class="w-[25%] min-h-0 flex flex-col shrink-0 relative h-full overflow-hidden">
           <PosItemPreview
             v-if="!checkoutModalVisible"
             :activeItem="selectedCartIndex >= 0 ? cartItems[selectedCartIndex] : null"
@@ -190,26 +190,24 @@
               :balanceRemaining="balanceRemaining"
               :isSubmitting="isSubmitting"
               :isProcessingCheckout="isProcessingCheckout"
-              :isGeneratingQuote="isGeneratingQuote"
               :t="t"
               :paymentReference="paymentReference"
               @update:primaryCurrency="primaryCurrency = $event"
               @checkout="confirmAndPrint"
-              @generate-quote="generatePosQuotation"
               @update:reference="paymentReference = $event"
               @focus-channel="focusPaymentChannel"
               @keydown="handlePaymentPanelKeydown"
               @close="checkoutModalVisible = false"
             />
           </div>
-        </div>
-      </div>
+        </aside>
     </div> <!-- 关闭主工作区 -->
 
     <!-- 销售历史弹窗 -->
     <PosHistoryModal
       :visible="historyModalVisible"
       :orders="completedOrders"
+      :canRefund="canRefundOrders"
       @close="historyModalVisible = false"
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
@@ -570,6 +568,8 @@ import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
 const { t } = useI18n();
 const { hasPermission } = usePermissions();
 const canApproveBelowCost = computed(() => hasPermission("pos:discount"));
+const canHoldOrders = computed(() => hasPermission("pos:hold"));
+const canRefundOrders = computed(() => hasPermission("pos:refund"));
 
 const tExt = computed(() => {
   return localize({
@@ -1856,111 +1856,7 @@ const handleCheckout = async () => {
 const isSubmitting = ref(false)
 const checkoutModalVisible = ref(false);
 const isProcessingCheckout = ref(false);
-const isGeneratingQuote = ref(false);
 const printData = ref(null);
-
-const generatePosQuotation = async () => {
-  if (props.cartItems.length === 0 || isGeneratingQuote.value) return;
-
-  const printWindow = window.open("about:blank", "_blank");
-  if (!printWindow) {
-    showToast(
-      localize("Habilite las ventanas emergentes para imprimir la cotización."),
-      "error",
-    );
-    return;
-  }
-
-  printWindow.document.title = localize("Preparando cotización...");
-  printWindow.document.body.textContent = localize("Preparando cotización...");
-  isGeneratingQuote.value = true;
-
-  let pdfObjectUrl = null;
-  let waitingForPdfLoad = false;
-  try {
-    const response = await apiFetch("/api/quotations/generate", {
-      method: "POST",
-      body: JSON.stringify({
-        client_name: selectedClientDetails.value?.name || "Consumidor final",
-        payment_method: "quotation",
-        lang: "es",
-        items: props.cartItems.map((item) => ({
-          oem: item.oem,
-          name: item.name,
-          brand: item.brand || "GENERAL",
-          quantity: item.quantity,
-          price: item.price,
-        })),
-      }),
-    });
-    if (!response.ok) throw new Error(await readApiError(response));
-
-    const quotation = await response.json();
-    if (!quotation.pdf_url) throw new Error(localize("No se pudo generar la cotización."));
-    const pdfResponse = await apiFetch(quotation.pdf_url);
-    if (!pdfResponse.ok) throw new Error(await readApiError(pdfResponse));
-
-    pdfObjectUrl = URL.createObjectURL(await pdfResponse.blob());
-    const frame = printWindow.document.createElement("iframe");
-    frame.title = localize("Cotización para imprimir");
-    frame.style.cssText = "width:100%;height:100%;border:0";
-    printWindow.document.body.style.margin = "0";
-    printWindow.document.body.replaceChildren(frame);
-    frame.addEventListener(
-      "load",
-      () => {
-        waitingForPdfLoad = false;
-        window.setTimeout(() => {
-          if (printWindow.closed) {
-            isGeneratingQuote.value = false;
-            return;
-          }
-          printWindow.focus();
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-          props.cartItems.splice(0, props.cartItems.length);
-          emit("clear-cart");
-          paymentReference.value = "";
-          showToast(
-            `${localize("Cotización generada")}: ${quotation.quotation_no}`,
-            "success",
-          );
-          isGeneratingQuote.value = false;
-        }, 300);
-      },
-      { once: true },
-    );
-    frame.addEventListener(
-      "error",
-      () => {
-        waitingForPdfLoad = false;
-        printWindow.close();
-        showToast(localize("No se pudo generar la cotización."), "error");
-        isGeneratingQuote.value = false;
-      },
-      { once: true },
-    );
-    frame.src = pdfObjectUrl;
-    waitingForPdfLoad = true;
-    printWindow.addEventListener(
-      "afterprint",
-      () => URL.revokeObjectURL(pdfObjectUrl),
-      { once: true },
-    );
-    window.setTimeout(() => URL.revokeObjectURL(pdfObjectUrl), 60_000);
-  } catch (error) {
-    if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
-    printWindow.close();
-    isGeneratingQuote.value = false;
-    showToast(
-      error.message || localize("No se pudo generar la cotización."),
-      "error",
-    );
-  } finally {
-    if (!waitingForPdfLoad) isGeneratingQuote.value = false;
-  }
-};
-
 const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
 const belowCostApprovalError = ref("");
 const returnConfirmVisible = ref(false); // 新增：退货确认弹窗
@@ -2324,6 +2220,7 @@ const handleGlobalKeydown = (e) => {
 
   if (e.key === "F4") {
     e.preventDefault();
+    if (!canHoldOrders.value) return;
     if (e.shiftKey) openRecallModal();
     else holdCurrentOrder();
     return;
@@ -2338,12 +2235,6 @@ const handleGlobalKeydown = (e) => {
   if (e.key === "F7") {
     e.preventDefault();
     openOverdueModal();
-    return;
-  }
-
-  if (e.key === "F8") {
-    e.preventDefault();
-    openQuotationHistoryModal();
     return;
   }
 

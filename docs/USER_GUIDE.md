@@ -10,7 +10,7 @@
 | 角色 | 主要用 |
 |---|---|
 | 老板 / 店长 | 总览、财务、报表、员工权限、系统设置 |
-| 收银员 | 开单、收款、挂单、报价、`Historial`、交班 |
+| 收银员 | 开单、收款、挂单、`Historial`、退出登录 |
 | 仓管 | 商品库存、入库/出库、盘点、采购收货 |
 | 采购 | 供应商、采购订单、补货建议、付款 |
 | 会计 | 财务、费用、报表、客户/供应商对账 |
@@ -43,7 +43,7 @@
 | Principal | `Reportes` 报表 | 销售、采购、库存、客户、供应商、收银、费用、审计 |
 | Almacén | `Inventario` 商品与库存 | 商品、库存、盘点、调价、分类、单位、流水 |
 | Almacén | `Compras` 采购 | 采购订单、供应商、补货建议、收货、付款 |
-| Ventas | `Facturación` 开单（页面标题 `Detal`） | POS 收银、挂单、报价、`Historial` |
+| Ventas | `Facturación` 开单（页面标题 `Detal`） | POS 收银、挂单、`Historial` |
 | Ventas | `Clientes` 客户 | 客户档案、欠款、收款、对账单 |
 | Ventas | `Cotizaciones` 报价单 | 待处理报价、历史报价、转销售 |
 | Ventas | `Cierre de Caja` 交班 | 日结现金、应收挂账、历史 Z 报告 |
@@ -95,12 +95,12 @@ POS 收款面板用于现结。需要挂账时：
 
 ### 5.4 报价单
 
-1. 选客户、加商品。
-2. 点 **“Cotizaciones”** 或收款面板里的报价按钮。
-3. 到 `Cotizaciones` 页面查看：
-   - `Cotizaciones Pendientes` 待处理
-   - `Historial Completado` 已完成/已转单
-4. 可预览/下载 PDF；需要成交时点加载到开单台，再正常收款，即转为销售单。
+`Detal` 开单页不再保留报价入口。报价历史只对有 `quotations:export` 权限的账号开放（店长、会计等）：
+
+1. 从侧边栏进入 `Cotizaciones`，或在 `Mayor` 顶栏点报价历史。
+2. 页面分 `Cotizaciones Pendientes` 待处理和 `Historial Completado` 已完成。
+3. 可预览/下载 PDF；需要成交时点 **“Cargar a Caja”** 加载到开单台，再正常收款，即转为销售单。
+4. 收银员与普通员工不显示这些入口，也不能删除报价单。
 
 ### 5.5 交易记录、重打、退货
 

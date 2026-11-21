@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-21 账号退出、Detal/Mayor 布局与报价权限收口
+- `cajero` 退出修复：`handleExitPos` 不再仅看 `parts:view` / `clients:view`，而是先取默认落点；默认落点仍为 `pos`（如 `cashier`）时直接 `handleLogout()`，不会再回到 POS。
+- `Detal` 报价入口全部移除：顶栏 `Cotizaciones`、支付面板 `Cotizar`、F8 快捷键与帮助里的 F8 条目；`QuotationHistoryModal` 保留给 `Mayor` 使用。
+- `Mayor` 与 `Detal` 布局对齐：`PosTopBar` 移出双层 `p-2` 包裹、工作区统一单层 `p-2 gap-2`、右栏统一 `aside w-[25%]`、root 统一 `bg-surface-raised`。
+- 权限 UI 收口：无 `pos:hold` 隐藏挂单/挂单池并禁用 F4；无 `pos:refund` 隐藏历史退货；报价列表/删除要求 `quotations:export`，`cashier`/普通员工不再看到报价页和 POS 报价历史。
+- 修复登录后红条：`useInventory.fetchQuotations` 与 `refreshAll` 同步改用 `quotations:export` 守卫，`cashier` 登录不再请求 `/api/quotations` 触发 403。
+- 全局品牌：根目录 `logo.svg` 已复制为 `frontend/public/logo.svg`，替换侧边栏与登录页占位图标；`favicon.svg`、`pwa-192x192.png`、`pwa-512x512.png`、`apple-touch-icon.png` 同步重生成，浏览器标题改为 `TOS ERP`。
+- 验证：`cashier` 实机登录无 403 红条；退出确认后回到登录页；`npm run build` 通过；权限/认证/报价/POS 测试通过。
+
 ### 2026-11-21 文档全量校准 + POS 命名/日期弹层收口
 - 全项目文档按当前代码重写/补注：`README.md`、`docs/README.md`、`ARCHITECTURE.md`、`HANDBOOK.md`、`FRONTEND_GUIDELINES.md`、`USER_GUIDE.md`、`DATA_TOOLS.md`、`OPERATIONS.md`、`API.md`、`NEW_CHAT_PROMPT.md`、`frontend/README.md`。
 - 修正过期事实：Alembic 迁移数改为 **35**、HEAD `b4f6a8c0d2e1`；插件注册实际是 `ProductsPlugin` + `FmcgPlugin`，路由方法为空、实际路由仍由 `app/main.py` 直接 include；`main` 与当前分支有共同祖先 `60b12fd`。

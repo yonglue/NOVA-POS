@@ -12,6 +12,10 @@ import { filterBySmartSearch } from '../../utils/searchUtils';
 import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney } from '../../utils/money';
+import { usePermissions } from '../../composables/usePermissions';
+
+const { hasPermission } = usePermissions();
+const canViewQuotations = computed(() => hasPermission('quotations:export'));
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -386,7 +390,7 @@ const submit = async () => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-[80] bg-surface-raised flex flex-col">
+  <div class="fixed inset-0 z-[80] bg-surface-raised flex flex-col overflow-hidden text-primary font-sans transition-all">
     <!-- 顶栏：与收银台共用同一套结构、按钮和尺寸 -->
     <PosHeader
       mode="wholesale"
@@ -399,6 +403,7 @@ const submit = async () => {
       :overdueCount="overdueCount"
       :hasItems="cartItems.length > 0"
       :showHoldActions="false"
+      :showQuotations="canViewQuotations"
       :historyLabel="$tv('Facturas')"
       @back-to-pos="requestExit"
       @open-history="$emit('open-history')"
