@@ -73,6 +73,7 @@
           ref="panelRef"
           role="dialog"
           :aria-label="labels.dialog"
+          data-erp-floating-layer
           class="pointer-events-auto bg-surface border border-line shadow-2xl overflow-hidden"
           :class="
             isMobile

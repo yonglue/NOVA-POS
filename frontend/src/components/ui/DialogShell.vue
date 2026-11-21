@@ -150,6 +150,12 @@ function handleOpenChange(value) {
 }
 
 function handleInteractOutside(event) {
+  // The date picker is teleported to body, so Reka sees its panel as "outside".
+  // It is a nested floating layer; clicks/focus there must not close the parent dialog.
+  if (event.target?.closest?.("[data-erp-floating-layer]")) {
+    event.preventDefault();
+    return;
+  }
   // A right-side drawer without overlay is a non-modal panel:
   // clicking the page behind it keeps the working context and must not close it.
   if (!isModal.value) event.preventDefault();
