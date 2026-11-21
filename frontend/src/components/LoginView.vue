@@ -29,14 +29,17 @@
         
       <!-- 左侧：品牌展示区 -->
       <div class="w-full md:w-5/12 bg-gradient-to-br from-accent to-accent-hover p-10 flex flex-col justify-center items-center text-white relative">
-        <div class="z-10 flex flex-col items-center">
-          <div class="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-white p-2 shadow-xl shadow-black/20">
+        <div class="z-10 flex flex-col items-center text-center">
+          <div class="flex items-center justify-center gap-3">
             <img
-              src="/logo.svg"
-              alt="TOS ERP"
-              class="h-16 w-16 object-contain"
+              src="/logo-mark-white.svg"
+              alt="TOS"
+              class="h-10 w-auto drop-shadow-[0_8px_22px_rgba(2,6,23,0.28)]"
             />
+            <span class="h-7 w-px bg-white/30"></span>
+            <span class="text-2xl font-black tracking-[0.18em] text-white">ERP</span>
           </div>
+          <p class="mt-3 text-[10px] font-bold uppercase tracking-[0.26em] text-white/60">Gestión de repuestos</p>
         </div>
       </div>
       
