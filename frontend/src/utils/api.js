@@ -33,12 +33,28 @@ export const setToken = (token) => {
 
 export const clearToken = () => localStorage.removeItem(AUTH_TOKEN_KEY);
 
+/** 清空 Service Worker 中遗留的 API 缓存（旧版本可能缓存过成本/利润）。 */
+export const clearApiCache = async () => {
+  if (typeof caches === "undefined") return;
+  try {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith("tos-erp-api-"))
+        .map((key) => caches.delete(key)),
+    );
+  } catch (e) {
+    // 缓存清理失败不应阻断退出登录
+  }
+};
+
 /** 清理本地登录态；仅由“确认失效”或主动退出调用 */
 export const clearAuthStorage = () => {
   localStorage.removeItem(AUTH_TOKEN_KEY);
   localStorage.removeItem(AUTH_LOGGED_IN_KEY);
   localStorage.removeItem(AUTH_USERNAME_KEY);
   localStorage.removeItem(AUTH_CURRENT_USER_KEY);
+  void clearApiCache();
 };
 
 const requestPath = (url) => {

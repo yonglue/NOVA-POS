@@ -1,3 +1,7 @@
+"""Carga ligera heredada: trunca tablas de negocio y genera ~50 registros por entidad.
+
+LEGACY: para limpieza/inyección gobernada use scripts/db_data.py.
+"""
 import os
 import sys
 import random
@@ -166,4 +170,15 @@ def seed_data():
     print(f"✅ 轻量数据生成完毕！总耗时: {end_time - start_time}")
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Carga ligera heredada; trunca tablas de negocio.")
+    parser.add_argument("--yes", action="store_true", help="Omite la confirmación interactiva.")
+    args = parser.parse_args()
+    if not args.yes:
+        print("⚠️  Este script trunca tablas de negocio antes de generar datos.")
+        confirm = input("Escriba 'RESET' para continuar: ")
+        if confirm != "RESET":
+            print("❌ Cancelado.")
+            raise SystemExit(0)
     seed_data()

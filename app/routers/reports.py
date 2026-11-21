@@ -18,8 +18,9 @@ from sqlmodel import Session, select
 from sqlalchemy import func
 
 from app.database import get_session
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequirePermission, RequireAnyPermission, get_current_actor
 from app.models import Product, Client, Expense, Order, OrderItem, ClientPaymentRecord, _VENEZUELA_TZ
+from app.services.data_visibility import sanitize_financial_payload
 from app.services.fx import get_effective_rate
 
 router = APIRouter(tags=["看板与财务"])
@@ -77,7 +78,10 @@ def _sales_cost(
 
 
 @router.get("/api/dashboard/stats")
-def get_dashboard_stats(session: Session = Depends(get_session)):
+def get_dashboard_stats(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
     bcv = float(get_effective_rate().rate)
 
     # 🌟 新增：获取今日的起止时间
@@ -127,7 +131,7 @@ def get_dashboard_stats(session: Session = Depends(get_session)):
 
     today_avg_ticket = today_sales / today_order_count if today_order_count > 0 else 0.0
 
-    return {
+    payload = {
         # 🌟 今日指标
         "todaySalesUSD": round(today_sales, 2),
         "todayProfitUSD": round(today_profit, 2),
@@ -154,6 +158,7 @@ def get_dashboard_stats(session: Session = Depends(get_session)):
         "orderCount": int(order_count),
         "bcv_rate": bcv,
     }
+    return sanitize_financial_payload(payload, actor)
 
 
 @router.get("/api/dashboard/collections")
@@ -218,7 +223,10 @@ def get_recent_collections(
 
 
 @router.get("/api/financial/analytics")
-def get_financial_analytics(session: Session = Depends(get_session)):
+def get_financial_analytics(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("financial:view", "data:profit_view")),
+):
     bcv = float(get_effective_rate().rate)
 
     base, tax, igtf, total, order_count = _order_totals(session)
@@ -246,7 +254,7 @@ def get_financial_analytics(session: Session = Depends(get_session)):
     net = gross - expenses
     margin = (gross / base * 100.0) if base > 0 else 0.0
 
-    return {
+    payload = {
         "total_revenue_usd": round(base, 2),
         "total_sales_usd": round(base + tax, 2),
         "total_sales_bs": round((base + tax) * bcv, 2),
@@ -265,12 +273,14 @@ def get_financial_analytics(session: Session = Depends(get_session)):
         "order_count": int(order_count),
         "bcv_rate": bcv,
     }
+    return sanitize_financial_payload(payload, actor)
 
 
 @router.get("/api/sales/overview")
 def get_sales_overview(
     target_date: Optional[str] = None,
     session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("financial:view", "data:profit_view")),
 ):
     bcv = float(get_effective_rate().rate)
 
@@ -353,7 +363,7 @@ def get_sales_overview(
         for order_item, order in session.execute(raw_stmt).all()
     ]
 
-    return {
+    payload = {
         "daily_total_usd": round(base + tax, 2),
         "daily_net_usd": round(base, 2),
         "daily_tax_usd": round(tax, 2),
@@ -369,7 +379,7 @@ def get_sales_overview(
         "raw_transactions": raw_transactions,
         "bcv_rate": bcv,
     }
-
+    return sanitize_financial_payload(payload, actor)
 
 
 @router.get("/api/reports/dashboard-summary")
@@ -377,6 +387,7 @@ def get_dashboard_summary(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
 ):
     """Dashboard 周期汇总：销售、利润、订单、客单价，并返回上一个等长周期对比。
 
@@ -427,7 +438,7 @@ def get_dashboard_summary(
         return round((current - previous) / previous * 100, 1)
 
     bcv = float(get_effective_rate().rate)
-    return {
+    payload = {
         "start_date": start.strftime("%Y-%m-%d"),
         "end_date": end_inclusive.strftime("%Y-%m-%d"),
         "days": days,
@@ -448,6 +459,7 @@ def get_dashboard_summary(
         "avg_ticket_delta_pct": _delta(avg_ticket, prev_avg_ticket),
         "bcv_rate": bcv,
     }
+    return sanitize_financial_payload(payload, actor)
 
 
 @router.get("/api/reports/trend-7days")
@@ -455,6 +467,7 @@ def get_7day_trend(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
 ):
     """销售趋势（含补零处理）。默认近 7 天；Dashboard 可传自定义区间。"""
     today = datetime.now(_VENEZUELA_TZ).replace(
@@ -568,6 +581,58 @@ def get_daily_close(
         elif "USDT" in m: channels["usdt"] += amount_usd
         else: channels["other"] += amount_usd
 
+    SPLIT_FIELDS = ("cashUsd", "cashBs", "cardPos", "pagoMovil", "transfer", "zelle", "usdt")
+
+    def _split_amounts(o) -> dict:
+        """解析订单收款拆分；全为 0（旧版整单挂账/批发赊销）视为没有拆分。"""
+        raw = getattr(o, "payment_splits", None)
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+        except Exception:
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        amounts = {}
+        for key in SPLIT_FIELDS:
+            try:
+                value = float(data.get(key, 0) or 0)
+            except (TypeError, ValueError):
+                value = 0.0
+            if value:
+                amounts[key] = value
+        return amounts
+
+    def apply_order_channels(o, sign: int):
+        """把一张订单的实收金额记到对应渠道。
+
+        优先级：真实拆分 > 订单支付方式推断。
+        推断只按「本单实收」入账（paid_at_sale_usd），整单挂账的赊销不会虚增现金箱。
+        """
+        splits = _split_amounts(o)
+        if splits:
+            for key, value in splits.items():
+                channels[key] += sign * value
+            return
+
+        method = (o.payment_method or "").upper()
+        # 赊销（Fiado / 挂账）卖货时不进现金箱，回款在 ClientPaymentRecord 段体现
+        if "FIADO" in method or "CREDIT" in method or "ABONO" in method:
+            return
+
+        if o.status == "REFUNDED":
+            paid_usd = float(o.total_usd or 0)
+        else:
+            paid_usd = float(getattr(o, "paid_at_sale_usd", 0) or 0)
+            # 老单据没有 paid_at_sale 字段（默认 0），按「已付款」全额兜底
+            if abs(paid_usd) < 0.005 and (o.payment_status or "").upper() == "PAID":
+                paid_usd = float(getattr(o, "paid_amount_usd", 0) or o.total_usd or 0)
+        if abs(paid_usd) < 0.005:
+            return  # 全额挂账：现金箱没有流入/流出
+        rate = float(o.bcv_rate or 0) or _effective_rate()
+        add_to_channel(o.payment_method, sign * paid_usd, sign * paid_usd * rate)
+
     # 1. 汇总销售 (正向)
     # 毛销售额口径：包含已退款订单（status=REFUNDED），仅排除 CANCELLED。
     # 修复 bug：原条件 `status == "COMPLETED"` 会让"卖了再退"的订单从 sales 段消失（-金额），
@@ -580,21 +645,16 @@ def get_daily_close(
     ).all()
     
     total_sales_usd = 0.0
+    total_iva_usd = 0.0
+    total_igtf_usd = 0.0
+    ticket_count = 0
     for o in sales_orders:
         total_sales_usd += o.total_usd
-        if o.payment_splits:
-            try:
-                splits = json.loads(o.payment_splits)
-                # 假设前端传的 splits 里的 Bs 金额已经是对的
-                channels["cashUsd"] += splits.get("cashUsd", 0)
-                channels["cashBs"] += splits.get("cashBs", 0)
-                channels["cardPos"] += splits.get("cardPos", 0)
-                channels["pagoMovil"] += splits.get("pagoMovil", 0)
-            except: pass
-        else:
-            # 老数据没有 splits，用总额做兜底
-            bcv = o.bcv_rate or _effective_rate()
-            add_to_channel(o.payment_method, o.total_usd, o.total_usd * bcv)
+        total_iva_usd += float(o.tax_amount_usd or 0)
+        total_igtf_usd += float(o.igtf_amount_usd or 0)
+        if o.status != "REFUNDED":
+            ticket_count += 1
+        apply_order_channels(o, +1)
 
     # 2. 汇总退款 (负向)
     refund_orders = session.exec(
@@ -604,18 +664,8 @@ def get_daily_close(
     total_refund_usd = 0.0
     for o in refund_orders:
         total_refund_usd += o.total_usd
-        # 退款是从现金箱里拿钱出去，所以对应渠道要扣减
-        if o.payment_splits:
-            try:
-                splits = json.loads(o.payment_splits)
-                channels["cashUsd"] -= splits.get("cashUsd", 0)
-                channels["cashBs"] -= splits.get("cashBs", 0)
-                channels["cardPos"] -= splits.get("cardPos", 0)
-                channels["pagoMovil"] -= splits.get("pagoMovil", 0)
-            except: pass
-        else:
-            bcv = o.bcv_rate or _effective_rate()
-            add_to_channel(o.payment_method, -o.total_usd, -o.total_usd * bcv)
+        # 退款是从现金箱里拿钱出去，按原收款渠道扣减
+        apply_order_channels(o, -1)
 
     # 3. 汇总客户还款 (正向)
     repayments = session.exec(
@@ -639,9 +689,12 @@ def get_daily_close(
     total_expenses_usd = 0.0
     for e in expenses:
         # 开支记录统一转成 USD 计算
-        expense_usd = e.amount if e.currency == "USD" else e.amount / (e.exchange_rate or _effective_rate())
+        rate = float(e.exchange_rate or 0) or _effective_rate()
+        expense_usd = e.amount if e.currency == "USD" else e.amount / rate
         total_expenses_usd += expense_usd
-        add_to_channel(e.payment_method, -expense_usd)
+        # Bs 开支按原始 Bs 金额扣对应渠道，避免用当日汇率二次换算产生尾差
+        expense_bs = -e.amount if e.currency != "USD" else -expense_usd * rate
+        add_to_channel(e.payment_method, -expense_usd, expense_bs)
 
     # 5. 计算理论净利润
     net_revenue = total_sales_usd - total_refund_usd + total_repaid_usd - total_expenses_usd
@@ -652,12 +705,16 @@ def get_daily_close(
 
     return {
         "date": date,
+        "bcv_rate": _effective_rate(),
         "summary": {
             "total_sales_usd": round(total_sales_usd, 2),
             "total_refund_usd": round(total_refund_usd, 2),
             "total_repaid_usd": round(total_repaid_usd, 2),
             "total_expenses_usd": round(total_expenses_usd, 2),
-            "net_cash_flow_usd": round(net_revenue, 2)
+            "net_cash_flow_usd": round(net_revenue, 2),
+            "total_iva_usd": round(total_iva_usd, 2),
+            "total_igtf_usd": round(total_igtf_usd, 2),
+            "ticket_count": ticket_count,
         },
         "expected_cash_drawer": channels  # 理论现金箱应有多少钱（各渠道）
     }

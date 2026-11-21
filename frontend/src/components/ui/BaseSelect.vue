@@ -136,7 +136,7 @@ onUnmounted(() => {
             v-if="clearable && modelValue !== null && modelValue !== ''"
             type="button"
             class="text-muted hover:text-primary cursor-pointer px-0.5"
-            aria-label="Clear"
+            :aria-label="$tv('Limpiar')"
             @click="clear"
           >
             ×

@@ -13,8 +13,10 @@ from sqlalchemy import func
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.search import search_clauses
 from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction
+from app.services.data_visibility import can_read_cost, serialize_products
 from app.i18n import t
 from app.services.audit import log_action
 
@@ -45,17 +47,15 @@ def get_parts_paginated(
     actor: Actor = Depends(RequirePermission("parts:view")),
 ):
     """移动端商品列表分页：服务端过滤 + 全局库存聚合，消灭全量拉取。"""
-    from sqlalchemy import case as sa_case, func, or_
+    from sqlalchemy import and_, case as sa_case, func, or_
 
     base = select(Product)
 
     if q:
-        pattern = f"%{q.strip()}%"
-        base = base.where(or_(
-            Product.name.ilike(pattern),
-            Product.oem.ilike(pattern),
-            Product.brand.ilike(pattern),
-        ))
+        # 统一搜索：数字字母分离 + 词序无关（「co la 35ml」可命中）
+        clauses = search_clauses(Product, q)
+        if clauses:
+            base = base.where(and_(*clauses))
 
     if low_stock:
         base = base.where(Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5))
@@ -82,14 +82,18 @@ def get_parts_paginated(
         .limit(page_size)
     ).all()
 
+    stats = {
+        "total_skus": int(total_skus),
+        "total_value": float(total_value),
+        "low_stock_count": int(low_stock_count),
+    }
+    if not can_read_cost(actor):
+        stats.pop("total_value", None)
+
     return {
-        "items": items,
+        "items": serialize_products(items, actor),
         "total": int(total),
-        "stats": {
-            "total_skus": int(total_skus),
-            "total_value": float(total_value),
-            "low_stock_count": int(low_stock_count),
-        },
+        "stats": stats,
     }
 
 _VENEZUELA_TZ = ZoneInfo("America/Caracas")
@@ -210,6 +214,8 @@ class AuditItemPayload(BaseModel):
 
 class AuditPayload(BaseModel):
     items: List[AuditItemPayload]
+    reason: Optional[str] = ""
+    note: Optional[str] = ""
 
 @router.post("/api/inventory/audit")
 def audit_inventory(
@@ -217,28 +223,57 @@ def audit_inventory(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
 ):
-    """接收前端提交的盘点单，比对系统库存并生成损益流水"""
-    changed_count = 0
-    batch_no = f"AUDIT-{datetime.now(ZoneInfo('America/Caracas')).strftime('%Y%m%d%H%M%S')}"
+    """批次盘点：先全量校验，再一次性调整库存并写汇总/逐项审计日志。"""
+    if not payload.items:
+        raise HTTPException(status_code=400, detail="El conteo no contiene productos.")
+
+    batch_no = (
+        f"AUDIT-{datetime.now(ZoneInfo('America/Caracas')).strftime('%Y%m%d%H%M%S')}"
+        f"-{uuid4().hex[:4].upper()}"
+    )
     operator = actor.username
+    batch_reason = (payload.reason or "").strip() or "No especificado"
+    notes = (payload.note or "").strip()
+
+    # 先校验全部行，避免执行到一半才发现重复 ID / 负库存 / 商品不存在。
+    seen_ids: set[int] = set()
+    parts_by_id: dict[int, Product] = {}
+    for item in payload.items:
+        if item.actual_stock < 0:
+            raise HTTPException(
+                status_code=400,
+                detail=t("PART_AUDIT_QTY_NEGATIVE", part_id=item.part_id),
+            )
+        if item.part_id in seen_ids:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Producto duplicado en el conteo: {item.part_id}",
+            )
+        seen_ids.add(item.part_id)
+
+        part = session.get(Product, item.part_id)
+        if not part or not part.is_active:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Producto no encontrado: {item.part_id}",
+            )
+        parts_by_id[item.part_id] = part
+
+    changed_count = 0
+    unchanged_count = 0
     audit_logs = []
 
     for item in payload.items:
-        if item.actual_stock < 0:
-            raise HTTPException(status_code=400, detail=t("PART_AUDIT_QTY_NEGATIVE", part_id=item.part_id))
-
-        part = session.get(Product, item.part_id)
-        if not part:
-            continue
-            
-        diff = item.actual_stock - part.stock
-        if diff == 0:
-            continue
-            
+        part = parts_by_id[item.part_id]
         old_stock = part.stock
+        diff = item.actual_stock - old_stock
+        if diff == 0:
+            unchanged_count += 1
+            continue
+
         part.stock = item.actual_stock
         session.add(part)
-        
+
         tx_type = "IN" if diff > 0 else "OUT"
         tx = InventoryTransaction(
             part_id=part.id,
@@ -251,27 +286,51 @@ def audit_inventory(
             total_amount=abs(diff) * (part.cost_price or 0.0),
             customer_or_supplier=f"Ajuste de inventario|{batch_no}|{operator}",
             operator=operator,
-            timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         session.add(tx)
         changed_count += 1
-        
+
+        item_reason = (item.reason or "").strip() or batch_reason
         audit_logs.append(
-            f"Ajuste de inventario (lote:{batch_no}): {part.name}(OEM:{part.oem}) stock anterior:{old_stock} -> real:{item.actual_stock}, motivo:{item.reason or 'No especificado'}"
+            f"Ajuste de inventario (lote:{batch_no}): {part.name}(OEM:{part.oem}) "
+            f"stock anterior:{old_stock} -> real:{item.actual_stock}, motivo:{item_reason}"
         )
-        
+
     session.commit()
-    
+
+    summary = (
+        f"Auditoría de inventario (lote:{batch_no}): "
+        f"{len(payload.items)} contados, {changed_count} ajustados, "
+        f"{unchanged_count} sin diferencia, motivo:{batch_reason}"
+    )
+    if notes:
+        summary += f", nota:{notes}"
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="STOCK_AUDIT",
+        details=summary,
+    )
+
     for log_detail in audit_logs:
         log_action(
             session=session,
             username=actor.username,
             role=actor.role,
             action="UPDATE_STOCK",
-            details=log_detail
+            details=log_detail,
         )
 
-    return {"status": "success", "message": f"Conteo completado, {changed_count} productos ajustados"}
+    return {
+        "status": "success",
+        "batch_no": batch_no,
+        "counted_count": len(payload.items),
+        "changed_count": changed_count,
+        "unchanged_count": unchanged_count,
+        "message": f"Conteo completado: {changed_count} productos ajustados, {unchanged_count} sin diferencia",
+    }
 
 
 

@@ -13,6 +13,8 @@ const props = defineProps({
   part: { type: Object, required: true },
   fieldErrors: { type: Object, required: true },
   marginPct: { type: [Number, String, null], default: null },
+  showCost: { type: Boolean, default: false },
+  showProfit: { type: Boolean, default: false },
   categoriesList: { type: Array, default: () => [] },
   unitsList: { type: Array, default: () => [] },
   existingImages: { type: Array, default: () => [] },
@@ -134,11 +136,11 @@ const onMarginInput = (raw) => {
             :key="'old-' + idx"
             class="relative w-[80px] h-[80px] rounded-lg overflow-hidden border border-line bg-surface-muted group"
           >
-            <img :src="apiUrl(img)" :alt="'Imagen ' + (idx + 1)" class="w-full h-full object-cover" />
+            <img :src="apiUrl(img)" :alt="$tv('Imagen') + ' ' + (idx + 1)" class="w-full h-full object-cover" />
             <button
               type="button"
               class="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/55 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
-              aria-label="Eliminar imagen"
+              :aria-label="$tv('Eliminar imagen')"
               @click="emit('remove-existing', idx)"
             >
               <X :size="12" />
@@ -151,11 +153,11 @@ const onMarginInput = (raw) => {
             :key="'new-' + idx"
             class="relative w-[80px] h-[80px] rounded-lg overflow-hidden border border-accent/50 bg-surface-muted"
           >
-            <img :src="src" :alt="'Nueva imagen ' + (idx + 1)" class="w-full h-full object-cover" />
+            <img :src="src" :alt="$tv('Nueva imagen') + ' ' + (idx + 1)" class="w-full h-full object-cover" />
             <button
               type="button"
               class="absolute top-1 right-1 w-6 h-6 rounded-md bg-black/55 text-white flex items-center justify-center"
-              aria-label="Quitar imagen"
+              :aria-label="$tv('Quitar imagen')"
               @click="emit('remove-new', idx)"
             >
               <X :size="12" />
@@ -301,6 +303,7 @@ const onMarginInput = (raw) => {
 
       <div class="grid grid-cols-3 gap-x-4 gap-y-3">
         <BaseInput
+          v-if="showCost"
           v-model.number="part.cost_price"
           data-testid="part-input-cost"
           type="number"
@@ -314,7 +317,7 @@ const onMarginInput = (raw) => {
           :allow-calc="true"
           :label="t.inventory.colPriceUsd"
         />
-        <div>
+        <div v-if="showCost && showProfit">
           <BaseLabel>{{ $tv('Margen') }}</BaseLabel>
           <div class="h-[var(--erp-control-height)] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold text-primary tabular-nums">
             {{ marginDisplay }}

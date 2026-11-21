@@ -1,6 +1,8 @@
 """
 TOS ERP 通用行业全量数据注入脚本 (全链路闭环版)
 包含：分类、商品、供应商、客户、采购单+明细+库存流水、销售单+明细+库存流水、还款、开支
+
+LEGACY: 只补齐缺失的演示记录，不负责清空；日常请优先使用 scripts/db_data.py。
 """
 import sys
 import os
@@ -12,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sqlmodel import Session, select
 from app.database import engine
 from app.models import (
-    Category, AutoPart, Supplier, Client, Expense,
+    Category, Product as AutoPart, Supplier, Client, Expense,
     PurchaseOrder, Order, OrderItem, ClientPaymentRecord,
     InventoryTransaction, SupplierPaymentRecord
 )

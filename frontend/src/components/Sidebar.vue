@@ -30,7 +30,7 @@
       <button
         @click="$emit('update:isCollapsed', !isCollapsed)"
         class="text-muted hover:text-primary p-1.5 rounded-lg hover:bg-surface-raised border border-transparent hover:border-line transition-colors shrink-0 flex items-center justify-center"
-        :title="isCollapsed ? 'Expandir' : 'Colapsar'"
+        :title="isCollapsed ? $tv('Expandir') : $tv('Colapsar')"
       >
         <ChevronsLeft :size="20" v-if="!isCollapsed" />
         <ChevronsRight :size="20" v-else />
@@ -169,6 +169,8 @@ const groupedMenuItems = computed(() => {
       if (item.requiredPerm) mapped.requiredPerm = item.requiredPerm;
       if (item.requiredPermsAny)
         mapped.requiredPermsAny = item.requiredPermsAny;
+      if (item.requiredPermsAll)
+        mapped.requiredPermsAll = item.requiredPermsAll;
       if (item.highlight) mapped.highlight = item.highlight;
       return mapped;
     }),
@@ -187,11 +189,22 @@ const groupedMenuItems = computed(() => {
           userPerms.includes("*")
         )
           return true;
-        if (item.requiredPerm) return userPerms.includes(item.requiredPerm);
-        if (item.requiredPermsAny)
-          return item.requiredPermsAny.some((permission) =>
+        if (item.requiredPerm && !userPerms.includes(item.requiredPerm))
+          return false;
+        if (
+          item.requiredPermsAny &&
+          !item.requiredPermsAny.some((permission) =>
             userPerms.includes(permission),
-          );
+          )
+        )
+          return false;
+        if (
+          item.requiredPermsAll &&
+          !item.requiredPermsAll.every((permission) =>
+            userPerms.includes(permission),
+          )
+        )
+          return false;
         return true;
       });
       return { title: group.title, items: filteredItems };

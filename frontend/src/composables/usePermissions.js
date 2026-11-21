@@ -30,15 +30,26 @@ export function usePermissions() {
 
     // 岗位模板的默认落点，避免仓库/会计落到不相关的第一个页面。
     if (role === "warehouse" && hasPermission("parts:view")) return "parts";
-    if (role === "accountant" && hasPermission("financial:view")) return "financial";
-    if (role === "cashier" && hasPermission("pos:access")) return "desk";
+    if (
+      role === "accountant" &&
+      hasPermission("financial:view") &&
+      hasPermission("data:cost_view") &&
+      hasPermission("data:profit_view")
+    )
+      return "financial";
+    if (role === "cashier" && hasPermission("pos:access")) return "pos";
 
     if (hasPermission("parts:view")) return "parts";
     if (hasPermission("clients:view")) return "clients";
     if (hasPermission("transactions:history")) return "parts";
-    if (hasPermission("financial:view")) return "financial";
+    if (
+      hasPermission("financial:view") &&
+      hasPermission("data:cost_view") &&
+      hasPermission("data:profit_view")
+    )
+      return "financial";
     if (hasPermission("users:manage")) return "staff";
-    if (hasPermission("pos:access")) return "desk";
+    if (hasPermission("pos:access")) return "pos";
 
     return "dashboard";
   };

@@ -20,7 +20,7 @@
         variant="primary"
         size="md"
         :icon="Layers"
-        :disabled="isLoading"
+        :disabled="isLoading || !canExportAll"
         @click="openExportCenter"
       >
         {{ text.exportAll }}
@@ -96,7 +96,7 @@
           variant="secondary"
           size="md"
           :icon="Download"
-          :disabled="isLoading || !currentSection"
+          :disabled="isLoading || !currentSection || !canExportCurrent"
           @click="currentExportVisible = true"
         >
           {{ text.exportCurrent }}
@@ -111,6 +111,17 @@
 
     <!-- 汇总 -->
     <div v-if="currentSection === 'summary'" class="space-y-4">
+      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div
+          v-for="card in summaryCards"
+          :key="card.key"
+          class="rounded-xl border border-line/80 bg-surface px-4 py-3 shadow-xs"
+        >
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ card.label }}</p>
+          <p class="mt-1 text-xl font-black tabular-nums" :class="card.tone">{{ card.value }}</p>
+          <p class="mt-0.5 text-[11px] text-muted">{{ card.sub }}</p>
+        </div>
+      </div>
       <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
         <div class="flex items-center justify-between border-b border-line/60 px-4 py-3">
           <h2 class="text-sm font-bold text-primary">{{ text.topProducts }}</h2>
@@ -217,36 +228,14 @@
         </span>
       </div>
 
-      <div
-        v-if="!isLoading && total > pageSize"
-        class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3"
-      >
-        <p class="text-xs text-muted">
-          {{ pageInfo }}
-        </p>
-        <div class="flex items-center gap-1.5">
-          <button
-            type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-secondary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="page <= 1"
-            :aria-label="text.previous"
-            @click="changePage(page - 1)"
-          >
-            <ChevronLeft :size="15" />
-          </button>
-          <span class="min-w-[70px] text-center font-mono text-xs font-bold text-primary">
-            {{ page }} / {{ totalPages }}
-          </span>
-          <button
-            type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-lg border border-line text-secondary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40"
-            :disabled="page >= totalPages"
-            :aria-label="text.next"
-            @click="changePage(page + 1)"
-          >
-            <ChevronRight :size="15" />
-          </button>
-        </div>
+      <div v-if="!isLoading && total > pageSize">
+        <BasePagination
+          :currentPage="page"
+          :totalPages="totalPages"
+          :totalItems="total"
+          :infoText="pageInfo"
+          @change-page="changePage($event)"
+        />
       </div>
     </div>
 
@@ -280,8 +269,6 @@
 import { computed, onMounted, ref, watch } from "vue";
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Info,
   Layers,
@@ -295,6 +282,7 @@ import { useNotifications } from "../composables/useNotifications";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import AppButton from "./ui/AppButton.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
@@ -576,6 +564,18 @@ const locale = computed(() =>
 );
 
 const hasAnyPermission = (perms) => perms.some((permission) => hasPermission(permission));
+const canExportAll = computed(
+  () => hasPermission("data:cost_view") && hasPermission("data:profit_view"),
+);
+const canExportCurrent = computed(() => {
+  const section = currentSection.value;
+  if (["summary", "sales", "cash"].includes(section))
+    return hasPermission("data:cost_view") && hasPermission("data:profit_view");
+  if (["purchases", "inventory"].includes(section))
+    return hasPermission("data:cost_view");
+  return true;
+});
+
 const availableTabs = computed(() => TABS.filter((tab) => hasAnyPermission(tab.perms)));
 
 const currentSection = ref("summary");
@@ -649,7 +649,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 const scopeNote = computed(() => data.value.scope_note || "");
 
 const currentExportFormats = computed(() =>
-  currentSection.value === "summary" ? ["xlsx", "csv", "pdf"] : ["xlsx", "csv"],
+  ["summary", "sales", "purchases"].includes(currentSection.value) ? ["xlsx", "csv", "pdf"] : ["xlsx", "csv"],
 );
 const tableMinWidth = computed(() => {
   const count = tableColumns.value.length;
@@ -895,6 +895,7 @@ function differenceClass(value) {
 }
 
 function cellClass(col) {
+  if (col.key === "phone") return "font-mono text-xs whitespace-nowrap";
   if (col.kind === "code") return "font-mono text-xs";
   if (col.kind === "date") return "font-mono text-xs text-muted whitespace-nowrap";
   if (col.key === "details") return "max-w-[360px] truncate";
@@ -922,6 +923,78 @@ const totalItems = computed(() => {
 });
 
 const summary = computed(() => data.value.summary || {});
+
+const summaryCards = computed(() => {
+  const s = summary.value;
+  const label = text.value.cards || {};
+  const sub = text.value.cardSub || {};
+  const money = (key, fallback = "—") =>
+    s[key] == null ? fallback : formatMoney(Number(s[key]));
+  const pct = (key) => (s[key] == null ? "—" : `${Number(s[key]).toFixed(1)}%`);
+  return [
+    {
+      key: "revenue_net",
+      label: label.revenue_net,
+      value: money("revenue_net"),
+      sub: `${sub.revenue_total}: ${money("revenue_total")}`,
+      tone: "text-primary",
+    },
+    {
+      key: "gross_profit",
+      label: label.gross_profit,
+      value: money("gross_profit"),
+      sub: `${sub.margin}: ${pct("margin")}`,
+      tone: "text-success",
+    },
+    {
+      key: "net_profit",
+      label: label.net_profit,
+      value: money("net_profit"),
+      sub: `${sub.expenses}: ${money("expenses")}`,
+      tone: Number(s.net_profit || 0) < 0 ? "text-danger" : "text-primary",
+    },
+    {
+      key: "orders",
+      label: label.orders,
+      value: formatInt(s.orders || 0),
+      sub: `${sub.avg_ticket}: ${money("avg_ticket")}`,
+      tone: "text-primary",
+    },
+    {
+      key: "ar",
+      label: label.ar,
+      value: money("ar"),
+      sub: sub.ar,
+      tone: "text-warning",
+    },
+    {
+      key: "ap",
+      label: label.ap,
+      value: money("ap"),
+      sub: sub.ap,
+      tone: "text-danger",
+    },
+    {
+      key: "inventory_cost",
+      label: label.inventory_cost,
+      value: money("inventory_cost"),
+      sub: `${sub.inventory_retail}: ${money("inventory_retail")}`,
+      tone: "text-primary",
+    },
+    {
+      key: "low_stock",
+      label: label.low_stock,
+      value: formatInt(s.low_stock || 0),
+      sub: sub.low_stock,
+      tone: Number(s.low_stock || 0) > 0 ? "text-warning" : "text-muted",
+    },
+  ].filter((card) => {
+    if (["gross_profit", "net_profit"].includes(card.key))
+      return hasPermission("data:profit_view");
+    if (card.key === "inventory_cost") return hasPermission("data:cost_view");
+    return true;
+  });
+});
 
 
 const topProductColumns = computed(() => [

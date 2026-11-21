@@ -1,49 +1,15 @@
 import { ref, nextTick } from "vue";
-import { apiFetch } from "../utils/api";
 import { localeDateTime } from "../utils/date";
-import { generateReceiptHtml } from "../utils/pos/receipt";
-import { usePrintAgent, PRINT_ENABLED } from "./usePrintAgent";
+import { renderThermalHtml } from "../utils/print/receipt";
+import { usePrintAgent } from "./usePrintAgent";
 
 export function usePosPrint(showToast, systemConfig) {
   const { isConnected, printReceipt } = usePrintAgent();
   const receiptPreviewVisible = ref(false);
   const previewIframe = ref(null);
 
-  const autoPrintReceipt = async (receiptData) => {
-    // 🚨 临时放行：打印代理开关（PRINT_ENABLED=false）不再阻断浏览器打印。
-    // 保留此行注释，恢复打印代理时只需取消注释即可。
-    // if (!PRINT_ENABLED) return;
-    if (isConnected.value) {
-      printReceipt({
-        lang: "es",
-        companyName: receiptData.company_name || systemConfig.value?.company_name || "TOS ERP",
-        companyRif: receiptData.rif || systemConfig.value?.rif || "",
-        companyAddress: receiptData.address || systemConfig.value?.address || "",
-        companyPhone: receiptData.phone || systemConfig.value?.phone || "",
-        order_no: receiptData.order_no || "-",
-        date: receiptData.date || localeDateTime(new Date()),
-        client_name: receiptData.client_name || "Contado",
-        operator: receiptData.cashier || receiptData.operator || "Admin",
-        items: receiptData.items || [],
-        subtotal: receiptData.base_usd || receiptData.subtotal || 0,
-        iva: receiptData.tax_usd || receiptData.iva || 0,
-        total_usd: receiptData.total_usd || 0,
-        total_bs: receiptData.total_bs || 0,
-        payment: receiptData.payment || {},
-      })
-        .then(() => console.log("WebSocket 打印成功"))
-        .catch((err) => console.warn("WebSocket 打印失败:", err.message));
-      return;
-    }
-
-    try {
-      await apiFetch("/api/printer/receipt", {
-        method: "POST",
-        body: JSON.stringify({ data: receiptData }),
-      }).catch(() => {});
-    } catch (e) {}
-
-    const html = generateReceiptHtml(receiptData);
+  /** 统一用 iframe 渲染 + 浏览器打印；离线下线也能出票。 */
+  const printHtml = (html) => {
     const iframe = document.createElement("iframe");
     iframe.style.position = "fixed";
     iframe.style.width = "0";
@@ -65,16 +31,53 @@ export function usePosPrint(showToast, systemConfig) {
     }, 500);
   };
 
+  /**
+   * 结账/补打统一入口。
+   * options.copyLabel：补打时传「COPIA」等标记，让热敏票能和原件区分。
+   */
+  const autoPrintReceipt = async (receiptData, options = {}) => {
+    const payload = {
+      ...receiptData,
+      copy_label: options.copyLabel || receiptData.copy_label || "",
+    };
+
+    // 打印代理（ESC/POS 静默直打）恢复后走这里；当前 PRINT_ENABLED=false
+    if (isConnected.value) {
+      printReceipt({
+        lang: "es",
+        companyName: payload.company_name || systemConfig.value?.company_name || "TOS ERP",
+        companyRif: payload.rif || systemConfig.value?.rif || "",
+        companyAddress: payload.address || systemConfig.value?.address || "",
+        companyPhone: payload.phone || systemConfig.value?.phone || "",
+        order_no: payload.order_no || "-",
+        date: payload.date || localeDateTime(new Date()),
+        client_name: payload.client_name || "Contado",
+        operator: payload.cashier || payload.operator || "Admin",
+        items: payload.items || [],
+        subtotal: payload.base_usd || payload.subtotal || 0,
+        iva: payload.tax_usd || payload.iva || 0,
+        total_usd: payload.total_usd || 0,
+        total_bs: payload.total_bs || 0,
+        payment: payload.payment || {},
+      })
+        .then(() => console.log("WebSocket 打印成功"))
+        .catch((err) => console.warn("WebSocket 打印失败:", err.message));
+      return;
+    }
+
+    printHtml(renderThermalHtml(payload));
+  };
+
   const previewOrderTicket = (order) => {
-    const receiptData = {
-      company_name: systemConfig.value?.company_name || "TOSTIYK (TK)",
+    const html = renderThermalHtml({
+      company_name: systemConfig.value?.company_name || "TOS ERP",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
-      order_no: order.orderId || order.order_no || "REIMPRESION",
+      order_no: order.orderId || order.order_no || "-",
       date: order.date || localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
-      client_name: order.clientName || order.client_name || "Cliente General",
+      client_name: order.clientName || order.client_name || "Consumidor final",
       client_rif: order.client_rif || "",
       cashier: order.operator || "Admin",
       exchange_rate: systemConfig.value?.bcv_rate || 0,
@@ -84,9 +87,8 @@ export function usePosPrint(showToast, systemConfig) {
       total_usd: order.total || order.total_usd || order.totalAmountUsd || 0,
       total_bs: order.total_bs || order.totalAmountBs || 0,
       payment: order.payment || order.paymentSplit || { cashUsd: order.total || 0 },
-    };
+    });
 
-    const html = generateReceiptHtml(receiptData);
     receiptPreviewVisible.value = true;
 
     nextTick(() => {
@@ -106,27 +108,39 @@ export function usePosPrint(showToast, systemConfig) {
     }
   };
 
+  /** 历史订单补打：走同一 80mm 渲染器，并打上 COPIA 标记。 */
   const reprintOrderTicket = (order) => {
-    showToast(`Reimprimir ticket #${order.orderId}`, "success");
     const receiptData = {
-      company_name: systemConfig.value?.company_name || "TOSTIYK (TK)",
+      company_name: systemConfig.value?.company_name || "TOS ERP",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
-      order_no: order.orderId || order.order_no || "REIMPRESION",
-      date: order.date || localeDateTime(new Date()),
+      order_no: order.orderId || order.order_no || "-",
+      date: order.time || order.created_at || order.date || "",
       print_time: localeDateTime(new Date()),
-      client_name: order.clientName || order.client_name || "Cliente General",
-      client_rif: order.client_rif || "",
-      cashier: order.operator || "Admin",
-      exchange_rate: systemConfig.value?.bcv_rate || 0,
+      copy_label: "COPIA / REIMPRESIÓN",
+      client_name: order.clientName || order.client_name || "Consumidor final",
+      cashier: order.operator || order.cashier || "Admin",
+      exchange_rate: order.bcvRate || systemConfig.value?.bcv_rate || 0,
       items: order.items || [],
-      base_usd: order.base_usd || order.baseAmountUsd || 0,
-      tax_usd: order.tax_usd || order.taxAmountUsd || 0,
-      total_usd: order.total || order.total_usd || order.totalAmountUsd || 0,
-      total_bs: order.total_bs || order.totalAmountBs || 0,
-      payment: order.payment || order.paymentSplit || { cashUsd: order.total || 0 },
+      base_usd: order.baseAmountUsd ?? order.base_usd ?? 0,
+      tax_usd: order.taxAmountUsd ?? order.tax_usd ?? 0,
+      igtf_amount_usd: order.igtfAmountUsd ?? 0,
+      total_usd: order.totalUsd ?? order.total_usd ?? 0,
+      total_bs: order.totalBs ?? order.total_bs ?? 0,
+      paid_amount_usd: order.paid_amount_usd ?? 0,
+      due_date: order.due_date || "",
+      change_usd: order.change_usd ?? 0,
+      payment: order.paymentSplits || order.payment || {},
+      reference: order.paymentReference || "",
     };
+    // total_bs 在历史接口里没有单独字段时，用汇率兜底
+    if (!receiptData.total_bs && receiptData.exchange_rate) {
+      receiptData.total_bs = Number(
+        (Number(receiptData.total_usd) * Number(receiptData.exchange_rate)).toFixed(2)
+      );
+    }
+    showToast(`COPIA · ${receiptData.order_no}`, "success");
     autoPrintReceipt(receiptData);
   };
 
@@ -137,6 +151,6 @@ export function usePosPrint(showToast, systemConfig) {
     autoPrintReceipt,
     previewOrderTicket,
     printFromPreview,
-    reprintOrderTicket
+    reprintOrderTicket,
   };
 }

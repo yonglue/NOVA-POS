@@ -1,13 +1,10 @@
 <!-- src/components/SuppliersView.vue -->
 <template>
   <div class="space-y-6">
+    <!-- 顶部操作栏（与 Clientes / Gastos 一致：独立卡片） -->
     <div
-      class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden"
+      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
     >
-      <!-- 顶部操作栏 -->
-      <div
-        class="p-4 md:p-6 border-b border-line flex flex-wrap items-center justify-between gap-4"
-      >
         <div class="flex items-center gap-3 w-full md:w-auto flex-wrap">
           <div class="w-full md:w-72">
             <BaseSearchInput
@@ -29,11 +26,12 @@
         <div class="flex items-center gap-3">
           <!-- 导出账龄分析表按钮 -->
           <AppButton
+            v-if="canViewSupplierDebt"
             variant="secondary"
             size="md"
             :icon="Download"
             @click="exportAgingReport"
-          >Exportar Antigüedad</AppButton>
+          >{{ $tv("Exportar Antigüedad") }}</AppButton>
 
           <AppButton
             v-if="hasPermission('procurement:suppliers')"
@@ -57,9 +55,8 @@
               <!-- 增加权限判断 -->
               <AppButton
                 v-if="hasPermission('procurement:suppliers')"
-                variant="ghost"
+                variant="danger-soft"
                 size="sm"
-                class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
                 write-action
                 @click="batchDeleteModalVisible = true"
               >{{ tExt.batchDelete }}</AppButton>
@@ -77,8 +74,10 @@
             @click="openDetailDrawer(null)"
           >{{ tExt.addBtn }}</AppButton>
         </div>
-      </div>
+    </div>
 
+    <!-- 列表卡片 -->
+    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden flex flex-col">
       <!-- 列表表格（统一走 BaseTable） -->
       <BaseTable
         embedded
@@ -107,15 +106,16 @@
         </template>
 
         <template #cell-actions="{ row }">
-          <div class="flex items-center justify-center gap-2">
+          <div class="flex items-center justify-start gap-2">
             <ActionButton
+              v-if="canViewSupplierDebt"
               icon="FileText"
               color="blue"
               :tooltip="$tv('Estado de cuenta')"
               @click.stop="downloadStatement(row)"
             />
             <ActionButton
-              v-if="(row.debt_usd || 0) > 0"
+              v-if="canViewSupplierDebt && (row.debt_usd || 0) > 0"
               icon="ClipboardList"
               color="gray"
               tooltip="Docs"
@@ -147,55 +147,14 @@
       </BaseTable>
 
       <!-- 分页 -->
-      <div
-        v-if="totalPages > 1"
-        class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs"
-      >
-        <span class="text-muted font-medium">
-          {{ tExt.showing }}
-          <strong class="text-primary">{{
-            (currentPage - 1) * pageSize + 1
-          }}</strong>
-          {{ tExt.to }}
-          <strong class="text-primary">{{
-            Math.min(currentPage * pageSize, filteredSuppliers.length)
-          }}</strong>
-          {{ tExt.of }}
-          <strong class="text-primary">{{ filteredSuppliers.length }}</strong>
-          {{ tExt.suppliers }}
-        </span>
-
-        <div class="flex items-center gap-3">
-          <div
-            class="flex items-center gap-1.5 bg-surface border border-line rounded-xl px-2 py-1 shadow-2xs"
-          >
-            <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
-            <input
-              type="number"
-              min="1"
-              :max="totalPages"
-              v-model.number="jumpPageInput"
-              @keyup.enter="handleJumpPage"
-              class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
-            />
-            <span class="text-muted text-[11px]"
-              >/ {{ totalPages }} {{ tExt.page }}</span
-            >
-            <AppButton variant="secondary" size="xs" @click="handleJumpPage">{{ tExt.jumpBtn }}</AppButton>
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">
-              {{ tExt.prevPage }}
-            </AppButton>
-            <span class="px-3 py-1 font-mono font-bold text-primary"
-              >{{ currentPage }} / {{ totalPages }}</span
-            >
-            <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">
-              {{ tExt.nextPage }}
-            </AppButton>
-          </div>
-        </div>
+      <div v-if="totalPages > 1">
+        <BasePagination
+          :currentPage="currentPage"
+          :totalPages="totalPages"
+          :totalItems="filteredSuppliers.length"
+          :infoText="`${tExt.showing} ${(currentPage - 1) * pageSize + 1} ${tExt.to} ${Math.min(currentPage * pageSize, filteredSuppliers.length)} ${tExt.of} ${filteredSuppliers.length} ${tExt.suppliers}`"
+          @change-page="currentPage = $event"
+        />
       </div>
     </div>
 
@@ -216,7 +175,7 @@
         <!-- 只读态 -->
         <div v-if="drawerMode === 'read'" class="space-y-5">
           <div
-            v-if="currentSupplier?.id"
+            v-if="canViewSupplierDebt && currentSupplier?.id"
             class="bg-danger/10 p-4 rounded-xl border border-danger space-y-1"
           >
             <div class="text-xs text-danger font-semibold">
@@ -338,7 +297,7 @@
       <template #footer>
         <!-- Read 模式：展示「付款登记」快捷按钮 -->
         <div
-          v-if="drawerMode === 'read' && currentSupplier?.id && hasPermission('procurement:pay') && (currentSupplier?.debt_usd || 0) > 0"
+          v-if="drawerMode === 'read' && canViewSupplierDebt && currentSupplier?.id && hasPermission('procurement:pay') && (currentSupplier?.debt_usd || 0) > 0"
           class="flex items-center justify-end gap-3"
         >
           <AppButton
@@ -448,6 +407,7 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import { formatMoney } from "../utils/money";
 
 import { usePermissions } from "../composables/usePermissions";
@@ -479,6 +439,9 @@ import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 import PaymentSuccessModal from "./PaymentSuccessModal.vue";
 
 const { hasPermission } = usePermissions();
+const canViewSupplierDebt = computed(
+  () => hasPermission("procurement:pay") || hasPermission("financial:view"),
+);
 const { t } = useI18n();
 const { showToast } = useNotifications();
 const { bcvRate } = useInventory();
@@ -626,19 +589,22 @@ const supplierColumns = computed(() => [
   {
     key: "phone",
     label: tExt.value.colPhone,
-    cellClass: "px-3",
+    cellClass: "px-3 whitespace-nowrap",
   },
-  {
-    key: "debt",
-    label: tExt.value.colDebt,
-    cellClass: "px-3",
-  },
+  ...(canViewSupplierDebt.value
+    ? [{
+        key: "debt",
+        label: tExt.value.colDebt,
+        cellClass: "px-3",
+      }]
+    : []),
   {
     key: "actions",
+    stickyRight: true,
     label: t.value.common.actions,
-    align: "center",
-    headerClass: "px-3 text-center",
-    cellClass: "px-3 text-center",
+    align: "left",
+    headerClass: "px-3 text-left",
+    cellClass: "px-3 text-left",
   },
 ]);
 

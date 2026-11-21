@@ -7,7 +7,7 @@
           <h2 class="text-lg font-black text-primary">{{ dialogTitle }}</h2>
           <p class="mt-1 text-xs text-muted">{{ $tv("Escanee un código o busque por producto y presione Enter.") }}</p>
         </div>
-        <AppButton variant="ghost" size="sm" icon-only :icon="X" tooltip="Cerrar" @click="close" />
+        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="close" />
       </header>
 
       <div :class="embedded ? 'space-y-6' : 'min-h-0 flex-1 space-y-6 overflow-y-auto p-5 md:p-7'">
@@ -113,12 +113,11 @@
                 <td class=" px-2 text-center">
                   <AppButton
                     v-if="row.part"
-                    variant="ghost"
+                    variant="danger-soft"
                     size="xs"
                     icon-only
-                    class="text-muted hover:text-danger hover:bg-danger/10"
                     :icon="Trash2"
-                    tooltip="Eliminar"
+                    :tooltip="$tv('Eliminar')"
                     @click="clearRow(index)"
                   />
                 </td>
@@ -210,13 +209,13 @@ const isSubmitting = ref(false);
 let searchTimer;
 
 const inboundReasons = [
-  { value: "MANUAL_RECEIPT", label: "Reposición manual" },
-  { value: "CUSTOMER_RETURN", label: "Devolución de cliente" },
+  { value: "MANUAL_RECEIPT", label: localize("Reposición manual") },
+  { value: "CUSTOMER_RETURN", label: localize("Devolución de cliente") },
 ];
 const outboundReasons = [
-  { value: "DAMAGE", label: "Producto dañado" },
-  { value: "INVENTORY_LOSS", label: "Pérdida de inventario" },
-  { value: "SUPPLIER_RETURN", label: "Devolución a proveedor" },
+  { value: "DAMAGE", label: localize("Producto dañado") },
+  { value: "INVENTORY_LOSS", label: localize("Pérdida de inventario") },
+  { value: "SUPPLIER_RETURN", label: localize("Devolución a proveedor") },
 ];
 const reasonOptions = computed(() => props.direction === "IN" ? inboundReasons : outboundReasons);
 const dialogTitle = computed(() => props.direction === "IN" ? localize("Carga masiva de inventario") : localize("Descarga masiva de inventario"));

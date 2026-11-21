@@ -358,6 +358,103 @@ def _xlsx_bytes(report: dict) -> bytes:
     return output.getvalue()
 
 
+def _pdf_bytes(report: dict) -> bytes:
+    """利润报表 PDF：汇总 + 每日明细，A4 横版。"""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas as pdf_canvas
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from xml.sax.saxutils import escape as xml_escape
+    from app.services.quotation_pdf import FONT_FAMILY
+
+    labels = report["labels"]
+    page = landscape(A4)
+    margin = 10 * mm
+    available = page[0] - margin * 2
+    style_title = ParagraphStyle("FinTitle", fontName=f"{FONT_FAMILY}-Bold", fontSize=15, leading=19, textColor=colors.HexColor("#0F172A"))
+    style_meta = ParagraphStyle("FinMeta", fontName=FONT_FAMILY, fontSize=8, leading=11, textColor=colors.HexColor("#64748B"))
+    style_head = ParagraphStyle("FinHead", fontName=f"{FONT_FAMILY}-Bold", fontSize=8, leading=10, textColor=colors.white, alignment=1)
+    style_cell = ParagraphStyle("FinCell", fontName=FONT_FAMILY, fontSize=7.5, leading=10, textColor=colors.HexColor("#1F2937"))
+    style_right = ParagraphStyle("FinRight", parent=style_cell, alignment=2)
+
+    def table_style():
+        return TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 3),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ])
+
+    summary_rows = [
+        [Paragraph(xml_escape(labels["concept"]), style_head), Paragraph(xml_escape(labels["usd"]), style_head), Paragraph(xml_escape(labels["ves"]), style_head)],
+    ]
+    for label, usd in (
+        (labels["revenue"], report["total_revenue_usd"]),
+        (labels["cost"], report["total_cost_usd"]),
+        (labels["expenses"], report["total_expenses_usd"]),
+        (labels["debt"], report["total_debt_usd"]),
+        (labels["netProfit"], report["net_profit_usd"]),
+    ):
+        summary_rows.append([
+            Paragraph(xml_escape(label), style_cell),
+            Paragraph(f"{float(usd):,.2f}", style_right),
+            Paragraph(f"{float(usd) * report['bcv']:,.2f}", style_right),
+        ])
+    summary_table = Table(summary_rows, colWidths=[available * 0.5, available * 0.25, available * 0.25], repeatRows=1)
+    summary_table.setStyle(table_style())
+
+    keys = [("order_no", "orderNo"), ("date", "date"), ("payment", "payment"), ("revenue_usd", "revenueUsd"), ("revenue_ves", "revenueVes"), ("cost_usd", "costUsd"), ("profit_usd", "profitUsd"), ("profit_ves", "profitVes")]
+    detail_rows = [[Paragraph(xml_escape(labels[label_key]), style_head) for _, label_key in keys]]
+    for row in report["rows"]:
+        cells = []
+        for idx, (key, _) in enumerate(keys):
+            value = row.get(key, "")
+            if idx >= 3:
+                try:
+                    value = f"{float(value):,.2f}"
+                except (TypeError, ValueError):
+                    value = str(value)
+            cells.append(Paragraph(xml_escape(str(value)), style_right if idx >= 3 else style_cell))
+        detail_rows.append(cells)
+    if not report["rows"]:
+        detail_rows.append([Paragraph(xml_escape(labels["empty"]), style_cell)] + [Paragraph("", style_cell) for _ in keys[1:]])
+
+    widths = [0.14, 0.14, 0.15, 0.12, 0.12, 0.11, 0.11, 0.11]
+    detail_table = Table(detail_rows, colWidths=[available * w for w in widths], repeatRows=1)
+    detail_table.setStyle(table_style())
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=margin, rightMargin=margin, topMargin=11 * mm, bottomMargin=12 * mm, title=labels["title"])
+    story = [
+        Paragraph(xml_escape(labels["title"]), style_title),
+        Paragraph(f"{labels['period']}: {report['start']} — {report['end']}  ·  {labels['rate']}: {report['bcv']:,.2f} Bs/$", style_meta),
+        Spacer(1, 7),
+        summary_table,
+        Spacer(1, 10),
+        Paragraph(xml_escape(labels["detailSheet"]), ParagraphStyle("FinH2", fontName=f"{FONT_FAMILY}-Bold", fontSize=10, leading=13, textColor=colors.HexColor("#0F172A"))),
+        Spacer(1, 4),
+        detail_table,
+    ]
+
+    def _footer(canvas: pdf_canvas.Canvas, _doc):
+        canvas.saveState()
+        canvas.setFont(FONT_FAMILY, 7)
+        canvas.setFillColor(colors.HexColor("#94A3B8"))
+        canvas.drawString(margin, 7 * mm, "TOS ERP")
+        canvas.drawRightString(page[0] - margin, 7 * mm, str(canvas.getPageNumber()))
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
 def build_financial_export(
     session: Session,
     start_date: Optional[str],
@@ -367,12 +464,20 @@ def build_financial_export(
 ) -> StreamingResponse:
     report = collect_financial_report(session, start_date, end_date, lang)
     lang = report["lang"]
-    fmt = "xlsx" if str(fmt).lower() == "xlsx" else "csv"
-    payload = _xlsx_bytes(report) if fmt == "xlsx" else _csv_bytes(report)
-    media = (
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        if fmt == "xlsx" else "text/csv"
-    )
+    fmt = str(fmt).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "csv"
+    if fmt == "xlsx":
+        payload = _xlsx_bytes(report)
+    elif fmt == "pdf":
+        payload = _pdf_bytes(report)
+    else:
+        payload = _csv_bytes(report)
+    media = {
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pdf": "application/pdf",
+        "csv": "text/csv",
+    }[fmt]
     filename = f"Informe_Ganancias_{LANG_TAG[lang]}_{report['start']}_{report['end']}.{fmt}"
     return StreamingResponse(
         iter([payload]),

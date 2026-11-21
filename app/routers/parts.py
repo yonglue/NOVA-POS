@@ -18,15 +18,23 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from app.i18n import t
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
 from app.config import UPLOAD_DIR
 from app.database import get_session
+from app.services.search import search_clauses
 from app.deps import Actor, get_current_actor, RequirePermission
 from app.models import Product, InventoryTransaction, OrderItem
 from app.services.audit import log_action
+from app.services.data_visibility import (
+    can_read_cost,
+    serialize_product,
+    serialize_products,
+    serialize_procurement_suggestions,
+)
+from app.services.search import search_products
 from app.schemas import PartCreate, PartUpdate
 
 from pydantic import BaseModel
@@ -112,13 +120,14 @@ def _save_uploaded_files(files: List[UploadFile]) -> List[str]:
         image_paths.append(f"/uploads/{stored_name}")
     return image_paths
 
-@router.get("/api/parts", response_model=List[Product])
+@router.get("/api/parts", response_model=None)
 def get_parts(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:view")) 
 ):
     # POS 与商品管理列表只展示未归档商品
-    return session.exec(select(Product).where(Product.is_active == True)).all()
+    products = session.exec(select(Product).where(Product.is_active == True)).all()
+    return serialize_products(products, actor)
 
 
 @router.get("/api/parts/units")
@@ -305,7 +314,8 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     part.category = category
     part.price = float(d_price)
     # 语义修正：不传 cost_price = 保持原值（之前会覆盖成 0）
-    if cost_price not in (None, ""):
+    # 字段级权限：没有 data:cost_view 时忽略入参，绝不能写 0。
+    if cost_price not in (None, "") and can_read_cost(actor):
         part.cost_price = float(
             _to_decimal(cost_price, "cost_price").quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -369,7 +379,7 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
         username=actor.username,
         role=actor.role,
         action="UPDATE_PART",
-        details=f"Producto actualizado: {name} (OEM: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: ${cost_price})",
+        details=f"Producto actualizado: {name} (OEM: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
     )
 
     return {"status": "success", "message": "Part updated successfully"}
@@ -508,19 +518,7 @@ def search_parts(
     if not q or not q.strip():
         return []
 
-    pattern = f"%{q.strip()}%"
-    stmt = select(Product).where(
-        Product.is_active == True,
-        or_(
-            Product.name.ilike(pattern),
-            Product.oem.ilike(pattern),
-            Product.brand.ilike(pattern),
-            Product.cross_references.ilike(pattern),
-            Product.barcode.ilike(pattern),
-        )
-    ).limit(50)
-    
-    return session.exec(stmt).all()
+    return serialize_products(search_products(session, q, limit=50), actor)
 
 
 @router.get("/api/procurement/suggestions")
@@ -580,7 +578,7 @@ def get_procurement_suggestions(
     # 按当前库存从低到高排序，最缺的排最前面
     suggestions.sort(key=lambda x: x["current_stock"])
 
-    return suggestions
+    return serialize_procurement_suggestions(suggestions, actor)
 
 
 
@@ -614,8 +612,9 @@ def update_batch_price(
     if payload.brand and payload.brand != "ALL":
         query = query.where(Product.brand == payload.brand)
     if payload.search:
-        keyword = f"%{payload.search}%"
-        query = query.where(or_(Product.oem.ilike(keyword), Product.name.ilike(keyword)))
+        clauses = search_clauses(Product, payload.search)
+        if clauses:
+            query = query.where(and_(*clauses))
     
     parts = session.exec(query).all()
     if not parts:

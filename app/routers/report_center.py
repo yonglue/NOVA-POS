@@ -15,6 +15,7 @@ from app.services.report_center import (
     actor_allowed,
     collect_section,
 )
+from app.services.data_visibility import sanitize_report_payload
 from app.services.report_analysis import collect_analysis, get_catalog
 
 router = APIRouter(tags=["报表中心"])
@@ -91,11 +92,15 @@ def get_report_center_section(
                 page=page,
                 page_size=page_size,
             )
-            return {
-                **data,
-                "page": page,
-                "page_size": page_size,
-            }
+            return sanitize_report_payload(
+                {
+                    **data,
+                    "page": page,
+                    "page_size": page_size,
+                },
+                actor,
+                section,
+            )
 
         data = collect_section(
             session,
@@ -129,12 +134,16 @@ def get_report_center_section(
     else:
         rows = []
 
-    return {
-        **data,
-        "report": report,
-        "mode": mode,
-        "rows": rows,
-        "page": page,
-        "page_size": page_size,
-        "total": total,
-    }
+    return sanitize_report_payload(
+        {
+            **data,
+            "report": report,
+            "mode": mode,
+            "rows": rows,
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+        },
+        actor,
+        section,
+    )

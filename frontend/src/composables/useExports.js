@@ -27,7 +27,7 @@ function withExportParams(path, params = {}) {
 
 function fallback(name, params = {}) {
   const lang = (params.lang || currentLang()).toUpperCase();
-  const ext = params.format === "csv" ? "csv" : "xlsx";
+  const ext = ["csv", "pdf"].includes(params.format) ? params.format : "xlsx";
   return `${name}_${lang}.${ext}`;
 }
 
@@ -41,6 +41,11 @@ export function useExports() {
     apiDownload(
       withExportParams("/api/export/parts", params),
       fallback("TOS_Parts", params),
+    );
+  const exportLowStock = (params = {}) =>
+    apiDownload(
+      withExportParams("/api/export/low-stock", params),
+      fallback("TOS_LowStock", params),
     );
   const exportClientsExcel = (params = {}) =>
     apiDownload(
@@ -64,6 +69,7 @@ export function useExports() {
   return {
     exportTransactionsExcel,
     exportPartsExcel,
+    exportLowStock,
     exportClientsExcel,
     exportFinancialReport,
     exportAuditLogs,

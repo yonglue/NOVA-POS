@@ -103,7 +103,7 @@
           <thead>
             <tr class="bg-surface-raised text-xs text-muted uppercase">
               <th class=" px-4 w-12 text-center">#</th>
-              <th class=" px-4 w-64">Categoría</th>
+              <th class=" px-4 w-64">{{ $tv('Categoría') }}</th>
               <th class=" px-4 w-48">{{ $tv('Tipo de Ajuste') }}</th>
               <th class=" px-4 w-40 text-accent">{{ $tv('Valor') }}</th>
               <th class=" px-4 text-center">{{ $tv('Afectados') }}</th>
@@ -121,8 +121,8 @@
               
               <td class=" px-2">
                 <select v-model="masivoForm.type" class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-bold text-secondary">
-                  <option value="percent">% Porcentaje</option>
-                  <option value="fixed">$ Monto Fijo</option>
+                  <option value="percent">{{ $tv('% Porcentaje') }}</option>
+                  <option value="fixed">{{ $tv('$ Monto Fijo') }}</option>
                 </select>
               </td>
               
@@ -147,7 +147,7 @@
 
       <div class="flex justify-end mt-4">
         <AppButton variant="primary" size="lg" write-action :loading="isProcessing" :disabled="masivoAffectedCount === 0 || masivoForm.value === 0" @click="askConfirm('masivo')">
-          {{ isProcessing ? 'Aplicando...' : 'Aplicar a toda la Categoría (' + masivoAffectedCount + ')' }}
+          {{ isProcessing ? $tv('Aplicando...') : $tv('Aplicar a toda la Categoría') + ' (' + masivoAffectedCount + ')' }}
         </AppButton>
       </div>
     </div>
@@ -178,7 +178,7 @@ import BaseModal from "../ui/BaseModal.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { List, Settings } from "lucide-vue-next";
 import { useNotifications } from "../../composables/useNotifications";
-import { localizeTemplate } from "../../composables/useI18n";
+import { localize, localizeTemplate } from "../../composables/useI18n";
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -320,7 +320,7 @@ const validRowCount = computed(() => {
 const masivoForm = ref({ category: "ALL", type: "percent", value: 0 });
 const categoryOptions = computed(() => {
   const cats = Array.from(new Set(props.partsList.map(p => p.category || "General")));
-  return [{ label: "Todas las Categorías", value: "ALL" }, ...cats.map(c => ({ label: c, value: c }))];
+  return [{ label: localize("Todas las Categorías"), value: "ALL" }, ...cats.map(c => ({ label: c, value: c }))];
 });
 
 const masivoAffectedCount = computed(() => {

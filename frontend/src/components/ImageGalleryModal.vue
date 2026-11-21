@@ -75,7 +75,7 @@
         icon-only
         class="absolute left-6 top-1/2 -translate-y-1/2 !w-12 !h-12 rounded-lg text-white bg-white/10 hover:bg-accent"
         :icon="ChevronLeft"
-        :tooltip="$tv('Anterior')"
+        :tooltip="$tv('Anterior imagen')"
         @click="prev"
       />
 
@@ -85,7 +85,7 @@
         icon-only
         class="absolute right-6 top-1/2 -translate-y-1/2 !w-12 !h-12 rounded-lg text-white bg-white/10 hover:bg-accent"
         :icon="ChevronRight"
-        :tooltip="$tv('Siguiente')"
+        :tooltip="$tv('Siguiente imagen')"
         @click="next"
       />
 

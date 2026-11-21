@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-17
+最后核对：2026-11-20
 
 ## 当前版本
 - 后端 `4.5.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,116 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-11-20 Compras 页面重构（三 Tab 展示/操作统一）
+- 三个 Tab 统一为「独立工具栏卡片 + 独立表格卡片」：工具栏不再塞在表格卡片内，间距统一 `space-y-6`，与 Clientes / Gastos / Reportes 一致。
+- 订单 Tab：手写搜索框换成共享 `BaseSearchInput`（支持清空/图标/焦点样式），工具栏 padding 对齐其他页；批量操作文案改「Seleccionados N」。
+- 补货 Tab：新增独立工具栏（商品搜索、已选数量、Añadir a Orden、Deseleccionar、Actualizar），选中操作从表格内部移到工具栏；表格增加「Detalle」眼睛操作，行点击/眼睛都能打开详情。
+- 供应商 Tab：工具栏从表格卡片内拆出为独立卡片，搜索/账龄日期/导出/导入/新建与列表面板分离；操作列由居中改为左对齐，按钮数量不同的行左缘不再跳动。
+- 修复补货详情 Drawer：模板里只剩注释、实际抽屉早已丢失，点击行/眼睛无反应；按订单 Drawer 同款结构恢复（OEM/品牌/分类/库存、建议数量、成本、预估金额、Cerrar/Añadir a Orden），并修 `addSuggestionToCart` 落选后可继续生成 PO。
+- 补货「Último Costo」改取 `cost_price`（此前误用售价 `unit_price`，与 Costo Estimado 对不上）；订单时间列标题 `Hora` 改 `Fecha`，与值（日期+时间）一致。
+- 切换 Tab 时清空共享搜索词，避免订单页的过滤条件污染供应商/补货列表。
+- 验证：三 Tab 搜索、行详情、补货选中→加入订单→打开新建 PO 弹窗、订单批量选择、供应商分页与操作列均正常；`ERRORS 0`、无 Vue warning；`npm run build`、`ui:check`、`pytest 296 passed / 4 skipped`。
+
+### 2026-11-20 全站分页统一（首/末页 + 页码 + 跳页）
+- `BasePagination.vue` 重写为完整分页：首页/上一页/页码窗口（>7 页折叠 1 … cur±2 … last）/下一页/末页 + “Ir a [n] / total”，Enter 与按钮均可跳转，越界自动 clamp；`tx-page-indicator` 与 `tx-page-first/prev/next/last` testid 齐备。
+- 迁移到共享组件的页面：Inventario（Productos）、Clientes、Auditoría、Compras（Órdenes/Historial/Reabastecimiento）、Gastos、Finanzas（每日流水）、Movimientos（Transactions 改「Mostrando …」）、Historial（Inventario）、Proveedores、Reportes（服务端分页）、Cotizaciones（原本完全无分页，新增 20/页）。
+- 此前只有上一页/下一页的页面（Gastos、Movimientos、Historial、Finanzas、Reabastecimiento）与只有左右箭头的 Reportes 一并补齐，全站分页信息文案统一为「Mostrando X a Y de N …」。
+- Compras「Reabastecimiento」空选中状态下的空 header 条（p-6 留白）改为选中后才显示；表格贴顶，消除白块。
+- 清理 `phrasebook` 中已无引用的 `Cotización v1.0` 死键，全局版本只剩后端 `4.5.0` 一个来源。
+- 实机验证（1500×1000，admin/es）：Productos 558→末页 541-558、跳 7 = 121-140；Clientes 80→61-80；Gastos 246→241-246；Compras Historial 140→131-140、跳 8 = 71-80；Cotizaciones 108→101-108；Auditoría 500、Proveedores 25、Movimientos 13680、Historial 500、Finanzas 200、Reportes 279 均末页可达；`ERRORS 0`。
+- 回归：`npm run build`、`npm run ui:check` 通过；`pytest` 296 passed / 4 skipped。
+
+### 2026-11-20 采购操作列 + 全局版本号
+- 采购单列表操作列：`justify-center` → `justify-start`，有/无「Anular」的行按钮左缘对齐；列头改左对齐。
+- `ActionButton` 的 tooltip 从浅色底白字（亮色主题下几乎不可见）改为 `bg-primary/text-surface`，并改为按钮下方显示、左右按视口收边；零件、开支等所有用该按钮的表格同步受益。
+- 版本号统一：新增 `frontend/src/utils/appVersion.js` 作为唯一来源（读 `/api/system/version` → 后端 `4.5.0`）。登录页 `v1.0`、POS 徽标 `v3.1` 均改为动态版本；备份页/移动端原本就读该接口，保持不变。
+- POS 顶部徽标、日期、汇率胶囊加 `whitespace-nowrap`/`shrink-0`，窄屏不再折行。
+### 2026-11-20 首页与 POS 细节统一
+- 首页移除「Resumen de Cuentas por Pagar」整块，应付信息只在采购/供应商页呈现。
+- POS 客户选择弹窗与新建客户弹窗改 `BaseModal`（xl/5xl、右上关闭、footer 按钮区），与历史/帮助/报价弹窗同一外壳；弹窗内 ESC 只关弹窗，不再连带弹「退出收银台」。
+- POS 与批发开单支持 ESC 退出确认：POS 弹「¿Salir de Caja?」并回到后台；Mayorista 弹「¿Salir de Mayorista?」并退回 POS 收银台。批发界面打开时 POS 层不再拦截 ESC（避免弹错对话框）；商品搜索框有内容时 ESC 优先清空/收下拉。
+- POS 商品区去掉 `border-white/60` 玻璃边，改语义 `border-line/80` + `shadow-sm`，暗色/亮色都不再出现白边。
+- POS 顶部汇率改为与首页一致的 BCV 胶囊（银行图标 + 数值 + Bs/USD + 刷新），刷新按钮复用首页 `refreshBcvRate`。
+### 2026-11-20 关账渠道口径 + 全量演示数据
+- `daily-close` 的现金箱改为「真实拆分优先，支付方式兜底」：拆分全 0 或缺失时按 `payment_method` + 本单实收（`paid_at_sale_usd`）入账；`Fiado/Crédito/Abono` 一律不进箱（回款走 `ClientPaymentRecord` 段）；老单据 `paid_at_sale=0` 但 `payment_status=PAID` 按总额兜底。顺手修掉 Bs 开支按当日汇率二次换算的尾差。
+- 报表中心「Resumen」补齐 8 张 KPI 卡（净收入 / 毛利 / 净利 / 订单 / 应收 / 应付 / 库存成本 / 低库存），此前只渲染 Top 5 商品，页面大半空白；卡片文案沿用已有 `cards/cardSub` 三语文案。
+- 演示数据：`scripts/seed_year_standard.py` 改为「一年移动窗口」（END=今天 VE），修正开支币种与支付方式错配、采购单号日期与创建日不一致；对开发库执行 `--apply`，灌入 600 SKU / 80 客户 / 25 供应商 / 4500 销售 / 150 采购 / 246 开支 / 180 报价 / 311 关账记录。执行前已 `pg_dump` 备份到 `backups/tos_erp_before_seed_*.dump`。
+- 现场核验：POS 开单→收银→清空购物车链路、收银历史/欠款看板、Compras 三个 tab、报表 9 个 tab、关账「Usar sistema」7 渠道对齐与差额判定均正常。
+### 2026-11-20 UI 一致性收口 + Cierre de Caja 完善
+- 首页：横幅去掉右侧装饰图案，只留标题与日期；四张 KPI 卡改数据驱动渲染（顶部色条、图标 chip、delta 胶囊、等宽数字），库存/应付卡统一内边距与 hover。
+- Compras：一级三 tab 由手写 pill 换成共享 `AppSegmented`（与 Caja/Clientes 等页同款），分页状态在切换时重置。
+- POS 头部：`Mayorista` 从右侧客户区移到左侧 `POS v3.1` 徽标旁，实心主色 + Truck 图标 + tooltip，保留 `data-testid`。
+- POS 弹窗：历史、帮助、报价历史三个自绘遮罩统一改 `BaseModal` 外壳（xl 面板、右上关闭、`#footer` 按钮区），不再各自实现遮罩与关闭图标。
+- 关账后端：`GET /api/reports/daily-close` 增 `bcv_rate`、`total_iva_usd`、`total_igtf_usd`、`ticket_count`；新增 `build_shift_close_pdf`（A4「ACTA DE CIERRE DE CAJA」，7 渠道系统/实盘/差额 + 合计 + 备注 + 三栏签名）；新增 `GET /api/pos/shift-records/{id}/pdf`；`shift-handover` 返回 `id` 供前端预览。
+- 关账前端：Tab1 改为「左侧系统账（销售/客单/流水/税基/税率/单数/同日已关闭提示）+ 右侧 7 渠道盘点表（可一键填系统值或清空）+ 差额与授权校验」，提交前必须实盘现金 USD 与 Bs 都数过，差额非零必须填授权说明；成功后直接预览 Z 报告；历史表每行增加报告按钮。
+- 修正关账页三处误导：实盘不再用系统值预填（只做参考）、未开始盘点时差额显示中性「Pendiente de conteo」而非绿色「Cuadrado」、差额文案按符号区分「Sobrante / Faltante」。
+- 测试：新增 `tests/test_shift_close.py` 3 项（汇总字段、Z PDF 文本、未知 id 404）；全量 293 passed / 4 skipped。
+
+
+### 2026-11-20 批发开单（赊账出货 + 送货单）
+- 后端：`Order` 增 `payment_terms_days / delivery_date / delivery_address / client_ref`，迁移 `d7a2f4c9e6b1`（四列全可空，POS 现结单不受影响）。
+- 结账：`POSOrderCreatePayload` 接收上述字段；到期日改为「单据账期优先，缺省回落客户档案账期」，送货日期非法格式只忽略不阻断下单；响应与历史列表回读四个字段。
+- 送货单：`build_delivery_note_pdf` 支持覆盖送货地址、打印 `Entrega:` 与 `Ref. cliente:` 两行 meta；仍不印价格。
+- 前端：POS 顶部 `Mayorista` 入口 → `WholesaleOrderView`（全屏第二外壳，复用 `PosCartTable` + `/api/pos/orders`）；单据级账期、送货日期/地址、客户单号、行级折扣（`PosCartTable` 新增 `showDiscount` 列，折扣按标价重算并回写父级合计）、客户欠款/可用额度；下单后自动预览送货单。
+- 测试：`tests/test_wholesale_orders.py` 4 项（单据账期覆盖/回读、缺省回落客户档案、送货单 PDF、未知 API 路径真 404）。
+
+### 2026-11-20 送货单预览 404 修复
+- 根因：桌面版 SPA 兜底 `/{full_path:path}` 对 `api/` 未匹配路径返回 `200 {"error":"Not Found"}`，前端把这段 JSON 当 PDF 塞进 iframe，预览和白页一致。
+- 后端：兜底改为 `raise HTTPException(404)`；送货单 meta 去掉与 `Nro:` 重复的 `Pedido:` 行。
+- 前端：`PosView.previewDeliveryNote` 与批发页预览增加 `content-type` 必须含 `pdf` 的守卫，失败给 toast 而不是空白 iframe。
+
+### 2026-11-20 逾期看板 + 送货单
+- 新增 `app/services/receivables.py`（按客户聚合逾期单，业务日口径）；接口 `GET /api/pos/receivables/overdue`。
+- 新增 `doc_pdf.build_delivery_note_pdf`（NOTA DE ENTREGA：只印数量、双签收）；接口 `GET /api/pos/orders/{id}/delivery-note`。
+- 前端：`PosReceivablesModal`（汇总 + 客户聚合 + 展开明细 + WhatsApp 催款）、POS 顶部 `Vencidos (N)` 入口、历史每行送货单按钮 + `PdfPreviewModal` 预览。
+- 测试：`tests/test_receivables_delivery.py` 4 项（分组/排除已付与退货/接口/送货单 PDF 文本且不含金额）。
+
+### 2026-11-20 赊账显示闭环（面板 / 历史 / 打印）
+- 后端：结账响应补 `payment_status / due_date / payment_terms / client_debt_after`；历史列表补 `due_date / client_id`；幂等响应同步补字段。
+- 结账面板：三格金额（应收/实收/挂账）+ 客户额度与可用额度 + 到期日预览 + `Todo a crédito` + 挂账时按钮改为 `Confirmar y Fiar`；未选客户不能挂账。
+- 历史弹窗：四色付款徽章（含 `VENCIDO N días`）+ `Abonado / Saldo / Vence` 一行。
+- 打印：80mm 补 `Abonado / Saldo / Plazo / Vence / Deuda total`；A4 订单补 `Plazo N días`、`Deuda actual`；`doc_pdf` 单价格式补 `price_usd` 兜底。
+- 测试：`tests/test_pos_financials.py` 新增赊销响应断言（due_date/账期/累计欠款）。
+
+### 2026-11-20 搜索铺开：客户 / 供应商 / 单据
+- `client.search_words`、`suppliers.search_words` 新增列 + `before_flush` 维护；迁移 `c4d8e2f6a1b9` 建列并分批回填（本地已 upgrade）。
+- `app/services/search.py` 增加 `search_clauses(model, q)`（分页列表用，包含式 AND）与 `sql_words/order_search_clauses`（单据归一化，PG `translate+regexp_replace`，SQLite 回退）。
+- 接入点：`GET /api/clients`、`GET /api/suppliers`（新增 `q` 参数）、商品分页 `/api/inventory/parts`、批量调价搜索、POS 历史两处搜索（单号 / 客户 / 明细）。
+- 前端：`PartsView`、`GlobalSearchModal`（商品+客户）、POS 客户选择器全部改为 `filterBySmartSearch` 排序过滤；`ClientsView` 去掉未使用的匹配器导入。
+- 新增用例 `tests/test_search.py` 3 项（客户词串+接口、供应商接口、单据三路命中）。
+
+### 2026-11-20 商品搜索：词前缀 + 数字字母切分
+- 新增 `app/utils/search_text.py`（归一化/切词）与 `app/services/search.py`（前缀 AND + 排序 + 模糊兜底），`GET /api/parts/search` 改走统一服务。
+- `Product.search_words` 新增列，`before_flush` 自动维护；迁移 `b6d4e2f1a9c3` 建列并分批回填。
+- 前端 `searchUtils.js` 升级为同规则打分版：`matchSmartSearch` 兼容旧布尔用法，新增 `filterBySmartSearch` 用于排序；POS 搜索改为按分数排序取前 10。
+- 验证用例：`co la 35ml → Coca Cola Lata 350ml`；`amor de hi 2008` / `amo delan hi 2008 → Amortiguador Delantero ... Hilux 2008`（有库存优先）。新增 `tests/test_search.py` 7 项。
+
+### 2026-11-19 第三轮：报表 A4、采购/销售汇总、PDF 内嵌预览
+- **报表**：`build_summary_pdf` 从 Letter 改为 **A4**，抬头沿用单据规范（公司名一次、缺失占位符不打印）、页脚 `Página x de y`；新增「销售汇总」「采购汇总」两张：KPI 卡片 + 明细表，状态与支付方式转西语标签。
+- **导出**：`/api/export/reportes` 的 `format=pdf` 从只允许 summary 扩到 summary / sales / purchases；子报表（orders/sessions）仍只出 Excel。
+- **预览**：新增 `ui/PdfPreviewModal.vue`（iframe + Imprimir / Descargar），采购单打印改为「先预览再打印」，报价单列表加「Vista previa」；不再 window.open 后盲打。
+- **修复**：报价单 EMPRESA 区块重复公司名、客户首行重复「Cliente:」前缀。
+
+### 2026-11-19 第二轮：对账单 A4 与移动端小票抬头
+- **对账单**：客户/供应商对账单从 Letter 横向改为 **A4 横向**，列宽按 782pt 重排；页脚改为 `Página x de y`（两遍渲染的 canvas 子类）；公司块的 RIF / 地址 / 电话为空或占位符时不再打印短横线；客户对账单删掉与「Fecha Emisión」完全重复的「Fecha Entrega」列。
+- **移动端小票**：`MobileOrderHistoryView` 抬头改为读取 `/api/settings` 的真实公司名 / RIF / 地址 / 电话 / 邮箱，删掉重复的 TOS ERP 行与硬编码城市；金额统一走 `utils/money.js`；操作员取订单真实 `operator`；Bs 合计优先用订单存储的 `totalBs`。
+- **接口**：POS 分页历史补 `operator` / `totalBs`，移动端与桌面补打共用同一份数据口径。
+
+### 2026-11-19 小票与 A4 单据收口
+- **小票**：新建 `frontend/src/utils/print/receipt.js` 作为唯一 80mm 渲染器（模型归一 + 转义 + 缺失字段不出行 + 补打 COPIA 标记）；删除 `utils/pos/receipt.js`、`PosView` 的 DOM 打印区与两处不可达预览弹窗，原生 `<button>` 再减。
+- **历史补打**：`PosHistoryModal` 新增 80mm 补打动作，不再用 A4 PDF 打热敏纸；接口补 `paymentSplits` / `operator` / `totalBs` 以便还原支付明细。
+- **A4**：新增 `app/services/doc_pdf.py`（A4、统一抬头/双方信息/合计/页码），订单、报价单、采购单全部改由它出 PDF；删除 `ProcurementCenterView` 的前端 A4 排版与 `@media print`，改为拉 `/api/purchase-orders/{id}/pdf`。
+- **数据**：`PurchaseOrder.bcv_rate` 下单汇率快照（迁移 `e3c9b1d4f2a7`），A4 重打不再随打印日汇率漂移。
+- 版面：A4 抬头只保留公司名，RIF / 地址 / 电话 / 邮箱 / 经办人集中到下方「EMPRESA」区块，客户与供应商首行去掉重复前缀，消除抬头重复。
+- 测试：新增 `tests/test_purchase_order_pdf.py`；`test_pos_a4_download` 等 11 项 PDF 相关用例通过。
+
+### 2026-11-19 定位表述统一：行业通用
+- README、PROJECT_HANDOFF 的产品定位句由「汽配 / FMCG」改为「**行业通用**零售与批发，不绑定具体行业」
+- 2026-11-13 条目标题的「汽配通用化」改为「行业通用化」（只换行业词，事实不变）
+- ARCHITECTURE 新增决策条款「行业定位：通用，不绑定汽配」；FRONTEND_GUIDELINES 的 `OEM` 提及补注「商品参考编号，历史字段名 `oem`」，交叉参考改为「不绑定具体行业」
+- 未改代码：`oem`、`taller_price` 等历史字段名保留
+- 同日续：用户可见行业词清零（B 层）——`PartReadView` 图片 alt、对账单 PDF 两处兜底公司名、`SystemSettings.company_name` 默认值、客户导入模板示例公司名，统一改为通用文案（`MI EMPRESA C.A` / `Comercial Ejemplo` / `Imagen del producto`）；无迁移、无接口契约变化
 
 ### 2026-11-17 文档一致化
 - 文档与代码对齐：迁移改为「25 个 / HEAD `8f2c4a6d9b1e` / BASE `8d4738dec4d2`」；字体文件名改为 `NotoSans-Regular.ttf` / `-Bold.ttf`（原文误写 `NotoSansSC-*`）
@@ -27,9 +137,9 @@
 - **Gastos 模块**：增加分页器；重写详情抽屉（无遮罩、ESC/点击空白关闭）；新增弹窗对齐 PartsView 尺寸。
 - **清理与优化**：移除全局 Toast 颜色误判；清理死代码、Debug 日志与残留原生 alert；修复 Dashboard 横幅冗余。
 
-### 2026-11-13 全站 i18n 补全与汽配通用化
+### 2026-11-13 全站 i18n 补全与行业通用化
 - **三语补全**：彻底扫描全站，修复 `localizeTemplate` / `$tv` 未导入报错（Dashboard、PriceAdjust、Inventory 等）；补齐 `phrasebook.js` 缺失的百余条词条（涵盖 POS、库存、客户、交班、报价单等）；动态拼接字符串（如分页 `Mostrando...`、确认按钮 `Confirmar...`）全面接入 `localizeTemplate`。
-- **汽配通用化**：客户类型移除 `Taller` 选项（三档变两档，老数据兼容保留），显示文案改为 `Servicio`（服务业/Service）；产品示例数据替换为 `ABC-12345`、`Empresa Ejemplo C.A.` 等通用文案，去除行业局限。
+- **行业通用化**：客户类型移除 `Taller` 选项（三档变两档，老数据兼容保留），显示文案改为 `Servicio`（服务业/Service）；产品示例数据替换为 `ABC-12345`、`Empresa Ejemplo C.A.` 等通用文案，去除行业局限。
 - **修复遗漏**：Dashboard 日期基于 `currentLang` 本地化；`pageTitles` 引入 `localize()`，修复报价单页面顶部标题缺失；原生硬编码 `confirm()` 替换为 `localizeTemplate`。
 
 ### 2026-11-12 文档瘦身、字体替换与资损排查

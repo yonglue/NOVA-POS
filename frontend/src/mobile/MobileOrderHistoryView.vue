@@ -8,13 +8,13 @@
     >
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
+      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
         <FileText :size="18" class="text-accent shrink-0" />
         <span>{{ labels.title }}</span>
       </h1>
 
       <!-- 今日看板 -->
-      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm mb-3 flex items-center justify-between">
+      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
           <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
@@ -154,9 +154,9 @@
                   <span class="text-4xl font-black text-danger border-4 border-danger px-4 py-2 rounded-xl tracking-widest uppercase">{{ $tv("ANULADO") }}</span>
                 </div>
 
-                <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
-                <p class="text-xs font-bold text-secondary">TOS ERP</p>
-                <p class="text-[10px] text-muted mt-1">Valera, Trujillo - Venezuela</p>
+                <h1 class="text-xl font-black uppercase tracking-tight">{{ company.name }}</h1>
+                <p class="text-[10px] text-muted mt-1">{{ companyLine }}</p>
+                <p class="text-[10px] text-muted">{{ contactLine }}</p>
                 <p class="text-[10px] text-muted">{{ $tv("Fecha") }}: {{ selectedOrder.time }}</p>
                 <p class="text-[10px] text-muted font-mono mt-1">{{ $tv("Pedido") }}: {{ selectedOrder.orderId }}</p>
               </div>
@@ -182,28 +182,28 @@
                         <p class="text-[9px] text-muted font-mono">{{ item.oem }}</p>
                       </td>
                       <td class=" text-center text-secondary">{{ item.quantity }}</td>
-                      <td class=" text-right font-bold text-primary">${{ Number(item.price * item.quantity).toFixed(2) }}</td>
+                      <td class=" text-right font-bold text-primary">{{ formatMoney(item.amount ?? item.price * item.quantity) }}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
               <div class="border-t border-line-strong pt-2 text-xs space-y-1">
-                <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>${{ Number(selectedOrder.totalUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ (selectedOrder.totalUsd * selectedOrder.bcvRate).toFixed(2) }} Bs.</span></div>
+                <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>{{ formatMoney(selectedOrder.baseAmountUsd) }}</span></div>
+                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>{{ formatMoney(selectedOrder.taxAmountUsd) }}</span></div>
+                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
+                <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ formatBsAmount(totalBs) }}</span></div>
 
-                <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>${{ Number(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0).toFixed(2) }}</span></div>
+                <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>{{ formatMoney(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) }}</span></div>
                 <div class="flex justify-between font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
                   <span>{{ $tv("Deuda pendiente:") }}</span>
-                  <span>${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)).toFixed(2) }}</span>
+                  <span>{{ formatMoney(selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)) }}</span>
                 </div>
               </div>
               <!-- 底部附加信息，填满视觉空白 -->
               <div class="mt-4 pt-3 border-t border-dashed border-line-strong text-[10px] text-muted space-y-1">
                 <div class="flex justify-between">
                   <span>{{ $tv("Operador") }}:</span>
-                  <span class="font-bold text-secondary">Admin</span>
+                  <span class="font-bold text-secondary">{{ selectedOrder.operator || '-' }}</span>
                 </div>
                 <div class="flex justify-between">
                   <span>{{ $tv("Método de pago:") }}</span>
@@ -220,6 +220,18 @@
                 Generado por TOS ERP
               </div>
             </div>
+          </div>
+
+          <div class="px-4 pb-4">
+            <button
+              type="button"
+              @click="downloadOrderPdf"
+              :disabled="isDownloadingPdf"
+              class="mx-auto flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-bold text-primary shadow-sm active:scale-95 disabled:opacity-50"
+            >
+              <FileDown :size="16" />
+              {{ isDownloadingPdf ? labels.processing : "PDF" }}
+            </button>
           </div>
 
           <!-- 底部固定操作栏：移动端只保留收款，退款统一走桌面 POS -->
@@ -283,10 +295,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp } from "lucide-vue-next";
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, Wallet, TrendingUp } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
@@ -299,7 +312,7 @@ const { t } = useI18n();
 const labels = localizeReactive({
   title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "pedidos hoy", pending: "por cobrar",
   searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPaid: "Pagados",
-  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Cliente General",
+  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Consumidor final",
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
@@ -321,7 +334,16 @@ const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
 
 const receiptRef = ref(null);
+const company = ref({ name: "TOS ERP", rif: "", address: "", phone: "", email: "" });
+const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.rif}` : "", company.value.address].filter(Boolean).join(" · "));
+const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
+const totalBs = computed(() => {
+  const o = selectedOrder.value;
+  if (!o) return 0;
+  return Number(o.totalBs ?? o.total_bs ?? 0) || Number(o.totalUsd) * Number(o.bcvRate || 0);
+});
 const isDownloading = ref(false);
+const isDownloadingPdf = ref(false);
 const showPayModal = ref(false);
 const payAmount = ref(0);
 const payMethod = ref("Cash_USD");
@@ -403,6 +425,39 @@ const downloadReceipt = async () => {
     alert(t.common_extra.imageError);
   } finally {
     isDownloading.value = false;
+  }
+};
+
+const downloadOrderPdf = async () => {
+  const order = selectedOrder.value;
+  if (!order?.dbId || isDownloadingPdf.value) return;
+  isDownloadingPdf.value = true;
+  try {
+    const res = await apiFetch(`/api/quotations/download/${order.dbId}?source=order`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const filename = `Pedido_${order.orderId || order.dbId}.pdf`;
+    const file = new File([blob], filename, { type: "application/pdf" });
+
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } catch (e) {
+    if (e?.name !== "AbortError") {
+      showToast(e?.message || localize("Error al generar PDF"), "error");
+    }
+  } finally {
+    isDownloadingPdf.value = false;
   }
 };
 
@@ -552,6 +607,19 @@ const onGlobalTouchEnd = () => {
 
 onMounted(() => {
   fetchOrders(true);
+  apiFetch("/api/settings")
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      if (!data) return;
+      company.value = {
+        name: data.company_name || "TOS ERP",
+        rif: data.rif || "",
+        address: data.address || "",
+        phone: data.phone || "",
+        email: data.email || "",
+      };
+    })
+    .catch(() => {});
   window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
   window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
   window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });

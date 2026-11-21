@@ -56,6 +56,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         key: "financial",
         iconName: "TrendingUp",
         requiredPerm: "financial:view",
+        requiredPermsAll: ["data:cost_view", "data:profit_view"],
       },
       {
         key: "expenses",

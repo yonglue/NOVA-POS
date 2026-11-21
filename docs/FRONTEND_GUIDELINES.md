@@ -40,6 +40,17 @@
 
 小票、条码、标签这类"必须白纸黑字"的区域，加 `receipt-paper` 类（`style.css` 第 5 节），否则暗色模式下会变成深底。
 
+**打印单据只允许两种实现（2026-11-19）**：
+1. 80mm 小票：`utils/print/receipt.js` 的 `renderThermalHtml()`，经隐藏 iframe 打印；不得在页面里再拼一套小票 DOM，也不得依赖后端出票（离线要能打）。
+2. A4 单据：后端 `app/services/doc_pdf.py` 生成 PDF，前端拉流后开窗打印；不得在前端用 `@media print` 自绘 A4 表格。
+金额在小票里走 `utils/money.js`（`formatMoney` / `formatBsAmount`），不要在渲染器里另写千分位。
+
+客户端预览单据 PDF 统一用 `components/ui/PdfPreviewModal.vue`（iframe 预览 + Imprimir / Descargar），不要再 `window.open` 后直接 `print()`。
+
+列表/弹窗里的模糊搜索统一用 `utils/searchUtils.js`：`filterBySmartSearch` 直接返回「过滤 + 按匹配分排序」的结果（推荐）；只有需要纯布尔判断时才用 `matchSmartSearch`。不要在组件里另写 `includes`/`filter` 规则，也不要在前端另拼一套归一化逻辑。
+
+服务端分页列表（客户/供应商/商品分页/单据）的搜索参数统一走后端 `app/services/search.py`："分页 + count" 用 `search_clauses`，需要排名时用 `search_products` / `order_search_clauses`。
+
 ---
 
 ## 2. 圆角：只有两档
@@ -386,7 +397,7 @@ const src  = apiUrl(firstImagePath(part.image_url)); // 单图场景取首图并
 
 **交叉参考（`cross_references`，界面名 `Referencias cruzadas`）**
 
-- 通用命名，**不绑定汽配**：可存替代编码、供应商编码、旧系统编码、客户习惯叫法
+- 通用命名，**不绑定具体行业**：可存替代编码、供应商编码、旧系统编码、客户习惯叫法
 - 存储为逗号分隔字符串；`/api/parts/search` 已覆盖该字段，按其中任一编码都能搜到商品
 - 桌面端用 chips 输入（Enter / 逗号提交，✕ 删除），移动端为逗号分隔文本框
 - 读图页（`PartReadView`）已展示该字段
@@ -467,12 +478,12 @@ const src  = apiUrl(firstImagePath(part.image_url)); // 单图场景取首图并
 
 - 每次导出弹 `ExportDialog`，可选 `Español / 中文 / English`，默认跟随当前界面语言。
 - 文件名统一 `TOS_{Entity}_{YYYY-MM-DD}_{ES|ZH|EN}.{xlsx|csv}`，方便归档与区分。
-- 表头、枚举值（流水类型、客户类型、启用状态）随导出语言翻译；OEM、条码、电话、RIF 不翻译。
+- 表头、枚举值（流水类型、客户类型、启用状态）随导出语言翻译；OEM（商品参考编号，历史字段名 `oem`）、条码、电话、RIF 不翻译。
 
 **字段与数据安全**
 
 - 商品导出为 19 列全量字段（含三档价、税率、单位 / 包装、条码、补货线、启停）。
-- `OEM / 条码 / 电话 / RIF` 在 XLSX 中强制文本格式（`@`），避免前导零丢失。
+- `OEM`（商品参考编号，字段 `oem`）、条码、电话、RIF 在 XLSX 中强制文本格式（`@`），避免前导零丢失。
 - CSV 对以 `= + - @` 开头的单元格加 `'` 前缀，防公式注入。
 - 空数据也返回只带表头的文件，不报 400。
 - 每次导出写审计日志 `EXPORT_*`。

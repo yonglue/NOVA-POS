@@ -226,7 +226,7 @@ const submitAudit = async () => {
   isSubmitting.value = true;
   
   const payload = rows.value
-    .filter(r => r.part && r.actual_qty !== null && r.actual_qty !== '' && getDiff(r) !== 0)
+    .filter(r => r.part && r.actual_qty !== null && r.actual_qty !== '' && Number(r.actual_qty) >= 0)
     .map(r => ({
       part_id: r.part.id,
       actual_stock: Number(r.actual_qty),

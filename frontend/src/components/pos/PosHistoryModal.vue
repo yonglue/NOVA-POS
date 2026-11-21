@@ -1,26 +1,15 @@
 <!-- src/components/pos/PosHistoryModal.vue -->
 <template>
-  <div
-    v-if="visible"
-    @click.self.stop="$emit('close')"
+  <BaseModal
+    :visible="visible"
+    :title="tExt.title"
+    size="xl"
+    panel-class="max-w-5xl"
+    body-class="p-0"
     data-testid="pos-history-modal"
-    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
+    @update:visible="$emit('update:visible', $event)"
+    @close="$emit('close')"
   >
-    <div
-      class="bg-surface/95 backdrop-blur-2xl rounded-xl shadow-2xl max-w-5xl w-full max-h-[82vh] min-h-[340px] overflow-hidden border border-line/80 flex flex-col cursor-default"
-    >
-      <!-- 头部 -->
-      <div
-        class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
-      >
-        <h3
-          class="font-extrabold text-base text-primary flex items-center gap-2"
-        >
-          <span>{{ tExt.title }}</span>
-        </h3>
-        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="$emit('close')" />
-      </div>
-
       <!-- 工具栏 (搜索与日期) -->
       <div
         class="p-4 border-b border-line/60 bg-surface/40 shrink-0 flex flex-wrap gap-4 items-center"
@@ -51,7 +40,7 @@
       </div>
       <!-- 列表区 -->
       <div
-        class="flex-1 min-h-0 overflow-y-auto p-5 bg-surface/20 space-y-3 custom-scrollbar"
+        class="p-5 bg-surface/20 space-y-3"
       >
         <div
           v-for="order in filteredOrders"
@@ -74,6 +63,12 @@
               >
                 {{ order.orderId }}
               </span>
+              <span
+                v-if="payBadge(order)"
+                :class="['px-2 py-0.5 text-[10px] font-black rounded border', payBadge(order).cls]"
+              >
+                {{ payBadge(order).label }}
+              </span>
               <span class="text-sm font-bold text-primary truncate">
                 {{ order.clientName }}
               </span>
@@ -89,6 +84,21 @@
               <span>{{ order.time }}</span>
               <span class="w-1 h-1 rounded-full bg-line-strong"></span>
               <span>{{ $tv("Operador") }}: <span class="font-bold text-secondary">{{ order.operator || 'Admin' }}</span></span>
+            </div>
+
+            <div
+              v-if="order.payment_status && order.payment_status !== 'PAID'"
+              class="text-[11px] font-mono flex items-center gap-2 text-muted"
+            >
+              <span>{{ $tv("Abonado") }}: <span class="font-bold text-secondary">{{ formatMoney(order.paid_amount_usd || 0) }}</span></span>
+              <span class="w-1 h-1 rounded-full bg-line-strong"></span>
+              <span>
+                {{ $tv("Saldo") }}: <span class="font-bold text-warning">{{ formatMoney((order.totalUsd || 0) - (order.paid_amount_usd || 0)) }}</span>
+              </span>
+              <span class="w-1 h-1 rounded-full bg-line-strong"></span>
+              <span>
+                {{ $tv("Vence") }}: <span class="font-bold text-secondary">{{ order.due_date || "-" }}</span>
+              </span>
             </div>
             
             <div class="text-xs text-secondary truncate w-full pr-4" :title="order.items.map(i => `${i.name} (x${i.quantity})`).join(' · ')">
@@ -130,6 +140,14 @@
                 @click.stop="$emit('reprint', order)"
               />
               <AppButton
+                variant="secondary"
+                size="sm"
+                icon-only
+                :icon="Receipt"
+                :tooltip="$tv('Reimprimir ticket 80mm')"
+                @click.stop="$emit('thermal', order)"
+              />
+              <AppButton
                 v-if="order.status !== 'REFUNDED'"
                 variant="ghost"
                 size="sm"
@@ -137,7 +155,7 @@
                 class="text-danger hover:bg-danger/10"
                 write-action
                 :icon="Undo2"
-                :tooltip="$tv('Descargar de inventario')"
+                :tooltip="$tv('Devolver al inventario')"
                 @click.stop="$emit('return', order.dbId)"
               />
               <span
@@ -162,25 +180,24 @@
         />
       </div>
 
-      <!-- 底部 -->
-      <div
-        class="px-6 py-4 border-t border-line bg-surface-raised/50 flex items-center justify-between shrink-0"
-      >
-        <span class="text-xs text-muted font-bold"
-          >{{ $tv("Encontrados") }}
-          <strong class="text-primary">{{ filteredOrders.length }}</strong>
-          {{ $tv("pedidos") }}</span
-        >
-        <AppButton variant="secondary" size="md" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
-      </div>
-    </div>
-  </div>
+      <template #footer>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-muted font-bold"
+            >{{ $tv("Encontrados") }}
+            <strong class="text-primary">{{ filteredOrders.length }}</strong>
+            {{ $tv("pedidos") }}</span
+          >
+          <AppButton variant="secondary" size="md" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
 </template>
 
 <script setup>
 import { ref, computed } from "vue";
-import { History, Search, FileText, Printer, Undo2, CheckCircle2, X } from "lucide-vue-next";
+import { History, Search, FileText, Printer, Receipt, Undo2, CheckCircle2 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
+import BaseModal from "../ui/BaseModal.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 
@@ -191,33 +208,33 @@ import ConfirmDialog from "../ConfirmDialog.vue";
 const statusSegments = computed(() => [
   { value: "ALL", label: localize("Todo") },
   { value: "COMPLETED", label: localize("Ventas Normales") },
-  { value: "REFUNDED", label: localize("Descargado de inventario") },
+  { value: "REFUNDED", label: localize("Devuelta al inventario") },
 ]);
 
 const props = defineProps({
   visible: Boolean,
   orders: Array,
 });
-const emit = defineEmits(["close", "reprint", "return", "preview"]);
+const emit = defineEmits(["close", "reprint", "return", "preview", "thermal"]);
 
 const { t } = useI18n();
 
 const tExt = computed(() => {
   return localize({
-    title: "Historial reciente y descargas de inventario",
-    searchPlaceholder: "Buscar por Nro. de Orden / Cliente...",
+    title: "Historial de facturas",
+    searchPlaceholder: "Buscar por N° de factura o cliente…",
     todayBtn: "Hoy",
     allBtn: "Todo el Historial",
     btnReprint: "Reimprimir",
-    btnReturn: "Descargar de inventario",
-    emptyDateMsg: "Sin registros de ventas",
-    emptyAllMsg: "No hay historial",
-    emptyHint: "Las ventas del período seleccionado aparecerán aquí.",
-    found: "Encontrados",
-    orders: "pedidos",
+    btnReturn: "Devolver al inventario",
+    emptyDateMsg: "No hay facturas en esta fecha",
+    emptyAllMsg: "Aún no hay facturas",
+    emptyHint: "Las facturas del período aparecerán aquí.",
+    found: "Encontradas",
+    orders: "facturas",
     btnClose: "Cerrar",
     confirmReturnMsg:
-      "¿Confirmar descarga de inventario? El inventario se restaurará automáticamente.",
+      "¿Devolver estos productos al inventario? El stock se actualizará de inmediato.",
   });
 });
 
@@ -256,6 +273,29 @@ const setDateToday = () => {
 const setDateAll = () => {
   startDate.value = "";
   endDate.value = "";
+};
+
+/** 付款状态徽章：现结/部分/全赊/逾期，全站统一四色。 */
+const payBadge = (order) => {
+  if (order.status === "REFUNDED") return null;
+  const status = String(order.payment_status || "").toUpperCase();
+  const due = order.due_date || "";
+  const owed = Number(order.totalUsd || order.total_usd || 0) -
+    Number(order.paid_amount_usd || 0);
+  const overdueDays = due && owed > 0.009 ? daysBetween(due, todayStr) : 0;
+  if (overdueDays > 0) {
+    return { label: `${localize("Vencido")} ${overdueDays}d`, cls: "bg-danger/15 text-danger border-danger/40" };
+  }
+  if (status === "UNPAID") return { label: localize("Sin pago"), cls: "bg-sky-500/10 text-sky-600 border-sky-500/30" };
+  if (status === "PARTIAL") return { label: localize("Parcial"), cls: "bg-warning/15 text-warning border-warning/40" };
+  if (status === "PAID") return { label: localize("Pagado"), cls: "bg-success/12 text-success border-success/35" };
+  return null;
+};
+
+const daysBetween = (fromDate, toDate) => {
+  const a = new Date(`${fromDate}T12:00:00`);
+  const b = new Date(`${toDate}T12:00:00`);
+  return Math.round((b - a) / 86400000);
 };
 
 const filteredOrders = computed(() => {

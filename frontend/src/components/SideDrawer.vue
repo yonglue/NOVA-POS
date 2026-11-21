@@ -1,61 +1,35 @@
 <!-- src/components/SideDrawer.vue -->
+<!--
+  Use for long forms, record details and imports.
+  overlay=false keeps the page interactive (non-modal side panel); overlay=true blocks the page.
+-->
 <template>
-  <Teleport to="body">
-    <Transition name="drawer-slide">
-      <div
-        v-if="visible"
-        class="fixed inset-0 z-[100]"
-        :class="overlay ? 'pointer-events-auto' : 'pointer-events-none'"
-      >
-        <!-- 遮罩层 -->
-        <div
-          v-if="overlay"
-          @click="$emit('close')"
-          class="absolute inset-0 erp-modal-overlay transition-opacity"
-        ></div>
+  <DialogShell
+    :visible="visible"
+    placement="right"
+    :title="title"
+    :icon="icon"
+    :overlay="overlay"
+    :panel-class="widthClass"
+    body-class="p-0 relative"
+    footer-class=""
+    @update:visible="$emit('update:visible', $event)"
+    @close="$emit('close')"
+  >
+    <template v-if="$slots['header-actions']" #header-actions>
+      <slot name="header-actions"></slot>
+    </template>
 
-        <!-- 右侧面板 (pointer-events-auto 保证面板本身可点击) -->
-        <div
-          id="side-drawer-panel"
-          @mousedown.stop
-          @click.stop
-          class="absolute right-0 top-0 h-full w-full bg-surface border-l border-line shadow-[-20px_0_40px_-10px_rgba(0,0,0,0.1)] flex flex-col pointer-events-auto"
-          :class="widthClass"
-        >
-          <!-- 头部 -->
-          <div
-            class="flex items-center justify-between px-6 py-4 border-b border-line shrink-0"
-          >
-            <div class="flex items-center gap-2">
-              <component v-if="typeof icon !== 'string'" :is="icon" :size="20" class="text-accent dark:text-accent" />
-              <span v-else-if="icon" class="text-xl">{{ icon }}</span>
-              <h3 class="font-bold text-primary text-base">{{ title }}</h3>
-            </div>
-            <div class="flex items-center gap-2">
-              <!-- 插槽：头部右侧按钮组（如只读态的编辑/删除按钮） -->
-              <slot name="header-actions"></slot>
+    <slot></slot>
 
-              <!-- 关闭按钮 -->
-              <AppButton variant="ghost" size="sm" icon-only :icon="X" tooltip="Cerrar" @click="$emit('close')" />
-            </div>
-          </div>
-
-          <!-- 内容区（可滚动） -->
-          <div class="flex-1 overflow-y-auto relative">
-            <slot></slot>
-          </div>
-
-          <!-- 插槽：底部操作区（如编辑态的取消/保存按钮） -->
-          <slot name="footer"></slot>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    <template v-if="$slots.footer" #footer>
+      <slot name="footer"></slot>
+    </template>
+  </DialogShell>
 </template>
 
 <script setup>
-import { ClipboardList, X } from "lucide-vue-next";
-import AppButton from "./ui/AppButton.vue";
+import DialogShell from "./ui/DialogShell.vue";
 
 defineProps({
   visible: {
@@ -80,19 +54,5 @@ defineProps({
   },
 });
 
-defineEmits(["close"]);
+defineEmits(["close", "update:visible"]);
 </script>
-<style scoped>
-.drawer-slide-enter-active,
-.drawer-slide-leave-active {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.drawer-slide-enter-active .absolute.right-0,
-.drawer-slide-leave-active .absolute.right-0 {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.drawer-slide-enter-from .absolute.right-0,
-.drawer-slide-leave-to .absolute.right-0 {
-  transform: translateX(100%);
-}
-</style>

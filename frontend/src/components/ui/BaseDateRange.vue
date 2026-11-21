@@ -175,7 +175,7 @@
                     <span
                       v-if="day.iso === todayIso"
                       class="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full"
-                      :class="isSelected(day.iso) ? 'bg-white' : 'bg-accent'"
+                      :class="isSelected(day.iso) ? 'bg-surface' : 'bg-accent'"
                     />
                   </button>
                 </div>

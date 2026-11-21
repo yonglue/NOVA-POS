@@ -1,64 +1,24 @@
 <!-- src/components/ProcurementCenterView.vue -->
 <template>
-  <div class="space-y-4 w-full max-w-[96rem] mx-auto pb-24">
+  <div class="space-y-6 w-full max-w-[96rem] mx-auto pb-24">
 
-    <!-- 一级导航：与 Inventarios 保持同一套 pill tabs -->
-    <div class="flex flex-wrap items-center gap-2 pb-2">
-      <button
-        type="button"
-        @click="
-          activeTab = 'orders';
-          resetOrderPagination();
-        "
-        :class="procurementTabClass('orders')"
-        :aria-current="activeTab === 'orders' ? 'page' : undefined"
-      >
-        {{ tExt.tabOrders }}
-      </button>
-      <button
-        type="button"
-        data-testid="tab-suppliers"
-        @click="activeTab = 'suppliers'"
-        :class="procurementTabClass('suppliers')"
-        :aria-current="activeTab === 'suppliers' ? 'page' : undefined"
-      >
-        {{ tExt.tabSuppliers }}
-      </button>
-      <button
-        type="button"
-        data-testid="tab-suggestions"
-        @click="
-          activeTab = 'suggestions';
-          resetSuggestionPagination();
-        "
-        :class="procurementTabClass('suggestions')"
-        :aria-current="activeTab === 'suggestions' ? 'page' : undefined"
-      >
-        {{ tExt.tabSuggestions }}
-      </button>
+    <!-- 一级导航：统一使用 AppSegmented，与 Inventarios / Clientes 的二级 tab 对齐 -->
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <AppSegmented :model-value="activeTab" :items="procurementTabs" size="md" @update:model-value="onTabChange" />
     </div>
 
-    <!-- 第三层：统一操作栏 -->
+    <!-- 第二层：统一操作栏（订单） -->
     <div
       v-if="activeTab === 'orders'"
-      class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"
+      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4"
     >
       <!-- 左侧：筛选、搜索、日期 -->
       <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-        <div class="w-56 shrink-0 relative">
-          <Search class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-          <input
+        <div class="w-full md:w-72 shrink-0">
+          <BaseSearchInput
             data-testid="search-procurement"
             v-model="orderSearchQuery"
-            type="text"
-            :placeholder="
-              activeTab === 'orders'
-                ? $tv('Buscar orden...')
-                : activeTab === 'suggestions'
-                  ? $tv('Buscar producto...')
-                  : $tv('Buscar proveedor...')
-            "
-            class="w-full h-10 bg-surface border border-line rounded-xl pl-9 pr-3 text-xs font-bold outline-none focus:border-accent"
+            :placeholder="$tv('Buscar orden...')"
           />
         </div>
 
@@ -90,12 +50,11 @@
           >
             <span
               class="text-xs font-bold text-accent bg-accent/10 px-2 py-1 rounded-md"
-              >{{ selectedOrderIds.length }}</span
+              >{{ tExt.selected }} {{ selectedOrderIds.length }}</span
             >
             <AppButton
-              variant="ghost"
+              variant="danger-soft"
               size="sm"
-              class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
               write-action
               @click="batchCancelOrders"
             >{{ tExt.batchVoid }}</AppButton>
@@ -186,7 +145,7 @@
             <span class="text-muted font-mono text-xs">{{ formatDate(order.created_at) }}</span>
           </template>
           <template #cell-actions="{ row: order }">
-            <div class="flex items-center justify-center gap-2" @click.stop>
+            <div class="flex items-center justify-start gap-2" @click.stop>
               <ActionButton
                 icon="Eye"
                 color="blue"
@@ -212,51 +171,58 @@
       </BaseTable>
 
       <!-- 分页 -->
-      <div
-        v-if="ordersTotalPages > 1"
-        class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs shrink-0"
-      >
-        <span class="text-muted font-medium">
-          {{ tExt.showing }}
-          <strong class="text-primary">{{
-            (ordersCurrentPage - 1) * ordersPageSize + 1
-          }}</strong>
-          {{ tExt.to }}
-          <strong class="text-primary">{{
-            Math.min(ordersCurrentPage * ordersPageSize, displayedOrders.length)
-          }}</strong>
-          {{ tExt.of }}
-          <strong class="text-primary">{{ displayedOrders.length }}</strong>
-          {{ tExt.items }}.
-        </span>
+      <div v-if="ordersTotalPages > 1">
+        <BasePagination
+          :currentPage="ordersCurrentPage"
+          :totalPages="ordersTotalPages"
+          :totalItems="displayedOrders.length"
+          :infoText="`${tExt.showing} ${(ordersCurrentPage - 1) * ordersPageSize + 1} ${tExt.to} ${Math.min(ordersCurrentPage * ordersPageSize, displayedOrders.length)} ${tExt.of} ${displayedOrders.length} ${tExt.items}`"
+          @change-page="ordersCurrentPage = $event"
+        />
+      </div>
+    </div>
 
-        <div class="flex items-center gap-3">
-          <div
-            class="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2 py-1 shadow-xs"
-          >
-            <span class="text-muted text-[11px]">{{ tExt.jumpTo }}</span>
-            <input
-              type="number"
-              min="1"
-              :max="ordersTotalPages"
-              v-model.number="jumpOrdersPageInput"
-              @keyup.enter="handleJumpOrdersPage"
-              class="w-12 text-center font-mono font-bold text-accent bg-surface-raised rounded-lg py-1 outline-none border border-line focus:border-accent text-xs"
-            />
-            <span class="text-muted text-[11px]"
-              >/ {{ ordersTotalPages }} {{ tExt.page }}</span
-            >
-            <AppButton variant="secondary" size="xs" @click="handleJumpOrdersPage">{{ tExt.jumpBtn }}</AppButton>
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <AppButton variant="secondary" size="xs" :disabled="ordersCurrentPage === 1" @click="ordersCurrentPage--">{{ $tv('Anterior') }}</AppButton>
-            <span class="px-3 py-1 font-mono font-bold text-primary"
-              >{{ ordersCurrentPage }} / {{ ordersTotalPages }}</span
-            >
-            <AppButton variant="secondary" size="xs" :disabled="ordersCurrentPage === ordersTotalPages" @click="ordersCurrentPage++">{{ $tv('Siguiente') }}</AppButton>
-          </div>
+    <!-- 第二层：统一操作栏（补货） -->
+    <div
+      v-if="activeTab === 'suggestions'"
+      class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4"
+    >
+      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+        <div class="w-full md:w-72 shrink-0">
+          <BaseSearchInput
+            data-testid="search-suggestions"
+            v-model="orderSearchQuery"
+            :placeholder="$tv('Buscar producto...')"
+          />
         </div>
+      </div>
+
+      <div class="flex items-center gap-3 shrink-0 flex-wrap">
+        <transition name="fade">
+          <div
+            v-if="selectedSuggestionIds.length > 0"
+            class="flex items-center gap-2"
+          >
+            <span class="rounded-md bg-accent/10 px-2 py-1 text-xs font-bold text-accent">
+              {{ tExt.selected }} {{ selectedSuggestionIds.length }}
+            </span>
+            <AppButton
+              variant="primary"
+              size="md"
+              :icon="Plus"
+              write-action
+              @click="generatePOFromSuggestions"
+            >{{ tExt.addToPo }}</AppButton>
+            <AppButton variant="link" size="xs" @click="selectedSuggestionIds = []">{{ tExt.deselect }}</AppButton>
+          </div>
+        </transition>
+
+        <AppButton
+          variant="secondary"
+          size="md"
+          :icon="RefreshCw"
+          @click="fetchSuggestions"
+        >{{ t.common.refresh }}</AppButton>
       </div>
     </div>
 
@@ -266,17 +232,14 @@
       :tExt="tExt"
       :t="t"
       :selectedSuggestionIds="selectedSuggestionIds"
-      @update:selectedSuggestionIds="selectedSuggestionIds = $event"
       :suggestionsCurrentPage="suggestionsCurrentPage"
       @update:suggestionsCurrentPage="suggestionsCurrentPage = $event"
-      :jumpSuggestionsPageInput="jumpSuggestionsPageInput"
-      @update:jumpSuggestionsPageInput="jumpSuggestionsPageInput = $event"
       :isAllSuggestionsSelected="isAllSuggestionsSelected"
       :paginatedSuggestions="paginatedSuggestions"
       :suggestionsTotalPages="suggestionsTotalPages"
       :suggestionsPageSize="suggestionsPageSize"
       :filteredSuggestions="filteredSuggestions"
-      @generate-po="generatePOFromSuggestions"
+      :show-cost="canViewCost"
       @fetch-suggestions="fetchSuggestions"
       @toggle-select-all="toggleSelectAllSuggestions"
       @toggle-select="toggleSuggestionSelect"
@@ -343,7 +306,7 @@
           <div class="h-2 overflow-hidden rounded-full bg-surface-muted">
             <div class="h-full rounded-full bg-accent transition-all duration-500" :style="{ width: orderProgressPercent(currentOrderDetail) + '%' }"></div>
           </div>
-          <div class="mt-3 grid grid-cols-3 gap-3 text-xs">
+          <div v-if="canViewCost" class="mt-3 grid grid-cols-3 gap-3 text-xs">
             <div>
               <p class="text-muted">{{ tExt.detailOrderedAmount }}</p>
               <p class="mt-1 font-mono font-bold text-primary">{{ formatMoney(currentOrderDetail.total_amount_usd) }}</p>
@@ -357,7 +320,10 @@
               <p class="mt-1 font-mono font-bold text-warning">{{ formatMoney(orderPendingAmount(currentOrderDetail)) }}</p>
             </div>
           </div>
-          <div v-if="orderReceivedAmount(currentOrderDetail) > 0" class="mt-4 grid grid-cols-3 gap-3 border-t border-line/70 pt-3 text-[11px]">
+          <div v-else class="mt-3 text-xs text-muted">
+            {{ parsedDetailItems.length }} SKUs · {{ orderProgressPercent(currentOrderDetail) }}%
+          </div>
+          <div v-if="canViewCost && orderReceivedAmount(currentOrderDetail) > 0" class="mt-4 grid grid-cols-3 gap-3 border-t border-line/70 pt-3 text-[11px]">
             <div>
               <p class="text-muted">{{ $tv("Pagado") }}</p>
               <p class="mt-1 font-mono font-bold text-success">{{ formatMoney(currentOrderDetail.paid_amount_usd || 0) }}</p>
@@ -391,7 +357,7 @@
                   <th class="px-3 py-2 text-center font-bold">{{ tExt.orderedQty }}</th>
                   <th class="px-3 py-2 text-center font-bold">{{ tExt.detailReceived }}</th>
                   <th class="px-3 py-2 text-center font-bold">{{ tExt.detailPending }}</th>
-                  <th class="px-3 py-2 text-right font-bold">{{ $tv("Subtotal") }}</th>
+                  <th v-if="canViewCost" class="px-3 py-2 text-right font-bold">{{ $tv("Subtotal") }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -403,7 +369,7 @@
                   <td class="px-3 py-2 text-center font-mono text-secondary">{{ item.quantity }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</td>
-                  <td class="px-3 py-2 text-right font-mono text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
+                  <td v-if="canViewCost" class="px-3 py-2 text-right font-mono text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -433,7 +399,66 @@
     </SideDrawer>
 
     <!-- 补货详情 Drawer -->
-    
+    <SideDrawer
+      :visible="isSuggestionDrawerVisible"
+      :title="currentSuggestion?.name || tExt.suggestionDetailTitle"
+      :icon="Package"
+      width-class="max-w-[560px]"
+      @close="isSuggestionDrawerVisible = false"
+    >
+      <div v-if="currentSuggestion" class="space-y-5 p-6">
+        <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
+          <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">OEM</p>
+              <p class="mt-1 font-mono font-bold text-accent">{{ currentSuggestion.oem }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ $tv("Marca") }}</p>
+              <p class="mt-1 font-bold text-primary">{{ currentSuggestion.brand || "GENERAL" }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ $tv("Categoría") }}</p>
+              <p class="mt-1 text-secondary">{{ currentSuggestion.category || "—" }}</p>
+            </div>
+            <div>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ tExt.colStock }}</p>
+              <p class="mt-1 font-mono font-black" :class="currentSuggestion.current_stock <= 5 ? 'text-danger' : 'text-warning'">
+                {{ currentSuggestion.current_stock }}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-line bg-surface p-4">
+          <h4 class="mb-3 text-xs font-bold uppercase tracking-wider text-muted">{{ tExt.suggestionTitle }}</h4>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-secondary">{{ tExt.colSuggestQty }}</span>
+              <span class="font-mono font-black text-success">+ {{ currentSuggestion.suggested_qty }}</span>
+            </div>
+            <div v-if="canViewCost" class="flex items-center justify-between text-sm">
+              <span class="text-secondary">{{ tExt.colLastPrice }}</span>
+              <span class="font-mono font-bold text-primary">{{ formatMoney(currentSuggestion.cost_price ?? currentSuggestion.unit_price) }}</span>
+            </div>
+            <div v-if="canViewCost" class="flex items-center justify-between border-t border-line pt-3 text-sm">
+              <span class="font-bold text-secondary">{{ tExt.colEstCost }}</span>
+              <span class="font-mono font-black text-accent">{{ formatMoney(currentSuggestion.estimated_cost) }}</span>
+            </div>
+          </div>
+        </section>
+
+        <p class="text-[11px] leading-5 text-muted">{{ tExt.suggestionSubtitle }}</p>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-end gap-3 border-t border-line bg-surface px-6 py-4">
+          <AppButton variant="secondary" size="md" @click="isSuggestionDrawerVisible = false">{{ $tv('Cerrar') }}</AppButton>
+          <AppButton variant="primary" size="md" :icon="Plus" write-action @click="addSuggestionToCart">
+            {{ tExt.addToPo }}
+          </AppButton>
+        </div>
+      </template>
+    </SideDrawer>
 
     <!-- 新建采购单弹窗 -->
     <BaseModal
@@ -487,7 +512,10 @@
                         @click="selectSupplier(sup)"
                       >
                         <span class="truncate text-sm font-bold text-primary">{{ sup.name }}</span>
-                        <span class="shrink-0 font-mono text-[10px] text-muted">
+                        <span
+                          v-if="canViewSupplierDebt"
+                          class="shrink-0 font-mono text-[10px] text-muted"
+                        >
                           {{ tExt.colSupplierDebt }}: ${{ sup.debt_usd || 0 }}
                         </span>
                       </button>
@@ -651,13 +679,12 @@
                 </div>
                 <div class="col-span-1 text-center mt-2">
                   <AppButton
-                    variant="ghost"
+                    variant="danger-soft"
                     size="xs"
                     icon-only
-                    class="text-danger hover:bg-danger/10"
                     write-action
                     :icon="Trash2"
-                    tooltip="Quitar línea"
+                    :tooltip="$tv('Quitar línea')"
                     @click="removePOLine(index)"
                   />
                 </div>
@@ -742,8 +769,8 @@
           <p class="mt-1 text-xs text-muted">{{ getSupplierName(receiveOrderRef?.supplier_id) }}</p>
         </div>
         <div class="text-right">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ tExt.receiveTotal }}</p>
-          <p class="font-mono text-xl font-black text-accent">{{ formatMoney(receiveAmount) }}</p>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ canViewCost ? tExt.receiveTotal : tExt.receiveNow }}</p>
+          <p class="font-mono text-xl font-black text-accent">{{ canViewCost ? formatMoney(receiveAmount) : `${receiveQtyTotal} / ${receivePendingTotal}` }}</p>
         </div>
       </div>
 
@@ -844,109 +871,18 @@
     />
   </div>
 
-  <!-- A4 打印区域 -->
-  <Teleport to="body">
-    <div v-if="a4PrintData" class="a4-print-only" id="a4-print-section">
-      <div class="a4-header">
-        
-        <div class="document-info">
-          <h2>{{ $tv("Carga de inventario") }}</h2>
-          <p>
-            <strong>{{ "Nro:" }}</strong> {{ a4PrintData.po_no }}
-          </p>
-          <p>
-            <strong>{{ $tv('Fecha:') }}</strong>
-            {{ formatDate(a4PrintData.created_at) }}
-          </p>
-        </div>
-      </div>
-
-      <div class="a4-parties">
-        <div class="supplier-box">
-          <h3>{{ $tv('Info Proveedor') }}</h3>
-          <p>
-            <strong>{{ $tv('Nombre:') }}</strong>
-            {{ getSupplierName(a4PrintData.supplier_id) }}
-          </p>
-          <p>
-            <strong>{{ $tv('Estado:') }}</strong>
-            {{
-              a4PrintData.status === "PENDING"
-                ? "Pendiente"
-                : a4PrintData.status === "RECEIVED"
-                  ? $tv("Cargado al inventario")
-                  : "Anulado"
-            }}
-          </p>
-        </div>
-      </div>
-
-      <table class="a4-table">
-        <thead>
-          <tr>
-            <th width="5%">#</th>
-            <th width="40%">{{ $tv('Nombre / Descripción') }}</th>
-            <th width="20%">{{ $tv('Código OEM') }}</th>
-            <th width="10%">{{ $tv('Cantidad') }}</th>
-            <th width="12%">{{ tExt.colUnitPrice }}</th>
-            <th width="13%">{{ tExt.colSubtotal }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(item, index) in parsedA4DetailItems" :key="index">
-            <td>{{ index + 1 }}</td>
-            <td>{{ item.name }}</td>
-            <td>{{ item.oem }}</td>
-            <td>{{ item.quantity }}</td>
-            <td>${{ Number(item.unit_price || 0).toFixed(2) }}</td>
-            <td>
-              ${{ Number(item.quantity * item.unit_price || 0).toFixed(2) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="a4-totals">
-        <div class="total-box">
-          <p>
-            {{ $tv('Monto total (USD):')
-            }}<strong
-              >${{
-                Number(a4PrintData.total_amount_usd || 0).toFixed(2)
-              }}</strong
-            >
-          </p>
-          <p>
-            {{ $tv('Monto total (VES):')
-            }}<strong
-              >Bs.
-              {{
-                Number((a4PrintData.total_amount_usd || 0) * bcvRate).toFixed(2)
-              }}</strong
-            >
-          </p>
-        </div>
-      </div>
-
-      <div class="a4-signatures">
-        <div class="sign-box">
-          <p>{{ $tv('Firma quien entrega:') }}</p>
-          <div class="sign-line"></div>
-        </div>
-        <div class="sign-box">
-          <p>{{ $tv('Firma / Sello receptor:') }}</p>
-          <div class="sign-line"></div>
-        </div>
-      </div>
-    </div>
-  </Teleport>
+  <PdfPreviewModal
+    v-model:visible="pdfPreviewVisible"
+    :src="pdfPreviewUrl"
+    :title="pdfPreviewTitle"
+    :filename="pdfPreviewName"
+  />
 </template>
 
 <script setup>
 import { ref, onMounted, onUnmounted, computed, watch } from "vue";
 import {
   Package,
-  Search,
   XCircle,
   Trash2,
   Printer,
@@ -979,8 +915,10 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
+import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
-import { formatMoney } from "../utils/money";
+import { formatMoney, formatPercent } from "../utils/money";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
 
 const packageCheckIcon = PackageCheck;
@@ -988,7 +926,11 @@ const packageCheckIcon = PackageCheck;
 const { t } = useI18n();
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
-const canCreatePurchase = hasPermission("procurement:create");
+const canViewCost = hasPermission("data:cost_view");
+const canViewSupplierDebt = computed(
+  () => hasPermission("procurement:pay") || hasPermission("financial:view"),
+);
+const canCreatePurchase = hasPermission("procurement:create") && canViewCost;
 const canCancelPurchase = hasPermission("procurement:cancel");
 const canReceivePurchase = hasPermission("procurement:receive");
 const { partsList, fetchParts, bcvRate } = useInventory();
@@ -1011,7 +953,7 @@ const tExt = computed(() => {
     colSupplierDebt: "Deuda Proveedor",
     colItems: "Detalle",
     colStatus: "Estado",
-    colTime: "Hora",
+    colTime: "Fecha",
     actions: "Acciones",
   emptyCurrent: "No hay órdenes pendientes",
     emptyHistory: "No hay historial de órdenes",
@@ -1222,21 +1164,23 @@ const paginatedOrders = computed(() => {
 const poColumns = computed(() => [
   { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-3", cellClass: "px-3" },
   { key: "supplier", label: tExt.value.colSupplier, headerClass: "px-3", cellClass: "px-3" },
-  {
-    key: "debt",
-    label: tExt.value.colSupplierDebt,
-    align: "right",
-    headerClass: "px-3",
-    cellClass: "px-3 text-danger font-semibold",
-  },
+  ...(canViewSupplierDebt.value
+    ? [{
+        key: "debt",
+        label: tExt.value.colSupplierDebt,
+        align: "right",
+        headerClass: "px-3",
+        cellClass: "px-3 text-danger font-semibold",
+      }]
+    : []),
   { key: "items", label: tExt.value.colItems, headerClass: "px-3", cellClass: "px-3" },
   { key: "status", label: tExt.value.colStatus, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
   { key: "time", label: tExt.value.colTime, headerClass: "px-3", cellClass: "px-3" },
   {
     key: "actions",
     label: tExt.value.actions,
-    align: "center",
-    headerClass: "px-3 text-center",
+    align: "left",
+    headerClass: "px-3 text-left",
     cellClass: "px-3 whitespace-nowrap",
   },
 ]);
@@ -1325,7 +1269,6 @@ const suggestionsList = ref([]);
 const selectedSuggestionIds = ref([]);
 const suggestionsCurrentPage = ref(1);
 const suggestionsPageSize = 10;
-const jumpSuggestionsPageInput = ref(1);
 
 const filteredSuggestions = computed(() => {
   const query = orderSearchQuery.value.trim().toLowerCase();
@@ -1347,21 +1290,11 @@ const paginatedSuggestions = computed(() => {
 
 const resetSuggestionPagination = () => {
   suggestionsCurrentPage.value = 1;
-  jumpSuggestionsPageInput.value = 1;
 };
 
 watch(orderSearchQuery, () => {
   if (activeTab.value === "suggestions") resetSuggestionPagination();
 });
-
-const handleJumpSuggestionsPage = () => {
-  let target = parseInt(jumpSuggestionsPageInput.value);
-  if (isNaN(target)) return;
-  if (target < 1) target = 1;
-  if (target > suggestionsTotalPages.value)
-    target = suggestionsTotalPages.value;
-  suggestionsCurrentPage.value = target;
-};
 
 const isAllSuggestionsSelected = computed(() => {
   if (paginatedSuggestions.value.length === 0) return false;
@@ -1392,10 +1325,6 @@ const toggleSuggestionSelect = (oem) => {
   else selectedSuggestionIds.value.push(oem);
 };
 
-watch(suggestionsCurrentPage, (val) => {
-  jumpSuggestionsPageInput.value = val;
-});
-
 // 抽屉与弹窗状态
 const isOrderDrawerVisible = ref(false);
 const currentOrderDetail = ref(null);
@@ -1418,12 +1347,21 @@ const showSupplierDropdown = ref(false);
 const supplierSearchQuery = ref("");
 const supplierPickerRef = ref(null);
 
-const procurementTabClass = (tab) => [
-  "border rounded-lg px-4 py-2 text-sm font-bold transition-all cursor-pointer",
-  activeTab.value === tab
-    ? "border-accent text-accent bg-accent/5 shadow-sm"
-    : "border-transparent text-muted hover:text-primary hover:bg-surface-raised",
-];
+const procurementTabs = computed(() => [
+  { value: "orders", label: tExt.value.tabOrders },
+  { value: "suppliers", label: tExt.value.tabSuppliers },
+  { value: "suggestions", label: tExt.value.tabSuggestions },
+]);
+
+// 切换 tab 时保留原来的分页重置行为
+const onTabChange = (value) => {
+  if (value === activeTab.value) return;
+  activeTab.value = value;
+  // 各 tab 独立检索，切换时清空共享搜索，避免上一页的过滤词污染下一页
+  orderSearchQuery.value = "";
+  if (value === "orders") resetOrderPagination();
+  if (value === "suggestions") resetSuggestionPagination();
+};
 
 const isSupplierModalVisible = ref(false);
 const isSavingSupplier = ref(false);
@@ -1485,14 +1423,17 @@ const addSuggestionToCart = () => {
   showToast("" + tExt.value.addToPo);
 };
 
-const parsedDetailItems = computed(() => {
-  if (!currentOrderDetail.value?.items_json) return [];
+const parsedDetailItems = computed(() => parseItems(currentOrderDetail.value));
+
+const parseItems = (order) => {
+  if (!order?.items_json) return [];
   try {
-    return JSON.parse(currentOrderDetail.value.items_json);
+    const parsed = JSON.parse(order.items_json);
+    return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     return [];
   }
-});
+};
 
 const isReceiveModalVisible = ref(false);
 const receiveOrderRef = ref(null);
@@ -1552,9 +1493,14 @@ const orderPaymentStatusLabel = (status) => {
 };
 
 const orderProgressPercent = (order) => {
-  const total = Number(order?.total_amount_usd || 0);
-  if (total <= 0) return 0;
-  return Math.min(100, Math.round((orderReceivedAmount(order) / total) * 100));
+  const items = parseDetailItems(order);
+  const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  if (total <= 0) return order?.status === "RECEIVED" ? 100 : 0;
+  const received = items.reduce(
+    (sum, item) => sum + Number(receivedQtyForItem(order, item) || 0),
+    0,
+  );
+  return Math.min(100, Math.round((received / total) * 100));
 };
 
 const canReceiveOrder = (order) =>
@@ -1597,10 +1543,17 @@ const receivePendingTotal = computed(() =>
   receiveLines.value.reduce((sum, line) => sum + Number(line.pending || 0), 0),
 );
 
+const receiveQtyTotal = computed(() =>
+  receiveLines.value.reduce((sum, line) => sum + Number(line.receive_qty || 0), 0),
+);
+
 const priceAnomalyMessage = computed(() => {
+  if (!canViewCost) {
+    return `${priceAnomalyHeader.value}\n${tExt.value.receiveSubtitle}`;
+  }
   const lines = priceAnomalyItems.value.map((item) => {
     const direction = Number(item.deviation_pct || 0) > 0 ? "+" : "";
-    return `${item.oem}: $${Number(item.unit_price || 0).toFixed(2)} vs costo $${Number(item.baseline_cost || 0).toFixed(2)} (${direction}${Number(item.deviation_pct || 0).toFixed(2)}%)`;
+    return `${item.oem}: ${formatMoney(item.unit_price)} vs costo ${formatMoney(item.baseline_cost)} (${direction}${formatPercent(Number(item.deviation_pct || 0), 2)})`;
   });
   return [priceAnomalyHeader.value, ...lines].filter(Boolean).join("\n");
 });
@@ -2048,29 +2001,42 @@ const submitPO = async () => {
   }
 };
 
-// 新增：A4 打印控制
-const a4PrintData = ref(null);
+const pdfPreviewVisible = ref(false);
+const pdfPreviewUrl = ref("");
+const pdfPreviewName = ref("");
+const pdfPreviewTitle = ref("");
+let pdfPreviewObjectUrl = "";
 
-const parsedA4DetailItems = computed(() => {
-  if (!a4PrintData.value?.items_json) return [];
-  try {
-    return JSON.parse(a4PrintData.value.items_json);
-  } catch (e) {
-    return [];
-  }
+const releasePdfPreview = () => {
+  if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
+  pdfPreviewObjectUrl = "";
+  pdfPreviewUrl.value = "";
+};
+
+watch(pdfPreviewVisible, (open) => {
+  if (!open) releasePdfPreview();
 });
 
-const printA4PurchaseOrder = (order) => {
-  if (!order) return;
-  a4PrintData.value = order;
-  // 延迟 100ms 让 Vue 渲染完 A4 DOM，再唤起打印
-  setTimeout(() => {
-    window.print();
-    // 打印完毕/取消后清理，避免占用内存
-    setTimeout(() => {
-      a4PrintData.value = null;
-    }, 1000);
-  }, 100);
+const printA4PurchaseOrder = async (order) => {
+  const id = Number(order?.id ?? order?.po_id);
+  if (!Number.isInteger(id) || id <= 0) {
+    showToast(localize("No se pudo identificar la orden."), "error");
+    return;
+  }
+  try {
+    const copy = hasPermission("data:cost_view") ? "full" : "receipt";
+    const res = await apiFetch(`/api/purchase-orders/${id}/pdf?copy=${copy}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    releasePdfPreview();
+    pdfPreviewObjectUrl = URL.createObjectURL(blob);
+    pdfPreviewUrl.value = pdfPreviewObjectUrl;
+    pdfPreviewName.value = `orden_compra_${order?.po_no || id}_${copy}.pdf`;
+    pdfPreviewTitle.value = `${localize("Orden de compra")} ${order?.po_no || id}`;
+    pdfPreviewVisible.value = true;
+  } catch (e) {
+    showToast(e.message || localize("Error al imprimir"), "error");
+  }
 };
 
 onMounted(() => {
@@ -2088,137 +2054,4 @@ onUnmounted(() => {
 
 <style>
 /* 屏幕端永远隐藏打印区域 */
-@media screen {
-  .a4-print-only {
-    display: none !important;
-  }
-}
-
-/* 打印端隐藏所有网页元素，只保留打印区域 */
-@media print {
-  /* 隐藏所有东西 */
-  body > * {
-    display: none !important;
-  }
-
-  /* 单独显示打印区域 */
-  #a4-print-section {
-    display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 20mm;
-    background: white;
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    color: #000;
-  }
-
-  /* 隐藏浏览器自带的页边距 */
-  @page {
-    margin: 0;
-  }
-
-  /* 以下为 A4 表格排版 */
-  .a4-header {
-    display: flex;
-    justify-content: space-between;
-    border-bottom: 2px solid #333;
-    padding-bottom: 10px;
-    margin-bottom: 20px;
-  }
-  .company-info h1 {
-    font-size: 24px;
-    margin: 0 0 5px 0;
-  }
-  .company-info p {
-    font-size: 12px;
-    margin: 2px 0;
-    color: #555;
-  }
-
-  .document-info {
-    text-align: right;
-  }
-  .document-info h2 {
-    font-size: 20px;
-    margin: 0 0 10px 0;
-    text-transform: uppercase;
-  }
-  .document-info p {
-    font-size: 13px;
-    margin: 4px 0;
-  }
-
-  .a4-parties {
-    margin-bottom: 20px;
-  }
-  .supplier-box {
-    border: 1px solid #ccc;
-    padding: 10px;
-    border-radius: 4px;
-  }
-  .supplier-box h3 {
-    font-size: 14px;
-    margin: 0 0 8px 0;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 4px;
-  }
-  .supplier-box p {
-    font-size: 13px;
-    margin: 4px 0;
-  }
-
-  .a4-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: 20px;
-  }
-  .a4-table th,
-  .a4-table td {
-    border: 1px solid #333;
-    padding: 8px;
-    font-size: 12px;
-  }
-  .a4-table th {
-    background-color: #f0f0f0;
-    font-weight: bold;
-    text-align: left;
-  }
-
-  .a4-totals {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 40px;
-  }
-  .total-box {
-    width: 300px;
-    border-top: 2px solid #333;
-    padding-top: 10px;
-  }
-  .total-box p {
-    display: flex;
-    justify-content: space-between;
-    font-size: 14px;
-    margin: 5px 0;
-  }
-
-  .a4-signatures {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 60px;
-  }
-  .sign-box {
-    width: 200px;
-    text-align: center;
-  }
-  .sign-box p {
-    font-size: 13px;
-    font-weight: bold;
-    margin-bottom: 40px;
-  }
-  .sign-line {
-    border-bottom: 1px solid #333;
-  }
-}
 </style>

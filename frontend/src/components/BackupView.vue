@@ -30,20 +30,24 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="md:col-span-2">
+        <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
+          <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelCompanyName }}</label>
             <input v-model="settings.company_name" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
-          <div>
+          <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelRif }}</label>
             <input v-model="settings.rif" type="text" placeholder="J-31234567-8" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
           </div>
-          <div>
+          <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelPhone }}</label>
             <input v-model="settings.phone" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
           </div>
           <div class="md:col-span-2">
+            <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelIssuerPhone }}</label>
+            <input v-model="settings.issuer_phone" type="text" placeholder="+58 412-0000000" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
+          </div>
+          <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelAddress }}</label>
             <input v-model="settings.address" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent transition-colors" />
           </div>
@@ -513,6 +517,7 @@ const settings = ref({
   rif: "",
   address: "",
   phone: "",
+  issuer_phone: "",
   email: "",
   refund_approval_amount_usd: 100,
   refund_approval_ratio_pct: 30,
@@ -735,7 +740,8 @@ const tExt = computed(() => {
     labelCompanyName: "Nombre de la Empresa",
     labelRif: "RIF (Cumplimiento)",
     labelAddress: "Dirección",
-    labelPhone: "Teléfono",
+    labelPhone: "Teléfono empresa",
+    labelIssuerPhone: "Teléfono del vendedor",
     rateTitle: "Configuración de Tasa BCV",
     offlineMode: "Modo Offline",
     rateDesc: "Configure la tasa local de BCV. Se usará para todas las ventas y finanzas.",
