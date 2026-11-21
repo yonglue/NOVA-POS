@@ -8,10 +8,13 @@
     >
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
-        <FileText :size="18" class="text-accent shrink-0" />
-        <span>{{ labels.title }}</span>
-      </h1>
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
+          <FileText :size="18" class="text-accent shrink-0" />
+          <span>{{ labels.title }}</span>
+        </h1>
+        <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
+      </div>
 
       <!-- 今日看板 -->
       <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm">
@@ -342,6 +345,7 @@ import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 
 const { showToast } = useNotifications();
 const { lang } = useI18n();
@@ -356,7 +360,6 @@ const labels = localizeReactive({
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
-  pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 })
 
 const props = defineProps({ initialOrderId: { type: String, default: null } });

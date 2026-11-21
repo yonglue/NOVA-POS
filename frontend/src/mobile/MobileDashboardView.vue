@@ -6,21 +6,24 @@
       <header class="border-b border-line px-5 pb-3 pt-6">
         <div class="flex h-10 items-center justify-between gap-3">
           <h1 class="min-w-0 flex-1 truncate text-xl font-black leading-tight text-primary">{{ storeName }}</h1>
-          <!-- 头像入口必须带可见文字，避免用户不知道点头像会进入设置 -->
-          <button
-            type="button"
-            @click="switchTab('mine')"
-            :aria-label="$tv('Mi Perfil')"
-            data-testid="btn-mobile-profile"
-            class="flex shrink-0 items-center gap-1.5 rounded-full text-muted active:scale-95 transition-transform"
-          >
-            <span class="text-[10px] font-bold tracking-wide">{{ $tv('Mi Perfil') }}</span>
-            <span class="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-sm font-bold text-white shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised">
-              {{ userInitial }}
-              <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-raised bg-success" aria-hidden="true"></span>
-            </span>
-            <ChevronRight :size="13" class="shrink-0 text-muted/70" />
-          </button>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
+            <!-- 头像入口必须带可见文字，避免用户不知道点头像会进入设置 -->
+            <button
+              type="button"
+              @click="switchTab('mine')"
+              :aria-label="$tv('Mi Perfil')"
+              data-testid="btn-mobile-profile"
+              class="flex shrink-0 items-center gap-1.5 rounded-full text-muted active:scale-95 transition-transform"
+            >
+              <span class="text-[10px] font-bold tracking-wide">{{ $tv('Mi Perfil') }}</span>
+              <span class="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-sm font-bold text-white shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised">
+                {{ userInitial }}
+                <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-raised bg-success" aria-hidden="true"></span>
+              </span>
+              <ChevronRight :size="13" class="shrink-0 text-muted/70" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -218,6 +221,7 @@ import {
 import { apiFetch } from "../utils/api";
 import { localizeReactive, localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 
 const labels = localizeReactive({
   ventasHoy: "Ventas de Hoy", beneficio: "Beneficio", pedidos: "Pedidos", ticketProm: "Ticket Prom.",

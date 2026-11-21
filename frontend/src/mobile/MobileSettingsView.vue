@@ -5,12 +5,13 @@
         <button @click="backHome" class="-ml-2 shrink-0 rounded-full p-2 text-muted active:scale-90" :aria-label="$tv('Volver')">
           <ArrowLeft :size="20" />
         </button>
-        <div class="min-w-0">
+        <div class="min-w-0 flex-1">
           <h1 class="flex items-center gap-2 text-2xl font-black text-primary">
             <Settings :size="22" class="shrink-0 text-accent" />
             <span>{{ labels.title }}</span>
           </h1>
         </div>
+        <MobileRefreshButton class="mt-0.5" :action="refresh" :label="$tv('Actualizar')" />
       </div>
     </header>
 
@@ -189,6 +190,7 @@ import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
 import { usePermissions } from "../composables/usePermissions";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 
 // 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）

@@ -793,8 +793,6 @@ export const PHRASEBOOK = {
   "Tienda": { zh: "店铺", en: "Store" },
   "RIF / Cédula": { zh: "RIF / 身份证", en: "RIF / ID" },
   "Tipo de Cliente": { zh: "客户类型", en: "Client Type", es: "Tipo de cliente" },
-  "Desliza para actualizar": { zh: "下拉刷新", en: "Pull to refresh", es: "Desliza hacia abajo para actualizar" },
-  "Suelta para actualizar": { zh: "松开刷新", en: "Release to refresh" },
   "Estado de Cuenta": { zh: "账户对账单", en: "Account Statement", es: "Estado de cuenta" },
   "Ventas de Hoy": { zh: "今日销售", en: "Today's Sales", es: "Ventas de hoy" },
   "Beneficio": { zh: "利润", en: "Profit", es: "Ganancia" },

@@ -1,10 +1,13 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24">
     <header class="sticky top-0 z-10 border-b border-line bg-surface-raised/90 px-5 pb-3 pt-6 backdrop-blur-xl">
-      <h1 class="flex items-center gap-2 text-xl font-black text-primary">
-        <Truck :size="22" class="text-accent" />
-        {{ labels.title }}
-      </h1>
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="flex items-center gap-2 text-xl font-black text-primary">
+          <Truck :size="22" class="text-accent" />
+          {{ labels.title }}
+        </h1>
+        <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
+      </div>
 
       <div class="relative mt-3 overflow-hidden rounded-2xl bg-gradient-to-br from-accent to-accent/80 p-4 text-white shadow-lg">
         <div class="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl"></div>
@@ -413,6 +416,7 @@ import { useI18n, localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import MobileScannerModal from "./MobileScannerModal.vue";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 import ApprovalPasswordModal from "../components/ApprovalPasswordModal.vue";
 
 const { currentLang } = useI18n();

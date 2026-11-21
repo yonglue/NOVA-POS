@@ -2,7 +2,7 @@
   <div 
     class="min-h-full bg-surface-raised pb-28 relative overflow-hidden"
   >
-    <!-- 内容包裹层（用于实现下拉位移） -->
+    <!-- 内容包裹层 -->
     <div 
       class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
     >
@@ -13,9 +13,12 @@
             <Package :size="22" class="text-accent" />
             {{ labels.inventory }}
           </h1>
-          <span class="rounded-full bg-surface px-2.5 py-1 text-[10px] font-black text-muted border border-line">
-            {{ inventoryStats.total }} SKUs
-          </span>
+          <div class="flex shrink-0 items-center gap-2">
+            <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
+            <span class="rounded-full bg-surface px-2.5 py-1 text-[10px] font-black text-muted border border-line">
+              {{ inventoryStats.total }} SKUs
+            </span>
+          </div>
         </div>
 
         <!-- 老板首屏：库存资本与风险数字，固定两行避免横向裁切 -->
@@ -277,6 +280,7 @@ import { apiDownload } from "../utils/download";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import MobileScannerModal from "./MobileScannerModal.vue";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 const MobileInventoryAudit = defineAsyncComponent(() => import("./MobileInventoryAudit.vue"));
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
@@ -299,7 +303,6 @@ const labels = localizeReactive({
   crossReferences: "Referencias cruzadas",
   crossReferencesPlaceholder: "Ej: 12345, 67890 (separadas por coma)",
   crossReferencesHint: "Códigos equivalentes: número alterno, código de proveedor, código anterior.",
-  pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 })
 
 const { showToast } = useNotifications();

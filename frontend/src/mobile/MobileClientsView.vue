@@ -3,10 +3,13 @@
     <div class="relative z-10 bg-surface-raised flex flex-col min-h-screen">
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-5 pb-3 pt-6 backdrop-blur-xl">
-        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
-          <Users :size="18" class="text-accent shrink-0" />
-          <span>{{ labels.title }}</span>
-        </h1>
+        <div class="flex items-center justify-between gap-3">
+          <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
+            <Users :size="18" class="text-accent shrink-0" />
+            <span>{{ labels.title }}</span>
+          </h1>
+          <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
+        </div>
 
         <!-- 总欠款主卡 -->
         <div class="bg-gradient-to-r from-danger to-danger/80 rounded-xl p-4 shadow-sm">
@@ -431,6 +434,7 @@ import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus,
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 
 const labels = localizeReactive({
   title: "Clientes", totalReceivable: "Total por cobrar", debtOf: "Deuda de",
@@ -449,7 +453,6 @@ const labels = localizeReactive({
   clientCode: "Código Cliente", name: "Nombre", store: "Tienda", rifCedula: "RIF / Cédula",
   clientType: "Tipo de Cliente", typeRegular: "Regular", typeEspecial: "Especial", typeMayor: "Mayorista",
   paymentTerms: "Plazo", days: "Días",
-  pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar",
   accountStatement: "Estado de Cuenta", shareHint: "Mantén presionada la imagen para guardarla o enviarla.", close: "Cerrar"
 })
 

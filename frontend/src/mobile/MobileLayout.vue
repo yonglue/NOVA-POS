@@ -8,21 +8,7 @@
 
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
-      <!-- 全局下拉刷新：所有移动端页面共用同一个手势和指示器 -->
-      <div class="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+6px)] z-50 flex justify-center">
-        <div
-          class="flex items-center gap-2 rounded-full border border-line bg-surface/95 px-3 py-2 text-xs font-bold text-secondary shadow-lg backdrop-blur-md transition-opacity"
-          :style="{
-            transform: `translateY(${Math.min(pullDistance, 64)}px)`,
-            opacity: pullDistance > 8 || isRefreshing ? 1 : 0,
-          }"
-        >
-          <RefreshCw :size="14" :class="isRefreshing ? 'animate-spin text-accent' : 'text-accent/70'" />
-          <span>{{ isRefreshing ? $tv('Actualizando...') : isReady ? $tv('Suelta para actualizar') : $tv('Desliza para actualizar') }}</span>
-        </div>
-      </div>
-
-      <!-- 滚动容器保持稳定，只切换内部页面；否则切 Tab 后下拉刷新手势会绑在已移除的旧节点上 -->
+      <!-- 刷新入口放在各页面标题栏；这里只保留稳定的滚动容器 -->
       <div
         ref="scrollContainer"
         class="absolute inset-0 overflow-y-auto overscroll-y-contain pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
@@ -90,7 +76,6 @@ import {
   FileText,
   Users,
   Settings,
-  RefreshCw,
 } from "lucide-vue-next";
 import { useTheme } from "../composables/useTheme";
 import { usePlugins } from "../composables/usePlugins";
@@ -103,7 +88,6 @@ import MobileClientsView from "./MobileClientsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
-import { usePullToRefresh } from "../composables/usePullToRefresh";
 
 useTheme();
 
@@ -111,15 +95,17 @@ const scrollContainer = ref(null);
 const currentViewRef = ref(null);
 
 const refreshCurrentView = async () => {
-  const view = currentViewRef.value;
-  if (view && typeof view.refresh === "function") {
-    await view.refresh();
-    return;
+  try {
+    const view = currentViewRef.value;
+    if (view && typeof view.refresh === "function") {
+      await view.refresh();
+      return;
+    }
+    window.dispatchEvent(new Event("mobile-refresh"));
+  } catch (error) {
+    console.error("Mobile refresh failed", error);
   }
-  window.dispatchEvent(new Event("mobile-refresh"));
 };
-
-const { pullDistance, isRefreshing, isReady } = usePullToRefresh(scrollContainer, refreshCurrentView);
 
 const scrollToTop = () => {
   const container = scrollContainer.value;
@@ -148,6 +134,25 @@ onMounted(() => {
 });
 onUnmounted(() => {
   document.removeEventListener("click", handleTopEdgeTap, true);
+});
+
+// 从后台回到前台时静默刷新当前页；短暂切换不触发，避免打断输入和详情操作
+let hiddenAt = 0;
+const handleVisibilityChange = () => {
+  if (document.visibilityState === "hidden") {
+    hiddenAt = Date.now();
+    return;
+  }
+  if (!hiddenAt || Date.now() - hiddenAt < 5000) return;
+  hiddenAt = 0;
+  refreshCurrentView();
+};
+
+onMounted(() => {
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+});
+onUnmounted(() => {
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 
 const handleTabChange = (key) => {
