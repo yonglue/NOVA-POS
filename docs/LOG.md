@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-21 CI 收口：恢复体积检查脚本 + 对齐迁移漂移
+- 恢复 `scripts/check_bundle_size.py`（快照时遗漏）；前端 `npm run build` 通过，gzip 首屏 49.5 KB / 全量 JS 692.9 KB，低于 120 / 700 上限。
+- 模型 6 个长文本字段显式使用 `Text`（商品/客户/供应商 `search_words`、采购备注与收货快照、订单送货地址），与既有迁移一致。
+- 新增迁移 `a7c1e3b5d9f2`：回填并收紧两张核销明细表的 `created_at`，清理冗余 `ix_cpa_effective` / `ix_spa_effective` 索引。
+- 验证：临时 PostgreSQL 从空库 `alembic upgrade head` 后 `alembic check` 返回 “No new upgrade operations detected”；后端全量 `334 passed, 4 skipped`。
+- 当前迁移 36 个，HEAD `a7c1e3b5d9f2`。
+
 ### 2026-11-21 商品导入宽容性收紧
 - 表头归一化：`Código/código/CODIGO/Codigo Producto/Referencia` 等大小写、重音、空格差异均可识别；仍兼容旧 `N° OEM`、`OEM编号`。
 - CSV 自动识别逗号、分号、Tab 分隔；`Precio Venta` 支持 `10,50` 这类小数逗号。

@@ -13,7 +13,7 @@
 当前分支：feat/refactor-procurement-ui-main
 当前 PR：#1 https://github.com/yonglue/TOS-ERP/pull/1（base main）
 当前版本：4.5.0
-迁移：35 个版本，BASE 8d4738dec4d2，HEAD b4f6a8c0d2e1
+迁移：36 个版本，BASE 8d4738dec4d2，HEAD a7c1e3b5d9f2
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
 

@@ -86,7 +86,7 @@ class Product(SQLModel, table=True):
     mayorista_price: float = Field(default=0.0)
     barcode: Optional[str] = Field(default=None)
     # 搜索索引词串：小写/去重音/数字字母切分后拼接，由 before_flush 自动维护
-    search_words: Optional[str] = Field(default=None)
+    search_words: Optional[str] = Field(default=None, sa_column=Column(Text))
     # 软删除/归档：有历史流水的商品不能物理删除，只能隐藏
     is_active: bool = Field(default=True, index=True)
 
@@ -152,7 +152,7 @@ class Client(SQLModel, table=True):
     payment_terms: int = Field(default=30, sa_column_kwargs={"server_default": "30"}) # 账期天数
 
     # 搜索索引词串（姓名/店名/电话/税号/编号），由 before_flush 自动维护
-    search_words: Optional[str] = Field(default=None)
+    search_words: Optional[str] = Field(default=None, sa_column=Column(Text))
 
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
@@ -231,7 +231,7 @@ class Supplier(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     )
     # 搜索索引词串（名称/联系人/电话/地址），由 before_flush 自动维护
-    search_words: Optional[str] = Field(default=None)
+    search_words: Optional[str] = Field(default=None, sa_column=Column(Text))
 
     purchase_orders: List["PurchaseOrder"] = Relationship(back_populates="supplier")
 
@@ -256,9 +256,9 @@ class PurchaseOrder(SQLModel, table=True):
     expected_date: Optional[date] = Field(default=None)          # 预计到货日
     payment_terms_days: int = Field(default=30)                  # 下单时账期快照
     supplier_invoice_no: Optional[str] = Field(default=None, max_length=100)
-    notes: Optional[str] = Field(default=None)
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text))
     items_json: str
-    received_items_json: Optional[str] = Field(default=None)
+    received_items_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     )
@@ -319,7 +319,7 @@ class Order(SQLModel, table=True):
     # ── 批发单据（POS 现结单为 None）──────────────────────────────
     payment_terms_days: Optional[int] = Field(default=None)   # 本单账期，覆盖客户档案
     delivery_date: Optional[date] = Field(default=None)       # 约定送货日
-    delivery_address: Optional[str] = Field(default=None)     # 送货地址
+    delivery_address: Optional[str] = Field(default=None, sa_column=Column(Text))     # 送货地址
     client_ref: Optional[str] = Field(default=None, max_length=100)  # 客户订单号/PO
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
