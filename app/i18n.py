@@ -455,6 +455,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": "CSV 表头错误: 未找到 'Código'。请下载标准模板",
         "en": "Invalid CSV header: 'Código' not found. Download the standard template",
     },
+    'EXPORT_NAME_HEADER': {
+        "es": "Encabezado incorrecto: falta la columna 'Nombre'. Descargue la plantilla estándar",
+        "zh": "表头错误: 缺少 'Nombre' 列。请下载标准模板",
+        "en": "Invalid header: 'Nombre' column missing. Download the standard template",
+    },
+    'EXPORT_XLS_UNSUPPORTED': {
+        "es": "El formato .xls antiguo no es compatible; guarde el archivo como .xlsx o CSV",
+        "zh": "不支持旧版 .xls 格式；请另存为 .xlsx 或 CSV",
+        "en": "Legacy .xls format is not supported; save the file as .xlsx or CSV",
+    },
     'EXPORT_PARSE_FAILED': {
         "es": 'Error al analizar archivo: {error}',
         "zh": '解析文件失败: {error}',

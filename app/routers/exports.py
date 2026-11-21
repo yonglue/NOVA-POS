@@ -3,6 +3,7 @@
 import csv
 import io
 import re
+import unicodedata
 
 from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -28,8 +29,21 @@ router = APIRouter(tags=["导入导出"])
 # 新版导出统一使用“Código”；同时保留旧 OEM 表头别名，避免历史 Excel/CSV 模板失效。
 PART_CODE_HEADERS = (
     "Código", "Codigo", "Código Producto", "Codigo Producto", "Referencia",
+    "Código Artículo", "Codigo Articulo", "SKU",
     "N° OEM", "OEM编号", "oem", "OEM", "OEM 编码",
 )
+PART_NAME_HEADERS = ("Nombre", "商品名称", "name", "Name", "Producto", "Descripción", "Descripcion")
+
+
+def _norm_key(value) -> str:
+    """表头/字段归一化：去重音、大小写、空格和符号，中文保留。"""
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", text)
+
+
+_PART_CODE_KEYS = {_norm_key(h) for h in PART_CODE_HEADERS}
+_PART_NAME_KEYS = {_norm_key(h) for h in PART_NAME_HEADERS}
 
 
 def _csv_response(rows, header, filename: str) -> StreamingResponse:
@@ -396,22 +410,35 @@ async def import_parts_csv(
 
     rows: list[dict] = []
     try:
-        if filename.endswith((".xlsx", ".xls")):
+        if filename.endswith(".xls") and not filename.endswith(".xlsx"):
+            raise HTTPException(status_code=400, detail=t("EXPORT_XLS_UNSUPPORTED"))
+        if filename.endswith(".xlsx"):
             wb = load_workbook(io.BytesIO(contents), data_only=True)
             ws = wb.active
             headers = [str(cell.value).strip() if cell.value else "" for cell in ws[1]]
-            if not any(h in headers for h in PART_CODE_HEADERS):
+            header_keys = {_norm_key(h) for h in headers}
+            if not (_PART_CODE_KEYS & header_keys):
                 raise HTTPException(status_code=400, detail=t("EXPORT_EXCEL_HEADER"))
+            if not (_PART_NAME_KEYS & header_keys):
+                raise HTTPException(status_code=400, detail=t("EXPORT_NAME_HEADER"))
             for row in ws.iter_rows(min_row=2, values_only=True):
                 if not any(row):
                     continue
                 rows.append(dict(zip(headers, row)))
         else:
             decoded = contents.decode("utf-8-sig", errors="ignore")
-            reader = csv.DictReader(io.StringIO(decoded))
+            sample = decoded[:2048]
+            comma_count = sample.count(",")
+            semicolon_count = sample.count(";")
+            tab_count = sample.count("\t")
+            delimiter = "\t" if tab_count > max(comma_count, semicolon_count) else (";" if semicolon_count > comma_count else ",")
+            reader = csv.DictReader(io.StringIO(decoded), delimiter=delimiter)
             fieldnames = [f.strip() for f in reader.fieldnames] if reader.fieldnames else []
-            if not any(h in fieldnames for h in PART_CODE_HEADERS):
+            header_keys = {_norm_key(h) for h in fieldnames}
+            if not (_PART_CODE_KEYS & header_keys):
                 raise HTTPException(status_code=400, detail=t("EXPORT_CSV_HEADER"))
+            if not (_PART_NAME_KEYS & header_keys):
+                raise HTTPException(status_code=400, detail=t("EXPORT_NAME_HEADER"))
             for r in reader:
                 if any(r.values()):
                     rows.append(r)
@@ -424,21 +451,15 @@ async def import_parts_csv(
         raise HTTPException(status_code=400, detail=t("EXPORT_NO_ROWS"))
 
     def safe_float(val):
-        try:
-            return float(str(val).replace(",", ".").replace(" ", "") or 0.0)
-        except Exception:
-            return 0.0
+        return float(str(val).replace(",", ".").replace(" ", ""))
 
     def safe_int(val):
-        try:
-            return int(float(str(val).replace(",", ".").replace(" ", "") or 0))
-        except Exception:
-            return 0
+        return int(float(str(val).replace(",", ".").replace(" ", "")))
 
     def _ci(row, key):
-        target = str(key).strip().lower()
+        target = _norm_key(key)
         for k, v in row.items():
-            if k is not None and str(k).strip().lower() == target:
+            if k is not None and _norm_key(k) == target:
                 return v
         return None
 
@@ -449,51 +470,116 @@ async def import_parts_csv(
                 return v
         return default
 
+    def _number(row, names, default, cast, label, *, minimum=None, maximum=None):
+        raw = _pick(row, *names, default=None)
+        if raw is None:
+            return default, None
+        try:
+            value = cast(raw)
+        except Exception:
+            return None, f"{label} inválido: {raw}"
+        if minimum is not None and value < minimum:
+            return None, f"{label} no puede ser negativo: {raw}"
+        if maximum is not None and value > maximum:
+            return None, f"{label} fuera de rango: {raw}"
+        return value, None
+
     created_count = 0
     updated_count = 0
     skipped_count = 0
     stock_adjusted_count = 0
     errors: list[str] = []
     preview: list[dict] = []
+    seen_rows: dict[tuple[str, str], int] = {}
+    max_errors = 20
+
+    def add_error(message: str) -> None:
+        if len(errors) < max_errors:
+            errors.append(message)
 
     for idx, row in enumerate(rows, start=2):
         oem = str(_pick(row, *PART_CODE_HEADERS)).strip()
-        name = str(_pick(row, "Nombre", "商品名称", "name", "Name")).strip()
+        name = str(_pick(row, *PART_NAME_HEADERS)).strip()
         if not oem or not name:
             skipped_count += 1
-            if len(errors) < 5:
-                errors.append(f"Fila {idx}: falta Código o Nombre")
+            add_error(f"Fila {idx}: falta Código o Nombre")
             continue
 
+        brand = str(_pick(row, "Marca", "品牌", "brand", default="GENERAL")).strip() or "GENERAL"
+        row_key = (_norm_key(oem), _norm_key(brand))
+        if row_key in seen_rows:
+            skipped_count += 1
+            add_error(
+                f"Fila {idx}: Código + Marca repetido en el archivo "
+                f"(ya aparece en fila {seen_rows[row_key]}); se omite"
+            )
+            continue
+        seen_rows[row_key] = idx
+
+        row_errors: list[str] = []
         stock_raw = _pick(row, "Stock", "库存", "stock", default=None)
         stock_provided = stock_raw is not None
-        stock_val = safe_int(stock_raw) if stock_provided else 0
-        brand = str(_pick(row, "Marca", "品牌", "brand", default="GENERAL")).strip() or "GENERAL"
+        stock_val, err = _number(row, ("Stock", "库存", "stock"), 0, safe_int, "Stock", minimum=0)
+        if err:
+            row_errors.append(err)
+
         category = str(_pick(row, "Categoría", "分类", "category", default="Sin categoría")).strip() or "Sin categoría"
         bin_loc = str(_pick(row, "Ubicación", "货位", "bin_location", default="")).strip()
         cross_refs = str(_pick(row, "Ref. Cruzada", "交叉参考", "cross_references", default="")).strip()
 
+        price, err = _number(row, ("Precio Venta (USD)", "零售价 (USD)", "price"), 0.0, safe_float, "Precio Venta", minimum=0)
+        if err:
+            row_errors.append(err)
+        cost_price, err = _number(row, ("Precio Compra (USD)", "成本价 (USD)", "cost_price"), 0.0, safe_float, "Precio Compra", minimum=0)
+        if err:
+            row_errors.append(err)
+        mayorista_price, err = _number(row, ("Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"), 0.0, safe_float, "Precio Mayorista", minimum=0)
+        if err:
+            row_errors.append(err)
+        taller_price, err = _number(row, ("Precio Especial (USD)", "特价 (USD)", "taller_price"), 0.0, safe_float, "Precio Especial", minimum=0)
+        if err:
+            row_errors.append(err)
+        tax_raw, err = _number(row, ("IVA (%)", "IVA", "税率 (%)", "税率", "tax_rate"), 0.16, safe_float, "IVA", minimum=0, maximum=100)
+        if err:
+            row_errors.append(err)
+        tax_rate = (tax_raw / 100 if tax_raw > 1 else tax_raw) if tax_raw is not None else None
+        if tax_rate is not None and not (0 <= tax_rate <= 1):
+            row_errors.append(f"IVA fuera de rango: {tax_raw}")
+        packaging_qty, err = _number(row, ("Unidades por empaque", "每包装数量", "packaging_qty"), 1, safe_int, "Unidades por empaque", minimum=1)
+        if err:
+            row_errors.append(err)
+        min_stock, err = _number(row, ("Punto de reposición", "补货线", "min_stock"), 0, safe_int, "Punto de reposición", minimum=0)
+        if err:
+            row_errors.append(err)
+        max_stock, err = _number(row, ("Stock máximo", "最大库存", "max_stock"), 9999, safe_int, "Stock máximo", minimum=0)
+        if err:
+            row_errors.append(err)
+        if max_stock == 0:
+            max_stock = 9999
+
         # 空白单元格不代表“清空”，只更新文件里真正提供了值的字段
-        def _num(names, default, cast):
-            raw = _pick(row, *names, default=None)
-            return default if raw is None else cast(raw)
+        if row_errors:
+            skipped_count += 1
+            for message in row_errors:
+                add_error(f"Fila {idx}: {message}")
+            continue
 
         data = {
             "name": name,
             "category": category,
-            "price": _num(("Precio Venta (USD)", "零售价 (USD)", "price"), 0.0, safe_float),
-            "cost_price": _num(("Precio Compra (USD)", "成本价 (USD)", "cost_price"), 0.0, safe_float),
-            "mayorista_price": _num(("Precio Mayorista (USD)", "批发价 (USD)", "mayorista_price"), 0.0, safe_float),
-            "taller_price": _num(("Precio Especial (USD)", "特价 (USD)", "taller_price"), 0.0, safe_float),
-            "tax_rate": (lambda v: v / 100 if v > 1 else v)(_num(("IVA (%)", "IVA", "税率 (%)", "税率", "tax_rate"), 0.16, safe_float)),
+            "price": price,
+            "cost_price": cost_price,
+            "mayorista_price": mayorista_price,
+            "taller_price": taller_price,
+            "tax_rate": tax_rate,
             "base_unit": str(_pick(row, "Unidad de venta", "销售单位", "base_unit", default="Unidad")).strip() or "Unidad",
             "packaging_unit": str(_pick(row, "Empaque", "包装", "packaging_unit", default="Unidad")).strip() or "Unidad",
-            "packaging_qty": _num(("Unidades por empaque", "每包装数量", "packaging_qty"), 1, safe_int) or 1,
+            "packaging_qty": packaging_qty,
             "bin_location": bin_loc,
             "cross_references": cross_refs,
             "barcode": str(_pick(row, "Código de barras", "条码", "barcode", default="")).strip() or None,
-            "min_stock": _num(("Punto de reposición", "补货线", "min_stock"), 0, safe_int),
-            "max_stock": _num(("Stock máximo", "最大库存", "max_stock"), 9999, safe_int) or 9999,
+            "min_stock": min_stock,
+            "max_stock": max_stock,
         }
 
         existing = session.exec(
@@ -579,6 +665,7 @@ async def import_parts_csv(
             "updated_count": updated_count,
             "skipped_count": skipped_count,
             "stock_adjusted_count": stock_adjusted_count,
+            "has_errors": bool(errors),
             "errors": errors,
             "preview": preview[:20],
             "total": created_count + updated_count + skipped_count,
@@ -598,7 +685,8 @@ async def import_parts_csv(
     )
 
     return {
-        "status": "success",
+        "status": "success_with_errors" if errors else "success",
+        "has_errors": bool(errors),
         "dry_run": False,
         "update_stock": update_stock,
         "imported_count": created_count + updated_count,
