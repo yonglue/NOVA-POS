@@ -247,7 +247,7 @@ const props = defineProps({
   clearable: { type: Boolean, default: true },
   includeAll: { type: Boolean, default: true },
   testId: { type: String, default: "date-range" },
-  panelZ: { type: Number, default: 80 },
+  panelZ: { type: Number, default: 1000 }, // 高于 DialogShell 的 200/201，日期面板不能落到弹窗后面
 });
 
 const emit = defineEmits(["update:startDate", "update:endDate", "change"]);
