@@ -17,7 +17,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from app.i18n import t
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
@@ -27,6 +27,7 @@ from app.services.search import search_clauses
 from app.deps import Actor, get_current_actor, RequirePermission
 from app.models import Product, InventoryTransaction, OrderItem
 from app.services.audit import log_action
+from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.data_visibility import (
     can_read_cost,
     serialize_product,
@@ -59,8 +60,11 @@ def _to_decimal(value, field: str, default: str = "0") -> Decimal:
 def _ensure_unique_oem_brand(
     session: Session, oem: str, brand: str, exclude_id: Optional[int] = None
 ) -> None:
-    """(oem, brand) 是库存唯一键，重复建档会让按 OEM 的批量操作再次出现歧义。"""
-    stmt = select(Product).where(Product.oem == oem, Product.brand == brand)
+    """(oem, brand) 是库存唯一键；比较大小写不敏感，避免 abc/ABC 双档。"""
+    stmt = select(Product).where(
+        func.upper(func.trim(Product.oem)) == oem,
+        func.upper(func.trim(Product.brand)) == brand,
+    )
     if exclude_id is not None:
         stmt = stmt.where(Product.id != exclude_id)
     if session.exec(stmt).first():
@@ -166,9 +170,9 @@ def get_product_units(
 
 def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor, session: Session):
     """create_part 的核心逻辑（multipart 与 JSON 两个端点共享）。"""
-    oem = payload.oem
+    oem = normalize_product_code(payload.oem)
     name = payload.name
-    brand = payload.brand
+    brand = normalize_brand(payload.brand)
     category = payload.category
     stock = payload.stock
     price = payload.price
@@ -280,9 +284,9 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
     new_image_paths = None  → 不动图片
     new_image_paths = [...]  → 替换为新列表（空列表=清空）
     """
-    oem = payload.oem
+    oem = normalize_product_code(payload.oem)
     name = payload.name
-    brand = payload.brand
+    brand = normalize_brand(payload.brand)
     category = payload.category
     stock = payload.stock
     price = payload.price
@@ -667,8 +671,6 @@ def update_batch_price(
 # 新增：分类管理 (Category / Departamento)
 # ==========================================
 from app.models import Category
-from sqlalchemy import func
-
 class CategoryPayload(BaseModel):
     name: str
 

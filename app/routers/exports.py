@@ -22,6 +22,7 @@ from app.models import AuditLog, Product, Client, InventoryTransaction, Quotatio
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
+from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.search import search_clauses
 
 router = APIRouter(tags=["导入导出"])
@@ -498,14 +499,14 @@ async def import_parts_csv(
             errors.append(message)
 
     for idx, row in enumerate(rows, start=2):
-        oem = str(_pick(row, *PART_CODE_HEADERS)).strip()
+        oem = normalize_product_code(_pick(row, *PART_CODE_HEADERS))
         name = str(_pick(row, *PART_NAME_HEADERS)).strip()
         if not oem or not name:
             skipped_count += 1
             add_error(f"Fila {idx}: falta Código o Nombre")
             continue
 
-        brand = str(_pick(row, "Marca", "品牌", "brand", default="GENERAL")).strip() or "GENERAL"
+        brand = normalize_brand(_pick(row, "Marca", "品牌", "brand", default="GENERAL"))
         row_key = (_norm_key(oem), _norm_key(brand))
         if row_key in seen_rows:
             skipped_count += 1
@@ -583,11 +584,16 @@ async def import_parts_csv(
         }
 
         existing = session.exec(
-            select(Product).where(Product.oem == oem, Product.brand == brand)
+            select(Product).where(
+                func.upper(func.trim(Product.oem)) == oem,
+                func.upper(func.trim(Product.brand)) == brand,
+            )
         ).first()
 
         if existing:
-            # 名称与分类必填；其余字段为空时保持原值，避免导入“清空”主数据
+            # 名称与分类必填；编码/品牌统一大写，其余空字段保持原值，避免导入“清空”主数据
+            existing.oem = oem
+            existing.brand = brand
             existing.name = name
             existing.category = category
             provided = {
