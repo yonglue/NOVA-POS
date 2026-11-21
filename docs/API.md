@@ -1,0 +1,140 @@
+# API — 接口分组与鉴权
+
+最后核对：2026-11-21（对照 `app/main.py` 的 `include_router` 与 `app/routers/`）
+
+## 入口
+
+- 应用：`app.main:app`
+- OpenAPI：`GET /openapi.json`
+- Swagger UI：`GET /docs`
+- 健康检查：`GET /api/health`
+- 版本：`GET /api/system/version`
+
+所有 `/api/*`（登录、初始化、License 状态、健康检查等公开端点除外）都需要 `Authorization: Bearer <token>`。权限用 `RequirePermission("...")` / `get_current_actor` 实现；常见权限：
+
+`pos:access`、`pos:discount`、`parts:view`、`parts:manage`、`parts:import`、`clients:view`、`procurement:view`、`quotations:export`、`financial:view`、`shift:report`、`users:manage`、`settings:manage`、`db:maintenance`、`data:cost_view`、`data:profit_view`。
+
+## 认证与初始化
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/auth/login` | 登录，返回 Bearer token |
+| GET | `/api/auth/me` | 当前账号与权限 |
+| GET | `/api/auth/setup-status` | 是否首次 Setup |
+| POST | `/api/auth/setup` | 创建首个超级管理员 |
+| POST | `/api/auth/reset-admin` | 用安全 PIN 重置 admin |
+| PUT | `/api/auth/password` | 修改自己的密码 |
+| GET/POST/PUT/DELETE | `/api/staff...` | 员工账号与权限 |
+
+## POS / 销售
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/pos/orders` | 创建销售/赊账订单；`request_id` 幂等 |
+| GET | `/api/pos/orders` | 销售历史；支持日期/客户/状态/搜索 |
+| GET | `/api/pos/orders/paginated` | POS 历史分页 |
+| POST | `/api/pos/orders/{id}/refund` | 退货退款 |
+| GET | `/api/pos/orders/{id}/delivery-note` | 送货单 PDF（只印数量） |
+| GET | `/api/pos/receivables/overdue` | 逾期应收汇总；`as_of` 可选 |
+| POST | `/api/pos/shift-handover` | 交班/关账，生成 Cierre Z |
+| GET | `/api/pos/shift-records` | 关账历史 |
+| GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF |
+| GET/POST/DELETE | `/api/held-orders...` | 挂单池 |
+
+## 商品 / 库存
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/parts`、`/api/parts/paginated` | 商品列表 / 分页 |
+| GET | `/api/parts/search` | POS/全局搜索（前缀 + 打分） |
+| POST | `/api/parts/json` | 新建商品 |
+| PUT | `/api/parts/{id}/json` | 编辑商品 |
+| POST | `/api/parts/{id}/images` | 图片合并上传（`keep_paths` + `files`） |
+| DELETE | `/api/parts/{id}` | 删除商品 |
+| POST | `/api/parts/batch-price` | 批量调价 |
+| GET | `/api/parts/price-history` | 价格调整历史 |
+| GET/POST | `/api/categories`、`/api/units` | 分类 / 单位 |
+| GET | `/api/procurement/suggestions` | 补货建议 |
+| POST | `/api/inventory/batch-movements` | 批量出入库 |
+| POST | `/api/inventory/audit` | 库存盘点调整 |
+| POST | `/api/inventory/stock-in` | 扫码入库 |
+| GET/POST/DELETE | `/api/transactions...` | 库存流水 |
+
+## 采购 / 供应商
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST/PUT/DELETE | `/api/suppliers...` | 供应商 CRUD |
+| POST | `/api/suppliers/{id}/pay` | 供应商付款 |
+| GET | `/api/suppliers/{id}/statement` | 对账单 |
+| GET | `/api/suppliers/aging-report` | 供应商账龄 |
+| GET/POST | `/api/purchase-orders` | 采购单列表 / 新建 |
+| PUT | `/api/purchase-orders/{id}/cancel` | 取消采购单 |
+| POST | `/api/purchase-orders/{id}/receive` | 收货 |
+| GET | `/api/purchase-orders/{id}/pdf` | 采购单 A4 PDF |
+
+## 客户 / 应收
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST/PUT/DELETE | `/api/clients...` | 客户 CRUD |
+| GET | `/api/clients/paginated` | 客户分页 |
+| POST | `/api/clients/repay` | 客户还款；FIFO / 指定订单 |
+| GET | `/api/clients/analytics/debt-summary` | 欠款汇总 |
+| GET | `/api/clients/{client_name}/unpaid-orders` | 未付订单 |
+| GET | `/api/clients/{id}/statement` | 对账单 PDF |
+| GET | `/api/clients/{id}/statement-data` | 对账单数据 |
+| GET | `/api/clients/{id}/aging` | 客户账龄 |
+| GET | `/api/finance/aging-summary` | 应收/应付账龄汇总 |
+
+## 报价
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST | `/api/quotations`、`/api/quotations/generate` | 列表 / 生成 |
+| DELETE | `/api/quotations/{id}` | 删除 |
+| POST | `/api/quotations/{id}/mark-converted` | 标记已转销售 |
+| GET | `/api/quotation/pdf/download`、`/api/quotations/download/{id}` | 报价 PDF |
+
+## 财务 / 报表 / 导出
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST/PUT/DELETE | `/api/expenses...` | 费用 |
+| GET | `/api/dashboard/stats`、`/api/dashboard/collections` | 首页统计 / 回款 |
+| GET | `/api/financial/analytics` | 财务分析 |
+| GET | `/api/sales/overview` | 销售汇总 |
+| GET | `/api/reports/dashboard-summary` | 报表中心汇总 |
+| GET | `/api/reports/trend-7days` | 趋势 |
+| GET | `/api/reports/daily-close` | 日结/关账理论值（含 BCV、IVA、IGTF、单数） |
+| GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据 |
+| GET | `/api/export/reportes` | 报表导出 |
+| GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |
+| POST | `/api/import/parts` | 商品导入 |
+| GET/POST | `/api/import/template/...`、`/api/import/clients`、`/api/import/suppliers` | 导入模板与客户/供应商导入 |
+
+## 系统 / 备份 / License
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST | `/api/settings` | 公司资料、退款/采购阈值 |
+| GET/POST | `/api/settings/bcv-rate` | BCV 汇率 |
+| POST | `/api/settings/cleanup` | 清理旧数据 |
+| GET | `/api/audit-logs` | 操作日志 |
+| POST | `/api/backup/trigger` | 立即备份 |
+| GET | `/api/backup/list`、`/api/backup/status`、`/api/backup/restore-status` | 备份列表/状态 |
+| GET | `/api/backup/download/{filename}` | 下载加密备份 |
+| POST | `/api/backup/upload-restore`、`/api/backup/restore/{filename}` | 恢复 |
+| GET | `/api/license/status`、`/api/license/machine_id` | 授权状态 / 机器码 |
+| POST | `/api/license/activate` | 激活 License |
+
+## 打印机（暂停）
+
+`app/routers/printer.py` 仍注册 `/api/printer/status`、`/api/printer/test`、`/api/printer/receipt`，但前端打印代理已停用（`PRINT_ENABLED=false`），实际小票走浏览器 `window.print()`。不要在新代码中依赖这些端点。
+
+## 约定
+
+- 金额：JSON 用字符串/数字均可，后端按 `Decimal` 校验；前端传值前截断到 4 位。
+- 幂等：下单必须带 `request_id`；重复请求返回已存在订单。
+- 错误：业务错误返回 `detail`；422 由前端统一转为可读提示。
+- 分页：`page` / `page_size` / `q`；列表用 `search_clauses`，搜索面板用打分接口。

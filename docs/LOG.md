@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-20
+最后核对：2026-11-21
 
 ## 当前版本
 - 后端 `4.5.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,20 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-11-21 文档全量校准 + POS 命名/日期弹层收口
+- 全项目文档按当前代码重写/补注：`README.md`、`docs/README.md`、`ARCHITECTURE.md`、`HANDBOOK.md`、`FRONTEND_GUIDELINES.md`、`USER_GUIDE.md`、`DATA_TOOLS.md`、`OPERATIONS.md`、`API.md`、`NEW_CHAT_PROMPT.md`、`frontend/README.md`。
+- 修正过期事实：Alembic 迁移数改为 **35**、HEAD `b4f6a8c0d2e1`；插件注册实际是 `ProductsPlugin` + `FmcgPlugin`，路由方法为空、实际路由仍由 `app/main.py` 直接 include；`main` 与当前分支有共同祖先 `60b12fd`。
+- POS 显示命名：侧边栏/首页入口保持 `Facturación`；进入 POS 后页面标题 `Detal`；批发按钮 `Mayor`；退出 `Salir de Detal`；批发退出 `¿Salir de Mayor?`。客户类型内部值 `Regular / Mayorista / Especial` 不变。
+- 日期弹层：`panelZ=1000`；外层 `pointer-events-none` + 面板 `pointer-events-auto`；`document` capture `pointerdown` 关闭外部点击；`window` capture `keydown` 关闭 Esc 并阻止冒泡；面板加 `data-erp-floating-layer`，`DialogShell` 忽略其外部事件，点面板 `X` 不再关闭父弹窗。
+- 验证：真实 `BaseModal + BaseDateRange` 下，日期 `X`、Esc、点外部三条路径均只收起日期；`npm run build` 通过。提交 `68879a3`、`5474ee9`、`41e093a`。
+
+### 2026-11-21 脚本瘦身 + seed 进度条
+- 删除 `seed_huge_data.py`、`stop.sh`、`generate_key.py`、`scan-i18n-keys.mjs`、`drill_backup_restore.py`；`stop.sh` 合并为 `./scripts/start-dev.sh --stop`。
+- 保留 `db_data.py`、`seed_year_standard.py`、`factory_reset.py`、`db_restore_worker.py`、`start-dev.sh`、`start.sh`、`set_admin_password.py`、`make_license.py`、`get_machine_id.ps1`、`build_windows.ps1`。
+- seed 增加 `Operacion` / `Kardex` 进度条，修复小订单目标下 `daily_order_counts()` 死循环，去掉硬编码“600 productos”。
+- 临时 PG smoke 库 `tos_erp_seed_smoke` 以 120 单 / 30 采购 / 60 SKU 验证通过后删除；真实业务表未动。
+- 提交 `caf0c73`。
 
 ### 2026-11-20 Compras 页面重构（三 Tab 展示/操作统一）
 - 三个 Tab 统一为「独立工具栏卡片 + 独立表格卡片」：工具栏不再塞在表格卡片内，间距统一 `space-y-6`，与 Clientes / Gastos / Reportes 一致。
@@ -121,7 +135,7 @@
 
 ### 2026-11-17 文档一致化
 - 文档与代码对齐：迁移改为「25 个 / HEAD `8f2c4a6d9b1e` / BASE `8d4738dec4d2`」；字体文件名改为 `NotoSans-Regular.ttf` / `-Bold.ttf`（原文误写 `NotoSansSC-*`）
-- 打印代理改为「仓库已无后端代码、前端 `PRINT_ENABLED=false`」；FMCG 钱包统一表述为「已下线、表保留、`register_routes` 为 `pass`」
+- 打印代理改为「新交付包不含独立 PrintAgent.exe、前端 `PRINT_ENABLED=false`」；后端 `printer` 兼容路由仍保留。FMCG 钱包统一表述为「已下线、表保留、`register_routes` 为 `pass`」
 - HANDBOOK 踩坑按 A/B/C/D 四组重排（合计 22 条，原文标题写「12 条」）；OPERATIONS 补正 `TOSERP.spec` 检查项并标注 `scripts/get_machine_id.ps1` 缺失
 - 根 README 承接技术栈与启动步骤，`docs/README.md` 只做索引（原文「技术栈 → 根 README」原本悬空）
 

@@ -90,9 +90,9 @@ cd /Users/elias/tos-erp
 .venv/bin/python scripts/factory_reset.py --keep-files
 ```
 
-## 5. 注入标准数据
+## 5. 注入 `standard`
 
-适合：日常演示、培训、验收。生成一个完整的近一年业务库。
+适合：全量演示、培训、验收、报表/导出压力验证。**这个 profile 很大，不是日常小样机规模。**
 
 ```bash
 # 预演
@@ -161,10 +161,10 @@ cd /Users/elias/tos-erp
 
 | 参数 | 含义 | 默认 standard / huge |
 |---|---|---|
-| `--orders` | 销售单数量 | 4,500 / 30,000 |
-| `--purchase-orders` | 采购单数量 | 150 / 300 |
+| `--orders` | 销售单数量 | 450,000 / 30,000 |
+| `--purchase-orders` | 采购单数量 | 32,000 / 22,000 |
 | `--products-per-category` | 每类 SKU 数，共 12 类 | 50 / 100 |
-| `--clients` | 客户数量 | 80 / 200 |
+| `--clients` | 客户数量 | 60,000 / 45,000 |
 
 补充规则：
 
@@ -172,6 +172,29 @@ cd /Users/elias/tos-erp
 - 生成周期固定为“今天往前 365 天”，委内瑞拉时区 UTC-4。
 - 随机种子固定，同样参数下结果可复现。
 - `seed` 不删除 `backups/` 和 `uploads/`，只清业务表。
+- 小规模 smoke / UI 验收建议显式覆盖：
+
+```bash
+.venv/bin/python scripts/db_data.py seed \
+  --profile standard \
+  --orders 120 \
+  --purchase-orders 30 \
+  --products-per-category 5 \
+  --clients 60 \
+  --yes
+```
+
+这会生成约 60 SKU、120 销售单、30 采购单，通常比默认 `standard` 快几个数量级。
+
+### 7.1 低级脚本 `seed_year_standard.py`
+
+`scripts/seed_year_standard.py` 仍然可用，但它不是统一入口：
+
+- 无参数 + `--apply`：默认 4,500 销售 / 150 采购 / 50 SKU 每类 / 80 客户
+- 不带 `--apply`：只打印计划，不改库
+- 它会自己 TRUNCATE 业务表，因此不要在 `db_data.py seed` 之后再跑一次
+
+日常优先用 `db_data.py`；只有需要直接调该脚本的默认小规模，或调试生成器时才直接跑它。
 
 ## 8. 推荐操作流程
 
@@ -179,8 +202,15 @@ cd /Users/elias/tos-erp
 
 ```bash
 .venv/bin/python scripts/db_data.py status
-.venv/bin/python scripts/db_data.py seed --profile standard
-.venv/bin/python scripts/db_data.py seed --profile standard --yes
+
+# 小样机 / UI 验收
+.venv/bin/python scripts/db_data.py seed --profile standard \
+  --orders 120 --purchase-orders 30 --products-per-category 5 --clients 60
+.venv/bin/python scripts/db_data.py seed --profile standard \
+  --orders 120 --purchase-orders 30 --products-per-category 5 --clients 60 --yes
+
+# 全量验收才用默认 standard
+# .venv/bin/python scripts/db_data.py seed --profile standard --yes
 ```
 
 不需要先 `clear`，`seed` 会自己清业务表。
