@@ -620,7 +620,7 @@ const tExt = computed(() => {
     clientTypeMayorista: "Mayorista (Distribuidor)",
     clientTypeEspecial: "Especial",
     isSpecialTaxpayer: "Contribuyente Especial (Retención IVA)",
-    exitTitle: "¿Salir de Facturación?",
+    exitTitle: "¿Salir de Detal?",
     exitMsg: "Si sale ahora, la venta en curso se perderá.",
     toastStockError: "No hay stock suficiente.",
     toastHoldSuccess: "Venta pausada. Puede recuperarla en En espera.",
@@ -1828,7 +1828,7 @@ const handleCheckout = async () => {
   }
   if (amountOwedUsd.value > 0.009) {
     showToast(
-      localize("Para facturar, complete el pago. Las ventas a crédito se registran en Mayorista."),
+      localize("Para facturar, complete el pago. Las ventas a crédito se registran en Mayor."),
       "error",
     );
     return;

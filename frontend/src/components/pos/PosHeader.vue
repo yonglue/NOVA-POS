@@ -74,17 +74,17 @@ defineEmits([
         type="button"
         class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-warning bg-warning px-3 text-[11px] font-black text-white shadow-sm transition-colors hover:bg-warning/90 hover:border-warning"
         data-testid="pos-wholesale-btn"
-        :title="$tv('Pedido mayorista a crédito')"
+        :title="$tv('Pedido al mayor a crédito')"
         @click="$emit('open-wholesale')"
       >
         <Truck :size="14" />
-        {{ $tv("Mayorista") }}
+        {{ $tv("Mayor") }}
       </button>
       <button
         v-else
         type="button"
         class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-accent bg-accent px-3 text-[11px] font-black text-white shadow-sm transition-colors hover:bg-accent-hover hover:border-accent-hover"
-        :title="$tv('Volver a Facturación')"
+        :title="$tv('Volver a Detal')"
         @click="$emit('back-to-pos')"
       >
         <Store :size="14" />

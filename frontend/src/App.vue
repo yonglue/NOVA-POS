@@ -509,7 +509,7 @@ const pageTitles = {
   parts: { title: 'Inventario', desc: 'Gestiona los productos, existencias y movimientos.' },
   procurement: { title: 'Compras', desc: 'Gestión de proveedores y órdenes de compra.' },
   clients: { title: 'Clientes', desc: 'Directorio de clientes y cuentas por cobrar.' },
-  pos: { title: 'Facturación', desc: 'Emisión de facturas y cobro.' },
+  pos: { title: 'Detal', desc: 'Emisión de facturas y cobro.' },
   cash_register: { title: 'Cierre de Caja', desc: 'Arqueo y cierre de turno.' },
   audit_logs: { title: 'Auditoría', desc: 'Registro de acciones del sistema.' },
   staff: { title: 'Personal', desc: 'Gestión de empleados y permisos.' },

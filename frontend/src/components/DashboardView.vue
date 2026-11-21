@@ -351,7 +351,7 @@ const tExt = computed(() => {
     warningSub: "requieren reposición",
 
     quickNavTitle: "Navegación Rápida",
-    btnPos: "Facturación",
+    btnPos: "Detal",
     btnFinancial: "Finanzas",
     btnParts: "Inventario",
     btnClients: "Clientes",

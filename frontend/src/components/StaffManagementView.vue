@@ -272,9 +272,9 @@ const tExt = computed(() => {
 const permissionGroups = computed(() => {
   return [
     {
-      title: t.value.staff.permGroupPos || "Facturación y Caja",
+      title: t.value.staff.permGroupPos || "Detal y Caja",
       permissions: [
-        { key: "pos:access", label: localize("Acceder a Facturación") },
+        { key: "pos:access", label: localize("Acceder a Detal") },
         { key: "pos:checkout", label: localize("Cobrar y Facturar") },
         { key: "pos:refund", label: localize("Procesar devoluciones y reembolsos") },
         { key: "pos:hold", label: localize("Retener y recuperar pedidos") },

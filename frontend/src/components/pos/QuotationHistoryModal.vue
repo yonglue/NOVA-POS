@@ -69,7 +69,7 @@
             }}
           </span>
           <span class="text-[11px] text-muted">
-            {{ $tv("Las cotizaciones creadas en Facturación aparecerán aquí") }}
+            {{ $tv("Las cotizaciones creadas en Detal aparecerán aquí") }}
           </span>
         </div>
 

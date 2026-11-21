@@ -509,8 +509,8 @@ const submit = async () => {
     <ConfirmDialog
       :visible="exitConfirmVisible"
       icon="⚠"
-      :title="$tv('¿Salir de Mayorista?')"
-      :message="$tv('Volverá a Facturación. El pedido mayorista sin guardar se perderá.')"
+      :title="$tv('¿Salir de Mayor?')"
+      :message="$tv('Volverá a Detal. El pedido al mayor sin guardar se perderá.')"
       @cancel="exitConfirmVisible = false"
       @confirm="emit('close')"
     />

@@ -225,7 +225,7 @@ const isFullAccess = computed(() => {
 const PERMISSION_GROUPS = [
   {
     key: "pos",
-    title: "Facturación y Caja",
+    title: "Detal y Caja",
     permissions: [
       "pos:access",
       "pos:checkout",

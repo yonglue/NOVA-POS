@@ -53,7 +53,7 @@ defineEmits(["close"]);
 
 const tExt = computed(() =>
   localize({
-    title: "Atajos de Facturación",
+    title: "Atajos de Detal",
     sale: "Búsqueda y cliente",
     cash: "Ventas y cobros",
     payment: "Cobro",
