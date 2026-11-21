@@ -44,7 +44,7 @@
 
       <!-- 右侧：操作按钮 -->
       <div class="flex items-center gap-3 shrink-0">
-        <AppButton variant="secondary" size="md" :icon="Download" @click="handleExport">{{ tExt.exportExcel }}</AppButton>
+        <AppButton v-if="canViewCost" variant="secondary" size="md" :icon="Download" @click="handleExport">{{ tExt.exportExcel }}</AppButton>
         <AppButton v-if="canAdjustStock" variant="primary" size="md" :icon="Plus" @click="$emit('open-tx-modal')">{{ tExt.newTx }}</AppButton>
       </div>
     </div>
@@ -187,7 +187,7 @@
           </div>
         </div>
 
-        <div class="space-y-3">
+        <div v-if="canViewCost" class="space-y-3">
           <div class="flex justify-between items-center text-sm">
             <span class="text-muted"
               >{{ tExt.colQty }} × {{ tExt.colPrice }}</span
@@ -217,10 +217,9 @@
         <div class="pt-6">
           <AppButton
             v-if="currentTx.type !== 'REFUND'"
-            variant="ghost"
+            variant="danger"
             size="lg"
             block
-            class="text-danger bg-danger/10 hover:bg-danger/15"
             :icon="Trash2"
             @click="handleDeleteFromDrawer"
           >{{ tExt.btnDelete }} {{ tExt.docSuffix }}</AppButton>
@@ -257,6 +256,7 @@ const txStartDate = ref("");
 const txEndDate = ref("");
 const { hasPermission } = usePermissions();
 const canAdjustStock = hasPermission("parts:stock_adjust");
+const canViewCost = computed(() => hasPermission("data:cost_view"));
 
 import {
   ClipboardList,
@@ -336,10 +336,14 @@ const txColumns = computed(() => [
   { key: 'part_name', label: tExt.value.colName, headerClass: 'px-3', cellClass: 'px-3' },
   { key: 'type', label: tExt.value.colType, headerClass: 'px-3', cellClass: 'px-3' },
   { key: 'quantity', label: tExt.value.colQty, headerClass: 'px-3', cellClass: 'px-3' },
-  { key: 'unit_price', label: tExt.value.colPrice, headerClass: 'px-3', cellClass: 'px-3' },
-  { key: 'total_amount', label: tExt.value.colTotal, headerClass: 'px-3', cellClass: 'px-3' },
+  ...(canViewCost.value
+    ? [
+        { key: 'unit_price', label: tExt.value.colPrice, headerClass: 'px-3', cellClass: 'px-3' },
+        { key: 'total_amount', label: tExt.value.colTotal, headerClass: 'px-3', cellClass: 'px-3' },
+      ]
+    : []),
   { key: 'customer_or_supplier', label: tExt.value.colTarget, headerClass: 'px-3', cellClass: 'px-3' },
-  { key: 'action', label: tExt.value.colActions, headerClass: 'px-3 text-center', cellClass: 'px-3 text-center', align: 'center' },
+  { stickyRight: true, key: 'action', label: tExt.value.colActions, headerClass: 'px-3 text-center', cellClass: 'px-3 text-center', align: 'center' },
 ])
 
 const detailDrawerVisible = ref(false);

@@ -56,7 +56,7 @@
           </template>
 
           <template #cell-description="{ row: item }">
-            <span class="font-medium text-primary">{{ item.description || "-" }}</span>
+            <span class="font-medium text-primary block max-w-[180px] truncate" :title="item.description">{{ item.description || "-" }}</span>
           </template>
 
           <template #cell-amount="{ row: item }">
@@ -166,9 +166,9 @@
         <div class="flex gap-3 mt-8">
           
           <AppButton
-            variant="ghost"
+            variant="danger"
             size="lg"
-            class="flex-1 text-danger bg-danger/10 hover:bg-danger/15"
+            class="flex-1"
             write-action
             @click="deleteExpense(currentExpense?.id)"
           >{{ $tv('Eliminar') }}</AppButton>
@@ -449,6 +449,14 @@ const getCategoryLabel = (cat) => {
     "Flete": tExt.value.catLogistics,
     "Varios": tExt.value.catMisc,
     "Impuestos": tExt.value.catTaxes,
+    Transporte: localize("Transporte"),
+    Publicidad: localize("Publicidad"),
+    Suministros: localize("Suministros"),
+    Comunicaciones: localize("Comunicaciones"),
+    Mantenimiento: localize("Mantenimiento"),
+    Alquiler: tExt.value.catRent,
+    Servicios: tExt.value.catUtilities,
+    Varios: tExt.value.catMisc,
   };
   return map[cat] || cat;
 };
@@ -460,6 +468,13 @@ const getPaymentMethodLabel = (pm) => {
     Pago_Movil: tExt.value.pmPagoMovil,
     Card_POS: tExt.value.pmCardPos,
     Bank_Transfer: tExt.value.pmTransfer,
+    Transferencia: tExt.value.pmTransfer,
+    "Pago Móvil": tExt.value.pmPagoMovil,
+    "Pago Movil": tExt.value.pmPagoMovil,
+    "Efectivo USD": tExt.value.pmCashUsd,
+    "Efectivo Bs": tExt.value.pmCashBs,
+    "Efectivo Bs.": tExt.value.pmCashBs,
+    "Punto de Venta": tExt.value.pmCardPos,
     Zelle: "Zelle",
   };
   return map[pm] || pm;
@@ -485,14 +500,14 @@ const onExpenseDateChange = () => {
 };
 
 const expenseColumns = computed(() => [
-  { key: 'expense_date', label: tExt.value.colDate, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'expense_date', label: tExt.value.colDate, headerClass: 'px-3', cellClass: 'px-3 whitespace-nowrap' },
   { key: 'category', label: tExt.value.colCategory, headerClass: 'px-3', cellClass: 'px-3' },
   { key: 'description', label: tExt.value.colDesc, headerClass: 'px-3', cellClass: 'px-3' },
-  { key: 'amount', label: tExt.value.colAmount, headerClass: 'px-3', cellClass: 'px-3' },
-  { key: 'amount_usd', label: tExt.value.colAmountUsd, headerClass: 'px-3', cellClass: 'px-3' },
+  { key: 'amount', label: tExt.value.colAmount, headerClass: 'px-3', cellClass: 'px-3 whitespace-nowrap' },
+  { key: 'amount_usd', label: tExt.value.colAmountUsd, headerClass: 'px-3', cellClass: 'px-3 whitespace-nowrap' },
   { key: 'payment_method', label: tExt.value.colMethod, headerClass: 'px-3', cellClass: 'px-3 whitespace-nowrap' },
   { key: 'created_by', label: tExt.value.colUser, headerClass: 'px-3', cellClass: 'px-3' },
-  { key: 'action', label: t.value.common.actions, headerClass: 'px-3 text-center', cellClass: 'px-3 text-center whitespace-nowrap', align: 'center' },
+  { stickyRight: true, key: 'action', label: t.value.common.actions, headerClass: 'px-3 text-center', cellClass: 'px-3 text-center whitespace-nowrap', align: 'center' },
 ])
 
 const filteredExpenses = computed(() => {

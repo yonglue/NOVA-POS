@@ -29,9 +29,8 @@
         <!-- 批量删除按钮 -->
         <AppButton
           v-if="selectedIds.length > 0"
-          variant="ghost"
+          variant="danger-soft"
           size="md"
-          class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
           write-action
           :icon="Trash2"
           @click="batchDeleteModalVisible = true"
@@ -199,10 +198,9 @@
             />
             <AppButton
               v-if="hasPermission('clients:manage')"
-              variant="ghost"
+              variant="danger-soft"
               size="xs"
               icon-only
-              class="text-danger hover:bg-danger/10"
               :icon="Trash2"
               tooltip="Eliminar"
               @click="$emit('delete-client', c)"
@@ -270,9 +268,9 @@
           <template v-if="drawerMode === 'read'">
             <AppButton
               v-if="hasPermission('clients:manage')"
-              variant="ghost"
+              variant="danger"
               size="sm"
-              class="text-danger hover:bg-danger/10 mr-1"
+              class="mr-1"
               write-action
               @click.stop="onDeleteFromDrawer"
             >{{ $tv('Eliminar') }}</AppButton>
@@ -367,7 +365,7 @@
               <p
                 class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
-                {{ "Tienda" }}
+                {{ $tv("Tienda") }}
               </p>
               <p class="font-bold text-primary">
                 {{ currentClient?.store_name }}
@@ -434,7 +432,7 @@
               class="col-span-2 bg-surface-raised dark:bg-surface-raised p-3 rounded-xl border border-line"
             >
               <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
-                {{ "Plazo de Pago" }}
+                {{ $tv("Plazo de Pago") }}
               </p>
               <p class="text-base font-black text-primary">
                 {{ currentClient?.payment_terms || 30 }} {{ $tv('Días') }}
@@ -456,7 +454,7 @@
               <p
                 class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
-                {{ "Notas" }}
+                {{ $tv("Notas") }}
               </p>
               <p class="text-primary text-xs">{{ currentClient?.notes }}</p>
             </div>
@@ -705,6 +703,7 @@ import PageHeader from "./ui/PageHeader.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import { apiFetch, readApiError } from "../utils/api";
+import { filterByFuzzySearch } from "../utils/searchUtils";
 import { formatMoney, formatBsAmount } from "../utils/money";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
@@ -804,11 +803,11 @@ const tExt = computed(() => {
 
 const paymentMethods = computed(() => {
   return [
-    { value: "Cash_USD", label: "Efectivo USD" },
-    { value: "Cash_BS", label: "Efectivo Bs." },
+    { value: "Cash_USD", label: localize("Efectivo USD") },
+    { value: "Cash_BS", label: localize("Efectivo Bs.") },
     { value: "Pago_Movil", label: localize("Pago Móvil") },
-    { value: "Card_POS", label: "Punto de Venta" },
-    { value: "Bank_Transfer", label: "Transferencia" },
+    { value: "Card_POS", label: localize("Punto de Venta") },
+    { value: "Bank_Transfer", label: localize("Transferencia") },
     { value: "Zelle", label: "Zelle" },
   ];
 });
@@ -868,17 +867,13 @@ const filteredClients = computed(() => {
     result = result.filter(
       (c) => c.timestamp && c.timestamp.slice(0, 10) <= clientEndDate.value,
     );
-  // 原有的过滤逻辑保留
-
-  return props.clientsList.filter((c) => {
-    const q = props.clientSearchQuery?.toLowerCase() || "";
-    return (
-      !q ||
-      c.name.toLowerCase().includes(q) ||
-      (c.store_name && c.store_name.toLowerCase().includes(q)) ||
-      (c.rif_or_cedula && c.rif_or_cedula.toLowerCase().includes(q))
-    );
-  });
+  // 客户搜索支持拼写容错：peres → perez、bodega cemtral → bodega central
+  if (!props.clientSearchQuery?.trim()) return result;
+  return filterByFuzzySearch(
+    result,
+    props.clientSearchQuery,
+    ["name", "store_name", "rif_or_cedula", "phone", "client_code", "address"],
+  );
 });
 
 // 分页计算属性

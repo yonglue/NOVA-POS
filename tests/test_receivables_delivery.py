@@ -1,4 +1,4 @@
-"""应收逾期看板 + 送货单 PDF。"""
+"""应收逾期看板 + 订单 A4 交付单 PDF。"""
 
 from datetime import datetime, timedelta
 
@@ -88,7 +88,7 @@ def _settings(session: Session):
         session.commit()
 
 
-def test_delivery_note_pdf(client: TestClient, session: Session):
+def test_order_note_pdf_has_prices(client: TestClient, session: Session):
     _settings(session)
     c = _client(session, name="Cliente Entrega")
     order = _order(session, c, "A-000030", 240.0, 0.0, due_days=-1)
@@ -97,7 +97,7 @@ def test_delivery_note_pdf(client: TestClient, session: Session):
     )
     session.commit()
 
-    res = client.get(f"/api/pos/orders/{order.id}/delivery-note")
+    res = client.get(f"/api/quotations/download/{order.id}?source=order")
     assert res.status_code == 200, res.text
     assert res.headers["content-type"] == "application/pdf"
 
@@ -106,6 +106,5 @@ def test_delivery_note_pdf(client: TestClient, session: Session):
     assert "NOTA DE ENTREGA" in text
     assert "A-000030" in text
     assert "Cliente Entrega" in text
-    assert "Recibido por" in text
-    # 送货单不出金额
-    assert "$ " not in text
+    assert "$ 120.00" in text
+    assert "TOTAL USD:" in text

@@ -2,14 +2,14 @@
   <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
     <div class="relative z-10 bg-surface-raised flex flex-col min-h-screen">
       <!-- 顶部固定区 -->
-      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line">
-        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
+      <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-5 pb-3 pt-6 backdrop-blur-xl">
+        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
           <Users :size="18" class="text-accent shrink-0" />
           <span>{{ labels.title }}</span>
         </h1>
 
         <!-- 总欠款主卡 -->
-        <div class="bg-gradient-to-r from-danger to-danger/80 rounded-xl p-4 shadow-sm mb-4 flex items-center justify-between">
+        <div class="bg-gradient-to-r from-danger to-danger/80 rounded-xl p-4 shadow-sm flex items-center justify-between">
           <div>
             <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.totalReceivable }}</p>
             <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">{{ formatMoney(totalDebt) }}</h2>
@@ -323,7 +323,7 @@
                   <p class="text-[11px] text-muted font-mono mt-1">{{ pay.timestamp }}</p>
                   <p v-if="pay.notes" class="text-[10px] text-muted mt-1 opacity-70">{{ pay.notes }}</p>
                 </div>
-                <span class="text-[11px] font-bold text-success bg-success/20 px-2.5 py-1 rounded">{{ pay.payment_method }}</span>
+                <span class="text-[11px] font-bold text-success bg-success/20 px-2.5 py-1 rounded">{{ localize(pay.payment_method) }}</span>
               </div>
               <ListEndHint :has-data="clientPayments.length > 0" />
             </div>

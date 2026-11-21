@@ -65,6 +65,8 @@ END = datetime.now(VE_TZ).date()
 SEED = 20261118
 TARGET_ORDERS = 4500
 TARGET_POS = 150
+PRODUCTS_PER_CATEGORY = 50
+CLIENTS_TARGET = 80
 RATE_END = 900.0
 RATE_START = 60.0
 
@@ -284,7 +286,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
     for cat_index, category in enumerate(CATEGORY_CODES):
         cat_code = CATEGORY_CODES[category]
         parts = CATEGORY_PARTS[category]
-        for i in range(50):
+        for i in range(PRODUCTS_PER_CATEGORY):
             part = parts[i % len(parts)]
             brand = BRANDS[(cat_index * 7 + i * 3) % len(BRANDS)]
             vehicle = VEHICLES[(cat_index + i) % len(VEHICLES)]
@@ -396,7 +398,7 @@ def seed_suppliers_and_clients(session: Session) -> tuple[list[Supplier], list[C
 
     clients: list[Client] = []
     used_names = set()
-    for i in range(80):
+    for i in range(CLIENTS_TARGET):
         if i < len(BUSINESS_CLIENTS):
             name = BUSINESS_CLIENTS[i]
         else:
@@ -1219,21 +1221,32 @@ def seed() -> None:
             if not product.is_active:
                 weights[index] = 0.0001
 
-        # Fechas de compra: 145 programadas + 5 pendientes al final.
+        # Fechas de compra: TARGET_POS programadas + últimas 5 pendientes.
+        # Se permite más de una compra por día cuando el objetivo supera los
+        # días hábiles disponibles, para que el perfil huge no quede truncado.
         available_po_days = days[7:-6]
-        po_dates = sorted(rng.sample(available_po_days, k=min(145, len(available_po_days))))
-        po_dates += days[-5:]
-        po_status = {}
-        for po_day in po_dates:
-            if po_day in days[-5:]:
-                po_status[po_day] = "PENDING"
-            elif rng.random() < 0.05:
-                po_status[po_day] = "CANCELLED"
-            elif rng.random() < 0.08:
-                po_status[po_day] = "PARTIALLY_RECEIVED"
-            else:
-                po_status[po_day] = "RECEIVED"
-        po_by_day = {day: po_status[day] for day in po_dates}
+        pending_pos = min(5, max(1, TARGET_POS))
+        planned_pos = max(0, TARGET_POS - pending_pos)
+        pending_days = days[-pending_pos:]
+
+        def po_status() -> str:
+            if rng.random() < 0.05:
+                return "CANCELLED"
+            if rng.random() < 0.08:
+                return "PARTIALLY_RECEIVED"
+            return "RECEIVED"
+
+        po_plan: dict[date, list[str]] = defaultdict(list)
+        if planned_pos and not available_po_days:
+            raise ValueError("No hay días hábiles para programar compras.")
+        if available_po_days:
+            base, extra = divmod(planned_pos, len(available_po_days))
+            for day in available_po_days:
+                po_plan[day].extend(po_status() for _ in range(base))
+            for day in rng.sample(available_po_days, k=extra):
+                po_plan[day].append(po_status())
+        for day in pending_days:
+            po_plan[day].append("PENDING")
 
         # Ajustes de precios al inicio de la fecha hábil correspondiente.
         adjustment_at: dict[date, list[tuple[str, float]]] = defaultdict(list)
@@ -1250,11 +1263,11 @@ def seed() -> None:
             for category, factor in adjustment_at.get(day, []):
                 apply_price_adjustment(session, products, price_rows, day, category, factor, "admin")
 
-            if day in po_by_day:
+            for purchase_status in po_plan.get(day, []):
                 po_seq += 1
                 pos.append(create_purchase(
                     session, day, suppliers, products, stock, operators,
-                    po_by_day[day], po_seq,
+                    purchase_status, po_seq,
                 ))
 
             rate = rate_for(day)
@@ -1392,9 +1405,37 @@ def seed() -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true", help="Ejecutar la carga (sin esto es solo dry-run)")
+    parser.add_argument("--orders", type=int, help="Número de ventas (default: 4500)")
+    parser.add_argument("--purchase-orders", type=int, help="Número de compras (default: 150)")
+    parser.add_argument(
+        "--products-per-category", type=int, help="SKU por categoría (default: 50; 12 categorías)"
+    )
+    parser.add_argument("--clients", type=int, help="Número de clientes (default: 80)")
     args = parser.parse_args()
+
+    if args.orders is not None:
+        TARGET_ORDERS = args.orders
+    if args.purchase_orders is not None:
+        TARGET_POS = args.purchase_orders
+    if args.products_per_category is not None:
+        PRODUCTS_PER_CATEGORY = args.products_per_category
+    if args.clients is not None:
+        CLIENTS_TARGET = args.clients
+
+    for label, value in (
+        ("ventas", TARGET_ORDERS),
+        ("compras", TARGET_POS),
+        ("SKU por categoría", PRODUCTS_PER_CATEGORY),
+        ("clientes", CLIENTS_TARGET),
+    ):
+        if value < 1:
+            parser.error(f"{label} debe ser >= 1")
+
     if not args.apply:
-        print("PERFIL: 600 SKU / 25 proveedores / 80 clientes / 5 operadores")
+        print(
+            f"PERFIL: {PRODUCTS_PER_CATEGORY * 12} SKU / 25 proveedores / "
+            f"{CLIENTS_TARGET} clientes / 5 operadores"
+        )
         print(f"PERIODO: {START} .. {END}")
         print(f"OBJETIVO: {TARGET_ORDERS} ventas / {TARGET_POS} compras / 1 año")
         print("No se modificó la base. Ejecute con --apply para cargar.")

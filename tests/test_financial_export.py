@@ -90,3 +90,15 @@ def test_financial_csv_is_localized(client, session):
     assert "Total Revenue" in text
     assert "FIN-001" in text
     assert "100.00" in text
+
+
+def test_financial_pdf_is_generated(client, session):
+    _seed_financial(session)
+
+    res = client.get(
+        "/api/export/financial?start_date=2026-02-01&end_date=2026-02-28&lang=es&format=pdf"
+    )
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("application/pdf")
+    assert res.content.startswith(b"%PDF-")
+    assert "Informe_Ganancias_ES_" in res.headers["content-disposition"]

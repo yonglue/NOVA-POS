@@ -1,14 +1,5 @@
-cd "$(dirname "$0")/.."
-#!/bin/bash
-DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-cd "$DIR"
-echo "🛑 清理旧进程..."
-kill -9 $(lsof -t -i:8000) 2>/dev/null
-kill -9 $(lsof -t -i:5173) 2>/dev/null
-echo "🐍 启动后端..."
-source .venv/bin/activate
-nohup uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir app > backend.log 2>&1 &
-echo "🎨 启动前端..."
-cd frontend
-nohup npm run dev > ../frontend.log 2>&1 &
-echo "✅ 启动完成！请访问 http://localhost:5173"
+#!/usr/bin/env bash
+# 兼容旧入口：统一走 start-dev.sh（前后端 + 局域网/手机访问）。
+set -Eeuo pipefail
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$ROOT_DIR/start-dev.sh" "$@"

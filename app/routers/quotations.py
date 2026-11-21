@@ -328,9 +328,13 @@ def download_a4_pdf(
                 _PdfItemAdapter(i.oem, i.name, i.quantity, i.price_usd)
                 for i in order.items
             ]
-            client_obj = session.exec(
-                select(Client).where(Client.name == order.client_name)
-            ).first()
+            client_obj = (
+                session.get(Client, order.client_id)
+                if getattr(order, "client_id", None)
+                else session.exec(
+                    select(Client).where(Client.name == order.client_name)
+                ).first()
+            )
             pdf_path = os.path.join(UPLOAD_DIR, f"order_{order.order_no}.pdf")
             build_order_pdf(
                 pdf_path=pdf_path,

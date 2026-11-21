@@ -33,18 +33,21 @@ from app.services.numbering import make_order_no
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 from app.services.audit import log_action
+from app.services.data_visibility import can_read_cost
 import json
 import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
-from app.services.doc_pdf import build_delivery_note_pdf, build_shift_close_pdf
+from app.services.doc_pdf import build_shift_close_pdf
 from app.services.receivables import overdue_summary, business_today
 
 router = APIRouter(tags=["POS 收银"])
 
 
-def _serialize_order_items(session: Session, orders: list[Order]) -> dict[int, list[dict]]:
+def _serialize_order_items(
+    session: Session, orders: list[Order], actor: Actor
+) -> dict[int, list[dict]]:
     part_ids = {
         item.part_id
         for order in orders
@@ -81,7 +84,7 @@ def _serialize_order_items(session: Session, orders: list[Order]) -> dict[int, l
                 "unit_code": item.unit_code,
                 "unit_label": packaging_unit if is_packaging else base_unit,
                 "price": item.price_usd,
-                "cost_price": item.cost_price_usd,
+                **({"cost_price": item.cost_price_usd} if can_read_cost(actor) else {}),
             })
     return serialized
 
@@ -370,7 +373,7 @@ def get_pos_orders(
 
     orders = session.exec(stmt).all()
 
-    items_by_order = _serialize_order_items(session, orders)
+    items_by_order = _serialize_order_items(session, orders, actor)
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
@@ -480,13 +483,13 @@ def create_held_order(
         }
         for item in payload.items
     ]
-    total_amount = _money(
-        sum(Decimal(str(item.price)) * item.quantity for item in payload.items)
-    )
+    total_amount = sum(
+        Decimal(str(item.price)) * item.quantity for item in payload.items
+    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     held = HeldOrder(
         hold_no=f"HOLD-{now.strftime('%Y%m%d-%H%M%S%f')}",
-        client_name=payload.client_name.strip() or "Cliente General",
+        client_name=payload.client_name.strip() or "Consumidor final",
         payment_method=payload.payment_method,
         items_json=json.dumps(items_payload, ensure_ascii=False),
         total_amount=float(total_amount),
@@ -665,7 +668,7 @@ def get_pos_orders_paginated(
         ).all()
         client_phones = {cid: phone for cid, phone in rows}
 
-    items_by_order = _serialize_order_items(session, orders)
+    items_by_order = _serialize_order_items(session, orders, actor)
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
@@ -705,33 +708,6 @@ def get_pos_orders_paginated(
             "pending": int(pending_count),
         },
     }
-
-
-@router.get("/api/pos/orders/{order_id}/delivery-note")
-def get_delivery_note_pdf(
-    order_id: int,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access")),
-):
-    """送货单/签收单（A4，不含金额），赊销出货时打给客户签字。"""
-    order = session.get(Order, order_id)
-    if not order:
-        raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
-
-    items = session.exec(select(OrderItem).where(OrderItem.order_id == order.id)).all()
-    client_obj = session.get(Client, order.client_id) if order.client_id else None
-    pdf_path = os.path.join(UPLOAD_DIR, f"entrega_{order.order_no}.pdf")
-    build_delivery_note_pdf(
-        pdf_path=pdf_path,
-        order=order,
-        items=items,
-        client_obj=client_obj,
-        settings=read_system_settings(session),
-        vendor_name=actor.username,
-    )
-    if not os.path.exists(pdf_path):
-        raise HTTPException(status_code=500, detail="PDF generation failed")
-    return FileResponse(pdf_path, media_type="application/pdf")
 
 
 @router.get("/api/pos/receivables/overdue")

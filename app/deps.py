@@ -143,3 +143,36 @@ class RequirePermission:
                 detail=t("AUTH_PERMISSION_MISSING", permission=self.required_permission)
             )
         return actor
+
+
+class RequireAnyPermission:
+    """满足任意一个权限即可通过；用于财务/利润这类可互相替代的入口。"""
+
+    def __init__(self, *permissions: str):
+        self.permissions = permissions
+
+    def __call__(self, actor: Actor = Depends(get_current_actor)) -> Actor:
+        if not any(_has_permission(actor, permission) for permission in self.permissions):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=t(
+                    "AUTH_PERMISSION_MISSING",
+                    permission=" | ".join(self.permissions),
+                ),
+            )
+        return actor
+
+
+def can_view_cost(actor: Actor) -> bool:
+    """成本/进货价/库存成本/采购金额的字段级权限。"""
+    return _has_permission(actor, "data:cost_view")
+
+
+def can_view_profit(actor: Actor) -> bool:
+    """毛利/净利润/利润率的字段级权限。"""
+    return _has_permission(actor, "data:profit_view")
+
+
+def can_view_supplier_debt(actor: Actor) -> bool:
+    """供应商欠款 / 对账单 / 账龄：财务或具备付款职责的采购人员。"""
+    return _has_permission(actor, "financial:view") or _has_permission(actor, "procurement:pay")

@@ -71,7 +71,7 @@
         </AppButton>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div class="bg-surface-raised/60 border border-line rounded-lg p-4 flex items-center justify-between gap-3 hover:border-accent/50 transition-colors">
+        <div v-if="hasPermission('data:cost_view')" class="bg-surface-raised/60 border border-line rounded-lg p-4 flex items-center justify-between gap-3 hover:border-accent/50 transition-colors">
           <div class="min-w-0">
             <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.inventoryValue }}</div>
             <div class="font-mono font-black text-primary text-xl mt-1 truncate">{{ formatMoney(stats.total_inventory_usd) }}</div>
@@ -143,6 +143,7 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 const { currentLang } = useI18n();
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
+import { usePermissions } from "../composables/usePermissions";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import TrendChart from "./TrendChart.vue";
@@ -152,6 +153,7 @@ const { t } = useI18n();
 
 const { currentAdminUser } = useAuth();
 const { showToast } = useNotifications();
+const { hasPermission } = usePermissions();
 
 const greeting = computed(() => {
   const hour = new Date().getHours();
@@ -253,7 +255,8 @@ const deltaPillClass = (value) => {
 };
 
 // 四张 KPI 卡片的唯一数据源：模板只负责排版，避免四段复制粘贴走样
-const kpiCards = computed(() => [
+const kpiCards = computed(() => {
+  const cards = [
   {
     key: "sales",
     label: tExt.value.salesPeriod,
@@ -298,7 +301,12 @@ const kpiCards = computed(() => [
     iconClass: "bg-accent/10 text-accent",
     valueClass: "text-primary",
   },
-]);
+  ];
+
+  return cards.filter(
+    (card) => card.key !== "profit" || hasPermission("data:profit_view"),
+  );
+});
 
 const loadTrend = async () => {
   trendLoading.value = true;
@@ -343,7 +351,7 @@ const tExt = computed(() => {
     warningSub: "requieren reposición",
 
     quickNavTitle: "Navegación Rápida",
-    btnPos: "Caja",
+    btnPos: "Facturación",
     btnFinancial: "Finanzas",
     btnParts: "Inventario",
     btnClients: "Clientes",

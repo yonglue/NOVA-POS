@@ -1,16 +1,37 @@
 <!-- src/components/pos/PosRecallModal.vue -->
 <script setup>
-import { PackageX } from "lucide-vue-next";
+import { computed, ref, watch } from "vue";
+import { PackageX, Search } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
+import { filterBySmartSearch } from "../../utils/searchUtils";
 
-defineProps({
+const props = defineProps({
   visible: { type: Boolean, default: false },
   heldOrders: { type: Array, default: () => [] },
   t: { type: Object, required: true },
   tExt: { type: Object, required: true },
 });
 defineEmits(["update:visible", "recall", "delete"]);
+
+const searchQuery = ref("");
+
+const filteredOrders = computed(() => {
+  if (!searchQuery.value.trim()) return props.heldOrders || [];
+  return filterBySmartSearch(
+    props.heldOrders,
+    searchQuery.value,
+    ["hold_no", "client_name", "total_amount"],
+    200,
+  );
+});
+
+watch(
+  () => props.visible,
+  (visible) => {
+    if (visible) searchQuery.value = "";
+  },
+);
 </script>
 
 <template>
@@ -18,57 +39,75 @@ defineEmits(["update:visible", "recall", "delete"]);
     :visible="visible"
     :title="tExt.recallTitle + ' (' + heldOrders.length + ')'"
     size="lg"
+    body-class="p-0"
     @update:visible="$emit('update:visible', $event)"
   >
-    <div class="p-5 space-y-3 flex flex-col min-h-[400px]">
-      <div
-        v-for="order in heldOrders"
-        :key="order.id"
-        class="p-4 rounded-xl border border-line bg-surface-raised hover:bg-surface-muted transition-all flex items-center justify-between shadow-sm"
-      >
-        <div class="space-y-1">
-          <div class="font-bold text-sm text-primary flex items-center gap-2">
-            <span class="font-mono text-accent dark:text-accent font-black">{{
-              order.hold_no
-            }}</span>
-            <span class="text-secondary">{{
-              order.client_name || $tv('Cliente General')
-            }}</span>
-          </div>
-          <div class="text-xs text-muted font-mono">
-            {{ tExt.recallTime }} {{ order.timestamp }}
-          </div>
-        </div>
-        <div class="flex items-center gap-4">
-          <span class="text-base font-mono font-black text-primary"
-            >${{ (order.total_amount || 0).toFixed(2) }}</span
-          >
-          <AppButton variant="primary" size="sm" @click="$emit('recall', order)">{{ tExt.recallBtn }}</AppButton>
-          <AppButton
-            variant="ghost"
-            size="sm"
-            class="text-danger hover:bg-danger/10"
-            @click="$emit('delete', order.id)"
-          >{{ tExt.recallVoid }}</AppButton>
+    <div class="flex min-h-[420px] flex-col">
+      <div class="shrink-0 border-b border-line px-5 py-4">
+        <div class="relative">
+          <Search class="absolute left-3.5 top-3 text-muted" :size="16" />
+          <input
+            v-model="searchQuery"
+            type="text"
+            :placeholder="tExt.recallSearch"
+            class="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-3 text-xs font-bold text-primary outline-none transition-colors placeholder:text-muted focus:border-accent"
+          />
         </div>
       </div>
 
-      <div
-        v-if="heldOrders.length === 0"
-        class="flex-1 flex flex-col items-center justify-center py-20 text-muted text-xs font-bold"
-      >
-        <PackageX :size="40" class="mb-2 text-white/70" />
-        <span>{{ tExt.recallEmpty }}</span>
+      <div class="max-h-[52vh] flex-1 space-y-3 overflow-y-auto p-5 custom-scrollbar">
+        <div
+          v-for="order in filteredOrders"
+          :key="order.id"
+          class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised p-4 shadow-sm transition-all hover:bg-surface-muted"
+        >
+          <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-2 text-sm font-bold text-primary">
+              <span class="font-mono font-black text-accent">{{ order.hold_no }}</span>
+              <span class="truncate text-secondary">
+                {{ order.client_name === 'Cliente General' ? $tv('Consumidor final') : (order.client_name || $tv('Consumidor final')) }}
+              </span>
+            </div>
+            <div class="font-mono text-xs text-muted">
+              {{ tExt.recallTime }} {{ order.timestamp }}
+            </div>
+          </div>
+          <div class="flex shrink-0 items-center gap-3">
+            <span class="font-mono text-base font-black text-primary">
+              ${{ (order.total_amount || 0).toFixed(2) }}
+            </span>
+            <AppButton variant="primary" size="sm" @click="$emit('recall', order)">
+              {{ tExt.recallBtn }}
+            </AppButton>
+            <AppButton variant="danger-soft" size="sm" @click="$emit('delete', order.id)">
+              {{ tExt.recallVoid }}
+            </AppButton>
+          </div>
+        </div>
+
+        <div
+          v-if="filteredOrders.length === 0"
+          class="flex flex-1 flex-col items-center justify-center py-20 text-muted"
+        >
+          <PackageX v-if="heldOrders.length === 0" :size="40" class="mb-2 text-muted/50" />
+          <Search v-else :size="36" class="mb-2 text-muted/50" />
+          <span class="text-xs font-bold">
+            {{ heldOrders.length === 0 ? tExt.recallEmpty : tExt.recallNoMatch }}
+          </span>
+        </div>
       </div>
     </div>
 
     <template #footer>
-      <div class="flex items-center justify-between w-full">
-        <span class="text-xs text-secondary font-mono font-bold">
+      <div class="flex w-full items-center justify-between">
+        <span class="font-mono text-xs font-bold text-secondary">
           {{ tExt.recallFound }}:
-          <strong class="text-primary">{{ heldOrders.length }}</strong>
+          <strong class="text-primary">{{ filteredOrders.length }}</strong>
+          <span v-if="searchQuery.trim()" class="text-muted"> / {{ heldOrders.length }}</span>
         </span>
-        <AppButton variant="secondary" size="md" @click="$emit('update:visible', false)">{{ t.common.cancel }}</AppButton>
+        <AppButton variant="secondary" size="md" @click="$emit('update:visible', false)">
+          {{ t.common.cancel }}
+        </AppButton>
       </div>
     </template>
   </BaseModal>

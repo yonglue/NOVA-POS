@@ -1,11 +1,15 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { X, ShoppingCart, User, Calendar, MapPin, FileText, Printer, Loader2 } from 'lucide-vue-next';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ShoppingCart } from 'lucide-vue-next';
 import PosCartTable from './PosCartTable.vue';
-import PdfPreviewModal from '../ui/PdfPreviewModal.vue';
+import PosHeader from './PosHeader.vue';
+import PosTopBar from './PosTopBar.vue';
+import PosItemPreview from './PosItemPreview.vue';
+import PosClientPicker from './PosClientPicker.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
 import { filterBySmartSearch } from '../../utils/searchUtils';
+import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney } from '../../utils/money';
 
@@ -14,24 +18,35 @@ const props = defineProps({
   clientsList: { type: Array, default: () => [] },
   bcvRate: { type: Number, default: 1 },
   currentUser: { type: Object, default: null },
+  t: { type: Object, required: true },
+  currentDateTime: { type: String, default: "" },
+  isConnected: { type: Boolean, default: false },
+  overdueCount: { type: Number, default: 0 },
+  heldOrders: { type: Array, default: () => [] },
 });
 
-const emit = defineEmits(['close', 'refresh']);
+const emit = defineEmits([
+  'close',
+  'refresh',
+  'open-history',
+  'open-overdue',
+  'open-quotations',
+  'open-help',
+]);
 
 /* ───────── ESC 退出确认 ───────── */
 const exitConfirmVisible = ref(false);
 const requestExit = () => {
+  if (!cartItems.value.length) {
+    emit('close');
+    return;
+  }
   exitConfirmVisible.value = true;
 };
 const handleEsc = (e) => {
   if (e.key !== 'Escape') return;
-  if (clientOpen.value) {
-    clientOpen.value = false;
-    e.preventDefault();
-    return;
-  }
-  if (previewVisible.value) {
-    previewVisible.value = false;
+  if (clientPickerVisible.value) {
+    clientPickerVisible.value = false;
     e.preventDefault();
     return;
   }
@@ -58,6 +73,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEsc));
 const cartItems = ref([]);
 const selectedIndex = ref(-1);
 
+const selectedItem = computed(() => {
+  const item = cartItems.value[selectedIndex.value];
+  return item && item.oem ? item : null;
+});
+
+const selectWholesaleItem = (index) => {
+  selectedIndex.value = index;
+};
+
+watch(
+  () => cartItems.value.length,
+  (length) => {
+    if (!length) selectedIndex.value = -1;
+    else if (selectedIndex.value < 0 || selectedIndex.value >= length) selectedIndex.value = 0;
+  },
+);
+
 const handleUpdateCart = (items) => {
   cartItems.value = items.map((row) => {
     const part = props.partsList.find((p) => p.oem === row.oem) || {};
@@ -65,44 +97,145 @@ const handleUpdateCart = (items) => {
   });
 };
 
-/* ───────── 客户选择 ───────── */
+/* ───────── 商品搜索（与 POS 一致，仅此一个入口）───────── */
+const productQuery = ref('');
+const productOpen = ref(false);
+const productIndex = ref(0);
+const posTopBarRef = ref(null);
+
+watch(productQuery, (value) => {
+  if (value.trim()) productOpen.value = true;
+});
+
+const productResults = computed(() => {
+  if (!productQuery.value.trim()) return [];
+  return filterBySmartSearch(
+    props.partsList,
+    productQuery.value,
+    ['oem', 'name', 'brand', 'cross_references', 'barcode'],
+    8,
+  );
+});
+
+watch(productResults, () => {
+  productIndex.value = 0;
+});
+
+const packagingQtyFor = (part) => {
+  const boxUnit = Array.isArray(part?.units)
+    ? part.units.find((unit) => !unit.is_base)
+    : null;
+  return Math.max(
+    1,
+    Math.trunc(Number(boxUnit?.qty_per_base ?? part?.packaging_qty) || 1),
+  );
+};
+
+const addWholesaleProduct = (part) => {
+  if (Number(part?.stock) <= 0) {
+    notify(`${part.oem}: sin stock`);
+    return;
+  }
+
+  const existingIndex = cartItems.value.findIndex(
+    (item) =>
+      (item.id != null &&
+        part.id != null &&
+        String(item.id) === String(part.id)) ||
+      (item.oem === part.oem &&
+        (item.brand || 'GENERAL') === (part.brand || 'GENERAL')),
+  );
+
+  if (existingIndex !== -1) {
+    const existing = cartItems.value[existingIndex];
+    existing.quantity = Number(existing.quantity || 0) + 1;
+    const unitsPerLine =
+      existing.unit_code === 'base'
+        ? 1
+        : Math.max(1, Number(existing.packaging_qty) || 1);
+    existing.base_quantity = existing.quantity * unitsPerLine;
+    selectedIndex.value = existingIndex;
+  } else {    const basePrice = pickPrice(part, client.value?.client_type || 'Mayorista');
+    const packagingQty = packagingQtyFor(part);
+    cartItems.value.push({
+      id: part.id,
+      oem: part.oem,
+      name: part.name,
+      brand: part.brand || 'GENERAL',
+      price: basePrice,
+      base_price: basePrice,
+      packaging_price: basePrice * packagingQty,
+      cost_price: part.cost_price || 0,
+      image_url: part.image_url || '',
+      stock: part.stock,
+      tax_rate: part.tax_rate ?? 0.16,
+      quantity: 1,
+      unit_code: 'base',
+      base_quantity: 1,
+      base_unit: part.base_unit || '个',
+      packaging_unit: part.packaging_unit || '箱',
+      packaging_qty: packagingQty,
+      units: Array.isArray(part.units) ? part.units : [],
+      has_any_units:
+        (Array.isArray(part.units) && part.units.length > 0) ||
+        Boolean(part.has_any_units),
+    });
+    selectedIndex.value = cartItems.value.length - 1;
+  }
+
+  productQuery.value = '';
+  productOpen.value = false;
+  productIndex.value = 0;
+  nextTick(() => posTopBarRef.value?.focusSearch());
+};
+
+const handleProductKeydown = (e) => {
+  if (!productResults.value.length) {
+    if (e.key === 'Escape') {
+      productQuery.value = '';
+      productOpen.value = false;
+    }
+    return;
+  }
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    productIndex.value = (productIndex.value + 1) % productResults.value.length;
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    productIndex.value =
+      (productIndex.value - 1 + productResults.value.length) %
+      productResults.value.length;
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const part = productResults.value[productIndex.value] || productResults.value[0];
+    if (part) addWholesaleProduct(part);
+  } else if (e.key === 'Escape') {
+    productOpen.value = false;
+  }
+};
+
+/* ───────── 客户选择（与 Facturación 共用同一选择器）───────── */
 const ownClients = ref([]);
 const clientsSource = computed(() =>
   ownClients.value.length ? ownClients.value : props.clientsList || [],
 );
-const clientQuery = ref('');
-const clientOpen = ref(false);
+const clientPickerVisible = ref(false);
 const client = ref(null);
 
-const clientResults = computed(() => {
-  // 空查询时也列出前 8 个客户，批发场景通常是固定几个老客户，点选更快
-  if (!clientQuery.value.trim()) return clientsSource.value.slice(0, 8);
-  return filterBySmartSearch(clientsSource.value, clientQuery.value, [
-    "name",
-    "store_name",
-    "phone",
-    "rif_or_cedula",
-    "client_code",
-  ], 8);
-});
+const openClientPicker = () => {
+  clientPickerVisible.value = true;
+};
 
 const selectClient = (c) => {
   client.value = c;
-  clientQuery.value = '';
-  clientOpen.value = false;
-  if (c && c.payment_terms != null) termsDays.value = Number(c.payment_terms) || 0;
-  if (c && !deliveryAddress.value) deliveryAddress.value = c.address || '';
+  clientPickerVisible.value = false;
 };
 
-/* ───────── 单据信息 ───────── */
-const termsDays = ref(30);
-const deliveryDate = ref('');
-const deliveryAddress = ref('');
-const clientRef = ref('');
+const clearClient = () => {
+  client.value = null;
+};
 
 onMounted(async () => {
-  const d = new Date();
-  deliveryDate.value = d.toISOString().slice(0, 10);
   // 收银台只在用到时才加载客户，批发页必须自己取一次（含欠款/额度/账期）
   try {
     const res = await apiFetch('/api/clients');
@@ -116,18 +249,9 @@ onMounted(async () => {
 const totalUsd = computed(() => goodsTotalUsd(cartItems.value));
 const baseUsd = computed(() => baseTotalUsd(cartItems.value));
 const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
-const discountUsd = computed(() =>
-  cartItems.value.reduce((sum, r) => {
-    const pct = Number(r.discount_percent) || 0;
-    if (!pct) return sum;
-    return sum + Math.round(Number(r.price) * r.quantity * pct / (100 - pct) * 100) / 100;
-  }, 0),
-);
-const totalBs = computed(() => Math.round(totalUsd.value * (props.bcvRate || 1) * 100) / 100);
 
 /* ───────── 提交 ───────── */
 const submitting = ref(false);
-const errorMsg = ref('');
 const toast = ref('');
 const toastTimer = ref(null);
 
@@ -137,28 +261,87 @@ const notify = (msg) => {
   toastTimer.value = setTimeout(() => (toast.value = ''), 4000);
 };
 
-const previewVisible = ref(false);
-const previewUrl = ref('');
-const previewName = ref('');
-const previewTitle = ref('');
-
-watch(previewVisible, (v) => {
-  if (!v && previewUrl.value) {
-    URL.revokeObjectURL(previewUrl.value);
-    previewUrl.value = '';
+const openPrintWindow = () => {
+  const win = window.open('about:blank', '_blank');
+  if (!win) {
+    notify('Habilite las ventanas emergentes para imprimir.');
+    return null;
   }
-});
+  try {
+    win.document.title = 'Preparando nota de entrega...';
+    win.document.body.textContent = 'Preparando nota de entrega...';
+  } catch (_) {
+    /* about:blank 跨域限制时忽略 */
+  }
+  return win;
+};
+
+const printSalesVoucher = async (orderId, printWindow) => {
+  let pdfObjectUrl = null;
+  try {
+    const res = await apiFetch(`/api/quotations/download/${orderId}?source=order`);
+    if (!res.ok) throw new Error('No se pudo generar la nota de entrega.');
+    if (!(res.headers.get('content-type') || '').includes('pdf'))
+      throw new Error('La nota de entrega no se generó (respuesta no PDF).');
+
+    pdfObjectUrl = URL.createObjectURL(await res.blob());
+    const frame = printWindow.document.createElement('iframe');
+    frame.title = 'Nota de entrega';
+    frame.style.cssText = 'width:100%;height:100%;border:0';
+    printWindow.document.body.style.margin = '0';
+    printWindow.document.body.replaceChildren(frame);
+    frame.addEventListener(
+      'load',
+      () => {
+        window.setTimeout(() => {
+          if (printWindow.closed) {
+            URL.revokeObjectURL(pdfObjectUrl);
+            return;
+          }
+          printWindow.focus();
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        }, 300);
+      },
+      { once: true },
+    );
+    frame.src = pdfObjectUrl;
+    printWindow.addEventListener(
+      'afterprint',
+      () => {
+        URL.revokeObjectURL(pdfObjectUrl);
+        if (!printWindow.closed) printWindow.close();
+      },
+      { once: true },
+    );
+    window.setTimeout(() => URL.revokeObjectURL(pdfObjectUrl), 60_000);
+  } catch (e) {
+    if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
+    if (printWindow && !printWindow.closed) printWindow.close();
+    // 订单已经创建成功，只是单据没打出来：提示后可从 Facturas 补打
+    notify(e?.message || 'Pedido creado, pero no se pudo imprimir. Reimprima desde Facturas.');
+  }
+};
 
 const submit = async () => {
-  errorMsg.value = '';
+  if (submitting.value) return;
   if (!client.value) {
-    errorMsg.value = 'Seleccione un cliente: el pedido mayorista va a crédito.';
+    notify('Seleccione un cliente: el pedido mayorista va a crédito.');
     return;
   }
   if (!cartItems.value.length) {
-    errorMsg.value = 'El pedido está vacío.';
+    notify('El pedido está vacío.');
     return;
   }
+  if (!Number(client.value.payment_terms || 0)) {
+    notify('El cliente no tiene plazo de crédito configurado.');
+    return;
+  }
+
+  // 先同步打开打印窗口，保住用户手势，避免 await 后被浏览器拦截
+  const printWindow = openPrintWindow();
+  if (!printWindow) return;
+
   submitting.value = true;
   try {
     const payload = {
@@ -168,10 +351,6 @@ const submit = async () => {
       payment_splits: { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 },
       igtf_amount: 0,
       request_id: `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
-      payment_terms_days: Number(termsDays.value) || 0,
-      delivery_date: deliveryDate.value || null,
-      delivery_address: deliveryAddress.value || null,
-      client_ref: clientRef.value || null,
       items: cartItems.value.map((r) => ({
         oem: r.oem,
         name: r.name,
@@ -189,54 +368,105 @@ const submit = async () => {
     if (!res.ok) {
       throw new Error(data?.detail || data?.message || 'No se pudo crear el pedido.');
     }
+    if (!data.order_id) throw new Error('No se pudo identificar el pedido creado.');
+
     const saldo = Math.round((Number(data.total_usd || 0) - Number(data.paid_amount_usd || 0)) * 100) / 100;
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
     cartItems.value = [];
-    clientRef.value = '';
+    selectedIndex.value = -1;
     emit('refresh');
-    if (data.order_id) await openDeliveryNote(data.order_id);
+    await printSalesVoucher(data.order_id, printWindow);
   } catch (err) {
-    errorMsg.value = err?.message || 'No se pudo crear el pedido.';
+    if (printWindow && !printWindow.closed) printWindow.close();
+    notify(err?.message || 'No se pudo crear el pedido.');
   } finally {
     submitting.value = false;
-  }
-};
-
-const openDeliveryNote = async (orderId) => {
-  try {
-    const resp = await apiFetch(`/api/pos/orders/${orderId}/delivery-note`);
-    if (!resp.ok) throw new Error('No se pudo generar la nota de entrega.');
-    if (!(resp.headers.get('content-type') || '').includes('pdf'))
-      throw new Error('La nota de entrega no se generó (respuesta no PDF).');
-    const blob = await resp.blob();
-    previewUrl.value = URL.createObjectURL(blob);
-    previewName.value = `nota-entrega-${orderId}.pdf`;
-    previewTitle.value = 'Nota de entrega';
-    previewVisible.value = true;
-  } catch (e) {
-    // 单据已创建成功，只是送货单没出来：提示后可从历史补打
-    notify(e?.message || 'No se pudo previsualizar la nota de entrega.');
   }
 };
 </script>
 
 <template>
   <div class="fixed inset-0 z-[80] bg-surface-raised flex flex-col">
-    <!-- 顶栏 -->
-    <header class="h-14 shrink-0 flex items-center justify-between px-4 border-b border-line bg-surface">
-      <div class="flex items-center gap-3">
-        <ShoppingCart class="w-5 h-5 text-primary" />
-        <h2 class="text-base font-semibold text-primary">Pedido mayorista</h2>
-        <span class="text-xs text-muted">Crédito · Nota de entrega</span>
-      </div>
-      <button class="p-2 rounded hover:bg-surface-muted text-muted" @click="requestExit">
-        <X class="w-5 h-5" />
-      </button>
-    </header>
+    <!-- 顶栏：与收银台共用同一套结构、按钮和尺寸 -->
+    <PosHeader
+      mode="wholesale"
+      :t="t"
+      :currentUser="currentUser"
+      :heldOrders="heldOrders"
+      :isConnected="isConnected"
+      :currentDateTime="currentDateTime"
+      :bcvRate="bcvRate"
+      :overdueCount="overdueCount"
+      :hasItems="cartItems.length > 0"
+      :showHoldActions="false"
+      :historyLabel="$tv('Facturas')"
+      @back-to-pos="requestExit"
+      @open-history="$emit('open-history')"
+      @open-overdue="$emit('open-overdue')"
+      @open-quotations="$emit('open-quotations')"
+      @open-help="$emit('open-help')"
+      @confirm-exit="requestExit"
+    />
 
-    <div class="flex-1 min-h-0 flex">
-      <!-- 明细 -->
-      <div class="flex-1 min-w-0 flex flex-col p-3">
+    <!-- 客户选择在左，商品搜索在右；整组宽度与商品明细框一致 -->
+    <PosTopBar
+      ref="posTopBarRef"
+      v-model="productQuery"
+      :quoteClientName="client?.name || ''"
+      :selectedClientDetails="client"
+      :t="t"
+      asideWidthClass="w-[25%]"
+      @search-keydown="handleProductKeydown"
+      @open-client-modal="openClientPicker"
+    >
+      <template #search-results>
+        <div
+          v-if="productOpen && productQuery.trim()"
+          class="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
+        >
+          <button
+            v-for="(part, idx) in productResults"
+            :key="part.id || part.oem"
+            type="button"
+            class="flex w-full items-center gap-3 border-b border-line/50 px-4 py-2.5 text-left transition-colors last:border-0"
+            :class="idx === productIndex ? 'bg-accent/10' : 'hover:bg-surface-raised'"
+            @mousedown.prevent
+            @click="addWholesaleProduct(part)"
+          >
+            <span class="font-mono text-[11px] font-black text-accent">{{ part.oem }}</span>
+            <span class="min-w-0 flex-1 truncate text-xs font-bold text-primary">{{ part.name }}</span>
+            <span class="font-mono text-[11px] font-bold text-muted">Stock {{ part.stock ?? 0 }}</span>
+            <span class="font-mono text-xs font-black text-success">{{ formatMoney(pickPrice(part, client?.client_type || 'Mayorista')) }}</span>
+          </button>
+          <div class="flex items-center justify-between bg-surface-raised px-4 py-1.5 text-[10px] font-bold text-muted">
+            <span>{{ productResults.length }} {{ $tv('resultados') }}</span>
+            <span>↑↓ {{ $tv('moverse') }} · Enter {{ $tv('agregar') }} · Esc {{ $tv('cerrar') }}</span>
+          </div>
+        </div>
+      </template>
+
+      <template #aside>
+        <div class="flex h-10 items-center justify-center gap-2 overflow-hidden rounded-lg border border-line bg-surface px-3 text-muted">
+          <ShoppingCart :size="14" class="shrink-0" />
+          <span class="truncate text-[10px] font-black uppercase tracking-[0.08em]">
+            {{ cartItems.length }} {{ cartItems.length === 1 ? $tv('artículo') : $tv('artículos') }}
+          </span>
+        </div>
+      </template>
+    </PosTopBar>
+
+    <PosClientPicker
+      v-model:visible="clientPickerVisible"
+      :clients="clientsSource"
+      :selected-client="client"
+      :selected-name="client?.name || ''"
+      @select="selectClient"
+      @clear="clearClient"
+    />
+
+    <div class="flex-1 min-h-0 flex overflow-hidden p-2 gap-2">
+      <!-- 明细：与收银台同一边框、同一表格 -->
+      <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
         <PosCartTable
           :cartItems="cartItems"
           :partsList="partsList"
@@ -244,151 +474,27 @@ const openDeliveryNote = async (orderId) => {
           :selectedCartIndex="selectedIndex"
           :showDiscount="true"
           @update-cart="handleUpdateCart"
-          @select-item="(i) => (selectedIndex = i)"
+          @select-item="selectWholesaleItem"
           @duplicate-error="notify"
         />
       </div>
 
-      <!-- 右侧单据面板 -->
-      <aside class="w-[360px] shrink-0 border-l border-line bg-surface flex flex-col">
-        <div class="flex-1 overflow-y-auto p-3 space-y-4">
-          <!-- 客户 -->
-          <section>
-            <label class="text-xs font-medium text-muted flex items-center gap-1 mb-1">
-              <User class="w-3.5 h-3.5" /> Cliente (obligatorio)
-            </label>
-            <div v-if="client" class="flex items-center justify-between rounded border border-line px-2 py-1.5">
-              <div class="min-w-0">
-                <div class="text-sm text-primary truncate">{{ client.name }}</div>
-                <div class="text-[11px] text-muted">
-                  {{ client.rif_or_cedula || client.phone || '' }}
-                  <span v-if="client.credit_limit"> · Cupo {{ formatMoney(client.credit_limit) }}</span>
-                </div>
-                <div class="text-[11px] text-muted">
-                  Deuda {{ formatMoney(client.debt || 0) }}
-                  <span v-if="client.credit_limit" :class="(client.debt || 0) >= client.credit_limit ? 'text-danger' : 'text-success'">
-                    · Disponible {{ formatMoney(Math.max(0, client.credit_limit - (client.debt || 0))) }}
-                  </span>
-                </div>
-              </div>
-              <button class="text-muted hover:text-primary p-1" @click="client = null">
-                <X class="w-4 h-4" />
-              </button>
-            </div>
-            <div v-else class="relative">
-              <input
-                v-model="clientQuery"
-                @focus="clientOpen = true"
-                type="text"
-                placeholder="Buscar cliente…"
-                class="w-full rounded border border-line bg-surface-raised px-2 py-1.5 text-sm text-primary outline-none focus:border-primary"
-              />
-              <div
-                v-if="clientOpen && clientResults.length"
-                class="absolute z-20 mt-1 w-full max-h-56 overflow-y-auto rounded border border-line bg-surface shadow-lg"
-              >
-                <button
-                  v-for="c in clientResults"
-                  :key="c.id"
-                  class="w-full text-left px-2 py-1.5 hover:bg-surface-muted border-b border-line/60 last:border-0"
-                  @click="selectClient(c)"
-                >
-                  <div class="text-sm text-primary truncate">{{ c.name }}</div>
-                  <div class="text-[11px] text-muted truncate">
-                    {{ c.rif_or_cedula || c.phone || '' }}<span v-if="c.debt"> · Deuda {{ formatMoney(c.debt) }}</span>
-                  </div>
-                </button>
-              </div>
-            </div>
-          </section>
-
-          <!-- 账期 -->
-          <section>
-            <label class="text-xs font-medium text-muted flex items-center gap-1 mb-1">
-              <Calendar class="w-3.5 h-3.5" /> Plazo de pago (días)
-            </label>
-            <input
-              v-model.number="termsDays"
-              type="number"
-              min="0"
-              max="3650"
-              class="w-full rounded border border-line bg-surface-raised px-2 py-1.5 text-sm font-mono text-primary outline-none focus:border-primary"
-            />
-            <p class="text-[11px] text-muted mt-1">Vence {{ termsDays }} días después de la fecha del pedido.</p>
-          </section>
-
-          <!-- 送货 -->
-          <section class="space-y-2">
-            <label class="text-xs font-medium text-muted flex items-center gap-1">
-              <MapPin class="w-3.5 h-3.5" /> Entrega
-            </label>
-            <input
-              v-model="deliveryDate"
-              type="date"
-              class="w-full rounded border border-line bg-surface-raised px-2 py-1.5 text-sm text-primary outline-none focus:border-primary"
-            />
-            <input
-              v-model="deliveryAddress"
-              type="text"
-              :placeholder="client?.address || 'Dirección de entrega (opcional)'"
-              class="w-full rounded border border-line bg-surface-raised px-2 py-1.5 text-sm text-primary outline-none focus:border-primary"
-            />
-            <p class="text-[11px] text-muted">
-              Se imprime en la nota de entrega. Vacío = dirección del cliente.
-            </p>
-          </section>
-
-          <!-- 客户单号 -->
-          <section>
-            <label class="text-xs font-medium text-muted flex items-center gap-1 mb-1">
-              <FileText class="w-3.5 h-3.5" /> Referencia del cliente
-            </label>
-            <input
-              v-model="clientRef"
-              type="text"
-              placeholder="PO-1234 (opcional)"
-              class="w-full rounded border border-line bg-surface-raised px-2 py-1.5 text-sm text-primary outline-none focus:border-primary"
-            />
-            <p class="text-[11px] text-muted">
-              N° de orden de compra del cliente; sale impreso en la nota para cruzar cuentas.
-            </p>
-          </section>
-        </div>
-
-        <!-- 合计 -->
-        <div class="shrink-0 border-t border-line p-3 space-y-1.5">
-          <div class="flex justify-between text-xs text-muted">
-            <span>Base imponible</span><span class="font-mono">{{ formatMoney(baseUsd) }}</span>
-          </div>
-          <div class="flex justify-between text-xs text-muted">
-            <span>IVA</span><span class="font-mono">{{ formatMoney(taxUsd) }}</span>
-          </div>
-          <div v-if="discountUsd > 0" class="flex justify-between text-xs text-warning">
-            <span>Descuento</span><span class="font-mono">-{{ formatMoney(discountUsd) }}</span>
-          </div>
-          <div class="flex justify-between items-baseline pt-1 border-t border-line">
-            <span class="text-sm font-medium text-primary">Total</span>
-            <div class="text-right">
-              <div class="text-lg font-mono font-semibold text-primary">{{ formatMoney(totalUsd) }}</div>
-              <div class="text-[11px] text-muted font-mono">Bs {{ formatMoney(totalBs) }}</div>
-            </div>
-          </div>
-
-          <div v-if="errorMsg" class="text-xs text-danger bg-danger/10 rounded px-2 py-1.5">
-            {{ errorMsg }}
-          </div>
-
-          <button
-            class="w-full mt-1 rounded bg-accent text-white py-2 text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
-            :disabled="submitting || !cartItems.length"
-            @click="submit"
-          >
-            <Loader2 v-if="submitting" class="w-4 h-4 animate-spin" />
-            <Printer v-else class="w-4 h-4" />
-            {{ submitting ? 'Creando…' : 'Confirmar pedido y nota de entrega' }}
-          </button>
-          <p class="text-[11px] text-muted text-center">No se registra cobro: todo queda como cuenta por cobrar.</p>
-        </div>
+      <!-- 右侧商品预览与总额：与收银台同一组件、同一布局 -->
+      <aside class="w-[25%] min-h-0 flex flex-col shrink-0 relative h-full overflow-hidden">
+        <PosItemPreview
+          :activeItem="selectedItem"
+          :totalBase="baseUsd"
+          :totalTax="taxUsd"
+          :totalUsd="totalUsd"
+          :hasItems="cartItems.length > 0"
+          :checkoutLabel="submitting ? 'Creando…' : 'Confirmar pedido'"
+          checkoutVariant="primary"
+          :checkoutLoading="submitting"
+          :showCheckoutShortcut="false"
+          :emptyTitle="$tv('Seleccione una línea')"
+          :emptyHint="$tv('Seleccione un producto del pedido para ver la foto.')"
+          @checkout="submit"
+        />
       </aside>
     </div>
 
@@ -403,18 +509,11 @@ const openDeliveryNote = async (orderId) => {
     <ConfirmDialog
       :visible="exitConfirmVisible"
       icon="⚠"
-      title="¿Salir de Mayorista?"
-      message="Volverá a la caja POS. El pedido mayorista sin guardar se perderá."
+      :title="$tv('¿Salir de Mayorista?')"
+      :message="$tv('Volverá a Facturación. El pedido mayorista sin guardar se perderá.')"
       @cancel="exitConfirmVisible = false"
       @confirm="emit('close')"
     />
 
-    <PdfPreviewModal
-      v-if="previewVisible"
-      v-model:visible="previewVisible"
-      :src="previewUrl"
-      :filename="previewName"
-      :title="previewTitle"
-    />
-  </div>
+</div>
 </template>

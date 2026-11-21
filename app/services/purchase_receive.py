@@ -9,6 +9,7 @@ from typing import List, Dict, Tuple, Optional
 from sqlmodel import Session, select, update, func, cast, Numeric, Float
 
 from app.models import Product, Supplier, PurchaseOrder, InventoryTransaction, AdminUser
+from app.deps import has_permission
 from app.i18n import t
 from app.security import verify_password
 from fastapi import HTTPException
@@ -125,6 +126,19 @@ def assert_price_anomalies(
     anomalies = detect_price_anomalies(session, receive_rows)
     if not anomalies:
         return None
+
+    # 价格红线仍要拦，但无成本权限的收货人不应看到进货价/成本/售价。
+    visible_anomalies = anomalies
+    if not has_permission(actor, "data:cost_view"):
+        visible_anomalies = [
+            {
+                key: value
+                for key, value in anomaly.items()
+                if key not in {"unit_price", "baseline_cost", "sale_price", "deviation_pct", "above_sale"}
+            }
+            for anomaly in anomalies
+        ]
+
     actor_is_admin = getattr(actor, "role", "") in {"admin", "super_admin"}
     requires_admin = any(a["requires_admin"] for a in anomalies) and not actor_is_admin
 
@@ -134,7 +148,7 @@ def assert_price_anomalies(
             detail={
                 "code": "PURCHASE_PRICE_ANOMALY",
                 "message": t("PURCHASE_PRICE_ANOMALY", count=len(anomalies)),
-                "items": anomalies,
+                "items": visible_anomalies,
                 "requires_admin": requires_admin,
             },
         )
@@ -147,7 +161,7 @@ def assert_price_anomalies(
                 detail={
                     "code": "PURCHASE_PRICE_REQUIRES_ADMIN",
                     "message": t("PURCHASE_PRICE_REQUIRES_ADMIN"),
-                    "items": anomalies,
+                    "items": visible_anomalies,
                     "requires_admin": True,
                 },
             )

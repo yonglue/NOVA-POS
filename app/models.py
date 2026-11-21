@@ -21,6 +21,7 @@ ALL_PERMISSIONS = [
     "procurement:create", "procurement:receive", "procurement:cancel",
     "procurement:pay", "procurement:suppliers", "procurement:manage",
     "financial:view", "financial:manage", "shift:report", "transactions:history",
+    "data:cost_view", "data:profit_view",
     "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage"
 ]
 
@@ -490,6 +491,7 @@ class SystemSettings(SQLModel, table=True):
     rif: str = Field(default="J-00000000-0")
     address: str = Field(default="Valera, Estado Trujillo, Venezuela")
     phone: str = Field(default="+58 412-0000000")
+    issuer_phone: str = Field(default="")
     email: str = Field(default="tostiyk.ventas@gmail.com")
     bcv_rate: float = Field(default=36.50)
     # 安全阈值（可在“Respaldos > Empresa”中调整，不能写死在前端）

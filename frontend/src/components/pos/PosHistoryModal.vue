@@ -148,15 +148,6 @@
                 @click.stop="$emit('thermal', order)"
               />
               <AppButton
-                variant="secondary"
-                size="sm"
-                icon-only
-                :icon="Truck"
-                :tooltip="$tv('Nota de entrega (A4)')"
-                data-testid="pos-delivery-btn"
-                @click.stop="$emit('delivery', order)"
-              />
-              <AppButton
                 v-if="order.status !== 'REFUNDED'"
                 variant="ghost"
                 size="sm"
@@ -164,7 +155,7 @@
                 class="text-danger hover:bg-danger/10"
                 write-action
                 :icon="Undo2"
-                :tooltip="$tv('Descargar de inventario')"
+                :tooltip="$tv('Devolver al inventario')"
                 @click.stop="$emit('return', order.dbId)"
               />
               <span
@@ -204,7 +195,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { History, Search, FileText, Printer, Receipt, Undo2, CheckCircle2, Truck } from "lucide-vue-next";
+import { History, Search, FileText, Printer, Receipt, Undo2, CheckCircle2 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
@@ -217,33 +208,33 @@ import ConfirmDialog from "../ConfirmDialog.vue";
 const statusSegments = computed(() => [
   { value: "ALL", label: localize("Todo") },
   { value: "COMPLETED", label: localize("Ventas Normales") },
-  { value: "REFUNDED", label: localize("Descargado de inventario") },
+  { value: "REFUNDED", label: localize("Devuelta al inventario") },
 ]);
 
 const props = defineProps({
   visible: Boolean,
   orders: Array,
 });
-const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "delivery"]);
+const emit = defineEmits(["close", "reprint", "return", "preview", "thermal"]);
 
 const { t } = useI18n();
 
 const tExt = computed(() => {
   return localize({
-    title: "Historial reciente y descargas de inventario",
-    searchPlaceholder: "Buscar por Nro. de Orden / Cliente...",
+    title: "Historial de facturas",
+    searchPlaceholder: "Buscar por N° de factura o cliente…",
     todayBtn: "Hoy",
     allBtn: "Todo el Historial",
     btnReprint: "Reimprimir",
-    btnReturn: "Descargar de inventario",
-    emptyDateMsg: "Sin registros de ventas",
-    emptyAllMsg: "No hay historial",
-    emptyHint: "Las ventas del período seleccionado aparecerán aquí.",
-    found: "Encontrados",
-    orders: "pedidos",
+    btnReturn: "Devolver al inventario",
+    emptyDateMsg: "No hay facturas en esta fecha",
+    emptyAllMsg: "Aún no hay facturas",
+    emptyHint: "Las facturas del período aparecerán aquí.",
+    found: "Encontradas",
+    orders: "facturas",
     btnClose: "Cerrar",
     confirmReturnMsg:
-      "¿Confirmar descarga de inventario? El inventario se restaurará automáticamente.",
+      "¿Devolver estos productos al inventario? El stock se actualizará de inmediato.",
   });
 });
 

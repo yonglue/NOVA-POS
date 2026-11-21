@@ -147,7 +147,7 @@ defineEmits(["close"]);
 
 const { t } = useI18n();
 
-const title = computed(() => "Documentos Pendientes");
+const title = computed(() => localize("Documentos Pendientes"));
 
 const detailColumns = computed(() => [
   { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },

@@ -16,7 +16,7 @@
         icon-only
         class="!w-11 !h-11 rounded-lg"
         :icon="isDark ? Sun : Moon"
-        :tooltip="isDark ? 'Modo claro' : 'Modo oscuro'"
+        :tooltip="isDark ? $tv('Modo claro') : $tv('Modo oscuro')"
         @click="toggleThemeWithTransition($event)"
       />
     </div>
@@ -47,16 +47,16 @@
           <div
             class="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin mb-4"
           ></div>
-          <span class="text-xs font-mono">{{ "Comprobando estado..." }}</span>
+          <span class="text-xs font-mono">{{ $tv("Comprobando estado...") }}</span>
         </div>
 
         <div v-else-if="needsSetup">
           <div class="mb-7">
             <h2 class="text-2xl font-black text-accent dark:text-accent">
-              {{ "Bienvenido" }}
+              {{ $tv("Bienvenido") }}
             </h2>
             <p class="text-xs text-muted mt-1.5">
-              {{ "Primer inicio. Configure su super administrador." }}
+              {{ $tv("Primer inicio. Configure su super administrador.") }}
             </p>
           </div>
           <form @submit.prevent="handleSetupWrapper" class="space-y-5">
@@ -75,7 +75,7 @@
                     ? 'input-error border-danger ring-danger animate-shake'
                     : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
-                :placeholder="'Usar admin por defecto'"
+                :placeholder="$tv('Usar admin por defecto')"
                 @input="
                   hasSetupUsernameError = false;
                   setupError = '';
@@ -122,7 +122,7 @@
 
         <div v-else>
           <div class="mb-7 sm:mb-9">
-            <h2 class="text-2xl font-black text-primary">{{ "Bienvenido" }}</h2>
+            <h2 class="text-2xl font-black text-primary">{{ $tv("Bienvenido") }}</h2>
             <p class="text-xs sm:text-sm text-muted mt-1.5 font-medium">
               {{ $tv('Ingrese sus credenciales') }}
             </p>
@@ -177,7 +177,7 @@
                     size="xs"
                     icon-only
                     :icon="showLoginPassword ? EyeOff : Eye"
-                    :tooltip="showLoginPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                    :tooltip="showLoginPassword ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
                     @click="showLoginPassword = !showLoginPassword"
                   />
                 </span>
@@ -244,7 +244,7 @@
       </div>
 
       <p class="text-[11px] text-muted text-center leading-relaxed">
-        Para otros usuarios, contacta al administrador.
+        {{ $tv("Para otros usuarios, contacta al administrador.") }}
       </p>
 
       <template #footer>

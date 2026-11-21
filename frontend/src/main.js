@@ -27,7 +27,7 @@ app.config.globalProperties.$tv = (text) => localize(text);
 app.mount("#app");
 
 // 注册 Service Worker (PWA 离线支持)
-if ("serviceWorker" in navigator) {
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {
       // 开发环境或没有 https 时静默失败即可

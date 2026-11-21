@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Sequence
@@ -23,6 +24,8 @@ from reportlab.pdfgen import canvas as _canvas
 from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
+    NextPageTemplate,
+    PageBreak,
     PageTemplate,
     Paragraph,
     Spacer,
@@ -78,7 +81,7 @@ def _field(item, name: str, default=None):
 def _styles():
     base = dict(fontName=FONT_FAMILY, textColor=INK)
     return {
-        "company": ParagraphStyle("Company", fontSize=15, leading=19, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
+        "company": ParagraphStyle("Company", fontSize=17, leading=21, fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "company_meta": ParagraphStyle("CompanyMeta", fontSize=8.5, leading=11.5, textColor=MUTED),
         "doc_title": ParagraphStyle("DocTitle", fontSize=13, leading=17, alignment=TA_RIGHT,
                                     fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
@@ -92,6 +95,8 @@ def _styles():
         "th_center": ParagraphStyle("ThCenter", fontSize=8, leading=11, fontName=f"{FONT_FAMILY}-Bold",
                                     alignment=TA_CENTER, textColor=INK),
         "td": ParagraphStyle("Td", fontSize=8.5, leading=12, textColor=INK_SOFT),
+        "td_desc": ParagraphStyle("TdDesc", fontSize=8, leading=10, textColor=INK_SOFT, splitLongWords=1),
+        "td_code": ParagraphStyle("TdCode", fontSize=7, leading=9, textColor=INK_SOFT, splitLongWords=1),
         "td_small": ParagraphStyle("TdSmall", fontSize=7.5, leading=10, textColor=MUTED),
         "td_right": ParagraphStyle("TdRight", fontSize=8.5, leading=12, alignment=TA_RIGHT, textColor=INK_SOFT),
         "td_center": ParagraphStyle("TdCenter", fontSize=8.5, leading=12, alignment=TA_CENTER, textColor=INK_SOFT),
@@ -101,6 +106,14 @@ def _styles():
                                          fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "total_value_em": ParagraphStyle("TotalValueEm", fontSize=10.5, leading=15, alignment=TA_RIGHT,
                                          fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
+        "grand_total_label": ParagraphStyle("GrandTotalLabel", fontSize=9, leading=12,
+                                            fontName=f"{FONT_FAMILY}-Bold", textColor=MUTED),
+        "grand_total_value": ParagraphStyle("GrandTotalValue", fontSize=15, leading=19,
+                                            fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
+        "grand_total_label_right": ParagraphStyle("GrandTotalLabelRight", fontSize=9, leading=12, alignment=TA_RIGHT,
+                                                  fontName=f"{FONT_FAMILY}-Bold", textColor=MUTED),
+        "grand_total_value_right": ParagraphStyle("GrandTotalValueRight", fontSize=15, leading=19, alignment=TA_RIGHT,
+                                                  fontName=f"{FONT_FAMILY}-Bold", textColor=INK),
         "note": ParagraphStyle("Note", fontSize=8, leading=11.5, textColor=INK_SOFT),
         "sign": ParagraphStyle("Sign", fontSize=8, leading=11, textColor=MUTED),
         "foot": ParagraphStyle("Foot", fontSize=7.5, leading=10, textColor=MUTED),
@@ -110,9 +123,20 @@ def _styles():
 class _NumberedCanvas(_canvas.Canvas):
     """两遍渲染，页脚才能写出「Página x de y」。"""
 
-    def __init__(self, *args, footer_note: str = "", **kwargs):
+    def __init__(
+        self,
+        *args,
+        footer_note: str = "",
+        show_page_numbers: bool = True,
+        footer_band: Optional[tuple] = None,
+        footer_totals: Optional[Sequence[tuple]] = None,
+        **kwargs,
+    ):
         super().__init__(*args, **kwargs)
         self._footer_note = footer_note
+        self._show_page_numbers = show_page_numbers
+        self._footer_band = footer_band
+        self._footer_totals = footer_totals
         self._pages = []
 
     def showPage(self):
@@ -121,13 +145,60 @@ class _NumberedCanvas(_canvas.Canvas):
 
     def save(self):
         total = len(self._pages)
-        for state in self._pages:
+        for index, state in enumerate(self._pages, start=1):
             self.__dict__.update(state)
             self._draw_footer(total)
+            if (self._footer_band or self._footer_totals) and index == total:
+                self._draw_footer_summary()
             super().showPage()
         super().save()
 
+    def _draw_footer_summary(self):
+        """Subtotal/IVA/Tasa + USD/BS 汇总固定在最后一页页底。"""
+        self.saveState()
+        y0 = MARGIN
+        band_height = 22 * mm
+        inset = 4 * mm
+        value_x = PAGE_W - MARGIN - 4 * mm
+
+        if self._footer_totals:
+            row_count = len(self._footer_totals)
+            spacing = 4.5 * mm
+            label_x = PAGE_W - MARGIN - 40 * mm
+            line_y = 40 * mm + (row_count - 1) * spacing + 5 * mm
+            self.setStrokeColor(LINE)
+            self.setLineWidth(0.6)
+            self.line(MARGIN, line_y, PAGE_W - MARGIN, line_y)
+            self.setFont(FONT_FAMILY, 9)
+            self.setFillColor(INK_SOFT)
+            for index, (label, value, *_rest) in enumerate(reversed(self._footer_totals)):
+                y = 40 * mm + index * spacing
+                self.drawRightString(label_x, y, str(label))
+                self.drawRightString(value_x, y, str(value))
+
+        if self._footer_band:
+            left, right = self._footer_band
+            self.setFillColor(HEAD_BG)
+            self.rect(MARGIN, y0, CONTENT_W, band_height, fill=1, stroke=0)
+            self.setStrokeColor(INK)
+            self.setLineWidth(1.0)
+            self.line(MARGIN, y0 + band_height, PAGE_W - MARGIN, y0 + band_height)
+            self.setStrokeColor(LINE)
+            self.setLineWidth(0.6)
+            self.line(MARGIN, y0, PAGE_W - MARGIN, y0)
+            self.setFillColor(MUTED)
+            self.setFont(f"{FONT_FAMILY}-Bold", 9)
+            self.drawString(MARGIN + inset, y0 + 13 * mm, left[0])
+            self.drawRightString(PAGE_W - MARGIN - inset, y0 + 13 * mm, right[0])
+            self.setFillColor(INK)
+            self.setFont(f"{FONT_FAMILY}-Bold", 15)
+            self.drawString(MARGIN + inset, y0 + 4 * mm, left[1])
+            self.drawRightString(PAGE_W - MARGIN - inset, y0 + 4 * mm, right[1])
+        self.restoreState()
+
     def _draw_footer(self, total: int):
+        if not self._footer_note and not self._show_page_numbers:
+            return
         self.saveState()
         y = 9 * mm
         self.setStrokeColor(LINE)
@@ -135,9 +206,10 @@ class _NumberedCanvas(_canvas.Canvas):
         self.line(MARGIN, y + 6, PAGE_W - MARGIN, y + 6)
         self.setFont(FONT_FAMILY, 7.5)
         self.setFillColor(MUTED)
-        self.drawString(MARGIN, y, self._footer_note or "TOS ERP")
-        label = f"Página {self._pageNumber} de {total}"
-        self.drawRightString(PAGE_W - MARGIN, y, label)
+        if self._footer_note:
+            self.drawString(MARGIN, y, self._footer_note)
+        if self._show_page_numbers:
+            self.drawRightString(PAGE_W - MARGIN, y, f"Página {self._pageNumber} de {total}")
         self.restoreState()
 
 
@@ -176,8 +248,8 @@ def _parties(left_title, left_lines, right_title, right_lines, st):
         ("BOX", (0, 0), (0, 0), 0.6, LINE),
         ("BOX", (1, 0), (1, 0), 0.6, LINE),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 8),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ("LEFTPADDING", (0, 0), (-1, -1), 9),
         ("RIGHTPADDING", (0, 0), (-1, -1), 9),
     ]))
@@ -193,8 +265,13 @@ def _items_table(columns, rows, st):
     body = [head]
     for row in rows:
         cells = []
-        for (_, _, align), value in zip(columns, row):
-            style = st["td"] if align == "left" else st["td_right"] if align == "right" else st["td_center"]
+        for (label, _, align), value in zip(columns, row):
+            if label == "Código":
+                style = st["td_code"]
+            elif label == "Descripción":
+                style = st["td_desc"]
+            else:
+                style = st["td"] if align == "left" else st["td_right"] if align == "right" else st["td_center"]
             cells.append(_p(esc(value), style))
         body.append(cells)
 
@@ -206,10 +283,12 @@ def _items_table(columns, rows, st):
         ("LINEBELOW", (0, 0), (-1, 0), 0.8, INK),
         ("GRID", (0, 0), (-1, -1), 0.35, LINE),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, 0), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ZEBRA]),
     ]))
     return table
@@ -246,6 +325,30 @@ def _totals_table(totals, st):
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
     ]))
     return outer
+
+
+def _dual_currency_totals(left, right, st):
+    """底部左右双币种合计：左 USD / 右 Bs，通栏强调。"""
+    left_cell = [
+        _p(esc(left[0]), st["grand_total_label"]),
+        _p(esc(left[1]), st["grand_total_value"]),
+    ]
+    right_cell = [
+        _p(esc(right[0]), st["grand_total_label_right"]),
+        _p(esc(right[1]), st["grand_total_value_right"]),
+    ]
+    table = Table([[left_cell, right_cell]], colWidths=[CONTENT_W / 2, CONTENT_W / 2])
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), HEAD_BG),
+        ("LINEABOVE", (0, 0), (-1, 0), 1.0, INK),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.6, LINE),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+    ]))
+    return table
 
 
 def _notes_block(title, lines, st):
@@ -299,39 +402,76 @@ def build_a4_document(
     columns: Sequence[tuple],
     rows: Sequence[Sequence],
     totals: Sequence[tuple],
+    currency_totals: Optional[tuple] = None,
     notes: Optional[tuple] = None,
     signatures: Optional[Sequence[str]] = None,
     footer_note: str = "",
+    show_page_numbers: bool = True,
+    pin_currency_totals: bool = False,
+    rows_per_page: int = 0,
 ) -> None:
     st = _styles()
-    story = [
-        _header_block(title, doc_no, meta_lines, company, st),
-        Spacer(1, 8),
-        _parties(left_title, left_lines, right_title, right_lines, st),
-        Spacer(1, 8),
-        _items_table(columns, rows, st),
-        Spacer(1, 6),
-        _totals_table(totals, st),
-    ]
+    page_size = rows_per_page if rows_per_page and rows_per_page > 0 else max(1, len(rows))
+    chunks = [list(rows[i : i + page_size]) for i in range(0, len(rows), page_size)] or [[]]
+
+    story = []
+    for page_index, chunk in enumerate(chunks):
+        if page_index == 0:
+            story += [
+                _header_block(title, doc_no, meta_lines, company, st),
+                Spacer(1, 5),
+                _parties(left_title, left_lines, right_title, right_lines, st),
+                Spacer(1, 5),
+            ]
+        else:
+            if pin_currency_totals and page_index == len(chunks) - 1:
+                story.append(NextPageTemplate("last"))
+            story.append(PageBreak())
+        story.append(_items_table(columns, chunk, st))
+
+    if not pin_currency_totals:
+        story += [Spacer(1, 6), _totals_table(totals, st)]
+        if currency_totals:
+            story += [Spacer(1, 8), _dual_currency_totals(currency_totals[0], currency_totals[1], st)]
     if notes:
         story += [Spacer(1, 10), _notes_block(notes[0], notes[1], st)]
     if signatures:
         story += [Spacer(1, 14), _signatures(signatures, st)]
     story.append(Spacer(1, 10))
 
+    # 固定页底时：普通页尽量多放内容，最后一页为金额区预留空间。
+    full_bottom = 18 * mm
+    last_bottom = (64 + max(0, len(totals) - 5) * 5) * mm
     doc = BaseDocTemplate(
         pdf_path,
         pagesize=A4,
         leftMargin=MARGIN,
         rightMargin=MARGIN,
         topMargin=MARGIN,
-        bottomMargin=18 * mm,
+        bottomMargin=full_bottom,
         title=f"{title} {doc_no}",
         author=company.get("name") or "TOS ERP",
     )
-    frame = Frame(MARGIN, 18 * mm, CONTENT_W, PAGE_H - MARGIN - 18 * mm, id="body")
-    doc.addPageTemplates([PageTemplate(id="a4", frames=[frame])])
-    doc.build(story, canvasmaker=lambda *a, **kw: _NumberedCanvas(*a, footer_note=footer_note or "Documento generado por TOS ERP", **kw))
+    full_frame = Frame(MARGIN, full_bottom, CONTENT_W, PAGE_H - MARGIN - full_bottom, id="body")
+    last_frame = Frame(MARGIN, last_bottom, CONTENT_W, PAGE_H - MARGIN - last_bottom, id="last")
+    if pin_currency_totals:
+        templates = [PageTemplate(id="last", frames=[last_frame])]
+        if len(chunks) > 1:
+            templates.insert(0, PageTemplate(id="full", frames=[full_frame]))
+    else:
+        templates = [PageTemplate(id="a4", frames=[full_frame])]
+    doc.addPageTemplates(templates)
+    doc.build(
+        story,
+        canvasmaker=lambda *a, **kw: _NumberedCanvas(
+            *a,
+            footer_note=footer_note,
+            show_page_numbers=show_page_numbers,
+            footer_band=currency_totals if pin_currency_totals and currency_totals else None,
+            footer_totals=totals if pin_currency_totals else None,
+            **kw,
+        ),
+    )
 
 
 # ───────────────────────── 单据构建器 ─────────────────────────
@@ -341,17 +481,26 @@ def company_from_settings(settings) -> dict:
     rif = (getattr(settings, "rif", "") or "").strip()
     address = (getattr(settings, "address", "") or "").strip()
     phone = (getattr(settings, "phone", "") or "").strip()
+    issuer_phone = (getattr(settings, "issuer_phone", "") or "").strip()
     email = (getattr(settings, "email", "") or "").strip()
     meta = " · ".join(x for x in (f"RIF: {rif}" if rif else "", address, phone, email) if x)
-    return {"name": name, "rif": rif, "address": address, "phone": phone, "email": email, "meta": meta}
+    return {
+        "name": name,
+        "rif": rif,
+        "address": address,
+        "phone": phone,
+        "issuer_phone": issuer_phone,
+        "email": email,
+        "meta": meta,
+    }
 
 
 ITEM_COLUMNS = (
-    ("SKU / OEM", 0.16, "left"),
-    ("Descripción", 0.40, "left"),
-    ("P. Unit", 0.16, "right"),
-    ("Cant.", 0.10, "center"),
-    ("Importe", 0.18, "right"),
+    ("Código", 0.13, "left"),
+    ("Descripción", 0.49, "left"),
+    ("P. Unidad", 0.14, "right"),
+    ("Cant.", 0.08, "center"),
+    ("Total", 0.16, "right"),
 )
 
 
@@ -385,56 +534,39 @@ def build_order_pdf(
     rate = float(getattr(order, "bcv_rate", 0) or 0)
     total_usd = float(getattr(order, "total_usd", 0) or 0)
     total_bs = float(getattr(order, "total_bs", 0) or 0)
-    paid = float(getattr(order, "paid_amount_usd", 0) or 0)
-    debt = max(0.0, round(total_usd - paid, 2))
-    status_label = {
-        "COMPLETED": "Completado",
-        "REFUNDED": "Reembolsado",
-        "PARTIAL_REFUND": "Reembolso parcial",
-    }.get(str(getattr(order, "status", "") or ""), str(getattr(order, "status", "") or "-"))
-    pay_status = {"PAID": "Pagado", "PARTIAL": "Abono parcial", "UNPAID": "Pendiente"}.get(
-        str(getattr(order, "payment_status", "") or ""), str(getattr(order, "payment_status", "") or "-")
-    )
-
-    due = getattr(order, "due_date", None)
-    due_text = due.strftime("%Y/%m/%d") if hasattr(due, "strftime") else "-"
-
-    created = getattr(order, "created_at", None)
-    terms_days = None
-    if debt > 0 and due is not None and created is not None and hasattr(due, "date") and hasattr(created, "date"):
-        terms_days = (due.date() - created.date()).days
+    payment_status = str(getattr(order, "payment_status", "") or "").upper()
+    # 赊账/未结清走送货签收单；POS 现结走销售凭证。版式相同，只切标题。
+    doc_title = "NOTA DE ENTREGA" if payment_status in {"UNPAID", "PARTIAL"} else "COMPROBANTE DE VENTA"
 
     client_lines = [
-        f"{getattr(order, 'client_name', '') or 'Cliente General'}",
-        f"RIF: {getattr(client_obj, 'rif', '') or '-'}" if client_obj else "",
-        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}" if client_obj else "",
-        f"Dirección: {getattr(client_obj, 'address', '') or '-'}" if client_obj else "",
-        f"Plazo: {terms_days} días" if terms_days is not None and terms_days > 0 else "",
-        f"Vence: {due_text}" if debt > 0 else "",
-        f"Deuda actual: {money(getattr(client_obj, 'debt', 0) or 0)}"
-        if debt > 0 and client_obj and float(getattr(client_obj, "debt", 0) or 0) > 0
-        else "",
+        f"Código: {getattr(client_obj, 'client_code', '') or '-'}",
+        f"Nombre: {getattr(order, 'client_name', '') or getattr(client_obj, 'name', '') or 'Cliente General'}",
+        f"RIF: {getattr(client_obj, 'rif_or_cedula', '') or '-'}",
+        f"Dirección: {getattr(client_obj, 'address', '') or '-'}",
+        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}",
     ]
     company_lines = [
         f"RIF: {company_dict['rif'] or '-'}",
         f"Dirección: {company_dict['address'] or '-'}",
-        f"Teléfono: {company_dict['phone'] or '-'}",
-        f"Email: {company_dict['email']}" if company_dict.get("email") else "",
-        f"Vendedor: {vendor_name}" if vendor_name else "",
+        f"Vendedor: {vendor_name or '-'}",
+        f"Tel. vendedor: {company_dict['issuer_phone'] or '-'}",
+        f"Tel. empresa: {company_dict['phone'] or '-'}",
     ]
 
+    base_usd = float(getattr(order, "base_amount_usd", 0) or 0)
+    tax_usd = float(getattr(order, "tax_amount_usd", 0) or 0)
+    igtf_usd = float(getattr(order, "igtf_amount_usd", 0) or 0)
+
     totals = [
-        ("Subtotal USD", money(getattr(order, "base_amount_usd", 0) or 0), False),
-        ("IVA", money(getattr(order, "tax_amount_usd", 0) or 0), False),
+        ("Subtotal USD", money(base_usd), False),
+        ("Subtotal Bs", money(base_usd * rate, "Bs."), False),
+        ("IVA USD", money(tax_usd), False),
+        ("IVA Bs", money(tax_usd * rate, "Bs."), False),
     ]
-    if float(getattr(order, "igtf_amount_usd", 0) or 0) > 0:
-        totals.append(("IGTF", money(getattr(order, "igtf_amount_usd", 0) or 0), False))
-    totals.append(("TOTAL USD", money(total_usd), True))
-    totals.append(("Total Bs", money(total_bs, "Bs."), False))
+    if igtf_usd > 0:
+        totals.append(("IGTF USD", money(igtf_usd), False))
+        totals.append(("IGTF Bs", money(igtf_usd * rate, "Bs."), False))
     totals.append(("Tasa BCV", f"{rate:,.2f} Bs/$" if rate else "-", False))
-    if debt > 0:
-        totals.append(("Abonado", money(paid), False))
-        totals.append(("Saldo", money(debt), True))
 
     payments = []
     raw_splits = getattr(order, "payment_splits", None)
@@ -464,11 +596,10 @@ def build_order_pdf(
 
     build_a4_document(
         pdf_path=pdf_path,
-        title="COMPROBANTE DE VENTA",
+        title=doc_title,
         doc_no=f"Nro: {getattr(order, 'order_no', '-')}",
         meta_lines=[
             f"Fecha: {getattr(order, 'created_at', None).strftime('%Y/%m/%d %H:%M') if hasattr(getattr(order, 'created_at', None), 'strftime') else ve_now()}",
-            f"Estado: {status_label} · {pay_status}",
         ],
         company=company_dict,
         left_title="EMPRESA",
@@ -478,113 +609,15 @@ def build_order_pdf(
         columns=ITEM_COLUMNS,
         rows=_item_rows(items),
         totals=totals,
-        notes=("PAGOS", payments) if payments else None,
-        footer_note="Documento de control interno — generado por TOS ERP",
-    )
-
-
-DELIVERY_COLUMNS = (
-    ("SKU / OEM", 0.20, "left"),
-    ("Descripción", 0.50, "left"),
-    ("Cant.", 0.14, "center"),
-    ("Unidad", 0.16, "center"),
-)
-
-
-def _delivery_rows(items) -> list:
-    """送货单只出数量，不出价格（避免把成本/售价带到客户手上）。"""
-    rows = []
-    for item in items:
-        oem = str(_field(item, "oem", "") or "")
-        name = str(_field(item, "name", "") or "")
-        qty = float(_field(item, "quantity", 0) or 0)
-        unit_code = str(_field(item, "unit_code", "") or "").strip().casefold()
-        if unit_code in {"box", "caja", "packaging"}:
-            unit = "Caja"
-        elif unit_code:
-            unit = unit_code[:1].upper() + unit_code[1:]
-        else:
-            unit = "Und."
-        rows.append([oem, name, f"{qty:g}", unit])
-    return rows
-
-
-def build_delivery_note_pdf(
-    *,
-    pdf_path: str,
-    order,
-    items: Sequence,
-    client_obj=None,
-    settings=None,
-    vendor_name: Optional[str] = None,
-) -> None:
-    """送货单 / 签收单（A4）：赊销出货时客户签收用，不含金额与价格。"""
-    company_dict = company_from_settings(settings)
-    created = getattr(order, "created_at", None)
-    date_text = created.strftime("%Y/%m/%d %H:%M") if hasattr(created, "strftime") else ve_now()
-
-    # 批发单可以指定与客户档案不同的送货地址
-    delivery_address = getattr(order, "delivery_address", None) or (
-        getattr(client_obj, "address", "") if client_obj else ""
-    )
-    client_lines = [
-        f"{getattr(order, 'client_name', '') or 'Cliente General'}",
-        f"RIF: {getattr(client_obj, 'rif', '') or '-'}" if client_obj else "",
-        f"Teléfono: {getattr(client_obj, 'phone', '') or '-'}" if client_obj else "",
-        f"Dirección: {delivery_address or '-'}",
-    ]
-
-    delivery_day = getattr(order, "delivery_date", None)
-    client_ref = getattr(order, "client_ref", None)
-    extra_meta = []
-    if delivery_day:
-        # date 或 datetime 都兼容
-        extra_meta.append(
-            f"Entrega: {delivery_day.strftime('%Y/%m/%d') if hasattr(delivery_day, 'strftime') else delivery_day}"
-        )
-    if client_ref:
-        extra_meta.append(f"Ref. cliente: {client_ref}")
-    company_lines = [
-        f"RIF: {company_dict['rif'] or '-'}",
-        f"Dirección: {company_dict['address'] or '-'}",
-        f"Teléfono: {company_dict['phone'] or '-'}",
-        f"Email: {company_dict['email']}" if company_dict.get("email") else "",
-        f"Despachado por: {vendor_name}" if vendor_name else "",
-    ]
-
-    rows = _delivery_rows(items)
-    total_units = sum(float(row[2].replace(",", "")) for row in rows) if rows else 0.0
-    totals = [
-        ("Líneas", str(len(rows)), False),
-        ("Unidades totales", f"{total_units:g}", True),
-    ]
-
-    build_a4_document(
-        pdf_path=pdf_path,
-        title="NOTA DE ENTREGA",
-        doc_no=f"Nro: {getattr(order, 'order_no', '-')}",
-        meta_lines=[
-            f"Fecha: {date_text}",
-            "Documento de entrega — no sustituye factura",
-            *extra_meta,
-        ],
-        company=company_dict,
-        left_title="EMPRESA",
-        left_lines=company_lines,
-        right_title="CLIENTE",
-        right_lines=client_lines,
-        columns=DELIVERY_COLUMNS,
-        rows=rows,
-        totals=totals,
-        notes=(
-            "CONDICIONES",
-            [
-                "Recibido conforme: se verificó cantidad y estado de la mercancía.",
-                "Este documento no es una factura fiscal ni genera cobro por sí mismo.",
-            ],
+        currency_totals=(
+            ("TOTAL USD:", money(total_usd)),
+            ("TOTAL BS:", money(total_bs, "Bs.")),
         ),
-        signatures=["Entregado por", "Recibido por (Nombre / Firma)", "Fecha de recepción"],
-        footer_note="Documento de control interno — generado por TOS ERP",
+        notes=("PAGOS", payments) if payments else None,
+        footer_note="",
+        show_page_numbers=False,
+        pin_currency_totals=True,
+        rows_per_page=12,
     )
 
 
@@ -597,8 +630,9 @@ def build_purchase_order_pdf(
     settings=None,
     vendor_name: Optional[str] = None,
     rate: Optional[float] = None,
+    show_costs: bool = True,
 ) -> None:
-    """采购订单 A4。rate 优先用下单快照，缺失时用调用方传入的当前汇率。"""
+    """采购订单 A4。show_costs=False 时生成收货联：只显示数量，不显示价格与总额。"""
     company_dict = company_from_settings(settings)
     total_usd = float(getattr(po, "total_amount_usd", 0) or 0)
     snap_rate = float(getattr(po, "bcv_rate", 0) or 0)
@@ -609,6 +643,7 @@ def build_purchase_order_pdf(
         "PENDING": "Pendiente",
         "RECEIVED": "Cargado al inventario",
         "PARTIAL": "Recepción parcial",
+        "PARTIALLY_RECEIVED": "Recepción parcial",
         "CANCELLED": "Anulado",
         "OPENING": "Saldo inicial",
     }.get(str(getattr(po, "status", "") or ""), str(getattr(po, "status", "") or "-"))
@@ -632,18 +667,6 @@ def build_purchase_order_pdf(
         f"Comprador: {vendor_name}" if vendor_name else "",
     ]
 
-    totals = [
-        ("TOTAL USD", money(total_usd), True),
-        ("Total Bs", money(total_bs, "Bs.") if use_rate else "-", False),
-        ("Tasa aplicada", f"{use_rate:,.2f} Bs/$" if use_rate else "No registrada", False),
-    ]
-    if terms <= 0:
-        totals.append(("Condición", "Contado", False))
-    else:
-        totals.append(("Condición", f"Crédito {terms} días", False))
-    if due is not None and hasattr(due, "strftime"):
-        totals.append(("Vence", due.strftime("%Y/%m/%d"), False))
-
     meta = [
         f"Fecha: {getattr(po, 'created_at', None).strftime('%Y/%m/%d %H:%M') if hasattr(getattr(po, 'created_at', None), 'strftime') else ve_now()}",
         f"Estado: {status_label}",
@@ -653,25 +676,16 @@ def build_purchase_order_pdf(
     if getattr(po, "notes", None):
         notes = ("OBSERVACIONES", [po.notes])
 
-    build_a4_document(
-        pdf_path=pdf_path,
-        title="ORDEN DE COMPRA",
-        doc_no=f"Nro: {getattr(po, 'po_no', '-')}",
-        meta_lines=meta,
-        company=company_dict,
-        left_title="EMPRESA",
-        left_lines=company_lines,
-        right_title="PROVEEDOR",
-        right_lines=supplier_lines,
-        columns=(
+    if show_costs:
+        columns = (
             ("#", 0.05, "center"),
             ("Descripción", 0.38, "left"),
             ("SKU / Ref", 0.17, "left"),
             ("Cant.", 0.10, "center"),
             ("P. Unit", 0.15, "right"),
             ("Importe", 0.15, "right"),
-        ),
-        rows=[
+        )
+        rows = [
             [
                 str(index + 1),
                 (_field(item, "name", "") or "").strip() or f"Producto {_field(item, 'oem', '') or ''}".strip(),
@@ -684,7 +698,83 @@ def build_purchase_order_pdf(
                 ),
             ]
             for index, item in enumerate(items)
-        ],
+        ]
+        totals = [
+            ("TOTAL USD", money(total_usd), True),
+            ("Total Bs", money(total_bs, "Bs.") if use_rate else "-", False),
+            ("Tasa aplicada", f"{use_rate:,.2f} Bs/$" if use_rate else "No registrada", False),
+        ]
+        title = "ORDEN DE COMPRA"
+    else:
+        received_map = {}
+        try:
+            for received in json.loads(getattr(po, "received_items_json", None) or "[]"):
+                key = (
+                    (received.get("oem") or "").strip().upper(),
+                    (received.get("brand") or "GENERAL").strip().upper() or "GENERAL",
+                )
+                received_map[key] = received_map.get(key, 0) + int(received.get("received_quantity") or 0)
+        except Exception:
+            received_map = {}
+
+        columns = (
+            ("#", 0.06, "center"),
+            ("Descripción", 0.42, "left"),
+            ("SKU / Ref", 0.20, "left"),
+            ("Pedido", 0.10, "center"),
+            ("Recibido", 0.11, "center"),
+            ("Pendiente", 0.11, "center"),
+        )
+        rows = []
+        total_ordered = 0.0
+        total_received = 0.0
+        total_pending = 0.0
+        for index, item in enumerate(items):
+            key = (
+                (_field(item, "oem", "") or "").strip().upper(),
+                (_field(item, "brand", "GENERAL") or "GENERAL").strip().upper() or "GENERAL",
+            )
+            ordered = float(_field(item, "quantity", 0) or 0)
+            received = float(received_map.get(key, 0) or 0)
+            pending = max(ordered - received, 0)
+            total_ordered += ordered
+            total_received += min(received, ordered)
+            total_pending += pending
+            rows.append([
+                str(index + 1),
+                (_field(item, "name", "") or "").strip() or f"Producto {_field(item, 'oem', '') or ''}".strip(),
+                _field(item, "oem", "") or "",
+                f"{ordered:g}",
+                f"{received:g}",
+                f"{pending:g}",
+            ])
+        totals = [
+            ("Líneas", str(len(items)), True),
+            ("Unidades pedidas", f"{total_ordered:g}", False),
+            ("Unidades recibidas", f"{total_received:g}", False),
+            ("Unidades pendientes", f"{total_pending:g}", False),
+        ]
+        title = "ORDEN DE COMPRA · RECEPCIÓN"
+
+    if terms <= 0:
+        totals.append(("Condición", "Contado", False))
+    else:
+        totals.append(("Condición", f"Crédito {terms} días", False))
+    if due is not None and hasattr(due, "strftime"):
+        totals.append(("Vence", due.strftime("%Y/%m/%d"), False))
+
+    build_a4_document(
+        pdf_path=pdf_path,
+        title=title,
+        doc_no=f"Nro: {getattr(po, 'po_no', '-')}",
+        meta_lines=meta,
+        company=company_dict,
+        left_title="EMPRESA",
+        left_lines=company_lines,
+        right_title="PROVEEDOR",
+        right_lines=supplier_lines,
+        columns=columns,
+        rows=rows,
         totals=totals,
         notes=notes,
         signatures=("Firma quien entrega", "Firma / Sello receptor"),

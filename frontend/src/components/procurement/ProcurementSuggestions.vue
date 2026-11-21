@@ -86,8 +86,10 @@
 import BaseTable from "../ui/BaseTable.vue";
 import BasePagination from "../ui/BasePagination.vue";
 import { formatMoney } from "../../utils/money";
+import { computed } from "vue";
 import { PackageSearch } from "lucide-vue-next";
 import ActionButton from "../ui/ActionButton.vue";
+import { localize } from "../../composables/useI18n";
 
 const props = defineProps({
   tExt: { type: Object, required: true },
@@ -99,17 +101,18 @@ const props = defineProps({
   selectedSuggestionIds: { type: Array, default: () => [] },
   suggestionsCurrentPage: { type: Number, default: 1 },
   suggestionsPageSize: { type: Number, default: 10 },
+  showCost: { type: Boolean, default: false },
 });
 
-const suggestionColumns = [
+const suggestionColumns = computed(() => [
   { key: "select", label: "", headerClass: "px-3 w-12", cellClass: "px-3", align: "center" },
-  { key: "product", label: "Producto (OEM & Nombre)" },
-  { key: "current_stock", label: "Stock Actual", align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
-  { key: "suggested_qty", label: "Cant. Sugerida", align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
-  { key: "unit_price", label: "Último Costo", align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
-  { key: "estimated_cost", label: "Costo Estimado", align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
-  { key: "actions", label: "Acciones", align: "right", headerClass: "px-3 w-24 text-right", cellClass: "px-3 text-right" },
-];
+  { key: "product", label: localize("Producto (OEM & Nombre)") },
+  { key: "current_stock", label: localize("Stock Actual"), align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
+  { key: "suggested_qty", label: localize("Cant. Sugerida"), align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
+  { key: "unit_price", label: localize("Último Costo"), align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
+  { key: "estimated_cost", label: localize("Costo Estimado"), align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },
+  { stickyRight: true, key: "actions", label: localize("Acciones"), align: "right", headerClass: "px-3 w-24 text-right", cellClass: "px-3 text-right" },
+].filter((column) => props.showCost || !["unit_price", "estimated_cost"].includes(column.key)));
 
 const emit = defineEmits([
   'update:suggestionsCurrentPage',

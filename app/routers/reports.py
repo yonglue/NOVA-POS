@@ -18,8 +18,9 @@ from sqlmodel import Session, select
 from sqlalchemy import func
 
 from app.database import get_session
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequirePermission, RequireAnyPermission, get_current_actor
 from app.models import Product, Client, Expense, Order, OrderItem, ClientPaymentRecord, _VENEZUELA_TZ
+from app.services.data_visibility import sanitize_financial_payload
 from app.services.fx import get_effective_rate
 
 router = APIRouter(tags=["看板与财务"])
@@ -77,7 +78,10 @@ def _sales_cost(
 
 
 @router.get("/api/dashboard/stats")
-def get_dashboard_stats(session: Session = Depends(get_session)):
+def get_dashboard_stats(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
     bcv = float(get_effective_rate().rate)
 
     # 🌟 新增：获取今日的起止时间
@@ -127,7 +131,7 @@ def get_dashboard_stats(session: Session = Depends(get_session)):
 
     today_avg_ticket = today_sales / today_order_count if today_order_count > 0 else 0.0
 
-    return {
+    payload = {
         # 🌟 今日指标
         "todaySalesUSD": round(today_sales, 2),
         "todayProfitUSD": round(today_profit, 2),
@@ -154,6 +158,7 @@ def get_dashboard_stats(session: Session = Depends(get_session)):
         "orderCount": int(order_count),
         "bcv_rate": bcv,
     }
+    return sanitize_financial_payload(payload, actor)
 
 
 @router.get("/api/dashboard/collections")
@@ -218,7 +223,10 @@ def get_recent_collections(
 
 
 @router.get("/api/financial/analytics")
-def get_financial_analytics(session: Session = Depends(get_session)):
+def get_financial_analytics(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("financial:view", "data:profit_view")),
+):
     bcv = float(get_effective_rate().rate)
 
     base, tax, igtf, total, order_count = _order_totals(session)
@@ -246,7 +254,7 @@ def get_financial_analytics(session: Session = Depends(get_session)):
     net = gross - expenses
     margin = (gross / base * 100.0) if base > 0 else 0.0
 
-    return {
+    payload = {
         "total_revenue_usd": round(base, 2),
         "total_sales_usd": round(base + tax, 2),
         "total_sales_bs": round((base + tax) * bcv, 2),
@@ -265,12 +273,14 @@ def get_financial_analytics(session: Session = Depends(get_session)):
         "order_count": int(order_count),
         "bcv_rate": bcv,
     }
+    return sanitize_financial_payload(payload, actor)
 
 
 @router.get("/api/sales/overview")
 def get_sales_overview(
     target_date: Optional[str] = None,
     session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("financial:view", "data:profit_view")),
 ):
     bcv = float(get_effective_rate().rate)
 
@@ -353,7 +363,7 @@ def get_sales_overview(
         for order_item, order in session.execute(raw_stmt).all()
     ]
 
-    return {
+    payload = {
         "daily_total_usd": round(base + tax, 2),
         "daily_net_usd": round(base, 2),
         "daily_tax_usd": round(tax, 2),
@@ -369,7 +379,7 @@ def get_sales_overview(
         "raw_transactions": raw_transactions,
         "bcv_rate": bcv,
     }
-
+    return sanitize_financial_payload(payload, actor)
 
 
 @router.get("/api/reports/dashboard-summary")
@@ -377,6 +387,7 @@ def get_dashboard_summary(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
 ):
     """Dashboard 周期汇总：销售、利润、订单、客单价，并返回上一个等长周期对比。
 
@@ -427,7 +438,7 @@ def get_dashboard_summary(
         return round((current - previous) / previous * 100, 1)
 
     bcv = float(get_effective_rate().rate)
-    return {
+    payload = {
         "start_date": start.strftime("%Y-%m-%d"),
         "end_date": end_inclusive.strftime("%Y-%m-%d"),
         "days": days,
@@ -448,6 +459,7 @@ def get_dashboard_summary(
         "avg_ticket_delta_pct": _delta(avg_ticket, prev_avg_ticket),
         "bcv_rate": bcv,
     }
+    return sanitize_financial_payload(payload, actor)
 
 
 @router.get("/api/reports/trend-7days")
@@ -455,6 +467,7 @@ def get_7day_trend(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
 ):
     """销售趋势（含补零处理）。默认近 7 天；Dashboard 可传自定义区间。"""
     today = datetime.now(_VENEZUELA_TZ).replace(

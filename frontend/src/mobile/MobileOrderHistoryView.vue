@@ -8,13 +8,13 @@
     >
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
+      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
         <FileText :size="18" class="text-accent shrink-0" />
         <span>{{ labels.title }}</span>
       </h1>
 
       <!-- 今日看板 -->
-      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm mb-3 flex items-center justify-between">
+      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm flex items-center justify-between">
         <div>
           <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
           <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
@@ -222,6 +222,18 @@
             </div>
           </div>
 
+          <div class="px-4 pb-4">
+            <button
+              type="button"
+              @click="downloadOrderPdf"
+              :disabled="isDownloadingPdf"
+              class="mx-auto flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-bold text-primary shadow-sm active:scale-95 disabled:opacity-50"
+            >
+              <FileDown :size="16" />
+              {{ isDownloadingPdf ? labels.processing : "PDF" }}
+            </button>
+          </div>
+
           <!-- 底部固定操作栏：移动端只保留收款，退款统一走桌面 POS -->
           <div v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' || selectedOrder.status === 'REFUNDED'" class="flex shrink-0 gap-3 border-t border-line bg-surface p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
             <button
@@ -284,7 +296,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp } from "lucide-vue-next";
+import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, Wallet, TrendingUp } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatBsAmount } from "../utils/money";
@@ -300,7 +312,7 @@ const { t } = useI18n();
 const labels = localizeReactive({
   title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "pedidos hoy", pending: "por cobrar",
   searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPaid: "Pagados",
-  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Cliente General",
+  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Consumidor final",
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
@@ -331,6 +343,7 @@ const totalBs = computed(() => {
   return Number(o.totalBs ?? o.total_bs ?? 0) || Number(o.totalUsd) * Number(o.bcvRate || 0);
 });
 const isDownloading = ref(false);
+const isDownloadingPdf = ref(false);
 const showPayModal = ref(false);
 const payAmount = ref(0);
 const payMethod = ref("Cash_USD");
@@ -412,6 +425,39 @@ const downloadReceipt = async () => {
     alert(t.common_extra.imageError);
   } finally {
     isDownloading.value = false;
+  }
+};
+
+const downloadOrderPdf = async () => {
+  const order = selectedOrder.value;
+  if (!order?.dbId || isDownloadingPdf.value) return;
+  isDownloadingPdf.value = true;
+  try {
+    const res = await apiFetch(`/api/quotations/download/${order.dbId}?source=order`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const filename = `Pedido_${order.orderId || order.dbId}.pdf`;
+    const file = new File([blob], filename, { type: "application/pdf" });
+
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } catch (e) {
+    if (e?.name !== "AbortError") {
+      showToast(e?.message || localize("Error al generar PDF"), "error");
+    }
+  } finally {
+    isDownloadingPdf.value = false;
   }
 };
 

@@ -48,9 +48,8 @@
       <div class="flex items-center gap-2 shrink-0">
         <AppButton
           v-if="selectedIds.length > 0"
-          variant="ghost"
+          variant="danger-soft"
           size="md"
-          class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
           write-action
           :icon="Trash2"
           @click="openBatchDeleteModal"
@@ -58,7 +57,11 @@
           {{ tExt.batchDelete }} ({{ selectedIds.length }})
         </AppButton>
 
-        <AppButton variant="secondary" size="md" :icon="Download" @click="exportDialogVisible = true">
+        <AppButton variant="secondary" size="md" :icon="AlertTriangle" @click="openExportDialog('low')">
+          {{ tExt.lowStockList }}
+        </AppButton>
+
+        <AppButton variant="secondary" size="md" :icon="Download" @click="openExportDialog('all')">
           {{ tExt.exportData }}
         </AppButton>
 
@@ -173,15 +176,15 @@
           <div class="flex flex-col items-end">
             <span
               class="font-mono font-black"
-              :class="Number(row.price) - Number(row.cost_price || 0) > 0 ? 'text-success' : 'text-danger'"
+              :class="Number(row.profit_usd ?? (row.price - row.cost_price)) >= 0 ? 'text-success' : 'text-danger'"
             >
-              {{ formatMoney(Number(row.price || 0) - Number(row.cost_price || 0)) }}
+              {{ formatMoney(Number(row.profit_usd ?? (Number(row.price || 0) - Number(row.cost_price || 0)))) }}
             </span>
             <span
-              v-if="formatMarginPct(row.price, row.cost_price) !== null"
+              v-if="row.profit_margin_pct != null"
               class="text-[10px] text-muted"
             >
-              ({{ formatMarginPct(row.price, row.cost_price).toFixed(1) }}%)
+              ({{ Number(row.profit_margin_pct).toFixed(1) }}%)
             </span>
           </div>
         </template>
@@ -228,12 +231,11 @@
       <div v-if="drawerMode === 'read'" class="flex justify-end gap-2 px-6 pt-4 pb-2 border-b border-line/50 bg-surface-raised/30">
         <AppButton
           v-if="hasPermission('parts:manage')"
-          variant="ghost"
+          variant="danger"
           size="sm"
-          class="text-danger hover:bg-danger/10"
           write-action
           @click.stop="onDeleteFromDrawer()"
-        >Eliminar</AppButton>
+        >{{ $tv("Eliminar") }}</AppButton>
         <AppButton variant="secondary" size="sm" :icon="Printer" @click.stop="openLabelPrinter(editingPart)">
           {{ $tv('Etiqueta') }}
         </AppButton>
@@ -244,7 +246,7 @@
           write-action
           data-testid="part-edit-btn"
           @click.stop="switchToEdit"
-        >Editar</AppButton>
+        >{{ $tv("Editar") }}</AppButton>
       </div>
 
       <div class="p-6 sm:p-8">
@@ -253,6 +255,8 @@
             <PartReadView
               v-if="drawerMode === 'read'"
               :part="editingPart"
+              :show-cost="hasPermission('data:cost_view')"
+              :show-profit="hasPermission('data:profit_view')"
               @open-gallery="(imgs, idx) => emit('open-gallery', imgs, idx)"
             />
             <PartEditForm
@@ -262,6 +266,8 @@
               :categoriesList="managedCategories"
               :unitsList="managedUnits"
               :margin-pct="marginPct"
+              :show-cost="hasPermission('data:cost_view')"
+              :show-profit="hasPermission('data:profit_view')"
               :existing-images="keptImages"
               :new-previews="editPreviews"
               :max-images="MAX_IMAGES"
@@ -312,6 +318,7 @@
 
     <ExportDialog
       :visible="exportDialogVisible"
+      :title="exportDialogMode === 'low' ? $tv('Lista de bajo stock') : ''"
       :default-lang="exportLang"
       default-format="xlsx"
       @cancel="exportDialogVisible = false"
@@ -349,7 +356,7 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download, AlertTriangle } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -367,11 +374,20 @@ const emit = defineEmits([
 const { t } = useI18n();
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
-const { exportPartsExcel } = useExports();
+const { exportPartsExcel, exportLowStock } = useExports();
 const exportDialogVisible = ref(false);
+const exportDialogMode = ref("all");
 const exportLang = computed(() => getLanguage());
+const openExportDialog = (mode = "all") => {
+  exportDialogMode.value = mode;
+  exportDialogVisible.value = true;
+};
 const handleExportConfirm = ({ lang, format }) => {
   exportDialogVisible.value = false;
+  if (exportDialogMode.value === "low") {
+    exportLowStock({ lang, format });
+    return;
+  }
   exportPartsExcel({ lang, format });
 };
 
@@ -415,6 +431,7 @@ const fetchManagedData = async () => {
 const tExt = computed(() => {
   return localize({
     exportData: "Exportar",
+    lowStockList: "Lista de bajo stock",
     allBrands: "Todas las Marcas",
     allCategories: "Todas las Categorías",
     batchDelete: "Eliminar",
@@ -502,7 +519,8 @@ const defaultPart = {
 const editingPart = ref({ ...defaultPart });
 
 // ---- 列表表格列定义（BaseTable） ----
-const partColumns = computed(() => [
+const partColumns = computed(() => {
+  const columns = [
   { key: "image", label: t.value.inventory.colImage, cellClass: "px-3 whitespace-nowrap" },
   { key: "oem", label: t.value.inventory.colOem, cellClass: "px-3" },
   { key: "name", label: t.value.inventory.colName, cellClass: "px-3" },
@@ -542,7 +560,14 @@ const partColumns = computed(() => [
     headerClass: "px-3 text-center",
     cellClass: "px-3 text-center",
   },
-]);
+  ];
+
+  return columns.filter((column) => {
+    if (column.key === "cost_price") return hasPermission("data:cost_view");
+    if (column.key === "profit") return hasPermission("data:profit_view");
+    return true;
+  });
+});
 
 // E2E 依赖的行标识，迁移后保留
 const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.oem });

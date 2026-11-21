@@ -209,7 +209,7 @@
           </template>
           <template #cell-client_name="{ row: order }">
             <span class="font-bold text-primary">
-              {{ order.clientName || order.client_name || 'Cliente General' }}
+              {{ order.clientName || order.client_name || 'Consumidor final' }}
             </span>
           </template>
           <template #cell-total_usd="{ row: order }">
@@ -371,28 +371,28 @@ const cashDiff = (record) =>
   Number(record.actual_cash_usd || 0) - Number(record.system_cash_usd || 0);
 
 const fiadoColumns = computed(() => [
-  { key: "order_no", label: "Orden", headerClass: "px-3", cellClass: "px-3" },
-  { key: "client_name", label: "Cliente", headerClass: "px-3", cellClass: "px-3" },
-  { key: "total_usd", label: "Total Orden", align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "paid", label: "Pagado", align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "debt", label: "Deuda (Fiado)", align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "order_no", label: localize("Orden"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "client_name", label: localize("Cliente"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "total_usd", label: localize("Total Orden"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "paid", label: localize("Pagado"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "debt", label: localize("Deuda (Fiado)"), align: "right", headerClass: "px-3", cellClass: "px-3" },
 ]);
 
 const historyColumns = computed(() => [
-  { key: "closed_at", label: "Fecha / Hora", headerClass: "px-3", cellClass: "px-3" },
-  { key: "operator", label: "Operador", headerClass: "px-3", cellClass: "px-3" },
-  { key: "system_cash_usd", label: "Esperado (USD)", align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "actual_cash_usd", label: "Real (USD)", align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "diff", label: "Diferencia", align: "center", headerClass: "px-3", cellClass: "px-3" },
-  { key: "notes", label: "Notas / Autorizado", headerClass: "px-3", cellClass: "px-3" },
-  { key: "actions", label: "", align: "center", headerClass: "px-3 w-16", cellClass: "px-3" },
+  { key: "closed_at", label: localize("Fecha / Hora"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "operator", label: localize("Operador"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "system_cash_usd", label: localize("Esperado (USD)"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "actual_cash_usd", label: localize("Real (USD)"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "diff", label: localize("Diferencia"), align: "center", headerClass: "px-3", cellClass: "px-3" },
+  { key: "notes", label: localize("Notas / Autorizado"), headerClass: "px-3", cellClass: "px-3" },
+  { stickyRight: true, key: "actions", label: "", align: "center", headerClass: "px-3 w-16", cellClass: "px-3" },
 ]);
 
 const breakdownColumns = computed(() => [
-  { key: "channel", label: "Canal", headerClass: "px-3", cellClass: "px-3" },
-  { key: "system", label: "Sistema", align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "actual", label: "Real", align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "diff", label: "Diferencia", align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "channel", label: localize("Canal"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "system", label: localize("Sistema"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "actual", label: localize("Real"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "diff", label: localize("Diferencia"), align: "right", headerClass: "px-3", cellClass: "px-3" },
 ]);
 
 // 结算渠道明细：把 6 个支付渠道从记录里拉平成行，交给 BaseTable 渲染

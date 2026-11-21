@@ -197,7 +197,7 @@
       :visible="exportDialogVisible"
       :default-lang="exportLang"
       default-format="xlsx"
-      :allowed-formats="['xlsx', 'csv']"
+      :allowed-formats="['xlsx', 'csv', 'pdf']"
       @cancel="exportDialogVisible = false"
       @confirm="confirmFinancialExport"
     />

@@ -19,6 +19,7 @@ class SystemSettingsPayload(BaseModel):
     rif: str
     address: str
     phone: str
+    issuer_phone: Optional[str] = ""
     email: Optional[str] = ""
     # 安全阈值允许前端按需保存；不传则保留数据库原值。
     refund_approval_amount_usd: Optional[float] = None
@@ -42,6 +43,7 @@ def get_settings(
         "rif": settings.rif,
         "address": settings.address,
         "phone": settings.phone,
+        "issuer_phone": settings.issuer_phone,
         "email": settings.email,
         "bcv_rate": settings.bcv_rate,
         "refund_approval_amount_usd": settings.refund_approval_amount_usd,
@@ -62,6 +64,7 @@ def update_settings(
     settings.rif = payload.rif
     settings.address = payload.address
     settings.phone = payload.phone
+    settings.issuer_phone = payload.issuer_phone or ""
     settings.email = payload.email
     if payload.refund_approval_amount_usd is not None:
         settings.refund_approval_amount_usd = max(0.0, float(payload.refund_approval_amount_usd))

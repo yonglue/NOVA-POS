@@ -16,7 +16,7 @@
             class="w-12 h-12 border-4 border-success border-t-transparent rounded-full animate-spin"
           ></div>
           <div class="text-primary font-black text-lg">
-            {{ "Emitiendo factura..." }}
+            {{ $tv("Emitiendo factura...") }}
           </div>
           <div
             class="w-56 h-2.5 bg-surface-muted rounded-full overflow-hidden mt-2"
@@ -84,10 +84,11 @@
       :isConnected="isConnected"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
-      :isBcvRefreshing="isBcvRefreshing"
-      @refresh-rate="$emit('refresh-bcv')"
+      :historyLabel="$tv('Facturas')"
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
+      :hasItems="cartItems.length > 0"
+      @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
       @open-wholesale="wholesaleVisible = true"
@@ -99,63 +100,108 @@
     />
 
     <!-- 中间主工作区 -->
-    <div class="flex-1 flex overflow-hidden p-2 gap-2">
-      <!-- 左侧：商品搜索与购物车 -->
-      <div
-        class="flex-1 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm"
+    <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
+      <!-- 顶部操作区：搜索 + 客户 + 商品数量摘要 -->
+      <PosTopBar
+        ref="posTopBarRef"
+        v-model="deskSearchQuery"
+        :quoteClientName="quoteClientName"
+        :selectedClientDetails="selectedClientDetails"
+        :t="t"
+        asideWidthClass="w-[25%]"
+        @search-keydown="handleSearchKeydown"
+        @open-client-modal="openClientSearchModal"
       >
-        <PosCartTable
-        @select-item="(index) => (selectedCartIndex = index)"
-        ref="cartTableRef"
-        :cartItems="cartItems"
-        :partsList="partsList"
-        :clientType="selectedClientDetails?.client_type || 'Regular'"
-        :selectedCartIndex="selectedCartIndex"
-        @update-cart="updateCart"
-        @duplicate-error="(name) => showToast(`El producto ${name} ya está en el carrito`, 'error')"
-      />
-      </div>
+        <template #search-results>
+          <div
+            v-if="deskSearchQuery.trim() && filteredParts.length"
+            class="absolute left-0 right-0 top-[calc(100%+4px)] z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
+          >
+            <button
+              v-for="(part, idx) in filteredParts.slice(0, 7)"
+              :key="part.id || part.oem"
+              type="button"
+              class="flex w-full items-center gap-3 border-b border-line/50 px-4 py-2.5 text-left transition-colors last:border-0"
+              :class="idx === selectedIndex ? 'bg-accent/10' : 'hover:bg-surface-raised'"
+              @click="selectAndAddToCart(part)"
+            >
+              <span class="font-mono text-[11px] font-black text-accent">{{ part.oem }}</span>
+              <span class="min-w-0 flex-1 truncate text-xs font-bold text-primary">{{ part.name }}</span>
+              <span class="font-mono text-[11px] font-bold text-muted">Stock {{ part.stock ?? 0 }}</span>
+              <span class="font-mono text-xs font-black text-success">{{ formatMoney(part.base_price || part.price || 0) }}</span>
+            </button>
+            <div class="flex items-center justify-between bg-surface-raised px-4 py-1.5 text-[10px] font-bold text-muted">
+              <span>{{ filteredParts.length }} resultados</span>
+              <span>↑↓ moverse · Enter agregar · Esc cerrar</span>
+            </div>
+          </div>
+        </template>
 
-      <!-- 右侧大图与支付面板切换区 -->
-      <div class="w-[25%] flex flex-col shrink-0 relative h-full overflow-hidden">
-        <PosItemPreview
-          v-if="!checkoutModalVisible"
-          :activeItem="selectedCartIndex >= 0 ? cartItems[selectedCartIndex] : null"
-          :totalBase="totalBaseUsd"
-          :totalTax="totalTaxUsd"
-          :totalUsd="totalUsd"
-          :hasItems="cartItems.length > 0"
-          @checkout="openCheckoutPanel"
-        />
-        
-        <!-- 支付面板代替大图显示 -->
-        <div v-else class="h-full w-full bg-surface border border-line rounded-xl overflow-hidden shadow-lg animate-in slide-in-from-right-2">
-          <PosPaymentPanel
-            ref="paymentPanelRef"
+        <template #aside>
+          <div class="flex h-full w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 text-muted">
+            <ShoppingCart :size="14" class="shrink-0" />
+            <span class="whitespace-nowrap text-[11px] font-black uppercase tracking-[0.06em]">
+              {{ cartItems.length }} {{ cartItems.length === 1 ? $tv('artículo') : $tv('artículos') }}
+            </span>
+          </div>
+        </template>
+      </PosTopBar>
+
+      <div class="flex-1 min-h-0 flex gap-2">
+        <!-- 左列：商品明细 -->
+        <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
+          <PosCartTable
+            ref="cartTableRef"
             :cartItems="cartItems"
-            :bcvRate="bcvRate"
-            :paymentSplit="paymentSplit"
-            :primaryCurrency="primaryCurrency"
-            :totalBaseUsd="totalBaseUsd"
-            :totalTaxUsd="totalTaxUsd"
-            :totalUsd="totalUsd"
-            :totalPaidUsd="totalPaidUsd"
-            :balanceRemaining="balanceRemaining"
-            :isSubmitting="isSubmitting"
-            :isProcessingCheckout="isProcessingCheckout"
-            :isGeneratingQuote="isGeneratingQuote"
-            :isOverCreditLimit="isOverCreditLimit"
-            :client="selectedClientDetails"
-            :t="t"
-            :paymentReference="paymentReference"
-            @update:primaryCurrency="primaryCurrency = $event"
-            @checkout="confirmAndPrint"
-            @generate-quote="generatePosQuotation"
-            @update:reference="paymentReference = $event"
-            @focus-channel="focusPaymentChannel"
-            @keydown="handlePaymentPanelKeydown"
-            @close="checkoutModalVisible = false"
+            :partsList="partsList"
+            :clientType="selectedClientDetails?.client_type || 'Regular'"
+            :selectedCartIndex="selectedCartIndex"
+            :showDiscount="true"
+            @select-item="(index) => (selectedCartIndex = index)"
+            @update-cart="updateCart"
+            @duplicate-error="(name) => showToast(`El producto ${name} ya está en el carrito`, 'error')"
           />
+        </div>
+
+        <!-- 右列：商品大图与支付面板切换区 -->
+        <div class="w-[25%] min-h-0 flex flex-col shrink-0 relative h-full overflow-hidden">
+          <PosItemPreview
+            v-if="!checkoutModalVisible"
+            :activeItem="selectedCartIndex >= 0 ? cartItems[selectedCartIndex] : null"
+            :totalBase="totalBaseUsd"
+            :totalTax="totalTaxUsd"
+            :totalUsd="totalUsd"
+            :hasItems="cartItems.length > 0"
+            @checkout="openCheckoutPanel"
+          />
+
+          <!-- 支付面板代替大图显示 -->
+          <div v-else class="h-full w-full bg-surface border border-line rounded-xl overflow-hidden shadow-lg animate-in slide-in-from-right-2">
+            <PosPaymentPanel
+              ref="paymentPanelRef"
+              :cartItems="cartItems"
+              :bcvRate="bcvRate"
+              :paymentSplit="paymentSplit"
+              :primaryCurrency="primaryCurrency"
+              :totalBaseUsd="totalBaseUsd"
+              :totalTaxUsd="totalTaxUsd"
+              :totalUsd="totalUsd"
+              :totalPaidUsd="totalPaidUsd"
+              :balanceRemaining="balanceRemaining"
+              :isSubmitting="isSubmitting"
+              :isProcessingCheckout="isProcessingCheckout"
+              :isGeneratingQuote="isGeneratingQuote"
+              :t="t"
+              :paymentReference="paymentReference"
+              @update:primaryCurrency="primaryCurrency = $event"
+              @checkout="confirmAndPrint"
+              @generate-quote="generatePosQuotation"
+              @update:reference="paymentReference = $event"
+              @focus-channel="focusPaymentChannel"
+              @keydown="handlePaymentPanelKeydown"
+              @close="checkoutModalVisible = false"
+            />
+          </div>
         </div>
       </div>
     </div> <!-- 关闭主工作区 -->
@@ -168,7 +214,6 @@
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
       @thermal="reprintOrderTicket"
-      @delivery="previewDeliveryNote"
       @return="confirmReturnOrder"
     />
 
@@ -189,6 +234,17 @@
       @delete="deleteHeldOrder"
     />
 
+    <ConfirmDialog
+      :visible="recallConfirmVisible"
+      icon="⚠"
+      :title="$tv('¿Reemplazar la venta actual?')"
+      :message="$tv('La venta en curso se perderá y se cargará la venta en espera.')"
+      :confirm-text="$tv('Sí, recuperar')"
+      :cancel-text="$tv('Cancelar')"
+      @cancel="cancelRecallOrder"
+      @confirm="confirmRecallOrder"
+    />
+
     <!-- 交接班 Modal -->
     <!-- 移除了 Cierre Z 弹窗，请去侧边栏交班对账 -->
 
@@ -197,175 +253,19 @@
       @close="helpModalVisible = false"
     />
 
-    <!-- 客户快速搜索 Modal（统一 BaseModal 外壳） -->
-    <BaseModal
+    <!-- 客户选择：与 Mayorista 共用同一组件 -->
+    <PosClientPicker
       v-model:visible="clientModalVisible"
-      size="xl"
-      panel-class="max-w-5xl"
-      body-class="p-0"
-      :title="tExt.clientModalTitle"
-    >
-      <template #header>
-        <div class="flex items-center gap-3 min-w-0">
-          <h3 class="font-extrabold text-base text-primary truncate">
-            {{ tExt.clientModalTitle }}
-          </h3>
-          <span class="hidden sm:inline text-[11px] bg-surface-muted text-muted px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap">
-            {{ $tv('↑↓ Navegar | Enter Seleccionar | Esc Cerrar') }}
-          </span>
-        </div>
-      </template>
-
-      <div class="flex flex-col min-h-0">
-        <div class="px-6 pt-5 pb-4 border-b border-line/60 bg-surface-raised/20 shrink-0">
-          <div class="space-y-4">
-            <div class="relative">
-              <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                <Search class="h-5 w-5 text-muted" />
-              </div>
-              <input
-                ref="clientModalInputRef"
-                v-model="clientFilterQuery"
-                @keydown="handleClientModalKeydown"
-                type="text"
-                :placeholder="tExt.clientModalSearch"
-                class="w-full h-12 bg-surface border border-line rounded-xl pl-11 pr-4 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-sm font-bold text-primary transition-all"
-              />
-            </div>
-
-            <div class="flex items-center justify-between px-1">
-              <AppButton
-                variant="ghost"
-                size="sm"
-                class="text-success bg-success/10 ring-1 ring-success/25 hover:bg-success/15"
-                @click="selectClient(null)"
-              >
-                {{ $tv('Cliente General / Contado') }}
-              </AppButton>
-
-              <div v-if="quoteClientId" class="flex items-center gap-2 text-sm">
-                <span class="text-muted font-medium">
-                  {{ $tv('Seleccionado:') }}
-                  <strong class="text-primary">{{ $tv(quoteClientName) }}</strong>
-                </span>
-                <AppButton
-                  variant="ghost"
-                  size="xs"
-                  class="text-danger hover:bg-danger/10"
-                  :icon="XCircle"
-                  @click="clearClient()"
-                >
-                  {{ "Limpiar" }}
-                </AppButton>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-3">
-          <div
-            v-for="(c, idx) in filteredModalClients"
-            :key="c.id"
-            :data-testid="'pos-client-item-' + c.id"
-            @click="selectClient(c)"
-            @mouseenter="modalSelectedIndex = idx"
-            :class="[
-              modalSelectedIndex === idx
-                ? 'border-accent ring-2 ring-accent/20 bg-accent/5'
-                : 'border-line/80 bg-surface',
-              isClientOverLimit(c) ? 'border-transparent bg-danger/10' : '',
-              'p-4 rounded-xl border cursor-pointer hover:border-accent hover:shadow-md transition-all flex items-center justify-between gap-6',
-            ]"
-          >
-            <div class="flex items-center gap-4 w-[35%] shrink-0">
-              <div class="w-12 h-12 rounded-full bg-surface-muted flex items-center justify-center shrink-0">
-                <Building2 :size="20" class="text-muted" />
-              </div>
-              <div class="flex flex-col truncate">
-                <span class="font-bold text-base text-primary truncate">{{ c.store_name || c.name }}</span>
-                <span class="text-xs text-muted font-medium flex flex-wrap gap-2 mt-1">
-                  <span v-if="c.store_name" class="truncate">{{ c.name }}</span>
-                  <span v-if="c.phone" class="truncate">{{ c.phone }}</span>
-                  <span v-if="c.rif" class="truncate font-mono">ID: {{ c.rif }}</span>
-                </span>
-              </div>
-            </div>
-
-            <div class="flex-1 flex flex-col min-w-0 border-l border-line/50 pl-6">
-              <div class="flex flex-wrap gap-1.5 mb-1">
-                <span class="px-2 py-0.5 bg-surface-muted text-secondary text-[10px] font-bold rounded">
-                  {{ c.client_type || "Regular" }}
-                </span>
-                <span
-                  v-if="c.is_special_taxpayer"
-                  class="px-2 py-0.5 bg-warning/10 text-warning text-[10px] font-bold rounded border border-warning/30"
-                >
-                  {{ "Contribuyente Especial" }}
-                </span>
-                <span
-                  v-if="isClientOverLimit(c)"
-                  class="px-2 py-0.5 bg-danger/15 text-danger text-[10px] font-black rounded border border-danger/30"
-                >
-                  {{ $tv('Crédito Excedido') }}
-                </span>
-              </div>
-              <span class="text-xs text-muted truncate">{{ c.address || $tv('No hay dirección') }}</span>
-            </div>
-
-            <div class="w-[30%] shrink-0 flex items-center justify-end gap-4 border-l border-line/50 pl-6">
-              <div class="flex flex-col items-end gap-0.5">
-                <span class="text-[10px] text-muted font-bold uppercase tracking-wider">{{ $tv('Deuda Actual') }}</span>
-                <span
-                  :class="Number(c.debt) > 0 ? 'text-danger' : 'text-muted'"
-                  class="font-black font-mono text-base"
-                >
-                  {{ formatMoney(c.debt) }}
-                </span>
-                <span class="text-[9px] text-muted font-medium">{{ $tv('Límite') }}: {{ formatMoney(c.credit_limit || 500) }}</span>
-              </div>
-              <AppButton variant="primary" size="sm" class="shrink-0" @click.stop="selectClient(c)">
-                {{ modalSelectedIndex === idx ? "⏎ Elegir" : tExt.clientSelectBtn }}
-              </AppButton>
-            </div>
-          </div>
-
-          <div
-            v-if="filteredModalClients.length === 0"
-            class="min-h-[220px] flex flex-col items-center justify-center text-muted text-sm font-bold gap-3 py-8"
-          >
-            <div class="w-14 h-14 rounded-2xl bg-surface-muted flex items-center justify-center">
-              <User :size="26" class="text-muted/60" />
-            </div>
-            <span v-if="clientFilterQuery.trim()">{{ tExt.clientNotFound }}</span>
-            <div v-else class="text-center">
-              <p class="text-primary">{{ $tv('No hay clientes registrados') }}</p>
-              <p class="text-xs text-muted font-medium mt-1">{{ $tv('Use Cliente General o cree un cliente nuevo.') }}</p>
-            </div>
-            <AppButton
-              v-if="clientFilterQuery.trim()"
-              variant="primary"
-              size="md"
-              :icon="Plus"
-              @click="prepareCreateClient(clientFilterQuery)"
-            >
-              {{ tExt.createThisClient }} (Enter)
-            </AppButton>
-          </div>
-        </div>
-      </div>
-
-      <template #footer>
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-secondary font-mono font-bold">
-            {{ $tv("Encontrados:") }}
-            <strong class="text-primary">{{ filteredModalClients.length }}</strong>
-          </span>
-          <AppButton variant="secondary" size="md" @click="clientModalVisible = false">
-            {{ t.common.cancel }} (Esc)
-          </AppButton>
-        </div>
-      </template>
-    </BaseModal>
+      :clients="localClientsList"
+      :selected-client="selectedClientDetails"
+      :selected-name="quoteClientName"
+      allow-create
+      :create-label="tExt.createThisClient"
+      :not-found-label="tExt.clientNotFound"
+      @select="selectClient"
+      @clear="clearClient"
+      @create="prepareCreateClient"
+    />
 
     <!-- 新建客户 Modal（统一 BaseModal 外壳） -->
     <BaseModal
@@ -597,16 +497,17 @@
       :clientsList="localClientsList"
       :bcvRate="bcvRate"
       :currentUser="currentUser"
+      :t="t"
+      :currentDateTime="currentDateTime"
+      :isConnected="isConnected"
+      :overdueCount="overdueSummary.clients_count || 0"
+      :heldOrders="heldOrders"
       @close="wholesaleVisible = false"
       @refresh="refreshAfterWholesale"
-    />
-
-    <!-- 送货单 / 签收单 A4 预览 -->
-    <PdfPreviewModal
-      v-model:visible="pdfPreviewVisible"
-      :src="pdfPreviewUrl"
-      :title="pdfPreviewTitle"
-      :filename="pdfPreviewName"
+      @open-history="openHistoryModal"
+      @open-overdue="openOverdueModal"
+      @open-quotations="openQuotationHistoryModal"
+      @open-help="helpModalVisible = true"
     />
 </template>
 
@@ -619,10 +520,10 @@ import PosHeader from "./pos/PosHeader.vue";
 import PosTopBar from "./pos/PosTopBar.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
 import WholesaleOrderView from "./pos/WholesaleOrderView.vue";
-import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import PosItemPreview from "./pos/PosItemPreview.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";
+import PosClientPicker from "./pos/PosClientPicker.vue";
 import PosShiftReportModal from "./pos/PosShiftReportModal.vue";
 import {
   goodsTotalUsd as calcGoodsTotal,
@@ -636,23 +537,16 @@ import {
   Package,
   Lock,
   CreditCard,
-  Search,
   Banknote,
-  Minus,
   Receipt,
-  XCircle,
   Trash2,
   Printer,
-  Plus,
   ShoppingCart,
   Zap,
   CheckCircle2,
-  RefreshCw,
   DollarSign,
   Wallet,
-  User,
   ChevronDown,
-  Building2,
   AlertTriangle,
   X,
 } from "lucide-vue-next";
@@ -688,22 +582,24 @@ const tExt = computed(() => {
     cartSubtotal: "Subtotal ($ / Bs.)",
     cartAction: localize("Acción"),
     cartEmpty: "Agregue productos escaneando o presionando [/]",
-    recallTitle: "Sala de Recuperación de Pedidos",
+    recallTitle: "Ventas en espera",
     recallBtn: "Recuperar",
-    recallVoid: "Anular",
+    recallVoid: "Descartar",
     recallTime: "Hora:",
-    recallEmpty: "No hay pedidos en espera",
-    recallFound: "pedidos",
+    recallEmpty: "No hay ventas en espera",
+    recallNoMatch: "No hay ventas en espera con esa búsqueda",
+    recallSearch: "Buscar N° o cliente…",
+    recallFound: "ventas",
     shiftTitle: "Cierre de Caja y Resumen",
     shiftSystemTitle: "1. Esperado por Sistema",
     shiftTodayOnly: "Solo hoy",
     shiftTotalRevenue: "Total Ventas",
     shiftActualTitle: "2. Conteo Real del Cajero",
-    shiftActualDesc: "Ingrese el monto real contado",
+    shiftActualDesc: "Escriba el efectivo contado",
     shiftDiff: "Diferencia",
     shiftTotalDiff: "Diferencia Total",
     shiftNotes: "Notas de Diferencia",
-    shiftNotesPlace: "Ej: Error de cambio...",
+    shiftNotesPlace: "Ej.: faltó sencillo…",
     shiftConfirm: "Confirmar Cierre",
     ticketTitle: "Vista Previa de Recibo",
     ticketClient: "Cliente",
@@ -711,37 +607,37 @@ const tExt = computed(() => {
     ticketPayment: "Desglose de Pago",
     ticketTotal: "Total",
     ticketPrinting: "Emitiendo...",
-    clientModalTitle: "Selección Rápida de Cliente",
-    clientModalSearch: "Buscar por nombre o teléfono...",
+    clientModalTitle: "Seleccionar cliente",
+    clientModalSearch: "Buscar por nombre, teléfono o RIF…",
     clientNoPhone: "Sin teléfono",
-    clientSelectBtn: "Seleccionar",
-    clientNotFound: "Cliente no encontrado",
-    createThisClient: "Crear nuevo cliente",
-    typeToSearch: "Escriba el nombre para buscar...",
-    createClientTitle: "Creación Rápida de Cliente",
-    newClientBtn: "Nuevo Cliente",
-    clientTypeRegular: "Regular (Minorista)",
+    clientSelectBtn: "Elegir",
+    clientNotFound: "No encontramos ese cliente. Puede crearlo ahora.",
+    createThisClient: "Crear este cliente",
+    typeToSearch: "Escriba para buscar…",
+    createClientTitle: "Crear cliente",
+    newClientBtn: "Nuevo cliente",
+    clientTypeRegular: "Detal (minorista)",
     clientTypeMayorista: "Mayorista (Distribuidor)",
     clientTypeEspecial: "Especial",
     isSpecialTaxpayer: "Contribuyente Especial (Retención IVA)",
-    exitTitle: "¿Salir de Caja?",
-    exitMsg: "¿Seguro? El carrito actual se perderá.",
-    toastStockError: "Stock insuficiente",
-    toastHoldSuccess: "¡Pedido pausado exitosamente!",
-    toastHoldEmpty: "Carrito vacío",
-    toastRecallSuccess: "Pedido recuperado",
-    toastRecallError: "Error al analizar",
-    toastShiftSuccess: "¡Cierre de caja exitoso!",
-    toastShiftError: "Error al cerrar caja",
-    toastCheckoutSuccess: "¡Venta exitosa! Nro:",
-    toastCheckoutError: "Error al cobrar",
-    toastReturnSuccess: "Descarga de inventario exitosa",
-    toastReturnError: "Error al descargar de inventario",
-    toastReprint: "Reimprimir ticket",
-    checkoutSuccessTitle: "¡Pago Exitoso!",
-    toastClientCreated: "¡Cliente creado y seleccionado!",
-    errorRequired: "Ingrese el nombre del cliente",
-    printOrderNo: "Nro:",
+    exitTitle: "¿Salir de Facturación?",
+    exitMsg: "Si sale ahora, la venta en curso se perderá.",
+    toastStockError: "No hay stock suficiente.",
+    toastHoldSuccess: "Venta pausada. Puede recuperarla en En espera.",
+    toastHoldEmpty: "Agregue productos antes de pausar la venta.",
+    toastRecallSuccess: "Venta recuperada.",
+    toastRecallError: "No se pudo recuperar la venta.",
+    toastShiftSuccess: "Caja cerrada correctamente.",
+    toastShiftError: "No se pudo cerrar la caja.",
+    toastCheckoutSuccess: "Factura emitida N°",
+    toastCheckoutError: "No se pudo completar el cobro.",
+    toastReturnSuccess: "Productos devueltos al inventario.",
+    toastReturnError: "No se pudo devolver al inventario.",
+    toastReprint: "Ticket reimpreso.",
+    checkoutSuccessTitle: "¡Factura emitida!",
+    toastClientCreated: "Cliente creado y seleccionado.",
+    errorRequired: "Escriba el nombre del cliente.",
+    printOrderNo: "Factura N°:",
     printDate: "Fecha:",
     printClient: "Cliente:",
     printOperator: "Cajero:",
@@ -751,7 +647,7 @@ const tExt = computed(() => {
     printSubtotalTitle: "Subtotal",
     printPaymentTitle: "Pagos:",
     printThanks: "¡Gracias por su compra!",
-    rifFormatError: "Formato de RIF inválido",
+    rifFormatError: "RIF inválido.",
     phoneFormatError: "Formato de teléfono inválido",
   });
 });
@@ -763,7 +659,6 @@ const props = defineProps({
   quoteClientId: { type: [Number, String], default: null },
   quoteClientName: { type: String, default: "" },
   bcvRate: Number,
-  isBcvRefreshing: { type: Boolean, default: false },
   currentDateTime: String,
   currentUser: Object,
 });
@@ -774,7 +669,6 @@ const emit = defineEmits([
   "exit-pos",
   "clear-cart",
   "refresh-clients",
-  "refresh-bcv",
 ]);
 
 const deskSearchQuery = ref("");
@@ -886,22 +780,6 @@ const isFullyPaid = computed(
   () => totalUsd.value > 0 && amountOwedUsd.value === 0,
 );
 
-const isOverCreditLimit = computed(() => {
-  if (!quoteClientId.value || amountOwedUsd.value <= 0) return false;
-  const list =
-    localClientsList.value.length > 0
-      ? localClientsList.value
-      : props.clientsList;
-  const client = list?.find(
-    (c) => String(c.id) === String(quoteClientId.value),
-  );
-  if (!client) return false;
-  const currentDebt = Number(client.debt) || 0;
-  const limit = Number(client.credit_limit) || 500;
-  const projectedDebt = currentDebt + amountOwedUsd.value;
-  return projectedDebt > limit;
-});
-
 const handlePaymentPanelKeydown = (e) => {
   if (e.key !== "Enter") return;
   const channel = e.target?.dataset?.channel;
@@ -998,7 +876,7 @@ const handlePaymentKeydown = (e, channelKey) => {
 };
 
 const focusPaymentChannel = (channel) => {
-  // F4~F7 在支付面板未打开时先打开面板，再聚焦对应渠道
+  // Alt+1~4 在支付面板未打开时先打开面板，再聚焦对应渠道
   if (!checkoutModalVisible.value) {
     checkoutModalVisible.value = true;
     nextTick(() => focusPaymentChannel(channel));
@@ -1229,26 +1107,12 @@ const {
 
 
 const clientModalVisible = ref(false);
-const clientFilterQuery = ref("");
-const clientModalInputRef = ref(null);
 const localClientsList = ref([]);
 
 const openClientSearchModal = async () => {
-  // 只在"已选真实客户"时预填搜索词（默认散客 "Cliente General" 不预填，否则过滤掉所有客户）
-  const isDefaultWalkIn =
-    !quoteClientId.value ||
-    !quoteClientName.value ||
-    quoteClientName.value === "Cliente General";
-  clientFilterQuery.value = isDefaultWalkIn ? "" : quoteClientName.value;
-
   // 立即用 props 兜底打开弹窗，避免网络阻塞 UI
   localClientsList.value = props.clientsList || [];
   clientModalVisible.value = true;
-  await nextTick();
-  if (clientModalInputRef.value) {
-    clientModalInputRef.value.focus();
-    clientModalInputRef.value.select();
-  }
 
   // 后台异步补充最新客户列表
   try {
@@ -1259,76 +1123,18 @@ const openClientSearchModal = async () => {
   }
 };
 
-const modalSelectedIndex = ref(0);
-
 const selectClient = (client) => {
   if (!client) {
-    quoteClientName.value = "";
+    quoteClientName.value = "Consumidor final";
     quoteClientId.value = null;
     quoteClientRif.value = "";
   } else {
     quoteClientName.value = client?.name || "";
     quoteClientId.value = client?.id ?? null;
-    quoteClientRif.value = client?.rif || "";
+    quoteClientRif.value = client?.rif_or_cedula || client?.rif || "";
   }
   clientModalVisible.value = false;
 };
-
-const isClientOverLimit = (client) => {
-  const currentDebt = Number(client.debt) || 0;
-  const limit = Number(client.credit_limit) || 500;
-  return currentDebt + amountOwedUsd.value > limit;
-};
-
-const handleClientModalKeydown = (e) => {
-  const list = filteredModalClients.value;
-  if (e.key === "Escape") {
-    e.preventDefault();
-    clientModalVisible.value = false;
-    return;
-  }
-
-  if (e.key === "ArrowDown") {
-    e.preventDefault();
-    if (list.length > 0) {
-      modalSelectedIndex.value = (modalSelectedIndex.value + 1) % list.length;
-    }
-    return;
-  }
-
-  if (e.key === "ArrowUp") {
-    e.preventDefault();
-    if (list.length > 0) {
-      modalSelectedIndex.value =
-        (modalSelectedIndex.value - 1 + list.length) % list.length;
-    }
-    return;
-  }
-
-  if (e.key === "Enter") {
-    e.preventDefault();
-    if (list.length > 0) {
-      const target = list[modalSelectedIndex.value] || list[0];
-      selectClient(target);
-    } else if (clientFilterQuery.value.trim()) {
-      prepareCreateClient(clientFilterQuery.value);
-    }
-  }
-};
-
-watch(clientFilterQuery, () => {
-  modalSelectedIndex.value = 0;
-});
-
-const filteredModalClients = computed(() =>
-  clientFilterQuery.value.trim()
-    ? filterBySmartSearch(
-        localClientsList.value,
-        clientFilterQuery.value,
-        ["name", "store_name", "phone", "rif_or_cedula", "client_code"],
-      )
-    : localClientsList.value,
-);
 
 // 移除了原本会覆盖用户当前选择的 watch（props 仅作初始化兜底）
 // POS 页面以收银员当前选择为准
@@ -1458,7 +1264,6 @@ const saveNewClient = async () => {
       quoteClientName.value = data.name;
       quoteClientId.value = data.id ?? null;
       quoteClientRif.value = data.rif_or_cedula || data.rif || "";
-      clientFilterQuery.value = "";
       clientModalVisible.value = false;
       showToast("" + tExt.value.toastClientCreated, "success");
       emit("refresh-clients");
@@ -1521,11 +1326,20 @@ const selectAndAddToCart = (part) => {
     return;
   }
   const existing = props.cartItems.find(
-    (i) => i.oem === part.oem && i.unit_code === "base",
+    (i) =>
+      (i.id != null &&
+        part.id != null &&
+        String(i.id) === String(part.id)) ||
+      (i.oem === part.oem &&
+        (i.brand || "GENERAL") === (part.brand || "GENERAL")),
   );
   if (existing) {
-    existing.quantity += 1;
-    existing.base_quantity = existing.quantity; // 该分支只命中 base 单位
+    existing.quantity = Number(existing.quantity || 0) + 1;
+    const unitsPerLine =
+      existing.unit_code === "base"
+        ? 1
+        : Math.max(1, Number(existing.packaging_qty) || 1);
+    existing.base_quantity = existing.quantity * unitsPerLine;
   } else {
     const basePrice = pickPrice(part, selectedClientDetails.value?.client_type);
     const packagingQty = packagingQtyFor(part);
@@ -1539,6 +1353,8 @@ const selectAndAddToCart = (part) => {
       // 整箱价 = 当前客户等级的基础单价 × 换算率；mayorista_price 是单价，不能直接当箱价
       packaging_price: basePrice * packagingQty,
       cost_price: part.cost_price || 0, // 核心修复：把进货价带入购物车，供红线与拦截使用
+      image_url: part.image_url || "",
+      stock: part.stock,
       tax_rate: part.tax_rate ?? 0.16,
       quantity: 1,
       unit_code: "base",
@@ -1650,7 +1466,7 @@ const holdCurrentOrder = async () => {
     const res = await apiFetch("/api/held-orders", {
       method: "POST",
       body: JSON.stringify({
-        client_name: selectedClientDetails.value?.name || "Cliente General",
+        client_name: selectedClientDetails.value?.name || "Consumidor final",
         payment_method: "Pago_Mixto",
         items: props.cartItems,
         total_amount: totalUsd.value,
@@ -1677,23 +1493,50 @@ const openRecallModal = async () => {
   recallModalVisible.value = true;
 };
 
+const recallConfirmVisible = ref(false);
+const pendingRecallOrder = ref(null);
+
 const recallOrder = (order) => {
+  if (props.cartItems.length > 0) {
+    pendingRecallOrder.value = order;
+    recallConfirmVisible.value = true;
+    return;
+  }
+  executeRecallOrder(order);
+};
+
+const executeRecallOrder = (order) => {
+  if (!order) return;
   try {
     const parsedItems = JSON.parse(order.items_json);
     props.cartItems.splice(0, props.cartItems.length, ...parsedItems);
     const matchedClient = props.clientsList?.find(
       (c) => c.name === order.client_name,
     );
-    quoteClientName.value = order.client_name;
+    quoteClientName.value = order.client_name || "Consumidor final";
     quoteClientId.value = matchedClient?.id ?? null;
     apiFetch(`/api/held-orders/${order.id}`, { method: "DELETE" }).then(() =>
       fetchHeldOrders(),
     );
     recallModalVisible.value = false;
+    recallConfirmVisible.value = false;
+    pendingRecallOrder.value = null;
     showToast("" + tExt.value.toastRecallSuccess, "success");
   } catch (e) {
     showToast("" + tExt.value.toastRecallError, "error");
   }
+};
+
+const confirmRecallOrder = () => {
+  const order = pendingRecallOrder.value;
+  recallConfirmVisible.value = false;
+  pendingRecallOrder.value = null;
+  executeRecallOrder(order);
+};
+
+const cancelRecallOrder = () => {
+  recallConfirmVisible.value = false;
+  pendingRecallOrder.value = null;
 };
 
 const deleteHeldOrder = async (id) => {
@@ -1804,43 +1647,6 @@ const refreshAfterWholesale = async () => {
 const openOverdueModal = () => {
   overdueModalVisible.value = true;
   fetchOverdue();
-};
-
-// ── 送货单 / 签收单 A4 ─────────────────────────────────────────
-const pdfPreviewVisible = ref(false);
-const pdfPreviewUrl = ref("");
-const pdfPreviewName = ref("");
-const pdfPreviewTitle = ref("");
-let pdfPreviewObjectUrl = "";
-
-const releasePdfPreview = () => {
-  if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
-  pdfPreviewObjectUrl = "";
-  pdfPreviewUrl.value = "";
-};
-
-watch(pdfPreviewVisible, (open) => {
-  if (!open) releasePdfPreview();
-});
-
-const previewDeliveryNote = async (order) => {
-  const orderId = order?.dbId;
-  if (!orderId) return;
-  try {
-    const res = await apiFetch(`/api/pos/orders/${orderId}/delivery-note`);
-    if (!res.ok) throw new Error(await readApiError(res));
-    if (!(res.headers.get("content-type") || "").includes("pdf"))
-      throw new Error("La nota de entrega no se generó (respuesta no PDF).");
-    const blob = await res.blob();
-    if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
-    pdfPreviewObjectUrl = URL.createObjectURL(blob);
-    pdfPreviewUrl.value = pdfPreviewObjectUrl;
-    pdfPreviewName.value = `entrega_${order.orderId || orderId}.pdf`;
-    pdfPreviewTitle.value = `${localize("Nota de entrega")} ${order.orderId || orderId}`;
-    pdfPreviewVisible.value = true;
-  } catch (e) {
-    showToast(e.message || tExt.value.toastCheckoutError, "error");
-  }
 };
 
 const isPrintingA4 = ref(false);
@@ -2020,16 +1826,9 @@ const handleCheckout = async () => {
   if (props.cartItems.length === 0 || hasInvalidPaymentAmounts.value) {
     return;
   }
-  if (amountOwedUsd.value > 0 && !selectedClientDetails.value) {
+  if (amountOwedUsd.value > 0.009) {
     showToast(
-      localize("Seleccione un cliente para registrar el saldo pendiente."),
-      "error",
-    );
-    return;
-  }
-  if (amountOwedUsd.value > 0 && isOverCreditLimit.value) {
-    showToast(
-      localize("El saldo pendiente excede el límite de crédito del cliente."),
+      localize("Para facturar, complete el pago. Las ventas a crédito se registran en Mayorista."),
       "error",
     );
     return;
@@ -2082,7 +1881,7 @@ const generatePosQuotation = async () => {
     const response = await apiFetch("/api/quotations/generate", {
       method: "POST",
       body: JSON.stringify({
-        client_name: selectedClientDetails.value?.name || "Cliente General",
+        client_name: selectedClientDetails.value?.name || "Consumidor final",
         payment_method: "quotation",
         lang: "es",
         items: props.cartItems.map((item) => ({
@@ -2245,12 +2044,12 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       cashUsd: "Cash_USD",
     };
     const dominantMethod =
-      amountOwedUsd.value > 0 || activeChannels.length !== 1
+      activeChannels.length !== 1
         ? "Pago_Mixto"
         : channelMethods[activeChannels[0][0]];
 
     const payload = {
-      client_name: quoteClientName.value || "Cliente General",
+      client_name: quoteClientName.value || "Consumidor final",
       client_id: quoteClientId.value || null,
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
@@ -2319,7 +2118,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       order_no: data.order_no,
       date: localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
-      client_name: quoteClientName.value || "Cliente General",
+      client_name: quoteClientName.value || "Consumidor final",
       client_rif: quoteClientRif.value || "",
       cashier: props.currentUser?.username || "Admin",
       // 一律使用后端返回的权威汇率/总额/找零，避免前端汇率与服务端缓存汇率不一致
@@ -2370,7 +2169,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
     // 重置所有支付和客户状态
     paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
     paymentReference.value = "";
-    quoteClientName.value = "Cliente General";
+    quoteClientName.value = "Consumidor final";
     quoteClientId.value = null;
     quoteClientRif.value = "";
     selectedCartIndex.value = 0;
@@ -2423,6 +2222,9 @@ const handleGlobalKeydown = (e) => {
     } else if (recallModalVisible.value) {
       recallModalVisible.value = false;
       handled = true;
+    } else if (recallConfirmVisible.value) {
+      cancelRecallOrder();
+      handled = true;
     } else if (returnConfirmVisible.value) {
       returnConfirmVisible.value = false;
       handled = true;
@@ -2444,6 +2246,9 @@ const handleGlobalKeydown = (e) => {
       handled = true;
     } else if (checkoutModalVisible.value) {
       checkoutModalVisible.value = false;
+      handled = true;
+    } else if (deskSearchQuery.value.trim()) {
+      deskSearchQuery.value = "";
       handled = true;
     } else if (
       !document.querySelector(".erp-modal-content") &&
@@ -2477,59 +2282,89 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
-  // F4~F7 必须在输入框里也生效，否则 F5 会触发浏览器刷新
-  const isPaymentFunctionKey = ["F4", "F5", "F6", "F7"].includes(e.key);
-  // 在输入框里时，除 ESC / "/" / F4~F7 外不触发全局快捷操作
+  // F5 是浏览器刷新键，收银台里必须拦住，避免误按丢失当前销售。
+  if (e.key === "F5") {
+    e.preventDefault();
+    return;
+  }
+
+  const isPaymentShortcut = e.altKey && ["1", "2", "3", "4"].includes(e.key);
+  // 弹窗打开时只响应 ESC，避免在选客户/历史等弹窗里误触其它操作。
+  if (document.querySelector(".erp-modal-content") && e.key !== "Escape") {
+    return;
+  }
+  // 在输入框里只放行 ESC、/、F 功能键和 Alt+数字，避免打字时触发系统操作。
   if (
     isInput &&
-    !isPaymentFunctionKey &&
+    !isPaymentShortcut &&
     e.key !== "Escape" &&
-    e.key !== "/"
+    e.key !== "/" &&
+    !/^F\d{1,2}$/.test(e.key)
   ) {
     return;
   }
 
-  // 修复：同时支持 F3 或 Ctrl + F 唤起客户选择弹窗
-  if (e.key === "F3" || (e.ctrlKey && e.key.toLowerCase() === "f")) {
+  if (e.key === "F1") {
     e.preventDefault();
-    clientModalVisible.value = true;
-    setTimeout(() => {
-      clientModalInputRef.value?.focus();
-    }, 100);
+    helpModalVisible.value = true;
+    return;
+  }
+
+  if (e.key === "F2" || e.key === "/") {
+    e.preventDefault();
+    posTopBarRef.value?.focusSearch();
+    return;
+  }
+
+  if (e.key === "F3") {
+    e.preventDefault();
+    openClientSearchModal();
     return;
   }
 
   if (e.key === "F4") {
     e.preventDefault();
-    focusPaymentChannel("cardPos");
+    if (e.shiftKey) openRecallModal();
+    else holdCurrentOrder();
     return;
   }
-  if (e.key === "F5") {
-    e.preventDefault();
-    focusPaymentChannel("pagoMovil");
-    return;
-  }
+
   if (e.key === "F6") {
     e.preventDefault();
-    focusPaymentChannel("cashBs");
+    openHistoryModal();
     return;
   }
+
   if (e.key === "F7") {
     e.preventDefault();
-    focusPaymentChannel("cashUsd");
+    openOverdueModal();
     return;
   }
 
   if (e.key === "F8") {
     e.preventDefault();
-    checkoutModalVisible.value = true;
+    openQuotationHistoryModal();
     return;
   }
 
-  if (e.key === "F12" || (e.ctrlKey && e.key === "Enter")) {
+  if (e.key === "F9") {
+    e.preventDefault();
+    openCheckoutPanel();
+    return;
+  }
+
+  if (isPaymentShortcut) {
+    e.preventDefault();
+    const map = { "1": "cardPos", "2": "pagoMovil", "3": "cashBs", "4": "cashUsd" };
+    focusPaymentChannel(map[e.key]);
+    return;
+  }
+
+  if (e.ctrlKey && e.key === "Enter") {
     e.preventDefault();
     if (
       props.cartItems.length > 0 &&
+      isFullyPaid.value &&
       !isSubmitting.value &&
       !isProcessingCheckout.value
     ) {
@@ -2542,24 +2377,32 @@ const handleGlobalKeydown = (e) => {
     if (e.altKey) {
       e.preventDefault();
       if (props.cartItems.length > 0) {
-        props.cartItems.splice(0, props.cartItems.length);
-        emit("clear-cart");
+        cartTableRef.value?.clearRows();
       }
     } else if (!isInput && props.cartItems.length > 0) {
       e.preventDefault();
-      props.cartItems.pop();
+      const index = Math.min(
+        Math.max(selectedCartIndex.value, 0),
+        props.cartItems.length - 1,
+      );
+      cartTableRef.value?.removeRow(index);
+      selectedCartIndex.value = Math.max(0, Math.min(index, props.cartItems.length - 1));
     }
+    return;
+  }
+
+  if (!isInput && (e.key === "+" || e.key === "-") && props.cartItems.length > 0) {
+    e.preventDefault();
+    const index = Math.min(
+      Math.max(selectedCartIndex.value, 0),
+      props.cartItems.length - 1,
+    );
+    cartTableRef.value?.adjustQty(index, e.key === "+" ? 1 : -1);
     return;
   }
 };
 
-const handleKeydown = (e) => {
-  if (e.key === "F9") {
-    e.preventDefault();
-  }
-};
 onMounted(() => {
-  window.addEventListener("keydown", handleKeydown);
   window.addEventListener("keydown", handleGlobalKeydown);
   document.addEventListener("erp:modal-closed", markModalClosed);
   document.addEventListener("keydown", captureEscState, true);
@@ -2572,7 +2415,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener("keydown", handleKeydown);
   window.removeEventListener("keydown", handleGlobalKeydown);
   document.removeEventListener("erp:modal-closed", markModalClosed);
   document.removeEventListener("keydown", captureEscState, true);

@@ -67,7 +67,7 @@
 
           <!-- 右上角模块与图标 -->
           <div class="flex items-center gap-2 h-full">
-            <!-- 1. BCV 汇率：银行图标 + 数值 + 刷新 -->
+            <!-- 1. BCV 汇率：银行图标 + 数值 -->
             <div
               class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs"
               :title="$tv('Tasa BCV')"
@@ -78,15 +78,6 @@
               <span class="text-[9px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
               <span class="font-mono text-[12px] font-bold text-primary">{{ formattedBcvRate }}</span>
               <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
-              <button
-                type="button"
-                class="ml-0.5 flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-accent/10 hover:text-accent disabled:opacity-50"
-                :title="$tv('Actualizar tasa BCV')"
-                :disabled="isBcvRefreshing"
-                @click="refreshBcvRate"
-              >
-                <RefreshCw :size="12" :class="isBcvRefreshing ? 'animate-spin' : ''" />
-              </button>
             </div>
 
             <div class="h-4 w-px bg-line/50"></div>
@@ -104,7 +95,7 @@
             <div class="flex items-center gap-2">
               <div
                 class="relative flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-[11px] uppercase ring-1 ring-line/40 cursor-default"
-                title="User"
+                :title="$tv('Nombre de usuario')"
               >
                 {{
                   currentUserObj?.username
@@ -122,10 +113,9 @@
 
             <!-- 5. 退出登录按钮 -->
             <AppButton
-              variant="ghost"
+              variant="danger"
               size="sm"
               icon-only
-              class="hover:bg-danger/10 hover:text-danger"
               :icon="LogOut"
               :tooltip="$tv('Cerrar Sesión')"
               @click="handleLogout"
@@ -146,6 +136,7 @@
 
         <main
           ref="mainScrollRef"
+          :key="currentLang"
           class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6"
           @scroll="handleScroll"
         >
@@ -157,11 +148,14 @@
           />
           <FinancialView
             v-else-if="
-              activeTab === 'financial' && hasPermission('financial:view')
+              activeTab === 'financial' &&
+              hasPermission('financial:view') &&
+              hasPermission('data:cost_view') &&
+              hasPermission('data:profit_view')
             "
           />
           <ReportsView
-            v-else-if="activeTab === 'reports'"
+            v-else-if="activeTab === 'reports' && canAccessReports"
           />
           <GastosView
             v-else-if="
@@ -210,7 +204,10 @@
             @load-transactions="loadInventoryTransactions"
           />
 
-          <QuotationListView v-if="activeTab === 'quotations'" @change-tab="handleTabChange" />
+          <QuotationListView
+            v-if="activeTab === 'quotations' && hasPermission('pos:access')"
+            @change-tab="handleTabChange"
+          />
         <ClientsView
             v-else-if="activeTab === 'clients' && hasPermission('clients:view')"
             :clientsList="clientsList"
@@ -238,7 +235,6 @@
             :quoteClientId="quoteClientId"
             :quoteClientName="quoteClientName"
             :bcvRate="bcvRate"
-            :isBcvRefreshing="isBcvRefreshing"
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
             @add-to-cart="addToCart"
@@ -249,7 +245,6 @@
               fetchClients();
             "
             @exit-pos="handleExitPos"
-            @refresh-bcv="refreshBcvRate"
             @clear-cart="cartItems = []"
             @refresh-clients="fetchClients"
           />
@@ -295,7 +290,7 @@
     <SideDrawer
       :overlay="false"
       :visible="txDialogVisible"
-      title="Registrar Movimiento"
+      :title="$tv('Registrar Movimiento')"
       icon="Nota"
       @close="txDialogVisible = false"
     >
@@ -514,7 +509,7 @@ const pageTitles = {
   parts: { title: 'Inventario', desc: 'Gestiona los productos, existencias y movimientos.' },
   procurement: { title: 'Compras', desc: 'Gestión de proveedores y órdenes de compra.' },
   clients: { title: 'Clientes', desc: 'Directorio de clientes y cuentas por cobrar.' },
-  pos: { title: 'Caja (POS)', desc: 'Punto de venta.' },
+  pos: { title: 'Facturación', desc: 'Emisión de facturas y cobro.' },
   cash_register: { title: 'Cierre de Caja', desc: 'Arqueo y cierre de turno.' },
   audit_logs: { title: 'Auditoría', desc: 'Registro de acciones del sistema.' },
   staff: { title: 'Personal', desc: 'Gestión de empleados y permisos.' },
@@ -528,7 +523,7 @@ import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
 
 
-import { ArrowUp, FileText, Landmark, LogOut, Plus, RefreshCw, ShieldAlert, XCircle } from "lucide-vue-next";
+import { ArrowUp, FileText, Landmark, LogOut, Plus, ShieldAlert, XCircle } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
 import AppButton from "./components/ui/AppButton.vue";
@@ -564,6 +559,7 @@ const FmcgWalletView = defineAsyncComponent(
 );
 import OfflineIndicator from "./components/OfflineIndicator.vue";
 import { setOfflineEnqueue } from "./utils/api";
+import { formatNumber } from "./utils/money";
 import { enqueueToOffline } from "./composables/useOfflineQueue";
 
 setOfflineEnqueue(enqueueToOffline);
@@ -629,7 +625,7 @@ import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
 import UpdateBanner from "./components/UpdateBanner.vue";
 
-const { t } = useI18n();
+const { t, currentLang } = useI18n();
 
 
 const mobileMenuOpen = ref(false);
@@ -658,30 +654,11 @@ const {
   fetchTransactions,
   fetchQuotations,
   fetchDashboardStats,
-  fetchBcvRate,
   updateBcvRate,
   refreshAll,
 } = useInventory();
 
-const isBcvRefreshing = ref(false);
-const formattedBcvRate = computed(() =>
-  Number(bcvRate.value || 0).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }),
-);
-
-const refreshBcvRate = async () => {
-  if (isBcvRefreshing.value) return;
-  isBcvRefreshing.value = true;
-  try {
-    await fetchBcvRate();
-  } catch {
-    showToast(localize("Error de conexión"), "error");
-  } finally {
-    isBcvRefreshing.value = false;
-  }
-};
+const formattedBcvRate = computed(() => formatNumber(bcvRate.value || 0, 2));
 
 const {
   cartItems,
@@ -720,6 +697,67 @@ const { hasPermission, getDefaultAllowedTab } = usePermissions();
 
 const { isPluginEnabled } = usePlugins();
 const activeTab = ref(getDefaultAllowedTab());
+
+const REPORT_PERMISSIONS = [
+  "financial:view",
+  "procurement:view",
+  "parts:view",
+  "clients:view",
+  "shift:report",
+  "users:manage",
+];
+const canAccessReports = computed(() =>
+  REPORT_PERMISSIONS.some((permission) => hasPermission(permission)),
+);
+
+// 权限被管理员收紧后，当前页面若已无权访问，立即回落到默认允许页。
+const canAccessTab = (tab) => {
+  switch (tab) {
+    case "financial":
+      return (
+        hasPermission("financial:view") &&
+        hasPermission("data:cost_view") &&
+        hasPermission("data:profit_view")
+      );
+    case "reports":
+      return canAccessReports.value;
+    case "expenses":
+      return hasPermission("financial:view");
+    case "staff":
+    case "audit_logs":
+      return hasPermission("users:manage");
+    case "cash_register":
+      return hasPermission("shift:report");
+    case "parts":
+      return (
+        hasPermission("parts:view") || hasPermission("transactions:history")
+      );
+    case "clients":
+      return hasPermission("clients:view");
+    case "procurement":
+      return hasPermission("procurement:view");
+    case "pos":
+      return hasPermission("pos:access");
+    case "quotations":
+      return hasPermission("pos:access");
+    case "backup":
+      return (
+        hasPermission("settings:manage") || hasPermission("db:maintenance")
+      );
+    default:
+      return true;
+  }
+};
+
+watch(
+  currentUserObj,
+  () => {
+    if (!canAccessTab(activeTab.value)) {
+      activeTab.value = getDefaultAllowedTab();
+    }
+  },
+  { deep: true },
+);
 
 const {
   txDialogVisible,

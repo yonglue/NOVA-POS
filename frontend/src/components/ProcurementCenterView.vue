@@ -53,9 +53,8 @@
               >{{ tExt.selected }} {{ selectedOrderIds.length }}</span
             >
             <AppButton
-              variant="ghost"
+              variant="danger-soft"
               size="sm"
-              class="text-danger bg-danger/10 ring-1 ring-danger/25 hover:bg-danger/15"
               write-action
               @click="batchCancelOrders"
             >{{ tExt.batchVoid }}</AppButton>
@@ -240,6 +239,7 @@
       :suggestionsTotalPages="suggestionsTotalPages"
       :suggestionsPageSize="suggestionsPageSize"
       :filteredSuggestions="filteredSuggestions"
+      :show-cost="canViewCost"
       @fetch-suggestions="fetchSuggestions"
       @toggle-select-all="toggleSelectAllSuggestions"
       @toggle-select="toggleSuggestionSelect"
@@ -306,7 +306,7 @@
           <div class="h-2 overflow-hidden rounded-full bg-surface-muted">
             <div class="h-full rounded-full bg-accent transition-all duration-500" :style="{ width: orderProgressPercent(currentOrderDetail) + '%' }"></div>
           </div>
-          <div class="mt-3 grid grid-cols-3 gap-3 text-xs">
+          <div v-if="canViewCost" class="mt-3 grid grid-cols-3 gap-3 text-xs">
             <div>
               <p class="text-muted">{{ tExt.detailOrderedAmount }}</p>
               <p class="mt-1 font-mono font-bold text-primary">{{ formatMoney(currentOrderDetail.total_amount_usd) }}</p>
@@ -320,7 +320,10 @@
               <p class="mt-1 font-mono font-bold text-warning">{{ formatMoney(orderPendingAmount(currentOrderDetail)) }}</p>
             </div>
           </div>
-          <div v-if="orderReceivedAmount(currentOrderDetail) > 0" class="mt-4 grid grid-cols-3 gap-3 border-t border-line/70 pt-3 text-[11px]">
+          <div v-else class="mt-3 text-xs text-muted">
+            {{ parsedDetailItems.length }} SKUs · {{ orderProgressPercent(currentOrderDetail) }}%
+          </div>
+          <div v-if="canViewCost && orderReceivedAmount(currentOrderDetail) > 0" class="mt-4 grid grid-cols-3 gap-3 border-t border-line/70 pt-3 text-[11px]">
             <div>
               <p class="text-muted">{{ $tv("Pagado") }}</p>
               <p class="mt-1 font-mono font-bold text-success">{{ formatMoney(currentOrderDetail.paid_amount_usd || 0) }}</p>
@@ -354,7 +357,7 @@
                   <th class="px-3 py-2 text-center font-bold">{{ tExt.orderedQty }}</th>
                   <th class="px-3 py-2 text-center font-bold">{{ tExt.detailReceived }}</th>
                   <th class="px-3 py-2 text-center font-bold">{{ tExt.detailPending }}</th>
-                  <th class="px-3 py-2 text-right font-bold">{{ $tv("Subtotal") }}</th>
+                  <th v-if="canViewCost" class="px-3 py-2 text-right font-bold">{{ $tv("Subtotal") }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -366,7 +369,7 @@
                   <td class="px-3 py-2 text-center font-mono text-secondary">{{ item.quantity }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</td>
                   <td class="px-3 py-2 text-center font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</td>
-                  <td class="px-3 py-2 text-right font-mono text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
+                  <td v-if="canViewCost" class="px-3 py-2 text-right font-mono text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -434,11 +437,11 @@
               <span class="text-secondary">{{ tExt.colSuggestQty }}</span>
               <span class="font-mono font-black text-success">+ {{ currentSuggestion.suggested_qty }}</span>
             </div>
-            <div class="flex items-center justify-between text-sm">
+            <div v-if="canViewCost" class="flex items-center justify-between text-sm">
               <span class="text-secondary">{{ tExt.colLastPrice }}</span>
               <span class="font-mono font-bold text-primary">{{ formatMoney(currentSuggestion.cost_price ?? currentSuggestion.unit_price) }}</span>
             </div>
-            <div class="flex items-center justify-between border-t border-line pt-3 text-sm">
+            <div v-if="canViewCost" class="flex items-center justify-between border-t border-line pt-3 text-sm">
               <span class="font-bold text-secondary">{{ tExt.colEstCost }}</span>
               <span class="font-mono font-black text-accent">{{ formatMoney(currentSuggestion.estimated_cost) }}</span>
             </div>
@@ -509,7 +512,10 @@
                         @click="selectSupplier(sup)"
                       >
                         <span class="truncate text-sm font-bold text-primary">{{ sup.name }}</span>
-                        <span class="shrink-0 font-mono text-[10px] text-muted">
+                        <span
+                          v-if="canViewSupplierDebt"
+                          class="shrink-0 font-mono text-[10px] text-muted"
+                        >
                           {{ tExt.colSupplierDebt }}: ${{ sup.debt_usd || 0 }}
                         </span>
                       </button>
@@ -673,13 +679,12 @@
                 </div>
                 <div class="col-span-1 text-center mt-2">
                   <AppButton
-                    variant="ghost"
+                    variant="danger-soft"
                     size="xs"
                     icon-only
-                    class="text-danger hover:bg-danger/10"
                     write-action
                     :icon="Trash2"
-                    tooltip="Quitar línea"
+                    :tooltip="$tv('Quitar línea')"
                     @click="removePOLine(index)"
                   />
                 </div>
@@ -764,8 +769,8 @@
           <p class="mt-1 text-xs text-muted">{{ getSupplierName(receiveOrderRef?.supplier_id) }}</p>
         </div>
         <div class="text-right">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ tExt.receiveTotal }}</p>
-          <p class="font-mono text-xl font-black text-accent">{{ formatMoney(receiveAmount) }}</p>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ canViewCost ? tExt.receiveTotal : tExt.receiveNow }}</p>
+          <p class="font-mono text-xl font-black text-accent">{{ canViewCost ? formatMoney(receiveAmount) : `${receiveQtyTotal} / ${receivePendingTotal}` }}</p>
         </div>
       </div>
 
@@ -913,7 +918,7 @@ import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
-import { formatMoney } from "../utils/money";
+import { formatMoney, formatPercent } from "../utils/money";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
 
 const packageCheckIcon = PackageCheck;
@@ -921,7 +926,11 @@ const packageCheckIcon = PackageCheck;
 const { t } = useI18n();
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
-const canCreatePurchase = hasPermission("procurement:create");
+const canViewCost = hasPermission("data:cost_view");
+const canViewSupplierDebt = computed(
+  () => hasPermission("procurement:pay") || hasPermission("financial:view"),
+);
+const canCreatePurchase = hasPermission("procurement:create") && canViewCost;
 const canCancelPurchase = hasPermission("procurement:cancel");
 const canReceivePurchase = hasPermission("procurement:receive");
 const { partsList, fetchParts, bcvRate } = useInventory();
@@ -1155,13 +1164,15 @@ const paginatedOrders = computed(() => {
 const poColumns = computed(() => [
   { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-3", cellClass: "px-3" },
   { key: "supplier", label: tExt.value.colSupplier, headerClass: "px-3", cellClass: "px-3" },
-  {
-    key: "debt",
-    label: tExt.value.colSupplierDebt,
-    align: "right",
-    headerClass: "px-3",
-    cellClass: "px-3 text-danger font-semibold",
-  },
+  ...(canViewSupplierDebt.value
+    ? [{
+        key: "debt",
+        label: tExt.value.colSupplierDebt,
+        align: "right",
+        headerClass: "px-3",
+        cellClass: "px-3 text-danger font-semibold",
+      }]
+    : []),
   { key: "items", label: tExt.value.colItems, headerClass: "px-3", cellClass: "px-3" },
   { key: "status", label: tExt.value.colStatus, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
   { key: "time", label: tExt.value.colTime, headerClass: "px-3", cellClass: "px-3" },
@@ -1412,14 +1423,17 @@ const addSuggestionToCart = () => {
   showToast("" + tExt.value.addToPo);
 };
 
-const parsedDetailItems = computed(() => {
-  if (!currentOrderDetail.value?.items_json) return [];
+const parsedDetailItems = computed(() => parseItems(currentOrderDetail.value));
+
+const parseItems = (order) => {
+  if (!order?.items_json) return [];
   try {
-    return JSON.parse(currentOrderDetail.value.items_json);
+    const parsed = JSON.parse(order.items_json);
+    return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     return [];
   }
-});
+};
 
 const isReceiveModalVisible = ref(false);
 const receiveOrderRef = ref(null);
@@ -1479,9 +1493,14 @@ const orderPaymentStatusLabel = (status) => {
 };
 
 const orderProgressPercent = (order) => {
-  const total = Number(order?.total_amount_usd || 0);
-  if (total <= 0) return 0;
-  return Math.min(100, Math.round((orderReceivedAmount(order) / total) * 100));
+  const items = parseDetailItems(order);
+  const total = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  if (total <= 0) return order?.status === "RECEIVED" ? 100 : 0;
+  const received = items.reduce(
+    (sum, item) => sum + Number(receivedQtyForItem(order, item) || 0),
+    0,
+  );
+  return Math.min(100, Math.round((received / total) * 100));
 };
 
 const canReceiveOrder = (order) =>
@@ -1524,10 +1543,17 @@ const receivePendingTotal = computed(() =>
   receiveLines.value.reduce((sum, line) => sum + Number(line.pending || 0), 0),
 );
 
+const receiveQtyTotal = computed(() =>
+  receiveLines.value.reduce((sum, line) => sum + Number(line.receive_qty || 0), 0),
+);
+
 const priceAnomalyMessage = computed(() => {
+  if (!canViewCost) {
+    return `${priceAnomalyHeader.value}\n${tExt.value.receiveSubtitle}`;
+  }
   const lines = priceAnomalyItems.value.map((item) => {
     const direction = Number(item.deviation_pct || 0) > 0 ? "+" : "";
-    return `${item.oem}: $${Number(item.unit_price || 0).toFixed(2)} vs costo $${Number(item.baseline_cost || 0).toFixed(2)} (${direction}${Number(item.deviation_pct || 0).toFixed(2)}%)`;
+    return `${item.oem}: ${formatMoney(item.unit_price)} vs costo ${formatMoney(item.baseline_cost)} (${direction}${formatPercent(Number(item.deviation_pct || 0), 2)})`;
   });
   return [priceAnomalyHeader.value, ...lines].filter(Boolean).join("\n");
 });
@@ -1998,13 +2024,14 @@ const printA4PurchaseOrder = async (order) => {
     return;
   }
   try {
-    const res = await apiFetch(`/api/purchase-orders/${id}/pdf`);
+    const copy = hasPermission("data:cost_view") ? "full" : "receipt";
+    const res = await apiFetch(`/api/purchase-orders/${id}/pdf?copy=${copy}`);
     if (!res.ok) throw new Error(await readApiError(res));
     const blob = await res.blob();
     releasePdfPreview();
     pdfPreviewObjectUrl = URL.createObjectURL(blob);
     pdfPreviewUrl.value = pdfPreviewObjectUrl;
-    pdfPreviewName.value = `orden_compra_${order?.po_no || id}.pdf`;
+    pdfPreviewName.value = `orden_compra_${order?.po_no || id}_${copy}.pdf`;
     pdfPreviewTitle.value = `${localize("Orden de compra")} ${order?.po_no || id}`;
     pdfPreviewVisible.value = true;
   } catch (e) {

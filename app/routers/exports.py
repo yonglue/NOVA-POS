@@ -9,18 +9,19 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from app.i18n import t
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlmodel import Session, select
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
-from app.deps import Actor, RequirePermission, get_current_actor, require_admin
+from app.deps import Actor, RequirePermission, get_current_actor, require_admin, can_view_cost, can_view_profit
 from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.financial_export import build_financial_export
 from app.services.audit import log_action
+from app.services.search import search_clauses
 
 router = APIRouter(tags=["导入导出"])
 
@@ -67,6 +68,11 @@ def export_financial_report(
     session: Session = Depends(get_session),
 ):
     """利润报表导出：后端统一聚合，Excel 双工作表 / CSV 三语表头。"""
+    if not (can_view_cost(actor) and can_view_profit(actor)):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission="data:cost_view | data:profit_view"),
+        )
     try:
         response = build_financial_export(
             session, start_date, end_date, normalize_lang(lang), format
@@ -81,7 +87,7 @@ def export_financial_report(
     return response
 
 
-@router.get("/api/export/transactions", dependencies=[Depends(get_current_actor)])
+@router.get("/api/export/transactions", dependencies=[Depends(RequirePermission("parts:view"))])
 def export_transactions_excel(
     q: Optional[str] = None,
     tx_type: Optional[str] = None,
@@ -94,6 +100,11 @@ def export_transactions_excel(
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
+    if not can_view_cost(actor):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission="data:cost_view"),
+        )
     base = select(InventoryTransaction)
 
     if tx_type == "IN":
@@ -130,7 +141,9 @@ def export_transactions_excel(
         for t in txs
     ]
     lang_n = normalize_lang(lang)
-    fmt = "xlsx" if format.lower() == "xlsx" else "csv"
+    fmt = str(format).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "csv"
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_TRANSACTIONS",
@@ -140,7 +153,7 @@ def export_transactions_excel(
     summary = [(labels["rows"], "0", len(rows))]
     return build_export("transactions", lang_n, fmt, rows, summary)
 
-@router.get("/api/export/quotations", dependencies=[Depends(get_current_actor)])
+@router.get("/api/export/quotations", dependencies=[Depends(RequirePermission("quotations:export"))])
 def export_quotations_excel(
     lang: str = Query("es"),
     format: str = Query("csv"),
@@ -156,7 +169,9 @@ def export_quotations_excel(
         for q in quotes
     ]
     lang_n = normalize_lang(lang)
-    fmt = "xlsx" if format.lower() == "xlsx" else "csv"
+    fmt = str(format).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "csv"
     labels = summary_labels("quotations", lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
@@ -164,7 +179,7 @@ def export_quotations_excel(
     ]
     return build_export("quotations", lang_n, fmt, rows, summary)
 
-@router.get("/api/export/audit-logs")
+@router.get("/api/export/audit-logs", dependencies=[Depends(RequirePermission("users:manage"))])
 def export_audit_logs(
     lang: str = Query("es"),
     format: str = Query("csv"),
@@ -172,7 +187,9 @@ def export_audit_logs(
     session: Session = Depends(get_session),
 ):
     lang_n = normalize_lang(lang)
-    fmt = "xlsx" if format.lower() == "xlsx" else "csv"
+    fmt = str(format).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "csv"
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_AUDIT_LOGS",
@@ -190,7 +207,7 @@ def export_audit_logs(
     summary = [(labels["rows"], "0", len(rows))]
     return build_export("audit_logs", lang_n, fmt, rows, summary)
 
-@router.get("/api/export/parts", dependencies=[Depends(get_current_actor)])
+@router.get("/api/export/parts", dependencies=[Depends(RequirePermission("parts:view"))])
 def export_parts_csv(
     lang: str = Query("es"),
     format: str = Query("csv"),
@@ -198,6 +215,11 @@ def export_parts_csv(
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
+    if not can_view_cost(actor):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission="data:cost_view"),
+        )
     stmt = select(Product)
     if not include_archived:
         stmt = stmt.where(Product.is_active == True)  # noqa: E712
@@ -216,7 +238,9 @@ def export_parts_csv(
         for p in parts
     ]
     lang_n = normalize_lang(lang)
-    fmt = "xlsx" if format.lower() == "xlsx" else "csv"
+    fmt = str(format).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "csv"
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_PARTS",
@@ -231,7 +255,90 @@ def export_parts_csv(
     ]
     return build_export("parts", lang_n, fmt, rows, summary)
 
-@router.get("/api/export/clients", dependencies=[Depends(get_current_actor)])
+
+@router.get(
+    "/api/export/low-stock",
+    dependencies=[Depends(RequirePermission("parts:view"))],
+)
+def export_low_stock(
+    lang: str = Query("es"),
+    format: str = Query("csv"),
+    q: Optional[str] = Query(None),
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
+    """低库存清单：补货线取 max(min_stock, 5)，与商品页/移动端口径一致。
+
+    成本字段只在具备 data:cost_view 时出现；仓管可导出不含成本的收货/订货清单。
+    """
+    safe_stock = case((Product.min_stock > 5, Product.min_stock), else_=5)
+    stmt = select(Product).where(
+        Product.is_active == True,  # noqa: E712
+        Product.stock <= safe_stock,
+    )
+    if q and q.strip():
+        clauses = search_clauses(Product, q.strip())
+        if clauses:
+            stmt = stmt.where(*clauses)
+
+    parts = session.exec(stmt.order_by(Product.stock.asc(), Product.name.asc())).all()
+    show_cost = can_view_cost(actor)
+
+    rows = []
+    for p in parts:
+        reorder_point = max(int(p.min_stock or 0), 5)
+        stock = int(p.stock or 0)
+        max_stock = int(p.max_stock or 0)
+        if 0 < max_stock < 9999 and max_stock > stock:
+            target_stock = max_stock
+        else:
+            target_stock = max(reorder_point * 2, stock + 20)
+        suggested_qty = max(target_stock - stock, 0)
+        cost_price = float(p.cost_price or 0)
+        row = {
+            "oem": p.oem,
+            "name": p.name,
+            "brand": p.brand,
+            "category": p.category,
+            "stock": stock,
+            "min_stock": reorder_point,
+            "suggested_qty": suggested_qty,
+            "bin_location": p.bin_location,
+            "barcode": p.barcode,
+        }
+        if show_cost:
+            row["cost_price"] = cost_price
+            row["estimated_cost"] = round(cost_price * suggested_qty, 2)
+        rows.append(row)
+
+    lang_n = normalize_lang(lang)
+    fmt = str(format).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "csv"
+    entity = "low_stock_cost" if show_cost else "low_stock"
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="EXPORT_LOW_STOCK",
+        details=(
+            f"Exportó {len(rows)} productos bajo stock "
+            f"({fmt.upper()}, lang={lang_n}, cost={show_cost})"
+        ),
+    )
+    labels = summary_labels(entity, lang_n)
+    summary = [
+        (labels["rows"], "0", len(rows)),
+        (labels["units"], "0", sum(int(p.stock or 0) for p in parts)),
+        (labels["suggested"], "0", sum(int(r["suggested_qty"]) for r in rows)),
+    ]
+    if show_cost:
+        summary.append(
+            (labels["cost"], "#,##0.00", round(sum(float(r.get("estimated_cost") or 0) for r in rows), 2))
+        )
+    return build_export(entity, lang_n, fmt, rows, summary)
+
+@router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:view"))])
 def export_clients_csv(
     lang: str = Query("es"),
     format: str = Query("csv"),
@@ -249,7 +356,9 @@ def export_clients_csv(
         for c in clients
     ]
     lang_n = normalize_lang(lang)
-    fmt = "xlsx" if format.lower() == "xlsx" else "csv"
+    fmt = str(format).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "csv"
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_CLIENTS",

@@ -3,6 +3,7 @@
 from datetime import date, datetime, timedelta
 
 from fastapi.testclient import TestClient
+import pymupdf
 from sqlmodel import Session, select
 
 from app.models import Client, Order, Product
@@ -111,19 +112,24 @@ def test_wholesale_without_terms_falls_back_to_client_profile(
     assert data["due_date"] is not None
 
 
-def test_wholesale_delivery_note_has_address_and_no_prices(
-    client: TestClient, session: Session
-):
+def test_wholesale_order_note_pdf(client: TestClient, session: Session):
     client_obj = _setup(session)[1]
     res = client.post(
         "/api/pos/orders",
         json=_payload(client_obj, payment_terms_days=30, delivery_address="Calle 5, Galpón B"),
     )
-    order_id = res.json()["order_id"]
+    payload = res.json()
+    order_id = payload["order_id"]
 
-    note = client.get(f"/api/pos/orders/{order_id}/delivery-note")
+    note = client.get(f"/api/quotations/download/{order_id}?source=order")
     assert note.status_code == 200
     assert note.headers["content-type"] == "application/pdf"
+
+    pdf = pymupdf.open(stream=note.content, filetype="pdf")
+    text = pdf[0].get_text()
+    assert "NOTA DE ENTREGA" in text
+    assert payload["order_no"] in text
+    assert "Mayorista Test" in text
 
 
 def test_unknown_api_path_returns_real_404(client: TestClient):

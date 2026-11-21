@@ -8,7 +8,7 @@ import json
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from app.i18n import t
 from pydantic import BaseModel
 from sqlalchemy import and_, func, cast, Numeric, Float
@@ -17,7 +17,7 @@ from sqlmodel import Session, select, update
 
 from app.database import get_session
 from app.services.search import search_clauses
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequirePermission, can_view_supplier_debt, can_view_cost
 from app.models import (
     Product,
     InventoryTransaction,
@@ -33,6 +33,7 @@ from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload, Rece
 from app.services.numbering import make_po_no
 from app.services.config_service import read_system_settings
 from app.services.audit import log_action
+from app.services.data_visibility import serialize_purchase_orders
 import app.services.purchase_receive as purchase_receive
 from app.services.fx import to_usd
 from datetime import datetime, timezone, timedelta
@@ -67,7 +68,16 @@ def get_suppliers(
         clauses = search_clauses(Supplier, q)
         if clauses:
             stmt = stmt.where(and_(*clauses))
-    return session.exec(stmt).all()
+    suppliers = session.exec(stmt).all()
+    rows = []
+    for supplier in suppliers:
+        payload = supplier.model_dump()
+        if not can_view_supplier_debt(actor):
+            payload.pop("debt_usd", None)
+            payload.pop("credit_limit", None)
+            payload.pop("payment_terms", None)
+        rows.append(payload)
+    return rows
 
 
 @router.post("/api/suppliers")
@@ -276,6 +286,7 @@ def pay_supplier(
 def create_purchase_order(
     payload: CreatePurchaseOrderRequest,
     actor: Actor = Depends(RequirePermission("procurement:create")),
+    _cost_actor: Actor = Depends(RequirePermission("data:cost_view")),
     session: Session = Depends(get_session),
 ):
     supplier_name = payload.supplier_name.strip()
@@ -563,26 +574,37 @@ def receive_purchase_order(
         raise HTTPException(status_code=500, detail=t("PO_RECEIVE_FAILED", error=str(e)))
 
 
-@router.get("/api/purchase-orders")
+@router.get("/api/purchase-orders", response_model=None)
 def get_purchase_orders(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("procurement:view"))
 ):
-    return session.exec(
+    orders = session.exec(
         select(PurchaseOrder)
         .where(PurchaseOrder.status != "OPENING")
         .order_by(PurchaseOrder.id.desc())
         .limit(500)
     ).all()
+    return serialize_purchase_orders(orders, actor)
 
 @router.get("/api/purchase-orders/{po_id}/pdf")
 def get_purchase_order_pdf(
     po_id: int,
+    copy: str = Query("full", description="full=含价格；receipt=收货联，不含价格"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("procurement:view")),
 ):
-    """采购订单 A4 PDF：抬头、合计、签名、页码统一由 doc_pdf 生成。"""
+    """采购订单 A4 PDF：full 需成本权限；receipt 收货联只显示数量。"""
     from app.services.doc_pdf import build_purchase_order_pdf
+
+    copy = (copy or "full").strip().lower()
+    if copy not in {"full", "receipt"}:
+        raise HTTPException(status_code=400, detail="copy must be full or receipt")
+    if copy == "full" and not can_view_cost(actor):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission="data:cost_view"),
+        )
 
     po = session.get(PurchaseOrder, po_id)
     if not po:
@@ -605,12 +627,14 @@ def get_purchase_order_pdf(
         settings=settings,
         vendor_name=actor.username,
         rate=float(getattr(settings, "bcv_rate", 0) or 0),
+        show_costs=(copy == "full"),
     )
     buf.seek(0)
+    suffix = "receipt" if copy == "receipt" else "full"
     return StreamingResponse(
         buf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="PO_{po.po_no}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="PO_{po.po_no}_{suffix}.pdf"'},
     )
 
 
@@ -622,6 +646,11 @@ def get_supplier_statement(
     actor: Actor = Depends(RequirePermission("procurement:view"))
 ):
     """下载供应商对账单 PDF（支持 ?lang=zh/en/es）"""
+    if not can_view_supplier_debt(actor):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission="financial:view | procurement:pay"),
+        )
     sup = session.get(Supplier, supplier_id)
     if not sup:
         raise HTTPException(status_code=404, detail=t("SUPPLIER_NOT_FOUND"))
@@ -646,6 +675,11 @@ def get_aging_report(
     actor: Actor = Depends(RequirePermission("procurement:view")),
 ):
     """供应商应付账龄；as_of 为委内瑞拉业务截止日，缺省今天。"""
+    if not can_view_supplier_debt(actor):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission="financial:view | procurement:pay"),
+        )
     try:
         as_of_date = parse_as_of(as_of)
     except ValueError:

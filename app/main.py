@@ -214,6 +214,16 @@ async def license_read_only_guard(request: Request, call_next):
         )
     return await call_next(request)
 
+
+@app.middleware("http")
+async def sensitive_api_no_store(request: Request, call_next):
+    """所有 API 响应禁止浏览器缓存，避免共享设备/离线缓存跨账号残留敏感数据。"""
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
 # 确保上传目录存在，防止挂载失败
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")

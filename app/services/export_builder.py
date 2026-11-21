@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date
+from datetime import date, datetime
 from typing import Iterable, Sequence
+from xml.sax.saxutils import escape as xml_escape
 
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
@@ -50,6 +51,30 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("min_stock", "Punto de reposición", "补货线", "Reorder Point", "int", 18),
         ("max_stock", "Stock máximo", "最大库存", "Max Stock", "int", 14),
         ("is_active", "Activo", "启用", "Active", "bool", 10),
+    ],
+    "low_stock": [
+        ("oem", "N° OEM", "OEM 编码", "OEM", "code", 20),
+        ("name", "Nombre", "商品名称", "Name", "text", 34),
+        ("brand", "Marca", "品牌", "Brand", "text", 16),
+        ("category", "Categoría", "分类", "Category", "text", 16),
+        ("stock", "Stock actual", "当前库存", "Current Stock", "int", 12),
+        ("min_stock", "Punto de reposición", "补货线", "Reorder Point", "int", 18),
+        ("suggested_qty", "Cant. sugerida", "建议补货量", "Suggested Qty", "int", 16),
+        ("bin_location", "Ubicación", "货位", "Location", "text", 14),
+        ("barcode", "Código de barras", "条码", "Barcode", "code", 22),
+    ],
+    "low_stock_cost": [
+        ("oem", "N° OEM", "OEM 编码", "OEM", "code", 20),
+        ("name", "Nombre", "商品名称", "Name", "text", 34),
+        ("brand", "Marca", "品牌", "Brand", "text", 16),
+        ("category", "Categoría", "分类", "Category", "text", 16),
+        ("stock", "Stock actual", "当前库存", "Current Stock", "int", 12),
+        ("min_stock", "Punto de reposición", "补货线", "Reorder Point", "int", 18),
+        ("suggested_qty", "Cant. sugerida", "建议补货量", "Suggested Qty", "int", 16),
+        ("cost_price", "Último costo (USD)", "最近成本 (USD)", "Last Cost (USD)", "money", 16),
+        ("estimated_cost", "Costo estimado (USD)", "预估采购成本 (USD)", "Estimated Cost (USD)", "money", 18),
+        ("bin_location", "Ubicación", "货位", "Location", "text", 14),
+        ("barcode", "Código de barras", "条码", "Barcode", "code", 22),
     ],
     "clients": [
         ("client_code", "Código", "客户编号", "Code", "code", 14),
@@ -97,6 +122,12 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
 
 TITLE = {
     "parts": {"es": "Catálogo de Productos", "zh": "商品目录", "en": "Product Catalog"},
+    "low_stock": {"es": "Productos bajo stock", "zh": "低库存商品", "en": "Low Stock Items"},
+    "low_stock_cost": {
+        "es": "Productos bajo stock (con costo)",
+        "zh": "低库存商品（含成本）",
+        "en": "Low Stock Items (with cost)",
+    },
     "clients": {"es": "Directorio de Clientes", "zh": "客户名录", "en": "Client Directory"},
     "transactions": {"es": "Movimientos de Inventario", "zh": "库存流水", "en": "Inventory Movements"},
     "audit_logs": {"es": "Registro de Auditoría", "zh": "审计日志", "en": "Audit Log"},
@@ -104,6 +135,8 @@ TITLE = {
 }
 FILE_BASE = {
     "parts": "TOS_Parts",
+    "low_stock": "TOS_LowStock",
+    "low_stock_cost": "TOS_LowStockCost",
     "clients": "TOS_Clients",
     "transactions": "TOS_Transactions",
     "audit_logs": "TOS_AuditLogs",
@@ -157,7 +190,7 @@ def _fmt_value(kind: str, value, lang: str):
 
 
 def _filename(entity: str, lang: str, fmt: str) -> str:
-    suffix = "xlsx" if fmt == "xlsx" else "csv"
+    suffix = fmt if fmt in {"xlsx", "csv", "pdf"} else "csv"
     return f"{FILE_BASE[entity]}_{date.today().isoformat()}_{LANG_TAG[lang]}.{suffix}"
 
 
@@ -234,11 +267,141 @@ def _xlsx_bytes(entity: str, lang: str, headers: Sequence[str], rows: Sequence[S
     return stream.getvalue()
 
 
+def _pdf_cell(kind: str, value) -> str:
+    if value is None or value == "":
+        return ""
+    if kind == "money":
+        try:
+            return f"{float(value):,.2f}"
+        except (TypeError, ValueError):
+            return str(value)
+    if kind == "int":
+        try:
+            return f"{int(value):,}"
+        except (TypeError, ValueError):
+            return str(value)
+    if kind == "pct":
+        try:
+            return f"{float(value):.2f}%"
+        except (TypeError, ValueError):
+            return str(value)
+    return str(value)
+
+
+def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[Sequence],
+               summary: Sequence[tuple[str, str, object]] | None = None) -> bytes:
+    """通用表格 PDF：自动横版、表头重复、按列宽缩放、三语字体。"""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas as pdf_canvas
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+    from app.services.quotation_pdf import FONT_FAMILY
+
+    title = TITLE[entity][lang]
+    kinds = _kinds(entity)
+    ncols = len(headers)
+    wide = ncols > 7
+    pagesize = landscape(A4) if wide else A4
+    page_w = pagesize[0]
+    margin = 9 * mm
+    available = page_w - margin * 2
+
+    font_size = 7.0 if ncols <= 7 else (6.2 if ncols <= 12 else 5.4)
+    head_size = font_size + 0.4
+    style_head = ParagraphStyle(
+        "ExportHead", fontName=f"{FONT_FAMILY}-Bold", fontSize=head_size,
+        leading=head_size + 1.6, textColor=colors.white, alignment=1,
+    )
+    style_cell = ParagraphStyle(
+        "ExportCell", fontName=FONT_FAMILY, fontSize=font_size,
+        leading=font_size + 1.6, textColor=colors.HexColor("#1F2937"), wordWrap="CJK",
+    )
+    style_cell_right = ParagraphStyle(
+        "ExportCellR", parent=style_cell, alignment=2,
+    )
+    style_title = ParagraphStyle(
+        "ExportTitle", fontName=f"{FONT_FAMILY}-Bold", fontSize=14,
+        leading=18, textColor=colors.HexColor("#0F172A"),
+    )
+    style_meta = ParagraphStyle(
+        "ExportMeta", fontName=FONT_FAMILY, fontSize=7,
+        leading=10, textColor=colors.HexColor("#64748B"),
+    )
+
+    raw_widths = [c[5] for c in SPEC[entity]]
+    total_w = sum(raw_widths) or 1
+    col_widths = [available * w / total_w for w in raw_widths]
+
+    data = [[Paragraph(xml_escape(str(h)), style_head) for h in headers]]
+    for row in matrix:
+        cells = []
+        for kind, value in zip(kinds, row):
+            text = _pdf_cell(kind, value)
+            safe = xml_escape(text) if text else "-"
+            style = style_cell_right if kind in ("money", "int", "pct") else style_cell
+            cells.append(Paragraph(safe, style))
+        data.append(cells)
+
+    table = Table(data, colWidths=col_widths, repeatRows=1)
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#CBD5E1")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 2.5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 2.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2),
+    ]))
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=pagesize, leftMargin=margin, rightMargin=margin,
+        topMargin=11 * mm, bottomMargin=12 * mm, title=title,
+    )
+    story = [
+        Paragraph(xml_escape(title), style_title),
+        Paragraph(
+            f"{datetime.now().strftime('%Y-%m-%d %H:%M')} · TOS ERP · {LANG_TAG[lang]}",
+            style_meta,
+        ),
+        Spacer(1, 5),
+    ]
+    if summary:
+        summary_bits = []
+        for label, number_fmt, value in summary:
+            if "#" in number_fmt:
+                shown = f"{float(value):,.2f}"
+            else:
+                shown = f"{int(value):,}"
+            summary_bits.append(f"{label}: {shown}")
+        story.append(Paragraph(xml_escape("  ·  ".join(summary_bits)), style_meta))
+        story.append(Spacer(1, 5))
+    story.append(table)
+
+    def _footer(canvas: pdf_canvas.Canvas, _doc):
+        canvas.saveState()
+        canvas.setFont(FONT_FAMILY, 7)
+        canvas.setFillColor(colors.HexColor("#94A3B8"))
+        canvas.drawString(margin, 7 * mm, "TOS ERP")
+        canvas.drawRightString(page_w - margin, 7 * mm, str(canvas.getPageNumber()))
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
 def build_export(entity: str, lang: str, fmt: str, rows: Sequence[dict],
                  summary: Sequence[tuple[str, str, object]] | None = None) -> StreamingResponse:
     """rows 为按 SPEC key 组织的字典列表；空列表也返回只有表头的文件。"""
     lang = normalize_lang(lang)
-    fmt = "xlsx" if str(fmt).lower() == "xlsx" else "csv"
+    fmt = str(fmt).lower()
+    if fmt not in {"xlsx", "csv", "pdf"}:
+        fmt = "csv"
     headers = _headers(entity, lang)
     kinds = _kinds(entity)
     matrix = [
@@ -249,6 +412,9 @@ def build_export(entity: str, lang: str, fmt: str, rows: Sequence[dict],
     if fmt == "xlsx":
         payload = _xlsx_bytes(entity, lang, headers, matrix, summary)
         media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    elif fmt == "pdf":
+        payload = _pdf_bytes(entity, lang, headers, matrix, summary)
+        media = "application/pdf"
     else:
         payload = _csv_bytes(headers, matrix)
         media = "text/csv"
@@ -270,6 +436,16 @@ def summary_labels(entity: str, lang: str) -> dict[str, str]:
             "es": {"rows": "Clientes", "debt": "Deuda total (USD)"},
             "zh": {"rows": "客户数", "debt": "欠款合计（USD）"},
             "en": {"rows": "Clients", "debt": "Total debt (USD)"},
+        },
+        "low_stock": {
+            "es": {"rows": "Productos", "units": "Unidades en stock", "suggested": "Unidades sugeridas"},
+            "zh": {"rows": "商品数", "units": "当前库存合计", "suggested": "建议补货合计"},
+            "en": {"rows": "Products", "units": "Units in stock", "suggested": "Suggested units"},
+        },
+        "low_stock_cost": {
+            "es": {"rows": "Productos", "units": "Unidades en stock", "suggested": "Unidades sugeridas", "cost": "Costo estimado (USD)"},
+            "zh": {"rows": "商品数", "units": "当前库存合计", "suggested": "建议补货合计", "cost": "预估采购成本（USD）"},
+            "en": {"rows": "Products", "units": "Units in stock", "suggested": "Suggested units", "cost": "Estimated cost (USD)"},
         },
         "transactions": {
             "es": {"rows": "Movimientos"},

@@ -76,7 +76,7 @@ onBeforeUnmount(() => {
       ref="frameRef"
       :src="src"
       :title="title"
-      class="w-full h-[72vh] rounded-lg border border-line bg-white"
+      class="w-full h-[72vh] rounded-lg border border-line bg-surface"
     />
     <p v-else class="p-8 text-center text-sm text-muted">{{ localize("Cargando documento...") }}</p>
   </BaseModal>

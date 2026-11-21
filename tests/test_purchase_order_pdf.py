@@ -3,6 +3,8 @@
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from app.deps import Actor, get_current_actor
+from app.main import app
 from app.models import PurchaseOrder, Supplier, SystemSettings
 
 
@@ -73,3 +75,42 @@ def test_purchase_order_pdf_and_rate_snapshot(client: TestClient, session: Sessi
 def test_purchase_order_pdf_not_found(client: TestClient):
     res = client.get("/api/purchase-orders/999999/pdf")
     assert res.status_code == 404
+
+
+def test_purchase_order_receipt_copy_without_cost_permission(
+    client: TestClient, session: Session
+):
+    _ensure_settings(session)
+    supplier = _make_supplier(session)
+    res = client.post(
+        "/api/purchase-orders",
+        json={
+            "supplier_id": supplier.id,
+            "supplier_name": supplier.name,
+            "items": [
+                {
+                    "oem": "PO-RECEIPT-1",
+                    "name": "Artículo para recepción",
+                    "brand": "GENERAL",
+                    "quantity": 6,
+                    "unit_price": 9.5,
+                }
+            ],
+        },
+    )
+    assert res.status_code == 200, res.text
+    po_id = res.json()["po_id"]
+
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="warehouse",
+        role="warehouse",
+        permissions=["procurement:view"],
+    )
+    full = client.get(f"/api/purchase-orders/{po_id}/pdf")
+    assert full.status_code == 403
+
+    receipt = client.get(f"/api/purchase-orders/{po_id}/pdf?copy=receipt")
+    assert receipt.status_code == 200, receipt.text
+    assert receipt.headers["content-type"].startswith("application/pdf")
+    assert receipt.content.startswith(b"%PDF")
+    assert "receipt" in receipt.headers.get("content-disposition", "")

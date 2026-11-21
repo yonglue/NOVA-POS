@@ -2,25 +2,20 @@
   <div class="min-h-full bg-surface-raised pb-6 relative overflow-hidden">
     <div class="relative z-10 bg-surface-raised h-full">
       
-      <!-- 1. 极简页头 (无日期，店名置顶，汇率在下，头像可点) -->
-      <header class="px-5 pt-6 pb-4 flex flex-col gap-2">
-        <div class="flex justify-between items-center">
-          <h1 class="text-xl font-black text-primary leading-tight">{{ storeName }}</h1>
+      <!-- 1. 极简页头（店名与头像同一行，横幅起点与其他页面一致） -->
+      <header class="border-b border-line px-5 pb-3 pt-6">
+        <div class="relative flex h-7 items-center justify-between">
+          <h1 class="text-xl font-black leading-tight text-primary">{{ storeName }}</h1>
           <!-- 点击头像跳转 Mi Perfil；外圈+状态点是明确的个人入口提示 -->
           <button
             type="button"
             @click="switchTab('mine')"
             :aria-label="$tv('Mi Perfil')"
-            class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-white font-bold text-sm shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised cursor-pointer active:scale-95 transition-transform"
+            class="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-sm font-bold text-white shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised cursor-pointer transition-transform active:scale-95"
           >
             {{ userInitial }}
             <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-raised bg-success" aria-hidden="true"></span>
           </button>
-        </div>
-        <div class="flex items-center">
-          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface border border-line rounded-lg shadow-sm text-[11px] font-mono text-secondary">
-            BCV: <span class="font-bold text-primary">{{ formatNumber(bcvRate) }}</span>
-          </div>
         </div>
       </header>
 
@@ -42,6 +37,9 @@
             <div class="w-[100vw] shrink-0 snap-center px-5 h-[150px]">
               <div class="h-full flex flex-col justify-between relative overflow-hidden rounded-xl bg-hero p-5 shadow-lg border border-white/10">
                 <div class="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-accent/20 blur-3xl"></div>
+                <div class="absolute right-4 top-4 z-10 rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[9px] font-semibold text-white/75 backdrop-blur">
+                  BCV <span class="ml-1 font-mono font-bold text-white">{{ formatNumber(bcvRate) }}</span>
+                </div>
                 <div class="relative flex flex-col justify-between h-full">
                   <div>
                     <p class="text-[10px] font-bold text-sky-300 uppercase tracking-widest flex items-center gap-1.5">
@@ -51,8 +49,8 @@
                       {{ formatMoney(stats.todaySalesUSD || 0) }}
                     </h2>
                   </div>
-                  <div class="pt-2 border-t border-white/10 grid grid-cols-3 gap-2 text-xs">
-                    <div class="flex flex-col">
+                  <div class="pt-2 border-t border-white/10 grid gap-2 text-xs" :class="hasPermission('data:profit_view') ? 'grid-cols-3' : 'grid-cols-2'">
+                    <div v-if="hasPermission('data:profit_view')" class="flex flex-col">
                       <span class="text-white/60 text-[9px]">{{ labels.beneficio }}</span>
                       <span class="text-success font-mono font-bold text-sm">+{{ formatMoney(stats.todayProfitUSD || 0) }}</span>
                     </div>
@@ -93,12 +91,32 @@
 
         <!-- 6. 动态流 (原生左右滑动) -->
         <section class="mb-6">
-          <div class="flex items-center justify-between px-5 mb-2">
-            <h2 class="text-[13px] font-black text-primary tracking-wide flex items-center gap-2">
+          <div class="mb-2 flex items-center justify-between px-5">
+            <h2 class="flex items-center gap-2 text-[13px] font-black tracking-wide text-primary">
               {{ canViewCollections && activeActivityTab !== 'pedidos' ? $tv('Cobros') : $tv('Pedidos') }}
             </h2>
-
+            <div v-if="canViewCollections" class="flex items-center gap-0.5 text-muted">
+              <button
+                type="button"
+                class="rounded-full p-1 transition-colors active:bg-surface-muted"
+                :class="activeActivityTab === 'cobros' ? 'text-accent' : 'text-muted'"
+                :aria-label="$tv('Ver cobros')"
+                @click="scrollToActivity(0)"
+              >
+                <ChevronLeft :size="14" />
+              </button>
+              <button
+                type="button"
+                class="rounded-full p-1 transition-colors active:bg-surface-muted"
+                :class="activeActivityTab === 'pedidos' ? 'text-accent' : 'text-muted'"
+                :aria-label="$tv('Ver pedidos')"
+                @click="scrollToActivity(1)"
+              >
+                <ChevronRight :size="14" />
+              </button>
+            </div>
           </div>
+
 
           <!-- 滑动容器 -->
           <div ref="activitySwiper" @scroll.passive="onActivityScroll" class="flex overflow-x-auto snap-x snap-mandatory gap-3 px-5 pb-2 [&::-webkit-scrollbar]:hidden touch-pan-x">
@@ -112,10 +130,10 @@
                     <HandCoins :size="16" />
                   </div>
                   <div class="min-w-0">
-                    <p class="truncate text-xs font-bold text-primary">{{ item.client_name }}</p>
+                    <p class="truncate text-xs font-bold text-primary">{{ localize(item.client_name) }}</p>
                     <p class="font-mono text-[10px] text-muted">
                       {{ (item.timestamp || '').substring(0, 16).replace('T', ' ') }}
-                      <span v-if="item.payment_method"> · {{ item.payment_method }}</span>
+                      <span v-if="item.payment_method"> · {{ localize(item.payment_method) }}</span>
                       <span class="ml-1 rounded bg-surface-muted px-1 py-0.5 text-[9px] font-bold text-secondary">{{ item.source === 'POS' ? 'POS' : $tv('Cobro') }}</span>
                     </p>
                     <p v-if="item.reference_no" class="truncate font-mono text-[10px] text-muted">Ref: {{ item.reference_no }}</p>
@@ -168,10 +186,10 @@
 import { formatMoney, formatNumber } from "../utils/money";
 import { computed, ref, onMounted } from "vue";
 import { 
-  TrendingUp, ScanLine, PackagePlus, HandCoins, FileText, ChevronRight
+  TrendingUp, ScanLine, PackagePlus, HandCoins, FileText, ChevronLeft, ChevronRight
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { localizeReactive } from "../composables/useI18n";
+import { localizeReactive, localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 
 const labels = localizeReactive({
@@ -206,6 +224,15 @@ const onActivityScroll = (e) => {
     return;
   }
   activeActivityTab.value = index === 0 ? 'cobros' : 'pedidos';
+};
+
+const scrollToActivity = (index) => {
+  const el = activitySwiper.value;
+  const target = el?.children?.[index];
+  if (!el || !target) return;
+  const first = el.children?.[0];
+  const left = target.offsetLeft - (first?.offsetLeft || 0);
+  el.scrollTo({ left, behavior: 'smooth' });
 };
 
 // 切换 Tab (使用自定义事件，如果你的系统底层用不同的方式，请告诉我)

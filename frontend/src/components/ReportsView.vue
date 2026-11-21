@@ -20,7 +20,7 @@
         variant="primary"
         size="md"
         :icon="Layers"
-        :disabled="isLoading"
+        :disabled="isLoading || !canExportAll"
         @click="openExportCenter"
       >
         {{ text.exportAll }}
@@ -96,7 +96,7 @@
           variant="secondary"
           size="md"
           :icon="Download"
-          :disabled="isLoading || !currentSection"
+          :disabled="isLoading || !currentSection || !canExportCurrent"
           @click="currentExportVisible = true"
         >
           {{ text.exportCurrent }}
@@ -564,6 +564,18 @@ const locale = computed(() =>
 );
 
 const hasAnyPermission = (perms) => perms.some((permission) => hasPermission(permission));
+const canExportAll = computed(
+  () => hasPermission("data:cost_view") && hasPermission("data:profit_view"),
+);
+const canExportCurrent = computed(() => {
+  const section = currentSection.value;
+  if (["summary", "sales", "cash"].includes(section))
+    return hasPermission("data:cost_view") && hasPermission("data:profit_view");
+  if (["purchases", "inventory"].includes(section))
+    return hasPermission("data:cost_view");
+  return true;
+});
+
 const availableTabs = computed(() => TABS.filter((tab) => hasAnyPermission(tab.perms)));
 
 const currentSection = ref("summary");
@@ -883,6 +895,7 @@ function differenceClass(value) {
 }
 
 function cellClass(col) {
+  if (col.key === "phone") return "font-mono text-xs whitespace-nowrap";
   if (col.kind === "code") return "font-mono text-xs";
   if (col.kind === "date") return "font-mono text-xs text-muted whitespace-nowrap";
   if (col.key === "details") return "max-w-[360px] truncate";
@@ -975,7 +988,12 @@ const summaryCards = computed(() => {
       sub: sub.low_stock,
       tone: Number(s.low_stock || 0) > 0 ? "text-warning" : "text-muted",
     },
-  ];
+  ].filter((card) => {
+    if (["gross_profit", "net_profit"].includes(card.key))
+      return hasPermission("data:profit_view");
+    if (card.key === "inventory_cost") return hasPermission("data:cost_view");
+    return true;
+  });
 });
 
 

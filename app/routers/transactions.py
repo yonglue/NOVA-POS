@@ -12,7 +12,7 @@ from sqlalchemy import func, case
 from sqlmodel import Session, select, update
 
 from app.database import get_session
-from app.deps import Actor, RequirePermission # 🌟 引入细粒度权限
+from app.deps import Actor, RequirePermission, can_view_cost # 🌟 引入细粒度权限
 from app.models import Product, InventoryTransaction
 from app.services.audit import log_action
 
@@ -60,6 +60,11 @@ def get_transactions(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("transactions:history")),
 ):
+    if not can_view_cost(actor) and (min_amount is not None or max_amount is not None):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission="data:cost_view"),
+        )
     # 1) 基础过滤（ALL / OUT / IN）
     base = select(InventoryTransaction)
     if category and category != "ALL":
@@ -133,8 +138,14 @@ def get_transactions(
             .limit(page_size)
     ).all()
 
+    item_payloads = [item.model_dump() for item in items]
+    if not can_view_cost(actor):
+        for item in item_payloads:
+            item.pop("unit_price", None)
+            item.pop("total_amount", None)
+        summary = {}
     return {
-        "items": items,
+        "items": item_payloads,
         "total": total,
         "page": page,
         "page_size": page_size,

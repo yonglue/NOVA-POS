@@ -5,6 +5,8 @@ import { formatMoney } from "../../utils/money";
 
 defineProps({
   part: { type: Object, required: true },
+  showCost: { type: Boolean, default: false },
+  showProfit: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["open-gallery"]);
@@ -47,7 +49,7 @@ const formatMarginPct = (price, cost) => {
         @click="emit('open-gallery', parseImages(part.image_url), idx)"
         class="w-24 h-24 rounded-xl overflow-hidden border border-line cursor-pointer hover:scale-105 hover:shadow-md transition-all"
       >
-        <img :src="img.startsWith('http') ? img : apiUrl(img)" alt="Imagen del producto" class="w-full h-full object-cover" />
+        <img :src="img.startsWith('http') ? img : apiUrl(img)" :alt="$tv('Imagen del producto')" class="w-full h-full object-cover" />
       </div>
     </div>
     <div v-else class="w-full h-28 rounded-xl bg-surface-raised/50 border border-dashed border-line flex items-center justify-center text-muted text-sm shadow-inner">
@@ -84,17 +86,17 @@ const formatMarginPct = (price, cost) => {
     <!-- 其他详细信息 -->
     <div class="grid grid-cols-2 gap-x-8 gap-y-5 text-sm bg-surface p-6 rounded-2xl border border-line shadow-xs">
       <!-- 成本 -->
-      <div>
+      <div v-if="showCost">
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Costo Unitario') }}</p>
         <p class="font-mono font-bold text-warning">{{ formatMoney(part.cost_price) }}</p>
       </div>
       
       <!-- 利润 -->
-      <div>
+      <div v-if="showProfit">
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Ganancia') }}</p>
-        <p class="font-mono font-bold" :class="(part.price - part.cost_price) > 0 ? 'text-success' : 'text-danger'">
-          {{ formatMoney((part.price || 0) - (part.cost_price || 0)) }}
-          <span class="text-xs text-muted ml-1">({{ formatMarginPct(part.price, part.cost_price) }}%)</span>
+        <p class="font-mono font-bold" :class="Number(part.profit_usd ?? ((part.price || 0) - (part.cost_price || 0))) >= 0 ? 'text-success' : 'text-danger'">
+          {{ formatMoney(Number(part.profit_usd ?? ((part.price || 0) - (part.cost_price || 0)))) }}
+          <span v-if="part.profit_margin_pct != null" class="text-xs text-muted ml-1">({{ Number(part.profit_margin_pct).toFixed(1) }}%)</span>
         </p>
       </div>
 
@@ -106,7 +108,7 @@ const formatMarginPct = (price, cost) => {
 
       <!-- 库位 -->
       <div>
-        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">Ubicación</p>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv("Ubicación") }}</p>
         <p class="font-mono font-bold text-primary">{{ part.bin_location || '-' }}</p>
       </div>
 

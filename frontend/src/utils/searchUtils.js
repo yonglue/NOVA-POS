@@ -111,3 +111,84 @@ export function filterBySmartSearch(items, query, fields, limit = Infinity) {
     .slice(0, limit)
     .map((entry) => entry.item);
 }
+
+/** 编辑距离：用于容忍 1~2 个字母的拼写错误。 */
+function editDistance(a, b) {
+  const s = String(a || "");
+  const t = String(b || "");
+  if (s === t) return 0;
+  if (!s.length) return t.length;
+  if (!t.length) return s.length;
+  if (Math.abs(s.length - t.length) > 2) return 3;
+  let prev = Array.from({ length: t.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= s.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= t.length; j++) {
+      cur[j] = Math.min(
+        prev[j] + 1,
+        cur[j - 1] + 1,
+        prev[j - 1] + (s[i - 1] === t[j - 1] ? 0 : 1),
+      );
+    }
+    prev = cur;
+  }
+  return prev[t.length];
+}
+
+function fuzzyWordScore(token, words, key) {
+  const direct = wordScore(token, words, key);
+  if (direct > 0) return direct;
+  // 太短的词不做拼写容错，避免 "j" / "ca" 命中一大片。
+  if (token.length < 4) return 0;
+  const tolerance = token.length >= 7 ? 2 : 1;
+  let best = 0;
+  for (const word of words) {
+    if (Math.abs(word.length - token.length) > tolerance) continue;
+    const distance = editDistance(token, word);
+    if (distance <= tolerance) {
+      best = Math.max(best, 2.6 - distance * 0.7);
+    }
+  }
+  return best;
+}
+
+/**
+ * 客户/名录专用模糊搜索：
+ * - 保留精确、前缀、包含匹配；
+ * - 额外容忍 1 个字母错误（长词 2 个），例如 "peres" → "perez"；
+ * - 查询为空返回全部，方便客户弹窗直接浏览。
+ */
+export function fuzzySearchScore(item, query, fields) {
+  if (!query || !String(query).trim()) return 1;
+  const tokens = querySearchTokens(query);
+  if (!tokens.length) return 1;
+
+  const words = collectWords(item, fields);
+  if (!words.length) return 0;
+  const key = words.join(" ");
+  const compactKey = key.replace(/\s/g, "");
+
+  let score = 0;
+  if (` ${key} `.includes(` ${tokens.join(" ")} `)) score += 12;
+  for (const token of tokens) {
+    const base = fuzzyWordScore(token, words, key);
+    if (base > 0) {
+      score += base;
+    } else if (compactKey.includes(token)) {
+      score += 1;
+    } else {
+      return 0;
+    }
+  }
+  return score;
+}
+
+export function filterByFuzzySearch(items, query, fields, limit = Infinity) {
+  if (!query || !String(query).trim()) return [...(items || [])];
+  return (items || [])
+    .map((item) => ({ item, score: fuzzySearchScore(item, query, fields) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((entry) => entry.item);
+}

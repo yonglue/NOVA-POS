@@ -94,7 +94,7 @@ const onBackspace = (e) => {
         @mousedown.prevent
         @click="commit"
       >
-        <Plus :size="11" /> Añadir
+        <Plus :size="11" /> {{ $tv("Añadir") }}
       </button>
     </div>
     <p v-if="hint" class="text-[11px] text-muted mt-1">{{ hint }}</p>

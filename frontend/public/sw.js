@@ -1,7 +1,7 @@
 // 每次发版修改这里的版本号
-const CACHE_VERSION = 'v1.1.1';
+const CACHE_VERSION = 'v1.3.0';
 const STATIC_CACHE_NAME = `tos-erp-static-${CACHE_VERSION}`;
-const API_CACHE_NAME = `tos-erp-api-${CACHE_VERSION}`;
+const LEGACY_API_CACHE_PREFIX = 'tos-erp-api-';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -12,8 +12,12 @@ self.addEventListener('activate', (e) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
-          // 清理旧版本的缓存
-          if (cacheName !== STATIC_CACHE_NAME && cacheName !== API_CACHE_NAME) {
+          // API 缓存不再使用：退出/换账号时不能把上一账号的成本与利润留在设备上。
+          if (cacheName.startsWith(LEGACY_API_CACHE_PREFIX)) {
+            return caches.delete(cacheName);
+          }
+          // 清理旧版本静态缓存
+          if (cacheName.startsWith('tos-erp-static-') && cacheName !== STATIC_CACHE_NAME) {
             return caches.delete(cacheName);
           }
         })
@@ -30,39 +34,9 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // License 状态/机器码/激活必须实时请求，绝不使用缓存，
-  // 否则试用到期后可能读到旧的“有效”状态。
-  if (url.pathname.startsWith('/api/license/')) {
-    return;
-  }
-
-  // 🌟 1. API 数据请求：网络优先，断网降级缓存
+  // API 一律直连网络，不使用 Cache Storage：
+  // 共享设备换账号后，离线缓存可能把上一账号的成本/利润/客户数据返回给下一个人。
   if (url.pathname.startsWith('/api/')) {
-    e.respondWith(
-      fetch(e.request)
-        .then((response) => {
-          // 请求成功，将最新数据存入缓存
-          if (response.ok) {
-            const responseClone = response.clone();
-            caches.open(API_CACHE_NAME).then((cache) => {
-              cache.put(e.request, responseClone);
-            });
-          }
-          return response;
-        })
-        .catch(async () => {
-          // 网络断开，尝试从缓存找
-          const cachedResponse = await caches.match(e.request);
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          // 没缓存就返回 503
-          return new Response(JSON.stringify({ detail: "Offline: Data not cached" }), {
-            status: 503,
-            headers: { 'Content-Type': 'application/json' }
-          });
-        })
-    );
     return;
   }
 

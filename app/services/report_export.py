@@ -412,6 +412,25 @@ def _parse_report_targets(raw: str) -> list[tuple[str, str]]:
     return targets
 
 
+def _owned_permission(permissions: Optional[list[str]], role: str, name: str) -> bool:
+    return role in ("super_admin", "admin") or "*" in (permissions or []) or name in (permissions or [])
+
+
+def require_export_data_permissions(section: str, role: str, permissions: Optional[list[str]]) -> None:
+    """报表导出会绕过响应裁剪，必须在入口按字段权限直接拒绝。"""
+    permissions = permissions or []
+    if role in ("super_admin", "admin") or "*" in permissions:
+        return
+    cost = _owned_permission(permissions, role, "data:cost_view")
+    profit = _owned_permission(permissions, role, "data:profit_view")
+    if section == "summary" and not (cost and profit):
+        raise PermissionError(section)
+    if section in ("purchases", "inventory") and not cost:
+        raise PermissionError(section)
+    if section in ("sales", "cash") and not (cost and profit):
+        raise PermissionError(section)
+
+
 def build_multi_report_export(
     session: Session,
     *,
@@ -436,6 +455,7 @@ def build_multi_report_export(
     for section, report in targets:
         if not actor_allowed(role, permissions, section):
             raise PermissionError(section)
+        require_export_data_permissions(section, role, permissions)
         if report and section in ("sales", "cash"):
             data = collect_analysis(
                 session,
@@ -540,10 +560,14 @@ def build_report_export(
     if section not in REPORT_SECTIONS and section != "all":
         raise ValueError("unknown_section")
 
+    require_export_data_permissions(section, role, permissions)
+
     if section == "all":
         allowed = [s for s in REPORT_SECTIONS if actor_allowed(role, permissions, s)]
         if not allowed:
             raise PermissionError("all")
+        for current in allowed:
+            require_export_data_permissions(current, role, permissions)
         wb = Workbook()
         wb.remove(wb.active)
         if "summary" in allowed:

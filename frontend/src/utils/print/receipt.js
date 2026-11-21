@@ -86,7 +86,7 @@ export function buildReceiptModel(data = {}) {
       reference: data.reference || "",
     },
     client: {
-      name: data.client_name || "Cliente General",
+      name: data.client_name || "Consumidor final",
       rif: data.client_rif || "",
     },
     items,

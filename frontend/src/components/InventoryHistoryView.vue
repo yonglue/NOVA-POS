@@ -14,7 +14,7 @@
             <option value="prices">{{ $tv('Ajustes de Precios') }}</option>
             <option value="categories">{{ $tv('Departamentos') }}</option>
             <option value="units">{{ $tv('Unidades') }}</option>
-            <option value="pos">POS / Ventas</option>
+            <option value="pos">{{ $tv("POS / Ventas") }}</option>
             <option value="other">{{ $tv('Otros') }}</option>
           </select>
           <BaseDateRange

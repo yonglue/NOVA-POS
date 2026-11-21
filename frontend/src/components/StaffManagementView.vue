@@ -184,8 +184,7 @@
             </AppButton>
             <AppButton
               size="xs"
-              variant="ghost"
-              class="text-danger hover:bg-danger/10"
+              variant="danger-soft"
               write-action
               @click.stop="openDeleteStaffModal(s)"
             >
@@ -255,7 +254,7 @@ const staffColumns = computed(() => [
   { key: "role", label: t.value.staff.colRole, headerClass: "px-3", cellClass: "px-3" },
   { key: "permissions", label: t.value.staff.colPermissions, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
   { key: "created_at", label: t.value.staff.colTime, headerClass: "px-3", cellClass: "px-3" },
-  { key: "actions", label: t.value.common.actions, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { stickyRight: true, key: "actions", label: t.value.common.actions, align: "right", headerClass: "px-3", cellClass: "px-3" },
 ]);
 const { showToast } = useNotifications();
 const staffList = ref([]);
@@ -273,9 +272,9 @@ const tExt = computed(() => {
 const permissionGroups = computed(() => {
   return [
     {
-      title: t.value.staff.permGroupPos || "POS & Caja",
+      title: t.value.staff.permGroupPos || "Facturación y Caja",
       permissions: [
-        { key: "pos:access", label: localize("Acceder a Caja") },
+        { key: "pos:access", label: localize("Acceder a Facturación") },
         { key: "pos:checkout", label: localize("Cobrar y Facturar") },
         { key: "pos:refund", label: localize("Procesar devoluciones y reembolsos") },
         { key: "pos:hold", label: localize("Retener y recuperar pedidos") },
@@ -323,6 +322,13 @@ const permissionGroups = computed(() => {
         { key: "financial:manage", label: localize("Gestionar gastos") },
         { key: "shift:report", label: localize("Cierre de caja (Z)") },
         { key: "transactions:history", label: localize("Historial de movimientos") },
+      ],
+    },
+    {
+      title: localize("Datos sensibles"),
+      permissions: [
+        { key: "data:cost_view", label: localize("Ver costos y precios de compra") },
+        { key: "data:profit_view", label: localize("Ver ganancias y utilidad") },
       ],
     },
     {

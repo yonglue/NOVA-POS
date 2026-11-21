@@ -35,7 +35,7 @@
           <div
             class="px-3 py-2 text-[11px] font-bold text-muted uppercase tracking-wider"
           >
-            {{ "Stock del producto" }}
+            {{ $tv("Stock del producto") }}
           </div>
           <div
             v-for="(part, index) in filteredParts"
@@ -74,7 +74,7 @@
           <div
             class="px-3 py-2 text-[11px] font-bold text-muted uppercase tracking-wider mt-2"
           >
-            {{ "Directorio de clientes" }}
+            {{ $tv("Directorio de clientes") }}
           </div>
           <div
             v-for="(client, index) in filteredClients"
