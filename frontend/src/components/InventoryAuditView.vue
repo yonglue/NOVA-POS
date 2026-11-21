@@ -9,7 +9,7 @@
         <thead>
           <tr class="bg-surface-raised text-xs text-muted uppercase">
             <th class=" px-4 w-12 text-center">#</th>
-            <th class=" px-4 w-56">OEM</th>
+            <th class=" px-4 w-56">{{ $tv('Código') }}</th>
             <th class=" px-4">{{ $tv('Producto') }}</th>
             <th class=" px-4 text-center w-32">{{ $tv('Stock Sistema') }}</th>
             <th class=" px-4 text-center w-32">{{ $tv('Cant. Real') }}</th>
@@ -30,7 +30,7 @@
                 @keydown="handleOemKeydown($event, index)"
                 @focus="handleFocus(index)"
                 type="text"
-                :placeholder="$tv('Buscar OEM...')"
+                :placeholder="$tv('Buscar código...')"
                 class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-sm font-mono font-bold text-primary placeholder-muted placeholder:font-normal"
               />
               

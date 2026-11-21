@@ -39,7 +39,7 @@
             <span class="h-7 w-px bg-white/30"></span>
             <span class="text-2xl font-black tracking-[0.18em] text-white">ERP</span>
           </div>
-          <p class="mt-3 text-[10px] font-bold uppercase tracking-[0.26em] text-white/60">Gestión de repuestos</p>
+          <p class="mt-3 text-[10px] font-bold uppercase tracking-[0.26em] text-white/60">Gestión comercial</p>
         </div>
       </div>
       

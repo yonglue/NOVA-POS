@@ -575,7 +575,7 @@ const tExt = computed(() => {
   return localize({
     clientSelected: "Cliente Seleccionado",
     noClientSelected: "Sin cliente",
-    cartOem: "OEM",
+    cartOem: "Código",
     cartName: "Producto",
     cartPrice: "Precio ($ / Bs.)",
     cartQty: "Cantidad",

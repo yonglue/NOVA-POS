@@ -2,7 +2,7 @@
 
 设计原则：
 - 一份 SPEC 定义实体字段，表头随导出语言切换；
-- OEM / 条码 / 电话 / RIF 等识别码强制文本格式，避免 Excel 吃掉前导零；
+- Código / 条码 / 电话 / RIF 等识别码强制文本格式，避免 Excel 吃掉前导零；
 - 空数据也返回只带表头的文件，不抛 400；
 - XLSX 带表头样式、冻结首行、自动筛选、列宽、金额/整数格式。
 """
@@ -32,7 +32,7 @@ def normalize_lang(lang: str | None) -> str:
 # key, es, zh, en, kind, width
 SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
     "parts": [
-        ("oem", "N° OEM", "OEM 编码", "OEM", "code", 20),
+        ("oem", "Código", "编码", "Code", "code", 20),
         ("name", "Nombre", "商品名称", "Name", "text", 32),
         ("brand", "Marca", "品牌", "Brand", "text", 16),
         ("category", "Categoría", "分类", "Category", "text", 16),
@@ -53,7 +53,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("is_active", "Activo", "启用", "Active", "bool", 10),
     ],
     "low_stock": [
-        ("oem", "N° OEM", "OEM 编码", "OEM", "code", 20),
+        ("oem", "Código", "编码", "Code", "code", 20),
         ("name", "Nombre", "商品名称", "Name", "text", 34),
         ("brand", "Marca", "品牌", "Brand", "text", 16),
         ("category", "Categoría", "分类", "Category", "text", 16),
@@ -64,7 +64,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("barcode", "Código de barras", "条码", "Barcode", "code", 22),
     ],
     "low_stock_cost": [
-        ("oem", "N° OEM", "OEM 编码", "OEM", "code", 20),
+        ("oem", "Código", "编码", "Code", "code", 20),
         ("name", "Nombre", "商品名称", "Name", "text", 34),
         ("brand", "Marca", "品牌", "Brand", "text", 16),
         ("category", "Categoría", "分类", "Category", "text", 16),
@@ -92,7 +92,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
     "transactions": [
         ("id", "N° Documento", "单据号", "Document No.", "int", 14),
         ("timestamp", "Fecha", "时间", "Date", "date", 20),
-        ("part_oem", "N° OEM", "OEM 编码", "OEM", "code", 18),
+        ("part_oem", "Código", "编码", "Code", "code", 18),
         ("part_name", "Nombre", "商品名称", "Name", "text", 28),
         ("type", "Tipo Operación", "操作类型", "Operation", "tx_type", 16),
         ("quantity", "Cantidad", "数量", "Quantity", "int", 10),

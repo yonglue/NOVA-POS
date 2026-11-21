@@ -439,7 +439,7 @@ const tExt = computed(() => {
     showing: "Mostrando",
     to: "a", of: "de", products: "productos",
     jumpTo: "Ir a",
-    searchOemName: "Buscar OEM / nombre...",
+    searchOemName: "Buscar código / nombre...",
     batchDeleteTitle: "Confirmar Eliminación en Lote",
     batchDeleteMsg: localizeTemplate("¿Eliminar {n} productos seleccionados? No se puede deshacer.", { n: selectedIds.value.length }),
   });

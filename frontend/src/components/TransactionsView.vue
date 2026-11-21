@@ -369,7 +369,7 @@ const tExt = computed(() => {
     exportExcel: "Exportar Excel",
     newTx: "Nuevo Registro",
     colTime: "Hora",
-    colOem: "Código/OEM",
+    colOem: "Código",
     colName: "Producto",
     colType: "Tipo",
     colQty: "Cant.",

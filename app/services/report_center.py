@@ -170,7 +170,7 @@ COLUMNS: dict[str, list[dict[str, Any]]] = {
         _col("supplier_invoice_no", _labels("Factura Proveedor", "供应商发票号", "Supplier Invoice"), "code"),
     ],
     "inventory": [
-        _col("oem", _labels("N° OEM", "OEM 编码", "OEM"), "code"),
+        _col("oem", _labels("Código", "编码", "Code"), "code"),
         _col("name", _labels("Nombre", "商品名称", "Name"), "text"),
         _col("brand", _labels("Marca", "品牌", "Brand"), "text"),
         _col("category", _labels("Categoría", "分类", "Category"), "text"),

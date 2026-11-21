@@ -25,7 +25,7 @@ PostgreSQL 16（开发可用 SQLite；SQL 必须跨方言）/ Alembic
 - 后端插件：`app/plugins/base.py` + `registry.py`；`app/plugins/__init__.py` 注册 `ProductsPlugin`（内部 code 为 `auto_parts`）和 `FmcgPlugin`。
 - `app/main.py::bootstrap()` 调用 `plugins.install_models()`，确保 FMCG 模型进入 `SQLModel.metadata`，Alembic autogenerate 不会误判。
 - `app/main.py` 末尾调用 `plugins.install_routes(app)`；当前两个插件的 `register_routes()` 都是空实现 / `pass`，实际路由仍由 `app/main.py` 直接 `include_router`。
-- 前端清单：`frontend/src/plugins/registry.js`。`core`、`auto_parts`（界面名“通用商品”）、`fmcg` 均 `enabled: true`；`auto_parts` 是历史内部 code，不代表产品只做汽配。
+- 前端清单：`frontend/src/plugins/registry.js`。`core`、`auto_parts`（界面名“通用商品”）、`fmcg` 均 `enabled: true`；`auto_parts` 是历史内部 code，不代表产品绑定具体行业。
 - 产品定位：行业通用零售 / 批发 ERP。界面、示例、导出模板不得出现限定行业的字眼；`Taller` 只作为历史客户类型兼容。
 
 ## 数据模型
@@ -107,7 +107,7 @@ POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金�
 
 - 归一化：小写、去重音、标点/连字符转空格；词内按字母段/数字段切开
 - 匹配：查询切词后每个词只做前缀匹配，顺序不限；前缀不中退回包含；连写串兜底
-- 排序：条码/OEM 完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先
+- 排序：条码/编码 完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先
 - 商品 / 客户 / 供应商 / 单据均已接入；`search_words` 由 `before_flush` 维护
 - 分页 + count 用 `search_clauses`；需要排名用 `search_products` / `order_filter...`
 

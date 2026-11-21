@@ -222,7 +222,7 @@ def create_transaction(
         role=actor.role,
         action="UPDATE_STOCK",
         details=(
-            f"Movimiento de inventario por transacción: {part.name} (OEM: {new_tx.part_oem}), "
+            f"Movimiento de inventario por transacción: {part.name} (Código: {new_tx.part_oem}), "
             f"stock nuevo: {new_stock} "
             f"(tipo: {new_tx.type}, cantidad: {new_tx.quantity})"
         ),
@@ -295,7 +295,7 @@ def delete_transaction(
             role=actor.role,
             action="UPDATE_STOCK",
             details=(
-                f"Inventario revertido al eliminar transacción: {part.name} (OEM: {tx.part_oem}), "
+                f"Inventario revertido al eliminar transacción: {part.name} (Código: {tx.part_oem}), "
                 f"stock anterior: {old_stock} -> stock nuevo: {new_stock}"
             ),
         )

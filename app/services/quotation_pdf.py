@@ -68,7 +68,7 @@ TEXTS = {
         "vendor": "Vendedor", "company_phone": "Telf. Empresa", "email": "Email",
         "address": "Dirección", "client_info": "[ Datos del Cliente ]", "client": "Cliente",
         "phone": "Teléfono", "default_client": "Cliente General", "default_address": "Valera / Local",
-        "sku": "SKU / OEM", "desc": "Descripción", "unit_price": "P. Unit", "qty": "Cant.",
+        "sku": "Código", "desc": "Descripción", "unit_price": "P. Unit", "qty": "Cant.",
         "subtotal": "Subtotal", "total_usd": "Total USD", "total_ves": "Total VES (BCV)",
         # {company} 由系统设置实时填充，避免把公司名写死在模板里
         "thanks": "¡Gracias por su preferencia! - {company}",

@@ -127,7 +127,7 @@
           class="text-center py-12 text-muted text-sm"
         >
           <span class="text-3xl block mb-2"></span
-          >{{ $tv('Ingrese OEM o nombre...') }}
+          >{{ $tv('Ingrese código o nombre...') }}
         </div>
       </div>
 

@@ -25,6 +25,12 @@ from app.services.search import search_clauses
 
 router = APIRouter(tags=["导入导出"])
 
+# 新版导出统一使用“Código”；同时保留旧 OEM 表头别名，避免历史 Excel/CSV 模板失效。
+PART_CODE_HEADERS = (
+    "Código", "Codigo", "Código Producto", "Codigo Producto", "Referencia",
+    "N° OEM", "OEM编号", "oem", "OEM", "OEM 编码",
+)
+
 
 def _csv_response(rows, header, filename: str) -> StreamingResponse:
     """把二维行数据渲染成带 UTF-8 BOM 的 CSV 下载响应。"""
@@ -394,7 +400,7 @@ async def import_parts_csv(
             wb = load_workbook(io.BytesIO(contents), data_only=True)
             ws = wb.active
             headers = [str(cell.value).strip() if cell.value else "" for cell in ws[1]]
-            if not any(h in headers for h in ["N° OEM", "OEM编号", "oem", "OEM", "OEM 编码"]):
+            if not any(h in headers for h in PART_CODE_HEADERS):
                 raise HTTPException(status_code=400, detail=t("EXPORT_EXCEL_HEADER"))
             for row in ws.iter_rows(min_row=2, values_only=True):
                 if not any(row):
@@ -404,7 +410,7 @@ async def import_parts_csv(
             decoded = contents.decode("utf-8-sig", errors="ignore")
             reader = csv.DictReader(io.StringIO(decoded))
             fieldnames = [f.strip() for f in reader.fieldnames] if reader.fieldnames else []
-            if not any(h in fieldnames for h in ["N° OEM", "OEM编号", "oem", "OEM", "OEM 编码"]):
+            if not any(h in fieldnames for h in PART_CODE_HEADERS):
                 raise HTTPException(status_code=400, detail=t("EXPORT_CSV_HEADER"))
             for r in reader:
                 if any(r.values()):
@@ -451,12 +457,12 @@ async def import_parts_csv(
     preview: list[dict] = []
 
     for idx, row in enumerate(rows, start=2):
-        oem = str(_pick(row, "N° OEM", "OEM 编码", "oem", "OEM", "OEM编号")).strip()
+        oem = str(_pick(row, *PART_CODE_HEADERS)).strip()
         name = str(_pick(row, "Nombre", "商品名称", "name", "Name")).strip()
         if not oem or not name:
             skipped_count += 1
             if len(errors) < 5:
-                errors.append(f"Fila {idx}: falta N° OEM o Nombre")
+                errors.append(f"Fila {idx}: falta Código o Nombre")
             continue
 
         stock_raw = _pick(row, "Stock", "库存", "stock", default=None)
@@ -639,7 +645,7 @@ def export_parts_template():
     ws.title = "Plantilla de Importación"
 
     # 补齐了进货价和交叉参考号
-    headers = ["N° OEM", "Nombre", "Marca", "Categoría", "Stock", "Precio Venta (USD)", "Precio Compra (USD)", "Ubicación", "Ref. Cruzada"]
+    headers = ["Código", "Nombre", "Marca", "Categoría", "Stock", "Precio Venta (USD)", "Precio Compra (USD)", "Ubicación", "Ref. Cruzada"]
     ws.append(headers)
 
     # 美化表头

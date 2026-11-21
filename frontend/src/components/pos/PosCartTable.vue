@@ -4,7 +4,7 @@
       <thead class="sticky top-0 bg-surface-muted z-10 shadow-sm">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider">
           <th class="px-1 w-[36px] text-center">#</th>
-          <th class="px-1 w-[150px] text-left">OEM</th>
+          <th class="px-1 w-[150px] text-left">{{ $tv('Código') }}</th>
           <th class=" px-1 text-left">{{ $tv('PRODUCTO') }}</th>
           <th v-if="showDiscount" class="px-1 w-[64px] text-center">%</th>
           <th class="px-1 w-[90px] text-center">{{ $tv('PRECIO') }}</th>

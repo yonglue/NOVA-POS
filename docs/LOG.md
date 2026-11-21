@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-21 行业通用化收口：可见术语统一为 Código / 编码 / Code
+- 产品定位保持“行业通用零售 / 批发 ERP”，不绑定汽配或任何单一行业。
+- 前端可见文案统一：登录页副标题、插件描述、库存/采购/POS/盘点/全局搜索的列名、标签和占位提示不再出现 OEM。
+- 导出与单据：Excel/CSV、报表中心、报价 PDF 的商品编码表头统一为 `Código / 编码 / Code`。
+- 导入兼容：`/api/import/parts` 继续接受旧表头 `N° OEM`、`OEM编号`、`oem`、`OEM`、`OEM 编码`，历史模板不失效；新模板使用 `Código`。
+- 后端可见错误与审计文案改为“Código / 编码 / Code”；内部字段 `oem`、表名、唯一约束、翻译 key 保留，不改数据库和 API 契约。
+- 验证：`npm run build` 通过；后端全量 `320 passed, 4 skipped`；新增新旧表头导入兼容测试。
+
 ### 2026-11-21 账号退出、Detal/Mayor 布局与报价权限收口
 - `cajero` 退出修复：`handleExitPos` 不再仅看 `parts:view` / `clients:view`，而是先取默认落点；默认落点仍为 `pos`（如 `cashier`）时直接 `handleLogout()`，不会再回到 POS。
 - `Detal` 报价入口全部移除：顶栏 `Cotizaciones`、支付面板 `Cotizar`、F8 快捷键与帮助里的 F8 条目；`QuotationHistoryModal` 保留给 `Mayor` 使用。

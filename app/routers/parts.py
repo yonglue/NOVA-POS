@@ -257,7 +257,7 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
         username=actor.username,
         role=actor.role,
         action="CREATE_PART",
-        details=f"Producto agregado: {name} (OEM: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
+        details=f"Producto agregado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
     )
 
     session.refresh(new_part)
@@ -378,7 +378,7 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
         username=actor.username,
         role=actor.role,
         action="UPDATE_PART",
-        details=f"Producto actualizado: {name} (OEM: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
+        details=f"Producto actualizado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
     )
 
     return {"status": "success", "message": "Part updated successfully"}

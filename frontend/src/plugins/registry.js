@@ -19,7 +19,7 @@ export const PLUGINS = Object.freeze({
   auto_parts: {
     code: "auto_parts",
     label: "通用商品",
-    description: "OEM 交叉检索、车型适配、修理厂挂账",
+    description: "Búsqueda cruzada de códigos, compatibilidad de productos y crédito de clientes",
     enabled: true,
   },
   fmcg: {

@@ -410,7 +410,7 @@
         <section class="rounded-xl border border-line bg-surface-raised/50 p-4">
           <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
             <div>
-              <p class="font-bold uppercase tracking-wider text-muted">OEM</p>
+              <p class="font-bold uppercase tracking-wider text-muted">{{ $tv('Código') }}</p>
               <p class="mt-1 font-mono font-bold text-accent">{{ currentSuggestion.oem }}</p>
             </div>
             <div>
@@ -977,7 +977,7 @@ const tExt = computed(() => {
     suggestionTitle: "Sugerencias de Reabastecimiento",
     suggestionSubtitle: "Sistema filtra productos con stock menor a 5",
     addToPo: "Añadir a Orden",
-    colPart: "Producto (OEM & Nombre)",
+    colPart: "Producto (Código y Nombre)",
     colStock: "Stock Actual",
     colSuggestQty: "Cant. Sugerida",
     colLastPrice: "Último Costo",
@@ -1006,7 +1006,7 @@ const tExt = computed(() => {
     findPartLink: "¿No encuentra? Ir a inventario",
     addLineBtn: "Añadir línea",
     searchPartPlaceholder: "Buscar y seleccionar...",
-    searchPartDropdown: "Buscar por OEM o nombre...",
+    searchPartDropdown: "Buscar por código o nombre...",
     stockLabel: "Stock",
     lastPriceLabel: "Costo",
     noPartFound: "No se encontraron productos",

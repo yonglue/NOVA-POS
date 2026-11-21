@@ -203,7 +203,7 @@ const onMarginInput = (raw) => {
           v-model="part.oem"
           data-testid="part-input-oem"
           :label="t.inventory.colOem + ' *'"
-          :placeholder="$tv('Ingrese OEM...')"
+          :placeholder="$tv('Ingrese código...')"
           :error="fieldErrors.oem"
         />
         <BaseInput

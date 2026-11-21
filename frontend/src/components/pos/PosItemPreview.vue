@@ -17,7 +17,7 @@
           </div>
         </div>
         <h3 class="font-black text-primary" :class="compact ? 'text-sm' : 'text-lg'">{{ activeItem.name }}</h3>
-        <p class="mt-1 font-mono text-muted" :class="compact ? 'text-xs' : 'text-sm'">OEM: {{ activeItem.oem }}</p>
+        <p class="mt-1 font-mono text-muted" :class="compact ? 'text-xs' : 'text-sm'">{{ $tv('Código') }}: {{ activeItem.oem }}</p>
         <div
           class="rounded-full bg-success/10 font-bold text-success"
           :class="compact ? 'mt-2 px-3 py-1 text-[11px]' : 'mt-3 px-4 py-1.5 text-sm'"
