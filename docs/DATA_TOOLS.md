@@ -253,7 +253,26 @@ cd /Users/elias/tos-erp
 - 有真实用户在线时不要跑清空或海量注入；建议先停后端，避免长事务和锁等待。
 - 当前生产库是 PostgreSQL；`clear` 对 SQLite 有兼容分支，但 `seed` 的完整流程只在 PostgreSQL 上验证。
 
-## 11. 常见问题
+## 11. 商品编码历史归一
+
+历史库里可能同时存在 `abc` 和 `ABC` 这类大小写不同的商品编码。`scripts/normalize_product_codes.py` 只归一编码类字段，不改名称、地址、备注。
+
+```bash
+# 先看计划，不写库
+.venv/bin/python scripts/normalize_product_codes.py
+
+# 确认后执行；默认先备份，再单事务写入，并写 AuditLog
+.venv/bin/python scripts/normalize_product_codes.py --apply
+```
+
+规则：
+
+- 覆盖 `Product.oem/brand`、`InventoryTransaction.part_oem`、`OrderItem.oem`，以及采购/报价/挂单 JSON 快照里的 `oem`、`part_oem`、`brand`、`codigo`、`code`。
+- 执行前先检测 `(oem, brand)` 归一后是否冲突；有冲突直接退出码 2，不写任何数据，需要先手工合并重复商品。
+- PostgreSQL 默认调用现有备份流程；备份失败会中止。SQLite 会复制数据库文件。
+- `--no-backup` 只建议在已经手工备份过的临时库/验证库上使用。
+
+## 12. 常见问题
 
 **Q：为什么 `seed` 前不用 `clear`？**  
 A：`seed` 内部先执行 `TRUNCATE` 清 22 张业务表，再生成数据。再跑一次 `clear` 是重复操作。
