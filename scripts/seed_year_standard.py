@@ -20,6 +20,7 @@ import json
 import math
 import random
 import string
+from itertools import accumulate
 import sys
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
@@ -562,10 +563,9 @@ def create_purchase(
 def create_order(
     session: Session, day: date, sequence: int, products: list[Product],
     units_by_product: dict[int, list[dict]], stock: dict[int, int], clients: list[Client],
-    operators: list[str], rate: float, weights: list[float],
+    operators: list[str], rate: float, cum_weights: list[float],
 ) -> tuple[Order, list[dict], dict, dict] | None:
     operator = rng.choice(operators)
-    credit_clients = [c for c in clients if c.credit_limit > 0 and c.debt + 10 < c.credit_limit]
     registered = rng.random() < 0.34
     client = rng.choice(clients) if registered and clients else None
     use_credit = bool(client and client.credit_limit > 0 and rng.random() < 0.42)
@@ -583,7 +583,7 @@ def create_order(
         base_qty = 1
         price = 0.0
         for _attempt in range(22):
-            candidate = rng.choices(products, weights=weights, k=1)[0]
+            candidate = rng.choices(products, cum_weights=cum_weights, k=1)[0]
             if candidate.id in used_products or not candidate.is_active:
                 continue
             pkg_options = [u for u in units_by_product.get(candidate.id, []) if not u["is_base"]]
@@ -1181,7 +1181,7 @@ def recompute_inventory_balances(session: Session, products: list[Product]) -> N
 def seed() -> None:
     days = open_dates()
     counts = daily_order_counts(days)
-    with Session(engine) as session:
+    with Session(engine, expire_on_commit=False) as session:
         print("Limpiando tablas de negocio...")
         session.exec(text(
             "TRUNCATE TABLE " + ", ".join(BUSINESS_TABLES) + " RESTART IDENTITY CASCADE;"
@@ -1220,6 +1220,7 @@ def seed() -> None:
         for index, product in enumerate(products):
             if not product.is_active:
                 weights[index] = 0.0001
+        product_cum_weights = list(accumulate(weights))
 
         # Fechas de compra: TARGET_POS programadas + últimas 5 pendientes.
         # Se permite más de una compra por día cuando el objetivo supera los
@@ -1274,7 +1275,7 @@ def seed() -> None:
             for sequence in range(1, counts[day] + 1):
                 result = create_order(
                     session, day, sequence, products, units_by_product, stock, clients,
-                    operators, rate, weights,
+                    operators, rate, product_cum_weights,
                 )
                 if result:
                     records.append(result[2])

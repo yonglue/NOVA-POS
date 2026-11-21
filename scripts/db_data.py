@@ -47,18 +47,18 @@ BUSINESS_TABLES = [name for name in ALL_TABLES if name not in CONFIG_TABLES]
 
 PROFILES = {
     "standard": {
-        "orders": 4500,
-        "purchase_orders": 150,
+        "orders": 450000,
+        "purchase_orders": 32000,
         "products_per_category": 50,
-        "clients": 80,
-        "description": "Un año realista: ~4.500 ventas, 600 SKU, 80 clientes.",
+        "clients": 60000,
+        "description": "Carga masiva: ~450.000 ventas, 32.000 compras, 600 SKU, 60.000 clientes.",
     },
     "huge": {
         "orders": 30000,
-        "purchase_orders": 300,
+        "purchase_orders": 22000,
         "products_per_category": 100,
-        "clients": 200,
-        "description": "Carga grande: ~30.000 ventas, 1.200 SKU, 200 clientes.",
+        "clients": 45000,
+        "description": "Carga extrema: ~30.000 ventas, 22.000 compras, 1.200 SKU, 45.000 clientes.",
     },
 }
 
