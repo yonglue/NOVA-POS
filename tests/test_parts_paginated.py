@@ -10,7 +10,9 @@ def test_parts_paginated(concurrent_client, concurrent_engine):
                       stock=2, price=80.0, cost_price=40.0)
         p3 = Product(oem="PAG-003", name="Gamma Cap", brand="B3",
                       stock=50, price=30.0, cost_price=10.0)
-        s.add_all([p1, p2, p3])
+        p4 = Product(oem="PAG-004", name="Delta Empty", brand="B4",
+                      stock=0, price=25.0, cost_price=12.0)
+        s.add_all([p1, p2, p3, p4])
         s.commit()
 
     # 1. 默认分页：3 条
@@ -25,8 +27,17 @@ def test_parts_paginated(concurrent_client, concurrent_engine):
     data = res.json()
     oems = {item["oem"] for item in data["items"]}
     assert "PAG-002" in oems
+    assert "PAG-004" in oems
     assert "PAG-001" not in oems
     assert "PAG-003" not in oems
+
+    # 2b. out_of_stock=true：只留 stock <= 0 的
+    res = concurrent_client.get("/api/parts/paginated?out_of_stock=true")
+    assert res.status_code == 200
+    data = res.json()
+    oems = {item["oem"] for item in data["items"]}
+    assert oems == {"PAG-004"}
+    assert data["stats"]["out_of_stock_count"] >= 1
 
     # 3. q 搜索：按 OEM 模糊匹配
     res = concurrent_client.get("/api/parts/paginated?q=PAG-001")

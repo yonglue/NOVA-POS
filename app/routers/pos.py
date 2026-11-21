@@ -613,7 +613,9 @@ def get_pos_orders_paginated(
 
     base = select(Order).where(Order.status != "OPENING")
 
-    if status == "UNPAID":
+    if status == "PARTIAL":
+        base = base.where(Order.payment_status == "PARTIAL")
+    elif status == "UNPAID":
         base = base.where(Order.payment_status != "PAID")
     elif status == "PAID":
         base = base.where(Order.payment_status == "PAID")
@@ -651,6 +653,17 @@ def get_pos_orders_paginated(
     pending_count = session.exec(
         select(func.count(Order.id)).where(Order.payment_status != "PAID")
     ).one()
+    today_unpaid = session.exec(
+        select(Order.total_usd, Order.paid_amount_usd).where(
+            Order.created_at >= today_start,
+            Order.payment_status != "PAID",
+            Order.status != "REFUNDED",
+        )
+    ).all()
+    today_receivable = round(
+        sum(max(0.0, float(total or 0.0) - float(paid or 0.0)) for total, paid in today_unpaid),
+        2,
+    )
 
     orders = session.exec(
         base.options(selectinload(Order.items))
@@ -706,6 +719,7 @@ def get_pos_orders_paginated(
             "sales": float(today_sales),
             "count": int(today_count),
             "pending": int(pending_count),
+            "receivable": float(today_receivable),
         },
     }
 

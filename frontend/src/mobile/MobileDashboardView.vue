@@ -4,17 +4,22 @@
       
       <!-- 1. 极简页头（店名与头像同一行，横幅起点与其他页面一致） -->
       <header class="border-b border-line px-5 pb-3 pt-6">
-        <div class="relative flex h-7 items-center justify-between">
-          <h1 class="text-xl font-black leading-tight text-primary">{{ storeName }}</h1>
-          <!-- 点击头像跳转 Mi Perfil；外圈+状态点是明确的个人入口提示 -->
+        <div class="flex h-10 items-center justify-between gap-3">
+          <h1 class="min-w-0 flex-1 truncate text-xl font-black leading-tight text-primary">{{ storeName }}</h1>
+          <!-- 头像入口必须带可见文字，避免用户不知道点头像会进入设置 -->
           <button
             type="button"
             @click="switchTab('mine')"
             :aria-label="$tv('Mi Perfil')"
-            class="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-sm font-bold text-white shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised cursor-pointer transition-transform active:scale-95"
+            data-testid="btn-mobile-profile"
+            class="flex shrink-0 items-center gap-1.5 rounded-full text-muted active:scale-95 transition-transform"
           >
-            {{ userInitial }}
-            <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-raised bg-success" aria-hidden="true"></span>
+            <span class="text-[10px] font-bold tracking-wide">{{ $tv('Mi Perfil') }}</span>
+            <span class="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-sm font-bold text-white shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised">
+              {{ userInitial }}
+              <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-raised bg-success" aria-hidden="true"></span>
+            </span>
+            <ChevronRight :size="13" class="shrink-0 text-muted/70" />
           </button>
         </div>
       </header>
@@ -82,6 +87,28 @@
               <span class="w-1.5 h-1.5 rounded-full bg-warning"></span> {{ labels.alertaStock }}
             </p>
             <p class="text-xl font-black text-primary font-mono mt-1">{{ stats.lowStockCount || 0 }} <span class="text-xs font-bold text-muted">{{ $tv("ítems") }}</span></p>
+          </div>
+          <div
+            v-if="canViewProcurement"
+            @click="switchTab('purchases')"
+            class="col-span-2 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-sm active:scale-95 transition-transform cursor-pointer"
+          >
+            <div class="min-w-0">
+              <p class="flex items-center gap-1 text-[10px] font-bold uppercase text-muted">
+                <span class="h-1.5 w-1.5 rounded-full" :class="overduePurchaseCount ? 'bg-danger' : 'bg-success'"></span>
+                {{ labels.comprasVencidas }}
+              </p>
+              <p class="mt-1 text-[10px] text-muted">
+                {{ pendingPurchaseCount }} {{ labels.comprasPorRecibir }}
+                <span v-if="dueSoonPurchaseCount" class="ml-1 font-bold text-warning">· {{ dueSoonPurchaseCount }} {{ labels.proximos7 }}</span>
+              </p>
+            </div>
+            <div class="shrink-0 text-right">
+              <p class="text-lg font-black font-mono" :class="overduePurchaseCount ? 'text-danger' : 'text-success'">
+                {{ overduePurchaseCount }}
+              </p>
+              <p class="text-[9px] font-bold text-muted">{{ overduePurchaseCount ? labels.vencidas : labels.alDia }}</p>
+            </div>
           </div>
         </section>
 
@@ -153,7 +180,7 @@
             <!-- 面板 2: 订单 -->
             <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[calc(100dvh-520px)] min-h-[240px] max-h-[560px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
               <div v-if="recentOrders.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv('Sin pedidos') }}</div>
-              <div v-for="order in recentOrders" :key="order.orderId" @click="switchTab('orders')" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0 active:bg-surface-muted cursor-pointer">
+              <div v-for="order in recentOrders" :key="order.orderId" @click="switchTab('transactions')" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0 active:bg-surface-muted cursor-pointer">
                 <div class="min-w-0">
                   <p class="text-xs font-bold text-primary truncate max-w-[150px]">{{ order.clientName }}</p>
                   <p class="text-[10px] text-muted font-mono">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
@@ -195,7 +222,9 @@ import { usePermissions } from "../composables/usePermissions";
 const labels = localizeReactive({
   ventasHoy: "Ventas de Hoy", beneficio: "Beneficio", pedidos: "Pedidos", ticketProm: "Ticket Prom.",
   cuentasCobrar: "Cuentas por cobrar", alertaStock: "Alerta de stock", beneficioEstimado: "Beneficio Estimado",
-  actividadReciente: "Actividad Reciente"
+  actividadReciente: "Actividad Reciente",
+  comprasVencidas: "Compras vencidas", comprasPorRecibir: "por recibir", proximos7: "próximas 7 días",
+  vencidas: "vencidas", alDia: "al día"
 })
 
 
@@ -208,10 +237,48 @@ const stats = ref({});
 const debtSummary = ref({});
 const recentOrders = ref([]);
 const recentCollections = ref([]);
+const purchaseOrders = ref([]);
 const { hasPermission } = usePermissions();
 const canViewCollections = computed(() => hasPermission("clients:view"));
+const canViewProcurement = computed(() => hasPermission("procurement:view"));
 const activeActivityTab = ref(canViewCollections.value ? "cobros" : "pedidos");
 const activitySwiper = ref(null);
+
+const localDateKey = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+const addDaysKey = (days) => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return localDateKey(date);
+};
+const todayKey = computed(() => localDateKey());
+const weekAheadKey = computed(() => addDaysKey(7));
+const pendingPurchase = (order) =>
+  ["PENDING", "PARTIALLY_RECEIVED"].includes(order?.status);
+const pendingPurchaseCount = computed(
+  () => purchaseOrders.value.filter(pendingPurchase).length,
+);
+const overduePurchaseCount = computed(() =>
+  purchaseOrders.value.filter(
+    (order) =>
+      pendingPurchase(order) &&
+      order.expected_date &&
+      order.expected_date < todayKey.value,
+  ).length,
+);
+const dueSoonPurchaseCount = computed(() =>
+  purchaseOrders.value.filter(
+    (order) =>
+      pendingPurchase(order) &&
+      order.expected_date &&
+      order.expected_date >= todayKey.value &&
+      order.expected_date <= weekAheadKey.value,
+  ).length,
+);
 
 // 监听滑动，更新顶部胶囊状态
 const onActivityScroll = (e) => {
@@ -250,13 +317,14 @@ const setDate = () => {
 const loadDashboardData = async (silent = false) => {
   if (!silent) isLoading.value = true;
   try {
-    const [statsRes, debtRes, rateRes, collectionsRes, ordersRes, settingsRes] = await Promise.all([
+    const [statsRes, debtRes, rateRes, collectionsRes, ordersRes, settingsRes, purchasesRes] = await Promise.all([
       apiFetch("/api/dashboard/stats"),
       canViewCollections.value ? apiFetch("/api/clients/analytics/debt-summary") : Promise.resolve(null),
       apiFetch("/api/settings/bcv-rate"),
       canViewCollections.value ? apiFetch("/api/dashboard/collections?limit=20") : Promise.resolve(null),
       apiFetch("/api/pos/orders/paginated?page=1&page_size=20"),
       apiFetch("/api/settings"),
+      canViewProcurement.value ? apiFetch("/api/purchase-orders") : Promise.resolve(null),
     ]);
 
     if (settingsRes.ok) {
@@ -279,6 +347,10 @@ const loadDashboardData = async (silent = false) => {
     if (ordersRes.ok) {
       const oData = await ordersRes.json();
       recentOrders.value = Array.isArray(oData) ? oData : (oData.items || []);
+    }
+    if (purchasesRes?.ok) {
+      const pData = await purchasesRes.json();
+      purchaseOrders.value = Array.isArray(pData) ? pData : (pData.items || []);
     }
 
   } catch (err) {

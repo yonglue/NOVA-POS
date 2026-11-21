@@ -8,30 +8,38 @@
     >
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-        <h1 class="text-xl font-black text-primary flex items-center gap-2">
-          <Package :size="22" class="text-accent" />
-          {{ labels.inventory }}
-        </h1>
+        <div class="flex items-center justify-between gap-3">
+          <h1 class="text-xl font-black text-primary flex items-center gap-2">
+            <Package :size="22" class="text-accent" />
+            {{ labels.inventory }}
+          </h1>
+          <span class="rounded-full bg-surface px-2.5 py-1 text-[10px] font-black text-muted border border-line">
+            {{ inventoryStats.total }} SKUs
+          </span>
+        </div>
 
-        <!-- 库存资产看板（成本口径，仅 data:cost_view 可见） -->
-        <div v-if="hasPermission('data:cost_view')" class="bg-gradient-to-br from-success to-success/85 rounded-2xl p-4 shadow-lg flex items-center justify-between relative overflow-hidden">
-          <div class="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full blur-2xl"></div>
-          <div class="absolute -right-2 -bottom-4 w-16 h-16 bg-white/10 rounded-full blur-xl"></div>
-          <div class="relative z-10">
-            <p class="text-xs font-bold text-white/80 uppercase tracking-widest">{{ labels.inventoryValue }}</p>
-            <h2 class="text-3xl font-black text-white font-mono tabular-nums mt-1">
-              {{ formatMoney(inventoryStats.value) }}
-            </h2>
-            <div class="flex items-center gap-2 mt-2">
-              <span class="bg-black/20 text-white text-[10px] font-bold px-2 py-0.5 rounded">{{ inventoryStats.total }} SKUs</span>
-              <span v-if="inventoryStats.lowStock > 0" class="bg-warning text-white text-[10px] font-black px-2 py-0.5 rounded shadow-sm flex items-center gap-1">
-                <AlertTriangle :size="10" /> {{ inventoryStats.lowStock }} {{ labels.alerts }}
-              </span>
-            </div>
+        <!-- 老板首屏：库存资本与风险数字，横向滚动避免挤压 -->
+        <div class="flex gap-2 overflow-x-auto pb-1 -mx-5 px-5 [&::-webkit-scrollbar]:hidden">
+          <div v-if="hasPermission('data:cost_view')" class="min-w-[118px] flex-1 rounded-xl bg-gradient-to-br from-success to-success/80 p-3 text-white shadow-sm">
+            <p class="text-[9px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
+            <p class="mt-1 font-mono text-xl font-black tabular-nums">{{ formatMoney(inventoryStats.value) }}</p>
+            <p class="mt-0.5 text-[9px] text-white/75">{{ labels.inventoryValueHint }}</p>
           </div>
-          <div class="relative z-10 w-12 h-12 ml-2 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-md shadow-inner border border-white/10">
-            <Boxes :size="24" stroke-width="2.5" class="text-white" />
+          <div class="min-w-[104px] flex-1 rounded-xl border border-line bg-surface p-3 shadow-xs">
+            <p class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ labels.totalSkus }}</p>
+            <p class="mt-1 font-mono text-xl font-black tabular-nums text-primary">{{ inventoryStats.total }}</p>
+            <p class="mt-0.5 text-[9px] text-muted">{{ labels.productsCount }}</p>
           </div>
+          <button type="button" @click="setStockFilter('low')" class="min-w-[104px] flex-1 rounded-xl border border-warning/30 bg-warning/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
+            <p class="text-[9px] font-bold uppercase tracking-wider text-warning">{{ labels.lowStockFilter }}</p>
+            <p class="mt-1 font-mono text-xl font-black tabular-nums text-warning">{{ inventoryStats.lowStock }}</p>
+            <p class="mt-0.5 text-[9px] text-muted">{{ labels.alerts }}</p>
+          </button>
+          <button type="button" @click="setStockFilter('out')" class="min-w-[104px] flex-1 rounded-xl border border-danger/30 bg-danger/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
+            <p class="text-[9px] font-bold uppercase tracking-wider text-danger">{{ labels.outOfStock }}</p>
+            <p class="mt-1 font-mono text-xl font-black tabular-nums text-danger">{{ inventoryStats.outOfStock }}</p>
+            <p class="mt-0.5 text-[9px] text-muted">{{ labels.needRestock }}</p>
+          </button>
         </div>
 
         <!-- 分段控制器 -->
@@ -57,11 +65,11 @@
 
       <!-- ========== 1. 商品列表 Tab ========== -->
       <div v-if="activeTab === 'list'" class="px-5 mt-4 space-y-3">
-        <div class="flex justify-between items-center mb-3 mt-2 px-1">
-          <span class="text-xs font-bold text-muted">{{ partTotal }} {{ labels.productsCount }}</span>
-          <div class="flex items-center gap-2">
+        <div class="mb-3 mt-2 space-y-2 px-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-muted">{{ partTotal }} {{ labels.productsCount }}</span>
             <button
-              v-if="showLowStock"
+              v-if="stockFilter === 'low'"
               @click="downloadLowStock"
               :disabled="isDownloadingLowStock"
               :aria-label="$tv('Lista de bajo stock')"
@@ -69,8 +77,17 @@
             >
               <Download :size="14" />
             </button>
-            <button @click="showLowStock = !showLowStock" class="px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-colors flex items-center gap-1 active:scale-95" :class="showLowStock ? 'bg-warning/15 border-warning/40 text-warning' : 'bg-surface border-line text-muted'">
-              <AlertTriangle :size="12" /> {{ labels.lowStockFilter }}
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+            <button
+              v-for="filter in stockFilters"
+              :key="filter.key"
+              type="button"
+              class="shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition-colors active:scale-95"
+              :class="stockFilter === filter.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
+              @click="setStockFilter(filter.key)"
+            >
+              {{ filter.label }}
             </button>
           </div>
         </div>
@@ -252,7 +269,7 @@ import { formatMoney, formatNumber } from "../utils/money";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 const { t, currentLang } = useI18n();
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue';
-import { Search, Package, Plus, Minus, ArrowLeft, Edit3, ScanLine, X, XCircle, Boxes, AlertTriangle, Download } from 'lucide-vue-next';
+import { Search, Package, Plus, Minus, ArrowLeft, Edit3, ScanLine, X, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
 import { apiFetch, apiUrl, readApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { useNotifications } from "../composables/useNotifications";
@@ -262,8 +279,9 @@ const MobileInventoryAudit = defineAsyncComponent(() => import("./MobileInventor
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
 const labels = localizeReactive({
-  inventory: "Inventario", inventoryValue: "Valor del Inventario", alerts: "alertas",
-  tabProducts: "Productos", tabAudit: "Conteo",
+  inventory: "Inventario", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
+  totalSkus: "SKUs totales", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
+  tabAll: "Todos", tabProducts: "Productos", tabAudit: "Conteo",
   searchPlaceholder: "Buscar OEM, nombre o código...", productsCount: "productos",
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
@@ -296,9 +314,14 @@ const partHasMore = ref(true);
 const partIsLoading = ref(true);
 const partIsLoadingMore = ref(false);
 const partTotal = ref(0);
-const partStats = ref({ total_skus: 0, total_value: 0, low_stock_count: 0 });
+const partStats = ref({ total_skus: 0, total_value: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
-const showLowStock = ref(false);
+const stockFilter = ref("all");
+const stockFilters = computed(() => [
+  { key: "all", label: labels.tabAll },
+  { key: "low", label: labels.lowStockFilter },
+  { key: "out", label: labels.outOfStock },
+]);
 const isDownloadingLowStock = ref(false);
 const isAdjusting = ref(false); // 防止库存连点
 
@@ -311,6 +334,7 @@ const inventoryStats = computed(() => ({
   value: partStats.value.total_value || 0,
   total: partStats.value.total_skus || 0,
   lowStock: partStats.value.low_stock_count || 0,
+  outOfStock: partStats.value.out_of_stock_count || 0,
 }));
 
 const getStockClass = (stock) => Number(stock) <= 0 ? "text-danger" : Number(stock) < 10 ? "text-warning" : "text-success";
@@ -329,7 +353,8 @@ const fetchParts = async (reset = false, silent = false) => {
   try {
     const params = new URLSearchParams({ page: String(partPage.value), page_size: "20" });
     if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
-    if (activeTab.value === "list" && showLowStock.value) params.set("low_stock", "true");
+    if (activeTab.value === "list" && stockFilter.value === "low") params.set("low_stock", "true");
+    if (activeTab.value === "list" && stockFilter.value === "out") params.set("out_of_stock", "true");
 
     const res = await apiFetch(`/api/parts/paginated?${params.toString()}`);
     if (res.ok) {
@@ -378,7 +403,11 @@ const handleSearchInput = () => {
   searchTimeout = setTimeout(() => fetchParts(true), 500);
 };
 
-watch(showLowStock, () => { if (activeTab.value === "list") fetchParts(true); });
+const setStockFilter = (key) => {
+  if (stockFilter.value === key) return;
+  stockFilter.value = key;
+};
+watch(stockFilter, () => { if (activeTab.value === "list") fetchParts(true); });
 
 watch(activeTab, () => {
   if (activeTab.value === "list") fetchParts(true);

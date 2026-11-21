@@ -27,16 +27,14 @@
         ref="scrollContainer"
         class="absolute inset-0 overflow-y-auto overscroll-y-contain pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
       >
-        <Transition name="fade-slide" mode="out-in">
-          <!-- 过渡节点必须是单根元素；子页面可能含 Teleport 多根节点，因此加一层壳 -->
-          <div v-if="currentView" :key="activeTab" class="min-h-full">
-            <component
-              :is="currentView"
-              ref="currentViewRef"
-              :initialOrderId="targetOrderId"
-            />
-          </div>
-        </Transition>
+        <!-- 页面容器必须是单根元素；子页面可能含 Teleport 多根节点，因此加一层壳 -->
+        <div v-if="currentView" :key="activeTab" class="min-h-full">
+          <component
+            :is="currentView"
+            ref="currentViewRef"
+            :initialOrderId="targetOrderId"
+          />
+        </div>
       </div>
     </main>
 
@@ -49,19 +47,27 @@
         v-for="tab in tabs"
         :key="tab.key"
         @click="handleTabChange(tab.key)"
-        class="flex flex-col items-center justify-center w-full h-[68px] gap-1 transition-colors"
+        :data-testid="'mobile-tab-' + tab.key"
+        :aria-label="tab.label"
+        :aria-current="activeTab === tab.key ? 'page' : undefined"
+        class="relative flex flex-col items-center justify-center w-full h-[68px] gap-1 transition-colors"
         :class="
           activeTab === tab.key
-            ? 'text-accent'
+            ? 'text-accent bg-accent/5'
             : 'text-muted'
         "
       >
+        <span
+          v-if="activeTab === tab.key"
+          class="absolute top-0 h-0.5 w-7 rounded-full bg-accent"
+          aria-hidden="true"
+        ></span>
         <component
           :is="tab.icon"
           :size="20"
           :stroke-width="activeTab === tab.key ? 2.4 : 1.8"
         />
-        <span class="text-[10px] font-semibold">{{ tab.label }}</span>
+        <span class="text-[10px] font-semibold truncate max-w-full px-1">{{ tab.label }}</span>
       </button>
     </nav>
 
@@ -246,18 +252,3 @@ watch(activeTab, () => {
   if (scrollContainer.value) scrollContainer.value.scrollTop = 0;
 });
 </script>
-
-<style scoped>
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition: all 0.25s cubic-bezier(0.25, 1, 0.5, 1);
-}
-.fade-slide-enter-from {
-  opacity: 0;
-  transform: translateX(10px);
-}
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateX(-10px);
-}
-</style>

@@ -14,20 +14,36 @@
       </h1>
 
       <!-- 今日看板 -->
-      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm flex items-center justify-between">
-        <div>
-          <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
-          <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
-          <p class="text-[10px] text-white/80 font-medium mt-1">{{ todayStats.count }} {{ labels.ordersToday }} · {{ todayStats.pending }} {{ labels.pending }}</p>
+      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
+            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
+          </div>
+          <div class="w-11 h-11 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="22" stroke-width="2.5" class="text-white" /></div>
         </div>
-        <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="24" stroke-width="2.5" class="text-white" /></div>
+        <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
+          <div>
+            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.ordersToday }}</p>
+            <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ todayStats.count }}</p>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.avgTicket }}</p>
+            <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ formatMoney(averageTicket) }}</p>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
+            <p class="mt-0.5 font-mono text-lg font-black" :class="todayStats.receivable ? 'text-warning' : 'text-white/90'">{{ formatMoney(todayStats.receivable || 0) }}</p>
+          </div>
+        </div>
       </div>
 
       <!-- 状态过滤 (移到上方) -->
       <div class="flex bg-surface-muted p-1 rounded-xl">
-        <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface text-accent shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabAll }}</button>
-        <button @click="statusFilter = 'UNPAID'" :class="statusFilter === 'UNPAID' ? 'bg-surface text-danger shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabUnpaid }}</button>
-        <button @click="statusFilter = 'PAID'" :class="statusFilter === 'PAID' ? 'bg-surface text-success shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPaid }}</button>
+        <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface text-accent shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabAll }}</button>
+        <button @click="statusFilter = 'UNPAID'" :class="statusFilter === 'UNPAID' ? 'bg-surface text-danger shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabUnpaid }}</button>
+        <button @click="statusFilter = 'PARTIAL'" :class="statusFilter === 'PARTIAL' ? 'bg-surface text-warning shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPartial }}</button>
+        <button @click="statusFilter = 'PAID'" :class="statusFilter === 'PAID' ? 'bg-surface text-success shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPaid }}</button>
       </div>
 
       <!-- 搜索框 (移到下方) -->
@@ -39,13 +55,35 @@
         </button>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+        <button
+          v-for="preset in datePresets"
+          :key="preset.key"
+          type="button"
+          class="shrink-0 rounded-lg border px-3 py-1.5 text-[10px] font-bold transition-colors active:scale-95"
+          :class="activePreset === preset.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
+          @click="applyDatePreset(preset.key)"
+        >
+          {{ preset.label }}
+        </button>
+        <button
+          type="button"
+          class="ml-auto flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-[10px] font-bold text-secondary active:scale-95"
+          :class="showDateRange ? 'border-accent text-accent' : ''"
+          @click="showDateRange = !showDateRange"
+        >
+          <CalendarDays :size="13" />
+          {{ labels.period }}
+        </button>
+      </div>
+
+      <div v-if="showDateRange" class="flex items-center gap-2">
         <BaseDateRange
           v-model:start-date="historyStart"
           v-model:end-date="historyEnd"
           test-id="mobile-history-date"
           fluid
-          @change="fetchOrders(true)"
+          @change="onCustomDateChange"
         />
       </div>
     </div>
@@ -296,7 +334,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, Wallet, TrendingUp } from "lucide-vue-next";
+import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, Wallet, TrendingUp, CalendarDays } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatBsAmount } from "../utils/money";
@@ -310,8 +348,10 @@ const { lang } = useI18n();
 const { t } = useI18n();
 
 const labels = localizeReactive({
-  title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "pedidos hoy", pending: "por cobrar",
-  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPaid: "Pagados",
+  title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "Pedidos hoy", pending: "por cobrar",
+  avgTicket: "Ticket prom.", receivable: "Por cobrar",
+  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPartial: "Parcial", tabPaid: "Pagados",
+  period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
   from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Consumidor final",
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
@@ -327,7 +367,7 @@ const orderPage = ref(1);
 const orderHasMore = ref(true);
 const isLoading = ref(true);
 const isLoadingMore = ref(false);
-const todayStats = ref({ sales: 0, count: 0, pending: 0 });
+const todayStats = ref({ sales: 0, count: 0, pending: 0, receivable: 0 });
 
 const searchQuery = ref("");
 const statusFilter = ref("ALL");
@@ -357,8 +397,59 @@ const translatePaymentStatus = (status) => {
 };
 
 // ====== 分页加载 ======
-const historyStart = ref("");
-const historyEnd = ref("");
+const dateKey = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+const presetRange = (key) => {
+  const today = new Date();
+  if (key === "today") return { start: dateKey(today), end: dateKey(today) };
+  if (key === "yesterday") {
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    return { start: dateKey(yesterday), end: dateKey(yesterday) };
+  }
+  if (key === "7d") {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 6);
+    return { start: dateKey(start), end: dateKey(today) };
+  }
+  if (key === "month") {
+    const start = new Date(today.getFullYear(), today.getMonth(), 1);
+    return { start: dateKey(start), end: dateKey(today) };
+  }
+  return { start: "", end: "" };
+};
+const initialRange = presetRange("7d");
+const historyStart = ref(initialRange.start);
+const historyEnd = ref(initialRange.end);
+const activePreset = ref("7d");
+const showDateRange = ref(false);
+const datePresets = computed(() => [
+  { key: "today", label: labels.presetToday },
+  { key: "yesterday", label: labels.presetYesterday },
+  { key: "7d", label: labels.preset7Days },
+  { key: "month", label: labels.presetMonth },
+  { key: "all", label: labels.presetAll },
+]);
+const averageTicket = computed(() => {
+  const count = Number(todayStats.value.count || 0);
+  return count > 0 ? Number(todayStats.value.sales || 0) / count : 0;
+});
+const applyDatePreset = (key) => {
+  const range = presetRange(key);
+  historyStart.value = range.start;
+  historyEnd.value = range.end;
+  activePreset.value = key;
+  showDateRange.value = false;
+  fetchOrders(true);
+};
+const onCustomDateChange = () => {
+  activePreset.value = "custom";
+  fetchOrders(true);
+};
 
 const fetchOrders = async (reset = false, silent = false) => {
   if (reset) {

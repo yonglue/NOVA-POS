@@ -8,19 +8,30 @@
 
       <div class="relative mt-3 overflow-hidden rounded-2xl bg-gradient-to-br from-accent to-accent/80 p-4 text-white shadow-lg">
         <div class="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl"></div>
-        <div class="relative z-10 flex items-center justify-between gap-3">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-widest text-white/75">{{ labels.pendingToReceive }}</p>
-            <h2 v-if="hasPermission('data:cost_view')" class="mt-1 font-mono text-3xl font-black tabular-nums">{{ formatMoney(pendingValue) }}</h2>
-            <h2 v-else class="mt-1 font-mono text-3xl font-black tabular-nums">{{ pendingCount }}</h2>
-            <p class="mt-2 text-[11px] font-semibold text-white/85">
-              {{ pendingCount }} {{ labels.pendingOrders }}
-              <span v-if="partialCount" class="mx-1 opacity-50">·</span>
-              <span v-if="partialCount">{{ partialCount }} {{ labels.partial }}</span>
-            </p>
+        <div class="relative z-10">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-widest text-white/75">{{ labels.pendingToReceive }}</p>
+              <h2 v-if="hasPermission('data:cost_view')" class="mt-1 font-mono text-3xl font-black tabular-nums">{{ formatMoney(pendingValue) }}</h2>
+              <h2 v-else class="mt-1 font-mono text-3xl font-black tabular-nums">{{ pendingCount }}</h2>
+            </div>
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/15 backdrop-blur">
+              <PackageCheck :size="20" />
+            </div>
           </div>
-          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/15 backdrop-blur">
-            <PackageCheck :size="22" />
+          <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
+            <button type="button" @click="activeTab = 'overdue'" class="text-left active:opacity-80">
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.overdue }}</p>
+              <p class="mt-0.5 font-mono text-lg font-black" :class="overdueCount ? 'text-warning' : 'text-white/85'">{{ overdueCount }}</p>
+            </button>
+            <div>
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.next7Days }}</p>
+              <p class="mt-0.5 font-mono text-lg font-black text-white/85">{{ dueSoonCount }}</p>
+            </div>
+            <div>
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.partial }}</p>
+              <p class="mt-0.5 font-mono text-lg font-black text-white/85">{{ partialCount }}</p>
+            </div>
           </div>
         </div>
       </div>
@@ -411,7 +422,8 @@ const LABELS = {
   es: {
     title: "Compras", refresh: "Actualizar",
     pendingToReceive: "Por recibir", pendingOrders: "órdenes pendientes", partial: "parciales",
-    tabPending: "Por recibir", tabReceived: "Recibidas", tabAll: "Todas",
+    next7Days: "Próx. 7 días", overdueLabel: "Vencidas",
+    tabPending: "Por recibir", tabOverdue: "Vencidas", tabReceived: "Recibidas", tabAll: "Todas",
     searchPlaceholder: "Buscar orden, proveedor o OEM...",
     noOrders: "No hay órdenes en este filtro.", loadError: "No se pudieron cargar las compras.", retry: "Reintentar",
     total: "Total", received: "Recibido", pending: "Pendiente", receiveProgress: "Progreso",
@@ -432,7 +444,8 @@ const LABELS = {
   zh: {
     title: "采购", refresh: "刷新",
     pendingToReceive: "待收货金额", pendingOrders: "待收订单", partial: "部分收货",
-    tabPending: "待收货", tabReceived: "已收货", tabAll: "全部",
+    next7Days: "未来 7 天", overdueLabel: "已逾期",
+    tabPending: "待收货", tabOverdue: "已逾期", tabReceived: "已收货", tabAll: "全部",
     searchPlaceholder: "搜索采购单、供应商或 OEM...",
     noOrders: "当前筛选下没有采购单。", loadError: "采购单加载失败。", retry: "重试",
     total: "订单总额", received: "已收", pending: "待收", receiveProgress: "收货进度",
@@ -453,7 +466,8 @@ const LABELS = {
   en: {
     title: "Purchases", refresh: "Refresh",
     pendingToReceive: "To receive", pendingOrders: "pending orders", partial: "partial",
-    tabPending: "To receive", tabReceived: "Received", tabAll: "All",
+    next7Days: "Next 7 days", overdueLabel: "Overdue",
+    tabPending: "To receive", tabOverdue: "Overdue", tabReceived: "Received", tabAll: "All",
     searchPlaceholder: "Search order, supplier or OEM...",
     noOrders: "No purchase orders in this filter.", loadError: "Could not load purchases.", retry: "Retry",
     total: "Total", received: "Received", pending: "Pending", receiveProgress: "Progress",
@@ -621,8 +635,14 @@ const isReceivable = (order) => ["PENDING", "PARTIALLY_RECEIVED"].includes(order
 
 const isOverdue = (order) => {
   if (!isReceivable(order) || !order?.expected_date) return false;
-  const today = new Date().toISOString().slice(0, 10);
-  return String(order.expected_date).slice(0, 10) < today;
+  return String(order.expected_date).slice(0, 10) < localDateKey();
+};
+
+const localDateKey = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };
 
 const formatDate = (value) => {
@@ -634,9 +654,21 @@ const pendingOrders = computed(() => orders.value.filter(isReceivable));
 const pendingCount = computed(() => pendingOrders.value.length);
 const partialCount = computed(() => pendingOrders.value.filter((o) => o.status === "PARTIALLY_RECEIVED").length);
 const pendingValue = computed(() => pendingOrders.value.reduce((sum, order) => sum + orderPendingAmount(order), 0));
+const overdueCount = computed(() => pendingOrders.value.filter(isOverdue).length);
+const dueSoonCount = computed(() => {
+  const today = localDateKey();
+  const date = new Date();
+  date.setDate(date.getDate() + 7);
+  const weekAhead = localDateKey(date);
+  return pendingOrders.value.filter((order) => {
+    const expected = String(order.expected_date || "").slice(0, 10);
+    return expected >= today && expected <= weekAhead;
+  }).length;
+});
 
 const tabs = computed(() => [
   { key: "pending", label: labels.value.tabPending, count: pendingCount.value },
+  { key: "overdue", label: labels.value.tabOverdue, count: overdueCount.value },
   { key: "received", label: labels.value.tabReceived, count: orders.value.filter((o) => o.status === "RECEIVED").length },
   { key: "all", label: labels.value.tabAll, count: orders.value.length },
 ]);
@@ -647,6 +679,7 @@ const filteredOrders = computed(() => {
   return orders.value
     .filter((order) => {
       if (activeTab.value === "pending" && !isReceivable(order)) return false;
+      if (activeTab.value === "overdue" && !isOverdue(order)) return false;
       if (activeTab.value === "received" && order.status !== "RECEIVED") return false;
       if (!query) return true;
       return [order.po_no, supplierName(order.supplier_id), order.items_json]

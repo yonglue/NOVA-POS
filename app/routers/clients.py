@@ -141,12 +141,45 @@ def get_clients_paginated(
     debt_count_query = select(func.count(Client.id)).where(Client.debt > 0)
     debt_client_count = session.exec(debt_count_query).one()
 
-    # 5. 分页查询
-    query = base_query.order_by(Client.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    # 5. 分页查询：老板视图优先把欠款最多的客户排在最前
+    query = (
+        base_query.order_by(Client.debt.desc(), Client.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
     clients = session.exec(query).all()
 
+    # 6. 最近付款日期：按 client_id 聚合；老数据没有 client_id 时回退到姓名
+    client_ids = [c.id for c in clients if c.id is not None]
+    client_names = [c.name for c in clients if c.name]
+    last_payment_by_id = {}
+    last_payment_by_name = {}
+    if client_ids:
+        rows = session.exec(
+            select(ClientPaymentRecord.client_id, func.max(ClientPaymentRecord.timestamp))
+            .where(ClientPaymentRecord.client_id.in_(client_ids))
+            .group_by(ClientPaymentRecord.client_id)
+        ).all()
+        last_payment_by_id = {int(cid): ts for cid, ts in rows if cid is not None}
+    if client_names:
+        rows = session.exec(
+            select(ClientPaymentRecord.client_name, func.max(ClientPaymentRecord.timestamp))
+            .where(ClientPaymentRecord.client_name.in_(client_names))
+            .group_by(ClientPaymentRecord.client_name)
+        ).all()
+        last_payment_by_name = {name: ts for name, ts in rows if name}
+
+    items = []
+    for client in clients:
+        item = client.model_dump()
+        last_payment = last_payment_by_id.get(client.id) or last_payment_by_name.get(client.name)
+        item["last_payment_date"] = (
+            last_payment.strftime("%Y-%m-%d") if last_payment else None
+        )
+        items.append(item)
+
     return {
-        "items": clients,
+        "items": items,
         "total": total_items,
         "total_debt": float(total_debt),
         "debt_client_count": debt_client_count
