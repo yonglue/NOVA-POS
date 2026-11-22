@@ -22,6 +22,7 @@ from app.models import (
     CashMovement,
     ClientPaymentRecord,
     Expense,
+    PayrollPayment,
     Order,
     OrderRefundRecord,
 )
@@ -318,6 +319,42 @@ def compute_period_summary(
         )
         add_to_channel(channels, expense.payment_method, -expense_usd, expense_bs, fallback_rate)
 
+    # 4b. 工资实际付款：只统计已发生的 PayrollPayment，不读工资成本过账。
+    # 成本过账只影响 Finanzas 利润表；现金/银行只在这里影响钱箱和渠道。
+    if expense_window == "created_at":
+        payroll_stmt = select(PayrollPayment).where(
+            PayrollPayment.created_at >= start_utc,
+            PayrollPayment.created_at < end_utc,
+            PayrollPayment.status == "ACTIVE",
+        )
+    else:
+        start_date = start_ve.strftime("%Y-%m-%d")
+        end_date = end_ve.strftime("%Y-%m-%d")
+        payroll_stmt = select(PayrollPayment).where(
+            PayrollPayment.paid_at >= start_date,
+            PayrollPayment.paid_at < end_date,
+            PayrollPayment.status == "ACTIVE",
+        )
+    if shift_id is not None:
+        payroll_stmt = payroll_stmt.where(
+            PayrollPayment.affects_cash == True,
+            PayrollPayment.shift_id == shift_id,
+        )
+    payroll_payments = session.exec(payroll_stmt).all()
+
+    total_payroll_usd = 0.0
+    for payment in payroll_payments:
+        amount = float(payment.amount or 0)
+        rate = float(payment.bcv_rate or 0) or fallback_rate
+        amount_usd = float(payment.amount_usd or 0)
+        if amount_usd <= 0 and rate:
+            amount_usd = amount / rate if (payment.currency or "USD").upper() == "VES" else amount
+        total_payroll_usd += amount_usd
+        amount_bs = amount if (payment.currency or "USD").upper() == "VES" else amount_usd * rate
+        add_to_channel(channels, payment.payment_method, -amount_usd, -amount_bs, fallback_rate)
+
+    # total_expenses 只保留日常开支；工资付款单独统计，避免和财务成本混淆。
+
     # 5. 期初备用金 + 班次现金流动
     channels["cashUsd"] += float(opening_float_usd or 0)
     channels["cashBs"] += float(opening_float_bs or 0)
@@ -348,7 +385,13 @@ def compute_period_summary(
     for key in channels:
         channels[key] = round(channels[key], 2)
 
-    net_revenue = total_sales_usd - total_refund_usd + total_repaid_usd - total_expenses_usd
+    net_revenue = (
+        total_sales_usd
+        - total_refund_usd
+        + total_repaid_usd
+        - total_expenses_usd
+        - total_payroll_usd
+    )
     drawer_usd = round(
         channels["cashUsd"] + (channels["cashBs"] / fallback_rate if fallback_rate else 0),
         2,
@@ -370,6 +413,7 @@ def compute_period_summary(
             "total_refund_usd": round(total_refund_usd, 2),
             "total_repaid_usd": round(total_repaid_usd, 2),
             "total_expenses_usd": round(total_expenses_usd, 2),
+            "total_payroll_usd": round(total_payroll_usd, 2),
             "net_cash_flow_usd": round(net_revenue, 2),
             "total_iva_usd": round(total_iva_usd, 2),
             "total_igtf_usd": round(total_igtf_usd, 2),

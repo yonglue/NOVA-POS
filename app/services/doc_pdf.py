@@ -975,13 +975,15 @@ def build_daily_close_pdf(
 
 
 PAYROLL_COLUMNS = (
-    ("Empleado", 0.28, "left"),
-    ("Base", 0.13, "right"),
-    ("Bono", 0.12, "right"),
-    ("Deducciones", 0.13, "right"),
-    ("Neto", 0.15, "right"),
-    ("Moneda", 0.09, "center"),
-    ("Pago", 0.10, "center"),
+    ("Empleado", 0.22, "left"),
+    ("Base", 0.11, "right"),
+    ("Bono", 0.09, "right"),
+    ("Deducciones", 0.11, "right"),
+    ("Neto", 0.12, "right"),
+    ("Aportes", 0.11, "right"),
+    ("Costo total", 0.13, "right"),
+    ("Moneda", 0.05, "center"),
+    ("Pago", 0.06, "center"),
 )
 
 
@@ -998,16 +1000,22 @@ def build_payroll_pdf(
     rows = []
     total_usd = 0.0
     total_ves = 0.0
+    total_cost_usd = 0.0
+    total_cost_ves = 0.0
     paid_count = 0
 
     for item in items:
         currency = (getattr(item, "currency", "USD") or "USD").upper()
         symbol = "Bs " if currency == "VES" else "$"
         net = float(getattr(item, "net_salary", 0) or 0)
+        employer = float(getattr(item, "employer_contributions", 0) or 0)
+        total_cost = float(getattr(item, "total_cost", 0) or (net + float(getattr(item, "deductions", 0) or 0) + employer))
         if currency == "VES":
             total_ves += net
+            total_cost_ves += total_cost
         else:
             total_usd += net
+            total_cost_usd += total_cost
         payment_status = (getattr(item, "payment_status", "UNPAID") or "UNPAID").upper()
         if payment_status == "PAID":
             paid_count += 1
@@ -1019,14 +1027,18 @@ def build_payroll_pdf(
                 f"{symbol}{float(getattr(item, 'bonus', 0) or 0):,.2f}",
                 f"{symbol}{float(getattr(item, 'deductions', 0) or 0):,.2f}",
                 f"{symbol}{net:,.2f}",
+                f"{symbol}{employer:,.2f}",
+                f"{symbol}{total_cost:,.2f}",
                 currency,
-                "PAGADO" if payment_status == "PAID" else "PENDIENTE",
+                "PAGADO" if payment_status == "PAID" else ("PARCIAL" if payment_status == "PARTIAL" else "PENDIENTE"),
             ]
         )
 
     totals = [
         ("Total neto USD", f"${total_usd:,.2f}", True),
         ("Total neto Bs", f"Bs {total_ves:,.2f}", False),
+        ("Costo total USD", f"${total_cost_usd:,.2f}", True),
+        ("Costo total Bs", f"Bs {total_cost_ves:,.2f}", False),
         ("Empleados", str(len(rows)), False),
         ("Pagados", f"{paid_count}/{len(rows)}", False),
     ]
@@ -1053,7 +1065,7 @@ def build_payroll_pdf(
             f"Empleados: {len(rows)}",
             f"Pagados: {paid_count}/{len(rows)}",
             f"Total neto USD: ${total_usd:,.2f}",
-            f"Total neto Bs: Bs {total_ves:,.2f}",
+            f"Costo total USD: ${total_cost_usd:,.2f}",
         ],
         columns=PAYROLL_COLUMNS,
         rows=rows,
@@ -1062,7 +1074,7 @@ def build_payroll_pdf(
             "OBSERVACIONES",
             [
                 f"Nota del período: {getattr(period, 'note', '') or 'Sin notas'}",
-                "Documento interno de nómina (一期：台账与工资单，不关账、不进现金箱）。",
+                f"Estado del costo: {getattr(period, 'cost_status', 'NONE')} · Costo empresa incluido en Finanzas.",
             ],
         ),
         signatures=["Preparado por", "Revisado por", "Recibido por"],

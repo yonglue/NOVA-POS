@@ -156,6 +156,13 @@
               <span class="text-secondary">{{ $tv("Gastos (-)") }}</span>
               <span class="font-mono font-bold text-danger">-{{ formatMoney(theoretical.summary?.total_expenses_usd) }}</span>
             </div>
+            <div
+              v-if="Number(theoretical.summary?.total_payroll_usd || 0) > 0"
+              class="flex justify-between text-sm py-0.5"
+            >
+              <span class="text-secondary">{{ $tv("Nómina pagada (-)") }}</span>
+              <span class="font-mono font-bold text-danger">-{{ formatMoney(theoretical.summary?.total_payroll_usd) }}</span>
+            </div>
             <div class="flex justify-between text-sm py-0.5 border-t border-line pt-2 mt-1">
               <span class="font-bold text-primary">{{ $tv('Flujo neto del día') }}</span>
               <span class="font-mono font-black text-primary">{{ formatMoney(theoretical.summary?.net_cash_flow_usd) }}</span>

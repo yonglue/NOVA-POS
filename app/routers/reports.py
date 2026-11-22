@@ -19,7 +19,16 @@ from sqlalchemy import func
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, RequireAnyPermission, get_current_actor
-from app.models import Product, Client, Expense, Order, OrderItem, ClientPaymentRecord, _VENEZUELA_TZ
+from app.models import (
+    Product,
+    Client,
+    Expense,
+    Order,
+    OrderItem,
+    ClientPaymentRecord,
+    PayrollCost,
+    _VENEZUELA_TZ,
+)
 from app.services.data_visibility import sanitize_financial_payload
 from app.services.fx import get_effective_rate
 from app.services.shift_summary import compute_period_summary
@@ -250,9 +259,13 @@ def get_financial_analytics(
         )).where(Expense.currency != "USD")
     ).scalar_one())
     expenses = expenses_usd + expenses_bs
+    payroll_cost = float(session.execute(
+        select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
+        .where(PayrollCost.status == "POSTED")
+    ).scalar_one())
 
     gross = base - cost
-    net = gross - expenses
+    net = gross - expenses - payroll_cost
     margin = (gross / base * 100.0) if base > 0 else 0.0
 
     payload = {
@@ -270,6 +283,7 @@ def get_financial_analytics(
         "total_debt_usd": round(debt, 2),
         "total_debt_bs": round(debt * bcv, 2),
         "total_expenses_usd": round(expenses, 2),
+        "total_payroll_cost_usd": round(payroll_cost, 2),
         "net_profit_usd": round(net, 2),
         "order_count": int(order_count),
         "bcv_rate": bcv,

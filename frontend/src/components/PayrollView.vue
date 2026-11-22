@@ -1,7 +1,7 @@
 <!-- src/components/PayrollView.vue -->
 <!--
-  Nómina：薪资档案 → 期间快照 → 审批锁定 → 逐人付款 → A4 工资单。
-  不写 Expense、不进关账现金箱，避免重复计入财务。
+  Nómina：薪资档案 → 法定概念 → 期间快照 → 审批成本过账 → 逐人/部分付款 → A4 工资单。
+  审批只进 Finanzas 利润表；实际付款才进 Caja 现金/银行渠道。
 -->
 <template>
   <div class="space-y-6 max-w-[96rem] mx-auto pb-12">
@@ -17,7 +17,7 @@
         </div>
         <div>
           <h2 class="text-sm font-black text-primary">{{ t.menu.payroll }}</h2>
-          <p class="text-[11px] text-muted">{{ $tv('Perfiles, períodos, aprobación y pagos por empleado.') }}</p>
+          <p class="text-[11px] text-muted">{{ $tv('Perfiles, conceptos, costos, aprobación y pagos por empleado.') }}</p>
         </div>
       </div>
       <AppButton
@@ -47,9 +47,16 @@
           :class="viewMode === 'profiles' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
           @click="switchView('profiles')"
         >{{ $tv('Perfiles salariales') }}</button>
+        <button
+          type="button"
+          data-testid="payroll-tab-concepts"
+          class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
+          :class="viewMode === 'concepts' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
+          @click="switchView('concepts')"
+        >{{ $tv('Conceptos') }}</button>
       </div>
       <p class="text-[11px] text-muted">
-        {{ $tv('El pago se registra por empleado; el período se cierra al completar todos.') }}
+        {{ $tv('Aprobación = costo en Finanzas; pago = salida de caja o banco.') }}
       </p>
     </div>
 
@@ -59,6 +66,12 @@
       :can-manage-users="canManageUsers"
       @changed="fetchPeriods"
       @manage-employees="emit('navigate', { tab: 'backup', sub: 'usuarios' })"
+    />
+
+    <PayrollConceptsView
+      v-else-if="viewMode === 'concepts'"
+      :can-manage="canManage"
+      @changed="fetchPeriods"
     />
 
     <template v-else>
@@ -131,6 +144,13 @@
             <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(selectedPeriod.status)">
               {{ statusLabel(selectedPeriod.status) }}
             </span>
+            <span
+              v-if="selectedPeriod.cost_status && selectedPeriod.cost_status !== 'NONE'"
+              class="px-2 py-0.5 rounded-sm text-[11px] font-bold border"
+              :class="costStatusClass(selectedPeriod.cost_status)"
+            >
+              {{ costStatusLabel(selectedPeriod.cost_status) }} · {{ money(selectedPeriod.cost_total_usd) }}
+            </span>
             <AppButton
               variant="secondary"
               size="sm"
@@ -147,7 +167,7 @@
               :loading="statusBusy"
               data-testid="payroll-approve-btn"
               @click="approvePeriod"
-            >{{ $tv('Aprobar') }}</AppButton>
+            >{{ $tv('Aprobar y costear') }}</AppButton>
             <AppButton
               v-if="canApprove && selectedPeriod.status === 'APPROVED' && (selectedPeriod.paid_count || 0) === 0"
               variant="secondary"
@@ -180,17 +200,19 @@
           </div>
 
           <div class="overflow-x-auto">
-            <table class="w-full text-xs min-w-[1080px]">
+            <table class="w-full text-xs min-w-[1120px]">
               <thead>
                 <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
                   <th class="text-left py-2 pr-3 font-black">{{ $tv('Empleado') }}</th>
                   <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Sueldo base') }}</th>
                   <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Bono') }}</th>
-                  <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Deducciones') }}</th>
-                  <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Neto') }}</th>
+                  <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Otras deducciones') }}</th>
+                  <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Aportes') }}</th>
+                  <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Costo empresa') }}</th>
+                  <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Neto') }}</th>
                   <th class="text-left py-2 px-2 font-black w-24">{{ $tv('Moneda') }}</th>
-                  <th class="text-left py-2 px-2 font-black w-32">{{ $tv('Forma de pago') }}</th>
-                  <th class="text-left py-2 px-2 font-black w-32">{{ $tv('Pago') }}</th>
+                  <th class="text-left py-2 px-2 font-black w-28">{{ $tv('Forma de pago') }}</th>
+                  <th class="text-left py-2 px-2 font-black w-28">{{ $tv('Pago') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -211,7 +233,16 @@
                     <BaseInput v-model="row.bonus" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
                   </td>
                   <td class="py-2 px-2">
-                    <BaseInput v-model="row.deductions" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+                    <BaseInput v-model="row.manual_deductions" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+                    <p v-if="legalDeductionsOf(row) > 0" class="text-[10px] text-muted mt-0.5">
+                      {{ $tv('Legal') }}: {{ money(legalDeductionsOf(row), row.currency) }}
+                    </p>
+                  </td>
+                  <td class="py-2 px-2 text-right font-mono text-warning">
+                    {{ money(row.employer_contributions || 0, row.currency) }}
+                  </td>
+                  <td class="py-2 px-2 text-right font-mono font-bold text-primary">
+                    {{ money(companyCostOf(row), row.currency) }}
                   </td>
                   <td class="py-2 px-2 text-right font-mono font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
                     {{ money(netOf(row), row.currency) }}
@@ -226,7 +257,13 @@
                     />
                   </td>
                   <td class="py-2 px-2">
-                    <BaseInput v-model="row.payment_method" size="sm" :disabled="!editable" :placeholder="$tv('Efectivo, transferencia...')" @update:modelValue="markDirty" />
+                    <BaseSelect
+                      v-model="row.payment_method"
+                      :options="paymentOptionsFor(row)"
+                      size="sm"
+                      :disabled="!editable"
+                      @update:modelValue="markDirty"
+                    />
                   </td>
                   <td class="py-2 px-2">
                     <div v-if="row.payment_status === 'PAID'" class="space-y-1">
@@ -236,9 +273,13 @@
                       <p class="text-[10px] text-muted font-mono">{{ row.payment_reference || '—' }} · {{ row.paid_by || '—' }}</p>
                     </div>
                     <div v-else-if="selectedPeriod.status === 'APPROVED'" class="flex flex-wrap items-center gap-1.5">
-                      <span class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-warning-soft text-warning border-warning/40">
-                        {{ $tv('Pendiente') }}
-                      </span>
+                      <span
+                        class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
+                        :class="row.payment_status === 'PARTIAL' ? 'bg-accent-soft text-accent border-accent/30' : 'bg-warning-soft text-warning border-warning/40'"
+                      >{{ row.payment_status === 'PARTIAL' ? $tv('Parcial') : $tv('Pendiente') }}</span>
+                      <p class="text-[10px] text-muted font-mono">
+                        {{ $tv('Saldo') }}: {{ money(remainingOf(row), row.currency) }}
+                      </p>
                       <AppButton
                         v-if="canPay"
                         variant="success"
@@ -247,13 +288,13 @@
                         write-action
                         :data-testid="`payroll-pay-${row.id}`"
                         @click.stop="openPayment(row)"
-                      >{{ $tv('Pagar') }}</AppButton>
+                      >{{ $tv('Pagar saldo') }}</AppButton>
                     </div>
                     <span v-else class="text-muted">—</span>
                   </td>
                 </tr>
                 <tr v-if="items.length === 0">
-                  <td colspan="8" class="py-8 text-center text-muted text-xs">{{ $tv('Sin empleados en este período') }}</td>
+                  <td colspan="10" class="py-8 text-center text-muted text-xs">{{ $tv('Sin empleados en este período') }}</td>
                 </tr>
               </tbody>
               <tfoot>
@@ -261,7 +302,9 @@
                   <td class="py-3 pr-3 text-[11px] font-black text-secondary uppercase tracking-wider">{{ $tv('Totales') }}</td>
                   <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.base) }}</td>
                   <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.bonus) }}</td>
-                  <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.deductions) }}</td>
+                  <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.manual) }}</td>
+                  <td class="py-3 px-2 text-right font-mono text-xs text-warning">{{ money(totals.employer) }}</td>
+                  <td class="py-3 px-2 text-right font-mono font-bold text-primary">{{ money(totals.cost) }}</td>
                   <td class="py-3 px-2 text-right font-mono font-black text-accent">
                     {{ money(totals.net) }}
                     <span v-if="totals.vesNet > 0" class="block text-[10px] text-muted font-normal">{{ money(totals.vesNet, 'VES') }}</span>
@@ -441,14 +484,44 @@
       <div v-if="paymentRow" class="space-y-3">
         <div class="rounded-lg border border-line bg-surface-raised/50 px-4 py-3">
           <p class="text-sm font-bold text-primary">{{ paymentRow.staff_full_name || paymentRow.staff_username }}</p>
-          <p class="text-[11px] text-muted">
-            {{ paymentRow.payment_method || $tv('Sin forma de pago') }} · {{ money(paymentRow.net_salary, paymentRow.currency) }}
-          </p>
+          <div class="grid grid-cols-3 gap-2 mt-2 text-[11px] font-mono">
+            <div>
+              <p class="text-muted">{{ $tv('Neto') }}</p>
+              <p class="font-bold text-primary">{{ money(paymentRow.net_salary, paymentRow.currency) }}</p>
+            </div>
+            <div>
+              <p class="text-muted">{{ $tv('Pagado') }}</p>
+              <p class="font-bold text-success">{{ money(paymentRow.paid_amount || 0, paymentRow.currency) }}</p>
+            </div>
+            <div>
+              <p class="text-muted">{{ $tv('Saldo') }}</p>
+              <p class="font-bold text-warning">{{ money(remainingOf(paymentRow), paymentRow.currency) }}</p>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <BaseInput
+            v-model="paymentAmount"
+            type="number"
+            :label="$tv('Monto a pagar')"
+            data-testid="payroll-payment-amount"
+          />
+          <div data-testid="payroll-payment-method">
+            <BaseSelect
+              v-model="paymentMethod"
+              :options="paymentMethodOptions"
+              :label="$tv('Forma de pago')"
+              :placeholder="$tv('Selecciona...')"
+            />
+          </div>
         </div>
         <div>
           <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Referencia de pago (opcional)') }}</label>
           <BaseInput v-model="paymentReference" :placeholder="$tv('Ej: TRF-001, recibo 123')" />
         </div>
+        <p v-if="paymentMethodIsCash" class="rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-[11px] text-warning">
+          {{ $tv('El pago en efectivo requiere una caja abierta y descuenta el canal de efectivo.') }}
+        </p>
         <p class="text-[11px] text-muted">
           {{ $tv('El pago queda asociado al empleado. Cuando todos estén pagados, el período se cierra automáticamente.') }}
         </p>
@@ -463,7 +536,7 @@
             :loading="paymentBusy"
             data-testid="payroll-payment-confirm"
             @click="submitPayment"
-          >{{ $tv('Marcar pagado') }}</AppButton>
+          >{{ $tv('Registrar pago') }}</AppButton>
         </div>
       </template>
     </BaseModal>
@@ -477,6 +550,7 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import PayrollProfilesView from "./PayrollProfilesView.vue";
+import PayrollConceptsView from "./PayrollConceptsView.vue";
 import {
   Wallet,
   Plus,
@@ -519,6 +593,8 @@ const reopenReason = ref("");
 const paymentVisible = ref(false);
 const paymentRow = ref(null);
 const paymentReference = ref("");
+const paymentAmount = ref(0);
+const paymentMethod = ref("");
 const paymentBusy = ref(false);
 const profileOptions = ref([]);
 const profileOptionsLoading = ref(false);
@@ -589,6 +665,18 @@ const statusClass = (status) =>
     PAID: "bg-success-soft text-success border-success/40",
   })[status] || "bg-surface-raised text-muted border-line";
 
+const costStatusLabel = (status) =>
+  ({
+    POSTED: localize("Costo en Finanzas"),
+    REVERSED: localize("Costo revertido"),
+  })[status] || status;
+
+const costStatusClass = (status) =>
+  ({
+    POSTED: "bg-success-soft text-success border-success/40",
+    REVERSED: "bg-danger/10 text-danger border-danger/30",
+  })[status] || "bg-surface-raised text-muted border-line";
+
 const money = (value, currency = "USD") => {
   const symbol = String(currency).toUpperCase() === "VES" ? "Bs " : "$";
   return `${symbol}${Number(value || 0).toLocaleString("es-VE", {
@@ -597,29 +685,44 @@ const money = (value, currency = "USD") => {
   })}`;
 };
 
+const legalDeductionsOf = (row) =>
+  Math.max(Number(row.deductions || 0) - Number(row.manual_deductions || 0), 0);
+const companyCostOf = (row) =>
+  Number(row.total_cost || 0) > 0
+    ? Number(row.total_cost)
+    : Number(row.base_salary || 0) + Number(row.bonus || 0) + Number(row.employer_contributions || 0);
 const netOf = (row) => {
   const base = Number(row.base_salary) || 0;
   const bonus = Number(row.bonus) || 0;
   const deductions = Number(row.deductions) || 0;
-  return Math.round((base + bonus - deductions) * 100) / 100;
+  const manual = Number(row.manual_deductions || 0);
+  const legal = Math.max(deductions - manual, 0);
+  return Math.round((base + bonus - (manual + legal)) * 100) / 100;
 };
 
 const totals = computed(() => {
-  const usd = { base: 0, bonus: 0, deductions: 0, net: 0 };
-  const ves = { base: 0, bonus: 0, deductions: 0, net: 0 };
+  const usd = { base: 0, bonus: 0, deductions: 0, manual: 0, employer: 0, cost: 0, net: 0 };
+  const ves = { base: 0, bonus: 0, deductions: 0, manual: 0, employer: 0, cost: 0, net: 0 };
   for (const row of items.value) {
     const bucket = String(row.currency).toUpperCase() === "VES" ? ves : usd;
     bucket.base += Number(row.base_salary) || 0;
     bucket.bonus += Number(row.bonus) || 0;
     bucket.deductions += Number(row.deductions) || 0;
+    bucket.manual += Number(row.manual_deductions) || 0;
+    bucket.employer += Number(row.employer_contributions) || 0;
+    bucket.cost += companyCostOf(row);
     bucket.net += netOf(row);
   }
   return {
     base: usd.base,
     bonus: usd.bonus,
     deductions: usd.deductions,
+    manual: usd.manual,
+    employer: usd.employer,
+    cost: usd.cost,
     net: usd.net,
     vesNet: ves.net,
+    vesCost: ves.cost,
   };
 });
 
@@ -664,7 +767,10 @@ const loadDetail = async (id) => {
     if (!data || !Array.isArray(data.items)) {
       throw new Error(localize("Respuesta inválida del servidor"));
     }
-    items.value = data.items.map((row) => ({ ...row }));
+    items.value = data.items.map((row) => ({
+      ...row,
+      payment_method: normalizePaymentMethod(row.payment_method, row.currency),
+    }));
     dirty.value = false;
   } catch (e) {
     showToast(String(e.message || e), "error");
@@ -796,7 +902,7 @@ const buildItemsPayload = () =>
     id: row.id,
     base_salary: Number(row.base_salary) || 0,
     bonus: Number(row.bonus) || 0,
-    deductions: Number(row.deductions) || 0,
+    manual_deductions: Number(row.manual_deductions) || 0,
     currency: row.currency || "USD",
     bcv_rate: Number(row.bcv_rate) || 0,
     payment_method: row.payment_method || null,
@@ -879,14 +985,57 @@ const submitReopen = async () => {
   }
 };
 
+const remainingOf = (row) => {
+  if (!row) return 0;
+  if (row.remaining_amount !== undefined && row.remaining_amount !== null) return Number(row.remaining_amount);
+  return Math.max(Number(row.net_salary || 0) - Number(row.paid_amount || 0), 0);
+};
+const normalizePaymentMethod = (value, currency) => {
+  const method = String(value || "").trim().toUpperCase();
+  if (["EFECTIVO", "CASH", "CASH_USD", "CASH_BS"].includes(method)) {
+    return String(currency || "USD").toUpperCase() === "VES" ? "CASH_BS" : "CASH_USD";
+  }
+  if (["TRANSFERENCIA", "TRANSFER"].includes(method)) return "TRANSFER";
+  if (["PAGO MOVIL", "PAGO_MOVIL", "PAGOMOVIL"].includes(method)) return "PAGO_MOVIL";
+  if (["TARJETA", "CARD", "PUNTO"].includes(method)) return "CARD";
+  return method;
+};
+const paymentOptionsFor = (row) => {
+  const cash = String(row?.currency || "USD").toUpperCase() === "VES" ? "CASH_BS" : "CASH_USD";
+  return [
+    { value: cash, label: localize("Efectivo") },
+    { value: "TRANSFER", label: localize("Transferencia") },
+    { value: "PAGO_MOVIL", label: localize("Pago Móvil") },
+    { value: "CARD", label: localize("Tarjeta / Punto") },
+    { value: "ZELLE", label: "Zelle" },
+    { value: "USDT", label: "USDT" },
+  ];
+};
+const paymentMethodOptions = computed(() => paymentOptionsFor(paymentRow.value));
+const paymentMethodIsCash = computed(() => ["CASH_USD", "CASH_BS"].includes(String(paymentMethod.value || "")));
 const openPayment = (row) => {
   paymentRow.value = row;
   paymentReference.value = "";
+  paymentAmount.value = remainingOf(row);
+  paymentMethod.value = normalizePaymentMethod(row.payment_method, row.currency) || paymentMethodOptions.value[0].value;
   paymentVisible.value = true;
 };
 
 const submitPayment = async () => {
   if (!selectedPeriod.value || !paymentRow.value || paymentBusy.value) return;
+  const amount = Number(paymentAmount.value) || 0;
+  if (amount <= 0) {
+    showToast(localize("El monto del pago debe ser mayor que cero"), "error");
+    return;
+  }
+  if (amount > remainingOf(paymentRow.value) + 0.009) {
+    showToast(localize("El monto supera el saldo pendiente"), "error");
+    return;
+  }
+  if (!String(paymentMethod.value || "").trim()) {
+    showToast(localize("Indica la forma de pago"), "error");
+    return;
+  }
   paymentBusy.value = true;
   try {
     const periodId = selectedPeriod.value.id;
@@ -894,7 +1043,11 @@ const submitPayment = async () => {
       `/api/payroll/periods/${periodId}/items/${paymentRow.value.id}/payment`,
       {
         method: "POST",
-        body: JSON.stringify({ reference: paymentReference.value.trim() || null }),
+        body: JSON.stringify({
+          reference: paymentReference.value.trim() || null,
+          amount: Number(paymentAmount.value) || 0,
+          payment_method: paymentMethod.value.trim() || null,
+        }),
       },
     );
     if (!res.ok) throw new Error(await readApiError(res));

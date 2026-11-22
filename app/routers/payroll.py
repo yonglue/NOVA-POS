@@ -1,9 +1,13 @@
-"""工资台账（Nómina）：薪资档案、期间快照、审批治理、逐人付款与 A4 工资单。
+"""工资（Nómina）：薪资档案、法定概念、成本过账、部分付款、现金/银行结算与工资单。
 
-一期边界：不写入 Expense、不进入关账现金箱、不重复计入财务。
+财务闭环口径：
+- 审批 = 权责发生制确认工资成本（工资 + 雇主成本），只进 Finanzas，不碰现金箱；
+- 付款 = 结算应付工资，现金付款进入 Caja 班次，银行付款进入银行渠道；
+- 不再生成 Expense，避免和工资成本重复计入。
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from datetime import datetime
@@ -17,10 +21,21 @@ from sqlmodel import Session, select
 from app.config import UPLOAD_DIR
 from app.database import get_session
 from app.deps import Actor, RequirePermission
-from app.models import PayrollItem, PayrollPeriod, PayrollProfile, StaffUser
+from app.models import (
+    PayrollConcept,
+    PayrollCost,
+    PayrollItem,
+    PayrollItemDetail,
+    PayrollPayment,
+    PayrollPeriod,
+    PayrollProfile,
+    StaffUser,
+)
+from app.services import shifts
 from app.services.audit import log_action
 from app.services.config_service import read_system_settings
 from app.services.doc_pdf import build_payroll_pdf
+from app.services.fx import get_effective_rate
 from app.utils.timezone import VENEZUELA_TZ
 
 router = APIRouter(tags=["工资 Nómina"])
@@ -29,7 +44,11 @@ PERIOD_STATUSES = {"DRAFT", "APPROVED", "PAID"}
 SALARY_TYPES = {"MONTHLY", "BIWEEKLY", "WEEKLY", "DAILY", "HOURLY"}
 PAY_FREQUENCIES = {"MONTHLY", "BIWEEKLY", "WEEKLY"}
 CURRENCIES = {"USD", "VES"}
+CONCEPT_KINDS = {"EMPLOYEE_DEDUCTION", "EMPLOYER_CONTRIBUTION"}
+CONCEPT_CALCULATIONS = {"PERCENT", "FIXED"}
+CONCEPT_BASE_TYPES = {"GROSS", "BASE_SALARY"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+CODE_RE = re.compile(r"^[A-Z0-9_]{2,40}$")
 
 
 class PeriodPayload(BaseModel):
@@ -48,7 +67,8 @@ class ItemUpdatePayload(BaseModel):
     id: int
     base_salary: float = 0
     bonus: float = 0
-    deductions: float = 0
+    deductions: float = 0                 # 兼容旧客户端：无 manual_deductions 时视作手工扣款
+    manual_deductions: Optional[float] = None
     currency: str = "USD"
     bcv_rate: float = 0
     payment_method: Optional[str] = None
@@ -61,6 +81,24 @@ class BulkItemsPayload(BaseModel):
 
 class PaymentPayload(BaseModel):
     reference: Optional[str] = None
+    amount: Optional[float] = None
+    payment_method: Optional[str] = None
+    bcv_rate: Optional[float] = None
+    shift_id: Optional[int] = None
+
+
+class ConceptPayload(BaseModel):
+    code: str
+    name: str
+    kind: str = "EMPLOYEE_DEDUCTION"
+    calculation: str = "PERCENT"
+    base_type: str = "GROSS"
+    value: float = 0
+    cap_amount: float = 0
+    is_active: bool = True
+    effective_from: Optional[str] = None
+    effective_to: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class ProfilePayload(BaseModel):
@@ -76,6 +114,25 @@ class ProfilePayload(BaseModel):
     effective_from: Optional[str] = None
     effective_to: Optional[str] = None
     notes: Optional[str] = None
+
+
+def _normalize_payment_method(value: str | None, currency: str) -> str:
+    method = (value or "").strip().upper()
+    if not method:
+        return ""
+    if method in ("EFECTIVO", "CASH", "CASH_USD", "CASH_BS"):
+        return "CASH_BS" if (currency or "USD").upper() == "VES" else "CASH_USD"
+    if method in ("TRANSFERENCIA", "TRANSFER"):
+        return "TRANSFER"
+    if method in ("PAGO MOVIL", "PAGO_MOVIL", "PAGOMOVIL"):
+        return "PAGO_MOVIL"
+    if method in ("TARJETA", "CARD", "PUNTO"):
+        return "CARD"
+    if method in ("ZELLE",):
+        return "ZELLE"
+    if method in ("USDT",):
+        return "USDT"
+    return method
 
 
 def _now() -> str:
@@ -129,6 +186,258 @@ def _validate_profile_enum(value: str, allowed: set[str], field: str) -> str:
     if normalized not in allowed:
         raise HTTPException(status_code=400, detail=f"{field} inválido")
     return normalized
+
+
+def _concept_applies(concept: PayrollConcept, period_start: str, period_end: str) -> bool:
+    if not concept.is_active:
+        return False
+    if concept.effective_from and concept.effective_from > period_end:
+        return False
+    if concept.effective_to and concept.effective_to < period_start:
+        return False
+    return True
+
+
+def _serialize_concept(concept: PayrollConcept) -> dict:
+    return {
+        "id": concept.id,
+        "code": concept.code,
+        "name": concept.name,
+        "kind": concept.kind,
+        "calculation": concept.calculation,
+        "base_type": concept.base_type,
+        "value": concept.value,
+        "cap_amount": concept.cap_amount,
+        "is_active": concept.is_active,
+        "effective_from": concept.effective_from,
+        "effective_to": concept.effective_to,
+        "notes": concept.notes,
+        "updated_by": concept.updated_by,
+        "updated_at": concept.updated_at,
+        "created_at": concept.created_at,
+    }
+
+
+def _snapshot_concepts(session: Session, period_start: str, period_end: str) -> list[dict]:
+    concepts = session.exec(
+        select(PayrollConcept).order_by(PayrollConcept.kind, PayrollConcept.code)
+    ).all()
+    return [
+        _serialize_concept(concept)
+        for concept in concepts
+        if _concept_applies(concept, period_start, period_end)
+    ]
+
+
+def _period_concepts(period: PayrollPeriod) -> list[dict]:
+    try:
+        raw = json.loads(period.concept_snapshot_json or "[]")
+    except Exception:
+        return []
+    return raw if isinstance(raw, list) else []
+
+
+def _recalculate_item(session: Session, item: PayrollItem, concepts: list[dict]) -> None:
+    """按本期概念快照重算员工扣款、雇主成本、总成本与实发。"""
+    gross = round(float(item.base_salary or 0) + float(item.bonus or 0), 2)
+    manual = round(float(item.manual_deductions or 0), 2)
+    employee_total = 0.0
+    employer_total = 0.0
+
+    old_details = session.exec(
+        select(PayrollItemDetail).where(PayrollItemDetail.item_id == item.id)
+    ).all()
+    for detail in old_details:
+        session.delete(detail)
+
+    for concept in concepts:
+        calculation = (concept.get("calculation") or "PERCENT").upper()
+        base_type = (concept.get("base_type") or "GROSS").upper()
+        rate = float(concept.get("value") or 0)
+        cap = float(concept.get("cap_amount") or 0)
+        base_amount = gross if base_type == "GROSS" else float(item.base_salary or 0)
+        if cap > 0:
+            base_amount = min(base_amount, cap)
+        if calculation == "FIXED":
+            amount = rate
+        else:
+            amount = base_amount * rate / 100.0
+        amount = round(max(amount, 0.0), 2)
+        if amount <= 0:
+            continue
+        kind = (concept.get("kind") or "EMPLOYEE_DEDUCTION").upper()
+        if kind == "EMPLOYER_CONTRIBUTION":
+            employer_total += amount
+        else:
+            employee_total += amount
+        session.add(
+            PayrollItemDetail(
+                item_id=item.id,
+                concept_id=concept.get("id"),
+                concept_code=concept.get("code") or "CONCEPT",
+                concept_name=concept.get("name") or concept.get("code") or "Concepto",
+                kind=kind,
+                calculation=calculation,
+                base_type=base_type,
+                rate=rate,
+                base_amount=round(base_amount, 2),
+                amount=amount,
+                currency=item.currency,
+            )
+        )
+
+    item.gross_salary = gross
+    item.deductions = round(manual + employee_total, 2)
+    item.employer_contributions = round(employer_total, 2)
+    item.total_cost = round(gross + employer_total, 2)
+    item.net_salary = round(gross - item.deductions, 2)
+
+
+def _serialize_detail(detail: PayrollItemDetail) -> dict:
+    return {
+        "id": detail.id,
+        "concept_id": detail.concept_id,
+        "concept_code": detail.concept_code,
+        "concept_name": detail.concept_name,
+        "kind": detail.kind,
+        "calculation": detail.calculation,
+        "base_type": detail.base_type,
+        "rate": detail.rate,
+        "base_amount": detail.base_amount,
+        "amount": detail.amount,
+        "currency": detail.currency,
+    }
+
+
+def _money_in_usd(amount: float, currency: str, rate: float) -> float:
+    amount = float(amount or 0)
+    if (currency or "USD").upper() == "VES":
+        return round(amount / rate, 2) if rate else 0.0
+    return round(amount, 2)
+
+
+def _post_period_cost(
+    session: Session,
+    period: PayrollPeriod,
+    actor: Actor,
+    *,
+    items: Optional[list[PayrollItem]] = None,
+) -> PayrollCost:
+    """审批时按权责发生制过账；重复调用返回当前有效版本。"""
+    current = session.exec(
+        select(PayrollCost)
+        .where(PayrollCost.period_id == period.id, PayrollCost.status == "POSTED")
+        .order_by(PayrollCost.version.desc())
+    ).first()
+    if current:
+        return current
+
+    if items is None:
+        items = session.exec(
+            select(PayrollItem).where(PayrollItem.period_id == period.id)
+        ).all()
+    if not items:
+        raise HTTPException(status_code=400, detail="El período no tiene empleados")
+
+    try:
+        default_rate = float(get_effective_rate().rate or 0)
+    except Exception:
+        default_rate = 0.0
+    if default_rate <= 0:
+        default_rate = max(float(item.bcv_rate or 0) for item in items)
+
+    gross_usd = bonus_usd = employee_deductions_usd = employer_usd = net_usd = total_usd = total_ves = 0.0
+    for item in items:
+        rate = float(item.bcv_rate or 0) or default_rate
+        if not item.gross_salary:
+            item.gross_salary = round(float(item.base_salary or 0) + float(item.bonus or 0), 2)
+            item.total_cost = round(item.gross_salary + float(item.employer_contributions or 0), 2)
+            session.add(item)
+        gross = round(float(item.gross_salary or 0), 2)
+        bonus = round(float(item.bonus or 0), 2)
+        deductions = round(float(item.deductions or 0), 2)
+        employer = round(float(item.employer_contributions or 0), 2)
+        net = round(float(item.net_salary or 0), 2)
+        gross_usd += _money_in_usd(gross, item.currency, rate)
+        bonus_usd += _money_in_usd(bonus, item.currency, rate)
+        employee_deductions_usd += _money_in_usd(deductions, item.currency, rate)
+        employer_usd += _money_in_usd(employer, item.currency, rate)
+        net_usd += _money_in_usd(net, item.currency, rate)
+        total_usd += _money_in_usd(gross + employer, item.currency, rate)
+        if (item.currency or "USD").upper() == "VES":
+            total_ves += gross + employer
+        else:
+            total_ves += (gross + employer) * rate
+
+    version = int(session.exec(
+        select(PayrollCost.version)
+        .where(PayrollCost.period_id == period.id)
+        .order_by(PayrollCost.version.desc())
+    ).first() or 0) + 1
+    cost = PayrollCost(
+        period_id=period.id,
+        version=version,
+        status="POSTED",
+        gross_salary_usd=round(gross_usd, 2),
+        bonus_usd=round(bonus_usd, 2),
+        employee_deductions_usd=round(employee_deductions_usd, 2),
+        employer_contributions_usd=round(employer_usd, 2),
+        net_payable_usd=round(net_usd, 2),
+        total_cost_usd=round(total_usd, 2),
+        total_cost_ves=round(total_ves, 2),
+        bcv_rate=round(default_rate, 4),
+        posted_at=_now(),
+        posted_by=actor.username,
+    )
+    session.add(cost)
+    period.cost_status = "POSTED"
+    period.cost_total_usd = cost.total_cost_usd
+    period.cost_total_ves = cost.total_cost_ves
+    period.cost_posted_at = cost.posted_at
+    period.cost_posted_by = actor.username
+    session.add(period)
+    return cost
+
+
+def _reverse_period_cost(session: Session, period: PayrollPeriod, actor: Actor, reason: str) -> None:
+    current = session.exec(
+        select(PayrollCost)
+        .where(PayrollCost.period_id == period.id, PayrollCost.status == "POSTED")
+        .order_by(PayrollCost.version.desc())
+    ).first()
+    if current:
+        current.status = "REVERSED"
+        current.reversed_at = _now()
+        current.reversed_by = actor.username
+        current.reversal_reason = reason
+        session.add(current)
+    period.cost_status = "REVERSED"
+    session.add(period)
+
+
+def _serialize_cost(cost: PayrollCost, period: PayrollPeriod) -> dict:
+    return {
+        "id": cost.id,
+        "period_id": period.id,
+        "version": cost.version,
+        "status": cost.status,
+        "cost_date": period.period_end,
+        "period_start": period.period_start,
+        "period_end": period.period_end,
+        "gross_salary_usd": cost.gross_salary_usd,
+        "bonus_usd": cost.bonus_usd,
+        "employee_deductions_usd": cost.employee_deductions_usd,
+        "employer_contributions_usd": cost.employer_contributions_usd,
+        "net_payable_usd": cost.net_payable_usd,
+        "total_cost_usd": cost.total_cost_usd,
+        "total_cost_ves": cost.total_cost_ves,
+        "bcv_rate": cost.bcv_rate,
+        "posted_at": cost.posted_at,
+        "posted_by": cost.posted_by,
+        "reversed_at": cost.reversed_at,
+        "reversed_by": cost.reversed_by,
+        "reversal_reason": cost.reversal_reason,
+    }
 
 
 def _profile_applies(profile: PayrollProfile, period_start: str, period_end: str) -> bool:
@@ -211,6 +520,11 @@ def _period_summary(session: Session, period: PayrollPeriod) -> dict:
         "reopen_reason": period.reopen_reason,
         "reopened_by": period.reopened_by,
         "reopened_at": period.reopened_at,
+        "cost_status": period.cost_status,
+        "cost_total_usd": period.cost_total_usd,
+        "cost_total_ves": period.cost_total_ves,
+        "cost_posted_at": period.cost_posted_at,
+        "cost_posted_by": period.cost_posted_by,
         "items_count": count,
         "paid_count": paid_count,
         "unpaid_count": count - paid_count,
@@ -237,7 +551,11 @@ def _serialize_item(item: PayrollItem) -> dict:
         "snapshot_at": item.snapshot_at,
         "base_salary": item.base_salary,
         "bonus": item.bonus,
+        "gross_salary": item.gross_salary,
         "deductions": item.deductions,
+        "manual_deductions": item.manual_deductions,
+        "employer_contributions": item.employer_contributions,
+        "total_cost": item.total_cost,
         "net_salary": item.net_salary,
         "currency": item.currency,
         "bcv_rate": item.bcv_rate,
@@ -248,6 +566,40 @@ def _serialize_item(item: PayrollItem) -> dict:
         "paid_by": item.paid_by,
         "payment_reference": item.payment_reference,
         "notes": item.notes,
+    }
+
+
+def _serialize_item_full(session: Session, item: PayrollItem) -> dict:
+    details = session.exec(
+        select(PayrollItemDetail)
+        .where(PayrollItemDetail.item_id == item.id)
+        .order_by(PayrollItemDetail.id)
+    ).all()
+    payments = session.exec(
+        select(PayrollPayment)
+        .where(PayrollPayment.item_id == item.id)
+        .order_by(PayrollPayment.id)
+    ).all()
+    return {
+        **_serialize_item(item),
+        "details": [_serialize_detail(detail) for detail in details],
+        "payments": [
+            {
+                "id": payment.id,
+                "amount": payment.amount,
+                "currency": payment.currency,
+                "amount_usd": payment.amount_usd,
+                "payment_method": payment.payment_method,
+                "reference": payment.reference,
+                "paid_at": payment.paid_at,
+                "paid_by": payment.paid_by,
+                "shift_id": payment.shift_id,
+                "affects_cash": payment.affects_cash,
+                "status": payment.status,
+            }
+            for payment in payments
+        ],
+        "remaining_amount": round(float(item.net_salary or 0) - float(item.paid_amount or 0), 2),
     }
 
 
@@ -341,6 +693,189 @@ def upsert_profile(
     return _serialize_profile(staff, profile)
 
 
+def _concept_values(payload: ConceptPayload) -> dict:
+    code = (payload.code or "").strip().upper()
+    if not CODE_RE.match(code):
+        raise HTTPException(
+            status_code=400,
+            detail="Código inválido: usa 2-40 caracteres A-Z, 0-9 o guion bajo",
+        )
+    name = _text(payload.name, 120)
+    if not name:
+        raise HTTPException(status_code=400, detail="Indica el nombre del concepto")
+    kind = (payload.kind or "").upper()
+    if kind not in CONCEPT_KINDS:
+        raise HTTPException(status_code=400, detail="Tipo de concepto inválido")
+    calculation = (payload.calculation or "").upper()
+    if calculation not in CONCEPT_CALCULATIONS:
+        raise HTTPException(status_code=400, detail="Cálculo inválido")
+    base_type = (payload.base_type or "").upper()
+    if base_type not in CONCEPT_BASE_TYPES:
+        raise HTTPException(status_code=400, detail="Base de cálculo inválida")
+    value = _money(payload.value, "Valor")
+    if calculation == "PERCENT" and value > 100:
+        raise HTTPException(status_code=400, detail="El porcentaje no puede superar 100")
+    cap_amount = _money(payload.cap_amount, "Tope")
+    effective_from = _optional_date(payload.effective_from, "Vigencia desde")
+    effective_to = _optional_date(payload.effective_to, "Vigencia hasta")
+    if effective_from and effective_to and effective_from > effective_to:
+        raise HTTPException(status_code=400, detail="La vigencia inicial no puede ser posterior a la final")
+    return {
+        "code": code,
+        "name": name,
+        "kind": kind,
+        "calculation": calculation,
+        "base_type": base_type,
+        "value": value,
+        "cap_amount": cap_amount,
+        "is_active": bool(payload.is_active),
+        "effective_from": effective_from,
+        "effective_to": effective_to,
+        "notes": _text(payload.notes, 2000),
+    }
+
+
+@router.get("/api/payroll/concepts")
+def list_concepts(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("payroll:view")),
+):
+    return [
+        _serialize_concept(concept)
+        for concept in session.exec(
+            select(PayrollConcept).order_by(PayrollConcept.kind, PayrollConcept.code)
+        ).all()
+    ]
+
+
+@router.post("/api/payroll/concepts")
+def create_concept(
+    payload: ConceptPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("payroll:manage")),
+):
+    values = _concept_values(payload)
+    existing = session.exec(
+        select(PayrollConcept).where(PayrollConcept.code == values["code"])
+    ).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Ya existe un concepto con este código")
+    concept = PayrollConcept(**values, updated_by=actor.username)
+    session.add(concept)
+    session.commit()
+    session.refresh(concept)
+    try:
+        log_action(
+            session=session,
+            username=actor.username,
+            role=getattr(actor, "role", "user"),
+            action="CREATE_PAYROLL_CONCEPT",
+            details=f"{concept.code} · {concept.kind} · {concept.calculation} {concept.value}",
+        )
+    except Exception:
+        pass
+    return _serialize_concept(concept)
+
+
+@router.put("/api/payroll/concepts/{concept_id}")
+def update_concept(
+    concept_id: int,
+    payload: ConceptPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("payroll:manage")),
+):
+    concept = session.get(PayrollConcept, concept_id)
+    if not concept:
+        raise HTTPException(status_code=404, detail="Concepto no encontrado")
+    values = _concept_values(payload)
+    duplicate = session.exec(
+        select(PayrollConcept).where(
+            PayrollConcept.code == values["code"],
+            PayrollConcept.id != concept_id,
+        )
+    ).first()
+    if duplicate:
+        raise HTTPException(status_code=400, detail="Ya existe un concepto con este código")
+    for key, value in values.items():
+        setattr(concept, key, value)
+    concept.updated_by = actor.username
+    concept.updated_at = _now()
+    session.add(concept)
+    session.commit()
+    session.refresh(concept)
+    try:
+        log_action(
+            session=session,
+            username=actor.username,
+            role=getattr(actor, "role", "user"),
+            action="UPDATE_PAYROLL_CONCEPT",
+            details=f"{concept.code} · activo={concept.is_active}",
+        )
+    except Exception:
+        pass
+    return _serialize_concept(concept)
+
+
+@router.delete("/api/payroll/concepts/{concept_id}")
+def delete_concept(
+    concept_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("payroll:manage")),
+):
+    concept = session.get(PayrollConcept, concept_id)
+    if not concept:
+        raise HTTPException(status_code=404, detail="Concepto no encontrado")
+    used = session.exec(
+        select(PayrollItemDetail.id).where(PayrollItemDetail.concept_id == concept_id)
+    ).first()
+    if used:
+        raise HTTPException(
+            status_code=400,
+            detail="El concepto ya está usado en un período; desactívalo en lugar de eliminarlo",
+        )
+    session.delete(concept)
+    session.commit()
+    try:
+        log_action(
+            session=session,
+            username=actor.username,
+            role=getattr(actor, "role", "user"),
+            action="DELETE_PAYROLL_CONCEPT",
+            details=concept.code,
+        )
+    except Exception:
+        pass
+    return {"status": "success"}
+
+
+@router.get("/api/payroll/costs")
+def list_payroll_costs(
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("financial:view")),
+):
+    """财务口径：只返回当前有效的权责发生制工资成本，供 Finanzas 汇总。"""
+    if bool(start_date) != bool(end_date):
+        raise HTTPException(status_code=400, detail="Indica ambas fechas")
+    if start_date and end_date:
+        _validate_dates(start_date, end_date)
+    costs = session.exec(
+        select(PayrollCost)
+        .where(PayrollCost.status == "POSTED")
+        .order_by(PayrollCost.period_id.desc(), PayrollCost.version.desc())
+    ).all()
+    result = []
+    for cost in costs:
+        period = session.get(PayrollPeriod, cost.period_id)
+        if not period:
+            continue
+        if start_date and not (period.period_start <= end_date and period.period_end >= start_date):
+            continue
+        result.append(_serialize_cost(cost, period))
+    return result
+
+
 @router.get("/api/payroll/periods")
 def list_periods(
     session: Session = Depends(get_session),
@@ -391,12 +926,14 @@ def create_period(
             detail="No hay perfiles salariales activos para este período. Configura al menos un empleado.",
         )
 
+    concept_snapshot = _snapshot_concepts(session, payload.period_start, payload.period_end)
     period = PayrollPeriod(
         period_start=payload.period_start,
         period_end=payload.period_end,
         status="DRAFT",
         note=(payload.note or "").strip() or None,
         created_by=actor.username,
+        concept_snapshot_json=json.dumps(concept_snapshot, ensure_ascii=False),
     )
     session.add(period)
     session.commit()
@@ -408,28 +945,33 @@ def create_period(
         if not staff:
             continue
         base_salary = round(float(profile.base_salary or 0), 2)
-        session.add(
-            PayrollItem(
-                period_id=period.id,
-                staff_id=staff.id,
-                staff_username=staff.username,
-                staff_full_name=getattr(staff, "full_name", None),
-                salary_profile_id=profile.id,
-                salary_type=profile.salary_type,
-                pay_frequency=profile.pay_frequency,
-                profile_base_salary=base_salary,
-                snapshot_at=snapshot_at,
-                base_salary=base_salary,
-                bonus=0,
-                deductions=0,
-                net_salary=base_salary,
-                currency=profile.currency,
-                bcv_rate=0,
-                payment_method=profile.payment_method,
-                payment_status="UNPAID",
-                paid_amount=0,
-            )
+        item = PayrollItem(
+            period_id=period.id,
+            staff_id=staff.id,
+            staff_username=staff.username,
+            staff_full_name=getattr(staff, "full_name", None),
+            salary_profile_id=profile.id,
+            salary_type=profile.salary_type,
+            pay_frequency=profile.pay_frequency,
+            profile_base_salary=base_salary,
+            snapshot_at=snapshot_at,
+            base_salary=base_salary,
+            bonus=0,
+            deductions=0,
+            manual_deductions=0,
+            gross_salary=base_salary,
+            employer_contributions=0,
+            total_cost=base_salary,
+            net_salary=base_salary,
+            currency=profile.currency,
+            bcv_rate=0,
+            payment_method=profile.payment_method,
+            payment_status="UNPAID",
+            paid_amount=0,
         )
+        session.add(item)
+        session.flush()
+        _recalculate_item(session, item, concept_snapshot)
     session.commit()
 
     try:
@@ -464,7 +1006,7 @@ def get_period(
         .order_by(PayrollItem.staff_username)
     ).all()
     data = _period_summary(session, period)
-    data["items"] = [_serialize_item(item) for item in items]
+    data["items"] = [_serialize_item_full(session, item) for item in items]
     return data
 
 
@@ -495,6 +1037,7 @@ def update_period_status(
         period.status = "APPROVED"
         period.approved_by = actor.username
         period.approved_at = _now()
+        _post_period_cost(session, period, actor, items=items)
         action = "APPROVE_PAYROLL_PERIOD"
         detail = f"Nómina #{period.id}: aprobada por {actor.username}"
     elif period.status == "APPROVED" and target == "DRAFT":
@@ -513,6 +1056,7 @@ def update_period_status(
         period.reopened_at = _now()
         period.approved_by = None
         period.approved_at = None
+        _reverse_period_cost(session, period, actor, reason)
         action = "REOPEN_PAYROLL_PERIOD"
         detail = f"Nómina #{period.id}: reabierta por {actor.username}. Motivo: {reason}"
     elif target == "PAID":
@@ -571,15 +1115,23 @@ def update_period_items(
         currency = _validate_currency(row.currency)
         base = _money(row.base_salary, "Sueldo base")
         bonus = _money(row.bonus, "Bono")
-        deductions = _money(row.deductions, "Deducciones")
+        manual_deductions = _money(
+            row.manual_deductions if row.manual_deductions is not None else row.deductions,
+            "Deducciones",
+        )
         item.base_salary = base
         item.bonus = bonus
-        item.deductions = deductions
-        item.net_salary = round(base + bonus - deductions, 2)
+        item.manual_deductions = manual_deductions
         item.currency = currency
         item.bcv_rate = _money(row.bcv_rate, "Tasa BCV")
         item.payment_method = _text(row.payment_method, 40)
         item.notes = _text(row.notes, 2000)
+        _recalculate_item(session, item, _period_concepts(period))
+        if item.net_salary < 0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"El neto de @{item.staff_username} no puede ser negativo",
+            )
         session.add(item)
 
     session.commit()
@@ -615,14 +1167,85 @@ def register_item_payment(
     item = session.get(PayrollItem, item_id)
     if not item or item.period_id != period_id:
         raise HTTPException(status_code=404, detail="Empleado no encontrado en este período")
-    if item.payment_status == "PAID":
-        return {"period": _period_summary(session, period), "item": _serialize_item(item)}
+    net = round(float(item.net_salary or 0), 2)
+    paid = round(float(item.paid_amount or 0), 2)
+    remaining = round(net - paid, 2)
+    if remaining <= 0:
+        return {
+            "period": _period_summary(session, period),
+            "item": _serialize_item_full(session, item),
+            "payment": None,
+        }
 
-    item.payment_status = "PAID"
-    item.paid_amount = round(float(item.net_salary or 0), 2)
+    # 旧版已审批但未过账的周期，在首次付款前补记成本；新周期审批时已过账。
+    if period.cost_status != "POSTED":
+        _post_period_cost(session, period, actor)
+
+    amount = remaining if payload.amount is None else _money(payload.amount, "Monto de pago")
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="El monto del pago debe ser mayor que cero")
+    if amount > remaining + 0.009:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El monto supera el saldo pendiente ({item.currency} {remaining:.2f})",
+        )
+
+    payment_method = _normalize_payment_method(
+        _text(payload.payment_method or item.payment_method, 40), item.currency
+    )
+    if not payment_method:
+        raise HTTPException(status_code=400, detail="Indica la forma de pago")
+
+    bcv_rate = float(payload.bcv_rate or item.bcv_rate or 0)
+    if bcv_rate <= 0:
+        try:
+            bcv_rate = float(get_effective_rate().rate or 0)
+        except Exception:
+            bcv_rate = 0.0
+    if (item.currency or "USD").upper() == "VES" and bcv_rate <= 0:
+        raise HTTPException(status_code=400, detail="Indica la tasa BCV para pagos en bolívares")
+
+    affects_cash = payment_method in ("CASH_USD", "CASH_BS")
+    shift = None
+    if affects_cash:
+        shift = shifts.get_open_shift(session, actor.username)
+        if payload.shift_id and (not shift or shift.id != payload.shift_id):
+            raise HTTPException(
+                status_code=400,
+                detail="El pago en efectivo debe usar tu propia caja abierta",
+            )
+        if not shift:
+            raise HTTPException(
+                status_code=400,
+                detail="Abre una caja antes de registrar un pago en efectivo",
+            )
+
+    amount_usd = _money_in_usd(amount, item.currency, bcv_rate)
+    payment = PayrollPayment(
+        period_id=period.id,
+        item_id=item.id,
+        staff_id=item.staff_id,
+        staff_username=item.staff_username,
+        amount=amount,
+        currency=item.currency,
+        amount_usd=amount_usd,
+        bcv_rate=round(bcv_rate, 4),
+        payment_method=payment_method,
+        reference=_text(payload.reference, 120),
+        shift_id=shift.id if shift else None,
+        affects_cash=affects_cash,
+        status="ACTIVE",
+        paid_at=_now(),
+        paid_by=actor.username,
+    )
+    session.add(payment)
+
+    item.paid_amount = round(paid + amount, 2)
     item.paid_at = _now()
     item.paid_by = actor.username
-    item.payment_reference = _text(payload.reference, 120)
+    item.payment_reference = payment.reference
+    item.payment_method = payment_method
+    item.payment_status = "PAID" if item.paid_amount >= net - 0.009 else "PARTIAL"
     session.add(item)
 
     items = session.exec(
@@ -635,6 +1258,7 @@ def register_item_payment(
         session.add(period)
 
     session.commit()
+    session.refresh(payment)
 
     try:
         log_action(
@@ -644,13 +1268,28 @@ def register_item_payment(
             action="PAY_PAYROLL_ITEM",
             details=(
                 f"Nómina #{period.id} · @{item.staff_username}: "
-                f"{item.currency} {item.paid_amount:.2f} · ref={item.payment_reference or '-'}"
+                f"{item.currency} {amount:.2f} · {payment_method} · "
+                f"saldo={max(net - item.paid_amount, 0):.2f} · ref={payment.reference or '-'}"
             ),
         )
     except Exception:
         pass
 
-    return {"period": _period_summary(session, period), "item": _serialize_item(item)}
+    return {
+        "period": _period_summary(session, period),
+        "item": _serialize_item_full(session, item),
+        "payment": {
+            "id": payment.id,
+            "amount": payment.amount,
+            "currency": payment.currency,
+            "amount_usd": payment.amount_usd,
+            "payment_method": payment.payment_method,
+            "reference": payment.reference,
+            "paid_at": payment.paid_at,
+            "shift_id": payment.shift_id,
+            "affects_cash": payment.affects_cash,
+        },
+    }
 
 
 @router.get("/api/payroll/periods/{period_id}/pdf")

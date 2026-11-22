@@ -609,6 +609,14 @@ class PayrollPeriod(SQLModel, table=True):
     reopen_reason: Optional[str] = Field(default=None, sa_column=Column(Text))
     reopened_by: Optional[str] = Field(default=None, max_length=120)
     reopened_at: Optional[str] = Field(default=None, max_length=20)
+    # 建期时锁定本期的法定概念快照；之后改概念不影响已建周期。
+    concept_snapshot_json: Optional[str] = Field(default=None, sa_column=Column(Text))
+    # 审批即按权责发生制过账工资成本，付款只做结算。
+    cost_status: str = Field(default="NONE", max_length=12)  # NONE / POSTED / REVERSED
+    cost_total_usd: float = Field(default=0.0)
+    cost_total_ves: float = Field(default=0.0)
+    cost_posted_at: Optional[str] = Field(default=None, max_length=20)
+    cost_posted_by: Optional[str] = Field(default=None, max_length=120)
 
 
 class PayrollItem(SQLModel, table=True):
@@ -626,17 +634,119 @@ class PayrollItem(SQLModel, table=True):
     snapshot_at: Optional[str] = Field(default=None, max_length=20)
     base_salary: float = Field(default=0.0)
     bonus: float = Field(default=0.0)
+    # deductions 是员工扣款合计（法定概念 + 手工其他扣款）。
     deductions: float = Field(default=0.0)
+    manual_deductions: float = Field(default=0.0)
+    gross_salary: float = Field(default=0.0)
+    employer_contributions: float = Field(default=0.0)
+    total_cost: float = Field(default=0.0)
     net_salary: float = Field(default=0.0)
     currency: str = Field(default="USD", max_length=8)      # USD / VES
     bcv_rate: float = Field(default=0.0)                    # 发放日 BCV 快照
     payment_method: Optional[str] = Field(default=None, max_length=40)
-    payment_status: str = Field(default="UNPAID", max_length=12)  # UNPAID / PAID
+    payment_status: str = Field(default="UNPAID", max_length=12)  # UNPAID / PARTIAL / PAID
     paid_amount: float = Field(default=0.0)
     paid_at: Optional[str] = Field(default=None, max_length=20)
     paid_by: Optional[str] = Field(default=None, max_length=120)
     payment_reference: Optional[str] = Field(default=None, max_length=120)
     notes: Optional[str] = Field(default=None, sa_column=Column(Text))
+
+
+class PayrollConcept(SQLModel, table=True):
+    """可配置的工资法定概念：员工扣款或雇主成本。"""
+
+    __tablename__ = "payroll_concept"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(unique=True, index=True, max_length=40)
+    name: str = Field(max_length=120)
+    kind: str = Field(default="EMPLOYEE_DEDUCTION", max_length=24)  # EMPLOYEE_DEDUCTION / EMPLOYER_CONTRIBUTION
+    calculation: str = Field(default="PERCENT", max_length=12)      # PERCENT / FIXED
+    base_type: str = Field(default="GROSS", max_length=20)          # GROSS / BASE_SALARY
+    value: float = Field(default=0.0)                                # 百分比或固定金额
+    cap_amount: float = Field(default=0.0)                          # 计费上限，0 = 不封顶
+    is_active: bool = Field(default=True)
+    effective_from: Optional[str] = Field(default=None, max_length=10)
+    effective_to: Optional[str] = Field(default=None, max_length=10)
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text))
+    updated_by: Optional[str] = Field(default=None, max_length=120)
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+    updated_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+
+
+class PayrollItemDetail(SQLModel, table=True):
+    """员工明细上的概念计算快照，保留费率、基数与金额，便于审计。"""
+
+    __tablename__ = "payroll_item_detail"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    item_id: int = Field(foreign_key="payroll_item.id", index=True)
+    concept_id: Optional[int] = Field(default=None, index=True)
+    concept_code: str = Field(max_length=40)
+    concept_name: str = Field(max_length=120)
+    kind: str = Field(max_length=24)
+    calculation: str = Field(default="PERCENT", max_length=12)
+    base_type: str = Field(default="GROSS", max_length=20)
+    rate: float = Field(default=0.0)
+    base_amount: float = Field(default=0.0)
+    amount: float = Field(default=0.0)
+    currency: str = Field(default="USD", max_length=8)
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+
+
+class PayrollCost(SQLModel, table=True):
+    """权责发生制工资成本过账；重开时旧记录 REVERSED，再审批生成新版本。"""
+
+    __tablename__ = "payroll_cost"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    period_id: int = Field(foreign_key="payroll_period.id", index=True)
+    version: int = Field(default=1)
+    status: str = Field(default="POSTED", max_length=12)  # POSTED / REVERSED
+    gross_salary_usd: float = Field(default=0.0)
+    bonus_usd: float = Field(default=0.0)
+    employee_deductions_usd: float = Field(default=0.0)
+    employer_contributions_usd: float = Field(default=0.0)
+    net_payable_usd: float = Field(default=0.0)
+    total_cost_usd: float = Field(default=0.0)
+    total_cost_ves: float = Field(default=0.0)
+    bcv_rate: float = Field(default=0.0)
+    posted_at: str = Field(default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M"))
+    posted_by: Optional[str] = Field(default=None, max_length=120)
+    reversed_at: Optional[str] = Field(default=None, max_length=20)
+    reversed_by: Optional[str] = Field(default=None, max_length=120)
+    reversal_reason: Optional[str] = Field(default=None, sa_column=Column(Text))
+
+
+class PayrollPayment(SQLModel, table=True):
+    """实际付款流水：现金付款关联班次并进入现金箱，银行付款只进银行渠道。"""
+
+    __tablename__ = "payroll_payment"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    period_id: int = Field(foreign_key="payroll_period.id", index=True)
+    item_id: int = Field(foreign_key="payroll_item.id", index=True)
+    staff_id: Optional[int] = Field(default=None, index=True)
+    staff_username: str = Field(max_length=120)
+    amount: float = Field(default=0.0)
+    currency: str = Field(default="USD", max_length=8)
+    amount_usd: float = Field(default=0.0)
+    bcv_rate: float = Field(default=0.0)
+    payment_method: str = Field(max_length=40)
+    reference: Optional[str] = Field(default=None, max_length=120)
+    shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
+    affects_cash: bool = Field(default=False)
+    status: str = Field(default="ACTIVE", max_length=12)  # ACTIVE / VOID
+    paid_at: str = Field(default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M"))
+    paid_by: Optional[str] = Field(default=None, max_length=120)
+    # UTC naive，用于日结/班次的时间窗口。
+    created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 __all__ = [
@@ -660,6 +770,10 @@ __all__ = [
     "PayrollProfile",
     "PayrollPeriod",
     "PayrollItem",
+    "PayrollConcept",
+    "PayrollItemDetail",
+    "PayrollCost",
+    "PayrollPayment",
 ]
 
 
@@ -728,24 +842,3 @@ class AuditLog(SQLModel, table=True):
     created_at: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
     )
-
-
-__all__ = [
-    "ALL_PERMISSIONS",
-    "Product",
-    "InventoryTransaction",
-    "Client",
-    "ClientPaymentRecord",
-    "Supplier",
-    "PurchaseOrder",
-    "Order",
-    "OrderItem",
-    "QuotationRecord",
-    "CashRegisterSession",
-    "AdminUser",
-    "StaffUser",
-    "AuditLog",
-    "HeldOrder",
-    "Expense",
-    "SystemSettings",
-]

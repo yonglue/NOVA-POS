@@ -3,11 +3,24 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.7.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.8.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（Nómina 第二层：权责发生制成本 + 法定项目 + 部分付款）
+把工资从“台账 + 付款状态”推进到专业财务闭环：
+- 新增 `PayrollConcept`：法定员工扣款与雇主缴费可配置，支持百分比/固定金额、工资总额/基本工资基数、基数上限、有效期和启停；建期时快照费率，后续改概念不回溯已建周期。
+- 新增 `PayrollItemDetail` 保存逐人概念计算快照；`PayrollItem` 增加 `manual_deductions`、`gross_salary`、`employer_contributions`、`total_cost`，`deductions` 改为“法定 + 手工”合计，付款状态增加 `PARTIAL`。
+- 审批 `DRAFT→APPROVED` 时按权责发生制过账 `PayrollCost`（工资总额 + 雇主缴费），只进 Finanzas 和财务导出；重开冲销当前版本，再次审批生成新版本。工资不再写 `Expense`，避免重复计入。
+- 新增 `PayrollPayment` 付款流水：支持部分付款、金额/付款方式/参考号，现金必须绑定本人 OPEN 班次并扣现金渠道，非现金扣对应渠道；全部员工付完才把期间置 `PAID`。付款方式统一规范为 `CASH_USD/CASH_BS/TRANSFER/PAGO_MOVIL/CARD/ZELLE/USDT`。
+- Finanzas 增加 `Costo de Nómina` KPI 与 `total_payroll_cost_usd`，净利润扣除工资成本；财务导出增加工资成本行。Caja 班次汇总增加 `total_payroll_usd`，净利润扣实际工资付款，日常费用仍单列。
+- Nómina 前端新增 **Conceptos** 页签，明细增加法定扣款、雇主缴费、企业总成本列和成本状态徽标；付款弹窗增加本次金额、付款方式下拉、`Neto/Pagado/Saldo` 摘要。
+- 工资单 PDF 增加 `Aportes`、`Costo total` 列和成本汇总。
+- 修复 `shift_summary` 净现金流在工资付款扣减时引用未初始化变量的运行时错误。
+- 迁移 `d9a5b3e7f2c4` 接在 `c8f4a2d6e1b3` 之后，已在隔离 SQLite 验证 upgrade/downgrade，并应用到本地 PostgreSQL 业务库，为当前单头。
+- 后端全量 `369 passed, 4 skipped`；前端构建通过，包体积预算调整到 735 KB（实际 728.1 KB）。
 
 ## 2026-11-22（Nómina 建期选人 + 员工入口）
 - `POST /api/payroll/periods` 新增可选 `staff_ids`：只快照勾选员工；空数组、未知员工或未配置/失效档案返回 400。
