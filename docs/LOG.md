@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-22（E2E 固化：报表 + 收银）
+新增独立 Playwright 套件 `frontend/playwright.reportes.config.js`：自动启动隔离 SQLite 后端 `:8010` 与前端 `:5180`，种子覆盖商品、采购收货、客户欠款、供应商应付、支出、收银班次、赊账/现金销售与审计流水。
+`frontend/e2e/reportes-cashier.spec.js` 覆盖 9 模块切换与筛选、XLSX 导出、销售员→商品明细、采购/库存/客户/供应商/班次/支出/审计钻取、Resumen Top 商品→库存、西/中/英无 JSON 泄漏，以及仅 `pos:access + pos:checkout` 的收银员本人班次、逐笔流水和 PDF 打印。
+运行：`cd frontend && npm run e2e:reportes`。当前 `4 passed`，每次启动自动删除并重建 `/tmp/tos-erp-reportes-e2e.db`，不影响本地业务库。
+
 ## 2026-11-22（收银本人历史 + 报表回归）
 新增 `GET /api/pos/shifts/mine`：只按当前账号的 `operator/opened_by/closed_by` 返回本人班次，支持日期、状态与分页上限；`pos:checkout` 即可访问，后台 `/api/pos/shifts` 仍需 `shift:report`。
 POS「Caja」弹窗拆为「Turno actual / Mis turnos」两页签，新增 `PosShiftHistory.vue`：近 30 天日期范围 + Hoy、本人班次表、行内展开逐笔流水、A4 流水打印；补齐西/中/英词条。

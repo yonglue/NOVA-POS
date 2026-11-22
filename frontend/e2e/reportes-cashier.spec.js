@@ -1,0 +1,159 @@
+import { test, expect } from '@playwright/test';
+
+const ADMIN = { user: 'e2e_report_admin', pass: 'E2eReportAdmin2026' };
+const CASHIER = { user: 'e2e_report_cashier', pass: 'E2eCashier2026' };
+
+const SECTIONS = [
+  ['sales', 'Ventas'],
+  ['purchases', 'Compras'],
+  ['inventory', 'Inventario'],
+  ['clients', 'Clientes'],
+  ['suppliers', 'Proveedores'],
+  ['cash', 'Caja'],
+  ['expenses', 'Gastos'],
+  ['audit', 'Auditoría'],
+  ['summary', 'Resumen'],
+];
+
+async function login(page, account, { pos = false } = {}) {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const inputs = page.locator('form input');
+  await inputs.nth(0).fill(account.user);
+  await inputs.nth(1).fill(account.pass);
+  await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
+  if (pos) {
+    await expect(page.locator('[data-testid="pos-shift-btn"]')).toBeVisible();
+  } else {
+    await expect(page.locator('[data-testid="nav-reports"]')).toBeVisible();
+    await page.click('[data-testid="nav-reports"]');
+    await expect(page.locator('[data-testid="report-tab-sales"]')).toBeVisible();
+  }
+}
+
+async function exportCurrent(page, name) {
+  await page.getByRole('button', { name: 'Exportar actual', exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Exportar', exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(new RegExp(name === 'summary' ? 'summary' : name, 'i'));
+  const path = await download.path();
+  expect(path).toBeTruthy();
+}
+
+async function expectNoJson(page) {
+  const body = await page.locator('body').innerText();
+  expect(body).not.toContain('{"es"');
+  expect(body).not.toContain('[object Object]');
+  expect(body).not.toContain('undefined');
+}
+
+async function visibleDialog(page) {
+  await page.waitForTimeout(400);
+  const base = page.locator('.erp-modal-content:visible');
+  if (await base.count()) return base.last();
+  return page.locator('.fixed.inset-0:visible').last();
+}
+
+async function closeModal(page, dialog) {
+  await dialog.getByRole('button', { name: 'Cerrar' }).first().click();
+  await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
+}
+
+test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => {
+  test('Ventas：销售员行钻取到商品明细并导出', async ({ page }) => {
+    await login(page, ADMIN);
+    await page.click('[data-testid="report-tab-sales"]');
+    await page.click('[data-testid="report-subtab-sellers"]');
+    await expect(page.locator('table tbody tr').first()).toBeVisible();
+    const body = await page.locator('body').innerText();
+    expect(body).toContain('Todos los vendedores');
+    await page.locator('table tbody tr').first().click();
+    await expect(page.locator('body')).toContainText('Transacciones por producto');
+    await expect(page.locator('table tbody tr').first()).toBeVisible();
+    await exportCurrent(page, 'sales');
+  });
+
+  test('其余报表：筛选正常、行钻取弹窗打开、XLSX 可下载', async ({ page }) => {
+    await login(page, ADMIN);
+    const drill = {
+      purchases: /Detalle de orden de compra/,
+      inventory: /Movimientos del producto/,
+      clients: /Estado de cuenta histórico/,
+      suppliers: /Documentos Pendientes|Detalle/,
+      cash: /Flujo de caja del turno/,
+      expenses: /.+/,
+      audit: /.+/,
+    };
+
+    for (const [section] of SECTIONS) {
+      if (section === 'sales') continue;
+      await page.click(`[data-testid="report-tab-${section}"]`);
+      await page.waitForTimeout(500);
+      await expectNoJson(page);
+      if (section === 'summary') {
+        await exportCurrent(page, 'summary');
+        const rows = page.locator('table tbody tr');
+        await expect(rows.first()).toBeVisible();
+        await rows.first().click();
+        await expect(page.locator('[data-testid="report-tab-inventory"]')).toHaveAttribute('aria-current', 'page');
+        continue;
+      }
+
+      if (section === 'cash') {
+        await page.click('[data-testid="report-subtab-sessions"]');
+        await page.waitForTimeout(500);
+      }
+      const rows = page.locator('table tbody tr');
+      await expect(rows.first()).toBeVisible();
+      await expect(rows.first()).not.toContainText('Sin registros');
+      await rows.first().click();
+      const dialog = await visibleDialog(page);
+      await expect(dialog).toBeVisible();
+      const text = await dialog.innerText();
+      expect(text.trim().length).toBeGreaterThan(0);
+      if (drill[section]) expect(text).toMatch(drill[section]);
+      await closeModal(page, dialog);
+      await exportCurrent(page, section);
+    }
+  });
+
+  test('西/中/英切换：9 模块标签与筛选无 JSON 泄漏', async ({ page }) => {
+    await login(page, ADMIN);
+    const TABS = {
+      zh: { sales: '销售', purchases: '采购', inventory: '库存', clients: '客户', suppliers: '供应商', cash: '收银', expenses: '支出', audit: '审计', summary: '汇总' },
+      en: { sales: 'Sales', purchases: 'Purchases', inventory: 'Inventory', clients: 'Clients', suppliers: 'Suppliers', cash: 'Cash Register', expenses: 'Expenses', audit: 'Audit Log', summary: 'Summary' },
+    };
+    for (const lang of ['zh', 'en']) {
+      await page.click(`[data-testid="lang-${lang}"]`);
+      for (const [section] of SECTIONS) {
+        await page.click(`[data-testid="report-tab-${section}"]`);
+        await page.waitForTimeout(300);
+        await expect(page.locator(`[data-testid="report-tab-${section}"]`)).toContainText(TABS[lang][section]);
+        await expectNoJson(page);
+      }
+    }
+  });
+
+  test('收银员：只有 pos 权限也能看本人班次、逐笔流水并打印', async ({ page }) => {
+    const failures = [];
+    page.on('response', (res) => { if (res.status() >= 400) failures.push([res.status(), res.url()]); });
+    await login(page, CASHIER, { pos: true });
+    expect(await page.locator('[data-testid="nav-reports"]').count()).toBe(0);
+    expect(await page.locator('text=Permiso denegado').count()).toBe(0);
+
+    await page.click('[data-testid="pos-shift-btn"]');
+    await expect(page.getByRole('button', { name: 'Turno actual', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Mis turnos', exact: true }).click();
+    const rows = page.locator('table').last().locator('tbody tr');
+    await expect(rows.first()).toContainText('Cerrado');
+    await rows.first().getByRole('button', { name: 'Ver flujo' }).click();
+    await expect(page.locator('body')).toContainText('E2E Cliente Reportes');
+    await expect(page.getByRole('button', { name: 'Imprimir flujo' })).toBeVisible();
+
+    const pdf = page.waitForResponse((res) => res.url().includes('/flow.pdf') && res.status() === 200);
+    await page.getByRole('button', { name: 'Imprimir flujo' }).click();
+    await pdf;
+    expect(failures.filter(([s]) => s === 403)).toEqual([]);
+  });
+});
