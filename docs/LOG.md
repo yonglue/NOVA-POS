@@ -279,6 +279,9 @@ Tostiyk ERP → TOS ERP；DB 改名；SW 缓存 `tos-erp-*`
 新增：AR/AP 账龄、payment_terms、智能补货、分页跳页
 修复：报价转收银 client_id 丢失、defineEmits 白屏、ESC 冒泡、E2E 商品初始化
 
+## 2026-11-22
+日结升级为多班次钱箱闭环：`CashRegisterSession` 增加 OPEN/CLOSED、期初备用金、授权差异；新增 `CashMovement`；订单/退款/开支/回款写 `shift_id`；POS 首单自动开班；关班后端重算理论账并锁定；回款保存原币/汇率/分拆快照；旧 `daily-close` 统一走 `compute_period_summary`；前端新增开班、备用金、现金流动、班次历史；新增 `tests/test_shift_lifecycle.py`。
+
 ### 2026-10-31
 PageHeader；emoji 清理 233 处；应付账单 + FIFO 反馈；PWA 版本感知；三档定价；条码 EAN-13；placeholder 语法盲区
 

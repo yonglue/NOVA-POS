@@ -40,9 +40,16 @@
 | POST | `/api/pos/orders/{id}/refund` | 退货退款 |
 | GET | `/api/pos/orders/{id}/delivery-note` | 送货单 PDF（只印数量） |
 | GET | `/api/pos/receivables/overdue` | 逾期应收汇总；`as_of` 可选 |
-| POST | `/api/pos/shift-handover` | 交班/关账，生成 Cierre Z |
-| GET | `/api/pos/shift-records` | 关账历史 |
-| GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF |
+| GET | `/api/pos/shifts/current` | 当前 OPEN 班次 + 理论账 + 现金流动 |
+| POST | `/api/pos/shifts/open` | 开班；同一收银点只允许一个 OPEN |
+| POST | `/api/pos/shifts/current/opening-float` | 修改期初备用金 |
+| GET/POST | `/api/pos/shifts/current/movements` | 班次现金存入/取出 |
+| POST | `/api/pos/shifts/current/close` | 关班：后端重算理论账、写实盘、差异授权、锁定 |
+| GET | `/api/pos/shifts` | 班次历史；支持日期/状态筛选 |
+| GET | `/api/pos/shifts/{id}/summary` | 指定班次理论账 |
+| POST | `/api/pos/shift-handover` | **已废弃**：有 OPEN 班次时返回 409 |
+| GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选 |
+| GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权） |
 | GET/POST/DELETE | `/api/held-orders...` | 挂单池 |
 
 ## 商品 / 库存
@@ -112,7 +119,7 @@
 | GET | `/api/sales/overview` | 销售汇总 |
 | GET | `/api/reports/dashboard-summary` | 报表中心汇总 |
 | GET | `/api/reports/trend-7days` | 趋势 |
-| GET | `/api/reports/daily-close` | 日结/关账理论值（含 BCV、IVA、IGTF、单数） |
+| GET | `/api/reports/daily-close` | 旧版自然日理论值（兼容）；班次关账请用 `/api/pos/shifts` |
 | GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据 |
 | GET | `/api/export/reportes` | 报表导出 |
 | GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |

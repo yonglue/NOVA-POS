@@ -5,7 +5,7 @@
     <!-- 3 个核心 Tab -->
     <div class="border-b border-line mb-6">
       <nav class="flex flex-wrap gap-2" :aria-label="$tv('Cierre de caja tabs')">
-        <button @click="activeTab = 'operation'" :class="tabClass('operation')">{{ $tv('Cierre Diario (Efectivo)') }}</button>
+        <button @click="activeTab = 'operation'" :class="tabClass('operation')">{{ $tv('Caja / Turno') }}</button>
         <button @click="activeTab = 'fiado'" :class="tabClass('fiado')">{{ $tv('Cuentas por Cobrar (Fiado)') }}</button>
         <button @click="activeTab = 'history'" :class="tabClass('history')">
           {{ $tv("Historial") }}
@@ -13,27 +13,51 @@
       </nav>
     </div>
 
-    <!-- Tab 1: 实收日结 -->
-    <div v-if="activeTab === 'operation'" class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+    <!-- Tab 1: 钱箱 / 班次 -->
+    <div v-if="activeTab === 'operation'" class="space-y-6">
+      <!-- 开班状态 -->
+      <div class="bg-surface p-5 rounded-xl border border-line shadow-sm flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-xs font-bold uppercase" :class="shiftData ? 'text-success' : 'text-muted'">
+            {{ shiftData ? $tv('Caja abierta') : $tv('Caja cerrada') }}<span v-if="shiftData"> #{{ shiftData.shift.id }}</span>
+          </p>
+          <h3 class="text-lg font-black text-primary mt-0.5">
+            {{ shiftData ? $tv('Turno de') + ' ' + (shiftData.shift.opened_by || shiftData.shift.operator) : $tv('Abrir un nuevo turno') }}
+          </h3>
+          <p class="text-xs text-muted mt-1">
+            <template v-if="shiftData">{{ shiftData.shift.opened_at }} · {{ formatMoney(shiftData.shift.opening_float_usd) }} + Bs {{ formatNumber(shiftData.shift.opening_float_bs, 2) }}</template>
+            <template v-else>{{ $tv('Ingrese el fondo inicial.') }}</template>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="w-28">
+            <BaseLabel>{{ $tv('Fondo USD') }}</BaseLabel>
+            <BaseInput v-model.number="openingFloatUsd" type="number" step="0.01" min="0" test-id="shift-opening-usd" />
+          </div>
+          <div class="w-32">
+            <BaseLabel>{{ $tv('Fondo Bs') }}</BaseLabel>
+            <BaseInput v-model.number="openingFloatBs" type="number" step="0.01" min="0" test-id="shift-opening-bs" />
+          </div>
+          <AppButton v-if="shiftData" variant="secondary" size="sm" :loading="isOpening" @click="saveOpeningFloat">{{ $tv('Actualizar fondo') }}</AppButton>
+          <AppButton v-else variant="primary" size="md" :loading="isOpening" @click="openShift">{{ $tv('Abrir caja') }}</AppButton>
+        </div>
+      </div>
+
+      <div v-if="!shiftData" class="bg-surface p-10 rounded-xl border border-dashed border-line text-center text-muted">
+        {{ $tv('Abra un turno para comenzar.') }}
+      </div>
+
+      <div v-else class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
       <!-- 左列：系统理论账 -->
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
         <div class="border-b border-line pb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="font-bold text-lg text-primary">{{ $tv('Sistema (Teórico)') }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ $tv('Datos calculados desde las ventas, cobros y gastos del día.') }}</p>
+            <p class="text-xs text-muted mt-0.5">{{ $tv('Datos del turno actual.') }}</p>
           </div>
-          <BaseDateRange
-            v-model:start-date="selectedDate"
-            mode="single"
-            :clearable="false"
-            test-id="cash-close-date"
-            @change="fetchTheoretical"
-          />
         </div>
 
-        <div v-if="isLoading" class="text-center py-10 text-muted">{{ $tv('Cargando...') }}</div>
-
-        <div v-else-if="theoretical" class="space-y-4">
+        <div v-if="theoretical" class="space-y-4">
           <div class="grid grid-cols-2 gap-3">
             <div class="bg-surface-raised border border-line rounded-lg p-3">
               <p class="text-[10px] font-bold text-muted uppercase">{{ $tv('Ventas Totales') }}</p>
@@ -91,9 +115,6 @@
             <span>{{ theoretical.summary?.ticket_count || 0 }} {{ $tv('tickets') }}</span>
           </div>
 
-          <div v-if="alreadyClosed" class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning font-bold">
-            {{ $tv('Ya existe un cierre para esta fecha') }} (Z-{{ alreadyClosed }}). {{ $tv('Puede registrar otro turno.') }}
-          </div>
         </div>
       </div>
 
@@ -106,7 +127,6 @@
           </div>
           <div class="flex items-center gap-2">
             <AppButton variant="secondary" size="sm" @click="fillFromSystem">{{ $tv('Usar sistema') }}</AppButton>
-            <AppButton variant="ghost" size="sm" @click="clearActual">{{ $tv('Limpiar') }}</AppButton>
           </div>
         </div>
 
@@ -168,9 +188,6 @@
               :placeholder="$tv('Requerido si hay diferencia: gerente, cheque, motivo…')"
               :class="needsAuthorization ? 'border-danger' : ''"
             />
-            <p v-if="needsAuthorization" class="text-[11px] text-danger mt-1">
-              {{ $tv('Hay diferencia: indique quién autoriza o el motivo.') }}
-            </p>
           </div>
           <AppButton
             variant="primary"
@@ -186,6 +203,39 @@
           <p class="text-[11px] text-muted text-center">
             {{ $tv('Al cerrar se archiva el arqueo (Cierre Z) y se genera el acta en PDF.') }}
           </p>
+        </div>
+      </div>
+      </div>
+
+      <!-- 班次现金流动 -->
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+          <div>
+            <h3 class="font-bold text-lg text-primary">{{ $tv('Movimientos de efectivo') }} ({{ shiftData.movements.length }})</h3>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <div class="w-28">
+              <BaseLabel>{{ $tv('Tipo') }}</BaseLabel>
+              <select v-model="movementForm.movement_type" class="h-9 w-full rounded border border-line bg-surface px-2 text-sm text-primary">
+                <option value="CASH_IN">{{ $tv('Entrada') }}</option>
+                <option value="CASH_OUT">{{ $tv('Salida') }}</option>
+              </select>
+            </div>
+            <div class="w-24">
+              <BaseLabel>{{ $tv('Monto') }}</BaseLabel>
+              <BaseInput v-model.number="movementForm.amount" type="number" step="0.01" min="0.01" />
+            </div>
+            <div class="w-20">
+              <BaseLabel>{{ $tv('Moneda') }}</BaseLabel>
+              <select v-model="movementForm.currency" class="h-9 w-full rounded border border-line bg-surface px-2 text-sm text-primary">
+                <option value="USD">USD</option>
+                <option value="BS">Bs</option>
+              </select>
+            </div>
+            <AppButton variant="secondary" size="sm" :loading="isAddingMovement" @click="addMovement">
+              {{ $tv('Registrar') }}
+            </AppButton>
+          </div>
         </div>
       </div>
     </div>
@@ -293,7 +343,8 @@
         <div class="flex justify-between items-center border-b pb-4">
           <div>
             <p class="text-sm text-muted">{{ $tv("Operador:") }} <span class="font-bold text-primary">{{ selectedRecord.operator }}</span></p>
-            <p class="text-sm text-muted">{{ $tv("Fecha:") }} <span class="font-mono text-primary">{{ selectedRecord.closed_at }}</span></p>
+            <p class="text-sm text-muted">{{ $tv("Apertura:") }} <span class="font-mono text-primary">{{ selectedRecord.opened_at || '-' }}</span></p>
+            <p class="text-sm text-muted">{{ $tv("Cierre:") }} <span class="font-mono text-primary">{{ selectedRecord.closed_at || '-' }}</span></p>
           </div>
           <div class="text-right">
             <p class="text-sm text-muted">{{ $tv("Diferencia Total") }}</p>
@@ -331,9 +382,9 @@
           </BaseTable>
         </div>
 
-        <div class="bg-surface-raised p-4 rounded-xl border border-line">
-          <p class="text-xs font-bold text-muted uppercase mb-1">{{ $tv("Notas / Autorizado") }}</p>
-          <p class="text-sm text-primary">{{ selectedRecord.notes || 'Sin notas' }}</p>
+        <div class="bg-surface-raised p-4 rounded-xl border border-line space-y-1">
+          <p class="text-xs font-bold text-muted uppercase">{{ $tv("Notas / Autorizado") }}</p>
+          <p class="text-sm text-primary">{{ selectedRecord.authorized_by || '-' }} · {{ selectedRecord.difference_reason || '-' }} · {{ selectedRecord.notes }}</p>
         </div>
       </div>
     </BaseModal>
@@ -350,7 +401,6 @@
 
 <script setup>
 import { ref, onMounted, computed } from "vue";
-import PageHeader from "./ui/PageHeader.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -359,14 +409,14 @@ import BaseTable from "./ui/BaseTable.vue";
 import AppButton from "./ui/AppButton.vue";
 import { HandCoins, ClipboardList, Coins, Search, FileText } from "lucide-vue-next";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
-import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
+import { formatMoney, formatNumber } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { localize } from "../composables/useI18n";
 
 const { showToast } = useNotifications();
 
-// 现金差额（实际 - 系统），历史表和明细表共用
+// 现金抽屉差额（实际 - 系统），历史表与明细共用
 const cashDiff = (record) =>
   Number(record.actual_cash_usd || 0) - Number(record.system_cash_usd || 0);
 
@@ -402,10 +452,11 @@ const breakdownRows = computed(() => {
   const pairs = [
     { channel: "Efectivo USD", unit: "$", system: r.system_cash_usd, actual: r.actual_cash_usd },
     { channel: "Efectivo Bs", unit: "Bs ", system: r.system_cash_bs, actual: r.actual_cash_bs },
-    { channel: "Pago Móvil", unit: "Bs ", system: r.system_pago_movil_bs || 0, actual: r.actual_pago_movil_bs || 0 },
-    { channel: "Card POS", unit: "Bs ", system: r.system_card_pos_bs || 0, actual: r.actual_card_pos_bs || 0 },
-    { channel: "Zelle", unit: "$", system: r.system_zelle_usd || 0, actual: r.actual_zelle_usd || 0 },
-    { channel: "USDT", unit: "$", system: r.system_usdt_usd || 0, actual: r.actual_usdt_usd || 0 },
+    { channel: "Pago Móvil", unit: "Bs ", system: r.system_pago_movil || 0, actual: r.actual_pago_movil || 0 },
+    { channel: "Card POS", unit: "Bs ", system: r.system_card_pos || 0, actual: r.actual_card_pos || 0 },
+    { channel: "Transferencia", unit: "Bs ", system: r.system_transfer_bs || 0, actual: r.actual_transfer_bs || 0 },
+    { channel: "Zelle", unit: "$", system: r.system_zelle || 0, actual: r.actual_zelle || 0 },
+    { channel: "USDT", unit: "$", system: r.system_usdt || 0, actual: r.actual_usdt || 0 },
   ];
   return pairs.map((x) => ({
     ...x,
@@ -421,11 +472,15 @@ const tabClass = (tab) => [
     : "border-transparent text-muted hover:text-primary",
 ];
 
-const selectedDate = ref(new Date().toLocaleDateString("en-CA"));
 const theoretical = ref(null);
-const isLoading = ref(false);
+const shiftData = ref(null);
 const isSubmitting = ref(false);
+const isOpening = ref(false);
+const isAddingMovement = ref(false);
 const authorizedBy = ref("");
+const openingFloatUsd = ref(0);
+const openingFloatBs = ref(0);
+const movementForm = ref({ movement_type: "CASH_IN", amount: null, currency: "USD" });
 
 // null = 还没数；不要预填系统值，否则“盘不盘都一样”
 const actualValues = ref({
@@ -452,11 +507,6 @@ const fillFromSystem = () => {
   });
 };
 
-const clearActual = () => {
-  channels.value.forEach((c) => (actualValues.value[c.key] = null));
-  authorizedBy.value = "";
-};
-
 const rowDiff = (ch) => {
   if (!isCounted(ch.key)) return null;
   const actual = Number(actualValues.value[ch.key]) || 0;
@@ -474,8 +524,6 @@ const rowDiffClass = (ch) => {
   if (d === null) return "text-muted";
   return Math.abs(d) < 0.005 ? "text-success" : "text-danger";
 };
-
-const alreadyClosed = ref(null); // 同一天已有 Z 记录时提示（允许继续开新 turno）
 
 const fiadoOrders = ref([]);
 const historyStartDate = ref("");
@@ -511,18 +559,87 @@ const diff = computed(() => {
   };
 });
 
-const fetchTheoretical = async () => {
-  isLoading.value = true;
+const applyShiftData = (data) => {
+  if (data?.shift) {
+    shiftData.value = data;
+    theoretical.value = data.summary || null;
+    openingFloatUsd.value = Number(data.shift.opening_float_usd || 0);
+    openingFloatBs.value = Number(data.shift.opening_float_bs || 0);
+  } else {
+    shiftData.value = null;
+    theoretical.value = null;
+  }
+};
+
+const fetchShift = async () => {
   try {
-    const res = await apiFetch(`/api/reports/daily-close?date=${selectedDate.value}`);
-    if (res.ok) {
-      theoretical.value = await res.json();
-      // 不再预填实盘：系统值只做参考，必须真的数过才参与差额
-    }
+    const res = await apiFetch("/api/pos/shifts/current");
+    if (res.ok) applyShiftData(await res.json());
+    else showToast(await readApiError(res), "error");
   } catch (e) {
-    showToast("Error al cargar datos teóricos", "error");
+    showToast("Error al cargar el turno", "error");
+  }
+};
+
+const openShift = async () => {
+  isOpening.value = true;
+  try {
+    const res = await apiFetch("/api/pos/shifts/open", {
+      method: "POST",
+      body: JSON.stringify({
+        opening_float_usd: Number(openingFloatUsd.value) || 0,
+        opening_float_bs: Number(openingFloatBs.value) || 0,
+      }),
+    });
+    if (!res.ok) return showToast(await readApiError(res), "error");
+    applyShiftData(await res.json());
+    showToast("Caja abierta", "success");
+    await fetchShift();
   } finally {
-    isLoading.value = false;
+    isOpening.value = false;
+  }
+};
+
+const saveOpeningFloat = async () => {
+  isOpening.value = true;
+  try {
+    const res = await apiFetch("/api/pos/shifts/current/opening-float", {
+      method: "POST",
+      body: JSON.stringify({
+        opening_float_usd: Number(openingFloatUsd.value) || 0,
+        opening_float_bs: Number(openingFloatBs.value) || 0,
+      }),
+    });
+    if (!res.ok) return showToast(await readApiError(res), "error");
+    applyShiftData(await res.json());
+    showToast("Fondo actualizado", "success");
+    await fetchShift();
+  } finally {
+    isOpening.value = false;
+  }
+};
+
+const addMovement = async () => {
+  if (!movementForm.value.amount || Number(movementForm.value.amount) <= 0) {
+    return showToast("Indique un monto positivo", "error");
+  }
+  isAddingMovement.value = true;
+  try {
+    const res = await apiFetch("/api/pos/shifts/current/movements", {
+      method: "POST",
+      body: JSON.stringify({
+        movement_type: movementForm.value.movement_type,
+        amount: Number(movementForm.value.amount),
+        currency: movementForm.value.currency,
+        reference: "",
+      }),
+    });
+    if (!res.ok) return showToast(await readApiError(res), "error");
+    movementForm.value = { movement_type: "CASH_IN", amount: null, currency: "USD" };
+    await fetchShift();
+    showToast("Movimiento registrado", "success");
+  } finally {
+    isAddingMovement.value = false;
   }
 };
 
@@ -567,6 +684,7 @@ const fetchHistory = async () => {
   try {
     let url = "/api/pos/shift-records";
     const params = new URLSearchParams();
+    params.append("status", "CLOSED");
     if (historyStartDate.value) params.append("start_date", historyStartDate.value);
     if (historyEndDate.value) params.append("end_date", historyEndDate.value);
     if (params.toString()) url += `?${params.toString()}`;
@@ -574,8 +692,6 @@ const fetchHistory = async () => {
     const res = await apiFetch(url);
     if (res.ok) {
       historyRecords.value = await res.json();
-      const sameDay = historyRecords.value.find((r) => String(r.closed_at || "").startsWith(selectedDate.value));
-      alreadyClosed.value = sameDay ? sameDay.id : null;
     }
   } catch (e) {
     console.error("Error fetching history", e);
@@ -606,9 +722,10 @@ const totalDiffLabel = computed(() => {
 });
 const needsAuthorization = computed(() => totalDiffStatus.value === "error" && !authorizedBy.value.trim());
 const canSubmit = computed(() => {
-  if (!theoretical.value || isSubmitting.value) return false;
-  // 现金抽屉必须实际点过，不能空白提交
-  return isCounted("cashUsd") && isCounted("cashBs") && !needsAuthorization.value;
+  if (!shiftData.value || !theoretical.value || isSubmitting.value || needsAuthorization.value) return false;
+  return channels.value
+    .filter((c) => c.key === "cashUsd" || c.key === "cashBs" || Math.abs(Number(c.expected || 0)) > 0.005)
+    .every((c) => isCounted(c.key));
 });
 
 const submitArqueo = async () => {
@@ -618,20 +735,6 @@ const submitArqueo = async () => {
     const authNote = `${localize("Autorizado/Ref:")} ${authorizedBy.value.trim() || "-"} | ${localize("Diferencia:")} ${formatMoney(totalDiff.value)} | ${localize("Contados:")} ${countedChannels.value}/${channels.value.length}`;
 
     const payload = {
-      bcv_rate: theoretical.value?.bcv_rate || 1,
-      system_base_amount_usd: theoretical.value?.summary?.total_sales_usd || 0,
-      system_tax_amount_usd: theoretical.value?.summary?.total_iva_usd || 0,
-      system_igtf_amount_usd: theoretical.value?.summary?.total_igtf_usd || 0,
-      system_total_usd: theoretical.value?.summary?.total_sales_usd || 0,
-      
-      system_cash_usd: expected.value.cashUsd,
-      system_cash_bs: expected.value.cashBs,
-      system_card_pos_bs: expected.value.cardPos,
-      system_pago_movil_bs: expected.value.pagoMovil,
-      system_zelle_usd: expected.value.zelle,
-      system_transfer_bs: expected.value.transferBs,
-      system_usdt_usd: expected.value.usdt,
-
       actual_cash_usd: Number(actualValues.value.cashUsd) || 0,
       actual_cash_bs: Number(actualValues.value.cashBs) || 0,
       actual_card_pos_bs: Number(actualValues.value.cardPos) || 0,
@@ -639,11 +742,12 @@ const submitArqueo = async () => {
       actual_zelle_usd: Number(actualValues.value.zelle) || 0,
       actual_transfer_bs: Number(actualValues.value.transfer) || 0,
       actual_usdt_usd: Number(actualValues.value.usdt) || 0,
-      
-      notes: authNote
+      authorized_by: authorizedBy.value.trim(),
+      difference_reason: totalDiffStatus.value === "error" ? totalDiffLabel.value : "",
+      notes: authNote,
     };
 
-    const res = await apiFetch("/api/pos/shift-handover", {
+    const res = await apiFetch("/api/pos/shifts/current/close", {
       method: "POST",
       body: JSON.stringify(payload)
     });
@@ -652,10 +756,12 @@ const submitArqueo = async () => {
       const data = await res.json().catch(() => ({}));
       showToast("Cierre de caja exitoso", "success");
       authorizedBy.value = "";
-      clearActual();
-      await fetchTheoretical();
+      channels.value.forEach((c) => (actualValues.value[c.key] = null));
+      shiftData.value = null;
+      theoretical.value = null;
+      await fetchShift();
       await fetchHistory();
-      if (data.id) openShiftPdf(data.id);
+      if (data.shift?.id) openShiftPdf(data.shift.id);
     } else {
       showToast(await readApiError(res), "error");
     }
@@ -668,7 +774,7 @@ const submitArqueo = async () => {
 };
 
 onMounted(() => {
-  fetchTheoretical();
+  fetchShift();
   fetchFiadoOrders();
   fetchHistory();
 });
