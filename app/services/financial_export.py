@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from app.models import Client, Expense, Order, PayrollCost, PayrollPeriod, _VENEZUELA_TZ
+from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
 from app.services.export_builder import normalize_lang
 from app.services.fx import get_effective_rate
 
@@ -223,23 +224,22 @@ def collect_financial_report(
     ).one())
     total_expenses = round(expenses + expenses_bs, 2)
 
-    legacy_usd = float(session.exec(
-        select(func.coalesce(func.sum(Expense.amount), 0.0))
+    legacy_payroll = 0.0
+    covered_ranges = posted_cost_ranges(session)
+    legacy_rows = session.exec(
+        select(Expense)
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
-        .where(Expense.currency == "USD")
         .where(Expense.is_payroll_legacy == True)
-    ).one())
-    legacy_bs = float(session.exec(
-        select(func.coalesce(
-            func.sum(Expense.amount / func.nullif(Expense.exchange_rate, 0)), 0.0
-        ))
-        .where(Expense.expense_date >= start.isoformat())
-        .where(Expense.expense_date <= end.isoformat())
-        .where(Expense.currency != "USD")
-        .where(Expense.is_payroll_legacy == True)
-    ).one())
-    legacy_payroll = round(legacy_usd + legacy_bs, 2)
+    ).all()
+    for row in legacy_rows:
+        if legacy_expense_covered(row.expense_date, covered_ranges):
+            continue
+        if (row.currency or "USD").upper() == "USD":
+            legacy_payroll += float(row.amount or 0)
+        else:
+            legacy_payroll += float(row.amount or 0) / float(row.exchange_rate or 1)
+    legacy_payroll = round(legacy_payroll, 2)
 
     payroll_cost = float(session.exec(
         select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))

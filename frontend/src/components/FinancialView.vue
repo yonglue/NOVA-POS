@@ -511,8 +511,13 @@ const dailyAuditList = computed(() => {
         e.currency === "USD"
           ? Number(e.amount)
           : Number(e.amount) / Number(e.exchange_rate || 1);
-      if (e.is_payroll_legacy) legacyPayroll += usdVal;
-      else totalExpenses += usdVal;
+      const coveredByPayroll = e.is_payroll_legacy && rawPayrollCosts.value.some((cost) => {
+        const start = cost.period_start || "";
+        const end = cost.period_end || "";
+        return start && end && eDate >= start && eDate <= end;
+      });
+      if (e.is_payroll_legacy && !coveredByPayroll) legacyPayroll += usdVal;
+      else if (!e.is_payroll_legacy) totalExpenses += usdVal;
     }
   });
 

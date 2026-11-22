@@ -541,6 +541,57 @@ def test_cash_payroll_payment_reduces_shift_channels(client, session):
     assert summary["expected_cash_drawer"]["cashUsd"] == -100.0
 
 
+def test_legacy_salary_expense_is_deduped_inside_posted_payroll_period(client, session):
+    _seed_staff(session, ("ana",))
+    _use([
+        "payroll:view",
+        "payroll:manage",
+        "payroll:approve",
+        "financial:view",
+        "data:profit_view",
+    ])
+    _configure(client, _staff_id(session, "ana"), base_salary=100)
+    _create_concept(client, value=5)
+    _create_concept(client, code="FAOV", kind="EMPLOYER_CONTRIBUTION", value=2)
+    period = _create_period(client, "2026-11-01", "2026-11-15").json()
+    client.put(f"/api/payroll/periods/{period['id']}", json={"status": "APPROVED"})
+
+    session.add(
+        Expense(
+            category="Nómina",
+            description="Pago histórico duplicado",
+            amount=50,
+            currency="USD",
+            exchange_rate=1,
+            payment_method="Cash_USD",
+            created_by="test",
+            expense_date="2026-11-10",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            is_payroll_legacy=True,
+        )
+    )
+    session.add(
+        Expense(
+            category="Servicios",
+            description="Luz",
+            amount=20,
+            currency="USD",
+            exchange_rate=1,
+            payment_method="Cash_USD",
+            created_by="test",
+            expense_date="2026-11-10",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+        )
+    )
+    session.commit()
+
+    data = client.get("/api/financial/analytics").json()
+    assert data["total_payroll_cost_usd"] == 102
+    assert data["total_legacy_payroll_usd"] == 0
+    assert data["total_expenses_usd"] == 20
+    assert data["net_profit_usd"] == -122
+
+
 def test_financial_analytics_includes_posted_payroll_cost(client, session, monkeypatch):
     class FakeRate:
         rate = 10.0

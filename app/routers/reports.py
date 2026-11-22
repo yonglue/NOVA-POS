@@ -18,6 +18,7 @@ from sqlmodel import Session, select
 from sqlalchemy import func
 
 from app.database import get_session
+from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
 from app.deps import Actor, RequirePermission, RequireAnyPermission, get_current_actor
 from app.models import (
     Product,
@@ -259,16 +260,18 @@ def get_financial_analytics(
         )).where(Expense.currency != "USD", Expense.is_payroll_legacy == False)
     ).scalar_one())
     expenses = expenses_usd + expenses_bs
-    legacy_payroll_usd = float(session.execute(
-        select(func.coalesce(func.sum(Expense.amount), 0.0))
-        .where(Expense.currency == "USD", Expense.is_payroll_legacy == True)
-    ).scalar_one())
-    legacy_payroll_bs = float(session.execute(
-        select(func.coalesce(
-            func.sum(Expense.amount / func.nullif(Expense.exchange_rate, 0)), 0.0
-        )).where(Expense.currency != "USD", Expense.is_payroll_legacy == True)
-    ).scalar_one())
-    legacy_payroll = legacy_payroll_usd + legacy_payroll_bs
+    legacy_payroll = 0.0
+    covered_ranges = posted_cost_ranges(session)
+    legacy_rows = session.exec(
+        select(Expense).where(Expense.is_payroll_legacy == True)
+    ).all()
+    for row in legacy_rows:
+        if legacy_expense_covered(row.expense_date, covered_ranges):
+            continue
+        if (row.currency or "USD").upper() == "USD":
+            legacy_payroll += float(row.amount or 0)
+        else:
+            legacy_payroll += float(row.amount or 0) / float(row.exchange_rate or 1)
     payroll_cost = float(session.execute(
         select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
         .where(PayrollCost.status == "POSTED")
