@@ -91,6 +91,8 @@ SCOPE_NOTES = {
     },
 }
 
+SALES_ORDER_STATUSES = ("COMPLETED", "REFUNDED")
+
 ORDER_STATUS = {
     "COMPLETED": {"es": "Completada", "zh": "已完成", "en": "Completed"},
     "REFUNDED": {"es": "Reembolsada", "zh": "已退款", "en": "Refunded"},
@@ -490,7 +492,7 @@ def collect_section(
         query = select(Order).where(
             Order.created_at >= start_dt,
             Order.created_at < end_dt,
-            Order.status != "OPENING",
+            Order.status.in_(SALES_ORDER_STATUSES),
         )
         if operator:
             query = query.where(Order.operator == operator)

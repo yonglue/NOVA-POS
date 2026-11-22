@@ -445,3 +445,119 @@ def test_sales_item_detail_filters_by_operator(client, session):
     body = exported.content.decode("utf-8-sig")
     assert "RPT-ORDER-2" in body
     assert "RPT-ORDER-1" not in body
+
+
+def test_refunded_sales_stay_in_detail_and_orders(client, session):
+    _seed_reports(session)
+    refunded = Order(
+        order_no="RPT-ORDER-REFUNDED",
+        client_name="RPT Cliente devuelto",
+        operator="RPT-Cajero-2",
+        base_amount_usd=30,
+        tax_amount_usd=0,
+        igtf_amount_usd=0,
+        total_usd=30,
+        total_bs=27000,
+        bcv_rate=900,
+        payment_method="CASH_USD",
+        status="REFUNDED",
+        payment_status="PAID",
+        created_at=datetime(2026, 11, 18, 12, 0),
+    )
+    pending = Order(
+        order_no="RPT-ORDER-PENDING",
+        client_name="RPT Cliente pendiente",
+        operator="RPT-Cajero-2",
+        base_amount_usd=20,
+        tax_amount_usd=0,
+        igtf_amount_usd=0,
+        total_usd=20,
+        total_bs=18000,
+        bcv_rate=900,
+        payment_method="CASH_USD",
+        status="PENDING",
+        payment_status="UNPAID",
+        created_at=datetime(2026, 11, 18, 13, 0),
+    )
+    session.add(refunded)
+    session.add(pending)
+    session.flush()
+    session.add(
+        OrderItem(
+            order_id=refunded.id,
+            oem="RPT-OEM-REF",
+            name="RPT Producto devuelto",
+            quantity=1,
+            price_usd=30,
+            subtotal_usd=30,
+            cost_price_usd=10,
+            tax_rate=0,
+            base_subtotal_usd=30,
+            tax_subtotal_usd=0,
+        )
+    )
+    session.commit()
+
+    params = "start_date=2026-11-18&end_date=2026-11-18&lang=es"
+    items = client.get(
+        f"/api/reports/center/sales?report=items&operator=RPT-Cajero-2&{params}"
+    ).json()
+    assert items["total"] == 1
+    assert items["rows"][0]["order_no"] == "RPT-ORDER-REFUNDED"
+    assert items["rows"][0]["status"] == "REFUNDED"
+
+    orders = client.get(
+        f"/api/reports/center/sales?report=orders&operator=RPT-Cajero-2&{params}"
+    ).json()
+    assert orders["total"] == 1
+    assert orders["rows"][0]["order_no"] == "RPT-ORDER-REFUNDED"
+    assert orders["rows"][0]["status"] == "REFUNDED"
+
+
+def test_sales_detail_totals_cover_all_pages(client, session):
+    _seed_reports(session)
+    second = Order(
+        order_no="RPT-ORDER-PAGE-2",
+        client_name="RPT Cliente pagina",
+        operator="RPT-Cajero-2",
+        base_amount_usd=40,
+        tax_amount_usd=0,
+        igtf_amount_usd=0,
+        total_usd=40,
+        total_bs=36000,
+        bcv_rate=900,
+        payment_method="CASH_USD",
+        status="COMPLETED",
+        payment_status="PAID",
+        created_at=datetime(2026, 11, 18, 11, 0),
+    )
+    session.add(second)
+    session.flush()
+    session.add(
+        OrderItem(
+            order_id=second.id,
+            oem="RPT-OEM-PAGE",
+            name="RPT Producto pagina",
+            quantity=1,
+            price_usd=40,
+            subtotal_usd=40,
+            cost_price_usd=15,
+            tax_rate=0,
+            base_subtotal_usd=40,
+            tax_subtotal_usd=0,
+        )
+    )
+    session.commit()
+
+    params = "start_date=2026-11-18&end_date=2026-11-18&lang=es&page=1&page_size=1"
+    first = client.get(f"/api/reports/center/sales?report=items&{params}").json()
+    assert first["total"] == 2
+    assert len(first["rows"]) == 1
+    assert first["totals"]["revenue"] == 140.0
+    assert next(k for k in first["kpis"] if k["key"] == "revenue")["value"] == 140.0
+
+    second_page = client.get(
+        f"/api/reports/center/sales?report=items&{params.replace('page=1', 'page=2')}"
+    ).json()
+    assert second_page["totals"]["revenue"] == 140.0
+    assert next(k for k in second_page["kpis"] if k["key"] == "revenue")["value"] == 140.0

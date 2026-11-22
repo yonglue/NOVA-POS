@@ -39,7 +39,7 @@
         :class="subreportClass(report.key)"
         @click="selectSubreport(report.key)"
       >
-        {{ text.subreports?.[report.key] || report.key }}
+        {{ report.title || text.subreports?.[report.key] || report.key }}
       </button>
       <div v-if="isProductsReport" class="ml-auto flex items-center gap-1.5">
         <span class="text-[11px] text-muted">{{ text.modeLabel }}:</span>
@@ -601,6 +601,7 @@ const endDate = ref(todayIso());
 const search = ref("");
 const operatorFilter = ref("");
 const operatorList = ref([]);
+const remoteCatalog = ref({});
 const page = ref(1);
 const pageSize = 50;
 const isLoading = ref(false);
@@ -639,14 +640,20 @@ const operatorOptions = computed(() => {
   ];
 });
 const currentTab = computed(() => availableTabs.value.find((tab) => tab.key === currentSection.value));
-const sectionReports = computed(() => SECTION_REPORTS[currentSection.value] || []);
+function reportsFor(section) {
+  const remote = remoteCatalog.value[section];
+  return Array.isArray(remote) && remote.length
+    ? remote
+    : SECTION_REPORTS[section] || [];
+}
+const sectionReports = computed(() => reportsFor(currentSection.value));
 const exportSections = computed(() =>
   availableTabs.value.map((tab) => ({
     key: tab.key,
     label: text.value.tabs[tab.key],
-    reports: (SECTION_REPORTS[tab.key] || []).map((report) => ({
+    reports: reportsFor(tab.key).map((report) => ({
       key: report.key,
-      label: text.value.subreports?.[report.key] || report.key,
+      label: report.title || text.value.subreports?.[report.key] || report.key,
     })),
   })),
 );
@@ -702,13 +709,17 @@ function monthStart() {
 }
 
 watch(currentLang, () => {
-  if (currentSection.value) loadReport(false);
+  if (currentSection.value) {
+    loadCatalog(currentSection.value);
+    loadReport(false);
+  }
 });
 
 watch(availableTabs, (tabs) => {
   if (tabs.length && !tabs.some((tab) => tab.key === currentSection.value)) {
     currentSection.value = tabs[0].key;
     resetSubreport(currentSection.value);
+    loadCatalog(currentSection.value);
     loadReport(true);
   }
 });
@@ -718,6 +729,7 @@ onMounted(() => {
   if (first) {
     currentSection.value = first.key;
     resetSubreport(first.key);
+    loadCatalog(first.key);
   }
   loadReport(true);
 });
@@ -740,8 +752,34 @@ function subreportClass(key) {
   ];
 }
 
+async function loadCatalog(section) {
+  if (!section) return;
+  try {
+    const res = await apiFetch(
+      `/api/reports/center/${section}/reports?lang=${lang.value}`,
+    );
+    if (!res.ok) return;
+    const payload = await res.json();
+    const reports = (payload.reports || []).map((report) => ({
+      key: report.key,
+      title: report.title,
+      defaultMode: report.default_mode || "",
+      modes: report.modes || [],
+    }));
+    if (!reports.length) return;
+    remoteCatalog.value[section] = reports;
+    if (
+      currentSection.value === section &&
+      !reports.some((report) => report.key === currentReport.value)
+    ) {
+      resetSubreport(section);
+      loadReport(true);
+    }
+  } catch (_) {}
+}
+
 function resetSubreport(section) {
-  const reports = SECTION_REPORTS[section] || [];
+  const reports = reportsFor(section);
   const first = reports[0];
   currentReport.value = first?.key || "";
   currentMode.value = first?.defaultMode || "";
@@ -751,6 +789,7 @@ function selectSection(section) {
   if (currentSection.value === section) return;
   currentSection.value = section;
   resetSubreport(section);
+  loadCatalog(section);
   page.value = 1;
   search.value = "";
   operatorFilter.value = "";

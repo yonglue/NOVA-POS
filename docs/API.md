@@ -123,7 +123,7 @@
 | GET | `/api/reports/dashboard-summary` | 报表中心汇总 |
 | GET | `/api/reports/trend-7days` | 趋势 |
 | GET | `/api/reports/daily-close` | 旧版自然日理论值（兼容）；班次关账请用 `/api/pos/shifts` |
-| GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据；销售明细支持 `operator` + 日期筛选 |
+| GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据；销售明细支持 `operator` + 日期筛选，口径为已完成 + 之后退款的订单 |
 | GET | `/api/reports/center/{section}/operators` | 所选期间内实际有单据的操作员/收银员列表 |
 | GET | `/api/export/reportes` | 报表导出；销售明细同样支持 `operator` 筛选 |
 | GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |

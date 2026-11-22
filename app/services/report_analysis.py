@@ -22,6 +22,7 @@ from app.models import (
 from app.services.report_center import (
     ORDER_STATUS,
     PAYMENT_METHOD,
+    SALES_ORDER_STATUSES,
     _format_value,
     _value_label,
     normalize_lang,
@@ -64,9 +65,11 @@ CATALOG = {"sales": SALES_CATALOG, "cash": CASH_CATALOG}
 
 ANALYSIS_SCOPE = {
     "sales": _l(
-        "Solo se incluyen órdenes completadas. Las devoluciones se muestran en un reporte separado.",
-        "仅统计已完成订单，退款在单独报表中展示。",
-        "Only completed orders are included. Refunds are shown in a separate report.",
+        "Incluye órdenes completadas y órdenes devueltas después (se conserva la venta original). "
+        "Las devoluciones se listan aparte y no se descuentan del total bruto.",
+        "包含已完成订单，以及之后发生退款的订单（保留原销售记录）。退款在单独报表中展示，不从销售额总额中重复扣减。",
+        "Includes completed orders and orders refunded later (the original sale is kept). "
+        "Refunds are listed separately and are not deducted again from gross sales.",
     )
 }
 
@@ -101,7 +104,7 @@ COLUMNS: dict[str, dict[str, list[dict[str, Any]]]] = {
             _col("report_date", _l("Fecha", "日期", "Date"), "date"),
             _col("orders", _l("Órdenes", "订单数", "Orders"), "int", "right"),
             _col("units", _l("Unidades", "数量", "Units"), "int", "right"),
-            _col("revenue_net", _l("Ventas netas (USD)", "净销售额 (USD)", "Net Sales (USD)"), "money", "right"),
+            _col("revenue_net", _l("Ventas brutas (USD)", "销售额 (USD)", "Gross Sales (USD)"), "money", "right"),
             _col("tax", _l("IVA (USD)", "IVA (USD)", "Tax (USD)"), "money", "right"),
             _col("igtf", _l("IGTF (USD)", "IGTF (USD)", "IGTF (USD)"), "money", "right"),
             _col("total", _l("Total (USD)", "总额 (USD)", "Total (USD)"), "money", "right"),
@@ -132,6 +135,7 @@ COLUMNS: dict[str, dict[str, list[dict[str, Any]]]] = {
             _col("created_at", _l("Fecha", "日期", "Date"), "date"),
             _col("client_name", _l("Cliente", "客户", "Client"), "text"),
             _col("operator", _l("Operador", "操作员", "Operator"), "text"),
+            _col("status", _l("Estado", "状态", "Status"), "order_status"),
             _col("oem", _l("Código", "编码", "Code"), "code"),
             _col("name", _l("Producto", "商品", "Product"), "text"),
             _col("quantity", _l("Cantidad", "数量", "Qty."), "int", "right"),
@@ -196,7 +200,7 @@ MONEY_KEYS = {
 }
 
 KPI_LABELS = {
-    "revenue": _l("Ventas netas", "净销售额", "Net Sales"),
+    "revenue": _l("Ventas brutas", "销售额", "Gross Sales"),
     "orders": _l("Órdenes", "订单数", "Orders"),
     "units": _l("Unidades", "数量", "Units"),
     "avg_ticket": _l("Ticket promedio", "平均客单价", "Average Ticket"),
@@ -228,13 +232,13 @@ def get_catalog(section: str, lang: str = "es") -> list[dict[str, Any]]:
     ]
 
 
-def _completed_orders(
+def _sales_orders(
     session: Session, start_dt: datetime, end_dt: datetime, operator: str = ""
 ) -> list[Order]:
     query = select(Order).where(
         Order.created_at >= start_dt,
         Order.created_at < end_dt,
-        Order.status == "COMPLETED",
+        Order.status.in_(SALES_ORDER_STATUSES),
     )
     if operator:
         query = query.where(Order.operator == operator)
@@ -356,7 +360,7 @@ def list_report_operators(
             .where(
                 Order.created_at >= start_dt,
                 Order.created_at < end_dt,
-                Order.status != "OPENING",
+                Order.status.in_(SALES_ORDER_STATUSES),
             )
             .distinct()
         ).all()
@@ -414,7 +418,7 @@ def _collect_sales(
     page_size: int,
     operator: str = "",
 ) -> dict[str, Any]:
-    orders = _completed_orders(session, start_dt, end_dt, operator=operator)
+    orders = _sales_orders(session, start_dt, end_dt, operator=operator)
     order_map = {order.id: order for order in orders if order.id is not None}
     items = _order_items(session, orders)
     refunds = _refunds(session, start_dt, end_dt)
@@ -467,7 +471,6 @@ def _collect_sales(
         rows = _product_rows(items, session, q=q, order_map=order_map)
         columns = _localized_columns(COLUMNS["sales"][f"products_{effective_mode}"], lang)
         total = len(rows)
-        rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         totals = _totals(rows, MONEY_KEYS[f"products_{effective_mode}"])
         kpis = [
             _kpi("products", lang, total, "int"),
@@ -476,6 +479,7 @@ def _collect_sales(
             _kpi("profit", lang, round(sum(row["profit"] for row in rows), 2)),
             _kpi("margin", lang, _margin(sum(row["revenue"] for row in rows), sum(row["cost"] for row in rows)), "pct"),
         ]
+        rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         return _response(
             "sales", report, effective_mode, lang, start.isoformat(), end.isoformat(),
             columns, rows, total, totals, kpis, scope_note=ANALYSIS_SCOPE["sales"][lang],
@@ -495,8 +499,8 @@ def _collect_sales(
         rows = _seller_rows(orders, items)
         columns = _localized_columns(COLUMNS["sales"]["sellers"], lang)
         total = len(rows)
-        rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         totals = _totals(rows, MONEY_KEYS["sellers"])
+        rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         return _response(
             "sales", report, "", lang, start.isoformat(), end.isoformat(),
             columns, rows, total, totals,
@@ -520,14 +524,17 @@ def _collect_sales(
         rows = _item_rows(orders, items, q)
         columns = _localized_columns(COLUMNS["sales"]["items"], lang)
         total = len(rows)
-        rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         totals = _totals(rows, MONEY_KEYS["items"])
+        units = sum(row["base_quantity"] for row in rows)
+        revenue = round(sum(row["revenue"] for row in rows), 2)
+        profit = round(sum(row["profit"] for row in rows), 2)
+        rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         return _response(
             "sales", report, "", lang, start.isoformat(), end.isoformat(),
             columns, rows, total, totals,
-            [_kpi("lines", lang, total, "int"), _kpi("units", lang, sum(row["base_quantity"] for row in rows), "int"),
-             _kpi("revenue", lang, round(sum(row["revenue"] for row in rows), 2)),
-             _kpi("profit", lang, round(sum(row["profit"] for row in rows), 2))],
+            [_kpi("lines", lang, total, "int"), _kpi("units", lang, units, "int"),
+             _kpi("revenue", lang, revenue),
+             _kpi("profit", lang, profit)],
             scope_note=ANALYSIS_SCOPE["sales"][lang],
         )
 
@@ -535,8 +542,8 @@ def _collect_sales(
         rows = _refund_rows(refunds, session)
         columns = _localized_columns(COLUMNS["sales"]["refunds"], lang)
         total = len(rows)
-        rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         totals = _totals(rows, MONEY_KEYS["refunds"])
+        rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
         return _response(
             "sales", report, "", lang, start.isoformat(), end.isoformat(),
             columns, rows, total, totals,
@@ -769,6 +776,7 @@ def _item_rows(orders: list[Order], items: list[OrderItem], q: str) -> list[dict
                 "created_at": order.created_at,
                 "client_name": order.client_name,
                 "operator": order.operator,
+                "status": order.status,
                 "oem": item.oem,
                 "name": item.name,
                 "quantity": int(item.quantity or 0),
@@ -908,9 +916,9 @@ def _collect_cash(
         raise ValueError("unknown_report")
 
     total = len(rows)
+    totals = _totals(rows, MONEY_KEYS[key])
     rows, _ = _paginate(rows, page, page_size, enabled=total > page_size)
     columns = _localized_columns(COLUMNS["cash"][report], lang)
-    totals = _totals(rows, MONEY_KEYS[key])
     return _response(
         "cash", report, "", lang, start.isoformat(), end.isoformat(),
         columns, rows, total, totals, kpis,
