@@ -12,6 +12,7 @@
 ## 2026-11-22（POS 班次补全）
 收银员只有 `pos:checkout`，后台不可见，因此把开班/备用金/现金流动/关班权限下放到收银端；POS 顶栏新增「Caja」入口和 `PosShiftModal`，可在收银界面完成钱箱闭环；删除旧 `/shift-handover` 前端残留代码；补齐班次相关中西英词条；总 JS 体积上限从 700 KB 调整为 720 KB 以容纳新弹窗。
 新增班次逐笔流水 A4 PDF `/api/pos/shifts/{id}/flow.pdf`，收银员可打印本人班次但不可打印他人班次；后台历史与 POS 关班结果均加入流水入口。
+后台报表「Ventas > Transacciones por producto / Órdenes」新增收银员筛选与操作员下拉，可直接查某天某收银员的逐笔订单和商品行明细；当前报表导出同步继承 `operator` 条件。
 修复 `Caja` 弹窗 ESC：`DialogShell` 补 `erp-modal-content` 标记，POS ESC 优先关闭班次弹窗，并用 `modalOpenAtEsc` 防止同一次 ESC 继续触发退出确认。
 
 ## 2026-11-22

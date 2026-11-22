@@ -228,14 +228,17 @@ def get_catalog(section: str, lang: str = "es") -> list[dict[str, Any]]:
     ]
 
 
-def _completed_orders(session: Session, start_dt: datetime, end_dt: datetime) -> list[Order]:
-    return session.exec(
-        select(Order).where(
-            Order.created_at >= start_dt,
-            Order.created_at < end_dt,
-            Order.status == "COMPLETED",
-        )
-    ).all()
+def _completed_orders(
+    session: Session, start_dt: datetime, end_dt: datetime, operator: str = ""
+) -> list[Order]:
+    query = select(Order).where(
+        Order.created_at >= start_dt,
+        Order.created_at < end_dt,
+        Order.status == "COMPLETED",
+    )
+    if operator:
+        query = query.where(Order.operator == operator)
+    return session.exec(query).all()
 
 
 def _order_items(session: Session, orders: list[Order]) -> list[OrderItem]:
@@ -338,6 +341,37 @@ def _response(
     }
 
 
+def list_report_operators(
+    session: Session,
+    section: str,
+    *,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> list[str]:
+    """返回所选期间内实际有单据的操作员，供报表筛选下拉使用。"""
+    start_dt, end_dt, _start, _end = parse_range(start_date, end_date)
+    if section == "sales":
+        values = session.exec(
+            select(Order.operator)
+            .where(
+                Order.created_at >= start_dt,
+                Order.created_at < end_dt,
+                Order.status != "OPENING",
+            )
+            .distinct()
+        ).all()
+    elif section == "cash":
+        query = select(CashRegisterSession.operator)
+        if start_date:
+            query = query.where(CashRegisterSession.closed_at >= start_date)
+        if end_date:
+            query = query.where(CashRegisterSession.closed_at <= f"{end_date} 23:59:59")
+        values = session.exec(query.distinct()).all()
+    else:
+        return []
+    return sorted({str(value).strip() for value in values if value and str(value).strip()}, key=str.lower)
+
+
 def collect_analysis(
     session: Session,
     section: str,
@@ -348,6 +382,7 @@ def collect_analysis(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     q: str = "",
+    operator: str = "",
     page: int = 1,
     page_size: int = 50,
     actor_permissions: Optional[list[str]] = None,
@@ -356,11 +391,12 @@ def collect_analysis(
     lang = normalize_lang(lang)
     start_dt, end_dt, start, end = parse_range(start_date, end_date)
     q = (q or "").strip().lower()
+    operator = (operator or "").strip()
     if section not in CATALOG or report not in {entry["key"] for entry in CATALOG[section]}:
         raise ValueError("unknown_report")
 
     if section == "sales":
-        return _collect_sales(session, report, mode, lang, start, end, start_dt, end_dt, q, page, page_size)
+        return _collect_sales(session, report, mode, lang, start, end, start_dt, end_dt, q, page, page_size, operator)
     return _collect_cash(session, report, lang, start, end, start_dt, end_dt, q, page, page_size)
 
 
@@ -376,8 +412,9 @@ def _collect_sales(
     q: str,
     page: int,
     page_size: int,
+    operator: str = "",
 ) -> dict[str, Any]:
-    orders = _completed_orders(session, start_dt, end_dt)
+    orders = _completed_orders(session, start_dt, end_dt, operator=operator)
     order_map = {order.id: order for order in orders if order.id is not None}
     items = _order_items(session, orders)
     refunds = _refunds(session, start_dt, end_dt)

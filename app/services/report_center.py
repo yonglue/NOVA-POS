@@ -379,6 +379,7 @@ def collect_section(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     q: str = "",
+    operator: str = "",
     actor_permissions: Optional[list[str]] = None,
     actor_role: str = "staff",
 ) -> dict[str, Any]:
@@ -387,6 +388,7 @@ def collect_section(
         raise ValueError("unknown_section")
     start_dt, end_dt, start, end = parse_range(start_date, end_date)
     q = (q or "").strip().lower()
+    operator = (operator or "").strip()
     actor_permissions = actor_permissions or []
     is_admin = actor_role in ("super_admin", "admin") or "*" in actor_permissions
     if section != "summary" and not is_admin:
@@ -485,9 +487,14 @@ def collect_section(
             summary["bcv_rate"] = 0.0
 
     elif section == "sales":
-        orders = session.exec(
-            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt, Order.status != "OPENING").order_by(Order.created_at.desc())
-        ).all()
+        query = select(Order).where(
+            Order.created_at >= start_dt,
+            Order.created_at < end_dt,
+            Order.status != "OPENING",
+        )
+        if operator:
+            query = query.where(Order.operator == operator)
+        orders = session.exec(query.order_by(Order.created_at.desc())).all()
         for order in orders:
             row = {
                 "id": order.id,

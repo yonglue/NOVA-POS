@@ -70,6 +70,17 @@
             @search="handleSearch"
           />
         </div>
+        <div v-if="showOperatorFilter" class="w-full sm:w-[200px]">
+          <BaseSelect
+            v-model="operatorFilter"
+            :options="operatorOptions"
+            :placeholder="text.allCashiers"
+            searchable
+            clearable
+            size="md"
+            @change="handleOperatorChange"
+          />
+        </div>
         <BaseDateRange
           :start-date="startDate"
           :end-date="endDate"
@@ -281,6 +292,7 @@ import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
@@ -359,6 +371,7 @@ const TEXT = {
     exportAll: "Exportar reportes",
     exportCurrentTitle: "Exportar reporte actual",
     exportAllTitle: "Exportar todos los reportes",
+    allCashiers: "Todos los cajeros",
     retry: "Reintentar",
     noData: "Sin registros para este filtro.",
     noTopProducts: "Sin ventas en el período seleccionado.",
@@ -436,6 +449,7 @@ const TEXT = {
     exportAll: "导出报表",
     exportCurrentTitle: "导出当前报表",
     exportAllTitle: "导出全部报表",
+    allCashiers: "所有收银员",
     retry: "重试",
     noData: "当前筛选条件下没有记录。",
     noTopProducts: "所选期间没有销售数据。",
@@ -513,6 +527,7 @@ const TEXT = {
     exportAll: "Export reports",
     exportCurrentTitle: "Export current report",
     exportAllTitle: "Export all reports",
+    allCashiers: "All cashiers",
     retry: "Retry",
     noData: "No records for this filter.",
     noTopProducts: "No sales in the selected period.",
@@ -584,6 +599,8 @@ const currentMode = ref("");
 const startDate = ref(monthStart());
 const endDate = ref(todayIso());
 const search = ref("");
+const operatorFilter = ref("");
+const operatorList = ref([]);
 const page = ref(1);
 const pageSize = 50;
 const isLoading = ref(false);
@@ -606,6 +623,21 @@ const currentExportVisible = ref(false);
 const exportCenterVisible = ref(false);
 let requestSeq = 0;
 
+const showOperatorFilter = computed(
+  () =>
+    currentSection.value === "sales" &&
+    ["items", "orders"].includes(currentReport.value),
+);
+const operatorOptions = computed(() => {
+  const values = [...operatorList.value];
+  if (operatorFilter.value && !values.includes(operatorFilter.value)) {
+    values.unshift(operatorFilter.value);
+  }
+  return [
+    { label: text.value.allCashiers, value: "" },
+    ...values.map((value) => ({ label: value, value })),
+  ];
+});
 const currentTab = computed(() => availableTabs.value.find((tab) => tab.key === currentSection.value));
 const sectionReports = computed(() => SECTION_REPORTS[currentSection.value] || []);
 const exportSections = computed(() =>
@@ -721,6 +753,7 @@ function selectSection(section) {
   resetSubreport(section);
   page.value = 1;
   search.value = "";
+  operatorFilter.value = "";
   loadReport(true);
 }
 
@@ -763,6 +796,37 @@ function changePage(next) {
   loadReport(false);
 }
 
+let operatorSeq = 0;
+async function loadOperators() {
+  if (!showOperatorFilter.value) {
+    operatorList.value = [];
+    operatorFilter.value = "";
+    return;
+  }
+  const seq = ++operatorSeq;
+  try {
+    const params = new URLSearchParams();
+    if (startDate.value) params.set("start_date", startDate.value);
+    if (endDate.value) params.set("end_date", endDate.value);
+    const res = await apiFetch(
+      `/api/reports/center/sales/operators?${params.toString()}`,
+    );
+    if (!res.ok || seq !== operatorSeq) return;
+    const payload = await res.json();
+    operatorList.value = payload.operators || [];
+  } catch (_) {
+    if (seq === operatorSeq) operatorList.value = [];
+  }
+}
+
+function handleOperatorChange(value) {
+  operatorFilter.value = value || "";
+  page.value = 1;
+  loadReport(true);
+}
+
+watch([showOperatorFilter, startDate, endDate], loadOperators, { immediate: true });
+
 async function loadReport(resetPage = false) {
   if (!currentSection.value) return;
   if (resetPage) page.value = 1;
@@ -778,6 +842,9 @@ async function loadReport(resetPage = false) {
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
     if (search.value.trim()) params.set("q", search.value.trim());
+    if (showOperatorFilter.value && operatorFilter.value) {
+      params.set("operator", operatorFilter.value);
+    }
     if (isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
       params.set("report", currentReport.value);
       if (currentMode.value) params.set("mode", currentMode.value);
@@ -1032,6 +1099,7 @@ async function handleExportCenter({ targets, lang: exportLang, format, startDate
     if (exportStart) params.set("start_date", exportStart);
     if (exportEnd) params.set("end_date", exportEnd);
     if (exportMode) params.set("mode", exportMode);
+    if (operatorFilter.value) params.set("operator", operatorFilter.value);
     const ok = await apiDownload(
       `/api/export/reportes?${params.toString()}`,
       `TOS_Reportes_Seleccion.${format}`,
@@ -1052,6 +1120,9 @@ async function downloadReport(section, exportLang, format) {
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
     if (section !== "all" && search.value.trim()) params.set("q", search.value.trim());
+    if (section === "sales" && operatorFilter.value) {
+      params.set("operator", operatorFilter.value);
+    }
     if (section === currentSection.value && isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
       params.set("report", currentReport.value);
       if (currentMode.value) params.set("mode", currentMode.value);

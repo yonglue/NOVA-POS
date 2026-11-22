@@ -16,7 +16,7 @@ from app.services.report_center import (
     collect_section,
 )
 from app.services.data_visibility import sanitize_report_payload
-from app.services.report_analysis import collect_analysis, get_catalog
+from app.services.report_analysis import collect_analysis, get_catalog, list_report_operators
 
 router = APIRouter(tags=["报表中心"])
 
@@ -56,12 +56,40 @@ def get_section_reports(
     return {"section": section, "reports": get_catalog(section, lang)}
 
 
+@router.get("/api/reports/center/{section}/operators")
+def get_report_operators(
+    section: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
+    """报表筛选用：所选期间内实际有单据的收银员/操作员。"""
+    if section not in REPORT_SECTIONS:
+        raise HTTPException(status_code=404, detail="Report section not found")
+    if not _actor_allowed(actor, section):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission=SECTION_PERMISSIONS[section][0]),
+        )
+    try:
+        operators = list_report_operators(
+            session, section, start_date=start_date, end_date=end_date
+        )
+    except ValueError as exc:
+        if str(exc) in ("invalid_start_date", "invalid_end_date"):
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        raise HTTPException(status_code=400, detail="Invalid report request")
+    return {"section": section, "operators": operators}
+
+
 @router.get("/api/reports/center/{section}")
 def get_report_center_section(
     section: str,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     q: str = "",
+    operator: str = "",
     report: str = "",
     mode: str = "",
     page: int = Query(1, ge=1),
@@ -89,6 +117,7 @@ def get_report_center_section(
                 start_date=start_date,
                 end_date=end_date,
                 q=q,
+                operator=operator,
                 page=page,
                 page_size=page_size,
             )
@@ -109,6 +138,7 @@ def get_report_center_section(
             start_date=start_date,
             end_date=end_date,
             q=q,
+            operator=operator,
             actor_permissions=actor.permissions,
             actor_role=actor.role,
         )

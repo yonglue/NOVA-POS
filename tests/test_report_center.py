@@ -383,3 +383,65 @@ def test_multi_report_export_has_index_and_selected_sheets(client, session):
     assert client.get(
         "/api/export/reportes?reports=summary&format=csv"
     ).status_code == 400
+
+
+def test_sales_item_detail_filters_by_operator(client, session):
+    _seed_reports(session)
+    second = Order(
+        order_no="RPT-ORDER-2",
+        client_name="RPT Cliente 2",
+        operator="RPT-Cajero-2",
+        base_amount_usd=40,
+        tax_amount_usd=0,
+        igtf_amount_usd=0,
+        total_usd=40,
+        total_bs=36000,
+        bcv_rate=900,
+        payment_method="CASH_USD",
+        status="COMPLETED",
+        payment_status="PAID",
+        created_at=datetime(2026, 11, 18, 11, 0),
+    )
+    session.add(second)
+    session.flush()
+    session.add(
+        OrderItem(
+            order_id=second.id,
+            oem="RPT-OEM-2",
+            name="RPT Producto 2",
+            quantity=1,
+            price_usd=40,
+            subtotal_usd=40,
+            cost_price_usd=15,
+            tax_rate=0,
+            base_subtotal_usd=40,
+            tax_subtotal_usd=0,
+        )
+    )
+    session.commit()
+
+    params = "start_date=2026-11-18&end_date=2026-11-18&lang=es"
+    operators = client.get(f"/api/reports/center/sales/operators?{params}").json()
+    assert operators["operators"] == ["RPT", "RPT-Cajero-2"]
+
+    items = client.get(
+        f"/api/reports/center/sales?report=items&operator=RPT-Cajero-2&{params}"
+    ).json()
+    assert items["total"] == 1
+    assert items["rows"][0]["order_no"] == "RPT-ORDER-2"
+    assert items["rows"][0]["operator"] == "RPT-Cajero-2"
+    assert items["rows"][0]["name"] == "RPT Producto 2"
+
+    orders = client.get(
+        f"/api/reports/center/sales?report=orders&operator=RPT-Cajero-2&{params}"
+    ).json()
+    assert orders["total"] == 1
+    assert orders["rows"][0]["order_no"] == "RPT-ORDER-2"
+
+    exported = client.get(
+        f"/api/export/reportes?section=sales&report=items&format=csv&operator=RPT-Cajero-2&{params}"
+    )
+    assert exported.status_code == 200, exported.text
+    body = exported.content.decode("utf-8-sig")
+    assert "RPT-ORDER-2" in body
+    assert "RPT-ORDER-1" not in body
