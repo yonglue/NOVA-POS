@@ -4,6 +4,7 @@ import BaseModal from "../ui/BaseModal.vue";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
 import AppButton from "../ui/AppButton.vue";
+import PosShiftHistory from "./PosShiftHistory.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatMoney, formatNumber } from "../../utils/money";
 import { localize } from "../../composables/useI18n";
@@ -11,6 +12,7 @@ import { localize } from "../../composables/useI18n";
 const props = defineProps({ visible: { type: Boolean, default: false } });
 const emit = defineEmits(["update:visible", "toast"]);
 
+const tab = ref("current");
 const current = ref(null);
 const loading = ref(false);
 const busy = ref("");
@@ -98,6 +100,7 @@ watch(
     if (visible) {
       closeResult.value = null;
       errorText.value = "";
+      tab.value = "current";
       fetchCurrent(true);
     }
   },
@@ -234,7 +237,7 @@ const closeModal = () => emit("update:visible", false);
 <template>
   <BaseModal
     :visible="visible"
-    :title="$tv('Cierre de caja')"
+    :title="$tv('Caja y turnos')"
     size="lg"
     body-class="p-0"
     @close="closeModal"
@@ -244,7 +247,16 @@ const closeModal = () => emit("update:visible", false);
         {{ errorText }}
       </div>
 
-      <div v-if="closeResult" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+      <div class="flex flex-wrap gap-2 rounded-lg border border-line bg-surface-raised/40 p-1.5">
+        <AppButton variant="primary" size="xs" :disabled="tab === 'current'" @click="tab = 'current'">
+          {{ $tv('Turno actual') }}
+        </AppButton>
+        <AppButton variant="secondary" size="xs" :disabled="tab === 'history'" @click="tab = 'history'">
+          {{ $tv('Mis turnos') }}
+        </AppButton>
+      </div>
+
+      <div v-if="closeResult && tab === 'current'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
         <span>
           {{ $tv('Caja cerrada') }} #{{ closeResult.id }} · {{ $tv('Diferencia') }}:
           <span class="font-mono font-bold">{{ formatMoney(closeResult.difference) }}</span>
@@ -254,7 +266,11 @@ const closeModal = () => emit("update:visible", false);
         </AppButton>
       </div>
 
-      <div v-if="loading" class="py-8 text-center text-sm text-muted">{{ $tv('Cargando...') }}</div>
+      <div v-if="tab === 'history'">
+        <PosShiftHistory :active="tab === 'history'" :visible="visible" />
+      </div>
+
+      <div v-else-if="loading" class="py-8 text-center text-sm text-muted">{{ $tv('Cargando...') }}</div>
 
       <template v-else>
         <div class="flex flex-wrap items-end justify-between gap-3">
@@ -389,7 +405,7 @@ const closeModal = () => emit("update:visible", false);
       <div class="flex items-center justify-end gap-2">
         <AppButton variant="ghost" size="sm" @click="closeModal">{{ $tv('Cerrar ventana') }}</AppButton>
         <AppButton
-          v-if="current"
+          v-if="current && tab === 'current'"
           variant="primary"
           size="sm"
           :disabled="!canClose"

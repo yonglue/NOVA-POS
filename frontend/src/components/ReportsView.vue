@@ -75,7 +75,7 @@
             <BaseSelect
               :model-value="activeFilters[filter.key] || ''"
               :options="filterSelectOptions(filter)"
-              :placeholder="filter.all_label"
+              :placeholder="filterText(filter.all_label)"
               searchable
               clearable
               size="md"
@@ -699,10 +699,16 @@ const currentExportVisible = ref(false);
 const exportCenterVisible = ref(false);
 let requestSeq = 0;
 
+function filterText(value) {
+  if (!value) return "";
+  if (typeof value === "string") return value;
+  return value[lang.value] || value.es || Object.values(value)[0] || "";
+}
+
 function filterSelectOptions(filter) {
   const current = activeFilters.value[filter.key] || "";
   const options = [
-    { label: filter.all_label, value: "" },
+    { label: filterText(filter.all_label), value: "" },
     ...(filter.options || []),
   ];
   if (current && !options.some((option) => option.value === current)) {

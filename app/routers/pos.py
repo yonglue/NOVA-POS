@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
-from sqlalchemy import and_, func, cast, Numeric, Float
+from sqlalchemy import and_, func, cast, Numeric, Float, or_
 from sqlmodel import Session, select, update
 
 from app.database import get_session
@@ -530,6 +530,33 @@ def delete_held_order(
     return {"status": "success", "message": "Pedido en espera eliminado"}
 
 
+def _shift_totals(shift: CashRegisterSession) -> tuple[float, float, float]:
+    rate = float(shift.bcv_rate_snapshot or 0.0) or 1.0
+    system = (
+        float(shift.system_cash_usd or 0.0)
+        + float(shift.system_zelle or 0.0)
+        + float(shift.system_usdt or 0.0)
+        + (
+            float(shift.system_pago_movil or 0.0)
+            + float(shift.system_transfer_bs or 0.0)
+            + float(shift.system_card_pos or 0.0)
+            + float(shift.system_cash_bs or 0.0)
+        ) / rate
+    )
+    actual = (
+        float(shift.actual_cash_usd or 0.0)
+        + float(shift.actual_zelle or 0.0)
+        + float(shift.actual_usdt or 0.0)
+        + (
+            float(shift.actual_pago_movil or 0.0)
+            + float(shift.actual_transfer_bs or 0.0)
+            + float(shift.actual_card_pos or 0.0)
+            + float(shift.actual_cash_bs or 0.0)
+        ) / rate
+    )
+    return round(system, 2), round(actual, 2), round(actual - system, 2)
+
+
 def _shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) -> dict:
     return {
         "shift": shift,
@@ -718,6 +745,53 @@ def list_shifts(
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
     return session.exec(query.limit(500)).all()
+
+
+@router.get("/api/pos/shifts/mine")
+def list_my_shifts(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=200),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+):
+    """收银员本人班次历史；只按当前登录账号过滤，不暴露其他收银员。"""
+    query = select(CashRegisterSession).where(
+        or_(
+            CashRegisterSession.operator == actor.username,
+            CashRegisterSession.opened_by == actor.username,
+            CashRegisterSession.closed_by == actor.username,
+        )
+    )
+    if start_date:
+        query = query.where(CashRegisterSession.opened_at >= start_date)
+    if end_date:
+        query = query.where(CashRegisterSession.opened_at <= f"{end_date} 23:59:59")
+    if status:
+        query = query.where(CashRegisterSession.status == status.upper())
+    records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(limit)).all()
+    rows = []
+    for record in records:
+        system_total, actual_total, difference = _shift_totals(record)
+        rows.append(
+            {
+                "id": record.id,
+                "status": record.status,
+                "opened_at": record.opened_at,
+                "closed_at": record.closed_at,
+                "opened_by": record.opened_by,
+                "closed_by": record.closed_by,
+                "operator": record.operator,
+                "opening_float_usd": round(float(record.opening_float_usd or 0), 2),
+                "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
+                "total_revenue_usd": round(float(record.total_revenue_usd or 0), 2),
+                "system_total_usd": system_total,
+                "actual_total_usd": actual_total if record.status == "CLOSED" else None,
+                "difference_usd": difference if record.status == "CLOSED" else None,
+            }
+        )
+    return rows
 
 
 @router.get("/api/pos/shifts/{shift_id}/summary")

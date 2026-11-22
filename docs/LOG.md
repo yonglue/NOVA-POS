@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-22（收银本人历史 + 报表回归）
+新增 `GET /api/pos/shifts/mine`：只按当前账号的 `operator/opened_by/closed_by` 返回本人班次，支持日期、状态与分页上限；`pos:checkout` 即可访问，后台 `/api/pos/shifts` 仍需 `shift:report`。
+POS「Caja」弹窗拆为「Turno actual / Mis turnos」两页签，新增 `PosShiftHistory.vue`：近 30 天日期范围 + Hoy、本人班次表、行内展开逐笔流水、A4 流水打印；补齐西/中/英词条。
+修复 `Reportes` 动态筛选把多语言 `all_label` 对象直接渲染成 JSON 的问题；筛选框恢复显示「Todos los vendedores / Todos los cajeros」。
+修复收银员进入 POS 时无条件请求 `/api/held-orders` 触发「权限不足」提示：无 `pos:hold` 权限时跳过挂单加载。
+Playwright 实际登录回归：9 模块筛选占位、单模块 XLSX 导出、销售员→商品明细、收银员→班次→流水弹窗、商品→库存流水、审计→记录明细、Resumen Top 商品→库存；西/中/英切换无 JSON/undefined；收银账号仅有 `pos:checkout` 时本人班次、流水 PDF 正常，后台接口 403。
+验证：后端 `357 passed, 4 skipped`；前端构建通过；`ui:check` 无高危。
+
 ## 2026-11-22（POS 班次补全）
 收银员只有 `pos:checkout`，后台不可见，因此把开班/备用金/现金流动/关班权限下放到收银端；POS 顶栏新增「Caja」入口和 `PosShiftModal`，可在收银界面完成钱箱闭环；删除旧 `/shift-handover` 前端残留代码；补齐班次相关中西英词条；总 JS 体积上限从 700 KB 调整为 720 KB 以容纳新弹窗。
 新增班次逐笔流水 A4 PDF `/api/pos/shifts/{id}/flow.pdf`，收银员可打印本人班次但不可打印他人班次；后台历史与 POS 关班结果均加入流水入口。

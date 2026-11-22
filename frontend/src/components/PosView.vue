@@ -970,6 +970,10 @@ const fetchSystemSettings = async () => {
 const heldOrders = ref([]);
 const recallModalVisible = ref(false);
 const fetchHeldOrders = async () => {
+  if (!canHoldOrders.value) {
+    heldOrders.value = [];
+    return;
+  }
   try {
     const res = await apiFetch("/api/held-orders");
     if (res.ok) heldOrders.value = await res.json();

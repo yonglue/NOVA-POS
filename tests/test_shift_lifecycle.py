@@ -293,3 +293,59 @@ def test_shift_flow_pdf_lists_sales_and_cash(client: TestClient, session: Sessio
     assert payload["shift"]["id"] == shift_id
     assert payload["flow"]["rows"][0]["type"] == "APERTURA"
     assert any(row["reference"] == "TK-FLOW-0001" for row in payload["flow"]["rows"])
+
+
+def test_my_shifts_only_current_cashier(client: TestClient, session: Session):
+    from app.deps import Actor, get_current_actor
+    from app.main import app
+
+    session.add(
+        CashRegisterSession(
+            opened_at="2026-11-20 08:00:00",
+            closed_at="2026-11-20 18:00:00",
+            status="CLOSED",
+            opened_by="cashier_bot",
+            closed_by="cashier_bot",
+            operator="cashier_bot",
+            bcv_rate_snapshot=1,
+            system_cash_usd=100,
+            actual_cash_usd=90,
+            total_revenue_usd=50,
+        )
+    )
+    session.add(
+        CashRegisterSession(
+            opened_at="2026-11-21 08:00:00",
+            closed_at="2026-11-21 18:00:00",
+            status="CLOSED",
+            opened_by="other_cashier",
+            closed_by="other_cashier",
+            operator="other_cashier",
+            bcv_rate_snapshot=1,
+            system_cash_usd=20,
+            actual_cash_usd=20,
+            total_revenue_usd=20,
+        )
+    )
+    session.flush()
+
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="cashier_bot", role="cashier", permissions=["pos:checkout"]
+    )
+    try:
+        opened = client.post("/api/pos/shifts/open", json={"opening_float_usd": 10})
+        assert opened.status_code == 200
+        own_open_id = opened.json()["shift"]["id"]
+
+        rows = client.get("/api/pos/shifts/mine?start_date=2026-11-01&end_date=2026-11-30").json()
+        ids = {row["id"] for row in rows}
+        assert own_open_id in ids
+        assert all(
+            "cashier_bot" in {row["operator"], row["opened_by"], row["closed_by"]}
+            for row in rows
+        )
+        closed = next(row for row in rows if row["status"] == "CLOSED")
+        assert closed["difference_usd"] == -10.0
+        assert not any(row["operator"] == "other_cashier" for row in rows)
+    finally:
+        app.dependency_overrides.pop(get_current_actor, None)
