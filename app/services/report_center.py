@@ -30,6 +30,9 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 
+from app.services.report_filters import apply_row_filters
+
+
 REPORT_SECTIONS = (
     "summary",
     "sales",
@@ -90,6 +93,8 @@ SCOPE_NOTES = {
         "en": "Current supplier balances: date range does not change debt.",
     },
 }
+
+SALES_ORDER_STATUSES = ("COMPLETED", "REFUNDED")
 
 ORDER_STATUS = {
     "COMPLETED": {"es": "Completada", "zh": "已完成", "en": "Completed"},
@@ -379,6 +384,8 @@ def collect_section(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     q: str = "",
+    operator: str = "",
+    filters: Optional[dict[str, Any]] = None,
     actor_permissions: Optional[list[str]] = None,
     actor_role: str = "staff",
 ) -> dict[str, Any]:
@@ -387,6 +394,8 @@ def collect_section(
         raise ValueError("unknown_section")
     start_dt, end_dt, start, end = parse_range(start_date, end_date)
     q = (q or "").strip().lower()
+    operator = (operator or "").strip()
+    filters = filters or {}
     actor_permissions = actor_permissions or []
     is_admin = actor_role in ("super_admin", "admin") or "*" in actor_permissions
     if section != "summary" and not is_admin:
@@ -485,9 +494,14 @@ def collect_section(
             summary["bcv_rate"] = 0.0
 
     elif section == "sales":
-        orders = session.exec(
-            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt, Order.status != "OPENING").order_by(Order.created_at.desc())
-        ).all()
+        query = select(Order).where(
+            Order.created_at >= start_dt,
+            Order.created_at < end_dt,
+            Order.status.in_(SALES_ORDER_STATUSES),
+        )
+        if operator:
+            query = query.where(Order.operator == operator)
+        orders = session.exec(query.order_by(Order.created_at.desc())).all()
         for order in orders:
             row = {
                 "id": order.id,
@@ -523,6 +537,7 @@ def collect_section(
                 "id": order.id,
                 "po_no": order.po_no,
                 "created_at": order.created_at,
+                "supplier_id": order.supplier_id,
                 "supplier_name": suppliers.get(order.supplier_id, "-"),
                 "status": order.status,
                 "total_amount_usd": round(float(order.total_amount_usd or 0.0), 2),
@@ -596,13 +611,14 @@ def collect_section(
                 rows.append(row)
 
     elif section == "cash":
+        cash_query = select(CashRegisterSession).where(
+            CashRegisterSession.closed_at >= start.isoformat(),
+            CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
+        )
+        if operator:
+            cash_query = cash_query.where(CashRegisterSession.operator == operator)
         sessions = session.exec(
-            select(CashRegisterSession)
-            .where(
-                CashRegisterSession.closed_at >= start.isoformat(),
-                CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
-            )
-            .order_by(CashRegisterSession.closed_at.desc())
+            cash_query.order_by(CashRegisterSession.closed_at.desc())
         ).all()
         for cash_session in sessions:
             system_total, actual_total, difference = _cash_total(cash_session)
@@ -667,6 +683,9 @@ def collect_section(
             }
             if _search_match([row["username"], row["role"], row["action"], row["details"]], q):
                 rows.append(row)
+
+    if filters:
+        rows = apply_row_filters(section, rows, filters)
 
     totals = _money_sum(rows, MONEY_KEYS[section])
     return {

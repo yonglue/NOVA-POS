@@ -3,25 +3,25 @@
   <BaseModal
     :visible="visible"
     :title="$tv('Cuentas por cobrar vencidas')"
-    size="lg"
+    size="standard"
     @update:visible="$emit('update:visible', $event)"
   >
-    <div class="flex flex-col gap-4 min-h-[320px]">
+    <div class="flex flex-col gap-5">
       <!-- 汇总 -->
       <div class="grid grid-cols-3 gap-3">
-        <div class="rounded-xl border border-line bg-surface-raised px-4 py-3">
-          <div class="text-[10px] font-bold uppercase text-muted tracking-wider">{{ $tv("Total vencido") }}</div>
-          <div class="font-mono font-black text-danger text-2xl leading-tight">
+        <div class="rounded-xl border border-line bg-surface-raised p-4">
+          <div class="text-[11px] font-bold uppercase text-muted tracking-wide">{{ $tv("Total vencido") }}</div>
+          <div class="mt-1 font-mono font-black text-danger text-lg leading-tight">
             {{ formatMoney(summary.total_overdue_usd || 0) }}
           </div>
         </div>
-        <div class="rounded-xl border border-line bg-surface-raised px-4 py-3">
-          <div class="text-[10px] font-bold uppercase text-muted tracking-wider">{{ $tv("Clientes") }}</div>
-          <div class="font-mono font-black text-primary text-2xl leading-tight">{{ summary.clients_count || 0 }}</div>
+        <div class="rounded-xl border border-line bg-surface-raised p-4">
+          <div class="text-[11px] font-bold uppercase text-muted tracking-wide">{{ $tv("Clientes") }}</div>
+          <div class="mt-1 font-mono font-black text-primary text-lg leading-tight">{{ summary.clients_count || 0 }}</div>
         </div>
-        <div class="rounded-xl border border-line bg-surface-raised px-4 py-3">
-          <div class="text-[10px] font-bold uppercase text-muted tracking-wider">{{ $tv("Facturas") }}</div>
-          <div class="font-mono font-black text-primary text-2xl leading-tight">{{ summary.orders_count || 0 }}</div>
+        <div class="rounded-xl border border-line bg-surface-raised p-4">
+          <div class="text-[11px] font-bold uppercase text-muted tracking-wide">{{ $tv("Facturas") }}</div>
+          <div class="mt-1 font-mono font-black text-primary text-lg leading-tight">{{ summary.orders_count || 0 }}</div>
         </div>
       </div>
 
@@ -105,10 +105,10 @@
     </div>
 
     <template #footer>
-      <AppButton variant="secondary" size="md" :loading="loading" @click="$emit('refresh')">
+      <AppButton variant="secondary" size="lg" :loading="loading" @click="$emit('refresh')">
         {{ $tv("Actualizar") }}
       </AppButton>
-      <AppButton variant="primary" size="md" class="ml-auto" @click="$emit('update:visible', false)">
+      <AppButton variant="secondary" size="lg" @click="$emit('update:visible', false)">
         {{ $tv("Cerrar") }}
       </AppButton>
     </template>

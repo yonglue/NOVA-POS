@@ -2,6 +2,7 @@ import { ref, nextTick } from "vue";
 import { localeDateTime } from "../utils/date";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { usePrintAgent } from "./usePrintAgent";
+import { localize } from "./useI18n";
 
 export function usePosPrint(showToast, systemConfig) {
   const { isConnected, printReceipt } = usePrintAgent();
@@ -41,28 +42,18 @@ export function usePosPrint(showToast, systemConfig) {
       copy_label: options.copyLabel || receiptData.copy_label || "",
     };
 
-    // 打印代理（ESC/POS 静默直打）恢复后走这里；当前 PRINT_ENABLED=false
+    // 优先走本地代理：ESC/POS 静默直打，不弹系统打印框。
     if (isConnected.value) {
-      printReceipt({
-        lang: "es",
-        companyName: payload.company_name || systemConfig.value?.company_name || "TOS ERP",
-        companyRif: payload.rif || systemConfig.value?.rif || "",
-        companyAddress: payload.address || systemConfig.value?.address || "",
-        companyPhone: payload.phone || systemConfig.value?.phone || "",
-        order_no: payload.order_no || "-",
-        date: payload.date || localeDateTime(new Date()),
-        client_name: payload.client_name || "Contado",
-        operator: payload.cashier || payload.operator || "Admin",
-        items: payload.items || [],
-        subtotal: payload.base_usd || payload.subtotal || 0,
-        iva: payload.tax_usd || payload.iva || 0,
-        total_usd: payload.total_usd || 0,
-        total_bs: payload.total_bs || 0,
-        payment: payload.payment || {},
-      })
-        .then(() => console.log("WebSocket 打印成功"))
-        .catch((err) => console.warn("WebSocket 打印失败:", err.message));
-      return;
+      try {
+        // 直接透传完整小票数据，代理与浏览器预览共用同一套字段，避免两边漂移。
+        await printReceipt({ ...payload, lang: "es" });
+        console.log("WebSocket 打印成功");
+        return;
+      } catch (err) {
+        // 代理掉线/打印机缺纸时不能悄悄吞掉，提示后降级浏览器打印。
+        console.warn("WebSocket 打印失败:", err.message);
+        showToast(localize("Impresora local falló, usando impresión del navegador"), "error");
+      }
     }
 
     printHtml(renderThermalHtml(payload));

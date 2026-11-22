@@ -33,7 +33,7 @@ from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload, Rece
 from app.services.numbering import make_po_no
 from app.services.config_service import read_system_settings
 from app.services.audit import log_action
-from app.services.data_visibility import serialize_purchase_orders
+from app.services.data_visibility import serialize_purchase_order, serialize_purchase_orders
 import app.services.purchase_receive as purchase_receive
 from app.services.fx import to_usd
 from datetime import datetime, timezone, timedelta
@@ -589,6 +589,22 @@ def get_purchase_orders(
         .limit(500)
     ).all()
     return serialize_purchase_orders(orders, actor)
+
+@router.get("/api/purchase-orders/{po_id}")
+def get_purchase_order(
+    po_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("procurement:view")),
+):
+    """采购单 JSON 明细，供报表钻取。"""
+    po = session.get(PurchaseOrder, po_id)
+    if not po:
+        raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
+    payload = serialize_purchase_order(po, actor)
+    supplier = session.get(Supplier, po.supplier_id)
+    payload["supplier_name"] = supplier.name if supplier else "-"
+    return payload
+
 
 @router.get("/api/purchase-orders/{po_id}/pdf")
 def get_purchase_order_pdf(

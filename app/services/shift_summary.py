@@ -1,0 +1,388 @@
+"""班次 / 日结资金汇总。
+
+同一套汇总同时服务：
+- 旧版 GET /api/reports/daily-close?date=：按自然日、订单状态退款口径
+- 新版班次关班：按开班窗口、退款记录口径，含期初备用金与现金流动
+
+原则：
+- 销售渠道优先用订单真实 payment_splits；旧单按支付方式 + 实收金额兜底
+- 回款用原币 + 当时汇率快照，不拿今天汇率回算历史
+- 退款按退款发生时间入班次，只把真正退给客户的钱从钱箱扣掉
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from sqlalchemy import or_
+from sqlmodel import Session, select
+
+from app.models import (
+    CashMovement,
+    ClientPaymentRecord,
+    Expense,
+    Order,
+    OrderRefundRecord,
+)
+
+CHANNEL_KEYS = (
+    "cashUsd",
+    "cashBs",
+    "cardPos",
+    "pagoMovil",
+    "transfer",
+    "zelle",
+    "usdt",
+    "other",
+)
+SPLIT_KEYS = ("cashUsd", "cashBs", "cardPos", "pagoMovil", "transfer", "zelle", "usdt")
+BS_CHANNELS = {"cashBs", "cardPos", "pagoMovil", "transfer"}
+
+
+def empty_channels() -> dict[str, float]:
+    return {key: 0.0 for key in CHANNEL_KEYS}
+
+
+def add_to_channel(
+    channels: dict[str, float],
+    method: str,
+    amount_usd: float,
+    amount_bs: float = 0.0,
+    fallback_rate: float = 1.0,
+) -> None:
+    m = (method or "").upper()
+    if m in ("BS", "VES"):
+        channels["cashBs"] += amount_bs or (amount_usd * fallback_rate)
+    elif "CASH_USD" in m:
+        channels["cashUsd"] += amount_usd
+    elif "CASH_BS" in m:
+        channels["cashBs"] += amount_bs or (amount_usd * fallback_rate)
+    elif "CARD" in m or "POS" in m:
+        channels["cardPos"] += amount_bs or (amount_usd * fallback_rate)
+    elif "PAGO_MOVIL" in m:
+        channels["pagoMovil"] += amount_bs or (amount_usd * fallback_rate)
+    elif "TRANSFER" in m:
+        channels["transfer"] += amount_bs or (amount_usd * fallback_rate)
+    elif "ZELLE" in m:
+        channels["zelle"] += amount_usd
+    elif "USDT" in m:
+        channels["usdt"] += amount_usd
+    else:
+        channels["other"] += amount_usd
+
+
+def _split_amounts(order) -> dict[str, float]:
+    raw = getattr(order, "payment_splits", None)
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    amounts = {}
+    for key in SPLIT_KEYS:
+        try:
+            value = float(data.get(key, 0) or 0)
+        except (TypeError, ValueError):
+            value = 0
+        if value:
+            amounts[key] = value
+    return amounts
+
+
+def _apply_order_channels(channels: dict[str, float], order, sign: int, fallback_rate: float) -> None:
+    splits = _split_amounts(order)
+    if splits:
+        for key, value in splits.items():
+            channels[key] += sign * value
+        return
+
+    method = (order.payment_method or "").upper()
+    if "FIADO" in method or "CREDIT" in method or "ABONO" in method:
+        return
+
+    if order.status == "REFUNDED":
+        paid_usd = float(order.total_usd or 0)
+    else:
+        paid_usd = float(getattr(order, "paid_at_sale_usd", 0) or 0)
+        if abs(paid_usd) < 0.005 and (order.payment_status or "").upper() == "PAID":
+            paid_usd = float(getattr(order, "paid_amount_usd", 0) or order.total_usd or 0)
+    if abs(paid_usd) < 0.005:
+        return
+    rate = float(order.bcv_rate or 0) or fallback_rate
+    add_to_channel(channels, order.payment_method, sign * paid_usd, sign * paid_usd * rate, fallback_rate)
+
+
+def _apply_refund_channels(channels: dict[str, float], order, refund_paid_usd: float, fallback_rate: float) -> None:
+    """只按真正退给客户的金额扣渠道，未付欠款部分不掏现金箱。"""
+    if refund_paid_usd <= 0:
+        return
+    splits = _split_amounts(order)
+    if splits:
+        rate = float(order.bcv_rate or 0) or fallback_rate
+        split_usd = 0.0
+        for key, value in splits.items():
+            split_usd += value / rate if key in BS_CHANNELS else value
+        if split_usd > 0:
+            ratio = min(1.0, refund_paid_usd / split_usd)
+            for key, value in splits.items():
+                channels[key] -= ratio * value
+            return
+
+    method = (order.payment_method or "").upper()
+    if "FIADO" in method or "CREDIT" in method or "ABONO" in method:
+        # 赊账单原渠道不是现金；退款只能默认按现金退还，至少不会漏扣钱箱。
+        channels["cashUsd"] -= refund_paid_usd
+        return
+
+    rate = float(order.bcv_rate or 0) or fallback_rate
+    add_to_channel(
+        channels,
+        order.payment_method,
+        -refund_paid_usd,
+        -refund_paid_usd * rate,
+        fallback_rate,
+    )
+
+
+def _apply_repayment_channels(
+    channels: dict[str, float],
+    record: ClientPaymentRecord,
+    fallback_rate: float,
+) -> None:
+    rate = float(record.bcv_rate or 0) or fallback_rate
+
+    raw_splits = getattr(record, "payment_splits", None)
+    if raw_splits:
+        try:
+            splits = json.loads(raw_splits)
+        except Exception:
+            splits = None
+        if isinstance(splits, list) and splits:
+            for item in splits:
+                if not isinstance(item, dict):
+                    continue
+                method = str(item.get("method") or "")
+                try:
+                    amount = float(item.get("amount") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if amount <= 0:
+                    continue
+                m = method.upper()
+                is_bs = (
+                    "BS" in m
+                    or "VES" in m
+                    or "PAGO_MOVIL" in m
+                    or "TRANSFER" in m
+                ) and "USD" not in m and "USDT" not in m
+                add_to_channel(
+                    channels,
+                    method,
+                    amount / rate if is_bs else amount,
+                    amount if is_bs else amount * rate,
+                    fallback_rate,
+                )
+            return
+
+    method = record.payment_method or ""
+    currency = (getattr(record, "original_currency", "USD") or "USD").upper()
+    original = float(getattr(record, "original_amount", 0) or 0)
+    if original > 0 and currency in ("BS", "VES"):
+        add_to_channel(channels, method, original / rate, original, fallback_rate)
+        return
+    if original > 0 and currency in ("USD", "USDT"):
+        add_to_channel(channels, method, original, original * rate, fallback_rate)
+        return
+    add_to_channel(channels, method, float(record.amount_usd or 0), 0.0, fallback_rate)
+
+
+def _window_utc(start_ve: datetime, end_ve: datetime) -> tuple[datetime, datetime]:
+    # Order/Refund/Expense.created_at 是 VE naive；ClientPaymentRecord 是 UTC naive。
+    return start_ve + timedelta(hours=4), end_ve + timedelta(hours=4)
+
+
+def compute_period_summary(
+    session: Session,
+    *,
+    start_ve: datetime,
+    end_ve: datetime,
+    fallback_rate: float,
+    expense_window: str = "date",  # date | created_at
+    refund_mode: str = "order_status",  # order_status | refund_records
+    shift_id: Optional[int] = None,
+    opening_float_usd: float = 0.0,
+    opening_float_bs: float = 0.0,
+) -> dict:
+    channels = empty_channels()
+    start_utc, end_utc = _window_utc(start_ve, end_ve)
+
+    # 1. 销售（毛额，含后来退款的单；CANCELLED / OPENING 除外）
+    sales_stmt = select(Order).where(
+        Order.created_at >= start_ve,
+        Order.created_at < end_ve,
+        Order.status.notin_(["CANCELLED", "OPENING"]),
+    )
+    if shift_id is not None:
+        sales_stmt = sales_stmt.where(or_(Order.shift_id == shift_id, Order.shift_id.is_(None)))
+    sales_orders = session.exec(sales_stmt).all()
+
+    total_sales_usd = 0.0
+    total_iva_usd = 0.0
+    total_igtf_usd = 0.0
+    ticket_count = 0
+    for order in sales_orders:
+        total_sales_usd += float(order.total_usd or 0)
+        total_iva_usd += float(order.tax_amount_usd or 0)
+        total_igtf_usd += float(order.igtf_amount_usd or 0)
+        if order.status != "REFUNDED":
+            ticket_count += 1
+        _apply_order_channels(channels, order, +1, fallback_rate)
+
+    # 2. 退款：旧版按订单状态；新版按退款发生时间，只扣真正退出去的钱
+    total_refund_usd = 0.0
+    if refund_mode == "refund_records":
+        refund_stmt = select(OrderRefundRecord).where(
+            OrderRefundRecord.created_at >= start_ve,
+            OrderRefundRecord.created_at < end_ve,
+        )
+        if shift_id is not None:
+            refund_stmt = refund_stmt.where(
+                or_(OrderRefundRecord.shift_id == shift_id, OrderRefundRecord.shift_id.is_(None))
+            )
+        for refund in session.exec(refund_stmt).all():
+            total_refund_usd += float(refund.refund_amount_usd or 0)
+            order = session.get(Order, refund.order_id)
+            if order is not None:
+                _apply_refund_channels(
+                    channels, order, float(refund.returned_paid_usd or 0), fallback_rate
+                )
+    else:
+        refund_stmt = select(Order).where(
+            Order.created_at >= start_ve,
+            Order.created_at < end_ve,
+            Order.status == "REFUNDED",
+        )
+        for order in session.exec(refund_stmt).all():
+            total_refund_usd += float(order.total_usd or 0)
+            _apply_order_channels(channels, order, -1, fallback_rate)
+
+    # 3. 客户回款
+    repayment_stmt = select(ClientPaymentRecord).where(
+        ClientPaymentRecord.timestamp >= start_utc,
+        ClientPaymentRecord.timestamp < end_utc,
+    )
+    if shift_id is not None:
+        repayment_stmt = repayment_stmt.where(
+            or_(ClientPaymentRecord.shift_id == shift_id, ClientPaymentRecord.shift_id.is_(None))
+        )
+    repayments = session.exec(repayment_stmt).all()
+    total_repaid_usd = 0.0
+    for record in repayments:
+        total_repaid_usd += float(record.amount_usd or 0)
+        _apply_repayment_channels(channels, record, fallback_rate)
+
+    # 4. 日常开支
+    if expense_window == "created_at":
+        expense_stmt = select(Expense).where(
+            Expense.created_at >= start_utc,
+            Expense.created_at < end_utc,
+        )
+        if shift_id is not None:
+            expense_stmt = expense_stmt.where(
+                or_(Expense.shift_id == shift_id, Expense.shift_id.is_(None))
+            )
+    else:
+        start_date = start_ve.strftime("%Y-%m-%d")
+        end_date = end_ve.strftime("%Y-%m-%d")
+        expense_stmt = select(Expense).where(
+            Expense.expense_date >= start_date,
+            Expense.expense_date < end_date,
+        )
+    expenses = session.exec(expense_stmt).all()
+
+    total_expenses_usd = 0.0
+    for expense in expenses:
+        rate = float(expense.exchange_rate or 0) or fallback_rate
+        expense_usd = float(expense.amount or 0)
+        if (expense.currency or "USD").upper() not in ("USD", "USDT"):
+            expense_usd = expense_usd / rate
+        total_expenses_usd += expense_usd
+        expense_bs = (
+            -float(expense.amount or 0)
+            if (expense.currency or "USD").upper() not in ("USD", "USDT")
+            else -expense_usd * rate
+        )
+        add_to_channel(channels, expense.payment_method, -expense_usd, expense_bs, fallback_rate)
+
+    # 5. 期初备用金 + 班次现金流动
+    channels["cashUsd"] += float(opening_float_usd or 0)
+    channels["cashBs"] += float(opening_float_bs or 0)
+
+    movement_summary = {
+        "cash_in_usd": 0.0,
+        "cash_out_usd": 0.0,
+        "cash_in_bs": 0.0,
+        "cash_out_bs": 0.0,
+        "count": 0,
+    }
+    if shift_id is not None:
+        movements = session.exec(
+            select(CashMovement).where(CashMovement.shift_id == shift_id)
+        ).all()
+        for movement in movements:
+            amount = float(movement.amount or 0)
+            sign = 1.0 if (movement.movement_type or "").upper() == "CASH_IN" else -1.0
+            currency = (movement.currency or "USD").upper()
+            movement_summary["count"] += 1
+            if currency in ("BS", "VES"):
+                channels["cashBs"] += sign * amount
+                movement_summary["cash_in_bs" if sign > 0 else "cash_out_bs"] += amount
+            else:
+                channels["cashUsd"] += sign * amount
+                movement_summary["cash_in_usd" if sign > 0 else "cash_out_usd"] += amount
+
+    for key in channels:
+        channels[key] = round(channels[key], 2)
+
+    net_revenue = total_sales_usd - total_refund_usd + total_repaid_usd - total_expenses_usd
+    drawer_usd = round(
+        channels["cashUsd"] + (channels["cashBs"] / fallback_rate if fallback_rate else 0),
+        2,
+    )
+    expected_total_usd = round(
+        sum(
+            value / fallback_rate if key in BS_CHANNELS else value
+            for key, value in channels.items()
+        ),
+        2,
+    )
+
+    return {
+        "date": start_ve.strftime("%Y-%m-%d"),
+        "bcv_rate": round(fallback_rate, 4),
+        "shift_id": shift_id,
+        "summary": {
+            "total_sales_usd": round(total_sales_usd, 2),
+            "total_refund_usd": round(total_refund_usd, 2),
+            "total_repaid_usd": round(total_repaid_usd, 2),
+            "total_expenses_usd": round(total_expenses_usd, 2),
+            "net_cash_flow_usd": round(net_revenue, 2),
+            "total_iva_usd": round(total_iva_usd, 2),
+            "total_igtf_usd": round(total_igtf_usd, 2),
+            "ticket_count": ticket_count,
+            "opening_float_usd": round(float(opening_float_usd or 0), 2),
+            "opening_float_bs": round(float(opening_float_bs or 0), 2),
+            "cash_movements": movement_summary,
+            "expected_total_usd": expected_total_usd,
+            "expected_drawer_usd": drawer_usd,
+        },
+        "expected_cash_drawer": {
+            **channels,
+            # 兼容旧前端字段名
+            "transferBs": channels["transfer"],
+        },
+    }

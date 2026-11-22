@@ -6,7 +6,7 @@ from typing import List, Optional
 import json
 
 from pydantic import NaiveDatetime
-from sqlalchemy import event, Index
+from sqlalchemy import event, Index, text
 from sqlalchemy.orm import Session as SASession
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
 
@@ -20,7 +20,7 @@ ALL_PERMISSIONS = [
     "quotations:export", "procurement:view",
     "procurement:create", "procurement:receive", "procurement:cancel",
     "procurement:pay", "procurement:suppliers", "procurement:manage",
-    "financial:view", "financial:manage", "shift:report", "transactions:history",
+    "financial:view", "financial:manage", "shift:report", "shift:manage", "transactions:history",
     "data:cost_view", "data:profit_view",
     "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage",
     "payroll:view", "payroll:manage"
@@ -169,6 +169,12 @@ class ClientPaymentRecord(SQLModel, table=True):
     reference_no: Optional[str] = Field(default="")
     request_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=64)
     notes: Optional[str] = Field(default="")
+    # 回款归属班次 + 原币/汇率快照：日结按原币入箱，不能拿今天汇率回算历史。
+    shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
+    bcv_rate: float = Field(default=0.0)
+    original_currency: str = Field(default="USD", max_length=10)
+    original_amount: float = Field(default=0.0)
+    payment_splits: Optional[str] = Field(default=None, sa_column=Column(Text))
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
@@ -325,6 +331,8 @@ class Order(SQLModel, table=True):
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     )
+    # 班次归属。旧单/导入单为空，班次汇总仍按时间窗口兜底。
+    shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
 
     items: List["OrderItem"] = Relationship(
         back_populates="order",
@@ -348,6 +356,7 @@ class OrderRefundRecord(SQLModel, table=True):
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     )
     created_by: str = Field(max_length=100)
+    shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
 
 
 class OrderItem(SQLModel, table=True):
@@ -403,12 +412,38 @@ class QuotationRecord(SQLModel, table=True):
 
 # ══════════════════════════ 收银班结 ══════════════════════════
 class CashRegisterSession(SQLModel, table=True):
+    """收银班次 / Cierre Z。
+
+    status=OPEN 时 closed_at 为空；关班后写入实盘并锁定，不允许再改。
+    期初备用金属于钱箱余额的一部分，不应当作“当天净流水”。
+    """
+
     __tablename__ = "cashregistersession"
+    __table_args__ = (
+        Index(
+            "ux_cashregistersession_open",
+            "operator",
+            "status",
+            unique=True,
+            postgresql_where=text("status = 'OPEN'"),
+            sqlite_where=text("status = 'OPEN'"),
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    closed_at: str = Field(default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M"))
+    opened_at: Optional[str] = Field(default=None)
+    closed_at: Optional[str] = Field(default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"))
+    status: str = Field(default="CLOSED", max_length=20)
+    opened_by: str = Field(default="", max_length=100)
+    closed_by: str = Field(default="", max_length=100)
     operator: str = Field(default="Elias")
     bcv_rate_snapshot: float = Field(default=0.0)
+    opening_float_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
+    opening_float_bs: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
+    opened_automatically: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    opening_float_pending: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    authorized_by: str = Field(default="", max_length=150)
+    difference_reason: str = Field(default="", max_length=500)
     
     total_base_amount_usd: float = Field(default=0.0)
     total_iva_amount_usd: float = Field(default=0.0)
@@ -432,6 +467,26 @@ class CashRegisterSession(SQLModel, table=True):
     notes: Optional[str] = Field(default="")
 
 
+class CashMovement(SQLModel, table=True):
+    """班次内现金流动：补充备用金、取现、存安全箱、调整等。
+
+    CASH_IN 增加钱箱，CASH_OUT 减少钱箱；方向不靠金额正负号表达。
+    """
+
+    __tablename__ = "cash_movements"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    shift_id: int = Field(foreign_key="cashregistersession.id", index=True)
+    movement_type: str = Field(default="CASH_IN", max_length=20)
+    amount: float = Field(default=0.0)
+    currency: str = Field(default="USD", max_length=10)
+    exchange_rate: float = Field(default=0.0)
+    reference: str = Field(default="", max_length=150)
+    notes: str = Field(default="", max_length=500)
+    created_by: str = Field(default="", max_length=100)
+    created_at: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
 # ══════════════════════════ 日常开支 (Gastos) ══════════════════════════
 class Expense(SQLModel, table=True):
     __tablename__ = "expenses"
@@ -444,6 +499,7 @@ class Expense(SQLModel, table=True):
     payment_method: str = Field(default="Cash_USD", max_length=50)
     receipt_url: str = Field(default="")
     created_by: str = Field(default="Admin", max_length=50)
+    shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
     # 业务日期必须用委内瑞拉时区，与 Order.created_at 同源。
     # datetime.now() 是服务器本地时间（CI = UTC），当地 20:00 后会被记成"明天"，
     # 导致前端按"今天"过滤财务报表时查不到刚录入的开支。

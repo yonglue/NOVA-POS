@@ -12,26 +12,39 @@ from fastapi.responses import FileResponse
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
-from sqlalchemy import and_, func, cast, Numeric, Float
+from sqlalchemy import and_, func, cast, Numeric, Float, or_
 from sqlmodel import Session, select, update
 
 from app.database import get_session
 from app.services.search import order_search_clauses
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequireAnyPermission, RequirePermission, has_permission
 from app.models import (
     Product,
+    CashMovement,
     CashRegisterSession,
     Client,
     HeldOrder,
     InventoryTransaction,
     Order,
     OrderItem,
+    StaffUser,
     _VENEZUELA_TZ,
 )
-from app.schemas import HeldOrderCreatePayload, POSOrderCreatePayload, RefundPayload, ShiftHandoverPayload
+from app.schemas import (
+    CashMovementPayload,
+    HeldOrderCreatePayload,
+    POSOrderCreatePayload,
+    RefundPayload,
+    ShiftClosePayload,
+    ShiftHandoverPayload,
+    ShiftOpenPayload,
+    ShiftOpeningFloatPayload,
+    ShiftProxyOpenPayload,
+)
 from app.services.numbering import make_order_no
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
+import app.services.shifts as shifts
 from app.services.audit import log_action
 from app.services.data_visibility import can_read_cost
 import json
@@ -39,7 +52,8 @@ import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
-from app.services.doc_pdf import build_shift_close_pdf
+from app.services.doc_pdf import build_daily_close_pdf, build_shift_close_pdf, build_shift_flow_pdf
+from app.services.shift_flow import build_shift_flow
 from app.services.receivables import overdue_summary, business_today
 
 router = APIRouter(tags=["POS 收银"])
@@ -191,7 +205,9 @@ def create_pos_order(
                              credit_limit=credit_limit),
                 )
 
-        # 7. 生成订单头
+        # 7. 生成订单头（第一笔交易自动开班兜底，期初备用金标记为待补录）
+        auto_opening = shifts.get_open_shift(session, actor.username) is None
+        shift = shifts.ensure_open_shift(session, actor.username)
         order_no = make_order_no()
         if collected_usd == 0:
             payment_status = "UNPAID"
@@ -248,6 +264,7 @@ def create_pos_order(
             delivery_date=delivery_day,
             delivery_address=(payload.delivery_address or "").strip() or None,
             client_ref=(payload.client_ref or "").strip() or None,
+            shift_id=shift.id,
         )
         session.add(new_order)
         session.flush() # 获取 new_order.id
@@ -282,6 +299,11 @@ def create_pos_order(
             session, actor.username, actor.role, "POS_ORDER",
             f"POS venta completada, N°: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
         )
+        if auto_opening:
+            log_action(
+                session, actor.username, actor.role, "SHIFT_AUTO_OPEN",
+                f"Caja #{shift.id} abierta automáticamente por la primera venta; fondo de caja pendiente",
+            )
 
         if price_approver:
             log_action(
@@ -316,6 +338,9 @@ def create_pos_order(
             "delivery_date": delivery_day.isoformat() if delivery_day else None,
             "delivery_address": (payload.delivery_address or "").strip() or None,
             "client_ref": (payload.client_ref or "").strip() or None,
+            "shift_id": shift.id,
+            "shift_opened_automatically": bool(shift.opened_automatically),
+            "shift_opening_float_pending": bool(shift.opening_float_pending),
         }
 
     except IntegrityError:
@@ -429,8 +454,9 @@ def refund_pos_order(
         )
 
         # 2. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
+        shift = shifts.get_open_shift(session, actor.username)
         pos_checkout.process_refund_transactions(
-            session, order, actor.username
+            session, order, actor.username, shift_id=shift.id if shift else None
         )
 
         session.commit()
@@ -515,14 +541,688 @@ def delete_held_order(
     return {"status": "success", "message": "Pedido en espera eliminado"}
 
 
-@router.post("/api/pos/shift-handover")
+def _shift_totals(shift: CashRegisterSession) -> tuple[float, float, float]:
+    rate = float(shift.bcv_rate_snapshot or 0.0) or 1.0
+    system = (
+        float(shift.system_cash_usd or 0.0)
+        + float(shift.system_zelle or 0.0)
+        + float(shift.system_usdt or 0.0)
+        + (
+            float(shift.system_pago_movil or 0.0)
+            + float(shift.system_transfer_bs or 0.0)
+            + float(shift.system_card_pos or 0.0)
+            + float(shift.system_cash_bs or 0.0)
+        ) / rate
+    )
+    actual = (
+        float(shift.actual_cash_usd or 0.0)
+        + float(shift.actual_zelle or 0.0)
+        + float(shift.actual_usdt or 0.0)
+        + (
+            float(shift.actual_pago_movil or 0.0)
+            + float(shift.actual_transfer_bs or 0.0)
+            + float(shift.actual_card_pos or 0.0)
+            + float(shift.actual_cash_bs or 0.0)
+        ) / rate
+    )
+    return round(system, 2), round(actual, 2), round(actual - system, 2)
+
+
+def _staff_can_checkout(user: StaffUser) -> bool:
+    """能否作为收银员使用 POS；admin/super_admin 仍按角色旁路。"""
+    if (user.role or "") in ("admin", "super_admin"):
+        return True
+    permissions = user.permissions or []
+    return "*" in permissions or "pos:checkout" in permissions
+
+
+def _daily_close_records(
+    session: Session, date_str: str
+) -> tuple[str, list[CashRegisterSession]]:
+    try:
+        start = datetime.strptime(date_str, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    end = start + timedelta(days=1)
+    start_s = start.strftime("%Y-%m-%d 00:00:00")
+    end_s = end.strftime("%Y-%m-%d 00:00:00")
+    records = session.exec(
+        select(CashRegisterSession)
+        .where(
+            CashRegisterSession.opened_at >= start_s,
+            CashRegisterSession.opened_at < end_s,
+        )
+        .order_by(CashRegisterSession.id.asc())
+    ).all()
+    return start.strftime("%Y-%m-%d"), records
+
+
+def _daily_close_payload(date_str: str, records: list[CashRegisterSession]) -> dict:
+    rows = []
+    open_count = 0
+    closed_count = 0
+    total_revenue = total_base = total_iva = total_igtf = 0.0
+    system_total = actual_total = difference_total = 0.0
+    for record in records:
+        system, actual, difference = _shift_totals(record)
+        is_closed = record.status == "CLOSED"
+        if record.status == "OPEN":
+            open_count += 1
+        elif is_closed:
+            closed_count += 1
+            total_revenue += float(record.total_revenue_usd or 0)
+            total_base += float(record.total_base_amount_usd or 0)
+            total_iva += float(record.total_iva_amount_usd or 0)
+            total_igtf += float(record.total_igtf_amount_usd or 0)
+            system_total += system
+            actual_total += actual
+            difference_total += difference
+        rows.append(
+            {
+                "id": record.id,
+                "operator": record.operator or record.opened_by,
+                "opened_by": record.opened_by,
+                "closed_by": record.closed_by,
+                "status": record.status,
+                "opened_at": record.opened_at,
+                "closed_at": record.closed_at,
+                "opening_float_usd": round(float(record.opening_float_usd or 0), 2),
+                "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
+                "total_revenue_usd": round(float(record.total_revenue_usd or 0), 2),
+                "system_total_usd": system if is_closed else None,
+                "actual_total_usd": actual if is_closed else None,
+                "difference_usd": difference if is_closed else None,
+            }
+        )
+    reason = ""
+    if open_count:
+        reason = f"Cierre los {open_count} turnos abiertos antes del resumen diario"
+    elif not closed_count:
+        reason = "No hay turnos cerrados en la fecha"
+    return {
+        "date": date_str,
+        "shift_count": len(records),
+        "closed_shift_count": closed_count,
+        "open_shift_count": open_count,
+        "total_revenue_usd": round(total_revenue, 2),
+        "total_base_amount_usd": round(total_base, 2),
+        "total_iva_amount_usd": round(total_iva, 2),
+        "total_igtf_amount_usd": round(total_igtf, 2),
+        "system_total_usd": round(system_total, 2),
+        "actual_total_usd": round(actual_total, 2),
+        "difference_usd": round(difference_total, 2),
+        "can_close": open_count == 0 and closed_count > 0,
+        "reason": reason,
+        "shifts": rows,
+    }
+
+
+def _shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) -> dict:
+    return {
+        "shift": shift,
+        "summary": shifts.build_shift_summary(session, shift, end_ve=end_ve),
+        "movements": shifts.list_movements(session, shift),
+    }
+
+
+def _actual_map(payload: ShiftClosePayload) -> dict:
+    return {
+        "cashUsd": payload.actual_cash_usd,
+        "cashBs": payload.actual_cash_bs,
+        "cardPos": payload.actual_card_pos_bs,
+        "pagoMovil": payload.actual_pago_movil_bs,
+        "transfer": payload.actual_transfer_bs,
+        "zelle": payload.actual_zelle_usd,
+        "usdt": payload.actual_usdt_usd,
+    }
+
+
+def _actual_total_usd(actuals: dict, rate: float) -> float:
+    """实盘全渠道折合 USD，与日汇总口径一致。"""
+    rate = float(rate or 1.0)
+    return round(
+        float(actuals.get("cashUsd", 0) or 0)
+        + float(actuals.get("zelle", 0) or 0)
+        + float(actuals.get("usdt", 0) or 0)
+        + (
+            float(actuals.get("cashBs", 0) or 0)
+            + float(actuals.get("cardPos", 0) or 0)
+            + float(actuals.get("pagoMovil", 0) or 0)
+            + float(actuals.get("transfer", 0) or 0)
+        ) / rate,
+        2,
+    )
+
+
+def _validate_actual_channels(session: Session, shift: CashRegisterSession, actual_map: dict) -> dict:
+    """校验关班实盘；返回已经填写的渠道金额。"""
+    preview = shifts.build_shift_summary(session, shift)
+    expected = preview["expected_cash_drawer"]
+    missing = []
+    for key, value in actual_map.items():
+        if value is not None:
+            continue
+        if key in ("cashUsd", "cashBs") or abs(float(expected.get(key, 0) or 0)) > 0.005:
+            missing.append(key)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Faltan canales por contar: {', '.join(missing)}",
+        )
+    return {key: float(value or 0) for key, value in actual_map.items()}
+
+
+@router.get("/api/pos/shifts/current")
+def get_current_shift(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+):
+    shift = shifts.get_open_shift(session, actor.username)
+    if not shift:
+        return {"shift": None}
+    return _shift_payload(session, shift)
+
+
+@router.post("/api/pos/shifts/open")
+def open_shift(
+    payload: ShiftOpenPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+):
+    shift, created = shifts.open_shift(
+        session,
+        actor.username,
+        opening_float_usd=float(payload.opening_float_usd),
+        opening_float_bs=float(payload.opening_float_bs),
+        notes=payload.notes,
+    )
+    session.commit()
+    session.refresh(shift)
+    if created:
+        log_action(
+            session,
+            actor.username,
+            actor.role,
+            "SHIFT_OPEN",
+            f"Apertura de caja #{shift.id}, fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
+        )
+    return _shift_payload(session, shift)
+
+
+@router.get("/api/pos/shifts/cashiers")
+def list_shift_cashiers(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """可被管理员代开钱箱的收银员名单，并标出谁已有 OPEN 班次。"""
+    users = session.exec(select(StaffUser).order_by(StaffUser.username.asc())).all()
+    rows = []
+    for user in users:
+        if not _staff_can_checkout(user):
+            continue
+        opened = shifts.get_open_shift(session, user.username)
+        rows.append(
+            {
+                "username": user.username,
+                "full_name": user.full_name or "",
+                "role": user.role,
+                "open_shift_id": opened.id if opened else None,
+            }
+        )
+    return {"cashiers": rows}
+
+
+@router.post("/api/pos/shifts/open-proxy")
+def proxy_open_shift(
+    payload: ShiftProxyOpenPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员代指定收银员开钱箱；归属该收银员，期初由执行管理员录入。"""
+    target = (payload.operator or "").strip()
+    user = session.exec(select(StaffUser).where(StaffUser.username == target)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Cajero no encontrado")
+    if not _staff_can_checkout(user):
+        raise HTTPException(status_code=400, detail="El usuario no tiene permiso de caja")
+
+    shift, created = shifts.open_shift_for_operator(
+        session,
+        target,
+        actor.username,
+        opening_float_usd=float(payload.opening_float_usd),
+        opening_float_bs=float(payload.opening_float_bs),
+        notes=payload.notes,
+    )
+    if not created:
+        raise HTTPException(
+            status_code=409,
+            detail=f"El cajero ya tiene una caja abierta (#{shift.id})",
+        )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_OPEN_PROXY",
+        f"Apertura de caja #{shift.id} para {target}, fondo ${float(shift.opening_float_usd):.2f} / "
+        f"Bs {float(shift.opening_float_bs):.2f}; ejecutado por {actor.username}",
+    )
+    return _shift_payload(session, shift)
+
+
+@router.post("/api/pos/shifts/current/opening-float")
+def set_shift_opening_float(
+    payload: ShiftOpeningFloatPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
+):
+    shift = shifts.get_open_shift(session, actor.username)
+    if not shift:
+        raise HTTPException(status_code=404, detail="No hay una caja abierta")
+    shifts.update_opening_float(
+        session,
+        shift,
+        float(payload.opening_float_usd) if payload.opening_float_usd is not None else None,
+        float(payload.opening_float_bs) if payload.opening_float_bs is not None else None,
+        payload.notes,
+    )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_OPENING_FLOAT",
+        f"Caja #{shift.id}: fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
+    )
+    return _shift_payload(session, shift)
+
+
+@router.get("/api/pos/shifts/current/movements")
+def get_shift_movements(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
+):
+    shift = shifts.get_open_shift(session, actor.username)
+    if not shift:
+        return []
+    return shifts.list_movements(session, shift)
+
+
+@router.post("/api/pos/shifts/current/movements")
+def create_shift_movement(
+    payload: CashMovementPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+):
+    shift = shifts.get_open_shift(session, actor.username)
+    if not shift:
+        raise HTTPException(status_code=409, detail="Abra la caja antes de registrar movimientos")
+    movement = shifts.add_movement(
+        session,
+        shift,
+        movement_type=payload.movement_type,
+        amount=float(payload.amount),
+        currency=payload.currency,
+        exchange_rate=float(payload.exchange_rate or shift.bcv_rate_snapshot),
+        reference=payload.reference,
+        notes=payload.notes,
+        created_by=actor.username,
+    )
+    session.commit()
+    session.refresh(movement)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_CASH_MOVEMENT",
+        f"Caja #{shift.id}: {movement.movement_type} {float(movement.amount):.2f} {movement.currency}",
+    )
+    return movement
+
+
+@router.post("/api/pos/shifts/current/close")
+def close_current_shift(
+    payload: ShiftClosePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
+):
+    shift = shifts.get_open_shift(session, actor.username)
+    if not shift:
+        raise HTTPException(status_code=404, detail="No hay una caja abierta")
+
+    actuals = _validate_actual_channels(session, shift, _actual_map(payload))
+    shift, summary = shifts.close_shift(
+        session,
+        shift,
+        actor_name=actor.username,
+        actuals=actuals,
+        notes=payload.notes,
+        authorized_by=payload.authorized_by,
+        difference_reason=payload.difference_reason,
+    )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_CLOSE",
+        f"Cierre de caja #{shift.id}, sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
+        f"real ${_actual_total_usd(actuals, summary['bcv_rate']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}",
+    )
+    return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
+
+
+def _open_shift_for_management(session: Session, shift_id: int) -> CashRegisterSession:
+    shift = session.get(CashRegisterSession, shift_id)
+    if not shift:
+        raise HTTPException(status_code=404, detail="Turno no encontrado")
+    if shift.status != "OPEN":
+        raise HTTPException(status_code=409, detail="El turno ya está cerrado")
+    return shift
+
+
+@router.get("/api/pos/shifts/open")
+def list_open_shifts(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    """后台查看所有进行中的收银钱箱，供管理员代管选择。"""
+    records = session.exec(
+        select(CashRegisterSession)
+        .where(CashRegisterSession.status == "OPEN")
+        .order_by(CashRegisterSession.id.asc())
+    ).all()
+    return {
+        "shifts": [
+            {
+                "id": record.id,
+                "operator": record.operator,
+                "opened_by": record.opened_by,
+                "opened_at": record.opened_at,
+                "opening_float_usd": round(float(record.opening_float_usd or 0), 2),
+                "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
+                "opened_automatically": bool(record.opened_automatically),
+                "opening_float_pending": bool(record.opening_float_pending),
+            }
+            for record in records
+        ],
+    }
+
+
+@router.post("/api/pos/shifts/{shift_id}/opening-float")
+def proxy_set_shift_opening_float(
+    shift_id: int,
+    payload: ShiftOpeningFloatPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员代收银员补录/修改期初备用金，钱箱归属不变。"""
+    shift = _open_shift_for_management(session, shift_id)
+    owner = shift.operator or shift.opened_by
+    shifts.update_opening_float(
+        session,
+        shift,
+        float(payload.opening_float_usd) if payload.opening_float_usd is not None else None,
+        float(payload.opening_float_bs) if payload.opening_float_bs is not None else None,
+        payload.notes,
+    )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_OPENING_FLOAT_PROXY",
+        f"Caja #{shift.id} de {owner}: fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}; "
+        f"ejecutado por {actor.username}",
+    )
+    return _shift_payload(session, shift)
+
+
+@router.post("/api/pos/shifts/{shift_id}/movements")
+def proxy_create_shift_movement(
+    shift_id: int,
+    payload: CashMovementPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员代收银员登记现金流动，钱箱归属不变。"""
+    shift = _open_shift_for_management(session, shift_id)
+    owner = shift.operator or shift.opened_by
+    movement = shifts.add_movement(
+        session,
+        shift,
+        movement_type=payload.movement_type,
+        amount=float(payload.amount),
+        currency=payload.currency,
+        exchange_rate=float(payload.exchange_rate or shift.bcv_rate_snapshot),
+        reference=payload.reference,
+        notes=payload.notes,
+        created_by=actor.username,
+    )
+    session.commit()
+    session.refresh(movement)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_CASH_MOVEMENT_PROXY",
+        f"Caja #{shift.id} de {owner}: {movement.movement_type} {float(movement.amount):.2f} {movement.currency}; "
+        f"ejecutado por {actor.username}",
+    )
+    return movement
+
+
+@router.post("/api/pos/shifts/{shift_id}/close")
+def proxy_close_shift(
+    shift_id: int,
+    payload: ShiftClosePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员代收银员关班；closed_by 记实际操作人，operator 保持原收银员。"""
+    shift = _open_shift_for_management(session, shift_id)
+    owner = shift.operator or shift.opened_by
+    actuals = _validate_actual_channels(session, shift, _actual_map(payload))
+    shift, summary = shifts.close_shift(
+        session,
+        shift,
+        actor_name=actor.username,
+        operator_name=owner,
+        actuals=actuals,
+        notes=payload.notes,
+        authorized_by=payload.authorized_by,
+        difference_reason=payload.difference_reason,
+    )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_CLOSE_PROXY",
+        f"Cierre de caja #{shift.id} de {owner}; sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
+        f"real ${_actual_total_usd(actuals, summary['bcv_rate']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}; "
+        f"ejecutado por {actor.username}",
+    )
+    return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
+
+
+@router.get("/api/pos/day-close")
+def get_day_close(
+    date: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    """按营业日读取班次汇总；有 OPEN 班次时只返回待处理状态。"""
+    day = date or business_today().strftime("%Y-%m-%d")
+    normalized, records = _daily_close_records(session, day)
+    return _daily_close_payload(normalized, records)
+
+
+def _daily_close_pdf_path(day: str) -> str:
+    return os.path.join(UPLOAD_DIR, f"cierre_diario_{day.replace('-', '')}.pdf")
+
+
+def _daily_close_file(
+    session: Session, actor: Actor, day: str, records: list[CashRegisterSession]
+) -> tuple[str, dict]:
+    payload = _daily_close_payload(day, records)
+    if payload["open_shift_count"]:
+        raise HTTPException(status_code=409, detail=payload["reason"])
+    if payload["closed_shift_count"] == 0:
+        raise HTTPException(status_code=409, detail=payload["reason"])
+    pdf_path = _daily_close_pdf_path(day)
+    build_daily_close_pdf(
+        pdf_path=pdf_path,
+        date=day,
+        rows=payload["shifts"],
+        totals=payload,
+        settings=read_system_settings(session),
+        generated_by=actor.username,
+    )
+    return pdf_path, payload
+
+
+@router.post("/api/pos/day-close")
+def create_day_close(
+    date: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """生成一张日汇总 ACTA；要求当天所有班次已关闭。"""
+    day = date or business_today().strftime("%Y-%m-%d")
+    normalized, records = _daily_close_records(session, day)
+    pdf_path, payload = _daily_close_file(session, actor, normalized, records)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "DAILY_CLOSE",
+        f"Cierre diario {normalized}: {payload['closed_shift_count']} turnos, "
+        f"ventas ${payload['total_revenue_usd']:.2f}, sistema ${payload['system_total_usd']:.2f}, "
+        f"real ${payload['actual_total_usd']:.2f}, diferencia ${payload['difference_usd']:.2f}; "
+        f"archivo {os.path.basename(pdf_path)}",
+    )
+    return {**payload, "pdf_ready": True}
+
+
+@router.get("/api/pos/day-close/pdf")
+def get_day_close_pdf(
+    date: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    day = date or business_today().strftime("%Y-%m-%d")
+    normalized, records = _daily_close_records(session, day)
+    pdf_path, _ = _daily_close_file(session, actor, normalized, records)
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=f"cierre_diario_{normalized}.pdf",
+    )
+
+
+@router.get("/api/pos/shifts")
+def list_shifts(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    query = select(CashRegisterSession).order_by(CashRegisterSession.id.desc())
+    if start_date:
+        query = query.where(CashRegisterSession.closed_at >= start_date)
+    if end_date:
+        query = query.where(CashRegisterSession.closed_at <= f"{end_date} 23:59:59")
+    if status:
+        query = query.where(CashRegisterSession.status == status.upper())
+    return session.exec(query.limit(500)).all()
+
+
+@router.get("/api/pos/shifts/mine")
+def list_my_shifts(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=200),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+):
+    """收银员本人班次历史；只按当前登录账号过滤，不暴露其他收银员。"""
+    query = select(CashRegisterSession).where(
+        or_(
+            CashRegisterSession.operator == actor.username,
+            CashRegisterSession.opened_by == actor.username,
+            CashRegisterSession.closed_by == actor.username,
+        )
+    )
+    if start_date:
+        query = query.where(CashRegisterSession.opened_at >= start_date)
+    if end_date:
+        query = query.where(CashRegisterSession.opened_at <= f"{end_date} 23:59:59")
+    if status:
+        query = query.where(CashRegisterSession.status == status.upper())
+    records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(limit)).all()
+    rows = []
+    for record in records:
+        system_total, actual_total, difference = _shift_totals(record)
+        rows.append(
+            {
+                "id": record.id,
+                "status": record.status,
+                "opened_at": record.opened_at,
+                "closed_at": record.closed_at,
+                "opened_by": record.opened_by,
+                "closed_by": record.closed_by,
+                "operator": record.operator,
+                "opening_float_usd": round(float(record.opening_float_usd or 0), 2),
+                "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
+                "opened_automatically": bool(record.opened_automatically),
+                "opening_float_pending": bool(record.opening_float_pending),
+                "total_revenue_usd": round(float(record.total_revenue_usd or 0), 2),
+                "system_total_usd": system_total,
+                "actual_total_usd": actual_total if record.status == "CLOSED" else None,
+                "difference_usd": difference if record.status == "CLOSED" else None,
+            }
+        )
+    return rows
+
+
+@router.get("/api/pos/shifts/{shift_id}/summary")
+def get_shift_summary(
+    shift_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    shift = session.get(CashRegisterSession, shift_id)
+    if not shift:
+        raise HTTPException(status_code=404, detail="Cierre no encontrado")
+    return _shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at))
+
+
+@router.post("/api/pos/shift-handover", deprecated=True)
 def create_shift_handover(
     payload: ShiftHandoverPayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("shift:report"))
 ):
+    """兼容旧客户端归档已关班记录；有 OPEN 班次时必须走新版关班接口。"""
+    if shifts.get_open_shift(session):
+        raise HTTPException(
+            status_code=409,
+            detail="Hay una caja abierta: use POST /api/pos/shifts/current/close",
+        )
+    closed_at = datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
     session_record = CashRegisterSession(
-        closed_at=datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        opened_at=closed_at,
+        closed_at=closed_at,
+        status="CLOSED",
         operator=actor.username,
         bcv_rate_snapshot=float(payload.bcv_rate),
         total_base_amount_usd=float(payload.system_base_amount_usd),
@@ -565,11 +1265,75 @@ def create_shift_handover(
     }
 
 
+def _authorized_shift_flow(
+    shift_id: int, session: Session, actor: Actor
+) -> CashRegisterSession:
+    record = session.get(CashRegisterSession, shift_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Cierre no encontrado")
+    own_shift = actor.username in {
+        record.opened_by,
+        record.closed_by,
+        record.operator,
+    }
+    if not has_permission(actor, "shift:report") and not has_permission(actor, "shift:manage") and not own_shift:
+        raise HTTPException(status_code=403, detail="No puede ver el turno de otro operador")
+    return record
+
+
+@router.get("/api/pos/shifts/{shift_id}/flow")
+def get_shift_flow(
+    shift_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+):
+    """班次逐笔流水 JSON，供后台报表钻取。收银员只能看本人班次。"""
+    record = _authorized_shift_flow(shift_id, session, actor)
+    return {
+        "shift": {
+            "id": record.id,
+            "status": record.status,
+            "opened_at": record.opened_at,
+            "closed_at": record.closed_at,
+            "opened_by": record.opened_by,
+            "closed_by": record.closed_by,
+            "operator": record.operator,
+            "opening_float_usd": float(record.opening_float_usd or 0),
+            "opening_float_bs": float(record.opening_float_bs or 0),
+            "opened_automatically": bool(record.opened_automatically),
+            "opening_float_pending": bool(record.opening_float_pending),
+        },
+        "flow": build_shift_flow(session, record),
+    }
+
+
+@router.get("/api/pos/shifts/{shift_id}/flow.pdf")
+def get_shift_flow_pdf(
+    shift_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+):
+    """班次流水 A4：销售、退款、回款、开支、现金存取。收银员只能看本人班次。"""
+    record = _authorized_shift_flow(shift_id, session, actor)
+    flow = build_shift_flow(session, record)
+    pdf_path = os.path.join(UPLOAD_DIR, f"flujo_z_{record.id}.pdf")
+    build_shift_flow_pdf(
+        pdf_path=pdf_path,
+        record=record,
+        flow=flow,
+        settings=read_system_settings(session),
+        operator_label=actor.username,
+    )
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="PDF generation failed")
+    return FileResponse(pdf_path, media_type="application/pdf", filename=f"flujo_z_{record.id}.pdf")
+
+
 @router.get("/api/pos/shift-records/{record_id}/pdf")
 def get_shift_record_pdf(
     record_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """Acta de cierre de caja (A4) —— 各渠道系统 vs 实盘 + 签字位。"""
     record = session.get(CashRegisterSession, record_id)
@@ -581,6 +1345,7 @@ def get_shift_record_pdf(
         record=record,
         settings=read_system_settings(session),
         operator_label=actor.username,
+        movements=shifts.list_movements(session, record),
     )
     if not os.path.exists(pdf_path):
         raise HTTPException(status_code=500, detail="PDF generation failed")
@@ -589,11 +1354,20 @@ def get_shift_record_pdf(
 
 @router.get("/api/pos/shift-records")
 def get_shift_records(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report"))
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
-    records = session.exec(select(CashRegisterSession).order_by(CashRegisterSession.id.desc())).all()
-    return records
+    query = select(CashRegisterSession).order_by(CashRegisterSession.id.desc())
+    if start_date:
+        query = query.where(CashRegisterSession.closed_at >= start_date)
+    if end_date:
+        query = query.where(CashRegisterSession.closed_at <= f"{end_date} 23:59:59")
+    if status:
+        query = query.where(CashRegisterSession.status == status.upper())
+    return session.exec(query.limit(500)).all()
 
 # ══════════════════════════ 移动端流水分页接口 ══════════════════════════
 @router.get("/api/pos/orders/paginated")

@@ -3,6 +3,7 @@
 ⚠️ 注意：此模块内部绝对不能调用 session.commit()。
 """
 from decimal import Decimal, ROUND_HALF_UP
+import json
 from typing import Tuple, Optional
 from sqlalchemy import func, cast, Numeric, Float
 from sqlmodel import Session, select, update
@@ -146,7 +147,11 @@ def allocate_payment_to_orders(
 
 
 def build_payment_record_and_log(
-    payload: ClientPaymentPayload, client: Client, amount_usd_eq: Decimal, bcv_rate: Decimal
+    payload: ClientPaymentPayload,
+    client: Client,
+    amount_usd_eq: Decimal,
+    bcv_rate: Decimal,
+    shift_id: Optional[int] = None,
 ) -> Tuple[ClientPaymentRecord, str]:
     """生成流水记录对象与审计日志字符串"""
     if payload.splits and len(payload.splits) > 0:
@@ -155,12 +160,25 @@ def build_payment_record_and_log(
         record_notes = f"[{detail_str} | 汇率: {bcv_rate}] {payload.notes or ''}"
         record_ref = ""
         log_details = f"Pago mixto del cliente {client.name}: {detail_str} (equivalente a ${amount_usd_eq:.2f} USD)"
+        payment_splits = json.dumps(
+            [
+                {"method": s.method, "amount": float(s.amount)}
+                for s in payload.splits
+                if s.amount is not None and s.amount > 0
+            ],
+            ensure_ascii=False,
+        )
+        original_currency = "USD"
+        original_amount = float(amount_usd_eq)
     else:
         curr = (payload.currency or "USD").upper()
         record_method = payload.payment_method or "Cash_USD"
         record_notes = f"[{curr} 原币: {payload.amount_paid} | 汇率: {bcv_rate}] {payload.notes or ''}"
         record_ref = payload.reference_no or ""
         log_details = f"Pago recibido de {client.name}: {payload.amount_paid} {curr} (equivalente a ${amount_usd_eq:.2f} USD)"
+        payment_splits = None
+        original_currency = curr
+        original_amount = float(payload.amount_paid or 0)
 
     record = ClientPaymentRecord(
         client_id=client.id,
@@ -169,5 +187,10 @@ def build_payment_record_and_log(
         payment_method=record_method,
         reference_no=record_ref,
         notes=record_notes,
+        shift_id=shift_id,
+        bcv_rate=float(bcv_rate),
+        original_currency=original_currency,
+        original_amount=original_amount,
+        payment_splits=payment_splits,
     )
     return record, log_details

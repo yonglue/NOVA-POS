@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-21
+最后核对：2026-11-22
 
 ## 当前版本
 - 后端 `4.5.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,100 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（管理员代开班与日汇总 ACTA）
+按已确认的现金责任口径补两条完整链路：
+- 新增 `GET /api/pos/shifts/cashiers`、`POST /api/pos/shifts/open-proxy`：管理员只能为具备 `pos:checkout` 的指定收银员开班；`operator` 归该收银员，`opened_by` 记执行管理员，期初由代开人现场录入，目标已有 OPEN 时 409，写 `SHIFT_OPEN_PROXY` 审计。
+- 后台 Caja 顶部增加“Abrir caja para un cajero”卡片；所有钱箱展示改为优先显示 `operator`，避免代开班后显示成管理员的名字。
+- 新增 `GET/POST /api/pos/day-close` 和 `GET /api/pos/day-close/pdf`：按 `opened_at` 营业日汇总已关闭班次；有 OPEN 时禁止生成；产出 `ACTA DE CIERRE DIARIO（D-YYYYMMDD）`，保留每班 Z、收银员、系统/实盘/差额，写 `DAILY_CLOSE` 审计。
+- 后台新增 **Cierre Diario** 页签：日期查询、OPEN 阻断提示、汇总指标、班次明细和 ACTA PDF；日汇总不改变班次归属、不重新分配现金，生成后若再开新班次需重新生成。
+验证：后端全量 `362 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E `12 passed (39.9s)`，覆盖代开班→代关→日汇总 ACTA；日汇总页面和 PDF 已截图核对。
+
+## 2026-11-22（班次关账文档与权限迁移回滚）
+收掉两处遗留口径：
+- `docs/USER_GUIDE.md` 第 9 节从旧“选日期做日结、生成 Cierre Z”改写为当前班次口径：收银员显式开班的期初备用金、首单自动开班待补、逐渠道实盘、差额授权、关班 ACTA，以及后台代管只能管理已存在 OPEN 班次。
+- 明确旧 `GET /api/reports/daily-close?date=` 仅是按自然日的兼容查询，不是关账动作；当前没有单独“每日汇总关账”，跨班汇总走报表 Caja。
+- 迁移 `c1d2e3f4a5b6` 的 `downgrade()` 从 no-op 改为移除 `role=manager` 的 `shift:manage`，保留其他权限不动。
+验证：临时 SQLite 跑 `upgrade head → 插入经理 → downgrade a8b9c0d1e2f3 → upgrade head`，权限从 `["shift:report"]` 变为追加 `shift:manage`，回滚后恢复为只剩 `shift:report`；后端全量测试通过。
+
+## 2026-11-22（代管权限独立与代关 E2E）
+把后台 Caja 从“必须同时有报表权限”改成可独立使用：
+- `shift:manage` 现在可读 `GET /shifts/open`、`GET /shifts`、`GET /shifts/{id}/summary`、`GET /shifts/{id}/flow(.pdf)` 和 `GET /shift-records(.pdf)`；写操作仍只认 `shift:manage`。
+- 前端导航与 `CashRegisterView` 渲染条件改为 `shift:report` 或 `shift:manage` 任一，只有代管权限的经理不再被菜单挡住。
+- E2E 种子新增一个只含 `shift:manage` 的经理账号，浏览器验证其能看到 Caja 导航、选择他人 OPEN 钱箱并加载理论账，不出现权限提示。
+- 后台实盘输入补 `data-testid`，E2E 新增“管理员逐渠道盘点后代关”的完整浏览器路径，校验 `operator` 仍是原收银员、`closed_by` 是管理员、差额为 0，并确认关班后该班次从 OPEN 选择器消失、ACTA PDF 打开。
+- 后端经理测试从 `shift:report + shift:manage` 收紧为仅 `shift:manage`，并覆盖历史、逐笔流水和关账 PDF。
+验证：后端全量 `360 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E `10 passed (35.5s)`。
+
+## 2026-11-22（POS 弹窗统一合同）
+把 POS 五个常用弹窗从“各自写尺寸和页脚”改为统一合同，减少操作位置漂移：
+- `DialogShell`/`BaseModal` 新增 `compact`(480) / `standard`(960) 两档语义宽度；POS 五个内容弹窗全部统一到 `standard`，确认类保留 `compact`。
+- 页脚固定 `min-h-16`，统一“左侧 meta（可选）+ 右侧动作”，动作始终右对齐；新增 `footer-meta` 插槽。
+- 弹窗打开时不再自动聚焦右上角 X，改聚焦面板或 `[data-autofocus]` 元素，避免关闭按钮出现主操作焦点圈。
+- 发票历史、挂单、逾期应收、Caja、快捷键五个弹窗统一页脚按钮为 40px；关闭类只读操作统一为次级按钮，不再把 `Cerrar` 做成主按钮。
+- 发票历史、挂单、逾期应收、Caja、快捷键统一为 960 宽，消除左右边界跳动；高度仍由内容自适应，最高 `90vh`。
+- 分段标签统一复用 `AppSegmented`，新增 `lg` 36px 档；Caja 原先自定义 tab 改为共享控件。
+- 能力边界未改：只调整弹窗视觉合同和焦点行为，不改开班/关班/挂单/应收业务逻辑。
+验证：前端构建与 `ui:check` 通过；E2E `8 passed (33.1s)`，新增“统一宽度、页脚右对齐、关闭按钮不抢焦点”弹窗合同用例（断言四个内容弹窗实际宽度完全相同）；五个弹窗已按 1600×1000 固定视口截图核对。
+
+## 2026-11-22（后台代管钱箱）
+后台 Caja 增加“代管未关班”闭环，同时保持收银员固定钱箱：
+- 新增 `GET /api/pos/shifts/open` 列出所有 OPEN 班次；新增 `POST /shifts/{id}/opening-float`、`/movements`、`/close`。
+- 代操作需要新权限 `shift:manage`；`shift:report` 仍只读，admin/super_admin 角色自动具备。
+- 代关时 `closed_by` 记管理员，`operator` 保持原收银员；补备用金、现金流动、关班分别写 `SHIFT_*_PROXY` 审计，并记录归属人与执行人。
+- 后台 Caja 操作页增加 OPEN 班次选择器，选中后复用理论账/实盘/流水面板；无 OPEN 时提示从收银员 POS 开班，不再误开管理员自己的钱箱。
+验证：班次测试 `12 passed`；后端全量 `360 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E `7 passed (32.1s)`（新增后台代管用例）；迁移 `c1d2e3f4a5b6` 已应用到本地业务库，现有经理账号补齐 `shift:manage`。
+
+## 2026-11-22（显式开班与备用金待补）
+班次口径从“第一笔销售静默自动开班”改为“显式开班为主、自动开班只兜底”：
+- `CashRegisterSession` 新增 `opened_automatically`、`opening_float_pending`；迁移 `a8b9c0d1e2f3`（接 `f7b8c9d0e1a2`）。
+- POS 第一笔销售仍会自动开本人班次，但标记自动开班与备用金待补，并写 `SHIFT_AUTO_OPEN` 审计。
+- 未补期初前关班返回 409；补录期初后清除待补标记，自动开班历史仍保留。
+- POS「Caja」顶栏出现红点，弹窗顶部提示待补，关班按钮在待补期间禁用；「Mis turnos」历史显示 `Fondo pendiente`。
+- 新增显式开班必须填写 USD/Bs 备用金（可为 0）的前端校验，关班后不沿用上一钱箱数值。
+验证：班次测试 `11 passed`；后端全量 `359 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E 扩为 6 条 `6 passed (30.6s)`。迁移 `a8b9c0d1e2f3` 已应用到本地业务库。
+
+## 2026-11-22（收银员固定钱箱）
+班次模型从「全店唯一 OPEN」改为「每个收银员固定自己的钱箱」：同一 `operator` 最多一个 OPEN，多个收银员可同时开班。
+- 唯一索引 `ux_cashregistersession_open` 改为 `(operator, status)` 部分唯一索引，新增迁移 `f7b8c9d0e1a2`（接 `e5f6a7b8c9d0`）。
+- `shifts.get_open_shift(session, operator)` 按账号过滤；`open_shift` / `ensure_open_shift` 只复用本人班次，POS 自动开班不再挂到别人钱箱。
+- `current`、期初备用金、现金流动、关班、销售、退款、客户回款、支出全部按当前操作员的 OPEN 班次归属；`GET /shifts/current` 只返回本人班次。
+- 双收银员测试：A、B 可同时 OPEN，各自 `current` 隔离；重复开班复用本人钱箱；A 关班后 B 仍保持 OPEN。
+- E2E 扩为 5 条：第二个收银员保留自己的 OPEN 钱箱，验证一人已关、一人进行中且互不串班。
+验证：后端 `358 passed, 4 skipped`；前端构建通过；`npm run e2e:reportes` `5 passed (28.6s)`。
+
+## 2026-11-22（E2E 固化：报表 + 收银）
+新增独立 Playwright 套件 `frontend/playwright.reportes.config.js`：自动启动隔离 SQLite 后端 `:8010` 与前端 `:5180`，种子覆盖商品、采购收货、客户欠款、供应商应付、支出、收银班次、赊账/现金销售与审计流水。
+`frontend/e2e/reportes-cashier.spec.js` 覆盖 9 模块切换与筛选、XLSX 导出、销售员→商品明细、采购/库存/客户/供应商/班次/支出/审计钻取、Resumen Top 商品→库存、西/中/英无 JSON 泄漏，以及仅 `pos:access + pos:checkout` 的收银员本人班次、逐笔流水和 PDF 打印。
+运行：`cd frontend && npm run e2e:reportes`。当前 `4 passed`，每次启动自动删除并重建 `/tmp/tos-erp-reportes-e2e.db`，不影响本地业务库。
+
+## 2026-11-22（收银本人历史 + 报表回归）
+新增 `GET /api/pos/shifts/mine`：只按当前账号的 `operator/opened_by/closed_by` 返回本人班次，支持日期、状态与分页上限；`pos:checkout` 即可访问，后台 `/api/pos/shifts` 仍需 `shift:report`。
+POS「Caja」弹窗拆为「Turno actual / Mis turnos」两页签，新增 `PosShiftHistory.vue`：近 30 天日期范围 + Hoy、本人班次表、行内展开逐笔流水、A4 流水打印；补齐西/中/英词条。
+修复 `Reportes` 动态筛选把多语言 `all_label` 对象直接渲染成 JSON 的问题；筛选框恢复显示「Todos los vendedores / Todos los cajeros」。
+修复收银员进入 POS 时无条件请求 `/api/held-orders` 触发「权限不足」提示：无 `pos:hold` 权限时跳过挂单加载。
+Playwright 实际登录回归：9 模块筛选占位、单模块 XLSX 导出、销售员→商品明细、收银员→班次→流水弹窗、商品→库存流水、审计→记录明细、Resumen Top 商品→库存；西/中/英切换无 JSON/undefined；收银账号仅有 `pos:checkout` 时本人班次、流水 PDF 正常，后台接口 403。
+验证：后端 `357 passed, 4 skipped`；前端构建通过；`ui:check` 无高危。
+
+## 2026-11-22（POS 班次补全）
+收银员只有 `pos:checkout`，后台不可见，因此把开班/备用金/现金流动/关班权限下放到收银端；POS 顶栏新增「Caja」入口和 `PosShiftModal`，可在收银界面完成钱箱闭环；删除旧 `/shift-handover` 前端残留代码；补齐班次相关中西英词条；总 JS 体积上限从 700 KB 调整为 720 KB 以容纳新弹窗。
+新增班次逐笔流水 A4 PDF `/api/pos/shifts/{id}/flow.pdf`，收银员可打印本人班次但不可打印他人班次；后台历史与 POS 关班结果均加入流水入口。
+后台报表「Ventas > Transacciones por producto / Órdenes」新增收银员筛选与操作员下拉，可直接查某天某收银员的逐笔订单和商品行明细；当前报表导出同步继承 `operator` 条件。
+统一销售报表状态口径：保留 `COMPLETED` 与已全额退款的 `REFUNDED` 原单，待处理/取消订单不计入销售；商品明细新增状态列；退款单独展示，不再重复扣减。分页报表的 KPI/表尾合计改为按全周期计算；前端子报表目录改读后端 catalog，减少两边硬编码漂移。
+修复 `Caja` 弹窗 ESC：`DialogShell` 补 `erp-modal-content` 标记，POS ESC 优先关闭班次弹窗，并用 `modalOpenAtEsc` 防止同一次 ESC 继续触发退出确认。
+`Reportes > Caja` 接入统一筛选与钻取：四个子报表共享收银员与日期筛选，导出继承 `operator`；`Por cajero` 点行切到该收银员的 `Sesiones`，`Sesiones / Auditoría` 点行打开逐笔流水弹窗（JSON `flow` 端点，支持直接打印 A4）。`Ventas > Por vendedor` 点行则切到该销售员的商品明细。日期栏增加「Hoy」快捷按钮。
+第二阶段补齐其余模块：新增 `/api/reports/center/{section}/filters` 返回各模块主筛选维度，前端工具栏动态渲染；采购按供应商/状态/付款状态，库存按分类/品牌/库存状态，客户按类型/欠款状态，供应商按欠款状态，支出按类别/支付方式，审计按用户/操作。列表与导出共用 `filters`，翻页、搜索、导出均保留当前筛选。
+行钻取：采购单→采购明细弹窗；商品→库存流水弹窗；客户→历史对账单；供应商→未付单据/账龄；支出与审计→记录明细；Resumen 的 Top 商品可跳到库存并按编码搜索。
+
+## 2026-11-22
+日结升级为多班次钱箱闭环：`CashRegisterSession` 增加 OPEN/CLOSED、期初备用金、授权差异；新增 `CashMovement`；订单/退款/开支/回款写 `shift_id`；POS 首单自动开班；关班后端重算理论账并锁定；回款保存原币/汇率/分拆快照；旧 `daily-close` 统一走 `compute_period_summary`；前端新增开班、备用金、现金流动、班次历史；新增 `tests/test_shift_lifecycle.py`。
+
+### 2026-11-21 恢复本地打印代理（macOS 开发版）
+- 从历史恢复 `print-agent/`：WebSocket `127.0.0.1:8899` → `lp -o raw`，42 列 ESC/POS。
+- 去掉硬编码打印机名：启动时枚举 `lpstat -p`，优先匹配 `POS-80`，再模糊 `POS/thermal/80mm`；`agent.config.json` 可覆盖。
+- 前端 `PRINT_ENABLED=true`，收款后静默打印不弹系统框；代理失败时 toast + 降级浏览器打印。
+- 验证：本机识别 `Printer_POS_80`；`npm test` 与 WS 打印均成功；POS 页状态显示「Impresora conectada」。
+- 待办：Windows 适配器（node-thermal-printer）与安装包。
 
 ### 2026-11-21 新建账号改居中弹窗 + 员工档案 + Nómina 独立模块
 - `Nuevo usuario` 从右侧窄栏改为居中 `BaseModal`（`DialogShell` 新增 `2xl`/`3xl` 宽度档）：左栏账号 + 员工档案，右栏权限矩阵（搜索、只看已选、分组计数、角色切换防覆盖、显式重置模板）。

@@ -11,6 +11,7 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import Expense, _VENEZUELA_TZ
 from app.services.audit import log_action
+import app.services.shifts as shifts
 
 router = APIRouter(tags=["日常开支"])
 
@@ -67,7 +68,11 @@ def create_expense(
     actor: Actor = Depends(RequirePermission("financial:manage"))
 ):
     """新增一条日常开支"""
-    new_expense = Expense(**payload.model_dump())
+    shift = shifts.get_open_shift(session, actor.username)
+    new_expense = Expense(
+        **payload.model_dump(),
+        shift_id=shift.id if shift else None,
+    )
     session.add(new_expense)
     session.commit()
     session.refresh(new_expense)

@@ -89,6 +89,7 @@
       :overdueCount="overdueSummary.clients_count || 0"
       :hasItems="cartItems.length > 0"
       :showHoldActions="canHoldOrders"
+      :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
       @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
@@ -501,6 +502,12 @@
       @refresh="fetchOverdue"
     />
 
+    <PosShiftModal
+      v-model:visible="shiftReportModalVisible"
+      @toast="({ message, type }) => showToast(message, type)"
+      @shift-changed="refreshShiftStatus"
+    />
+
     <!-- 批发开单（赊账 + 送货单） -->
     <WholesaleOrderView
       v-if="wholesaleVisible"
@@ -577,6 +584,7 @@ import BaseModal from "./ui/BaseModal.vue";
 import PosHelpModal from "./pos/PosHelpModal.vue";
 import PosHistoryModal from "./pos/PosHistoryModal.vue";
 import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
+import PosShiftModal from "./pos/PosShiftModal.vue";
 
 const { t } = useI18n();
 const { hasPermission } = usePermissions();
@@ -640,8 +648,6 @@ const tExt = computed(() => {
     toastHoldEmpty: "Agregue productos antes de pausar la venta.",
     toastRecallSuccess: "Venta recuperada.",
     toastRecallError: "No se pudo recuperar la venta.",
-    toastShiftSuccess: "Caja cerrada correctamente.",
-    toastShiftError: "No se pudo cerrar la caja.",
     toastCheckoutSuccess: "Factura emitida N°",
     toastCheckoutError: "No se pudo completar el cobro.",
     toastReturnSuccess: "Productos devueltos al inventario.",
@@ -966,6 +972,10 @@ const fetchSystemSettings = async () => {
 const heldOrders = ref([]);
 const recallModalVisible = ref(false);
 const fetchHeldOrders = async () => {
+  if (!canHoldOrders.value) {
+    heldOrders.value = [];
+    return;
+  }
   try {
     const res = await apiFetch("/api/held-orders");
     if (res.ok) heldOrders.value = await res.json();
@@ -978,112 +988,7 @@ const completedOrders = ref([]);
 const historyModalVisible = ref(false);
 const quotationHistoryModalVisible = ref(false);
 const shiftReportModalVisible = ref(false);
-const shiftStats = ref({
-  cardPos: { amount: 0, count: 0 },
-  pagoMovil: { amount: 0, count: 0 },
-  cashBs: { amount: 0, count: 0 },
-  cashUsd: { amount: 0, count: 0 },
-  baseUsd: 0,
-  taxUsd: 0,
-  igtfUsd: 0,
-  totalUsd: 0,
-  totalCount: 0,
-});
-
-const actualCounts = ref({
-  cardPos: 0,
-  pagoMovil: 0,
-  cashBs: 0,
-  cashUsd: 0,
-});
-const handoverNotes = ref("");
-
-const cardPosDiff = computed(() =>
-  Number(
-    (
-      (actualCounts.value.cardPos || 0) -
-      shiftStats.value.cardPos.amount * (props.bcvRate || 1)
-    ).toFixed(2),
-  ),
-);
-const pagoMovilDiff = computed(() =>
-  Number(
-    (
-      (actualCounts.value.pagoMovil || 0) -
-      shiftStats.value.pagoMovil.amount * (props.bcvRate || 1)
-    ).toFixed(2),
-  ),
-);
-const cashBsDiff = computed(() =>
-  Number(
-    (
-      (actualCounts.value.cashBs || 0) -
-      shiftStats.value.cashBs.amount * (props.bcvRate || 1)
-    ).toFixed(2),
-  ),
-);
-const cashUsdDiff = computed(() =>
-  Number(
-    (
-      (actualCounts.value.cashUsd || 0) - shiftStats.value.cashUsd.amount
-    ).toFixed(2),
-  ),
-);
-
-const totalUsdDiff = computed(() => {
-  const rate = props.bcvRate || 1;
-  const diffInUsd =
-    cardPosDiff.value / rate +
-    pagoMovilDiff.value / rate +
-    cashBsDiff.value / rate +
-    cashUsdDiff.value;
-  return Number(diffInUsd.toFixed(2));
-});
-
-const submitShiftHandover = async (actualCounts, handoverNotes) => {
-  try {
-    const rate = Number(props.bcvRate) || 0;
-    if (rate <= 0) {
-      showToast(tExt.value.toastShiftError, "error");
-      return;
-    }
-    const money = (n) => Number((Number(n) || 0).toFixed(2));
-    const payload = {
-      bcv_rate: rate,
-      // 🌟 补齐理论金额（直接从 shiftStats 拿，此时已经是后端填好的了）
-      system_base_amount_usd: money(shiftStats.value.baseUsd),
-      system_tax_amount_usd: money(shiftStats.value.taxUsd),
-      system_igtf_amount_usd: money(shiftStats.value.igtfUsd),
-      system_card_pos_bs: money(shiftStats.value.cardPos.amount * rate),
-      system_pago_movil_bs: money(shiftStats.value.pagoMovil.amount * rate),
-      system_cash_bs: money(shiftStats.value.cashBs.amount * rate),
-      system_cash_usd: money(shiftStats.value.cashUsd.amount),
-      system_zelle_usd: 0,
-      system_transfer_bs: 0,
-      system_usdt_usd: 0,
-      
-      // 实盘金额
-      actual_card_pos_bs: money(actualCounts.cardPos),
-      actual_pago_movil_bs: money(actualCounts.pagoMovil),
-      actual_cash_bs: money(actualCounts.cashBs),
-      actual_cash_usd: money(actualCounts.cashUsd),
-      actual_zelle_usd: 0,
-      actual_transfer_bs: 0,
-      actual_usdt_usd: 0,
-      
-      notes: handoverNotes || "",
-    };
-    const res = await apiFetch("/api/pos/shift-handover", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new Error(tExt.value.toastShiftError);
-    showToast("" + tExt.value.toastShiftSuccess, "success");
-    shiftReportModalVisible.value = false;
-  } catch (err) {
-    showToast("" + err.message, "error");
-  }
-};
+const shiftPendingFloat = ref(false);
 
 const pendingRequestId = ref(null);
 const makeRequestId = () => {
@@ -1565,54 +1470,6 @@ const fetchCompletedOrders = async () => {
     const ordersData = await res.json();
     completedOrders.value = ordersData;
 
-    const todayStr = new Date().toLocaleDateString("en-CA", {
-      timeZone: "America/Caracas",
-    });
-
-    let cardAmtCents = 0,
-      pUsdCents = 0,
-      cBsCents = 0,
-      cUsdCents = 0,
-      tUsdCents = 0;
-    let baseCents = 0,
-      taxCents = 0,
-      igtfCents = 0;
-    let todayOrderCount = 0;
-
-    ordersData.forEach((o) => {
-      if (o.status === "REFUNDED") return;
-      if (o.time && o.time.startsWith(todayStr)) {
-        const amtCents = Math.round(o.totalUsd * 100);
-        tUsdCents += amtCents;
-        baseCents += Math.round((o.baseAmountUsd || 0) * 100);
-        taxCents += Math.round((o.taxAmountUsd || 0) * 100);
-        igtfCents += Math.round((o.igtfAmountUsd || 0) * 100);
-        todayOrderCount++;
-        if (o.paymentMethod === "Card_POS") cardAmtCents += amtCents;
-        else if (o.paymentMethod === "Pago_Movil") pUsdCents += amtCents;
-        else if (o.paymentMethod === "Cash_Bs") cBsCents += amtCents;
-        else if (o.paymentMethod === "Cash_USD") cUsdCents += amtCents;
-      }
-    });
-
-    shiftStats.value = {
-      cardPos: { amount: cardAmtCents / 100, count: 0 },
-      pagoMovil: { amount: pUsdCents / 100, count: 0 },
-      cashBs: { amount: cBsCents / 100, count: 0 },
-      cashUsd: { amount: cUsdCents / 100, count: todayOrderCount },
-      baseUsd: baseCents / 100,
-      taxUsd: taxCents / 100,
-      igtfUsd: igtfCents / 100,
-      totalUsd: tUsdCents / 100,
-      totalCount: todayOrderCount,
-    };
-
-    actualCounts.value = {
-      cardPos: Number(((cardAmtCents / 100) * (props.bcvRate || 1)).toFixed(2)),
-      pagoMovil: Number(((pUsdCents / 100) * (props.bcvRate || 1)).toFixed(2)),
-      cashBs: Number(((cBsCents / 100) * (props.bcvRate || 1)).toFixed(2)),
-      cashUsd: cUsdCents / 100,
-    };
   } catch (e) {
     console.error(e);
   }
@@ -1736,44 +1593,21 @@ const printA4Pdf = async (record) => {
 const openQuotationHistoryModal = () => {
   quotationHistoryModalVisible.value = true;
 };
-const openShiftReportModal = async () => {
+const openShiftReportModal = () => {
+  shiftReportModalVisible.value = true;
+};
+const refreshShiftStatus = async () => {
   try {
-    // 🌟 直接调用后端刚写好的日结接口
-    // 用委内瑞拉时区算"今天"，与后端 Order.created_at 的时区一致。
-    // toISOString() 是 UTC，当地 20:00 后会算成"明天"，查到错误的日结。
-    const today = new Date().toLocaleDateString("en-CA", {
-      timeZone: "America/Caracas",
-    });
-    const res = await apiFetch(`/api/reports/daily-close?date=${today}`);
-    if (res.ok) {
-      const data = await res.json();
-      const rate = props.bcvRate || 36.5;
-      
-      // 用后端权威数据覆盖前端老的 shiftStats
-      shiftStats.value = {
-        cardPos: { amount: data.expected_cash_drawer.cardPos / rate, count: 0 }, // 后端给的是Bs，前端Stats期望USD?
-        pagoMovil: { amount: data.expected_cash_drawer.pagoMovil / rate, count: 0 },
-        cashBs: { amount: data.expected_cash_drawer.cashBs / rate, count: 0 },
-        cashUsd: { amount: data.expected_cash_drawer.cashUsd, count: data.summary.total_sales_usd },
-        baseUsd: data.summary.total_sales_usd,
-        taxUsd: 0,
-        igtfUsd: 0,
-        totalUsd: data.summary.total_sales_usd,
-        totalCount: 0,
-      };
-
-      // 自动填充实盘金额（默认就等于理论金额）
-      actualCounts.value = {
-        cardPos: data.expected_cash_drawer.cardPos,
-        pagoMovil: data.expected_cash_drawer.pagoMovil,
-        cashBs: data.expected_cash_drawer.cashBs,
-        cashUsd: data.expected_cash_drawer.cashUsd,
-      };
+    const res = await apiFetch("/api/pos/shifts/current");
+    if (!res.ok) {
+      shiftPendingFloat.value = false;
+      return;
     }
-  } catch (e) {
-    console.error("Error fetching daily close", e);
+    const data = await res.json();
+    shiftPendingFloat.value = Boolean(data?.shift?.opening_float_pending);
+  } catch {
+    shiftPendingFloat.value = false;
   }
-  // shiftReportModalVisible.value = true; // 已移至交班对账页面
 };
 const confirmReturnOrder = (dbId) => {
   pendingReturnId.value = dbId;
@@ -2082,6 +1916,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
     setTimeout(() => {
       checkoutSuccessVisible.value = false;
     }, 1500);
+    refreshShiftStatus();
 
     const changeUsd = Number(data.change_usd || 0);
     showToast(
@@ -2141,7 +1976,10 @@ const handleGlobalKeydown = (e) => {
   // 新增：处理收银台各类弹窗的 ESC 关闭逻辑
   if (e.key === "Escape") {
     let handled = false;
-    if (historyModalVisible.value) {
+    if (shiftReportModalVisible.value) {
+      shiftReportModalVisible.value = false;
+      handled = true;
+    } else if (historyModalVisible.value) {
       historyModalVisible.value = false;
       handled = true;
     } // Historial
@@ -2336,6 +2174,7 @@ onMounted(() => {
   fetchOverdue();
   fetchSystemSettings();
   fetchHeldOrders();
+  refreshShiftStatus();
 });
 
 onUnmounted(() => {

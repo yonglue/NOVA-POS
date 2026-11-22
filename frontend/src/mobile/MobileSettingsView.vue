@@ -276,6 +276,7 @@ const PERMISSION_GROUPS = [
       "financial:view",
       "financial:manage",
       "shift:report",
+      "shift:manage",
       "transactions:history",
     ],
   },

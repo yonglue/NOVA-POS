@@ -480,7 +480,7 @@ def validate_and_sum_payment_splits(
 
 
 def process_refund_transactions(
-    session: Session, order: Order, created_by: str
+    session: Session, order: Order, created_by: str, shift_id: int | None = None
 ) -> OrderRefundRecord:
     """回滚库存与客户账款，并记录全单退款。调用方负责提交事务。"""
     for item in order.items:
@@ -574,6 +574,7 @@ def process_refund_transactions(
         returned_paid_usd=float(returned_paid),
         reversed_debt_usd=float(reversed_debt),
         created_by=created_by,
+        shift_id=shift_id,
     )
     session.add(refund_record)
     return refund_record

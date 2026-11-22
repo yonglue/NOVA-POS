@@ -3,8 +3,7 @@
   <BaseModal
     :visible="visible"
     :title="tExt.title"
-    size="xl"
-    panel-class="max-w-5xl"
+    size="standard"
     body-class="p-0"
     data-testid="pos-history-modal"
     @update:visible="$emit('update:visible', $event)"
@@ -13,7 +12,7 @@
       <!-- 工具栏 (搜索与日期) -->
       <div
         data-testid="pos-history-modal"
-        class="p-4 border-b border-line/60 bg-surface/40 shrink-0 flex flex-wrap gap-4 items-center"
+        class="p-6 border-b border-line/60 bg-surface/40 shrink-0 flex flex-wrap gap-4 items-center"
       >
         <div class="relative flex-1 min-w-[200px]">
           <Search class="absolute left-3.5 top-3 text-muted" :size="16" />
@@ -35,13 +34,13 @@
 
       <!-- 状态 Tabs -->
       <div
-        class="px-5 py-3 border-b border-line/60 bg-surface/30 flex items-center gap-2 shrink-0"
+        class="px-6 py-3 border-b border-line/60 bg-surface/30 flex items-center gap-2 shrink-0"
       >
-        <AppSegmented v-model="statusFilter" :items="statusSegments" />
+        <AppSegmented v-model="statusFilter" :items="statusSegments" size="lg" />
       </div>
       <!-- 列表区 -->
       <div
-        class="p-5 bg-surface/20 space-y-3"
+        class="p-6 bg-surface/20 space-y-3"
       >
         <div
           v-for="order in filteredOrders"
@@ -182,15 +181,16 @@
         />
       </div>
 
+      <template #footer-meta>
+        <span class="text-xs text-muted font-bold"
+          >{{ $tv("Encontrados") }}
+          <strong class="text-primary">{{ filteredOrders.length }}</strong>
+          {{ $tv("pedidos") }}</span
+        >
+      </template>
+
       <template #footer>
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-muted font-bold"
-            >{{ $tv("Encontrados") }}
-            <strong class="text-primary">{{ filteredOrders.length }}</strong>
-            {{ $tv("pedidos") }}</span
-          >
-          <AppButton variant="secondary" size="md" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
-        </div>
+        <AppButton variant="secondary" size="lg" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
       </template>
     </BaseModal>
 </template>

@@ -1,0 +1,422 @@
+/**
+ * TOS ERP 本地打印代理
+ *
+ * 浏览器（POS 页）通过 ws://127.0.0.1:8899 发送结构化小票数据；
+ * 本代理负责把数据排成 42 列 ESC/POS 文本，再送入本机打印队列。
+ * 浏览器本身无法静默打印，这个常驻小服务就是补这一块。
+ *
+ * 当前实现：macOS 用 lp -o raw；Windows 用 Winspool RAW 队列
+ * （windows/raw-print.ps1），两端共用同一份 ESC/POS 渲染结果。
+ */
+const { WebSocketServer } = require("ws");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { execFileSync } = require("child_process");
+const iconv = require("iconv-lite");
+const util = require("util");
+
+const LOG_FILE = path.join(__dirname, "agent.log");
+const PID_FILE = path.join(__dirname, "agent.pid");
+
+// 自启动后没有控制台，日志同时写文件，便于现场排查。
+function appendLog(level, args) {
+  const text = `${new Date().toISOString()} [${level}] ${util.format(...args)}\n`;
+  try {
+    if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 1024 * 1024) {
+      fs.renameSync(LOG_FILE, `${LOG_FILE}.1`);
+    }
+    fs.appendFileSync(LOG_FILE, text);
+  } catch {
+    // 日志目录不可写时不能影响打印主流程。
+  }
+}
+
+const stdoutLog = console.log.bind(console);
+const stderrLog = console.error.bind(console);
+console.log = (...args) => {
+  stdoutLog(...args);
+  appendLog("INFO", args);
+};
+console.error = (...args) => {
+  stderrLog(...args);
+  appendLog("ERROR", args);
+};
+
+const DEFAULT_CONFIG = {
+  port: 8899,
+  printerName: "", // 留空则自动从系统队列里找 POS-80
+  lineWidth: 42,
+  encoding: "CP850",
+};
+
+function loadConfig() {
+  const configPath = path.join(__dirname, "agent.config.json");
+  if (!fs.existsSync(configPath)) return { ...DEFAULT_CONFIG };
+  try {
+    return { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(configPath, "utf8")) };
+  } catch (err) {
+    console.error(`⚠️  agent.config.json 解析失败，使用默认配置: ${err.message}`);
+    return { ...DEFAULT_CONFIG };
+  }
+}
+
+const CONFIG = loadConfig();
+const LINE_WIDTH = Number(CONFIG.lineWidth) || 42;
+const LEFT_PAD = "  ";
+
+// ───────────────────────── 42 列排版 ─────────────────────────
+const divider = (char = "-") => LEFT_PAD + char.repeat(LINE_WIDTH) + "\n";
+
+function row(left, right) {
+  let l = String(left ?? "");
+  let r = String(right ?? "");
+  if (r.length >= LINE_WIDTH) r = r.slice(0, LINE_WIDTH);
+  const maxLeft = LINE_WIDTH - r.length - 1;
+  if (l.length > maxLeft) l = l.slice(0, maxLeft);
+  const spaces = " ".repeat(Math.max(0, LINE_WIDTH - l.length - r.length));
+  return `${LEFT_PAD}${l}${spaces}${r}\n`;
+}
+
+function center(text) {
+  let s = String(text ?? "").trim();
+  if (!s) return "\n";
+  let out = "";
+  while (s.length > 0) {
+    const chunk = s.slice(0, LINE_WIDTH);
+    s = s.slice(LINE_WIDTH);
+    const pad = Math.max(0, Math.floor((LINE_WIDTH - chunk.length) / 2));
+    out += `${LEFT_PAD}${" ".repeat(pad)}${chunk}\n`;
+  }
+  return out;
+}
+
+const line = (text) => `${LEFT_PAD}${String(text ?? "")}\n`;
+
+function money(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(2) : "0.00";
+}
+
+// ───────────────────────── 打印机发现 ─────────────────────────
+function listPrintQueues() {
+  if (process.platform === "win32") {
+    try {
+      const raw = execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Get-Printer | Select-Object -ExpandProperty Name"],
+        { encoding: "utf8", timeout: 8000 }
+      );
+      return raw
+        .split(/\r?\n/)
+        .map((name) => name.replace(/\uFEFF/g, "").trim())
+        .filter(Boolean);
+    } catch (err) {
+      console.error(`⚠️  无法读取 Windows 打印队列: ${err.message}`);
+      return [];
+    }
+  }
+  if (process.platform !== "darwin") return [];
+  try {
+    const raw = execFileSync("/usr/bin/lpstat", ["-p"], { encoding: "utf8", timeout: 5000 });
+    return raw
+      .split("\n")
+      .map((rawLine) => rawLine.trim())
+      .filter(Boolean)
+      .map((rawLine) => {
+        // 英文：printer POS-80 is idle...  中文：打印机Printer_POS_80闲置...
+        const cleaned = rawLine
+          .replace(/^\s*printer\s+/, "")
+          .replace(/^\s*\S*?打印机/, "");
+        const match = cleaned.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/);
+        return match ? match[0] : null;
+      })
+      .filter(Boolean);
+  } catch (err) {
+    console.error(`⚠️  无法读取打印队列: ${err.message}`);
+    return [];
+  }
+}
+
+function resolvePrinter() {
+  const queues = listPrintQueues();
+  if (CONFIG.printerName) {
+    const exact = queues.find((q) => q === CONFIG.printerName);
+    if (exact) return exact;
+    console.warn(`⚠️  配置的打印机 "${CONFIG.printerName}" 不在系统队列里，改为自动匹配`);
+  }
+  const candidates = queues.filter((q) => /pos[-_]?80/i.test(q));
+  if (candidates.length) return candidates[0];
+  const fuzzy = queues.find((q) => /pos|thermal|80mm/i.test(q));
+  if (fuzzy) return fuzzy;
+  return null;
+}
+
+// ───────────────────────── ESC/POS 渲染 ─────────────────────────
+function renderReceipt(data) {
+  let s = "";
+  s += "\x1B\x40"; // init
+  s += "\x1B\x74\x02"; // CP850
+  s += "\x1B\x4D\x00"; // Font A
+  s += "\x1B\x33\x30"; // line spacing
+  s += "\x1B\x4A\x20"; // feed before print
+  s += "\x1B\x61\x00"; // left align
+
+  s += center(data.company_name || data.companyName || "TOS ERP");
+  if (data.rif || data.companyRif) s += center(`RIF: ${data.rif || data.companyRif}`);
+  if (data.address || data.companyAddress) s += center(data.address || data.companyAddress);
+  if (data.phone || data.companyPhone) s += center(`TEL: ${data.phone || data.companyPhone}`);
+  s += divider("=");
+
+  s += line(`Factura:  ${data.order_no || "-"}`);
+  s += line(`Fecha:    ${data.date || "-"}`);
+  s += line(`Cliente:  ${data.client_name || "Consumidor final"}`);
+  s += line(`CI/RIF:   ${data.client_rif || "-"}`);
+  s += line(`Cajero:   ${data.cashier || data.operator || "Admin"}`);
+  s += divider("-");
+
+  const items = Array.isArray(data.items) ? data.items : [];
+  let totalItems = 0;
+  let exentoBase = 0;
+  let base8 = 0;
+  let tax8 = 0;
+  let base16 = 0;
+  let tax16 = 0;
+
+  for (const item of items) {
+    const qty = Number(item.quantity ?? item.qty ?? 1);
+    const price = Number(item.price ?? item.price_usd ?? 0);
+    const lineTotal = Number(item.total ?? qty * price);
+    totalItems += qty;
+
+    const rate = Number(item.tax_rate ?? item.taxRate ?? 0.16);
+    if (rate === 0) exentoBase += lineTotal;
+    else if (rate === 0.08) {
+      const base = lineTotal / 1.08;
+      base8 += base;
+      tax8 += lineTotal - base;
+    } else {
+      const base = lineTotal / 1.16;
+      base16 += base;
+      tax16 += lineTotal - base;
+    }
+
+    let name = String(item.name || "Producto").trim();
+    if (name.length <= LINE_WIDTH) s += line(name);
+    else {
+      s += line(name.slice(0, LINE_WIDTH));
+      name = name.slice(LINE_WIDTH);
+      while (name.length) {
+        s += line("  " + name.slice(0, LINE_WIDTH - 2));
+        name = name.slice(LINE_WIDTH - 2);
+      }
+    }
+    s += row(`  ${qty} x $${money(price)}`, `$${money(lineTotal)}`);
+  }
+
+  s += divider("-");
+  s += row("CANT. PRODUCTOS:", String(totalItems));
+
+  const subtotal =
+    Number(exentoBase + base8 + base16 + tax8 + tax16).toFixed(2);
+  s += row("SUBTOTAL:", `$${subtotal}`);
+  if (base8 > 0) {
+    s += row("BIG 8,00%", `$${money(base8)}`);
+    s += row("IVA (8%)", `$${money(tax8)}`);
+  }
+  if (base16 > 0) {
+    s += row("BIG 16,00%", `$${money(base16)}`);
+    s += row("IVA (16%)", `$${money(tax16)}`);
+  }
+  s += divider("-");
+
+  const totalUsd = Number(data.total_usd ?? subtotal);
+  const totalBs = Number(data.total_bs || 0);
+  const rate = Number(data.exchange_rate || 0);
+  // 小票以玻利瓦尔为主显示（顾客实际付款币种），USD 作为定价参考。
+  if (totalBs > 0) {
+    s += "\x1B\x45\x01"; // bold
+    s += row("TOTAL BS", `Bs. ${money(totalBs)}`);
+    s += "\x1B\x45\x00"; // bold off
+    s += row("TOTAL USD", `$${money(totalUsd)}`);
+    if (rate > 0) s += row("TASA BCV", `${money(rate)} Bs/USD`);
+  } else {
+    s += "\x1B\x45\x01";
+    s += row("TOTAL USD", `$${money(totalUsd)}`);
+    s += "\x1B\x45\x00";
+  }
+  s += divider("=");
+
+  s += center("Forma de Pago:");
+  const payment = data.payment;
+  if (payment && typeof payment === "object") {
+    if (Number(payment.cardPos) > 0) s += center(`Tarjeta: Bs. ${money(payment.cardPos)}`);
+    if (Number(payment.pagoMovil) > 0) s += center(`Pago Movil: Bs. ${money(payment.pagoMovil)}`);
+    if (Number(payment.cashUsd) > 0) s += center(`Efectivo USD: $${money(payment.cashUsd)}`);
+    if (Number(payment.cashBs) > 0) s += center(`Efectivo Bs: Bs. ${money(payment.cashBs)}`);
+  } else {
+    s += center(data.payment_method || "Contado");
+  }
+  s += "\n";
+  s += center(data.copy_label || "Gracias por su compra!");
+  s += "\n\n\n\n";
+  s += "\x1D\x56\x41\x00"; // cut
+  return s;
+}
+
+// ───────────────────────── 送打印机 ─────────────────────────
+function writeTempTicket(payload) {
+  const tmpFile = path.join(os.tmpdir(), `tos-print-${process.pid}-${Date.now()}.bin`);
+  const buffer = iconv.encode(renderReceipt(payload), CONFIG.encoding);
+  fs.writeFileSync(tmpFile, buffer);
+  return tmpFile;
+}
+
+function printViaMac(printerName, payload) {
+  const tmpFile = writeTempTicket(payload);
+  try {
+    // -o raw：绕开 CUPS 过滤器，把 ESC/POS 原样送打印机。
+    execFileSync("/usr/bin/lp", ["-d", printerName, "-o", "raw", tmpFile], {
+      timeout: 8000,
+    });
+  } finally {
+    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+  }
+}
+
+function printViaWindows(printerName, payload) {
+  const tmpFile = writeTempTicket(payload);
+  try {
+    // 走 Winspool RAW 队列，不经过驱动排版，保持与 macOS 相同的字节流。
+    execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        path.join(__dirname, "windows", "raw-print.ps1"),
+        "-PrinterName",
+        printerName,
+        "-FilePath",
+        tmpFile,
+      ],
+      { timeout: 12000, windowsHide: true }
+    );
+  } finally {
+    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+  }
+}
+
+function sendToPrinter(printerName, payload) {
+  if (process.platform === "darwin") return printViaMac(printerName, payload);
+  if (process.platform === "win32") return printViaWindows(printerName, payload);
+  throw new Error(`Plataforma ${process.platform} aún no soportada por este agente`);
+}
+
+function handlePrint(data) {
+  const printer = resolvePrinter();
+  if (!printer) {
+    throw new Error("No se encontró una impresora POS-80 en el sistema");
+  }
+  sendToPrinter(printer, data);
+  return printer;
+}
+
+// ───────────────────────── 测试页 ─────────────────────────
+function printTestPage() {
+  return handlePrint({
+    company_name: "TOS ERP",
+    rif: "J-00000000-0",
+    address: "Prueba de impresión",
+    phone: "000-0000000",
+    order_no: "TEST-001",
+    date: new Date().toLocaleString("es-VE"),
+    client_name: "Consumidor final",
+    cashier: "Agente",
+    exchange_rate: 36.5,
+    items: [
+      { name: "Producto de prueba A", quantity: 1, price: 10, tax_rate: 0.16 },
+      { name: "Producto de prueba B", quantity: 2, price: 5, tax_rate: 0 },
+    ],
+    total_usd: 20,
+    total_bs: 730,
+    payment: { cashUsd: 20 },
+  });
+}
+
+// ───────────────────────── WebSocket 服务 ─────────────────────────
+if (process.argv.includes("--print-test")) {
+  try {
+    const printer = printTestPage();
+    console.log(`✅ Test enviado a: ${printer}`);
+  } catch (err) {
+    console.error(`❌ Test falló: ${err.message}`);
+    process.exit(1);
+  }
+} else {
+  try {
+    fs.writeFileSync(PID_FILE, String(process.pid));
+  } catch (err) {
+    console.error(`⚠️  无法写入 agent.pid: ${err.message}`);
+  }
+  const removePidFile = () => {
+    try {
+      if (fs.readFileSync(PID_FILE, "utf8").trim() === String(process.pid)) fs.unlinkSync(PID_FILE);
+    } catch {}
+  };
+  process.on("exit", removePidFile);
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+      removePidFile();
+      process.exit(0);
+    });
+  }
+
+  const printer = resolvePrinter();
+  const wss = new WebSocketServer({ host: "127.0.0.1", port: Number(CONFIG.port) });
+  console.log(`🚀 TOS print-agent ws://127.0.0.1:${CONFIG.port}`);
+  console.log(printer ? `🖨️  打印机: ${printer}` : "⚠️  未找到 POS-80，队列可用后请重启代理");
+
+  wss.on("connection", (ws) => {
+    ws.send(
+      JSON.stringify({
+        type: "hello",
+        printer: printer || null,
+        platform: process.platform,
+        version: "1.0.0",
+      })
+    );
+
+    ws.on("message", (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (msg.type === "ping") {
+        ws.send(JSON.stringify({ type: "pong" }));
+        return;
+      }
+      if (msg.type !== "print" || !msg.data) return;
+
+      try {
+        const used = handlePrint(msg.data);
+        console.log(`✅ ${msg.data.order_no || "ticket"} → ${used}`);
+        ws.send(JSON.stringify({ type: "print_result", success: true, printer: used }));
+      } catch (err) {
+        console.error(`❌ 打印失败: ${err.message}`);
+        ws.send(JSON.stringify({ type: "print_result", success: false, error: err.message }));
+      }
+    });
+  });
+
+  wss.on("error", (err) => {
+    console.error(`❌ WebSocket 启动失败: ${err.message}`);
+    if (err.code === "EADDRINUSE") {
+      console.error(`端口 ${CONFIG.port} 已被占用，可能已有一个代理在运行。`);
+      process.exit(1);
+    }
+  });
+}

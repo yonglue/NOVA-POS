@@ -30,6 +30,7 @@ def engine(tmp_path):
     wanted = (
         "products", "client", "orders", "order_items",
         "inventorytransaction", "auditlog", "fmcg_product_unit",
+        "cashregistersession", "cash_movements",
     )
     tables = [
         t for name, t in SQLModel.metadata.tables.items()

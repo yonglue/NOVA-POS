@@ -53,6 +53,7 @@
 - 退出文案：`Salir de Detal`；批发退出：`¿Salir de Mayor?`
 - 侧边栏系统入口：`Sistema`（原 `Respaldos`）。页签：`Empresa` / `Tasas BCV` / `Usuarios` / `Respaldos` / `Exportación` / `Hardware` / `Seguridad` / `Versión`（页签按权限过滤）。
 - 用户账号管理是 `Sistema → Usuarios` 页签（原 `Personal`）。内部 key 仍是 `staff`、权限码仍是 `users:manage`、接口仍是 `/api/staff`，只改可见文案与页面结构。
+- POS 小票默认走本地 `print-agent`（`print-agent/`，127.0.0.1:8899）；代理不可用时前端降级浏览器打印。
 - `Nómina` 是独立侧边栏菜单（`payroll:view` / `payroll:manage`），只做工资台账与 A4 工资单，不写 `Expense`、不进关账；员工档案字段与工资彻底分开。
 
 ## 维护约定

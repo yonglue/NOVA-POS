@@ -169,7 +169,7 @@
           />
           <CashRegisterView
             v-else-if="
-              activeTab === 'cash_register' && hasPermission('shift:report')
+              activeTab === 'cash_register' && canAccessCashRegister
             "
           />
 
@@ -701,6 +701,11 @@ const canAccessReports = computed(() =>
   REPORT_PERMISSIONS.some((permission) => hasPermission(permission)),
 );
 
+// 代管钱箱也需要进入 Caja；不能要求账号同时拥有只读报表权限。
+const canAccessCashRegister = computed(
+  () => hasPermission("shift:report") || hasPermission("shift:manage"),
+);
+
 // 权限被管理员收紧后，当前页面若已无权访问，立即回落到默认允许页。
 const canAccessTab = (tab) => {
   switch (tab) {
@@ -717,7 +722,7 @@ const canAccessTab = (tab) => {
     case "audit_logs":
       return hasPermission("users:manage");
     case "cash_register":
-      return hasPermission("shift:report");
+      return canAccessCashRegister.value;
     case "parts":
       return (
         hasPermission("parts:view") || hasPermission("transactions:history")

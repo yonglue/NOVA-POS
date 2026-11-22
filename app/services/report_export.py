@@ -440,6 +440,8 @@ def build_multi_report_export(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     q: str = "",
+    operator: str = "",
+    filters: Optional[dict] = None,
     mode: str = "",
     role: str = "staff",
     permissions: Optional[list[str]] = None,
@@ -466,6 +468,7 @@ def build_multi_report_export(
                 start_date=start_date,
                 end_date=end_date,
                 q=q,
+                operator=operator,
                 page=1,
                 page_size=0,
             )
@@ -485,6 +488,8 @@ def build_multi_report_export(
                 start_date=start_date,
                 end_date=end_date,
                 q=q,
+                operator=operator,
+                filters=filters,
                 actor_permissions=permissions,
                 actor_role=role,
             )
@@ -544,6 +549,8 @@ def build_report_export(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     q: str = "",
+    operator: str = "",
+    filters: Optional[dict] = None,
     report: str = "",
     mode: str = "",
     role: str = "staff",
@@ -577,6 +584,8 @@ def build_report_export(
                 lang=lang,
                 start_date=start_date,
                 end_date=end_date,
+                operator=operator,
+                filters=filters,
                 actor_permissions=permissions,
                 actor_role=role,
             )
@@ -590,6 +599,8 @@ def build_report_export(
                 lang=lang,
                 start_date=start_date,
                 end_date=end_date,
+                operator=operator,
+                filters=filters,
                 actor_permissions=permissions,
                 actor_role=role,
             )
@@ -620,6 +631,7 @@ def build_report_export(
             start_date=start_date,
             end_date=end_date,
             q=q,
+            operator=operator,
             page=1,
             page_size=0,
         )
@@ -671,6 +683,8 @@ def build_report_export(
         start_date=start_date,
         end_date=end_date,
         q=q,
+        operator=operator,
+        filters=filters,
         actor_permissions=permissions,
         actor_role=role,
     )

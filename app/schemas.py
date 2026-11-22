@@ -199,6 +199,54 @@ class ShiftHandoverPayload(BaseModel):
     notes: str = ""
 
 
+class ShiftOpenPayload(BaseModel):
+    opening_float_usd: NonNegativeMoney = Decimal("0.00")
+    opening_float_bs: NonNegativeMoney = Decimal("0.00")
+    notes: str = ""
+
+
+class ShiftOpeningFloatPayload(BaseModel):
+    opening_float_usd: Optional[NonNegativeMoney] = None
+    opening_float_bs: Optional[NonNegativeMoney] = None
+    notes: Optional[str] = None
+
+
+class ShiftProxyOpenPayload(BaseModel):
+    """管理员代指定收银员开班；期初备用金由执行管理员录入。"""
+
+    operator: str = Field(min_length=1, max_length=100)
+    opening_float_usd: NonNegativeMoney = Decimal("0.00")
+    opening_float_bs: NonNegativeMoney = Decimal("0.00")
+    notes: str = ""
+
+
+class CashMovementPayload(BaseModel):
+    movement_type: str = Field(pattern="^(CASH_IN|CASH_OUT)$")
+    amount: PositiveMoney
+    currency: str = Field(default="USD", pattern="^(USD|BS|VES)$")
+    exchange_rate: NonNegativeMoney = Decimal("0.00")
+    reference: str = ""
+    notes: str = ""
+
+
+class ShiftClosePayload(BaseModel):
+    """关班实盘。
+
+    金额字段为 None 表示“这个渠道没数”，服务端会拒绝有理论余额但未盘点的渠道。
+    """
+
+    actual_cash_usd: Optional[NonNegativeMoney] = None
+    actual_cash_bs: Optional[NonNegativeMoney] = None
+    actual_card_pos_bs: Optional[NonNegativeMoney] = None
+    actual_pago_movil_bs: Optional[NonNegativeMoney] = None
+    actual_transfer_bs: Optional[NonNegativeMoney] = None
+    actual_zelle_usd: Optional[NonNegativeMoney] = None
+    actual_usdt_usd: Optional[NonNegativeMoney] = None
+    authorized_by: str = ""
+    difference_reason: str = ""
+    notes: str = ""
+
+
 class CashRegisterCreatePayload(BaseModel):
     operator: str = "Elias"
     bcv_rate_snapshot: RateType = Decimal("0.0000")
@@ -230,6 +278,10 @@ __all__ = [
     "POSOrderCreatePayload",
     "HeldOrderCreatePayload",
     "ShiftHandoverPayload",
+    "ShiftOpenPayload",
+    "ShiftOpeningFloatPayload",
+    "CashMovementPayload",
+    "ShiftClosePayload",
     "CashRegisterCreatePayload",
     "PositiveMoney",
     "NonNegativeMoney",

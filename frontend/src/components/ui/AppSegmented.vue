@@ -10,7 +10,7 @@
 const props = defineProps({
   modelValue: { type: [String, Number], default: "" },
   items: { type: Array, required: true },
-  size: { type: String, default: "sm", validator: (v) => ["sm", "md"].includes(v) },
+  size: { type: String, default: "sm", validator: (v) => ["sm", "md", "lg"].includes(v) },
 });
 
 const emit = defineEmits(["update:modelValue", "change"]);
@@ -24,6 +24,7 @@ function select(value) {
 const SEG_CLASS = {
   sm: "h-6 px-3 text-[11px]",
   md: "h-7 px-3.5 text-xs",
+  lg: "h-9 px-4 text-sm",
 };
 </script>
 
