@@ -22,6 +22,7 @@ from app.config import UPLOAD_DIR
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import (
+    Employee,
     PayrollConcept,
     PayrollCost,
     PayrollItem,
@@ -33,6 +34,7 @@ from app.models import (
 )
 from app.services import shifts
 from app.services.audit import log_action
+from app.services.employees import ensure_employee_for_user
 from app.services.config_service import read_system_settings
 from app.services.doc_pdf import build_payroll_pdf
 from app.services.fx import get_effective_rate
@@ -55,6 +57,8 @@ class PeriodPayload(BaseModel):
     period_start: str
     period_end: str
     note: Optional[str] = None
+    employee_ids: Optional[List[int]] = None
+    # 兼容旧客户端：历史参数按 StaffUser -> Employee 自动解析。
     staff_ids: Optional[List[int]] = None
 
 
@@ -137,6 +141,35 @@ def _normalize_payment_method(value: str | None, currency: str) -> str:
 
 def _now() -> str:
     return datetime.now(VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def _resolve_employee(session: Session, record_id: int) -> Employee:
+    """按 Employee ID 解析；旧客户端传 StaffUser ID 时自动回填并返回员工档案。"""
+    employee = session.get(Employee, record_id)
+    if employee:
+        return employee
+    staff = session.get(StaffUser, record_id)
+    if staff:
+        employee = ensure_employee_for_user(session, staff)
+        session.add(employee)
+        return employee
+    raise HTTPException(status_code=404, detail="Empleado no encontrado")
+
+
+def _profile_employee(session: Session, profile: PayrollProfile) -> Optional[Employee]:
+    """读取档案员工；旧档案只有 staff_id 时补建 employee 并回写。"""
+    if profile.employee_id:
+        employee = session.get(Employee, profile.employee_id)
+        if employee:
+            return employee
+    if profile.staff_id:
+        staff = session.get(StaffUser, profile.staff_id)
+        if staff:
+            employee = ensure_employee_for_user(session, staff)
+            profile.employee_id = employee.id
+            session.add(profile)
+            return employee
+    return None
 
 
 def _validate_dates(period_start: str, period_end: str) -> None:
@@ -451,17 +484,26 @@ def _profile_applies(profile: PayrollProfile, period_start: str, period_end: str
 
 
 def _serialize_profile(
-    staff: StaffUser,
+    employee: Employee,
     profile: Optional[PayrollProfile],
+    staff: Optional[StaffUser] = None,
     eligible: Optional[bool] = None,
 ) -> dict:
+    linked_username = staff.username if staff else None
     return {
-        "staff_id": staff.id,
-        "staff_username": staff.username,
-        "staff_full_name": getattr(staff, "full_name", None),
-        "position": getattr(staff, "position", None),
-        "department": getattr(staff, "department", None),
-        "hire_date": getattr(staff, "hire_date", None),
+        "employee_id": employee.id,
+        "employee_code": employee.employee_code,
+        "employee_name": employee.full_name,
+        "full_name": employee.full_name,
+        "status": employee.status,
+        "linked_username": linked_username,
+        # 兼容旧前端/旧 API：staff_id 只在存在登录账号时有值。
+        "staff_id": staff.id if staff else None,
+        "staff_username": linked_username or employee.employee_code,
+        "staff_full_name": employee.full_name,
+        "position": employee.position,
+        "department": employee.department,
+        "hire_date": employee.hire_date,
         "configured": profile is not None,
         "profile_id": profile.id if profile else None,
         "salary_type": profile.salary_type if profile else "MONTHLY",
@@ -541,6 +583,9 @@ def _serialize_item(item: PayrollItem) -> dict:
     return {
         "id": item.id,
         "period_id": item.period_id,
+        "employee_id": item.employee_id,
+        "employee_code": item.employee_code,
+        "employee_name": item.employee_name,
         "staff_id": item.staff_id,
         "staff_username": item.staff_username,
         "staff_full_name": item.staff_full_name,
@@ -615,32 +660,56 @@ def list_profiles(
     if period_start and period_end:
         _validate_dates(period_start, period_end)
 
-    staff_list = session.exec(select(StaffUser).order_by(StaffUser.username)).all()
-    profiles = {
-        profile.staff_id: profile
+    profiles = session.exec(select(PayrollProfile)).all()
+    changed = False
+    for profile in profiles:
+        if not profile.employee_id:
+            employee = _profile_employee(session, profile)
+            changed = changed or employee is not None
+    if changed:
+        session.commit()
+
+    employees = session.exec(select(Employee).order_by(Employee.employee_code)).all()
+    profiles_by_employee = {
+        profile.employee_id: profile
         for profile in session.exec(select(PayrollProfile)).all()
+        if profile.employee_id
+    }
+    staff_cache = {
+        staff.id: staff
+        for staff in session.exec(select(StaffUser)).all()
     }
     result = []
-    for staff in staff_list:
-        profile = profiles.get(staff.id)
+    for employee in employees:
+        profile = profiles_by_employee.get(employee.id)
         if period_start and period_end:
-            eligible = bool(profile and _profile_applies(profile, period_start, period_end))
+            eligible = bool(
+                employee.status == "ACTIVE"
+                and profile
+                and _profile_applies(profile, period_start, period_end)
+            )
         else:
-            eligible = bool(profile and profile.is_active)
-        result.append(_serialize_profile(staff, profile, eligible))
+            eligible = bool(employee.status == "ACTIVE" and profile and profile.is_active)
+        result.append(
+            _serialize_profile(
+                employee,
+                profile,
+                staff_cache.get(employee.user_id) if employee.user_id else None,
+                eligible,
+            )
+        )
     return result
 
 
-@router.put("/api/payroll/profiles/{staff_id}")
+@router.put("/api/payroll/profiles/{employee_id}")
 def upsert_profile(
-    staff_id: int,
+    employee_id: int,
     payload: ProfilePayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:manage")),
 ):
-    staff = session.get(StaffUser, staff_id)
-    if not staff:
-        raise HTTPException(status_code=404, detail="Empleado no encontrado")
+    employee = _resolve_employee(session, employee_id)
+    staff = session.get(StaffUser, employee.user_id) if employee.user_id else None
 
     salary_type = _validate_profile_enum(payload.salary_type, SALARY_TYPES, "Tipo de salario")
     pay_frequency = _validate_profile_enum(payload.pay_frequency, PAY_FREQUENCIES, "Frecuencia de pago")
@@ -652,11 +721,21 @@ def upsert_profile(
         raise HTTPException(status_code=400, detail="La vigencia inicial no puede ser posterior a la final")
 
     profile = session.exec(
-        select(PayrollProfile).where(PayrollProfile.staff_id == staff_id)
+        select(PayrollProfile).where(PayrollProfile.employee_id == employee.id)
     ).first()
+    if not profile and staff:
+        profile = session.exec(
+            select(PayrollProfile).where(PayrollProfile.staff_id == staff.id)
+        ).first()
     if not profile:
-        profile = PayrollProfile(staff_id=staff_id)
+        profile = PayrollProfile(
+            employee_id=employee.id,
+            staff_id=staff.id if staff else None,
+        )
         session.add(profile)
+    else:
+        profile.employee_id = employee.id
+        profile.staff_id = staff.id if staff else None
 
     profile.salary_type = salary_type
     profile.base_salary = base_salary
@@ -683,14 +762,14 @@ def upsert_profile(
             role=getattr(actor, "role", "user"),
             action="UPSERT_PAYROLL_PROFILE",
             details=(
-                f"Perfil salarial @{staff.username}: {salary_type} {currency} "
-                f"{base_salary:.2f} · {pay_frequency} · activo={profile.is_active}"
+                f"Perfil salarial {employee.employee_code} ({employee.full_name}): "
+                f"{salary_type} {currency} {base_salary:.2f} · {pay_frequency} · activo={profile.is_active}"
             ),
         )
     except Exception:
         pass
 
-    return _serialize_profile(staff, profile)
+    return _serialize_profile(employee, profile, staff)
 
 
 def _concept_values(payload: ConceptPayload) -> dict:
@@ -902,24 +981,44 @@ def create_period(
     if overlapping:
         raise HTTPException(status_code=400, detail="Ya existe un período que se solapa con estas fechas")
 
-    profiles = session.exec(select(PayrollProfile).order_by(PayrollProfile.staff_id)).all()
-    applicable = [
-        profile
-        for profile in profiles
-        if _profile_applies(profile, payload.period_start, payload.period_end)
-    ]
-    if payload.staff_ids is not None:
-        selected_ids = {int(staff_id) for staff_id in payload.staff_ids}
+    profiles = session.exec(select(PayrollProfile).order_by(PayrollProfile.employee_id)).all()
+    applicable: list[PayrollProfile] = []
+    for profile in profiles:
+        employee = _profile_employee(session, profile)
+        if employee and employee.status == "ACTIVE" and _profile_applies(
+            profile, payload.period_start, payload.period_end
+        ):
+            applicable.append(profile)
+    if applicable:
+        session.commit()
+
+    selected_ids: Optional[set[int]] = None
+    if payload.employee_ids is not None:
+        selected_ids = {int(employee_id) for employee_id in payload.employee_ids}
+    elif payload.staff_ids is not None:
+        # 旧客户端：staff_ids 按 StaffUser -> Employee 解析。
+        selected_ids = set()
+        for staff_id in payload.staff_ids:
+            try:
+                selected_ids.add(_resolve_employee(session, int(staff_id)).id)
+            except HTTPException:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Hay empleados seleccionados sin perfil activo/vigente para este período",
+                )
+        session.commit()
+
+    if selected_ids is not None:
         if not selected_ids:
             raise HTTPException(status_code=400, detail="Selecciona al menos un empleado")
-        applicable_ids = {profile.staff_id for profile in applicable}
+        applicable_ids = {profile.employee_id for profile in applicable}
         invalid_ids = selected_ids - applicable_ids
         if invalid_ids:
             raise HTTPException(
                 status_code=400,
                 detail="Hay empleados seleccionados sin perfil activo/vigente para este período",
             )
-        applicable = [profile for profile in applicable if profile.staff_id in selected_ids]
+        applicable = [profile for profile in applicable if profile.employee_id in selected_ids]
     if not applicable:
         raise HTTPException(
             status_code=400,
@@ -941,15 +1040,20 @@ def create_period(
 
     snapshot_at = _now()
     for profile in applicable:
-        staff = session.get(StaffUser, profile.staff_id)
-        if not staff:
+        employee = _profile_employee(session, profile)
+        if not employee:
             continue
+        staff = session.get(StaffUser, employee.user_id) if employee.user_id else None
+        display_handle = staff.username if staff else employee.employee_code
         base_salary = round(float(profile.base_salary or 0), 2)
         item = PayrollItem(
             period_id=period.id,
-            staff_id=staff.id,
-            staff_username=staff.username,
-            staff_full_name=getattr(staff, "full_name", None),
+            employee_id=employee.id,
+            employee_code=employee.employee_code,
+            employee_name=employee.full_name,
+            staff_id=staff.id if staff else None,
+            staff_username=display_handle,
+            staff_full_name=employee.full_name,
             salary_profile_id=profile.id,
             salary_type=profile.salary_type,
             pay_frequency=profile.pay_frequency,
@@ -1224,6 +1328,7 @@ def register_item_payment(
     payment = PayrollPayment(
         period_id=period.id,
         item_id=item.id,
+        employee_id=item.employee_id,
         staff_id=item.staff_id,
         staff_username=item.staff_username,
         amount=amount,

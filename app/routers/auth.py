@@ -16,7 +16,7 @@ from app.config import (
 )
 from app.database import get_session
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission, PERMISSION_IMPLICATIONS
-from app.models import AdminUser, StaffUser, ALL_PERMISSIONS
+from app.models import AdminUser, Employee, StaffUser, ALL_PERMISSIONS
 from app.schemas import CreateStaffPayload, LoginPayload, ResetPasswordPayload
 from app.security import (
     create_access_token,
@@ -25,6 +25,7 @@ from app.security import (
     verify_password,
 )
 from app.services.audit import log_action
+from app.services.employees import ensure_employee_for_user
 from app.services.ratelimit import login_limiter, reset_pin_limiter
 
 from pydantic import BaseModel
@@ -244,6 +245,12 @@ def create_staff(
     )
     session.add(new_staff)
     session.commit()
+    session.refresh(new_staff)
+    try:
+        ensure_employee_for_user(session, new_staff)
+        session.commit()
+    except Exception:
+        session.rollback()
 
     try:
         log_action(
@@ -275,6 +282,11 @@ def delete_staff(
         raise HTTPException(status_code=404, detail=t("AUTH_STAFF_NOT_FOUND"))
     
     username = staff.username
+    employee = session.exec(select(Employee).where(Employee.user_id == staff_id)).first()
+    if employee:
+        employee.user_id = None
+        employee.updated_by = actor.username
+        session.add(employee)
     session.delete(staff)
     session.commit()
     

@@ -3,11 +3,23 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.8.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.8.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（Employee 主数据）
+- 新增 `Employee` 表：工号、姓名、Cédula/RIF、岗位、部门、入职日期、地址、紧急联系人、状态、可选 `user_id`。
+- 迁移 `f4c5d6e7a8b9` 回填所有 `StaffUser` 为员工，并把薪资档案、工资明细、付款流水挂到 `employee_id`；旧 `staff_id` 保留兼容。
+- 新增 `/api/employees` CRUD；无系统账号员工可以建档、建期、审批、付款和出工资单。
+- 薪资档案 `PUT /api/payroll/profiles/{employee_id}`；旧 StaffUser ID 自动解析。建期支持 `employee_ids`，旧 `staff_ids` 仍兼容。
+- Nómina 增加 **Empleados** 页签；账号创建自动生成员工，删除账号只解绑不删 HR 档案。
+- 员工 HR 字段与 Users 页双向保持显示一致；有工资数据的员工禁止删除。
+- 工资单 PDF 优先显示员工姓名，雇主/扣款表头保持单行。
+- 前端构建 `731.6 KB / 735 KB`；后端 `379 passed, 4 skipped`；迁移 `5 passed, 1 skipped`。
+- 正式库已应用 `f4c5d6e7a8b9`，`elias` 回填为 `EMP-0001`；迁移前备份 `/tmp/tos_erp_pre_employee_20261122.sql`。
+
 
 ## 2026-11-22（历史工资费用归类）
 - `Expense` 新增 `is_payroll_legacy` 标记；迁移 `e2b3c4d5f6a7` 自动把 `Nómina`、`Salarios`、`Sueldo`、`工资` 等历史分类标记出来，保留原分类和金额，不删除记录。

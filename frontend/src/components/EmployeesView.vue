@@ -1,0 +1,371 @@
+<!-- src/components/EmployeesView.vue -->
+<!-- 员工主数据：HR 档案与登录账号解耦；无账号员工也可建档发薪。 -->
+<template>
+  <div class="space-y-4">
+    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
+      <div class="px-6 py-4 border-b border-line bg-surface-raised/50 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="font-bold text-sm text-primary">{{ $tv('Empleados') }}</h3>
+          <p class="text-[11px] text-muted mt-0.5">
+            {{ $tv('El empleado es la ficha de nómina; el usuario del sistema es solo para iniciar sesión.') }}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-[11px] font-mono text-muted">
+            {{ activeCount }} / {{ employees.length }} {{ $tv('activos') }}
+          </span>
+          <AppButton
+            v-if="canManage"
+            variant="primary"
+            size="sm"
+            :icon="UserPlus"
+            data-testid="employee-create-btn"
+            @click="openCreate"
+          >{{ $tv('Nuevo empleado') }}</AppButton>
+        </div>
+      </div>
+
+      <BaseTable
+        :columns="columns"
+        :data="employees"
+        embedded
+        row-key="id"
+        min-width="min-w-[980px]"
+        :empty-text="$tv('No hay empleados registrados')"
+        :empty-icon="Users"
+        :row-attrs="(row) => ({ 'data-testid': `employee-row-${row.id}` })"
+        :is-row-active="(row) => row.id === editing?.id"
+        @row-click="openEdit"
+      >
+        <template #cell-employee="{ row }">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-full bg-accent-soft border border-accent/20 flex items-center justify-center text-[10px] font-black text-accent">
+              {{ initials(row) }}
+            </div>
+            <div class="min-w-0">
+              <p class="font-bold text-primary truncate">{{ row.full_name }}</p>
+              <p class="text-[10px] font-mono text-muted">{{ row.employee_code }}</p>
+            </div>
+          </div>
+        </template>
+        <template #cell-job="{ row }">
+          <p class="text-xs text-secondary">{{ row.position || '—' }}</p>
+          <p class="text-[10px] text-muted">{{ row.department || $tv('Sin departamento') }}</p>
+        </template>
+        <template #cell-contact="{ row }">
+          <p class="text-xs text-secondary">{{ row.phone || '—' }}</p>
+          <p class="text-[10px] text-muted truncate max-w-[200px]">{{ row.email || row.id_number || '—' }}</p>
+        </template>
+        <template #cell-login="{ row }">
+          <span v-if="row.linked_username" class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-accent-soft text-accent border-accent/30">
+            @{{ row.linked_username }}
+          </span>
+          <span v-else class="text-[10px] text-muted">{{ $tv('Sin cuenta') }}</span>
+        </template>
+        <template #cell-status="{ row }">
+          <span class="px-2 py-0.5 rounded-sm text-[10px] font-bold border" :class="statusClass(row.status)">
+            {{ statusLabel(row.status) }}
+          </span>
+        </template>
+        <template #cell-arrow="{ row }">
+          <div class="flex justify-end">
+            <Pencil v-if="canManage" :size="15" class="text-faint" />
+            <span v-else class="text-[10px] text-muted">{{ $tv('Solo lectura') }}</span>
+          </div>
+        </template>
+      </BaseTable>
+    </div>
+
+    <BaseModal
+      :visible="editVisible"
+      :title="editing ? $tv('Editar empleado') : $tv('Nuevo empleado')"
+      size="lg"
+      @close="editVisible = false"
+    >
+      <div class="space-y-4">
+        <div class="grid grid-cols-2 gap-4">
+          <BaseInput v-model="form.employee_code" :label="$tv('Código de empleado')" :placeholder="$tv('Se genera automáticamente si se deja vacío')" />
+          <BaseInput v-model="form.full_name" :label="$tv('Nombre completo')" />
+          <BaseInput v-model="form.id_number" :label="$tv('Cédula / RIF')" />
+          <BaseInput v-model="form.hire_date" type="date" :label="$tv('Fecha de ingreso')" />
+          <BaseInput v-model="form.position" :label="$tv('Cargo')" />
+          <BaseInput v-model="form.department" :label="$tv('Departamento')" />
+          <BaseSelect v-model="form.status" :options="statusOptions" :label="$tv('Estado')" />
+          <BaseSelect v-model="form.user_id" :options="userOptions" :label="$tv('Cuenta de sistema (opcional)')" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <BaseInput v-model="form.phone" :label="$tv('Teléfono')" />
+          <BaseInput v-model="form.email" :label="$tv('Correo')" />
+          <BaseInput v-model="form.emergency_contact_name" :label="$tv('Contacto de emergencia')" />
+          <BaseInput v-model="form.emergency_contact_phone" :label="$tv('Teléfono de emergencia')" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Dirección') }}</label>
+          <textarea
+            v-model="form.address"
+            rows="2"
+            class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
+          ></textarea>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Nota (opcional)') }}</label>
+          <textarea
+            v-model="form.notes"
+            rows="2"
+            class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
+          ></textarea>
+        </div>
+
+        <p class="text-[11px] text-muted">
+          {{ $tv('La cuenta de sistema es opcional: puede vincularse después o quedar solo como ficha de nómina.') }}
+        </p>
+      </div>
+
+      <template #footer>
+        <div class="flex items-center justify-between gap-3 w-full">
+          <AppButton
+            v-if="editing && canManage"
+            variant="danger"
+            size="md"
+            data-testid="employee-delete-btn"
+            @click="removeEmployee"
+          >{{ $tv('Eliminar') }}</AppButton>
+          <div class="flex items-center gap-3 ml-auto">
+            <AppButton variant="secondary" size="md" @click="editVisible = false">{{ t.common.cancel }}</AppButton>
+            <AppButton
+              variant="primary"
+              size="md"
+              write-action
+              :loading="saving"
+              data-testid="employee-save-btn"
+              @click="saveEmployee"
+            >{{ $tv('Guardar empleado') }}</AppButton>
+          </div>
+        </div>
+      </template>
+    </BaseModal>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from "vue";
+import BaseTable from "./ui/BaseTable.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import AppButton from "./ui/AppButton.vue";
+import { Pencil, Users, UserPlus } from "lucide-vue-next";
+import { useI18n, localize } from "../composables/useI18n";
+import { useNotifications } from "../composables/useNotifications";
+import { apiFetch, readApiError } from "../utils/api";
+
+const props = defineProps({
+  canManage: { type: Boolean, default: false },
+  canManageUsers: { type: Boolean, default: false },
+});
+const emit = defineEmits(["changed"]);
+
+const { t } = useI18n();
+const { showToast } = useNotifications();
+
+const employees = ref([]);
+const staffUsers = ref([]);
+const editVisible = ref(false);
+const editing = ref(null);
+const saving = ref(false);
+
+const columns = computed(() => [
+  { key: "employee", label: localize("Empleado / Código"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "job", label: localize("Cargo / Departamento"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "contact", label: localize("Contacto"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "login", label: localize("Cuenta de sistema"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "status", label: localize("Estado"), headerClass: "px-3 w-28", cellClass: "px-3 w-28" },
+  { key: "arrow", label: "", headerClass: "px-2 w-16", cellClass: "px-2", align: "right" },
+]);
+
+const statusOptions = [
+  { value: "ACTIVE", label: localize("Activo") },
+  { value: "INACTIVE", label: localize("Inactivo") },
+  { value: "ON_LEAVE", label: localize("Con permiso") },
+  { value: "TERMINATED", label: localize("Retirado") },
+];
+
+const activeCount = computed(
+  () => employees.value.filter((row) => row.status === "ACTIVE").length,
+);
+
+const userOptions = computed(() => {
+  const linkedElsewhere = new Set(
+    employees.value
+      .filter((row) => row.user_id && row.id !== editing.value?.id)
+      .map((row) => row.user_id),
+  );
+  return [
+    { value: "", label: localize("Sin cuenta de sistema") },
+    ...staffUsers.value
+      .filter((user) => !linkedElsewhere.has(user.id))
+      .map((user) => ({
+        value: user.id,
+        label: `${user.username}${user.full_name ? ` · ${user.full_name}` : ""}`,
+      })),
+  ];
+});
+
+const form = ref({
+  employee_code: "",
+  full_name: "",
+  id_number: "",
+  phone: "",
+  email: "",
+  position: "",
+  department: "",
+  hire_date: "",
+  address: "",
+  emergency_contact_name: "",
+  emergency_contact_phone: "",
+  status: "ACTIVE",
+  user_id: "",
+  notes: "",
+});
+
+const statusLabel = (value) =>
+  statusOptions.find((option) => option.value === value)?.label || value || "—";
+
+const statusClass = (status) => {
+  if (status === "ACTIVE") return "bg-success-soft text-success border-success/40";
+  if (status === "ON_LEAVE") return "bg-warning-soft text-warning border-warning/40";
+  if (status === "TERMINATED") return "bg-danger-soft text-danger border-danger/40";
+  return "bg-surface-raised text-muted border-line";
+};
+
+const initials = (row) => {
+  const name = (row.full_name || row.employee_code || "?").trim();
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+};
+
+const fetchEmployees = async () => {
+  try {
+    const res = await apiFetch("/api/employees");
+    if (!res.ok) throw new Error(await readApiError(res));
+    const payload = await res.json();
+    if (!Array.isArray(payload)) throw new Error(localize("Respuesta inválida del servidor"));
+    employees.value = payload;
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+const fetchStaffUsers = async () => {
+  if (!props.canManageUsers) return;
+  try {
+    const res = await apiFetch("/api/staff");
+    if (!res.ok) throw new Error(await readApiError(res));
+    const payload = await res.json();
+    staffUsers.value = Array.isArray(payload) ? payload : [];
+  } catch {
+    staffUsers.value = [];
+  }
+};
+
+const openCreate = () => {
+  editing.value = null;
+  form.value = {
+    employee_code: "",
+    full_name: "",
+    id_number: "",
+    phone: "",
+    email: "",
+    position: "",
+    department: "",
+    hire_date: "",
+    address: "",
+    emergency_contact_name: "",
+    emergency_contact_phone: "",
+    status: "ACTIVE",
+    user_id: "",
+    notes: "",
+  };
+  editVisible.value = true;
+};
+
+const openEdit = (row) => {
+  if (!props.canManage) return;
+  editing.value = row;
+  form.value = {
+    employee_code: row.employee_code || "",
+    full_name: row.full_name || "",
+    id_number: row.id_number || "",
+    phone: row.phone || "",
+    email: row.email || "",
+    position: row.position || "",
+    department: row.department || "",
+    hire_date: row.hire_date || "",
+    address: row.address || "",
+    emergency_contact_name: row.emergency_contact_name || "",
+    emergency_contact_phone: row.emergency_contact_phone || "",
+    status: row.status || "ACTIVE",
+    user_id: row.user_id ?? "",
+    notes: row.notes || "",
+  };
+  editVisible.value = true;
+};
+
+const saveEmployee = async () => {
+  if (saving.value) return;
+  if (!form.value.full_name.trim()) {
+    showToast(localize("Indica el nombre del empleado"), "error");
+    return;
+  }
+  saving.value = true;
+  try {
+    const body = {
+      ...form.value,
+      employee_code: form.value.employee_code.trim() || null,
+      user_id: form.value.user_id === "" ? null : Number(form.value.user_id),
+      hire_date: form.value.hire_date || null,
+    };
+    const url = editing.value ? `/api/employees/${editing.value.id}` : "/api/employees";
+    const res = await apiFetch(url, {
+      method: editing.value ? "PUT" : "POST",
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    editVisible.value = false;
+    await fetchEmployees();
+    emit("changed");
+    showToast(localize("Empleado guardado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    saving.value = false;
+  }
+};
+
+const removeEmployee = async () => {
+  if (!editing.value || saving.value) return;
+  if (!window.confirm(localize("¿Eliminar este empleado? Esta acción no se puede deshacer."))) return;
+  saving.value = true;
+  try {
+    const res = await apiFetch(`/api/employees/${editing.value.id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error(await readApiError(res));
+    editVisible.value = false;
+    await fetchEmployees();
+    emit("changed");
+    showToast(localize("Empleado eliminado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    saving.value = false;
+  }
+};
+
+fetchEmployees();
+fetchStaffUsers();
+</script>

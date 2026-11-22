@@ -156,20 +156,26 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/payroll/profiles` | `payroll:view` | 员工列表 + 薪资档案（含未配置行）；可选 `period_start`/`period_end`，返回 `eligible` 标记 |
-| PUT | `/api/payroll/profiles/{staff_id}` | `payroll:manage` | 新增/更新薪资档案：类型、默认金额、币种、频率、收款信息、有效期、启停 |
+| GET | `/api/employees` | `payroll:view` | 员工主数据列表；`include_inactive=false` 只看在职；含 `employee_code`、可选 `user_id`、`linked_username` |
+| POST | `/api/employees` | `payroll:manage` | 新建员工；`employee_code` 可省略自动生成 `EMP-0001`，`user_id` 可选关联登录账号，一个账号只能关联一个员工 |
+| PUT | `/api/employees/{id}` | `payroll:manage` | 修改员工档案；HR 字段同步到关联账号，保持 Users 页一致 |
+| DELETE | `/api/employees/{id}` | `payroll:manage` | 仅无薪资档案/工资明细/付款时允许删除；已有工资数据须改为 `INACTIVE` |
+| GET | `/api/payroll/profiles` | `payroll:view` | 员工主数据列表 + 薪资档案（含未配置行）；可选 `period_start`/`period_end`，返回 `eligible` 标记 |
+| PUT | `/api/payroll/profiles/{employee_id}` | `payroll:manage` | 新增/更新薪资档案：类型、默认金额、币种、频率、收款信息、有效期、启停；旧客户端传 StaffUser ID 自动解析到员工 |
 | GET/POST | `/api/payroll/concepts` | `payroll:view` / `payroll:manage` | 法定扣款与雇主缴费项目：`kind`、`calculation`、`base_type`、费率/固定值、基数上限、有效期、启停 |
 | PUT/DELETE | `/api/payroll/concepts/{id}` | `payroll:manage` | 修改或删除概念；修改只影响之后新建的期间，已有期间使用创建时快照 |
 | GET | `/api/payroll/costs` | `financial:view` | 按 `start_date`/`end_date` 查询已过账工资成本（`POSTED`），供 Finanzas 汇总；冲销版本为 `REVERSED` |
 | GET | `/api/payroll/periods` | `payroll:view` | 期间列表（人数、已付人数、USD/VES 合计、已付合计、成本状态与总成本） |
-| POST | `/api/payroll/periods` | `payroll:manage` | 建期间；`staff_ids` 可选，只快照勾选且启用/有效的档案，默认金额带入；空选、未知员工、无档案或日期重叠拒绝 |
+| POST | `/api/payroll/periods` | `payroll:manage` | 建期间；`employee_ids` 可选，只快照勾选且在职/启用/有效的档案，默认金额带入；旧参数 `staff_ids` 仍兼容；空选、未知员工、无档案或日期重叠拒绝 |
 | GET | `/api/payroll/periods/{id}` | `payroll:view` | 期间 + 员工明细 + 档案快照 + 概念计算明细 + 付款流水 + 剩余应付 |
 | PUT | `/api/payroll/periods/{id}` | `payroll:approve` | `DRAFT→APPROVED` 审批并按权责发生制过账 `PayrollCost`；`APPROVED→DRAFT` 重开需 `reason` 且无付款，当前成本置 `REVERSED`；`PAID` 由逐人付款自动完成 |
 | PUT | `/api/payroll/periods/{id}/items` | `payroll:manage` | 仅 `DRAFT` 可批量写明细，一次 commit；`gross = base + bono`，`neto = gross − 法定扣款 − manual_deductions`，成本含雇主缴费 |
 | POST | `/api/payroll/periods/{id}/items/{item_id}/payment` | `payroll:pay` | 登记付款，可传 `amount`、`payment_method`、`bcv_rate`、`shift_id`、`reference`；支持部分付款，现金必须绑定本人 OPEN 班次 |
 | GET | `/api/payroll/periods/{id}/pdf` | `payroll:view` | A4 工资单，含审批人、合计、付款状态；`uploads/payroll_{id}.pdf` |
 
-口径：工资采用两层闭环，不写 `Expense`。**成本层**在审批时过账 `PayrollCost`（工资总额 + 雇主缴费），只进 Finanzas 利润表和财务导出；**付款层**在逐人付款时写 `PayrollPayment`，现金扣本人班次现金渠道，银行/移动支付扣对应渠道，只减现金/银行和应付。法定项目由 `PayrollConcept` 配置，建期快照，不硬编码费率。`payroll:manage` 只负责档案、草稿和概念；审批、付款拆成 `payroll:approve` / `payroll:pay`。
+口径：员工主数据 `Employee` 与登录账号解耦，`Employee.user_id` 只是可选登录关联；没有系统账号的员工同样可以建档、建期、审批、付款和出工资单。
+
+工资采用两层闭环，不写 `Expense`。**成本层**在审批时过账 `PayrollCost`（工资总额 + 雇主缴费），只进 Finanzas 利润表和财务导出；**付款层**在逐人付款时写 `PayrollPayment`，现金扣本人班次现金渠道，银行/移动支付扣对应渠道，只减现金/银行和应付。法定项目由 `PayrollConcept` 配置，建期快照，不硬编码费率。`payroll:manage` 只负责档案、草稿和概念；审批、付款拆成 `payroll:approve` / `payroll:pay`。
 
 ## 系统 / 备份 / License
 

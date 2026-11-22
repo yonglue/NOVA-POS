@@ -1021,7 +1021,9 @@ def build_payroll_pdf(
             paid_count += 1
         rows.append(
             [
-                getattr(item, "staff_full_name", None)
+                getattr(item, "employee_name", None)
+                or getattr(item, "staff_full_name", None)
+                or getattr(item, "employee_code", None)
                 or getattr(item, "staff_username", "-"),
                 f"{symbol}{float(getattr(item, 'base_salary', 0) or 0):,.2f}",
                 f"{symbol}{float(getattr(item, 'bonus', 0) or 0):,.2f}",
