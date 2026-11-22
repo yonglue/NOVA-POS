@@ -169,9 +169,10 @@
             class="grid grid-cols-[1fr_88px_104px_92px] items-center gap-2 px-3 py-1.5 border-t border-line/60"
           >
             <span class="text-sm text-secondary">{{ ch.label }}</span>
-            <span class="text-right font-mono text-xs text-muted">{{ ch.unit }}{{ formatNumber(ch.expected, 2) }}</span>
+            <span :data-testid="'admin-shift-expected-' + ch.key" class="text-right font-mono text-xs text-muted">{{ ch.unit }}{{ formatNumber(ch.expected, 2) }}</span>
             <input
               v-model.number="actualValues[ch.key]"
+              :data-testid="'admin-shift-actual-' + ch.key"
               type="number"
               step="0.01"
               min="0"

@@ -757,7 +757,7 @@ def _open_shift_for_management(session: Session, shift_id: int) -> CashRegisterS
 @router.get("/api/pos/shifts/open")
 def list_open_shifts(
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """后台查看所有进行中的收银钱箱，供管理员代管选择。"""
     records = session.exec(
@@ -887,7 +887,7 @@ def list_shifts(
     end_date: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     query = select(CashRegisterSession).order_by(CashRegisterSession.id.desc())
     if start_date:
@@ -952,7 +952,7 @@ def list_my_shifts(
 def get_shift_summary(
     shift_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     shift = session.get(CashRegisterSession, shift_id)
     if not shift:
@@ -1030,7 +1030,7 @@ def _authorized_shift_flow(
         record.closed_by,
         record.operator,
     }
-    if not has_permission(actor, "shift:report") and not own_shift:
+    if not has_permission(actor, "shift:report") and not has_permission(actor, "shift:manage") and not own_shift:
         raise HTTPException(status_code=403, detail="No puede ver el turno de otro operador")
     return record
 
@@ -1039,7 +1039,7 @@ def _authorized_shift_flow(
 def get_shift_flow(
     shift_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
 ):
     """班次逐笔流水 JSON，供后台报表钻取。收银员只能看本人班次。"""
     record = _authorized_shift_flow(shift_id, session, actor)
@@ -1065,7 +1065,7 @@ def get_shift_flow(
 def get_shift_flow_pdf(
     shift_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
 ):
     """班次流水 A4：销售、退款、回款、开支、现金存取。收银员只能看本人班次。"""
     record = _authorized_shift_flow(shift_id, session, actor)
@@ -1087,7 +1087,7 @@ def get_shift_flow_pdf(
 def get_shift_record_pdf(
     record_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """Acta de cierre de caja (A4) —— 各渠道系统 vs 实盘 + 签字位。"""
     record = session.get(CashRegisterSession, record_id)
@@ -1112,7 +1112,7 @@ def get_shift_records(
     end_date: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     query = select(CashRegisterSession).order_by(CashRegisterSession.id.desc())
     if start_date:

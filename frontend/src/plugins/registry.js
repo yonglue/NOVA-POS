@@ -120,7 +120,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         key: "cash_register",
         labelKey: "cashRegister",
         iconName: "FileText",
-        requiredPerm: "shift:report",
+        requiredPermsAny: ["shift:report", "shift:manage"],
       },
     ],
   },

@@ -501,7 +501,7 @@ def test_manager_can_proxy_open_shift_without_changing_owner(client: TestClient,
     original = app.dependency_overrides[get_current_actor]
     try:
         app.dependency_overrides[get_current_actor] = lambda: Actor(
-            username="manager_proxy", role="manager", permissions=["shift:report", "shift:manage"]
+            username="manager_proxy", role="manager", permissions=["shift:manage"]
         )
         listed = client.get("/api/pos/shifts/open")
         assert listed.status_code == 200, listed.text
@@ -512,6 +512,12 @@ def test_manager_can_proxy_open_shift_without_changing_owner(client: TestClient,
         assert detail.status_code == 200, detail.text
         assert detail.json()["shift"]["operator"] == "cashier_proxy"
 
+        # 只有代管权限也必须能看历史列表和逐笔流水，否则后台页面无法独立工作。
+        history = client.get("/api/pos/shifts")
+        assert history.status_code == 200, history.text
+        flow = client.get(f"/api/pos/shifts/{proxy_shift.id}/flow")
+        assert flow.status_code == 200, flow.text
+
         updated = client.post(
             f"/api/pos/shifts/{proxy_shift.id}/opening-float",
             json={"opening_float_usd": 12, "opening_float_bs": 0},
@@ -519,6 +525,7 @@ def test_manager_can_proxy_open_shift_without_changing_owner(client: TestClient,
         assert updated.status_code == 200, updated.text
         assert updated.json()["shift"]["opening_float_pending"] is False
         assert updated.json()["shift"]["operator"] == "cashier_proxy"
+        assert updated.json()["summary"]["expected_cash_drawer"]["cashUsd"] == 12.0
 
         movement = client.post(
             f"/api/pos/shifts/{proxy_shift.id}/movements",
@@ -548,6 +555,10 @@ def test_manager_can_proxy_open_shift_without_changing_owner(client: TestClient,
         assert closed.json()["shift"]["operator"] == "cashier_proxy"
         assert closed.json()["shift"]["closed_by"] == "manager_proxy"
         assert closed.json()["difference_usd"] == 0
+
+        acta = client.get(f"/api/pos/shift-records/{proxy_shift.id}/pdf")
+        assert acta.status_code == 200, acta.text
+        assert "pdf" in acta.headers.get("content-type", "")
 
         actions = session.exec(
             select(AuditLog.action).where(

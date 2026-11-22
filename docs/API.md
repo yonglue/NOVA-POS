@@ -41,7 +41,7 @@
 | GET | `/api/pos/orders/{id}/delivery-note` | 送货单 PDF（只印数量） |
 | GET | `/api/pos/receivables/overdue` | 逾期应收汇总；`as_of` 可选 |
 | GET | `/api/pos/shifts/current` | 本人当前 OPEN 班次 + 理论账 + 现金流动；含 `opened_automatically` / `opening_float_pending` |
-| GET | `/api/pos/shifts/open` | 后台列出所有 OPEN 班次，供管理员代管选择；需 `shift:report` |
+| GET | `/api/pos/shifts/open` | 后台列出所有 OPEN 班次，供管理员代管选择；`shift:report` 或 `shift:manage` |
 | POST | `/api/pos/shifts/{id}/opening-float` | 代管补录/修改期初备用金；需 `shift:manage`，钱箱归属不变 |
 | POST | `/api/pos/shifts/{id}/movements` | 代管登记现金流动；需 `shift:manage` |
 | POST | `/api/pos/shifts/{id}/close` | 代管关班；需 `shift:manage`，`closed_by` 记实际操作人，`operator` 保持原收银员 |
@@ -49,21 +49,21 @@
 | POST | `/api/pos/shifts/current/opening-float` | 补录/修改期初备用金；补录后清除 `opening_float_pending` |
 | GET/POST | `/api/pos/shifts/current/movements` | 班次现金存入/取出 |
 | POST | `/api/pos/shifts/current/close` | 关班：后端重算理论账、写实盘、差异授权、锁定；备用金待补时 409 |
-| GET | `/api/pos/shifts` | 后台班次历史；支持日期/状态筛选，需 `shift:report` |
+| GET | `/api/pos/shifts` | 后台班次历史；支持日期/状态筛选；`shift:report` 或 `shift:manage` |
 | GET | `/api/pos/shifts/mine` | 收银员本人班次历史；按 `operator/opened_by/closed_by` 匹配当前账号，需 `pos:checkout` |
-| GET | `/api/pos/shifts/{id}/summary` | 指定班次理论账，需 `shift:report` |
+| GET | `/api/pos/shifts/{id}/summary` | 指定班次理论账；`shift:report` 或 `shift:manage` |
 | GET | `/api/pos/shifts/{id}/flow` | 班次逐笔流水 JSON（后台报表钻取弹窗）；权限同 `flow.pdf` |
-| GET | `/api/pos/shifts/{id}/flow.pdf` | 班次逐笔流水 PDF（销售/退款/回款/开支/现金流动）；`shift:report`，或收银员本人班次 |
+| GET | `/api/pos/shifts/{id}/flow.pdf` | 班次逐笔流水 PDF（销售/退款/回款/开支/现金流动）；`pos:checkout`、`shift:report` 或 `shift:manage`，收银员仅限本人班次 |
 | POST | `/api/pos/shift-handover` | **已废弃**：有 OPEN 班次时返回 409 |
-| GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选 |
-| GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权） |
+| GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选；`shift:report` 或 `shift:manage` |
+| GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权）；`shift:report` 或 `shift:manage` |
 | GET/POST/DELETE | `/api/held-orders...` | 挂单池 |
 
-> 收银员固定自己的钱箱：`pos:checkout` 即可开班、改期初、登记现金流动、查看本人当前班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；不同收银员可同时存在 OPEN 班次，`current` 只返回本人班次。后台 `/api/pos/shifts` 与指定班次汇总仍要求 `shift:report`。关班有差额时必须填写 `authorized_by`。
+> 收银员固定自己的钱箱：`pos:checkout` 即可开班、改期初、登记现金流动、查看本人当前班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；不同收银员可同时存在 OPEN 班次，`current` 只返回本人班次。后台 `/api/pos/shifts` 与指定班次汇总可由 `shift:report` 或 `shift:manage` 读取；只有 `shift:manage` 的账号也能独立进入 Caja。关班有差额时必须填写 `authorized_by`。
 >
 > 期初备用金以显式开班为准。第一笔销售仍会为该收银员自动开班兜底，但会标记 `opened_automatically=true`、`opening_float_pending=true`，并写 `SHIFT_AUTO_OPEN` 审计；补录期初前 `POST /shifts/current/close` 返回 409。
 >
-> 后台代管需要 `shift:manage`（admin/super_admin 角色自动具备）；只读 `shift:report` 不能代补、代记或代关。代管操作写 `*_PROXY` 审计，审计中同时记录钱箱归属收银员和实际执行的管理员。
+> 后台代管需要 `shift:manage`（admin/super_admin 角色自动具备）；它同时可读 OPEN 列表、班次历史、理论账、逐笔流水和关账 PDF，并允许只有该权限的账号进入 Caja。只读 `shift:report` 不能代补、代记或代关。代管操作写 `*_PROXY` 审计，审计中同时记录钱箱归属收银员和实际执行的管理员。
 
 ## 商品 / 库存
 

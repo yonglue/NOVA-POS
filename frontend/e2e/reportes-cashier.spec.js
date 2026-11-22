@@ -236,7 +236,13 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await expect(page.locator('body')).toContainText('Turno de e2e_report_cashier2');
 
     await page.locator('[data-testid="admin-shift-opening-usd"]').fill('6');
+    const updateResponse = page.waitForResponse(
+      (res) => res.url().includes('/opening-float') && res.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: 'Actualizar fondo', exact: true }).click();
+    const updated = await (await updateResponse).json();
+    expect(updated.shift.opening_float_usd).toBe(6);
+    expect(updated.summary.summary.opening_float_usd).toBe(6);
     await expect(page.locator('body')).toContainText('Fondo actualizado');
     await expect(page.locator('body')).toContainText('Turno de e2e_report_cashier2');
     await expect(selector).toHaveValue(cashier2Value);
@@ -264,5 +270,32 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await page.locator('button[title*="Atajos"]').click();
     widths.push(await expectModalContract(page, 920, 1000));
     expect(new Set(widths).size).toBe(1);
+  });
+
+  test('管理员后台代关：逐渠道盘点、执行人留痕、钱箱归属收银员', async ({ page }) => {
+    await login(page, ADMIN);
+    await page.click('[data-testid="nav-cash_register"]');
+    const selector = page.locator('[data-testid="admin-open-shift-select"]');
+    const cashier2Option = selector.locator('option').filter({ hasText: 'e2e_report_cashier2' });
+    const shiftId = await cashier2Option.getAttribute('value');
+    await selector.selectOption(shiftId);
+    await expect(page.locator('body')).toContainText('Turno de e2e_report_cashier2');
+
+    // 逐渠道确认盘点；本班次无销售，用系统理论值核对，差额必须为 0。
+    await page.getByRole('button', { name: 'Usar sistema', exact: true }).click();
+    await expect(page.locator('body')).toContainText('Cuadrado');
+    const closeResponse = page.waitForResponse(
+      (res) => res.url().includes(`/api/pos/shifts/${shiftId}/close`) && res.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: /Confirmar y Cerrar Caja/i }).click();
+    const response = await closeResponse;
+    expect(response.status()).toBe(200);
+    const closed = await response.json();
+    expect(closed.shift.operator).toBe('e2e_report_cashier2');
+    expect(closed.shift.closed_by).toBe('e2e_report_admin');
+    expect(closed.difference_usd).toBe(0);
+
+    await expect(page.locator('body')).toContainText('Acta de Cierre de Caja');
+    await expect(selector.locator(`option[value="${shiftId}"]`)).toHaveCount(0);
   });
 });

@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-21
+最后核对：2026-11-22
 
 ## 当前版本
 - 后端 `4.5.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,14 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（代管权限独立与代关 E2E）
+把后台 Caja 从“必须同时有报表权限”改成可独立使用：
+- `shift:manage` 现在可读 `GET /shifts/open`、`GET /shifts`、`GET /shifts/{id}/summary`、`GET /shifts/{id}/flow(.pdf)` 和 `GET /shift-records(.pdf)`；写操作仍只认 `shift:manage`。
+- 前端导航与 `CashRegisterView` 渲染条件改为 `shift:report` 或 `shift:manage` 任一，只有代管权限的经理不再被菜单挡住。
+- 后台实盘输入补 `data-testid`，E2E 新增“管理员逐渠道盘点后代关”的完整浏览器路径，校验 `operator` 仍是原收银员、`closed_by` 是管理员、差额为 0，并确认关班后该班次从 OPEN 选择器消失、ACTA PDF 打开。
+- 后端经理测试从 `shift:report + shift:manage` 收紧为仅 `shift:manage`，并覆盖历史、逐笔流水和关账 PDF。
+验证：后端全量 `360 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E `9 passed`。
 
 ## 2026-11-22（POS 弹窗统一合同）
 把 POS 五个常用弹窗从“各自写尺寸和页脚”改为统一合同，减少操作位置漂移：
