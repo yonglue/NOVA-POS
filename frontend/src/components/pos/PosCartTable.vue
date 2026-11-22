@@ -1,6 +1,6 @@
 <template>
   <div ref="containerRef" @scroll.passive="handleScroll" :class="{ 'is-scrolling': isScrolling }" class="flex-1 flex flex-col overflow-y-auto overflow-x-hidden bg-surface rounded-xl border border-line relative custom-scrollbar w-full">
-    <table v-if="displayRows.length" class="w-full text-left border-collapse table-fixed" style="min-width: 720px;">
+    <table v-if="displayRows.length" data-testid="cart-table" class="w-full text-left border-collapse table-fixed" style="min-width: 720px;">
       <thead class="sticky top-0 bg-surface-muted z-10 shadow-sm">
         <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider">
           <th class="px-1 w-[36px] text-center">#</th>

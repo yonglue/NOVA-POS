@@ -70,10 +70,33 @@ defineEmits([
     class="h-12 bg-surface border-b border-line px-4 flex items-center justify-between shrink-0 shadow-sm"
   >
     <div class="flex items-center space-x-3">
+      <!-- 常驻模式徽标：不依赖按钮文案，先告诉操作员当前在哪个模式 -->
+      <div
+        class="hidden md:flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3"
+        :class="
+          mode === 'pos'
+            ? 'border-accent/30 bg-accent/5 text-accent'
+            : 'border-wholesale/40 bg-wholesale-soft text-wholesale'
+        "
+        data-testid="pos-mode-indicator"
+        :data-mode="mode === 'pos' ? 'detal' : 'mayor'"
+      >
+        <Store v-if="mode === 'pos'" :size="14" />
+        <Truck v-else :size="14" />
+        <div class="leading-none">
+          <span class="block text-[11px] font-black tracking-[0.08em]">
+            {{ mode === 'pos' ? 'DETAL' : 'MAYOR' }}
+          </span>
+          <span class="mt-1 hidden text-[9px] font-bold opacity-80 lg:block">
+            {{ mode === 'pos' ? $tv('Venta al detal') : $tv('Venta al mayor · Crédito') }}
+          </span>
+        </div>
+      </div>
+
       <button
         v-if="mode === 'pos'"
         type="button"
-        class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-warning bg-warning px-3 text-[11px] font-black text-white shadow-sm transition-colors hover:bg-warning/90 hover:border-warning"
+        class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-wholesale bg-wholesale px-3 text-[11px] font-black text-white shadow-sm transition-colors hover:border-wholesale-hover hover:bg-wholesale-hover"
         data-testid="pos-wholesale-btn"
         :title="$tv('Pedido al mayor a crédito')"
         @click="$emit('open-wholesale')"

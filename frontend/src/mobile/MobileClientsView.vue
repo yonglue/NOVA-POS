@@ -88,7 +88,7 @@
       <!-- 客户列表 -->
       <div v-else class="px-5 mt-4 space-y-3">
         <div v-if="clients.length === 0" class="text-center py-20 text-xs text-muted">
-          {{ labels.noClients }}
+          {{ searchQuery ? $tv('Aquí no hay nada :(') : labels.noClients }}
         </div>
         
         <template v-else>

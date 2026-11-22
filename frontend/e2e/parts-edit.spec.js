@@ -68,14 +68,12 @@ test('编辑配件：利润率联动售价 + 保存生效', async ({ page }) => 
   const newOem = `${FIXTURE_OEM}-${Date.now()}`
   await page.locator('[data-testid="part-input-oem"]').fill(newOem)
 
-  // 4) 成本 70、利润率 30 → 售价应被自动算成 100
+  // 4) 成本 70、售价 100 → 只读毛利率应显示 30.0%
   await page.locator('[data-testid="part-input-cost"]').fill(String(FIXTURE_COST))
-  await page.locator('[data-testid="part-input-margin"]').fill('30')
-  await page.waitForTimeout(300) // 等 onMarginInput 里的 setTimeout 解锁
+  await page.locator('[data-testid="part-input-price"]').fill(String(FIXTURE_PRICE))
+  await page.waitForTimeout(300)
 
-  await expect(page.locator('[data-testid="part-input-price"]')).toHaveValue(
-    String(FIXTURE_PRICE),
-  )
+  await expect(page.locator('[data-testid="part-margin-display"]')).toHaveText('30.0%')
 
   // 5) 保存
   await page.locator('[data-testid="part-save-btn"]').click()

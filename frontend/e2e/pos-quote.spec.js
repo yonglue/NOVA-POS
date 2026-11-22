@@ -44,7 +44,9 @@ test.describe('POS 核心业务与打印闭环', () => {
     // 核心修复：不需要填钱！因为系统加购后默认会自动填满“刷卡”金额
     await page.waitForTimeout(1500) // 等待 watch(goodsTotalUsd) 触发
     
+    await page.locator('[data-testid="pos-open-checkout"]').click()
     const checkoutBtn = page.locator('[data-testid="pos-checkout-btn"]')
+    await expect(checkoutBtn).toBeVisible({ timeout: 10_000 })
     // 如果按钮还是 disabled，才用强制输入兜底
     if (!(await checkoutBtn.isEnabled())) {
       const cashUsdInput = page.locator('[data-testid="pay-cash-usd"]')
@@ -92,7 +94,9 @@ test.describe('POS 核心业务与打印闭环', () => {
     await searchInput.press('Enter')
     await page.waitForTimeout(1500) // 等待默认填钱
     
+    await page.locator('[data-testid="pos-open-checkout"]').click()
     const checkoutBtn = page.locator('[data-testid="pos-checkout-btn"]')
+    await expect(checkoutBtn).toBeVisible({ timeout: 10_000 })
     if (!(await checkoutBtn.isEnabled())) {
       await page.locator('[data-testid="pay-cash-usd"]').fill('100')
       await page.keyboard.press('Tab')
@@ -124,10 +128,18 @@ test.describe('POS 核心业务与打印闭环', () => {
     })
     const previewBtn = page.locator('[data-testid="pos-preview-receipt-btn"]').first()
     await expect(previewBtn).toBeVisible({ timeout: 10_000 })
+    // 当前 A4 预览走 window.open + 带鉴权下载 PDF，不再使用 iframe
+    const popupPromise = page.waitForEvent('popup')
+    const pdfResponsePromise = page.waitForResponse(
+      (res) => res.url().includes('/api/quotations/download/') && res.status() === 200,
+      { timeout: 10_000 },
+    )
     await previewBtn.click()
-    
-    await page.waitForTimeout(1000)
-    const printFrame = page.frameLocator('iframe').last()
-    await expect(printFrame.locator('body')).toContainText('TEST PART')
+    const [popup, pdfResponse] = await Promise.all([popupPromise, pdfResponsePromise])
+    expect(pdfResponse.status()).toBe(200)
+    const frameSrc = popup.locator('iframe').first()
+    await expect(frameSrc).toBeAttached({ timeout: 10_000 })
+    await expect.poll(async () => frameSrc.getAttribute('src'), { timeout: 10_000 }).toMatch(/^blob:/)
+    await popup.close()
   })
 })

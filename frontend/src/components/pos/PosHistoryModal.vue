@@ -12,6 +12,7 @@
   >
       <!-- 工具栏 (搜索与日期) -->
       <div
+        data-testid="pos-history-modal"
         class="p-4 border-b border-line/60 bg-surface/40 shrink-0 flex flex-wrap gap-4 items-center"
       >
         <div class="relative flex-1 min-w-[200px]">
@@ -127,6 +128,7 @@
                 variant="secondary"
                 size="sm"
                 icon-only
+                data-testid="pos-preview-receipt-btn"
                 :icon="FileText"
                 :tooltip="$tv('Ver A4')"
                 @click.stop="$emit('preview', order)"

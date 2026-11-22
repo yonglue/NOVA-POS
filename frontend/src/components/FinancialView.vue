@@ -56,7 +56,7 @@
           <span class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0"><Receipt :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="font-mono font-black text-danger text-2xl">{{ formatMoney(analytics.total_expenses_usd) }}</div>
+          <div data-testid="total-expenses" class="font-mono font-black text-danger text-2xl">{{ formatMoney(analytics.total_expenses_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }}</p>
         </div>
       </div>

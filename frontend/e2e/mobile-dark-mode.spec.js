@@ -50,14 +50,15 @@ async function findWhiteBlocks(page) {
 }
 
 const TABS = [
-  { key: 'home', label: 'Inicio' },
-  { key: 'products', label: 'Productos' },
-  { key: 'orders', label: 'Pedidos' },
-  { key: 'clients', label: 'Clientes' },
-  { key: 'mine', label: 'Mi Perfil' },
+  { key: 'home', testId: 'mobile-tab-home' },
+  { key: 'products', testId: 'mobile-tab-products' },
+  { key: 'purchases', testId: 'mobile-tab-purchases' },
+  { key: 'orders', testId: 'mobile-tab-transactions' },
+  { key: 'clients', testId: 'mobile-tab-clients' },
+  { key: 'mine', testId: 'btn-mobile-profile' },
 ]
 
-test('深色模式无白块 - 5 个 Tab 全扫', async ({ page }) => {
+test('深色模式无白块 - 全部移动端页面扫描', async ({ page }) => {
   await login(page)
 
   await page.evaluate(() => document.documentElement.classList.add('dark'))
@@ -66,7 +67,11 @@ test('深色模式无白块 - 5 个 Tab 全扫', async ({ page }) => {
   const failures = []
 
   for (const tab of TABS) {
-    await page.locator('nav button').filter({ hasText: tab.label }).click()
+    if (tab.key === 'mine') {
+      await page.locator('[data-testid="mobile-tab-home"]').click()
+      await page.waitForTimeout(500)
+    }
+    await page.locator(`[data-testid="${tab.testId}"]`).click()
     await page.waitForTimeout(1200)
 
     const whites = await findWhiteBlocks(page)

@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-21 Detal / Mayor 辨识度与 E2E 收口
+- 抽出 `PosCartSummary`：Detal / Mayor 的 `artículos` 摘要统一 `h-10`、`text-[11px]`、`tabular-nums`、同 padding 与字重，只保留模式色差异。
+- 新增常驻模式徽标：Detal 蓝、Mayor 琥珀；新增独立 `wholesale` / `wholesale-hover` / `wholesale-soft` 色 token，Mayor 不再借用 `warning` 语义。
+- 防错路径：Mayor 顶栏下常驻“赊账 · 客户必选 · 批发价”提示；预览区显式显示 `Precio al detal` / `Precio al mayor`；Mayor CTA 改 `Confirmar pedido a crédito`。
+- Detal 有商品时切 Mayor 增加二次确认，购物车保留；Mayor 返回 Detal 继续走原有退出确认。
+- 修复 A4 预览空白页：弹窗不再直接 `location.replace(blob:)`，改为在 `about:blank` 中挂同源 iframe 加载 PDF。
+- E2E 收口：4 个 spec 的 `API_BASE` 改用 `PW_API_BASE`（CI 后端起在 8001）；主题切换、移动端 4 Tab + 头像入口、ListEndHint 空态、POS 支付面板、采购收货、财务开支卡、流水空态等选择器按当前 UI 更新。
+- 验证：`npm run build` 通过；隔离 SQLite + 本地 8002 后端全量 Playwright `34 passed`（0 failed）。
+
 ### 2026-11-21 CI 收口：恢复体积检查脚本 + 对齐迁移漂移
 - 恢复 `scripts/check_bundle_size.py`（快照时遗漏）；前端 `npm run build` 通过，gzip 首屏 49.5 KB / 全量 JS 692.9 KB，低于 120 / 700 上限。
 - 模型 6 个长文本字段显式使用 `Text`（商品/客户/供应商 `search_words`、采购备注与收货快照、订单送货地址），与既有迁移一致。

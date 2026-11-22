@@ -114,6 +114,7 @@
           </div>
           <button
             @click="setTheme(isDark ? 'light' : 'dark')"
+            data-testid="mobile-theme-toggle"
             class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 focus:outline-none"
             :class="isDark ? 'bg-accent' : 'bg-surface-muted'"
           >

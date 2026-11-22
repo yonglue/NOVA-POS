@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
 if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS，请先 export PW_ADMIN_PASS=<admin密码>')
-const API_BASE = 'http://localhost:8000'
+const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 
 async function login(page) {
   await page.goto('/')
@@ -51,10 +51,10 @@ test.describe('采购收货 B2', () => {
     await expect(poRow).toBeVisible({ timeout: 10000 })
 
     // 4. 点击收货
-    await poRow.locator('button.bg-emerald-50').click()
-    
-    // 5. 点击确认弹窗的红色按钮 (bg-rose-600 / bg-rose-500)
-    const confirmBtn = page.locator('.fixed button.bg-danger, .fixed button.bg-danger, .fixed button.bg-slate-700, .fixed button.bg-rose-600').last()
+    await poRow.locator('[data-testid="btn-receive-order"]').click()
+
+    // 5. 点击确认弹窗的提交按钮
+    const confirmBtn = page.locator('[data-testid="btn-confirm-receive"]')
     await expect(confirmBtn).toBeVisible({ timeout: 3000 })
     await confirmBtn.click()
 

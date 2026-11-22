@@ -93,7 +93,7 @@
       @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
-      @open-wholesale="wholesaleVisible = true"
+      @open-wholesale="requestOpenWholesale"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
@@ -137,12 +137,11 @@
       </template>
 
       <template #aside>
-        <div class="flex h-full w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 text-muted">
-          <ShoppingCart :size="14" class="shrink-0" />
-          <span class="whitespace-nowrap text-[11px] font-black uppercase tracking-[0.06em]">
-            {{ cartItems.length }} {{ cartItems.length === 1 ? $tv('artículo') : $tv('artículos') }}
-          </span>
-        </div>
+        <PosCartSummary
+          :count="cartItems.length"
+          :label="cartItems.length === 1 ? $tv('artículo') : $tv('artículos')"
+          tone="detal"
+        />
       </template>
     </PosTopBar>
 
@@ -168,6 +167,9 @@
           <PosItemPreview
             v-if="!checkoutModalVisible"
             :activeItem="selectedCartIndex >= 0 ? cartItems[selectedCartIndex] : null"
+            priceLabel="Precio al detal"
+            priceTone="detal"
+            :unitPrice="Number(selectedCartIndex >= 0 ? cartItems[selectedCartIndex]?.price || 0 : 0)"
             :totalBase="totalBaseUsd"
             :totalTax="totalTaxUsd"
             :totalUsd="totalUsd"
@@ -409,6 +411,17 @@
       @confirm="executeExitPos"
     />
 
+    <ConfirmDialog
+      :visible="wholesaleConfirmVisible"
+      icon="⚠"
+      :title="$tv('¿Abrir el modo Mayor?')"
+      :message="$tv('El carrito de Detal se conservará. El pedido al mayor se maneja por separado.')"
+      :confirm-text="$tv('Abrir Mayor')"
+      :cancel-text="$tv('Cancelar')"
+      @cancel="wholesaleConfirmVisible = false"
+      @confirm="executeOpenWholesale"
+    />
+
     <!-- 小票预览弹窗 (iframe) -->
     <!-- 小票预览 Modal (统一使用 BaseModal) -->
     <BaseModal
@@ -516,6 +529,7 @@ import { formatMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosTopBar from "./pos/PosTopBar.vue";
+import PosCartSummary from "./pos/PosCartSummary.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
 import WholesaleOrderView from "./pos/WholesaleOrderView.vue";
 import PosItemPreview from "./pos/PosItemPreview.vue";
@@ -539,7 +553,6 @@ import {
   Receipt,
   Trash2,
   Printer,
-  ShoppingCart,
   Zap,
   CheckCircle2,
   DollarSign,
@@ -688,6 +701,7 @@ const updateCart = (newCart) => {
 };
 const activeItemRef = ref(null);
 const exitConfirmVisible = ref(false);
+const wholesaleConfirmVisible = ref(false);
 let lastModalCloseAt = 0;
 let modalOpenAtEsc = false;
 const markModalClosed = () => {
@@ -1698,7 +1712,14 @@ const printA4Pdf = async (record) => {
       URL.revokeObjectURL(url);
       return;
     }
-    win.location.replace(url);
+    // 直接在 about:blank 里挂 iframe：比 win.location.replace(blob:) 兼容性更稳，
+    // 也不会因为弹窗跨进程导航而停在“Cargando PDF...”。
+    const frame = win.document.createElement("iframe");
+    frame.title = "Vista previa A4";
+    frame.style.cssText = "width:100%;height:100vh;border:0;display:block";
+    win.document.body.style.margin = "0";
+    win.document.body.replaceChildren(frame);
+    frame.src = url;
     // 给浏览器足够时间加载 PDF，再释放临时 URL
     setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
   } catch (e) {
@@ -1811,6 +1832,18 @@ const openCheckoutPanel = () => {
     return;
   }
   checkoutModalVisible.value = true;
+};
+
+const requestOpenWholesale = () => {
+  if (props.cartItems.length > 0) {
+    wholesaleConfirmVisible.value = true;
+    return;
+  }
+  wholesaleVisible.value = true;
+};
+const executeOpenWholesale = () => {
+  wholesaleConfirmVisible.value = false;
+  wholesaleVisible.value = true;
 };
 
 const confirmExitPos = () => {

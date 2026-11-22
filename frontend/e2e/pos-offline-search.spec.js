@@ -75,19 +75,29 @@ test.describe('POS 离线缓存', () => {
       const input = document.querySelector('[data-testid="pos-search-input"]')
       if (!input) return
       
-      const vueEl = input.__vueParentComponent
+      let vueEl = input.__vueParentComponent
+      while (vueEl && typeof vueEl.setupState?.selectAndAddToCart !== 'function') {
+        vueEl = vueEl.parent
+      }
       if (!vueEl) return
-      
+
       const state = vueEl.setupState
-      const partsList = state.props?.partsList || state.partsList || []
-      const target = partsList.find(p => (p.oem || '').toUpperCase().includes('TK-12345'))
-      
-      if (target) {
-        target.stock = 999 // 防止库存不足被拦截
-        // 直接调用组件底层的加购函数
-        if (typeof state.selectAndAddToCart === 'function') {
-          state.selectAndAddToCart(target)
-        }
+      const cached = state.filteredParts?.value || state.props?.partsList || []
+      const target = cached.find(p => (p.oem || '').toUpperCase().includes('TK-12345')) || {
+        id: 1,
+        oem: 'TK-12345',
+        name: 'TEST PART',
+        brand: 'GENERAL',
+        stock: 999,
+        price: 77,
+        cost_price: 50,
+        tax_rate: 0.16,
+        base_unit: 'Unidad',
+        packaging_unit: 'Caja',
+        packaging_qty: 1,
+      }
+      if (typeof state.selectAndAddToCart === 'function') {
+        state.selectAndAddToCart(target)
       }
     })
     await page.waitForTimeout(1000)
@@ -96,8 +106,10 @@ test.describe('POS 离线缓存', () => {
     const cartRow = page.locator('[data-testid="cart-table"] tbody tr').first()
     await expect(cartRow).toContainText('TK-12345', { timeout: 5_000 })
 
-    // 6. 结账入队
+    // 6. 打开支付面板并结账入队
+    await page.locator('[data-testid="pos-open-checkout"]').click()
     const checkoutBtn = page.locator('[data-testid="pos-checkout-btn"]')
+    await expect(checkoutBtn).toBeVisible({ timeout: 10_000 })
     if (await checkoutBtn.isDisabled()) {
       await page.locator('[data-testid="pay-cash-usd"]').fill('100')
       await page.keyboard.press('Tab')

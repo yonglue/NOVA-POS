@@ -260,7 +260,7 @@ const money = (usd, opts = {}) =>
             </div>
             <div class="flex items-baseline justify-end gap-1">
               <span class="text-[11px] font-bold text-success">$</span>
-              <PosMoneyInput class="flex-1" ref="cashUsdInputRef" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" />
+              <PosMoneyInput class="flex-1" ref="cashUsdInputRef" data-testid="pay-cash-usd" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" />
             </div>
           </div>
           <div class="pl-9 font-mono text-[10px] text-success">

@@ -1,9 +1,10 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ShoppingCart } from 'lucide-vue-next';
+import { AlertCircle } from 'lucide-vue-next';
 import PosCartTable from './PosCartTable.vue';
 import PosHeader from './PosHeader.vue';
 import PosTopBar from './PosTopBar.vue';
+import PosCartSummary from './PosCartSummary.vue';
 import PosItemPreview from './PosItemPreview.vue';
 import PosClientPicker from './PosClientPicker.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
@@ -413,6 +414,17 @@ const submit = async () => {
       @confirm-exit="requestExit"
     />
 
+    <!-- 操作路径内的常驻防错提示：不是装饰，提交前必须满足 -->
+    <div
+      class="flex h-8 shrink-0 items-center gap-2 border-b border-wholesale/20 bg-wholesale/5 px-4 text-[10px] font-black text-wholesale"
+      data-testid="wholesale-mode-banner"
+    >
+      <AlertCircle :size="13" class="shrink-0" />
+      <span class="truncate">
+        {{ $tv('Pedido a crédito · Cliente obligatorio · Precios al mayor') }}
+      </span>
+    </div>
+
     <!-- 客户选择在左，商品搜索在右；整组宽度与商品明细框一致 -->
     <PosTopBar
       ref="posTopBarRef"
@@ -451,12 +463,11 @@ const submit = async () => {
       </template>
 
       <template #aside>
-        <div class="flex h-10 items-center justify-center gap-2 overflow-hidden rounded-lg border border-line bg-surface px-3 text-muted">
-          <ShoppingCart :size="14" class="shrink-0" />
-          <span class="truncate text-[10px] font-black uppercase tracking-[0.08em]">
-            {{ cartItems.length }} {{ cartItems.length === 1 ? $tv('artículo') : $tv('artículos') }}
-          </span>
-        </div>
+        <PosCartSummary
+          :count="cartItems.length"
+          :label="cartItems.length === 1 ? $tv('artículo') : $tv('artículos')"
+          tone="mayor"
+        />
       </template>
     </PosTopBar>
 
@@ -488,12 +499,15 @@ const submit = async () => {
       <aside class="w-[25%] min-h-0 flex flex-col shrink-0 relative h-full overflow-hidden">
         <PosItemPreview
           :activeItem="selectedItem"
+          priceLabel="Precio al mayor"
+          priceTone="mayor"
+          :unitPrice="Number(selectedItem?.price || 0)"
           :totalBase="baseUsd"
           :totalTax="taxUsd"
           :totalUsd="totalUsd"
           :hasItems="cartItems.length > 0"
-          :checkoutLabel="submitting ? 'Creando…' : 'Confirmar pedido'"
-          checkoutVariant="primary"
+          :checkoutLabel="submitting ? 'Creando…' : 'Confirmar pedido a crédito'"
+          checkoutVariant="wholesale"
           :checkoutLoading="submitting"
           :showCheckoutShortcut="false"
           :emptyTitle="$tv('Seleccione una línea')"

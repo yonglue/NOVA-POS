@@ -25,10 +25,15 @@ async function login(page) {
 
 test('离线指示器：无待同步订单时不显示数字', async ({ page }) => {
   await login(page)
-  const indicator = page.locator('[data-testid="offline-indicator"]')
-  await expect(indicator).toBeVisible()
-  // 默认在线 + 0 待同步 → label 为空
-  await expect(indicator).not.toContainText(/Pendiente/)
+  // 清空离线队列，确保是纯在线空队列状态
+  await page.evaluate(async () => {
+    const mod = await import('/src/offline/db.js')
+    await mod.clearAll()
+  })
+  await page.reload()
+  await expect(page.locator('nav')).toBeVisible({ timeout: 10_000 })
+  // 在线且无待同步时组件整体隐藏，避免常驻噪音
+  await expect(page.locator('[data-testid="offline-indicator"]')).toHaveCount(0)
 })
 
 test('离线指示器：塞 2 单后显示"待同步 2"', async ({ page }) => {

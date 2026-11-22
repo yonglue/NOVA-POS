@@ -19,6 +19,19 @@
         <h3 class="font-black text-primary" :class="compact ? 'text-sm' : 'text-lg'">{{ activeItem.name }}</h3>
         <p class="mt-1 font-mono text-muted" :class="compact ? 'text-xs' : 'text-sm'">{{ $tv('Código') }}: {{ activeItem.oem }}</p>
         <div
+          v-if="priceLabel"
+          class="mt-2 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-black"
+          :class="
+            priceTone === 'mayor'
+              ? 'border-wholesale/30 bg-wholesale/10 text-wholesale'
+              : 'border-accent/30 bg-accent/10 text-accent'
+          "
+          data-testid="pos-preview-price-mode"
+        >
+          <span>{{ $tv(priceLabel) }}</span>
+          <span class="font-mono tabular-nums">{{ formatMoney(unitPrice) }}</span>
+        </div>
+        <div
           class="rounded-full bg-success/10 font-bold text-success"
           :class="compact ? 'mt-2 px-3 py-1 text-[11px]' : 'mt-3 px-4 py-1.5 text-sm'"
         >
@@ -60,6 +73,7 @@
 
         <AppButton
           v-if="showBtn"
+          data-testid="pos-open-checkout"
           :variant="checkoutVariant"
           size="lg"
           block
@@ -93,6 +107,13 @@ const props = defineProps({
   showShortcuts: { type: Boolean, default: true },
   compact: { type: Boolean, default: false },
   activeItem: { type: Object, default: null },
+  priceLabel: { type: String, default: "" },
+  unitPrice: { type: Number, default: 0 },
+  priceTone: {
+    type: String,
+    default: "detal",
+    validator: (value) => ["detal", "mayor"].includes(value),
+  },
   totalBase: { type: Number, default: 0 },
   totalTax: { type: Number, default: 0 },
   totalUsd: { type: Number, default: 0 },

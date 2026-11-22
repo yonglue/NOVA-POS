@@ -4,12 +4,12 @@ test.use({ viewport: { width: 390, height: 844 } })
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
-const API_BASE = 'http://localhost:8000'
+const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 
 async function login(page) {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
-  await page.evaluate(() => localStorage.setItem('tostiyk_lang', 'zh'))
+  await page.evaluate(() => localStorage.setItem('tostiyk_lang', 'es'))
   await page.reload()
   await page.locator('input[type="password"]').fill(PASSWORD)
   await page.locator('form input:not([type="password"])').first().fill(USERNAME)

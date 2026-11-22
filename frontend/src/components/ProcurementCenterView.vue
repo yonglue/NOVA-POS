@@ -163,6 +163,7 @@
                 v-if="(order.status === 'PENDING' || order.status === 'PARTIALLY_RECEIVED') && canReceivePurchase"
                 icon="PackageCheck"
                 color="emerald"
+                data-testid="btn-receive-order"
                 :tooltip="tExt.btnReceive"
                 @click="openReceiveModal(order)"
               />
@@ -831,6 +832,7 @@
             <AppButton
               variant="primary"
               size="md"
+              data-testid="btn-confirm-receive"
               :icon="packageCheckIcon"
               write-action
               :loading="isReceiving"
@@ -1348,9 +1350,9 @@ const supplierSearchQuery = ref("");
 const supplierPickerRef = ref(null);
 
 const procurementTabs = computed(() => [
-  { value: "orders", label: tExt.value.tabOrders },
-  { value: "suppliers", label: tExt.value.tabSuppliers },
-  { value: "suggestions", label: tExt.value.tabSuggestions },
+  { value: "orders", label: tExt.value.tabOrders, testId: "tab-orders" },
+  { value: "suppliers", label: tExt.value.tabSuppliers, testId: "tab-suppliers" },
+  { value: "suggestions", label: tExt.value.tabSuggestions, testId: "tab-suggestions" },
 ]);
 
 // 切换 tab 时保留原来的分页重置行为

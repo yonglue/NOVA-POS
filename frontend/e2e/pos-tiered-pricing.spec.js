@@ -80,6 +80,6 @@ test('Mayorista 客户加购自动走 mayorista_price（$60 而非 $100）', asy
   // 3. 断言子总额 = $60.00（mayorista_price），非 $100.00
   const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()
   await expect(firstRow).toContainText(FIXTURE_OEM)
-  await expect(firstRow).toContainText('$60.00')
-  await expect(firstRow).not.toContainText('$100.00')
+  await expect(firstRow).toContainText(/\$\s*60\.00/)
+  await expect(firstRow).not.toContainText(/\$\s*100\.00/)
 })

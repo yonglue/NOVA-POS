@@ -319,7 +319,7 @@ const onMarginInput = (raw) => {
         />
         <div v-if="showCost && showProfit">
           <BaseLabel>{{ $tv('Margen') }}</BaseLabel>
-          <div class="h-[var(--erp-control-height)] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold text-primary tabular-nums">
+          <div data-testid="part-margin-display" class="h-[var(--erp-control-height)] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold text-primary tabular-nums">
             {{ marginDisplay }}
           </div>
           <p class="text-[11px] text-muted mt-1">{{ $tv('Calculado: (Precio − Costo) / Precio.') }}</p>
