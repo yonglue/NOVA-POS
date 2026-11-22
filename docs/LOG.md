@@ -15,6 +15,7 @@
 - 新增迁移 `a7c1e3b5d9f2`：回填并收紧两张核销明细表的 `created_at`，清理冗余 `ix_cpa_effective` / `ix_spa_effective` 索引。
 - 移除 CI 中已失效的 `drill_backup_restore.py` 步骤（脚本已在瘦身中删除，备份恢复由 `tests/test_backup_download_pg.py` 覆盖）。
 - 修复 CI 跨日时区抖动：可见性、应收逾期、批发账期用例统一按 `America/Caracas` 业务日造数；`TZ=UTC` 全量 `334 passed, 4 skipped`。
+- 修复客户/供应商删除的 PostgreSQL FK 顺序：先落核销删除，再删单据与付款，最后删主档；SQLite 不校验 FK 时不会暴露。
 - 验证：临时 PostgreSQL 从空库 `alembic upgrade head` 后 `alembic check` 返回 “No new upgrade operations detected”；后端全量 `334 passed, 4 skipped`。
 - 当前迁移 36 个，HEAD `a7c1e3b5d9f2`。
 

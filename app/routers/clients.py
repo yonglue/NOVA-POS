@@ -391,10 +391,13 @@ def delete_client(
     if payment_ids:
         for allocation in session.exec(select(ClientPaymentAllocation).where(ClientPaymentAllocation.payment_id.in_(payment_ids))).all():
             session.delete(allocation)
+        # 先落核销删除，避免 FK 在同一次 flush 里先删主档。
+        session.flush()
     for order in client_orders:
         session.delete(order)
     for payment in payments:
         session.delete(payment)
+    session.flush()
     session.delete(client)
     session.commit()
     log_action(
