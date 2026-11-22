@@ -133,6 +133,17 @@
 - 金额变化默认把整单写入 `cardPos`，用户可再拆分
 - 赊账必须有客户；额度/到期日由后端校验和计算
 
+### 9.1 Detal / Mayor 模式辨识
+
+- 两种模式的 `artículos` 摘要共用 `PosCartSummary.vue`：固定 `h-10`、`text-[11px]`、`font-black`、`tabular-nums`，只允许模式色不同；禁止各页各写一套字号和高度。
+- 顶栏必须有常驻模式徽标：当前模式用浅色底，可切换模式用实心按钮。规则是“浅色 = 当前，实心 = 可切换”，不能只靠页面标题区分。
+- Detal 用蓝色；Mayor 用独立 `wholesale` token（琥珀色），不得复用 `warning`，避免“批发模式”被误读成“警告”。
+- 预览区必须显式写 `Precio al detal` / `Precio al mayor`，并显示当前选中行单价；不能只给总额，让操作员猜适用价格层级。
+- Detal 有商品时切 Mayor 必须二次确认，说明 Detal 购物车保留、批发订单单独处理；禁止静默清空或混用购物车。
+- Mayor CTA 固定为 `Confirmar pedido a crédito`；Detal 固定为 `Cobrar y facturar`。
+- 模式级规则应放在对应控件旁，不再额外堆一条横贯屏幕的提示条占用操作区高度。
+- 关键 testid：`pos-cart-summary`、`pos-mode-indicator`、`pos-preview-price-mode`、`pos-open-checkout`。
+
 ## 10. 移动端
 
 - 底部 tab：`Inicio`、`Productos`、`Compras`、`Pedidos`、`Clientes`
@@ -171,4 +182,4 @@ npm run build      # 必须过
 
 - 2026-10-XX：UI 主干重构、Token 化
 - 2026-11-18：文档和测试收口
-- 2026-11-21：日期弹层层级与关闭行为修复；`Detal` / `Mayor` 显示命名；首页入口恢复 `Facturación`；新增 `data-erp-floating-layer` 约定
+- 2026-11-21：日期弹层层级与关闭行为修复；`Detal` / `Mayor` 显示命名；首页入口恢复 `Facturación`；新增 `data-erp-floating-layer` 约定；新增 9.1 Detal / Mayor 模式辨识规则（共享摘要、模式徽标、价格标签、切模确认）

@@ -17,6 +17,9 @@
 - 修复 A4 预览空白页：弹窗不再直接 `location.replace(blob:)`，改为在 `about:blank` 中挂同源 iframe 加载 PDF。
 - E2E 收口：4 个 spec 的 `API_BASE` 改用 `PW_API_BASE`（CI 后端起在 8001）；主题切换、移动端 4 Tab + 头像入口、ListEndHint 空态、POS 支付面板、采购收货、财务开支卡、流水空态等选择器按当前 UI 更新。
 - 验证：`npm run build` 通过；隔离 SQLite + 本地 8002 后端全量 Playwright `34 passed`（0 failed）。
+- 提交：`631699e`（UI + E2E 收口）、`4afc171`（artifact 上传失败改为 non-fatal）、`638107d`（按反馈移除 Mayor 顶部冗余提示条）。
+- 远端验收：CI `44972247715` success；E2E `44972247655` success，`34 passed (3.2m)`；PR #1 `CLEAN / MERGEABLE`，HEAD `638107d`。
+- 文档沉淀：`docs/FRONTEND_GUIDELINES.md` 新增 9.1，把共享摘要、浅色/实心徽标、独立 `wholesale` 色、价格标签、切模确认固化为后续 POS 改动规则。
 
 ### 2026-11-21 CI 收口：恢复体积检查脚本 + 对齐迁移漂移
 - 恢复 `scripts/check_bundle_size.py`（快照时遗漏）；前端 `npm run build` 通过，gzip 首屏 49.5 KB / 全量 JS 692.9 KB，低于 120 / 700 上限。
