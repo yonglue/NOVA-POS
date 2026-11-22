@@ -208,10 +208,10 @@
       </div>
 
       <!-- 班次现金流动 -->
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
+      <div v-if="shiftData" class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
           <div>
-            <h3 class="font-bold text-lg text-primary">{{ $tv('Movimientos de efectivo') }} ({{ shiftData.movements.length }})</h3>
+            <h3 class="font-bold text-lg text-primary">{{ $tv('Movimientos de efectivo') }} ({{ shiftData?.movements?.length || 0 }})</h3>
           </div>
           <div class="flex flex-wrap items-end gap-2">
             <div class="w-28">
