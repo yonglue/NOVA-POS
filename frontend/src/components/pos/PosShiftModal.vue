@@ -4,6 +4,7 @@ import BaseModal from "../ui/BaseModal.vue";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
 import AppButton from "../ui/AppButton.vue";
+import AppSegmented from "../ui/AppSegmented.vue";
 import PosShiftHistory from "./PosShiftHistory.vue";
 import { Wallet } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../../utils/api";
@@ -46,6 +47,10 @@ const channels = [
 
 const summary = computed(() => current.value?.summary?.summary || null);
 const pendingFloat = computed(() => Boolean(current.value?.shift?.opening_float_pending));
+const shiftTabs = computed(() => [
+  { value: "current", label: localize("Turno actual") },
+  { value: "history", label: localize("Mis turnos") },
+]);
 const expected = computed(() => current.value?.summary?.expected_cash_drawer || {});
 const rate = computed(() => Number(summary.value?.bcv_rate) || 1);
 const toUsd = (channel, amount) => (channel.unit === "Bs" ? amount / rate.value : amount);
@@ -252,8 +257,7 @@ const closeModal = () => emit("update:visible", false);
   <BaseModal
     :visible="visible"
     :title="$tv('Caja y turnos')"
-    size="xl"
-    panel-class="max-w-5xl"
+    size="workspace"
     body-class="p-0"
     @close="closeModal"
   >
@@ -270,26 +274,7 @@ const closeModal = () => emit("update:visible", false);
         {{ $tv("Turno abierto automáticamente por la primera venta. Registre el fondo de caja antes de cerrar.") }}
       </div>
 
-      <div class="inline-flex flex-wrap gap-1 rounded-xl border border-line bg-surface-raised/40 p-1.5">
-        <button
-          type="button"
-          class="rounded-lg px-4 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-          :class="tab === 'current' ? 'bg-accent text-white shadow-sm' : 'text-secondary hover:bg-surface hover:text-primary'"
-          :aria-pressed="tab === 'current'"
-          @click="tab = 'current'"
-        >
-          {{ $tv('Turno actual') }}
-        </button>
-        <button
-          type="button"
-          class="rounded-lg px-4 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-          :class="tab === 'history' ? 'bg-accent text-white shadow-sm' : 'text-secondary hover:bg-surface hover:text-primary'"
-          :aria-pressed="tab === 'history'"
-          @click="tab = 'history'"
-        >
-          {{ $tv('Mis turnos') }}
-        </button>
-      </div>
+      <AppSegmented v-model="tab" :items="shiftTabs" size="lg" />
 
       <div v-if="closeResult && tab === 'current'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
         <span>
@@ -473,11 +458,11 @@ const closeModal = () => emit("update:visible", false);
 
     <template #footer>
       <div class="flex items-center justify-end gap-2">
-        <AppButton variant="ghost" size="sm" @click="closeModal">{{ $tv('Cerrar ventana') }}</AppButton>
+        <AppButton variant="secondary" size="lg" @click="closeModal">{{ $tv('Cerrar') }}</AppButton>
         <AppButton
           v-if="current && tab === 'current'"
           variant="primary"
-          size="md"
+          size="lg"
           :disabled="!canClose"
           :loading="busy === 'close'"
           @click="closeShift"

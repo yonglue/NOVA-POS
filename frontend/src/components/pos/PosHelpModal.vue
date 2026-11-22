@@ -3,9 +3,8 @@
   <BaseModal
     :visible="visible"
     :title="tExt.title"
-    size="xl"
-    panel-class="max-w-4xl"
-    body-class="p-5"
+    size="reference"
+    body-class="p-6"
     @update:visible="$emit('update:visible', $event)"
     @close="$emit('close')"
   >
@@ -31,11 +30,12 @@
       </section>
     </div>
 
+    <template #footer-meta>
+      <p class="text-[11px] font-bold text-muted">{{ tExt.footerHint }}</p>
+    </template>
+
     <template #footer>
-      <div class="flex items-center justify-between gap-4">
-        <p class="text-[11px] font-bold text-muted">{{ tExt.footerHint }}</p>
-        <AppButton variant="primary" size="md" @click="$emit('close')">{{ tExt.btnClose }}</AppButton>
-      </div>
+      <AppButton variant="secondary" size="lg" @click="$emit('close')">{{ $tv('Cerrar') }}</AppButton>
     </template>
   </BaseModal>
 </template>
@@ -78,9 +78,7 @@ const tExt = computed(() =>
     channel4: "Efectivo USD",
     autoFill: "Completar monto que falta",
     confirm: "Confirmar cobro",
-    close: "Cerrar ventana",
     footerHint: "Consejo: F5 está bloqueado para evitar que se recargue la página y se pierda la venta.",
-    btnClose: "Entendido",
   }),
 );
 

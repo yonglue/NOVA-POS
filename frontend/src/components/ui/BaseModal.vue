@@ -6,7 +6,7 @@ import DialogShell from "./DialogShell.vue";
 const props = defineProps({
   visible: { type: Boolean, default: false },
   title: { type: String, default: "" },
-  size: { type: String, default: "md" }, // sm | md | lg | xl | 2xl | 3xl
+  size: { type: String, default: "md" }, // sm | md | lg | xl | 2xl | 3xl | compact | form | reference | workspace
   closable: { type: Boolean, default: true },
   overlayClass: { type: String, default: "" }, // 自定义遮罩类，留空则用 erp-modal-overlay
   bodyClass: { type: String, default: "p-6" }, // 内容区默认内边距，页面可覆盖
@@ -49,6 +49,9 @@ function setOpen(v) {
 
     <slot></slot>
 
+    <template v-if="$slots['footer-meta']" #footer-meta>
+      <slot name="footer-meta"></slot>
+    </template>
     <template v-if="$slots.footer" #footer>
       <slot name="footer"></slot>
     </template>

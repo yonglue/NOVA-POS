@@ -62,6 +62,23 @@ async function closeModal(page, dialog) {
   await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
 }
 
+async function expectModalContract(page, minWidth, maxWidth) {
+  const dialog = page.locator('.erp-modal-content:visible').last();
+  await expect(dialog).toBeVisible();
+  const dialogBox = await dialog.boundingBox();
+  expect(Math.round(dialogBox.width)).toBeGreaterThanOrEqual(minWidth);
+  expect(Math.round(dialogBox.width)).toBeLessThanOrEqual(maxWidth);
+
+  const footer = dialog.locator('footer');
+  const action = footer.getByRole('button').last();
+  await expect(action).toBeVisible();
+  const footerBox = await footer.boundingBox();
+  const actionBox = await action.boundingBox();
+  expect(Math.round(footerBox.x + footerBox.width - actionBox.x - actionBox.width)).toBeLessThanOrEqual(25);
+  await expect(action).toHaveCSS('height', '40px');
+  await expect(dialog.locator('button[aria-label="Cerrar"]')).not.toBeFocused();
+}
+
 test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => {
   test('Ventas：销售员行钻取到商品明细并导出', async ({ page }) => {
     await login(page, ADMIN);
@@ -145,8 +162,8 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     expect(await page.locator('text=Permiso denegado').count()).toBe(0);
 
     await page.click('[data-testid="pos-shift-btn"]');
-    await expect(page.getByRole('button', { name: 'Turno actual', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Mis turnos', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'Turno actual', exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Mis turnos', exact: true }).click();
     const rows = page.locator('table').last().locator('tbody tr');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Cerrado');
@@ -164,7 +181,7 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await login(page, CASHIER2, { pos: true });
     await page.click('[data-testid="pos-shift-btn"]');
     await expect(page.locator('body')).toContainText('Caja abierta');
-    await page.getByRole('button', { name: 'Mis turnos', exact: true }).click();
+    await page.getByRole('tab', { name: 'Mis turnos', exact: true }).click();
     await expect(page.locator('table').last().locator('tbody tr')).toHaveCount(1);
     await expect(page.locator('table').last().locator('tbody tr').first()).toContainText('Abierto');
     await expect(page.locator('body')).not.toContainText('E2E Cliente Reportes');
@@ -222,5 +239,27 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await expect(page.locator('body')).toContainText('Fondo actualizado');
     await expect(page.locator('body')).toContainText('Turno de e2e_report_cashier2');
     await expect(selector).toHaveValue(cashier2Value);
+  });
+
+  test('POS 弹窗合同：宽度档位、页脚右对齐、关闭按钮不抢焦点', async ({ page }) => {
+    await login(page, CASHIER2, { pos: true });
+
+    await page.click('[data-testid="pos-shift-btn"]');
+    await expectModalContract(page, 960, 1040);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
+
+    await page.click('[data-testid="pos-history-btn"]');
+    await expectModalContract(page, 960, 1040);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
+
+    await page.click('[data-testid="pos-overdue-btn"]');
+    await expectModalContract(page, 760, 840);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
+
+    await page.locator('button[title*="Atajos"]').click();
+    await expectModalContract(page, 760, 840);
   });
 });

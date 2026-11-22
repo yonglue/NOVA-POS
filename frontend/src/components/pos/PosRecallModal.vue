@@ -3,6 +3,7 @@
 import { computed, ref, watch } from "vue";
 import { PackageX, Search } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
+import AppEmptyState from "../ui/AppEmptyState.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { filterBySmartSearch } from "../../utils/searchUtils";
 
@@ -38,12 +39,12 @@ watch(
   <BaseModal
     :visible="visible"
     :title="tExt.recallTitle + ' (' + heldOrders.length + ')'"
-    size="lg"
+    size="reference"
     body-class="p-0"
     @update:visible="$emit('update:visible', $event)"
   >
-    <div class="flex min-h-[420px] flex-col">
-      <div class="shrink-0 border-b border-line px-5 py-4">
+    <div class="flex min-h-[280px] flex-col">
+      <div class="shrink-0 border-b border-line px-6 py-4">
         <div class="relative">
           <Search class="absolute left-3.5 top-3 text-muted" :size="16" />
           <input
@@ -55,7 +56,7 @@ watch(
         </div>
       </div>
 
-      <div class="max-h-[52vh] flex-1 space-y-3 overflow-y-auto p-5 custom-scrollbar">
+      <div class="max-h-[52vh] flex-1 space-y-3 overflow-y-auto p-6 custom-scrollbar">
         <div
           v-for="order in filteredOrders"
           :key="order.id"
@@ -85,30 +86,26 @@ watch(
           </div>
         </div>
 
-        <div
+        <AppEmptyState
           v-if="filteredOrders.length === 0"
-          class="flex flex-1 flex-col items-center justify-center py-20 text-muted"
-        >
-          <PackageX v-if="heldOrders.length === 0" :size="40" class="mb-2 text-muted/50" />
-          <Search v-else :size="36" class="mb-2 text-muted/50" />
-          <span class="text-xs font-bold">
-            {{ heldOrders.length === 0 ? tExt.recallEmpty : tExt.recallNoMatch }}
-          </span>
-        </div>
+          :icon="heldOrders.length === 0 ? PackageX : Search"
+          :title="heldOrders.length === 0 ? tExt.recallEmpty : tExt.recallNoMatch"
+        />
       </div>
     </div>
 
+    <template #footer-meta>
+      <span class="font-mono text-xs font-bold text-secondary">
+        {{ tExt.recallFound }}:
+        <strong class="text-primary">{{ filteredOrders.length }}</strong>
+        <span v-if="searchQuery.trim()" class="text-muted"> / {{ heldOrders.length }}</span>
+      </span>
+    </template>
+
     <template #footer>
-      <div class="flex w-full items-center justify-between">
-        <span class="font-mono text-xs font-bold text-secondary">
-          {{ tExt.recallFound }}:
-          <strong class="text-primary">{{ filteredOrders.length }}</strong>
-          <span v-if="searchQuery.trim()" class="text-muted"> / {{ heldOrders.length }}</span>
-        </span>
-        <AppButton variant="secondary" size="md" @click="$emit('update:visible', false)">
-          {{ t.common.cancel }}
-        </AppButton>
-      </div>
+      <AppButton variant="secondary" size="lg" @click="$emit('update:visible', false)">
+        {{ $tv('Cerrar') }}
+      </AppButton>
     </template>
   </BaseModal>
 </template>
