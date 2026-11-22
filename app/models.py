@@ -23,7 +23,7 @@ ALL_PERMISSIONS = [
     "financial:view", "financial:manage", "shift:report", "shift:manage", "transactions:history",
     "data:cost_view", "data:profit_view",
     "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage",
-    "payroll:view", "payroll:manage"
+    "payroll:view", "payroll:manage", "payroll:approve", "payroll:pay"
 ]
 
 
@@ -562,6 +562,34 @@ class SystemSettings(SQLModel, table=True):
 # 一期只做台账：记录期间、员工明细、审批状态与 A4 工资单，不接入付款/关账现金箱。
 
 
+class PayrollProfile(SQLModel, table=True):
+    """员工薪资档案：新周期只从启用且在有效期内的档案生成快照。"""
+
+    __tablename__ = "payroll_profile"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    staff_id: int = Field(foreign_key="staffuser.id", unique=True, index=True)
+    salary_type: str = Field(default="MONTHLY", max_length=20)   # MONTHLY / BIWEEKLY / WEEKLY / DAILY / HOURLY
+    base_salary: float = Field(default=0.0)                      # 按 salary_type 计量的默认金额
+    currency: str = Field(default="USD", max_length=8)           # USD / VES
+    pay_frequency: str = Field(default="MONTHLY", max_length=20) # MONTHLY / BIWEEKLY / WEEKLY
+    payment_method: Optional[str] = Field(default=None, max_length=40)
+    bank_name: Optional[str] = Field(default=None, max_length=120)
+    bank_account: Optional[str] = Field(default=None, max_length=80)
+    account_holder: Optional[str] = Field(default=None, max_length=120)
+    is_active: bool = Field(default=True)
+    effective_from: Optional[str] = Field(default=None, max_length=10)
+    effective_to: Optional[str] = Field(default=None, max_length=10)
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text))
+    updated_by: Optional[str] = Field(default=None, max_length=120)
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+    updated_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+
+
 class PayrollPeriod(SQLModel, table=True):
     __tablename__ = "payroll_period"
 
@@ -573,6 +601,14 @@ class PayrollPeriod(SQLModel, table=True):
     created_at: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
     )
+    created_by: Optional[str] = Field(default=None, max_length=120)
+    approved_by: Optional[str] = Field(default=None, max_length=120)
+    approved_at: Optional[str] = Field(default=None, max_length=20)
+    paid_at: Optional[str] = Field(default=None, max_length=20)
+    reopen_count: int = Field(default=0)
+    reopen_reason: Optional[str] = Field(default=None, sa_column=Column(Text))
+    reopened_by: Optional[str] = Field(default=None, max_length=120)
+    reopened_at: Optional[str] = Field(default=None, max_length=20)
 
 
 class PayrollItem(SQLModel, table=True):
@@ -583,6 +619,11 @@ class PayrollItem(SQLModel, table=True):
     staff_id: Optional[int] = Field(default=None, index=True)
     staff_username: str = Field(index=True, max_length=120)
     staff_full_name: Optional[str] = Field(default=None, max_length=120)
+    salary_profile_id: Optional[int] = Field(default=None, index=True)
+    salary_type: str = Field(default="MONTHLY", max_length=20)
+    pay_frequency: str = Field(default="MONTHLY", max_length=20)
+    profile_base_salary: float = Field(default=0.0)
+    snapshot_at: Optional[str] = Field(default=None, max_length=20)
     base_salary: float = Field(default=0.0)
     bonus: float = Field(default=0.0)
     deductions: float = Field(default=0.0)
@@ -590,6 +631,11 @@ class PayrollItem(SQLModel, table=True):
     currency: str = Field(default="USD", max_length=8)      # USD / VES
     bcv_rate: float = Field(default=0.0)                    # 发放日 BCV 快照
     payment_method: Optional[str] = Field(default=None, max_length=40)
+    payment_status: str = Field(default="UNPAID", max_length=12)  # UNPAID / PAID
+    paid_amount: float = Field(default=0.0)
+    paid_at: Optional[str] = Field(default=None, max_length=20)
+    paid_by: Optional[str] = Field(default=None, max_length=120)
+    payment_reference: Optional[str] = Field(default=None, max_length=120)
     notes: Optional[str] = Field(default=None, sa_column=Column(Text))
 
 
@@ -611,6 +657,7 @@ __all__ = [
     "HeldOrder",
     "Expense",
     "SystemSettings",
+    "PayrollProfile",
     "PayrollPeriod",
     "PayrollItem",
 ]

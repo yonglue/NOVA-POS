@@ -69,3 +69,19 @@ test('主题能在 light / dark 间切换', async ({ page }) => {
 })
 
 
+
+test('Nómina 加载周期与薪资档案页签且无运行时异常', async ({ page }) => {
+  const runtimeErrors = []
+  page.on('pageerror', (error) => runtimeErrors.push(error.message))
+  await login(page)
+
+  await page.locator('[data-testid="nav-payroll"]').click()
+  await expect(page.locator('[data-testid="payroll-tab-periods"]')).toBeVisible()
+  await expect(page.locator('[data-testid="payroll-create-btn"]')).toBeVisible()
+
+  await page.locator('[data-testid="payroll-tab-profiles"]').click()
+  await expect(page.getByText('Perfiles salariales', { exact: true }).first()).toBeVisible()
+
+  await page.waitForTimeout(600)
+  expect(runtimeErrors).toEqual([])
+})

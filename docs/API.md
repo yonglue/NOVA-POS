@@ -156,14 +156,17 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/payroll/periods` | `payroll:view` | 期间列表（条数 + 实发合计） |
-| POST | `/api/payroll/periods` | `payroll:manage` | 建期间，按当前员工快照生成 0 金额明细；日期重叠拒绝 |
-| GET | `/api/payroll/periods/{id}` | `payroll:view` | 期间 + 员工明细 |
-| PUT | `/api/payroll/periods/{id}` | `payroll:manage` | 状态流转 `DRAFT→APPROVED→PAID`，已支付不可回退 |
-| PUT | `/api/payroll/periods/{id}/items` | `payroll:manage` | 批量写明细，一次 commit；`neto = base + bono − deducciones` |
-| GET | `/api/payroll/periods/{id}/pdf` | `payroll:view` | A4 工资单，`uploads/payroll_{id}.pdf` |
+| GET | `/api/payroll/profiles` | `payroll:view` | 员工列表 + 薪资档案（含未配置行） |
+| PUT | `/api/payroll/profiles/{staff_id}` | `payroll:manage` | 新增/更新薪资档案：类型、默认金额、币种、频率、收款信息、有效期、启停 |
+| GET | `/api/payroll/periods` | `payroll:view` | 期间列表（人数、已付人数、USD/VES 合计与已付合计） |
+| POST | `/api/payroll/periods` | `payroll:manage` | 建期间；只快照启用且在有效期内的档案，默认金额带入；无档案或日期重叠拒绝 |
+| GET | `/api/payroll/periods/{id}` | `payroll:view` | 期间 + 员工明细 + 档案快照 + 付款状态 |
+| PUT | `/api/payroll/periods/{id}` | `payroll:approve` | `DRAFT→APPROVED` 审批；`APPROVED→DRAFT` 重开需 `reason`，已有付款时禁止；`PAID` 由逐人付款自动完成 |
+| PUT | `/api/payroll/periods/{id}/items` | `payroll:manage` | 仅 `DRAFT` 可批量写明细，一次 commit；`neto = base + bono − deducciones` |
+| POST | `/api/payroll/periods/{id}/items/{item_id}/payment` | `payroll:pay` | 登记单个员工付款（可选 `reference`）；全员已付后期间自动 `PAID` |
+| GET | `/api/payroll/periods/{id}/pdf` | `payroll:view` | A4 工资单，含审批人、合计、付款状态；`uploads/payroll_{id}.pdf` |
 
-口径：只做台账与工资单，不写 `Expense`、不进关账现金箱。
+口径：只做台账与工资单，不写 `Expense`、不进关账现金箱。`payroll:manage` 只负责档案和草稿；审批、付款拆成 `payroll:approve` / `payroll:pay`，旧账号由迁移一次性补齐。
 
 ## 系统 / 备份 / License
 

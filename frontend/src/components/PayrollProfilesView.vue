@@ -1,0 +1,316 @@
+<!-- src/components/PayrollProfilesView.vue -->
+<!-- 员工薪资档案：默认金额、币种、发薪频率、收款信息与有效期。 --><template>
+  <div class="space-y-4">
+    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
+      <div class="px-6 py-4 border-b border-line bg-surface-raised/50 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="font-bold text-sm text-primary">{{ $tv('Perfiles salariales') }}</h3>
+          <p class="text-[11px] text-muted mt-0.5">
+            {{ $tv('Solo los perfiles activos y vigentes se copian al crear un período.') }}
+          </p>
+        </div>
+        <span class="text-[11px] font-mono text-muted">
+          {{ configuredCount }} / {{ profiles.length }} {{ $tv('configurados') }}
+        </span>
+      </div>
+
+      <BaseTable
+        :columns="columns"
+        :data="profiles"
+        embedded
+        row-key="staff_id"
+        min-width="min-w-[980px]"
+        :empty-text="$tv('No hay empleados registrados')"
+        :empty-icon="Users"
+        :row-attrs="(row) => ({ 'data-testid': `payroll-profile-${row.staff_id}` })"
+        :is-row-active="(row) => row.staff_id === editing?.staff_id"
+        @row-click="openEdit"
+      >
+        <template #cell-employee="{ row }">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-full bg-accent-soft border border-accent/20 flex items-center justify-center text-[10px] font-black text-accent">
+              {{ initials(row) }}
+            </div>
+            <div class="min-w-0">
+              <p class="font-bold text-primary truncate">{{ row.staff_full_name || row.staff_username }}</p>
+              <p class="text-[10px] font-mono text-muted">@{{ row.staff_username }}</p>
+            </div>
+          </div>
+        </template>
+        <template #cell-job="{ row }">
+          <p class="text-xs text-secondary">{{ row.position || '—' }}</p>
+          <p class="text-[10px] text-muted">{{ row.department || $tv('Sin departamento') }}</p>
+        </template>
+        <template #cell-salary="{ row }">
+          <template v-if="row.configured">
+            <p class="text-xs font-bold text-primary">{{ salaryTypeLabel(row.salary_type) }}</p>
+            <p class="text-[10px] text-muted">{{ frequencyLabel(row.pay_frequency) }}</p>
+          </template>
+          <span v-else class="text-[11px] font-bold text-warning">{{ $tv('Sin configurar') }}</span>
+        </template>
+        <template #cell-base="{ row }">
+          <span v-if="row.configured" class="font-mono text-xs font-bold text-primary">{{ money(row.base_salary, row.currency) }}</span>
+          <span v-else class="text-muted">—</span>
+        </template>
+        <template #cell-payment="{ row }">
+          <p class="text-xs text-secondary">{{ row.payment_method || '—' }}</p>
+          <p v-if="row.bank_name || row.bank_account" class="text-[10px] text-muted truncate max-w-[180px]">
+            {{ row.bank_name || $tv('Banco') }} · {{ row.bank_account || '—' }}
+          </p>
+        </template>
+        <template #cell-active="{ row }">
+          <span
+            class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
+            :class="row.configured && row.is_active ? 'bg-success-soft text-success border-success/40' : 'bg-surface-raised text-muted border-line'"
+          >
+            {{ row.configured && row.is_active ? $tv('Activo') : $tv('Inactivo') }}
+          </span>
+        </template>
+        <template #cell-arrow="{ row }">
+          <div class="flex justify-end">
+            <Pencil v-if="canManage" :size="15" class="text-faint" />
+            <span v-else class="text-[10px] text-muted">{{ $tv('Solo lectura') }}</span>
+          </div>
+        </template>
+      </BaseTable>
+    </div>
+
+    <BaseModal
+      :visible="editVisible"
+      :title="$tv('Perfil salarial')"
+      size="lg"
+      @close="editVisible = false"
+    >
+      <div v-if="editing" class="space-y-4">
+        <div class="rounded-lg border border-line bg-surface-raised/50 px-4 py-3">
+          <p class="text-sm font-bold text-primary">{{ editing.staff_full_name || editing.staff_username }}</p>
+          <p class="text-[11px] text-muted">
+            @{{ editing.staff_username }} · {{ editing.position || $tv('Sin cargo') }} · {{ editing.department || $tv('Sin departamento') }}
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <BaseSelect v-model="form.salary_type" :options="salaryTypeOptions" :label="$tv('Tipo de salario')" />
+          <BaseSelect v-model="form.pay_frequency" :options="frequencyOptions" :label="$tv('Frecuencia de pago')" />
+          <BaseInput v-model="form.base_salary" type="number" :label="$tv('Monto base por período')" />
+          <BaseSelect v-model="form.currency" :options="currencyOptions" :label="$tv('Moneda')" />
+        </div>
+
+        <p class="text-[11px] text-muted -mt-2">
+          {{ $tv('El monto base se copia a cada período; luego puedes ajustarlo en el detalle.') }}
+        </p>
+
+        <div class="grid grid-cols-2 gap-4">
+          <BaseInput v-model="form.effective_from" type="date" :label="$tv('Vigencia desde')" />
+          <BaseInput v-model="form.effective_to" type="date" :label="$tv('Vigencia hasta')" />
+        </div>
+
+        <div class="rounded-lg border border-line p-4 space-y-3">
+          <h4 class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv('Datos de pago') }}</h4>
+          <div class="grid grid-cols-2 gap-4">
+            <BaseInput v-model="form.payment_method" :label="$tv('Forma de pago')" :placeholder="$tv('Efectivo, transferencia...')" />
+            <BaseInput v-model="form.bank_name" :label="$tv('Banco')" />
+            <BaseInput v-model="form.bank_account" :label="$tv('Cuenta')" />
+            <BaseInput v-model="form.account_holder" :label="$tv('Titular')" />
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 text-xs font-semibold text-secondary cursor-pointer">
+          <input v-model="form.is_active" type="checkbox" class="h-4 w-4 rounded border-line text-accent" />
+          {{ $tv('Activo para nómina') }}
+        </label>
+
+        <div>
+          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Nota (opcional)') }}</label>
+          <textarea
+            v-model="form.notes"
+            rows="2"
+            class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
+            :placeholder="$tv('Ej: aumento aprobado en noviembre')"
+          ></textarea>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="flex items-center justify-end gap-3 w-full">
+          <AppButton variant="secondary" size="md" @click="editVisible = false">{{ t.common.cancel }}</AppButton>
+          <AppButton
+            variant="primary"
+            size="md"
+            write-action
+            :loading="saving"
+            data-testid="payroll-profile-save"
+            @click="saveProfile"
+          >{{ $tv('Guardar perfil') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from "vue";
+import BaseTable from "./ui/BaseTable.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import AppButton from "./ui/AppButton.vue";
+import { Pencil, Users } from "lucide-vue-next";
+import { useI18n, localize } from "../composables/useI18n";
+import { useNotifications } from "../composables/useNotifications";
+import { apiFetch, readApiError } from "../utils/api";
+
+const props = defineProps({
+  canManage: { type: Boolean, default: false },
+});
+const emit = defineEmits(["changed"]);
+
+const { t } = useI18n();
+const { showToast } = useNotifications();
+
+const profiles = ref([]);
+const editVisible = ref(false);
+const editing = ref(null);
+const saving = ref(false);
+
+const columns = computed(() => [
+  { key: "employee", label: localize("Empleado"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "job", label: localize("Cargo / Departamento"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "salary", label: localize("Tipo / Frecuencia"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "base", label: localize("Monto base"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "payment", label: localize("Forma de pago"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "active", label: localize("Estado"), headerClass: "px-3 w-24", cellClass: "px-3 w-24" },
+  { key: "arrow", label: "", headerClass: "px-2 w-16", cellClass: "px-2", align: "right" },
+]);
+
+const configuredCount = computed(
+  () => profiles.value.filter((row) => row.configured && row.is_active).length,
+);
+
+const salaryTypeOptions = [
+  { value: "MONTHLY", label: localize("Mensual") },
+  { value: "BIWEEKLY", label: localize("Quincenal") },
+  { value: "WEEKLY", label: localize("Semanal") },
+  { value: "DAILY", label: localize("Diario") },
+  { value: "HOURLY", label: localize("Por hora") },
+];
+const frequencyOptions = [
+  { value: "MONTHLY", label: localize("Mensual") },
+  { value: "BIWEEKLY", label: localize("Quincenal") },
+  { value: "WEEKLY", label: localize("Semanal") },
+];
+const currencyOptions = [
+  { value: "USD", label: "USD" },
+  { value: "VES", label: "VES" },
+];
+
+const form = ref({
+  salary_type: "MONTHLY",
+  base_salary: 0,
+  currency: "USD",
+  pay_frequency: "MONTHLY",
+  payment_method: "",
+  bank_name: "",
+  bank_account: "",
+  account_holder: "",
+  is_active: true,
+  effective_from: "",
+  effective_to: "",
+  notes: "",
+});
+
+const money = (value, currency = "USD") => {
+  const symbol = String(currency).toUpperCase() === "VES" ? "Bs " : "$";
+  return `${symbol}${Number(value || 0).toLocaleString("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const initials = (row) => {
+  const name = (row.staff_full_name || row.staff_username || "?").trim();
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+};
+
+const salaryTypeLabel = (value) =>
+  salaryTypeOptions.find((option) => option.value === value)?.label || value || "—";
+
+const frequencyLabel = (value) =>
+  frequencyOptions.find((option) => option.value === value)?.label || value || "—";
+
+const fetchProfiles = async () => {
+  try {
+    const res = await apiFetch("/api/payroll/profiles");
+    if (!res.ok) throw new Error(await readApiError(res));
+    const payload = await res.json();
+    if (!Array.isArray(payload)) {
+      throw new Error(localize("Respuesta inválida del servidor"));
+    }
+    profiles.value = payload;
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+const openEdit = (row) => {
+  if (!props.canManage) return;
+  editing.value = row;
+  form.value = {
+    salary_type: row.salary_type || "MONTHLY",
+    base_salary: Number(row.base_salary) || 0,
+    currency: row.currency || "USD",
+    pay_frequency: row.pay_frequency || "MONTHLY",
+    payment_method: row.payment_method || "",
+    bank_name: row.bank_name || "",
+    bank_account: row.bank_account || "",
+    account_holder: row.account_holder || "",
+    is_active: Boolean(row.is_active),
+    effective_from: row.effective_from || "",
+    effective_to: row.effective_to || "",
+    notes: row.notes || "",
+  };
+  editVisible.value = true;
+};
+
+const saveProfile = async () => {
+  if (!editing.value || saving.value) return;
+  if (form.value.effective_from && form.value.effective_to && form.value.effective_from > form.value.effective_to) {
+    showToast(localize("La vigencia inicial no puede ser posterior a la final"), "error");
+    return;
+  }
+  saving.value = true;
+  try {
+    const res = await apiFetch(`/api/payroll/profiles/${editing.value.staff_id}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        ...form.value,
+        base_salary: Number(form.value.base_salary) || 0,
+        effective_from: form.value.effective_from || null,
+        effective_to: form.value.effective_to || null,
+        payment_method: form.value.payment_method || null,
+        bank_name: form.value.bank_name || null,
+        bank_account: form.value.bank_account || null,
+        account_holder: form.value.account_holder || null,
+        notes: form.value.notes || null,
+      }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    const saved = await res.json();
+    const index = profiles.value.findIndex((row) => row.staff_id === saved.staff_id);
+    if (index >= 0) profiles.value[index] = saved;
+    editVisible.value = false;
+    emit("changed");
+    showToast(localize("Perfil guardado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    saving.value = false;
+  }
+};
+
+fetchProfiles();
+</script>

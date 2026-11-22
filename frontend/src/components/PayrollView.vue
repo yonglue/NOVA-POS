@@ -1,7 +1,7 @@
 <!-- src/components/PayrollView.vue -->
 <!--
-  工资台账（Nómina）一期：工资期间 → 员工明细 → 审批状态 → A4 工资单。
-  只做台账与工资单，不写 Expense、不进关账现金箱，避免重复计入财务。
+  Nómina：薪资档案 → 期间快照 → 审批锁定 → 逐人付款 → A4 工资单。
+  不写 Expense、不进关账现金箱，避免重复计入财务。
 -->
 <template>
   <div class="space-y-6 max-w-[96rem] mx-auto pb-12">
@@ -17,11 +17,11 @@
         </div>
         <div>
           <h2 class="text-sm font-black text-primary">{{ t.menu.payroll }}</h2>
-          <p class="text-[11px] text-muted">{{ $tv('Períodos de nómina y salarios por empleado.') }}</p>
+          <p class="text-[11px] text-muted">{{ $tv('Perfiles, períodos, aprobación y pagos por empleado.') }}</p>
         </div>
       </div>
       <AppButton
-        v-if="canManage"
+        v-if="canManage && viewMode === 'periods'"
         variant="primary"
         size="md"
         :icon="Plus"
@@ -31,194 +31,264 @@
       >{{ $tv('Nuevo período') }}</AppButton>
     </div>
 
-    <!-- 期间列表 -->
-    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
-      <div class="px-6 py-4 border-b border-line bg-surface-raised/50 flex items-center justify-between">
-        <h3 class="font-bold text-sm text-primary">{{ $tv('Períodos registrados') }}</h3>
-        <span class="text-[11px] font-mono text-muted">{{ periods.length }}</span>
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <div class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface p-1 shadow-xs">
+        <button
+          type="button"
+          data-testid="payroll-tab-periods"
+          class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
+          :class="viewMode === 'periods' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
+          @click="switchView('periods')"
+        >{{ $tv('Períodos') }}</button>
+        <button
+          type="button"
+          data-testid="payroll-tab-profiles"
+          class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
+          :class="viewMode === 'profiles' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
+          @click="switchView('profiles')"
+        >{{ $tv('Perfiles salariales') }}</button>
       </div>
-      <BaseTable
-        :columns="periodColumns"
-        :data="periods"
-        embedded
-        row-key="id"
-        min-width="min-w-[720px]"
-        :is-row-active="(row) => row.id === selectedId"
-        :empty-text="$tv('Aún no hay períodos de nómina')"
-        :empty-icon="Wallet"
-        :row-attrs="(row) => ({ 'data-testid': `payroll-row-${row.id}` })"
-        @row-click="selectPeriod"
+      <p class="text-[11px] text-muted">
+        {{ $tv('El pago se registra por empleado; el período se cierra al completar todos.') }}
+      </p>
+    </div>
+
+    <PayrollProfilesView
+      v-if="viewMode === 'profiles'"
+      :can-manage="canManage"
+      @changed="fetchPeriods"
+    />
+
+    <template v-else>
+      <!-- 期间列表 -->
+      <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
+        <div class="px-6 py-4 border-b border-line bg-surface-raised/50 flex items-center justify-between">
+          <h3 class="font-bold text-sm text-primary">{{ $tv('Períodos registrados') }}</h3>
+          <span class="text-[11px] font-mono text-muted">{{ periods.length }}</span>
+        </div>
+        <BaseTable
+          :columns="periodColumns"
+          :data="periods"
+          embedded
+          row-key="id"
+          min-width="min-w-[760px]"
+          :is-row-active="(row) => row.id === selectedId"
+          :empty-text="$tv('Aún no hay períodos de nómina')"
+          :empty-icon="Wallet"
+          :row-attrs="(row) => ({ 'data-testid': `payroll-row-${row.id}` })"
+          @row-click="selectPeriod"
+        >
+          <template #cell-id="{ row: p }">
+            <span class="font-mono text-xs text-muted">#{{ p.id }}</span>
+          </template>
+          <template #cell-range="{ row: p }">
+            <span class="font-bold text-primary text-xs">{{ p.period_start }}</span>
+            <span class="text-muted text-xs"> → </span>
+            <span class="font-bold text-primary text-xs">{{ p.period_end }}</span>
+          </template>
+          <template #cell-items="{ row: p }">
+            <span class="text-xs font-mono text-secondary">{{ p.items_count }}</span>
+          </template>
+          <template #cell-total="{ row: p }">
+            <span class="text-xs font-mono font-bold text-primary">{{ money(p.total_net_usd ?? p.total_net) }}</span>
+            <span v-if="p.total_net_ves > 0" class="block text-[10px] font-mono text-muted">{{ money(p.total_net_ves, 'VES') }}</span>
+          </template>
+          <template #cell-status="{ row: p }">
+            <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(p.status)">
+              {{ statusLabel(p.status) }}
+            </span>
+          </template>
+          <template #cell-arrow="{ row: p }">
+            <div class="flex justify-end">
+              <ChevronRight :size="16" :class="p.id === selectedId ? 'text-accent' : 'text-faint'" />
+            </div>
+          </template>
+        </BaseTable>
+      </div>
+
+      <!-- 期间详情 -->
+      <div
+        v-if="selectedPeriod"
+        class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden"
+        data-testid="payroll-detail"
       >
-        <template #cell-id="{ row: p }">
-          <span class="font-mono text-xs text-muted">#{{ p.id }}</span>
-        </template>
-        <template #cell-range="{ row: p }">
-          <span class="font-bold text-primary text-xs">{{ p.period_start }}</span>
-          <span class="text-muted text-xs"> → </span>
-          <span class="font-bold text-primary text-xs">{{ p.period_end }}</span>
-        </template>
-        <template #cell-items="{ row: p }">
-          <span class="text-xs font-mono text-secondary">{{ p.items_count }}</span>
-        </template>
-        <template #cell-total="{ row: p }">
-          <span class="text-xs font-mono font-bold text-primary">{{ money(p.total_net_usd ?? p.total_net) }}</span>
-          <span v-if="p.total_net_ves > 0" class="block text-[10px] font-mono text-muted">{{ money(p.total_net_ves, 'VES') }}</span>
-        </template>
-        <template #cell-status="{ row: p }">
-          <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(p.status)">
-            {{ statusLabel(p.status) }}
-          </span>
-        </template>
-        <template #cell-arrow="{ row: p }">
-          <div class="flex justify-end">
-            <ChevronRight :size="16" :class="p.id === selectedId ? 'text-accent' : 'text-faint'" />
+        <div class="px-6 py-4 border-b border-line bg-surface-raised/50 flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="font-bold text-sm text-primary">
+              {{ $tv('Nómina') }} #{{ selectedPeriod.id }}
+              <span class="text-muted font-mono text-xs ml-2">{{ selectedPeriod.period_start }} → {{ selectedPeriod.period_end }}</span>
+            </h3>
+            <p class="text-[11px] text-muted">
+              {{ selectedPeriod.items_count }} {{ $tv('empleados') }}
+              · {{ selectedPeriod.paid_count || 0 }}/{{ selectedPeriod.items_count }} {{ $tv('pagados') }}
+              <span v-if="selectedPeriod.created_by"> · {{ $tv('Creada por') }} {{ selectedPeriod.created_by }}</span>
+              <span v-if="selectedPeriod.approved_by"> · {{ $tv('Aprobada por') }} {{ selectedPeriod.approved_by }}</span>
+            </p>
           </div>
-        </template>
-      </BaseTable>
-    </div>
-
-    <!-- 期间详情 -->
-    <div
-      v-if="selectedPeriod"
-      class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden"
-      data-testid="payroll-detail"
-    >
-      <div class="px-6 py-4 border-b border-line bg-surface-raised/50 flex flex-wrap items-center justify-between gap-3">
-        <div class="min-w-0">
-          <h3 class="font-bold text-sm text-primary">
-            {{ $tv('Nómina') }} #{{ selectedPeriod.id }}
-            <span class="text-muted font-mono text-xs ml-2">{{ selectedPeriod.period_start }} → {{ selectedPeriod.period_end }}</span>
-          </h3>
-          <p class="text-[11px] text-muted">
-            {{ selectedPeriod.items_count }} {{ $tv('empleados') }}
-            <span v-if="selectedPeriod.note"> · {{ selectedPeriod.note }}</span>
-          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(selectedPeriod.status)">
+              {{ statusLabel(selectedPeriod.status) }}
+            </span>
+            <AppButton
+              variant="secondary"
+              size="sm"
+              :icon="FileDown"
+              data-testid="payroll-pdf-btn"
+              @click="downloadPdf"
+            >PDF</AppButton>
+            <AppButton
+              v-if="canApprove && selectedPeriod.status === 'DRAFT'"
+              variant="primary"
+              size="sm"
+              :icon="CheckCircle2"
+              write-action
+              :loading="statusBusy"
+              data-testid="payroll-approve-btn"
+              @click="approvePeriod"
+            >{{ $tv('Aprobar') }}</AppButton>
+            <AppButton
+              v-if="canApprove && selectedPeriod.status === 'APPROVED' && (selectedPeriod.paid_count || 0) === 0"
+              variant="secondary"
+              size="sm"
+              :icon="RotateCcw"
+              write-action
+              :loading="statusBusy"
+              data-testid="payroll-reopen-btn"
+              @click="openReopen"
+            >{{ $tv('Reabrir período') }}</AppButton>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(selectedPeriod.status)">
-            {{ statusLabel(selectedPeriod.status) }}
-          </span>
-          <AppButton
-            variant="secondary"
-            size="sm"
-            :icon="FileDown"
-            data-testid="payroll-pdf-btn"
-            @click="downloadPdf"
-          >PDF</AppButton>
-          <AppButton
-            v-if="canManage && selectedPeriod.status === 'DRAFT'"
-            variant="primary"
-            size="sm"
-            :icon="CheckCircle2"
-            write-action
-            :loading="statusBusy"
-            @click="changeStatus('APPROVED')"
-          >{{ $tv('Aprobar') }}</AppButton>
-          <AppButton
-            v-if="canManage && selectedPeriod.status === 'APPROVED'"
-            variant="primary"
-            size="sm"
-            :icon="BadgeCheck"
-            write-action
-            :loading="statusBusy"
-            @click="changeStatus('PAID')"
-          >{{ $tv('Marcar pagada') }}</AppButton>
+
+        <div
+          v-if="selectedPeriod.reopen_count > 0"
+          class="mx-6 mt-4 rounded-lg border border-warning/30 bg-warning-soft px-4 py-2 text-[11px] text-warning"
+        >
+          {{ $tv('Reabierta') }} {{ selectedPeriod.reopen_count }}× · {{ selectedPeriod.reopen_reason || '—' }}
+          <span v-if="selectedPeriod.reopened_by"> · {{ selectedPeriod.reopened_by }}</span>
+        </div>
+
+        <div class="px-6 py-5">
+          <div class="flex items-center justify-between pb-3">
+            <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">{{ $tv('Detalle por empleado') }}</h4>
+            <span v-if="dirty" class="text-[11px] font-bold text-warning">{{ $tv('Cambios sin guardar') }}</span>
+            <span v-else-if="selectedPeriod.status === 'APPROVED'" class="text-[11px] font-bold text-accent flex items-center gap-1">
+              <Lock :size="12" />
+              {{ $tv('Aprobada: montos bloqueados') }}
+            </span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs min-w-[1080px]">
+              <thead>
+                <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
+                  <th class="text-left py-2 pr-3 font-black">{{ $tv('Empleado') }}</th>
+                  <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Sueldo base') }}</th>
+                  <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Bono') }}</th>
+                  <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Deducciones') }}</th>
+                  <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Neto') }}</th>
+                  <th class="text-left py-2 px-2 font-black w-24">{{ $tv('Moneda') }}</th>
+                  <th class="text-left py-2 px-2 font-black w-32">{{ $tv('Forma de pago') }}</th>
+                  <th class="text-left py-2 px-2 font-black w-32">{{ $tv('Pago') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="row in items"
+                  :key="row.id"
+                  class="border-b border-line/60 align-middle"
+                  :data-testid="`payroll-item-${row.id}`"
+                >
+                  <td class="py-2 pr-3">
+                    <p class="font-bold text-primary">{{ row.staff_full_name || row.staff_username }}</p>
+                    <p class="text-[10px] font-mono text-muted">@{{ row.staff_username }}</p>
+                  </td>
+                  <td class="py-2 px-2">
+                    <BaseInput v-model="row.base_salary" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+                  </td>
+                  <td class="py-2 px-2">
+                    <BaseInput v-model="row.bonus" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+                  </td>
+                  <td class="py-2 px-2">
+                    <BaseInput v-model="row.deductions" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+                  </td>
+                  <td class="py-2 px-2 text-right font-mono font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
+                    {{ money(netOf(row), row.currency) }}
+                  </td>
+                  <td class="py-2 px-2">
+                    <BaseSelect
+                      v-model="row.currency"
+                      :options="currencyOptions"
+                      size="sm"
+                      :disabled="!editable"
+                      @update:modelValue="markDirty"
+                    />
+                  </td>
+                  <td class="py-2 px-2">
+                    <BaseInput v-model="row.payment_method" size="sm" :disabled="!editable" :placeholder="$tv('Efectivo, transferencia...')" @update:modelValue="markDirty" />
+                  </td>
+                  <td class="py-2 px-2">
+                    <div v-if="row.payment_status === 'PAID'" class="space-y-1">
+                      <span class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-success-soft text-success border-success/40">
+                        {{ $tv('Pagado') }}
+                      </span>
+                      <p class="text-[10px] text-muted font-mono">{{ row.payment_reference || '—' }} · {{ row.paid_by || '—' }}</p>
+                    </div>
+                    <div v-else-if="selectedPeriod.status === 'APPROVED'" class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-warning-soft text-warning border-warning/40">
+                        {{ $tv('Pendiente') }}
+                      </span>
+                      <AppButton
+                        v-if="canPay"
+                        variant="success"
+                        size="xs"
+                        :icon="Banknote"
+                        write-action
+                        :data-testid="`payroll-pay-${row.id}`"
+                        @click.stop="openPayment(row)"
+                      >{{ $tv('Pagar') }}</AppButton>
+                    </div>
+                    <span v-else class="text-muted">—</span>
+                  </td>
+                </tr>
+                <tr v-if="items.length === 0">
+                  <td colspan="8" class="py-8 text-center text-muted text-xs">{{ $tv('Sin empleados en este período') }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="border-t border-line">
+                  <td class="py-3 pr-3 text-[11px] font-black text-secondary uppercase tracking-wider">{{ $tv('Totales') }}</td>
+                  <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.base) }}</td>
+                  <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.bonus) }}</td>
+                  <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.deductions) }}</td>
+                  <td class="py-3 px-2 text-right font-mono font-black text-accent">
+                    {{ money(totals.net) }}
+                    <span v-if="totals.vesNet > 0" class="block text-[10px] text-muted font-normal">{{ money(totals.vesNet, 'VES') }}</span>
+                  </td>
+                  <td colspan="3"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <p class="text-[11px] text-muted max-w-2xl">
+              {{ $tv('Aprobar bloquea los montos; registrar el pago por empleado no genera gastos ni movimientos de caja.') }}
+            </p>
+            <AppButton
+              v-if="canManage && selectedPeriod.status === 'DRAFT'"
+              variant="primary"
+              size="md"
+              :icon="Save"
+              write-action
+              :loading="saving"
+              :disabled="!dirty"
+              data-testid="payroll-save-btn"
+              @click="saveItems"
+            >{{ $tv('Guardar detalle') }}</AppButton>
+          </div>
         </div>
       </div>
-
-      <div class="px-6 py-5">
-        <div class="flex items-center justify-between pb-3">
-          <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">{{ $tv('Detalle por empleado') }}</h4>
-          <span v-if="dirty" class="text-[11px] font-bold text-warning">{{ $tv('Cambios sin guardar') }}</span>
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-xs min-w-[860px]">
-            <thead>
-              <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
-                <th class="text-left py-2 pr-3 font-black">{{ $tv('Empleado') }}</th>
-                <th class="text-right py-2 px-2 font-black w-32">{{ $tv('Sueldo base') }}</th>
-                <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Bono') }}</th>
-                <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Deducciones') }}</th>
-                <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Neto') }}</th>
-                <th class="text-left py-2 px-2 font-black w-24">{{ $tv('Moneda') }}</th>
-                <th class="text-left py-2 px-2 font-black w-36">{{ $tv('Forma de pago') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in items"
-                :key="row.id"
-                class="border-b border-line/60 align-middle"
-                :data-testid="`payroll-item-${row.id}`"
-              >
-                <td class="py-2 pr-3">
-                  <p class="font-bold text-primary">{{ row.staff_full_name || row.staff_username }}</p>
-                  <p class="text-[10px] font-mono text-muted">@{{ row.staff_username }}</p>
-                </td>
-                <td class="py-2 px-2">
-                  <BaseInput v-model="row.base_salary" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
-                </td>
-                <td class="py-2 px-2">
-                  <BaseInput v-model="row.bonus" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
-                </td>
-                <td class="py-2 px-2">
-                  <BaseInput v-model="row.deductions" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
-                </td>
-                <td class="py-2 px-2 text-right font-mono font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
-                  {{ money(netOf(row), row.currency) }}
-                </td>
-                <td class="py-2 px-2">
-                  <BaseSelect
-                    v-model="row.currency"
-                    :options="currencyOptions"
-                    size="sm"
-                    :disabled="!editable"
-                    @update:modelValue="markDirty"
-                  />
-                </td>
-                <td class="py-2 px-2">
-                  <BaseInput v-model="row.payment_method" size="sm" :disabled="!editable" :placeholder="$tv('Efectivo, transferencia...')" @update:modelValue="markDirty" />
-                </td>
-              </tr>
-              <tr v-if="items.length === 0">
-                <td colspan="7" class="py-8 text-center text-muted text-xs">{{ $tv('Sin empleados en este período') }}</td>
-              </tr>
-            </tbody>
-            <tfoot>
-              <tr class="border-t border-line">
-                <td class="py-3 pr-3 text-[11px] font-black text-secondary uppercase tracking-wider">{{ $tv('Totales') }}</td>
-                <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.base) }}</td>
-                <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.bonus) }}</td>
-                <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.deductions) }}</td>
-                <td class="py-3 px-2 text-right font-mono font-black text-accent">
-                  {{ money(totals.net) }}
-                  <span v-if="totals.vesNet > 0" class="block text-[10px] text-muted font-normal">{{ money(totals.vesNet, 'VES') }}</span>
-                </td>
-                <td colspan="2"></td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-
-        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <p class="text-[11px] text-muted max-w-xl">
-            {{ $tv('Este módulo no genera gastos ni movimientos de caja; la nómina pagada se registra aparte.') }}
-          </p>
-          <AppButton
-            v-if="canManage"
-            variant="primary"
-            size="md"
-            :icon="Save"
-            write-action
-            :loading="saving"
-            :disabled="!editable || !dirty"
-            data-testid="payroll-save-btn"
-            @click="saveItems"
-          >{{ $tv('Guardar detalle') }}</AppButton>
-        </div>
-      </div>
-    </div>
+    </template>
 
     <!-- 新建期间 -->
     <BaseModal
@@ -242,7 +312,7 @@
           ></textarea>
         </div>
         <p class="text-[11px] text-muted">
-          {{ $tv('Se crea el período y se listan todos los empleados con montos en cero.') }}
+          {{ $tv('Se copian los perfiles activos y vigentes con su monto base; puedes ajustar cada empleado.') }}
         </p>
       </div>
       <template #footer>
@@ -259,6 +329,79 @@
         </div>
       </template>
     </BaseModal>
+
+    <!-- 重开期间 -->
+    <BaseModal
+      :visible="reopenVisible"
+      :title="$tv('Reabrir período')"
+      size="sm"
+      @close="reopenVisible = false"
+    >
+      <div class="space-y-3">
+        <p class="text-xs text-secondary">
+          {{ $tv('Reabrir devuelve el período a borrador y permite editar montos. No se permite si ya hay pagos registrados.') }}
+        </p>
+        <div>
+          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Motivo de reapertura') }}</label>
+          <textarea
+            v-model="reopenReason"
+            rows="3"
+            class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
+            :placeholder="$tv('Ej: comisión omitida')"
+          ></textarea>
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-end gap-3 w-full">
+          <AppButton variant="secondary" size="md" @click="reopenVisible = false">{{ t.common.cancel }}</AppButton>
+          <AppButton
+            variant="danger"
+            size="md"
+            write-action
+            :loading="statusBusy"
+            data-testid="payroll-reopen-confirm"
+            @click="submitReopen"
+          >{{ $tv('Reabrir') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- 登记付款 -->
+    <BaseModal
+      :visible="paymentVisible"
+      :title="$tv('Registrar pago')"
+      size="sm"
+      @close="paymentVisible = false"
+    >
+      <div v-if="paymentRow" class="space-y-3">
+        <div class="rounded-lg border border-line bg-surface-raised/50 px-4 py-3">
+          <p class="text-sm font-bold text-primary">{{ paymentRow.staff_full_name || paymentRow.staff_username }}</p>
+          <p class="text-[11px] text-muted">
+            {{ paymentRow.payment_method || $tv('Sin forma de pago') }} · {{ money(paymentRow.net_salary, paymentRow.currency) }}
+          </p>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Referencia de pago (opcional)') }}</label>
+          <BaseInput v-model="paymentReference" :placeholder="$tv('Ej: TRF-001, recibo 123')" />
+        </div>
+        <p class="text-[11px] text-muted">
+          {{ $tv('El pago queda asociado al empleado. Cuando todos estén pagados, el período se cierra automáticamente.') }}
+        </p>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-end gap-3 w-full">
+          <AppButton variant="secondary" size="md" @click="paymentVisible = false">{{ t.common.cancel }}</AppButton>
+          <AppButton
+            variant="success"
+            size="md"
+            write-action
+            :loading="paymentBusy"
+            data-testid="payroll-payment-confirm"
+            @click="submitPayment"
+          >{{ $tv('Marcar pagado') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -268,16 +411,18 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
+import PayrollProfilesView from "./PayrollProfilesView.vue";
 import {
   Wallet,
   Plus,
   FileDown,
   CheckCircle2,
-  BadgeCheck,
+  RotateCcw,
   Save,
   ChevronRight,
+  Lock,
+  Banknote,
 } from "lucide-vue-next";
-
 import { ref, computed, onMounted } from "vue";
 import { useI18n, localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -289,7 +434,10 @@ const { hasPermission } = usePermissions();
 const { showToast } = useNotifications();
 
 const canManage = computed(() => hasPermission("payroll:manage"));
+const canApprove = computed(() => hasPermission("payroll:approve"));
+const canPay = computed(() => hasPermission("payroll:pay"));
 
+const viewMode = ref("periods");
 const periods = ref([]);
 const selectedId = ref(null);
 const items = ref([]);
@@ -298,6 +446,12 @@ const saving = ref(false);
 const statusBusy = ref(false);
 const createVisible = ref(false);
 const creating = ref(false);
+const reopenVisible = ref(false);
+const reopenReason = ref("");
+const paymentVisible = ref(false);
+const paymentRow = ref(null);
+const paymentReference = ref("");
+const paymentBusy = ref(false);
 
 const today = new Date();
 const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -328,10 +482,14 @@ const selectedPeriod = computed(
   () => periods.value.find((p) => p.id === selectedId.value) || null,
 );
 
-const editable = computed(() => canManage.value && selectedPeriod.value?.status !== "PAID");
+const editable = computed(() => canManage.value && selectedPeriod.value?.status === "DRAFT");
 
 const statusLabel = (status) =>
-  ({ DRAFT: localize("Borrador"), APPROVED: localize("Aprobada"), PAID: localize("Pagada") })[status] || status;
+  ({
+    DRAFT: localize("Borrador"),
+    APPROVED: localize("Aprobada"),
+    PAID: localize("Pagada"),
+  })[status] || status;
 
 const statusClass = (status) =>
   ({
@@ -378,18 +536,30 @@ const markDirty = () => {
   dirty.value = true;
 };
 
+const switchView = async (mode) => {
+  if (viewMode.value === mode) return;
+  if (dirty.value && !window.confirm(localize("Hay cambios sin guardar. ¿Descartar?"))) return;
+  dirty.value = false;
+  viewMode.value = mode;
+  if (mode === "periods") await fetchPeriods();
+};
+
 const fetchPeriods = async () => {
   try {
     const res = await apiFetch("/api/payroll/periods");
     if (!res.ok) throw new Error(await readApiError(res));
-    periods.value = await res.json();
-		if (
-			selectedId.value &&
-			!periods.value.some((p) => p.id === selectedId.value)
-		) {
-			selectedId.value = null;
-			items.value = [];
-		}
+    const payload = await res.json();
+    if (!Array.isArray(payload)) {
+      throw new Error(localize("Respuesta inválida del servidor"));
+    }
+    periods.value = payload;
+    if (selectedId.value && !periods.value.some((p) => p.id === selectedId.value)) {
+      selectedId.value = null;
+      items.value = [];
+    } else if (selectedId.value) {
+      const fresh = periods.value.find((p) => p.id === selectedId.value);
+      if (fresh) selectedId.value = fresh.id;
+    }
   } catch (e) {
     showToast(String(e.message || e), "error");
   }
@@ -400,7 +570,10 @@ const loadDetail = async (id) => {
     const res = await apiFetch(`/api/payroll/periods/${id}`);
     if (!res.ok) throw new Error(await readApiError(res));
     const data = await res.json();
-    items.value = (data.items || []).map((row) => ({ ...row }));
+    if (!data || !Array.isArray(data.items)) {
+      throw new Error(localize("Respuesta inválida del servidor"));
+    }
+    items.value = data.items.map((row) => ({ ...row }));
     dirty.value = false;
   } catch (e) {
     showToast(String(e.message || e), "error");
@@ -479,8 +652,10 @@ const saveItems = async () => {
     });
     if (!res.ok) throw new Error(await readApiError(res));
     dirty.value = false;
+    const id = selectedPeriod.value.id;
     await fetchPeriods();
-    await loadDetail(selectedPeriod.value.id);
+    selectedId.value = id;
+    await loadDetail(id);
     showToast(localize("Detalle guardado"), "success");
   } catch (e) {
     showToast(String(e.message || e), "error");
@@ -489,24 +664,88 @@ const saveItems = async () => {
   }
 };
 
-const changeStatus = async (status) => {
+const approvePeriod = async () => {
   if (!selectedPeriod.value || statusBusy.value) return;
   statusBusy.value = true;
   try {
-    // 审批前先落盘，避免用旧金额生成工资单。
     if (dirty.value) await saveItems();
     const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}`, {
       method: "PUT",
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status: "APPROVED" }),
     });
     if (!res.ok) throw new Error(await readApiError(res));
+    const id = selectedPeriod.value.id;
     await fetchPeriods();
-    await loadDetail(selectedPeriod.value.id);
-    showToast(localize("Estado actualizado"), "success");
+    selectedId.value = id;
+    await loadDetail(id);
+    showToast(localize("Período aprobado"), "success");
   } catch (e) {
     showToast(String(e.message || e), "error");
   } finally {
     statusBusy.value = false;
+  }
+};
+
+const openReopen = () => {
+  reopenReason.value = "";
+  reopenVisible.value = true;
+};
+
+const submitReopen = async () => {
+  if (!selectedPeriod.value || statusBusy.value) return;
+  const reason = reopenReason.value.trim();
+  if (!reason) {
+    showToast(localize("Indica el motivo de reapertura"), "error");
+    return;
+  }
+  statusBusy.value = true;
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ status: "DRAFT", reason }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    const id = selectedPeriod.value.id;
+    reopenVisible.value = false;
+    await fetchPeriods();
+    selectedId.value = id;
+    await loadDetail(id);
+    showToast(localize("Período reabierto"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    statusBusy.value = false;
+  }
+};
+
+const openPayment = (row) => {
+  paymentRow.value = row;
+  paymentReference.value = "";
+  paymentVisible.value = true;
+};
+
+const submitPayment = async () => {
+  if (!selectedPeriod.value || !paymentRow.value || paymentBusy.value) return;
+  paymentBusy.value = true;
+  try {
+    const periodId = selectedPeriod.value.id;
+    const res = await apiFetch(
+      `/api/payroll/periods/${periodId}/items/${paymentRow.value.id}/payment`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reference: paymentReference.value.trim() || null }),
+      },
+    );
+    if (!res.ok) throw new Error(await readApiError(res));
+    paymentVisible.value = false;
+    await fetchPeriods();
+    selectedId.value = periodId;
+    await loadDetail(periodId);
+    showToast(localize("Pago registrado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    paymentBusy.value = false;
   }
 };
 

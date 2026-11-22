@@ -3,11 +3,22 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.5.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.6.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（Nómina 第一层：薪资档案、审批锁定、逐人付款）
+把 Nómina 从“全员 0 金额手填台账”推进到有来源、有审批、有付款状态的闭环：
+- 新增 `PayrollProfile`（`payroll_profile`）：薪资类型、默认金额、币种、发薪频率、付款方式、银行/账号/户名、生效/失效日期、启停、更新人/时间。新周期只快照启用且覆盖该期间的档案，默认金额直接带入。
+- `PayrollPeriod` 新增 `created_by`、`approved_by/at`、`paid_at`、`reopen_count/reason/by/at`；`PayrollItem` 新增档案快照字段与 `payment_status`、`paid_amount`、`paid_at/by`、`payment_reference`。
+- 审批拆成 `payroll:approve`，付款拆成 `payroll:pay`；`payroll:manage` 只负责档案和草稿。迁移把旧有 `payroll:manage` 账号一次性补上两个动作权限，之后可单独撤销。
+- `APPROVED` 锁定明细；重开必须填原因，已有付款禁止重开；逐人登记付款，全员付完期间自动 `PAID`。A4 工资单增加审批人、付款状态与已付人数。
+- 前端新增 **Perfiles salariales** 页签和编辑弹窗；周期详情改为审批/重开/逐人付款，草稿才可编辑。
+- 修复 Nómina 空白页根因验证：旧 8000 进程未加载 payroll 路由时返回 `200 {"error":"Not Found"}`，前端已补数组契约防御，避免整页 `.find` 崩溃；新增 Nómina 页面冒烟 E2E（默认套件 35 条）。
+- 迁移 `c8f4a2d6e1b3` 接在 `c1d2e3f4a5b6` 之后，保持 Alembic 单头；已应用到本地 PostgreSQL 业务库。
+验证：后端全量 `363 passed, 4 skipped`；前端构建与 bundle 检查通过；隔离 SQLite 的 Nómina smoke E2E `1 passed`；另用隔离库在真实浏览器完成“档案→建期→审批→逐人付款→期间自动 PAID”，接口回读 `reference=TRF-E2E-001`、`approved_by` 和 `paid_at` 均正确；真实业务库页面档案页签截图核对、Console 无报错。
 
 ## 2026-11-22（管理员代开班与日汇总 ACTA）
 按已确认的现金责任口径补两条完整链路：

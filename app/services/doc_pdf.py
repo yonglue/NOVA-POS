@@ -975,12 +975,13 @@ def build_daily_close_pdf(
 
 
 PAYROLL_COLUMNS = (
-    ("Empleado", 0.30, "left"),
-    ("Base", 0.15, "right"),
-    ("Bono", 0.14, "right"),
-    ("Deducciones", 0.15, "right"),
-    ("Neto", 0.16, "right"),
-    ("Moneda", 0.10, "center"),
+    ("Empleado", 0.28, "left"),
+    ("Base", 0.13, "right"),
+    ("Bono", 0.12, "right"),
+    ("Deducciones", 0.13, "right"),
+    ("Neto", 0.15, "right"),
+    ("Moneda", 0.09, "center"),
+    ("Pago", 0.10, "center"),
 )
 
 
@@ -992,11 +993,12 @@ def build_payroll_pdf(
     settings=None,
     operator_label: str = "Operador",
 ) -> None:
-    """Nómina A4：期间汇总 + 员工明细 + 合计与签字位（一期只做台账，不发钱）。"""
+    """Nómina A4：期间汇总 + 员工明细 + 合计与签字位（台账与工资单，不直接发钱）。"""
     company_dict = company_from_settings(settings)
     rows = []
     total_usd = 0.0
     total_ves = 0.0
+    paid_count = 0
 
     for item in items:
         currency = (getattr(item, "currency", "USD") or "USD").upper()
@@ -1006,6 +1008,9 @@ def build_payroll_pdf(
             total_ves += net
         else:
             total_usd += net
+        payment_status = (getattr(item, "payment_status", "UNPAID") or "UNPAID").upper()
+        if payment_status == "PAID":
+            paid_count += 1
         rows.append(
             [
                 getattr(item, "staff_full_name", None)
@@ -1015,6 +1020,7 @@ def build_payroll_pdf(
                 f"{symbol}{float(getattr(item, 'deductions', 0) or 0):,.2f}",
                 f"{symbol}{net:,.2f}",
                 currency,
+                "PAGADO" if payment_status == "PAID" else "PENDIENTE",
             ]
         )
 
@@ -1022,6 +1028,7 @@ def build_payroll_pdf(
         ("Total neto USD", f"${total_usd:,.2f}", True),
         ("Total neto Bs", f"Bs {total_ves:,.2f}", False),
         ("Empleados", str(len(rows)), False),
+        ("Pagados", f"{paid_count}/{len(rows)}", False),
     ]
 
     build_a4_document(
@@ -1031,6 +1038,7 @@ def build_payroll_pdf(
         meta_lines=[
             f"Período: {getattr(period, 'period_start', '-')} → {getattr(period, 'period_end', '-')}",
             f"Estado: {getattr(period, 'status', 'DRAFT')}",
+            f"Aprobado por: {getattr(period, 'approved_by', None) or '-'}",
             f"Emitido: {ve_now()} · Operador: {operator_label}",
         ],
         company=company_dict,
@@ -1043,6 +1051,7 @@ def build_payroll_pdf(
         right_title="RESUMEN",
         right_lines=[
             f"Empleados: {len(rows)}",
+            f"Pagados: {paid_count}/{len(rows)}",
             f"Total neto USD: ${total_usd:,.2f}",
             f"Total neto Bs: Bs {total_ves:,.2f}",
         ],
