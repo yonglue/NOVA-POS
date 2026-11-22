@@ -19,6 +19,7 @@ const openingUsd = ref(null);
 const openingBs = ref(null);
 const authorizedBy = ref("");
 const closeResult = ref(null);
+const printingFlow = ref(false);
 const movement = ref({ movement_type: "CASH_IN", amount: null, currency: "USD" });
 const actual = ref({
   cashUsd: null,
@@ -202,6 +203,31 @@ const closeShift = async () => {
   }
 };
 
+const printFlow = async (shiftId) => {
+  if (!shiftId || printingFlow.value) return;
+  printingFlow.value = true;
+  errorText.value = "";
+  const win = window.open("", "_blank");
+  try {
+    const res = await apiFetch(`/api/pos/shifts/${shiftId}/flow.pdf`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const url = URL.createObjectURL(await res.blob());
+    if (win) win.location.href = url;
+    else {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `flujo_z_${shiftId}.pdf`;
+      link.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    if (win) win.close();
+    errorText.value = e.message;
+  } finally {
+    printingFlow.value = false;
+  }
+};
+
 const closeModal = () => emit("update:visible", false);
 </script>
 
@@ -218,9 +244,14 @@ const closeModal = () => emit("update:visible", false);
         {{ errorText }}
       </div>
 
-      <div v-if="closeResult" class="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
-        {{ $tv('Caja cerrada') }} #{{ closeResult.id }} · {{ $tv('Diferencia') }}:
-        <span class="font-mono font-bold">{{ formatMoney(closeResult.difference) }}</span>
+      <div v-if="closeResult" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+        <span>
+          {{ $tv('Caja cerrada') }} #{{ closeResult.id }} · {{ $tv('Diferencia') }}:
+          <span class="font-mono font-bold">{{ formatMoney(closeResult.difference) }}</span>
+        </span>
+        <AppButton variant="secondary" size="xs" :loading="printingFlow" @click="printFlow(closeResult.id)">
+          {{ $tv('Imprimir flujo') }}
+        </AppButton>
       </div>
 
       <div v-if="loading" class="py-8 text-center text-sm text-muted">{{ $tv('Cargando...') }}</div>

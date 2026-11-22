@@ -23,7 +23,7 @@
 
       <DialogContent
         :class="[
-          'dialog-panel fixed flex flex-col overflow-hidden bg-surface text-primary border-line shadow-2xl',
+          'dialog-panel erp-modal-content fixed flex flex-col overflow-hidden bg-surface text-primary border-line shadow-2xl',
           placement === 'center'
             ? 'dialog-panel-center left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-2rem)] max-h-[90vh] rounded-xl border z-[201]'
             : 'dialog-panel-right right-0 top-0 h-full w-full border-l shadow-[-20px_0_40px_-10px_rgba(0,0,0,0.18)] z-[100]',

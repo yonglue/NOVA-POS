@@ -11,6 +11,8 @@
 
 ## 2026-11-22（POS 班次补全）
 收银员只有 `pos:checkout`，后台不可见，因此把开班/备用金/现金流动/关班权限下放到收银端；POS 顶栏新增「Caja」入口和 `PosShiftModal`，可在收银界面完成钱箱闭环；删除旧 `/shift-handover` 前端残留代码；补齐班次相关中西英词条；总 JS 体积上限从 700 KB 调整为 720 KB 以容纳新弹窗。
+新增班次逐笔流水 A4 PDF `/api/pos/shifts/{id}/flow.pdf`，收银员可打印本人班次但不可打印他人班次；后台历史与 POS 关班结果均加入流水入口。
+修复 `Caja` 弹窗 ESC：`DialogShell` 补 `erp-modal-content` 标记，POS ESC 优先关闭班次弹窗，并用 `modalOpenAtEsc` 防止同一次 ESC 继续触发退出确认。
 
 ## 2026-11-22
 日结升级为多班次钱箱闭环：`CashRegisterSession` 增加 OPEN/CLOSED、期初备用金、授权差异；新增 `CashMovement`；订单/退款/开支/回款写 `shift_id`；POS 首单自动开班；关班后端重算理论账并锁定；回款保存原币/汇率/分拆快照；旧 `daily-close` 统一走 `compute_period_summary`；前端新增开班、备用金、现金流动、班次历史；新增 `tests/test_shift_lifecycle.py`。

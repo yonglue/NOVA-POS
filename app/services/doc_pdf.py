@@ -973,3 +973,94 @@ def build_payroll_pdf(
         signatures=["Preparado por", "Revisado por", "Recibido por"],
         footer_note="Documento de control interno — generado por TOS ERP",
     )
+
+
+SHIFT_FLOW_COLUMNS = (
+    ("Hora", 0.11, "left"),
+    ("Tipo", 0.12, "left"),
+    ("Referencia", 0.22, "left"),
+    ("Detalle", 0.27, "left"),
+    ("USD", 0.14, "right"),
+    ("Bs", 0.14, "right"),
+)
+
+
+def build_shift_flow_pdf(
+    *,
+    pdf_path: str,
+    record,
+    flow: dict,
+    settings=None,
+    company_name: Optional[str] = None,
+    operator_label: str = "Operador",
+) -> None:
+    """A4 班次流水：销售、退款、回款、开支、现金存取逐行打印。"""
+    company_dict = company_from_settings(settings)
+
+    def amount(value, unit):
+        value = float(value or 0)
+        if abs(value) < 0.005:
+            return ""
+        return f"{'-' if value < 0 else ''}{unit}{abs(value):,.2f}"
+
+    rows = [
+        [
+            row["time"],
+            row["type"],
+            row["reference"],
+            row["detail"],
+            amount(row["usd"], "$"),
+            amount(row["bs"], "Bs "),
+        ]
+        for row in flow.get("rows", [])
+    ]
+    totals_data = flow.get("totals", {})
+    totals = [
+        ("Tasa BCV", f"{float(flow.get('rate', 0) or 0):,.2f}", False),
+        ("Ventas", f"${float(totals_data.get('sales_usd', 0) or 0):,.2f}", True),
+        ("Cobros", f"${float(totals_data.get('payments_usd', 0) or 0):,.2f}", False),
+        ("Gastos", f"${float(totals_data.get('expenses_usd', 0) or 0):,.2f}", False),
+        ("Devoluciones", f"${float(totals_data.get('refunds_usd', 0) or 0):,.2f}", False),
+        ("Entradas de caja", f"${float(totals_data.get('cash_in_usd', 0) or 0):,.2f}", False),
+        ("Salidas de caja", f"${float(totals_data.get('cash_out_usd', 0) or 0):,.2f}", False),
+    ]
+
+    build_a4_document(
+        pdf_path=pdf_path,
+        title="FLUJO DE CAJA DEL TURNO",
+        doc_no=f"Nro: FLUJO Z-{getattr(record, 'id', '-')}",
+        meta_lines=[
+            f"Apertura: {getattr(record, 'opened_at', None) or '-'}",
+            f"Cierre: {getattr(record, 'closed_at', None) or 'Turno abierto'}",
+            f"Operador: {getattr(record, 'operator', '-')} / Cerró: {getattr(record, 'closed_by', '') or '-'}",
+            f"Estado: {getattr(record, 'status', '-') or '-'}",
+        ],
+        company=company_dict,
+        left_title="EMPRESA",
+        left_lines=[
+            f"RIF: {company_dict['rif'] or '-'}",
+            f"Dirección: {company_dict['address'] or '-'}",
+            f"Teléfono: {company_dict['phone'] or '-'}",
+            f"Impreso por: {operator_label}",
+        ],
+        right_title="RESUMEN DEL TURNO",
+        right_lines=[
+            f"Fondo inicial: ${float(getattr(record, 'opening_float_usd', 0) or 0):,.2f}",
+            f"Fondo inicial Bs: {float(getattr(record, 'opening_float_bs', 0) or 0):,.2f}",
+            f"Movimientos: {len(rows)}",
+        ],
+        columns=SHIFT_FLOW_COLUMNS,
+        rows=rows,
+        totals=totals,
+        notes=(
+            "OBSERVACIONES",
+            [
+                "Ventas y cobros positivos; devoluciones, gastos y salidas en negativo.",
+                "Los montos en Bs se convierten a USD a la tasa indicada solo para resumir.",
+                f"Notas del turno: {getattr(record, 'notes', '') or 'Sin notas'}",
+            ],
+        ),
+        signatures=["Contado por", "Revisado por"],
+        footer_note="Documento de control interno — generado por TOS ERP",
+        rows_per_page=26,
+    )

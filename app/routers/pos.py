@@ -17,7 +17,7 @@ from sqlmodel import Session, select, update
 
 from app.database import get_session
 from app.services.search import order_search_clauses
-from app.deps import Actor, RequireAnyPermission, RequirePermission
+from app.deps import Actor, RequireAnyPermission, RequirePermission, has_permission
 from app.models import (
     Product,
     CashMovement,
@@ -50,7 +50,8 @@ import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
-from app.services.doc_pdf import build_shift_close_pdf
+from app.services.doc_pdf import build_shift_close_pdf, build_shift_flow_pdf
+from app.services.shift_flow import build_shift_flow
 from app.services.receivables import overdue_summary, business_today
 
 router = APIRouter(tags=["POS 收银"])
@@ -788,6 +789,38 @@ def create_shift_handover(
         "message": "Cierre de caja archivado exitosamente",
         "id": session_record.id,
     }
+
+
+@router.get("/api/pos/shifts/{shift_id}/flow.pdf")
+def get_shift_flow_pdf(
+    shift_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
+):
+    """班次流水 A4：销售、退款、回款、开支、现金存取。收银员只能看本人班次。"""
+    record = session.get(CashRegisterSession, shift_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Cierre no encontrado")
+    own_shift = actor.username in {
+        record.opened_by,
+        record.closed_by,
+        record.operator,
+    }
+    if not has_permission(actor, "shift:report") and not own_shift:
+        raise HTTPException(status_code=403, detail="No puede imprimir el turno de otro operador")
+
+    flow = build_shift_flow(session, record)
+    pdf_path = os.path.join(UPLOAD_DIR, f"flujo_z_{record.id}.pdf")
+    build_shift_flow_pdf(
+        pdf_path=pdf_path,
+        record=record,
+        flow=flow,
+        settings=read_system_settings(session),
+        operator_label=actor.username,
+    )
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="PDF generation failed")
+    return FileResponse(pdf_path, media_type="application/pdf", filename=f"flujo_z_{record.id}.pdf")
 
 
 @router.get("/api/pos/shift-records/{record_id}/pdf")

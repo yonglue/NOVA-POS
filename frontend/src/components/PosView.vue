@@ -1955,7 +1955,10 @@ const handleGlobalKeydown = (e) => {
   // 新增：处理收银台各类弹窗的 ESC 关闭逻辑
   if (e.key === "Escape") {
     let handled = false;
-    if (historyModalVisible.value) {
+    if (shiftReportModalVisible.value) {
+      shiftReportModalVisible.value = false;
+      handled = true;
+    } else if (historyModalVisible.value) {
       historyModalVisible.value = false;
       handled = true;
     } // Historial

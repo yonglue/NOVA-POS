@@ -319,14 +319,24 @@
             <span class="text-xs text-muted">{{ record.notes || '-' }}</span>
           </template>
           <template #cell-actions="{ row: record }">
-            <AppButton
-              variant="secondary"
-              size="xs"
-              icon-only
-              :icon="FileText"
-              :tooltip="$tv('Acta de cierre (A4)')"
-              @click.stop="openShiftPdf(record.id)"
-            />
+            <div class="flex items-center justify-end gap-1">
+              <AppButton
+                variant="secondary"
+                size="xs"
+                icon-only
+                :icon="FileText"
+                :tooltip="$tv('Acta de cierre (A4)')"
+                @click.stop="openShiftPdf(record.id)"
+              />
+              <AppButton
+                variant="secondary"
+                size="xs"
+                icon-only
+                :icon="ScrollText"
+                :tooltip="$tv('Flujo del turno (A4)')"
+                @click.stop="openShiftFlowPdf(record.id)"
+              />
+            </div>
           </template>
         </BaseTable>
       </div>
@@ -407,7 +417,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import AppButton from "./ui/AppButton.vue";
-import { HandCoins, ClipboardList, Coins, Search, FileText } from "lucide-vue-next";
+import { HandCoins, ClipboardList, Coins, Search, FileText, ScrollText } from "lucide-vue-next";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import { formatMoney, formatNumber } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
@@ -677,6 +687,23 @@ const openShiftPdf = async (recordId) => {
     pdfVisible.value = true;
   } catch (e) {
     showToast(e.message || "No se pudo abrir el acta", "error");
+  }
+};
+
+const openShiftFlowPdf = async (recordId) => {
+  try {
+    const res = await apiFetch(`/api/pos/shifts/${recordId}/flow.pdf`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    if (!(res.headers.get("content-type") || "").includes("pdf"))
+      throw new Error("El flujo no se generó (respuesta no PDF).");
+    const blob = await res.blob();
+    if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value);
+    pdfUrl.value = URL.createObjectURL(blob);
+    pdfName.value = `flujo_z_${recordId}.pdf`;
+    pdfTitle.value = `${localize("Flujo de caja del turno")} Z-${recordId}`;
+    pdfVisible.value = true;
+  } catch (e) {
+    showToast(e.message || "No se pudo abrir el flujo", "error");
   }
 };
 

@@ -1831,4 +1831,7 @@ export const PHRASEBOOK = {
   "Movimiento registrado": { zh: "现金流动已登记", en: "Cash movement recorded", es: "Movimiento registrado" },
   "Caja cerrada correctamente": { zh: "钱箱已成功关班", en: "Register closed successfully", es: "Caja cerrada correctamente" },
   "Indique un monto positivo": { zh: "请输入正数金额", en: "Enter a positive amount", es: "Indique un monto positivo" },
+  "Imprimir flujo": { zh: "打印流水", en: "Print flow", es: "Imprimir flujo" },
+  "Flujo del turno (A4)": { zh: "班次流水（A4）", en: "Shift flow (A4)", es: "Flujo del turno (A4)" },
+  "Flujo de caja del turno": { zh: "班次现金流水", en: "Shift cash flow", es: "Flujo de caja del turno" },
 };

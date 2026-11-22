@@ -227,5 +227,63 @@ def test_cashier_checkout_permission_can_open_and_close_shift(client: TestClient
     assert res.json()["shift"]["id"] == shift_id
     assert res.json()["shift"]["closed_by"] == "cashier_bot"
 
+    # 收银员可以打印自己刚关的班次流水
+    flow = client.get(f"/api/pos/shifts/{shift_id}/flow.pdf")
+    assert flow.status_code == 200, flow.text
+    assert flow.content.startswith(b"%PDF")
+
     # 历史/报表仍然需要 shift:report
     assert client.get("/api/pos/shifts").status_code == 403
+
+
+def test_cashier_cannot_print_another_operators_shift_flow(client: TestClient):
+    from app.deps import Actor, get_current_actor
+    from app.main import app
+
+    shift_id = client.post(
+        "/api/pos/shifts/open", json={"opening_float_usd": 10}
+    ).json()["shift"]["id"]
+
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="cashier_bot", role="cashier", permissions=["pos:checkout"]
+    )
+    assert client.get(f"/api/pos/shifts/{shift_id}/flow.pdf").status_code == 403
+
+
+def test_shift_flow_pdf_lists_sales_and_cash(client: TestClient, session: Session):
+    import fitz
+
+    shift_id = client.post(
+        "/api/pos/shifts/open",
+        json={"opening_float_usd": 10, "opening_float_bs": 900},
+    ).json()["shift"]["id"]
+    session.add(
+        _order(
+            order_no="TK-FLOW-0001",
+            shift_id=shift_id,
+            payment_splits=json.dumps({"cashUsd": 100, "cashBs": 9000}),
+        )
+    )
+    session.commit()
+    client.post(
+        "/api/pos/shifts/current/close",
+        json={
+            "actual_cash_usd": 110,
+            "actual_cash_bs": 9900,
+            "actual_card_pos_bs": 0,
+            "actual_pago_movil_bs": 0,
+            "actual_transfer_bs": 0,
+            "actual_zelle_usd": 0,
+            "actual_usdt_usd": 0,
+        },
+    )
+
+    res = client.get(f"/api/pos/shifts/{shift_id}/flow.pdf")
+    assert res.status_code == 200, res.text
+    assert res.headers["content-type"].startswith("application/pdf")
+    assert res.content.startswith(b"%PDF")
+    doc = fitz.open(stream=res.content, filetype="pdf")
+    text = "".join(page.get_text() for page in doc)
+    assert "FLUJO DE CAJA DEL TURNO" in text
+    assert "TK-FLOW-0001" in text
+    assert "APERTURA" in text
