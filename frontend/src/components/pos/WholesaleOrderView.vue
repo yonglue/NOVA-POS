@@ -1,6 +1,5 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { AlertCircle } from 'lucide-vue-next';
 import PosCartTable from './PosCartTable.vue';
 import PosHeader from './PosHeader.vue';
 import PosTopBar from './PosTopBar.vue';
@@ -413,17 +412,6 @@ const submit = async () => {
       @open-help="$emit('open-help')"
       @confirm-exit="requestExit"
     />
-
-    <!-- 操作路径内的常驻防错提示：不是装饰，提交前必须满足 -->
-    <div
-      class="flex h-8 shrink-0 items-center gap-2 border-b border-wholesale/20 bg-wholesale/5 px-4 text-[10px] font-black text-wholesale"
-      data-testid="wholesale-mode-banner"
-    >
-      <AlertCircle :size="13" class="shrink-0" />
-      <span class="truncate">
-        {{ $tv('Pedido a crédito · Cliente obligatorio · Precios al mayor') }}
-      </span>
-    </div>
 
     <!-- 客户选择在左，商品搜索在右；整组宽度与商品明细框一致 -->
     <PosTopBar

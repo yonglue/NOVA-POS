@@ -1773,7 +1773,6 @@ export const PHRASEBOOK = {
   "Venta al mayor · Crédito": { zh: "批发 · 赊账", en: "Wholesale · Credit", es: "Venta al mayor · Crédito" },
   "Precio al detal": { zh: "零售价", en: "Retail price", es: "Precio al detal" },
   "Precio al mayor": { zh: "批发价", en: "Wholesale price", es: "Precio al mayor" },
-  "Pedido a crédito · Cliente obligatorio · Precios al mayor": { zh: "赊账订单 · 必须选择客户 · 批发价", en: "Credit order · Client required · Wholesale prices", es: "Pedido a crédito · Cliente obligatorio · Precios al mayor" },
   "¿Abrir el modo Mayor?": { zh: "打开批发模式？", en: "Open Wholesale mode?", es: "¿Abrir el modo Mayor?" },
   "El carrito de Detal se conservará. El pedido al mayor se maneja por separado.": { zh: "零售购物车会保留，批发订单单独处理。", en: "The retail cart is kept; the wholesale order is handled separately.", es: "El carrito de Detal se conservará. El pedido al mayor se maneja por separado." },
   "Abrir Mayor": { zh: "打开批发", en: "Open Wholesale", es: "Abrir Mayor" },

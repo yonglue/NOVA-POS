@@ -12,7 +12,7 @@
 ### 2026-11-21 Detal / Mayor 辨识度与 E2E 收口
 - 抽出 `PosCartSummary`：Detal / Mayor 的 `artículos` 摘要统一 `h-10`、`text-[11px]`、`tabular-nums`、同 padding 与字重，只保留模式色差异。
 - 新增常驻模式徽标：Detal 蓝、Mayor 琥珀；新增独立 `wholesale` / `wholesale-hover` / `wholesale-soft` 色 token，Mayor 不再借用 `warning` 语义。
-- 防错路径：Mayor 顶栏下常驻“赊账 · 客户必选 · 批发价”提示；预览区显式显示 `Precio al detal` / `Precio al mayor`；Mayor CTA 改 `Confirmar pedido a crédito`。
+- 防错路径：预览区显式显示 `Precio al detal` / `Precio al mayor`；Mayor CTA 改 `Confirmar pedido a crédito`。按反馈移除 Mayor 顶部“赊账 · 客户必选 · 批发价”提示条。
 - Detal 有商品时切 Mayor 增加二次确认，购物车保留；Mayor 返回 Detal 继续走原有退出确认。
 - 修复 A4 预览空白页：弹窗不再直接 `location.replace(blob:)`，改为在 `about:blank` 中挂同源 iframe 加载 PDF。
 - E2E 收口：4 个 spec 的 `API_BASE` 改用 `PW_API_BASE`（CI 后端起在 8001）；主题切换、移动端 4 Tab + 头像入口、ListEndHint 空态、POS 支付面板、采购收货、财务开支卡、流水空态等选择器按当前 UI 更新。
