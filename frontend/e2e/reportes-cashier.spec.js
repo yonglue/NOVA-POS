@@ -205,4 +205,22 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await expect(page.locator('body')).toContainText('Caja abierta');
     await expect(page.locator('[data-testid="pos-shift-pending-dot"]')).toHaveCount(0);
   });
+
+  test('管理员后台代管：选中收银员钱箱补备用金，归属人不变', async ({ page }) => {
+    await login(page, ADMIN);
+    await page.click('[data-testid="nav-cash_register"]');
+    const selector = page.locator('[data-testid="admin-open-shift-select"]');
+    await expect(selector).toBeVisible();
+
+    const cashier2Option = selector.locator('option').filter({ hasText: 'e2e_report_cashier2' });
+    const cashier2Value = await cashier2Option.getAttribute('value');
+    await selector.selectOption(cashier2Value);
+    await expect(page.locator('body')).toContainText('Turno de e2e_report_cashier2');
+
+    await page.locator('[data-testid="admin-shift-opening-usd"]').fill('6');
+    await page.getByRole('button', { name: 'Actualizar fondo', exact: true }).click();
+    await expect(page.locator('body')).toContainText('Fondo actualizado');
+    await expect(page.locator('body')).toContainText('Turno de e2e_report_cashier2');
+    await expect(selector).toHaveValue(cashier2Value);
+  });
 });

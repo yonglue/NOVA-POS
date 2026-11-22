@@ -574,6 +574,36 @@ def _shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) ->
     }
 
 
+def _actual_map(payload: ShiftClosePayload) -> dict:
+    return {
+        "cashUsd": payload.actual_cash_usd,
+        "cashBs": payload.actual_cash_bs,
+        "cardPos": payload.actual_card_pos_bs,
+        "pagoMovil": payload.actual_pago_movil_bs,
+        "transfer": payload.actual_transfer_bs,
+        "zelle": payload.actual_zelle_usd,
+        "usdt": payload.actual_usdt_usd,
+    }
+
+
+def _validate_actual_channels(session: Session, shift: CashRegisterSession, actual_map: dict) -> dict:
+    """校验关班实盘；返回已经填写的渠道金额。"""
+    preview = shifts.build_shift_summary(session, shift)
+    expected = preview["expected_cash_drawer"]
+    missing = []
+    for key, value in actual_map.items():
+        if value is not None:
+            continue
+        if key in ("cashUsd", "cashBs") or abs(float(expected.get(key, 0) or 0)) > 0.005:
+            missing.append(key)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Faltan canales por contar: {', '.join(missing)}",
+        )
+    return {key: float(value or 0) for key, value in actual_map.items()}
+
+
 @router.get("/api/pos/shifts/current")
 def get_current_shift(
     session: Session = Depends(get_session),
@@ -692,30 +722,7 @@ def close_current_shift(
     if not shift:
         raise HTTPException(status_code=404, detail="No hay una caja abierta")
 
-    actual_map = {
-        "cashUsd": payload.actual_cash_usd,
-        "cashBs": payload.actual_cash_bs,
-        "cardPos": payload.actual_card_pos_bs,
-        "pagoMovil": payload.actual_pago_movil_bs,
-        "transfer": payload.actual_transfer_bs,
-        "zelle": payload.actual_zelle_usd,
-        "usdt": payload.actual_usdt_usd,
-    }
-    preview = shifts.build_shift_summary(session, shift)
-    expected = preview["expected_cash_drawer"]
-    missing = []
-    for key, value in actual_map.items():
-        if value is not None:
-            continue
-        if key in ("cashUsd", "cashBs") or abs(float(expected.get(key, 0) or 0)) > 0.005:
-            missing.append(key)
-    if missing:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Faltan canales por contar: {', '.join(missing)}",
-        )
-
-    actuals = {key: float(value or 0) for key, value in actual_map.items()}
+    actuals = _validate_actual_channels(session, shift, _actual_map(payload))
     shift, summary = shifts.close_shift(
         session,
         shift,
@@ -734,6 +741,142 @@ def close_current_shift(
         "SHIFT_CLOSE",
         f"Cierre de caja #{shift.id}, sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
         f"real ${float(actuals['cashUsd']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}",
+    )
+    return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
+
+
+def _open_shift_for_management(session: Session, shift_id: int) -> CashRegisterSession:
+    shift = session.get(CashRegisterSession, shift_id)
+    if not shift:
+        raise HTTPException(status_code=404, detail="Turno no encontrado")
+    if shift.status != "OPEN":
+        raise HTTPException(status_code=409, detail="El turno ya está cerrado")
+    return shift
+
+
+@router.get("/api/pos/shifts/open")
+def list_open_shifts(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:report")),
+):
+    """后台查看所有进行中的收银钱箱，供管理员代管选择。"""
+    records = session.exec(
+        select(CashRegisterSession)
+        .where(CashRegisterSession.status == "OPEN")
+        .order_by(CashRegisterSession.id.asc())
+    ).all()
+    return {
+        "shifts": [
+            {
+                "id": record.id,
+                "operator": record.operator,
+                "opened_by": record.opened_by,
+                "opened_at": record.opened_at,
+                "opening_float_usd": round(float(record.opening_float_usd or 0), 2),
+                "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
+                "opened_automatically": bool(record.opened_automatically),
+                "opening_float_pending": bool(record.opening_float_pending),
+            }
+            for record in records
+        ],
+    }
+
+
+@router.post("/api/pos/shifts/{shift_id}/opening-float")
+def proxy_set_shift_opening_float(
+    shift_id: int,
+    payload: ShiftOpeningFloatPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员代收银员补录/修改期初备用金，钱箱归属不变。"""
+    shift = _open_shift_for_management(session, shift_id)
+    owner = shift.operator or shift.opened_by
+    shifts.update_opening_float(
+        session,
+        shift,
+        float(payload.opening_float_usd) if payload.opening_float_usd is not None else None,
+        float(payload.opening_float_bs) if payload.opening_float_bs is not None else None,
+        payload.notes,
+    )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_OPENING_FLOAT_PROXY",
+        f"Caja #{shift.id} de {owner}: fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}; "
+        f"ejecutado por {actor.username}",
+    )
+    return _shift_payload(session, shift)
+
+
+@router.post("/api/pos/shifts/{shift_id}/movements")
+def proxy_create_shift_movement(
+    shift_id: int,
+    payload: CashMovementPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员代收银员登记现金流动，钱箱归属不变。"""
+    shift = _open_shift_for_management(session, shift_id)
+    owner = shift.operator or shift.opened_by
+    movement = shifts.add_movement(
+        session,
+        shift,
+        movement_type=payload.movement_type,
+        amount=float(payload.amount),
+        currency=payload.currency,
+        exchange_rate=float(payload.exchange_rate or shift.bcv_rate_snapshot),
+        reference=payload.reference,
+        notes=payload.notes,
+        created_by=actor.username,
+    )
+    session.commit()
+    session.refresh(movement)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_CASH_MOVEMENT_PROXY",
+        f"Caja #{shift.id} de {owner}: {movement.movement_type} {float(movement.amount):.2f} {movement.currency}; "
+        f"ejecutado por {actor.username}",
+    )
+    return movement
+
+
+@router.post("/api/pos/shifts/{shift_id}/close")
+def proxy_close_shift(
+    shift_id: int,
+    payload: ShiftClosePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员代收银员关班；closed_by 记实际操作人，operator 保持原收银员。"""
+    shift = _open_shift_for_management(session, shift_id)
+    owner = shift.operator or shift.opened_by
+    actuals = _validate_actual_channels(session, shift, _actual_map(payload))
+    shift, summary = shifts.close_shift(
+        session,
+        shift,
+        actor_name=actor.username,
+        operator_name=owner,
+        actuals=actuals,
+        notes=payload.notes,
+        authorized_by=payload.authorized_by,
+        difference_reason=payload.difference_reason,
+    )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_CLOSE_PROXY",
+        f"Cierre de caja #{shift.id} de {owner}; sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
+        f"real ${float(actuals['cashUsd']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}; "
+        f"ejecutado por {actor.username}",
     )
     return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
 

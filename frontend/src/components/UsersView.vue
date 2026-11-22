@@ -680,6 +680,7 @@ const permissionGroups = computed(() => {
         { key: "financial:view", label: localize("Ver finanzas") },
         { key: "financial:manage", label: localize("Gestionar gastos") },
         { key: "shift:report", label: localize("Cierre de caja (Z)") },
+        { key: "shift:manage", label: localize("Gestionar cajas y turnos de otros usuarios") },
         { key: "transactions:history", label: localize("Historial de movimientos") },
         { key: "payroll:view", label: localize("Consultar nómina") },
         { key: "payroll:manage", label: localize("Gestionar nómina") },

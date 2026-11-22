@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-22（后台代管钱箱）
+后台 Caja 增加“代管未关班”闭环，同时保持收银员固定钱箱：
+- 新增 `GET /api/pos/shifts/open` 列出所有 OPEN 班次；新增 `POST /shifts/{id}/opening-float`、`/movements`、`/close`。
+- 代操作需要新权限 `shift:manage`；`shift:report` 仍只读，admin/super_admin 角色自动具备。
+- 代关时 `closed_by` 记管理员，`operator` 保持原收银员；补备用金、现金流动、关班分别写 `SHIFT_*_PROXY` 审计，并记录归属人与执行人。
+- 后台 Caja 操作页增加 OPEN 班次选择器，选中后复用理论账/实盘/流水面板；无 OPEN 时提示从收银员 POS 开班，不再误开管理员自己的钱箱。
+验证：班次测试 `12 passed`；后端全量 `360 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E `7 passed (32.1s)`（新增后台代管用例）；迁移 `c1d2e3f4a5b6` 已应用到本地业务库，现有经理账号补齐 `shift:manage`。
+
 ## 2026-11-22（显式开班与备用金待补）
 班次口径从“第一笔销售静默自动开班”改为“显式开班为主、自动开班只兜底”：
 - `CashRegisterSession` 新增 `opened_automatically`、`opening_float_pending`；迁移 `a8b9c0d1e2f3`（接 `f7b8c9d0e1a2`）。

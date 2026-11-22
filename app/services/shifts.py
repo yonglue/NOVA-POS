@@ -254,6 +254,7 @@ def close_shift(
     notes: str = "",
     authorized_by: str = "",
     difference_reason: str = "",
+    operator_name: Optional[str] = None,
 ) -> tuple[CashRegisterSession, dict]:
     if shift.status != "OPEN":
         raise HTTPException(status_code=409, detail="La caja ya está cerrada")
@@ -289,7 +290,8 @@ def close_shift(
     shift.actual_transfer_bs = float(actuals.get("transfer", 0))
     shift.actual_zelle = float(actuals.get("zelle", 0))
     shift.actual_usdt = float(actuals.get("usdt", 0))
-    shift.operator = actor_name
+    # 代关时钱箱仍归原收银员；operator 不因管理员操作而转移。
+    shift.operator = operator_name or actor_name
     shift.closed_by = actor_name
     shift.authorized_by = (authorized_by or "").strip()
     shift.difference_reason = (difference_reason or "").strip()

@@ -20,7 +20,7 @@ ALL_PERMISSIONS = [
     "quotations:export", "procurement:view",
     "procurement:create", "procurement:receive", "procurement:cancel",
     "procurement:pay", "procurement:suppliers", "procurement:manage",
-    "financial:view", "financial:manage", "shift:report", "transactions:history",
+    "financial:view", "financial:manage", "shift:report", "shift:manage", "transactions:history",
     "data:cost_view", "data:profit_view",
     "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage",
     "payroll:view", "payroll:manage"

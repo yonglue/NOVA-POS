@@ -15,36 +15,62 @@
 
     <!-- Tab 1: 钱箱 / 班次 -->
     <div v-if="activeTab === 'operation'" class="space-y-6">
+      <div v-if="canManageShifts" class="bg-surface p-4 rounded-xl border border-line shadow-sm flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p class="text-xs font-bold uppercase text-muted">{{ $tv("Gestionar turno de otro cajero") }}</p>
+          <p class="text-xs text-muted mt-1">{{ $tv("El operador responsable no cambia; cada acción queda auditada con el usuario que la ejecuta.") }}</p>
+        </div>
+        <div class="min-w-[20rem]">
+          <BaseLabel>{{ $tv("Turno abierto") }}</BaseLabel>
+          <select
+            v-model.number="selectedShiftId"
+            data-testid="admin-open-shift-select"
+            class="h-9 w-full rounded border border-line bg-surface px-2 text-sm text-primary"
+            @change="loadSelectedShift(true)"
+          >
+            <option :value="null" disabled>{{ $tv("No hay turnos abiertos") }}</option>
+            <option v-for="s in openShifts" :key="s.id" :value="s.id">
+              #{{ s.id }} · {{ s.operator }} · {{ s.opened_at }}{{ s.opening_float_pending ? ' · ' + $tv("Fondo pendiente") : '' }}
+            </option>
+          </select>
+        </div>
+      </div>
+
       <!-- 开班状态 -->
       <div class="bg-surface p-5 rounded-xl border border-line shadow-sm flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p class="text-xs font-bold uppercase" :class="shiftData ? 'text-success' : 'text-muted'">
-            {{ shiftData ? $tv('Caja abierta') : $tv('Caja cerrada') }}<span v-if="shiftData"> #{{ shiftData.shift.id }}</span>
+          <p class="text-xs font-bold uppercase" :class="shiftData ? (shiftData.shift.opening_float_pending ? 'text-warning' : 'text-success') : 'text-muted'">
+            {{ shiftData ? (shiftData.shift.opening_float_pending ? $tv('Caja abierta · fondo pendiente') : $tv('Caja abierta')) : canManageShifts ? $tv('Sin turnos abiertos') : $tv('Caja cerrada') }}<span v-if="shiftData"> #{{ shiftData.shift.id }}</span>
           </p>
           <h3 class="text-lg font-black text-primary mt-0.5">
-            {{ shiftData ? $tv('Turno de') + ' ' + (shiftData.shift.opened_by || shiftData.shift.operator) : $tv('Abrir un nuevo turno') }}
+            {{ shiftData ? $tv('Turno de') + ' ' + (shiftData.shift.opened_by || shiftData.shift.operator) : canManageShifts ? $tv('No hay cajas abiertas') : $tv('Abrir un nuevo turno') }}
           </h3>
           <p class="text-xs text-muted mt-1">
             <template v-if="shiftData">{{ shiftData.shift.opened_at }} · {{ formatMoney(shiftData.shift.opening_float_usd) }} + Bs {{ formatNumber(shiftData.shift.opening_float_bs, 2) }}</template>
+            <template v-else-if="canManageShifts">{{ $tv('Abra la caja desde el POS del cajero; aquí solo se gestionan turnos ya abiertos.') }}</template>
             <template v-else>{{ $tv('Ingrese el fondo inicial.') }}</template>
           </p>
         </div>
-        <div class="flex flex-wrap items-end gap-2">
+        <div v-if="shiftData || !canManageShifts" class="flex flex-wrap items-end gap-2">
           <div class="w-28">
             <BaseLabel>{{ $tv('Fondo USD') }}</BaseLabel>
-            <BaseInput v-model.number="openingFloatUsd" type="number" step="0.01" min="0" test-id="shift-opening-usd" />
+            <BaseInput v-model.number="openingFloatUsd" type="number" step="0.01" min="0" data-testid="admin-shift-opening-usd" />
           </div>
           <div class="w-32">
             <BaseLabel>{{ $tv('Fondo Bs') }}</BaseLabel>
-            <BaseInput v-model.number="openingFloatBs" type="number" step="0.01" min="0" test-id="shift-opening-bs" />
+            <BaseInput v-model.number="openingFloatBs" type="number" step="0.01" min="0" data-testid="admin-shift-opening-bs" />
           </div>
           <AppButton v-if="shiftData" variant="secondary" size="sm" :loading="isOpening" @click="saveOpeningFloat">{{ $tv('Actualizar fondo') }}</AppButton>
           <AppButton v-else variant="primary" size="md" :loading="isOpening" @click="openShift">{{ $tv('Abrir caja') }}</AppButton>
         </div>
       </div>
 
+      <div v-if="shiftData?.shift?.opening_float_pending" data-testid="admin-shift-float-pending" class="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning">
+        {{ $tv("Turno abierto automáticamente. Registre el fondo de caja antes de cerrar.") }}
+      </div>
+
       <div v-if="!shiftData" class="bg-surface p-10 rounded-xl border border-dashed border-line text-center text-muted">
-        {{ $tv('Abra un turno para comenzar.') }}
+        {{ canManageShifts ? $tv('No hay turnos OPEN para gestionar.') : $tv('Abra un turno para comenzar.') }}
       </div>
 
       <div v-else class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
@@ -423,8 +449,11 @@ import { formatMoney, formatNumber } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { localize } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
 
 const { showToast } = useNotifications();
+const { hasPermission } = usePermissions();
+const canManageShifts = computed(() => hasPermission("shift:manage"));
 
 // 现金抽屉差额（实际 - 系统），历史表与明细共用
 const cashDiff = (record) =>
@@ -484,6 +513,8 @@ const tabClass = (tab) => [
 
 const theoretical = ref(null);
 const shiftData = ref(null);
+const openShifts = ref([]);
+const selectedShiftId = ref(null);
 const isSubmitting = ref(false);
 const isOpening = ref(false);
 const isAddingMovement = ref(false);
@@ -581,13 +612,49 @@ const applyShiftData = (data) => {
   }
 };
 
-const fetchShift = async () => {
+const resetCount = () => {
+  channels.value.forEach((c) => (actualValues.value[c.key] = null));
+  authorizedBy.value = "";
+};
+
+const fetchOpenShifts = async () => {
+  const res = await apiFetch("/api/pos/shifts/open");
+  if (!res.ok) throw new Error(await readApiError(res));
+  const data = await res.json();
+  openShifts.value = data.shifts || [];
+  if (!openShifts.value.some((s) => s.id === selectedShiftId.value)) {
+    selectedShiftId.value = openShifts.value[0]?.id ?? null;
+  }
+};
+
+const loadSelectedShift = async (resetActual = false) => {
+  if (!selectedShiftId.value) {
+    applyShiftData(null);
+    if (resetActual) resetCount();
+    return;
+  }
   try {
+    const res = await apiFetch(`/api/pos/shifts/${selectedShiftId.value}/summary`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    applyShiftData(await res.json());
+    if (resetActual) resetCount();
+  } catch (e) {
+    showToast(e.message || "Error al cargar el turno", "error");
+  }
+};
+
+const fetchShift = async (resetActual = false) => {
+  try {
+    if (canManageShifts.value) {
+      await fetchOpenShifts();
+      await loadSelectedShift(resetActual);
+      return;
+    }
     const res = await apiFetch("/api/pos/shifts/current");
     if (res.ok) applyShiftData(await res.json());
     else showToast(await readApiError(res), "error");
   } catch (e) {
-    showToast("Error al cargar el turno", "error");
+    showToast(e.message || "Error al cargar el turno", "error");
   }
 };
 
@@ -611,9 +678,15 @@ const openShift = async () => {
 };
 
 const saveOpeningFloat = async () => {
+  if (canManageShifts.value && !selectedShiftId.value) {
+    return showToast("Seleccione un turno abierto", "error");
+  }
   isOpening.value = true;
   try {
-    const res = await apiFetch("/api/pos/shifts/current/opening-float", {
+    const url = canManageShifts.value
+      ? `/api/pos/shifts/${selectedShiftId.value}/opening-float`
+      : "/api/pos/shifts/current/opening-float";
+    const res = await apiFetch(url, {
       method: "POST",
       body: JSON.stringify({
         opening_float_usd: Number(openingFloatUsd.value) || 0,
@@ -623,7 +696,7 @@ const saveOpeningFloat = async () => {
     if (!res.ok) return showToast(await readApiError(res), "error");
     applyShiftData(await res.json());
     showToast("Fondo actualizado", "success");
-    await fetchShift();
+    await fetchShift(false);
   } finally {
     isOpening.value = false;
   }
@@ -633,9 +706,15 @@ const addMovement = async () => {
   if (!movementForm.value.amount || Number(movementForm.value.amount) <= 0) {
     return showToast("Indique un monto positivo", "error");
   }
+  if (canManageShifts.value && !selectedShiftId.value) {
+    return showToast("Seleccione un turno abierto", "error");
+  }
   isAddingMovement.value = true;
   try {
-    const res = await apiFetch("/api/pos/shifts/current/movements", {
+    const url = canManageShifts.value
+      ? `/api/pos/shifts/${selectedShiftId.value}/movements`
+      : "/api/pos/shifts/current/movements";
+    const res = await apiFetch(url, {
       method: "POST",
       body: JSON.stringify({
         movement_type: movementForm.value.movement_type,
@@ -646,7 +725,7 @@ const addMovement = async () => {
     });
     if (!res.ok) return showToast(await readApiError(res), "error");
     movementForm.value = { movement_type: "CASH_IN", amount: null, currency: "USD" };
-    await fetchShift();
+    await fetchShift(false);
     showToast("Movimiento registrado", "success");
   } finally {
     isAddingMovement.value = false;
@@ -749,7 +828,7 @@ const totalDiffLabel = computed(() => {
 });
 const needsAuthorization = computed(() => totalDiffStatus.value === "error" && !authorizedBy.value.trim());
 const canSubmit = computed(() => {
-  if (!shiftData.value || !theoretical.value || isSubmitting.value || needsAuthorization.value) return false;
+  if (!shiftData.value || !theoretical.value || shiftData.value.shift?.opening_float_pending || isSubmitting.value || needsAuthorization.value) return false;
   return channels.value
     .filter((c) => c.key === "cashUsd" || c.key === "cashBs" || Math.abs(Number(c.expected || 0)) > 0.005)
     .every((c) => isCounted(c.key));
@@ -774,7 +853,10 @@ const submitArqueo = async () => {
       notes: authNote,
     };
 
-    const res = await apiFetch("/api/pos/shifts/current/close", {
+    const closeUrl = canManageShifts.value
+      ? `/api/pos/shifts/${selectedShiftId.value}/close`
+      : "/api/pos/shifts/current/close";
+    const res = await apiFetch(closeUrl, {
       method: "POST",
       body: JSON.stringify(payload)
     });
@@ -786,7 +868,9 @@ const submitArqueo = async () => {
       channels.value.forEach((c) => (actualValues.value[c.key] = null));
       shiftData.value = null;
       theoretical.value = null;
-      await fetchShift();
+      selectedShiftId.value = null;
+      resetCount();
+      await fetchShift(true);
       await fetchHistory();
       if (data.shift?.id) openShiftPdf(data.shift.id);
     } else {
@@ -801,7 +885,7 @@ const submitArqueo = async () => {
 };
 
 onMounted(() => {
-  fetchShift();
+  fetchShift(true);
   fetchFiadoOrders();
   fetchHistory();
 });

@@ -47,6 +47,7 @@ export const ROLE_TEMPLATES = Object.freeze({
     "data:cost_view",
     "data:profit_view",
     "shift:report",
+    "shift:manage",
     "transactions:history",
     "settings:manage",
     "settings:rate_manage",

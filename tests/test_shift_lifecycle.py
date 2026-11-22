@@ -484,3 +484,94 @@ def test_auto_open_shift_pending_float_blocks_close(client: TestClient, session:
         assert closed.json()["shift"]["opening_float_pending"] is False
     finally:
         app.dependency_overrides[get_current_actor] = original
+
+
+def test_manager_can_proxy_open_shift_without_changing_owner(client: TestClient, session: Session):
+    """后台代管：可代补期初、代记现金、代关班；钱箱仍归收银员，操作人单独留痕。"""
+    from app.deps import get_current_actor, Actor
+    from app.main import app
+    from app.models import AuditLog, CashMovement
+    from app.services import shifts
+    from sqlmodel import select
+
+    proxy_shift = shifts.ensure_open_shift(session, "cashier_proxy")
+    session.commit()
+    assert proxy_shift.opening_float_pending is True
+
+    original = app.dependency_overrides[get_current_actor]
+    try:
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="manager_proxy", role="manager", permissions=["shift:report", "shift:manage"]
+        )
+        listed = client.get("/api/pos/shifts/open")
+        assert listed.status_code == 200, listed.text
+        ids = {row["id"] for row in listed.json()["shifts"]}
+        assert proxy_shift.id in ids
+
+        detail = client.get(f"/api/pos/shifts/{proxy_shift.id}/summary")
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["shift"]["operator"] == "cashier_proxy"
+
+        updated = client.post(
+            f"/api/pos/shifts/{proxy_shift.id}/opening-float",
+            json={"opening_float_usd": 12, "opening_float_bs": 0},
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["shift"]["opening_float_pending"] is False
+        assert updated.json()["shift"]["operator"] == "cashier_proxy"
+
+        movement = client.post(
+            f"/api/pos/shifts/{proxy_shift.id}/movements",
+            json={"movement_type": "CASH_IN", "amount": 5, "currency": "USD"},
+        )
+        assert movement.status_code == 200, movement.text
+        stored_movement = session.exec(
+            select(CashMovement).where(CashMovement.shift_id == proxy_shift.id)
+        ).one()
+        assert stored_movement.created_by == "manager_proxy"
+
+        closed = client.post(
+            f"/api/pos/shifts/{proxy_shift.id}/close",
+            json={
+                "actual_cash_usd": 17,
+                "actual_cash_bs": 0,
+                "actual_card_pos_bs": 0,
+                "actual_pago_movil_bs": 0,
+                "actual_transfer_bs": 0,
+                "actual_zelle_usd": 0,
+                "actual_usdt_usd": 0,
+                "notes": "Cierre por supervisor",
+            },
+        )
+        assert closed.status_code == 200, closed.text
+        assert closed.json()["shift"]["status"] == "CLOSED"
+        assert closed.json()["shift"]["operator"] == "cashier_proxy"
+        assert closed.json()["shift"]["closed_by"] == "manager_proxy"
+        assert closed.json()["difference_usd"] == 0
+
+        actions = session.exec(
+            select(AuditLog.action).where(
+                AuditLog.username == "manager_proxy",
+                AuditLog.action.in_(
+                    ["SHIFT_OPENING_FLOAT_PROXY", "SHIFT_CASH_MOVEMENT_PROXY", "SHIFT_CLOSE_PROXY"]
+                ),
+            )
+        ).all()
+        assert set(actions) == {
+            "SHIFT_OPENING_FLOAT_PROXY",
+            "SHIFT_CASH_MOVEMENT_PROXY",
+            "SHIFT_CLOSE_PROXY",
+        }
+
+        # 只有收银员权限不能看全部班次，也不能代操作
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="cashier_proxy", role="staff", permissions=["pos:checkout"]
+        )
+        assert client.get("/api/pos/shifts/open").status_code == 403
+        denied = client.post(
+            f"/api/pos/shifts/{proxy_shift.id}/opening-float",
+            json={"opening_float_usd": 1, "opening_float_bs": 0},
+        )
+        assert denied.status_code == 403
+    finally:
+        app.dependency_overrides[get_current_actor] = original
