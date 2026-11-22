@@ -12,12 +12,13 @@ from app.i18n import t
 from fastapi.responses import StreamingResponse
 import io
 from app.services.client_statement_pdf import generate_client_statement
-from sqlalchemy import or_, func, func
+from sqlalchemy import and_, or_, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 import re
 
 from app.database import get_session
+from app.services.search import search_clauses
 from app.deps import Actor, get_current_actor, RequirePermission 
 from app.models import (
     Client,
@@ -117,33 +118,10 @@ def get_clients_paginated(
     
     # 1. 搜索过滤
     if q:
-        from sqlalchemy import func
-        # 1. 原始模式 (正常模糊匹配)
-        pattern = f"%{q}%"
-        
-        # 2. 清洗模式 (去除用户输入中的 - 和 空格，全部转小写)
-        clean_q = q.replace("-", "").replace(" ", "").lower()
-        clean_pattern = f"%{clean_q}%"
-        
-        # 对数据库字段也进行同等清洗的 SQL 表达式
-        clean_code = func.lower(func.replace(func.replace(Client.client_code, "-", ""), " ", ""))
-        clean_phone = func.lower(func.replace(func.replace(Client.phone, "-", ""), " ", ""))
-        clean_rif = func.lower(func.replace(func.replace(Client.rif_or_cedula, "-", ""), " ", ""))
-        
-        search_cond = or_(
-            # 常规匹配
-            Client.name.ilike(pattern),
-            Client.client_code.ilike(pattern),
-            Client.phone.ilike(pattern),
-            Client.store_name.ilike(pattern),
-            Client.rif_or_cedula.ilike(pattern),
-            
-            # 🌟 终极智能匹配：忽略横杠和空格
-            clean_code.like(clean_pattern),
-            clean_phone.like(clean_pattern),
-            clean_rif.like(clean_pattern)
-        )
-        base_query = base_query.where(search_cond)
+        # 统一搜索：换行/横杠/重音都不影响（「J-12345678」可搜「j12345678」）
+        clauses = search_clauses(Client, q)
+        if clauses:
+            base_query = base_query.where(and_(*clauses))
 
     # 2. 状态过滤
     if status == "DEBT":
@@ -163,12 +141,45 @@ def get_clients_paginated(
     debt_count_query = select(func.count(Client.id)).where(Client.debt > 0)
     debt_client_count = session.exec(debt_count_query).one()
 
-    # 5. 分页查询
-    query = base_query.order_by(Client.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    # 5. 分页查询：老板视图优先把欠款最多的客户排在最前
+    query = (
+        base_query.order_by(Client.debt.desc(), Client.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
     clients = session.exec(query).all()
 
+    # 6. 最近付款日期：按 client_id 聚合；老数据没有 client_id 时回退到姓名
+    client_ids = [c.id for c in clients if c.id is not None]
+    client_names = [c.name for c in clients if c.name]
+    last_payment_by_id = {}
+    last_payment_by_name = {}
+    if client_ids:
+        rows = session.exec(
+            select(ClientPaymentRecord.client_id, func.max(ClientPaymentRecord.timestamp))
+            .where(ClientPaymentRecord.client_id.in_(client_ids))
+            .group_by(ClientPaymentRecord.client_id)
+        ).all()
+        last_payment_by_id = {int(cid): ts for cid, ts in rows if cid is not None}
+    if client_names:
+        rows = session.exec(
+            select(ClientPaymentRecord.client_name, func.max(ClientPaymentRecord.timestamp))
+            .where(ClientPaymentRecord.client_name.in_(client_names))
+            .group_by(ClientPaymentRecord.client_name)
+        ).all()
+        last_payment_by_name = {name: ts for name, ts in rows if name}
+
+    items = []
+    for client in clients:
+        item = client.model_dump()
+        last_payment = last_payment_by_id.get(client.id) or last_payment_by_name.get(client.name)
+        item["last_payment_date"] = (
+            last_payment.strftime("%Y-%m-%d") if last_payment else None
+        )
+        items.append(item)
+
     return {
-        "items": clients,
+        "items": items,
         "total": total_items,
         "total_debt": float(total_debt),
         "debt_client_count": debt_client_count
@@ -380,10 +391,13 @@ def delete_client(
     if payment_ids:
         for allocation in session.exec(select(ClientPaymentAllocation).where(ClientPaymentAllocation.payment_id.in_(payment_ids))).all():
             session.delete(allocation)
+        # 先落核销删除，避免 FK 在同一次 flush 里先删主档。
+        session.flush()
     for order in client_orders:
         session.delete(order)
     for payment in payments:
         session.delete(payment)
+    session.flush()
     session.delete(client)
     session.commit()
     log_action(

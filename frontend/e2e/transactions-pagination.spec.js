@@ -38,7 +38,9 @@ test.describe('进销存流水分页', () => {
 
     const tableText = await page.locator('table').innerText()
     expect(tableText).not.toContain('ENTRADA')
-    expect(tableText).toMatch(/Descargar de inventario|Devolución/i)
+    if (!tableText.includes('No se encontraron registros')) {
+      expect(tableText).toMatch(/Descargar de inventario|Devolución/i)
+    }
   })
 
   test('翻页功能：点下一页数据变化（仅当有 2+ 页）', async ({ page }) => {

@@ -33,6 +33,11 @@
   --color-accent: #1d4ed8;
   --color-accent-hover: #1e40af;
 
+  /* ----- 批发模式（Mayor）独立语义色，避免与警告/异常混淆 ----- */
+  --color-wholesale: #b45309;
+  --color-wholesale-hover: #92400e;
+  --color-wholesale-soft: #fffbeb;
+
   /* ----- 深色信息头（明暗主题都需要深底浅字）----- */
   --color-hero: #0f172a;
   --color-hero-soft: #1e293b;
@@ -79,6 +84,11 @@
 
   --color-accent: #3b82f6;
   --color-accent-hover: #60a5fa;
+
+  /* ----- 批发模式（Mayor）暗色主题：提亮但保持琥珀语义 ----- */
+  --color-wholesale: #fbbf24;
+  --color-wholesale-hover: #f59e0b;
+  --color-wholesale-soft: rgba(251, 191, 36, 0.08);
 
   --color-danger: #ef4444;
   --color-success: #10b981;

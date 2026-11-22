@@ -39,11 +39,13 @@
         />
       </div>
 
+      <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs flex flex-col">
       <BaseTable
+        embedded
         :columns="columns"
-        :data="filteredQuotations"
+        :data="paginatedQuotations"
         :emptyText="activeTab === 'pending' ? $tv('No hay cotizaciones pendientes') : $tv('No hay historial de cotizaciones')"
-        minWidth="min-w-[900px]"
+        minWidth="min-w-[760px]"
       >
         <template #cell-quotation_no="{ row }">
           <span class="font-mono font-bold text-accent dark:text-accent">{{ row.quotation_no }}</span>
@@ -55,8 +57,8 @@
 
         <template #cell-total_usd="{ row }">
           <div class="text-right">
-            <div class="font-mono font-black text-primary">$ {{ row.total_usd.toFixed(2) }}</div>
-            <div class="text-[10px] text-muted font-mono">Bs. {{ row.total_bs.toFixed(2) }}</div>
+            <div class="font-mono font-black text-primary">{{ formatMoney(row.total_usd) }}</div>
+            <div class="text-[10px] text-muted font-mono">{{ formatBsAmount(row.total_bs) }}</div>
           </div>
         </template>
 
@@ -69,12 +71,12 @@
             {{ $tv('Convertida') }}
           </span>
           <span v-else class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-warning/10 text-warning ">
-            Pendiente
+            {{ $tv('Pendiente') }}
           </span>
         </template>
 
         <template #cell-action="{ row }">
-          <div class="flex items-center justify-center gap-2" @click.stop>
+          <div class="flex items-center justify-center gap-1" @click.stop>
             <AppButton
               v-if="activeTab === 'pending'"
               variant="ghost"
@@ -89,15 +91,22 @@
               variant="ghost"
               size="xs"
               icon-only
-              :icon="FileText"
-              :tooltip="$tv('Descargar PDF')"
-              @click="downloadPdf(row)"
+              :icon="Eye"
+              :tooltip="$tv('Vista previa')"
+              @click="previewPdf(row)"
             />
             <AppButton
               variant="ghost"
               size="xs"
               icon-only
-              class="text-danger hover:bg-danger/10"
+              :icon="FileText"
+              :tooltip="$tv('Descargar PDF')"
+              @click="downloadPdf(row)"
+            />
+            <AppButton
+              variant="danger-soft"
+              size="xs"
+              icon-only
               write-action
               :icon="Trash2"
               :tooltip="$tv('Eliminar')"
@@ -106,6 +115,23 @@
           </div>
         </template>
       </BaseTable>
+
+      <div v-if="totalPages > 1">
+        <BasePagination
+          :currentPage="currentPage"
+          :totalPages="totalPages"
+          :totalItems="filteredQuotations.length"
+          :infoText="
+            localizeTemplate('Mostrando {start} a {end} de {total}', {
+              start: (currentPage - 1) * pageSize + 1,
+              end: Math.min(currentPage * pageSize, filteredQuotations.length),
+              total: filteredQuotations.length,
+            }) + ' ' + $tv('Cotizaciones')
+          "
+          @change-page="currentPage = $event"
+        />
+      </div>
+      </div>
     </div>
   </div>
 
@@ -119,21 +145,31 @@
     @cancel="confirmState.visible = false"
     @confirm="runConfirm"
   />
+  <PdfPreviewModal
+    v-model:visible="pdfPreviewVisible"
+    :src="pdfPreviewUrl"
+    :title="pdfPreviewTitle"
+    :filename="pdfPreviewName"
+  />
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
-import { localize, localizeTemplate } from "../composables/useI18n";
+import { ref, computed, onMounted, watch } from "vue";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 
-import { FileText, Trash2, ShoppingCart } from "lucide-vue-next";
+import { Eye, FileText, Trash2, ShoppingCart } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import { apiFetch, readApiError } from "../utils/api";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import { useNotifications } from "../composables/useNotifications";
 import { usePosCart } from "../composables/usePosCart";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
+import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
+const { currentLang } = useI18n();
 
 
 const emit = defineEmits(["change-tab"]);
@@ -158,13 +194,16 @@ const quoteStart = ref("");
 const quoteEnd = ref("");
 
 const columns = computed(() => [
-  { key: "quotation_no", label: localize("Nro. Cotización"), headerClass: "px-3 w-44", cellClass: "px-3 whitespace-nowrap" },
+  { key: "quotation_no", label: localize("Nro. Cotización"), headerClass: "px-3 w-36", cellClass: "px-3 whitespace-nowrap" },
   { key: "client_name", label: localize("Cliente"), headerClass: "px-3", cellClass: "px-3" },
   { key: "total_usd", label: localize("Total"), headerClass: "px-3 text-right", cellClass: "px-3 text-right whitespace-nowrap", align: "right" },
-  { key: "timestamp", label: localize("Fecha"), headerClass: "px-3 w-44", cellClass: "px-3 whitespace-nowrap" },
-  { key: "status", label: localize("Estado"), headerClass: "px-3 w-28", cellClass: "px-3" },
-  { key: "action", label: localize("Acción"), headerClass: "px-3 w-32 text-center", cellClass: "px-3 text-center", align: "center" }
+  { key: "timestamp", label: localize("Fecha"), headerClass: "px-3 w-36", cellClass: "px-3 whitespace-nowrap" },
+  { key: "status", label: localize("Estado"), headerClass: "px-3 w-24", cellClass: "px-3 whitespace-nowrap" },
+  { stickyRight: true, key: "action", label: localize("Acción"), headerClass: "px-3 w-28 text-center", cellClass: "px-3 text-center", align: "center" }
 ]);
+
+const currentPage = ref(1);
+const pageSize = 20;
 
 const filteredQuotations = computed(() => {
   // 1. 先按 Tab 过滤（根据是否转单）
@@ -181,6 +220,21 @@ const filteredQuotations = computed(() => {
   return list.filter(
     item => item.quotation_no.toLowerCase().includes(q) || item.client_name.toLowerCase().includes(q)
   );
+});
+
+const totalPages = computed(
+  () => Math.ceil(filteredQuotations.value.length / pageSize) || 1,
+);
+const paginatedQuotations = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return filteredQuotations.value.slice(start, start + pageSize);
+});
+
+watch([activeTab, searchQuery, quoteStart, quoteEnd], () => {
+  currentPage.value = 1;
+});
+watch(totalPages, (tp) => {
+  if (currentPage.value > tp) currentPage.value = tp;
 });
 
 const fetchQuotations = async () => {
@@ -243,7 +297,7 @@ const loadToPos = async (row) => {
     clearCart();
     cartItems.value = validItems;
 
-    if (row.client_name && row.client_name !== "Cliente General") {
+    if (row.client_name && row.client_name !== "Consumidor final") {
       quoteClientName.value = row.client_name;
     }
 
@@ -262,7 +316,45 @@ const loadToPos = async (row) => {
 
 const formatDate = (isoStr) => {
   if (!isoStr) return "-";
-  return new Date(isoStr).toLocaleString("es-VE");
+  const locale =
+    currentLang.value === "zh"
+      ? "zh-CN"
+      : currentLang.value === "en"
+        ? "en-US"
+        : "es-VE";
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(isoStr));
+};
+
+const pdfPreviewVisible = ref(false);
+const pdfPreviewUrl = ref("");
+const pdfPreviewName = ref("");
+const pdfPreviewTitle = ref("");
+let pdfPreviewObjectUrl = "";
+
+watch(pdfPreviewVisible, (open) => {
+  if (open) return;
+  if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
+  pdfPreviewObjectUrl = "";
+  pdfPreviewUrl.value = "";
+});
+
+const previewPdf = async (row) => {
+  try {
+    const res = await apiFetch(`/api/quotation/pdf/download?quotation_no=${row.quotation_no}`);
+    if (!res.ok) throw new Error("Error al generar PDF");
+    const blob = await res.blob();
+    if (pdfPreviewObjectUrl) URL.revokeObjectURL(pdfPreviewObjectUrl);
+    pdfPreviewObjectUrl = URL.createObjectURL(blob);
+    pdfPreviewUrl.value = pdfPreviewObjectUrl;
+    pdfPreviewName.value = `${row.quotation_no}.pdf`;
+    pdfPreviewTitle.value = `${localize("Cotización")} ${row.quotation_no}`;
+    pdfPreviewVisible.value = true;
+  } catch (e) {
+    showToast("Error al generar PDF", "error");
+  }
 };
 
 const downloadPdf = async (row) => {

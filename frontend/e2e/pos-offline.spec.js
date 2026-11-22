@@ -36,8 +36,12 @@ async function addAndCheckout(page) {
     console.log("购物车未加载商品，可能断网拦截了搜索")
   }
 
-  // 3. 填钱，点亮结账按钮
+  // 3. 先打开右侧支付面板，再点结账
+  const openCheckout = page.locator('[data-testid="pos-open-checkout"]')
+  await expect(openCheckout).toBeVisible({ timeout: 10_000 })
+  await openCheckout.click()
   const checkoutBtn = page.locator('[data-testid="pos-checkout-btn"]')
+  await expect(checkoutBtn).toBeVisible({ timeout: 10_000 })
   if (!(await checkoutBtn.isEnabled())) {
     await page.locator('[data-testid="pay-cash-usd"]').fill('100')
     await page.keyboard.press('Tab')

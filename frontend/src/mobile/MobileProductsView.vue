@@ -2,46 +2,59 @@
   <div 
     class="min-h-full bg-surface-raised pb-28 relative overflow-hidden"
   >
-    <!-- 内容包裹层（用于实现下拉位移） -->
+    <!-- 内容包裹层 -->
     <div 
       class="relative z-10 bg-surface-raised flex flex-col min-h-screen"
     >
       <!-- 顶部固定区 -->
-      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-4">
-        <h1 class="text-xl font-black text-primary flex items-center gap-2">
-          <Package :size="22" class="text-accent" />
-          {{ labels.inventory }}
-        </h1>
+      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-3">
+          <h1 class="text-xl font-black text-primary flex items-center gap-2">
+            <Package :size="22" class="text-accent" />
+            {{ labels.inventory }}
+          </h1>
+          <div class="flex shrink-0 items-center gap-2">
+            <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
+            <span class="rounded-full bg-surface px-2.5 py-1 text-[10px] font-black text-muted border border-line">
+              {{ inventoryStats.total }} SKUs
+            </span>
+          </div>
+        </div>
 
-        <!-- 库存资产看板 -->
-        <div class="bg-gradient-to-br from-success to-success/85 rounded-2xl p-4 shadow-lg flex items-center justify-between relative overflow-hidden">
-          <div class="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full blur-2xl"></div>
-          <div class="absolute -right-2 -bottom-4 w-16 h-16 bg-white/10 rounded-full blur-xl"></div>
-          <div class="relative z-10">
-            <p class="text-xs font-bold text-white/80 uppercase tracking-widest">{{ labels.inventoryValue }}</p>
-            <h2 class="text-3xl font-black text-white font-mono tabular-nums mt-1">
-              {{ formatMoney(inventoryStats.value) }}
-            </h2>
-            <div class="flex items-center gap-2 mt-2">
-              <span class="bg-black/20 text-white text-[10px] font-bold px-2 py-0.5 rounded">{{ inventoryStats.total }} SKUs</span>
-              <span v-if="inventoryStats.lowStock > 0" class="bg-warning text-white text-[10px] font-black px-2 py-0.5 rounded shadow-sm flex items-center gap-1">
-                <AlertTriangle :size="10" /> {{ inventoryStats.lowStock }} {{ labels.alerts }}
-              </span>
+        <!-- 老板首屏：库存资本与风险数字，固定两行避免横向裁切 -->
+        <div class="grid grid-cols-3 gap-2">
+          <div v-if="hasPermission('data:cost_view')" class="col-span-3 flex items-center justify-between gap-4 rounded-xl bg-gradient-to-br from-success to-success/80 px-4 py-3 text-white shadow-sm">
+            <div class="min-w-0">
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
+              <p class="mt-0.5 text-[9px] text-white/75">{{ labels.inventoryValueHint }}</p>
             </div>
+            <p class="shrink-0 font-mono text-[clamp(20px,6vw,26px)] font-black leading-none tabular-nums">{{ formatMoney(inventoryStats.value) }}</p>
           </div>
-          <div class="relative z-10 w-12 h-12 ml-2 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-md shadow-inner border border-white/10">
-            <Boxes :size="24" stroke-width="2.5" class="text-white" />
+          <div class="min-w-0 rounded-xl border border-line bg-surface p-3 shadow-xs">
+            <p class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ labels.totalSkus }}</p>
+            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-primary">{{ inventoryStats.total }}</p>
+            <p class="mt-0.5 text-[9px] text-muted">{{ labels.productsCount }}</p>
           </div>
+          <button type="button" @click="setStockFilter('low')" class="min-w-0 rounded-xl border border-warning/30 bg-warning/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
+            <p class="text-[9px] font-bold uppercase tracking-wider text-warning">{{ labels.lowStockFilter }}</p>
+            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-warning">{{ inventoryStats.lowStock }}</p>
+            <p class="mt-0.5 text-[9px] text-muted">{{ labels.alerts }}</p>
+          </button>
+          <button type="button" @click="setStockFilter('out')" class="min-w-0 rounded-xl border border-danger/30 bg-danger/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
+            <p class="text-[9px] font-bold uppercase tracking-wider text-danger">{{ labels.outOfStock }}</p>
+            <p class="mt-1 font-mono text-2xl font-black tabular-nums text-danger">{{ inventoryStats.outOfStock }}</p>
+            <p class="mt-0.5 text-[9px] text-muted">{{ labels.needRestock }}</p>
+          </button>
         </div>
 
         <!-- 分段控制器 -->
         <div class="flex bg-surface-muted p-1 rounded-xl">
           <button @click="activeTab = 'list'" :class="['flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95', activeTab === 'list' ? 'bg-surface shadow-sm text-primary' : 'text-muted']">{{ labels.tabProducts }}</button>
-          <button v-if="canAdjustStock" @click="activeTab = 'audit'" :class="['flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95', activeTab === 'audit' ? 'bg-surface shadow-sm text-primary' : 'text-muted']">{{ labels.tabAudit }}</button>
+          <button v-if="canAuditStock" @click="activeTab = 'audit'" :class="['flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95', activeTab === 'audit' ? 'bg-surface shadow-sm text-primary' : 'text-muted']">{{ labels.tabAudit }}</button>
         </div>
 
-        <!-- 搜索与扫码 -->
-        <div class="flex items-center gap-2">
+        <!-- 搜索与扫码（盘点 Tab 使用自己的扫码/搜索） -->
+        <div v-if="activeTab === 'list'" class="flex items-center gap-2">
           <div class="relative flex-1">
             <Search :size="18" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input v-model="searchQuery" @input="handleSearchInput" type="text" :placeholder="labels.searchPlaceholder" class="w-full bg-surface border border-line rounded-xl pl-10 pr-10 py-3 text-sm outline-none shadow-sm" />
@@ -57,11 +70,31 @@
 
       <!-- ========== 1. 商品列表 Tab ========== -->
       <div v-if="activeTab === 'list'" class="px-5 mt-4 space-y-3">
-        <div class="flex justify-between items-center mb-3 mt-2 px-1">
-          <span class="text-xs font-bold text-muted">{{ partTotal }} {{ labels.productsCount }}</span>
-          <button @click="showLowStock = !showLowStock" class="px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-colors flex items-center gap-1 active:scale-95" :class="showLowStock ? 'bg-warning/15 border-warning/40 text-warning' : 'bg-surface border-line text-muted'">
-            <AlertTriangle :size="12" /> {{ labels.lowStockFilter }}
-          </button>
+        <div class="mb-3 mt-2 space-y-2 px-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-muted">{{ partTotal }} {{ labels.productsCount }}</span>
+            <button
+              v-if="stockFilter === 'low'"
+              @click="downloadLowStock"
+              :disabled="isDownloadingLowStock"
+              :aria-label="$tv('Lista de bajo stock')"
+              class="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-accent active:scale-95 disabled:opacity-40"
+            >
+              <Download :size="14" />
+            </button>
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+            <button
+              v-for="filter in stockFilters"
+              :key="filter.key"
+              type="button"
+              class="shrink-0 rounded-lg border px-3 py-1.5 text-[11px] font-bold transition-colors active:scale-95"
+              :class="stockFilter === filter.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
+              @click="setStockFilter(filter.key)"
+            >
+              {{ filter.label }}
+            </button>
+          </div>
         </div>
 
         <!-- 骨架屏 (Skeleton) -->
@@ -137,68 +170,12 @@
       </div>
 
       <!-- ========== 2. 盘点 Tab ========== -->
-      <div v-else-if="activeTab === 'audit'" class="px-5 mt-4 pb-24 space-y-3">
-        <div class="bg-warning/10 border border-warning/30 p-3 rounded-xl mb-3 text-xs">
-          <p class="font-bold text-warning">{{ labels.auditMode }}</p>
-          <p class="text-warning/80 mt-1">{{ labels.auditHint }}</p>
-        </div>
-
-        <!-- 骨架屏 -->
-        <div v-if="partIsLoading" class="space-y-3">
-          <div v-for="i in 4" :key="i" class="bg-surface rounded-xl p-4 border border-line shadow-sm animate-pulse flex justify-between items-center">
-            <div class="flex-1 pr-3">
-              <div class="w-1/2 h-5 bg-surface-muted rounded mb-2"></div>
-              <div class="w-1/3 h-3 bg-surface-muted rounded"></div>
-            </div>
-            <div class="w-24 h-10 bg-surface-muted rounded-lg"></div>
-          </div>
-        </div>
-
-        <div v-else-if="parts.length === 0" class="text-center py-20 text-xs text-muted">{{ labels.noProducts }}</div>
-
-        <template v-else>
-          <div v-for="part in parts" :key="part.id" class="bg-surface rounded-xl p-4 border border-line shadow-sm">
-          <div class="flex justify-between items-center">
-            <div class="flex-1 min-w-0 pr-3">
-              <h3 class="font-bold text-sm text-primary truncate">{{ part.name }}</h3>
-              <p class="text-xs font-mono text-muted">{{ part.oem }}</p>
-              <p class="text-xs text-muted mt-1">{{ labels.systemStock }}: <span class="font-bold">{{ part.stock }}</span></p>
-            </div>
-            <div class="w-24 shrink-0 flex flex-col items-center gap-1">
-              <input
-                :value="realStocks[part.id] ?? ''"
-                @input="realStocks[part.id] = $event.target.value === '' ? null : Number($event.target.value)"
-                type="number"
-                min="0"
-                @keyup.enter="submitSingleAudit(part)"
-                :placeholder="labels.realPlaceholder"
-                class="w-full bg-surface-raised border border-line rounded-lg px-2 py-1.5 text-sm text-center font-bold outline-none"
-              />
-              <p v-if="realStocks[part.id] != null && realStocks[part.id] !== part.stock" class="text-[10px] font-bold" :class="realStocks[part.id] > part.stock ? 'text-success' : 'text-danger'">
-                {{ realStocks[part.id] > part.stock ? '+' : '' }}{{ realStocks[part.id] - part.stock }}
-              </p>
-              <button
-                v-if="realStocks[part.id] != null && realStocks[part.id] !== part.stock"
-                @click="submitSingleAudit(part)"
-                data-license-write
-                :disabled="isSubmittingAudit[part.id]"
-                class="w-full py-1.5 bg-success text-white rounded-lg text-xs font-bold shadow-sm active:scale-95 transition-transform disabled:opacity-50"
-              >
-                {{ isSubmittingAudit[part.id] ? '...' : labels.save }}
-              </button>
-            </div>
-          </div>
-          </div>
-        </template>
-
-        <div v-if="parts.length > 0" ref="partsSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-        <ListEndHint v-if="parts.length > 0" :has-data="true" />
-      </div>
+      <MobileInventoryAudit v-else-if="activeTab === 'audit'" @completed="refresh" />
 
     </div>
 
     <!-- 扫码组件 -->
-    <MobileScannerModal :visible="showScanner" mode="single" @close="showScanner = false" @scan-success="handleScanSuccess" />
+    <MobileScannerModal v-if="activeTab === 'list'" :visible="showScanner" mode="single" @close="showScanner = false" @scan-success="handleScanSuccess" />
 
     <!-- 详情全屏页 -->
     <Teleport to="body">
@@ -295,25 +272,27 @@
 <script setup>
 import { formatMoney, formatNumber } from "../utils/money";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
-const { t } = useI18n();
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Search, Package, Plus, Minus, ArrowLeft, Edit3, ScanLine, X, XCircle, Boxes, AlertTriangle } from 'lucide-vue-next';
+const { t, currentLang } = useI18n();
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue';
+import { Search, Package, Plus, Minus, ArrowLeft, Edit3, ScanLine, X, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
 import { apiFetch, apiUrl, readApiError } from "../utils/api";
+import { apiDownload } from "../utils/download";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import MobileScannerModal from "./MobileScannerModal.vue";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
+const MobileInventoryAudit = defineAsyncComponent(() => import("./MobileInventoryAudit.vue"));
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
 const labels = localizeReactive({
-  inventory: "Inventario", inventoryValue: "Valor del Inventario", alerts: "alertas",
-  tabProducts: "Productos", tabAudit: "Auditoría",
-  searchPlaceholder: "Buscar OEM, nombre o código...", productsCount: "productos",
+  inventory: "Inventario", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
+  totalSkus: "SKUs totales", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
+  tabAll: "Todos", tabProducts: "Productos", tabAudit: "Conteo",
+  searchPlaceholder: "Buscar código, nombre o referencia...", productsCount: "productos",
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
-  auditMode: "Modo Auditoría", auditHint: "Ingresa la cantidad real para calcular las diferencias.",
-  systemStock: "Sistema", realPlaceholder: "Real", finishAudit: "Finalizar Auditoría",
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
   newProduct: "Nuevo Producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
-  photoUpload: "Tomar Foto / Subir", oem: "OEM", name: "Nombre", brand: "Marca", stock: "Stock",
+  photoUpload: "Tomar Foto / Subir", oem: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
   binLocation: "Ubicación", priceLabel: "Precio Venta ($)", costLabel: "Costo ($)", tallerLabel: "Precio Especial ($)", mayorLabel: "Mayorista ($)",
   regular: "Regular", taller: "Especial", mayor: "Mayor", general: "GENERAL",
   images: "Imágenes", productImage: "Imagen del producto", newImage: "Nueva", addImage: "Añadir",
@@ -324,12 +303,12 @@ const labels = localizeReactive({
   crossReferences: "Referencias cruzadas",
   crossReferencesPlaceholder: "Ej: 12345, 67890 (separadas por coma)",
   crossReferencesHint: "Códigos equivalentes: número alterno, código de proveedor, código anterior.",
-  pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 })
 
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 const canAdjustStock = hasPermission("parts:manage") || hasPermission("parts:stock_adjust");
+const canAuditStock = hasPermission("parts:stock_adjust");
 const canManagePrice = hasPermission("parts:manage");
 
 // ====== 分页与 UI 状态 ======
@@ -340,11 +319,15 @@ const partHasMore = ref(true);
 const partIsLoading = ref(true);
 const partIsLoadingMore = ref(false);
 const partTotal = ref(0);
-const partStats = ref({ total_skus: 0, total_value: 0, low_stock_count: 0 });
+const partStats = ref({ total_skus: 0, total_value: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
-const showLowStock = ref(false);
-const realStocks = ref({});
-const isSubmittingAudit = ref({});
+const stockFilter = ref("all");
+const stockFilters = computed(() => [
+  { key: "all", label: labels.tabAll },
+  { key: "low", label: labels.lowStockFilter },
+  { key: "out", label: labels.outOfStock },
+]);
+const isDownloadingLowStock = ref(false);
 const isAdjusting = ref(false); // 防止库存连点
 
 const selectedPart = ref(null);
@@ -356,6 +339,7 @@ const inventoryStats = computed(() => ({
   value: partStats.value.total_value || 0,
   total: partStats.value.total_skus || 0,
   lowStock: partStats.value.low_stock_count || 0,
+  outOfStock: partStats.value.out_of_stock_count || 0,
 }));
 
 const getStockClass = (stock) => Number(stock) <= 0 ? "text-danger" : Number(stock) < 10 ? "text-warning" : "text-success";
@@ -374,7 +358,8 @@ const fetchParts = async (reset = false, silent = false) => {
   try {
     const params = new URLSearchParams({ page: String(partPage.value), page_size: "20" });
     if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
-    if (activeTab.value === "list" && showLowStock.value) params.set("low_stock", "true");
+    if (activeTab.value === "list" && stockFilter.value === "low") params.set("low_stock", "true");
+    if (activeTab.value === "list" && stockFilter.value === "out") params.set("out_of_stock", "true");
 
     const res = await apiFetch(`/api/parts/paginated?${params.toString()}`);
     if (res.ok) {
@@ -395,6 +380,25 @@ const fetchParts = async (reset = false, silent = false) => {
   }
 };
 
+const downloadLowStock = async () => {
+  if (isDownloadingLowStock.value) return;
+  isDownloadingLowStock.value = true;
+  try {
+    const params = new URLSearchParams({
+      lang: String(currentLang.value || "es").slice(0, 2),
+      format: "xlsx",
+    });
+    if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
+    const ok = await apiDownload(
+      `/api/export/low-stock?${params.toString()}`,
+      "TOS_LowStock.xlsx",
+    );
+    if (ok) showToast(localize("Lista descargada"), "success");
+  } finally {
+    isDownloadingLowStock.value = false;
+  }
+};
+
 const refresh = () => fetchParts(true, true);
 defineExpose({ refresh });
 
@@ -404,41 +408,15 @@ const handleSearchInput = () => {
   searchTimeout = setTimeout(() => fetchParts(true), 500);
 };
 
-watch(showLowStock, () => { if (activeTab.value === "list") fetchParts(true); });
+const setStockFilter = (key) => {
+  if (stockFilter.value === key) return;
+  stockFilter.value = key;
+};
+watch(stockFilter, () => { if (activeTab.value === "list") fetchParts(true); });
 
 watch(activeTab, () => {
-  realStocks.value = {};
-  fetchParts(true);
+  if (activeTab.value === "list") fetchParts(true);
 });
-
-// ====== 盘点 ======
-const submitSingleAudit = async (part) => {
-  if (isSubmittingAudit.value[part.id]) return;
-  const val = Number(realStocks.value[part.id]);
-  if (isNaN(val) || val < 0) return showToast("El stock no puede ser negativo", "error");
-  if (val === Number(part.stock)) {
-    delete realStocks.value[part.id];
-    return;
-  }
-  isSubmittingAudit.value[part.id] = true;
-  try {
-    const res = await apiFetch("/api/inventory/audit", {
-      method: "POST",
-      body: JSON.stringify({ items: [{ part_id: part.id, actual_stock: val, reason: "Mobile Audit" }] }),
-    });
-    if (res.ok) {
-      showToast("Guardado", "success");
-      part.stock = val;
-      delete realStocks.value[part.id];
-    } else {
-      showToast(await readApiError(res), "error");
-    }
-  } catch (e) {
-    showToast(localize("Error de red"), "error");
-  } finally {
-    isSubmittingAudit.value[part.id] = false;
-  }
-};
 
 // ====== 详情 / 快速改价 ======
 const openDetail = (part) => { selectedPart.value = part; };
@@ -493,7 +471,9 @@ const buildPartUpdatePayload = (part, overrides = {}) => ({
   category: part.category || "General",
   stock: Number(part.stock ?? 0),
   price: String(part.price ?? 0),
-  cost_price: String(part.cost_price ?? 0),
+  ...(hasPermission("data:cost_view")
+    ? { cost_price: String(part.cost_price ?? 0) }
+    : {}),
   taller_price: String(part.taller_price ?? 0),
   mayorista_price: String(part.mayorista_price ?? 0),
   tax_rate: String(part.tax_rate ?? 0.16),

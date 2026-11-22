@@ -17,7 +17,7 @@
       <span
         v-if="tooltipVisible"
         role="tooltip"
-        class="fixed z-[9999] -translate-x-1/2 -translate-y-full rounded bg-surface-sunken px-2 py-1 text-xs font-medium text-white shadow-lg pointer-events-none"
+        class="fixed z-[9999] -translate-x-1/2 rounded-md border border-line bg-primary px-2 py-1 text-xs font-bold text-surface shadow-lg pointer-events-none whitespace-nowrap"
         :style="{ left: `${tooltipPosition.x}px`, top: `${tooltipPosition.y}px` }"
       >
         {{ tooltip }}
@@ -77,10 +77,12 @@ let tooltipTimer;
 const showTooltip = (event) => {
   clearTimeout(tooltipTimer);
   const bounds = event.currentTarget.getBoundingClientRect();
-  tooltipPosition.value = {
-    x: bounds.left + bounds.width / 2,
-    y: bounds.top - 8,
-  };
+  const half = 48;
+  const x = Math.min(
+    Math.max(bounds.left + bounds.width / 2, half),
+    window.innerWidth - half,
+  );
+  tooltipPosition.value = { x, y: bounds.bottom + 6 };
   tooltipTimer = setTimeout(() => {
     tooltipVisible.value = true;
   }, 200);

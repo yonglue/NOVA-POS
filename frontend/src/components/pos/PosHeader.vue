@@ -3,16 +3,21 @@
 import { useNotifications } from "../../composables/useNotifications";
 const { showToast } = useNotifications();
 
-import { User,
-  BarChart3,
+import {
   LogOut,
-  Calendar,
   Keyboard,
   History,
+  Landmark,
   FileText,
+  AlertTriangle,
+  Store,
+  Truck,
+  PauseCircle,
+  ListRestart,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
-import { useI18n, localize } from "../../composables/useI18n";
+import { localize } from "../../composables/useI18n";
+import { formatNumber } from "../../utils/money";
 
 const roleLabel = (role) => {
   const labels = {
@@ -35,12 +40,24 @@ defineProps({
   isConnected: { type: Boolean, default: false },
   currentDateTime: { type: String, default: "" },
   bcvRate: { type: Number, default: 1 },
+  overdueCount: { type: Number, default: 0 },
+  hasItems: { type: Boolean, default: false },
+  mode: { type: String, default: "pos" },
+  contextTitle: { type: String, default: "" },
+  contextSubtitle: { type: String, default: "" },
+  showHoldActions: { type: Boolean, default: true },
+  showQuotations: { type: Boolean, default: true },
+  historyLabel: { type: String, default: "" },
 });
 
 defineEmits([
   "open-client-modal",
+  "hold-order",
   "open-recall",
   "open-history",
+  "open-overdue",
+  "open-wholesale",
+  "back-to-pos",
   "open-quotations",
   "open-shift",
   "open-help",
@@ -50,14 +67,58 @@ defineEmits([
 
 <template>
   <header
-    class="h-12 bg-surface backdrop-blur-xl border-b border-line px-4 flex items-center justify-between shrink-0 shadow-sm"
+    class="h-12 bg-surface border-b border-line px-4 flex items-center justify-between shrink-0 shadow-sm"
   >
     <div class="flex items-center space-x-3">
-      <span
-        class="text-white text-xs px-2.5 py-1 rounded-lg font-mono font-bold shadow-sm bg-accent"
+      <!-- 常驻模式徽标：不依赖按钮文案，先告诉操作员当前在哪个模式 -->
+      <div
+        class="hidden md:flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3"
+        :class="
+          mode === 'pos'
+            ? 'border-accent/30 bg-accent/5 text-accent'
+            : 'border-wholesale/40 bg-wholesale-soft text-wholesale'
+        "
+        data-testid="pos-mode-indicator"
+        :data-mode="mode === 'pos' ? 'detal' : 'mayor'"
       >
-        POS v3.1
-      </span>
+        <Store v-if="mode === 'pos'" :size="14" />
+        <Truck v-else :size="14" />
+        <div class="leading-none">
+          <span class="block text-[11px] font-black tracking-[0.08em]">
+            {{ mode === 'pos' ? 'DETAL' : 'MAYOR' }}
+          </span>
+          <span class="mt-1 hidden text-[9px] font-bold opacity-80 lg:block">
+            {{ mode === 'pos' ? $tv('Venta al detal') : $tv('Venta al mayor · Crédito') }}
+          </span>
+        </div>
+      </div>
+
+      <button
+        v-if="mode === 'pos'"
+        type="button"
+        class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-wholesale bg-wholesale px-3 text-[11px] font-black text-white shadow-sm transition-colors hover:border-wholesale-hover hover:bg-wholesale-hover"
+        data-testid="pos-wholesale-btn"
+        :title="$tv('Pedido al mayor a crédito')"
+        @click="$emit('open-wholesale')"
+      >
+        <Truck :size="14" />
+        {{ $tv("Mayor") }}
+      </button>
+      <button
+        v-else
+        type="button"
+        class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-accent bg-accent px-3 text-[11px] font-black text-white shadow-sm transition-colors hover:bg-accent-hover hover:border-accent-hover"
+        :title="$tv('Volver a Detal')"
+        @click="$emit('back-to-pos')"
+      >
+        <Store :size="14" />
+        {{ t.pos.title }}
+      </button>
+
+      <div v-if="contextTitle" class="min-w-0 hidden lg:block">
+        <h2 class="truncate text-[13px] font-black leading-tight text-primary">{{ contextTitle }}</h2>
+        <p class="truncate text-[9px] font-bold leading-tight text-muted">{{ contextSubtitle }}</p>
+      </div>
 
       <!-- 打印状态指示灯 -->
       <div
@@ -81,90 +142,142 @@ defineEmits([
         </svg>
       </div>
 
-      <span class="text-sm font-bold text-secondary">{{
-        currentDateTime
-      }}</span>
-      <span class="text-sm text-success font-mono font-bold"
-        >{{ t.dashboard.bcvLabel }}: {{ bcvRate }}</span
+      <span class="text-sm font-bold text-secondary whitespace-nowrap shrink-0">{{ currentDateTime }}</span>
+
+      <!-- BCV 汇率胶囊：与首页顶部保持一致 -->
+      <div
+        class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs shrink-0"
+        :title="$tv('Tasa BCV')"
       >
+        <span class="flex h-5 w-5 items-center justify-center rounded-md bg-accent/10 text-accent">
+          <Landmark :size="13" :stroke-width="2" />
+        </span>
+        <span class="text-[9px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
+        <span class="font-mono text-[12px] font-bold text-primary">
+          {{ formatNumber(bcvRate || 0, 2) }}
+        </span>
+        <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
+      </div>
 
       
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-1.5">
+      <div v-if="showHoldActions" class="relative">
+        <AppButton
+          variant="secondary"
+          size="sm"
+          class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          :icon="PauseCircle"
+          :tooltip="$tv('Pausar venta') + ' (F4)'"
+          :disabled="!hasItems"
+          data-testid="pos-hold-btn"
+          @click="$emit('hold-order')"
+        >
+          {{ t.pos.keyHold }}
+        </AppButton>
+      </div>
+
+      <div v-if="showHoldActions" class="relative">
+        <AppButton
+          variant="secondary"
+          size="sm"
+          class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          :icon="ListRestart"
+          :tooltip="$tv('Ventas en espera') + ' (Shift+F4)'"
+          data-testid="pos-recall-btn"
+          @click="$emit('open-recall')"
+        >
+          {{ t.pos.holdPool }}
+        </AppButton>
+        <span
+          v-if="heldOrders.length"
+          class="pointer-events-none absolute -right-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
+        >{{ heldOrders.length > 9 ? '9+' : heldOrders.length }}</span>
+      </div>
+
       <AppButton
         variant="secondary"
         size="sm"
-        :icon="User"
-        class="mr-1 max-w-[240px]"
-        @click="$emit('open-client-modal')"
-      >
-        <span class="truncate max-w-[180px] min-w-[80px]">{{ clientName || $tv('Cliente General') }}</span>
-      </AppButton>
-      <AppButton
-        v-if="heldOrders.length > 0"
-        variant="secondary"
-        size="sm"
-        class="text-warning"
-        @click="$emit('open-recall')"
-      >
-        {{ t.pos.holdPool }} ({{ heldOrders.length }}) [Ctrl+R]
-      </AppButton>
-      <AppButton
-        variant="secondary"
-        size="sm"
+        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+        :icon="History"
+        :tooltip="(historyLabel ? $tv('Historial de facturas') : $tv('Historial de ventas')) + ' (F6)'"
         data-testid="pos-history-btn"
         @click="$emit('open-history')"
       >
-        {{ t.pos.salesHistory }}
+        {{ historyLabel || t.pos.salesHistory }}
       </AppButton>
+
+      <div class="relative">
+        <AppButton
+          variant="secondary"
+          size="sm"
+          class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          :icon="AlertTriangle"
+          :class="overdueCount > 0 ? '!text-danger !border-danger/40' : ''"
+          :tooltip="$tv('Cuentas por cobrar vencidas') + ' (F7)'"
+          data-testid="pos-overdue-btn"
+          @click="$emit('open-overdue')"
+        >
+          {{ t.pos.overdue }}
+        </AppButton>
+        <span
+          v-if="overdueCount"
+          class="pointer-events-none absolute -right-1 -top-1 min-w-[16px] rounded-full bg-danger px-1 text-center text-[9px] font-black leading-4 text-white"
+        >{{ overdueCount > 9 ? '9+' : overdueCount }}</span>
+      </div>
+
       <AppButton
+        v-if="showQuotations"
         variant="secondary"
         size="sm"
+        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="FileText"
+        :tooltip="$tv('Cotizaciones')"
         data-testid="pos-quotations-btn"
-        :tooltip="$tv('Historial de Cotizaciones')"
         @click="$emit('open-quotations')"
       >
-        {{ $tv("Cotizaciones") }}
+        {{ t.pos.quote }}
       </AppButton>
-      <!-- Cierre Z eliminado -->
+
       <AppButton
         variant="secondary"
         size="sm"
-        icon-only
+        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="Keyboard"
-        :tooltip="t.pos.shortcutGuide"
+        :tooltip="$tv('Atajos de teclado') + ' (F1)'"
         @click="$emit('open-help')"
-      />
+      >
+        {{ t.pos.shortcutGuide }}
+      </AppButton>
 
-      <div class="flex items-center gap-2 pl-2.5 border-l border-line">
+      <div class="flex h-10 items-center gap-2 border-l border-line pl-2.5">
         <div
-          class="flex items-center gap-2 bg-surface-raised border border-line pl-2 pr-3.5 py-1 rounded-md shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
+          class="flex h-10 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
         >
           <div
-            class="relative flex items-center justify-center w-7 h-7 rounded-sm bg-accent text-white font-black text-xs uppercase shrink-0"
+            class="relative flex items-center justify-center w-7 h-7 rounded-md bg-accent text-white font-black text-xs uppercase shrink-0"
           >
             {{ currentUser?.username ? currentUser.username.charAt(0) : "U" }}
           </div>
           <div class="text-left">
             <span
-              class="text-[9px] text-muted block uppercase font-extrabold tracking-wider leading-none truncate max-w-[110px]"
+              class="text-[9px] text-muted block uppercase font-extrabold tracking-wider leading-none truncate max-w-[96px]"
               >{{ roleLabel(currentUser?.role) }}</span
             >
             <span
-              class="text-xs font-bold text-primary leading-tight block mt-0.5 truncate max-w-[110px]"
+              class="text-xs font-bold text-primary leading-tight block mt-0.5 truncate max-w-[96px]"
               >{{ currentUser?.username || "User" }}</span
             >
           </div>
         </div>
         <AppButton
-          variant="secondary"
+          variant="danger"
           size="sm"
           icon-only
+          class="!h-10 !w-10"
           :icon="LogOut"
           :tooltip="t.pos.exit"
-          class="text-danger"
           @click="$emit('confirm-exit')"
         />
       </div>

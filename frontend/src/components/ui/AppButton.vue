@@ -16,7 +16,7 @@ const props = defineProps({
     type: String,
     default: "primary",
     validator: (v) =>
-      ["primary", "secondary", "ghost", "danger", "success", "link"].includes(v),
+      ["primary", "secondary", "ghost", "danger", "danger-soft", "success", "wholesale", "link"].includes(v),
   },
   // 尺寸：与输入框基线对齐（sm 28 / md 34 / lg 40）
   size: {
@@ -45,7 +45,9 @@ const VARIANT_CLASS = {
     "bg-surface text-secondary border border-line hover:bg-surface-raised hover:text-primary",
   ghost: "text-secondary hover:bg-surface-muted hover:text-primary",
   danger: "bg-danger text-white hover:opacity-90 shadow-xs",
+  "danger-soft": "bg-danger/10 text-danger border border-danger/25 hover:bg-danger/15",
   success: "bg-success text-white hover:opacity-90 shadow-xs",
+  wholesale: "bg-wholesale text-white hover:bg-wholesale-hover shadow-xs",
   link: "text-accent hover:underline",
 };
 

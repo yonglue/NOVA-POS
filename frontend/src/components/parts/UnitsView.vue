@@ -50,7 +50,7 @@
               />
               <AppButton
                 size="xs"
-                variant="ghost"
+                variant="danger-soft"
                 :icon="Trash2"
                 icon-only
                 write-action
@@ -108,7 +108,7 @@ const runConfirm = async () => {
 
 const unitColumns = computed(() => [
   { key: "name", label: localizeTemplate("Nombre de Unidad") },
-  { key: "actions", label: localizeTemplate("Acciones"), align: "right" },
+  { stickyRight: true, key: "actions", label: localizeTemplate("Acciones"), align: "right" },
 ]);
 
 const fetchUnits = async () => {

@@ -8,13 +8,15 @@ from typing import Optional
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
-from sqlalchemy import func, cast, Numeric, Float
+from sqlalchemy import and_, func, cast, Numeric, Float
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.search import order_search_clauses
 from app.deps import Actor, RequirePermission
 from app.models import (
     Product,
@@ -31,12 +33,21 @@ from app.services.numbering import make_order_no
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 from app.services.audit import log_action
+from app.services.data_visibility import can_read_cost
 import json
+import os
+
+from app.config import UPLOAD_DIR
+from app.services.config_service import read_system_settings
+from app.services.doc_pdf import build_shift_close_pdf
+from app.services.receivables import overdue_summary, business_today
 
 router = APIRouter(tags=["POS 收银"])
 
 
-def _serialize_order_items(session: Session, orders: list[Order]) -> dict[int, list[dict]]:
+def _serialize_order_items(
+    session: Session, orders: list[Order], actor: Actor
+) -> dict[int, list[dict]]:
     part_ids = {
         item.part_id
         for order in orders
@@ -73,7 +84,7 @@ def _serialize_order_items(session: Session, orders: list[Order]) -> dict[int, l
                 "unit_code": item.unit_code,
                 "unit_label": packaging_unit if is_packaging else base_unit,
                 "price": item.price_usd,
-                "cost_price": item.cost_price_usd,
+                **({"cost_price": item.cost_price_usd} if can_read_cost(actor) else {}),
             })
     return serialized
 
@@ -98,6 +109,8 @@ def _idempotent_response(session: Session, request_id: Optional[str]):
         "igtf_amount_usd": existing.igtf_amount_usd,
         "paid_amount_usd": existing.paid_amount_usd,
         "change_usd": existing.change_usd,
+        "payment_status": existing.payment_status,
+        "due_date": existing.due_date.strftime("%Y-%m-%d") if existing.due_date else None,
     }
 
 
@@ -186,12 +199,24 @@ def create_pos_order(
             payment_status = "PARTIAL"
         else:
             payment_status = "PAID"
+        # 单据级账期优先（批发开单），否则回落到客户档案账期
+        terms_days = payload.payment_terms_days
+        if terms_days is None and client and client.payment_terms:
+            terms_days = int(client.payment_terms)
         due_date = None
-        if debt_amount > 0 and client and client.payment_terms:
+        if debt_amount > 0 and terms_days and terms_days > 0:
             # 与 Order.created_at 同口径（VE naive），否则逾期计算会差 4 小时
             due_date = (
-                datetime.now(_VENEZUELA_TZ) + timedelta(days=client.payment_terms)
+                datetime.now(_VENEZUELA_TZ) + timedelta(days=int(terms_days))
             ).replace(tzinfo=None)
+
+        # 批发单据的送货信息（格式不合法就不落库，不阻断下单）
+        delivery_day = None
+        if payload.delivery_date:
+            try:
+                delivery_day = datetime.strptime(payload.delivery_date, "%Y-%m-%d").date()
+            except ValueError:
+                delivery_day = None
 
         new_order = Order(
             order_no=order_no,
@@ -219,6 +244,10 @@ def create_pos_order(
             paid_amount_usd=float(collected_usd),
             change_usd=float(change_usd),
             due_date=due_date,
+            payment_terms_days=int(terms_days) if terms_days else None,
+            delivery_date=delivery_day,
+            delivery_address=(payload.delivery_address or "").strip() or None,
+            client_ref=(payload.client_ref or "").strip() or None,
         )
         session.add(new_order)
         session.flush() # 获取 new_order.id
@@ -260,6 +289,13 @@ def create_pos_order(
                 f"Venta bajo costo autorizada, N°: {order_no}, autorizado por: {price_approver}"
             )
 
+        # 赊账信息：到期日、账期与挂账后的客户累计欠款（小票/前端要显示）
+        client_debt_after = None
+        if client is not None:
+            client_debt_after = session.exec(
+                select(Client.debt).where(Client.id == client.id)
+            ).one()
+
         return {
             "status": "success",
             "order_no": order_no,
@@ -273,6 +309,13 @@ def create_pos_order(
             "paid_amount_usd": float(collected_usd),
             "tendered_usd": float(tendered_usd),
             "change_usd": float(change_usd),
+            "payment_status": payment_status,
+            "due_date": due_date.strftime("%Y-%m-%d") if due_date else None,
+            "payment_terms": int(terms_days) if terms_days else 0,
+            "client_debt_after": float(client_debt_after or 0),
+            "delivery_date": delivery_day.isoformat() if delivery_day else None,
+            "delivery_address": (payload.delivery_address or "").strip() or None,
+            "client_ref": (payload.client_ref or "").strip() or None,
         }
 
     except IntegrityError:
@@ -305,32 +348,15 @@ def get_pos_orders(
         .order_by(Order.id.desc())
     )
     
-    # 🌟 核心修复：全方位智能模糊搜索（单号、客户、商品名、OEM）
+    # 统一搜索：单号 / 客户名 / 明细商品（词序无关、去重音、忽略横杠）
     if q:
-        import re
-        from sqlalchemy import func, func, cast, Numeric, Float
         from app.models import OrderItem
-        
-        # 清洗查询词
-        clean_q = re.sub(r'[^A-Z0-9]', '', q.upper())
-        search_pattern = f"%{clean_q}%"
-        
-        # 1. 清洗订单号与客户名
-        clean_order_no = func.upper(func.replace(func.replace(Order.order_no, '-', ''), ' ', ''))
-        clean_client_name = func.upper(func.replace(func.replace(Order.client_name, '-', ''), ' ', ''))
-        
-        # 2. 子查询：匹配商品明细的名称和 OEM 号
-        item_match_subq = select(OrderItem.order_id).where(
-            func.upper(func.replace(func.replace(OrderItem.name, '-', ''), ' ', '')).like(search_pattern) |
-            func.upper(func.replace(func.replace(OrderItem.oem, '-', ''), ' ', '')).like(search_pattern)
-        ).subquery()
 
-        # 3. 组合所有搜索条件
-        stmt = stmt.where(
-            clean_order_no.like(search_pattern) | 
-            clean_client_name.like(search_pattern) |
-            Order.id.in_(select(item_match_subq.c.order_id))
+        clauses = order_search_clauses(
+            Order, OrderItem, q, regexp=session.get_bind().dialect.name == "postgresql"
         )
+        if clauses:
+            stmt = stmt.where(and_(*clauses))
     else:
         # 如果没有搜索词，才限制条数（防止首屏加载 5000 条卡死）
         stmt = stmt.limit(limit)
@@ -347,7 +373,7 @@ def get_pos_orders(
 
     orders = session.exec(stmt).all()
 
-    items_by_order = _serialize_order_items(session, orders)
+    items_by_order = _serialize_order_items(session, orders, actor)
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
@@ -363,14 +389,22 @@ def get_pos_orders(
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "paymentReference": o.payment_reference,
+            "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,
             "status": o.status,
             "payment_status": o.payment_status,
             "paid_amount_usd": o.paid_amount_usd,
+            "due_date": o.due_date.strftime("%Y-%m-%d") if o.due_date else None,
+            "client_id": o.client_id,
+            "payment_terms_days": o.payment_terms_days,
+            "delivery_date": o.delivery_date.isoformat() if o.delivery_date else None,
+            "delivery_address": o.delivery_address,
+            "client_ref": o.client_ref,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "time": time_str,
             "created_at": time_str,
+            "operator": o.operator,
             "items": items_by_order[o.id],
         })
     return result
@@ -449,13 +483,13 @@ def create_held_order(
         }
         for item in payload.items
     ]
-    total_amount = _money(
-        sum(Decimal(str(item.price)) * item.quantity for item in payload.items)
-    )
+    total_amount = sum(
+        Decimal(str(item.price)) * item.quantity for item in payload.items
+    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     held = HeldOrder(
         hold_no=f"HOLD-{now.strftime('%Y%m%d-%H%M%S%f')}",
-        client_name=payload.client_name.strip() or "Cliente General",
+        client_name=payload.client_name.strip() or "Consumidor final",
         payment_method=payload.payment_method,
         items_json=json.dumps(items_payload, ensure_ascii=False),
         total_amount=float(total_amount),
@@ -524,7 +558,33 @@ def create_shift_handover(
         f"ventas totales: ${float(payload.system_total_usd):.2f}",
     )
 
-    return {"status": "success", "message": "Cierre de caja archivado exitosamente"}
+    return {
+        "status": "success",
+        "message": "Cierre de caja archivado exitosamente",
+        "id": session_record.id,
+    }
+
+
+@router.get("/api/pos/shift-records/{record_id}/pdf")
+def get_shift_record_pdf(
+    record_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:report")),
+):
+    """Acta de cierre de caja (A4) —— 各渠道系统 vs 实盘 + 签字位。"""
+    record = session.get(CashRegisterSession, record_id)
+    if not record:
+        raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
+    pdf_path = os.path.join(UPLOAD_DIR, f"cierre_z_{record.id}.pdf")
+    build_shift_close_pdf(
+        pdf_path=pdf_path,
+        record=record,
+        settings=read_system_settings(session),
+        operator_label=actor.username,
+    )
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=500, detail="PDF generation failed")
+    return FileResponse(pdf_path, media_type="application/pdf")
 
 
 @router.get("/api/pos/shift-records")
@@ -553,7 +613,9 @@ def get_pos_orders_paginated(
 
     base = select(Order).where(Order.status != "OPENING")
 
-    if status == "UNPAID":
+    if status == "PARTIAL":
+        base = base.where(Order.payment_status == "PARTIAL")
+    elif status == "UNPAID":
         base = base.where(Order.payment_status != "PAID")
     elif status == "PAID":
         base = base.where(Order.payment_status == "PAID")
@@ -573,19 +635,11 @@ def get_pos_orders_paginated(
         base = base.where(Order.created_at < ed + timedelta(days=1))
 
     if q:
-        clean_q = re.sub(r"[^A-Z0-9]", "", q.upper())
-        search_pattern = f"%{clean_q}%"
-        clean_order_no = func.upper(func.replace(func.replace(Order.order_no, "-", ""), " ", ""))
-        clean_client_name = func.upper(func.replace(func.replace(Order.client_name, "-", ""), " ", ""))
-        item_match_subq = select(OrderItem.order_id).where(
-            func.upper(func.replace(func.replace(OrderItem.name, "-", ""), " ", "")).like(search_pattern) |
-            func.upper(func.replace(func.replace(OrderItem.oem, "-", ""), " ", "")).like(search_pattern)
-        ).subquery()
-        base = base.where(
-            clean_order_no.like(search_pattern) |
-            clean_client_name.like(search_pattern) |
-            Order.id.in_(select(item_match_subq.c.order_id))
+        clauses = order_search_clauses(
+            Order, OrderItem, q, regexp=session.get_bind().dialect.name == "postgresql"
         )
+        if clauses:
+            base = base.where(and_(*clauses))
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
@@ -599,6 +653,17 @@ def get_pos_orders_paginated(
     pending_count = session.exec(
         select(func.count(Order.id)).where(Order.payment_status != "PAID")
     ).one()
+    today_unpaid = session.exec(
+        select(Order.total_usd, Order.paid_amount_usd).where(
+            Order.created_at >= today_start,
+            Order.payment_status != "PAID",
+            Order.status != "REFUNDED",
+        )
+    ).all()
+    today_receivable = round(
+        sum(max(0.0, float(total or 0.0) - float(paid or 0.0)) for total, paid in today_unpaid),
+        2,
+    )
 
     orders = session.exec(
         base.options(selectinload(Order.items))
@@ -616,7 +681,7 @@ def get_pos_orders_paginated(
         ).all()
         client_phones = {cid: phone for cid, phone in rows}
 
-    items_by_order = _serialize_order_items(session, orders)
+    items_by_order = _serialize_order_items(session, orders, actor)
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
@@ -626,12 +691,15 @@ def get_pos_orders_paginated(
             "clientId": o.client_id,
             "clientName": o.client_name,
             "client_phone": client_phones.get(o.client_id) if o.client_id else None,
+            "operator": o.operator,
+            "totalBs": o.total_bs,
             "baseAmountUsd": o.base_amount_usd,
             "taxAmountUsd": o.tax_amount_usd,
             "igtfAmountUsd": o.igtf_amount_usd,
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "paymentReference": o.payment_reference,
+            "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,
             "status": o.status,
             "payment_status": o.payment_status,
@@ -640,6 +708,7 @@ def get_pos_orders_paginated(
             "total_usd": o.total_usd,
             "time": time_str,
             "created_at": time_str,
+            "operator": o.operator,
             "items": items_by_order[o.id],
         })
 
@@ -650,5 +719,22 @@ def get_pos_orders_paginated(
             "sales": float(today_sales),
             "count": int(today_count),
             "pending": int(pending_count),
+            "receivable": float(today_receivable),
         },
     }
+
+
+@router.get("/api/pos/receivables/overdue")
+def get_overdue_receivables(
+    as_of: Optional[str] = Query(None, description="业务截止日 YYYY-MM-DD，缺省今天（委内瑞拉）"),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """应收逾期看板：按客户聚合已过期未结清的销售单。"""
+    target = business_today()
+    if as_of:
+        try:
+            target = datetime.strptime(as_of, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    return overdue_summary(session, target)

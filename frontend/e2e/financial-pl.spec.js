@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 const USERNAME = process.env.PW_ADMIN_USER || 'admin'
 const PASSWORD = process.env.PW_ADMIN_PASS
-const API_BASE = 'http://localhost:8000'
+const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 
 async function login(page) {
   await page.goto('/')
@@ -45,7 +45,7 @@ test.describe('财务报表（P&L）', () => {
     expect(expensesResponse.status()).toBe(200)
 
     // 3. 确保总开支卡片可见，并等待动画结束
-    const expensesCard = page.locator('.text-rose-500.text-2xl.font-black').first()
+    const expensesCard = page.locator('[data-testid="total-expenses"]').first()
     await expect(expensesCard).toBeVisible({ timeout: 10000 })
     await page.waitForTimeout(500) // 给 Vue 一点点渲染时间，防止拿到旧数值
 

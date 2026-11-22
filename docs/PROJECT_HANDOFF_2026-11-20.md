@@ -1,16 +1,24 @@
 # TOS ERP 项目交接总结
 
-> 日期：2026-11-20  
-> 本地源码：`/Users/elias/tos-erp`  
-> 当前分支：`feat/refactor-procurement-ui`  
-> 最新提交：以 `git log -1` 为准  
+> 日期：2026-11-20（历史快照；2026-11-21 已补注当前分支/PR 状态）
+>
+> 本地源码：`/Users/elias/tos-erp`
+>
+> 当前分支：`feat/refactor-procurement-ui-main`
+>
+> 当前 PR：[#1](https://github.com/yonglue/TOS-ERP/pull/1)，base `main`，OPEN / MERGEABLE
+>
+> 最新提交：以 `git log -1` 为准
+>
 > 版本：`4.5.0`
+>
+> 当前文档入口：`docs/README.md`；本文只保留 2026-11-20 Windows 交付/License 专项交接事实。
 
 ---
 
 ## 1. 项目概览
 
-TOS ERP 是面向委内瑞拉汽配 / FMCG 零售批发的 ERP，包含桌面端、移动端 Web、POS、库存、采购、财务、报表、权限与 License 授权。
+TOS ERP 是面向委内瑞拉市场的**行业通用**零售批发 ERP（不绑定具体行业），包含桌面端、移动端 Web、POS、库存、采购、财务、报表、权限与 License 授权。
 
 技术栈：
 
@@ -353,23 +361,22 @@ http://服务器局域网IP:8000
 
 ---
 
-## 9. Git / GitHub 现状
+## 9. Git / GitHub 现状（2026-11-21 核对）
 
 - 远程：`https://github.com/yonglue/TOS-ERP.git`
 - 远程默认分支：`main`
-- 本地当前分支：`feat/refactor-procurement-ui`
-- 本地 HEAD：以 `git log -1` 为准
-- 远程 `main`：`25693bc`
-- 本地 HEAD 与远程 `main` **没有共同祖先**
-- 本地 HEAD 相对远程 `main`：约 50+ 个本地提交 / 279 个远程提交
-- 远程 `feat/refactor-procurement-ui` 与本地 HEAD 一致
-- 远程 `release/20261120` 已创建，指向本地 HEAD
+- 当前分支：`feat/refactor-procurement-ui-main`
+- 当前 PR：[#1](https://github.com/yonglue/TOS-ERP/pull/1)，base `main`，OPEN / MERGEABLE
+- 远程 `main`：`60b12fd`（`60b12fdc3f4b2864970ae4d6202d29a0efba9dbe`）
+- 本地分支相对 `main`：以 `git rev-list --count main..HEAD` / `git rev-list --count HEAD..main` 为准
+- 共同祖先：`60b12fd`（即当前 `main` tip）
+- 本地 HEAD：`git log -1` 为准；2026-11-21 文档更新前的代码 HEAD 是 `41e093a`
 
 含义：
 
-- 直接 `git push --force origin main` 会用本地 50 个提交替换远程 279 个提交
-- 远程旧历史不会出现在新 `main` 上，只能在本地 reflog / GitHub 缓存中短期找回
-- 更安全的做法：先把本地推到新分支 `release/20261120`，确认无误后再决定是否覆盖 `main`
+- 现在走 PR #1 合并，不要 `git push --force origin main`
+- 2026-11-20 的“本地 HEAD 与远程 main 没有共同祖先”是旧快照，已不再成立
+- 覆盖 `main` 仍可能把旧历史里的测试 License 带上去；继续用 PR / 单提交干净覆盖，不要强推
 
 ### 绝不能提交
 

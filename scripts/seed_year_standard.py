@@ -4,7 +4,7 @@
 Perfil estándar:
 - 600 SKU, 25 proveedores, 80 clientes, 5 operadores
 - ~4.500 órdenes POS, ~10.000 líneas, ~150 órdenes de compra
-- 1 año: 2025-11-19 .. 2026-11-18 (zona horaria de Venezuela)
+- 1 año móvil：END = 今天（VE 时区），START = END - 365 天
 - Conserva: adminuser, staffuser existentes, system_settings, categories y units.
 - Reconstruye únicamente las tablas de negocio.
 
@@ -20,6 +20,8 @@ import json
 import math
 import random
 import string
+import time as timer
+from itertools import accumulate
 import sys
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
@@ -60,11 +62,13 @@ from app.plugins.fmcg.models import ProductPrice, ProductUnit, Wallet, WalletLed
 from app.security import hash_password
 
 VE_TZ = timezone(timedelta(hours=-4))
-START = date(2025, 11, 19)
-END = date(2026, 11, 18)
+START = datetime.now(VE_TZ).date() - timedelta(days=365)
+END = datetime.now(VE_TZ).date()
 SEED = 20261118
 TARGET_ORDERS = 4500
 TARGET_POS = 150
+PRODUCTS_PER_CATEGORY = 50
+CLIENTS_TARGET = 80
 RATE_END = 900.0
 RATE_START = 60.0
 
@@ -230,17 +234,93 @@ def daily_order_counts(days: list[date]) -> dict[date, int]:
         weight *= rng.uniform(0.82, 1.18)
         weights[day] = weight
     total_weight = sum(weights.values())
-    counts = {day: max(5, int(round(TARGET_ORDERS * weights[day] / total_weight))) for day in days}
+    # Sin este mínimo dinámico, TARGET_ORDERS < 5 * días hábiles entra en
+    # un bucle infinito: todos los días quedan en 5 y ya no pueden bajar.
+    if TARGET_ORDERS >= 5 * len(days):
+        min_per_day = 5
+    elif TARGET_ORDERS >= len(days):
+        min_per_day = 1
+    else:
+        min_per_day = 0
+    counts = {
+        day: max(min_per_day, int(round(TARGET_ORDERS * weights[day] / total_weight)))
+        for day in days
+    }
     diff = TARGET_ORDERS - sum(counts.values())
     while diff != 0:
         day = rng.choice(days)
         if diff > 0:
             counts[day] += 1
             diff -= 1
-        elif counts[day] > 5:
+        elif counts[day] > min_per_day:
             counts[day] -= 1
             diff += 1
     return counts
+
+
+class ProgressBar:
+    """Progreso compacto para cargas largas, sin dependencias externas."""
+
+    def __init__(self, total: int, label: str, *, width: int = 26, stream=None):
+        self.total = max(0, int(total))
+        self.label = label
+        self.width = max(10, int(width))
+        self.stream = stream or sys.stderr
+        self.tty = bool(getattr(self.stream, "isatty", lambda: False)())
+        self.started = timer.monotonic()
+        self.last_render = 0.0
+        self.last_bucket = -1
+        self.done = 0
+
+    @staticmethod
+    def _eta(seconds: float) -> str:
+        seconds = max(0, int(seconds))
+        hours, rem = divmod(seconds, 3600)
+        minutes, secs = divmod(rem, 60)
+        return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
+
+    def _line(self, done: int, suffix: str = "") -> str:
+        pct = 100.0 if self.total == 0 else min(100.0, done * 100.0 / self.total)
+        elapsed = max(0.001, timer.monotonic() - self.started)
+        rate = done / elapsed
+        remaining = max(0, self.total - done)
+        eta = self._eta(remaining / rate) if rate > 0 else "--:--"
+        filled = int(pct / 100.0 * self.width)
+        bar = "#" * filled + "-" * (self.width - filled)
+        tail = f" | {suffix}" if suffix else ""
+        return (
+            f"{self.label:<12} {pct:5.1f}% [{bar}] "
+            f"{done:>9,}/{self.total:<9,} {rate:>7,.0f}/s ETA {eta}{tail}"
+        )
+
+    def update(self, done: int, suffix: str = "") -> None:
+        self.done = max(0, int(done))
+        if self.total <= 0 or self.done >= self.total:
+            return
+        now = timer.monotonic()
+        if now - self.last_render < 0.5 and self.done < self.total:
+            return
+        self.last_render = now
+        line = self._line(self.done, suffix)
+        if self.tty:
+            self.stream.write("\r" + line)
+            self.stream.flush()
+        else:
+            bucket = int(self.done * 10 / self.total)
+            if bucket != self.last_bucket:
+                self.last_bucket = bucket
+                self.stream.write(line + "\n")
+                self.stream.flush()
+
+    def close(self, suffix: str = "") -> None:
+        if self.total <= 0:
+            return
+        line = self._line(self.total, suffix)
+        if self.tty:
+            self.stream.write("\r" + line + "\n")
+        else:
+            self.stream.write(line + "\n")
+        self.stream.flush()
 
 
 def ensure_catalogs(session: Session) -> None:
@@ -284,7 +364,7 @@ def seed_products(session: Session) -> tuple[list[Product], dict[int, list[dict]
     for cat_index, category in enumerate(CATEGORY_CODES):
         cat_code = CATEGORY_CODES[category]
         parts = CATEGORY_PARTS[category]
-        for i in range(50):
+        for i in range(PRODUCTS_PER_CATEGORY):
             part = parts[i % len(parts)]
             brand = BRANDS[(cat_index * 7 + i * 3) % len(BRANDS)]
             vehicle = VEHICLES[(cat_index + i) % len(VEHICLES)]
@@ -396,7 +476,7 @@ def seed_suppliers_and_clients(session: Session) -> tuple[list[Supplier], list[C
 
     clients: list[Client] = []
     used_names = set()
-    for i in range(80):
+    for i in range(CLIENTS_TARGET):
         if i < len(BUSINESS_CLIENTS):
             name = BUSINESS_CLIENTS[i]
         else:
@@ -491,7 +571,7 @@ def create_purchase(
     total = q2(sum(item["line_total"] for item in items))
     created_day = day - timedelta(days=rng.randint(2, 5))
     created_at = utc_from_ve(datetime.combine(created_day, time(10, 30)))
-    po_no = f"PO-{day:%Y%m%d}-{receipt_sequence:03d}"
+    po_no = f"PO-{created_day:%Y%m%d}-{receipt_sequence:03d}"
     po = PurchaseOrder(
         po_no=po_no,
         supplier_id=supplier.id,
@@ -560,10 +640,9 @@ def create_purchase(
 def create_order(
     session: Session, day: date, sequence: int, products: list[Product],
     units_by_product: dict[int, list[dict]], stock: dict[int, int], clients: list[Client],
-    operators: list[str], rate: float, weights: list[float],
+    operators: list[str], rate: float, cum_weights: list[float],
 ) -> tuple[Order, list[dict], dict, dict] | None:
     operator = rng.choice(operators)
-    credit_clients = [c for c in clients if c.credit_limit > 0 and c.debt + 10 < c.credit_limit]
     registered = rng.random() < 0.34
     client = rng.choice(clients) if registered and clients else None
     use_credit = bool(client and client.credit_limit > 0 and rng.random() < 0.42)
@@ -581,7 +660,7 @@ def create_order(
         base_qty = 1
         price = 0.0
         for _attempt in range(22):
-            candidate = rng.choices(products, weights=weights, k=1)[0]
+            candidate = rng.choices(products, cum_weights=cum_weights, k=1)[0]
             if candidate.id in used_products or not candidate.is_active:
                 continue
             pkg_options = [u for u in units_by_product.get(candidate.id, []) if not u["is_base"]]
@@ -1028,7 +1107,8 @@ def create_expenses(session: Session, days: list[date], operators: list[str]) ->
             amount_value = amount
             session.add(Expense(
                 category=cat, description=desc, amount=amount_value, currency=cur,
-                exchange_rate=rate, payment_method=rng.choice(["Cash_USD", "Pago_Movil", "Transferencia"]),
+                exchange_rate=rate,
+                payment_method="Cash_BS" if cur != "USD" else rng.choice(["Cash_USD", "Transferencia"]),
                 receipt_url="", created_by=rng.choice(operators),
                 expense_date=expense_day.isoformat(),
                 created_at=utc_from_ve(datetime.combine(expense_day, time(10, 0))),
@@ -1056,7 +1136,12 @@ def create_expenses(session: Session, days: list[date], operators: list[str]) ->
             amount_value = q2(rng.uniform(lo, hi))
         session.add(Expense(
             category=cat, description=desc, amount=amount_value, currency=cur,
-            exchange_rate=rate, payment_method=rng.choice(["Cash_USD", "Pago_Movil", "Cash_BS", "Transferencia"]),
+            exchange_rate=rate,
+            payment_method=(
+                rng.choice(["Cash_BS", "Pago_Movil", "Transferencia"])
+                if cur != "USD"
+                else rng.choice(["Cash_USD", "Zelle", "Transferencia"])
+            ),
             receipt_url="", created_by=rng.choice(operators),
             expense_date=expense_day.isoformat(),
             created_at=utc_from_ve(datetime.combine(expense_day, time(rng.randint(9, 18), rng.randint(0, 59)))),
@@ -1158,22 +1243,27 @@ def recompute_inventory_balances(session: Session, products: list[Product]) -> N
         )
     ).all()
     running: dict[int, int] = defaultdict(int)
-    for tx in transactions:
+    progress = ProgressBar(len(transactions), "Kardex")
+    for index, tx in enumerate(transactions, 1):
         if tx.part_id is None:
+            progress.update(index)
             continue
         signed = tx.quantity if tx.type in ("IN", "PURCHASE_RECEIVE", "REFUND") else -tx.quantity
         running[tx.part_id] += signed
         tx.balance_after = running[tx.part_id]
         session.add(tx)
+        progress.update(index)
     for product in products:
         product.stock = running.get(product.id, 0)
         session.add(product)
     session.commit()
+    progress.close(f"movimientos={len(transactions):,}")
 
 def seed() -> None:
     days = open_dates()
     counts = daily_order_counts(days)
-    with Session(engine) as session:
+    planned_orders = sum(counts.values())
+    with Session(engine, expire_on_commit=False) as session:
         print("Limpiando tablas de negocio...")
         session.exec(text(
             "TRUNCATE TABLE " + ", ".join(BUSINESS_TABLES) + " RESTART IDENTITY CASCADE;"
@@ -1186,7 +1276,8 @@ def seed() -> None:
         if settings:
             print(f"Empresa conservada: {settings.company_name} / BCV {settings.bcv_rate}")
 
-        print("Creando 600 productos, unidades FMCG y precios...")
+        total_products = PRODUCTS_PER_CATEGORY * len(CATEGORY_CODES)
+        print(f"Creando {total_products:,} productos, unidades FMCG y precios...")
         products, units_by_product, price_rows, _unit_names = seed_products(session)
         suppliers, clients = seed_suppliers_and_clients(session)
 
@@ -1212,22 +1303,35 @@ def seed() -> None:
         for index, product in enumerate(products):
             if not product.is_active:
                 weights[index] = 0.0001
+        product_cum_weights = list(accumulate(weights))
 
-        # Fechas de compra: 145 programadas + 5 pendientes al final.
+        # Fechas de compra: TARGET_POS programadas + últimas 5 pendientes.
+        # Se permite más de una compra por día cuando el objetivo supera los
+        # días hábiles disponibles, para que el perfil huge no quede truncado.
         available_po_days = days[7:-6]
-        po_dates = sorted(rng.sample(available_po_days, k=min(145, len(available_po_days))))
-        po_dates += days[-5:]
-        po_status = {}
-        for po_day in po_dates:
-            if po_day in days[-5:]:
-                po_status[po_day] = "PENDING"
-            elif rng.random() < 0.05:
-                po_status[po_day] = "CANCELLED"
-            elif rng.random() < 0.08:
-                po_status[po_day] = "PARTIALLY_RECEIVED"
-            else:
-                po_status[po_day] = "RECEIVED"
-        po_by_day = {day: po_status[day] for day in po_dates}
+        pending_pos = min(5, max(1, TARGET_POS))
+        planned_pos = max(0, TARGET_POS - pending_pos)
+        pending_days = days[-pending_pos:]
+
+        def po_status() -> str:
+            if rng.random() < 0.05:
+                return "CANCELLED"
+            if rng.random() < 0.08:
+                return "PARTIALLY_RECEIVED"
+            return "RECEIVED"
+
+        po_plan: dict[date, list[str]] = defaultdict(list)
+        if planned_pos and not available_po_days:
+            raise ValueError("No hay días hábiles para programar compras.")
+        if available_po_days:
+            base, extra = divmod(planned_pos, len(available_po_days))
+            for day in available_po_days:
+                po_plan[day].extend(po_status() for _ in range(base))
+            for day in rng.sample(available_po_days, k=extra):
+                po_plan[day].append(po_status())
+        for day in pending_days:
+            po_plan[day].append("PENDING")
+        planned_purchases = sum(len(items) for items in po_plan.values())
 
         # Ajustes de precios al inicio de la fecha hábil correspondiente.
         adjustment_at: dict[date, list[tuple[str, float]]] = defaultdict(list)
@@ -1239,31 +1343,41 @@ def seed() -> None:
         records: list[dict] = []
         pos: list[PurchaseOrder] = []
         po_seq = 0
-        print(f"Generando operación diaria ({len(days)} días, {TARGET_ORDERS} ventas)...")
+        total_work = planned_purchases + planned_orders
+        progress = ProgressBar(total_work, "Operacion")
+        work_done = 0
+        print(
+            f"Generando operación diaria ({len(days)} días, "
+            f"{planned_orders:,} ventas, {planned_purchases:,} compras)..."
+        )
         for day in days:
             for category, factor in adjustment_at.get(day, []):
                 apply_price_adjustment(session, products, price_rows, day, category, factor, "admin")
 
-            if day in po_by_day:
+            for purchase_status in po_plan.get(day, []):
                 po_seq += 1
                 pos.append(create_purchase(
                     session, day, suppliers, products, stock, operators,
-                    po_by_day[day], po_seq,
+                    purchase_status, po_seq,
                 ))
+                work_done += 1
+                progress.update(work_done, f"{day.isoformat()} compras")
 
             rate = rate_for(day)
             for sequence in range(1, counts[day] + 1):
                 result = create_order(
                     session, day, sequence, products, units_by_product, stock, clients,
-                    operators, rate, weights,
+                    operators, rate, product_cum_weights,
                 )
                 if result:
                     records.append(result[2])
-            if len(records) % 500 < 20:
-                session.commit()
-                print(f"  {day.isoformat()} · ventas acumuladas: {len(records)}")
+                work_done += 1
+                progress.update(work_done, f"{day.isoformat()} ventas")
+                if work_done % 500 == 0:
+                    session.commit()
 
         session.commit()
+        progress.close(f"compras={len(pos):,} ventas={len(records):,}")
         print(f"Ventas creadas: {len(records)} / objetivo {TARGET_ORDERS}")
 
         refunds = seed_refunds(session, records, stock, rng)
@@ -1386,9 +1500,37 @@ def seed() -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true", help="Ejecutar la carga (sin esto es solo dry-run)")
+    parser.add_argument("--orders", type=int, help="Número de ventas (default: 4500)")
+    parser.add_argument("--purchase-orders", type=int, help="Número de compras (default: 150)")
+    parser.add_argument(
+        "--products-per-category", type=int, help="SKU por categoría (default: 50; 12 categorías)"
+    )
+    parser.add_argument("--clients", type=int, help="Número de clientes (default: 80)")
     args = parser.parse_args()
+
+    if args.orders is not None:
+        TARGET_ORDERS = args.orders
+    if args.purchase_orders is not None:
+        TARGET_POS = args.purchase_orders
+    if args.products_per_category is not None:
+        PRODUCTS_PER_CATEGORY = args.products_per_category
+    if args.clients is not None:
+        CLIENTS_TARGET = args.clients
+
+    for label, value in (
+        ("ventas", TARGET_ORDERS),
+        ("compras", TARGET_POS),
+        ("SKU por categoría", PRODUCTS_PER_CATEGORY),
+        ("clientes", CLIENTS_TARGET),
+    ):
+        if value < 1:
+            parser.error(f"{label} debe ser >= 1")
+
     if not args.apply:
-        print("PERFIL: 600 SKU / 25 proveedores / 80 clientes / 5 operadores")
+        print(
+            f"PERFIL: {PRODUCTS_PER_CATEGORY * 12} SKU / 25 proveedores / "
+            f"{CLIENTS_TARGET} clientes / 5 operadores"
+        )
         print(f"PERIODO: {START} .. {END}")
         print(f"OBJETIVO: {TARGET_ORDERS} ventas / {TARGET_POS} compras / 1 año")
         print("No se modificó la base. Ejecute con --apply para cargar.")

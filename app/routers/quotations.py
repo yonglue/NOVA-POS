@@ -26,6 +26,7 @@ from app.services.config_service import read_system_settings
 import app.services.fx as fx
 from app.services.numbering import make_quotation_no
 from app.services.quotation_pdf import build_quotation_pdf, normalize_lang
+from app.services.doc_pdf import build_order_pdf
 
 router = APIRouter(tags=["报价单"])
 
@@ -46,9 +47,9 @@ def get_quotations(
     start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
     end_date: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD（含当天）"),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access"))
+    actor: Actor = Depends(RequirePermission("quotations:export"))
 ):
-    """历史报价单列表（主页/POS 共用同一接口）。"""
+    """历史报价单列表（后台报价页与管理员的 POS 历史共用同一接口）。"""
     query = select(QuotationRecord).order_by(QuotationRecord.id.desc())
     if start_date:
         try:
@@ -82,7 +83,7 @@ def get_quotations(
 def delete_quotation(
     quotation_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access"))
+    actor: Actor = Depends(RequirePermission("quotations:export"))
 ):
     record = session.get(QuotationRecord, quotation_id)
     if not record:
@@ -327,19 +328,19 @@ def download_a4_pdf(
                 _PdfItemAdapter(i.oem, i.name, i.quantity, i.price_usd)
                 for i in order.items
             ]
-            client_obj = session.exec(
-                select(Client).where(Client.name == order.client_name)
-            ).first()
-            pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{order.order_no}.pdf")
-            build_quotation_pdf(
+            client_obj = (
+                session.get(Client, order.client_id)
+                if getattr(order, "client_id", None)
+                else session.exec(
+                    select(Client).where(Client.name == order.client_name)
+                ).first()
+            )
+            pdf_path = os.path.join(UPLOAD_DIR, f"order_{order.order_no}.pdf")
+            build_order_pdf(
                 pdf_path=pdf_path,
-                quotation_no=order.order_no,
-                client_name=order.client_name,
-                client_obj=client_obj,
+                order=order,
                 items=items,
-                total_usd=order.total_usd,
-                total_bs=order.total_bs,
-                lang="es",
+                client_obj=client_obj,
                 settings=read_system_settings(session) or SystemSettings(),
                 vendor_name=actor.username,
             )

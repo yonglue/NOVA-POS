@@ -56,7 +56,7 @@
           <span class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0"><Receipt :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="font-mono font-black text-danger text-2xl">{{ formatMoney(analytics.total_expenses_usd) }}</div>
+          <div data-testid="total-expenses" class="font-mono font-black text-danger text-2xl">{{ formatMoney(analytics.total_expenses_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }}</p>
         </div>
       </div>
@@ -176,32 +176,28 @@
         </template>
       </BaseTable>
       <!-- 分页器 -->
-      <div class="px-6 py-4 bg-surface-raised border-t border-line flex flex-wrap items-center justify-between gap-4 text-xs">
-        <span class="text-muted font-medium">
-          {{
-            localizeTemplate("Mostrando {start} a {end} de {total} registros", {
+      <div v-if="totalPages > 1">
+        <BasePagination
+          :currentPage="currentPage"
+          :totalPages="totalPages"
+          :totalItems="dailyAuditList.length"
+          :infoText="
+            localizeTemplate('Mostrando {start} a {end} de {total} registros', {
               start: dailyAuditList.length ? (currentPage - 1) * pageSize + 1 : 0,
               end: Math.min(currentPage * pageSize, dailyAuditList.length),
               total: dailyAuditList.length,
             })
-          }}
-        </span>
-        <div class="flex items-center gap-1.5">
-          <AppButton variant="secondary" size="xs" :disabled="currentPage === 1" @click="currentPage--">{{ $tv('Anterior') }}</AppButton>
-          <span class="px-3 py-1 font-mono font-bold text-primary">
-            {{ currentPage }} / {{ totalPages }}
-          </span>
-          <AppButton variant="secondary" size="xs" :disabled="currentPage === totalPages" @click="currentPage++">{{ $tv('Siguiente') }}</AppButton>
-        </div>
+          "
+          @change-page="currentPage = $event"
+        />
       </div>
-
     </div>
 
     <ExportDialog
       :visible="exportDialogVisible"
       :default-lang="exportLang"
       default-format="xlsx"
-      :allowed-formats="['xlsx', 'csv']"
+      :allowed-formats="['xlsx', 'csv', 'pdf']"
       @cancel="exportDialogVisible = false"
       @confirm="confirmFinancialExport"
     />
@@ -251,6 +247,7 @@ import { useTheme } from "../composables/useTheme"; // 引入主题
 import { useExports } from "../composables/useExports";
 import { apiFetch } from "../utils/api";
 import BaseTable from "./ui/BaseTable.vue";
+import BasePagination from "./ui/BasePagination.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";

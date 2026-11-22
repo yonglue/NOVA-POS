@@ -187,3 +187,43 @@ def test_pos_checkout_uses_authoritative_rate_not_payload(
     order = session.exec(select(Order).order_by(Order.id.desc())).first()
     assert order.bcv_rate == 37.125
     assert order.total_bs == 742.5
+
+
+def test_pos_partial_credit_returns_due_date_and_debt_after(client: TestClient, session: Session):
+    """赊销（付一部分）响应必须带到期日/账期/挂账后累计欠款，小票与前端依赖这些字段。"""
+    from datetime import datetime, timedelta
+
+    part = Product(
+        oem="TEST-CREDIT-001", name="赊销测试件", brand="GENERAL",
+        stock=10, price=10.0, cost_price=5.0, tax_rate=0.0,
+    )
+    client_obj = Client(name="赊销测试客户", debt=0.0, credit_limit=1000.0, payment_terms=60)
+    session.add(part)
+    session.add(client_obj)
+    session.commit()
+
+    payload = {
+        "client_id": client_obj.id,
+        "client_name": client_obj.name,
+        "payment_method": "Pago_Mixto",
+        "payment_splits": {"cashUsd": 8.0},
+        "items": [
+            {"oem": "TEST-CREDIT-001", "name": "赊销测试件", "brand": "GENERAL", "quantity": 2, "price": 10.0}
+        ],
+    }
+    res = client.post("/api/pos/orders", json=payload)
+    assert res.status_code == 200, res.text
+    data = res.json()
+
+    assert data["payment_status"] == "PARTIAL"
+    assert data["payment_terms"] == 60
+    assert data["due_date"] is not None
+    due = datetime.strptime(data["due_date"], "%Y-%m-%d").date()
+    expected = (datetime.now() + timedelta(days=60)).date()
+    assert abs((due - expected).days) <= 1, f"{due} vs {expected}"
+    # 赊 12 美元，累计欠款应为 12
+    assert round(data["client_debt_after"], 2) == 12.0
+
+    session.expire_all()
+    updated = session.get(Client, client_obj.id)
+    assert round(updated.debt, 2) == 12.0

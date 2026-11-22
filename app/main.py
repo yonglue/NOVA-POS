@@ -11,7 +11,7 @@ from app.services.backup import auto_backup_task
 from app.services.housekeeping import cleanup_old_backups
 import asyncio
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, HTTPException, Request, status
 from datetime import date
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -52,6 +52,7 @@ from app.security import hash_password, verify_password
 from app.startup_checks import config_warnings, report
 from app.services import license_state
 from app.routers import expenses
+from app.routers import payroll
 from app.routers import printer
 from app.routers import system as system_router
 
@@ -214,6 +215,16 @@ async def license_read_only_guard(request: Request, call_next):
         )
     return await call_next(request)
 
+
+@app.middleware("http")
+async def sensitive_api_no_store(request: Request, call_next):
+    """所有 API 响应禁止浏览器缓存，避免共享设备/离线缓存跨账号残留敏感数据。"""
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
 # 确保上传目录存在，防止挂载失败
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
@@ -237,6 +248,7 @@ app.include_router(purchase_orders.router)
 app.include_router(pos.router)
 app.include_router(settings.router)
 app.include_router(expenses.router)
+app.include_router(payroll.router)
 app.include_router(backup.router)
 app.include_router(printer.router)
 app.include_router(system_router.router)
@@ -296,7 +308,8 @@ if os.path.exists(os.path.join(frontend_dist, "assets")):
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
         if full_path.startswith("api/") or full_path.startswith("uploads/"):
-            return {"error": "Not Found"}
+            # 未注册的 API 路径必须真 404；返回 200+JSON 会被前端当成 PDF 打开
+            raise HTTPException(status_code=404, detail="Not Found")
         
         file_path = os.path.join(frontend_dist, full_path)
         if os.path.exists(file_path) and os.path.isfile(file_path):

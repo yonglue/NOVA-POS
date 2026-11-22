@@ -36,7 +36,7 @@ defineExpose({ open });
           class="px-6 py-4 border-b border-line flex justify-between items-center bg-surface-raised/50"
         >
           <h3 class="font-bold text-primary">{{ $tv('Vista Previa de Etiqueta') }}</h3>
-          <AppButton variant="ghost" size="sm" icon-only :icon="X" tooltip="Cerrar" @click="close" />
+          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="close" />
         </div>
         <div class="p-6 flex justify-center bg-surface-raised">
           <div

@@ -12,10 +12,10 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
+from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
 from sqlmodel import Session, select
 
 from app.models import SystemSettings, _VENEZUELA_TZ
@@ -412,6 +412,25 @@ def _parse_report_targets(raw: str) -> list[tuple[str, str]]:
     return targets
 
 
+def _owned_permission(permissions: Optional[list[str]], role: str, name: str) -> bool:
+    return role in ("super_admin", "admin") or "*" in (permissions or []) or name in (permissions or [])
+
+
+def require_export_data_permissions(section: str, role: str, permissions: Optional[list[str]]) -> None:
+    """报表导出会绕过响应裁剪，必须在入口按字段权限直接拒绝。"""
+    permissions = permissions or []
+    if role in ("super_admin", "admin") or "*" in permissions:
+        return
+    cost = _owned_permission(permissions, role, "data:cost_view")
+    profit = _owned_permission(permissions, role, "data:profit_view")
+    if section == "summary" and not (cost and profit):
+        raise PermissionError(section)
+    if section in ("purchases", "inventory") and not cost:
+        raise PermissionError(section)
+    if section in ("sales", "cash") and not (cost and profit):
+        raise PermissionError(section)
+
+
 def build_multi_report_export(
     session: Session,
     *,
@@ -436,6 +455,7 @@ def build_multi_report_export(
     for section, report in targets:
         if not actor_allowed(role, permissions, section):
             raise PermissionError(section)
+        require_export_data_permissions(section, role, permissions)
         if report and section in ("sales", "cash"):
             data = collect_analysis(
                 session,
@@ -540,10 +560,14 @@ def build_report_export(
     if section not in REPORT_SECTIONS and section != "all":
         raise ValueError("unknown_section")
 
+    require_export_data_permissions(section, role, permissions)
+
     if section == "all":
         allowed = [s for s in REPORT_SECTIONS if actor_allowed(role, permissions, s)]
         if not allowed:
             raise PermissionError("all")
+        for current in allowed:
+            require_export_data_permissions(current, role, permissions)
         wb = Workbook()
         wb.remove(wb.active)
         if "summary" in allowed:
@@ -652,12 +676,12 @@ def build_report_export(
     )
 
     if fmt == "pdf":
-        if section != "summary":
+        if section not in PDF_SECTION_METRICS:
             raise ValueError("pdf_only_summary")
         return StreamingResponse(
-            iter([build_summary_pdf(session, data, lang)]),
+            iter([build_summary_pdf(session, data, lang, section=section)]),
             media_type="application/pdf",
-            headers={"Content-Disposition": _content_disposition(_filename("summary", lang, "pdf"))},
+            headers={"Content-Disposition": _content_disposition(_filename(section, lang, "pdf"))},
         )
 
     if section == "summary":
@@ -705,128 +729,273 @@ def build_report_export(
     )
 
 
-def build_summary_pdf(session: Session, data: dict, lang: str) -> bytes:
+PDF_SECTION_TITLES = {
+    "summary": {"es": "Resumen Ejecutivo", "zh": "经营汇总", "en": "Executive Summary"},
+    "sales": {"es": "Resumen de Ventas", "zh": "销售汇总", "en": "Sales Summary"},
+    "purchases": {"es": "Resumen de Compras", "zh": "采购汇总", "en": "Purchases Summary"},
+}
+
+PDF_SECTION_METRICS = {
+    "summary": list(SUMMARY_LABELS.keys()),
+    "sales": [
+        "revenue_net", "revenue_total", "tax", "igtf", "collected",
+        "cost", "gross_profit", "margin", "orders", "avg_ticket",
+    ],
+    "purchases": ["purchase_total", "purchase_payable"],
+}
+
+PDF_SUPPLIER_LABELS = {
+    "es": {"title": "Compras por proveedor", "supplier": "Proveedor", "orders": "Órdenes", "total": "Total USD", "payable": "Por pagar"},
+    "zh": {"title": "按供应商汇总", "supplier": "供应商", "orders": "单数", "total": "金额（USD）", "payable": "应付"},
+    "en": {"title": "Purchases by Supplier", "supplier": "Supplier", "orders": "Orders", "total": "Total USD", "payable": "Payable"},
+}
+
+
+def _clean(value) -> str:
+    """占位符（-/N/A/None）按空值处理。"""
+    text = str(value or "").strip()
+    return "" if text in ("-", "N/A", "None") else text
+
+
+PDF_DETAIL_COLUMNS = {
+    "sales": [
+        {"key": "order_no", "es": "Nro. Orden", "zh": "订单号", "en": "Order No.", "w": 34},
+        {"key": "created_at", "es": "Fecha", "zh": "日期", "en": "Date", "w": 22},
+        {"key": "client_name", "es": "Cliente", "zh": "客户", "en": "Client", "w": 46},
+        {"key": "payment_method", "es": "Método", "zh": "支付方式", "en": "Payment", "w": 26},
+        {"key": "total_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 24, "money": True},
+        {"key": "status", "es": "Estado", "zh": "状态", "en": "Status", "w": 26},
+    ],
+    "purchases": [
+        {"key": "po_no", "es": "Nro. Orden", "zh": "采购单号", "en": "PO No.", "w": 30},
+        {"key": "created_at", "es": "Fecha", "zh": "日期", "en": "Date", "w": 21},
+        {"key": "supplier_name", "es": "Proveedor", "zh": "供应商", "en": "Supplier", "w": 44},
+        {"key": "total_amount_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 25, "money": True},
+        {"key": "payable_amount_usd", "es": "Por pagar", "zh": "应付", "en": "Payable", "w": 25, "money": True},
+        {"key": "due_date", "es": "Vence", "zh": "到期日", "en": "Due", "w": 21},
+    ],
+}
+
+PDF_KPI_LABELS = {
+    "sales": {
+        "es": ["Ventas del período", "Órdenes", "Ticket promedio", "IVA + IGTF"],
+        "zh": ["本期销售额", "订单数", "平均客单价", "税额合计"],
+        "en": ["Sales in Period", "Orders", "Average Ticket", "Tax Total"],
+    },
+    "purchases": {
+        "es": ["Compras del período", "Órdenes", "Recibido", "Por pagar"],
+        "zh": ["本期采购额", "采购单数", "已收货", "应付"],
+        "en": ["Purchases in Period", "Orders", "Received", "Payable"],
+    },
+}
+
+
+def _fmt_status(value) -> str:
+    return {
+        "COMPLETED": "Completado", "REFUNDED": "Reembolsado", "PARTIAL_REFUND": "Reembolso parcial",
+        "OPENING": "Saldo inicial", "PENDING": "Pendiente", "RECEIVED": "Cargado",
+        "PARTIAL": "Parcial", "CANCELLED": "Anulado",
+        "PAID": "Pagado", "UNPAID": "Pendiente",
+    }.get(str(value or "").upper(), str(value or "-"))
+
+
+def _fmt_payment(value) -> str:
+    return {
+        "Cash_USD": "Efectivo USD", "Cash_Bs": "Efectivo Bs", "Card_POS": "Punto de Venta",
+        "Pago_Movil": "Pago Móvil", "Transfer_Bs": "Transferencia Bs", "Zelle": "Zelle",
+        "USDT": "USDT", "Mixto": "Mixto",
+    }.get(str(value or ""), str(value or "-"))
+
+
+def _fmt_money(value) -> str:
+    return f"$ {float(value or 0):,.2f}"
+
+
+def _fmt_date(value) -> str:
+    if isinstance(value, str):
+        return value[:10]
+    if hasattr(value, "strftime"):
+        return value.strftime("%Y-%m-%d")
+    return "-"
+
+
+def _kpi_values(section: str, rows: list[dict]) -> list[str]:
+    if section == "sales":
+        total = sum(float(r.get("total_usd") or 0) for r in rows)
+        tax = sum(float(r.get("tax_amount_usd") or 0) for r in rows) + sum(float(r.get("igtf_amount_usd") or 0) for r in rows)
+        count = len(rows)
+        return [_fmt_money(total), f"{count:,}", _fmt_money(total / count if count else 0), _fmt_money(tax)]
+    total = sum(float(r.get("total_amount_usd") or 0) for r in rows)
+    received = sum(float(r.get("received_amount_usd") or 0) for r in rows)
+    payable = sum(float(r.get("payable_amount_usd") or 0) for r in rows)
+    return [_fmt_money(total), f"{len(rows):,}", _fmt_money(received), _fmt_money(payable)]
+
+
+def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "summary") -> bytes:
+    """A4 报表：经营汇总（KPI + Top 商品）/ 销售汇总 / 采购汇总（KPI + 明细）。"""
+    from app.services.doc_pdf import _NumberedCanvas
+
+    lang = lang if lang in PDF_LABELS else "es"
+    if section not in PDF_SECTION_METRICS:
+        section = "summary"
     labels = PDF_LABELS[lang]
     summary = data.get("summary") or {}
-    settings = session.exec(select(SystemSettings)).first()
-    company_name = settings.company_name if settings else "TOS ERP"
-    rif = settings.rif if settings else ""
+    settings = session.exec(select(SystemSettings)).first() if session else None
+    company_name = (getattr(settings, "company_name", "") or "TOS ERP").strip()
+    rif = _clean(getattr(settings, "rif", ""))
+    address = _clean(getattr(settings, "address", ""))
+    phone = _clean(getattr(settings, "phone", ""))
+    email = _clean(getattr(settings, "email", ""))
+    rate = float(summary.get("bcv_rate") or getattr(settings, "bcv_rate", 0) or 0)
+    title = PDF_SECTION_TITLES[section][lang]
 
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(
+    styles = getSampleStyleSheet()
+    style_company = ParagraphStyle("RepCompany", parent=styles["Normal"], fontName=f"{FONT_FAMILY}-Bold",
+                                   fontSize=15, leading=19, textColor=colors.HexColor("#0F172A"))
+    style_company_meta = ParagraphStyle("RepCompanyMeta", parent=styles["Normal"], fontName=FONT_FAMILY,
+                                        fontSize=7.5, leading=10, textColor=colors.HexColor("#64748B"))
+    style_title = ParagraphStyle("RepTitle", parent=styles["Normal"], fontName=f"{FONT_FAMILY}-Bold",
+                                 fontSize=14, leading=18, alignment=2, textColor=colors.HexColor("#0F172A"))
+    style_meta = ParagraphStyle("RepMeta", parent=styles["Normal"], fontName=FONT_FAMILY,
+                                fontSize=7.5, leading=10.5, alignment=2, textColor=colors.HexColor("#475569"))
+    style_h2 = ParagraphStyle("RepH2", parent=styles["Normal"], fontName=f"{FONT_FAMILY}-Bold",
+                              fontSize=10, leading=13, textColor=colors.HexColor("#0F172A"),
+                              spaceBefore=8, spaceAfter=5)
+    style_body = ParagraphStyle("RepBody", parent=styles["Normal"], fontName=FONT_FAMILY,
+                                fontSize=8.5, leading=12, textColor=colors.HexColor("#334155"))
+    style_th = ParagraphStyle("RepTH", parent=styles["Normal"], fontName=f"{FONT_FAMILY}-Bold",
+                              fontSize=8, leading=10.5, textColor=colors.white)
+    style_td = ParagraphStyle("RepTD", parent=styles["Normal"], fontName=FONT_FAMILY, fontSize=8, leading=10.5)
+    style_td_r = ParagraphStyle("RepTDR", parent=style_td, alignment=2)
+
+    def table_style(header_rows: int = 1):
+        return TableStyle([
+            ("BACKGROUND", (0, 0), (-1, header_rows - 1), colors.HexColor("#0F172A")),
+            ("ROWBACKGROUNDS", (0, header_rows), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ])
+
+    meta_bits = [f"RIF: {rif}" if rif else "", address, phone, email]
+    left = [Paragraph(company_name, style_company)]
+    company_meta = " · ".join(bit for bit in meta_bits if bit)
+    if company_meta:
+        left.append(Paragraph(company_meta, style_company_meta))
+    right = [
+        Paragraph(title, style_title),
+        Paragraph(f"{labels['period']}: {data.get('start_date') or '-'} — {data.get('end_date') or '-'}", style_meta),
+        Paragraph(f"{labels['generated']}: {data.get('generated_at') or ''}", style_meta),
+        Paragraph(f"{labels['rate']}: {rate:,.2f} Bs/$", style_meta),
+    ]
+    header = Table([[left, right]], colWidths=[100 * mm, 78 * mm])
+    header.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story = [header, Spacer(1, 8)]
+
+    if section == "summary":
+        story.append(Paragraph(labels["summary"], style_h2))
+        rows = [[Paragraph(labels["concept"], style_th), Paragraph(labels["value"], style_th)]]
+        for key in PDF_SECTION_METRICS["summary"]:
+            meta = SUMMARY_LABELS.get(key)
+            if not meta:
+                continue
+            raw = summary.get(key, 0)
+            if meta["kind"] == "pct":
+                text = f"{float(raw or 0):,.2f}%"
+            elif meta["kind"] == "money":
+                text = _fmt_money(raw)
+            else:
+                text = f"{int(raw or 0):,}"
+            rows.append([Paragraph(meta[lang], style_td), Paragraph(text, style_td_r)])
+        table = Table(rows, colWidths=[120 * mm, 58 * mm], repeatRows=1)
+        table.setStyle(table_style())
+        story.append(table)
+
+        top_products = data.get("top_products") or []
+        story.extend([Spacer(1, 6), Paragraph(labels["top"], style_h2)])
+        if top_products:
+            prow = [[Paragraph(labels["product"], style_th), Paragraph(labels["qty"], style_th), Paragraph(labels["amount"], style_th)]]
+            for item in top_products:
+                prow.append([
+                    Paragraph(str(item.get("name") or item.get("oem") or "-"), style_td),
+                    Paragraph(f"{int(item.get('qty') or 0):,}", style_td_r),
+                    Paragraph(_fmt_money(item.get("amount")), style_td_r),
+                ])
+            ptable = Table(prow, colWidths=[108 * mm, 20 * mm, 50 * mm], repeatRows=1)
+            ptable.setStyle(table_style())
+            story.append(ptable)
+        else:
+            story.append(Paragraph(labels["empty"], style_body))
+
+    else:
+        cols = PDF_DETAIL_COLUMNS[section]
+        data_rows = data.get("rows") or []
+        kpi_labels = PDF_KPI_LABELS[section][lang]
+        kpi_values = _kpi_values(section, data_rows)
+        kpi_label_style = ParagraphStyle("RepKpiLabel", parent=style_td, fontSize=7.5, textColor=colors.HexColor("#64748B"))
+        kpi_value_style = ParagraphStyle("RepKpiValue", parent=style_td, fontName=f"{FONT_FAMILY}-Bold", fontSize=9)
+        kpi_cells = [[
+            [Paragraph(kpi_labels[i], kpi_label_style), Paragraph(kpi_values[i], kpi_value_style)]
+            for i in range(len(kpi_labels))
+        ]]
+        kpi_table = Table(kpi_cells, colWidths=[44.5 * mm] * len(kpi_labels))
+        kpi_table.setStyle(TableStyle([
+            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        story.extend([kpi_table, Spacer(1, 8)])
+
+        header_row = [Paragraph(col[lang], style_th) for col in cols]
+        table_data = [header_row]
+        for row in data_rows[:200]:
+            cells = []
+            for col in cols:
+                raw = row.get(col["key"])
+                key = col["key"]
+                if col.get("money"):
+                    text = _fmt_money(raw)
+                elif key.endswith("_at") or key.endswith("_date"):
+                    text = _fmt_date(raw)
+                elif key == "payment_method":
+                    text = _fmt_payment(raw)
+                elif key.endswith("status"):
+                    text = _fmt_status(raw)
+                else:
+                    text = str(raw or "-")
+                cells.append(Paragraph(text, style_td_r if col.get("money") else style_td))
+            table_data.append(cells)
+        if not data_rows:
+            table_data.append([Paragraph(labels["empty"], style_body)] + ["" for _ in cols[1:]])
+        detail = Table(table_data, colWidths=[col["w"] * mm for col in cols], repeatRows=1)
+        detail.setStyle(table_style())
+        story.append(detail)
+
+    doc = BaseDocTemplate(
         buffer,
-        pagesize=letter,
+        pagesize=A4,
         leftMargin=16 * mm,
         rightMargin=16 * mm,
-        topMargin=15 * mm,
-        bottomMargin=15 * mm,
-        title=labels["title"],
+        topMargin=16 * mm,
+        bottomMargin=18 * mm,
+        title=title,
+        author=company_name,
     )
-    styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "ReportTitle",
-        parent=styles["Title"],
-        fontName=f"{FONT_FAMILY}-Bold",
-        fontSize=18,
-        leading=22,
-        textColor=colors.HexColor("#0F172A"),
-        spaceAfter=8,
+    doc.addPageTemplates([PageTemplate(id="report", frames=[Frame(16 * mm, 18 * mm, 178 * mm, 263 * mm, id="body")])])
+    doc.build(
+        story,
+        canvasmaker=lambda *args, **kwargs: _NumberedCanvas(*args, footer_note=labels["footer"], **kwargs),
     )
-    body_style = ParagraphStyle(
-        "ReportBody",
-        parent=styles["Normal"],
-        fontName=FONT_FAMILY,
-        fontSize=8.5,
-        leading=12,
-        textColor=colors.HexColor("#334155"),
-    )
-    h2_style = ParagraphStyle(
-        "ReportH2",
-        parent=styles["Heading2"],
-        fontName=f"{FONT_FAMILY}-Bold",
-        fontSize=11,
-        leading=14,
-        textColor=colors.HexColor("#0F172A"),
-        spaceBefore=10,
-        spaceAfter=6,
-    )
-
-    story = [
-        Paragraph(labels["title"], title_style),
-        Paragraph(f"{labels['company']}: {company_name}", body_style),
-        Paragraph(f"{labels['rif']}: {rif or '-'}", body_style),
-        Paragraph(
-            f"{labels['period']}: {data.get('start_date')} — {data.get('end_date')}    "
-            f"{labels['generated']}: {data.get('generated_at', '')}    "
-            f"{labels['rate']}: {summary.get('bcv_rate', 0):,.2f}",
-            body_style,
-        ),
-        Spacer(1, 10),
-        Paragraph(labels["summary"], h2_style),
-    ]
-
-    rows = [[labels["concept"], labels["value"]]]
-    for key, meta in SUMMARY_LABELS.items():
-        value = summary.get(key, 0)
-        if meta["kind"] == "pct":
-            value = f"{float(value or 0):,.2f}%"
-        elif meta["kind"] == "money":
-            value = f"$ {float(value or 0):,.2f}"
-        elif meta["kind"] == "int":
-            value = f"{int(value or 0):,}"
-        rows.append([meta[lang], value])
-
-    table = Table(rows, colWidths=[100 * mm, 40 * mm], repeatRows=1)
-    table.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTNAME", (0, 0), (-1, 0), f"{FONT_FAMILY}-Bold"),
-                ("FONTNAME", (0, 1), (-1, -1), FONT_FAMILY),
-                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
-                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
-                ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ]
-        )
-    )
-    story.append(table)
-
-    top_products = data.get("top_products") or []
-    if top_products:
-        story.extend([Spacer(1, 8), Paragraph(labels["top"], h2_style)])
-        prow = [[labels["product"], labels["qty"], labels["amount"]]]
-        for item in top_products:
-            prow.append(
-                [
-                    item.get("name") or item.get("oem") or "-",
-                    f"{int(item.get('qty') or 0):,}",
-                    f"$ {float(item.get('amount') or 0):,.2f}",
-                ]
-            )
-        ptable = Table(prow, colWidths=[100 * mm, 18 * mm, 30 * mm], repeatRows=1)
-        ptable.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), f"{FONT_FAMILY}-Bold"),
-                    ("FONTNAME", (0, 1), (-1, -1), FONT_FAMILY),
-                    ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
-                    ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ]
-            )
-        )
-        story.append(ptable)
-
-    story.extend([Spacer(1, 14), Paragraph(labels["footer"], body_style)])
-    doc.build(story)
     buffer.seek(0)
     return buffer.getvalue()

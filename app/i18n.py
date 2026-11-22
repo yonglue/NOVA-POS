@@ -46,9 +46,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Product not found',
     },
     'OEM_AMBIGUOUS_BRAND': {
-        "es": 'OEM {oem} tiene múltiples marcas, especifique el brand correcto',
-        "zh": 'OEM {oem} 有多个品牌，请指定正确的品牌',
-        "en": 'OEM {oem} has multiple brands, please specify the correct brand',
+        "es": 'Código {oem} tiene múltiples marcas, especifique el brand correcto',
+        "zh": '编码 {oem} 有多个品牌，请指定正确的品牌',
+        "en": 'Code {oem} has multiple brands, please specify the correct brand',
     },
     'UNIT_CONVERSION_FAILED': {
         "es": 'Error de conversión de unidad: {error}',
@@ -236,14 +236,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'System already initialized',
     },
     'TX_PART_OEM_NOT_FOUND': {
-        "es": 'Producto OEM [{oem}] no existe, no se puede operar inventario',
-        "zh": '商品 OEM [{oem}] 不存在，无法操作库存',
-        "en": 'Product OEM [{oem}] does not exist, cannot operate inventory',
+        "es": 'Producto con código [{oem}] no existe, no se puede operar inventario',
+        "zh": '编码 [{oem}] 的商品不存在，无法操作库存',
+        "en": 'Product code [{oem}] does not exist, cannot operate inventory',
     },
     'TX_OEM_AMBIGUOUS': {
-        "es": 'OEM [{oem}] tiene múltiples marcas, no se puede identificar el producto. Use POS o recepción de compra con marca',
-        "zh": 'OEM [{oem}] 有多个品牌，无法唯一识别商品。请使用带品牌的 POS 或采购收货',
-        "en": 'OEM [{oem}] has multiple brands, cannot identify product. Use POS or purchase receive with brand',
+        "es": 'Código [{oem}] tiene múltiples marcas, no se puede identificar el producto. Use POS o recepción de compra con marca',
+        "zh": '编码 [{oem}] 有多个品牌，无法唯一识别商品。请使用带品牌的 POS 或采购收货',
+        "en": 'Code [{oem}] has multiple brands, cannot identify product. Use POS or purchase receive with brand',
     },
     'TX_INVALID_TYPE': {
         "es": "Tipo de movimiento inválido, solo 'IN' o 'OUT'",
@@ -276,9 +276,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Only manual IN/OUT movements can be deleted; refund/purchase movements must go through their own flows',
     },
     'TX_ROLLBACK_AMBIGUOUS': {
-        "es": 'OEM [{oem}] tiene múltiples marcas, no se puede determinar qué fila revertir; separe el archivo de producto',
-        "zh": 'OEM [{oem}] 有多个品牌，无法确定回滚行；请拆分商品档案',
-        "en": 'OEM [{oem}] has multiple brands, cannot determine which row to rollback; split product file',
+        "es": 'Código [{oem}] tiene múltiples marcas, no se puede determinar qué fila revertir; separe el archivo de producto',
+        "zh": '编码 [{oem}] 有多个品牌，无法确定回滚行；请拆分商品档案',
+        "en": 'Code [{oem}] has multiple brands, cannot determine which row to rollback; split product file',
     },
     'SUPPLIER_NAME_EXISTS': {
         "es": 'El nombre del proveedor ya existe',
@@ -371,24 +371,24 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Error parsing PO details: {error}',
     },
     'PO_MISSING_OEM': {
-        "es": 'La orden {po_no} tiene líneas sin OEM',
-        "zh": '采购单 {po_no} 有空 OEM 的行',
-        "en": 'PO {po_no} has lines without OEM',
+        "es": 'La orden {po_no} tiene líneas sin Código',
+        "zh": '采购单 {po_no} 有缺少编码的行',
+        "en": 'PO {po_no} has lines without Code',
     },
     'PO_INVALID_NUMBER': {
-        "es": 'Valor no válido en línea de orden (OEM={oem})',
-        "zh": '采购行数值无效（OEM={oem}）',
-        "en": 'Invalid value in PO line (OEM={oem})',
+        "es": 'Valor no válido en línea de orden (Código={oem})',
+        "zh": '采购行数值无效（编码={oem}）',
+        "en": 'Invalid value in PO line (Code={oem})',
     },
     'PO_QTY_POSITIVE_INT': {
-        "es": 'La cantidad debe ser un entero positivo (OEM={oem})',
-        "zh": '数量必须为正整数（OEM={oem}）',
-        "en": 'Quantity must be a positive integer (OEM={oem})',
+        "es": 'La cantidad debe ser un entero positivo (Código={oem})',
+        "zh": '数量必须为正整数（编码={oem}）',
+        "en": 'Quantity must be a positive integer (Code={oem})',
     },
     'PO_PRICE_POSITIVE': {
-        "es": 'El precio unitario debe ser mayor que 0 (OEM={oem})',
-        "zh": '单价必须大于 0（OEM={oem}）',
-        "en": 'Unit price must be greater than 0 (OEM={oem})',
+        "es": 'El precio unitario debe ser mayor que 0 (Código={oem})',
+        "zh": '单价必须大于 0（编码={oem}）',
+        "en": 'Unit price must be greater than 0 (Code={oem})',
     },
     'PO_PART_STOCK_ABNORMAL': {
         "es": 'Estado de stock anormal para {oem}, reintente',
@@ -396,9 +396,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Abnormal stock state for {oem}, please retry',
     },
     'PO_PART_CONFLICT': {
-        "es": 'Conflicto de archivo de producto (OEM + marca ya existe), actualice e intente de nuevo',
-        "zh": '商品档案冲突（OEM + 品牌已存在），请刷新后重试',
-        "en": 'Product file conflict (OEM + brand already exists), refresh and retry',
+        "es": 'Conflicto de archivo de producto (Código + marca ya existe), actualice e intente de nuevo',
+        "zh": '商品档案冲突（编码 + 品牌已存在），请刷新后重试',
+        "en": 'Product file conflict (Code + brand already exists), refresh and retry',
     },
     'PO_RECEIVE_FAILED': {
         "es": 'Recepción fallida, revertido de forma segura: {error}',
@@ -446,14 +446,24 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'No data read, verify the file has content',
     },
     'EXPORT_EXCEL_HEADER': {
-        "es": "Encabezado Excel incorrecto: no se encuentra 'OEM编号'. Descargue la plantilla estándar",
-        "zh": "Excel 表头错误: 未找到 'OEM编号'。请下载标准模板",
-        "en": "Invalid Excel header: 'OEM编号' not found. Download the standard template",
+        "es": "Encabezado Excel incorrecto: no se encuentra 'Código'. Descargue la plantilla estándar",
+        "zh": "Excel 表头错误: 未找到 'Código'。请下载标准模板",
+        "en": "Invalid Excel header: 'Código' not found. Download the standard template",
     },
     'EXPORT_CSV_HEADER': {
-        "es": "Encabezado CSV incorrecto: no se encuentra 'OEM编号'. Descargue la plantilla estándar",
-        "zh": "CSV 表头错误: 未找到 'OEM编号'。请下载标准模板",
-        "en": "Invalid CSV header: 'OEM编号' not found. Download the standard template",
+        "es": "Encabezado CSV incorrecto: no se encuentra 'Código'. Descargue la plantilla estándar",
+        "zh": "CSV 表头错误: 未找到 'Código'。请下载标准模板",
+        "en": "Invalid CSV header: 'Código' not found. Download the standard template",
+    },
+    'EXPORT_NAME_HEADER': {
+        "es": "Encabezado incorrecto: falta la columna 'Nombre'. Descargue la plantilla estándar",
+        "zh": "表头错误: 缺少 'Nombre' 列。请下载标准模板",
+        "en": "Invalid header: 'Nombre' column missing. Download the standard template",
+    },
+    'EXPORT_XLS_UNSUPPORTED': {
+        "es": "El formato .xls antiguo no es compatible; guarde el archivo como .xlsx o CSV",
+        "zh": "不支持旧版 .xls 格式；请另存为 .xlsx 或 CSV",
+        "en": "Legacy .xls format is not supported; save the file as .xlsx or CSV",
     },
     'EXPORT_PARSE_FAILED': {
         "es": 'Error al analizar archivo: {error}',
@@ -466,9 +476,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'No data rows in file; save the file or verify on the first sheet',
     },
     'EXPORT_DUPLICATE_PAIR': {
-        "es": 'Hay pares duplicados (OEM编号, marca) en el archivo, elimine duplicados primero',
-        "zh": '文件中存在重复的 (OEM编号, 品牌) 对，请先删除重复',
-        "en": 'Duplicate (OEM编号, brand) pairs in file, remove duplicates first',
+        "es": 'Hay pares duplicados (Código, marca) en el archivo, elimine duplicados primero',
+        "zh": '文件中存在重复的 (编码, 品牌) 对，请先删除重复',
+        "en": 'Duplicate (Code, brand) pairs in file, remove duplicates first',
     },
     'EXPORT_DB_NOT_FOUND': {
         "es": 'Archivo de base de datos no encontrado',
@@ -521,14 +531,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Repayment failed: client does not exist or debt changed, refresh and retry',
     },
     'PART_OEM_BRAND_EXISTS': {
-        "es": 'Ya existe un producto OEM {oem} + marca {brand}, edítelo directamente',
-        "zh": 'OEM {oem} + 品牌 {brand} 的商品已存在，请直接编辑',
-        "en": 'Product OEM {oem} + brand {brand} already exists, edit it directly',
+        "es": 'Ya existe un producto con código {oem} + marca {brand}, edítelo directamente',
+        "zh": '编码 {oem} + 品牌 {brand} 的商品已存在，请直接编辑',
+        "en": 'Product code {oem} + brand {brand} already exists, edit it directly',
     },
     'PO_OEM_BRAND_CONFLICT': {
-        "es": 'El OEM {oem} ya existe con otra marca ({existing}), la marca de esta orden es {brand}; confirme la marca antes de recibir o cree el producto manualmente',
-        "zh": 'OEM {oem} 已存在其他品牌 ({existing})，本单品牌为 {brand}；请确认品牌后再收货，或先手工建商品',
-        "en": "OEM {oem} already exists with another brand ({existing}), this order's brand is {brand}; confirm the brand before receiving or create the product manually",
+        "es": 'El Código {oem} ya existe con otra marca ({existing}), la marca de esta orden es {brand}; confirme la marca antes de recibir o cree el producto manualmente',
+        "zh": '编码 {oem} 已存在其他品牌 ({existing})，本单品牌为 {brand}；请确认品牌后再收货，或先手工建商品',
+        "en": "Code {oem} already exists with another brand ({existing}), this order's brand is {brand}; confirm the brand before receiving or create the product manually",
     },
     'PART_FILE_UNSUPPORTED': {
         "es": 'Formato de archivo no soportado: {filename}',

@@ -8,26 +8,45 @@
     >
       <!-- 顶部固定区 -->
       <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line flex flex-col gap-3">
-      <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
-        <FileText :size="18" class="text-accent shrink-0" />
-        <span>{{ labels.title }}</span>
-      </h1>
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
+          <FileText :size="18" class="text-accent shrink-0" />
+          <span>{{ labels.title }}</span>
+        </h1>
+        <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
+      </div>
 
       <!-- 今日看板 -->
-      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm mb-3 flex items-center justify-between">
-        <div>
-          <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
-          <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
-          <p class="text-[10px] text-white/80 font-medium mt-1">{{ todayStats.count }} {{ labels.ordersToday }} · {{ todayStats.pending }} {{ labels.pending }}</p>
+      <div class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-4 shadow-sm">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
+            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
+          </div>
+          <div class="w-11 h-11 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="22" stroke-width="2.5" class="text-white" /></div>
         </div>
-        <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="24" stroke-width="2.5" class="text-white" /></div>
+        <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
+          <div>
+            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.ordersToday }}</p>
+            <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ todayStats.count }}</p>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.avgTicket }}</p>
+            <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ formatMoney(averageTicket) }}</p>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
+            <p class="mt-0.5 font-mono text-lg font-black" :class="todayStats.receivable ? 'text-warning' : 'text-white/90'">{{ formatMoney(todayStats.receivable || 0) }}</p>
+          </div>
+        </div>
       </div>
 
       <!-- 状态过滤 (移到上方) -->
       <div class="flex bg-surface-muted p-1 rounded-xl">
-        <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface text-accent shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabAll }}</button>
-        <button @click="statusFilter = 'UNPAID'" :class="statusFilter === 'UNPAID' ? 'bg-surface text-danger shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabUnpaid }}</button>
-        <button @click="statusFilter = 'PAID'" :class="statusFilter === 'PAID' ? 'bg-surface text-success shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPaid }}</button>
+        <button @click="statusFilter = 'ALL'" :class="statusFilter === 'ALL' ? 'bg-surface text-accent shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabAll }}</button>
+        <button @click="statusFilter = 'UNPAID'" :class="statusFilter === 'UNPAID' ? 'bg-surface text-danger shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabUnpaid }}</button>
+        <button @click="statusFilter = 'PARTIAL'" :class="statusFilter === 'PARTIAL' ? 'bg-surface text-warning shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPartial }}</button>
+        <button @click="statusFilter = 'PAID'" :class="statusFilter === 'PAID' ? 'bg-surface text-success shadow-sm' : 'text-muted'" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg transition-all active:scale-95">{{ labels.tabPaid }}</button>
       </div>
 
       <!-- 搜索框 (移到下方) -->
@@ -39,13 +58,35 @@
         </button>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+        <button
+          v-for="preset in datePresets"
+          :key="preset.key"
+          type="button"
+          class="shrink-0 rounded-lg border px-3 py-1.5 text-[10px] font-bold transition-colors active:scale-95"
+          :class="activePreset === preset.key ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-muted'"
+          @click="applyDatePreset(preset.key)"
+        >
+          {{ preset.label }}
+        </button>
+        <button
+          type="button"
+          class="ml-auto flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-[10px] font-bold text-secondary active:scale-95"
+          :class="showDateRange ? 'border-accent text-accent' : ''"
+          @click="showDateRange = !showDateRange"
+        >
+          <CalendarDays :size="13" />
+          {{ labels.period }}
+        </button>
+      </div>
+
+      <div v-if="showDateRange" class="flex items-center gap-2">
         <BaseDateRange
           v-model:start-date="historyStart"
           v-model:end-date="historyEnd"
           test-id="mobile-history-date"
           fluid
-          @change="fetchOrders(true)"
+          @change="onCustomDateChange"
         />
       </div>
     </div>
@@ -154,9 +195,9 @@
                   <span class="text-4xl font-black text-danger border-4 border-danger px-4 py-2 rounded-xl tracking-widest uppercase">{{ $tv("ANULADO") }}</span>
                 </div>
 
-                <h1 class="text-xl font-black uppercase tracking-tight">TOS ERP</h1>
-                <p class="text-xs font-bold text-secondary">TOS ERP</p>
-                <p class="text-[10px] text-muted mt-1">Valera, Trujillo - Venezuela</p>
+                <h1 class="text-xl font-black uppercase tracking-tight">{{ company.name }}</h1>
+                <p class="text-[10px] text-muted mt-1">{{ companyLine }}</p>
+                <p class="text-[10px] text-muted">{{ contactLine }}</p>
                 <p class="text-[10px] text-muted">{{ $tv("Fecha") }}: {{ selectedOrder.time }}</p>
                 <p class="text-[10px] text-muted font-mono mt-1">{{ $tv("Pedido") }}: {{ selectedOrder.orderId }}</p>
               </div>
@@ -182,28 +223,28 @@
                         <p class="text-[9px] text-muted font-mono">{{ item.oem }}</p>
                       </td>
                       <td class=" text-center text-secondary">{{ item.quantity }}</td>
-                      <td class=" text-right font-bold text-primary">${{ Number(item.price * item.quantity).toFixed(2) }}</td>
+                      <td class=" text-right font-bold text-primary">{{ formatMoney(item.amount ?? item.price * item.quantity) }}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
               <div class="border-t border-line-strong pt-2 text-xs space-y-1">
-                <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>${{ Number(selectedOrder.baseAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>${{ Number(selectedOrder.taxAmountUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>${{ Number(selectedOrder.totalUsd).toFixed(2) }}</span></div>
-                <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ (selectedOrder.totalUsd * selectedOrder.bcvRate).toFixed(2) }} Bs.</span></div>
+                <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>{{ formatMoney(selectedOrder.baseAmountUsd) }}</span></div>
+                <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>{{ formatMoney(selectedOrder.taxAmountUsd) }}</span></div>
+                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
+                <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ formatBsAmount(totalBs) }}</span></div>
 
-                <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>${{ Number(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0).toFixed(2) }}</span></div>
+                <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>{{ formatMoney(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) }}</span></div>
                 <div class="flex justify-between font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
                   <span>{{ $tv("Deuda pendiente:") }}</span>
-                  <span>${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)).toFixed(2) }}</span>
+                  <span>{{ formatMoney(selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)) }}</span>
                 </div>
               </div>
               <!-- 底部附加信息，填满视觉空白 -->
               <div class="mt-4 pt-3 border-t border-dashed border-line-strong text-[10px] text-muted space-y-1">
                 <div class="flex justify-between">
                   <span>{{ $tv("Operador") }}:</span>
-                  <span class="font-bold text-secondary">Admin</span>
+                  <span class="font-bold text-secondary">{{ selectedOrder.operator || '-' }}</span>
                 </div>
                 <div class="flex justify-between">
                   <span>{{ $tv("Método de pago:") }}</span>
@@ -220,6 +261,18 @@
                 Generado por TOS ERP
               </div>
             </div>
+          </div>
+
+          <div class="px-4 pb-4">
+            <button
+              type="button"
+              @click="downloadOrderPdf"
+              :disabled="isDownloadingPdf"
+              class="mx-auto flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs font-bold text-primary shadow-sm active:scale-95 disabled:opacity-50"
+            >
+              <FileDown :size="16" />
+              {{ isDownloadingPdf ? labels.processing : "PDF" }}
+            </button>
           </div>
 
           <!-- 底部固定操作栏：移动端只保留收款，退款统一走桌面 POS -->
@@ -283,27 +336,30 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, Wallet, TrendingUp } from "lucide-vue-next";
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, Wallet, TrendingUp, CalendarDays } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 
 const { showToast } = useNotifications();
 const { lang } = useI18n();
 const { t } = useI18n();
 
 const labels = localizeReactive({
-  title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "pedidos hoy", pending: "por cobrar",
-  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPaid: "Pagados",
-  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Cliente General",
+  title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "Pedidos hoy", pending: "por cobrar",
+  avgTicket: "Ticket prom.", receivable: "Por cobrar",
+  searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPartial: "Parcial", tabPaid: "Pagados",
+  period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
+  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Consumidor final",
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
-  pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar"
 })
 
 const props = defineProps({ initialOrderId: { type: String, default: null } });
@@ -314,14 +370,23 @@ const orderPage = ref(1);
 const orderHasMore = ref(true);
 const isLoading = ref(true);
 const isLoadingMore = ref(false);
-const todayStats = ref({ sales: 0, count: 0, pending: 0 });
+const todayStats = ref({ sales: 0, count: 0, pending: 0, receivable: 0 });
 
 const searchQuery = ref("");
 const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
 
 const receiptRef = ref(null);
+const company = ref({ name: "TOS ERP", rif: "", address: "", phone: "", email: "" });
+const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.rif}` : "", company.value.address].filter(Boolean).join(" · "));
+const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
+const totalBs = computed(() => {
+  const o = selectedOrder.value;
+  if (!o) return 0;
+  return Number(o.totalBs ?? o.total_bs ?? 0) || Number(o.totalUsd) * Number(o.bcvRate || 0);
+});
 const isDownloading = ref(false);
+const isDownloadingPdf = ref(false);
 const showPayModal = ref(false);
 const payAmount = ref(0);
 const payMethod = ref("Cash_USD");
@@ -335,8 +400,59 @@ const translatePaymentStatus = (status) => {
 };
 
 // ====== 分页加载 ======
-const historyStart = ref("");
-const historyEnd = ref("");
+const dateKey = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+const presetRange = (key) => {
+  const today = new Date();
+  if (key === "today") return { start: dateKey(today), end: dateKey(today) };
+  if (key === "yesterday") {
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    return { start: dateKey(yesterday), end: dateKey(yesterday) };
+  }
+  if (key === "7d") {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 6);
+    return { start: dateKey(start), end: dateKey(today) };
+  }
+  if (key === "month") {
+    const start = new Date(today.getFullYear(), today.getMonth(), 1);
+    return { start: dateKey(start), end: dateKey(today) };
+  }
+  return { start: "", end: "" };
+};
+const initialRange = presetRange("7d");
+const historyStart = ref(initialRange.start);
+const historyEnd = ref(initialRange.end);
+const activePreset = ref("7d");
+const showDateRange = ref(false);
+const datePresets = computed(() => [
+  { key: "today", label: labels.presetToday },
+  { key: "yesterday", label: labels.presetYesterday },
+  { key: "7d", label: labels.preset7Days },
+  { key: "month", label: labels.presetMonth },
+  { key: "all", label: labels.presetAll },
+]);
+const averageTicket = computed(() => {
+  const count = Number(todayStats.value.count || 0);
+  return count > 0 ? Number(todayStats.value.sales || 0) / count : 0;
+});
+const applyDatePreset = (key) => {
+  const range = presetRange(key);
+  historyStart.value = range.start;
+  historyEnd.value = range.end;
+  activePreset.value = key;
+  showDateRange.value = false;
+  fetchOrders(true);
+};
+const onCustomDateChange = () => {
+  activePreset.value = "custom";
+  fetchOrders(true);
+};
 
 const fetchOrders = async (reset = false, silent = false) => {
   if (reset) {
@@ -403,6 +519,39 @@ const downloadReceipt = async () => {
     alert(t.common_extra.imageError);
   } finally {
     isDownloading.value = false;
+  }
+};
+
+const downloadOrderPdf = async () => {
+  const order = selectedOrder.value;
+  if (!order?.dbId || isDownloadingPdf.value) return;
+  isDownloadingPdf.value = true;
+  try {
+    const res = await apiFetch(`/api/quotations/download/${order.dbId}?source=order`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const filename = `Pedido_${order.orderId || order.dbId}.pdf`;
+    const file = new File([blob], filename, { type: "application/pdf" });
+
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } catch (e) {
+    if (e?.name !== "AbortError") {
+      showToast(e?.message || localize("Error al generar PDF"), "error");
+    }
+  } finally {
+    isDownloadingPdf.value = false;
   }
 };
 
@@ -552,6 +701,19 @@ const onGlobalTouchEnd = () => {
 
 onMounted(() => {
   fetchOrders(true);
+  apiFetch("/api/settings")
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      if (!data) return;
+      company.value = {
+        name: data.company_name || "TOS ERP",
+        rif: data.rif || "",
+        address: data.address || "",
+        phone: data.phone || "",
+        email: data.email || "",
+      };
+    })
+    .catch(() => {});
   window.addEventListener('touchstart', onGlobalTouchStart, { passive: true });
   window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
   window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });

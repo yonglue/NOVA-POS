@@ -19,7 +19,7 @@ export const PLUGINS = Object.freeze({
   auto_parts: {
     code: "auto_parts",
     label: "通用商品",
-    description: "OEM 交叉检索、车型适配、修理厂挂账",
+    description: "Búsqueda cruzada de códigos, compatibilidad de productos y crédito de clientes",
     enabled: true,
   },
   fmcg: {
@@ -56,11 +56,17 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         key: "financial",
         iconName: "TrendingUp",
         requiredPerm: "financial:view",
+        requiredPermsAll: ["data:cost_view", "data:profit_view"],
       },
       {
         key: "expenses",
         iconName: "TrendingDown",
         requiredPerm: "financial:view",
+      },
+      {
+        key: "payroll",
+        iconName: "Wallet",
+        requiredPerm: "payroll:view",
       },
       {
         key: "reports",
@@ -99,7 +105,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     items: [
       { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // POS 置顶并高亮
       { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
-        { key: "quotations", iconName: "FileText", requiredPerm: "pos:access" },
+      { key: "quotations", iconName: "FileText", requiredPerm: "quotations:export" },
       /*
       {
         key: "fmcg_wallet",
@@ -122,7 +128,6 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     plugin: "core",
     titleKey: "groupSystem",
     items: [
-      { key: "staff", iconName: "ShieldCheck", requiredPerm: "users:manage" },
       {
         key: "audit_logs",
         labelKey: "auditLogs",
@@ -132,7 +137,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
       {
         key: "backup",
         iconName: "Database",
-        requiredPermsAny: ["settings:manage", "db:maintenance"],
+        requiredPermsAny: ["settings:manage", "db:maintenance", "users:manage"],
       },
     ],
   },

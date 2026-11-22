@@ -22,7 +22,7 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) {
 $Python = Join-Path $Root ".venv\Scripts\python.exe"
 Write-Host "[1/4] 安装 Python 依赖..." -ForegroundColor Yellow
 & $Python -m pip install --upgrade pip
-& $Python -m pip install -r requirements.txt pyinstaller
+& $Python -m pip install -r requirements-prod.txt pyinstaller
 if ($LASTEXITCODE -ne 0) { throw "Python 依赖安装失败。" }
 
 # 2. 前端构建
@@ -56,6 +56,15 @@ if (-not (Test-Path $Exe)) {
   throw "未找到 $Exe。检查 TOSERP.spec 的 COLLECT 输出目录。"
 }
 
+# 防止 assets 被 PyInstaller 重复打进 dist；安装器会单独复制 assets 到 {app}\assets
+$DistAssets = Join-Path $Root "dist\TOSERP\assets"
+if (Test-Path $DistAssets) {
+  throw "检测到 dist\TOSERP\assets：assets 只应由安装器复制，不应被 PyInstaller 重复打包。"
+}
+
+$DistDir = Join-Path $Root "dist\TOSERP"
+$DistBytes = (Get-ChildItem $DistDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+Write-Host ("  dist\TOSERP 体积: {0:N1} MB" -f ($DistBytes / 1MB)) -ForegroundColor Green
 Write-Host ""
 Write-Host "构建成功：" -ForegroundColor Green
 Write-Host "  $Exe" -ForegroundColor Green

@@ -1,300 +1,130 @@
 <!-- src/components/pos/PosHelpModal.vue -->
 <template>
-  <div
-    v-if="visible"
-    @click.self="$emit('close')"
-    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-6 cursor-pointer"
+  <BaseModal
+    :visible="visible"
+    :title="tExt.title"
+    size="xl"
+    panel-class="max-w-4xl"
+    body-class="p-5"
+    @update:visible="$emit('update:visible', $event)"
+    @close="$emit('close')"
   >
-    <div
-      class="bg-surface/90 backdrop-blur-2xl rounded-xl shadow-2xl max-w-4xl w-full h-[88vh] max-h-[900px] overflow-hidden border border-line/80 flex flex-col cursor-default"
-    >
-      <!-- 顶部标题栏 -->
-      <div
-        class="px-6 py-4 border-b border-line flex items-center justify-between bg-surface-raised/50 shrink-0"
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <section
+        v-for="group in groups"
+        :key="group.title"
+        class="rounded-xl border border-line bg-surface p-4"
       >
-        <h3
-          class="font-extrabold text-base text-primary flex items-center gap-2"
-        >
-          <span>{{ tExt.title }}</span>
-        </h3>
-        <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="$emit('close')" />
-      </div>
-
-      <!-- 快捷键内容区 -->
-      <div class="flex-1 overflow-y-auto p-6 space-y-4 text-xs bg-surface/20">
-        <!-- 搜索与点选 -->
-        <div
-          class="bg-surface p-4 rounded-md border border-line space-y-3"
-        >
+        <h3 class="mb-3 text-[11px] font-black uppercase tracking-[0.14em] text-muted">{{ group.title }}</h3>
+        <div class="space-y-2">
           <div
-            class="font-bold text-muted uppercase tracking-wider mb-1 text-[11px]"
+            v-for="item in group.items"
+            :key="item.keys"
+            class="flex items-center justify-between gap-3 rounded-lg bg-surface-raised px-3 py-2"
           >
-            {{ tExt.groupSearch }}
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-primary">
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.hkFocus }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >{{ tExt.keySlash }}</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.hkSelectResult }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >↑ / ↓</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.hkConfirmAdd }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >{{ tExt.keyEnter }}</span
-              >
-            </div>
+            <span class="text-xs font-bold text-primary">{{ item.label }}</span>
+            <span class="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 font-mono text-[11px] font-black text-accent">
+              {{ item.keys }}
+            </span>
           </div>
         </div>
+      </section>
+    </div>
 
-        <!-- 购物车与数量 -->
-        <div
-          class="bg-surface p-4 rounded-md border border-line space-y-3"
-        >
-          <div
-            class="font-bold text-muted uppercase tracking-wider mb-1 text-[11px]"
-          >
-            {{ tExt.groupCart }}
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-primary">
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.hkSwitchRow }}</span>
-              <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
-                >↑ / ↓</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.hkQtyAdd }}</span>
-              <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
-                >+ / =</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.hkQtySub }}</span>
-              <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
-                >-</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.hkDelete }}</span>
-              <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
-                >Delete / Backspace</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line col-span-2"
-            >
-              <span class="font-bold">{{ tExt.hkMultiplier }}</span>
-              <span
-                class="font-mono bg-surface-muted px-2.5 py-1 rounded text-accent dark:text-accent font-bold"
-                >"3*" {{ tExt.hkMultiplierTag }}</span
-              >
-            </div>
-          </div>
-        </div>
-
-        <!-- 支付快捷键 -->
-        <div
-          class="bg-surface p-4 rounded-md border border-line space-y-3"
-        >
-          <div
-            class="font-bold text-muted uppercase tracking-wider mb-1 text-[11px]"
-          >
-            {{ tExt.groupPay }}
-          </div>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-primary">
-            <div
-              class="bg-surface p-3 rounded-xl border border-line/80 text-center shadow-2xs"
-            >
-              <span class="block font-bold text-primary mb-1">{{
-                tExt.payCash
-              }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >F4</span
-              >
-            </div>
-            <div
-              class="bg-surface p-3 rounded-xl border border-line/80 text-center shadow-2xs"
-            >
-              <span class="block font-bold text-primary mb-1">{{
-                tExt.payBs
-              }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >F5</span
-              >
-            </div>
-            <div
-              class="bg-surface p-3 rounded-xl border border-line/80 text-center shadow-2xs"
-            >
-              <span class="block font-bold text-primary mb-1">{{
-                tExt.payPos
-              }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >F6</span
-              >
-            </div>
-            <div
-              class="bg-surface p-3 rounded-xl border border-line/80 text-center shadow-2xs"
-            >
-              <span class="block font-bold text-primary mb-1">{{
-                tExt.payPago
-              }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >F7</span
-              >
-            </div>
-          </div>
-          <div
-            class="bg-surface p-3 rounded-xl border border-line/80 text-secondary text-center shadow-2xs mt-2"
-          >
-            {{ tExt.tipAutoFill1 }}
-            <span class="font-mono font-bold text-accent dark:text-accent">Space</span>
-            {{ tExt.tipAutoFill2 }}
-            <span class="font-mono font-bold text-accent dark:text-accent">[=]</span>
-            {{ tExt.tipAutoFill3 }}
-          </div>
-        </div>
-
-        <!-- 常用系统快捷键 -->
-        <div
-          class="bg-surface p-4 rounded-md border border-line space-y-3"
-        >
-          <div
-            class="font-bold text-muted uppercase tracking-wider mb-1 text-[11px]"
-          >
-            {{ tExt.groupSys }}
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-primary">
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.sysClient }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >Ctrl + F</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.sysHold }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >Ctrl + H</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.sysRecall }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >Ctrl + R</span
-              >
-            </div>
-            <div
-              class="flex justify-between items-center bg-surface px-3 py-2 rounded-md border border-line"
-            >
-              <span class="font-bold">{{ tExt.sysClear }}</span>
-              <span
-                class="whitespace-nowrap font-mono bg-surface-muted border border-line px-2 py-0.5 rounded-sm text-primary text-[11px] font-bold"
-                >Ctrl + B</span
-              >
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 底部关闭栏 -->
-      <div
-        class="px-6 py-4 border-t border-line bg-surface-raised/50 flex justify-end shrink-0"
-      >
+    <template #footer>
+      <div class="flex items-center justify-between gap-4">
+        <p class="text-[11px] font-bold text-muted">{{ tExt.footerHint }}</p>
         <AppButton variant="primary" size="md" @click="$emit('close')">{{ tExt.btnClose }}</AppButton>
       </div>
-    </div>
-  </div>
+    </template>
+  </BaseModal>
 </template>
 
 <script setup>
-import {
-  Keyboard,
-  Search,
-  ShoppingCart,
-  Zap,
-  CreditCard,
-  X,
-} from "lucide-vue-next";
-
-import AppButton from "../ui/AppButton.vue";
 import { computed } from "vue";
-import { useI18n, localize } from "../../composables/useI18n";
+import AppButton from "../ui/AppButton.vue";
+import BaseModal from "../ui/BaseModal.vue";
+import { localize } from "../../composables/useI18n";
 
 defineProps({
   visible: { type: Boolean, default: false },
 });
 defineEmits(["close"]);
 
-const tExt = computed(() => {
-  return localize({
-    title: "Guía de Atajos de Teclado POS",
-    groupSearch: "Búsqueda de Productos",
-    groupCart: "Operaciones de Carrito",
-    groupPay: "Enfoque Rápido de Pago",
-    groupSys: "Atajos del Sistema",
-    hkFocus: "Enfocar caja de búsqueda",
-    keySlash: "Tecla [ / ]",
-    keyEnter: "Tecla Enter",
-    hkSelectResult: "Seleccionar resultado",
-    hkConfirmAdd: "Confirmar agregar",
-    hkSwitchRow: "Cambiar fila del carrito",
-    hkQtyAdd: "Aumentar cantidad",
-    hkQtySub: "Disminuir cantidad",
-    hkDelete: "Eliminar artículo",
-    hkMultiplier: "Multiplicador rápido (ej: 3)",
-    hkMultiplierTag: "sintaxis",
-    payCash: "Efectivo USD",
-    payBs: "Efectivo Bs.",
-    payPos: "Punto de Venta",
-    payPago: "Pago Móvil",
-    tipAutoFill1: "Sugerencia: En cualquier campo de pago, presione",
-    tipAutoFill2: "o",
-    tipAutoFill3: "para llenar automáticamente el monto restante.",
-    sysClient: "Seleccionar Cliente",
-    sysHold: "Pausar Orden",
-    sysRecall: "Recuperar Orden",
-    sysClear: "Limpiar Carrito",
-    btnClose: "Entendido (Cerrar)",
-  });
-});
+const tExt = computed(() =>
+  localize({
+    title: "Atajos de Detal",
+    sale: "Búsqueda y cliente",
+    cash: "Ventas y cobros",
+    payment: "Cobro",
+    cart: "Carrito",
+    searchFocus: "Buscar producto",
+    searchResult: "Moverse entre resultados",
+    addProduct: "Agregar producto",
+    changeRow: "Cambiar línea del carrito",
+    qty: "Ajustar cantidad",
+    removeLine: "Quitar línea seleccionada",
+    clearCart: "Vaciar carrito",
+    client: "Buscar cliente",
+    hold: "Pausar venta",
+    recall: "Recuperar venta en espera",
+    history: "Historial de ventas",
+    overdue: "Cuentas por cobrar vencidas",
+    help: "Ver esta guía",
+    charge: "Abrir cobro",
+    channel1: "Punto de venta (Bs)",
+    channel2: "Pago móvil (Bs)",
+    channel3: "Efectivo Bs",
+    channel4: "Efectivo USD",
+    autoFill: "Completar monto que falta",
+    confirm: "Confirmar cobro",
+    close: "Cerrar ventana",
+    footerHint: "Consejo: F5 está bloqueado para evitar que se recargue la página y se pierda la venta.",
+    btnClose: "Entendido",
+  }),
+);
+
+const groups = computed(() => [
+  {
+    title: tExt.value.sale,
+    items: [
+      { label: tExt.value.searchFocus, keys: "F2 o /" },
+      { label: tExt.value.searchResult, keys: "↑ / ↓" },
+      { label: tExt.value.addProduct, keys: "Enter" },
+      { label: tExt.value.client, keys: "F3" },
+    ],
+  },
+  {
+    title: tExt.value.cash,
+    items: [
+      { label: tExt.value.hold, keys: "F4" },
+      { label: tExt.value.recall, keys: "Shift + F4" },
+      { label: tExt.value.history, keys: "F6" },
+      { label: tExt.value.overdue, keys: "F7" },
+      { label: tExt.value.charge, keys: "F9" },
+      { label: tExt.value.help, keys: "F1" },
+    ],
+  },
+  {
+    title: tExt.value.payment,
+    items: [
+      { label: tExt.value.channel1, keys: "Alt + 1" },
+      { label: tExt.value.channel2, keys: "Alt + 2" },
+      { label: tExt.value.channel3, keys: "Alt + 3" },
+      { label: tExt.value.channel4, keys: "Alt + 4" },
+      { label: tExt.value.autoFill, keys: "Space" },
+      { label: tExt.value.confirm, keys: "Ctrl + Enter" },
+      { label: tExt.value.close, keys: "Esc" },
+    ],
+  },
+  {
+    title: tExt.value.cart,
+    items: [
+      { label: tExt.value.changeRow, keys: "↑ / ↓" },
+      { label: tExt.value.qty, keys: "+ / -" },
+      { label: tExt.value.removeLine, keys: "Delete" },
+      { label: tExt.value.clearCart, keys: "Alt + Delete" },
+    ],
+  },
+]);
 </script>

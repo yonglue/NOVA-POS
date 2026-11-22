@@ -9,7 +9,9 @@ from typing import List, Dict, Tuple, Optional
 from sqlmodel import Session, select, update, func, cast, Numeric, Float
 
 from app.models import Product, Supplier, PurchaseOrder, InventoryTransaction, AdminUser
+from app.deps import has_permission
 from app.i18n import t
+from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.security import verify_password
 from fastapi import HTTPException
 
@@ -25,7 +27,7 @@ def parse_po_items(items_json: str) -> Tuple[List[Dict], Decimal]:
     total_order_amount_cents = 0
 
     for item_dict in items_data:
-        oem = (item_dict.get("oem") or "").strip()
+        oem = normalize_product_code(item_dict.get("oem"))
         name = (item_dict.get("name") or "").strip() or oem
         if not oem:
             raise HTTPException(status_code=400, detail=t("PO_MISSING_OEM"))
@@ -49,7 +51,7 @@ def parse_po_items(items_json: str) -> Tuple[List[Dict], Decimal]:
         parsed_items.append({
             "oem": oem,
             "name": name,
-            "brand": (item_dict.get("brand") or "GENERAL"),
+            "brand": normalize_brand(item_dict.get("brand")),
             "quantity": quantity,
             "unit_price": unit_price,
             "line_total": float(line_total)
@@ -84,8 +86,8 @@ def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[D
         item = row["item"]
         part = session.exec(
             select(Product).where(
-                Product.oem == item["oem"],
-                Product.brand == (item.get("brand") or "GENERAL"),
+                func.upper(func.trim(Product.oem)) == item["oem"],
+                func.upper(func.trim(Product.brand)) == normalize_brand(item.get("brand")),
             )
         ).first()
         if not part:
@@ -125,6 +127,19 @@ def assert_price_anomalies(
     anomalies = detect_price_anomalies(session, receive_rows)
     if not anomalies:
         return None
+
+    # 价格红线仍要拦，但无成本权限的收货人不应看到进货价/成本/售价。
+    visible_anomalies = anomalies
+    if not has_permission(actor, "data:cost_view"):
+        visible_anomalies = [
+            {
+                key: value
+                for key, value in anomaly.items()
+                if key not in {"unit_price", "baseline_cost", "sale_price", "deviation_pct", "above_sale"}
+            }
+            for anomaly in anomalies
+        ]
+
     actor_is_admin = getattr(actor, "role", "") in {"admin", "super_admin"}
     requires_admin = any(a["requires_admin"] for a in anomalies) and not actor_is_admin
 
@@ -134,7 +149,7 @@ def assert_price_anomalies(
             detail={
                 "code": "PURCHASE_PRICE_ANOMALY",
                 "message": t("PURCHASE_PRICE_ANOMALY", count=len(anomalies)),
-                "items": anomalies,
+                "items": visible_anomalies,
                 "requires_admin": requires_admin,
             },
         )
@@ -147,7 +162,7 @@ def assert_price_anomalies(
                 detail={
                     "code": "PURCHASE_PRICE_REQUIRES_ADMIN",
                     "message": t("PURCHASE_PRICE_REQUIRES_ADMIN"),
-                    "items": anomalies,
+                    "items": visible_anomalies,
                     "requires_admin": True,
                 },
             )
@@ -175,7 +190,7 @@ def process_part_receive(
     line_total = item["line_total"]
 
     part = session.exec(
-        select(Product).where(Product.oem == oem, Product.brand == brand)
+        select(Product).where(func.upper(func.trim(Product.oem)) == oem, func.upper(func.trim(Product.brand)) == brand)
     ).first()
 
     if part:
@@ -205,7 +220,7 @@ def process_part_receive(
         # 修复 bug：同一 OEM 已存在其他品牌时，禁止静默新建商品。
         # (oem, brand) 是库存唯一键（见 parts._ensure_unique_oem_brand、pos.resolve_part），
         # 静默新建会让同一 OEM 的库存分散到多条记录，导致批量操作/盘点/POS 扣减出现歧义。
-        same_oem = session.exec(select(Product).where(Product.oem == oem)).all()
+        same_oem = session.exec(select(Product).where(func.upper(func.trim(Product.oem)) == oem)).all()
         if same_oem:
             existing_brands = sorted({p.brand for p in same_oem})
             raise HTTPException(
@@ -225,7 +240,7 @@ def process_part_receive(
         ))
 
     # 记录流水
-    current_part = session.exec(select(Product).where(Product.oem == oem, Product.brand == brand)).first()
+    current_part = session.exec(select(Product).where(func.upper(func.trim(Product.oem)) == oem, func.upper(func.trim(Product.brand)) == brand)).first()
     if current_part:
         # 修复 bug：上方 if 分支的原子 update 用了 synchronize_session=False，
         # 只改数据库不改 identity map 中对象的属性，current_part.stock 仍是更新前的旧值。

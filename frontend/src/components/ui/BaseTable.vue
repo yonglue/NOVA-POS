@@ -77,6 +77,10 @@ function handleSort(key) {
   });
 }
 
+function isStickyRight(col) {
+  return col?.stickyRight === true;
+}
+
 function isSelected(row) {
   return props.selectedIds.includes(row[props.rowKey]);
 }
@@ -117,6 +121,7 @@ function rowClass(row) {
                 col.sortable
                   ? 'cursor-pointer select-none hover:bg-surface-muted transition-colors'
                   : '',
+                isStickyRight(col) ? 'sticky right-0 z-20 bg-surface-muted' : '',
               ]"
               @click="col.sortable ? handleSort(col.key) : null"
             >
@@ -178,6 +183,9 @@ function rowClass(row) {
                   : col.align === 'center'
                     ? 'text-center'
                     : '',
+                isStickyRight(col)
+                  ? 'sticky right-0 z-10 bg-surface shadow-[-6px_0_8px_-6px_rgba(15,23,42,0.18)]'
+                  : '',
               ]"
             >
               <slot :name="'cell-' + col.key" :row="row" :value="row[col.key]">

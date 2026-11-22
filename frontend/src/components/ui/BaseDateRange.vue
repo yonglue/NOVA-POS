@@ -68,19 +68,19 @@
     </button>
 
     <Teleport to="body">
-      <div v-if="panelOpen" class="fixed inset-0" :style="{ zIndex: panelZ }" @pointerdown.self="closePanel">
+      <div v-if="panelOpen" class="fixed inset-0 pointer-events-none" :style="{ zIndex: panelZ }">
         <div
           ref="panelRef"
           role="dialog"
           :aria-label="labels.dialog"
-          class="bg-surface border border-line shadow-2xl overflow-hidden"
+          data-erp-floating-layer
+          class="pointer-events-auto bg-surface border border-line shadow-2xl overflow-hidden"
           :class="
             isMobile
               ? 'absolute inset-x-0 bottom-0 rounded-t-2xl border-b-0 max-h-[88vh] overflow-y-auto'
               : 'absolute rounded-xl'
           "
           :style="isMobile ? {} : panelStyle"
-          @keydown.esc.stop="closePanel"
         >
           <div class="flex items-center justify-between px-4 pt-3 pb-2 border-b border-line/60">
             <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -175,7 +175,7 @@
                     <span
                       v-if="day.iso === todayIso"
                       class="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full"
-                      :class="isSelected(day.iso) ? 'bg-white' : 'bg-accent'"
+                      :class="isSelected(day.iso) ? 'bg-surface' : 'bg-accent'"
                     />
                   </button>
                 </div>
@@ -247,7 +247,7 @@ const props = defineProps({
   clearable: { type: Boolean, default: true },
   includeAll: { type: Boolean, default: true },
   testId: { type: String, default: "date-range" },
-  panelZ: { type: Number, default: 80 },
+  panelZ: { type: Number, default: 1000 }, // 高于 DialogShell 的 200/201，日期面板不能落到弹窗后面
 });
 
 const emit = defineEmits(["update:startDate", "update:endDate", "change"]);
@@ -517,7 +517,20 @@ function syncViewport() {
 }
 
 function onKeydown(e) {
-  if (e.key === "Escape" && panelOpen.value) closePanel();
+  if (e.key !== "Escape" || !panelOpen.value) return;
+  // 捕获阶段先收起日期面板，避免同一次 ESC 又把后面的弹窗/抽屉关掉。
+  e.preventDefault();
+  e.stopPropagation();
+  closePanel();
+}
+
+function onDocumentPointerDown(e) {
+  if (!panelOpen.value) return;
+  const target = e.target;
+  if (rootRef.value?.contains(target) || panelRef.value?.contains(target)) return;
+  // 外层是 pointer-events-none，点击会继续落到下面的按钮，所以点退出/返回时
+  // 日期面板收起且按钮动作照常执行。
+  closePanel();
 }
 
 watch(
@@ -531,12 +544,14 @@ onMounted(() => {
   syncViewport();
   window.addEventListener("resize", syncViewport);
   window.addEventListener("scroll", updatePosition, true);
-  window.addEventListener("keydown", onKeydown);
+  window.addEventListener("keydown", onKeydown, true);
+  document.addEventListener("pointerdown", onDocumentPointerDown, true);
 });
 
 onUnmounted(() => {
   window.removeEventListener("resize", syncViewport);
   window.removeEventListener("scroll", updatePosition, true);
-  window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("keydown", onKeydown, true);
+  document.removeEventListener("pointerdown", onDocumentPointerDown, true);
 });
 </script>

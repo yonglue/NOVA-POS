@@ -68,7 +68,7 @@
               />
               <AppButton
                 size="xs"
-                variant="ghost"
+                variant="danger-soft"
                 :icon="Trash2"
                 icon-only
                 write-action
@@ -131,7 +131,7 @@ const categoryColumns = computed(() => [
     label: localizeTemplate("Productos Registrados"),
     align: "center",
   },
-  { key: "actions", label: localizeTemplate("Acciones"), align: "right" },
+  { stickyRight: true, key: "actions", label: localizeTemplate("Acciones"), align: "right" },
 ]);
 
 const fetchCategories = async () => {

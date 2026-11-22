@@ -55,6 +55,12 @@ const resetModalVisible = ref(false);
 const resetPinInput = ref("");
 const isSubmittingReset = ref(false);
 
+const SESSION_REFRESH_MS = 60_000;
+const SESSION_FOCUS_THROTTLE_MS = 10_000;
+let sessionAutoRefreshStarted = false;
+let lastSessionRefreshAt = 0;
+let sessionRefreshInFlight = false;
+
 const handleAuthExpired = () => {
   isLoggedIn.value = false;
   currentAdminUser.value = "";
@@ -178,6 +184,31 @@ export function useAuth() {
       return false;
     }
   };
+
+  // 权限热刷新：管理员改完权限后，已登录端无需重登。
+  // 触发点：窗口重新获得焦点、页面重新可见、网络恢复，以及 60 秒兜底轮询。
+  if (typeof window !== "undefined" && !sessionAutoRefreshStarted) {
+    sessionAutoRefreshStarted = true;
+    const refreshSessionIfDue = async () => {
+      if (!isLoggedIn.value || !getToken() || sessionRefreshInFlight) return;
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastSessionRefreshAt < SESSION_FOCUS_THROTTLE_MS) return;
+      lastSessionRefreshAt = now;
+      sessionRefreshInFlight = true;
+      try {
+        await validateSession();
+      } finally {
+        sessionRefreshInFlight = false;
+      }
+    };
+    window.addEventListener("focus", refreshSessionIfDue);
+    window.addEventListener("online", refreshSessionIfDue);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshSessionIfDue();
+    });
+    window.setInterval(refreshSessionIfDue, SESSION_REFRESH_MS);
+  }
 
   const openResetModal = () => {
     loginError.value = "";

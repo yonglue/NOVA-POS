@@ -130,7 +130,7 @@ defineProps({
 });
 defineEmits(["close"]);
 
-const title = computed(() => "Pago Exitoso");
+const title = computed(() => localize("Pago Exitoso"));
 
 const allocationColumns = computed(() => [
   { key: "po_no", label: tExt.value.colPoNo, headerClass: "px-3", cellClass: "px-3" },

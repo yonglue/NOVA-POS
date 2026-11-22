@@ -35,7 +35,7 @@
           <div
             class="px-3 py-2 text-[11px] font-bold text-muted uppercase tracking-wider"
           >
-            {{ "Stock del producto" }}
+            {{ $tv("Stock del producto") }}
           </div>
           <div
             v-for="(part, index) in filteredParts"
@@ -74,7 +74,7 @@
           <div
             class="px-3 py-2 text-[11px] font-bold text-muted uppercase tracking-wider mt-2"
           >
-            {{ "Directorio de clientes" }}
+            {{ $tv("Directorio de clientes") }}
           </div>
           <div
             v-for="(client, index) in filteredClients"
@@ -127,7 +127,7 @@
           class="text-center py-12 text-muted text-sm"
         >
           <span class="text-3xl block mb-2"></span
-          >{{ $tv('Ingrese OEM o nombre...') }}
+          >{{ $tv('Ingrese código o nombre...') }}
         </div>
       </div>
 
@@ -153,7 +153,7 @@
 </template>
 
 <script setup>
-import { matchSmartSearch } from "../utils/searchUtils";
+import { filterBySmartSearch } from "../utils/searchUtils";
 import { useI18n } from "../composables/useI18n";
 
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
@@ -173,33 +173,25 @@ const searchQuery = ref("");
 const selectedIndex = ref(0);
 const searchInputRef = ref(null);
 
-const filteredParts = computed(() => {
-  if (!searchQuery.value.trim()) return [];
-  return props.partsList
-    .filter((p) =>
-      matchSmartSearch(p, searchQuery.value, [
-        "oem",
-        "name",
-        "brand",
-        "category",
-        "cross_references",
-        "barcode",
-      ]),
-    )
-    .slice(0, 5); // 最多显示 5 个商品
-});
+const filteredParts = computed(() =>
+  // 最多显示 5 个商品，按匹配分排序（OEM/条码精确命中会排到最前）
+  filterBySmartSearch(
+    props.partsList,
+    searchQuery.value,
+    ["oem", "name", "brand", "category", "cross_references", "barcode"],
+    5,
+  ),
+);
 
-const filteredClients = computed(() => {
-  if (!searchQuery.value.trim()) return [];
-  const q = searchQuery.value.toLowerCase().trim();
-  return props.clientsList
-    .filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        (c.rif_or_cedula && c.rif_or_cedula.toLowerCase().includes(q)),
-    )
-    .slice(0, 5); // 最多显示 5 个客户
-});
+const filteredClients = computed(() =>
+  // 姓名/店名/税号/电话/编号都参与匹配，词序无关
+  filterBySmartSearch(
+    props.clientsList,
+    searchQuery.value,
+    ["name", "store_name", "rif_or_cedula", "phone", "client_code"],
+    5,
+  ),
+);
 
 const flatResults = computed(() => {
   return [

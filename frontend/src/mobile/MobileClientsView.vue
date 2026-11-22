@@ -2,21 +2,44 @@
   <div class="min-h-full bg-surface-raised pb-24 relative overflow-hidden">
     <div class="relative z-10 bg-surface-raised flex flex-col min-h-screen">
       <!-- 顶部固定区 -->
-      <div class="sticky top-0 z-10 bg-surface-raised/90 backdrop-blur-xl px-5 pt-6 pb-3 border-b border-line">
-        <h1 class="text-lg font-bold text-primary flex items-center gap-1.5 mb-3">
-          <Users :size="18" class="text-accent shrink-0" />
-          <span>{{ labels.title }}</span>
-        </h1>
+      <div class="sticky top-0 z-10 flex flex-col gap-3 border-b border-line bg-surface-raised/90 px-5 pb-3 pt-6 backdrop-blur-xl">
+        <div class="flex items-center justify-between gap-3">
+          <h1 class="text-lg font-bold text-primary flex items-center gap-1.5">
+            <Users :size="18" class="text-accent shrink-0" />
+            <span>{{ labels.title }}</span>
+          </h1>
+          <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
+        </div>
 
         <!-- 总欠款主卡 -->
-        <div class="bg-gradient-to-r from-danger to-danger/80 rounded-xl p-4 shadow-sm mb-4 flex items-center justify-between">
-          <div>
-            <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.totalReceivable }}</p>
-            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">{{ formatMoney(totalDebt) }}</h2>
-            <p class="text-[10px] text-white/80 font-medium mt-1">{{ labels.debtOf }} {{ debtClientCount }} {{ labels.clients }}</p>
+        <div class="bg-gradient-to-r from-danger to-danger/80 rounded-xl p-4 shadow-sm">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.totalReceivable }}</p>
+              <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">{{ formatMoney(totalDebt) }}</h2>
+              <p class="text-[10px] text-white/80 font-medium mt-1">{{ labels.debtOf }} {{ debtClientCount }} {{ labels.clients }}</p>
+            </div>
+            <div class="w-11 h-11 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10">
+              <HandCoins :size="22" stroke-width="2.5" class="text-white" />
+            </div>
           </div>
-          <div class="w-12 h-12 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10">
-            <HandCoins :size="24" stroke-width="2.5" class="text-white" />
+          <div class="mt-3 grid grid-cols-4 gap-2 border-t border-white/15 pt-3">
+            <div>
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.agingCurrent }}</p>
+              <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.current || 0) }}</p>
+            </div>
+            <div>
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging1_30 }}</p>
+              <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_1_30 || 0) }}</p>
+            </div>
+            <div>
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging31_60 }}</p>
+              <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_31_60 || 0) }}</p>
+            </div>
+            <div>
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging60Plus }}</p>
+              <p class="mt-0.5 font-mono text-[11px] font-black" :class="Number(agingSummary.overdue_60_plus) > 0 ? 'text-warning' : 'text-white/90'">{{ formatMoney(agingSummary.overdue_60_plus || 0) }}</p>
+            </div>
           </div>
         </div>
         
@@ -65,7 +88,7 @@
       <!-- 客户列表 -->
       <div v-else class="px-5 mt-4 space-y-3">
         <div v-if="clients.length === 0" class="text-center py-20 text-xs text-muted">
-          {{ labels.noClients }}
+          {{ searchQuery ? $tv('Aquí no hay nada :(') : labels.noClients }}
         </div>
         
         <template v-else>
@@ -81,11 +104,19 @@
                 <h3 class="font-bold text-[15px] text-primary truncate pr-2">{{ client.name }}</h3>
                 <ChevronRight :size="18" class="text-muted shrink-0" />
               </div>
-              <div class="flex justify-between items-end w-full mt-3">
-                <span class="text-xs font-black font-mono text-primary bg-surface-muted px-2.5 py-1 rounded-md border border-line shadow-sm">
-                  {{ client.client_code || 'S/N' }}
-                </span>
-                <span class="text-xl font-black font-mono tabular-nums tracking-tight leading-none" :class="Number(client.debt) > 0 ? 'text-danger' : 'text-muted'">
+              <div class="flex justify-between items-end w-full mt-3 gap-3">
+                <div class="min-w-0">
+                  <span class="text-xs font-black font-mono text-primary bg-surface-muted px-2.5 py-1 rounded-md border border-line shadow-sm">
+                    {{ client.client_code || 'S/N' }}
+                  </span>
+                  <p class="mt-1 truncate text-[10px] text-muted">
+                    {{ labels.lastPayment }}:
+                    <span class="font-mono font-bold" :class="client.last_payment_date ? 'text-secondary' : 'text-muted'">
+                      {{ client.last_payment_date || labels.noPayment }}
+                    </span>
+                  </p>
+                </div>
+                <span class="shrink-0 text-xl font-black font-mono tabular-nums tracking-tight leading-none" :class="Number(client.debt) > 0 ? 'text-danger' : 'text-muted'">
                   {{ formatMoney(client.debt) }}
                 </span>
               </div>
@@ -323,7 +354,7 @@
                   <p class="text-[11px] text-muted font-mono mt-1">{{ pay.timestamp }}</p>
                   <p v-if="pay.notes" class="text-[10px] text-muted mt-1 opacity-70">{{ pay.notes }}</p>
                 </div>
-                <span class="text-[11px] font-bold text-success bg-success/20 px-2.5 py-1 rounded">{{ pay.payment_method }}</span>
+                <span class="text-[11px] font-bold text-success bg-success/20 px-2.5 py-1 rounded">{{ localize(pay.payment_method) }}</span>
               </div>
               <ListEndHint :has-data="clientPayments.length > 0" />
             </div>
@@ -403,10 +434,12 @@ import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus,
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 
 const labels = localizeReactive({
   title: "Clientes", totalReceivable: "Total por cobrar", debtOf: "Deuda de",
   clients: "clientes", searchPlaceholder: "Buscar cliente, teléfono...",
+  lastPayment: "Último pago", noPayment: "sin registro",
   tabDebt: "Con Deuda", tabClean: "Sin Deuda", tabAll: "Todos",
   noClients: "No hay clientes registrados.",
   detailTitle: "Detalles del cliente", noStore: "Sin tienda", regularClient: "Regular",
@@ -420,7 +453,6 @@ const labels = localizeReactive({
   clientCode: "Código Cliente", name: "Nombre", store: "Tienda", rifCedula: "RIF / Cédula",
   clientType: "Tipo de Cliente", typeRegular: "Regular", typeEspecial: "Especial", typeMayor: "Mayorista",
   paymentTerms: "Plazo", days: "Días",
-  pullToRefresh: "Desliza para actualizar", releaseToRefresh: "Suelta para actualizar",
   accountStatement: "Estado de Cuenta", shareHint: "Mantén presionada la imagen para guardarla o enviarla.", close: "Cerrar"
 })
 
@@ -438,6 +470,13 @@ const isLoading = ref(true);
 const isLoadingMore = ref(false);
 const totalDebt = ref(0);
 const debtClientCount = ref(0);
+const agingSummary = ref({
+  current: 0,
+  overdue_1_30: 0,
+  overdue_31_60: 0,
+  overdue_60_plus: 0,
+  total_debt: 0,
+});
 let searchTimeout = null;
 
 // ============ 详情弹窗状态 ============
@@ -497,7 +536,24 @@ const fetchClients = async (reset = false, silent = false) => {
   }
 };
 
-const refresh = () => fetchClients(true, true);
+const fetchAgingSummary = async () => {
+  try {
+    const res = await apiFetch("/api/finance/aging-summary?side=ar");
+    if (res.ok) {
+      const data = await res.json();
+      agingSummary.value = {
+        ...agingSummary.value,
+        ...data,
+      };
+    }
+  } catch (e) {
+    // 账龄失败不影响客户列表主流程
+  }
+};
+
+const refresh = async () => {
+  await Promise.all([fetchClients(true, true), fetchAgingSummary()]);
+};
 defineExpose({ refresh });
 
 const handleSearchInput = () => {
@@ -844,6 +900,7 @@ onMounted(() => {
   window.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
   window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
   fetchClients(true);
+  fetchAgingSummary();
   observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value) {
       fetchClients(false);

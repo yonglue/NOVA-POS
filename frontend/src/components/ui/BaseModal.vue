@@ -1,22 +1,12 @@
 <!-- src/components/ui/BaseModal.vue -->
+<!-- Use for blocking flows: short decisions, previews, confirmations and wide two-column forms. Drawers stay for row-level side detail only. -->
 <script setup>
-import {
-  DialogRoot,
-  DialogPortal,
-  DialogOverlay,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  DialogClose,
-} from "reka-ui";
-import { computed } from "vue";
-import { X } from "lucide-vue-next";
-import AppButton from "./AppButton.vue";
+import DialogShell from "./DialogShell.vue";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   title: { type: String, default: "" },
-  size: { type: String, default: "md" }, // sm | md | lg | xl
+  size: { type: String, default: "md" }, // sm | md | lg | xl | 2xl | 3xl
   closable: { type: Boolean, default: true },
   overlayClass: { type: String, default: "" }, // 自定义遮罩类，留空则用 erp-modal-overlay
   bodyClass: { type: String, default: "p-6" }, // 内容区默认内边距，页面可覆盖
@@ -25,66 +15,42 @@ const props = defineProps({
 });
 const emit = defineEmits(["update:visible", "close"]);
 
-const sizeClass = computed(
-  () =>
-    ({ sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" })[
-      props.size
-    ] || "max-w-lg",
-);
-
 function setOpen(v) {
   emit("update:visible", v);
-  if (!v) emit("close");
+  if (!v) {
+    emit("close");
+    // 通知页面层：刚刚有弹窗因 ESC/点击关闭，避免同一次 ESC 又触发"退出确认"
+    if (typeof document !== "undefined") {
+      document.dispatchEvent(new CustomEvent("erp:modal-closed"));
+    }
+  }
 }
 </script>
 
 <template>
-  <DialogRoot :open="visible" @update:open="setOpen">
-    <DialogPortal>
-      <DialogOverlay
-        :class="['fixed inset-0 z-[200]', overlayClass || 'erp-modal-overlay']"
-      />
-      <DialogContent
-        :class="[
-          'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[201]',
-          'w-[calc(100vw-2rem)] max-h-[90vh] flex flex-col',
-          'bg-surface text-primary rounded-xl border border-line shadow-2xl erp-modal-content',
-          sizeClass,
-          panelClass,
-        ]"
-      >
-        <header
-          v-if="title || $slots.header"
-          :class="['flex items-center justify-between gap-4 px-6 py-4 border-b border-line shrink-0', headerClass]"
-        >
-          <slot name="header">
-            <DialogTitle class="font-extrabold text-base">{{
-              title
-            }}</DialogTitle>
-          </slot>
-          <div class="flex items-center gap-2 shrink-0">
-            <slot name="header-actions" />
-            <DialogClose v-if="closable" as-child>
-              <AppButton variant="ghost" size="sm" icon-only :icon="X" tooltip="Cerrar" />
-            </DialogClose>
-          </div>
-        </header>
+  <DialogShell
+    :visible="visible"
+    placement="center"
+    :title="title"
+    :size="size"
+    :closable="closable"
+    :overlay-class="overlayClass"
+    :body-class="bodyClass"
+    :panel-class="panelClass"
+    :header-class="headerClass"
+    @update:visible="setOpen"
+  >
+    <template v-if="$slots.header" #header>
+      <slot name="header"></slot>
+    </template>
+    <template v-if="$slots['header-actions']" #header-actions>
+      <slot name="header-actions"></slot>
+    </template>
 
-        <DialogDescription class="sr-only">{{
-          title || "Dialog"
-        }}</DialogDescription>
+    <slot></slot>
 
-        <div :class="['overflow-y-auto flex-1', bodyClass]">
-          <slot />
-        </div>
-
-        <footer
-          v-if="$slots.footer"
-          class="px-6 py-4 border-t border-line shrink-0"
-        >
-          <slot name="footer" />
-        </footer>
-      </DialogContent>
-    </DialogPortal>
-  </DialogRoot>
+    <template v-if="$slots.footer" #footer>
+      <slot name="footer"></slot>
+    </template>
+  </DialogShell>
 </template>

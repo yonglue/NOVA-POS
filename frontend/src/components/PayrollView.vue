@@ -1,0 +1,533 @@
+<!-- src/components/PayrollView.vue -->
+<!--
+  工资台账（Nómina）一期：工资期间 → 员工明细 → 审批状态 → A4 工资单。
+  只做台账与工资单，不写 Expense、不进关账现金箱，避免重复计入财务。
+-->
+<template>
+  <div class="space-y-6 max-w-[96rem] mx-auto pb-12">
+    <!-- 操作栏 -->
+    <div
+      class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-3"
+    >
+      <div class="flex items-center gap-3">
+        <div
+          class="w-9 h-9 rounded-lg bg-accent-soft border border-accent/25 flex items-center justify-center text-accent"
+        >
+          <Wallet :size="18" />
+        </div>
+        <div>
+          <h2 class="text-sm font-black text-primary">{{ t.menu.payroll }}</h2>
+          <p class="text-[11px] text-muted">{{ $tv('Períodos de nómina y salarios por empleado.') }}</p>
+        </div>
+      </div>
+      <AppButton
+        v-if="canManage"
+        variant="primary"
+        size="md"
+        :icon="Plus"
+        write-action
+        data-testid="payroll-create-btn"
+        @click="openCreate"
+      >{{ $tv('Nuevo período') }}</AppButton>
+    </div>
+
+    <!-- 期间列表 -->
+    <div class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden">
+      <div class="px-6 py-4 border-b border-line bg-surface-raised/50 flex items-center justify-between">
+        <h3 class="font-bold text-sm text-primary">{{ $tv('Períodos registrados') }}</h3>
+        <span class="text-[11px] font-mono text-muted">{{ periods.length }}</span>
+      </div>
+      <BaseTable
+        :columns="periodColumns"
+        :data="periods"
+        embedded
+        row-key="id"
+        min-width="min-w-[720px]"
+        :is-row-active="(row) => row.id === selectedId"
+        :empty-text="$tv('Aún no hay períodos de nómina')"
+        :empty-icon="Wallet"
+        :row-attrs="(row) => ({ 'data-testid': `payroll-row-${row.id}` })"
+        @row-click="selectPeriod"
+      >
+        <template #cell-id="{ row: p }">
+          <span class="font-mono text-xs text-muted">#{{ p.id }}</span>
+        </template>
+        <template #cell-range="{ row: p }">
+          <span class="font-bold text-primary text-xs">{{ p.period_start }}</span>
+          <span class="text-muted text-xs"> → </span>
+          <span class="font-bold text-primary text-xs">{{ p.period_end }}</span>
+        </template>
+        <template #cell-items="{ row: p }">
+          <span class="text-xs font-mono text-secondary">{{ p.items_count }}</span>
+        </template>
+        <template #cell-total="{ row: p }">
+          <span class="text-xs font-mono font-bold text-primary">{{ money(p.total_net_usd ?? p.total_net) }}</span>
+          <span v-if="p.total_net_ves > 0" class="block text-[10px] font-mono text-muted">{{ money(p.total_net_ves, 'VES') }}</span>
+        </template>
+        <template #cell-status="{ row: p }">
+          <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(p.status)">
+            {{ statusLabel(p.status) }}
+          </span>
+        </template>
+        <template #cell-arrow="{ row: p }">
+          <div class="flex justify-end">
+            <ChevronRight :size="16" :class="p.id === selectedId ? 'text-accent' : 'text-faint'" />
+          </div>
+        </template>
+      </BaseTable>
+    </div>
+
+    <!-- 期间详情 -->
+    <div
+      v-if="selectedPeriod"
+      class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden"
+      data-testid="payroll-detail"
+    >
+      <div class="px-6 py-4 border-b border-line bg-surface-raised/50 flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 class="font-bold text-sm text-primary">
+            {{ $tv('Nómina') }} #{{ selectedPeriod.id }}
+            <span class="text-muted font-mono text-xs ml-2">{{ selectedPeriod.period_start }} → {{ selectedPeriod.period_end }}</span>
+          </h3>
+          <p class="text-[11px] text-muted">
+            {{ selectedPeriod.items_count }} {{ $tv('empleados') }}
+            <span v-if="selectedPeriod.note"> · {{ selectedPeriod.note }}</span>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2 py-0.5 rounded-sm text-[11px] font-bold border" :class="statusClass(selectedPeriod.status)">
+            {{ statusLabel(selectedPeriod.status) }}
+          </span>
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :icon="FileDown"
+            data-testid="payroll-pdf-btn"
+            @click="downloadPdf"
+          >PDF</AppButton>
+          <AppButton
+            v-if="canManage && selectedPeriod.status === 'DRAFT'"
+            variant="primary"
+            size="sm"
+            :icon="CheckCircle2"
+            write-action
+            :loading="statusBusy"
+            @click="changeStatus('APPROVED')"
+          >{{ $tv('Aprobar') }}</AppButton>
+          <AppButton
+            v-if="canManage && selectedPeriod.status === 'APPROVED'"
+            variant="primary"
+            size="sm"
+            :icon="BadgeCheck"
+            write-action
+            :loading="statusBusy"
+            @click="changeStatus('PAID')"
+          >{{ $tv('Marcar pagada') }}</AppButton>
+        </div>
+      </div>
+
+      <div class="px-6 py-5">
+        <div class="flex items-center justify-between pb-3">
+          <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">{{ $tv('Detalle por empleado') }}</h4>
+          <span v-if="dirty" class="text-[11px] font-bold text-warning">{{ $tv('Cambios sin guardar') }}</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs min-w-[860px]">
+            <thead>
+              <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
+                <th class="text-left py-2 pr-3 font-black">{{ $tv('Empleado') }}</th>
+                <th class="text-right py-2 px-2 font-black w-32">{{ $tv('Sueldo base') }}</th>
+                <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Bono') }}</th>
+                <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Deducciones') }}</th>
+                <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Neto') }}</th>
+                <th class="text-left py-2 px-2 font-black w-24">{{ $tv('Moneda') }}</th>
+                <th class="text-left py-2 px-2 font-black w-36">{{ $tv('Forma de pago') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in items"
+                :key="row.id"
+                class="border-b border-line/60 align-middle"
+                :data-testid="`payroll-item-${row.id}`"
+              >
+                <td class="py-2 pr-3">
+                  <p class="font-bold text-primary">{{ row.staff_full_name || row.staff_username }}</p>
+                  <p class="text-[10px] font-mono text-muted">@{{ row.staff_username }}</p>
+                </td>
+                <td class="py-2 px-2">
+                  <BaseInput v-model="row.base_salary" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+                </td>
+                <td class="py-2 px-2">
+                  <BaseInput v-model="row.bonus" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+                </td>
+                <td class="py-2 px-2">
+                  <BaseInput v-model="row.deductions" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+                </td>
+                <td class="py-2 px-2 text-right font-mono font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
+                  {{ money(netOf(row), row.currency) }}
+                </td>
+                <td class="py-2 px-2">
+                  <BaseSelect
+                    v-model="row.currency"
+                    :options="currencyOptions"
+                    size="sm"
+                    :disabled="!editable"
+                    @update:modelValue="markDirty"
+                  />
+                </td>
+                <td class="py-2 px-2">
+                  <BaseInput v-model="row.payment_method" size="sm" :disabled="!editable" :placeholder="$tv('Efectivo, transferencia...')" @update:modelValue="markDirty" />
+                </td>
+              </tr>
+              <tr v-if="items.length === 0">
+                <td colspan="7" class="py-8 text-center text-muted text-xs">{{ $tv('Sin empleados en este período') }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="border-t border-line">
+                <td class="py-3 pr-3 text-[11px] font-black text-secondary uppercase tracking-wider">{{ $tv('Totales') }}</td>
+                <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.base) }}</td>
+                <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.bonus) }}</td>
+                <td class="py-3 px-2 text-right font-mono text-xs">{{ money(totals.deductions) }}</td>
+                <td class="py-3 px-2 text-right font-mono font-black text-accent">
+                  {{ money(totals.net) }}
+                  <span v-if="totals.vesNet > 0" class="block text-[10px] text-muted font-normal">{{ money(totals.vesNet, 'VES') }}</span>
+                </td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          <p class="text-[11px] text-muted max-w-xl">
+            {{ $tv('Este módulo no genera gastos ni movimientos de caja; la nómina pagada se registra aparte.') }}
+          </p>
+          <AppButton
+            v-if="canManage"
+            variant="primary"
+            size="md"
+            :icon="Save"
+            write-action
+            :loading="saving"
+            :disabled="!editable || !dirty"
+            data-testid="payroll-save-btn"
+            @click="saveItems"
+          >{{ $tv('Guardar detalle') }}</AppButton>
+        </div>
+      </div>
+    </div>
+
+    <!-- 新建期间 -->
+    <BaseModal
+      :visible="createVisible"
+      :title="$tv('Nuevo período de nómina')"
+      size="md"
+      @close="createVisible = false"
+    >
+      <div class="space-y-4">
+        <div class="grid grid-cols-2 gap-4">
+          <BaseInput v-model="createForm.period_start" type="date" :label="$tv('Desde')" />
+          <BaseInput v-model="createForm.period_end" type="date" :label="$tv('Hasta')" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Nota (opcional)') }}</label>
+          <textarea
+            v-model="createForm.note"
+            rows="2"
+            class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
+            :placeholder="$tv('Ej: quincena 1 de noviembre')"
+          ></textarea>
+        </div>
+        <p class="text-[11px] text-muted">
+          {{ $tv('Se crea el período y se listan todos los empleados con montos en cero.') }}
+        </p>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-end gap-3 w-full">
+          <AppButton variant="secondary" size="md" @click="createVisible = false">{{ t.common.cancel }}</AppButton>
+          <AppButton
+            variant="primary"
+            size="md"
+            write-action
+            :loading="creating"
+            data-testid="payroll-create-confirm"
+            @click="submitCreate"
+          >{{ $tv('Crear período') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
+  </div>
+</template>
+
+<script setup>
+import BaseTable from "./ui/BaseTable.vue";
+import BaseInput from "./ui/BaseInput.vue";
+import BaseSelect from "./ui/BaseSelect.vue";
+import BaseModal from "./ui/BaseModal.vue";
+import AppButton from "./ui/AppButton.vue";
+import {
+  Wallet,
+  Plus,
+  FileDown,
+  CheckCircle2,
+  BadgeCheck,
+  Save,
+  ChevronRight,
+} from "lucide-vue-next";
+
+import { ref, computed, onMounted } from "vue";
+import { useI18n, localize } from "../composables/useI18n";
+import { usePermissions } from "../composables/usePermissions";
+import { useNotifications } from "../composables/useNotifications";
+import { apiFetch, readApiError } from "../utils/api";
+
+const { t } = useI18n();
+const { hasPermission } = usePermissions();
+const { showToast } = useNotifications();
+
+const canManage = computed(() => hasPermission("payroll:manage"));
+
+const periods = ref([]);
+const selectedId = ref(null);
+const items = ref([]);
+const dirty = ref(false);
+const saving = ref(false);
+const statusBusy = ref(false);
+const createVisible = ref(false);
+const creating = ref(false);
+
+const today = new Date();
+const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+const iso = (date) => date.toISOString().slice(0, 10);
+
+const createForm = ref({
+  period_start: iso(monthStart),
+  period_end: iso(monthEnd),
+  note: "",
+});
+
+const currencyOptions = [
+  { value: "USD", label: "USD" },
+  { value: "VES", label: "VES" },
+];
+
+const periodColumns = computed(() => [
+  { key: "id", label: "ID", headerClass: "px-3 w-16", cellClass: "px-3" },
+  { key: "range", label: localize("Período"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "items", label: localize("Empleados"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "total", label: localize("Total neto"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "status", label: localize("Estado"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "arrow", label: "", headerClass: "px-2 w-10", cellClass: "px-2", align: "right" },
+]);
+
+const selectedPeriod = computed(
+  () => periods.value.find((p) => p.id === selectedId.value) || null,
+);
+
+const editable = computed(() => canManage.value && selectedPeriod.value?.status !== "PAID");
+
+const statusLabel = (status) =>
+  ({ DRAFT: localize("Borrador"), APPROVED: localize("Aprobada"), PAID: localize("Pagada") })[status] || status;
+
+const statusClass = (status) =>
+  ({
+    DRAFT: "bg-warning-soft text-warning border-warning/40",
+    APPROVED: "bg-accent-soft text-accent border-accent/30",
+    PAID: "bg-success-soft text-success border-success/40",
+  })[status] || "bg-surface-raised text-muted border-line";
+
+const money = (value, currency = "USD") => {
+  const symbol = String(currency).toUpperCase() === "VES" ? "Bs " : "$";
+  return `${symbol}${Number(value || 0).toLocaleString("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const netOf = (row) => {
+  const base = Number(row.base_salary) || 0;
+  const bonus = Number(row.bonus) || 0;
+  const deductions = Number(row.deductions) || 0;
+  return Math.round((base + bonus - deductions) * 100) / 100;
+};
+
+const totals = computed(() => {
+  const usd = { base: 0, bonus: 0, deductions: 0, net: 0 };
+  const ves = { base: 0, bonus: 0, deductions: 0, net: 0 };
+  for (const row of items.value) {
+    const bucket = String(row.currency).toUpperCase() === "VES" ? ves : usd;
+    bucket.base += Number(row.base_salary) || 0;
+    bucket.bonus += Number(row.bonus) || 0;
+    bucket.deductions += Number(row.deductions) || 0;
+    bucket.net += netOf(row);
+  }
+  return {
+    base: usd.base,
+    bonus: usd.bonus,
+    deductions: usd.deductions,
+    net: usd.net,
+    vesNet: ves.net,
+  };
+});
+
+const markDirty = () => {
+  dirty.value = true;
+};
+
+const fetchPeriods = async () => {
+  try {
+    const res = await apiFetch("/api/payroll/periods");
+    if (!res.ok) throw new Error(await readApiError(res));
+    periods.value = await res.json();
+		if (
+			selectedId.value &&
+			!periods.value.some((p) => p.id === selectedId.value)
+		) {
+			selectedId.value = null;
+			items.value = [];
+		}
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+const loadDetail = async (id) => {
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${id}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const data = await res.json();
+    items.value = (data.items || []).map((row) => ({ ...row }));
+    dirty.value = false;
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+const selectPeriod = async (row) => {
+  if (dirty.value && selectedId.value !== row.id) {
+    if (!window.confirm(localize("Hay cambios sin guardar. ¿Descartar?"))) return;
+  }
+  selectedId.value = row.id;
+  await loadDetail(row.id);
+};
+
+const openCreate = () => {
+  const now = new Date();
+  createForm.value = {
+    period_start: iso(new Date(now.getFullYear(), now.getMonth(), 1)),
+    period_end: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+    note: "",
+  };
+  createVisible.value = true;
+};
+
+const submitCreate = async () => {
+  if (creating.value) return;
+  const start = createForm.value.period_start;
+  const end = createForm.value.period_end;
+  if (!start || !end) {
+    showToast(localize("Selecciona las fechas del período"), "error");
+    return;
+  }
+  if (start > end) {
+    showToast(localize("El inicio no puede ser posterior al fin"), "error");
+    return;
+  }
+  creating.value = true;
+  try {
+    const res = await apiFetch("/api/payroll/periods", {
+      method: "POST",
+      body: JSON.stringify({ ...createForm.value, note: createForm.value.note || null }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    const created = await res.json();
+    createVisible.value = false;
+    await fetchPeriods();
+    selectedId.value = created.id;
+    await loadDetail(created.id);
+    showToast(localize("Período creado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    creating.value = false;
+  }
+};
+
+const buildItemsPayload = () =>
+  items.value.map((row) => ({
+    id: row.id,
+    base_salary: Number(row.base_salary) || 0,
+    bonus: Number(row.bonus) || 0,
+    deductions: Number(row.deductions) || 0,
+    currency: row.currency || "USD",
+    bcv_rate: Number(row.bcv_rate) || 0,
+    payment_method: row.payment_method || null,
+    notes: row.notes || null,
+  }));
+
+const saveItems = async () => {
+  if (!selectedPeriod.value || saving.value) return;
+  saving.value = true;
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}/items`, {
+      method: "PUT",
+      body: JSON.stringify({ items: buildItemsPayload() }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    dirty.value = false;
+    await fetchPeriods();
+    await loadDetail(selectedPeriod.value.id);
+    showToast(localize("Detalle guardado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    saving.value = false;
+  }
+};
+
+const changeStatus = async (status) => {
+  if (!selectedPeriod.value || statusBusy.value) return;
+  statusBusy.value = true;
+  try {
+    // 审批前先落盘，避免用旧金额生成工资单。
+    if (dirty.value) await saveItems();
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    await fetchPeriods();
+    await loadDetail(selectedPeriod.value.id);
+    showToast(localize("Estado actualizado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    statusBusy.value = false;
+  }
+};
+
+const downloadPdf = async () => {
+  if (!selectedPeriod.value) return;
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}/pdf`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nomina_${selectedPeriod.value.period_start}_${selectedPeriod.value.period_end}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+onMounted(fetchPeriods);
+</script>

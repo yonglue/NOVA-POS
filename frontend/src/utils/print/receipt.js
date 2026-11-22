@@ -1,0 +1,229 @@
+/**
+ * 80mm 热敏小票 —— 唯一渲染实现。
+ *
+ * 规则：
+ * - 任何入口（结账、补打、预览）都调用 renderThermalHtml，不得再手写一套小票 DOM。
+ * - 数据先过 buildReceiptModel 归一，缺失字段一律不出行，不打印 0.00 占位。
+ * - 用户可填文本（商品名、客户名）必须转义，避免破版与脚本注入。
+ * - 纸宽 80mm，可打印区 72mm；@page 边距为 0，靠 body 内边距控制。
+ */
+
+import { formatBsAmount, formatMoney, formatNumber } from "../money";
+
+const PAY_META = {
+  cashUsd: { label: "Efectivo USD", symbol: "$" },
+  cashBs: { label: "Efectivo Bs", symbol: "Bs." },
+  cardPos: { label: "Punto de Venta", symbol: "Bs." },
+  pagoMovil: { label: "Pago Móvil", symbol: "Bs." },
+  transferBs: { label: "Transferencia Bs", symbol: "Bs." },
+  zelle: { label: "Zelle", symbol: "$" },
+  usdt: { label: "USDT", symbol: "$" },
+  mixto: { label: "Pago Mixto", symbol: "$" },
+};
+
+const esc = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const num = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+// 金额一律走 utils/money.js（ui:check 的 dup-money-fmt 规则会拦本地重复实现）
+const money = (value, symbol = "$") =>
+  symbol === "Bs." ? formatBsAmount(num(value)) : formatMoney(num(value));
+
+const qtyText = (value) => {
+  const n = num(value);
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+};
+
+/** 把各入口（结账 / 历史补打 / 预览）的数据统一成一种结构。 */
+export function buildReceiptModel(data = {}) {
+  const items = (data.items || []).map((item) => {
+    const qty = num(item.quantity ?? item.qty);
+    const price = num(item.price ?? item.unit_price ?? item.price_usd);
+    return {
+      name: String(item.name || item.oem || "Producto"),
+      oem: String(item.oem || ""),
+      qty,
+      unit: String(item.unit_label || item.unit || ""),
+      price,
+      amount: num(item.amount ?? item.subtotal_usd ?? price * qty),
+      taxRate: Number(item.tax_rate ?? item.taxRate ?? 0),
+    };
+  });
+
+  const payments = Object.entries(data.payment || {})
+    .filter(([, value]) => num(value) !== 0)
+    .map(([key, value]) => {
+      const meta = PAY_META[key] || { label: key, symbol: "$" };
+      return { key, label: meta.label, symbol: meta.symbol, amount: num(value) };
+    });
+
+  const totalUsd = num(data.total_usd ?? data.total);
+  const paid = num(data.paid_amount_usd ?? data.paid ?? totalUsd);
+  const debt = Math.max(0, Math.round((totalUsd - paid) * 100) / 100);
+
+  return {
+    company: {
+      name: data.company_name || "TOS ERP",
+      rif: data.rif || "",
+      address: data.address || "",
+      phone: data.phone || "",
+    },
+    doc: {
+      no: data.order_no || "-",
+      date: data.date || "",
+      printedAt: data.print_time || "",
+      cashier: data.cashier || data.operator || "",
+      copyLabel: data.copy_label || "",
+      reference: data.reference || "",
+    },
+    client: {
+      name: data.client_name || "Consumidor final",
+      rif: data.client_rif || "",
+    },
+    items,
+    totals: {
+      base: num(data.base_usd ?? data.baseAmountUsd),
+      tax: num(data.tax_usd ?? data.taxAmountUsd),
+      igtf: num(data.igtf_amount_usd ?? data.igtfAmountUsd),
+      totalUsd,
+      totalBs: num(data.total_bs ?? data.totalAmountBs),
+      rate: num(data.exchange_rate ?? data.bcv_rate),
+      paid,
+      debt,
+      change: num(data.change ?? data.change_usd),
+    },
+    payments,
+    dueDate: data.due_date || "",
+    terms: num(data.payment_terms ?? data.paymentTerms),
+    clientDebt: num(data.client_debt_after ?? data.clientDebt),
+  };
+}
+
+function itemRows(items) {
+  return items
+    .map(
+      (item) => `
+      <div class="item">
+        <div class="item-name">${esc(item.name)}</div>
+        <div class="row">
+          <span>${esc(item.oem ? item.oem + " · " : "")}${qtyText(item.qty)}${item.unit ? " " + esc(item.unit) : ""} × ${money(item.price)}</span>
+          <span class="b">${money(item.amount)}</span>
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
+function paymentRows(payments) {
+  return payments
+    .map(
+      (payment) => `<div class="row"><span>${esc(payment.label)}</span><span class="b">${money(payment.amount, payment.symbol)}</span></div>`
+    )
+    .join("");
+}
+
+/** 生成 80mm 小票 HTML；data 可以是原始结账数据或已归一的数据。 */
+export function renderThermalHtml(data = {}) {
+  const model = data.items && data.totals ? data : buildReceiptModel(data);
+  const { company, doc, client, items, totals, payments } = model;
+  const hasDebt = totals.debt > 0.01;
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>${esc(doc.no)}</title>
+<style>
+  @page { size: 80mm auto; margin: 0; }
+  * { box-sizing: border-box; }
+  body {
+    width: 72mm; margin: 0 auto; padding: 2mm 1mm 4mm;
+    font-family: "Courier New", Courier, monospace; font-size: 10.5px; line-height: 1.35;
+    color: #000; background: #fff; -webkit-print-color-adjust: exact;
+  }
+  .center { text-align: center; }
+  .b { font-weight: 700; }
+  .row { display: flex; justify-content: space-between; gap: 6px; }
+  .row > span:first-child { word-break: break-word; }
+  .divider { border-top: 1px dashed #000; margin: 5px 0; }
+  .company { font-size: 14px; font-weight: 700; letter-spacing: .5px; word-break: break-word; }
+  .meta { font-size: 9.5px; }
+  .copy { border: 1px solid #000; padding: 2px 4px; margin: 4px 0; font-size: 9.5px; font-weight: 700; }
+  .item { padding: 2px 0; page-break-inside: avoid; }
+  .item-name { word-break: break-word; overflow-wrap: anywhere; }
+  .total { font-size: 13px; font-weight: 700; margin-top: 4px; }
+  .thanks { margin-top: 8px; font-size: 9.5px; }
+  table { width: 100%; border-collapse: collapse; }
+</style>
+</head>
+<body>
+  <div class="center">
+    <div class="company">${esc(company.name)}</div>
+    ${company.rif ? `<div class="meta">RIF: ${esc(company.rif)}</div>` : ""}
+    ${company.address ? `<div class="meta">${esc(company.address)}</div>` : ""}
+    ${company.phone ? `<div class="meta">Tel: ${esc(company.phone)}</div>` : ""}
+  </div>
+
+  ${doc.copyLabel ? `<div class="copy center">${esc(doc.copyLabel)}</div>` : ""}
+
+  <div class="divider"></div>
+
+  <div class="meta">
+    <div class="row"><span>${esc("Pedido:")}</span><span class="b">${esc(doc.no)}</span></div>
+    ${doc.date ? `<div class="row"><span>${esc("Fecha:")}</span><span>${esc(doc.date)}</span></div>` : ""}
+    ${doc.printedAt ? `<div class="row"><span>${esc("Impreso:")}</span><span>${esc(doc.printedAt)}</span></div>` : ""}
+    <div class="row"><span>${esc("Cliente:")}</span><span class="b">${esc(client.name)}</span></div>
+    ${client.rif ? `<div class="row"><span>RIF:</span><span>${esc(client.rif)}</span></div>` : ""}
+    ${doc.cashier ? `<div class="row"><span>${esc("Cajero:")}</span><span>${esc(doc.cashier)}</span></div>` : ""}
+  </div>
+
+  <div class="divider"></div>
+
+  ${items.length ? itemRows(items) : `<div class="center meta">${esc("Sin artículos")}</div>`}
+
+  <div class="divider"></div>
+
+  <div class="meta">
+    ${totals.base > 0 ? `<div class="row"><span>${esc("Subtotal:")}</span><span>${money(totals.base)}</span></div>` : ""}
+    ${totals.tax > 0 ? `<div class="row"><span>${esc("IVA:")}</span><span>${money(totals.tax)}</span></div>` : ""}
+    ${totals.igtf > 0 ? `<div class="row"><span>IGTF:</span><span>${money(totals.igtf)}</span></div>` : ""}
+    <div class="row total"><span>${esc("TOTAL USD:")}</span><span>${money(totals.totalUsd)}</span></div>
+    ${totals.rate > 0 ? `<div class="row"><span>${esc("Tasa BCV:")}</span><span>${formatNumber(totals.rate)} Bs/$</span></div>` : ""}
+    ${totals.totalBs > 0 ? `<div class="row b"><span>${esc("Total Bs:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>` : ""}
+    ${hasDebt ? `
+      <div class="row"><span>${esc("Abonado:")}</span><span>${money(totals.paid)}</span></div>
+      <div class="row b"><span>${esc("Saldo:")}</span><span>${money(totals.debt)}</span></div>
+      ${model.terms > 0 ? `<div class="row"><span>${esc("Plazo:")}</span><span>${model.terms} ${esc("días")}</span></div>` : ""}
+      ${model.dueDate ? `<div class="row"><span>${esc("Vence:")}</span><span>${esc(model.dueDate)}</span></div>` : ""}
+      ${model.clientDebt > 0.001 ? `<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(model.clientDebt)}</span></div>` : ""}
+    ` : ""}
+  </div>
+
+  ${payments.length ? `<div class="divider"></div>
+  <div class="meta">
+    <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
+    ${paymentRows(payments)}
+    ${doc.reference ? `<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>` : ""}
+    ${totals.change > 0 ? `<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.change)}</span></div>` : ""}
+  </div>` : ""}
+
+  <div class="divider"></div>
+  <div class="center thanks">
+    <div class="b">${esc("¡Gracias por su compra!")}</div>
+    <div>${esc("Generado por TOS ERP")}</div>
+  </div>
+</body>
+</html>`;
+}
+
+// 兼容旧引用：布局只剩这一份，别名不再维护第二套实现
+export const generateReceiptHtml = renderThermalHtml;

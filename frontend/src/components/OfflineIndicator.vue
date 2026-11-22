@@ -18,7 +18,7 @@
       variant="ghost"
       size="xs"
       class="text-danger bg-danger/10 hover:bg-danger/20"
-      :tooltip="`Eliminar ${failedCount} pedidos fallidos`"
+      :tooltip="$tv('Eliminar') + ' ' + failedCount + ' ' + $tv('pedidos fallidos')"
       data-testid="clear-failed-orders"
       @click="clearFailedOrders"
     >

@@ -35,6 +35,21 @@ router = APIRouter(tags=["鉴权与员工"])
 
 STAFF_ROLES = {"staff", "cashier", "warehouse", "manager", "accountant"}
 
+# 员工档案字段：接口读写共用，避免各处字段名漂移。
+STAFF_PROFILE_FIELDS = (
+    "full_name",
+    "id_number",
+    "phone",
+    "email",
+    "position",
+    "department",
+    "hire_date",
+    "address",
+    "emergency_contact_name",
+    "emergency_contact_phone",
+    "notes",
+)
+
 
 def _validate_staff_grants(actor: Actor, role: str, permissions: list[str]) -> None:
     """非管理员只能授予自己已经拥有的权限，防止通过员工管理越权。"""
@@ -191,13 +206,16 @@ def get_staff_list(
             perms = json.loads(s.permissions_json) if hasattr(s, "permissions_json") else []
         except Exception:
             perms = []
-        result.append({
+        row = {
             "id": s.id,
             "username": s.username,
             "role": s.role,
             "permissions": perms,
-            "created_at": getattr(s, "created_at", "")
-        })
+            "created_at": getattr(s, "created_at", ""),
+        }
+        for field in STAFF_PROFILE_FIELDS:
+            row[field] = getattr(s, field, None)
+        result.append(row)
     return result
 
 
@@ -218,7 +236,11 @@ def create_staff(
         username=payload.username,
         password_hash=hash_password(payload.password),
         role=payload.role,
-        permissions_json=json.dumps(permissions_list) if permissions_list else "[]"
+        permissions_json=json.dumps(permissions_list) if permissions_list else "[]",
+        **{
+            field: (getattr(payload, field, None) or None)
+            for field in STAFF_PROFILE_FIELDS
+        },
     )
     session.add(new_staff)
     session.commit()
@@ -291,6 +313,14 @@ def update_staff(
 
     if "permissions" in payload:
         staff.permissions_json = json.dumps(next_permissions)
+
+    # 员工档案：payload 里出现即更新（空串归一为 None）
+    for field in STAFF_PROFILE_FIELDS:
+        if field in payload:
+            value = payload.get(field)
+            if isinstance(value, str):
+                value = value.strip() or None
+            setattr(staff, field, value)
 
     # 只有当密码不为空时才更新密码
     if payload.get("password"):

@@ -1,0 +1,112 @@
+"""应收逾期看板：按客户汇总未结销售单，供收银/老板"今天该收谁的钱"。
+
+口径（与 POS 结账一致，见 docs/ARCHITECTURE.md「赊账」）：
+- 未结：`payment_status != PAID` 且 `total_usd > paid_amount_usd`
+- 逾期：`due_date` 早于业务日（委内瑞拉）
+- 金额一律 USD；`days_overdue` 按业务日差计算，跨时区不会差一天
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+from typing import Optional
+
+from sqlmodel import Session, select
+
+from app.models import Client, Order
+
+_VE_TZ_HINT = "America/Caracas"
+
+
+def business_today() -> date:
+    """业务日：委内瑞拉时区的今天（与 Order.created_at 同口径）。"""
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo(_VE_TZ_HINT)).date()
+
+
+def _open_orders(session: Session, as_of: date, include_not_due: bool = False) -> list[Order]:
+    stmt = select(Order).where(
+        Order.payment_status != "PAID",
+        Order.due_date.is_not(None),
+        Order.status != "REFUNDED",
+    )
+    if not include_not_due:
+        stmt = stmt.where(Order.due_date < datetime.combine(as_of, time.min))
+    stmt = stmt.order_by(Order.due_date)
+    return list(session.exec(stmt).all())
+
+
+def overdue_summary(
+    session: Session,
+    as_of: Optional[date] = None,
+) -> dict:
+    """按客户聚合逾期单，返回可直接喂给前端看板的结构。"""
+    today = as_of or business_today()
+    orders = _open_orders(session, today)
+
+    client_ids = {o.client_id for o in orders if o.client_id}
+    clients = {
+        c.id: c for c in session.exec(select(Client).where(Client.id.in_(client_ids))).all()
+    } if client_ids else {}
+
+    groups: dict = {}
+    for order in orders:
+        outstanding = round(float(order.total_usd) - float(order.paid_amount_usd or 0), 2)
+        if outstanding <= 0.009:
+            continue
+        key = order.client_id or f"name:{order.client_name}"
+        bucket = groups.setdefault(
+            key,
+            {
+                "client_id": order.client_id,
+                "client_name": order.client_name,
+                "phone": "",
+                "credit_limit": 0.0,
+                "debt": 0.0,
+                "overdue_amount": 0.0,
+                "oldest_due": None,
+                "max_days_overdue": 0,
+                "orders": [],
+            },
+        )
+        due = order.due_date.date() if hasattr(order.due_date, "date") else today
+        days = max(0, (today - due).days)
+        bucket["overdue_amount"] = round(bucket["overdue_amount"] + outstanding, 2)
+        bucket["max_days_overdue"] = max(bucket["max_days_overdue"], days)
+        if bucket["oldest_due"] is None or due.isoformat() < bucket["oldest_due"]:
+            bucket["oldest_due"] = due.isoformat()
+        bucket["orders"].append(
+            {
+                "order_id": order.id,
+                "order_no": order.order_no,
+                "created_at": order.created_at.strftime("%Y-%m-%d") if order.created_at else "",
+                "due_date": due.isoformat(),
+                "days_overdue": days,
+                "total_usd": round(float(order.total_usd), 2),
+                "paid_usd": round(float(order.paid_amount_usd or 0), 2),
+                "outstanding_usd": outstanding,
+                "payment_status": order.payment_status,
+            }
+        )
+
+    for key, bucket in groups.items():
+        client = clients.get(bucket["client_id"]) if bucket["client_id"] else None
+        if client:
+            bucket["phone"] = (client.phone or "").strip()
+            bucket["credit_limit"] = float(client.credit_limit or 0)
+            bucket["debt"] = float(client.debt or 0)
+        bucket["orders"].sort(key=lambda row: row["due_date"])
+
+    rows = sorted(
+        groups.values(),
+        key=lambda b: (-b["max_days_overdue"], -b["overdue_amount"], b["client_name"] or ""),
+    )
+
+    return {
+        "as_of": today.isoformat(),
+        "total_overdue_usd": round(sum(b["overdue_amount"] for b in rows), 2),
+        "clients_count": len(rows),
+        "orders_count": sum(len(b["orders"]) for b in rows),
+        "clients": rows,
+    }

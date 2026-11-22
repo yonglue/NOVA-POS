@@ -1,30 +1,40 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24">
     <header class="sticky top-0 z-10 border-b border-line bg-surface-raised/90 px-5 pb-3 pt-6 backdrop-blur-xl">
-      <div class="flex items-start gap-3">
-        <div>
-          <h1 class="flex items-center gap-2 text-xl font-black text-primary">
-            <Truck :size="22" class="text-accent" />
-            {{ labels.title }}
-          </h1>
-          <p class="mt-1 text-[11px] font-semibold text-muted">{{ labels.subtitle }}</p>
-        </div>
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="flex items-center gap-2 text-xl font-black text-primary">
+          <Truck :size="22" class="text-accent" />
+          {{ labels.title }}
+        </h1>
+        <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
       </div>
 
-      <div class="relative mt-4 overflow-hidden rounded-2xl bg-gradient-to-br from-accent to-accent/80 p-4 text-white shadow-lg">
+      <div class="relative mt-3 overflow-hidden rounded-2xl bg-gradient-to-br from-accent to-accent/80 p-4 text-white shadow-lg">
         <div class="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl"></div>
-        <div class="relative z-10 flex items-end justify-between gap-3">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-widest text-white/75">{{ labels.pendingToReceive }}</p>
-            <h2 class="mt-1 font-mono text-3xl font-black tabular-nums">{{ formatMoney(pendingValue) }}</h2>
-            <p class="mt-2 text-[11px] font-semibold text-white/85">
-              {{ pendingCount }} {{ labels.pendingOrders }}
-              <span v-if="partialCount" class="mx-1 opacity-50">·</span>
-              <span v-if="partialCount">{{ partialCount }} {{ labels.partial }}</span>
-            </p>
+        <div class="relative z-10">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-widest text-white/75">{{ labels.pendingToReceive }}</p>
+              <h2 v-if="hasPermission('data:cost_view')" class="mt-1 font-mono text-3xl font-black tabular-nums">{{ formatMoney(pendingValue) }}</h2>
+              <h2 v-else class="mt-1 font-mono text-3xl font-black tabular-nums">{{ pendingCount }}</h2>
+            </div>
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/15 backdrop-blur">
+              <PackageCheck :size="20" />
+            </div>
           </div>
-          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/15 backdrop-blur">
-            <PackageCheck :size="22" />
+          <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
+            <button type="button" @click="activeTab = 'overdue'" class="text-left active:opacity-80">
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.overdue }}</p>
+              <p class="mt-0.5 font-mono text-lg font-black" :class="overdueCount ? 'text-warning' : 'text-white/85'">{{ overdueCount }}</p>
+            </button>
+            <div>
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.next7Days }}</p>
+              <p class="mt-0.5 font-mono text-lg font-black text-white/85">{{ dueSoonCount }}</p>
+            </div>
+            <div>
+              <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.partial }}</p>
+              <p class="mt-0.5 font-mono text-lg font-black text-white/85">{{ partialCount }}</p>
+            </div>
           </div>
         </div>
       </div>
@@ -94,7 +104,7 @@
           </span>
         </div>
 
-        <div class="mt-3 grid grid-cols-3 gap-2 px-4 text-[11px]">
+        <div v-if="hasPermission('data:cost_view')" class="mt-3 grid grid-cols-3 gap-2 px-4 text-[11px]">
           <div>
             <p class="text-muted">{{ labels.total }}</p>
             <p class="mt-1 font-mono text-sm font-black text-primary">{{ formatMoney(order.total_amount_usd) }}</p>
@@ -107,6 +117,10 @@
             <p class="text-muted">{{ labels.pending }}</p>
             <p class="mt-1 font-mono text-sm font-black text-warning">{{ formatMoney(orderPendingAmount(order)) }}</p>
           </div>
+        </div>
+        <div v-else class="mt-3 flex items-center justify-between px-4 text-[11px]">
+          <span class="text-muted">{{ orderItemCount(order) }} SKUs</span>
+          <span class="font-mono font-bold text-primary">{{ orderProgressPercent(order) }}%</span>
         </div>
 
         <div v-if="orderProgressPercent(order) < 100" class="mt-3 px-4">
@@ -182,7 +196,7 @@
                 <p class="mt-1">{{ labels.expected }} {{ formatDate(detailOrder.expected_date) }}</p>
               </div>
             </div>
-            <div class="mt-4 grid grid-cols-3 gap-2 border-t border-line/60 pt-3 text-[11px]">
+            <div v-if="hasPermission('data:cost_view')" class="mt-4 grid grid-cols-3 gap-2 border-t border-line/60 pt-3 text-[11px]">
               <div>
                 <p class="text-muted">{{ labels.total }}</p>
                 <p class="mt-1 font-mono text-sm font-black text-primary">{{ formatMoney(detailOrder.total_amount_usd) }}</p>
@@ -196,6 +210,10 @@
                 <p class="mt-1 font-mono text-sm font-black text-warning">{{ formatMoney(orderPendingAmount(detailOrder)) }}</p>
               </div>
             </div>
+            <div v-else class="mt-4 flex items-center justify-between border-t border-line/60 pt-3 text-[11px]">
+              <span class="text-muted">{{ detailItems.length }} SKUs</span>
+              <span class="font-mono font-bold text-primary">{{ orderProgressPercent(detailOrder) }}%</span>
+            </div>
             <div class="mt-3 flex items-center justify-between text-[10px] text-muted">
               <span>{{ labels.terms }} {{ detailOrder.payment_terms_days ?? 0 }} {{ labels.days }}</span>
               <span>{{ labels.invoice }} {{ detailOrder.supplier_invoice_no || "—" }}</span>
@@ -203,6 +221,15 @@
             <div v-if="detailOrder.notes" class="mt-3 border-t border-line/60 pt-2 text-[11px] leading-5 text-secondary">
               {{ detailOrder.notes }}
             </div>
+            <button
+              type="button"
+              class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface-raised py-2.5 text-xs font-bold text-primary shadow-sm active:scale-[0.98] disabled:opacity-40"
+              :disabled="isDownloadingPdf"
+              @click="downloadPurchaseOrderPdf(detailOrder)"
+            >
+              <FileDown :size="15" />
+              {{ hasPermission("data:cost_view") ? labels.pdfFull : labels.pdfReceipt }}
+            </button>
           </section>
 
           <section class="mt-4">
@@ -217,7 +244,8 @@
                     <p class="text-sm font-bold leading-tight text-primary">{{ item.name }}</p>
                     <p class="mt-1 font-mono text-[10px] text-muted">{{ item.oem }} · {{ item.brand || "GENERAL" }}</p>
                   </div>
-                  <span class="shrink-0 font-mono text-sm font-black text-primary">{{ formatMoney(item.unit_price) }}</span>
+                  <span v-if="hasPermission('data:cost_view')" class="shrink-0 font-mono text-sm font-black text-primary">{{ formatMoney(item.unit_price) }}</span>
+                  <span v-else class="shrink-0 font-mono text-xs font-bold text-muted">{{ Number(item.quantity || 0) }} ×</span>
                 </div>
                 <div class="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-surface-raised p-2 text-[10px]">
                   <div><p class="text-muted">{{ labels.orderedQty }}</p><p class="mt-0.5 font-mono font-bold text-primary">{{ Number(item.quantity || 0) }}</p></div>
@@ -253,14 +281,20 @@
 
         <div class="flex-1 overflow-y-auto px-4 pb-36 pt-4">
           <div class="rounded-2xl border border-accent/20 bg-accent/5 p-4">
-            <p class="text-[10px] font-bold uppercase tracking-widest text-accent">{{ labels.receiveTotal }}</p>
-            <div class="mt-1 flex items-end justify-between gap-2">
-              <p class="font-mono text-2xl font-black text-accent">{{ formatMoney(receiveTotal) }}</p>
-              <p class="text-right text-[10px] text-muted">
-                {{ labels.pendingAfter }}<br />
-                <span class="font-mono font-bold text-secondary">{{ formatMoney(receivePendingAfter) }}</span>
-              </p>
-            </div>
+            <template v-if="hasPermission('data:cost_view')">
+              <p class="text-[10px] font-bold uppercase tracking-widest text-accent">{{ labels.receiveTotal }}</p>
+              <div class="mt-1 flex items-end justify-between gap-2">
+                <p class="font-mono text-2xl font-black text-accent">{{ formatMoney(receiveTotal) }}</p>
+                <p class="text-right text-[10px] text-muted">
+                  {{ labels.pendingAfter }}<br />
+                  <span class="font-mono font-bold text-secondary">{{ formatMoney(receivePendingAfter) }}</span>
+                </p>
+              </div>
+            </template>
+            <template v-else>
+              <p class="text-[10px] font-bold uppercase tracking-widest text-accent">{{ labels.receiveNow }}</p>
+              <p class="mt-1 font-mono text-2xl font-black text-accent">{{ receiveQtyTotal }} / {{ receiveQtyPending }}</p>
+            </template>
           </div>
 
           <p class="mt-3 text-[11px] leading-5 text-muted">{{ labels.receiveSubtitle }}</p>
@@ -314,8 +348,9 @@
               </div>
               <div class="mt-2 flex items-center justify-between text-[10px]">
                 <span v-if="line.receive_qty > line.pending" class="font-bold text-danger">{{ labels.exceeds }}</span>
-                <span v-else class="text-muted">{{ labels.unitCost }} {{ formatMoney(line.unit_price) }}</span>
-                <span class="font-mono font-bold text-primary">{{ formatMoney(Number(line.receive_qty || 0) * Number(line.unit_price || 0)) }}</span>
+                <span v-else-if="hasPermission('data:cost_view')" class="text-muted">{{ labels.unitCost }} {{ formatMoney(line.unit_price) }}</span>
+                <span v-else class="text-muted">{{ line.receive_qty }} / {{ line.pending }}</span>
+                <span v-if="hasPermission('data:cost_view')" class="font-mono font-bold text-primary">{{ formatMoney(Number(line.receive_qty || 0) * Number(line.unit_price || 0)) }}</span>
               </div>
             </div>
           </div>
@@ -323,8 +358,8 @@
 
         <footer class="border-t border-line bg-surface px-4 pb-[calc(14px+env(safe-area-inset-bottom))] pt-3">
           <div class="mb-2 flex items-center justify-between text-[11px]">
-            <span class="text-muted">{{ labels.receiveTotal }}</span>
-            <span class="font-mono text-sm font-black text-accent">{{ formatMoney(receiveTotal) }}</span>
+            <span class="text-muted">{{ hasPermission('data:cost_view') ? labels.receiveTotal : labels.receiveNow }}</span>
+            <span class="font-mono text-sm font-black text-accent">{{ hasPermission('data:cost_view') ? formatMoney(receiveTotal) : `${receiveQtyTotal} / ${receiveQtyPending}` }}</span>
           </div>
           <div class="flex gap-2">
             <button type="button" class="rounded-xl bg-surface-muted px-4 py-3 text-xs font-bold text-secondary active:scale-95 disabled:opacity-40" :disabled="!receiveHasPending" @click="fillReceiveAll">
@@ -367,6 +402,7 @@ import {
   ArrowLeft,
   CalendarDays,
   ClipboardList,
+  FileDown,
   Minus,
   PackageCheck,
   Plus,
@@ -374,12 +410,13 @@ import {
   Search,
   Truck,
 } from "lucide-vue-next";
-import { formatMoney } from "../utils/money";
+import { formatMoney, formatPercent } from "../utils/money";
 import { apiFetch, formatApiError, readApiError } from "../utils/api";
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import MobileScannerModal from "./MobileScannerModal.vue";
+import MobileRefreshButton from "./MobileRefreshButton.vue";
 import ApprovalPasswordModal from "../components/ApprovalPasswordModal.vue";
 
 const { currentLang } = useI18n();
@@ -387,60 +424,66 @@ const { showToast } = useNotifications();
 
 const LABELS = {
   es: {
-    title: "Compras", subtitle: "Recepción de mercancía", refresh: "Actualizar",
+    title: "Compras", refresh: "Actualizar",
     pendingToReceive: "Por recibir", pendingOrders: "órdenes pendientes", partial: "parciales",
-    tabPending: "Por recibir", tabReceived: "Recibidas", tabAll: "Todas",
-    searchPlaceholder: "Buscar orden, proveedor u OEM...",
+    next7Days: "Próx. 7 días", overdueLabel: "Vencidas",
+    tabPending: "Por recibir", tabOverdue: "Vencidas", tabReceived: "Recibidas", tabAll: "Todas",
+    searchPlaceholder: "Buscar orden, proveedor o código...",
     noOrders: "No hay órdenes en este filtro.", loadError: "No se pudieron cargar las compras.", retry: "Reintentar",
     total: "Total", received: "Recibido", pending: "Pendiente", receiveProgress: "Progreso",
-    expected: "Llegada", overdue: "Vencida", receive: "Recibir", detail: "Detalle", close: "Cerrar",
+    expected: "Llegada estimada", overdue: "Vencida", receive: "Recibir", detail: "Detalle", close: "Cerrar",
     detailTitle: "Detalle de compra", supplier: "Proveedor", created: "Creada", terms: "Plazo", days: "días",
     invoice: "Factura", lines: "Productos", orderedQty: "Pedido", receivedQty: "Recibido", pendingQty: "Pendiente",
+    pdfFull: "PDF con precios", pdfReceipt: "PDF de recepción",
     receiveTitle: "Recibir mercancía", nothingPending: "Nada pendiente por recibir",
     receiveSubtitle: "Registra la cantidad real recibida. Solo lo que marques aquí entrará al inventario y a la cuenta por pagar.",
     receiveTotal: "Total a recibir", pendingAfter: "Quedará pendiente", receiveAll: "Recibir todo", receiveNow: "Recibir ahora",
     receiveConfirm: "Confirmar recepción", receiving: "Procesando...", invalid: "Cantidad inválida", exceeds: "No puede superar lo pendiente.",
-    noLines: "No hay productos que coincidan.", receiveFilter: "Buscar producto u OEM...",
-    scan: "Escanear", scanNotFound: "Código no encontrado en esta orden.", scanComplete: "Este producto ya está recibido completo.",
+    noLines: "No hay productos que coincidan.", receiveFilter: "Buscar producto o código...",
+    scan: "Escanear", scanNotFound: "Código no encontrado en esta orden.", scanComplete: "Este producto ya se recibió completo.",
     scanAdded: "agregado a la recepción", success: "Recepción registrada.", partialSuccess: "Recepción parcial registrada.",
     error: "No se pudo registrar la recepción.", order: "orden", orders: "órdenes",
     stPending: "Pendiente", stPartial: "Parcial", stReceived: "Recibida", stCancelled: "Anulada",
   },
   zh: {
-    title: "采购", subtitle: "仓库收货", refresh: "刷新",
+    title: "采购", refresh: "刷新",
     pendingToReceive: "待收货金额", pendingOrders: "待收订单", partial: "部分收货",
-    tabPending: "待收货", tabReceived: "已收货", tabAll: "全部",
-    searchPlaceholder: "搜索采购单、供应商或 OEM...",
+    next7Days: "未来 7 天", overdueLabel: "已逾期",
+    tabPending: "待收货", tabOverdue: "已逾期", tabReceived: "已收货", tabAll: "全部",
+    searchPlaceholder: "搜索采购单、供应商或编码...",
     noOrders: "当前筛选下没有采购单。", loadError: "采购单加载失败。", retry: "重试",
     total: "订单总额", received: "已收", pending: "待收", receiveProgress: "收货进度",
     expected: "预计到货", overdue: "已逾期", receive: "收货", detail: "详情", close: "关闭",
     detailTitle: "采购单详情", supplier: "供应商", created: "创建", terms: "账期", days: "天",
     invoice: "发票", lines: "商品明细", orderedQty: "订购", receivedQty: "已收", pendingQty: "待收",
+    pdfFull: "PDF（含价格）", pdfReceipt: "PDF 收货联",
     receiveTitle: "收货", nothingPending: "没有待收数量",
     receiveSubtitle: "填写实际收到的数量。只有这里填写的数量会进入库存和供应商应付。",
     receiveTotal: "本次收货金额", pendingAfter: "收货后仍待收", receiveAll: "全部收货", receiveNow: "本次收货",
     receiveConfirm: "确认收货", receiving: "提交中...", invalid: "数量无效", exceeds: "不能超过待收数量。",
-    noLines: "没有匹配的商品。", receiveFilter: "搜索商品或 OEM...",
+    noLines: "没有匹配的商品。", receiveFilter: "搜索商品或编码...",
     scan: "扫码", scanNotFound: "该编码不在本采购单中。", scanComplete: "该商品已全部收完。",
     scanAdded: "已加入本次收货", success: "收货已登记。", partialSuccess: "部分收货已登记。",
     error: "收货登记失败。", order: "采购单", orders: "采购单",
     stPending: "待收货", stPartial: "部分收货", stReceived: "已收货", stCancelled: "已取消",
   },
   en: {
-    title: "Purchases", subtitle: "Goods receiving", refresh: "Refresh",
+    title: "Purchases", refresh: "Refresh",
     pendingToReceive: "To receive", pendingOrders: "pending orders", partial: "partial",
-    tabPending: "To receive", tabReceived: "Received", tabAll: "All",
-    searchPlaceholder: "Search order, supplier or OEM...",
+    next7Days: "Next 7 days", overdueLabel: "Overdue",
+    tabPending: "To receive", tabOverdue: "Overdue", tabReceived: "Received", tabAll: "All",
+    searchPlaceholder: "Search order, supplier or code...",
     noOrders: "No purchase orders in this filter.", loadError: "Could not load purchases.", retry: "Retry",
     total: "Total", received: "Received", pending: "Pending", receiveProgress: "Progress",
     expected: "Expected", overdue: "Overdue", receive: "Receive", detail: "Detail", close: "Close",
     detailTitle: "Purchase order detail", supplier: "Supplier", created: "Created", terms: "Terms", days: "days",
     invoice: "Invoice", lines: "Items", orderedQty: "Ordered", receivedQty: "Received", pendingQty: "Pending",
+    pdfFull: "PDF with prices", pdfReceipt: "Receipt PDF",
     receiveTitle: "Receive goods", nothingPending: "Nothing pending to receive",
     receiveSubtitle: "Enter the actual quantity received. Only what you enter here will update inventory and accounts payable.",
     receiveTotal: "Receipt total", pendingAfter: "Still pending", receiveAll: "Receive all", receiveNow: "Receive now",
     receiveConfirm: "Confirm receipt", receiving: "Processing...", invalid: "Invalid quantity", exceeds: "Cannot exceed pending quantity.",
-    noLines: "No matching items.", receiveFilter: "Search item or OEM...",
+    noLines: "No matching items.", receiveFilter: "Search item or code...",
     scan: "Scan", scanNotFound: "Code not found in this purchase order.", scanComplete: "This item is already fully received.",
     scanAdded: "added to receipt", success: "Receipt registered.", partialSuccess: "Partial receipt registered.",
     error: "Could not register receipt.", order: "order", orders: "orders",
@@ -461,6 +504,7 @@ const search = ref("");
 
 const detailVisible = ref(false);
 const detailOrder = ref(null);
+const isDownloadingPdf = ref(false);
 const swipeX = ref(0);
 const isSwiping = ref(false);
 let touchStartX = 0;
@@ -574,18 +618,35 @@ const orderReceivedAmount = (order) => {
 
 const orderPendingAmount = (order) => Math.max(0, Number(order?.total_amount_usd || 0) - orderReceivedAmount(order));
 
+const orderTotalQty = (order) =>
+  parseItems(order).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+
+const orderReceivedQty = (order) =>
+  parseItems(order).reduce((sum, item) => sum + receivedQtyForItem(order, item), 0);
+
 const orderProgressPercent = (order) => {
-  const total = Number(order?.total_amount_usd || 0);
+  const total = orderTotalQty(order);
   if (!total) return order?.status === "RECEIVED" ? 100 : 0;
-  return Math.min(100, Math.round((orderReceivedAmount(order) / total) * 100));
+  return Math.min(100, Math.round((orderReceivedQty(order) / total) * 100));
+};
+
+const orderItemCount = (order) => {
+  if (order?.items_count != null) return Number(order.items_count);
+  return parseItems(order).length;
 };
 
 const isReceivable = (order) => ["PENDING", "PARTIALLY_RECEIVED"].includes(order?.status);
 
 const isOverdue = (order) => {
   if (!isReceivable(order) || !order?.expected_date) return false;
-  const today = new Date().toISOString().slice(0, 10);
-  return String(order.expected_date).slice(0, 10) < today;
+  return String(order.expected_date).slice(0, 10) < localDateKey();
+};
+
+const localDateKey = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 };
 
 const formatDate = (value) => {
@@ -597,9 +658,21 @@ const pendingOrders = computed(() => orders.value.filter(isReceivable));
 const pendingCount = computed(() => pendingOrders.value.length);
 const partialCount = computed(() => pendingOrders.value.filter((o) => o.status === "PARTIALLY_RECEIVED").length);
 const pendingValue = computed(() => pendingOrders.value.reduce((sum, order) => sum + orderPendingAmount(order), 0));
+const overdueCount = computed(() => pendingOrders.value.filter(isOverdue).length);
+const dueSoonCount = computed(() => {
+  const today = localDateKey();
+  const date = new Date();
+  date.setDate(date.getDate() + 7);
+  const weekAhead = localDateKey(date);
+  return pendingOrders.value.filter((order) => {
+    const expected = String(order.expected_date || "").slice(0, 10);
+    return expected >= today && expected <= weekAhead;
+  }).length;
+});
 
 const tabs = computed(() => [
   { key: "pending", label: labels.value.tabPending, count: pendingCount.value },
+  { key: "overdue", label: labels.value.tabOverdue, count: overdueCount.value },
   { key: "received", label: labels.value.tabReceived, count: orders.value.filter((o) => o.status === "RECEIVED").length },
   { key: "all", label: labels.value.tabAll, count: orders.value.length },
 ]);
@@ -610,6 +683,7 @@ const filteredOrders = computed(() => {
   return orders.value
     .filter((order) => {
       if (activeTab.value === "pending" && !isReceivable(order)) return false;
+      if (activeTab.value === "overdue" && !isOverdue(order)) return false;
       if (activeTab.value === "received" && order.status !== "RECEIVED") return false;
       if (!query) return true;
       return [order.po_no, supplierName(order.supplier_id), order.items_json]
@@ -632,6 +706,40 @@ const detailItems = computed(() => (detailOrder.value ? parseItems(detailOrder.v
 const openDetail = (order) => {
   detailOrder.value = order;
   detailVisible.value = true;
+};
+
+const downloadPurchaseOrderPdf = async (order) => {
+  const id = Number(order?.id ?? order?.po_id);
+  if (!Number.isInteger(id) || id <= 0 || isDownloadingPdf.value) return;
+  isDownloadingPdf.value = true;
+  try {
+    const copy = hasPermission("data:cost_view") ? "full" : "receipt";
+    const res = await apiFetch(`/api/purchase-orders/${id}/pdf?copy=${copy}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const filename = `PO_${order.po_no || id}_${copy}.pdf`;
+    const file = new File([blob], filename, { type: "application/pdf" });
+
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } catch (e) {
+    if (e?.name !== "AbortError") {
+      showToast(e?.message || localize("Error al generar PDF"), "error");
+    }
+  } finally {
+    isDownloadingPdf.value = false;
+  }
 };
 
 const openReceive = (order) => {
@@ -679,11 +787,16 @@ const fillReceiveAll = () => {
 };
 
 const receiveTotal = computed(() => receiveLines.value.reduce((sum, line) => sum + Number(line.receive_qty || 0) * Number(line.unit_price || 0), 0));
+const receiveQtyTotal = computed(() => receiveLines.value.reduce((sum, line) => sum + Number(line.receive_qty || 0), 0));
+const receiveQtyPending = computed(() => receiveLines.value.reduce((sum, line) => sum + Number(line.pending || 0), 0));
 
 const priceAnomalyMessage = computed(() => {
+  if (!hasPermission("data:cost_view")) {
+    return `${priceAnomalyHeader.value}\n${labels.value.receiveSubtitle}`;
+  }
   const lines = priceAnomalyItems.value.map((item) => {
     const direction = Number(item.deviation_pct || 0) > 0 ? "+" : "";
-    return `${item.oem}: $${Number(item.unit_price || 0).toFixed(2)} vs costo $${Number(item.baseline_cost || 0).toFixed(2)} (${direction}${Number(item.deviation_pct || 0).toFixed(2)}%)`;
+    return `${item.oem}: ${formatMoney(item.unit_price)} vs costo ${formatMoney(item.baseline_cost)} (${direction}${formatPercent(Number(item.deviation_pct || 0), 2)})`;
   });
   return [priceAnomalyHeader.value, ...lines].filter(Boolean).join("\n");
 });

@@ -1,63 +1,142 @@
 # ARCHITECTURE — 为什么这么设计
 
-最后核对：2026-11-17（对照 app/、alembic/versions/、frontend/src/）
+最后核对：2026-11-21（对照 `app/`、`frontend/src/`、`alembic/versions/`）
 
 ## 分层
-Vue → FastAPI main.py → routers/ → deps/schemas → services/ + plugins/ → models.py → PostgreSQL/Alembic
-插件：app/plugins/base.py + registry.py；前端 manifest src/plugins/registry.js
-挂载方式：main.py 末尾统一 `_plugin_registry.install_routes(app)`，插件自身决定挂哪些路由
+
+```text
+Vue 3 / Vite
+    ↓
+app/main.py（FastAPI 装配、鉴权中间件、静态 SPA、路由 include）
+    ↓
+app/routers/*.py（HTTP 入口、权限依赖、请求/响应）
+    ↓
+app/schemas.py + app/deps.py（Pydantic 契约、Session、当前用户、权限）
+    ↓
+app/services/*.py（结账、库存、采购收货、还款、PDF、报表、搜索、备份）
+    ↓
+app/models.py + app/plugins/fmcg/models.py
+    ↓
+PostgreSQL 16（开发可用 SQLite；SQL 必须跨方言）/ Alembic
+```
+
+### 插件装配
+
+- 后端插件：`app/plugins/base.py` + `registry.py`；`app/plugins/__init__.py` 注册 `ProductsPlugin`（内部 code 为 `auto_parts`）和 `FmcgPlugin`。
+- `app/main.py::bootstrap()` 调用 `plugins.install_models()`，确保 FMCG 模型进入 `SQLModel.metadata`，Alembic autogenerate 不会误判。
+- `app/main.py` 末尾调用 `plugins.install_routes(app)`；当前两个插件的 `register_routes()` 都是空实现 / `pass`，实际路由仍由 `app/main.py` 直接 `include_router`。
+- 前端清单：`frontend/src/plugins/registry.js`。`core`、`auto_parts`（界面名“通用商品”）、`fmcg` 均 `enabled: true`；`auto_parts` 是历史内部 code，不代表产品绑定具体行业。
+- 产品定位：行业通用零售 / 批发 ERP。界面、示例、导出模板不得出现限定行业的字眼；`Taller` 只作为历史客户类型兼容。
 
 ## 数据模型
-核心：Product、InventoryTransaction、Order/OrderItem、HeldOrder、CashRegisterSession、Client/ClientPaymentRecord、Supplier/SupplierPaymentRecord、PurchaseOrder、QuotationRecord、Expense、AdminUser/StaffUser、AuditLog、SystemSettings
-FMCG：fmcg_product_unit、fmcg_product_price、fmcg_wallet、fmcg_wallet_ledger（`(ref_type,ref_id)` 幂等；`sum(amount)==balance`）
-　　　注：钱包两表**已下线但保留**，见本文末「FMCG 钱包」
-金额：Numeric/Decimal，不用 Float
+
+核心表：`Product`、`InventoryTransaction`、`Order` / `OrderItem`、`HeldOrder`、`CashRegisterSession`、`Client` / `ClientPaymentRecord` / `ClientPaymentAllocation`、`Supplier` / `SupplierPaymentRecord` / `SupplierPaymentAllocation`、`PurchaseOrder`、`QuotationRecord`、`Expense`、`AdminUser` / `StaffUser`、`AuditLog`、`SystemSettings`。
+
+FMCG 表：`fmcg_product_unit`、`fmcg_product_price`、`fmcg_wallet`、`fmcg_wallet_ledger`。钱包两表已下线但保留，见文末。
+
+金额一律 `Numeric/Decimal`，不用 `Float`。前端计算中间态用 `toMoney()` 归一，传给后端前截断到 4 位；后端金额累加 / 扣减在 SQL 层 `ROUND(..., 2)`。
 
 ## 时区三口径
-- A 委内瑞拉业务 VE naive：Order.created_at/due_date、Expense.expense_date、AuditLog.created_at
-- B UTC 技术：InventoryTransaction.timestamp、PurchaseOrder.created_at
+
+- A 委内瑞拉业务日（VE naive）：`Order.created_at` / `due_date`、`Expense.expense_date`、`AuditLog.created_at`
+- B UTC 技术时间：`InventoryTransaction.timestamp`、`PurchaseOrder.created_at`
 - C 本地时区：禁止
-前端 `toLocaleDateString('en-CA',{timeZone:'America/Caracas'})`；payload 的 `default_factory` 会覆盖模型默认值，**模型和 payload 两处都要改**
-Expense 双字段：expense_date(VE) + created_at(UTC)，不可合并
+
+前端日期显示固定 `America/Caracas`；传给后端始终 `YYYY-MM-DD`。`Expense` 同时保留 `expense_date`（VE 业务日）和 `created_at`（UTC），不可合并。
 
 ## 离线同步
-IndexedDB + online event + request_id 幂等。财务交易禁止自动合并。
+
+IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合并；离线队列只负责重放，不负责改写金额。
 
 ## 数据库迁移
-- 单链 **25 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `8f2c4a6d9b1e`（add_operator_to_quotationrecord）
-- 旧链已删；历史 revision 不得改名或改编号
-- 老库（只有 baseline 的库）：`alembic stamp 8d4738dec4d2`
-- 自查：`alembic heads` 必须**只有一个** head；数字随代码变，以 `ls alembic/versions/*.py | wc -l` 和 `alembic heads` 为准
 
-## 授权（已签字）
-机器指纹 MachineGuid+主板+CPU（不用 MAC）→ SHA256 前 16 位
-RSA-4096 PSS SHA-256。私钥离线，公钥随 exe。启动强校验，心跳 30 分钟仅告警
+- 单链 **37 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `b3e8d5f7a1c9`
+- 历史 revision 不得改名或改编号；只在 head 后追加
+- 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
+- 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
 
-## 打印代理：暂停（唯一结论）
-2026-10-28 起停用。当前仓库已无 print-agent 后端代码。
-前端开关在 `frontend/src/composables/usePrintAgent.js` → `PRINT_ENABLED = false`；
-`usePosPrint.js` 已临时放行浏览器打印，收据走 `window.print()`。
-本状态以此为准，不要再提"注释 main.py 注册"。
+## 授权
 
-## 字体：Noto Sans
-SIL OFL 1.1（`assets/fonts/OFL.txt`），免费商用、可嵌入 PDF。
-实际文件：`assets/fonts/NotoSans-Regular.ttf`、`assets/fonts/NotoSans-Bold.ttf` —— **没有 "SC" 后缀**
-引用点：`app/config.py` 的 `FONT_PATH` / `FONT_PATH_BOLD`；`app/services/quotation_pdf.py`
-STHeiti 已移除，不得再引入（`node_modules` 里的同名字符串与项目无关）
+机器指纹 = MachineGuid + 主板 + CPU（不用 MAC），SHA256 前 16 位；RSA-4096 PSS SHA-256。私钥离线保存，公钥随 exe。启动强校验，心跳 30 分钟仅告警；无 License 进入 30 天试用，到期转只读。
+
+## 单据与打印
+
+### 80mm 小票
+
+- 唯一渲染器：`frontend/src/utils/print/receipt.js::renderThermalHtml()`
+- 结账、历史补打、预览都走同一渲染器；数据先经 `buildReceiptModel()` 归一，缺失字段不出行，用户文本转义
+- 固定西语、80mm（可打印区 72mm）、`@page margin: 0`
+- 补打统一加 `COPIA / REIMPRESIÓN`
+- 离线必须能出票：渲染在前端完成，不依赖后端接口
+
+### A4
+
+- 唯一出单源：`app/services/doc_pdf.py`，固定 A4
+- 已接入：销售订单、报价单、采购单、送货单、客户/供应商对账单、关账 ACTA、报表汇总
+- 前端只负责拉 PDF 并走 `PdfPreviewModal` 预览/打印，不得自绘 A4 表格
+- 采购单金额以 `PurchaseOrder.bcv_rate` 下单汇率快照为准
+
+### 打印代理
+
+2026-10-28 起暂停。新交付包不含独立 PrintAgent.exe / print-agent 客户端；后端仍保留 `app/routers/printer.py` + `app/services/printer.py` 兼容端点，但前端 `frontend/src/composables/usePrintAgent.js` 的 `PRINT_ENABLED = false`，小票通过 `usePosPrint` / `window.print()` 走浏览器打印。不要再写“注释 main.py 注册”。
+
+## 应收、赊账与批发
+
+### 逾期口径
+
+`payment_status != PAID` 且仍有余额，且 `due_date < 业务日（America/Caracas）`；`REFUNDED` 排除。服务 `app/services/receivables.py`，接口 `GET /api/pos/receivables/overdue`（`as_of` 可选）。
+
+POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金额、最长逾期天数、最早到期、电话、额度，可展开订单明细并 WhatsApp 催款。
+
+### 赊账状态
+
+一张单只有 `payment_status` 一个真相：`PAID / PARTIAL / UNPAID`；逾期由 `due_date` + 余额推导，不额外落库状态。结账面板固定 `A cobrar / Recibido / A crédito`，挂账时展示客户额度与到期日；有挂账额按钮为 `Confirmar y Fiar`。
+
+### 批发开单
+
+- 入口：POS 顶部按钮 **`Mayor`**（客户类型内部值仍是 `Mayorista`）→ `WholesaleOrderView`
+- 与 POS 共用 `PosCartTable`、`utils/pos/calc` 和 `POST /api/pos/orders`，不另建订单表
+- 单据字段：`payment_terms_days`、`delivery_date`、`delivery_address`、`client_ref`
+- 到期日：`debt > 0` 时用「单据账期 ?? 客户账期」，按 VE 时间 + N 天
+- 收款：批发页 `payment_splits` 全 0，整单进应收；部分收款仍在 POS 结账面板操作
+- 送货单 `NOTA DE ENTREGA` 只印数量不印价格，接口 `GET /api/pos/orders/{id}/delivery-note`
+
+## 搜索
+
+一套规则，两处实现：后端 `app/services/search.py` + `app/utils/search_text.py`；前端 `frontend/src/utils/searchUtils.js`。改动必须同步两边。
+
+- 归一化：小写、去重音、标点/连字符转空格；词内按字母段/数字段切开
+- 匹配：查询切词后每个词只做前缀匹配，顺序不限；前缀不中退回包含；连写串兜底
+- 排序：条码/编码 完全相等 > 整串短语 > 精确词 > 前缀 > 包含；同分有库存优先
+- 商品 / 客户 / 供应商 / 单据均已接入；`search_words` 由 `before_flush` 维护
+- 分页 + count 用 `search_clauses`；需要排名用 `search_products` / `order_filter...`
+
+## POS 显示命名与日期弹层
+
+- 侧边栏 / 首页入口：`Facturación`
+- POS 页面标题：`Detal`（`App.vue::pageTitles.pos` 与 `useI18n.pos.title`）
+- POS 批发按钮：`Mayor`；客户类型显示 `Mayorista (Distribuidor)` 仍保留
+- 退出：`Salir de Detal`；批发退出：`¿Salir de Mayor?`
+- 日期组件：`frontend/src/components/ui/BaseDateRange.vue`
+  - 面板 `panelZ` 默认 `1000`，高于 `DialogShell` 的遮罩 `z-[200]` / 面板 `z-[201]`
+  - Teleport 外层 `pointer-events-none`，日期面板 `pointer-events-auto`，点击外部可穿透到底层按钮
+  - `document` capture `pointerdown` 关闭外部点击；`window` capture `keydown` 关闭 Esc，并阻止同一次 Esc 继续关闭外层弹窗
+  - 面板带 `data-erp-floating-layer`；`DialogShell.handleInteractOutside` 忽略来自该标记的点击/焦点，避免点日期面板 `X` 时把父弹窗一起关掉
+
+## 客户分类与定价
+
+- 客户类型 UI 三档：`Regular`（零售）/ `Mayorista`（批发）/ `Especial`（特殊）
+- 历史 `Taller` 不在 UI 新增，但前后端兼容：定价分支保留，展示统一按 `Especial`
+- 价格：`Regular → price`；`Mayorista → mayorista_price`（0 回退零售价）；`Especial/Taller → taller_price`（0 回退零售价）
+- `taller_price`、`oem` 是历史字段名，不改；只在可见文案使用通用词
+
+## FMCG 钱包：已下线，数据保留
+
+- 前端 `registry.js` 已无 Monedero 路由；`App.vue` 菜单为注释
+- 后端 `FmcgPlugin.register_routes()` 为 `pass`，`/api/fmcg/wallets/*` 不挂载；`app/plugins/fmcg/routers/wallet.py` 保留
+- `fmcg_wallet`、`fmcg_wallet_ledger` 两张表、模型和迁移历史完全保留
+- 恢复方式：解开 `register_routes` 两行注释 + 恢复前端菜单/组件渲染；无需建表
 
 ## 部署
-Windows 单机：PyInstaller + NSSM + PG16 + 8000；局域网 4 客户端浏览器
-详见 OPERATIONS.md
 
-## 客户分类与定价（2026-11-13 调整）
-- **UI 层面**：客户类型下拉框收敛为两档：`Regular`（零售）与 `Mayorista`（批发）。
-- **数据兼容**：`Taller` 不在 UI 出现，但前后端仍保留 —— `models.py` 的 `client_type` 为自由字符串（默认 `Regular`，无枚举约束），`frontend/src/utils/pricing.js` 仍有 `if (tier === "Taller")` 分支，展示文案统一渲染为 `Servicio`（服务业）。
-- **结论**：新增客户只能选两档；历史 `Taller` 客户按服务业价继续算。要真正删掉 `Taller`，得先迁移存量数据，不要只删前端分支。
-
-## FMCG 钱包（Monedero）：已下线，数据保留
-- **决策**：2026-11-14，业务评估后暂停预付费/储值，功能下架（**不是删数据**）
-- **前端**：`registry.js` 已无 Monedero 路由；`App.vue` 中的菜单定义是注释
-- **后端**：`FmcgPlugin` 仍在 `app/plugins/__init__.py` 注册，但 `register_routes()` 里两行 `include_router` 已注释、方法体为 `pass`，因此 `/api/fmcg/wallets/*` **不挂载**；`app/plugins/fmcg/routers/wallet.py` 文件保留未删
-- **数据安全**：`fmcg_wallet`、`fmcg_wallet_ledger` 两张表、`app/plugins/fmcg/models.py` 及 Alembic 迁移历史**完全保留**
-- **恢复方式**：解开 `register_routes` 里两行注释 + 恢复前端菜单/组件渲染即可，无需建表
-- **注意**：`install_models()` 仍会注册这两张表，autogenerate 不会误判为"待删表"
+Windows 单机：PyInstaller onedir + NSSM + PostgreSQL 16 + 8000；局域网 4 客户端浏览器访问。详见 `OPERATIONS.md` 和 `deploy-guide.md`。

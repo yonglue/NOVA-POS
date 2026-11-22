@@ -16,7 +16,7 @@
         icon-only
         class="!w-11 !h-11 rounded-lg"
         :icon="isDark ? Sun : Moon"
-        :tooltip="isDark ? 'Modo claro' : 'Modo oscuro'"
+        :tooltip="isDark ? $tv('Modo claro') : $tv('Modo oscuro')"
         @click="toggleThemeWithTransition($event)"
       />
     </div>
@@ -29,9 +29,15 @@
         
       <!-- 左侧：品牌展示区 -->
       <div class="w-full md:w-5/12 bg-gradient-to-br from-accent to-accent-hover p-10 flex flex-col justify-center items-center text-white relative">
-        <div class="z-10 flex flex-col items-center">
-          <div class="w-20 h-20 rounded-2xl bg-white/20 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-lg mb-6">
-            <Cpu :size="40" />
+        <div class="z-10 flex flex-col items-center text-center">
+          <div class="flex items-center justify-center gap-3">
+            <img
+              src="/logo-mark-white.svg"
+              alt="TOS"
+              class="h-10 w-auto drop-shadow-[0_8px_22px_rgba(2,6,23,0.28)]"
+            />
+            <span class="h-7 w-px bg-white/30"></span>
+            <span class="text-2xl font-black tracking-[0.18em] text-white">ERP</span>
           </div>
         </div>
       </div>
@@ -47,16 +53,16 @@
           <div
             class="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin mb-4"
           ></div>
-          <span class="text-xs font-mono">{{ "Comprobando estado..." }}</span>
+          <span class="text-xs font-mono">{{ $tv("Comprobando estado...") }}</span>
         </div>
 
         <div v-else-if="needsSetup">
           <div class="mb-7">
             <h2 class="text-2xl font-black text-accent dark:text-accent">
-              {{ "Bienvenido" }}
+              {{ $tv("Bienvenido") }}
             </h2>
             <p class="text-xs text-muted mt-1.5">
-              {{ "Primer inicio. Configure su super administrador." }}
+              {{ $tv("Primer inicio. Configure su super administrador.") }}
             </p>
           </div>
           <form @submit.prevent="handleSetupWrapper" class="space-y-5">
@@ -75,7 +81,7 @@
                     ? 'input-error border-danger ring-danger animate-shake'
                     : 'border-line focus:border-accent focus:ring-2 focus:ring-accent/20',
                 ]"
-                :placeholder="'Usar admin por defecto'"
+                :placeholder="$tv('Usar admin por defecto')"
                 @input="
                   hasSetupUsernameError = false;
                   setupError = '';
@@ -122,7 +128,7 @@
 
         <div v-else>
           <div class="mb-7 sm:mb-9">
-            <h2 class="text-2xl font-black text-primary">{{ "Bienvenido" }}</h2>
+            <h2 class="text-2xl font-black text-primary">{{ $tv("Bienvenido") }}</h2>
             <p class="text-xs sm:text-sm text-muted mt-1.5 font-medium">
               {{ $tv('Ingrese sus credenciales') }}
             </p>
@@ -177,7 +183,7 @@
                     size="xs"
                     icon-only
                     :icon="showLoginPassword ? EyeOff : Eye"
-                    :tooltip="showLoginPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                    :tooltip="showLoginPassword ? $tv('Ocultar contraseña') : $tv('Mostrar contraseña')"
                     @click="showLoginPassword = !showLoginPassword"
                   />
                 </span>
@@ -199,7 +205,7 @@
             </AppButton>
             <div class="mt-6 pt-5 border-t border-line/50 text-center">
               <p class="text-[10px] text-muted/70 font-mono tracking-wider">
-                © 2026 TOS ERP · Multimoneda · v1.0
+                © 2026 TOS ERP · Multimoneda<span v-if="appVersion"> · v{{ appVersion }}</span>
               </p>
             </div>
           </form>
@@ -244,7 +250,7 @@
       </div>
 
       <p class="text-[11px] text-muted text-center leading-relaxed">
-        Para otros usuarios, contacta al administrador.
+        {{ $tv("Para otros usuarios, contacta al administrador.") }}
       </p>
 
       <template #footer>
@@ -262,13 +268,14 @@
 <script setup>
 import { readApiError } from "../utils/api";
 import { ref, onMounted, computed } from "vue";
-import { Cpu, Moon, Rocket, Sun, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
+import { Moon, Rocket, Sun, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
 import { useI18n } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
+import { appVersion, loadAppVersion } from "../utils/appVersion";
 
 const {
   loginForm,
@@ -306,6 +313,7 @@ const setupUsernameRef = ref(null);
 const setupPasswordRef = ref(null);
 
 onMounted(async () => {
+  loadAppVersion();
   needsSetup.value = await checkSetupStatus();
   isChecking.value = false;
 });
