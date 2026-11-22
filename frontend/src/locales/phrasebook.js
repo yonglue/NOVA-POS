@@ -1830,6 +1830,7 @@ export const PHRASEBOOK = {
   "Fondo Bs": { zh: "备用金 Bs", en: "Opening float Bs", es: "Fondo Bs" },
   "Fondo USD": { zh: "备用金 USD", en: "Opening float USD", es: "Fondo USD" },
   "Ingrese el fondo inicial.": { zh: "请输入期初备用金。", en: "Enter the opening float.", es: "Ingrese el fondo inicial." },
+  "Cuente el fondo inicial antes de la primera venta; puede ser 0.": { zh: "请在首笔销售前清点期初备用金；可以为 0。", en: "Count the opening float before the first sale; it may be 0.", es: "Cuente el fondo inicial antes de la primera venta; puede ser 0." },
   "Movimientos de efectivo": { zh: "现金流动", en: "Cash movements", es: "Movimientos de efectivo" },
   "Registrar": { zh: "登记", en: "Record", es: "Registrar" },
   "Salida": { zh: "取出", en: "Cash out", es: "Salida" },

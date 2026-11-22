@@ -5,6 +5,7 @@ import BaseInput from "../ui/BaseInput.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
 import AppButton from "../ui/AppButton.vue";
 import PosShiftHistory from "./PosShiftHistory.vue";
+import { Wallet } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatMoney, formatNumber } from "../../utils/money";
 import { localize } from "../../composables/useI18n";
@@ -251,30 +252,43 @@ const closeModal = () => emit("update:visible", false);
   <BaseModal
     :visible="visible"
     :title="$tv('Caja y turnos')"
-    size="lg"
+    size="xl"
+    panel-class="max-w-5xl"
     body-class="p-0"
     @close="closeModal"
   >
-    <div class="p-5 space-y-4 max-h-[78vh] overflow-y-auto">
+    <div class="space-y-5 p-6">
       <div v-if="errorText" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
         {{ errorText }}
       </div>
 
       <div
         v-if="pendingFloat && tab === 'current'"
-        class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
+        class="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning"
         data-testid="shift-float-pending"
       >
         {{ $tv("Turno abierto automáticamente por la primera venta. Registre el fondo de caja antes de cerrar.") }}
       </div>
 
-      <div class="flex flex-wrap gap-2 rounded-lg border border-line bg-surface-raised/40 p-1.5">
-        <AppButton variant="primary" size="xs" :disabled="tab === 'current'" @click="tab = 'current'">
+      <div class="inline-flex flex-wrap gap-1 rounded-xl border border-line bg-surface-raised/40 p-1.5">
+        <button
+          type="button"
+          class="rounded-lg px-4 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          :class="tab === 'current' ? 'bg-accent text-white shadow-sm' : 'text-secondary hover:bg-surface hover:text-primary'"
+          :aria-pressed="tab === 'current'"
+          @click="tab = 'current'"
+        >
           {{ $tv('Turno actual') }}
-        </AppButton>
-        <AppButton variant="secondary" size="xs" :disabled="tab === 'history'" @click="tab = 'history'">
+        </button>
+        <button
+          type="button"
+          class="rounded-lg px-4 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          :class="tab === 'history' ? 'bg-accent text-white shadow-sm' : 'text-secondary hover:bg-surface hover:text-primary'"
+          :aria-pressed="tab === 'history'"
+          @click="tab = 'history'"
+        >
           {{ $tv('Mis turnos') }}
-        </AppButton>
+        </button>
       </div>
 
       <div v-if="closeResult && tab === 'current'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
@@ -282,7 +296,7 @@ const closeModal = () => emit("update:visible", false);
           {{ $tv('Caja cerrada') }} #{{ closeResult.id }} · {{ $tv('Diferencia') }}:
           <span class="font-mono font-bold">{{ formatMoney(closeResult.difference) }}</span>
         </span>
-        <AppButton variant="secondary" size="xs" :loading="printingFlow" @click="printFlow(closeResult.id)">
+        <AppButton variant="secondary" size="sm" :loading="printingFlow" @click="printFlow(closeResult.id)">
           {{ $tv('Imprimir flujo') }}
         </AppButton>
       </div>
@@ -294,131 +308,166 @@ const closeModal = () => emit("update:visible", false);
       <div v-else-if="loading" class="py-8 text-center text-sm text-muted">{{ $tv('Cargando...') }}</div>
 
       <template v-else>
-        <div class="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p class="text-xs font-bold uppercase" :class="current ? (pendingFloat ? 'text-warning' : 'text-success') : 'text-muted'">
-              {{ current ? (pendingFloat ? $tv('Caja abierta · fondo pendiente') : $tv('Caja abierta')) : $tv('Caja cerrada') }}
-              <span v-if="current">#{{ current.shift.id }}</span>
-            </p>
-            <p class="text-xs text-muted mt-1">
-              <template v-if="current">
-                {{ $tv('Apertura:') }} {{ current.shift.opened_at }} · {{ $tv('Operador:') }}
-                {{ current.shift.opened_by || current.shift.operator }}
-              </template>
-              <template v-else>{{ $tv('Ingrese el fondo inicial.') }}</template>
-            </p>
+        <div
+          v-if="!current"
+          class="grid gap-6 rounded-2xl border border-line bg-surface-raised/30 p-6 md:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)]"
+        >
+          <div class="flex items-start gap-4">
+            <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
+              <Wallet :size="24" />
+            </div>
+            <div class="min-w-0">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv('Caja cerrada') }}</p>
+              <h3 class="mt-1 text-xl font-black text-primary">{{ $tv('Abrir un nuevo turno') }}</h3>
+              <p class="mt-2 max-w-md text-sm leading-relaxed text-muted">
+                {{ $tv('Cuente el fondo inicial antes de la primera venta; puede ser 0.') }}
+              </p>
+              <p class="mt-3 max-w-md text-xs leading-relaxed text-muted">
+                {{ $tv('Al cerrar se archiva el arqueo y no se puede reabrir el mismo turno.') }}
+              </p>
+            </div>
           </div>
-          <div class="flex flex-wrap items-end gap-2">
-            <div class="w-24">
-              <BaseLabel>{{ $tv('Fondo USD') }}</BaseLabel>
-              <BaseInput v-model="openingUsd" type="number" step="0.01" min="0" />
-            </div>
-            <div class="w-28">
-              <BaseLabel>{{ $tv('Fondo Bs') }}</BaseLabel>
-              <BaseInput v-model="openingBs" type="number" step="0.01" min="0" />
+
+          <div class="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-sm">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <BaseLabel>{{ $tv('Fondo USD') }}</BaseLabel>
+                <BaseInput v-model="openingUsd" type="number" step="0.01" min="0" class="!h-10" />
+              </div>
+              <div>
+                <BaseLabel>{{ $tv('Fondo Bs') }}</BaseLabel>
+                <BaseInput v-model="openingBs" type="number" step="0.01" min="0" class="!h-10" />
+              </div>
             </div>
             <AppButton
-              v-if="current"
-              variant="secondary"
-              size="sm"
-              :loading="busy === 'float'"
-              @click="saveFloat"
-            >{{ pendingFloat ? $tv('Registrar fondo') : $tv('Actualizar fondo') }}</AppButton>
-            <AppButton
-              v-else
               variant="primary"
-              size="sm"
+              size="md"
+              class="w-full"
               :loading="busy === 'open'"
               @click="openShift"
             >{{ $tv('Abrir caja') }}</AppButton>
           </div>
         </div>
 
-        <template v-if="current && summary">
-          <div class="grid grid-cols-3 gap-2">
-            <div class="rounded-lg border border-line bg-surface-raised p-2.5">
-              <p class="text-[10px] uppercase font-bold text-muted">{{ $tv('Ventas Totales') }}</p>
-              <p class="font-mono font-black text-primary">{{ formatMoney(summary.total_sales_usd) }}</p>
-            </div>
-            <div class="rounded-lg border border-line bg-surface-raised p-2.5">
-              <p class="text-[10px] uppercase font-bold text-muted">{{ $tv('Tickets') }}</p>
-              <p class="font-mono font-black text-primary">{{ summary.ticket_count || 0 }}</p>
-            </div>
-            <div class="rounded-lg border border-line bg-surface-raised p-2.5">
-              <p class="text-[10px] uppercase font-bold text-muted">{{ $tv('Teórico caja') }}</p>
-              <p class="font-mono font-black text-primary">{{ formatMoney(expectedTotal) }}</p>
-            </div>
-          </div>
-
-          <div class="rounded-lg border border-line overflow-hidden">
-            <div class="grid grid-cols-12 bg-surface-raised px-3 py-2 text-[10px] uppercase font-bold text-muted">
-              <span class="col-span-5">{{ $tv('Canal') }}</span>
-              <span class="col-span-3 text-right">{{ $tv('Esperado') }}</span>
-              <span class="col-span-4 text-right">{{ $tv('Real') }}</span>
-            </div>
-            <div
-              v-for="c in channels"
-              :key="c.key"
-              class="grid grid-cols-12 items-center gap-2 border-t border-line/60 px-3 py-1.5"
-            >
-              <span class="col-span-5 text-sm text-primary">
-                {{ $tv(c.label) }}<span v-if="required(c)" class="text-danger">*</span>
-              </span>
-              <span class="col-span-3 text-right font-mono text-sm text-secondary">
-                {{ c.unit }} {{ formatNumber(expected[c.key] || 0, 2) }}
-              </span>
-              <div class="col-span-4">
-                <BaseInput v-model="actual[c.key]" type="number" step="0.01" class="!h-8 text-right" />
-              </div>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">
-            <span class="text-sm text-muted">{{ $tv('Diferencia') }}</span>
-            <span class="font-mono font-black" :class="Math.abs(totalDiff) > 0.01 ? 'text-danger' : 'text-success'">
-              {{ formatMoney(totalDiff) }}
-            </span>
-          </div>
-          <div v-if="Math.abs(totalDiff) > 0.01">
-            <BaseLabel>{{ $tv('Autorizado por') }} *</BaseLabel>
-            <BaseInput v-model="authorizedBy" :placeholder="$tv('Nombre del supervisor')" />
-          </div>
-
-          <div class="rounded-lg border border-line p-3 space-y-2">
-            <div class="flex items-center justify-between">
-              <p class="text-xs font-bold uppercase text-muted">
-                {{ $tv('Movimientos de efectivo') }} ({{ current.movements?.length || 0 }})
+        <template v-else>
+          <div
+            class="flex flex-wrap items-end justify-between gap-4 rounded-xl border p-4 md:p-5"
+            :class="pendingFloat ? 'border-warning/40 bg-warning/5' : 'border-success/30 bg-success/5'"
+          >
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wide" :class="pendingFloat ? 'text-warning' : 'text-success'">
+                {{ pendingFloat ? $tv('Caja abierta · fondo pendiente') : $tv('Caja abierta') }}
+                <span class="text-muted">#{{ current.shift.id }}</span>
+              </p>
+              <p class="mt-1 text-sm text-secondary">
+                {{ $tv('Apertura:') }} {{ current.shift.opened_at }} · {{ $tv('Operador:') }}
+                {{ current.shift.opened_by || current.shift.operator }}
               </p>
             </div>
-            <div class="flex flex-wrap items-end gap-2">
-              <div class="w-24">
-                <BaseLabel>{{ $tv('Tipo') }}</BaseLabel>
-                <select v-model="movement.movement_type" class="h-9 w-full rounded border border-line bg-surface px-2 text-sm text-primary">
-                  <option value="CASH_IN">{{ $tv('Entrada') }}</option>
-                  <option value="CASH_OUT">{{ $tv('Salida') }}</option>
-                </select>
+            <div class="flex flex-wrap items-end gap-3">
+              <div class="w-32">
+                <BaseLabel>{{ $tv('Fondo USD') }}</BaseLabel>
+                <BaseInput v-model="openingUsd" type="number" step="0.01" min="0" class="!h-10" />
               </div>
-              <div class="w-24">
-                <BaseLabel>{{ $tv('Monto') }}</BaseLabel>
-                <BaseInput v-model="movement.amount" type="number" step="0.01" min="0.01" class="!h-9" />
+              <div class="w-36">
+                <BaseLabel>{{ $tv('Fondo Bs') }}</BaseLabel>
+                <BaseInput v-model="openingBs" type="number" step="0.01" min="0" class="!h-10" />
               </div>
-              <div class="w-20">
-                <BaseLabel>{{ $tv('Moneda') }}</BaseLabel>
-                <select v-model="movement.currency" class="h-9 w-full rounded border border-line bg-surface px-2 text-sm text-primary">
-                  <option value="USD">USD</option>
-                  <option value="BS">Bs</option>
-                </select>
-              </div>
-              <AppButton variant="secondary" size="sm" :loading="busy === 'movement'" @click="addMovement">
-                {{ $tv('Registrar') }}
-              </AppButton>
+              <AppButton
+                variant="secondary"
+                size="md"
+                :loading="busy === 'float'"
+                @click="saveFloat"
+              >{{ pendingFloat ? $tv('Registrar fondo') : $tv('Actualizar fondo') }}</AppButton>
             </div>
           </div>
-        </template>
 
-        <p class="text-[11px] text-muted">
-          {{ $tv('Al cerrar se archiva el arqueo y no se puede reabrir el mismo turno.') }}
-        </p>
+          <template v-if="summary">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div class="rounded-xl border border-line bg-surface-raised p-4">
+                <p class="text-[11px] uppercase font-bold text-muted">{{ $tv('Ventas Totales') }}</p>
+                <p class="mt-1 font-mono text-lg font-black text-primary">{{ formatMoney(summary.total_sales_usd) }}</p>
+              </div>
+              <div class="rounded-xl border border-line bg-surface-raised p-4">
+                <p class="text-[11px] uppercase font-bold text-muted">{{ $tv('Tickets') }}</p>
+                <p class="mt-1 font-mono text-lg font-black text-primary">{{ summary.ticket_count || 0 }}</p>
+              </div>
+              <div class="rounded-xl border border-line bg-surface-raised p-4">
+                <p class="text-[11px] uppercase font-bold text-muted">{{ $tv('Teórico caja') }}</p>
+                <p class="mt-1 font-mono text-lg font-black text-primary">{{ formatMoney(expectedTotal) }}</p>
+              </div>
+            </div>
+
+            <div class="overflow-hidden rounded-xl border border-line">
+              <div class="grid grid-cols-12 bg-surface-raised px-4 py-3 text-[11px] uppercase font-bold text-muted">
+                <span class="col-span-5">{{ $tv('Canal') }}</span>
+                <span class="col-span-3 text-right">{{ $tv('Esperado') }}</span>
+                <span class="col-span-4 text-right">{{ $tv('Real') }}</span>
+              </div>
+              <div
+                v-for="c in channels"
+                :key="c.key"
+                class="grid grid-cols-12 items-center gap-3 border-t border-line/60 px-4 py-2.5"
+              >
+                <span class="col-span-5 text-sm font-medium text-primary">
+                  {{ $tv(c.label) }}<span v-if="required(c)" class="text-danger">*</span>
+                </span>
+                <span class="col-span-3 text-right font-mono text-sm text-secondary">
+                  {{ c.unit }} {{ formatNumber(expected[c.key] || 0, 2) }}
+                </span>
+                <div class="col-span-4 flex justify-end">
+                  <BaseInput v-model="actual[c.key]" type="number" step="0.01" class="!h-10 w-full max-w-[12rem] text-right" />
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-4 py-3">
+              <span class="text-sm font-medium text-muted">{{ $tv('Diferencia') }}</span>
+              <span class="font-mono text-xl font-black" :class="Math.abs(totalDiff) > 0.01 ? 'text-danger' : 'text-success'">
+                {{ formatMoney(totalDiff) }}
+              </span>
+            </div>
+            <div v-if="Math.abs(totalDiff) > 0.01">
+              <BaseLabel>{{ $tv('Autorizado por') }} *</BaseLabel>
+              <BaseInput v-model="authorizedBy" :placeholder="$tv('Nombre del supervisor')" class="!h-10" />
+            </div>
+
+            <div class="space-y-3 rounded-xl border border-line p-4">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold uppercase text-muted">
+                  {{ $tv('Movimientos de efectivo') }} ({{ current.movements?.length || 0 }})
+                </p>
+              </div>
+              <div class="flex flex-wrap items-end gap-3">
+                <div class="w-32">
+                  <BaseLabel>{{ $tv('Tipo') }}</BaseLabel>
+                  <select v-model="movement.movement_type" class="h-10 w-full rounded border border-line bg-surface px-2 text-sm text-primary">
+                    <option value="CASH_IN">{{ $tv('Entrada') }}</option>
+                    <option value="CASH_OUT">{{ $tv('Salida') }}</option>
+                  </select>
+                </div>
+                <div class="w-32">
+                  <BaseLabel>{{ $tv('Monto') }}</BaseLabel>
+                  <BaseInput v-model="movement.amount" type="number" step="0.01" min="0.01" class="!h-10" />
+                </div>
+                <div class="w-24">
+                  <BaseLabel>{{ $tv('Moneda') }}</BaseLabel>
+                  <select v-model="movement.currency" class="h-10 w-full rounded border border-line bg-surface px-2 text-sm text-primary">
+                    <option value="USD">USD</option>
+                    <option value="BS">Bs</option>
+                  </select>
+                </div>
+                <AppButton variant="secondary" size="md" :loading="busy === 'movement'" @click="addMovement">
+                  {{ $tv('Registrar') }}
+                </AppButton>
+              </div>
+            </div>
+          </template>
+
+          <p class="text-xs leading-relaxed text-muted">
+            {{ $tv('Al cerrar se archiva el arqueo y no se puede reabrir el mismo turno.') }}
+          </p>
+        </template>
       </template>
     </div>
 
@@ -428,7 +477,7 @@ const closeModal = () => emit("update:visible", false);
         <AppButton
           v-if="current && tab === 'current'"
           variant="primary"
-          size="sm"
+          size="md"
           :disabled="!canClose"
           :loading="busy === 'close'"
           @click="closeShift"
