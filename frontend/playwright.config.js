@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   globalSetup: './e2e/global-setup.js',
   testDir: './e2e',
+  testIgnore: '**/reportes-cashier.spec.js',
   fullyParallel: false,
   workers: 1,
   retries: 1,  // 允许 1 次重试：消除偶发 flaky（两次都失败才算真失败）

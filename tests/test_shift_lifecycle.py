@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from app.models import CashRegisterSession, Order
+from app.models import CashRegisterSession, Order, _VENEZUELA_TZ
 
 
 def _order(**kw):
@@ -25,7 +25,7 @@ def _order(**kw):
         payment_status="PAID",
         paid_at_sale_usd=100.0,
         paid_amount_usd=100.0,
-        created_at=datetime.now(),
+        created_at=datetime.now(_VENEZUELA_TZ).replace(tzinfo=None),
     )
     defaults.update(kw)
     return Order(**defaults)

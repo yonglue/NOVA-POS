@@ -67,6 +67,7 @@ async function closeModal(page, dialog) {
 async function expectModalContract(page, minWidth, maxWidth) {
   const dialog = page.locator('.erp-modal-content:visible').last();
   await expect(dialog).toBeVisible();
+  await page.waitForTimeout(250);
   const dialogBox = await dialog.boundingBox();
   expect(Math.round(dialogBox.width)).toBeGreaterThanOrEqual(minWidth);
   expect(Math.round(dialogBox.width)).toBeLessThanOrEqual(maxWidth);

@@ -112,6 +112,12 @@ jobs:
         working-directory: frontend
         run: npx playwright test
 
+      - name: Run reportes and cashier E2E
+        working-directory: frontend
+        env:
+          PW_BACKEND_PYTHON: python
+        run: npm run e2e:reportes
+
       - name: Verify no schema drift after E2E (alembic check)
         run: alembic check
 
