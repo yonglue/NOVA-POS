@@ -72,7 +72,9 @@ def _create_shift(
         bcv_rate_snapshot=rate,
         opening_float_usd=max(0.0, float(opening_float_usd or 0)),
         opening_float_bs=max(0.0, float(opening_float_bs or 0)),
-        notes=notes or ("Apertura automática" if auto else ""),
+        opened_automatically=auto,
+        opening_float_pending=auto,
+        notes=notes or ("Apertura automática; fondo de caja pendiente" if auto else ""),
     )
     session.add(shift)
     session.flush()
@@ -127,6 +129,9 @@ def update_opening_float(
         shift.opening_float_usd = max(0.0, float(opening_float_usd))
     if opening_float_bs is not None:
         shift.opening_float_bs = max(0.0, float(opening_float_bs))
+    if opening_float_usd is not None or opening_float_bs is not None:
+        # 显式补录/修改期初即视为已确认钱箱底数，解除自动开班的待补状态。
+        shift.opening_float_pending = False
     if notes is not None:
         shift.notes = notes
     session.add(shift)
@@ -210,6 +215,8 @@ def build_shift_summary(
             "status": shift.status,
             "opened_by": shift.opened_by,
             "closed_by": shift.closed_by,
+            "opened_automatically": bool(shift.opened_automatically),
+            "opening_float_pending": bool(shift.opening_float_pending),
             "authorized_by": shift.authorized_by,
             "difference_reason": shift.difference_reason,
             "notes": shift.notes,
@@ -250,6 +257,11 @@ def close_shift(
 ) -> tuple[CashRegisterSession, dict]:
     if shift.status != "OPEN":
         raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+    if shift.opening_float_pending:
+        raise HTTPException(
+            status_code=409,
+            detail="Registre el fondo de caja antes de cerrar el turno",
+        )
 
     closed = now_ve()
     shift.closed_at = format_ve(closed)
@@ -281,6 +293,7 @@ def close_shift(
     shift.closed_by = actor_name
     shift.authorized_by = (authorized_by or "").strip()
     shift.difference_reason = (difference_reason or "").strip()
+    shift.opening_float_pending = False
     shift.notes = notes or ""
     shift.status = "CLOSED"
     session.add(shift)

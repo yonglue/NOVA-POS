@@ -42,6 +42,8 @@ def test_shift_full_cycle_expected_drawer_and_lock(client: TestClient, session: 
     shift = res.json()["shift"]
     assert shift["status"] == "OPEN"
     assert shift["opening_float_usd"] == 20.0
+    assert shift["opened_automatically"] is False
+    assert shift["opening_float_pending"] is False
 
     # 重复开班不应开出第二个钱箱
     res = client.post("/api/pos/shifts/open", json={"opening_float_usd": 99})
@@ -412,5 +414,73 @@ def test_open_shift_is_isolated_per_cashier(client: TestClient, session: Session
         )
         current_b = client.get("/api/pos/shifts/current").json()["shift"]
         assert current_b["id"] == b.id
+    finally:
+        app.dependency_overrides[get_current_actor] = original
+
+
+def test_auto_open_shift_pending_float_blocks_close(client: TestClient, session: Session):
+    """第一笔销售自动开班只兜底；未补期初备用金前不能关班。"""
+    from app.deps import get_current_actor, Actor
+    from app.main import app
+    from app.services import shifts
+
+    auto = shifts.ensure_open_shift(session, "auto_cashier")
+    session.commit()
+    assert auto.opened_automatically is True
+    assert auto.opening_float_pending is True
+    assert auto.opening_float_usd == 0.0
+
+    original = app.dependency_overrides[get_current_actor]
+    try:
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="auto_cashier", role="staff", permissions=["pos:checkout"]
+        )
+        current = client.get("/api/pos/shifts/current").json()["shift"]
+        assert current["opened_automatically"] is True
+        assert current["opening_float_pending"] is True
+        assert current["notes"].startswith("Apertura automática")
+
+        blocked = client.post(
+            "/api/pos/shifts/current/close",
+            json={
+                "actual_cash_usd": 0,
+                "actual_cash_bs": 0,
+                "actual_card_pos_bs": 0,
+                "actual_pago_movil_bs": 0,
+                "actual_transfer_bs": 0,
+                "actual_zelle_usd": 0,
+                "actual_usdt_usd": 0,
+            },
+        )
+        assert blocked.status_code == 409, blocked.text
+        assert "fondo" in blocked.json()["detail"].lower()
+
+        # 显式补录期初后解除待补，自动开班历史仍保留
+        updated = client.post(
+            "/api/pos/shifts/current/opening-float",
+            json={"opening_float_usd": 10, "opening_float_bs": 0},
+        )
+        assert updated.status_code == 200, updated.text
+        shift = updated.json()["shift"]
+        assert shift["opening_float_pending"] is False
+        assert shift["opened_automatically"] is True
+        assert shift["opening_float_usd"] == 10.0
+
+        closed = client.post(
+            "/api/pos/shifts/current/close",
+            json={
+                "actual_cash_usd": 10,
+                "actual_cash_bs": 0,
+                "actual_card_pos_bs": 0,
+                "actual_pago_movil_bs": 0,
+                "actual_transfer_bs": 0,
+                "actual_zelle_usd": 0,
+                "actual_usdt_usd": 0,
+            },
+        )
+        assert closed.status_code == 200, closed.text
+        assert closed.json()["shift"]["status"] == "CLOSED"
+        assert closed.json()["shift"]["opened_automatically"] is True
+        assert closed.json()["shift"]["opening_float_pending"] is False
     finally:
         app.dependency_overrides[get_current_actor] = original

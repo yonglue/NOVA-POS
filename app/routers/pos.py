@@ -203,7 +203,8 @@ def create_pos_order(
                              credit_limit=credit_limit),
                 )
 
-        # 7. 生成订单头（第一笔交易自动开班，保证每单都有班次归属）
+        # 7. 生成订单头（第一笔交易自动开班兜底，期初备用金标记为待补录）
+        auto_opening = shifts.get_open_shift(session, actor.username) is None
         shift = shifts.ensure_open_shift(session, actor.username)
         order_no = make_order_no()
         if collected_usd == 0:
@@ -296,6 +297,11 @@ def create_pos_order(
             session, actor.username, actor.role, "POS_ORDER",
             f"POS venta completada, N°: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
         )
+        if auto_opening:
+            log_action(
+                session, actor.username, actor.role, "SHIFT_AUTO_OPEN",
+                f"Caja #{shift.id} abierta automáticamente por la primera venta; fondo de caja pendiente",
+            )
 
         if price_approver:
             log_action(
@@ -330,6 +336,9 @@ def create_pos_order(
             "delivery_date": delivery_day.isoformat() if delivery_day else None,
             "delivery_address": (payload.delivery_address or "").strip() or None,
             "client_ref": (payload.client_ref or "").strip() or None,
+            "shift_id": shift.id,
+            "shift_opened_automatically": bool(shift.opened_automatically),
+            "shift_opening_float_pending": bool(shift.opening_float_pending),
         }
 
     except IntegrityError:
@@ -785,6 +794,8 @@ def list_my_shifts(
                 "operator": record.operator,
                 "opening_float_usd": round(float(record.opening_float_usd or 0), 2),
                 "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
+                "opened_automatically": bool(record.opened_automatically),
+                "opening_float_pending": bool(record.opening_float_pending),
                 "total_revenue_usd": round(float(record.total_revenue_usd or 0), 2),
                 "system_total_usd": system_total,
                 "actual_total_usd": actual_total if record.status == "CLOSED" else None,
@@ -900,6 +911,8 @@ def get_shift_flow(
             "operator": record.operator,
             "opening_float_usd": float(record.opening_float_usd or 0),
             "opening_float_bs": float(record.opening_float_bs or 0),
+            "opened_automatically": bool(record.opened_automatically),
+            "opening_float_pending": bool(record.opening_float_pending),
         },
         "flow": build_shift_flow(session, record),
     }

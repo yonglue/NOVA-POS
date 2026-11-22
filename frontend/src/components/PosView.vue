@@ -89,6 +89,7 @@
       :overdueCount="overdueSummary.clients_count || 0"
       :hasItems="cartItems.length > 0"
       :showHoldActions="canHoldOrders"
+      :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
       @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
@@ -504,6 +505,7 @@
     <PosShiftModal
       v-model:visible="shiftReportModalVisible"
       @toast="({ message, type }) => showToast(message, type)"
+      @shift-changed="refreshShiftStatus"
     />
 
     <!-- 批发开单（赊账 + 送货单） -->
@@ -986,6 +988,7 @@ const completedOrders = ref([]);
 const historyModalVisible = ref(false);
 const quotationHistoryModalVisible = ref(false);
 const shiftReportModalVisible = ref(false);
+const shiftPendingFloat = ref(false);
 
 const pendingRequestId = ref(null);
 const makeRequestId = () => {
@@ -1593,6 +1596,19 @@ const openQuotationHistoryModal = () => {
 const openShiftReportModal = () => {
   shiftReportModalVisible.value = true;
 };
+const refreshShiftStatus = async () => {
+  try {
+    const res = await apiFetch("/api/pos/shifts/current");
+    if (!res.ok) {
+      shiftPendingFloat.value = false;
+      return;
+    }
+    const data = await res.json();
+    shiftPendingFloat.value = Boolean(data?.shift?.opening_float_pending);
+  } catch {
+    shiftPendingFloat.value = false;
+  }
+};
 const confirmReturnOrder = (dbId) => {
   pendingReturnId.value = dbId;
   returnConfirmVisible.value = true;
@@ -1900,6 +1916,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
     setTimeout(() => {
       checkoutSuccessVisible.value = false;
     }, 1500);
+    refreshShiftStatus();
 
     const changeUsd = Number(data.change_usd || 0);
     showToast(
@@ -2157,6 +2174,7 @@ onMounted(() => {
   fetchOverdue();
   fetchSystemSettings();
   fetchHeldOrders();
+  refreshShiftStatus();
 });
 
 onUnmounted(() => {

@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-22（显式开班与备用金待补）
+班次口径从“第一笔销售静默自动开班”改为“显式开班为主、自动开班只兜底”：
+- `CashRegisterSession` 新增 `opened_automatically`、`opening_float_pending`；迁移 `a8b9c0d1e2f3`（接 `f7b8c9d0e1a2`）。
+- POS 第一笔销售仍会自动开本人班次，但标记自动开班与备用金待补，并写 `SHIFT_AUTO_OPEN` 审计。
+- 未补期初前关班返回 409；补录期初后清除待补标记，自动开班历史仍保留。
+- POS「Caja」顶栏出现红点，弹窗顶部提示待补，关班按钮在待补期间禁用；「Mis turnos」历史显示 `Fondo pendiente`。
+- 新增显式开班必须填写 USD/Bs 备用金（可为 0）的前端校验，关班后不沿用上一钱箱数值。
+验证：班次测试 `11 passed`；后端全量 `359 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E 扩为 6 条 `6 passed (30.6s)`。迁移 `a8b9c0d1e2f3` 已应用到本地业务库。
+
 ## 2026-11-22（收银员固定钱箱）
 班次模型从「全店唯一 OPEN」改为「每个收银员固定自己的钱箱」：同一 `operator` 最多一个 OPEN，多个收银员可同时开班。
 - 唯一索引 `ux_cashregistersession_open` 改为 `(operator, status)` 部分唯一索引，新增迁移 `f7b8c9d0e1a2`（接 `e5f6a7b8c9d0`）。

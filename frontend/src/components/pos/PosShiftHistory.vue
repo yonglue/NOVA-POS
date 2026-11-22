@@ -35,8 +35,8 @@
         @row-click="openFlow"
       >
         <template #cell-status="{ row }">
-          <StatusBadge :type="row.status === 'OPEN' ? 'success' : 'gray'">
-            {{ row.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
+          <StatusBadge :type="row.opening_float_pending ? 'warning' : row.status === 'OPEN' ? 'success' : 'gray'">
+            {{ row.opening_float_pending ? $tv("Fondo pendiente") : row.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
           </StatusBadge>
         </template>
         <template #cell-total_revenue_usd="{ row }">
@@ -64,7 +64,7 @@
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p class="text-sm font-bold text-primary">
-            {{ $tv("Turno") }} #{{ selectedId }} · {{ selectedRow?.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
+            {{ $tv("Turno") }} #{{ selectedId }} · {{ selectedRow?.opening_float_pending ? $tv("Fondo pendiente") : selectedRow?.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
           </p>
           <p class="mt-0.5 text-[11px] text-muted">
             {{ selectedRow?.opened_at || "—" }} → {{ selectedRow?.closed_at || "—" }}

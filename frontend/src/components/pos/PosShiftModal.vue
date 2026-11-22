@@ -10,7 +10,7 @@ import { formatMoney, formatNumber } from "../../utils/money";
 import { localize } from "../../composables/useI18n";
 
 const props = defineProps({ visible: { type: Boolean, default: false } });
-const emit = defineEmits(["update:visible", "toast"]);
+const emit = defineEmits(["update:visible", "toast", "shift-changed"]);
 
 const tab = ref("current");
 const current = ref(null);
@@ -44,6 +44,7 @@ const channels = [
 ];
 
 const summary = computed(() => current.value?.summary?.summary || null);
+const pendingFloat = computed(() => Boolean(current.value?.shift?.opening_float_pending));
 const expected = computed(() => current.value?.summary?.expected_cash_drawer || {});
 const rate = computed(() => Number(summary.value?.bcv_rate) || 1);
 const toUsd = (channel, amount) => (channel.unit === "Bs" ? amount / rate.value : amount);
@@ -63,6 +64,7 @@ const needsAuth = computed(() => Math.abs(totalDiff.value) > 0.01 && !authorized
 const canClose = computed(
   () =>
     current.value &&
+    !pendingFloat.value &&
     channels.filter(required).every((c) => counted(c.key)) &&
     !needsAuth.value &&
     !busy.value,
@@ -73,6 +75,10 @@ const apply = (data, resetActual = false) => {
   if (current.value) {
     openingUsd.value = Number(current.value.shift.opening_float_usd || 0);
     openingBs.value = Number(current.value.shift.opening_float_bs || 0);
+  } else {
+    // 关班或未开班时不沿用上一个钱箱的备用金，必须重新确认
+    openingUsd.value = null;
+    openingBs.value = null;
   }
   if (resetActual) {
     Object.keys(actual.value).forEach((key) => (actual.value[key] = null));
@@ -107,6 +113,10 @@ watch(
 );
 
 const openShift = async () => {
+  if (openingUsd.value === null || openingUsd.value === "" || openingBs.value === null || openingBs.value === "") {
+    errorText.value = localize("Indique el fondo inicial en USD y Bs (puede ser 0).");
+    return;
+  }
   busy.value = "open";
   errorText.value = "";
   try {
@@ -119,6 +129,7 @@ const openShift = async () => {
     });
     if (!res.ok) throw new Error(await readApiError(res));
     apply(await res.json());
+    emit("shift-changed");
     emit("toast", { message: localize("Caja abierta"), type: "success" });
   } catch (e) {
     errorText.value = e.message;
@@ -140,6 +151,7 @@ const saveFloat = async () => {
     });
     if (!res.ok) throw new Error(await readApiError(res));
     apply(await res.json());
+    emit("shift-changed");
     emit("toast", { message: localize("Fondo actualizado"), type: "success" });
   } catch (e) {
     errorText.value = e.message;
@@ -199,6 +211,7 @@ const closeShift = async () => {
     closeResult.value = { id: data.shift.id, difference: data.difference_usd };
     emit("toast", { message: localize("Caja cerrada correctamente"), type: "success" });
     apply(null, true);
+    emit("shift-changed");
   } catch (e) {
     errorText.value = e.message;
   } finally {
@@ -247,6 +260,14 @@ const closeModal = () => emit("update:visible", false);
         {{ errorText }}
       </div>
 
+      <div
+        v-if="pendingFloat && tab === 'current'"
+        class="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
+        data-testid="shift-float-pending"
+      >
+        {{ $tv("Turno abierto automáticamente por la primera venta. Registre el fondo de caja antes de cerrar.") }}
+      </div>
+
       <div class="flex flex-wrap gap-2 rounded-lg border border-line bg-surface-raised/40 p-1.5">
         <AppButton variant="primary" size="xs" :disabled="tab === 'current'" @click="tab = 'current'">
           {{ $tv('Turno actual') }}
@@ -275,8 +296,8 @@ const closeModal = () => emit("update:visible", false);
       <template v-else>
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p class="text-xs font-bold uppercase" :class="current ? 'text-success' : 'text-muted'">
-              {{ current ? $tv('Caja abierta') : $tv('Caja cerrada') }}
+            <p class="text-xs font-bold uppercase" :class="current ? (pendingFloat ? 'text-warning' : 'text-success') : 'text-muted'">
+              {{ current ? (pendingFloat ? $tv('Caja abierta · fondo pendiente') : $tv('Caja abierta')) : $tv('Caja cerrada') }}
               <span v-if="current">#{{ current.shift.id }}</span>
             </p>
             <p class="text-xs text-muted mt-1">
@@ -302,7 +323,7 @@ const closeModal = () => emit("update:visible", false);
               size="sm"
               :loading="busy === 'float'"
               @click="saveFloat"
-            >{{ $tv('Actualizar fondo') }}</AppButton>
+            >{{ pendingFloat ? $tv('Registrar fondo') : $tv('Actualizar fondo') }}</AppButton>
             <AppButton
               v-else
               variant="primary"

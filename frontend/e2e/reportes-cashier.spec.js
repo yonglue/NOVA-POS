@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 const ADMIN = { user: 'e2e_report_admin', pass: 'E2eReportAdmin2026' };
 const CASHIER = { user: 'e2e_report_cashier', pass: 'E2eCashier2026' };
 const CASHIER2 = { user: 'e2e_report_cashier2', pass: 'E2eCashier2_2026' };
+const CASHIER3 = { user: 'e2e_report_cashier3', pass: 'E2eCashier3_2026' };
 
 const SECTIONS = [
   ['sales', 'Ventas'],
@@ -167,5 +168,41 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await expect(page.locator('table').last().locator('tbody tr')).toHaveCount(1);
     await expect(page.locator('table').last().locator('tbody tr').first()).toContainText('Abierto');
     await expect(page.locator('body')).not.toContainText('E2E Cliente Reportes');
+  });
+
+  test('自动开班：第一笔销售后标记备用金待补，补录前不能关班', async ({ page }) => {
+    await login(page, CASHIER3, { pos: true });
+    await expect(page.locator('[data-testid="pos-shift-pending-dot"]')).toHaveCount(0);
+
+    const result = await page.evaluate(async () => {
+      const token = localStorage.getItem('tostiyk_token');
+      const res = await fetch('/api/pos/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          client_name: 'Consumidor final',
+          payment_method: 'Cash_USD',
+          payment_splits: { cashUsd: 10, cardPos: 0, pagoMovil: 0, cashBs: 0 },
+          request_id: 'e2e-auto-open-001',
+          items: [{ oem: 'E2E-RPT-001', name: 'E2E PART', brand: 'E2E', quantity: 1, price: 10 }],
+        }),
+      });
+      return { status: res.status, body: await res.text() };
+    });
+    expect(result.status, result.body).toBe(200);
+
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page.locator('[data-testid="pos-shift-btn"]')).toBeVisible();
+    await expect(page.locator('[data-testid="pos-shift-pending-dot"]')).toBeVisible();
+    await page.click('[data-testid="pos-shift-btn"]');
+
+    await expect(page.locator('[data-testid="shift-float-pending"]')).toBeVisible();
+    await expect(page.locator('body')).toContainText('Caja abierta · fondo pendiente');
+    await expect(page.getByRole('button', { name: 'Confirmar y cerrar caja' })).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Registrar fondo', exact: true }).click();
+    await expect(page.locator('[data-testid="shift-float-pending"]')).toHaveCount(0);
+    await expect(page.locator('body')).toContainText('Caja abierta');
+    await expect(page.locator('[data-testid="pos-shift-pending-dot"]')).toHaveCount(0);
   });
 });

@@ -440,6 +440,8 @@ class CashRegisterSession(SQLModel, table=True):
     bcv_rate_snapshot: float = Field(default=0.0)
     opening_float_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
     opening_float_bs: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
+    opened_automatically: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    opening_float_pending: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     authorized_by: str = Field(default="", max_length=150)
     difference_reason: str = Field(default="", max_length=500)
     

@@ -49,6 +49,7 @@ defineProps({
   showHoldActions: { type: Boolean, default: true },
   showQuotations: { type: Boolean, default: true },
   historyLabel: { type: String, default: "" },
+  shiftPendingFloat: { type: Boolean, default: false },
 });
 
 defineEmits([
@@ -246,11 +247,15 @@ defineEmits([
         size="sm"
         class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="Lock"
-        :tooltip="$tv('Cierre de caja')"
+        :tooltip="shiftPendingFloat ? $tv('Cierre de caja · Fondo pendiente') : $tv('Cierre de caja')"
         data-testid="pos-shift-btn"
         @click="$emit('open-shift')"
       >
-        {{ $tv('Caja') }}
+        {{ $tv('Caja') }}<span
+          v-if="shiftPendingFloat"
+          class="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-danger align-middle"
+          data-testid="pos-shift-pending-dot"
+        ></span>
       </AppButton>
 
       <AppButton
