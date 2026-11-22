@@ -403,8 +403,8 @@ npm test         # 打一张测试小票
 
 侧边栏独立入口 `Nómina`（查看需 `payroll:view`；档案/草稿明细需 `payroll:manage`；审批/重开需 `payroll:approve`；登记付款需 `payroll:pay`）。本期仍是**工资台账 + 工资单**，不代替银行付款、不自动生成费用：
 
-1. **Perfiles salariales**：先为员工配置薪资类型、默认金额、币种、发薪频率、付款方式、银行/账号/户名、生效/失效日期和启停状态。只有启用且在有效期内的档案会进入新周期。
-2. 点 **Nuevo período**，选 `Desde` / `Hasta` 和备注；系统按适用档案生成明细，默认金额直接带入，之后可逐人调整。
+1. **Perfiles salariales**：先为员工配置薪资类型、默认金额、币种、发薪频率、付款方式、银行/账号/户名、生效/失效日期和启停状态。只有启用且在有效期内的档案会进入新周期。员工账号本身在 **Sistema → Usuarios** 创建；有 `users:manage` 时档案页右上角 **Nuevo empleado** 可直接跳过去，没权限时需让管理员开户。
+2. 点 **Nuevo período**，选 `Desde` / `Hasta` 和备注；弹窗会按日期列出可发薪员工，默认全选，可取消个别员工或全选/取消全选。系统只为勾选员工生成明细，默认金额直接带入，之后可逐人调整。若没有适用档案，弹窗会提示并给有 `payroll:manage` 的用户 **Configurar perfiles** 入口。
 3. 点周期行打开明细，逐人调整基本工资、奖金、扣款、币种（USD/VES）、付款方式；实发自动算 `base + bono − deducciones`。只有 `Borrador` 可改。
 4. **Guardar detalle** 一次提交整批明细；任一金额为负会整批拒绝。
 5. **Aprobar** 后金额锁定，记录审批人和时间。需要改金额时由有 `payroll:approve` 的账号 **Reabrir período**，必须填写原因；已有付款记录时禁止重开。

@@ -1964,4 +1964,29 @@ export const PHRASEBOOK = {
   "Semanal": { zh: "周薪", en: "Weekly" },
   "Diario": { zh: "日薪", en: "Daily" },
   "Por hora": { zh: "时薪", en: "Hourly" },
+
+  "Empleados a incluir": { zh: "纳入员工", en: "Employees to include" },
+  "seleccionados": { zh: "已选", en: "selected" },
+  "Quitar todos": { zh: "取消全选", en: "Clear all" },
+  "Seleccionar todos": { zh: "全选", en: "Select all" },
+  "Cargando empleados...": { zh: "正在加载员工...", en: "Loading employees..." },
+  "No hay perfiles activos y vigentes para estas fechas. Configura salarios antes de crear el período.": {
+    zh: "这些日期内没有启用且有效的薪资档案，请先配置工资再建周期。",
+    en: "No active and effective salary profiles for these dates. Configure salaries before creating the period.",
+  },
+  "Configurar perfiles": { zh: "去配置薪资档案", en: "Configure profiles" },
+  "Selecciona al menos un empleado para crear el período.": {
+    zh: "请至少选择一名员工再创建周期。",
+    en: "Select at least one employee to create the period.",
+  },
+  "El monto base del perfil se copia como valor inicial; puedes ajustarlo en el detalle.": {
+    zh: "档案默认金额会复制为初始值，之后可在明细里调整。",
+    en: "The profile base amount is copied as the initial value; you can adjust it in the detail.",
+  },
+  "Selecciona al menos un empleado": { zh: "请至少选择一名员工", en: "Select at least one employee" },
+  "Nuevo empleado": { zh: "新建员工", en: "New employee" },
+  "La creación de empleados requiere permiso de Usuarios; solicita acceso a un administrador.": {
+    zh: "新建员工需要用户管理权限，请联系管理员开通。",
+    en: "Creating employees requires the Users permission; ask an administrator for access.",
+  },
 };

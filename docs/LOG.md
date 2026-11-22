@@ -3,11 +3,16 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.6.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.7.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（Nómina 建期选人 + 员工入口）
+- `POST /api/payroll/periods` 新增可选 `staff_ids`：只快照勾选员工；空数组、未知员工或未配置/失效档案返回 400。
+- `GET /api/payroll/profiles` 支持 `period_start`/`period_end`，返回 `eligible`，供建期弹窗按日期筛选可发薪员工。
+- 建期弹窗增加员工勾选、全选/取消全选、默认全选与无可用档案提示；档案页增加“Nuevo empleado”入口，跳转 `Sistema → Usuarios`。
 
 ## 2026-11-22（Nómina 第一层：薪资档案、审批锁定、逐人付款）
 把 Nómina 从“全员 0 金额手填台账”推进到有来源、有审批、有付款状态的闭环：

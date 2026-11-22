@@ -113,6 +113,59 @@ def test_period_only_snapshots_active_and_effective_profiles(client, session):
     assert "perfiles" in other.json()["detail"].lower()
 
 
+def test_create_period_can_select_employees_and_exposes_eligibility(client, session):
+    _seed_staff(session)
+    _use(["payroll:view", "payroll:manage"])
+    ana = _staff_id(session, "ana")
+    luis = _staff_id(session, "luis")
+    _configure(client, ana, base_salary=150)
+    _configure(client, luis, base_salary=200)
+
+    profiles = client.get(
+        "/api/payroll/profiles?period_start=2026-11-01&period_end=2026-11-15"
+    ).json()
+    assert {row["staff_username"]: row["eligible"] for row in profiles} == {
+        "ana": True,
+        "luis": True,
+    }
+
+    response = client.post(
+        "/api/payroll/periods",
+        json={
+            "period_start": "2026-11-01",
+            "period_end": "2026-11-15",
+            "staff_ids": [ana],
+        },
+    )
+    assert response.status_code == 200, response.text
+    period = response.json()
+    assert period["items_count"] == 1
+    detail = client.get(f"/api/payroll/periods/{period['id']}").json()
+    assert [row["staff_username"] for row in detail["items"]] == ["ana"]
+
+    empty = client.post(
+        "/api/payroll/periods",
+        json={
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-15",
+            "staff_ids": [],
+        },
+    )
+    assert empty.status_code == 400
+    assert "al menos" in empty.json()["detail"].lower()
+
+    invalid = client.post(
+        "/api/payroll/periods",
+        json={
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-15",
+            "staff_ids": [999999],
+        },
+    )
+    assert invalid.status_code == 400
+    assert "perfil" in invalid.json()["detail"].lower()
+
+
 def test_period_without_applicable_profiles_is_rejected(client, session):
     _seed_staff(session)
     _use(["payroll:view", "payroll:manage"])

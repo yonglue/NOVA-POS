@@ -79,9 +79,77 @@ test('Nómina 加载周期与薪资档案页签且无运行时异常', async ({ 
   await expect(page.locator('[data-testid="payroll-tab-periods"]')).toBeVisible()
   await expect(page.locator('[data-testid="payroll-create-btn"]')).toBeVisible()
 
+  await page.locator('[data-testid="payroll-create-btn"]').click()
+  await expect(page.getByText('Empleados a incluir', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /Cancelar|Cancel/i }).last().click()
+
   await page.locator('[data-testid="payroll-tab-profiles"]').click()
   await expect(page.getByText('Perfiles salariales', { exact: true }).first()).toBeVisible()
 
   await page.waitForTimeout(600)
+  expect(runtimeErrors).toEqual([])
+})
+
+test('Nómina 建期弹窗可勾选员工', async ({ page }) => {
+  const runtimeErrors = []
+  page.on('pageerror', (error) => runtimeErrors.push(error.message))
+  await login(page)
+
+  // 建两个员工并配置薪资，验证建期弹窗按日期列出并默认全选。
+  const seeded = await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token')
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+    const api = async (path, method = 'GET', body) => {
+      const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined })
+      if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}`)
+      return res.json()
+    }
+    const existing = await api('/api/staff')
+    const ensure = async (username) => {
+      let match = existing.find((item) => item.username === username)
+      if (!match) {
+        await api('/api/staff', 'POST', {
+          username,
+          role: 'staff',
+          permissions: [],
+          password: 'E2ePayroll#1',
+        })
+        const fresh = await api('/api/staff')
+        match = fresh.find((item) => item.username === username)
+      }
+      if (!match?.id) throw new Error(`No se pudo crear ${username}`)
+      return match.id
+    }
+    const ids = [await ensure('e2e_pay_select_1'), await ensure('e2e_pay_select_2')]
+    for (const [index, staffId] of ids.entries()) {
+      await api(`/api/payroll/profiles/${staffId}`, 'PUT', {
+        salary_type: 'MONTHLY',
+        base_salary: 100 + index * 50,
+        currency: 'USD',
+        pay_frequency: 'MONTHLY',
+        payment_method: 'TRANSFERENCIA',
+        is_active: true,
+        effective_from: '2026-01-01',
+        effective_to: null,
+      })
+    }
+    return ids
+  })
+
+  await page.locator('[data-testid="nav-payroll"]').click()
+  await page.locator('[data-testid="payroll-create-btn"]').click()
+  for (const id of seeded) {
+    await expect(page.locator(`[data-testid="payroll-select-${id}"]`)).toBeVisible()
+  }
+  await expect(page.getByText('2 / 2 seleccionados', { exact: true })).toBeVisible()
+  await page.locator(`[data-testid="payroll-select-${seeded[0]}"] input[type="checkbox"]`).uncheck()
+  await expect(page.getByText('1 / 2 seleccionados', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /Cancelar|Cancel/i }).last().click()
+
+  await page.locator('[data-testid="payroll-tab-profiles"]').click()
+  await page.locator('[data-testid="payroll-manage-employees"]').click()
+  await expect(page.locator('[data-testid="user-create-btn"]')).toBeVisible()
+
+  await page.waitForTimeout(400)
   expect(runtimeErrors).toEqual([])
 })

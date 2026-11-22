@@ -56,7 +56,9 @@
     <PayrollProfilesView
       v-if="viewMode === 'profiles'"
       :can-manage="canManage"
+      :can-manage-users="canManageUsers"
       @changed="fetchPeriods"
+      @manage-employees="emit('navigate', { tab: 'backup', sub: 'usuarios' })"
     />
 
     <template v-else>
@@ -294,7 +296,7 @@
     <BaseModal
       :visible="createVisible"
       :title="$tv('Nuevo período de nómina')"
-      size="md"
+      size="lg"
       @close="createVisible = false"
     >
       <div class="space-y-4">
@@ -311,8 +313,70 @@
             :placeholder="$tv('Ej: quincena 1 de noviembre')"
           ></textarea>
         </div>
+
+        <div class="rounded-lg border border-line overflow-hidden">
+          <div class="px-4 py-3 bg-surface-raised/50 border-b border-line flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold text-primary">{{ $tv('Empleados a incluir') }}</p>
+              <p class="text-[10px] text-muted">
+                {{ createForm.staff_ids.length }} / {{ eligibleProfiles.length }} {{ $tv('seleccionados') }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="text-[11px] font-bold text-accent hover:underline"
+              :disabled="eligibleProfiles.length === 0"
+              @click="toggleAllProfiles"
+            >{{ allProfilesSelected ? $tv('Quitar todos') : $tv('Seleccionar todos') }}</button>
+          </div>
+
+          <div v-if="profileOptionsLoading" class="px-4 py-6 text-center text-xs text-muted">
+            {{ $tv('Cargando empleados...') }}
+          </div>
+          <div v-else-if="eligibleProfiles.length === 0" class="px-4 py-4 space-y-3">
+            <p class="text-xs text-warning">
+              {{ $tv('No hay perfiles activos y vigentes para estas fechas. Configura salarios antes de crear el período.') }}
+            </p>
+            <AppButton
+              v-if="canManage"
+              variant="secondary"
+              size="sm"
+              :icon="UserCog"
+              @click="goProfiles"
+            >{{ $tv('Configurar perfiles') }}</AppButton>
+          </div>
+          <div v-else class="max-h-52 overflow-y-auto custom-scrollbar divide-y divide-line/60">
+            <label
+              v-for="profile in eligibleProfiles"
+              :key="profile.staff_id"
+              class="flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-surface-raised/40"
+              :data-testid="`payroll-select-${profile.staff_id}`"
+            >
+              <input
+                v-model="createForm.staff_ids"
+                type="checkbox"
+                :value="profile.staff_id"
+                class="h-4 w-4 rounded border-line text-accent"
+              />
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-primary truncate">{{ profile.staff_full_name || profile.staff_username }}</p>
+                <p class="text-[10px] text-muted">
+                  @{{ profile.staff_username }} · {{ profile.position || $tv('Sin cargo') }}
+                </p>
+              </div>
+              <div class="text-right">
+                <p class="text-xs font-mono font-bold text-primary">{{ money(profile.base_salary, profile.currency) }}</p>
+                <p class="text-[10px] text-muted">{{ salaryTypeLabel(profile.salary_type) }}</p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <p v-if="createForm.staff_ids.length === 0" class="text-[11px] font-bold text-warning">
+          {{ $tv('Selecciona al menos un empleado para crear el período.') }}
+        </p>
         <p class="text-[11px] text-muted">
-          {{ $tv('Se copian los perfiles activos y vigentes con su monto base; puedes ajustar cada empleado.') }}
+          {{ $tv('El monto base del perfil se copia como valor inicial; puedes ajustarlo en el detalle.') }}
         </p>
       </div>
       <template #footer>
@@ -323,6 +387,7 @@
             size="md"
             write-action
             :loading="creating"
+            :disabled="createForm.staff_ids.length === 0"
             data-testid="payroll-create-confirm"
             @click="submitCreate"
           >{{ $tv('Crear período') }}</AppButton>
@@ -422,8 +487,9 @@ import {
   ChevronRight,
   Lock,
   Banknote,
+  UserCog,
 } from "lucide-vue-next";
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { useI18n, localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
@@ -432,10 +498,12 @@ import { apiFetch, readApiError } from "../utils/api";
 const { t } = useI18n();
 const { hasPermission } = usePermissions();
 const { showToast } = useNotifications();
+const emit = defineEmits(["navigate"]);
 
 const canManage = computed(() => hasPermission("payroll:manage"));
 const canApprove = computed(() => hasPermission("payroll:approve"));
 const canPay = computed(() => hasPermission("payroll:pay"));
+const canManageUsers = computed(() => hasPermission("users:manage"));
 
 const viewMode = ref("periods");
 const periods = ref([]);
@@ -452,6 +520,10 @@ const paymentVisible = ref(false);
 const paymentRow = ref(null);
 const paymentReference = ref("");
 const paymentBusy = ref(false);
+const profileOptions = ref([]);
+const profileOptionsLoading = ref(false);
+const profileSelectionInitialized = ref(false);
+const profileRequestSeq = ref(0);
 
 const today = new Date();
 const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -462,6 +534,7 @@ const createForm = ref({
   period_start: iso(monthStart),
   period_end: iso(monthEnd),
   note: "",
+  staff_ids: [],
 });
 
 const currencyOptions = [
@@ -481,6 +554,24 @@ const periodColumns = computed(() => [
 const selectedPeriod = computed(
   () => periods.value.find((p) => p.id === selectedId.value) || null,
 );
+
+const eligibleProfiles = computed(() =>
+  profileOptions.value.filter((row) => row.eligible && row.configured),
+);
+const allProfilesSelected = computed(
+  () =>
+    eligibleProfiles.value.length > 0 &&
+    eligibleProfiles.value.every((row) => createForm.value.staff_ids.includes(row.staff_id)),
+);
+
+const salaryTypeLabel = (value) =>
+  ({
+    MONTHLY: localize("Mensual"),
+    BIWEEKLY: localize("Quincenal"),
+    WEEKLY: localize("Semanal"),
+    DAILY: localize("Diario"),
+    HOURLY: localize("Por hora"),
+  })[value] || value || "—";
 
 const editable = computed(() => canManage.value && selectedPeriod.value?.status === "DRAFT");
 
@@ -588,15 +679,77 @@ const selectPeriod = async (row) => {
   await loadDetail(row.id);
 };
 
-const openCreate = () => {
+const fetchEligibleProfiles = async (autoSelect = false) => {
+  const start = createForm.value.period_start;
+  const end = createForm.value.period_end;
+  if (!start || !end || start > end) {
+    profileOptions.value = [];
+    return;
+  }
+  const requestId = ++profileRequestSeq.value;
+  profileOptionsLoading.value = true;
+  try {
+    const query = new URLSearchParams({ period_start: start, period_end: end });
+    const res = await apiFetch(`/api/payroll/profiles?${query.toString()}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const payload = await res.json();
+    if (!Array.isArray(payload)) {
+      throw new Error(localize("Respuesta inválida del servidor"));
+    }
+    if (requestId !== profileRequestSeq.value) return;
+    profileOptions.value = payload;
+    const eligibleIds = payload
+      .filter((row) => row.eligible && row.configured)
+      .map((row) => row.staff_id);
+    if (autoSelect || !profileSelectionInitialized.value) {
+      createForm.value.staff_ids = eligibleIds;
+      profileSelectionInitialized.value = true;
+    } else {
+      createForm.value.staff_ids = createForm.value.staff_ids.filter((id) =>
+        eligibleIds.includes(id),
+      );
+    }
+  } catch (e) {
+    if (requestId !== profileRequestSeq.value) return;
+    profileOptions.value = [];
+    showToast(String(e.message || e), "error");
+  } finally {
+    if (requestId === profileRequestSeq.value) profileOptionsLoading.value = false;
+  }
+};
+
+const toggleAllProfiles = () => {
+  createForm.value.staff_ids = allProfilesSelected.value
+    ? []
+    : eligibleProfiles.value.map((row) => row.staff_id);
+};
+
+const goProfiles = () => {
+  createVisible.value = false;
+  dirty.value = false;
+  viewMode.value = "profiles";
+};
+
+const openCreate = async () => {
   const now = new Date();
   createForm.value = {
     period_start: iso(new Date(now.getFullYear(), now.getMonth(), 1)),
     period_end: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
     note: "",
+    staff_ids: [],
   };
+  profileOptions.value = [];
+  profileSelectionInitialized.value = false;
   createVisible.value = true;
+  await fetchEligibleProfiles(true);
 };
+
+watch(
+  () => [createForm.value.period_start, createForm.value.period_end],
+  () => {
+    if (createVisible.value) fetchEligibleProfiles(false);
+  },
+);
 
 const submitCreate = async () => {
   if (creating.value) return;
@@ -610,11 +763,19 @@ const submitCreate = async () => {
     showToast(localize("El inicio no puede ser posterior al fin"), "error");
     return;
   }
+  if (createForm.value.staff_ids.length === 0) {
+    showToast(localize("Selecciona al menos un empleado"), "error");
+    return;
+  }
   creating.value = true;
   try {
     const res = await apiFetch("/api/payroll/periods", {
       method: "POST",
-      body: JSON.stringify({ ...createForm.value, note: createForm.value.note || null }),
+      body: JSON.stringify({
+        ...createForm.value,
+        note: createForm.value.note || null,
+        staff_ids: createForm.value.staff_ids,
+      }),
     });
     if (!res.ok) throw new Error(await readApiError(res));
     const created = await res.json();

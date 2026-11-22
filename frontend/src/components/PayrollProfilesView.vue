@@ -9,9 +9,22 @@
             {{ $tv('Solo los perfiles activos y vigentes se copian al crear un período.') }}
           </p>
         </div>
-        <span class="text-[11px] font-mono text-muted">
-          {{ configuredCount }} / {{ profiles.length }} {{ $tv('configurados') }}
-        </span>
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-[11px] font-mono text-muted">
+            {{ configuredCount }} / {{ profiles.length }} {{ $tv('configurados') }}
+          </span>
+          <AppButton
+            v-if="canManageUsers"
+            variant="secondary"
+            size="sm"
+            :icon="UserPlus"
+            data-testid="payroll-manage-employees"
+            @click="emit('manage-employees')"
+          >{{ $tv('Nuevo empleado') }}</AppButton>
+        </div>
+      </div>
+      <div v-if="!canManageUsers" class="px-6 py-2.5 border-b border-line/60 bg-warning-soft/40 text-[11px] text-secondary">
+        {{ $tv('La creación de empleados requiere permiso de Usuarios; solicita acceso a un administrador.') }}
       </div>
 
       <BaseTable
@@ -155,15 +168,16 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
-import { Pencil, Users } from "lucide-vue-next";
+import { Pencil, Users, UserPlus } from "lucide-vue-next";
 import { useI18n, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";
 
 const props = defineProps({
   canManage: { type: Boolean, default: false },
+  canManageUsers: { type: Boolean, default: false },
 });
-const emit = defineEmits(["changed"]);
+const emit = defineEmits(["changed", "manage-employees"]);
 
 const { t } = useI18n();
 const { showToast } = useNotifications();

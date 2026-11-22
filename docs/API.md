@@ -156,10 +156,10 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/payroll/profiles` | `payroll:view` | 员工列表 + 薪资档案（含未配置行） |
+| GET | `/api/payroll/profiles` | `payroll:view` | 员工列表 + 薪资档案（含未配置行）；可选 `period_start`/`period_end`，返回 `eligible` 标记 |
 | PUT | `/api/payroll/profiles/{staff_id}` | `payroll:manage` | 新增/更新薪资档案：类型、默认金额、币种、频率、收款信息、有效期、启停 |
 | GET | `/api/payroll/periods` | `payroll:view` | 期间列表（人数、已付人数、USD/VES 合计与已付合计） |
-| POST | `/api/payroll/periods` | `payroll:manage` | 建期间；只快照启用且在有效期内的档案，默认金额带入；无档案或日期重叠拒绝 |
+| POST | `/api/payroll/periods` | `payroll:manage` | 建期间；`staff_ids` 可选，只快照勾选且启用/有效的档案，默认金额带入；空选、未知员工、无档案或日期重叠拒绝 |
 | GET | `/api/payroll/periods/{id}` | `payroll:view` | 期间 + 员工明细 + 档案快照 + 付款状态 |
 | PUT | `/api/payroll/periods/{id}` | `payroll:approve` | `DRAFT→APPROVED` 审批；`APPROVED→DRAFT` 重开需 `reason`，已有付款时禁止；`PAID` 由逐人付款自动完成 |
 | PUT | `/api/payroll/periods/{id}/items` | `payroll:manage` | 仅 `DRAFT` 可批量写明细，一次 commit；`neto = base + bono − deducciones` |

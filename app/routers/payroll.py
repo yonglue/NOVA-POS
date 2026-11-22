@@ -9,7 +9,7 @@ import re
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlmodel import Session, select
@@ -36,6 +36,7 @@ class PeriodPayload(BaseModel):
     period_start: str
     period_end: str
     note: Optional[str] = None
+    staff_ids: Optional[List[int]] = None
 
 
 class PeriodStatusPayload(BaseModel):
@@ -143,6 +144,7 @@ def _profile_applies(profile: PayrollProfile, period_start: str, period_end: str
 def _serialize_profile(
     staff: StaffUser,
     profile: Optional[PayrollProfile],
+    eligible: Optional[bool] = None,
 ) -> dict:
     return {
         "staff_id": staff.id,
@@ -167,6 +169,7 @@ def _serialize_profile(
         "notes": profile.notes if profile else None,
         "updated_at": profile.updated_at if profile else None,
         "updated_by": profile.updated_by if profile else None,
+        "eligible": bool(eligible) if eligible is not None else bool(profile and profile.is_active),
     }
 
 
@@ -250,15 +253,30 @@ def _serialize_item(item: PayrollItem) -> dict:
 
 @router.get("/api/payroll/profiles")
 def list_profiles(
+    period_start: Optional[str] = Query(default=None),
+    period_end: Optional[str] = Query(default=None),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:view")),
 ):
+    if bool(period_start) != bool(period_end):
+        raise HTTPException(status_code=400, detail="Indica ambas fechas del período")
+    if period_start and period_end:
+        _validate_dates(period_start, period_end)
+
     staff_list = session.exec(select(StaffUser).order_by(StaffUser.username)).all()
     profiles = {
         profile.staff_id: profile
         for profile in session.exec(select(PayrollProfile)).all()
     }
-    return [_serialize_profile(staff, profiles.get(staff.id)) for staff in staff_list]
+    result = []
+    for staff in staff_list:
+        profile = profiles.get(staff.id)
+        if period_start and period_end:
+            eligible = bool(profile and _profile_applies(profile, period_start, period_end))
+        else:
+            eligible = bool(profile and profile.is_active)
+        result.append(_serialize_profile(staff, profile, eligible))
+    return result
 
 
 @router.put("/api/payroll/profiles/{staff_id}")
@@ -355,6 +373,18 @@ def create_period(
         for profile in profiles
         if _profile_applies(profile, payload.period_start, payload.period_end)
     ]
+    if payload.staff_ids is not None:
+        selected_ids = {int(staff_id) for staff_id in payload.staff_ids}
+        if not selected_ids:
+            raise HTTPException(status_code=400, detail="Selecciona al menos un empleado")
+        applicable_ids = {profile.staff_id for profile in applicable}
+        invalid_ids = selected_ids - applicable_ids
+        if invalid_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Hay empleados seleccionados sin perfil activo/vigente para este período",
+            )
+        applicable = [profile for profile in applicable if profile.staff_id in selected_ids]
     if not applicable:
         raise HTTPException(
             status_code=400,
