@@ -51,7 +51,7 @@
               class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold border" 
               :class="getCategoryColorClass(item.category || currentExpense?.category)"
             >
-              {{ getCategoryLabel(item.category) }}
+              {{ getCategoryLabel(item.category) }}<span v-if="item.is_payroll_legacy"> · {{ $tv('Histórico') }}</span>
             </span>
           </template>
 

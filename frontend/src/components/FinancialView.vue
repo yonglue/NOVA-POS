@@ -503,6 +503,7 @@ const dailyAuditList = computed(() => {
   };
 
   let totalExpenses = 0;
+  let legacyPayroll = 0;
   rawExpenses.value.forEach((e) => {
     const eDate = e.expense_date || "";
     if (eDate >= startDate.value && eDate <= endDate.value) {
@@ -510,11 +511,12 @@ const dailyAuditList = computed(() => {
         e.currency === "USD"
           ? Number(e.amount)
           : Number(e.amount) / Number(e.exchange_rate || 1);
-      totalExpenses += usdVal;
+      if (e.is_payroll_legacy) legacyPayroll += usdVal;
+      else totalExpenses += usdVal;
     }
   });
 
-  let totalPayroll = 0;
+  let totalPayroll = legacyPayroll;
   rawPayrollCosts.value.forEach((cost) => {
     const costDate = cost.cost_date || cost.period_end || "";
     if (costDate >= startDate.value && costDate <= endDate.value) {

@@ -3,11 +3,19 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.8.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.8.2`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（历史工资费用归类）
+- `Expense` 新增 `is_payroll_legacy` 标记；迁移 `e2b3c4d5f6a7` 自动把 `Nómina`、`Salarios`、`Sueldo`、`工资` 等历史分类标记出来，保留原分类和金额，不删除记录。
+- 财务口径：历史工资费用不再计入 `total_expenses_usd`，改计入 `total_payroll_cost_usd`，并新增 `total_legacy_payroll_usd` 供核对；净利润只扣一次。
+- Caja 口径：历史工资费用仍按原支付方式扣现金/银行渠道，但单独归入 `total_payroll_usd`，不再混入日常费用。
+- `Gastos` 列表保留历史工资记录并显示“历史记录”标识；编辑成非工资分类时自动取消标记。
+- 迁移已在隔离 SQLite 用 `Nómina/Salarios/Sueldo/工资/Servicios` 样本验证 upgrade/downgrade，并应用到真实 PostgreSQL；真实库当前无历史费用，标记数为 0。
+- 后端全量 `372 passed, 4 skipped` 待最终回归；定向测试与前端构建见下条。
 
 ## 2026-11-22（Gastos 移除工资分类）
 - `Gastos` 新增/编辑下拉移除 `Nómina` / `Salarios` 分类，新增入口提示工资应在 `Nómina` 登记。

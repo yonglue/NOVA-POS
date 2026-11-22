@@ -306,12 +306,16 @@ def compute_period_summary(
     expenses = session.exec(expense_stmt).all()
 
     total_expenses_usd = 0.0
+    legacy_payroll_usd = 0.0
     for expense in expenses:
         rate = float(expense.exchange_rate or 0) or fallback_rate
         expense_usd = float(expense.amount or 0)
         if (expense.currency or "USD").upper() not in ("USD", "USDT"):
             expense_usd = expense_usd / rate
-        total_expenses_usd += expense_usd
+        if expense.is_payroll_legacy:
+            legacy_payroll_usd += expense_usd
+        else:
+            total_expenses_usd += expense_usd
         expense_bs = (
             -float(expense.amount or 0)
             if (expense.currency or "USD").upper() not in ("USD", "USDT")
@@ -342,7 +346,7 @@ def compute_period_summary(
         )
     payroll_payments = session.exec(payroll_stmt).all()
 
-    total_payroll_usd = 0.0
+    total_payroll_usd = legacy_payroll_usd
     for payment in payroll_payments:
         amount = float(payment.amount or 0)
         rate = float(payment.bcv_rate or 0) or fallback_rate

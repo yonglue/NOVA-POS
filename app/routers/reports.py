@@ -251,21 +251,31 @@ def get_financial_analytics(
 
     expenses_usd = float(session.execute(
         select(func.coalesce(func.sum(Expense.amount), 0.0))
-        .where(Expense.currency == "USD")
+        .where(Expense.currency == "USD", Expense.is_payroll_legacy == False)
     ).scalar_one())
     expenses_bs = float(session.execute(
         select(func.coalesce(
             func.sum(Expense.amount / func.nullif(Expense.exchange_rate, 0)), 0.0
-        )).where(Expense.currency != "USD")
+        )).where(Expense.currency != "USD", Expense.is_payroll_legacy == False)
     ).scalar_one())
     expenses = expenses_usd + expenses_bs
+    legacy_payroll_usd = float(session.execute(
+        select(func.coalesce(func.sum(Expense.amount), 0.0))
+        .where(Expense.currency == "USD", Expense.is_payroll_legacy == True)
+    ).scalar_one())
+    legacy_payroll_bs = float(session.execute(
+        select(func.coalesce(
+            func.sum(Expense.amount / func.nullif(Expense.exchange_rate, 0)), 0.0
+        )).where(Expense.currency != "USD", Expense.is_payroll_legacy == True)
+    ).scalar_one())
+    legacy_payroll = legacy_payroll_usd + legacy_payroll_bs
     payroll_cost = float(session.execute(
         select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
         .where(PayrollCost.status == "POSTED")
     ).scalar_one())
 
     gross = base - cost
-    net = gross - expenses - payroll_cost
+    net = gross - expenses - payroll_cost - legacy_payroll
     margin = (gross / base * 100.0) if base > 0 else 0.0
 
     payload = {
@@ -283,7 +293,8 @@ def get_financial_analytics(
         "total_debt_usd": round(debt, 2),
         "total_debt_bs": round(debt * bcv, 2),
         "total_expenses_usd": round(expenses, 2),
-        "total_payroll_cost_usd": round(payroll_cost, 2),
+        "total_payroll_cost_usd": round(payroll_cost + legacy_payroll, 2),
+        "total_legacy_payroll_usd": round(legacy_payroll, 2),
         "net_profit_usd": round(net, 2),
         "order_count": int(order_count),
         "bcv_rate": bcv,

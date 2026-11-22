@@ -1,5 +1,5 @@
 """Nómina：薪资档案、期间快照、审批治理、逐人付款、工资单 PDF 与权限边界。"""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func
 from sqlmodel import select
@@ -557,3 +557,74 @@ def test_financial_analytics_includes_posted_payroll_cost(client, session, monke
     data = client.get("/api/financial/analytics").json()
     assert data["total_payroll_cost_usd"] == 102
     assert data["net_profit_usd"] == -102
+
+
+def test_legacy_salary_expense_goes_to_payroll_not_daily_expenses(client, session):
+    _use(["financial:view", "data:profit_view"])
+    session.add(
+        Expense(
+            category="Nómina",
+            description="Pago histórico",
+            amount=50,
+            currency="USD",
+            exchange_rate=1,
+            payment_method="Cash_USD",
+            created_by="test",
+            expense_date="2026-11-22",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            is_payroll_legacy=True,
+        )
+    )
+    session.add(
+        Expense(
+            category="Servicios",
+            description="Luz",
+            amount=20,
+            currency="USD",
+            exchange_rate=1,
+            payment_method="Cash_USD",
+            created_by="test",
+            expense_date="2026-11-22",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+        )
+    )
+    session.commit()
+
+    data = client.get("/api/financial/analytics").json()
+    assert data["total_expenses_usd"] == 20
+    assert data["total_legacy_payroll_usd"] == 50
+    assert data["total_payroll_cost_usd"] == 50
+    assert data["net_profit_usd"] == -70
+
+
+def test_legacy_salary_expense_is_payroll_and_cash_in_shift_summary(session):
+    session.add(
+        Expense(
+            category="Salarios",
+            description="Pago histórico",
+            amount=50,
+            currency="USD",
+            exchange_rate=1,
+            payment_method="Cash_USD",
+            created_by="test",
+            expense_date="2026-11-22",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            is_payroll_legacy=True,
+        )
+    )
+    session.commit()
+
+    from app.services.shift_summary import compute_period_summary
+
+    now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    summary = compute_period_summary(
+        session,
+        start_ve=now - timedelta(minutes=5),
+        end_ve=now + timedelta(minutes=5),
+        fallback_rate=10.0,
+        expense_window="created_at",
+    )
+    assert summary["summary"]["total_expenses_usd"] == 0
+    assert summary["summary"]["total_payroll_usd"] == 50
+    assert summary["summary"]["net_cash_flow_usd"] == -50
+    assert summary["expected_cash_drawer"]["cashUsd"] == -50

@@ -499,6 +499,9 @@ class Expense(SQLModel, table=True):
     payment_method: str = Field(default="Cash_USD", max_length=50)
     receipt_url: str = Field(default="")
     created_by: str = Field(default="Admin", max_length=50)
+    # 旧版 Gastos 里按“Nómina / Salarios”等工资分类录入的历史现金支出。
+    # 这些记录不是日常费用，财务上归入工资成本，但仍保留原班次现金流水。
+    is_payroll_legacy: bool = Field(default=False, index=True)
     shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
     # 业务日期必须用委内瑞拉时区，与 Order.created_at 同源。
     # datetime.now() 是服务器本地时间（CI = UTC），当地 20:00 后会被记成"明天"，

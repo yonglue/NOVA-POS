@@ -210,6 +210,7 @@ def collect_financial_report(
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
         .where(Expense.currency == "USD")
+        .where(Expense.is_payroll_legacy == False)
     ).one())
     expenses_bs = float(session.exec(
         select(func.coalesce(
@@ -218,8 +219,27 @@ def collect_financial_report(
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
         .where(Expense.currency != "USD")
+        .where(Expense.is_payroll_legacy == False)
     ).one())
     total_expenses = round(expenses + expenses_bs, 2)
+
+    legacy_usd = float(session.exec(
+        select(func.coalesce(func.sum(Expense.amount), 0.0))
+        .where(Expense.expense_date >= start.isoformat())
+        .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.currency == "USD")
+        .where(Expense.is_payroll_legacy == True)
+    ).one())
+    legacy_bs = float(session.exec(
+        select(func.coalesce(
+            func.sum(Expense.amount / func.nullif(Expense.exchange_rate, 0)), 0.0
+        ))
+        .where(Expense.expense_date >= start.isoformat())
+        .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.currency != "USD")
+        .where(Expense.is_payroll_legacy == True)
+    ).one())
+    legacy_payroll = round(legacy_usd + legacy_bs, 2)
 
     payroll_cost = float(session.exec(
         select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
@@ -242,9 +262,10 @@ def collect_financial_report(
         "total_revenue_usd": round(total_revenue, 2),
         "total_cost_usd": round(total_cost, 2),
         "total_expenses_usd": total_expenses,
-        "total_payroll_cost_usd": round(payroll_cost, 2),
+        "total_payroll_cost_usd": round(payroll_cost + legacy_payroll, 2),
+        "total_legacy_payroll_usd": legacy_payroll,
         "total_debt_usd": round(total_debt, 2),
-        "net_profit_usd": round(total_revenue - total_cost - total_expenses - payroll_cost, 2),
+        "net_profit_usd": round(total_revenue - total_cost - total_expenses - payroll_cost - legacy_payroll, 2),
         "order_count": len(rows),
         "rows": rows,
     }

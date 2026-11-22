@@ -131,6 +131,8 @@ def update_expense(
 
     for key, value in payload.model_dump().items():
         setattr(expense, key, value)
+    if not _is_salary_category(payload.category):
+        expense.is_payroll_legacy = False
     
     session.add(expense)
     session.commit()
