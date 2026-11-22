@@ -688,7 +688,7 @@ class PayrollItemDetail(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     item_id: int = Field(foreign_key="payroll_item.id", index=True)
-    concept_id: Optional[int] = Field(default=None, index=True)
+    concept_id: Optional[int] = Field(default=None, foreign_key="payroll_concept.id", index=True)
     concept_code: str = Field(max_length=40)
     concept_name: str = Field(max_length=120)
     kind: str = Field(max_length=24)
