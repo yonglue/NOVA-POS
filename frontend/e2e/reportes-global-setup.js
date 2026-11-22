@@ -7,6 +7,8 @@ const CASHIER2 = 'e2e_report_cashier2';
 const CASHIER2_PASS = 'E2eCashier2_2026';
 const CASHIER3 = 'e2e_report_cashier3';
 const CASHIER3_PASS = 'E2eCashier3_2026';
+const CASHIER4 = 'e2e_report_cashier4';
+const CASHIER4_PASS = 'E2eCashier4_2026';
 const MANAGER = 'e2e_shift_manager';
 const MANAGER_PASS = 'E2eShiftManager2026';
 const OEM = 'E2E-RPT-001';
@@ -56,7 +58,7 @@ export default async function globalSetup() {
   }
   const adminToken = await login(ADMIN, ADMIN_PASS);
 
-  for (const [username, password] of [[CASHIER, CASHIER_PASS], [CASHIER2, CASHIER2_PASS], [CASHIER3, CASHIER3_PASS]]) {
+  for (const [username, password] of [[CASHIER, CASHIER_PASS], [CASHIER2, CASHIER2_PASS], [CASHIER3, CASHIER3_PASS], [CASHIER4, CASHIER4_PASS]]) {
     try {
       await jsonFetch('/api/staff', {
         method: 'POST', token: adminToken,

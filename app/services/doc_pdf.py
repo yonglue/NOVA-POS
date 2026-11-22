@@ -888,6 +888,92 @@ def build_shift_close_pdf(
     )
 
 
+DAILY_CLOSE_COLUMNS = (
+    ("Turno", 0.12, "left"),
+    ("Cajero", 0.25, "left"),
+    ("Cierre", 0.20, "left"),
+    ("Sistema USD", 0.14, "right"),
+    ("Real USD", 0.14, "right"),
+    ("Diferencia", 0.15, "right"),
+)
+
+
+def build_daily_close_pdf(
+    *,
+    pdf_path: str,
+    date: str,
+    rows: Sequence[dict],
+    totals: dict,
+    settings=None,
+    company_name: Optional[str] = None,
+    generated_by: str = "Administrador",
+) -> None:
+    """Acta de cierre diario: consolida varios turnos sin cambiar su归属. """
+    company_dict = company_from_settings(settings)
+    table_rows = []
+    for row in rows:
+        if row.get("status") != "CLOSED":
+            continue
+        system = float(row.get("system_total_usd") or 0)
+        actual = float(row.get("actual_total_usd") or 0)
+        diff = float(row.get("difference_usd") or 0)
+        table_rows.append(
+            [
+                f"Z-{row.get('id', '-')}",
+                row.get("operator") or "-",
+                (row.get("closed_at") or "-")[:16],
+                f"${system:,.2f}",
+                f"${actual:,.2f}",
+                f"${diff:+,.2f}" if abs(diff) >= 0.005 else "$0.00",
+            ]
+        )
+
+    build_a4_document(
+        pdf_path=pdf_path,
+        title="ACTA DE CIERRE DIARIO",
+        doc_no=f"Nro: D-{date.replace('-', '')}",
+        meta_lines=[
+            f"Fecha de operación: {date}",
+            f"Emitido: {ve_now()}",
+            f"Turnos cerrados: {totals.get('closed_shift_count', len(table_rows))}",
+            "Documento interno — resumen consolidado de caja",
+        ],
+        company=company_dict,
+        left_title="EMPRESA",
+        left_lines=[
+            f"RIF: {company_dict['rif'] or '-'}",
+            f"Dirección: {company_dict['address'] or '-'}",
+            f"Teléfono: {company_dict['phone'] or '-'}",
+            f"Elaborado por: {generated_by or '-'}",
+        ],
+        right_title="RESUMEN DEL DÍA",
+        right_lines=[
+            f"Ventas del día: ${float(totals.get('total_revenue_usd', 0) or 0):,.2f}",
+            f"Base imponible: ${float(totals.get('total_base_amount_usd', 0) or 0):,.2f}",
+            f"IVA: ${float(totals.get('total_iva_amount_usd', 0) or 0):,.2f}",
+            f"IGTF: ${float(totals.get('total_igtf_amount_usd', 0) or 0):,.2f}",
+        ],
+        columns=DAILY_CLOSE_COLUMNS,
+        rows=table_rows,
+        totals=[
+            ("Turnos consolidados", str(totals.get("closed_shift_count", len(table_rows))), False),
+            ("Sistema total (USD equiv.)", f"${float(totals.get('system_total_usd', 0) or 0):,.2f}", False),
+            ("Real total (USD equiv.)", f"${float(totals.get('actual_total_usd', 0) or 0):,.2f}", False),
+            ("Diferencia total (USD equiv.)", f"${float(totals.get('difference_usd', 0) or 0):+,.2f}", True),
+        ],
+        notes=(
+            "OBSERVACIONES",
+            [
+                "Cada turno conserva su propia acta Z, operador y autorización de diferencia.",
+                "Este documento solo consolida turnos del día; no redistribuye efectivo entre cajas.",
+                "Los montos en Bs se convierten a USD usando la tasa snapshot de cada turno.",
+            ],
+        ),
+        signatures=["Contado por", "Revisado por", "Aprobado por"],
+        footer_note="Documento de control interno — generado por TOS ERP",
+    )
+
+
 PAYROLL_COLUMNS = (
     ("Empleado", 0.30, "left"),
     ("Base", 0.15, "right"),

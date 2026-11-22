@@ -60,6 +60,7 @@ def _create_shift(
     opening_float_bs: float = 0.0,
     notes: str = "",
     auto: bool = False,
+    operator_name: Optional[str] = None,
 ) -> CashRegisterSession:
     rate = float(fx.get_effective_rate().rate)
     opened = now_ve()
@@ -68,7 +69,7 @@ def _create_shift(
         closed_at=None,
         status="OPEN",
         opened_by=actor_name,
-        operator=actor_name,
+        operator=operator_name or actor_name,
         bcv_rate_snapshot=rate,
         opening_float_usd=max(0.0, float(opening_float_usd or 0)),
         opening_float_bs=max(0.0, float(opening_float_bs or 0)),
@@ -97,6 +98,43 @@ def open_shift(
     except IntegrityError:
         session.rollback()
         existing = get_open_shift(session, actor_name)
+        if existing:
+            return existing, False
+        raise
+
+
+def open_shift_for_operator(
+    session: Session,
+    operator_name: str,
+    actor_name: str,
+    opening_float_usd: float = 0.0,
+    opening_float_bs: float = 0.0,
+    notes: str = "",
+) -> tuple[CashRegisterSession, bool]:
+    """管理员代指定收银员开班。
+
+    钱箱归属 `operator_name`，`opened_by` 留实际执行管理员；期初备用金由
+    代开人当场录入，因此不需要进入“待补”状态。
+    """
+    existing = get_open_shift(session, operator_name)
+    if existing:
+        return existing, False
+    try:
+        return (
+            _create_shift(
+                session,
+                actor_name,
+                opening_float_usd,
+                opening_float_bs,
+                notes,
+                auto=False,
+                operator_name=operator_name,
+            ),
+            True,
+        )
+    except IntegrityError:
+        session.rollback()
+        existing = get_open_shift(session, operator_name)
         if existing:
             return existing, False
         raise

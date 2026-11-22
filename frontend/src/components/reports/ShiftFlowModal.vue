@@ -13,7 +13,7 @@
           <p class="text-sm font-bold text-primary">
             {{ $tv("Turno") }} #{{ shiftId }}
             <span v-if="shift" class="ml-2 text-xs font-semibold text-muted">
-              {{ shift.status }} · {{ shift.opened_by || shift.operator || "—" }}
+              {{ shift.status }} · {{ shift.operator || shift.opened_by || "—" }}
             </span>
           </p>
           <p v-if="shift" class="mt-1 text-[11px] text-muted">

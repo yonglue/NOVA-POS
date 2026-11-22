@@ -7,6 +7,7 @@
       <nav class="flex flex-wrap gap-2" :aria-label="$tv('Cierre de caja tabs')">
         <button @click="activeTab = 'operation'" :class="tabClass('operation')">{{ $tv('Caja / Turno') }}</button>
         <button @click="activeTab = 'fiado'" :class="tabClass('fiado')">{{ $tv('Cuentas por Cobrar (Fiado)') }}</button>
+        <button v-if="canManageShifts" @click="openDailyTab" :class="tabClass('daily')">{{ $tv('Cierre Diario') }}</button>
         <button @click="activeTab = 'history'" :class="tabClass('history')">
           {{ $tv("Historial") }}
         </button>
@@ -15,6 +16,46 @@
 
     <!-- Tab 1: 钱箱 / 班次 -->
     <div v-if="activeTab === 'operation'" class="space-y-6">
+      <div v-if="canManageShifts" class="bg-surface p-4 rounded-xl border border-line shadow-sm flex flex-wrap items-end justify-between gap-3">
+        <div class="max-w-md">
+          <p class="text-xs font-bold uppercase text-muted">{{ $tv("Abrir caja para un cajero") }}</p>
+          <p class="text-xs text-muted mt-1">{{ $tv("El turno queda a nombre del cajero; usted registra el fondo inicial y la apertura queda auditada a su usuario.") }}</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="min-w-[16rem]">
+            <BaseLabel>{{ $tv("Cajero") }}</BaseLabel>
+            <select
+              v-model="proxyOpenOperator"
+              data-testid="admin-proxy-cashier-select"
+              class="h-9 w-full rounded border border-line bg-surface px-2 text-sm text-primary"
+            >
+              <option value="" disabled>{{ proxyCashiers.length ? $tv("Seleccione un cajero") : $tv("No hay cajeros sin caja abierta") }}</option>
+              <option v-for="c in proxyCashiers" :key="c.username" :value="c.username">
+                {{ c.username }}{{ c.full_name ? ' · ' + c.full_name : '' }}
+              </option>
+            </select>
+          </div>
+          <div class="w-24">
+            <BaseLabel>{{ $tv("Fondo USD") }}</BaseLabel>
+            <BaseInput v-model.number="proxyOpeningUsd" type="number" step="0.01" min="0" data-testid="admin-proxy-opening-usd" />
+          </div>
+          <div class="w-28">
+            <BaseLabel>{{ $tv("Fondo Bs") }}</BaseLabel>
+            <BaseInput v-model.number="proxyOpeningBs" type="number" step="0.01" min="0" data-testid="admin-proxy-opening-bs" />
+          </div>
+          <AppButton
+            variant="primary"
+            size="md"
+            :loading="proxyOpening"
+            :disabled="!proxyOpenOperator || proxyOpening"
+            data-testid="admin-proxy-open-btn"
+            @click="proxyOpenShift"
+          >
+            {{ $tv("Abrir caja para cajero") }}
+          </AppButton>
+        </div>
+      </div>
+
       <div v-if="canManageShifts" class="bg-surface p-4 rounded-xl border border-line shadow-sm flex flex-wrap items-end justify-between gap-3">
         <div>
           <p class="text-xs font-bold uppercase text-muted">{{ $tv("Gestionar turno de otro cajero") }}</p>
@@ -43,11 +84,11 @@
             {{ shiftData ? (shiftData.shift.opening_float_pending ? $tv('Caja abierta · fondo pendiente') : $tv('Caja abierta')) : canManageShifts ? $tv('Sin turnos abiertos') : $tv('Caja cerrada') }}<span v-if="shiftData"> #{{ shiftData.shift.id }}</span>
           </p>
           <h3 class="text-lg font-black text-primary mt-0.5">
-            {{ shiftData ? $tv('Turno de') + ' ' + (shiftData.shift.opened_by || shiftData.shift.operator) : canManageShifts ? $tv('No hay cajas abiertas') : $tv('Abrir un nuevo turno') }}
+            {{ shiftData ? $tv('Turno de') + ' ' + (shiftData.shift.operator || shiftData.shift.opened_by) : canManageShifts ? $tv('No hay cajas abiertas') : $tv('Abrir un nuevo turno') }}
           </h3>
           <p class="text-xs text-muted mt-1">
             <template v-if="shiftData">{{ shiftData.shift.opened_at }} · {{ formatMoney(shiftData.shift.opening_float_usd) }} + Bs {{ formatNumber(shiftData.shift.opening_float_bs, 2) }}</template>
-            <template v-else-if="canManageShifts">{{ $tv('Abra la caja desde el POS del cajero; aquí solo se gestionan turnos ya abiertos.') }}</template>
+            <template v-else-if="canManageShifts">{{ $tv('Abra la caja para un cajero arriba, o desde el POS del cajero.') }}</template>
             <template v-else>{{ $tv('Ingrese el fondo inicial.') }}</template>
           </p>
         </div>
@@ -268,6 +309,102 @@
     </div>
 
     <!-- Tab 2: 今日赊账明细 -->
+    <!-- Tab: 日汇总 ACTA -->
+    <div v-if="activeTab === 'daily'" class="space-y-6">
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-xs">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h3 class="font-bold text-lg text-primary">{{ $tv('Cierre diario consolidado') }}</h3>
+            <p class="text-xs text-muted mt-1">{{ $tv('Una sola acta por día; cada turno conserva su propia Z, cajero y autorización.') }}</p>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <div class="w-44">
+              <BaseLabel>{{ $tv('Fecha de operación') }}</BaseLabel>
+              <BaseInput v-model="dailyDate" type="date" data-testid="daily-close-date" />
+            </div>
+            <AppButton variant="secondary" size="md" :icon="Search" :loading="dailyLoading" data-testid="daily-close-refresh" @click="fetchDailySummary">
+              {{ $tv('Consultar') }}
+            </AppButton>
+          </div>
+        </div>
+
+        <div v-if="dailySummary" class="mt-5 space-y-5">
+          <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="rounded-lg border border-line bg-surface-raised p-4">
+              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv('Turnos cerrados') }}</p>
+              <p class="font-mono font-black text-2xl text-primary mt-1">{{ dailySummary.closed_shift_count }}</p>
+            </div>
+            <div class="rounded-lg border border-line bg-surface-raised p-4">
+              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv('Ventas del día') }}</p>
+              <p class="font-mono font-black text-2xl text-primary mt-1">{{ formatMoney(dailySummary.total_revenue_usd) }}</p>
+            </div>
+            <div class="rounded-lg border border-line bg-surface-raised p-4">
+              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv('Caja sistema / real') }}</p>
+              <p class="font-mono font-black text-lg text-primary mt-1">{{ formatMoney(dailySummary.system_total_usd) }} / {{ formatMoney(dailySummary.actual_total_usd) }}</p>
+            </div>
+            <div class="rounded-lg border border-line bg-surface-raised p-4">
+              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv('Diferencia total') }}</p>
+              <p class="font-mono font-black text-2xl mt-1" :class="dailySummary.difference_usd < -0.01 ? 'text-danger' : 'text-success'">
+                {{ dailySummary.difference_usd > 0 ? '+' : '' }}{{ formatMoney(dailySummary.difference_usd) }}
+              </p>
+            </div>
+          </div>
+
+          <div v-if="dailySummary.open_shift_count" data-testid="daily-open-warning" class="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning">
+            {{ $tv('Cierre los turnos abiertos antes de generar el ACTA diaria:') }} {{ dailySummary.open_shift_count }}
+          </div>
+
+          <div class="overflow-x-auto">
+            <BaseTable
+              :columns="dailyColumns"
+              :data="dailySummary.shifts"
+              embedded
+              min-width="min-w-[820px]"
+              :empty-text="$tv('No hay turnos en esta fecha')"
+              :empty-icon="ClipboardList"
+            >
+              <template #cell-operator="{ row }">
+                <span class="font-bold text-primary">{{ row.operator }}</span>
+              </template>
+              <template #cell-status="{ row }">
+                <span class="rounded px-2 py-0.5 text-[10px] font-bold" :class="row.status === 'CLOSED' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'">{{ row.status }}</span>
+              </template>
+              <template #cell-system_total_usd="{ row }">
+                <span class="font-mono text-secondary">{{ row.system_total_usd === null ? '—' : formatMoney(row.system_total_usd) }}</span>
+              </template>
+              <template #cell-actual_total_usd="{ row }">
+                <span class="font-mono font-bold text-primary">{{ row.actual_total_usd === null ? '—' : formatMoney(row.actual_total_usd) }}</span>
+              </template>
+              <template #cell-difference_usd="{ row }">
+                <span v-if="row.difference_usd === null" class="text-muted">—</span>
+                <span v-else class="font-mono font-bold" :class="row.difference_usd < -0.01 ? 'text-danger' : 'text-success'">
+                  {{ row.difference_usd > 0 ? '+' : '' }}{{ formatMoney(row.difference_usd) }}
+                </span>
+              </template>
+            </BaseTable>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <p class="text-xs text-muted">{{ dailySummary.reason || $tv('Todos los turnos están cerrados; listo para emitir el ACTA diaria.') }}</p>
+            <AppButton
+              variant="primary"
+              size="lg"
+              :loading="dailyClosing"
+              :disabled="!dailyReady || dailyClosing"
+              data-testid="daily-close-generate"
+              @click="generateDailyClose"
+            >
+              {{ $tv('Generar ACTA diaria') }}
+            </AppButton>
+          </div>
+        </div>
+
+        <div v-else class="mt-6 rounded-lg border border-dashed border-line p-8 text-center text-muted">
+          {{ $tv('Seleccione una fecha y consulte los turnos del día.') }}
+        </div>
+      </div>
+    </div>
+
     <div v-if="activeTab === 'fiado'" class="bg-surface p-6 rounded-xl border border-line shadow-xs">
       <h3 class="font-bold text-lg text-primary mb-4">{{ $tv('Ventas a Crédito (Hoy)') }}</h3>
             <div class="overflow-x-auto">
@@ -478,6 +615,16 @@ const historyColumns = computed(() => [
   { stickyRight: true, key: "actions", label: "", align: "center", headerClass: "px-3 w-16", cellClass: "px-3" },
 ]);
 
+const dailyColumns = computed(() => [
+  { key: "id", label: localize("Turno"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "operator", label: localize("Cajero"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "closed_at", label: localize("Cierre"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "status", label: localize("Estado"), align: "center", headerClass: "px-3", cellClass: "px-3" },
+  { key: "system_total_usd", label: localize("Sistema (USD)"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "actual_total_usd", label: localize("Real (USD)"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "difference_usd", label: localize("Diferencia"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
+
 const breakdownColumns = computed(() => [
   { key: "channel", label: localize("Canal"), headerClass: "px-3", cellClass: "px-3" },
   { key: "system", label: localize("Sistema"), align: "right", headerClass: "px-3", cellClass: "px-3" },
@@ -519,6 +666,25 @@ const selectedShiftId = ref(null);
 const isSubmitting = ref(false);
 const isOpening = ref(false);
 const isAddingMovement = ref(false);
+const cashiers = ref([]);
+const proxyOpenOperator = ref("");
+const proxyOpeningUsd = ref(0);
+const proxyOpeningBs = ref(0);
+const proxyOpening = ref(false);
+const dailyDate = ref(
+  (() => {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  })(),
+);
+const dailySummary = ref(null);
+const dailyLoading = ref(false);
+const dailyClosing = ref(false);
+const proxyCashiers = computed(() => cashiers.value.filter((c) => !c.open_shift_id));
+const dailyReady = computed(
+  () => Boolean(dailySummary.value?.can_close) && dailySummary.value?.date === dailyDate.value,
+);
 const authorizedBy = ref("");
 const openingFloatUsd = ref(0);
 const openingFloatBs = ref(0);
@@ -673,6 +839,7 @@ const openShift = async () => {
     applyShiftData(await res.json());
     showToast("Caja abierta", "success");
     await fetchShift();
+    await fetchCashiers();
   } finally {
     isOpening.value = false;
   }
@@ -700,6 +867,101 @@ const saveOpeningFloat = async () => {
     await fetchShift(false);
   } finally {
     isOpening.value = false;
+  }
+};
+
+const fetchCashiers = async () => {
+  if (!canManageShifts.value) return;
+  try {
+    const res = await apiFetch("/api/pos/shifts/cashiers");
+    if (!res.ok) throw new Error(await readApiError(res));
+    cashiers.value = (await res.json()).cashiers || [];
+  } catch (e) {
+    showToast(e.message || "No se pudo cargar la lista de cajeros", "error");
+  }
+};
+
+const proxyOpenShift = async () => {
+  if (!proxyOpenOperator.value) return;
+  proxyOpening.value = true;
+  try {
+    const res = await apiFetch("/api/pos/shifts/open-proxy", {
+      method: "POST",
+      body: JSON.stringify({
+        operator: proxyOpenOperator.value,
+        opening_float_usd: Number(proxyOpeningUsd.value) || 0,
+        opening_float_bs: Number(proxyOpeningBs.value) || 0,
+        notes: `Apertura por ${localize("supervisor")}`,
+      }),
+    });
+    if (!res.ok) return showToast(await readApiError(res), "error");
+    const data = await res.json();
+    showToast("Caja abierta para el cajero", "success");
+    proxyOpenOperator.value = "";
+    proxyOpeningUsd.value = 0;
+    proxyOpeningBs.value = 0;
+    await fetchCashiers();
+    await fetchOpenShifts();
+    selectedShiftId.value = data.shift.id;
+    await loadSelectedShift(true);
+  } catch (e) {
+    showToast(e.message || "Error al abrir la caja", "error");
+  } finally {
+    proxyOpening.value = false;
+  }
+};
+
+const fetchDailySummary = async () => {
+  dailyLoading.value = true;
+  try {
+    const res = await apiFetch(`/api/pos/day-close?date=${encodeURIComponent(dailyDate.value)}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    dailySummary.value = await res.json();
+  } catch (e) {
+    dailySummary.value = null;
+    showToast(e.message || "No se pudo consultar el día", "error");
+  } finally {
+    dailyLoading.value = false;
+  }
+};
+
+const openDailyTab = () => {
+  activeTab.value = "daily";
+  fetchDailySummary();
+};
+
+const openDailyPdf = async (day) => {
+  try {
+    const res = await apiFetch(`/api/pos/day-close/pdf?date=${encodeURIComponent(day)}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    if (!(res.headers.get("content-type") || "").includes("pdf"))
+      throw new Error("El acta diaria no se generó (respuesta no PDF).");
+    const blob = await res.blob();
+    if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value);
+    pdfUrl.value = URL.createObjectURL(blob);
+    pdfName.value = `cierre_diario_${day}.pdf`;
+    pdfTitle.value = `${localize("ACTA de Cierre Diario")} D-${day}`;
+    pdfVisible.value = true;
+  } catch (e) {
+    showToast(e.message || "No se pudo abrir el acta diario", "error");
+  }
+};
+
+const generateDailyClose = async () => {
+  if (!dailyReady.value) return;
+  dailyClosing.value = true;
+  try {
+    const res = await apiFetch(`/api/pos/day-close?date=${encodeURIComponent(dailyDate.value)}`, {
+      method: "POST",
+    });
+    if (!res.ok) return showToast(await readApiError(res), "error");
+    dailySummary.value = await res.json();
+    showToast("Acta diaria generada", "success");
+    await openDailyPdf(dailyDate.value);
+  } catch (e) {
+    showToast(e.message || "Error al generar el ACTA diario", "error");
+  } finally {
+    dailyClosing.value = false;
   }
 };
 
@@ -873,6 +1135,7 @@ const submitArqueo = async () => {
       resetCount();
       await fetchShift(true);
       await fetchHistory();
+      await fetchCashiers();
       if (data.shift?.id) openShiftPdf(data.shift.id);
     } else {
       showToast(await readApiError(res), "error");
@@ -887,6 +1150,7 @@ const submitArqueo = async () => {
 
 onMounted(() => {
   fetchShift(true);
+  fetchCashiers();
   fetchFiadoOrders();
   fetchHistory();
 });

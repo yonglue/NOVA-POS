@@ -27,6 +27,7 @@ from app.models import (
     InventoryTransaction,
     Order,
     OrderItem,
+    StaffUser,
     _VENEZUELA_TZ,
 )
 from app.schemas import (
@@ -38,6 +39,7 @@ from app.schemas import (
     ShiftHandoverPayload,
     ShiftOpenPayload,
     ShiftOpeningFloatPayload,
+    ShiftProxyOpenPayload,
 )
 from app.services.numbering import make_order_no
 import app.services.fx as fx
@@ -50,7 +52,7 @@ import os
 
 from app.config import UPLOAD_DIR
 from app.services.config_service import read_system_settings
-from app.services.doc_pdf import build_shift_close_pdf, build_shift_flow_pdf
+from app.services.doc_pdf import build_daily_close_pdf, build_shift_close_pdf, build_shift_flow_pdf
 from app.services.shift_flow import build_shift_flow
 from app.services.receivables import overdue_summary, business_today
 
@@ -566,6 +568,95 @@ def _shift_totals(shift: CashRegisterSession) -> tuple[float, float, float]:
     return round(system, 2), round(actual, 2), round(actual - system, 2)
 
 
+def _staff_can_checkout(user: StaffUser) -> bool:
+    """能否作为收银员使用 POS；admin/super_admin 仍按角色旁路。"""
+    if (user.role or "") in ("admin", "super_admin"):
+        return True
+    permissions = user.permissions or []
+    return "*" in permissions or "pos:checkout" in permissions
+
+
+def _daily_close_records(
+    session: Session, date_str: str
+) -> tuple[str, list[CashRegisterSession]]:
+    try:
+        start = datetime.strptime(date_str, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    end = start + timedelta(days=1)
+    start_s = start.strftime("%Y-%m-%d 00:00:00")
+    end_s = end.strftime("%Y-%m-%d 00:00:00")
+    records = session.exec(
+        select(CashRegisterSession)
+        .where(
+            CashRegisterSession.opened_at >= start_s,
+            CashRegisterSession.opened_at < end_s,
+        )
+        .order_by(CashRegisterSession.id.asc())
+    ).all()
+    return start.strftime("%Y-%m-%d"), records
+
+
+def _daily_close_payload(date_str: str, records: list[CashRegisterSession]) -> dict:
+    rows = []
+    open_count = 0
+    closed_count = 0
+    total_revenue = total_base = total_iva = total_igtf = 0.0
+    system_total = actual_total = difference_total = 0.0
+    for record in records:
+        system, actual, difference = _shift_totals(record)
+        is_closed = record.status == "CLOSED"
+        if record.status == "OPEN":
+            open_count += 1
+        elif is_closed:
+            closed_count += 1
+            total_revenue += float(record.total_revenue_usd or 0)
+            total_base += float(record.total_base_amount_usd or 0)
+            total_iva += float(record.total_iva_amount_usd or 0)
+            total_igtf += float(record.total_igtf_amount_usd or 0)
+            system_total += system
+            actual_total += actual
+            difference_total += difference
+        rows.append(
+            {
+                "id": record.id,
+                "operator": record.operator or record.opened_by,
+                "opened_by": record.opened_by,
+                "closed_by": record.closed_by,
+                "status": record.status,
+                "opened_at": record.opened_at,
+                "closed_at": record.closed_at,
+                "opening_float_usd": round(float(record.opening_float_usd or 0), 2),
+                "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
+                "total_revenue_usd": round(float(record.total_revenue_usd or 0), 2),
+                "system_total_usd": system if is_closed else None,
+                "actual_total_usd": actual if is_closed else None,
+                "difference_usd": difference if is_closed else None,
+            }
+        )
+    reason = ""
+    if open_count:
+        reason = f"Cierre los {open_count} turnos abiertos antes del resumen diario"
+    elif not closed_count:
+        reason = "No hay turnos cerrados en la fecha"
+    return {
+        "date": date_str,
+        "shift_count": len(records),
+        "closed_shift_count": closed_count,
+        "open_shift_count": open_count,
+        "total_revenue_usd": round(total_revenue, 2),
+        "total_base_amount_usd": round(total_base, 2),
+        "total_iva_amount_usd": round(total_iva, 2),
+        "total_igtf_amount_usd": round(total_igtf, 2),
+        "system_total_usd": round(system_total, 2),
+        "actual_total_usd": round(actual_total, 2),
+        "difference_usd": round(difference_total, 2),
+        "can_close": open_count == 0 and closed_count > 0,
+        "reason": reason,
+        "shifts": rows,
+    }
+
+
 def _shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) -> dict:
     return {
         "shift": shift,
@@ -638,6 +729,69 @@ def open_shift(
             "SHIFT_OPEN",
             f"Apertura de caja #{shift.id}, fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
         )
+    return _shift_payload(session, shift)
+
+
+@router.get("/api/pos/shifts/cashiers")
+def list_shift_cashiers(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """可被管理员代开钱箱的收银员名单，并标出谁已有 OPEN 班次。"""
+    users = session.exec(select(StaffUser).order_by(StaffUser.username.asc())).all()
+    rows = []
+    for user in users:
+        if not _staff_can_checkout(user):
+            continue
+        opened = shifts.get_open_shift(session, user.username)
+        rows.append(
+            {
+                "username": user.username,
+                "full_name": user.full_name or "",
+                "role": user.role,
+                "open_shift_id": opened.id if opened else None,
+            }
+        )
+    return {"cashiers": rows}
+
+
+@router.post("/api/pos/shifts/open-proxy")
+def proxy_open_shift(
+    payload: ShiftProxyOpenPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """管理员代指定收银员开钱箱；归属该收银员，期初由执行管理员录入。"""
+    target = (payload.operator or "").strip()
+    user = session.exec(select(StaffUser).where(StaffUser.username == target)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Cajero no encontrado")
+    if not _staff_can_checkout(user):
+        raise HTTPException(status_code=400, detail="El usuario no tiene permiso de caja")
+
+    shift, created = shifts.open_shift_for_operator(
+        session,
+        target,
+        actor.username,
+        opening_float_usd=float(payload.opening_float_usd),
+        opening_float_bs=float(payload.opening_float_bs),
+        notes=payload.notes,
+    )
+    if not created:
+        raise HTTPException(
+            status_code=409,
+            detail=f"El cajero ya tiene una caja abierta (#{shift.id})",
+        )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_OPEN_PROXY",
+        f"Apertura de caja #{shift.id} para {target}, fondo ${float(shift.opening_float_usd):.2f} / "
+        f"Bs {float(shift.opening_float_bs):.2f}; ejecutado por {actor.username}",
+    )
     return _shift_payload(session, shift)
 
 
@@ -879,6 +1033,81 @@ def proxy_close_shift(
         f"ejecutado por {actor.username}",
     )
     return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
+
+
+@router.get("/api/pos/day-close")
+def get_day_close(
+    date: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    """按营业日读取班次汇总；有 OPEN 班次时只返回待处理状态。"""
+    day = date or business_today().strftime("%Y-%m-%d")
+    normalized, records = _daily_close_records(session, day)
+    return _daily_close_payload(normalized, records)
+
+
+def _daily_close_pdf_path(day: str) -> str:
+    return os.path.join(UPLOAD_DIR, f"cierre_diario_{day.replace('-', '')}.pdf")
+
+
+def _daily_close_file(
+    session: Session, actor: Actor, day: str, records: list[CashRegisterSession]
+) -> tuple[str, dict]:
+    payload = _daily_close_payload(day, records)
+    if payload["open_shift_count"]:
+        raise HTTPException(status_code=409, detail=payload["reason"])
+    if payload["closed_shift_count"] == 0:
+        raise HTTPException(status_code=409, detail=payload["reason"])
+    pdf_path = _daily_close_pdf_path(day)
+    build_daily_close_pdf(
+        pdf_path=pdf_path,
+        date=day,
+        rows=payload["shifts"],
+        totals=payload,
+        settings=read_system_settings(session),
+        generated_by=actor.username,
+    )
+    return pdf_path, payload
+
+
+@router.post("/api/pos/day-close")
+def create_day_close(
+    date: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """生成一张日汇总 ACTA；要求当天所有班次已关闭。"""
+    day = date or business_today().strftime("%Y-%m-%d")
+    normalized, records = _daily_close_records(session, day)
+    pdf_path, payload = _daily_close_file(session, actor, normalized, records)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "DAILY_CLOSE",
+        f"Cierre diario {normalized}: {payload['closed_shift_count']} turnos, "
+        f"ventas ${payload['total_revenue_usd']:.2f}, sistema ${payload['system_total_usd']:.2f}, "
+        f"real ${payload['actual_total_usd']:.2f}, diferencia ${payload['difference_usd']:.2f}; "
+        f"archivo {os.path.basename(pdf_path)}",
+    )
+    return {**payload, "pdf_ready": True}
+
+
+@router.get("/api/pos/day-close/pdf")
+def get_day_close_pdf(
+    date: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    day = date or business_today().strftime("%Y-%m-%d")
+    normalized, records = _daily_close_records(session, day)
+    pdf_path, _ = _daily_close_file(session, actor, normalized, records)
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=f"cierre_diario_{normalized}.pdf",
+    )
 
 
 @router.get("/api/pos/shifts")

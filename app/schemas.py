@@ -211,6 +211,15 @@ class ShiftOpeningFloatPayload(BaseModel):
     notes: Optional[str] = None
 
 
+class ShiftProxyOpenPayload(BaseModel):
+    """管理员代指定收银员开班；期初备用金由执行管理员录入。"""
+
+    operator: str = Field(min_length=1, max_length=100)
+    opening_float_usd: NonNegativeMoney = Decimal("0.00")
+    opening_float_bs: NonNegativeMoney = Decimal("0.00")
+    notes: str = ""
+
+
 class CashMovementPayload(BaseModel):
     movement_type: str = Field(pattern="^(CASH_IN|CASH_OUT)$")
     amount: PositiveMoney

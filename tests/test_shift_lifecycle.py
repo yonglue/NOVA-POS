@@ -586,3 +586,158 @@ def test_manager_can_proxy_open_shift_without_changing_owner(client: TestClient,
         assert denied.status_code == 403
     finally:
         app.dependency_overrides[get_current_actor] = original
+
+
+def test_manager_can_proxy_open_shift_for_cashier(client: TestClient, session: Session):
+    """管理员可为指定收银员代开班：归属收银员，执行人留痕，已有 OPEN 则拒绝。"""
+    from app.deps import get_current_actor, Actor
+    from app.main import app
+    from app.models import AuditLog, StaffUser
+    from sqlmodel import select
+
+    session.add(
+        StaffUser(
+            username="proxy_open_cashier",
+            password_hash="x",
+            role="staff",
+            permissions_json='["pos:access", "pos:checkout"]',
+        )
+    )
+    session.add(
+        StaffUser(
+            username="proxy_no_caja",
+            password_hash="x",
+            role="staff",
+            permissions_json='["pos:access"]',
+        )
+    )
+    session.commit()
+
+    original = app.dependency_overrides[get_current_actor]
+    try:
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="manager_open_proxy", role="manager", permissions=["shift:manage"]
+        )
+        candidates = client.get("/api/pos/shifts/cashiers")
+        assert candidates.status_code == 200, candidates.text
+        names = {row["username"] for row in candidates.json()["cashiers"]}
+        assert "proxy_open_cashier" in names
+        assert "proxy_no_caja" not in names
+
+        res = client.post(
+            "/api/pos/shifts/open-proxy",
+            json={
+                "operator": "proxy_open_cashier",
+                "opening_float_usd": 12,
+                "opening_float_bs": 0,
+                "notes": "Apertura por supervisor",
+            },
+        )
+        assert res.status_code == 200, res.text
+        shift = res.json()["shift"]
+        assert shift["operator"] == "proxy_open_cashier"
+        assert shift["opened_by"] == "manager_open_proxy"
+        assert shift["opening_float_usd"] == 12.0
+        assert shift["opening_float_pending"] is False
+        assert shift["opened_automatically"] is False
+
+        # 同一收银员已有 OPEN 时不能再开第二个钱箱。
+        duplicate = client.post(
+            "/api/pos/shifts/open-proxy",
+            json={"operator": "proxy_open_cashier", "opening_float_usd": 99},
+        )
+        assert duplicate.status_code == 409, duplicate.text
+
+        # 没有收银权限的账号不能被代开。
+        denied = client.post(
+            "/api/pos/shifts/open-proxy",
+            json={"operator": "proxy_no_caja", "opening_float_usd": 1},
+        )
+        assert denied.status_code == 400, denied.text
+
+        action = session.exec(
+            select(AuditLog.action).where(AuditLog.action == "SHIFT_OPEN_PROXY")
+        ).first()
+        assert action == "SHIFT_OPEN_PROXY"
+    finally:
+        app.dependency_overrides[get_current_actor] = original
+
+
+def test_daily_close_blocks_open_shifts_and_builds_pdf(client: TestClient, session: Session):
+    """日汇总只允许在当天班次全关后生成，并保留每班次归属。"""
+    from app.models import AuditLog, CashRegisterSession
+    from app.services.receivables import business_today
+    from sqlmodel import select
+
+    day = business_today().strftime("%Y-%m-%d")
+    base = dict(
+        opened_at=f"{day} 09:00:00",
+        closed_at=f"{day} 18:00:00",
+        status="CLOSED",
+        opened_by="cashier_day",
+        closed_by="cashier_day",
+        operator="cashier_day",
+        bcv_rate_snapshot=1.0,
+        total_revenue_usd=100.0,
+        total_base_amount_usd=100.0,
+        system_cash_usd=100.0,
+        actual_cash_usd=100.0,
+    )
+    session.add(CashRegisterSession(**base))
+    session.add(
+        CashRegisterSession(
+            **{
+                **base,
+                "opened_at": f"{day} 10:00:00",
+                "operator": "cashier_day2",
+                "opened_by": "cashier_day2",
+                "closed_by": "cashier_day2",
+                "total_revenue_usd": 50.0,
+                "total_base_amount_usd": 50.0,
+                "total_iva_amount_usd": 0.0,
+                "system_cash_usd": 50.0,
+                "actual_cash_usd": 45.0,
+            }
+        )
+    )
+    open_shift = CashRegisterSession(
+        opened_at=f"{day} 19:00:00",
+        closed_at=None,
+        status="OPEN",
+        opened_by="cashier_open",
+        operator="cashier_open",
+        bcv_rate_snapshot=1.0,
+    )
+    session.add(open_shift)
+    session.commit()
+
+    pending = client.get(f"/api/pos/day-close?date={day}")
+    assert pending.status_code == 200, pending.text
+    assert pending.json()["open_shift_count"] == 1
+    assert pending.json()["can_close"] is False
+
+    blocked = client.post(f"/api/pos/day-close?date={day}")
+    assert blocked.status_code == 409, blocked.text
+    assert "turnos abiertos" in blocked.json()["detail"]
+
+    session.delete(open_shift)
+    session.commit()
+
+    res = client.post(f"/api/pos/day-close?date={day}")
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    assert payload["closed_shift_count"] == 2
+    assert payload["total_revenue_usd"] == 150.0
+    assert payload["system_total_usd"] == 150.0
+    assert payload["actual_total_usd"] == 145.0
+    assert payload["difference_usd"] == -5.0
+    assert {row["operator"] for row in payload["shifts"]} == {"cashier_day", "cashier_day2"}
+
+    pdf = client.get(f"/api/pos/day-close/pdf?date={day}")
+    assert pdf.status_code == 200, pdf.text
+    assert "pdf" in pdf.headers.get("content-type", "")
+
+    action = session.exec(
+        select(AuditLog.action).where(AuditLog.action == "DAILY_CLOSE")
+    ).first()
+    assert action == "DAILY_CLOSE"

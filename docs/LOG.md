@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-22（管理员代开班与日汇总 ACTA）
+按已确认的现金责任口径补两条完整链路：
+- 新增 `GET /api/pos/shifts/cashiers`、`POST /api/pos/shifts/open-proxy`：管理员只能为具备 `pos:checkout` 的指定收银员开班；`operator` 归该收银员，`opened_by` 记执行管理员，期初由代开人现场录入，目标已有 OPEN 时 409，写 `SHIFT_OPEN_PROXY` 审计。
+- 后台 Caja 顶部增加“Abrir caja para un cajero”卡片；所有钱箱展示改为优先显示 `operator`，避免代开班后显示成管理员的名字。
+- 新增 `GET/POST /api/pos/day-close` 和 `GET /api/pos/day-close/pdf`：按 `opened_at` 营业日汇总已关闭班次；有 OPEN 时禁止生成；产出 `ACTA DE CIERRE DIARIO（D-YYYYMMDD）`，保留每班 Z、收银员、系统/实盘/差额，写 `DAILY_CLOSE` 审计。
+- 后台新增 **Cierre Diario** 页签：日期查询、OPEN 阻断提示、汇总指标、班次明细和 ACTA PDF；日汇总不改变班次归属、不重新分配现金，生成后若再开新班次需重新生成。
+验证：后端全量 `362 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E `12 passed (39.9s)`，覆盖代开班→代关→日汇总 ACTA；日汇总页面和 PDF 已截图核对。
+
 ## 2026-11-22（班次关账文档与权限迁移回滚）
 收掉两处遗留口径：
 - `docs/USER_GUIDE.md` 第 9 节从旧“选日期做日结、生成 Cierre Z”改写为当前班次口径：收银员显式开班的期初备用金、首单自动开班待补、逐渠道实盘、差额授权、关班 ACTA，以及后台代管只能管理已存在 OPEN 班次。

@@ -252,13 +252,15 @@ POS 收款面板用于现结。需要挂账时：
 
 ### 9.2 管理员后台代管
 
-后台 **Cierre de Caja** 的 **Turno abierto** 下拉列出所有 OPEN 班次。拥有 `shift:manage` 的管理员可以：
+后台 **Cierre de Caja** 顶部有 **Abrir caja para un cajero**：选择具备 POS 权限、当前没有 OPEN 钱箱的收银员，填写期初 **Fondo USD / Fondo Bs**，点 **“Abrir caja para cajero”**。新钱箱归该收银员，开班人记录为实际管理员，并写 `SHIFT_OPEN_PROXY` 审计。若该收银员已有 OPEN，系统拒绝再开第二个。
+
+**Turno abierto** 下拉列出所有 OPEN 班次。拥有 `shift:manage` 的管理员可以：
 
 - 选中某个收银员的钱箱，代补/修改期初备用金；
 - 代登记现金存入/取出；
 - 逐渠道盘点后代关班。
 
-代管不会改变钱箱归属：`operator` 仍是原收银员，`closed_by` 记录实际执行的管理员；补备用金、现金流动、关班分别写 `SHIFT_*_PROXY` 审计。后台不能替收银员新开班，必须由收银员在本人 POS 开班并确认期初现金。
+代管不会改变钱箱归属：`operator` 仍是原收银员，执行管理员记录在 `opened_by` / `closed_by`；代开班、补备用金、现金流动、关班分别写 `SHIFT_*_PROXY` 审计。
 
 ### 9.3 应收挂账
 
@@ -269,6 +271,17 @@ POS 收款面板用于现结。需要挂账时：
 - POS 的 **Mis turnos** 查看本人历史班次、逐笔流水，并可打印流水 PDF。
 - 后台 **Caja** 报表可按收银员筛选，点班次行可钻取逐笔流水。
 - 后台 **Historial** 查全部关账记录，点开可看明细、重打 ACTA PDF。
+
+### 9.5 日汇总 ACTA
+
+后台 **Cierre Diario** 页用于财务每天留一张汇总单：
+
+1. 选 **Fecha de operación**（按班次开班日期归日）。
+2. 点 **“Consultar”** 查看当天班次数、销售额、系统/实盘合计与差额。
+3. 如果还有 OPEN 班次，页面提示先关班，**“Generar ACTA diaria”** 不可用。
+4. 全部班次关闭后，点生成，得到 **ACTA DE CIERRE DIARIO（D-YYYYMMDD）**，列出每个 Z-班次的收银员、系统、实盘与差额，以及全天合计。
+5. 日汇总不改变各班次归属，也不重新分配现金；每个班次的原 Z 和差异授权仍然有效。
+6. 如果生成后当天又开了新班次，需要重新查询并重新生成日汇总。
 
 ## 10. 报表（Reportes）
 

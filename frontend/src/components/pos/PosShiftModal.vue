@@ -346,7 +346,7 @@ const closeModal = () => emit("update:visible", false);
               </p>
               <p class="mt-1 text-sm text-secondary">
                 {{ $tv('Apertura:') }} {{ current.shift.opened_at }} · {{ $tv('Operador:') }}
-                {{ current.shift.opened_by || current.shift.operator }}
+                {{ current.shift.operator || current.shift.opened_by }}
               </p>
             </div>
             <div class="flex flex-wrap items-end gap-3">

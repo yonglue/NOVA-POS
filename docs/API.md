@@ -42,6 +42,8 @@
 | GET | `/api/pos/receivables/overdue` | 逾期应收汇总；`as_of` 可选 |
 | GET | `/api/pos/shifts/current` | 本人当前 OPEN 班次 + 理论账 + 现金流动；含 `opened_automatically` / `opening_float_pending` |
 | GET | `/api/pos/shifts/open` | 后台列出所有 OPEN 班次，供管理员代管选择；`shift:report` 或 `shift:manage` |
+| GET | `/api/pos/shifts/cashiers` | 代开班候选收银员；需 `shift:manage`，返回是否已有 OPEN |
+| POST | `/api/pos/shifts/open-proxy` | 管理员为指定收银员开班；需 `shift:manage`，`operator` 为目标收银员，`opened_by` 为执行管理员，期初由管理员录入 |
 | POST | `/api/pos/shifts/{id}/opening-float` | 代管补录/修改期初备用金；需 `shift:manage`，钱箱归属不变 |
 | POST | `/api/pos/shifts/{id}/movements` | 代管登记现金流动；需 `shift:manage` |
 | POST | `/api/pos/shifts/{id}/close` | 代管关班；需 `shift:manage`，`closed_by` 记实际操作人，`operator` 保持原收银员 |
@@ -49,6 +51,9 @@
 | POST | `/api/pos/shifts/current/opening-float` | 补录/修改期初备用金；补录后清除 `opening_float_pending` |
 | GET/POST | `/api/pos/shifts/current/movements` | 班次现金存入/取出 |
 | POST | `/api/pos/shifts/current/close` | 关班：后端重算理论账、写实盘、差异授权、锁定；备用金待补时 409 |
+| GET | `/api/pos/day-close?date=` | 按营业日（`opened_at` 日期）汇总各班次；有 OPEN 时返回待处理状态，不生成文件 |
+| POST | `/api/pos/day-close?date=` | 生成日汇总 ACTA；需 `shift:manage`，当天仍有 OPEN 或无已关班次时 409，写 `DAILY_CLOSE` 审计 |
+| GET | `/api/pos/day-close/pdf?date=` | 日汇总 ACTA PDF（多班次系统/实盘/差额）；有 OPEN 时 409 |
 | GET | `/api/pos/shifts` | 后台班次历史；支持日期/状态筛选；`shift:report` 或 `shift:manage` |
 | GET | `/api/pos/shifts/mine` | 收银员本人班次历史；按 `operator/opened_by/closed_by` 匹配当前账号，需 `pos:checkout` |
 | GET | `/api/pos/shifts/{id}/summary` | 指定班次理论账；`shift:report` 或 `shift:manage` |
@@ -63,7 +68,11 @@
 >
 > 期初备用金以显式开班为准。第一笔销售仍会为该收银员自动开班兜底，但会标记 `opened_automatically=true`、`opening_float_pending=true`，并写 `SHIFT_AUTO_OPEN` 审计；补录期初前 `POST /shifts/current/close` 返回 409。
 >
-> 后台代管需要 `shift:manage`（admin/super_admin 角色自动具备）；它同时可读 OPEN 列表、班次历史、理论账、逐笔流水和关账 PDF，并允许只有该权限的账号进入 Caja。只读 `shift:report` 不能代补、代记或代关。代管操作写 `*_PROXY` 审计，审计中同时记录钱箱归属收银员和实际执行的管理员。
+> 后台代管需要 `shift:manage`（admin/super_admin 角色自动具备）；它同时可读 OPEN 列表、班次历史、理论账、逐笔流水和关账 PDF，并允许只有该权限的账号进入 Caja。只读 `shift:report` 不能代开班、代补、代记、代关或生成日汇总。
+>
+> 代开班也需 `shift:manage`：目标必须是具备 `pos:checkout` 的账号；钱箱 `operator` 仍是该收银员，`opened_by` 记录实际执行管理员，期初备用金由代开管理员录入并视为已确认。目标已有 OPEN 班次时返回 409。
+>
+> 日汇总 ACTA 只合并 `opened_at` 落在指定营业日、且已 CLOSED 的班次；不改变钱箱归属，不重新分配现金。每个班次仍保留自己的 Z 与差异授权。日汇总接口不建立全局锁日记录，生成后若当日再开新班次，应重新生成。代管操作写 `*_PROXY` 审计，审计中同时记录钱箱归属收银员和实际执行的管理员。
 
 ## 商品 / 库存
 

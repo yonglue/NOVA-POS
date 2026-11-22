@@ -4,6 +4,7 @@ const ADMIN = { user: 'e2e_report_admin', pass: 'E2eReportAdmin2026' };
 const CASHIER = { user: 'e2e_report_cashier', pass: 'E2eCashier2026' };
 const CASHIER2 = { user: 'e2e_report_cashier2', pass: 'E2eCashier2_2026' };
 const CASHIER3 = { user: 'e2e_report_cashier3', pass: 'E2eCashier3_2026' };
+const CASHIER4 = { user: 'e2e_report_cashier4', pass: 'E2eCashier4_2026' };
 const MANAGER = { user: 'e2e_shift_manager', pass: 'E2eShiftManager2026' };
 
 const SECTIONS = [
@@ -225,6 +226,39 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await expect(page.locator('[data-testid="pos-shift-pending-dot"]')).toHaveCount(0);
   });
 
+  test('管理员代开班：只开给指定收银员，期初由管理员录入并可代关', async ({ page }) => {
+    await login(page, ADMIN);
+    await page.click('[data-testid="nav-cash_register"]');
+    const cashierSelect = page.locator('[data-testid="admin-proxy-cashier-select"]');
+    await expect(cashierSelect).toBeVisible();
+    const cashier4Option = cashierSelect.locator('option').filter({ hasText: CASHIER4.user });
+    await cashierSelect.selectOption(await cashier4Option.getAttribute('value'));
+    await page.locator('[data-testid="admin-proxy-opening-usd"]').fill('7');
+    await page.locator('[data-testid="admin-proxy-opening-bs"]').fill('0');
+
+    const openResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/pos/shifts/open-proxy') && res.request().method() === 'POST',
+    );
+    await page.click('[data-testid="admin-proxy-open-btn"]');
+    const opened = await (await openResponse).json();
+    expect(opened.shift.operator).toBe(CASHIER4.user);
+    expect(opened.shift.opened_by).toBe(ADMIN.user);
+    expect(opened.shift.opening_float_pending).toBe(false);
+    expect(opened.shift.opening_float_usd).toBe(7);
+    await expect(page.locator('body')).toContainText(`Turno de ${CASHIER4.user}`);
+
+    await page.getByRole('button', { name: 'Usar sistema', exact: true }).click();
+    await expect(page.locator('body')).toContainText('Cuadrado');
+    const closeResponse = page.waitForResponse(
+      (res) => res.url().includes(`/api/pos/shifts/${opened.shift.id}/close`) && res.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: /Confirmar y Cerrar Caja/i }).click();
+    const closed = await (await closeResponse).json();
+    expect(closed.shift.operator).toBe(CASHIER4.user);
+    expect(closed.shift.closed_by).toBe(ADMIN.user);
+    expect(closed.difference_usd).toBe(0);
+  });
+
   test('管理员后台代管：选中收银员钱箱补备用金，归属人不变', async ({ page }) => {
     await login(page, ADMIN);
     await page.click('[data-testid="nav-cash_register"]');
@@ -317,5 +351,46 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
 
     await expect(page.locator('body')).toContainText('Acta de Cierre de Caja');
     await expect(selector.locator(`option[value="${shiftId}"]`)).toHaveCount(0);
+  });
+
+  test('日汇总 ACTA：有 OPEN 时禁止，全部关班后生成一张日汇总', async ({ page }) => {
+    await login(page, ADMIN);
+    await page.click('[data-testid="nav-cash_register"]');
+    await page.getByRole('button', { name: 'Cierre Diario' }).click();
+    await page.locator('[data-testid="daily-close-refresh"]').click();
+
+    await expect(page.locator('[data-testid="daily-open-warning"]')).toBeVisible();
+    await expect(page.locator('[data-testid="daily-close-generate"]')).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Caja / Turno' }).click();
+    const selector = page.locator('[data-testid="admin-open-shift-select"]');
+    const openOptionValues = await selector.locator('option').evaluateAll((options) =>
+      options.filter((option) => !option.disabled && option.value).map((option) => option.value),
+    );
+    const shiftId = openOptionValues[0];
+    await selector.selectOption(shiftId);
+    await page.getByRole('button', { name: 'Usar sistema', exact: true }).click();
+    await expect(page.locator('body')).toContainText('Cuadrado');
+    const closeResponse = page.waitForResponse(
+      (res) => res.url().includes(`/api/pos/shifts/${shiftId}/close`) && res.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: /Confirmar y Cerrar Caja/i }).click();
+    expect((await closeResponse).status()).toBe(200);
+    await expect(page.locator('body')).toContainText('Acta de Cierre de Caja');
+    await page.locator('[role="dialog"]').getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Cierre Diario' }).click();
+    await page.locator('[data-testid="daily-close-refresh"]').click();
+    await expect(page.locator('[data-testid="daily-open-warning"]')).toHaveCount(0);
+    const dayResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/pos/day-close?date=') && res.request().method() === 'POST',
+    );
+    await expect(page.locator('[data-testid="daily-close-generate"]')).toBeEnabled();
+    await page.locator('[data-testid="daily-close-generate"]').click();
+    const day = await (await dayResponse).json();
+    expect(day.closed_shift_count).toBeGreaterThanOrEqual(2);
+    expect(day.difference_usd).toBe(0);
+    await expect(page.locator('body')).toContainText('ACTA de Cierre Diario');
   });
 });
