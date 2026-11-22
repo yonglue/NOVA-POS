@@ -192,3 +192,40 @@ def test_repayment_uses_original_currency_snapshot(client: TestClient, session: 
     assert result["expected_cash_drawer"]["pagoMovil"] == 9000.0
     assert result["expected_cash_drawer"]["cashBs"] == 4500.0
     assert result["expected_cash_drawer"]["zelle"] == 5.0
+
+
+def test_cashier_checkout_permission_can_open_and_close_shift(client: TestClient, session: Session):
+    """收银员只有 pos:checkout，也应能独立开/关自己的钱箱，但不能看历史报表。"""
+    from app.deps import Actor, get_current_actor
+    from app.main import app
+
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="cashier_bot", role="cashier", permissions=["pos:checkout"]
+    )
+
+    res = client.post("/api/pos/shifts/open", json={"opening_float_usd": 10})
+    assert res.status_code == 200, res.text
+    shift_id = res.json()["shift"]["id"]
+
+    res = client.post("/api/pos/shifts/current/opening-float", json={"opening_float_usd": 20})
+    assert res.status_code == 200, res.text
+    assert res.json()["shift"]["opening_float_usd"] == 20.0
+
+    assert client.get("/api/pos/shifts/current/movements").status_code == 200
+
+    payload = {
+        "actual_cash_usd": 20,
+        "actual_cash_bs": 0,
+        "actual_card_pos_bs": 0,
+        "actual_pago_movil_bs": 0,
+        "actual_transfer_bs": 0,
+        "actual_zelle_usd": 0,
+        "actual_usdt_usd": 0,
+    }
+    res = client.post("/api/pos/shifts/current/close", json=payload)
+    assert res.status_code == 200, res.text
+    assert res.json()["shift"]["id"] == shift_id
+    assert res.json()["shift"]["closed_by"] == "cashier_bot"
+
+    # 历史/报表仍然需要 shift:report
+    assert client.get("/api/pos/shifts").status_code == 403

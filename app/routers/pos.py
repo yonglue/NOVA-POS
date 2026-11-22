@@ -17,7 +17,7 @@ from sqlmodel import Session, select, update
 
 from app.database import get_session
 from app.services.search import order_search_clauses
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequireAnyPermission, RequirePermission
 from app.models import (
     Product,
     CashMovement,
@@ -578,7 +578,7 @@ def open_shift(
 def set_shift_opening_float(
     payload: ShiftOpeningFloatPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
 ):
     shift = shifts.get_open_shift(session)
     if not shift:
@@ -605,7 +605,7 @@ def set_shift_opening_float(
 @router.get("/api/pos/shifts/current/movements")
 def get_shift_movements(
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
 ):
     shift = shifts.get_open_shift(session)
     if not shift:
@@ -649,7 +649,7 @@ def create_shift_movement(
 def close_current_shift(
     payload: ShiftClosePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("shift:report")),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
 ):
     shift = shifts.get_open_shift(session)
     if not shift:

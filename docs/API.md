@@ -47,6 +47,8 @@
 | POST | `/api/pos/shifts/current/close` | 关班：后端重算理论账、写实盘、差异授权、锁定 |
 | GET | `/api/pos/shifts` | 班次历史；支持日期/状态筛选 |
 | GET | `/api/pos/shifts/{id}/summary` | 指定班次理论账 |
+
+> 收银员只需 `pos:checkout` 即可开班、改期初、登记现金流动、查看本班次理论账和关班；历史列表、指定班次汇总与 PDF 仍要求 `shift:report`。关班有差额时必须填写 `authorized_by`。
 | POST | `/api/pos/shift-handover` | **已废弃**：有 OPEN 班次时返回 409 |
 | GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选 |
 | GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权） |
