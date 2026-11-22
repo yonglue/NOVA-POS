@@ -1,6 +1,7 @@
 """收银班次生命周期：开班、现金流动、关班锁定。
 
-一个收银点同时只允许一个 OPEN 班次。POS 第一笔交易会兜底自动开班，
+每个收银员固定自己的钱箱：同一 operator 最多一个 OPEN 班次，多人可同时开班。
+POS 第一笔交易会兜底自动开本人的班，
 避免收银员忘点“开班”导致单据没有班次归属；正式交接仍应在日结页填期初备用金。
 """
 from __future__ import annotations
@@ -38,12 +39,18 @@ def parse_ve(value: Optional[str]) -> Optional[datetime]:
     return None
 
 
-def get_open_shift(session: Session) -> Optional[CashRegisterSession]:
-    return session.exec(
-        select(CashRegisterSession)
-        .where(CashRegisterSession.status == "OPEN")
-        .order_by(CashRegisterSession.id.desc())
-    ).first()
+def get_open_shift(
+    session: Session, operator: Optional[str] = None
+) -> Optional[CashRegisterSession]:
+    """当前 OPEN 班次。
+
+    收银员固定钱箱：传入 operator 时只返回该账号自己的 OPEN 班次；
+    不传 operator 仅供“是否存在任意 OPEN 班次”的兼容检查使用。
+    """
+    query = select(CashRegisterSession).where(CashRegisterSession.status == "OPEN")
+    if operator:
+        query = query.where(CashRegisterSession.operator == operator)
+    return session.exec(query.order_by(CashRegisterSession.id.desc())).first()
 
 
 def _create_shift(
@@ -79,29 +86,29 @@ def open_shift(
     opening_float_bs: float = 0.0,
     notes: str = "",
 ) -> tuple[CashRegisterSession, bool]:
-    """开班；已有 OPEN 班次时原样返回，避免双击开出两个钱箱。"""
-    existing = get_open_shift(session)
+    """开班；本人已有 OPEN 班次时原样返回，避免双击开出两个钱箱。"""
+    existing = get_open_shift(session, actor_name)
     if existing:
         return existing, False
     try:
         return _create_shift(session, actor_name, opening_float_usd, opening_float_bs, notes), True
     except IntegrityError:
         session.rollback()
-        existing = get_open_shift(session)
+        existing = get_open_shift(session, actor_name)
         if existing:
             return existing, False
         raise
 
 
 def ensure_open_shift(session: Session, actor_name: str) -> CashRegisterSession:
-    shift = get_open_shift(session)
+    shift = get_open_shift(session, actor_name)
     if shift:
         return shift
     try:
         return _create_shift(session, actor_name, auto=True)
     except IntegrityError:
         session.rollback()
-        shift = get_open_shift(session)
+        shift = get_open_shift(session, actor_name)
         if shift:
             return shift
         raise

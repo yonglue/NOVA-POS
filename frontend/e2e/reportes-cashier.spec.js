@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 const ADMIN = { user: 'e2e_report_admin', pass: 'E2eReportAdmin2026' };
 const CASHIER = { user: 'e2e_report_cashier', pass: 'E2eCashier2026' };
+const CASHIER2 = { user: 'e2e_report_cashier2', pass: 'E2eCashier2_2026' };
 
 const SECTIONS = [
   ['sales', 'Ventas'],
@@ -146,6 +147,7 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await expect(page.getByRole('button', { name: 'Turno actual', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Mis turnos', exact: true }).click();
     const rows = page.locator('table').last().locator('tbody tr');
+    await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Cerrado');
     await rows.first().getByRole('button', { name: 'Ver flujo' }).click();
     await expect(page.locator('body')).toContainText('E2E Cliente Reportes');
@@ -155,5 +157,15 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await page.getByRole('button', { name: 'Imprimir flujo' }).click();
     await pdf;
     expect(failures.filter(([s]) => s === 403)).toEqual([]);
+  });
+
+  test('两个收银员各自开班：一人已关班，另一人仍显示自己的进行中钱箱', async ({ page }) => {
+    await login(page, CASHIER2, { pos: true });
+    await page.click('[data-testid="pos-shift-btn"]');
+    await expect(page.locator('body')).toContainText('Caja abierta');
+    await page.getByRole('button', { name: 'Mis turnos', exact: true }).click();
+    await expect(page.locator('table').last().locator('tbody tr')).toHaveCount(1);
+    await expect(page.locator('table').last().locator('tbody tr').first()).toContainText('Abierto');
+    await expect(page.locator('body')).not.toContainText('E2E Cliente Reportes');
   });
 });

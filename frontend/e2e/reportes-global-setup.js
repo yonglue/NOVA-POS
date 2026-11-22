@@ -3,6 +3,8 @@ const ADMIN = 'e2e_report_admin';
 const ADMIN_PASS = 'E2eReportAdmin2026';
 const CASHIER = 'e2e_report_cashier';
 const CASHIER_PASS = 'E2eCashier2026';
+const CASHIER2 = 'e2e_report_cashier2';
+const CASHIER2_PASS = 'E2eCashier2_2026';
 const OEM = 'E2E-RPT-001';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,13 +52,15 @@ export default async function globalSetup() {
   }
   const adminToken = await login(ADMIN, ADMIN_PASS);
 
-  try {
-    await jsonFetch('/api/staff', {
-      method: 'POST', token: adminToken,
-      body: { username: CASHIER, password: CASHIER_PASS, role: 'staff', permissions: ['pos:access', 'pos:checkout'] },
-    });
-  } catch (e) {
-    if (!String(e.message).includes('400')) throw e;
+  for (const [username, password] of [[CASHIER, CASHIER_PASS], [CASHIER2, CASHIER2_PASS]]) {
+    try {
+      await jsonFetch('/api/staff', {
+        method: 'POST', token: adminToken,
+        body: { username, password, role: 'staff', permissions: ['pos:access', 'pos:checkout'] },
+      });
+    } catch (e) {
+      if (!String(e.message).includes('400')) throw e;
+    }
   }
 
   // 商品：用 CSV 导入，保证库存与成本字段齐全
@@ -137,6 +141,13 @@ export default async function globalSetup() {
       actual_pago_movil_bs: 0, actual_transfer_bs: 0, actual_zelle_usd: 0,
       actual_usdt_usd: 0, authorized_by: '', difference_reason: '', notes: 'E2E close',
     },
+  });
+
+  // 第二个收银员保持自己的 OPEN 钱箱，验证并发开班互不覆盖
+  const cashier2Token = await login(CASHIER2, CASHIER2_PASS);
+  await jsonFetch('/api/pos/shifts/open', {
+    method: 'POST', token: cashier2Token,
+    body: { opening_float_usd: 5, opening_float_bs: 0, notes: 'E2E second cashier shift' },
   });
 
   console.log(`[Reportes E2E] 种子完成: part=${part.id}, client=${client.id}, po=${po.po_id}`);

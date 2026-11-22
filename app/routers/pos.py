@@ -443,7 +443,7 @@ def refund_pos_order(
         )
 
         # 2. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
-        shift = shifts.get_open_shift(session)
+        shift = shifts.get_open_shift(session, actor.username)
         pos_checkout.process_refund_transactions(
             session, order, actor.username, shift_id=shift.id if shift else None
         )
@@ -570,7 +570,7 @@ def get_current_shift(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:checkout")),
 ):
-    shift = shifts.get_open_shift(session)
+    shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         return {"shift": None}
     return _shift_payload(session, shift)
@@ -608,7 +608,7 @@ def set_shift_opening_float(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
 ):
-    shift = shifts.get_open_shift(session)
+    shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         raise HTTPException(status_code=404, detail="No hay una caja abierta")
     shifts.update_opening_float(
@@ -635,7 +635,7 @@ def get_shift_movements(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
 ):
-    shift = shifts.get_open_shift(session)
+    shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         return []
     return shifts.list_movements(session, shift)
@@ -647,7 +647,7 @@ def create_shift_movement(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:checkout")),
 ):
-    shift = shifts.get_open_shift(session)
+    shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         raise HTTPException(status_code=409, detail="Abra la caja antes de registrar movimientos")
     movement = shifts.add_movement(
@@ -679,7 +679,7 @@ def close_current_shift(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
 ):
-    shift = shifts.get_open_shift(session)
+    shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         raise HTTPException(status_code=404, detail="No hay una caja abierta")
 

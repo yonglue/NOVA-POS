@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-22（收银员固定钱箱）
+班次模型从「全店唯一 OPEN」改为「每个收银员固定自己的钱箱」：同一 `operator` 最多一个 OPEN，多个收银员可同时开班。
+- 唯一索引 `ux_cashregistersession_open` 改为 `(operator, status)` 部分唯一索引，新增迁移 `f7b8c9d0e1a2`（接 `e5f6a7b8c9d0`）。
+- `shifts.get_open_shift(session, operator)` 按账号过滤；`open_shift` / `ensure_open_shift` 只复用本人班次，POS 自动开班不再挂到别人钱箱。
+- `current`、期初备用金、现金流动、关班、销售、退款、客户回款、支出全部按当前操作员的 OPEN 班次归属；`GET /shifts/current` 只返回本人班次。
+- 双收银员测试：A、B 可同时 OPEN，各自 `current` 隔离；重复开班复用本人钱箱；A 关班后 B 仍保持 OPEN。
+- E2E 扩为 5 条：第二个收银员保留自己的 OPEN 钱箱，验证一人已关、一人进行中且互不串班。
+验证：后端 `358 passed, 4 skipped`；前端构建通过；`npm run e2e:reportes` `5 passed (28.6s)`。
+
 ## 2026-11-22（E2E 固化：报表 + 收银）
 新增独立 Playwright 套件 `frontend/playwright.reportes.config.js`：自动启动隔离 SQLite 后端 `:8010` 与前端 `:5180`，种子覆盖商品、采购收货、客户欠款、供应商应付、支出、收银班次、赊账/现金销售与审计流水。
 `frontend/e2e/reportes-cashier.spec.js` 覆盖 9 模块切换与筛选、XLSX 导出、销售员→商品明细、采购/库存/客户/供应商/班次/支出/审计钻取、Resumen Top 商品→库存、西/中/英无 JSON 泄漏，以及仅 `pos:access + pos:checkout` 的收银员本人班次、逐笔流水和 PDF 打印。

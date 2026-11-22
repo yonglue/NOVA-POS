@@ -349,3 +349,68 @@ def test_my_shifts_only_current_cashier(client: TestClient, session: Session):
         assert not any(row["operator"] == "other_cashier" for row in rows)
     finally:
         app.dependency_overrides.pop(get_current_actor, None)
+
+
+def test_open_shift_is_isolated_per_cashier(client: TestClient, session: Session):
+    """每个收银员固定自己的钱箱：可同时 OPEN，current 只返回本人。"""
+    from app.deps import get_current_actor, Actor
+    from app.main import app
+    from app.services import shifts
+
+    a = shifts.open_shift(session, "cashier_a", opening_float_usd=10)[0]
+    b = shifts.open_shift(session, "cashier_b", opening_float_usd=20)[0]
+    session.commit()
+    assert a.id != b.id
+    assert a.status == b.status == "OPEN"
+
+    # 同一收银员重复开班仍复用原钱箱，不会开出第二个
+    again, created = shifts.open_shift(session, "cashier_a", opening_float_usd=99)
+    assert created is False
+    assert again.id == a.id
+
+    assert shifts.get_open_shift(session, "cashier_a").id == a.id
+    assert shifts.get_open_shift(session, "cashier_b").id == b.id
+    # POS 自动开班也只复用本人的钱箱
+    assert shifts.ensure_open_shift(session, "cashier_a").id == a.id
+
+    original = app.dependency_overrides[get_current_actor]
+    try:
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="cashier_a", role="staff", permissions=["pos:checkout"]
+        )
+        current_a = client.get("/api/pos/shifts/current").json()["shift"]
+        assert current_a["id"] == a.id
+
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="cashier_b", role="staff", permissions=["pos:checkout"]
+        )
+        current_b = client.get("/api/pos/shifts/current").json()["shift"]
+        assert current_b["id"] == b.id
+
+        # A 只能关自己的钱箱，B 的 OPEN 班次不受影响
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="cashier_a", role="staff", permissions=["pos:checkout"]
+        )
+        res = client.post(
+            "/api/pos/shifts/current/close",
+            json={
+                "actual_cash_usd": 10,
+                "actual_cash_bs": 0,
+                "actual_card_pos_bs": 0,
+                "actual_pago_movil_bs": 0,
+                "actual_transfer_bs": 0,
+                "actual_zelle_usd": 0,
+                "actual_usdt_usd": 0,
+            },
+        )
+        assert res.status_code == 200, res.text
+        assert res.json()["shift"]["id"] == a.id
+        assert client.get("/api/pos/shifts/current").json() == {"shift": None}
+
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="cashier_b", role="staff", permissions=["pos:checkout"]
+        )
+        current_b = client.get("/api/pos/shifts/current").json()["shift"]
+        assert current_b["id"] == b.id
+    finally:
+        app.dependency_overrides[get_current_actor] = original

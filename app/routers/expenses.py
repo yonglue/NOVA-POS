@@ -68,7 +68,7 @@ def create_expense(
     actor: Actor = Depends(RequirePermission("financial:manage"))
 ):
     """新增一条日常开支"""
-    shift = shifts.get_open_shift(session)
+    shift = shifts.get_open_shift(session, actor.username)
     new_expense = Expense(
         **payload.model_dump(),
         shift_id=shift.id if shift else None,

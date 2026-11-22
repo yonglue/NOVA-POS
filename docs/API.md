@@ -40,8 +40,8 @@
 | POST | `/api/pos/orders/{id}/refund` | 退货退款 |
 | GET | `/api/pos/orders/{id}/delivery-note` | 送货单 PDF（只印数量） |
 | GET | `/api/pos/receivables/overdue` | 逾期应收汇总；`as_of` 可选 |
-| GET | `/api/pos/shifts/current` | 当前 OPEN 班次 + 理论账 + 现金流动 |
-| POST | `/api/pos/shifts/open` | 开班；同一收银点只允许一个 OPEN |
+| GET | `/api/pos/shifts/current` | 本人当前 OPEN 班次 + 理论账 + 现金流动 |
+| POST | `/api/pos/shifts/open` | 开班；每个收银员最多一个 OPEN，各人钱箱独立 |
 | POST | `/api/pos/shifts/current/opening-float` | 修改期初备用金 |
 | GET/POST | `/api/pos/shifts/current/movements` | 班次现金存入/取出 |
 | POST | `/api/pos/shifts/current/close` | 关班：后端重算理论账、写实盘、差异授权、锁定 |
@@ -51,11 +51,12 @@
 | GET | `/api/pos/shifts/{id}/flow` | 班次逐笔流水 JSON（后台报表钻取弹窗）；权限同 `flow.pdf` |
 | GET | `/api/pos/shifts/{id}/flow.pdf` | 班次逐笔流水 PDF（销售/退款/回款/开支/现金流动）；`shift:report`，或收银员本人班次 |
 
-> 收银员只需 `pos:checkout` 即可开班、改期初、登记现金流动、查看本班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；后台 `/api/pos/shifts` 与指定班次汇总仍要求 `shift:report`。关班有差额时必须填写 `authorized_by`。
 | POST | `/api/pos/shift-handover` | **已废弃**：有 OPEN 班次时返回 409 |
 | GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选 |
 | GET | `/api/pos/shift-records/{id}/pdf` | 关账 ACTA PDF（含期初、现金流动、授权） |
 | GET/POST/DELETE | `/api/held-orders...` | 挂单池 |
+
+> 收银员固定自己的钱箱：`pos:checkout` 即可开班、改期初、登记现金流动、查看本人当前班次理论账和关班，并可通过 `/api/pos/shifts/mine` 查看本人历史班次与逐笔流水；不同收银员可同时存在 OPEN 班次，`current` 只返回本人班次。后台 `/api/pos/shifts` 与指定班次汇总仍要求 `shift:report`。关班有差额时必须填写 `authorized_by`。
 
 ## 商品 / 库存
 

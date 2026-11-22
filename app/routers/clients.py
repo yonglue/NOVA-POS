@@ -274,7 +274,7 @@ def client_repayment(
 
         # Claim the unique request ID before changing debt so concurrent retries
         # cannot both apply the same payment.
-        shift = shifts.get_open_shift(session)
+        shift = shifts.get_open_shift(session, actor.username)
         payment_record, log_details = client_repay_service.build_payment_record_and_log(
             payload, client, amount_usd_eq, bcv_rate,
             shift_id=shift.id if shift else None,

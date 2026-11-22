@@ -422,6 +422,7 @@ class CashRegisterSession(SQLModel, table=True):
     __table_args__ = (
         Index(
             "ux_cashregistersession_open",
+            "operator",
             "status",
             unique=True,
             postgresql_where=text("status = 'OPEN'"),
