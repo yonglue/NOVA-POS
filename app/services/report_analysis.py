@@ -401,7 +401,7 @@ def collect_analysis(
 
     if section == "sales":
         return _collect_sales(session, report, mode, lang, start, end, start_dt, end_dt, q, page, page_size, operator)
-    return _collect_cash(session, report, lang, start, end, start_dt, end_dt, q, page, page_size)
+    return _collect_cash(session, report, lang, start, end, start_dt, end_dt, q, page, page_size, operator)
 
 
 def _collect_sales(
@@ -422,6 +422,9 @@ def _collect_sales(
     order_map = {order.id: order for order in orders if order.id is not None}
     items = _order_items(session, orders)
     refunds = _refunds(session, start_dt, end_dt)
+    if operator:
+        order_ids = {order.id for order in orders if order.id is not None}
+        refunds = [refund for refund in refunds if refund.order_id in order_ids]
     total_revenue = sum(float(order.base_amount_usd or 0.0) for order in orders)
     total_cost = sum(_line_cost(item) for item in items)
     total_units = sum(_base_qty(item) for item in items)
@@ -830,14 +833,16 @@ def _collect_cash(
     q: str,
     page: int,
     page_size: int,
+    operator: str = "",
 ) -> dict[str, Any]:
+    cash_query = select(CashRegisterSession).where(
+        CashRegisterSession.closed_at >= start.isoformat(),
+        CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
+    )
+    if operator:
+        cash_query = cash_query.where(CashRegisterSession.operator == operator)
     sessions = session.exec(
-        select(CashRegisterSession)
-        .where(
-            CashRegisterSession.closed_at >= start.isoformat(),
-            CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
-        )
-        .order_by(CashRegisterSession.closed_at.desc())
+        cash_query.order_by(CashRegisterSession.closed_at.desc())
     ).all()
     if report == "sessions":
         raise ValueError("unknown_report")

@@ -91,6 +91,9 @@
           @update:endDate="onEndDate"
           @change="handleDateChange"
         />
+        <AppButton variant="secondary" size="md" @click="setToday">
+          {{ $tv("Hoy") }}
+        </AppButton>
         <button
           type="button"
           class="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-secondary transition-colors hover:bg-surface-raised hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
@@ -195,6 +198,8 @@
         row-key="id"
         :min-width="tableMinWidth"
         :empty-text="text.noData"
+        :is-row-active="isReportRowActive"
+        @row-click="handleReportRowClick"
       >
         <template
           v-for="col in tableColumns"
@@ -254,6 +259,12 @@
       <span>{{ text.updatedAt }}: {{ updatedAt || '—' }}</span>
     </div>
 
+    <ShiftFlowModal
+      :visible="shiftFlowVisible"
+      :shift-id="shiftFlowId"
+      @close="shiftFlowVisible = false"
+    />
+
     <ExportDialog
       :visible="currentExportVisible"
       :title="text.exportCurrentTitle"
@@ -299,6 +310,7 @@ import StatusBadge from "./ui/StatusBadge.vue";
 import AppButton from "./ui/AppButton.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import ReportExportCenter from "./ReportExportCenter.vue";
+import ShiftFlowModal from "./reports/ShiftFlowModal.vue";
 
 const { currentLang } = useI18n();
 const { hasPermission } = usePermissions();
@@ -602,6 +614,8 @@ const search = ref("");
 const operatorFilter = ref("");
 const operatorList = ref([]);
 const remoteCatalog = ref({});
+const shiftFlowVisible = ref(false);
+const shiftFlowId = ref(null);
 const page = ref(1);
 const pageSize = 50;
 const isLoading = ref(false);
@@ -625,9 +639,7 @@ const exportCenterVisible = ref(false);
 let requestSeq = 0;
 
 const showOperatorFilter = computed(
-  () =>
-    currentSection.value === "sales" &&
-    ["items", "orders"].includes(currentReport.value),
+  () => ["sales", "cash"].includes(currentSection.value),
 );
 const operatorOptions = computed(() => {
   const values = [...operatorList.value];
@@ -835,6 +847,42 @@ function changePage(next) {
   loadReport(false);
 }
 
+const isReportRowActive = (row) => {
+  if (!shiftFlowVisible.value || currentSection.value !== "cash") return false;
+  if (!["sessions", "audit"].includes(currentReport.value)) return false;
+  return String(row?.id ?? "") === String(shiftFlowId.value ?? "");
+};
+
+function handleReportRowClick(row) {
+  if (!row) return;
+  if (
+    currentSection.value === "sales" &&
+    currentReport.value === "sellers" &&
+    row.operator
+  ) {
+    operatorFilter.value = row.operator;
+    selectSubreport("items");
+    return;
+  }
+  if (currentSection.value !== "cash") return;
+  if (currentReport.value === "by_cashier" && row.operator) {
+    operatorFilter.value = row.operator;
+    selectSubreport("sessions");
+    return;
+  }
+  if (["sessions", "audit"].includes(currentReport.value) && row.id) {
+    shiftFlowId.value = row.id;
+    shiftFlowVisible.value = true;
+  }
+}
+
+function setToday() {
+  const iso = todayIso();
+  startDate.value = iso;
+  endDate.value = iso;
+  handleDateChange();
+}
+
 let operatorSeq = 0;
 async function loadOperators() {
   if (!showOperatorFilter.value) {
@@ -848,7 +896,7 @@ async function loadOperators() {
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
     const res = await apiFetch(
-      `/api/reports/center/sales/operators?${params.toString()}`,
+      `/api/reports/center/${currentSection.value}/operators?${params.toString()}`,
     );
     if (!res.ok || seq !== operatorSeq) return;
     const payload = await res.json();
@@ -864,7 +912,11 @@ function handleOperatorChange(value) {
   loadReport(true);
 }
 
-watch([showOperatorFilter, startDate, endDate], loadOperators, { immediate: true });
+watch(
+  [showOperatorFilter, currentSection, startDate, endDate],
+  loadOperators,
+  { immediate: true },
+);
 
 async function loadReport(resetPage = false) {
   if (!currentSection.value) return;
@@ -1159,7 +1211,7 @@ async function downloadReport(section, exportLang, format) {
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
     if (section !== "all" && search.value.trim()) params.set("q", search.value.trim());
-    if (section === "sales" && operatorFilter.value) {
+    if (["sales", "cash"].includes(section) && operatorFilter.value) {
       params.set("operator", operatorFilter.value);
     }
     if (section === currentSection.value && isAnalysisSection.value && currentReport.value && !isDetailReport.value) {

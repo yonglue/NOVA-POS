@@ -47,6 +47,7 @@
 | POST | `/api/pos/shifts/current/close` | 关班：后端重算理论账、写实盘、差异授权、锁定 |
 | GET | `/api/pos/shifts` | 班次历史；支持日期/状态筛选 |
 | GET | `/api/pos/shifts/{id}/summary` | 指定班次理论账 |
+| GET | `/api/pos/shifts/{id}/flow` | 班次逐笔流水 JSON（后台报表钻取弹窗）；权限同 `flow.pdf` |
 | GET | `/api/pos/shifts/{id}/flow.pdf` | 班次逐笔流水 PDF（销售/退款/回款/开支/现金流动）；`shift:report`，或收银员本人班次 |
 
 > 收银员只需 `pos:checkout` 即可开班、改期初、登记现金流动、查看本班次理论账和关班；历史列表、指定班次汇总与 PDF 仍要求 `shift:report`。关班有差额时必须填写 `authorized_by`。
@@ -123,8 +124,8 @@
 | GET | `/api/reports/dashboard-summary` | 报表中心汇总 |
 | GET | `/api/reports/trend-7days` | 趋势 |
 | GET | `/api/reports/daily-close` | 旧版自然日理论值（兼容）；班次关账请用 `/api/pos/shifts` |
-| GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据；销售明细支持 `operator` + 日期筛选，口径为已完成 + 之后退款的订单 |
-| GET | `/api/reports/center/{section}/operators` | 所选期间内实际有单据的操作员/收银员列表 |
+| GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据；`sales` 与 `cash` 全子报表支持 `operator` + 日期筛选，销售口径为已完成 + 之后退款的订单 |
+| GET | `/api/reports/center/{section}/operators` | 所选期间内实际有单据的操作员/收银员列表；`sales` 按销售单、`cash` 按关班记录 |
 | GET | `/api/export/reportes` | 报表导出；销售明细同样支持 `operator` 筛选 |
 | GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |
 | POST | `/api/import/parts` | 商品导入 |

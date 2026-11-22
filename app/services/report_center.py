@@ -605,13 +605,14 @@ def collect_section(
                 rows.append(row)
 
     elif section == "cash":
+        cash_query = select(CashRegisterSession).where(
+            CashRegisterSession.closed_at >= start.isoformat(),
+            CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
+        )
+        if operator:
+            cash_query = cash_query.where(CashRegisterSession.operator == operator)
         sessions = session.exec(
-            select(CashRegisterSession)
-            .where(
-                CashRegisterSession.closed_at >= start.isoformat(),
-                CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
-            )
-            .order_by(CashRegisterSession.closed_at.desc())
+            cash_query.order_by(CashRegisterSession.closed_at.desc())
         ).all()
         for cash_session in sessions:
             system_total, actual_total, difference = _cash_total(cash_session)

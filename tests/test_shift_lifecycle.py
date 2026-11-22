@@ -248,6 +248,7 @@ def test_cashier_cannot_print_another_operators_shift_flow(client: TestClient):
         username="cashier_bot", role="cashier", permissions=["pos:checkout"]
     )
     assert client.get(f"/api/pos/shifts/{shift_id}/flow.pdf").status_code == 403
+    assert client.get(f"/api/pos/shifts/{shift_id}/flow").status_code == 403
 
 
 def test_shift_flow_pdf_lists_sales_and_cash(client: TestClient, session: Session):
@@ -287,3 +288,8 @@ def test_shift_flow_pdf_lists_sales_and_cash(client: TestClient, session: Sessio
     assert "FLUJO DE CAJA DEL TURNO" in text
     assert "TK-FLOW-0001" in text
     assert "APERTURA" in text
+
+    payload = client.get(f"/api/pos/shifts/{shift_id}/flow").json()
+    assert payload["shift"]["id"] == shift_id
+    assert payload["flow"]["rows"][0]["type"] == "APERTURA"
+    assert any(row["reference"] == "TK-FLOW-0001" for row in payload["flow"]["rows"])

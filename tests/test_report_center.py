@@ -561,3 +561,25 @@ def test_sales_detail_totals_cover_all_pages(client, session):
     ).json()
     assert second_page["totals"]["revenue"] == 140.0
     assert next(k for k in second_page["kpis"] if k["key"] == "revenue")["value"] == 140.0
+
+
+def test_cash_reports_filter_by_cashier(client, session):
+    _seed_reports(session)
+    params = "start_date=2026-11-18&end_date=2026-11-18&lang=es"
+    sessions = client.get(
+        f"/api/reports/center/cash?operator=RPT-Cajero&{params}"
+    ).json()
+    assert sessions["total"] == 1
+    assert sessions["rows"][0]["operator"] == "RPT-Cajero"
+    assert sessions["rows"][0]["id"] > 0
+
+    other = client.get(
+        f"/api/reports/center/cash?operator=Otro&{params}"
+    ).json()
+    assert other["total"] == 0
+
+    by_cashier = client.get(
+        f"/api/reports/center/cash?report=by_cashier&operator=RPT-Cajero&{params}"
+    ).json()
+    assert by_cashier["total"] == 1
+    assert by_cashier["rows"][0]["operator"] == "RPT-Cajero"

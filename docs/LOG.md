@@ -15,6 +15,7 @@
 后台报表「Ventas > Transacciones por producto / Órdenes」新增收银员筛选与操作员下拉，可直接查某天某收银员的逐笔订单和商品行明细；当前报表导出同步继承 `operator` 条件。
 统一销售报表状态口径：保留 `COMPLETED` 与已全额退款的 `REFUNDED` 原单，待处理/取消订单不计入销售；商品明细新增状态列；退款单独展示，不再重复扣减。分页报表的 KPI/表尾合计改为按全周期计算；前端子报表目录改读后端 catalog，减少两边硬编码漂移。
 修复 `Caja` 弹窗 ESC：`DialogShell` 补 `erp-modal-content` 标记，POS ESC 优先关闭班次弹窗，并用 `modalOpenAtEsc` 防止同一次 ESC 继续触发退出确认。
+`Reportes > Caja` 接入统一筛选与钻取：四个子报表共享收银员与日期筛选，导出继承 `operator`；`Por cajero` 点行切到该收银员的 `Sesiones`，`Sesiones / Auditoría` 点行打开逐笔流水弹窗（JSON `flow` 端点，支持直接打印 A4）。`Ventas > Por vendedor` 点行则切到该销售员的商品明细。日期栏增加「Hoy」快捷按钮。
 
 ## 2026-11-22
 日结升级为多班次钱箱闭环：`CashRegisterSession` 增加 OPEN/CLOSED、期初备用金、授权差异；新增 `CashMovement`；订单/退款/开支/回款写 `shift_id`；POS 首单自动开班；关班后端重算理论账并锁定；回款保存原币/汇率/分拆快照；旧 `daily-close` 统一走 `compute_period_summary`；前端新增开班、备用金、现金流动、班次历史；新增 `tests/test_shift_lifecycle.py`。

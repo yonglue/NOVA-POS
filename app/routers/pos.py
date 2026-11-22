@@ -791,13 +791,9 @@ def create_shift_handover(
     }
 
 
-@router.get("/api/pos/shifts/{shift_id}/flow.pdf")
-def get_shift_flow_pdf(
-    shift_id: int,
-    session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
-):
-    """班次流水 A4：销售、退款、回款、开支、现金存取。收银员只能看本人班次。"""
+def _authorized_shift_flow(
+    shift_id: int, session: Session, actor: Actor
+) -> CashRegisterSession:
     record = session.get(CashRegisterSession, shift_id)
     if not record:
         raise HTTPException(status_code=404, detail="Cierre no encontrado")
@@ -807,8 +803,42 @@ def get_shift_flow_pdf(
         record.operator,
     }
     if not has_permission(actor, "shift:report") and not own_shift:
-        raise HTTPException(status_code=403, detail="No puede imprimir el turno de otro operador")
+        raise HTTPException(status_code=403, detail="No puede ver el turno de otro operador")
+    return record
 
+
+@router.get("/api/pos/shifts/{shift_id}/flow")
+def get_shift_flow(
+    shift_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
+):
+    """班次逐笔流水 JSON，供后台报表钻取。收银员只能看本人班次。"""
+    record = _authorized_shift_flow(shift_id, session, actor)
+    return {
+        "shift": {
+            "id": record.id,
+            "status": record.status,
+            "opened_at": record.opened_at,
+            "closed_at": record.closed_at,
+            "opened_by": record.opened_by,
+            "closed_by": record.closed_by,
+            "operator": record.operator,
+            "opening_float_usd": float(record.opening_float_usd or 0),
+            "opening_float_bs": float(record.opening_float_bs or 0),
+        },
+        "flow": build_shift_flow(session, record),
+    }
+
+
+@router.get("/api/pos/shifts/{shift_id}/flow.pdf")
+def get_shift_flow_pdf(
+    shift_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report")),
+):
+    """班次流水 A4：销售、退款、回款、开支、现金存取。收银员只能看本人班次。"""
+    record = _authorized_shift_flow(shift_id, session, actor)
     flow = build_shift_flow(session, record)
     pdf_path = os.path.join(UPLOAD_DIR, f"flujo_z_{record.id}.pdf")
     build_shift_flow_pdf(
