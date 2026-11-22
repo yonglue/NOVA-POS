@@ -1,10 +1,9 @@
 import { useI18n } from "../composables/useI18n";
 import { ref } from "vue";
 
-// 🚫 打印功能开关：暂停时改为 false（print-agent 归档于 .archive/print-agent/）
-// 恢复步骤：① .archive/print-agent/ 移回 print-agent/ ② app/main.py 两行取消注释
-//          ③ 本常量改为 true ④ PosView/QuotationView 的 autoPrintReceipt 移除早返回
-export const PRINT_ENABLED = false;
+// 本地打印代理开关（print-agent/，默认 ws://127.0.0.1:8899）
+// false 时前端只走浏览器打印；代理未启动/打印失败会自动降级。
+export const PRINT_ENABLED = true;
 
 // 全局单例状态
 const isConnected = ref(false);

@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-21 恢复本地打印代理（macOS 开发版）
+- 从历史恢复 `print-agent/`：WebSocket `127.0.0.1:8899` → `lp -o raw`，42 列 ESC/POS。
+- 去掉硬编码打印机名：启动时枚举 `lpstat -p`，优先匹配 `POS-80`，再模糊 `POS/thermal/80mm`；`agent.config.json` 可覆盖。
+- 前端 `PRINT_ENABLED=true`，收款后静默打印不弹系统框；代理失败时 toast + 降级浏览器打印。
+- 验证：本机识别 `Printer_POS_80`；`npm test` 与 WS 打印均成功；POS 页状态显示「Impresora conectada」。
+- 待办：Windows 适配器（node-thermal-printer）与安装包。
+
 ### 2026-11-21 新建账号改居中弹窗 + 员工档案 + Nómina 独立模块
 - `Nuevo usuario` 从右侧窄栏改为居中 `BaseModal`（`DialogShell` 新增 `2xl`/`3xl` 宽度档）：左栏账号 + 员工档案，右栏权限矩阵（搜索、只看已选、分组计数、角色切换防覆盖、显式重置模板）。
 - 账号表单校验：用户名失焦查重、密码 ≥8 位 + 确认、邮箱格式；脏数据关闭先确认。
