@@ -14,6 +14,7 @@ import {
   Truck,
   PauseCircle,
   ListRestart,
+  Lock,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { localize } from "../../composables/useI18n";
@@ -238,6 +239,18 @@ defineEmits([
         @click="$emit('open-quotations')"
       >
         {{ t.pos.quote }}
+      </AppButton>
+
+      <AppButton
+        variant="secondary"
+        size="sm"
+        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+        :icon="Lock"
+        :tooltip="$tv('Cierre de caja')"
+        data-testid="pos-shift-btn"
+        @click="$emit('open-shift')"
+      >
+        {{ $tv('Caja') }}
       </AppButton>
 
       <AppButton

@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-22（POS 班次补全）
+收银员只有 `pos:checkout`，后台不可见，因此把开班/备用金/现金流动/关班权限下放到收银端；POS 顶栏新增「Caja」入口和 `PosShiftModal`，可在收银界面完成钱箱闭环；删除旧 `/shift-handover` 前端残留代码；补齐班次相关中西英词条；总 JS 体积上限从 700 KB 调整为 720 KB 以容纳新弹窗。
+
+## 2026-11-22
+日结升级为多班次钱箱闭环：`CashRegisterSession` 增加 OPEN/CLOSED、期初备用金、授权差异；新增 `CashMovement`；订单/退款/开支/回款写 `shift_id`；POS 首单自动开班；关班后端重算理论账并锁定；回款保存原币/汇率/分拆快照；旧 `daily-close` 统一走 `compute_period_summary`；前端新增开班、备用金、现金流动、班次历史；新增 `tests/test_shift_lifecycle.py`。
+
 ### 2026-11-21 恢复本地打印代理（macOS 开发版）
 - 从历史恢复 `print-agent/`：WebSocket `127.0.0.1:8899` → `lp -o raw`，42 列 ESC/POS。
 - 去掉硬编码打印机名：启动时枚举 `lpstat -p`，优先匹配 `POS-80`，再模糊 `POS/thermal/80mm`；`agent.config.json` 可覆盖。
@@ -278,9 +284,6 @@ Tostiyk ERP → TOS ERP；DB 改名；SW 缓存 `tos-erp-*`
 保留兼容：加密盐、数据目录、PrintAgent.exe、localStorage/IndexedDB
 新增：AR/AP 账龄、payment_terms、智能补货、分页跳页
 修复：报价转收银 client_id 丢失、defineEmits 白屏、ESC 冒泡、E2E 商品初始化
-
-## 2026-11-22
-日结升级为多班次钱箱闭环：`CashRegisterSession` 增加 OPEN/CLOSED、期初备用金、授权差异；新增 `CashMovement`；订单/退款/开支/回款写 `shift_id`；POS 首单自动开班；关班后端重算理论账并锁定；回款保存原币/汇率/分拆快照；旧 `daily-close` 统一走 `compute_period_summary`；前端新增开班、备用金、现金流动、班次历史；新增 `tests/test_shift_lifecycle.py`。
 
 ### 2026-10-31
 PageHeader；emoji 清理 233 处；应付账单 + FIFO 反馈；PWA 版本感知；三档定价；条码 EAN-13；placeholder 语法盲区

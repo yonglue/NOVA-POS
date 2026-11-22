@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 FIRST_SCREEN_TOTAL_KB = 120
-ALL_JS_KB = 700
+ALL_JS_KB = 720
 ALL_CSS_KB = 120
 
 
