@@ -77,6 +77,7 @@ async function expectModalContract(page, minWidth, maxWidth) {
   expect(Math.round(footerBox.x + footerBox.width - actionBox.x - actionBox.width)).toBeLessThanOrEqual(25);
   await expect(action).toHaveCSS('height', '40px');
   await expect(dialog.locator('button[aria-label="Cerrar"]')).not.toBeFocused();
+  return Math.round(dialogBox.width);
 }
 
 test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => {
@@ -241,25 +242,27 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await expect(selector).toHaveValue(cashier2Value);
   });
 
-  test('POS 弹窗合同：宽度档位、页脚右对齐、关闭按钮不抢焦点', async ({ page }) => {
+  test('POS 弹窗合同：统一宽度、页脚右对齐、关闭按钮不抢焦点', async ({ page }) => {
+    const widths = [];
     await login(page, CASHIER2, { pos: true });
 
     await page.click('[data-testid="pos-shift-btn"]');
-    await expectModalContract(page, 960, 1040);
+    widths.push(await expectModalContract(page, 920, 1000));
     await page.keyboard.press('Escape');
     await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
 
     await page.click('[data-testid="pos-history-btn"]');
-    await expectModalContract(page, 960, 1040);
+    widths.push(await expectModalContract(page, 920, 1000));
     await page.keyboard.press('Escape');
     await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
 
     await page.click('[data-testid="pos-overdue-btn"]');
-    await expectModalContract(page, 760, 840);
+    widths.push(await expectModalContract(page, 920, 1000));
     await page.keyboard.press('Escape');
     await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
 
     await page.locator('button[title*="Atajos"]').click();
-    await expectModalContract(page, 760, 840);
+    widths.push(await expectModalContract(page, 920, 1000));
+    expect(new Set(widths).size).toBe(1);
   });
 });

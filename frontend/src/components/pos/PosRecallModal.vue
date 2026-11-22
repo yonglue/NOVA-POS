@@ -39,7 +39,7 @@ watch(
   <BaseModal
     :visible="visible"
     :title="tExt.recallTitle + ' (' + heldOrders.length + ')'"
-    size="reference"
+    size="standard"
     body-class="p-0"
     @update:visible="$emit('update:visible', $event)"
   >

@@ -3,7 +3,7 @@
   <BaseModal
     :visible="visible"
     :title="tExt.title"
-    size="workspace"
+    size="standard"
     body-class="p-0"
     data-testid="pos-history-modal"
     @update:visible="$emit('update:visible', $event)"

@@ -116,7 +116,7 @@ const props = defineProps({
     default: "center",
     validator: (value) => ["center", "right"].includes(value),
   },
-  size: { type: String, default: "md" }, // sm | md | lg | xl | 2xl | 3xl | compact | form | reference | workspace
+  size: { type: String, default: "md" }, // sm | md | lg | xl | 2xl | 3xl | compact | standard
   icon: { type: [String, Object, Function], default: "" },
   overlay: { type: Boolean, default: true },
   closable: { type: Boolean, default: true },
@@ -145,9 +145,7 @@ const sizeClass = computed(
       "2xl": "max-w-6xl",
       "3xl": "max-w-7xl",
       compact: "max-w-[30rem]",
-      form: "max-w-[40rem]",
-      reference: "max-w-[50rem]",
-      workspace: "max-w-[64rem]",
+      standard: "max-w-[60rem]",
     })[props.size] || "max-w-lg",
 );
 

@@ -3,7 +3,7 @@
   <BaseModal
     :visible="visible"
     :title="tExt.title"
-    size="reference"
+    size="standard"
     body-class="p-6"
     @update:visible="$emit('update:visible', $event)"
     @close="$emit('close')"

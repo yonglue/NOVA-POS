@@ -257,7 +257,7 @@ const closeModal = () => emit("update:visible", false);
   <BaseModal
     :visible="visible"
     :title="$tv('Caja y turnos')"
-    size="workspace"
+    size="standard"
     body-class="p-0"
     @close="closeModal"
   >

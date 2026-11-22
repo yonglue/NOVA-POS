@@ -3,7 +3,7 @@
   <BaseModal
     :visible="visible"
     :title="$tv('Cuentas por cobrar vencidas')"
-    size="reference"
+    size="standard"
     @update:visible="$emit('update:visible', $event)"
   >
     <div class="flex flex-col gap-5">
