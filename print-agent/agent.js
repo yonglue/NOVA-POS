@@ -5,8 +5,8 @@
  * 本代理负责把数据排成 42 列 ESC/POS 文本，再送入本机打印队列。
  * 浏览器本身无法静默打印，这个常驻小服务就是补这一块。
  *
- * 当前实现：macOS（lp -o raw）。Windows 适配器留了接口，后续接
- * node-thermal-printer，协议和前端完全一致。
+ * 当前实现：macOS 用 lp -o raw；Windows 用 Winspool RAW 队列
+ * （windows/raw-print.ps1），两端共用同一份 ESC/POS 渲染结果。
  */
 const { WebSocketServer } = require("ws");
 const fs = require("fs");
@@ -14,6 +14,34 @@ const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const iconv = require("iconv-lite");
+const util = require("util");
+
+const LOG_FILE = path.join(__dirname, "agent.log");
+const PID_FILE = path.join(__dirname, "agent.pid");
+
+// 自启动后没有控制台，日志同时写文件，便于现场排查。
+function appendLog(level, args) {
+  const text = `${new Date().toISOString()} [${level}] ${util.format(...args)}\n`;
+  try {
+    if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 1024 * 1024) {
+      fs.renameSync(LOG_FILE, `${LOG_FILE}.1`);
+    }
+    fs.appendFileSync(LOG_FILE, text);
+  } catch {
+    // 日志目录不可写时不能影响打印主流程。
+  }
+}
+
+const stdoutLog = console.log.bind(console);
+const stderrLog = console.error.bind(console);
+console.log = (...args) => {
+  stdoutLog(...args);
+  appendLog("INFO", args);
+};
+console.error = (...args) => {
+  stderrLog(...args);
+  appendLog("ERROR", args);
+};
 
 const DEFAULT_CONFIG = {
   port: 8899,
@@ -327,6 +355,24 @@ if (process.argv.includes("--print-test")) {
     process.exit(1);
   }
 } else {
+  try {
+    fs.writeFileSync(PID_FILE, String(process.pid));
+  } catch (err) {
+    console.error(`⚠️  无法写入 agent.pid: ${err.message}`);
+  }
+  const removePidFile = () => {
+    try {
+      if (fs.readFileSync(PID_FILE, "utf8").trim() === String(process.pid)) fs.unlinkSync(PID_FILE);
+    } catch {}
+  };
+  process.on("exit", removePidFile);
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+      removePidFile();
+      process.exit(0);
+    });
+  }
+
   const printer = resolvePrinter();
   const wss = new WebSocketServer({ host: "127.0.0.1", port: Number(CONFIG.port) });
   console.log(`🚀 TOS print-agent ws://127.0.0.1:${CONFIG.port}`);

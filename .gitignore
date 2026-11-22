@@ -108,3 +108,9 @@ dist/
 /release/
 deploy/redist/*.exe
 build_setup/
+
+# print-agent runtime files
+print-agent/agent.log
+print-agent/agent.log.1
+print-agent/agent.pid
+print-agent/node/
