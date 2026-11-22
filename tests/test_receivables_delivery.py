@@ -6,7 +6,7 @@ import pymupdf
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from app.models import Client, Order, OrderItem, SystemSettings
+from app.models import Client, Order, OrderItem, SystemSettings, _VENEZUELA_TZ
 from app.services.receivables import overdue_summary
 
 
@@ -32,7 +32,11 @@ def _order(session: Session, client: Client, no: str, total: float, paid: float,
         status=status,
         payment_status="PAID" if paid >= total else ("PARTIAL" if paid > 0 else "UNPAID"),
         paid_amount_usd=paid,
-        due_date=datetime.now() + timedelta(days=due_days) if due_days is not None else None,
+        due_date=(
+            datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) + timedelta(days=due_days)
+            if due_days is not None
+            else None
+        ),
     )
     session.add(order)
     session.commit()

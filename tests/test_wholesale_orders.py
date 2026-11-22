@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 import pymupdf
 from sqlmodel import Session, select
 
-from app.models import Client, Order, Product
+from app.models import Client, Order, Product, _VENEZUELA_TZ
 
 
 def _setup(session: Session) -> tuple[Product, Client]:
@@ -79,9 +79,8 @@ def test_wholesale_order_overrides_terms_and_stores_delivery(
     assert data["delivery_date"] == "2026-11-25"
     assert data["delivery_address"] == "Av. Principal 123"
     assert data["client_ref"] == "PO-8891"
-    expected_due = (datetime.now().date() + timedelta(days=60)).isoformat()
-    # 允许时区导致的 1 天误差
-    assert data["due_date"] in (expected_due, (date.today() + timedelta(days=60)).isoformat())
+    expected_due = (datetime.now(_VENEZUELA_TZ).date() + timedelta(days=60)).isoformat()
+    assert data["due_date"] == expected_due
 
     session.expire_all()
     order = session.exec(select(Order).where(Order.order_no == data["order_no"])).first()

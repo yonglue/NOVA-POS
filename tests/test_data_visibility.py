@@ -8,7 +8,7 @@ from sqlmodel import Session
 
 from app.deps import Actor, get_current_actor
 from app.main import app
-from app.models import Order, OrderItem, Product, PurchaseOrder, Supplier
+from app.models import Order, OrderItem, Product, PurchaseOrder, Supplier, _VENEZUELA_TZ
 
 
 def _act_as(actor: Actor) -> None:
@@ -43,7 +43,7 @@ def test_dashboard_staff_has_no_profit_or_inventory_cost(
             base_amount_usd=20,
             status="COMPLETED",
             payment_status="PAID",
-            created_at=datetime.now(),
+            created_at=datetime.now(_VENEZUELA_TZ).replace(tzinfo=None),
         )
     )
     session.commit()
@@ -141,7 +141,7 @@ def test_pos_order_items_cost_masked_for_cashier(client: TestClient, session: Se
         base_amount_usd=20,
         status="COMPLETED",
         payment_status="PAID",
-        created_at=datetime.now(),
+        created_at=datetime.now(_VENEZUELA_TZ).replace(tzinfo=None),
     )
     session.add(order)
     session.flush()
@@ -260,7 +260,7 @@ def test_report_center_hides_cost_and_profit(client: TestClient, session: Sessio
         base_amount_usd=20,
         status="COMPLETED",
         payment_status="PAID",
-        created_at=datetime.now(),
+        created_at=datetime.now(_VENEZUELA_TZ).replace(tzinfo=None),
     )
     session.add(order)
     session.flush()
