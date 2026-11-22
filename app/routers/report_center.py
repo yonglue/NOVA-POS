@@ -15,14 +15,47 @@ from app.services.report_center import (
     actor_allowed,
     collect_section,
 )
-from app.services.data_visibility import sanitize_report_payload
+from app.services.data_visibility import can_read_cost, sanitize_report_payload
 from app.services.report_analysis import collect_analysis, get_catalog, list_report_operators
+from app.services.report_drill import get_product_movements
+from app.services.report_filters import build_filter_dict, get_filter_definitions
 
 router = APIRouter(tags=["报表中心"])
 
 
 def _actor_allowed(actor: Actor, section: str) -> bool:
     return actor_allowed(actor.role, actor.permissions, section)
+
+
+def _build_filters(
+    *,
+    operator: str = "",
+    supplier_id: Optional[int] = None,
+    status: str = "",
+    payment_status: str = "",
+    category: str = "",
+    brand: str = "",
+    stock_status: str = "",
+    client_type: str = "",
+    debt_status: str = "",
+    payment_method: str = "",
+    username: str = "",
+    action: str = "",
+) -> dict[str, str]:
+    return build_filter_dict(
+        operator=operator,
+        supplier_id=supplier_id,
+        status=status,
+        payment_status=payment_status,
+        category=category,
+        brand=brand,
+        stock_status=stock_status,
+        client_type=client_type,
+        debt_status=debt_status,
+        payment_method=payment_method,
+        username=username,
+        action=action,
+    )
 
 
 @router.get("/api/reports/available")
@@ -83,6 +116,54 @@ def get_report_operators(
     return {"section": section, "operators": operators}
 
 
+@router.get("/api/reports/center/inventory/{product_id}/movements")
+def get_inventory_movements(
+    product_id: int,
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
+    """库存报表钻取：指定商品的库存流水。"""
+    if not _actor_allowed(actor, "inventory"):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission=SECTION_PERMISSIONS["inventory"][0]),
+        )
+    data = get_product_movements(
+        session, product_id, include_costs=can_read_cost(actor)
+    )
+    if not data:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    return data
+
+
+@router.get("/api/reports/center/{section}/filters")
+def get_report_filters(
+    section: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    lang: str = Query("es"),
+    actor: Actor = Depends(get_current_actor),
+    session: Session = Depends(get_session),
+):
+    """报表筛选项：每个模块只返回自己的主筛选维度。"""
+    if section not in REPORT_SECTIONS:
+        raise HTTPException(status_code=404, detail="Report section not found")
+    if not _actor_allowed(actor, section):
+        raise HTTPException(
+            status_code=403,
+            detail=t("AUTH_PERMISSION_MISSING", permission=SECTION_PERMISSIONS[section][0]),
+        )
+    try:
+        filters = get_filter_definitions(
+            session, section, start_date=start_date, end_date=end_date, lang=lang
+        )
+    except ValueError as exc:
+        if str(exc) in ("invalid_start_date", "invalid_end_date"):
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        raise HTTPException(status_code=400, detail="Invalid report request")
+    return {"section": section, "filters": filters}
+
+
 @router.get("/api/reports/center/{section}")
 def get_report_center_section(
     section: str,
@@ -90,6 +171,17 @@ def get_report_center_section(
     end_date: Optional[str] = None,
     q: str = "",
     operator: str = "",
+    supplier_id: Optional[int] = None,
+    status: str = "",
+    payment_status: str = "",
+    category: str = "",
+    brand: str = "",
+    stock_status: str = "",
+    client_type: str = "",
+    debt_status: str = "",
+    payment_method: str = "",
+    username: str = "",
+    action: str = "",
     report: str = "",
     mode: str = "",
     page: int = Query(1, ge=1),
@@ -105,6 +197,21 @@ def get_report_center_section(
             status_code=403,
             detail=t("AUTH_PERMISSION_MISSING", permission=SECTION_PERMISSIONS[section][0]),
         )
+
+    filters = _build_filters(
+        operator=operator,
+        supplier_id=supplier_id,
+        status=status,
+        payment_status=payment_status,
+        category=category,
+        brand=brand,
+        stock_status=stock_status,
+        client_type=client_type,
+        debt_status=debt_status,
+        payment_method=payment_method,
+        username=username,
+        action=action,
+    )
 
     try:
         if report and report not in ("orders", "sessions"):
@@ -139,6 +246,7 @@ def get_report_center_section(
             end_date=end_date,
             q=q,
             operator=operator,
+            filters=filters,
             actor_permissions=actor.permissions,
             actor_role=actor.role,
         )

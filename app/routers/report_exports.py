@@ -10,6 +10,7 @@ from app.deps import Actor, get_current_actor
 from app.i18n import t
 from app.services.audit import log_action
 from app.services.report_export import build_multi_report_export, build_report_export
+from app.services.report_filters import build_filter_dict
 
 router = APIRouter(tags=["报表中心"])
 
@@ -23,12 +24,37 @@ def export_reportes(
     end_date: Optional[str] = None,
     q: str = "",
     operator: str = "",
+    supplier_id: Optional[int] = None,
+    status: str = "",
+    payment_status: str = "",
+    category: str = "",
+    brand: str = "",
+    stock_status: str = "",
+    client_type: str = "",
+    debt_status: str = "",
+    payment_method: str = "",
+    username: str = "",
+    action: str = "",
     report: str = "",
     mode: str = "",
     reports: str = "",
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
+    filters = build_filter_dict(
+        operator=operator,
+        supplier_id=supplier_id,
+        status=status,
+        payment_status=payment_status,
+        category=category,
+        brand=brand,
+        stock_status=stock_status,
+        client_type=client_type,
+        debt_status=debt_status,
+        payment_method=payment_method,
+        username=username,
+        action=action,
+    )
     try:
         if reports:
             response = build_multi_report_export(
@@ -40,6 +66,7 @@ def export_reportes(
                 end_date=end_date,
                 q=q,
                 operator=operator,
+                filters=filters,
                 mode=mode,
                 role=actor.role,
                 permissions=actor.permissions,
@@ -54,6 +81,7 @@ def export_reportes(
                 end_date=end_date,
                 q=q,
                 operator=operator,
+                filters=filters,
                 report=report,
                 mode=mode,
                 role=actor.role,

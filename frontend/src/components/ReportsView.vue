@@ -70,17 +70,19 @@
             @search="handleSearch"
           />
         </div>
-        <div v-if="showOperatorFilter" class="w-full sm:w-[200px]">
-          <BaseSelect
-            v-model="operatorFilter"
-            :options="operatorOptions"
-            :placeholder="text.allCashiers"
-            searchable
-            clearable
-            size="md"
-            @change="handleOperatorChange"
-          />
-        </div>
+        <template v-for="filter in filterDefs" :key="filter.key">
+          <div class="w-full sm:w-[190px]">
+            <BaseSelect
+              :model-value="activeFilters[filter.key] || ''"
+              :options="filterSelectOptions(filter)"
+              :placeholder="filter.all_label"
+              searchable
+              clearable
+              size="md"
+              @update:model-value="onFilterChange(filter.key, $event)"
+            />
+          </div>
+        </template>
         <BaseDateRange
           :start-date="startDate"
           :end-date="endDate"
@@ -148,6 +150,7 @@
           :data="topProductRows"
           row-key="id"
           min-width="min-w-[620px]"
+          @row-click="openTopProduct"
         />
         <div v-else class="px-4 py-10 text-center text-xs text-muted">{{ text.noTopProducts }}</div>
       </div>
@@ -265,6 +268,44 @@
       @close="shiftFlowVisible = false"
     />
 
+    <PurchaseOrderModal
+      :visible="purchaseModalVisible"
+      :order-id="purchaseOrderId"
+      @close="purchaseModalVisible = false"
+    />
+
+    <ProductMovementsModal
+      :visible="productModalVisible"
+      :product-id="productId"
+      @close="productModalVisible = false"
+    />
+
+    <RecordDetailModal
+      :visible="recordModalVisible"
+      :title="recordModalTitle"
+      :columns="tableColumns"
+      :row="recordModalRow"
+      @close="recordModalVisible = false"
+    />
+
+    <ClientStatementModal
+      v-model:visible="clientStatementVisible"
+      :client="selectedStatementClient"
+      :statement-data="clientStatementData"
+      :loading="clientStatementLoading"
+      :t-ext="{ generatedTime: $tv('Generado') }"
+      @download-pdf="downloadClientStatement"
+      @print="printClientStatement"
+    />
+
+    <SupplierUnpaidDocsModal
+      :visible="supplierDocsVisible"
+      :supplier="supplierDocsSupplier"
+      :data="supplierDocsData"
+      :loading="supplierDocsLoading"
+      @close="supplierDocsVisible = false"
+    />
+
     <ExportDialog
       :visible="currentExportVisible"
       :title="text.exportCurrentTitle"
@@ -311,6 +352,11 @@ import AppButton from "./ui/AppButton.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import ReportExportCenter from "./ReportExportCenter.vue";
 import ShiftFlowModal from "./reports/ShiftFlowModal.vue";
+import PurchaseOrderModal from "./reports/PurchaseOrderModal.vue";
+import ProductMovementsModal from "./reports/ProductMovementsModal.vue";
+import RecordDetailModal from "./reports/RecordDetailModal.vue";
+import ClientStatementModal from "./ClientStatementModal.vue";
+import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 
 const { currentLang } = useI18n();
 const { hasPermission } = usePermissions();
@@ -611,11 +657,26 @@ const currentMode = ref("");
 const startDate = ref(monthStart());
 const endDate = ref(todayIso());
 const search = ref("");
-const operatorFilter = ref("");
-const operatorList = ref([]);
+const filterDefs = ref([]);
+const activeFilters = ref({});
 const remoteCatalog = ref({});
 const shiftFlowVisible = ref(false);
 const shiftFlowId = ref(null);
+const purchaseModalVisible = ref(false);
+const purchaseOrderId = ref(null);
+const productModalVisible = ref(false);
+const productId = ref(null);
+const recordModalVisible = ref(false);
+const recordModalTitle = ref("");
+const recordModalRow = ref(null);
+const clientStatementVisible = ref(false);
+const clientStatementLoading = ref(false);
+const clientStatementData = ref(null);
+const selectedStatementClient = ref(null);
+const supplierDocsVisible = ref(false);
+const supplierDocsLoading = ref(false);
+const supplierDocsData = ref(null);
+const supplierDocsSupplier = ref(null);
 const page = ref(1);
 const pageSize = 50;
 const isLoading = ref(false);
@@ -638,19 +699,18 @@ const currentExportVisible = ref(false);
 const exportCenterVisible = ref(false);
 let requestSeq = 0;
 
-const showOperatorFilter = computed(
-  () => ["sales", "cash"].includes(currentSection.value),
-);
-const operatorOptions = computed(() => {
-  const values = [...operatorList.value];
-  if (operatorFilter.value && !values.includes(operatorFilter.value)) {
-    values.unshift(operatorFilter.value);
-  }
-  return [
-    { label: text.value.allCashiers, value: "" },
-    ...values.map((value) => ({ label: value, value })),
+function filterSelectOptions(filter) {
+  const current = activeFilters.value[filter.key] || "";
+  const options = [
+    { label: filter.all_label, value: "" },
+    ...(filter.options || []),
   ];
-});
+  if (current && !options.some((option) => option.value === current)) {
+    options.push({ label: current, value: current });
+  }
+  return options;
+}
+
 const currentTab = computed(() => availableTabs.value.find((tab) => tab.key === currentSection.value));
 function reportsFor(section) {
   const remote = remoteCatalog.value[section];
@@ -804,7 +864,8 @@ function selectSection(section) {
   loadCatalog(section);
   page.value = 1;
   search.value = "";
-  operatorFilter.value = "";
+  activeFilters.value = {};
+  filterDefs.value = [];
   loadReport(true);
 }
 
@@ -860,13 +921,35 @@ function handleReportRowClick(row) {
     currentReport.value === "sellers" &&
     row.operator
   ) {
-    operatorFilter.value = row.operator;
+    activeFilters.value = { ...activeFilters.value, operator: row.operator };
     selectSubreport("items");
+    return;
+  }
+  if (currentSection.value === "purchases" && row.id) {
+    purchaseOrderId.value = row.id;
+    purchaseModalVisible.value = true;
+    return;
+  }
+  if (currentSection.value === "inventory" && row.id) {
+    productId.value = row.id;
+    productModalVisible.value = true;
+    return;
+  }
+  if (currentSection.value === "clients" && row.id) {
+    openClientStatement(row);
+    return;
+  }
+  if (currentSection.value === "suppliers" && row.id) {
+    openSupplierDocs(row);
+    return;
+  }
+  if (["expenses", "audit"].includes(currentSection.value)) {
+    openRecordDetail(row);
     return;
   }
   if (currentSection.value !== "cash") return;
   if (currentReport.value === "by_cashier" && row.operator) {
-    operatorFilter.value = row.operator;
+    activeFilters.value = { ...activeFilters.value, operator: row.operator };
     selectSubreport("sessions");
     return;
   }
@@ -876,6 +959,91 @@ function handleReportRowClick(row) {
   }
 }
 
+function openRecordDetail(row) {
+  recordModalRow.value = row;
+  recordModalTitle.value = `${text.value.tabs[currentSection.value] || ""} · ${
+    row.order_no || row.po_no || row.name || row.id || ""
+  }`;
+  recordModalVisible.value = true;
+}
+
+async function openClientStatement(row) {
+  selectedStatementClient.value = { id: row.id, name: row.name };
+  clientStatementData.value = null;
+  clientStatementVisible.value = true;
+  clientStatementLoading.value = true;
+  try {
+    const [clientRes, statementRes] = await Promise.all([
+      apiFetch(`/api/clients/${row.id}`),
+      apiFetch(`/api/clients/${row.id}/statement-data`),
+    ]);
+    if (!clientRes.ok || !statementRes.ok) throw new Error("No se pudo cargar el estado de cuenta");
+    selectedStatementClient.value = await clientRes.json();
+    clientStatementData.value = await statementRes.json();
+  } catch (err) {
+    clientStatementVisible.value = false;
+    showToast(err?.message || text.value.exportFailed, "error");
+  } finally {
+    clientStatementLoading.value = false;
+  }
+}
+
+async function downloadClientStatement() {
+  const clientId = selectedStatementClient.value?.id;
+  if (!clientId) return;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}/statement`);
+    if (!res.ok) throw new Error("No se pudo descargar el PDF");
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `estado_cuenta_${clientId}.pdf`;
+    link.click();
+    setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+  } catch (err) {
+    showToast(err?.message || text.value.exportFailed, "error");
+  }
+}
+
+function printClientStatement() {
+  window.print();
+}
+
+async function openSupplierDocs(row) {
+  if (!hasAnyPermission(["financial:view", "procurement:pay"])) {
+    openRecordDetail(row);
+    return;
+  }
+  supplierDocsSupplier.value = row;
+  supplierDocsData.value = null;
+  supplierDocsVisible.value = true;
+  supplierDocsLoading.value = true;
+  try {
+    const params = new URLSearchParams({ as_of: endDate.value || todayIso() });
+    const res = await apiFetch(`/api/suppliers/aging-report?${params.toString()}`);
+    if (!res.ok) throw new Error("No se pudo cargar el estado de cuenta del proveedor");
+    const rows = await res.json();
+    supplierDocsData.value = Array.isArray(rows)
+      ? rows.find((item) => item.supplier_id === row.id) || null
+      : null;
+  } catch (err) {
+    supplierDocsVisible.value = false;
+    showToast(err?.message || text.value.exportFailed, "error");
+  } finally {
+    supplierDocsLoading.value = false;
+  }
+}
+
+function openTopProduct(row) {
+  if (!row?.oem && !row?.name) return;
+  if (!availableTabs.value.some((tab) => tab.key === "inventory")) return;
+  selectSection("inventory");
+  search.value = row.oem || row.name;
+  page.value = 1;
+  loadReport(true);
+}
+
 function setToday() {
   const iso = todayIso();
   startDate.value = iso;
@@ -883,38 +1051,51 @@ function setToday() {
   handleDateChange();
 }
 
-let operatorSeq = 0;
-async function loadOperators() {
-  if (!showOperatorFilter.value) {
-    operatorList.value = [];
-    operatorFilter.value = "";
-    return;
-  }
-  const seq = ++operatorSeq;
+let filterSeq = 0;
+async function loadFilters() {
+  const section = currentSection.value;
+  if (!section) return;
+  const seq = ++filterSeq;
   try {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ lang: lang.value });
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
     const res = await apiFetch(
-      `/api/reports/center/${currentSection.value}/operators?${params.toString()}`,
+      `/api/reports/center/${section}/filters?${params.toString()}`,
     );
-    if (!res.ok || seq !== operatorSeq) return;
+    if (!res.ok || seq !== filterSeq) return;
     const payload = await res.json();
-    operatorList.value = payload.operators || [];
+    const definitions = payload.filters || [];
+    filterDefs.value = definitions;
+    const next = {};
+    for (const definition of definitions) {
+      const current = activeFilters.value[definition.key];
+      if (current) next[definition.key] = current;
+    }
+    activeFilters.value = next;
   } catch (_) {
-    if (seq === operatorSeq) operatorList.value = [];
+    if (seq === filterSeq) {
+      filterDefs.value = [];
+      activeFilters.value = {};
+    }
   }
 }
 
-function handleOperatorChange(value) {
-  operatorFilter.value = value || "";
+function appendActiveFilters(params) {
+  for (const [key, value] of Object.entries(activeFilters.value)) {
+    if (value) params.set(key, value);
+  }
+}
+
+function onFilterChange(key, value) {
+  activeFilters.value = { ...activeFilters.value, [key]: value || "" };
   page.value = 1;
   loadReport(true);
 }
 
 watch(
-  [showOperatorFilter, currentSection, startDate, endDate],
-  loadOperators,
+  [currentSection, startDate, endDate, currentLang],
+  loadFilters,
   { immediate: true },
 );
 
@@ -933,9 +1114,7 @@ async function loadReport(resetPage = false) {
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
     if (search.value.trim()) params.set("q", search.value.trim());
-    if (showOperatorFilter.value && operatorFilter.value) {
-      params.set("operator", operatorFilter.value);
-    }
+    appendActiveFilters(params);
     if (isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
       params.set("report", currentReport.value);
       if (currentMode.value) params.set("mode", currentMode.value);
@@ -1164,6 +1343,7 @@ const topProductColumns = computed(() => [
 const topProductRows = computed(() =>
   (data.value.top_products || []).map((row, idx) => ({
     id: idx,
+    oem: row.oem || "",
     name: row.name || row.oem || "—",
     qty: formatInt(row.qty),
     amount: formatMoney(row.amount),
@@ -1190,7 +1370,7 @@ async function handleExportCenter({ targets, lang: exportLang, format, startDate
     if (exportStart) params.set("start_date", exportStart);
     if (exportEnd) params.set("end_date", exportEnd);
     if (exportMode) params.set("mode", exportMode);
-    if (operatorFilter.value) params.set("operator", operatorFilter.value);
+    appendActiveFilters(params);
     const ok = await apiDownload(
       `/api/export/reportes?${params.toString()}`,
       `TOS_Reportes_Seleccion.${format}`,
@@ -1211,9 +1391,7 @@ async function downloadReport(section, exportLang, format) {
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
     if (section !== "all" && search.value.trim()) params.set("q", search.value.trim());
-    if (["sales", "cash"].includes(section) && operatorFilter.value) {
-      params.set("operator", operatorFilter.value);
-    }
+    if (section === currentSection.value) appendActiveFilters(params);
     if (section === currentSection.value && isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
       params.set("report", currentReport.value);
       if (currentMode.value) params.set("mode", currentMode.value);
@@ -1228,3 +1406,24 @@ async function downloadReport(section, exportLang, format) {
   }
 }
 </script>
+
+
+<style>
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #statement-print-area,
+  #statement-print-area * {
+    visibility: visible;
+  }
+  #statement-print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 20px;
+    background: white;
+  }
+}
+</style>

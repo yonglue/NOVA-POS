@@ -1,0 +1,67 @@
+"""报表行钻取服务：商品库存流水等只读数据。"""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from sqlalchemy import or_
+from sqlmodel import Session, select
+
+from app.models import InventoryTransaction, Product
+
+
+def get_product_movements(
+    session: Session, product_id: int, *, include_costs: bool = True
+) -> Optional[dict[str, Any]]:
+    product = session.get(Product, product_id)
+    if not product:
+        return None
+    rows = session.exec(
+        select(InventoryTransaction)
+        .where(
+            or_(
+                InventoryTransaction.part_id == product_id,
+                InventoryTransaction.part_oem == product.oem,
+            )
+        )
+        .order_by(InventoryTransaction.timestamp.desc(), InventoryTransaction.id.desc())
+    ).all()
+    payload_rows = []
+    for row in rows:
+        item = {
+            "id": row.id,
+            "timestamp": row.timestamp,
+            "type": row.type,
+            "quantity": int(row.quantity or 0),
+            "balance_after": row.balance_after,
+            "customer_or_supplier": row.customer_or_supplier or "",
+            "reason": row.reason or "",
+            "operator": row.operator or "",
+        }
+        if include_costs:
+            item["unit_price"] = round(float(row.unit_price or 0), 2)
+            item["total_amount"] = round(float(row.total_amount or 0), 2)
+        payload_rows.append(item)
+
+    if include_costs:
+        total_in = sum(row["quantity"] for row in payload_rows if row["type"] in ("IN", "PURCHASE_RECEIVE"))
+        total_out = sum(-row["quantity"] for row in payload_rows if row["type"] not in ("IN", "PURCHASE_RECEIVE"))
+    else:
+        total_in = total_out = 0
+
+    return {
+        "product": {
+            "id": product.id,
+            "oem": product.oem,
+            "name": product.name,
+            "brand": product.brand,
+            "category": product.category,
+            "stock": int(product.stock or 0),
+            "min_stock": int(product.min_stock or 0),
+            "is_active": bool(product.is_active),
+        },
+        "rows": payload_rows,
+        "total": len(payload_rows),
+        "total_in": total_in,
+        "total_out": total_out,
+    }

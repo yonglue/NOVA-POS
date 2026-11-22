@@ -87,6 +87,7 @@
 | PUT | `/api/purchase-orders/{id}/cancel` | 取消采购单 |
 | POST | `/api/purchase-orders/{id}/receive` | 收货 |
 | GET | `/api/purchase-orders/{id}/pdf` | 采购单 A4 PDF |
+| GET | `/api/purchase-orders/{id}` | 采购单 JSON 明细（报表行钻取，金额受成本权限裁剪） |
 
 ## 客户 / 应收
 
@@ -124,9 +125,11 @@
 | GET | `/api/reports/dashboard-summary` | 报表中心汇总 |
 | GET | `/api/reports/trend-7days` | 趋势 |
 | GET | `/api/reports/daily-close` | 旧版自然日理论值（兼容）；班次关账请用 `/api/pos/shifts` |
-| GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据；`sales` 与 `cash` 全子报表支持 `operator` + 日期筛选，销售口径为已完成 + 之后退款的订单 |
+| GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据；支持 `operator,supplier_id,status,payment_status,category,brand,stock_status,client_type,debt_status,payment_method,username,action`，销售口径为已完成 + 之后退款的订单 |
 | GET | `/api/reports/center/{section}/operators` | 所选期间内实际有单据的操作员/收银员列表；`sales` 按销售单、`cash` 按关班记录 |
-| GET | `/api/export/reportes` | 报表导出；销售明细同样支持 `operator` 筛选 |
+| GET | `/api/reports/center/{section}/filters` | 当前模块的筛选定义与选项（采购/库存/客户/供应商/支出/审计各自的主筛选维度） |
+| GET | `/api/reports/center/inventory/{product_id}/movements` | 商品库存流水（报表行钻取；无成本权限时隐藏成本与金额） |
+| GET | `/api/export/reportes` | 报表导出；与列表共用同一组筛选参数，导出继承当前筛选 |
 | GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |
 | POST | `/api/import/parts` | 商品导入 |
 | GET/POST | `/api/import/template/...`、`/api/import/clients`、`/api/import/suppliers` | 导入模板与客户/供应商导入 |

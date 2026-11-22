@@ -9,6 +9,7 @@ from app.models import (
     CashRegisterSession,
     Client,
     Expense,
+    InventoryTransaction,
     Order,
     OrderItem,
     Product,
@@ -583,3 +584,110 @@ def test_cash_reports_filter_by_cashier(client, session):
     ).json()
     assert by_cashier["total"] == 1
     assert by_cashier["rows"][0]["operator"] == "RPT-Cajero"
+
+
+def test_report_filters_options_and_rows(client, session):
+    _seed_reports(session)
+    params = "start_date=2026-11-01&end_date=2026-11-30&lang=es"
+
+    purchase_filters = client.get(
+        f"/api/reports/center/purchases/filters?{params}"
+    ).json()["filters"]
+    keys = {item["key"] for item in purchase_filters}
+    assert {"supplier_id", "status", "payment_status"} <= keys
+    supplier_filter = next(item for item in purchase_filters if item["key"] == "supplier_id")
+    supplier_id = supplier_filter["options"][0]["value"]
+
+    purchases = client.get(
+        f"/api/reports/center/purchases?supplier_id={supplier_id}&status=PARTIALLY_RECEIVED&{params}"
+    ).json()
+    assert purchases["total"] == 1
+    assert purchases["rows"][0]["supplier_id"] == int(supplier_id)
+    assert client.get(
+        f"/api/reports/center/purchases?status=RECEIVED&{params}"
+    ).json()["total"] == 0
+
+    inventory = client.get(
+        f"/api/reports/center/inventory?category=RPT&brand=RPT&stock_status=low&{params}"
+    ).json()
+    assert inventory["total"] == 0
+    assert client.get(
+        f"/api/reports/center/inventory?category=RPT&brand=RPT&{params}"
+    ).json()["total"] == 1
+
+    clients = client.get(
+        f"/api/reports/center/clients?client_type=Regular&debt_status=over_limit&{params}"
+    ).json()
+    assert clients["total"] == 1
+    assert client.get(
+        f"/api/reports/center/clients?debt_status=no_debt&{params}"
+    ).json()["total"] == 0
+
+    suppliers = client.get(
+        f"/api/reports/center/suppliers?debt_status=with_debt&{params}"
+    ).json()
+    assert suppliers["total"] == 1
+    assert client.get(
+        f"/api/reports/center/suppliers?debt_status=over_limit&{params}"
+    ).json()["total"] == 0
+
+    expenses = client.get(
+        f"/api/reports/center/expenses?category=RPT&payment_method=CASH_USD&{params}"
+    ).json()
+    assert expenses["total"] == 1
+    assert client.get(
+        f"/api/reports/center/expenses?category=RPT&payment_method=ZELLE&{params}"
+    ).json()["total"] == 0
+
+    audit = client.get(
+        f"/api/reports/center/audit?username=RPT&action=RPT_ACTION&{params}"
+    ).json()
+    assert audit["total"] == 1
+    assert client.get(
+        f"/api/reports/center/audit?action=OTHER&{params}"
+    ).json()["total"] == 0
+
+    csv_res = client.get(
+        f"/api/export/reportes?section=expenses&format=csv&category=RPT&{params}"
+    )
+    assert csv_res.status_code == 200
+    assert "RPT" in csv_res.text
+
+
+
+def test_report_drill_endpoints(client, session):
+    _seed_reports(session)
+    params = "start_date=2026-11-01&end_date=2026-11-30&lang=es"
+
+    purchase = client.get(f"/api/reports/center/purchases?{params}").json()
+    po_id = purchase["rows"][0]["id"]
+    detail = client.get(f"/api/purchase-orders/{po_id}")
+    assert detail.status_code == 200
+    assert detail.json()["po_no"] == "RPT-PO-1"
+    assert detail.json()["supplier_name"] == "RPT Proveedor"
+
+    inventory = client.get(f"/api/reports/center/inventory?{params}").json()
+    product_id = inventory["rows"][0]["id"]
+    tx = InventoryTransaction(
+        part_id=product_id,
+        part_oem="RPT-OEM-1",
+        part_name="RPT Producto",
+        type="OUT",
+        quantity=1,
+        balance_after=9,
+        unit_price=20,
+        total_amount=20,
+        customer_or_supplier="RPT Cliente",
+        reason="RPT salida",
+        operator="RPT",
+    )
+    session.add(tx)
+    session.flush()
+    movements = client.get(f"/api/reports/center/inventory/{product_id}/movements")
+    assert movements.status_code == 200
+    body = movements.json()
+    assert body["product"]["oem"] == "RPT-OEM-1"
+    assert body["total"] == 1
+    assert body["rows"][0]["type"] == "OUT"
+    assert body["rows"][0]["quantity"] == 1
+    assert body["rows"][0]["unit_price"] == 20
