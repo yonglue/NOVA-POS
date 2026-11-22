@@ -46,7 +46,7 @@
 | Ventas | `Facturación` 开单（页面标题 `Detal`） | POS 收银、挂单、`Historial` |
 | Ventas | `Clientes` 客户 | 客户档案、欠款、收款、对账单 |
 | Ventas | `Cotizaciones` 报价单 | 待处理报价、历史报价、转销售 |
-| Ventas | `Cierre de Caja` 交班 | 日结现金、应收挂账、历史 Z 报告 |
+| Ventas | `Cierre de Caja` 交班 | 班次备用金、现金盘点、应收挂账、历史 ACTA |
 | Sistema | `Sistema` 系统设置 | 公司资料、BCV、**用户账号**、备份恢复、导入导出、打印、密码、版本 |
 | Sistema | `Auditoría` 操作日志 | 谁在什么时候做了什么 |
 
@@ -236,30 +236,39 @@ POS 收款面板用于现结。需要挂账时：
 - 可通过 WhatsApp 发送对账单。
 - 客户列表支持按日期范围看账龄和逾期。
 
-## 9. 交班 / 日结（Cierre de Caja）
+## 9. 交班 / 班次关账（Cierre de Caja）
 
-### 9.1 现金日结
+### 9.1 收银员开班与关班
 
-1. 选日期。
-2. 左列看系统理论账：销售额、退款、还款、费用、IVA、IGTF。
-3. 右列按通道填实际清点金额：USD 现金、Bs 现金、刷卡、Pago Móvil 等。
-4. 点 **“Usar sistema”** 可把系统金额带入，再按实际修改。
-5. 系统算差异：
-   - `Cuadrado` 平账
-   - `Sobrante` 长款
-   - `Faltante` 短款
-6. 有差异必须填授权人/参考，才能提交。
-7. 点提交后生成 **Cierre Z** 和 PDF 结班单。
+1. 在 POS 顶栏打开 **Caja**；没有 OPEN 班次时，填写 **Fondo USD / Fondo Bs** 期初备用金（可为 0），点 **“Abrir caja”** 开班。
+2. 第一笔销售仍会自动开本人班次作为兜底，但顶栏出现红点、弹窗提示 **Fondo pendiente**。关班前必须先补录期初备用金；未补录时后端返回 409，关班按钮不可用。
+3. 关班时左列显示 **从本班次开班到当前** 的系统理论账：销售额、退款、客户回款、费用、IVA、IGTF，以及现金流动。
+4. 右列按渠道填实际清点金额：USD 现金、Bs 现金、Pago Móvil、Card POS、Transferencia、Zelle、USDT。点 **“Usar sistema”** 可带入系统金额，再按实物修改。
+5. 系统实时计算差异：`Cuadrado` 平账、`Sobrante` 长款、`Faltante` 短款；有差异必须填写授权人/参考。
+6. 点 **“Confirmar y Cerrar Caja”** 后生成 **Cierre Z（ACTA de Cierre de Caja）** PDF，班次锁定。
+7. 一个收银员同一时间只能有一个 OPEN 钱箱。一天可以有多个 turno，每个 turno 各自一张 ACTA；当前没有单独的“每日汇总关账”动作，跨班汇总请看报表 **Caja**。
 
-同一天可以有多个 turno；已存在 Z 时会提示，但允许继续开新 turno。
+> 旧接口 `GET /api/reports/daily-close?date=` 仅保留为按自然日的兼容查询，不是关账动作，也不会生成 Z。
 
-### 9.2 应收挂账
+### 9.2 管理员后台代管
+
+后台 **Cierre de Caja** 的 **Turno abierto** 下拉列出所有 OPEN 班次。拥有 `shift:manage` 的管理员可以：
+
+- 选中某个收银员的钱箱，代补/修改期初备用金；
+- 代登记现金存入/取出；
+- 逐渠道盘点后代关班。
+
+代管不会改变钱箱归属：`operator` 仍是原收银员，`closed_by` 记录实际执行的管理员；补备用金、现金流动、关班分别写 `SHIFT_*_PROXY` 审计。后台不能替收银员新开班，必须由收银员在本人 POS 开班并确认期初现金。
+
+### 9.3 应收挂账
 
 `Cuentas por Cobrar (Fiado)` 页看当天/历史挂账和收款情况，可核对未收金额。
 
-### 9.3 历史
+### 9.4 历史与报表
 
-`Historial` 页查所有 Z 记录，点开可看明细、重打 PDF。
+- POS 的 **Mis turnos** 查看本人历史班次、逐笔流水，并可打印流水 PDF。
+- 后台 **Caja** 报表可按收银员筛选，点班次行可钻取逐笔流水。
+- 后台 **Historial** 查全部关账记录，点开可看明细、重打 ACTA PDF。
 
 ## 10. 报表（Reportes）
 
@@ -299,7 +308,7 @@ POS 收款面板用于现结。需要挂账时：
 - 摘要、金额、币种、支付方式
 - 经办人
 
-费用会进入财务和日结，影响净利润。
+费用会进入财务账和班次关账，影响净利润。
 
 ## 12. 用户与权限（Sistema → `Usuarios` 页签）
 
@@ -404,7 +413,7 @@ npm test         # 打一张测试小票
 ## 16. 日常收尾清单
 
 - [ ] 当天销售单都已收款或正确挂账
-- [ ] 现金日结已做，差异有授权记录
+- [ ] 现金班次已关，差异有授权记录，ACTA 已归档
 - [ ] 采购收货数量已录，库存对得上
 - [ ] 客户欠款、供应商欠款无异常
 - [ ] 已生成当天备份

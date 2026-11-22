@@ -39,5 +39,21 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # 数据授权不自动回收：若管理员在升级后又手工调整过权限，回滚时无法区分。
-    pass
+    # 回滚到没有 shift:manage 的版本时，收回本迁移授予经理的该权限。
+    # 只动 role=manager 的 permissions_json，其他权限原样保留。
+    conn = op.get_bind()
+    rows = conn.execute(
+        sa.text("select id, permissions_json from staffuser where role = 'manager'")
+    ).fetchall()
+    for row_id, raw in rows:
+        try:
+            permissions = json.loads(raw) if raw else []
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(permissions, list) or "shift:manage" not in permissions:
+            continue
+        permissions = [permission for permission in permissions if permission != "shift:manage"]
+        conn.execute(
+            sa.text("update staffuser set permissions_json = :permissions where id = :id"),
+            {"permissions": json.dumps(permissions, ensure_ascii=False), "id": row_id},
+        )

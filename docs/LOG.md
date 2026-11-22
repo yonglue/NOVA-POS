@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-22（班次关账文档与权限迁移回滚）
+收掉两处遗留口径：
+- `docs/USER_GUIDE.md` 第 9 节从旧“选日期做日结、生成 Cierre Z”改写为当前班次口径：收银员显式开班的期初备用金、首单自动开班待补、逐渠道实盘、差额授权、关班 ACTA，以及后台代管只能管理已存在 OPEN 班次。
+- 明确旧 `GET /api/reports/daily-close?date=` 仅是按自然日的兼容查询，不是关账动作；当前没有单独“每日汇总关账”，跨班汇总走报表 Caja。
+- 迁移 `c1d2e3f4a5b6` 的 `downgrade()` 从 no-op 改为移除 `role=manager` 的 `shift:manage`，保留其他权限不动。
+验证：临时 SQLite 跑 `upgrade head → 插入经理 → downgrade a8b9c0d1e2f3 → upgrade head`，权限从 `["shift:report"]` 变为追加 `shift:manage`，回滚后恢复为只剩 `shift:report`；后端全量测试通过。
+
 ## 2026-11-22（代管权限独立与代关 E2E）
 把后台 Caja 从“必须同时有报表权限”改成可独立使用：
 - `shift:manage` 现在可读 `GET /shifts/open`、`GET /shifts`、`GET /shifts/{id}/summary`、`GET /shifts/{id}/flow(.pdf)` 和 `GET /shift-records(.pdf)`；写操作仍只认 `shift:manage`。
