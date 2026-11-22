@@ -60,9 +60,8 @@ jobs:
           alembic upgrade head
           alembic check
 
-      - name: Backup & Restore Drill (DBA verification)
-        run: python scripts/drill_backup_restore.py
-
+      # 备份/恢复主流程由 tests/test_backup_download_pg.py 覆盖；
+      # 旧 drill_backup_restore.py 已在脚本瘦身中删除，不再单独跑破坏性演练。
       # 1) SQLite 冒烟：最快暴露语法/导入错误，同时验证 SQLite 兼容迁移
       - name: pytest (SQLite smoke)
         run: pytest tests/ -q -x

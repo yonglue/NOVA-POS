@@ -13,6 +13,7 @@
 - 恢复 `scripts/check_bundle_size.py`（快照时遗漏）；前端 `npm run build` 通过，gzip 首屏 49.5 KB / 全量 JS 692.9 KB，低于 120 / 700 上限。
 - 模型 6 个长文本字段显式使用 `Text`（商品/客户/供应商 `search_words`、采购备注与收货快照、订单送货地址），与既有迁移一致。
 - 新增迁移 `a7c1e3b5d9f2`：回填并收紧两张核销明细表的 `created_at`，清理冗余 `ix_cpa_effective` / `ix_spa_effective` 索引。
+- 移除 CI 中已失效的 `drill_backup_restore.py` 步骤（脚本已在瘦身中删除，备份恢复由 `tests/test_backup_download_pg.py` 覆盖）。
 - 验证：临时 PostgreSQL 从空库 `alembic upgrade head` 后 `alembic check` 返回 “No new upgrade operations detected”；后端全量 `334 passed, 4 skipped`。
 - 当前迁移 36 个，HEAD `a7c1e3b5d9f2`。
 
