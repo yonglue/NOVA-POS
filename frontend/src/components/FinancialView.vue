@@ -27,7 +27,7 @@
 
 
     <!-- 顶部核心指标卡片 -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-stretch">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 items-stretch">
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-accent">
         <div class="flex items-start justify-between gap-2">
           <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.revenue }}</p>
@@ -58,6 +58,17 @@
         <div class="mt-auto pt-4">
           <div data-testid="total-expenses" class="font-mono font-black text-danger text-2xl">{{ formatMoney(analytics.total_expenses_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }}</p>
+        </div>
+      </div>
+
+      <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-accent/40">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.payroll }}</p>
+          <span class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0"><UsersRound :size="18" /></span>
+        </div>
+        <div class="mt-auto pt-4">
+          <div data-testid="total-payroll" class="font-mono font-black text-accent text-2xl">{{ formatMoney(analytics.total_payroll_cost_usd) }}</div>
+          <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_payroll_cost_usd * bcvRate) }}</p>
         </div>
       </div>
 
@@ -232,6 +243,7 @@ import {
   Boxes,
   Wallet,
   Receipt,
+  UsersRound,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppEmptyState from "./ui/AppEmptyState.vue";
@@ -279,6 +291,7 @@ const tExt = computed(() => {
     revenue: "Ingresos Totales",
     cost: "Costo Total",
     expenses: "Gastos Diarios",
+    payroll: "Costo de Nómina",
     debt: "Cuentas por Cobrar",
     netProfit: "Utilidad Neta",
     paymentBreakdown: "Distribución de Pagos",
@@ -363,6 +376,7 @@ const analytics = ref({
   total_revenue_usd: 0,
   total_cost_usd: 0,
   total_expenses_usd: 0,
+  total_payroll_cost_usd: 0,
   total_debt_usd: 0,
   net_profit_usd: 0,
 });
@@ -383,6 +397,7 @@ const hasPaymentData = computed(() =>
 
 const rawOrders = ref([]);
 const rawExpenses = ref([]);
+const rawPayrollCosts = ref([]);
 const fixedDebt = ref(0);
 
 const now = new Date();
@@ -488,6 +503,7 @@ const dailyAuditList = computed(() => {
   };
 
   let totalExpenses = 0;
+  let legacyPayroll = 0;
   rawExpenses.value.forEach((e) => {
     const eDate = e.expense_date || "";
     if (eDate >= startDate.value && eDate <= endDate.value) {
@@ -495,7 +511,21 @@ const dailyAuditList = computed(() => {
         e.currency === "USD"
           ? Number(e.amount)
           : Number(e.amount) / Number(e.exchange_rate || 1);
-      totalExpenses += usdVal;
+      const coveredByPayroll = e.is_payroll_legacy && rawPayrollCosts.value.some((cost) => {
+        const start = cost.period_start || "";
+        const end = cost.period_end || "";
+        return start && end && eDate >= start && eDate <= end;
+      });
+      if (e.is_payroll_legacy && !coveredByPayroll) legacyPayroll += usdVal;
+      else if (!e.is_payroll_legacy) totalExpenses += usdVal;
+    }
+  });
+
+  let totalPayroll = legacyPayroll;
+  rawPayrollCosts.value.forEach((cost) => {
+    const costDate = cost.cost_date || cost.period_end || "";
+    if (costDate >= startDate.value && costDate <= endDate.value) {
+      totalPayroll += Number(cost.total_cost_usd || 0);
     }
   });
 
@@ -503,8 +533,9 @@ const dailyAuditList = computed(() => {
     total_revenue_usd: totalRev,
     total_cost_usd: totalCost,
     total_expenses_usd: totalExpenses,
+    total_payroll_cost_usd: totalPayroll,
     total_debt_usd: fixedDebt.value,
-    net_profit_usd: totalRev - totalCost - totalExpenses,
+    net_profit_usd: totalRev - totalCost - totalExpenses - totalPayroll,
   };
 
   return list;
@@ -526,6 +557,16 @@ const fetchFinancialData = async () => {
     const expRes = await apiFetch("/api/expenses");
     if (expRes.ok) {
       rawExpenses.value = await expRes.json();
+    }
+
+    const payrollRes = await apiFetch(
+      `/api/payroll/costs?start_date=${startDate.value}&end_date=${endDate.value}`,
+    );
+    if (payrollRes.ok) {
+      const payload = await payrollRes.json();
+      rawPayrollCosts.value = Array.isArray(payload) ? payload : [];
+    } else {
+      rawPayrollCosts.value = [];
     }
 
     const debtRes = await apiFetch("/api/clients/analytics/debt-summary");

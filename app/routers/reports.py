@@ -18,8 +18,18 @@ from sqlmodel import Session, select
 from sqlalchemy import func
 
 from app.database import get_session
+from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
 from app.deps import Actor, RequirePermission, RequireAnyPermission, get_current_actor
-from app.models import Product, Client, Expense, Order, OrderItem, ClientPaymentRecord, _VENEZUELA_TZ
+from app.models import (
+    Product,
+    Client,
+    Expense,
+    Order,
+    OrderItem,
+    ClientPaymentRecord,
+    PayrollCost,
+    _VENEZUELA_TZ,
+)
 from app.services.data_visibility import sanitize_financial_payload
 from app.services.fx import get_effective_rate
 from app.services.shift_summary import compute_period_summary
@@ -242,17 +252,33 @@ def get_financial_analytics(
 
     expenses_usd = float(session.execute(
         select(func.coalesce(func.sum(Expense.amount), 0.0))
-        .where(Expense.currency == "USD")
+        .where(Expense.currency == "USD", Expense.is_payroll_legacy == False)
     ).scalar_one())
     expenses_bs = float(session.execute(
         select(func.coalesce(
             func.sum(Expense.amount / func.nullif(Expense.exchange_rate, 0)), 0.0
-        )).where(Expense.currency != "USD")
+        )).where(Expense.currency != "USD", Expense.is_payroll_legacy == False)
     ).scalar_one())
     expenses = expenses_usd + expenses_bs
+    legacy_payroll = 0.0
+    covered_ranges = posted_cost_ranges(session)
+    legacy_rows = session.exec(
+        select(Expense).where(Expense.is_payroll_legacy == True)
+    ).all()
+    for row in legacy_rows:
+        if legacy_expense_covered(row.expense_date, covered_ranges):
+            continue
+        if (row.currency or "USD").upper() == "USD":
+            legacy_payroll += float(row.amount or 0)
+        else:
+            legacy_payroll += float(row.amount or 0) / float(row.exchange_rate or 1)
+    payroll_cost = float(session.execute(
+        select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
+        .where(PayrollCost.status == "POSTED")
+    ).scalar_one())
 
     gross = base - cost
-    net = gross - expenses
+    net = gross - expenses - payroll_cost - legacy_payroll
     margin = (gross / base * 100.0) if base > 0 else 0.0
 
     payload = {
@@ -270,6 +296,8 @@ def get_financial_analytics(
         "total_debt_usd": round(debt, 2),
         "total_debt_bs": round(debt * bcv, 2),
         "total_expenses_usd": round(expenses, 2),
+        "total_payroll_cost_usd": round(payroll_cost + legacy_payroll, 2),
+        "total_legacy_payroll_usd": round(legacy_payroll, 2),
         "net_profit_usd": round(net, 2),
         "order_count": int(order_count),
         "bcv_rate": bcv,

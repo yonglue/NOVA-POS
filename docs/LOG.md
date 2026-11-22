@@ -3,11 +3,55 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.5.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.8.3`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（历史工资费用归类）
+- `Expense` 新增 `is_payroll_legacy` 标记；迁移 `e2b3c4d5f6a7` 自动把 `Nómina`、`Salarios`、`Sueldo`、`工资` 等历史分类标记出来，保留原分类和金额，不删除记录。
+- 财务口径：历史工资费用不再计入 `total_expenses_usd`，改计入 `total_payroll_cost_usd`，并新增 `total_legacy_payroll_usd` 供核对；净利润只扣一次。
+- Caja 口径：历史工资费用仍按原支付方式扣现金/银行渠道，但单独归入 `total_payroll_usd`，不再混入日常费用。
+- `Gastos` 列表保留历史工资记录并显示“历史记录”标识；编辑成非工资分类时自动取消标记。
+- 迁移已在隔离 SQLite 用 `Nómina/Salarios/Sueldo/工资/Servicios` 样本验证 upgrade/downgrade，并应用到真实 PostgreSQL；真实库当前无历史费用，标记数为 0。
+- 新增按期间去重：历史工资费用日期落在已过账工资周期内时，不再重复计入工资成本；Finanzas 页面、后端财务分析和 XLSX/CSV/PDF 导出共用同一规则。现金支付仍保留在 Caja。
+- 新增去重测试：API 财务分析与 XLSX 导出均验证同期间只计 `PayrollCost` 一次。
+- 后端全量 `374 passed, 4 skipped`；前端构建通过，包体积 728.8 KB / 735 KB。
+
+## 2026-11-22（Gastos 移除工资分类）
+- `Gastos` 新增/编辑下拉移除 `Nómina` / `Salarios` 分类，新增入口提示工资应在 `Nómina` 登记。
+- 后端 `POST /api/expenses` 拒绝 `Nómina`、`Nomina`、`Salarios`、`Sueldo`、`工资` 等工资类分类；更新已有非工资费用时也不能改成工资类，防止绕过界面重复计入。历史工资类费用仍保留可查、可编辑。
+- 增加费用分类拒绝测试；全量后端与前端构建重新验证。
+
+## 2026-11-22（Nómina 第二层：权责发生制成本 + 法定项目 + 部分付款）
+把工资从“台账 + 付款状态”推进到专业财务闭环：
+- 新增 `PayrollConcept`：法定员工扣款与雇主缴费可配置，支持百分比/固定金额、工资总额/基本工资基数、基数上限、有效期和启停；建期时快照费率，后续改概念不回溯已建周期。
+- 新增 `PayrollItemDetail` 保存逐人概念计算快照；`PayrollItem` 增加 `manual_deductions`、`gross_salary`、`employer_contributions`、`total_cost`，`deductions` 改为“法定 + 手工”合计，付款状态增加 `PARTIAL`。
+- 审批 `DRAFT→APPROVED` 时按权责发生制过账 `PayrollCost`（工资总额 + 雇主缴费），只进 Finanzas 和财务导出；重开冲销当前版本，再次审批生成新版本。工资不再写 `Expense`，避免重复计入。
+- 新增 `PayrollPayment` 付款流水：支持部分付款、金额/付款方式/参考号，现金必须绑定本人 OPEN 班次并扣现金渠道，非现金扣对应渠道；全部员工付完才把期间置 `PAID`。付款方式统一规范为 `CASH_USD/CASH_BS/TRANSFER/PAGO_MOVIL/CARD/ZELLE/USDT`。
+- Finanzas 增加 `Costo de Nómina` KPI 与 `total_payroll_cost_usd`，净利润扣除工资成本；财务导出增加工资成本行。Caja 班次汇总增加 `total_payroll_usd`，净利润扣实际工资付款，日常费用仍单列。
+- Nómina 前端新增 **Conceptos** 页签，明细增加法定扣款、雇主缴费、企业总成本列和成本状态徽标；付款弹窗增加本次金额、付款方式下拉、`Neto/Pagado/Saldo` 摘要。
+- 工资单 PDF 增加 `Aportes`、`Costo total` 列和成本汇总。
+- 修复 `shift_summary` 净现金流在工资付款扣减时引用未初始化变量的运行时错误。
+- 迁移 `d9a5b3e7f2c4` 接在 `c8f4a2d6e1b3` 之后，已在隔离 SQLite 验证 upgrade/downgrade，并应用到本地 PostgreSQL 业务库，为当前单头。
+- 后端全量 `369 passed, 4 skipped`；前端构建通过，包体积预算调整到 735 KB（实际 728.1 KB）。
+
+## 2026-11-22（Nómina 建期选人 + 员工入口）
+- `POST /api/payroll/periods` 新增可选 `staff_ids`：只快照勾选员工；空数组、未知员工或未配置/失效档案返回 400。
+- `GET /api/payroll/profiles` 支持 `period_start`/`period_end`，返回 `eligible`，供建期弹窗按日期筛选可发薪员工。
+- 建期弹窗增加员工勾选、全选/取消全选、默认全选与无可用档案提示；档案页增加“Nuevo empleado”入口，跳转 `Sistema → Usuarios`。
+
+## 2026-11-22（Nómina 第一层：薪资档案、审批锁定、逐人付款）
+把 Nómina 从“全员 0 金额手填台账”推进到有来源、有审批、有付款状态的闭环：
+- 新增 `PayrollProfile`（`payroll_profile`）：薪资类型、默认金额、币种、发薪频率、付款方式、银行/账号/户名、生效/失效日期、启停、更新人/时间。新周期只快照启用且覆盖该期间的档案，默认金额直接带入。
+- `PayrollPeriod` 新增 `created_by`、`approved_by/at`、`paid_at`、`reopen_count/reason/by/at`；`PayrollItem` 新增档案快照字段与 `payment_status`、`paid_amount`、`paid_at/by`、`payment_reference`。
+- 审批拆成 `payroll:approve`，付款拆成 `payroll:pay`；`payroll:manage` 只负责档案和草稿。迁移把旧有 `payroll:manage` 账号一次性补上两个动作权限，之后可单独撤销。
+- `APPROVED` 锁定明细；重开必须填原因，已有付款禁止重开；逐人登记付款，全员付完期间自动 `PAID`。A4 工资单增加审批人、付款状态与已付人数。
+- 前端新增 **Perfiles salariales** 页签和编辑弹窗；周期详情改为审批/重开/逐人付款，草稿才可编辑。
+- 修复 Nómina 空白页根因验证：旧 8000 进程未加载 payroll 路由时返回 `200 {"error":"Not Found"}`，前端已补数组契约防御，避免整页 `.find` 崩溃；新增 Nómina 页面冒烟 E2E（默认套件 35 条）。
+- 迁移 `c8f4a2d6e1b3` 接在 `c1d2e3f4a5b6` 之后，保持 Alembic 单头；已应用到本地 PostgreSQL 业务库。
+验证：后端全量 `363 passed, 4 skipped`；前端构建与 bundle 检查通过；隔离 SQLite 的 Nómina smoke E2E `1 passed`；另用隔离库在真实浏览器完成“档案→建期→审批→逐人付款→期间自动 PAID”，接口回读 `reference=TRF-E2E-001`、`approved_by` 和 `paid_at` 均正确；真实业务库页面档案页签截图核对、Console 无报错。
 
 ## 2026-11-22（管理员代开班与日汇总 ACTA）
 按已确认的现金责任口径补两条完整链路：

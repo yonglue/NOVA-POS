@@ -51,7 +51,7 @@
               class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold border" 
               :class="getCategoryColorClass(item.category || currentExpense?.category)"
             >
-              {{ getCategoryLabel(item.category) }}
+              {{ getCategoryLabel(item.category) }}<span v-if="item.is_payroll_legacy"> · {{ $tv('Histórico') }}</span>
             </span>
           </template>
 
@@ -187,7 +187,7 @@
             <label class="block text-xs font-bold text-muted mb-1">{{ $tv('Categoría') }}</label>
             <select v-model="formData.category" class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2 text-sm outline-none focus:border-accent font-bold text-primary">
               <option value="Alquiler">{{ tExt.catRent }}</option>
-              <option value="Nómina">{{ tExt.catSalary }}</option>
+              <option v-if="isSalaryCategory(formData.category)" :value="formData.category">{{ tExt.catSalary }} · {{ $tv('Histórico') }}</option>
               <option value="Servicios">{{ tExt.catUtilities }}</option>
               <option value="Flete">{{ tExt.catLogistics }}</option>
               <option value="Impuestos">{{ tExt.catTaxes }}</option>
@@ -257,11 +257,11 @@
         class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent"
       >
         <option value="Alquiler">{{ t.expense_ext.rent }}</option>
-        <option value="Salarios">{{ t.expense_ext.salary }}</option>
         <option value="Servicios">{{ t.expense_ext.utilities }}</option>
         <option value="Logística">{{ t.expense_ext.logistics }}</option>
         <option value="Otros">{{ t.expense_ext.misc }}</option>
       </select>
+      <p class="mt-1 text-[11px] text-muted">{{ $tv('Los salarios se registran en Nómina, no en Gastos.') }}</p>
     </div>
     <div>
       <label
@@ -334,6 +334,14 @@
 <script setup>
 
 // 🌟 分类标签智能配色（适配深色模式）
+const isSalaryCategory = (value) => {
+  const normalized = String(value || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9\u4e00-\u9fff]/g, "");
+  return ["NOMINA", "NOMINAS", "SALARIO", "SALARIOS", "SUELDO", "SUELDOS", "工资", "薪资", "薪水"].includes(normalized);
+};
 const getCategoryColorClass = (category) => {
   const cat = String(category || "").toLowerCase();
   if (cat.includes("alquiler") || cat.includes("renta")) return "bg-accent/10 text-accent  border-transparent";
@@ -439,12 +447,18 @@ const getCategoryLabel = (cat) => {
   const map = {
     Alquiler: tExt.value.catRent,
     Nomina: tExt.value.catSalary,
+    Salarios: tExt.value.catSalary,
+    Salario: tExt.value.catSalary,
+    Sueldo: tExt.value.catSalary,
     Servicios: tExt.value.catUtilities,
     Flete: tExt.value.catLogistics,
     Varios: tExt.value.catMisc,
     Impuestos: tExt.value.catTaxes,
     "Alquiler": tExt.value.catRent,
     "Nómina": tExt.value.catSalary,
+    "Salarios": tExt.value.catSalary,
+    "Salario": tExt.value.catSalary,
+    "Sueldo": tExt.value.catSalary,
     "Servicios": tExt.value.catUtilities,
     "Flete": tExt.value.catLogistics,
     "Varios": tExt.value.catMisc,

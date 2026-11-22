@@ -684,6 +684,8 @@ const permissionGroups = computed(() => {
         { key: "transactions:history", label: localize("Historial de movimientos") },
         { key: "payroll:view", label: localize("Consultar nómina") },
         { key: "payroll:manage", label: localize("Gestionar nómina") },
+        { key: "payroll:approve", label: localize("Aprobar y reabrir nómina") },
+        { key: "payroll:pay", label: localize("Registrar pagos de nómina") },
       ],
     },
     {

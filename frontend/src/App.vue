@@ -248,6 +248,7 @@
 
           <PayrollView
             v-else-if="activeTab === 'payroll' && hasPermission('payroll:view')"
+            @navigate="handlePayrollNavigate"
           />
 
           <BackupView
@@ -257,6 +258,8 @@
                 hasPermission('db:maintenance') ||
                 hasPermission('users:manage'))
             "
+            :initial-tab="backupInitialTab"
+            @initial-tab-consumed="backupInitialTab = ''"
             @export-parts="exportPartsExcel"
             @import-parts="handleImportParts"
             @export-clients="exportClientsExcel"
@@ -688,6 +691,7 @@ const { hasPermission, getDefaultAllowedTab } = usePermissions();
 
 const { isPluginEnabled } = usePlugins();
 const activeTab = ref(getDefaultAllowedTab());
+const backupInitialTab = ref("");
 
 const REPORT_PERMISSIONS = [
   "financial:view",
@@ -898,6 +902,12 @@ const handleExitPos = () => {
 
 const checkAndSwitchTab = (tab) => {
   activeTab.value = tab;
+};
+
+const handlePayrollNavigate = ({ tab, sub } = {}) => {
+  if (!tab) return;
+  backupInitialTab.value = tab === "backup" ? sub || "" : "";
+  checkAndSwitchTab(tab);
 };
 
 const handleTabChange = (newTab) => {

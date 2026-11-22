@@ -2,7 +2,7 @@ from datetime import datetime
 
 from openpyxl import load_workbook
 
-from app.models import Client, Expense, Order, OrderItem
+from app.models import Client, Expense, Order, OrderItem, PayrollCost, PayrollPeriod
 
 
 def _seed_financial(session):
@@ -102,3 +102,45 @@ def test_financial_pdf_is_generated(client, session):
     assert res.headers["content-type"].startswith("application/pdf")
     assert res.content.startswith(b"%PDF-")
     assert "Informe_Ganancias_ES_" in res.headers["content-disposition"]
+
+
+def test_financial_export_dedupes_legacy_salary_inside_posted_period(client, session):
+    _seed_financial(session)
+    period = PayrollPeriod(
+        period_start="2026-02-01",
+        period_end="2026-02-28",
+        status="APPROVED",
+        cost_status="POSTED",
+        cost_total_usd=50,
+    )
+    session.add(period)
+    session.flush()
+    session.add(PayrollCost(
+        period_id=period.id,
+        status="POSTED",
+        total_cost_usd=50,
+        posted_by="test",
+    ))
+    session.add(Expense(
+        category="Nómina",
+        description="legacy salary duplicate",
+        amount=30,
+        currency="USD",
+        expense_date="2026-02-12",
+        is_payroll_legacy=True,
+    ))
+    session.commit()
+
+    res = client.get(
+        "/api/export/financial?start_date=2026-02-01&end_date=2026-02-28&lang=zh&format=xlsx"
+    )
+    assert res.status_code == 200
+    path = "/tmp/test_financial_export_dedupe.xlsx"
+    with open(path, "wb") as fh:
+        fh.write(res.content)
+    wb = load_workbook(path)
+    summary = wb["汇总"]
+    values = {row[0]: row[1:] for row in summary.iter_rows(min_row=1, values_only=True) if row[0]}
+    assert values["日常支出"][0] == 10
+    assert values["工资成本"][0] == 50
+    assert values["净利润"][0] == 0

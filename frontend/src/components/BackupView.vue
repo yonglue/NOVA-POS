@@ -497,7 +497,15 @@ import { usePermissions } from "../composables/usePermissions";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import UsersView from "./UsersView.vue";
 
-defineEmits(["export-parts", "export-clients", "download-db"]);
+const props = defineProps({
+  initialTab: { type: String, default: "" },
+});
+const emit = defineEmits([
+  "export-parts",
+  "export-clients",
+  "download-db",
+  "initial-tab-consumed",
+]);
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
@@ -880,7 +888,12 @@ const runCleanup = async () => {
 };
 
 onMounted(() => {
-  activeTab.value = tabs.value[0]?.key || "seguridad";
+  const requested = props.initialTab;
+  const initial = requested && tabs.value.some((tab) => tab.key === requested)
+    ? requested
+    : tabs.value[0]?.key || "seguridad";
+  activeTab.value = initial;
+  if (requested) emit("initial-tab-consumed");
   if (canSettings) fetchSettings();
   if (canDb) {
     fetchBackups();

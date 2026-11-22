@@ -15,7 +15,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
-from app.models import Client, Expense, Order, _VENEZUELA_TZ
+from app.models import Client, Expense, Order, PayrollCost, PayrollPeriod, _VENEZUELA_TZ
+from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
 from app.services.export_builder import normalize_lang
 from app.services.fx import get_effective_rate
 
@@ -34,6 +35,7 @@ LABELS = {
         "revenue": "Ingresos Totales",
         "cost": "Costo Total",
         "expenses": "Gastos Diarios",
+        "payroll": "Costo de Nómina",
         "debt": "Cuentas por Cobrar",
         "netProfit": "Utilidad Neta",
         "orders": "Órdenes",
@@ -59,6 +61,7 @@ LABELS = {
         "revenue": "总收入",
         "cost": "总成本",
         "expenses": "日常支出",
+        "payroll": "工资成本",
         "debt": "应收账款",
         "netProfit": "净利润",
         "orders": "订单数",
@@ -84,6 +87,7 @@ LABELS = {
         "revenue": "Total Revenue",
         "cost": "Total Cost",
         "expenses": "Daily Expenses",
+        "payroll": "Payroll Cost",
         "debt": "Accounts Receivable",
         "netProfit": "Net Profit",
         "orders": "Orders",
@@ -207,6 +211,7 @@ def collect_financial_report(
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
         .where(Expense.currency == "USD")
+        .where(Expense.is_payroll_legacy == False)
     ).one())
     expenses_bs = float(session.exec(
         select(func.coalesce(
@@ -215,8 +220,34 @@ def collect_financial_report(
         .where(Expense.expense_date >= start.isoformat())
         .where(Expense.expense_date <= end.isoformat())
         .where(Expense.currency != "USD")
+        .where(Expense.is_payroll_legacy == False)
     ).one())
     total_expenses = round(expenses + expenses_bs, 2)
+
+    legacy_payroll = 0.0
+    covered_ranges = posted_cost_ranges(session)
+    legacy_rows = session.exec(
+        select(Expense)
+        .where(Expense.expense_date >= start.isoformat())
+        .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.is_payroll_legacy == True)
+    ).all()
+    for row in legacy_rows:
+        if legacy_expense_covered(row.expense_date, covered_ranges):
+            continue
+        if (row.currency or "USD").upper() == "USD":
+            legacy_payroll += float(row.amount or 0)
+        else:
+            legacy_payroll += float(row.amount or 0) / float(row.exchange_rate or 1)
+    legacy_payroll = round(legacy_payroll, 2)
+
+    payroll_cost = float(session.exec(
+        select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
+        .join(PayrollPeriod, PayrollPeriod.id == PayrollCost.period_id)
+        .where(PayrollCost.status == "POSTED")
+        .where(PayrollPeriod.period_end >= start.isoformat())
+        .where(PayrollPeriod.period_start <= end.isoformat())
+    ).one())
 
     total_debt = float(session.exec(
         select(func.coalesce(func.sum(Client.debt), 0.0))
@@ -231,8 +262,10 @@ def collect_financial_report(
         "total_revenue_usd": round(total_revenue, 2),
         "total_cost_usd": round(total_cost, 2),
         "total_expenses_usd": total_expenses,
+        "total_payroll_cost_usd": round(payroll_cost + legacy_payroll, 2),
+        "total_legacy_payroll_usd": legacy_payroll,
         "total_debt_usd": round(total_debt, 2),
-        "net_profit_usd": round(total_revenue - total_cost - total_expenses, 2),
+        "net_profit_usd": round(total_revenue - total_cost - total_expenses - payroll_cost - legacy_payroll, 2),
         "order_count": len(rows),
         "rows": rows,
     }
@@ -257,6 +290,7 @@ def _csv_bytes(report: dict) -> bytes:
         _csv_row(labels["revenue"], f"$ {report['total_revenue_usd']:.2f}", f"Bs. {report['total_revenue_usd'] * report['bcv']:.2f}"),
         _csv_row(labels["cost"], f"$ {report['total_cost_usd']:.2f}", f"Bs. {report['total_cost_usd'] * report['bcv']:.2f}"),
         _csv_row(labels["expenses"], f"$ {report['total_expenses_usd']:.2f}", f"Bs. {report['total_expenses_usd'] * report['bcv']:.2f}"),
+        _csv_row(labels["payroll"], f"$ {report['total_payroll_cost_usd']:.2f}", f"Bs. {report['total_payroll_cost_usd'] * report['bcv']:.2f}"),
         _csv_row(labels["debt"], f"$ {report['total_debt_usd']:.2f}", f"Bs. {report['total_debt_usd'] * report['bcv']:.2f}"),
         _csv_row(labels["netProfit"], f"$ {report['net_profit_usd']:.2f}", f"Bs. {report['net_profit_usd'] * report['bcv']:.2f}"),
         "",
@@ -316,6 +350,7 @@ def _xlsx_bytes(report: dict) -> bytes:
         (labels["revenue"], report["total_revenue_usd"]),
         (labels["cost"], report["total_cost_usd"]),
         (labels["expenses"], report["total_expenses_usd"]),
+        (labels["payroll"], report["total_payroll_cost_usd"]),
         (labels["debt"], report["total_debt_usd"]),
         (labels["netProfit"], report["net_profit_usd"]),
     ):
@@ -398,6 +433,7 @@ def _pdf_bytes(report: dict) -> bytes:
         (labels["revenue"], report["total_revenue_usd"]),
         (labels["cost"], report["total_cost_usd"]),
         (labels["expenses"], report["total_expenses_usd"]),
+        (labels["payroll"], report["total_payroll_cost_usd"]),
         (labels["debt"], report["total_debt_usd"]),
         (labels["netProfit"], report["net_profit_usd"]),
     ):

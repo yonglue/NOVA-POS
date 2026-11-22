@@ -2,6 +2,7 @@
 
 from typing import List, Optional
 from datetime import datetime
+import unicodedata
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.i18n import t
 from pydantic import BaseModel, Field
@@ -37,6 +38,31 @@ class ExpenseUpdatePayload(ExpenseCreatePayload):
     pass
 
 
+def _is_salary_category(value: str) -> bool:
+    normalized = unicodedata.normalize("NFKD", value or "")
+    normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
+    normalized = "".join(ch for ch in normalized.upper() if ch.isalnum())
+    return normalized in {
+        "NOMINA",
+        "NOMINAS",
+        "SALARIO",
+        "SALARIOS",
+        "SUELDO",
+        "SUELDOS",
+        "工资",
+        "薪资",
+        "薪水",
+    }
+
+
+def _reject_salary_category(category: str) -> None:
+    if _is_salary_category(category):
+        raise HTTPException(
+            status_code=400,
+            detail="La nómina se registra en Nómina; Gastos no acepta categorías de salario",
+        )
+
+
 # ──────────────────────────── 接口列表 ────────────────────────────
 
 @router.get("/api/expenses")
@@ -68,6 +94,7 @@ def create_expense(
     actor: Actor = Depends(RequirePermission("financial:manage"))
 ):
     """新增一条日常开支"""
+    _reject_salary_category(payload.category)
     shift = shifts.get_open_shift(session, actor.username)
     new_expense = Expense(
         **payload.model_dump(),
@@ -99,9 +126,13 @@ def update_expense(
     expense = session.get(Expense, expense_id)
     if not expense:
         raise HTTPException(status_code=404, detail=t("EXPENSE_NOT_FOUND"))
+    if _is_salary_category(payload.category) and not _is_salary_category(expense.category):
+        _reject_salary_category(payload.category)
 
     for key, value in payload.model_dump().items():
         setattr(expense, key, value)
+    if not _is_salary_category(payload.category):
+        expense.is_payroll_legacy = False
     
     session.add(expense)
     session.commit()
