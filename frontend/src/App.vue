@@ -162,9 +162,6 @@
               activeTab === 'expenses' && hasPermission('financial:view')
             "
           />
-          <StaffManagementView
-            v-else-if="activeTab === 'staff' && hasPermission('users:manage')"
-          />
           <AuditLogsView
             v-else-if="
               activeTab === 'audit_logs' && hasPermission('users:manage')
@@ -249,9 +246,16 @@
             @refresh-clients="fetchClients"
           />
 
+          <PayrollView
+            v-else-if="activeTab === 'payroll' && hasPermission('payroll:view')"
+          />
+
           <BackupView
             v-else-if="
-              activeTab === 'backup' && (hasPermission('settings:manage') || hasPermission('db:maintenance'))
+              activeTab === 'backup' &&
+              (hasPermission('settings:manage') ||
+                hasPermission('db:maintenance') ||
+                hasPermission('users:manage'))
             "
             @export-parts="exportPartsExcel"
             @import-parts="handleImportParts"
@@ -259,16 +263,6 @@
             @download-db="downloadDatabaseBackup"
           />
 
-          <!-- FmcgWalletView 已停用 -->
-          <!-- 
-          <FmcgWalletView
-            v-else-if="
-              activeTab === 'fmcg_wallet' &&
-              isPluginEnabled('fmcg') &&
-              hasPermission('financial:view')
-            "
-          /> 
-          -->
         </main>
 
         <Transition name="fade">
@@ -512,8 +506,8 @@ const pageTitles = {
   pos: { title: 'Detal', desc: 'Emisión de facturas y cobro.' },
   cash_register: { title: 'Cierre de Caja', desc: 'Arqueo y cierre de turno.' },
   audit_logs: { title: 'Auditoría', desc: 'Registro de acciones del sistema.' },
-  staff: { title: 'Personal', desc: 'Gestión de empleados y permisos.' },
-  backup: { title: 'Respaldos', desc: 'Copia de seguridad de la base de datos.' },
+  backup: { title: 'Sistema', desc: 'Usuarios, configuración, respaldos y versión.' },
+  payroll: { title: 'Nómina', desc: 'Períodos de nómina, salarios por empleado y comprobantes.' },
   // fmcg_wallet: { title: 'Monedero FMCG', desc: 'Gestión de billetera o monedero.' },
   quotations: { title: 'Cotizaciones', desc: 'Gestión de cotizaciones y presupuestos.' }
 }
@@ -548,14 +542,8 @@ const updateIsMobile = () => {
 onMounted(() => window.addEventListener("resize", updateIsMobile));
 onUnmounted(() => window.removeEventListener("resize", updateIsMobile));
 
-const StaffManagementView = defineAsyncComponent(
-  () => import("./components/StaffManagementView.vue"),
-);
 const CashRegisterView = defineAsyncComponent(
   () => import("./components/CashRegisterView.vue"),
-);
-const FmcgWalletView = defineAsyncComponent(
-  () => import("./components/FmcgWalletView.vue"),
 );
 import OfflineIndicator from "./components/OfflineIndicator.vue";
 import { setOfflineEnqueue } from "./utils/api";
@@ -597,6 +585,9 @@ const ClientsView = defineAsyncComponent(
 const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
 const BackupView = defineAsyncComponent(
   () => import("./components/BackupView.vue"),
+);
+const PayrollView = defineAsyncComponent(
+  () => import("./components/PayrollView.vue"),
 );
 const AuditLogsView = defineAsyncComponent(
   () => import("./components/AuditLogsView.vue"),
@@ -723,7 +714,6 @@ const canAccessTab = (tab) => {
       return canAccessReports.value;
     case "expenses":
       return hasPermission("financial:view");
-    case "staff":
     case "audit_logs":
       return hasPermission("users:manage");
     case "cash_register":
@@ -740,9 +730,13 @@ const canAccessTab = (tab) => {
       return hasPermission("pos:access");
     case "quotations":
       return hasPermission("quotations:export");
+    case "payroll":
+      return hasPermission("payroll:view");
     case "backup":
       return (
-        hasPermission("settings:manage") || hasPermission("db:maintenance")
+        hasPermission("settings:manage") ||
+        hasPermission("db:maintenance") ||
+        hasPermission("users:manage")
       );
     default:
       return true;

@@ -66,6 +66,15 @@
 - 自定义 Teleport 面板要带 `data-erp-floating-layer`，否则父 `DialogContent` 的 Reka UI 外部点击会把它当成“弹窗外”，导致点日期面板 `X` 时连父弹窗一起关闭
 - 禁止在页面里直接写 `fixed inset-0 z-*` 造第二套遮罩
 
+### 3.2 详情型页面不用抽屉
+
+`Usuarios`（原 `Personal`，现为 `Sistema` 页签）用「左列表 + 右详情面板」：选中行在右侧常驻展示账号详情，新建/编辑也在该面板内完成。
+
+- 详情与编辑不塞进 `SideDrawer`，避免抽屉遮住列表、来回切换成本高。
+- 右栏 `lg:sticky lg:top-4`，固定高度：独立页 `lg:h-[calc(100vh-14rem)]`，作为页签嵌入时传 `embedded` 改为 `lg:h-[calc(100vh-18rem)]`（多一排页签栏）；内容区 `flex-1 min-h-0 overflow-y-auto`，页脚按钮 `shrink-0` 常驻。
+- 关键 testid：`user-detail-panel`、`user-row-{id}`、`user-create-btn`、`user-edit-btn`、`user-delete-btn`、`user-save-btn`。
+- 同类「主数据 + 账号/档案详情」页面优先复用这一结构。
+
 ## 4. 日期与金额
 
 - 显示时区固定 `America/Caracas`；用 `utils/date.js`

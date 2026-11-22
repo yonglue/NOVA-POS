@@ -51,6 +51,8 @@ export const ROLE_TEMPLATES = Object.freeze({
     "settings:manage",
     "settings:rate_manage",
     "users:manage",
+    "payroll:view",
+    "payroll:manage",
   ],
   accountant: [
     "parts:view",
@@ -64,6 +66,7 @@ export const ROLE_TEMPLATES = Object.freeze({
     "data:profit_view",
     "shift:report",
     "transactions:history",
+    "payroll:view",
   ],
 });
 

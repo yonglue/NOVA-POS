@@ -16,7 +16,7 @@
 当前 PR：#1 https://github.com/yonglue/TOS-ERP/pull/1（base main，OPEN / MERGEABLE / CLEAN）
 最新提交：1412c77（docs，此前 638107d 为 POS UI 收口）
 当前版本：4.5.0
-迁移：36 个版本，BASE 8d4738dec4d2，HEAD a7c1e3b5d9f2
+迁移：37 个版本，BASE 8d4738dec4d2，HEAD b3e8d5f7a1c9
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
 

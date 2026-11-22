@@ -873,3 +873,90 @@ def build_shift_close_pdf(
         signatures=["Contado por", "Revisado por", "Aprobado por"],
         footer_note="Documento de control interno — generado por TOS ERP",
     )
+
+
+PAYROLL_COLUMNS = (
+    ("Empleado", 0.30, "left"),
+    ("Base", 0.15, "right"),
+    ("Bono", 0.14, "right"),
+    ("Deducciones", 0.15, "right"),
+    ("Neto", 0.16, "right"),
+    ("Moneda", 0.10, "center"),
+)
+
+
+def build_payroll_pdf(
+    *,
+    pdf_path: str,
+    period,
+    items,
+    settings=None,
+    operator_label: str = "Operador",
+) -> None:
+    """Nómina A4：期间汇总 + 员工明细 + 合计与签字位（一期只做台账，不发钱）。"""
+    company_dict = company_from_settings(settings)
+    rows = []
+    total_usd = 0.0
+    total_ves = 0.0
+
+    for item in items:
+        currency = (getattr(item, "currency", "USD") or "USD").upper()
+        symbol = "Bs " if currency == "VES" else "$"
+        net = float(getattr(item, "net_salary", 0) or 0)
+        if currency == "VES":
+            total_ves += net
+        else:
+            total_usd += net
+        rows.append(
+            [
+                getattr(item, "staff_full_name", None)
+                or getattr(item, "staff_username", "-"),
+                f"{symbol}{float(getattr(item, 'base_salary', 0) or 0):,.2f}",
+                f"{symbol}{float(getattr(item, 'bonus', 0) or 0):,.2f}",
+                f"{symbol}{float(getattr(item, 'deductions', 0) or 0):,.2f}",
+                f"{symbol}{net:,.2f}",
+                currency,
+            ]
+        )
+
+    totals = [
+        ("Total neto USD", f"${total_usd:,.2f}", True),
+        ("Total neto Bs", f"Bs {total_ves:,.2f}", False),
+        ("Empleados", str(len(rows)), False),
+    ]
+
+    build_a4_document(
+        pdf_path=pdf_path,
+        title="NÓMINA",
+        doc_no=f"Nro: NOM-{getattr(period, 'id', '-')}",
+        meta_lines=[
+            f"Período: {getattr(period, 'period_start', '-')} → {getattr(period, 'period_end', '-')}",
+            f"Estado: {getattr(period, 'status', 'DRAFT')}",
+            f"Emitido: {ve_now()} · Operador: {operator_label}",
+        ],
+        company=company_dict,
+        left_title="EMPRESA",
+        left_lines=[
+            f"RIF: {company_dict['rif'] or '-'}",
+            f"Dirección: {company_dict['address'] or '-'}",
+            f"Teléfono: {company_dict['phone'] or '-'}",
+        ],
+        right_title="RESUMEN",
+        right_lines=[
+            f"Empleados: {len(rows)}",
+            f"Total neto USD: ${total_usd:,.2f}",
+            f"Total neto Bs: Bs {total_ves:,.2f}",
+        ],
+        columns=PAYROLL_COLUMNS,
+        rows=rows,
+        totals=totals,
+        notes=(
+            "OBSERVACIONES",
+            [
+                f"Nota del período: {getattr(period, 'note', '') or 'Sin notas'}",
+                "Documento interno de nómina (一期：台账与工资单，不关账、不进现金箱）。",
+            ],
+        ),
+        signatures=["Preparado por", "Revisado por", "Recibido por"],
+        footer_note="Documento de control interno — generado por TOS ERP",
+    )

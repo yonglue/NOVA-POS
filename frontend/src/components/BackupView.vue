@@ -86,6 +86,11 @@
       </div>
     </div>
 
+    <!-- ==================== USUARIOS ==================== -->
+    <div v-if="activeTab === 'usuarios'" class="space-y-6">
+      <UsersView embedded />
+    </div>
+
     <!-- ==================== TASAS BCV ==================== -->
     <div v-if="activeTab === 'tasas'" class="space-y-6">
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-2xl space-y-5">
@@ -490,6 +495,7 @@ import { apiDownload } from "../utils/download";
 import { useInventory } from "../composables/useInventory";
 import { usePermissions } from "../composables/usePermissions";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import UsersView from "./UsersView.vue";
 
 defineEmits(["export-parts", "export-clients", "download-db"]);
 
@@ -499,16 +505,34 @@ const { bcvRate, updateBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const canManageRate = hasPermission("settings:rate_manage");
 
-const activeTab = ref("empresa");
-const tabs = [
-  { key: "empresa", label: localize("Empresa") },
-  { key: "tasas", label: localize("Tasas BCV") },
-  { key: "respaldos", label: localize("Respaldos") },
-  { key: "exportar", label: localize("Exportación") },
-  { key: "hardware", label: localize("Hardware") },
-  { key: "seguridad", label: localize("Seguridad") },
-  { key: "sistema", label: localize("Sistema") },
-];
+const activeTab = ref("");
+
+// 页签按权限过滤：没权限的页签不显示，避免点进去全是 403。
+const canSettings = hasPermission("settings:manage");
+const canRate = hasPermission("settings:rate_manage") || canSettings;
+const canDb = hasPermission("db:maintenance");
+const canUsers = hasPermission("users:manage");
+
+const tabs = computed(() =>
+  [
+    { key: "empresa", label: localize("Empresa"), visible: canSettings },
+    { key: "tasas", label: localize("Tasas BCV"), visible: canRate },
+    { key: "usuarios", label: localize("Usuarios"), visible: canUsers },
+    { key: "respaldos", label: localize("Respaldos"), visible: canDb },
+    {
+      key: "exportar",
+      label: localize("Exportación"),
+      visible: canSettings || canDb,
+    },
+    {
+      key: "hardware",
+      label: localize("Hardware"),
+      visible: canSettings || canDb,
+    },
+    { key: "seguridad", label: localize("Seguridad"), visible: true },
+    { key: "sistema", label: localize("Versión"), visible: true },
+  ].filter((tab) => tab.visible),
+);
 
 const rateInput = ref(36.5);
 const isFetchingRate = ref(false);
@@ -856,9 +880,12 @@ const runCleanup = async () => {
 };
 
 onMounted(() => {
-  fetchSettings();
-  fetchBackups();
-  fetchBackupStatus();
+  activeTab.value = tabs.value[0]?.key || "seguridad";
+  if (canSettings) fetchSettings();
+  if (canDb) {
+    fetchBackups();
+    fetchBackupStatus();
+  }
   fetchSystemVersion();
 });
 

@@ -19,7 +19,7 @@ cd /Users/elias/tos-erp
 
 输出分两组：
 
-- **Datos de negocio**：22 张业务表，订单、商品、库存、客户、供应商、FMCG、退款、分摊、价格日志等。
+- **Datos de negocio**：24 张业务表，订单、商品、库存、客户、供应商、FMCG、退款、分摊、价格日志等。
 - **Configuración / identidad**：5 张配置/身份表：
   `adminuser`、`staffuser`、`system_settings`、`categories`、`units`。
 
@@ -30,11 +30,11 @@ cd /Users/elias/tos-erp
 | 目的 | 命令 | 是否清空 | 保留 |
 |---|---|---|---|
 | 查看行数 | `db_data.py status` | 否 | 全部 |
-| 清业务数据 | `db_data.py clear --scope business --yes` | 22 张业务表 | 管理员、员工、系统设置、分类、单位 |
+| 清业务数据 | `db_data.py clear --scope business --yes` | 24 张业务表 | 管理员、员工、系统设置、分类、单位 |
 | 出厂全清 | `db_data.py clear --scope factory --yes` | 27 张表 | 无 |
 | 出厂全清 + 文件 | `db_data.py clear --scope factory --purge-files --yes` | 27 张表 + `backups/`、`uploads/` 文件 | 无 |
-| 注入标准数据 | `db_data.py seed --profile standard --yes` | 先清 22 张业务表，再生成 | 同“清业务数据” |
-| 注入海量数据 | `db_data.py seed --profile huge --yes` | 先清 22 张业务表，再生成 | 同“清业务数据” |
+| 注入标准数据 | `db_data.py seed --profile standard --yes` | 先清 24 张业务表，再生成 | 同“清业务数据” |
+| 注入海量数据 | `db_data.py seed --profile huge --yes` | 先清 24 张业务表，再生成 | 同“清业务数据” |
 
 记住两点：
 
@@ -46,7 +46,7 @@ cd /Users/elias/tos-erp
 适合：重做演示数据、清理测试单、保留账号和基础配置。
 
 ```bash
-# 1) 预演：只打印将清空的 22 张表和当前行数
+# 1) 预演：只打印将清空的 24 张表和当前行数
 .venv/bin/python scripts/db_data.py clear --scope business
 
 # 2) 确认后执行
@@ -275,7 +275,7 @@ cd /Users/elias/tos-erp
 ## 12. 常见问题
 
 **Q：为什么 `seed` 前不用 `clear`？**  
-A：`seed` 内部先执行 `TRUNCATE` 清 22 张业务表，再生成数据。再跑一次 `clear` 是重复操作。
+A：`seed` 内部先执行 `TRUNCATE` 清 24 张业务表，再生成数据。再跑一次 `clear` 是重复操作。
 
 **Q：清空业务数据后还能登录吗？**  
 A：能。`business` 保留 `adminuser`、`staffuser`、`system_settings`、`categories`、`units`。
@@ -290,7 +290,7 @@ A：旧版受“一天最多一张采购单”限制。现在已改为支持一�
 A：不能。脚本会直接报错；文件清理只允许跟 `factory` 一起用。
 
 **Q：现在库里有数据，直接跑 `seed --yes` 会怎样？**  
-A：现有 22 张业务表会被清空，管理员、员工、系统设置、分类、单位保留，然后生成新数据。
+A：现有 24 张业务表会被清空，管理员、员工、系统设置、分类、单位保留，然后生成新数据。
 
 **Q：只想清一张表怎么办？**  
 A：不要用整库脚本。直接写一条针对该表的 SQL，或单独扩展脚本；整库入口不适合做单表操作。

@@ -64,6 +64,11 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         requiredPerm: "financial:view",
       },
       {
+        key: "payroll",
+        iconName: "Wallet",
+        requiredPerm: "payroll:view",
+      },
+      {
         key: "reports",
         iconName: "BarChart3",
         requiredPermsAny: [
@@ -123,7 +128,6 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     plugin: "core",
     titleKey: "groupSystem",
     items: [
-      { key: "staff", iconName: "ShieldCheck", requiredPerm: "users:manage" },
       {
         key: "audit_logs",
         labelKey: "auditLogs",
@@ -133,7 +137,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
       {
         key: "backup",
         iconName: "Database",
-        requiredPermsAny: ["settings:manage", "db:maintenance"],
+        requiredPermsAny: ["settings:manage", "db:maintenance", "users:manage"],
       },
     ],
   },

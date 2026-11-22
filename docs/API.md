@@ -2,6 +2,10 @@
 
 最后核对：2026-11-21（对照 `app/main.py` 的 `include_router` 与 `app/routers/`）
 
+## 员工档案（`/api/staff`，`users:manage`）
+
+`GET /api/staff` 返回账号 + 11 个档案字段（`full_name`、`id_number`、`phone`、`email`、`position`、`department`、`hire_date`、`address`、`emergency_contact_name`、`emergency_contact_phone`、`notes`）。`POST` 接受同名字段；`PUT` 中出现的字段才更新，空串归一为 `null`。
+
 ## 入口
 
 - 应用：`app.main:app`
@@ -114,6 +118,19 @@
 | GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |
 | POST | `/api/import/parts` | 商品导入 |
 | GET/POST | `/api/import/template/...`、`/api/import/clients`、`/api/import/suppliers` | 导入模板与客户/供应商导入 |
+
+## 工资 / Nómina
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/payroll/periods` | `payroll:view` | 期间列表（条数 + 实发合计） |
+| POST | `/api/payroll/periods` | `payroll:manage` | 建期间，按当前员工快照生成 0 金额明细；日期重叠拒绝 |
+| GET | `/api/payroll/periods/{id}` | `payroll:view` | 期间 + 员工明细 |
+| PUT | `/api/payroll/periods/{id}` | `payroll:manage` | 状态流转 `DRAFT→APPROVED→PAID`，已支付不可回退 |
+| PUT | `/api/payroll/periods/{id}/items` | `payroll:manage` | 批量写明细，一次 commit；`neto = base + bono − deducciones` |
+| GET | `/api/payroll/periods/{id}/pdf` | `payroll:view` | A4 工资单，`uploads/payroll_{id}.pdf` |
+
+口径：只做台账与工资单，不写 `Expense`、不进关账现金箱。
 
 ## 系统 / 备份 / License
 

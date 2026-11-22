@@ -22,7 +22,8 @@ ALL_PERMISSIONS = [
     "procurement:pay", "procurement:suppliers", "procurement:manage",
     "financial:view", "financial:manage", "shift:report", "transactions:history",
     "data:cost_view", "data:profit_view",
-    "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage"
+    "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage",
+    "payroll:view", "payroll:manage"
 ]
 
 
@@ -501,6 +502,41 @@ class SystemSettings(SQLModel, table=True):
     purchase_price_admin_pct: float = Field(default=50.0)
 
 
+# ══════════════════════════ 工资（Nómina）══════════════════════════
+# 一期只做台账：记录期间、员工明细、审批状态与 A4 工资单，不接入付款/关账现金箱。
+
+
+class PayrollPeriod(SQLModel, table=True):
+    __tablename__ = "payroll_period"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    period_start: str = Field(index=True, max_length=10)   # YYYY-MM-DD（VE 业务日）
+    period_end: str = Field(max_length=10)
+    status: str = Field(default="DRAFT")                   # DRAFT / APPROVED / PAID
+    note: Optional[str] = Field(default=None, sa_column=Column(Text))
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+
+
+class PayrollItem(SQLModel, table=True):
+    __tablename__ = "payroll_item"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    period_id: int = Field(foreign_key="payroll_period.id", index=True)
+    staff_id: Optional[int] = Field(default=None, index=True)
+    staff_username: str = Field(index=True, max_length=120)
+    staff_full_name: Optional[str] = Field(default=None, max_length=120)
+    base_salary: float = Field(default=0.0)
+    bonus: float = Field(default=0.0)
+    deductions: float = Field(default=0.0)
+    net_salary: float = Field(default=0.0)
+    currency: str = Field(default="USD", max_length=8)      # USD / VES
+    bcv_rate: float = Field(default=0.0)                    # 发放日 BCV 快照
+    payment_method: Optional[str] = Field(default=None, max_length=40)
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text))
+
+
 __all__ = [
     "ALL_PERMISSIONS",
     "Product",
@@ -519,6 +555,8 @@ __all__ = [
     "HeldOrder",
     "Expense",
     "SystemSettings",
+    "PayrollPeriod",
+    "PayrollItem",
 ]
 
 
@@ -549,6 +587,19 @@ class StaffUser(SQLModel, table=True):
     created_at: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
     )
+
+    # ── 员工档案（选填；旧账号全部为空）────────────────────────────
+    full_name: Optional[str] = Field(default=None, max_length=120)
+    id_number: Optional[str] = Field(default=None, max_length=40)      # Cédula / RIF
+    phone: Optional[str] = Field(default=None, max_length=40)
+    email: Optional[str] = Field(default=None, max_length=120)
+    position: Optional[str] = Field(default=None, max_length=80)       # 职位 / 岗位
+    department: Optional[str] = Field(default=None, max_length=80)
+    hire_date: Optional[str] = Field(default=None, max_length=10)      # YYYY-MM-DD（VE 日历日）
+    address: Optional[str] = Field(default=None, sa_column=Column(Text))
+    emergency_contact_name: Optional[str] = Field(default=None, max_length=120)
+    emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text))
 
     @property
     def permissions(self) -> list[str]:

@@ -48,7 +48,8 @@ export function usePermissions() {
       hasPermission("data:profit_view")
     )
       return "financial";
-    if (hasPermission("users:manage")) return "staff";
+    if (hasPermission("payroll:view")) return "payroll";
+    if (hasPermission("users:manage")) return "backup";
     if (hasPermission("pos:access")) return "pos";
 
     return "dashboard";

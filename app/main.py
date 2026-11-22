@@ -52,6 +52,7 @@ from app.security import hash_password, verify_password
 from app.startup_checks import config_warnings, report
 from app.services import license_state
 from app.routers import expenses
+from app.routers import payroll
 from app.routers import printer
 from app.routers import system as system_router
 
@@ -247,6 +248,7 @@ app.include_router(purchase_orders.router)
 app.include_router(pos.router)
 app.include_router(settings.router)
 app.include_router(expenses.router)
+app.include_router(payroll.router)
 app.include_router(backup.router)
 app.include_router(printer.router)
 app.include_router(system_router.router)

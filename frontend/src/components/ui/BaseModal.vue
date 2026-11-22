@@ -1,12 +1,12 @@
 <!-- src/components/ui/BaseModal.vue -->
-<!-- Use for short blocking decisions, previews and confirmations. Long forms/details belong in SideDrawer. -->
+<!-- Use for blocking flows: short decisions, previews, confirmations and wide two-column forms. Drawers stay for row-level side detail only. -->
 <script setup>
 import DialogShell from "./DialogShell.vue";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   title: { type: String, default: "" },
-  size: { type: String, default: "md" }, // sm | md | lg | xl
+  size: { type: String, default: "md" }, // sm | md | lg | xl | 2xl | 3xl
   closable: { type: Boolean, default: true },
   overlayClass: { type: String, default: "" }, // 自定义遮罩类，留空则用 erp-modal-overlay
   bodyClass: { type: String, default: "p-6" }, // 内容区默认内边距，页面可覆盖

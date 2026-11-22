@@ -9,6 +9,36 @@
 
 ## 变更流水（按日期倒序）
 
+### 2026-11-21 新建账号改居中弹窗 + 员工档案 + Nómina 独立模块
+- `Nuevo usuario` 从右侧窄栏改为居中 `BaseModal`（`DialogShell` 新增 `2xl`/`3xl` 宽度档）：左栏账号 + 员工档案，右栏权限矩阵（搜索、只看已选、分组计数、角色切换防覆盖、显式重置模板）。
+- 账号表单校验：用户名失焦查重、密码 ≥8 位 + 确认、邮箱格式；脏数据关闭先确认。
+- `StaffUser` 增 11 个可空档案字段（全名、证件号、电话、邮箱、职位、部门、入职日期、地址、紧急联系人/电话、备注）；`/api/staff` GET/POST/PUT 读写，`PUT` 仅更新 payload 出现的字段，空串归一 `null`。
+- 新独立模块 `Nómina`：`PayrollPeriod` + `PayrollItem`，期间建单按员工快照生成 0 金额明细；明细批量写、状态 `DRAFT→APPROVED→PAID`、A4 PDF；权限 `payroll:view` / `payroll:manage`。
+- 口径：工资不进 `Expense`、不进关账现金箱，避免重复计入财务。
+- 迁移第 37 个 `b3e8d5f7a1c9`（down_revision `a7c1e3b5d9f2`）；业务表 22→24。
+- 前端：`PayrollView.vue`、菜单 `payroll`（Wallet 图标）、`App.vue` 路由/`pageTitles`/`canAccessTab`；管理员与 manager 模板加 `payroll:manage`，accountant 加 `payroll:view`。
+- 测试：新增 `tests/test_payroll.py`（8 条），后端 342 passed / 4 skipped。
+
+### 2026-11-21 Respaldos → Sistema，用户账号并入系统页
+- 侧边栏入口 `Respaldos` 改名 `Sistema`（zh 系统设置 / en System），页头描述改为「Usuarios, configuración, respaldos y versión」。
+- `Usuarios` 不再单独占侧边栏：`UsersView` 作为 `Sistema` 的页签嵌入（`<UsersView embedded />`），侧边栏移除 `staff` 项。
+- 系统页页签改为按权限过滤：`Empresa`（settings:manage）、`Tasas BCV`（rate_manage/settings）、`Usuarios`（users:manage）、`Respaldos`（db:maintenance）、`Exportación`/`Hardware`（settings 或 db）、`Seguridad` 与 `Versión` 所有人可见；原「Sistema」页签改名 `Versión`，避免与页面名重复。
+- 初始化按权限拉取：无 settings:manage 不请求 `/api/settings`，无 db:maintenance 不请求备份列表/状态，避免整页 403 红条。
+- 权限口径：`Sistema` 入口与页面渲染条件扩为 `settings:manage || db:maintenance || users:manage`；默认落点 `users:manage` 由 `staff` 改为 `backup`。
+- `UsersView` 新增 `embedded` prop：嵌入时去掉整页 `max-w/pb-12`，右栏高度改用 `100vh-18rem`。
+- 验证：`npm run build` 通过；真实浏览器三组权限（全权限 / manager 无 db / 仅 users:manage）页签与页面均正确、`ERRORS 0`。
+- 文档：`USER_GUIDE.md` 菜单表与第 12/13 节、`README.md` 命名约定、`FRONTEND_GUIDELINES.md` 3.2 同步。
+
+### 2026-11-21 Personal → Usuarios：账号详情移出抽屉
+- 页面改名：侧边栏/首页入口 `Personal` → `Usuarios`（zh 用户 / en Users），页头标题与描述同步；`StaffManagementView.vue` → `UsersView.vue`。
+- 结构重做：左列表（ID / 用户名 / 角色 / 权限数 / 创建时间，支持用户名搜索 + 角色筛选）+ 右常驻详情面板；详情显示身份块、角色、创建时间、权限总数、状态和按组列出的已授予权限。
+- 新建与编辑从 `SideDrawer` 移入右侧面板：编辑态固定面板高度、表单区滚动、页脚按钮常驻；`Esc` / `X` 退回详情；保存后自动选中该账号。
+- 列表行点击选中，历史权限键（不在权限矩阵内）归入「Otros」分组展示。
+- 内部契约不变：key 仍是 `staff`、权限码仍是 `users:manage`、接口仍是 `/api/staff`，后端与权限校验零改动。
+- 新增 testid：`user-detail-panel`、`user-row-{id}`、`user-create-btn`、`user-edit-btn`、`user-delete-btn`、`user-save-btn`。
+- 验证：`npm run build` 通过；`npm run ui:check` 无新增问题；本地 1500×1000 与 1500×800 真实浏览器核验（列表→详情→编辑→Esc→新建→空提交校验）`ERRORS 0`。
+- 文档：`USER_GUIDE.md` 第 12 节改写；`FRONTEND_GUIDELINES.md` 新增 3.2「详情型页面不用抽屉」；`docs/README.md` 命名约定补充 `Usuarios`。
+
 ### 2026-11-21 Detal / Mayor 辨识度与 E2E 收口
 - 抽出 `PosCartSummary`：Detal / Mayor 的 `artículos` 摘要统一 `h-10`、`text-[11px]`、`tabular-nums`、同 padding 与字重，只保留模式色差异。
 - 新增常驻模式徽标：Detal 蓝、Mayor 琥珀；新增独立 `wholesale` / `wholesale-hover` / `wholesale-soft` 色 token，Mayor 不再借用 `warning` 语义。
