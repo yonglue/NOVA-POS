@@ -975,15 +975,15 @@ def build_daily_close_pdf(
 
 
 PAYROLL_COLUMNS = (
-    ("Empleado", 0.22, "left"),
+    ("Empleado", 0.20, "left"),
     ("Base", 0.11, "right"),
-    ("Bono", 0.09, "right"),
-    ("Deducciones", 0.11, "right"),
+    ("Bono", 0.08, "right"),
+    ("Deducción", 0.10, "right"),
     ("Neto", 0.12, "right"),
-    ("Aportes", 0.11, "right"),
-    ("Costo total", 0.13, "right"),
-    ("Moneda", 0.05, "center"),
-    ("Pago", 0.06, "center"),
+    ("Aportes", 0.10, "right"),
+    ("Costo total", 0.14, "right"),
+    ("Mon.", 0.06, "center"),
+    ("Pago", 0.09, "center"),
 )
 
 
