@@ -7,6 +7,8 @@ const CASHIER2 = 'e2e_report_cashier2';
 const CASHIER2_PASS = 'E2eCashier2_2026';
 const CASHIER3 = 'e2e_report_cashier3';
 const CASHIER3_PASS = 'E2eCashier3_2026';
+const MANAGER = 'e2e_shift_manager';
+const MANAGER_PASS = 'E2eShiftManager2026';
 const OEM = 'E2E-RPT-001';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -63,6 +65,16 @@ export default async function globalSetup() {
     } catch (e) {
       if (!String(e.message).includes('400')) throw e;
     }
+  }
+
+  // 只有代管权限、没有报表只读权限的经理，验证 Caja 导航可独立进入
+  try {
+    await jsonFetch('/api/staff', {
+      method: 'POST', token: adminToken,
+      body: { username: MANAGER, password: MANAGER_PASS, role: 'manager', permissions: ['shift:manage'] },
+    });
+  } catch (e) {
+    if (!String(e.message).includes('400')) throw e;
   }
 
   // 商品：用 CSV 导入，保证库存与成本字段齐全

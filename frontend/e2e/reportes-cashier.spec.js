@@ -4,6 +4,7 @@ const ADMIN = { user: 'e2e_report_admin', pass: 'E2eReportAdmin2026' };
 const CASHIER = { user: 'e2e_report_cashier', pass: 'E2eCashier2026' };
 const CASHIER2 = { user: 'e2e_report_cashier2', pass: 'E2eCashier2_2026' };
 const CASHIER3 = { user: 'e2e_report_cashier3', pass: 'E2eCashier3_2026' };
+const MANAGER = { user: 'e2e_shift_manager', pass: 'E2eShiftManager2026' };
 
 const SECTIONS = [
   ['sales', 'Ventas'],
@@ -270,6 +271,25 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await page.locator('button[title*="Atajos"]').click();
     widths.push(await expectModalContract(page, 920, 1000));
     expect(new Set(widths).size).toBe(1);
+  });
+
+  test('只有 shift:manage 的经理：能独立进入 Caja 并读取他人钱箱', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const inputs = page.locator('form input');
+    await inputs.nth(0).fill(MANAGER.user);
+    await inputs.nth(1).fill(MANAGER.pass);
+    await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
+
+    await expect(page.locator('[data-testid="nav-cash_register"]')).toBeVisible();
+    await page.click('[data-testid="nav-cash_register"]');
+    const selector = page.locator('[data-testid="admin-open-shift-select"]');
+    await expect(selector).toBeVisible();
+    const cashier2Option = selector.locator('option').filter({ hasText: 'e2e_report_cashier2' });
+    const shiftId = await cashier2Option.getAttribute('value');
+    await selector.selectOption(shiftId);
+    await expect(page.locator('body')).toContainText('Turno de e2e_report_cashier2');
+    await expect(page.locator('body')).toContainText('Conteo Físico');
+    await expect(page.locator('body')).not.toContainText('Permiso denegado');
   });
 
   test('管理员后台代关：逐渠道盘点、执行人留痕、钱箱归属收银员', async ({ page }) => {

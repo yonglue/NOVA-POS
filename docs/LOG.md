@@ -13,9 +13,10 @@
 把后台 Caja 从“必须同时有报表权限”改成可独立使用：
 - `shift:manage` 现在可读 `GET /shifts/open`、`GET /shifts`、`GET /shifts/{id}/summary`、`GET /shifts/{id}/flow(.pdf)` 和 `GET /shift-records(.pdf)`；写操作仍只认 `shift:manage`。
 - 前端导航与 `CashRegisterView` 渲染条件改为 `shift:report` 或 `shift:manage` 任一，只有代管权限的经理不再被菜单挡住。
+- E2E 种子新增一个只含 `shift:manage` 的经理账号，浏览器验证其能看到 Caja 导航、选择他人 OPEN 钱箱并加载理论账，不出现权限提示。
 - 后台实盘输入补 `data-testid`，E2E 新增“管理员逐渠道盘点后代关”的完整浏览器路径，校验 `operator` 仍是原收银员、`closed_by` 是管理员、差额为 0，并确认关班后该班次从 OPEN 选择器消失、ACTA PDF 打开。
 - 后端经理测试从 `shift:report + shift:manage` 收紧为仅 `shift:manage`，并覆盖历史、逐笔流水和关账 PDF。
-验证：后端全量 `360 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E `9 passed`。
+验证：后端全量 `360 passed, 4 skipped`；前端构建与 `ui:check` 通过；E2E `10 passed (35.5s)`。
 
 ## 2026-11-22（POS 弹窗统一合同）
 把 POS 五个常用弹窗从“各自写尺寸和页脚”改为统一合同，减少操作位置漂移：
