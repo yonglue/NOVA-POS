@@ -677,6 +677,23 @@ def _actual_map(payload: ShiftClosePayload) -> dict:
     }
 
 
+def _actual_total_usd(actuals: dict, rate: float) -> float:
+    """实盘全渠道折合 USD，与日汇总口径一致。"""
+    rate = float(rate or 1.0)
+    return round(
+        float(actuals.get("cashUsd", 0) or 0)
+        + float(actuals.get("zelle", 0) or 0)
+        + float(actuals.get("usdt", 0) or 0)
+        + (
+            float(actuals.get("cashBs", 0) or 0)
+            + float(actuals.get("cardPos", 0) or 0)
+            + float(actuals.get("pagoMovil", 0) or 0)
+            + float(actuals.get("transfer", 0) or 0)
+        ) / rate,
+        2,
+    )
+
+
 def _validate_actual_channels(session: Session, shift: CashRegisterSession, actual_map: dict) -> dict:
     """校验关班实盘；返回已经填写的渠道金额。"""
     preview = shifts.build_shift_summary(session, shift)
@@ -894,7 +911,7 @@ def close_current_shift(
         actor.role,
         "SHIFT_CLOSE",
         f"Cierre de caja #{shift.id}, sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
-        f"real ${float(actuals['cashUsd']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}",
+        f"real ${_actual_total_usd(actuals, summary['bcv_rate']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}",
     )
     return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
 
@@ -1029,7 +1046,7 @@ def proxy_close_shift(
         actor.role,
         "SHIFT_CLOSE_PROXY",
         f"Cierre de caja #{shift.id} de {owner}; sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
-        f"real ${float(actuals['cashUsd']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}; "
+        f"real ${_actual_total_usd(actuals, summary['bcv_rate']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}; "
         f"ejecutado por {actor.username}",
     )
     return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
