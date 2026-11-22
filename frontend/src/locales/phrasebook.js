@@ -2023,5 +2023,5 @@ export const PHRASEBOOK = {
   "Aprobación = costo en Finanzas; pago = salida de caja o banco.": { zh: "审批即确认财务成本；付款才是现金或银行的实际支出。", en: "Approval posts the cost to Finance; payment is the actual cash or bank outflow." },
   "Costo de Nómina": { zh: "工资成本", en: "Payroll cost" },
   "Nómina pagada (-)": { zh: "已付工资 (-)", en: "Payroll paid (-)" },
-  "Perfiles, conceptos, costos, aprobación y pagos por empleado.": { zh: "薪资档案、工资项目、成本、审批与逐人付款。", en: "Salary profiles, concepts, costs, approval and per-employee payments." },  "Tarjeta / Punto": { zh: "刷卡 / POS", en: "Card / POS" },  "Selecciona...": { zh: "请选择...", en: "Select..." },
+  "Perfiles, conceptos, costos, aprobación y pagos por empleado.": { zh: "薪资档案、工资项目、成本、审批与逐人付款。", en: "Salary profiles, concepts, costs, approval and per-employee payments." },  "Tarjeta / Punto": { zh: "刷卡 / POS", en: "Card / POS" },  "Selecciona...": { zh: "请选择...", en: "Select..." },  "Histórico": { zh: "历史记录", en: "Historical" },  "Los salarios se registran en Nómina, no en Gastos.": { zh: "工资请在 Nómina 登记，不要记入日常费用。", en: "Salaries are recorded in Payroll, not in Expenses." },
 };
