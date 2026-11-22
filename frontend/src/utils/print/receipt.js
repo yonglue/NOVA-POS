@@ -196,9 +196,9 @@ export function renderThermalHtml(data = {}) {
     ${totals.base > 0 ? `<div class="row"><span>${esc("Subtotal:")}</span><span>${money(totals.base)}</span></div>` : ""}
     ${totals.tax > 0 ? `<div class="row"><span>${esc("IVA:")}</span><span>${money(totals.tax)}</span></div>` : ""}
     ${totals.igtf > 0 ? `<div class="row"><span>IGTF:</span><span>${money(totals.igtf)}</span></div>` : ""}
-    <div class="row total"><span>${esc("TOTAL USD:")}</span><span>${money(totals.totalUsd)}</span></div>
+    ${totals.totalBs > 0 ? `<div class="row total"><span>${esc("TOTAL BS:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>` : ""}
+    <div class="row ${totals.totalBs > 0 ? "" : "total"}"><span>${esc("TOTAL USD:")}</span><span>${money(totals.totalUsd)}</span></div>
     ${totals.rate > 0 ? `<div class="row"><span>${esc("Tasa BCV:")}</span><span>${formatNumber(totals.rate)} Bs/$</span></div>` : ""}
-    ${totals.totalBs > 0 ? `<div class="row b"><span>${esc("Total Bs:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>` : ""}
     ${hasDebt ? `
       <div class="row"><span>${esc("Abonado:")}</span><span>${money(totals.paid)}</span></div>
       <div class="row b"><span>${esc("Saldo:")}</span><span>${money(totals.debt)}</span></div>

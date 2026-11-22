@@ -28,4 +28,19 @@ npm test           # 直接打印一张测试小票
 `frontend/src/composables/usePrintAgent.js` 的 `PRINT_ENABLED` 控制是否连接代理；
 代理未启动或打印失败时，前端会提示并降级为浏览器打印。
 
-Windows 适配器（node-thermal-printer）尚未接入，协议保持一致。
+## Windows
+
+USB 打印机走 Winspool 的 **RAW** 队列，不发经过驱动重排的文档：
+
+```powershell
+# 查看队列名
+Get-Printer | Select-Object Name, DriverName, PortName
+
+cd print-agent
+npm install
+npm start
+```
+
+`agent.js` 在 Windows 上调用 `windows/raw-print.ps1`（内置 C# P/Invoke），把同一份
+CP850 ESC/POS 字节直接写入队列；队列名同样自动匹配 `POS-80`，可在 `agent.config.json` 覆盖。
+需要 PowerShell 5.1+（Windows 10/11 自带）。开机自启/安装包后续再做。

@@ -72,6 +72,22 @@ function money(value) {
 
 // ───────────────────────── 打印机发现 ─────────────────────────
 function listPrintQueues() {
+  if (process.platform === "win32") {
+    try {
+      const raw = execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Get-Printer | Select-Object -ExpandProperty Name"],
+        { encoding: "utf8", timeout: 8000 }
+      );
+      return raw
+        .split(/\r?\n/)
+        .map((name) => name.replace(/\uFEFF/g, "").trim())
+        .filter(Boolean);
+    } catch (err) {
+      console.error(`⚠️  无法读取 Windows 打印队列: ${err.message}`);
+      return [];
+    }
+  }
   if (process.platform !== "darwin") return [];
   try {
     const raw = execFileSync("/usr/bin/lpstat", ["-p"], { encoding: "utf8", timeout: 5000 });
@@ -129,9 +145,6 @@ function renderReceipt(data) {
   s += line(`Cliente:  ${data.client_name || "Consumidor final"}`);
   s += line(`CI/RIF:   ${data.client_rif || "-"}`);
   s += line(`Cajero:   ${data.cashier || data.operator || "Admin"}`);
-  if (Number(data.exchange_rate) > 0) {
-    s += line(`Tasa Ref: Bs. ${Number(data.exchange_rate).toFixed(2)} / USD`);
-  }
   s += divider("-");
 
   const items = Array.isArray(data.items) ? data.items : [];
@@ -180,21 +193,30 @@ function renderReceipt(data) {
     Number(exentoBase + base8 + base16 + tax8 + tax16).toFixed(2);
   s += row("SUBTOTAL:", `$${subtotal}`);
   if (base8 > 0) {
-    s += row("BI G8,00%", `$${money(base8)}`);
+    s += row("BIG 8,00%", `$${money(base8)}`);
     s += row("IVA (8%)", `$${money(tax8)}`);
   }
   if (base16 > 0) {
-    s += row("BI G16,00%", `$${money(base16)}`);
+    s += row("BIG 16,00%", `$${money(base16)}`);
     s += row("IVA (16%)", `$${money(tax16)}`);
   }
   s += divider("-");
 
-  s += "\x1B\x45\x01"; // bold
   const totalUsd = Number(data.total_usd ?? subtotal);
-  s += row("TOTAL USD", `$${money(totalUsd)}`);
   const totalBs = Number(data.total_bs || 0);
-  if (totalBs > 0) s += row("TOTAL BS", `Bs. ${money(totalBs)}`);
-  s += "\x1B\x45\x00"; // bold off
+  const rate = Number(data.exchange_rate || 0);
+  // 小票以玻利瓦尔为主显示（顾客实际付款币种），USD 作为定价参考。
+  if (totalBs > 0) {
+    s += "\x1B\x45\x01"; // bold
+    s += row("TOTAL BS", `Bs. ${money(totalBs)}`);
+    s += "\x1B\x45\x00"; // bold off
+    s += row("TOTAL USD", `$${money(totalUsd)}`);
+    if (rate > 0) s += row("TASA BCV", `${money(rate)} Bs/USD`);
+  } else {
+    s += "\x1B\x45\x01";
+    s += row("TOTAL USD", `$${money(totalUsd)}`);
+    s += "\x1B\x45\x00";
+  }
   s += divider("=");
 
   s += center("Forma de Pago:");
@@ -215,14 +237,17 @@ function renderReceipt(data) {
 }
 
 // ───────────────────────── 送打印机 ─────────────────────────
-function printViaMac(printerName, payload) {
-  if (process.platform !== "darwin") {
-    throw new Error(`Plataforma ${process.platform} aún no soportada por este agente`);
-  }
+function writeTempTicket(payload) {
   const tmpFile = path.join(os.tmpdir(), `tos-print-${process.pid}-${Date.now()}.bin`);
   const buffer = iconv.encode(renderReceipt(payload), CONFIG.encoding);
   fs.writeFileSync(tmpFile, buffer);
+  return tmpFile;
+}
+
+function printViaMac(printerName, payload) {
+  const tmpFile = writeTempTicket(payload);
   try {
+    // -o raw：绕开 CUPS 过滤器，把 ESC/POS 原样送打印机。
     execFileSync("/usr/bin/lp", ["-d", printerName, "-o", "raw", tmpFile], {
       timeout: 8000,
     });
@@ -231,12 +256,42 @@ function printViaMac(printerName, payload) {
   }
 }
 
+function printViaWindows(printerName, payload) {
+  const tmpFile = writeTempTicket(payload);
+  try {
+    // 走 Winspool RAW 队列，不经过驱动排版，保持与 macOS 相同的字节流。
+    execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        path.join(__dirname, "windows", "raw-print.ps1"),
+        "-PrinterName",
+        printerName,
+        "-FilePath",
+        tmpFile,
+      ],
+      { timeout: 12000, windowsHide: true }
+    );
+  } finally {
+    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+  }
+}
+
+function sendToPrinter(printerName, payload) {
+  if (process.platform === "darwin") return printViaMac(printerName, payload);
+  if (process.platform === "win32") return printViaWindows(printerName, payload);
+  throw new Error(`Plataforma ${process.platform} aún no soportada por este agente`);
+}
+
 function handlePrint(data) {
   const printer = resolvePrinter();
   if (!printer) {
     throw new Error("No se encontró una impresora POS-80 en el sistema");
   }
-  printViaMac(printer, data);
+  sendToPrinter(printer, data);
   return printer;
 }
 
@@ -251,13 +306,13 @@ function printTestPage() {
     date: new Date().toLocaleString("es-VE"),
     client_name: "Consumidor final",
     cashier: "Agente",
-    exchange_rate: 0,
+    exchange_rate: 36.5,
     items: [
       { name: "Producto de prueba A", quantity: 1, price: 10, tax_rate: 0.16 },
       { name: "Producto de prueba B", quantity: 2, price: 5, tax_rate: 0 },
     ],
     total_usd: 20,
-    total_bs: 0,
+    total_bs: 730,
     payment: { cashUsd: 20 },
   });
 }
