@@ -1,0 +1,194 @@
+"""多班次收银闭环：开班 / 期初备用金 / 现金流动 / 关班锁定 / 差额授权。"""
+
+import json
+from datetime import datetime
+
+from fastapi.testclient import TestClient
+from sqlmodel import Session
+
+from app.models import CashRegisterSession, Order
+
+
+def _order(**kw):
+    defaults = dict(
+        order_no="TK-SHIFT-0001",
+        client_name="Cliente Turno",
+        operator="test_bot",
+        base_amount_usd=100.0,
+        tax_amount_usd=0.0,
+        igtf_amount_usd=0.0,
+        total_usd=100.0,
+        total_bs=90000.0,
+        bcv_rate=900.0,
+        payment_method="Cash_USD",
+        status="COMPLETED",
+        payment_status="PAID",
+        paid_at_sale_usd=100.0,
+        paid_amount_usd=100.0,
+        created_at=datetime.now(),
+    )
+    defaults.update(kw)
+    return Order(**defaults)
+
+
+def test_shift_full_cycle_expected_drawer_and_lock(client: TestClient, session: Session):
+    assert client.get("/api/pos/shifts/current").json() == {"shift": None}
+
+    res = client.post(
+        "/api/pos/shifts/open",
+        json={"opening_float_usd": 20, "opening_float_bs": 900, "notes": "Turno mañana"},
+    )
+    assert res.status_code == 200, res.text
+    shift = res.json()["shift"]
+    assert shift["status"] == "OPEN"
+    assert shift["opening_float_usd"] == 20.0
+
+    # 重复开班不应开出第二个钱箱
+    res = client.post("/api/pos/shifts/open", json={"opening_float_usd": 99})
+    assert res.status_code == 200
+    assert res.json()["shift"]["id"] == shift["id"]
+    assert res.json()["shift"]["opening_float_usd"] == 20.0
+
+    # 现金流动：存安全箱 10 USD、取 5 USD
+    for payload in (
+        {"movement_type": "CASH_IN", "amount": 10, "currency": "USD", "reference": "Cambio"},
+        {"movement_type": "CASH_OUT", "amount": 5, "currency": "USD", "reference": "Caja chica"},
+    ):
+        res = client.post("/api/pos/shifts/current/movements", json=payload)
+        assert res.status_code == 200, res.text
+
+    session.add(
+        _order(
+            order_no="TK-SHIFT-0001",
+            shift_id=shift["id"],
+            payment_splits=json.dumps({"cashUsd": 100, "cashBs": 9000}),
+            paid_at_sale_usd=100.0,
+        )
+    )
+    session.commit()
+
+    summary = client.get("/api/pos/shifts/current").json()["summary"]
+    # 20 期初 + 10 存入 - 5 取出 + 100 销售 = 125 USD
+    assert summary["expected_cash_drawer"]["cashUsd"] == 125.0
+    # 900 期初 + 9000 销售 = 9900 Bs
+    assert summary["expected_cash_drawer"]["cashBs"] == 9900.0
+    assert summary["summary"]["cash_movements"]["count"] == 2
+
+    res = client.post(
+        "/api/pos/shifts/current/close",
+        json={
+            "actual_cash_usd": 125,
+            "actual_cash_bs": 9900,
+            "actual_card_pos_bs": 0,
+            "actual_pago_movil_bs": 0,
+            "actual_transfer_bs": 0,
+            "actual_zelle_usd": 0,
+            "actual_usdt_usd": 0,
+        },
+    )
+    assert res.status_code == 200, res.text
+    closed = res.json()["shift"]
+    assert closed["status"] == "CLOSED"
+    assert closed["closed_by"] == "test_bot"
+    assert res.json()["difference_usd"] == 0
+
+    # 已关班不能再次关；新交易会自动开新班
+    assert client.post("/api/pos/shifts/current/close", json={}).status_code == 404
+    assert client.get("/api/pos/shifts/current").json() == {"shift": None}
+
+
+def test_shift_difference_requires_authorization(client: TestClient, session: Session):
+    res = client.post("/api/pos/shifts/open", json={"opening_float_usd": 0})
+    shift_id = res.json()["shift"]["id"]
+    session.add(
+        _order(
+            order_no="TK-SHIFT-0002",
+            shift_id=shift_id,
+            payment_splits=json.dumps({"cashUsd": 100}),
+        )
+    )
+    session.commit()
+
+    payload = {
+        "actual_cash_usd": 95,
+        "actual_cash_bs": 0,
+        "actual_card_pos_bs": 0,
+        "actual_pago_movil_bs": 0,
+        "actual_transfer_bs": 0,
+        "actual_zelle_usd": 0,
+        "actual_usdt_usd": 0,
+    }
+    res = client.post("/api/pos/shifts/current/close", json=payload)
+    assert res.status_code == 400, res.text
+    assert "diferencia" in res.json()["detail"].lower()
+
+    payload.update({"authorized_by": "Gerente", "difference_reason": "Faltante"})
+    res = client.post("/api/pos/shifts/current/close", json=payload)
+    assert res.status_code == 200, res.text
+    assert res.json()["difference_usd"] == -5.0
+    assert res.json()["shift"]["authorized_by"] == "Gerente"
+
+
+def test_close_requires_missing_cash_channel(client: TestClient):
+    client.post("/api/pos/shifts/open", json={"opening_float_usd": 10})
+    res = client.post("/api/pos/shifts/current/close", json={"actual_cash_usd": 10})
+    assert res.status_code == 400, res.text
+    assert "cashBs" in res.json()["detail"]
+
+
+def test_shift_list_filters_by_status(client: TestClient, session: Session):
+    session.add(CashRegisterSession(status="CLOSED", opened_at="2026-11-21 08:00", closed_at="2026-11-21 16:00"))
+    session.commit()
+    res = client.get("/api/pos/shifts?status=closed")
+    assert res.status_code == 200
+    assert len(res.json()) == 1
+
+
+def test_repayment_uses_original_currency_snapshot(client: TestClient, session: Session):
+    from datetime import datetime, timedelta
+
+    from app.models import ClientPaymentRecord, _VENEZUELA_TZ
+    from app.services.shift_summary import compute_period_summary
+
+    shift_id = client.post("/api/pos/shifts/open", json={}).json()["shift"]["id"]
+    session.add(
+        ClientPaymentRecord(
+            client_name="Cliente Pago",
+            amount_usd=10.0,
+            payment_method="Pago_Movil",
+            shift_id=shift_id,
+            bcv_rate=900.0,
+            original_currency="BS",
+            original_amount=9000.0,
+        )
+    )
+    session.add(
+        ClientPaymentRecord(
+            client_name="Cliente Mixto",
+            amount_usd=10.0,
+            payment_method="Pago_Mixto",
+            shift_id=shift_id,
+            bcv_rate=900.0,
+            original_currency="USD",
+            original_amount=10.0,
+            payment_splits=json.dumps(
+                [{"method": "CASH_BS", "amount": 4500}, {"method": "Zelle", "amount": 5}]
+            ),
+        )
+    )
+    session.commit()
+
+    now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    result = compute_period_summary(
+        session,
+        start_ve=now - timedelta(minutes=2),
+        end_ve=now + timedelta(minutes=2),
+        fallback_rate=999.0,
+        expense_window="created_at",
+        refund_mode="refund_records",
+        shift_id=shift_id,
+    )
+    assert result["summary"]["total_repaid_usd"] == 20.0
+    assert result["expected_cash_drawer"]["pagoMovil"] == 9000.0
+    assert result["expected_cash_drawer"]["cashBs"] == 4500.0
+    assert result["expected_cash_drawer"]["zelle"] == 5.0

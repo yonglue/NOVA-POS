@@ -32,6 +32,7 @@ from app.models import (
 from app.schemas import ClientPaymentPayload
 from app.services.audit import log_action
 import app.services.client_repayment as client_repay_service
+import app.services.shifts as shifts
 from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
 import app.services.fx as fx
 
@@ -273,8 +274,10 @@ def client_repayment(
 
         # Claim the unique request ID before changing debt so concurrent retries
         # cannot both apply the same payment.
+        shift = shifts.get_open_shift(session)
         payment_record, log_details = client_repay_service.build_payment_record_and_log(
-            payload, client, amount_usd_eq, bcv_rate
+            payload, client, amount_usd_eq, bcv_rate,
+            shift_id=shift.id if shift else None,
         )
         payment_record.request_id = req_id
         session.add(payment_record)

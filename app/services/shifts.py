@@ -1,0 +1,283 @@
+"""收银班次生命周期：开班、现金流动、关班锁定。
+
+一个收银点同时只允许一个 OPEN 班次。POS 第一笔交易会兜底自动开班，
+避免收银员忘点“开班”导致单据没有班次归属；正式交接仍应在日结页填期初备用金。
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Optional
+
+from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select
+
+from app.models import CashMovement, CashRegisterSession, _VENEZUELA_TZ
+from app.services import fx
+from app.services.shift_summary import compute_period_summary
+
+TIME_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M")
+
+
+def now_ve() -> datetime:
+    return datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+
+
+def format_ve(value: datetime) -> str:
+    return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def parse_ve(value: Optional[str]) -> Optional[datetime]:
+    if not value:
+        return None
+    for fmt in TIME_FORMATS:
+        try:
+            return datetime.strptime(value, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def get_open_shift(session: Session) -> Optional[CashRegisterSession]:
+    return session.exec(
+        select(CashRegisterSession)
+        .where(CashRegisterSession.status == "OPEN")
+        .order_by(CashRegisterSession.id.desc())
+    ).first()
+
+
+def _create_shift(
+    session: Session,
+    actor_name: str,
+    opening_float_usd: float = 0.0,
+    opening_float_bs: float = 0.0,
+    notes: str = "",
+    auto: bool = False,
+) -> CashRegisterSession:
+    rate = float(fx.get_effective_rate().rate)
+    opened = now_ve()
+    shift = CashRegisterSession(
+        opened_at=format_ve(opened),
+        closed_at=None,
+        status="OPEN",
+        opened_by=actor_name,
+        operator=actor_name,
+        bcv_rate_snapshot=rate,
+        opening_float_usd=max(0.0, float(opening_float_usd or 0)),
+        opening_float_bs=max(0.0, float(opening_float_bs or 0)),
+        notes=notes or ("Apertura automática" if auto else ""),
+    )
+    session.add(shift)
+    session.flush()
+    return shift
+
+
+def open_shift(
+    session: Session,
+    actor_name: str,
+    opening_float_usd: float = 0.0,
+    opening_float_bs: float = 0.0,
+    notes: str = "",
+) -> tuple[CashRegisterSession, bool]:
+    """开班；已有 OPEN 班次时原样返回，避免双击开出两个钱箱。"""
+    existing = get_open_shift(session)
+    if existing:
+        return existing, False
+    try:
+        return _create_shift(session, actor_name, opening_float_usd, opening_float_bs, notes), True
+    except IntegrityError:
+        session.rollback()
+        existing = get_open_shift(session)
+        if existing:
+            return existing, False
+        raise
+
+
+def ensure_open_shift(session: Session, actor_name: str) -> CashRegisterSession:
+    shift = get_open_shift(session)
+    if shift:
+        return shift
+    try:
+        return _create_shift(session, actor_name, auto=True)
+    except IntegrityError:
+        session.rollback()
+        shift = get_open_shift(session)
+        if shift:
+            return shift
+        raise
+
+
+def update_opening_float(
+    session: Session,
+    shift: CashRegisterSession,
+    opening_float_usd: Optional[float],
+    opening_float_bs: Optional[float],
+    notes: Optional[str] = None,
+) -> CashRegisterSession:
+    if shift.status != "OPEN":
+        raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+    if opening_float_usd is not None:
+        shift.opening_float_usd = max(0.0, float(opening_float_usd))
+    if opening_float_bs is not None:
+        shift.opening_float_bs = max(0.0, float(opening_float_bs))
+    if notes is not None:
+        shift.notes = notes
+    session.add(shift)
+    session.flush()
+    return shift
+
+
+def add_movement(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    movement_type: str,
+    amount: float,
+    currency: str,
+    exchange_rate: float,
+    reference: str,
+    notes: str,
+    created_by: str,
+) -> CashMovement:
+    if shift.status != "OPEN":
+        raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+    movement_type = (movement_type or "").upper()
+    if movement_type not in ("CASH_IN", "CASH_OUT"):
+        raise HTTPException(status_code=400, detail="Tipo de movimiento inválido")
+    currency = (currency or "USD").upper()
+    if currency not in ("USD", "BS", "VES"):
+        raise HTTPException(status_code=400, detail="Moneda inválida")
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="El monto debe ser positivo")
+
+    movement = CashMovement(
+        shift_id=shift.id,
+        movement_type=movement_type,
+        amount=float(amount),
+        currency="BS" if currency in ("BS", "VES") else "USD",
+        exchange_rate=float(exchange_rate or 0),
+        reference=reference or "",
+        notes=notes or "",
+        created_by=created_by,
+    )
+    session.add(movement)
+    session.flush()
+    return movement
+
+
+def list_movements(session: Session, shift: CashRegisterSession) -> list[CashMovement]:
+    return session.exec(
+        select(CashMovement)
+        .where(CashMovement.shift_id == shift.id)
+        .order_by(CashMovement.id.asc())
+    ).all()
+
+
+def build_shift_summary(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    end_ve: Optional[datetime] = None,
+) -> dict:
+    start = parse_ve(shift.opened_at) or parse_ve(shift.closed_at) or now_ve()
+    end = end_ve or parse_ve(shift.closed_at) or now_ve()
+    if end <= start:
+        end = start + timedelta(minutes=1)
+    rate = float(fx.get_effective_rate().rate)
+    summary = compute_period_summary(
+        session,
+        start_ve=start,
+        end_ve=end,
+        fallback_rate=rate,
+        expense_window="created_at",
+        refund_mode="refund_records",
+        shift_id=shift.id,
+        opening_float_usd=shift.opening_float_usd,
+        opening_float_bs=shift.opening_float_bs,
+    )
+    summary.update(
+        {
+            "shift_id": shift.id,
+            "opened_at": shift.opened_at,
+            "closed_at": shift.closed_at,
+            "status": shift.status,
+            "opened_by": shift.opened_by,
+            "closed_by": shift.closed_by,
+            "authorized_by": shift.authorized_by,
+            "difference_reason": shift.difference_reason,
+            "notes": shift.notes,
+        }
+    )
+    return summary
+
+
+def apply_summary_to_shift(shift: CashRegisterSession, summary: dict) -> None:
+    channels = summary["expected_cash_drawer"]
+    totals = summary["summary"]
+    shift.total_base_amount_usd = round(
+        float(totals["total_sales_usd"]) - float(totals["total_iva_usd"]) - float(totals["total_igtf_usd"]),
+        2,
+    )
+    shift.total_iva_amount_usd = float(totals["total_iva_usd"])
+    shift.total_igtf_amount_usd = float(totals["total_igtf_usd"])
+    shift.total_revenue_usd = float(totals["total_sales_usd"])
+    shift.bcv_rate_snapshot = float(summary["bcv_rate"])
+    shift.system_cash_usd = float(channels["cashUsd"])
+    shift.system_cash_bs = float(channels["cashBs"])
+    shift.system_card_pos = float(channels["cardPos"])
+    shift.system_pago_movil = float(channels["pagoMovil"])
+    shift.system_transfer_bs = float(channels["transfer"])
+    shift.system_zelle = float(channels["zelle"])
+    shift.system_usdt = float(channels["usdt"])
+
+
+def close_shift(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    actor_name: str,
+    actuals: dict[str, float],
+    notes: str = "",
+    authorized_by: str = "",
+    difference_reason: str = "",
+) -> tuple[CashRegisterSession, dict]:
+    if shift.status != "OPEN":
+        raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+
+    closed = now_ve()
+    shift.closed_at = format_ve(closed)
+    summary = build_shift_summary(session, shift, end_ve=closed)
+    apply_summary_to_shift(shift, summary)
+
+    channels = summary["expected_cash_drawer"]
+    rate = float(summary["bcv_rate"]) or 1.0
+    difference_usd = 0.0
+    for key, actual in actuals.items():
+        system = float(channels.get(key, 0) or 0)
+        diff = float(actual or 0) - system
+        difference_usd += diff / rate if key in ("cashBs", "cardPos", "pagoMovil", "transfer") else diff
+
+    if abs(difference_usd) > 0.01 and not (authorized_by or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Hay diferencia de caja: indique quién autoriza o el motivo",
+        )
+
+    shift.actual_cash_usd = float(actuals.get("cashUsd", 0))
+    shift.actual_cash_bs = float(actuals.get("cashBs", 0))
+    shift.actual_card_pos = float(actuals.get("cardPos", 0))
+    shift.actual_pago_movil = float(actuals.get("pagoMovil", 0))
+    shift.actual_transfer_bs = float(actuals.get("transfer", 0))
+    shift.actual_zelle = float(actuals.get("zelle", 0))
+    shift.actual_usdt = float(actuals.get("usdt", 0))
+    shift.operator = actor_name
+    shift.closed_by = actor_name
+    shift.authorized_by = (authorized_by or "").strip()
+    shift.difference_reason = (difference_reason or "").strip()
+    shift.notes = notes or ""
+    shift.status = "CLOSED"
+    session.add(shift)
+    session.flush()
+
+    summary["difference_usd"] = round(difference_usd, 2)
+    return shift, summary

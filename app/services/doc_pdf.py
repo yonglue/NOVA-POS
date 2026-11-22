@@ -797,6 +797,7 @@ def build_shift_close_pdf(
     settings=None,
     company_name: Optional[str] = None,
     operator_label: str = "Operador",
+    movements=None,
 ) -> None:
     """Cierre de caja (Acta Z) A4：各渠道系统 vs 实盘、差额、备注与签字。"""
     company_dict = company_from_settings(settings)
@@ -831,9 +832,12 @@ def build_shift_close_pdf(
             ]
         )
 
+    opening_usd = float(getattr(record, "opening_float_usd", 0) or 0)
+    opening_bs = float(getattr(record, "opening_float_bs", 0) or 0)
     totals = [
         ("Tasa BCV", f"{rate:,.2f}", False),
         ("Ventas del día (USD)", f"${float(getattr(record, 'total_revenue_usd', 0) or 0):,.2f}", True),
+        ("Fondo inicial", f"${opening_usd:,.2f} / Bs {opening_bs:,.2f}", False),
         ("Diferencia total (USD equiv.)", f"${total_diff_usd:+,.2f}", True),
     ]
 
@@ -842,8 +846,9 @@ def build_shift_close_pdf(
         title="ACTA DE CIERRE DE CAJA",
         doc_no=f"Nro: Z-{getattr(record, 'id', '-')}",
         meta_lines=[
-            f"Fecha de cierre: {getattr(record, 'closed_at', '-')}",
-            f"Operador: {getattr(record, 'operator', '-')}",
+            f"Apertura: {getattr(record, 'opened_at', None) or '-'}",
+            f"Cierre: {getattr(record, 'closed_at', '-')}",
+            f"Operador: {getattr(record, 'operator', '-')} / Cerró: {getattr(record, 'closed_by', '') or '-'}",
             "Documento interno — arqueo de caja (Cierre Z)",
         ],
         company=company_dict,
@@ -866,7 +871,15 @@ def build_shift_close_pdf(
         notes=(
             "OBSERVACIONES",
             [
-                f"Notas / autorizado: {getattr(record, 'notes', '') or 'Sin notas'}",
+                f"Fondo inicial: ${opening_usd:,.2f} + Bs {opening_bs:,.2f}",
+                *[
+                    f"{m.movement_type} {float(m.amount):,.2f} {m.currency}"
+                    + (f" · {m.reference}" if getattr(m, "reference", "") else "")
+                    for m in (movements or [])[:8]
+                ],
+                f"Autorizado por: {getattr(record, 'authorized_by', '') or '-'}",
+                f"Motivo de diferencia: {getattr(record, 'difference_reason', '') or '-'}",
+                f"Notas: {getattr(record, 'notes', '') or 'Sin notas'}",
                 "Los montos en Bs se comparan contra el sistema a la tasa de cierre indicada.",
             ],
         ),

@@ -22,6 +22,7 @@ from app.deps import Actor, RequirePermission, RequireAnyPermission, get_current
 from app.models import Product, Client, Expense, Order, OrderItem, ClientPaymentRecord, _VENEZUELA_TZ
 from app.services.data_visibility import sanitize_financial_payload
 from app.services.fx import get_effective_rate
+from app.services.shift_summary import compute_period_summary
 
 router = APIRouter(tags=["看板与财务"])
 
@@ -534,187 +535,23 @@ from app.models import ClientPaymentRecord
 
 @router.get("/api/reports/daily-close")
 def get_daily_close(
-    date: str, 
+    date: str,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("financial:view"))
+    actor: Actor = Depends(RequirePermission("financial:view")),
 ):
-    """获取指定日期的日结对账数据（包含各渠道的收支明细）"""
+    """指定自然日的对账数据（兼容旧版；新版班次请用 /api/pos/shifts）。"""
     try:
-        # date 参数代表「VE 时区的这一天」。
-        # Order.created_at 是 VE naive；Expense.expense_date 是 VE 业务日期字符串。
-        # ClientPaymentRecord.timestamp 是 UTC naive，需要把 VE 零点换算成 UTC。
         start_ve = datetime.strptime(date, "%Y-%m-%d")
         end_ve = start_ve + timedelta(days=1)
-        # VE = UTC-4，VE 零点 = UTC 同日 04:00
-        start_utc = start_ve + timedelta(hours=4)
-        end_utc = end_ve + timedelta(hours=4)
-        start_expense_date = start_ve.strftime("%Y-%m-%d")
-        end_expense_date = end_ve.strftime("%Y-%m-%d")
     except ValueError:
         raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
 
-    # 初始化各渠道的累计器
-    channels = {
-        "cashUsd": 0.0,
-        "cashBs": 0.0,
-        "cardPos": 0.0,
-        "pagoMovil": 0.0,
-        "transfer": 0.0,
-        "zelle": 0.0,
-        "usdt": 0.0,
-        "other": 0.0
-    }
-
-    def _effective_rate() -> float:
-        """汇率兜底：订单/开支自身汇率缺失时用当前权威汇率（比硬编码 36.5 准）。"""
-        return float(get_effective_rate().rate)
-
-    def add_to_channel(method: str, amount_usd: float, amount_bs: float = 0.0):
-        """将金额累加到对应渠道"""
-        m = method.upper()
-        if "CASH_USD" in m: channels["cashUsd"] += amount_usd
-        elif "CASH_BS" in m: channels["cashBs"] += amount_bs or (amount_usd * _effective_rate())
-        elif "CARD" in m or "POS" in m: channels["cardPos"] += amount_bs or (amount_usd * _effective_rate())
-        elif "PAGO_MOVIL" in m: channels["pagoMovil"] += amount_bs or (amount_usd * _effective_rate())
-        elif "TRANSFER" in m: channels["transfer"] += amount_bs or (amount_usd * _effective_rate())
-        elif "ZELLE" in m: channels["zelle"] += amount_usd
-        elif "USDT" in m: channels["usdt"] += amount_usd
-        else: channels["other"] += amount_usd
-
-    SPLIT_FIELDS = ("cashUsd", "cashBs", "cardPos", "pagoMovil", "transfer", "zelle", "usdt")
-
-    def _split_amounts(o) -> dict:
-        """解析订单收款拆分；全为 0（旧版整单挂账/批发赊销）视为没有拆分。"""
-        raw = getattr(o, "payment_splits", None)
-        if not raw:
-            return {}
-        try:
-            data = json.loads(raw)
-        except Exception:
-            return {}
-        if not isinstance(data, dict):
-            return {}
-        amounts = {}
-        for key in SPLIT_FIELDS:
-            try:
-                value = float(data.get(key, 0) or 0)
-            except (TypeError, ValueError):
-                value = 0.0
-            if value:
-                amounts[key] = value
-        return amounts
-
-    def apply_order_channels(o, sign: int):
-        """把一张订单的实收金额记到对应渠道。
-
-        优先级：真实拆分 > 订单支付方式推断。
-        推断只按「本单实收」入账（paid_at_sale_usd），整单挂账的赊销不会虚增现金箱。
-        """
-        splits = _split_amounts(o)
-        if splits:
-            for key, value in splits.items():
-                channels[key] += sign * value
-            return
-
-        method = (o.payment_method or "").upper()
-        # 赊销（Fiado / 挂账）卖货时不进现金箱，回款在 ClientPaymentRecord 段体现
-        if "FIADO" in method or "CREDIT" in method or "ABONO" in method:
-            return
-
-        if o.status == "REFUNDED":
-            paid_usd = float(o.total_usd or 0)
-        else:
-            paid_usd = float(getattr(o, "paid_at_sale_usd", 0) or 0)
-            # 老单据没有 paid_at_sale 字段（默认 0），按「已付款」全额兜底
-            if abs(paid_usd) < 0.005 and (o.payment_status or "").upper() == "PAID":
-                paid_usd = float(getattr(o, "paid_amount_usd", 0) or o.total_usd or 0)
-        if abs(paid_usd) < 0.005:
-            return  # 全额挂账：现金箱没有流入/流出
-        rate = float(o.bcv_rate or 0) or _effective_rate()
-        add_to_channel(o.payment_method, sign * paid_usd, sign * paid_usd * rate)
-
-    # 1. 汇总销售 (正向)
-    # 毛销售额口径：包含已退款订单（status=REFUNDED），仅排除 CANCELLED。
-    # 修复 bug：原条件 `status == "COMPLETED"` 会让"卖了再退"的订单从 sales 段消失（-金额），
-    # 同时 refund 段又扣一次渠道（-金额），导致现金箱被扣两次
-    # （实测：现金卖 30 后退款，cashUsd 变化 -60，应为 -30）。
-    # 毛额法下：卖出时 +金额，退款后 sales 段保留 +金额、refund 段扣 -金额，净 -金额（正确）。
-    # 与计划书手工记账口径一致（sales 含已退款挂账单，refund 单独计负项）。
-    sales_orders = session.exec(
-        select(Order).where(Order.created_at >= start_ve, Order.created_at < end_ve, Order.status.notin_(["CANCELLED", "OPENING"]))
-    ).all()
-    
-    total_sales_usd = 0.0
-    total_iva_usd = 0.0
-    total_igtf_usd = 0.0
-    ticket_count = 0
-    for o in sales_orders:
-        total_sales_usd += o.total_usd
-        total_iva_usd += float(o.tax_amount_usd or 0)
-        total_igtf_usd += float(o.igtf_amount_usd or 0)
-        if o.status != "REFUNDED":
-            ticket_count += 1
-        apply_order_channels(o, +1)
-
-    # 2. 汇总退款 (负向)
-    refund_orders = session.exec(
-        select(Order).where(Order.created_at >= start_ve, Order.created_at < end_ve, Order.status == "REFUNDED")
-    ).all()
-    
-    total_refund_usd = 0.0
-    for o in refund_orders:
-        total_refund_usd += o.total_usd
-        # 退款是从现金箱里拿钱出去，按原收款渠道扣减
-        apply_order_channels(o, -1)
-
-    # 3. 汇总客户还款 (正向)
-    repayments = session.exec(
-        select(ClientPaymentRecord).where(ClientPaymentRecord.timestamp >= start_utc, ClientPaymentRecord.timestamp < end_utc)
-    ).all()
-    
-    total_repaid_usd = 0.0
-    for r in repayments:
-        total_repaid_usd += r.amount_usd
-        # 还款的 notes 里通常包含原币种信息，这里简化处理，用总额兜底
-        add_to_channel(r.payment_method, r.amount_usd)
-
-    # 4. 汇总日常开支 (负向)
-    expenses = session.exec(
-        select(Expense).where(
-            Expense.expense_date >= start_expense_date,
-            Expense.expense_date < end_expense_date,
-        )
-    ).all()
-    
-    total_expenses_usd = 0.0
-    for e in expenses:
-        # 开支记录统一转成 USD 计算
-        rate = float(e.exchange_rate or 0) or _effective_rate()
-        expense_usd = e.amount if e.currency == "USD" else e.amount / rate
-        total_expenses_usd += expense_usd
-        # Bs 开支按原始 Bs 金额扣对应渠道，避免用当日汇率二次换算产生尾差
-        expense_bs = -e.amount if e.currency != "USD" else -expense_usd * rate
-        add_to_channel(e.payment_method, -expense_usd, expense_bs)
-
-    # 5. 计算理论净利润
-    net_revenue = total_sales_usd - total_refund_usd + total_repaid_usd - total_expenses_usd
-
-    # 四舍五入清理浮点尾巴
-    for k in channels:
-        channels[k] = round(channels[k], 2)
-
-    return {
-        "date": date,
-        "bcv_rate": _effective_rate(),
-        "summary": {
-            "total_sales_usd": round(total_sales_usd, 2),
-            "total_refund_usd": round(total_refund_usd, 2),
-            "total_repaid_usd": round(total_repaid_usd, 2),
-            "total_expenses_usd": round(total_expenses_usd, 2),
-            "net_cash_flow_usd": round(net_revenue, 2),
-            "total_iva_usd": round(total_iva_usd, 2),
-            "total_igtf_usd": round(total_igtf_usd, 2),
-            "ticket_count": ticket_count,
-        },
-        "expected_cash_drawer": channels  # 理论现金箱应有多少钱（各渠道）
-    }
+    rate = float(get_effective_rate().rate)
+    return compute_period_summary(
+        session,
+        start_ve=start_ve,
+        end_ve=end_ve,
+        fallback_rate=rate,
+        expense_window="date",
+        refund_mode="order_status",
+    )
