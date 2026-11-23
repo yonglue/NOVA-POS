@@ -14,7 +14,7 @@
 项目位置：/Users/elias/tos-erp
 当前主分支：main（最新提交以 git log -1 为准）
 当前版本：4.11.1
-迁移：47 个版本，BASE 8d4738dec4d2，HEAD d1e2f3a4b5c6
+迁移：48 个版本，BASE 8d4738dec4d2，HEAD e9f3b7c1a5d2
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
 
@@ -26,6 +26,7 @@
 - 委内瑞拉税务口径：销售按 IVA 开票；采购 IVA 不可抵扣，计入库存成本和供应商应付；历史采购单不回溯。
 - 移动端 Web、PWA、离线队列、备份/恢复、License 试用与正式授权、本地打印代理。
 - 正式后端 4.11.1、正式页面与 /api/health 已验证；全量后端回归、前端构建、报表 E2E 通过。
+- 本地开发目录已完成 A 阶段清理：旧 `dist/`、`build/` 已删除，仓库约 784M；`.venv`、`node_modules`、`backups/`、`uploads/` 保留，Windows 安装包需重建。
 
 业务侧仍待补（不要伪造）：
 - 正式账套当前没有真实采购单和供应商 RIF，Libro de Compras 仍为 0 行；录入时必须使用真实发票号/日期、供应商 RIF、数量、不含税单价、整单 IVA 和实际 IGTF。

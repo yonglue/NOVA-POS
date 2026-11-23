@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（本地开发目录 A 阶段清理）
+- 删除已忽略的旧构建产物：`dist/` 296M（`TOSERP` 146M、`win` 84M、`tos-print-agent-win64.zip` 32M）、`build/` 69M；同时清理 `.pytest_cache`、`__pycache__`、`frontend/test-results`、仓库内旧日志和临时文件。
+- 仓库总占用从约 1.1G 降到 784M；`git status` 干净。
+- 保留 `.venv`（354M）、`frontend/node_modules`（269M）、`.git`（80M）、`backups/`（36M）、`uploads/`（2.5M）、`assets/`（20M）；生产后端/前端未受影响，`8000` / `5173` 均返回 200。
+- 旧打印代理二进制包已随 `dist/` 删除，源码仍在 `print-agent/`；Windows 安装包仍需后续重建。
+- 本轮未清理数据库、`backups/`、`uploads/`；B 阶段安装包瘦身与数据清理均未开始。
+
 ## 2026-11-23（报表 PDF 全量分页 + POS 销售 IGTF）
 - 报表 PDF 去掉 `[:200]` 明细上限，超过 200 行自动跨页，不再静默截断；新增 201 行跨页回归。
 - POS 收款面板新增 `IGTF (USD)` 手工输入，默认 0、上限 3%，计入应收总额、销售台账和小票。
