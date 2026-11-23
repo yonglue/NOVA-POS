@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-11-21（逐条对照 `app/`、`frontend/src/`、`alembic/versions/`、`scripts/` 与当前 git 分支）
+最后核对：2026-11-23（逐条对照 `app/`、`frontend/src/`、`alembic/versions/`、`scripts/` 与当前 git 分支）
 
 ## 阅读顺序
 
@@ -30,6 +30,7 @@
 | `PROJECT_HANDOFF_2026-11-20.md` | 2026-11-20 Windows 交付/License 专项交接（历史快照） |
 | `NEW_CHAT_PROMPT.md` | 新对话启动提示词 |
 | `API.md` | 接口分组、鉴权与 OpenAPI 入口 |
+| `samples/iva-2026-10-11/` | 独立验收库的 IVA/台账演示导出；不写入正式账套 |
 
 ## 单一事实源
 

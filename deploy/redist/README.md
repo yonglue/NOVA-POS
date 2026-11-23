@@ -1,6 +1,6 @@
 # PostgreSQL 16 离线安装包
 
-构建 `TOSERP_Setup_4.5.0.exe` 前，把官方 EDB PostgreSQL 16 Windows 安装包放到本目录，并重命名为：
+构建 `TOSERP_Setup_4.11.1.exe` 前，把官方 EDB PostgreSQL 16 Windows 安装包放到本目录，并重命名为：
 
 ```text
 postgresql-16.x-windows-x64.exe

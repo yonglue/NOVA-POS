@@ -2,7 +2,7 @@
 ; Compatible with Inno Setup 6.x and 7.x
 
 #define MyAppName "TOS ERP"
-#define MyAppVersion "4.5.0"
+#define MyAppVersion "4.11.1"
 #define MyAppPublisher "TOS Tech"
 #define MyAppExeName "TOSERP.exe"
 #define PgInstallerName "postgresql-16.x-windows-x64.exe"

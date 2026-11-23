@@ -12,32 +12,31 @@
 6. docs/LOG.md 顶部最新条目（最近改了什么、验收到哪一步）
 
 项目位置：/Users/elias/tos-erp
-当前分支：feat/refactor-procurement-ui-main
-当前 PR：#1 https://github.com/yonglue/TOS-ERP/pull/1（base main，OPEN / MERGEABLE / CLEAN）
-最新提交：1412c77（docs，此前 638107d 为 POS UI 收口）
-当前版本：4.5.0
-迁移：37 个版本，BASE 8d4738dec4d2，HEAD b3e8d5f7a1c9
+当前主分支：main（最新提交以 git log -1 为准）
+当前版本：4.11.1
+迁移：47 个版本，BASE 8d4738dec4d2，HEAD d1e2f3a4b5c6
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
 
 当前已经完成并验证：
-- Windows 离线一键安装包，内置 PostgreSQL 16，客户不需要预装数据库。
-- 无 license.json 自动 30 天试用；试用状态写程序目录、ProgramData、注册表三处；正式 License 激活后试用作废。
-- 干净 Windows 11 虚拟机已验证两个服务 Running。
-- 正式 License 用 scripts/make_license.py 签发，绑定机器指纹。
-- POS 显示命名：侧边栏入口 Facturación；POS 页面标题 Detal；批发按钮 Mayor；内部客户类型仍是 Regular/Mayorista/Especial。
-- Detal / Mayor 模式辨识已完成：共用 PosCartSummary（40px 高、11px 字号、tabular-nums）；当前模式浅色徽标、可切换模式实心按钮；Detal 蓝、Mayor 独立 wholesale 琥珀色。
-- Detal 预览显示 Precio al detal，Mayor 显示 Precio al mayor；Mayor CTA 为 Confirmar pedido a crédito，Detal 为 Cobrar y facturar。
-- Detal 有商品时切 Mayor 会二次确认，保留 Detal 购物车；Mayor 顶部原来的“赊账 · 客户必选 · 批发价”提示条已按反馈移除。
-- A4 历史单据预览已修：弹窗内用同源 iframe 加载 PDF，不再直接 location.replace(blob:)。
-- 移动端客户搜索无结果不再误报“没有客户”，改为“Aquí no hay nada :(”。
-- E2E 已收口：全量 34 passed；CI 44972247715 success、E2E 44972247655 success；artifact 配额满只影响上传，已改为 non-fatal。
-- 日期弹层：点空白、Esc、面板 X 都只收起日期面板；点 X 不会关闭父弹窗；面板带 data-erp-floating-layer。
-- 数据工具统一入口 scripts/db_data.py；seed 会先清 22 张业务表。
+- POS 开单/收款、Detal 与 Mayor 双模式、挂单、退货、报价、赊账与送货单。
+- Caja 班次：显式开班、首单自动开班待补、逐渠道实盘、差额授权、Z 报告、日汇总 ACTA。
+- 库存、采购、供应商、客户欠款、费用、工资（Nómina）与员工主数据。
+- 报表中心与 XLSX/CSV/PDF 导出；销售台账 Libro de Ventas、采购台账 Libro de Compras、月度 Resumen IVA。
+- 委内瑞拉税务口径：销售按 IVA 开票；采购 IVA 不可抵扣，计入库存成本和供应商应付；历史采购单不回溯。
+- 移动端 Web、PWA、离线队列、备份/恢复、License 试用与正式授权、本地打印代理。
+- 正式后端 4.11.1、正式页面与 /api/health 已验证；全量后端回归、前端构建、报表 E2E 通过。
+
+业务侧仍待补（不要伪造）：
+- 正式账套当前没有真实采购单和供应商 RIF，Libro de Compras 仍为 0 行；录入时必须使用真实发票号/日期、供应商 RIF、数量、不含税单价和整单 IVA。
+- 采购 IGTF 当前无字段，台账行值固定 0.0；适用规则未确认前不要臆造。
+- IVSS / FAOV / INCES 法定费率未硬编码；Nómina 可通过 PayrollConcept 配置，但需要客户费率与计算口径。
+- docs/samples/iva-2026-10-11/ 是独立验收库的演示数据，不得写入正式账套。
+- Windows 安装器源码版本已对齐 4.11.1，但 macOS 不能交叉编译 Windows exe；新安装包需在 Windows 上重新构建并做干净机验收。
 
 重要约束：
 - 私钥 keys/license_private.pem 绝不进安装包、绝不提交 GitHub。
-- 不要提交 license.json、release/、deploy/redist/*.exe、客户 License。
+- 不要提交 license.json、release/、deploy/redist/*.exe、客户 License、.env、.jwt_secret、.backup_key。
 - Windows 的 deploy/*.bat 必须保持 CRLF 换行和 ASCII 内容。
 - 构建顺序：先 PyInstaller，再 deploy/build_setup.bat。
 - 客户现场通常无网络，优先离线方案。
@@ -46,6 +45,7 @@
 - 不要重新实现 Detal / Mayor 辨识：先读 docs/FRONTEND_GUIDELINES.md 9.1；共享摘要、模式徽标、价格标签、切模确认已经落地。
 - 不要把 Mayor 的 wholesale 色改回 warning；两者语义不同。
 - 不要改客户类型内部值 Mayorista；它被后端定价和客户数据依赖。
+- 采购 IVA 不可抵扣是已确认口径，不要再加“采购 IVA 冲减销售 IVA”的抵扣逻辑。
 
 请先回复你已读到的项目现状、当前分支/工作区状态、最新提交与 CI 状态，以及 docs 里你认为和代码可能不一致的地方，不要直接改代码。然后等我给下一步任务。
 ```

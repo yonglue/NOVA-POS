@@ -1,16 +1,16 @@
 # TOS ERP 项目交接总结
 
-> 日期：2026-11-20（历史快照；2026-11-21 已补注当前分支/PR 状态）
+> 日期：2026-11-20（历史快照，不随当前版本更新；当前状态以 `README.md` / `docs/LOG.md` 为准）
 >
 > 本地源码：`/Users/elias/tos-erp`
 >
-> 当前分支：`feat/refactor-procurement-ui-main`
+> 当时分支：`feat/refactor-procurement-ui-main`
 >
-> 当前 PR：[#1](https://github.com/yonglue/TOS-ERP/pull/1)，base `main`，OPEN / MERGEABLE
+> 当时 PR：[#1](https://github.com/yonglue/TOS-ERP/pull/1)，base `main`，OPEN / MERGEABLE
 >
 > 最新提交：以 `git log -1` 为准
 >
-> 版本：`4.5.0`
+> 当时版本：`4.5.0`
 >
 > 当前文档入口：`docs/README.md`；本文只保留 2026-11-20 Windows 交付/License 专项交接事实。
 
@@ -361,12 +361,12 @@ http://服务器局域网IP:8000
 
 ---
 
-## 9. Git / GitHub 现状（2026-11-21 核对）
+## 9. Git / GitHub 快照（2026-11-21 核对，历史）
 
 - 远程：`https://github.com/yonglue/TOS-ERP.git`
 - 远程默认分支：`main`
-- 当前分支：`feat/refactor-procurement-ui-main`
-- 当前 PR：[#1](https://github.com/yonglue/TOS-ERP/pull/1)，base `main`，OPEN / MERGEABLE
+- 当时分支：`feat/refactor-procurement-ui-main`
+- 当时 PR：[#1](https://github.com/yonglue/TOS-ERP/pull/1)，base `main`，OPEN / MERGEABLE
 - 远程 `main`：`60b12fd`（`60b12fdc3f4b2864970ae4d6202d29a0efba9dbe`）
 - 本地分支相对 `main`：以 `git rev-list --count main..HEAD` / `git rev-list --count HEAD..main` 为准
 - 共同祖先：`60b12fd`（即当前 `main` tip）
@@ -374,7 +374,7 @@ http://服务器局域网IP:8000
 
 含义：
 
-- 现在走 PR #1 合并，不要 `git push --force origin main`
+- 该阶段走 PR #1 合并，不要 `git push --force origin main`
 - 2026-11-20 的“本地 HEAD 与远程 main 没有共同祖先”是旧快照，已不再成立
 - 覆盖 `main` 仍可能把旧历史里的测试 License 带上去；继续用 PR / 单提交干净覆盖，不要强推
 

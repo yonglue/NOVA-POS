@@ -1,0 +1,4 @@
+﻿Fecha,Documento,Cliente,RIF / C.I.,Tipo,Base (USD),IVA (USD),IGTF (USD),Total (USD),Tasa BCV,Base (Bs.),IVA (Bs.),IGTF (Bs.),Total (Bs.)
+2026-10-15,FAC-DEMO-OCT,Consumidor final,,Factura,300.0,48.0,0.0,348.0,900.0,270000.0,43200.0,0.0,313200.0
+2026-11-20,FAC-DEMO-NOV,Consumidor final,,Factura,500.0,80.0,0.0,580.0,919.82,459910.0,73585.6,0.0,533495.6
+Total,,,,,800.0,128.0,0.0,928.0,,729910.0,116785.6,0.0,846695.6
