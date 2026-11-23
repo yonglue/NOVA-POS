@@ -787,10 +787,10 @@ PDF_DETAIL_COLUMNS = {
         {"key": "status", "es": "Estado", "zh": "状态", "en": "Status", "w": 26},
     ],
     "sales_book": [
-        {"key": "date", "es": "Fecha", "zh": "日期", "en": "Date", "w": 16},
+        {"key": "date", "es": "Fecha", "zh": "日期", "en": "Date", "w": 20},
         {"key": "order_no", "es": "Documento", "zh": "单据号", "en": "Document", "w": 26},
-        {"key": "client_name", "es": "Cliente", "zh": "客户", "en": "Client", "w": 34},
-        {"key": "client_rif", "es": "RIF / C.I.", "zh": "税号", "en": "RIF / ID", "w": 20},
+        {"key": "client_name", "es": "Cliente", "zh": "客户", "en": "Client", "w": 28},
+        {"key": "client_rif", "es": "RIF / C.I.", "zh": "税号", "en": "RIF / ID", "w": 22},
         {"key": "base_amount_usd", "es": "Base USD", "zh": "底税 USD", "en": "Base USD", "w": 21, "money": True},
         {"key": "tax_amount_usd", "es": "IVA USD", "zh": "IVA USD", "en": "VAT USD", "w": 18, "money": True},
         {"key": "igtf_amount_usd", "es": "IGTF USD", "zh": "IGTF USD", "en": "IGTF USD", "w": 16, "money": True},
@@ -1055,7 +1055,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         cell_style_r = style_td_compact_r if is_landscape else style_td_r
         header_row = [Paragraph(col[lang], cell_style_th) for col in cols]
         table_data = [header_row]
-        for row in data_rows[:200]:
+        for row in data_rows:
             cells = []
             for col in cols:
                 raw = row.get(col["key"])
