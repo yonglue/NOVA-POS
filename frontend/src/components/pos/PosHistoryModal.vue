@@ -123,31 +123,46 @@
             </div>
             
             <div class="flex items-center gap-2">
-              <AppButton
-                variant="secondary"
-                size="sm"
-                icon-only
-                data-testid="pos-preview-receipt-btn"
-                :icon="FileText"
-                :tooltip="$tv('Ver A4')"
-                @click.stop="$emit('preview', order)"
-              />
-              <AppButton
-                variant="secondary"
-                size="sm"
-                icon-only
-                :icon="Printer"
-                :tooltip="$tv('Imprimir A4')"
-                @click.stop="$emit('reprint', order)"
-              />
-              <AppButton
-                variant="secondary"
-                size="sm"
-                icon-only
-                :icon="Receipt"
-                :tooltip="$tv('Reimprimir ticket 80mm')"
-                @click.stop="$emit('thermal', order)"
-              />
+              <template v-if="isWholesale">
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  icon-only
+                  data-testid="pos-preview-a4-btn"
+                  :icon="FileText"
+                  :tooltip="$tv('Ver A4')"
+                  @click.stop="$emit('preview', order)"
+                />
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  icon-only
+                  data-testid="pos-reprint-a4-btn"
+                  :icon="Printer"
+                  :tooltip="$tv('Imprimir A4')"
+                  @click.stop="$emit('reprint', order)"
+                />
+              </template>
+              <template v-else>
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  icon-only
+                  data-testid="pos-preview-thermal-btn"
+                  :icon="Eye"
+                  :tooltip="$tv('Ver ticket 80mm')"
+                  @click.stop="$emit('thermal-preview', order)"
+                />
+                <AppButton
+                  variant="secondary"
+                  size="sm"
+                  icon-only
+                  data-testid="pos-reprint-thermal-btn"
+                  :icon="Receipt"
+                  :tooltip="$tv('Reimprimir ticket 80mm')"
+                  @click.stop="$emit('thermal', order)"
+                />
+              </template>
               <AppButton
                 v-if="canRefund && order.status !== 'REFUNDED'"
                 variant="ghost"
@@ -197,7 +212,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { History, Search, FileText, Printer, Receipt, Undo2, CheckCircle2 } from "lucide-vue-next";
+import { History, Search, FileText, Printer, Receipt, Eye, Undo2, CheckCircle2 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
@@ -217,8 +232,11 @@ const props = defineProps({
   visible: Boolean,
   orders: Array,
   canRefund: { type: Boolean, default: true },
+  mode: { type: String, default: "detal" },
 });
-const emit = defineEmits(["close", "reprint", "return", "preview", "thermal"]);
+const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview"]);
+
+const isWholesale = computed(() => props.mode === "wholesale");
 
 const { t } = useI18n();
 

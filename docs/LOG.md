@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（POS 纸型按模式锁定）
+- **Detal** 收款与历史只允许 80mm 热敏：结账自动出热敏票，历史只保留“查看/补打 80mm”，A4 入口移除。
+- **Mayor** 收款与历史只允许 A4：确认批发单后继续走 A4 送货单 PDF，历史只保留 A4 预览/打印，热敏补打入口移除。
+- `PosHistoryModal` 新增 `mode` / `isWholesale`；`PosView` 用 `wholesaleVisible` 计算 `historyPrintMode`，并为 Detal 历史接入 `previewOrderTicket` 热敏预览。`WholesaleOrderView` 根节点补 `pos-wholesale-view` 便于作用域测试。
+- 验证：前端 `npm run build` 通过，bundle `732.2 / 735 KB`；`pos-quote` E2E `2 passed`；新增 `pos-wholesale-print` E2E `1 passed`（真实创建批发单并校验 A4 PDF 与历史入口）。
+- 文档：`ARCHITECTURE.md`、`FRONTEND_GUIDELINES.md`、`USER_GUIDE.md` 同步纸型路由规则。
+
 ## 2026-11-23（4.11.1 发布收尾）
 - 后端、`frontend/package.json`、Inno `MyAppVersion`、`build_setup.bat`、PostgreSQL 离线包说明统一到 `4.11.1`；`BUILD_DATE` 更新为 `2026-11-23`。
 - 文档事实校准：`README.md` 改为 `main` / 最近合并 PR #8 / 47 个迁移 / HEAD `d1e2f3a4b5c6`；`ARCHITECTURE.md`、`HANDBOOK.md`、`OPERATIONS.md`、`deploy-guide.md`、`NEW_CHAT_PROMPT.md` 同步；`PROJECT_HANDOFF_2026-11-20.md` 明确为历史快照。
