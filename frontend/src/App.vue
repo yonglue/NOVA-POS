@@ -1151,24 +1151,6 @@ onUnmounted(() => {
     overflow: visible !important;
   }
 
-  #print-section,
-  #print-section * {
-    visibility: visible !important;
-  }
-
-  #print-section {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 80mm !important;
-    margin: 0 !important;
-    padding: 2mm !important;
-    display: block !important;
-    font-family: "Courier New", Courier, monospace !important;
-    font-size: 12px !important;
-    color: #000 !important;
-  }
-
   @page {
     size: auto;
     margin: 0mm;
