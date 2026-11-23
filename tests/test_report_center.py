@@ -731,6 +731,59 @@ def test_purchase_book_includes_iva_and_supplier_rif(client, session):
     assert pdf.content[:4] == b"%PDF"
 
 
+def test_purchase_book_excludes_pending_and_uninvoiced(client, session):
+    """Libro de Compras 只认已收货且有供应商发票号的单据。"""
+    _seed_reports(session)
+    supplier = session.exec(select(Supplier).where(Supplier.name == "RPT Proveedor")).one()
+    session.add(
+        PurchaseOrder(
+            po_no="RPT-PO-PENDING",
+            supplier_id=supplier.id,
+            status="PENDING",
+            base_amount_usd=50,
+            iva_amount_usd=8,
+            total_amount_usd=58,
+            received_amount_usd=0,
+            paid_amount_usd=0,
+            payment_status="UNPAID",
+            supplier_invoice_no="FAC-PENDING",
+            items_json="[]",
+            bcv_rate=36.5,
+            created_at=datetime(2026, 11, 18, 16, 0),
+        )
+    )
+    session.add(
+        PurchaseOrder(
+            po_no="RPT-PO-NOINV",
+            supplier_id=supplier.id,
+            status="RECEIVED",
+            base_amount_usd=50,
+            iva_amount_usd=8,
+            total_amount_usd=58,
+            received_amount_usd=58,
+            paid_amount_usd=0,
+            payment_status="UNPAID",
+            supplier_invoice_no=None,
+            items_json="[]",
+            bcv_rate=36.5,
+            created_at=datetime(2026, 11, 18, 17, 0),
+        )
+    )
+    session.commit()
+
+    data = client.get(
+        "/api/reports/center/purchases_book?start_date=2026-11-18&end_date=2026-11-18&lang=es"
+    ).json()
+    assert data["total"] == 1
+    assert {row["po_no"] for row in data["rows"]} == {"RPT-PO-1"}
+
+    vat = client.get(
+        "/api/reports/center/vat_summary?start_date=2026-11-01&end_date=2026-11-30&lang=es"
+    ).json()
+    assert vat["summary"]["purchase_document_count"] == 1
+    assert vat["totals"]["purchases_iva_usd"] == 0
+
+
 def test_vat_summary_by_month_and_exports(client, session):
     _seed_reports(session)
     supplier = session.exec(select(Supplier).where(Supplier.name == "RPT Proveedor")).one()
