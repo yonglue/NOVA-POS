@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 from sqlmodel import Session, select
@@ -282,6 +282,16 @@ def parse_range(
     return start_dt, end_dt, start, end
 
 
+def purchase_utc_range(start_dt: datetime, end_dt: datetime) -> tuple[datetime, datetime]:
+    """采购单 created_at 存 UTC；报表按委内瑞拉营业日，需先换算成 UTC 边界。"""
+    start_local = start_dt.replace(tzinfo=_VENEZUELA_TZ)
+    end_local = end_dt.replace(tzinfo=_VENEZUELA_TZ)
+    return (
+        start_local.astimezone(timezone.utc).replace(tzinfo=None),
+        end_local.astimezone(timezone.utc).replace(tzinfo=None),
+    )
+
+
 def _search_match(values: list[Any], q: str) -> bool:
     if not q:
         return True
@@ -393,6 +403,7 @@ def collect_section(
     if section not in REPORT_SECTIONS:
         raise ValueError("unknown_section")
     start_dt, end_dt, start, end = parse_range(start_date, end_date)
+    purchase_start, purchase_end = purchase_utc_range(start_dt, end_dt)
     q = (q or "").strip().lower()
     operator = (operator or "").strip()
     filters = filters or {}
@@ -436,7 +447,7 @@ def collect_section(
         ar = sum(float(client.debt or 0.0) for client in session.exec(select(Client)).all())
         ap = sum(float(supplier.debt_usd or 0.0) for supplier in session.exec(select(Supplier)).all())
         po_rows = session.exec(
-            select(PurchaseOrder).where(PurchaseOrder.created_at >= start_dt, PurchaseOrder.created_at < end_dt, PurchaseOrder.status != "OPENING")
+            select(PurchaseOrder).where(PurchaseOrder.created_at >= purchase_start, PurchaseOrder.created_at < purchase_end, PurchaseOrder.status != "OPENING")
         ).all()
         purchase_total = sum(float(po.total_amount_usd or 0.0) for po in po_rows)
         purchase_payable = sum(float(po.payable_amount_usd or 0.0) for po in po_rows)
@@ -526,8 +537,8 @@ def collect_section(
         orders = session.exec(
             select(PurchaseOrder)
             .where(
-                PurchaseOrder.created_at >= start_dt,
-                PurchaseOrder.created_at < end_dt,
+                PurchaseOrder.created_at >= purchase_start,
+                PurchaseOrder.created_at < purchase_end,
                 PurchaseOrder.status != "OPENING",
             )
             .order_by(PurchaseOrder.created_at.desc())

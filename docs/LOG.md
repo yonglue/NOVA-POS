@@ -3,11 +3,22 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.8.4`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.8.5`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（Users 员工档案只读收口）
+- Users 页不再编辑姓名、Cédula/RIF、电话、岗位、部门等 HR 字段，只读展示 `Employee` 摘要。
+- 新增 **Gestionar en Empleados / Abrir ficha en Empleados**，直接从 Users 跳到 `Nómina → Empleados` 并自动打开员工页签。
+- `GET /api/staff` 改为优先读取关联 `Employee`，老账号即使 StaffUser 字段为空也能显示正确档案。
+- `PUT /api/staff` 拒绝任何 HR 档案字段，返回 400 并提示到 `Nómina → Empleados` 维护，堵住两边写入漂移。
+- 新建账号只填账号与权限；保存后自动生成员工档案，个人资料统一在员工页补全。
+- 日汇总默认日期改为委内瑞拉营业日（`America/Caracas`），不再跟随设备时区；UTC 晚间不会再默认查到“明天”。
+- 修复采购报表跨 UTC 日边界：`PurchaseOrder.created_at` 存 UTC，报表按委内瑞拉营业日筛选，当地 20:00 后录入的采购单不再落错日期；筛选选项与汇总同口径。
+- 后端 `383 passed, 4 skipped`；前端构建通过，包体积 `731.7 KB / 735 KB`。
+
 
 ## 2026-11-22（Employee 主数据）
 - 新增 `Employee` 表：工号、姓名、Cédula/RIF、岗位、部门、入职日期、地址、紧急联系人、状态、可选 `user_id`。

@@ -678,13 +678,8 @@ const proxyOpenOperator = ref("");
 const proxyOpeningUsd = ref(0);
 const proxyOpeningBs = ref(0);
 const proxyOpening = ref(false);
-const dailyDate = ref(
-  (() => {
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, "0");
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  })(),
-);
+// 班次按委内瑞拉营业日归档，默认日期不能用设备时区，否则 UTC 晚间会查到“明天”。
+const dailyDate = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
 const dailySummary = ref(null);
 const dailyLoading = ref(false);
 const dailyClosing = ref(false);

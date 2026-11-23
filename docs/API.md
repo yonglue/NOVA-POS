@@ -4,7 +4,9 @@
 
 ## 员工档案（`/api/staff`，`users:manage`）
 
-`GET /api/staff` 返回账号 + 11 个档案字段（`full_name`、`id_number`、`phone`、`email`、`position`、`department`、`hire_date`、`address`、`emergency_contact_name`、`emergency_contact_phone`、`notes`）。`POST` 接受同名字段；`PUT` 中出现的字段才更新，空串归一为 `null`。
+`GET /api/staff` 返回账号 + 11 个档案字段（`full_name`、`id_number`、`phone`、`email`、`position`、`department`、`hire_date`、`address`、`emergency_contact_name`、`emergency_contact_phone`、`notes`），这些字段是 `Employee` 的只读快照，用于 Users 页展示。
+
+**HR 字段只能通过 `/api/employees` 修改**。`PUT /api/staff/{id}` 只接受账号、角色、权限和密码；payload 中出现任何档案字段会返回 `400`，提示到 `Nómina → Empleados` 维护，避免 StaffUser 与 Employee 两处写入漂移。
 
 ## 入口
 

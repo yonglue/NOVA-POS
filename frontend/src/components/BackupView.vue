@@ -88,7 +88,7 @@
 
     <!-- ==================== USUARIOS ==================== -->
     <div v-if="activeTab === 'usuarios'" class="space-y-6">
-      <UsersView embedded />
+      <UsersView embedded @navigate="emit('navigate', $event)" />
     </div>
 
     <!-- ==================== TASAS BCV ==================== -->
@@ -505,6 +505,7 @@ const emit = defineEmits([
   "export-clients",
   "download-db",
   "initial-tab-consumed",
+  "navigate",
 ]);
 
 const { t } = useI18n();

@@ -584,6 +584,9 @@ import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";
 
+const props = defineProps({
+  initialTab: { type: String, default: "" },
+});
 const { t } = useI18n();
 const { hasPermission } = usePermissions();
 const { showToast } = useNotifications();
@@ -594,7 +597,11 @@ const canApprove = computed(() => hasPermission("payroll:approve"));
 const canPay = computed(() => hasPermission("payroll:pay"));
 const canManageUsers = computed(() => hasPermission("users:manage"));
 
-const viewMode = ref("periods");
+const viewMode = ref(
+  ["periods", "profiles", "employees", "concepts"].includes(props.initialTab)
+    ? props.initialTab
+    : "periods",
+);
 const periods = ref([]);
 const selectedId = ref(null);
 const items = ref([]);
