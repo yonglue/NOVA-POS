@@ -76,6 +76,12 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 - 前端只负责拉 PDF 并走 `PdfPreviewModal` 预览/打印，不得自绘 A4 表格
 - 采购单金额以 `PurchaseOrder.bcv_rate` 下单汇率快照为准
 
+### POS 纸型路由
+
+- **Detal** 收款与历史：只允许 80mm 热敏票；不得出现 A4 预览/打印入口。
+- **Mayor** 收款与历史：只允许 A4 送货单/订单 PDF；不得出现 80mm 热敏补打入口。
+- 路由由 `PosHistoryModal.mode` 控制；`PosView` 用 `wholesaleVisible` 计算 `historyPrintMode`。新增打印入口必须继承这条规则。
+
 ### 打印代理
 
 2026-10-28 起暂停。新交付包不含独立 PrintAgent.exe / print-agent 客户端；后端仍保留 `app/routers/printer.py` + `app/services/printer.py` 兼容端点，但前端 `frontend/src/composables/usePrintAgent.js` 的 `PRINT_ENABLED = false`，小票通过 `usePosPrint` / `window.print()` 走浏览器打印。不要再写“注释 main.py 注册”。

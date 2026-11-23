@@ -126,20 +126,29 @@ test.describe('POS 核心业务与打印闭环', () => {
     await expect(page.locator('[data-testid="pos-history-modal"]')).toBeVisible({
       timeout: 15_000,
     })
-    const previewBtn = page.locator('[data-testid="pos-preview-receipt-btn"]').first()
+    const previewBtn = page.locator('[data-testid="pos-preview-thermal-btn"]').first()
     await expect(previewBtn).toBeVisible({ timeout: 10_000 })
-    // 当前 A4 预览走 window.open + 带鉴权下载 PDF，不再使用 iframe
-    const popupPromise = page.waitForEvent('popup')
-    const pdfResponsePromise = page.waitForResponse(
-      (res) => res.url().includes('/api/quotations/download/') && res.status() === 200,
-      { timeout: 10_000 },
-    )
+    // Detal 历史只允许 80mm 热敏票，不应再出现 A4 预览/打印入口
+    await expect(page.locator('[data-testid="pos-preview-a4-btn"]')).toHaveCount(0)
+    await expect(page.locator('[data-testid="pos-reprint-thermal-btn"]').first()).toBeVisible({ timeout: 10_000 })
     await previewBtn.click()
-    const [popup, pdfResponse] = await Promise.all([popupPromise, pdfResponsePromise])
-    expect(pdfResponse.status()).toBe(200)
-    const frameSrc = popup.locator('iframe').first()
-    await expect(frameSrc).toBeAttached({ timeout: 10_000 })
-    await expect.poll(async () => frameSrc.getAttribute('src'), { timeout: 10_000 }).toMatch(/^blob:/)
-    await popup.close()
+    const previewModal = page.locator('[data-testid="pos-thermal-preview-modal"]')
+    await expect(previewModal).toBeVisible({ timeout: 10_000 })
+    const receiptFrame = previewModal.locator('iframe').first()
+    await expect(receiptFrame).toBeAttached({ timeout: 10_000 })
+    await expect
+      .poll(
+        async () =>
+          receiptFrame.evaluate(
+            (el) => el.contentWindow?.document?.body?.innerText || '',
+          ),
+        { timeout: 10_000 },
+      )
+      .toContain('TOTAL USD')
+    await previewModal.evaluate((el) => {
+      const root = el.closest('.erp-modal-content')
+      root?.querySelector('header button')?.click()
+    })
+    await expect(previewModal).toBeHidden({ timeout: 10_000 })
   })
 })

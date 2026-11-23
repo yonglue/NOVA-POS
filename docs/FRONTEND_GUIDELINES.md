@@ -165,6 +165,8 @@
 
 - 80mm 小票：`utils/print/receipt.js::renderThermalHtml()`，走 `window.print()`
 - A4：后端 `app/services/doc_pdf.py` 出 PDF，前端只预览/下载
+- **纸型按模式锁定**：Detal 收款/历史只允许 80mm；Mayor 收款/历史只允许 A4。`PosHistoryModal` 用 `mode` 切换，不得两种入口同时露出。
+- 关键 testid：`pos-preview-thermal-btn`、`pos-reprint-thermal-btn`、`pos-preview-a4-btn`、`pos-reprint-a4-btn`、`pos-thermal-preview-modal`、`pos-wholesale-view`
 - 不要新增 print-agent 依赖；`PRINT_ENABLED=false`
 
 ## 12. 测试与验收

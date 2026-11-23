@@ -390,7 +390,10 @@ const submit = async () => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-[80] bg-surface-raised flex flex-col overflow-hidden text-primary font-sans transition-all">
+  <div
+    data-testid="pos-wholesale-view"
+    class="fixed inset-0 z-[80] bg-surface-raised flex flex-col overflow-hidden text-primary font-sans transition-all"
+  >
     <!-- 顶栏：与收银台共用同一套结构、按钮和尺寸 -->
     <PosHeader
       mode="wholesale"

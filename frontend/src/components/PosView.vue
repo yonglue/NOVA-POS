@@ -211,9 +211,11 @@
       :visible="historyModalVisible"
       :orders="completedOrders"
       :canRefund="canRefundOrders"
+      :mode="historyPrintMode"
       @close="historyModalVisible = false"
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
+      @thermal-preview="previewOrderTicket"
       @thermal="reprintOrderTicket"
       @return="confirmReturnOrder"
     />
@@ -432,7 +434,10 @@
       @update:visible="receiptPreviewVisible = $event"
       @close="receiptPreviewVisible = false"
     >
-      <div class="bg-surface-muted/50 flex justify-center h-[60vh] overflow-y-auto">
+      <div
+        data-testid="pos-thermal-preview-modal"
+        class="bg-surface-muted/50 flex justify-center h-[60vh] overflow-y-auto"
+      >
         <iframe
           ref="previewIframe"
           class="bg-surface shadow-xl rounded-sm w-[320px] h-full border-none"
@@ -1021,6 +1026,7 @@ const {
   previewIframe,
   autoPrintReceipt,
   printFromPreview,
+  previewOrderTicket,
   reprintOrderTicket,
 } = usePosPrint(showToast, systemConfig);
 
@@ -1505,6 +1511,9 @@ const fetchOverdue = async () => {
 };
 
 const wholesaleVisible = ref(false);
+const historyPrintMode = computed(() =>
+  wholesaleVisible.value ? "wholesale" : "detal",
+);
 
 // 批发单落库后刷新收银台数据（库存/客户欠款/历史）
 const refreshAfterWholesale = async () => {
