@@ -15,7 +15,8 @@
 - `GET /api/staff` 改为优先读取关联 `Employee`，老账号即使 StaffUser 字段为空也能显示正确档案。
 - `PUT /api/staff` 拒绝任何 HR 档案字段，返回 400 并提示到 `Nómina → Empleados` 维护，堵住两边写入漂移。
 - 新建账号只填账号与权限；保存后自动生成员工档案，个人资料统一在员工页补全。
-- 后端 `382 passed, 4 skipped`；前端构建通过，包体积 `731.7 KB / 735 KB`。
+- 修复采购报表跨 UTC 日边界：`PurchaseOrder.created_at` 存 UTC，报表按委内瑞拉营业日筛选，当地 20:00 后录入的采购单不再落错日期；筛选选项与汇总同口径。
+- 后端 `383 passed, 4 skipped`；前端构建通过，包体积 `731.7 KB / 735 KB`。
 
 
 ## 2026-11-22（Employee 主数据）

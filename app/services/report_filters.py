@@ -132,16 +132,18 @@ def get_filter_definitions(
         PAYMENT_STATUS,
         PO_STATUS,
         parse_range,
+        purchase_utc_range,
     )
 
     start_dt, end_dt, start, end = parse_range(start_date, end_date)
+    purchase_start, purchase_end = purchase_utc_range(start_dt, end_dt)
 
     if section == "purchases":
         supplier_ids = session.exec(
             select(PurchaseOrder.supplier_id)
             .where(
-                PurchaseOrder.created_at >= start_dt,
-                PurchaseOrder.created_at < end_dt,
+                PurchaseOrder.created_at >= purchase_start,
+                PurchaseOrder.created_at < purchase_end,
                 PurchaseOrder.status != "OPENING",
             )
             .distinct()
@@ -156,16 +158,16 @@ def get_filter_definitions(
         statuses = _distinct_strings(
             session,
             select(PurchaseOrder.status).where(
-                PurchaseOrder.created_at >= start_dt,
-                PurchaseOrder.created_at < end_dt,
+                PurchaseOrder.created_at >= purchase_start,
+                PurchaseOrder.created_at < purchase_end,
                 PurchaseOrder.status != "OPENING",
             ),
         )
         payment_statuses = _distinct_strings(
             session,
             select(PurchaseOrder.payment_status).where(
-                PurchaseOrder.created_at >= start_dt,
-                PurchaseOrder.created_at < end_dt,
+                PurchaseOrder.created_at >= purchase_start,
+                PurchaseOrder.created_at < purchase_end,
                 PurchaseOrder.status != "OPENING",
             ),
         )

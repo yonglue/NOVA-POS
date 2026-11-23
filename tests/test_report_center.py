@@ -1,6 +1,7 @@
 from datetime import date, datetime
 
 from openpyxl import load_workbook
+from sqlmodel import select
 
 from app.deps import Actor, get_current_actor
 from app.main import app
@@ -584,6 +585,38 @@ def test_cash_reports_filter_by_cashier(client, session):
     ).json()
     assert by_cashier["total"] == 1
     assert by_cashier["rows"][0]["operator"] == "RPT-Cajero"
+
+
+def test_purchase_report_maps_utc_timestamp_to_venezuela_business_day(client, session):
+    _seed_reports(session)
+    supplier = session.exec(select(Supplier).where(Supplier.name == "RPT Proveedor")).one()
+    # 2026-11-18 22:00 委内瑞拉时间，存库为 2026-11-19 02:00 UTC。
+    session.add(
+        PurchaseOrder(
+            po_no="RPT-PO-LATE",
+            supplier_id=supplier.id,
+            status="PARTIALLY_RECEIVED",
+            total_amount_usd=50,
+            received_amount_usd=0,
+            paid_amount_usd=0,
+            payment_status="UNPAID",
+            payment_terms_days=15,
+            items_json="[]",
+            created_at=datetime(2026, 11, 19, 2, 0),
+        )
+    )
+    session.commit()
+
+    day_18 = client.get(
+        "/api/reports/center/purchases?start_date=2026-11-18&end_date=2026-11-18&lang=es"
+    ).json()
+    assert day_18["total"] == 2
+    assert {row["po_no"] for row in day_18["rows"]} == {"RPT-PO-1", "RPT-PO-LATE"}
+
+    day_19 = client.get(
+        "/api/reports/center/purchases?start_date=2026-11-19&end_date=2026-11-19&lang=es"
+    ).json()
+    assert day_19["total"] == 0
 
 
 def test_report_filters_options_and_rows(client, session):
