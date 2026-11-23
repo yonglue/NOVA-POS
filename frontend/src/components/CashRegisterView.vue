@@ -6,7 +6,7 @@
     <div class="border-b border-line mb-6">
       <nav class="flex flex-wrap gap-2" :aria-label="$tv('Cierre de caja tabs')">
         <button @click="activeTab = 'operation'" :class="tabClass('operation')">{{ $tv('Caja / Turno') }}</button>
-        <button @click="activeTab = 'fiado'" :class="tabClass('fiado')">{{ $tv('Cuentas por Cobrar (Fiado)') }}</button>
+        <button @click="activeTab = 'fiado'" :class="tabClass('fiado')">{{ $tv('Cuentas por Cobrar') }}</button>
         <button v-if="canManageShifts" @click="openDailyTab" :class="tabClass('daily')">{{ $tv('Cierre Diario') }}</button>
         <button @click="activeTab = 'history'" :class="tabClass('history')">
           {{ $tv("Historial") }}
@@ -609,7 +609,7 @@ const fiadoColumns = computed(() => [
   { key: "client_name", label: localize("Cliente"), headerClass: "px-3", cellClass: "px-3" },
   { key: "total_usd", label: localize("Total Orden"), align: "right", headerClass: "px-3", cellClass: "px-3" },
   { key: "paid", label: localize("Pagado"), align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "debt", label: localize("Deuda (Fiado)"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "debt", label: localize("Deuda"), align: "right", headerClass: "px-3", cellClass: "px-3" },
 ]);
 
 const historyColumns = computed(() => [

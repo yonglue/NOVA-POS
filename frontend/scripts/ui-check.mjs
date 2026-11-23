@@ -57,6 +57,11 @@ const rules = [
     re: /fixed inset-0[^"]*bg-(?:slate|black|gray)-\d{2,3}\/\d{2,3}/g,
   },
   {
+    id: "redundant-ui-alias",
+    desc: "文案又写入纯别名括号（Fiado / Distribuidor / Minorista / Compra / Venta / Arqueo Teórico / Cerrar / Contacto / Cumplimiento）",
+    re: /\((?:Fiado|fiado|Distribuidor|Minorista|minorista|Compra|Venta|Arqueo Teórico|Cerrar|Contacto|Cumplimiento)\)/g,
+  },
+  {
     id: "raw-price",
     desc: "手写 toFixed 金额（应用 money.js）",
     re: /\.toFixed\(2\)/g,

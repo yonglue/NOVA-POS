@@ -151,6 +151,7 @@
 - Detal 有商品时切 Mayor 必须二次确认，说明 Detal 购物车保留、批发订单单独处理；禁止静默清空或混用购物车。
 - Mayor CTA 固定为 `Confirmar pedido a crédito`；Detal 固定为 `Cobrar y facturar`。
 - 模式级规则应放在对应控件旁，不再额外堆一条横贯屏幕的提示条占用操作区高度。
+- 文案括号只用于币种、单位、税率、技术缩写或必要状态（如 `USD`、`Bs.`、`%`、`RIF`、`FIFO`、`A4`）；不得写纯别名解释（如 `Fiado`、`Distribuidor`、`Minorista`）。
 - 关键 testid：`pos-cart-summary`、`pos-mode-indicator`、`pos-preview-price-mode`、`pos-open-checkout`。
 
 ## 10. 移动端

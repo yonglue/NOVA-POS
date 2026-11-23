@@ -345,7 +345,7 @@
           <div class="grid grid-cols-2 gap-4">
             <BaseInput
               v-model="newClient.name"
-              :label="$tv('Nombre (Contacto)')"
+              :label="$tv('Nombre')"
               :placeholder="$tv('Ej: Juan Pérez')"
             />
             <BaseInput
@@ -839,8 +839,8 @@ const tExt = computed(() => {
     placeholderCrossRef: "Ej: REF-001 / REF-002...",
     labelImages: "Fotos del producto (Máx. 5)",
     placeholderClientName: "Ej: Empresa Ejemplo C.A.",
-    optRegular: "Regular (Minorista)",
-    optMayorista: "Mayorista (Distribuidor)",
+    optRegular: "Regular",
+    optMayorista: "Mayorista",
     optEspecial: "Especial",
     resetPinTitle: "Verificación de PIN",
     resetPinDesc:
