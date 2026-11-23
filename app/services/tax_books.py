@@ -205,7 +205,7 @@ def collect_purchases_book(
         if base == 0:
             base = round(_money(order.total_amount_usd) - _money(order.iva_amount_usd), 2)
         iva = _money(order.iva_amount_usd)
-        igtf = 0.0
+        igtf = _money(order.igtf_amount_usd)
         total = _money(order.total_amount_usd) or round(base + iva + igtf, 2)
         rate = round(float(order.bcv_rate or 0.0), 4)
         book_date = (

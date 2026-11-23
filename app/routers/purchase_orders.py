@@ -327,7 +327,8 @@ def create_purchase_order(
 
     base_amount_usd = total_amount_cents / 100
     iva_amount_usd = round(float(payload.iva_amount_usd or 0.0), 2)
-    total_amount_usd = round(base_amount_usd + iva_amount_usd, 2)
+    igtf_amount_usd = round(float(payload.igtf_amount_usd or 0.0), 2)
+    total_amount_usd = round(base_amount_usd + iva_amount_usd + igtf_amount_usd, 2)
 
     terms_days = (
         int(payload.payment_terms_days)
@@ -340,6 +341,7 @@ def create_purchase_order(
         status="PENDING",
         base_amount_usd=base_amount_usd,
         iva_amount_usd=iva_amount_usd,
+        igtf_amount_usd=igtf_amount_usd,
         total_amount_usd=total_amount_usd,
         expected_date=payload.expected_date,
         payment_terms_days=terms_days,
@@ -358,7 +360,7 @@ def create_purchase_order(
         username=actor.username,
         role=actor.role,
         action="CREATE_PURCHASE_ORDER",
-        details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, base: ${base_amount_usd:.2f}, IVA: ${iva_amount_usd:.2f}, total: ${total_amount_usd:.2f}, llegada estimada: {payload.expected_date or 'N/A'}",
+        details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, base: ${base_amount_usd:.2f}, IVA: ${iva_amount_usd:.2f}, IGTF: ${igtf_amount_usd:.2f}, total: ${total_amount_usd:.2f}, llegada estimada: {payload.expected_date or 'N/A'}",
     )
 
     return {"status": "success", "po_id": po_id, "po_no": po_no, "message": "Orden de compra creada (pendiente de recepción)"}
@@ -411,9 +413,15 @@ def receive_purchase_order(
 
         supplier = session.get(Supplier, po.supplier_id)
         parsed_items, _total_order_amount = purchase_receive.parse_po_items(po.items_json)
-        # 采购 IVA 不可抵扣：按底价比例分摊，进库存成本，也进供应商应付。
-        po_base = float(po.base_amount_usd or po.total_amount_usd or 0.0)
-        iva_rate = float(po.iva_amount_usd or 0.0) / po_base if po_base > 0 else 0.0
+        # 采购 IVA / IGTF 不可抵扣：按底价比例分摊，进库存成本，也进供应商应付。
+        po_iva = float(po.iva_amount_usd or 0.0)
+        po_igtf = float(po.igtf_amount_usd or 0.0)
+        po_base = float(po.base_amount_usd or 0.0)
+        if po_base <= 0:
+            # 老数据兜底：底额缺失时从总额反推，避免把税额重复计入底价。
+            po_base = max(0.0, float(po.total_amount_usd or 0.0) - po_iva - po_igtf)
+        iva_rate = po_iva / po_base if po_base > 0 else 0.0
+        igtf_rate = po_igtf / po_base if po_base > 0 else 0.0
 
         def item_key(oem, brand):
             return (
@@ -470,10 +478,14 @@ def receive_purchase_order(
             line_iva = (line_total * Decimal(str(iva_rate))).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
-            line_cost_total = line_total + line_iva
-            unit_cost = (Decimal(str(item["unit_price"])) * (Decimal("1") + Decimal(str(iva_rate)))).quantize(
-                Decimal("0.0001"), rounding=ROUND_HALF_UP
+            line_igtf = (line_total * Decimal(str(igtf_rate))).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
             )
+            line_cost_total = line_total + line_iva + line_igtf
+            unit_cost = (
+                Decimal(str(item["unit_price"]))
+                * (Decimal("1") + Decimal(str(iva_rate)) + Decimal(str(igtf_rate)))
+            ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             receive_rows.append({
                 "key": key,
                 "item": item,
@@ -519,6 +531,9 @@ def receive_purchase_order(
             + (received_base_amount * Decimal(str(iva_rate))).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
+            + (received_base_amount * Decimal(str(igtf_rate))).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
         )
         purchase_receive.update_supplier_debt(session, supplier, received_amount)
 
@@ -536,7 +551,7 @@ def receive_purchase_order(
                 ),
                 "received_line_total_with_tax": round(
                     float(Decimal(str(item["unit_price"])) * Decimal(str(received_qty)))
-                    * (1 + iva_rate), 2
+                    * (1 + iva_rate + igtf_rate), 2
                 ),
             })
 

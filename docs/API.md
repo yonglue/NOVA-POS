@@ -103,7 +103,7 @@
 | POST | `/api/suppliers/{id}/pay` | 供应商付款 |
 | GET | `/api/suppliers/{id}/statement` | 对账单 |
 | GET | `/api/suppliers/aging-report` | 供应商账龄 |
-| GET/POST | `/api/purchase-orders` | 采购单列表 / 新建；新建可带 `iva_amount_usd`，采购总额 = 底价合计 + IVA，IVA 不可抵扣、计入库存成本和应付 |
+| GET/POST | `/api/purchase-orders` | 采购单列表 / 新建；新建可带 `iva_amount_usd`、`igtf_amount_usd`，采购总额 = 底价合计 + IVA + IGTF，两者均不可抵扣、计入库存成本和应付 |
 | PUT | `/api/purchase-orders/{id}/cancel` | 取消采购单 |
 | POST | `/api/purchase-orders/{id}/receive` | 收货 |
 | GET | `/api/purchase-orders/{id}/pdf` | 采购单 A4 PDF |

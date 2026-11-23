@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（采购 IGTF 入账）
+- `PurchaseOrder` 新增 `igtf_amount_usd`；新建采购单可手工录入供应商发票实际 IGTF，不做 3% 自动计算。
+- 采购总额改为 `底价 + IVA + IGTF`；收货时按底价比例把 IGTF 分摊进库存成本，并计入供应商应付。
+- `Libro de Compras` / `Resumen IVA` / XLSX 导出不再固定 `IGTF=0`；采购单 A4 PDF 增加 Base/IVA/IGTF 明细行。
+- 前端采购创建弹窗新增 `IGTF (USD)` 输入，总计与订单详情展示三税拆分。
+- 新增迁移 `e9f3b7c1a5d2` 与后端回归：IGTF 计入总额、库存成本、供应商应付和台账。
+
 ## 2026-11-23（Libro de Compras 口径修正）
 - `Libro de Compras` 只纳入**已收货（`RECEIVED` / `PARTIALLY_RECEIVED`）且填写供应商发票号**的采购单；`PENDING` 待收货单、收货但无发票号的单据不再进入台账，也不参与 `Resumen IVA` 采购税额汇总。
 - 修复前，待收货采购单会出现在台账；供应商发票号为空时还会回退用采购单号充当发票号。

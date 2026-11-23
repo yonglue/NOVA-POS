@@ -690,8 +690,9 @@ def test_purchase_book_includes_iva_and_supplier_rif(client, session):
             status="RECEIVED",
             base_amount_usd=100,
             iva_amount_usd=16,
-            total_amount_usd=116,
-            received_amount_usd=116,
+            igtf_amount_usd=4,
+            total_amount_usd=120,
+            received_amount_usd=120,
             paid_amount_usd=0,
             payment_status="UNPAID",
             payment_terms_days=15,
@@ -711,10 +712,12 @@ def test_purchase_book_includes_iva_and_supplier_rif(client, session):
     assert row["supplier_rif"] == "J-12345678-9"
     assert row["base_amount_usd"] == 100
     assert row["iva_amount_usd"] == 16
-    assert row["total_amount_usd"] == 116
-    assert row["total_amount_bs"] == 4234
+    assert row["igtf_amount_usd"] == 4
+    assert row["total_amount_usd"] == 120
+    assert row["total_amount_bs"] == 4380
     assert data["total"] == 2
     assert data["totals"]["iva_amount_usd"] == 16
+    assert data["totals"]["igtf_amount_usd"] == 4
 
     xlsx = client.get(
         "/api/export/reportes?section=purchases_book&format=xlsx&lang=es"
@@ -794,8 +797,9 @@ def test_vat_summary_by_month_and_exports(client, session):
             status="RECEIVED",
             base_amount_usd=100,
             iva_amount_usd=16,
-            total_amount_usd=116,
-            received_amount_usd=116,
+            igtf_amount_usd=4,
+            total_amount_usd=120,
+            received_amount_usd=120,
             paid_amount_usd=0,
             payment_status="UNPAID",
             supplier_invoice_no="FAC-VAT-1",
@@ -816,7 +820,7 @@ def test_vat_summary_by_month_and_exports(client, session):
     assert row["sales_igtf_usd"] == 0
     assert row["purchases_base_usd"] == 200
     assert row["purchases_iva_usd"] == 16
-    assert row["purchases_igtf_usd"] == 0
+    assert row["purchases_igtf_usd"] == 4
     assert row["sales_iva_bs"] == 14400
     assert row["purchases_iva_bs"] == 584
     assert data["totals"]["sales_iva_usd"] == 16
@@ -824,7 +828,8 @@ def test_vat_summary_by_month_and_exports(client, session):
     assert data["summary"]["month_count"] == 1
     assert data["summary"]["sales_document_count"] == 1
     assert data["summary"]["purchase_document_count"] == 2
-    assert "采购 IVA 不可抵扣" in data["scope_note"]
+    assert "采购 IVA" in data["scope_note"]
+    assert "IGTF" in data["scope_note"]
 
     xlsx = client.get(f"/api/export/reportes?section=vat_summary&format=xlsx&{params}")
     assert xlsx.status_code == 200

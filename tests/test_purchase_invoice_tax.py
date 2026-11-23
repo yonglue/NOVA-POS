@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 from app.models import InventoryTransaction, Product, PurchaseOrder, Supplier
 
 
-def _create_po(client, *, po_no, qty=10, unit_price=10.0, iva=16.0):
+def _create_po(client, *, po_no, qty=10, unit_price=10.0, iva=16.0, igtf=0.0):
     res = client.post(
         "/api/purchase-orders",
         json={
@@ -13,6 +13,7 @@ def _create_po(client, *, po_no, qty=10, unit_price=10.0, iva=16.0):
             "po_no": po_no,
             "supplier_invoice_no": f"FAC-{po_no}",
             "iva_amount_usd": iva,
+            "igtf_amount_usd": igtf,
             "items": [
                 {
                     "oem": po_no,
@@ -57,6 +58,40 @@ def test_purchase_iva_is_capitalized_and_payable(concurrent_client, concurrent_e
         assert abs(part.cost_price - 11.6) < 0.001
         assert abs(tx.unit_price - 11.6) < 0.001
         assert abs(tx.total_amount - 116.0) < 0.001
+
+
+def test_purchase_igtf_is_capitalized_and_payable(concurrent_client, concurrent_engine):
+    po_id = _create_po(
+        concurrent_client, po_no="IGTF-PO-1", qty=10, unit_price=10.0, iva=16.0, igtf=4.0
+    )
+
+    with Session(concurrent_engine) as session:
+        po = session.get(PurchaseOrder, po_id)
+        assert po.base_amount_usd == 100.0
+        assert po.iva_amount_usd == 16.0
+        assert po.igtf_amount_usd == 4.0
+        assert po.total_amount_usd == 120.0
+
+    res = concurrent_client.post(
+        f"/api/purchase-orders/{po_id}/receive",
+        json={"confirm_price_anomaly": True},
+    )
+    assert res.status_code == 200, res.text
+
+    with Session(concurrent_engine) as session:
+        po = session.get(PurchaseOrder, po_id)
+        supplier = session.get(Supplier, po.supplier_id)
+        part = session.exec(select(Product).where(Product.oem == "IGTF-PO-1")).first()
+        tx = session.exec(
+            select(InventoryTransaction).where(InventoryTransaction.part_id == part.id)
+        ).first()
+        assert po.igtf_amount_usd == 4.0
+        assert po.received_amount_usd == 120.0
+        assert supplier.debt_usd == 120.0
+        # 不可抵扣 IVA/IGTF 进入成本：10.00 × (1 + 16% + 4%) = 12.00
+        assert abs(part.cost_price - 12.0) < 0.001
+        assert abs(tx.unit_price - 12.0) < 0.001
+        assert abs(tx.total_amount - 120.0) < 0.001
 
 
 def test_purchase_iva_allocated_on_partial_receive(concurrent_client, concurrent_engine):
