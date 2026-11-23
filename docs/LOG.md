@@ -15,6 +15,7 @@
 - `PosHistoryModal` 新增 `mode` / `isWholesale`；`PosView` 用 `wholesaleVisible` 计算 `historyPrintMode`，并为 Detal 历史接入 `previewOrderTicket` 热敏预览。`WholesaleOrderView` 根节点补 `pos-wholesale-view` 便于作用域测试。
 - 验证：前端 `npm run build` 通过，bundle `732.2 / 735 KB`；`pos-quote` E2E `2 passed`；新增 `pos-wholesale-print` E2E `1 passed`（真实创建批发单并校验 A4 PDF 与历史入口）。
 - 文档：`ARCHITECTURE.md`、`FRONTEND_GUIDELINES.md`、`USER_GUIDE.md` 同步纸型路由规则。
+- 清理：删除 `App.vue` 中已无节点使用的 `#print-section` 80mm 打印 CSS；保留 `@media print` 与 `@page`，避免影响对账单等主窗口打印。
 
 ## 2026-11-23（4.11.1 发布收尾）
 - 后端、`frontend/package.json`、Inno `MyAppVersion`、`build_setup.bat`、PostgreSQL 离线包说明统一到 `4.11.1`；`BUILD_DATE` 更新为 `2026-11-23`。
