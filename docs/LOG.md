@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（Libro de Compras PDF 横向双币）
+- `Libro de Compras` PDF 改为横向 A4，新增 `Tasa BCV`、`Base Bs.`、`IVA Bs.`、`IGTF Bs.`、`Total Bs.` 列，与 XLSX 的 USD/Bs 双币口径一致。
+- 横向表格单独压缩字号和内边距，日期、RIF 不再折行；其他报表 PDF 仍保持 A4 纵向。
+- 新增 PDF 回归：验证横向页面、Bs 列表头和 Bs 总额。
+
 ## 2026-11-23（采购 IGTF 入账）
 - `PurchaseOrder` 新增 `igtf_amount_usd`；新建采购单可手工录入供应商发票实际 IGTF，不做 3% 自动计算。
 - 采购总额改为 `底价 + IVA + IGTF`；收货时按底价比例把 IGTF 分摊进库存成本，并计入供应商应付。
