@@ -635,6 +635,9 @@ def build_purchase_order_pdf(
     """采购订单 A4。show_costs=False 时生成收货联：只显示数量，不显示价格与总额。"""
     company_dict = company_from_settings(settings)
     total_usd = float(getattr(po, "total_amount_usd", 0) or 0)
+    base_usd = float(getattr(po, "base_amount_usd", 0) or 0)
+    iva_usd = float(getattr(po, "iva_amount_usd", 0) or 0)
+    igtf_usd = float(getattr(po, "igtf_amount_usd", 0) or 0)
     snap_rate = float(getattr(po, "bcv_rate", 0) or 0)
     use_rate = snap_rate or float(rate or 0)
     total_bs = round(total_usd * use_rate, 2) if use_rate else 0.0
@@ -700,6 +703,9 @@ def build_purchase_order_pdf(
             for index, item in enumerate(items)
         ]
         totals = [
+            ("Base USD", money(base_usd), False),
+            ("IVA USD", money(iva_usd), False),
+            ("IGTF USD", money(igtf_usd), False),
             ("TOTAL USD", money(total_usd), True),
             ("Total Bs", money(total_bs, "Bs.") if use_rate else "-", False),
             ("Tasa aplicada", f"{use_rate:,.2f} Bs/$" if use_rate else "No registrada", False),

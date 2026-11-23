@@ -321,6 +321,20 @@
               <p class="mt-1 font-mono font-bold text-warning">{{ formatMoney(orderPendingAmount(currentOrderDetail)) }}</p>
             </div>
           </div>
+          <div v-if="canViewCost" class="mt-2 grid grid-cols-3 gap-3 text-[10px] text-muted">
+            <div>
+              <p>{{ tExt.baseLabel }}</p>
+              <p class="mt-0.5 font-mono font-bold text-secondary">{{ formatMoney(currentOrderDetail.base_amount_usd || 0) }}</p>
+            </div>
+            <div>
+              <p>{{ tExt.ivaLabel }}</p>
+              <p class="mt-0.5 font-mono font-bold text-secondary">{{ formatMoney(currentOrderDetail.iva_amount_usd || 0) }}</p>
+            </div>
+            <div>
+              <p>{{ tExt.igtfLabel }}</p>
+              <p class="mt-0.5 font-mono font-bold text-secondary">{{ formatMoney(currentOrderDetail.igtf_amount_usd || 0) }}</p>
+            </div>
+          </div>
           <div v-else class="mt-3 text-xs text-muted">
             {{ parsedDetailItems.length }} SKUs · {{ orderProgressPercent(currentOrderDetail) }}%
           </div>
@@ -546,7 +560,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 shrink-0 mb-4">
+          <div class="grid grid-cols-1 md:grid-cols-5 gap-4 shrink-0 mb-4">
             <BaseInput
               v-model="poForm.expected_date"
               type="date"
@@ -570,6 +584,14 @@
               min="0"
               step="0.01"
               :label="tExt.ivaLabel"
+              :placeholder="'0.00'"
+            />
+            <BaseInput
+              v-model.number="poForm.igtf_amount_usd"
+              type="number"
+              min="0"
+              step="0.01"
+              :label="tExt.igtfLabel"
               :placeholder="'0.00'"
             />
           </div>
@@ -705,8 +727,8 @@
           <div class="text-sm text-secondary">
             {{ tExt.poTotalLabel }}:
             <span class="font-mono text-secondary">{{ formatMoney(poSubtotalAmount) }}</span>
-            <span class="text-muted">+ IVA</span>
-            <span class="font-black text-accent text-xl font-mono">{{ formatMoney(totalPOAmount) }}</span>
+            <span class="text-muted mx-1">+ IVA + IGTF</span>
+            <span class="font-black text-accent text-xl font-mono ml-1">{{ formatMoney(totalPOAmount) }}</span>
           </div>
           <div class="flex items-center gap-3">
             <AppButton variant="secondary" size="md" @click="isCreateModalVisible = false">
@@ -1013,6 +1035,8 @@ const tExt = computed(() => {
     termsLabel: "Días de crédito",
     invoiceNoLabel: "Nro. Factura Proveedor",
     ivaLabel: "IVA (USD)",
+    igtfLabel: "IGTF (USD)",
+    baseLabel: "Base (USD)",
     rifLabel: "RIF / C.I.",
     notesLabel: "Notas",
     poMetaHint: "Opcional: estos datos se guardan con la orden y se usan al recibir.",
@@ -1360,6 +1384,7 @@ const poForm = ref({
   payment_terms_days: 30,
   supplier_invoice_no: "",
   iva_amount_usd: 0,
+  igtf_amount_usd: 0,
   notes: "",
   items: [],
 });
@@ -1846,6 +1871,7 @@ const openCreateModal = () => {
     payment_terms_days: 30,
     supplier_invoice_no: "",
     iva_amount_usd: 0,
+    igtf_amount_usd: 0,
     notes: "",
     items: [],
   };
@@ -1944,7 +1970,12 @@ const poSubtotalAmount = computed(() => {
     0,
   );
 });
-const totalPOAmount = computed(() => poSubtotalAmount.value + (Number(poForm.value.iva_amount_usd) || 0));
+const totalPOAmount = computed(
+  () =>
+    poSubtotalAmount.value +
+    (Number(poForm.value.iva_amount_usd) || 0) +
+    (Number(poForm.value.igtf_amount_usd) || 0),
+);
 
 const openSupplierModal = () => {
   showSupplierDropdown.value = false;
@@ -1999,6 +2030,7 @@ const submitPO = async () => {
           : Number(poForm.value.payment_terms_days),
       supplier_invoice_no: poForm.value.supplier_invoice_no.trim() || null,
       iva_amount_usd: Number(poForm.value.iva_amount_usd) || 0,
+      igtf_amount_usd: Number(poForm.value.igtf_amount_usd) || 0,
       notes: poForm.value.notes.trim() || null,
       items: validItems.map((i) => ({
         oem: i.oem,

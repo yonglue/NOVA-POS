@@ -520,11 +520,11 @@ def collect_section(
             "scope_note": (
                 "Facturas de compra recibidas y registradas en el período. "
                 "No se incluyen órdenes pendientes de recepción ni recepciones sin número de factura del proveedor. "
-                "El IVA no es acreditable: ya está incluido en el costo de inventario y en la cuenta por pagar."
+                "El IVA y el IGTF no son acreditables: ya están incluidos en el costo de inventario y en la cuenta por pagar."
                 if lang == "es"
-                else "本期已收货且登记供应商发票号的采购发票。未收货采购单和无发票号的收货单不计入。采购 IVA 不可抵扣，已计入库存成本和应付。"
+                else "本期已收货且登记供应商发票号的采购发票。未收货采购单和无发票号的收货单不计入。采购 IVA、IGTF 均不可抵扣，已计入库存成本和应付。"
                 if lang == "zh"
-                else "Received supplier purchase invoices with an invoice number in the period. Pending orders and receipts without a supplier invoice number are excluded. Purchase VAT is non-creditable and already included in inventory cost and payables."
+                else "Received supplier purchase invoices with an invoice number in the period. Pending orders and receipts without a supplier invoice number are excluded. Purchase VAT and IGTF are non-creditable and already included in inventory cost and payables."
             ),
             "columns": _columns_for(section, lang),
             "rows": book["rows"],
@@ -550,12 +550,12 @@ def collect_section(
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
             "scope_note": (
-                "IVA de ventas e IVA de compras por mes. El IVA de compras no es acreditable "
-                "en este régimen: se muestra aparte y no se resta del IVA de ventas."
+                "IVA e IGTF de ventas y compras por mes. El IVA y el IGTF de compras no son acreditables "
+                "en este régimen: se muestran aparte y no se restan del IVA de ventas."
                 if lang == "es"
-                else "按月汇总销售 IVA 与采购 IVA。本账套采购 IVA 不可抵扣，因此单列，不冲减销售 IVA。"
+                else "按月汇总销售与采购的 IVA、IGTF。本账套采购 IVA/IGTF 不可抵扣，因此单列，不冲减销售 IVA。"
                 if lang == "zh"
-                else "Monthly sales VAT and purchase VAT. Purchase VAT is non-creditable in this regime: it is shown separately and not netted against sales VAT."
+                else "Monthly sales and purchase VAT/IGTF. Purchase VAT and IGTF are non-creditable in this regime: they are shown separately and not netted against sales VAT."
             ),
             "columns": _columns_for(section, lang),
             "rows": data["rows"],
