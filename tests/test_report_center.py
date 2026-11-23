@@ -13,6 +13,7 @@ from app.models import (
     InventoryTransaction,
     Order,
     OrderItem,
+    OrderRefundRecord,
     Product,
     PurchaseOrder,
     Supplier,
@@ -34,6 +35,7 @@ def _seed_reports(session):
         client_code="RPT-CLI",
         name="RPT Cliente",
         phone="0414-1234567",
+        rif_or_cedula="J-12345678-9",
         debt=100,
         credit_limit=50,
         payment_terms=30,
@@ -242,6 +244,7 @@ def test_report_export_all_has_one_sheet_per_section(client, session):
     assert wb.sheetnames == [
         "汇总",
         "销售",
+        "销售台账",
         "采购",
         "库存",
         "客户",
@@ -251,6 +254,7 @@ def test_report_export_all_has_one_sheet_per_section(client, session):
         "审计",
     ]
     assert wb["销售"]["A2"].value == "RPT-ORDER-1"
+    assert wb["销售台账"]["A2"].value == "2026-11-18"
 
 
 def test_report_summary_pdf(client, session):
@@ -617,6 +621,57 @@ def test_purchase_report_maps_utc_timestamp_to_venezuela_business_day(client, se
         "/api/reports/center/purchases?start_date=2026-11-19&end_date=2026-11-19&lang=es"
     ).json()
     assert day_19["total"] == 0
+
+
+def test_sales_book_invoices_credit_notes_and_exports(client, session):
+    _seed_reports(session)
+    order = session.exec(select(Order).where(Order.order_no == "RPT-ORDER-1")).one()
+    session.add(
+        OrderRefundRecord(
+            order_id=order.id,
+            client_id=order.client_id,
+            refund_amount_usd=58,
+            returned_paid_usd=58,
+            reversed_debt_usd=0,
+            created_by="RPT",
+            created_at=datetime(2026, 11, 18, 12, 0),
+        )
+    )
+    session.commit()
+
+    data = client.get(
+        "/api/reports/center/sales_book?start_date=2026-11-18&end_date=2026-11-18&lang=es"
+    ).json()
+    assert data["total"] == 2
+    invoice = next(row for row in data["rows"] if row["order_no"] == "RPT-ORDER-1")
+    credit = next(row for row in data["rows"] if row["order_no"] == "NC-RPT-ORDER-1")
+    assert invoice["client_rif"] == "J-12345678-9"
+    assert invoice["base_amount_usd"] == 100
+    assert invoice["tax_amount_usd"] == 16
+    assert invoice["total_usd"] == 116
+    assert credit["base_amount_usd"] == -50
+    assert credit["tax_amount_usd"] == -8
+    assert credit["total_usd"] == -58
+    assert data["totals"]["base_amount_usd"] == 50
+    assert data["totals"]["tax_amount_usd"] == 8
+    assert data["totals"]["total_usd"] == 58
+    assert data["summary"]["invoice_count"] == 1
+    assert data["summary"]["credit_note_count"] == 1
+
+    xlsx = client.get(
+        "/api/export/reportes?section=sales_book&format=xlsx&lang=es"
+        "&start_date=2026-11-18&end_date=2026-11-18"
+    )
+    assert xlsx.status_code == 200
+    assert xlsx.content[:2] == b"PK"
+
+    pdf = client.get(
+        "/api/export/reportes?section=sales_book&format=pdf&lang=es"
+        "&start_date=2026-11-18&end_date=2026-11-18"
+    )
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content[:4] == b"%PDF"
 
 
 def test_report_filters_options_and_rows(client, session):

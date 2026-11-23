@@ -147,9 +147,10 @@
 | GET | `/api/reports/daily-close` | 旧版自然日理论值（兼容）；班次关账请用 `/api/pos/shifts` |
 | GET | `/api/reports/available`、`/api/reports/center/{section}` | 报表中心目录/数据；支持 `operator,supplier_id,status,payment_status,category,brand,stock_status,client_type,debt_status,payment_method,username,action`，销售口径为已完成 + 之后退款的订单 |
 | GET | `/api/reports/center/{section}/operators` | 所选期间内实际有单据的操作员/收银员列表；`sales` 按销售单、`cash` 按关班记录 |
-| GET | `/api/reports/center/{section}/filters` | 当前模块的筛选定义与选项（采购/库存/客户/供应商/支出/审计各自的主筛选维度） |
+| GET | `/api/reports/center/{section}/filters` | 当前模块的筛选定义与选项（采购/库存/客户/供应商/支出/审计各自的主筛选维度；税务台账无额外筛选） |
+| GET | `/api/reports/center/sales_book` | **Libro de Ventas**：按营业日列出销售发票与红字贷项；返回客户 RIF、底税、IVA、IGTF、USD/Bs 双币与合计 |
 | GET | `/api/reports/center/inventory/{product_id}/movements` | 商品库存流水（报表行钻取；无成本权限时隐藏成本与金额） |
-| GET | `/api/export/reportes` | 报表导出；与列表共用同一组筛选参数，导出继承当前筛选 |
+| GET | `/api/export/reportes` | 报表导出；与列表共用同一组筛选参数，导出继承当前筛选；`section=sales_book` 支持 XLSX/CSV/PDF |
 | GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |
 | POST | `/api/import/parts` | 商品导入 |
 | GET/POST | `/api/import/template/...`、`/api/import/clients`、`/api/import/suppliers` | 导入模板与客户/供应商导入 |

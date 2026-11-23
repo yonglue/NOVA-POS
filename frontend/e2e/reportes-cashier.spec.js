@@ -97,6 +97,16 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await exportCurrent(page, 'sales');
   });
 
+  test('Libro de Ventas：发票行、RIF 列与 XLSX 导出', async ({ page }) => {
+    await login(page, ADMIN);
+    await page.click('[data-testid="report-tab-sales_book"]');
+    await expect(page.locator('[data-testid="report-tab-sales_book"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('table tbody tr').first()).toBeVisible();
+    await expect(page.locator('table')).toContainText('RIF / C.I.');
+    await expect(page.locator('table')).toContainText('E2E Cliente Reportes');
+    await exportCurrent(page, 'sales_book');
+  });
+
   test('其余报表：筛选正常、行钻取弹窗打开、XLSX 可下载', async ({ page }) => {
     await login(page, ADMIN);
     const drill = {
