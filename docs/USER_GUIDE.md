@@ -287,7 +287,7 @@ POS 收款面板用于现结。需要挂账时：
 
 报表页按权限显示页签：
 
-`Resumen` 汇总、`Ventas` 销售、`Compras` 采购、`Inventario` 库存、`Clientes` 客户、`Proveedores` 供应商、`Caja` 收银、`Gastos` 费用、`Auditoría` 审计。
+`Resumen` 汇总、`Ventas` 销售、`Libro de Ventas` 销售台账、`Compras` 采购、`Inventario` 库存、`Clientes` 客户、`Proveedores` 供应商、`Caja` 收银、`Gastos` 费用、`Auditoría` 审计。
 
 常用操作：
 
@@ -298,6 +298,14 @@ POS 收款面板用于现结。需要挂账时：
 5. 点 **“Exportar reportes”** 一次导出多个报表。
 
 导出格式支持 Excel、CSV、PDF；导出前可选文件语言。
+
+### 10.1 Libro de Ventas（销售台账）
+
+会计/报税用：按营业日列出已开发票与红字贷项，含单据号、客户、RIF/C.I.、底税、IVA、IGTF、BCV 汇率和 USD/Bs 双币金额。
+
+- 红字按原单退款比例冲减底税、IVA、IGTF，保证每行 `底税 + IVA + IGTF = 总额`。
+- 选日期范围后点 **“Exportar actual”**，可导出 XLSX、CSV 或 PDF 交会计。
+- 采购台账暂未并入：现有采购单没有供应商发票的底税/IVA 字段，需先补采购发票税额录入，避免导出不实数据。
 
 ## 11. 财务与费用
 

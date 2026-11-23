@@ -3,11 +3,20 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.8.5`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.9.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-22（Libro de Ventas 销售台账）
+- 新增 `sales_book` 报表 section：按营业日输出销售发票与红字贷项，不改结账、库存和税额。
+- 列覆盖单据号、客户、RIF/C.I.、底税、IVA、IGTF、BCV 汇率、USD/Bs 双币与总额；红字按原单退款比例冲减三税，保证行内合计一致。
+- 销售台账支持 `q` 搜索、分页，以及 XLSX/CSV/PDF 导出；全量报表导出新增“销售台账”工作表。
+- 权限沿用 `financial:view`；接口为 `GET /api/reports/center/sales_book`，导出为 `GET /api/export/reportes?section=sales_book`。
+- 采购台账暂不并入：现有 `PurchaseOrder` 没有底税/IVA/IGTF 字段，需先补供应商发票税额录入；本次没有伪造零税额。
+- 后端报表测试 `19 passed`；报表 E2E `13 passed`（含销售台账发票行、RIF 列与 XLSX 导出）；版本升至 `4.9.0`。
+
 
 ## 2026-11-22（Users 员工档案只读收口）
 - Users 页不再编辑姓名、Cédula/RIF、电话、岗位、部门等 HR 字段，只读展示 `Employee` 摘要。

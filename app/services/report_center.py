@@ -31,11 +31,13 @@ from app.models import (
 )
 
 from app.services.report_filters import apply_row_filters
+from app.services.tax_books import collect_sales_book
 
 
 REPORT_SECTIONS = (
     "summary",
     "sales",
+    "sales_book",
     "purchases",
     "inventory",
     "clients",
@@ -49,6 +51,7 @@ REPORT_SECTIONS = (
 SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "summary": ("financial:view",),
     "sales": ("financial:view",),
+    "sales_book": ("financial:view",),
     "purchases": ("procurement:view",),
     "inventory": ("parts:view",),
     "clients": ("clients:view",),
@@ -61,6 +64,7 @@ SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
 TITLES = {
     "summary": {"es": "Resumen", "zh": "汇总", "en": "Summary"},
     "sales": {"es": "Ventas", "zh": "销售", "en": "Sales"},
+    "sales_book": {"es": "Libro de Ventas", "zh": "销售台账", "en": "Sales Book"},
     "purchases": {"es": "Compras", "zh": "采购", "en": "Purchases"},
     "inventory": {"es": "Inventario", "zh": "库存", "en": "Inventory"},
     "clients": {"es": "Clientes", "zh": "客户", "en": "Clients"},
@@ -160,6 +164,22 @@ COLUMNS: dict[str, list[dict[str, Any]]] = {
         _col("status", _labels("Estado", "状态", "Status"), "order_status"),
         _col("payment_status", _labels("Pago", "付款", "Payment"), "payment_status"),
     ],
+    "sales_book": [
+        _col("date", _labels("Fecha", "日期", "Date"), "date"),
+        _col("order_no", _labels("Documento", "单据号", "Document"), "code"),
+        _col("client_name", _labels("Cliente", "客户", "Client"), "text"),
+        _col("client_rif", _labels("RIF / C.I.", "税号 / 身份证", "RIF / ID"), "code"),
+        _col("doc_type", _labels("Tipo", "类型", "Type"), "text"),
+        _col("base_amount_usd", _labels("Base (USD)", "底税 (USD)", "Base (USD)"), "money", "right"),
+        _col("tax_amount_usd", _labels("IVA (USD)", "IVA (USD)", "VAT (USD)"), "money", "right"),
+        _col("igtf_amount_usd", _labels("IGTF (USD)", "IGTF (USD)", "IGTF (USD)"), "money", "right"),
+        _col("total_usd", _labels("Total (USD)", "总额 (USD)", "Total (USD)"), "money", "right"),
+        _col("bcv_rate", _labels("Tasa BCV", "BCV 汇率", "BCV Rate"), "money", "right"),
+        _col("base_amount_bs", _labels("Base (Bs.)", "底税 (Bs.)", "Base (Bs.)"), "money", "right"),
+        _col("tax_amount_bs", _labels("IVA (Bs.)", "IVA (Bs.)", "VAT (Bs.)"), "money", "right"),
+        _col("igtf_amount_bs", _labels("IGTF (Bs.)", "IGTF (Bs.)", "IGTF (Bs.)"), "money", "right"),
+        _col("total_bs", _labels("Total (Bs.)", "总额 (Bs.)", "Total (Bs.)"), "money", "right"),
+    ],
     "purchases": [
         _col("po_no", _labels("Nro. Orden", "采购单号", "PO No."), "code"),
         _col("created_at", _labels("Fecha", "日期", "Date"), "date"),
@@ -242,6 +262,7 @@ COLUMNS: dict[str, list[dict[str, Any]]] = {
 MONEY_KEYS = {
     "summary": (),
     "sales": ("base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "total_bs"),
+    "sales_book": ("base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "base_amount_bs", "tax_amount_bs", "igtf_amount_bs", "total_bs"),
     "purchases": ("total_amount_usd", "received_amount_usd", "paid_amount_usd", "payable_amount_usd"),
     "inventory": ("cost_value", "retail_value", "stock"),
     "clients": ("debt", "credit_limit"),
@@ -417,6 +438,36 @@ def collect_section(
     rows: list[dict[str, Any]] = []
     summary: dict[str, Any] = {}
     top_products: list[dict[str, Any]] = []
+
+    if section == "sales_book":
+        book = collect_sales_book(
+            session,
+            start_dt=start_dt,
+            end_dt=end_dt,
+            lang=lang,
+            q=q,
+        )
+        return {
+            "section": section,
+            "title": TITLES[section][lang],
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "scope_note": (
+                "Facturas emitidas y notas de crédito del período. "
+                "La nota de crédito revierte base, IVA e IGTF en la proporción del reembolso."
+                if lang == "es"
+                else "本期已开发票与红字发票；红字按退款比例冲减底税、IVA 和 IGTF。"
+                if lang == "zh"
+                else "Invoices issued and credit notes in the period. Credit notes reverse base, VAT and IGTF in the refund proportion."
+            ),
+            "columns": _columns_for(section, lang),
+            "rows": book["rows"],
+            "total": book["total"],
+            "totals": book["totals"],
+            "summary": book["summary"],
+            "top_products": [],
+            "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        }
 
     if section == "summary":
         orders = session.exec(
