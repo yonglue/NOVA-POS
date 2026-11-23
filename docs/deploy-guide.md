@@ -1,6 +1,6 @@
 # TOS ERP — Windows 打包与装机指南
 
-最后更新：2026-11-21
+最后更新：2026-11-23
 
 ## 0. 先明确
 - **Windows 安装包必须在 Windows 机器上构建**。PyInstaller 不支持从 macOS 交叉编译 Windows exe。
@@ -55,7 +55,7 @@ build_setup.bat
 输出：
 
 ```text
-build_setup\TOSERP_Setup_4.5.0.exe
+build_setup\TOSERP_Setup_4.11.1.exe
 ```
 
 安装器会：

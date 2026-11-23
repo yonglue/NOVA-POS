@@ -1,6 +1,6 @@
 # OPERATIONS — 交付、装机、运维
 
-最后核对：2026-11-21（对照 `TOSERP.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`）
+最后核对：2026-11-23（对照 `TOSERP.spec`、`deploy/`、`app/config.py`、`docs/deploy-guide.md`）
 
 ## 打包前检查
 
@@ -32,7 +32,7 @@ cd ..
 
 ```text
 dist\TOSERP\TOSERP.exe        # onedir
-deploy\build_setup\TOSERP_Setup_4.5.0.exe
+deploy\build_setup\TOSERP_Setup_4.11.1.exe
 ```
 
 也可以用 `scripts/build_windows.ps1` 串起来。
@@ -57,7 +57,7 @@ deploy\build_setup\TOSERP_Setup_4.5.0.exe
 
 ## 装机
 
-1. 管理员权限运行 `TOSERP_Setup_4.5.0.exe`
+1. 管理员权限运行 `TOSERP_Setup_4.11.1.exe`
 2. 安装器检测不到 PostgreSQL 16 时静默安装；已有则复用
 3. 自动生成随机数据库密码、JWT、MASTER PIN，写 `C:\TOS-ERP\.env`
 4. 自动建库 / 建角色 / 跑 Alembic

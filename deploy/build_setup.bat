@@ -48,7 +48,7 @@ if errorlevel 1 (
 echo.
 echo ============================================================
 echo  BUILD SUCCESSFUL
-echo  Output: ..\build_setup\TOSERP_Setup_4.5.0.exe
+echo  Output: ..\build_setup\TOSERP_Setup_4.11.1.exe
 echo ============================================================
 pause
 
@@ -59,7 +59,7 @@ if defined SIGNTOOL_CERT (
     if exist "%SIGNTOOL_CERT%" (
         signtool sign /fd sha256 /f "%SIGNTOOL_CERT%" /p "%SIGNTOOL_PASSWORD%" ^
             /tr http://timestamp.digicert.com /td sha256 ^
-            "..\build_setup\TOSERP_Setup_4.5.0.exe"
+            "..\build_setup\TOSERP_Setup_4.11.1.exe"
         if errorlevel 1 (
             echo [ERROR] Code signing failed.
             pause

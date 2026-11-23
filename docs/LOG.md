@@ -3,11 +3,18 @@
 最后核对：2026-11-23
 
 ## 当前版本
-- 后端 `4.11.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
+- 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json` 的 version 已对齐为 `4.11.1`
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-23（4.11.1 发布收尾）
+- 后端、`frontend/package.json`、Inno `MyAppVersion`、`build_setup.bat`、PostgreSQL 离线包说明统一到 `4.11.1`；`BUILD_DATE` 更新为 `2026-11-23`。
+- 文档事实校准：`README.md` 改为 `main` / 最近合并 PR #8 / 47 个迁移 / HEAD `d1e2f3a4b5c6`；`ARCHITECTURE.md`、`HANDBOOK.md`、`OPERATIONS.md`、`deploy-guide.md`、`NEW_CHAT_PROMPT.md` 同步；`PROJECT_HANDOFF_2026-11-20.md` 明确为历史快照。
+- 验证：后端全量 `389 passed, 4 skipped`；`alembic check` 无 schema drift，HEAD `d1e2f3a4b5c6`；前端 `npm run build` 通过，bundle `732.0 / 735 KB`；报表 E2E `15 passed`（含 Resumen IVA、Libro de Ventas/Compras 与导出）。
+- Windows 安装器源码版本已对齐，但本轮未在 Windows 重新编译安装包；macOS 不能交叉编译 exe。
+- 业务侧保持：正式库 0 供应商 / 0 采购单，Libro de Compras 0 行；真实采购发票与供应商 RIF 待录入；采购 IGTF 固定 `0.0`；IVSS/FAOV/INCES 费率待确认。
 
 ## 2026-11-23（Resumen IVA 月度汇总）
 - 新增 `vat_summary` 报表 section：按月汇总销售/采购底税、IVA、IGTF 与 USD/Bs 金额。

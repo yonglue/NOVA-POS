@@ -2,20 +2,20 @@
 
 面向委内瑞拉市场的**行业通用**零售与批发 ERP。桌面端、移动端 Web、POS 开单/收款、库存、采购、客户欠款、财务、报表、权限和 License 授权共用一套代码。
 
-> 文档最后核对：2026-11-21
+> 文档最后核对：2026-11-23
 >
-> 当前版本：`4.5.0`（`app/__init__.py`，也是 `/api/health` 返回值）
+> 当前版本：`4.11.1`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前开发分支：`feat/refactor-procurement-ui-main`
+> 当前主分支：`main`
 >
-> 当前 PR：`https://github.com/yonglue/TOS-ERP/pull/1`
+> 最近合并 PR：[#8](https://github.com/yonglue/TOS-ERP/pull/8)（merge commit `320ad39`）
 
 ## 技术栈
 
 - 前端：Vue 3 + Vite + Tailwind CSS v4 + reka-ui + ECharts + lucide-vue-next
 - 后端：FastAPI + SQLModel + Pydantic
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
-- 迁移：Alembic；当前 36 个版本，BASE `8d4738dec4d2`，HEAD `a7c1e3b5d9f2`
+- 迁移：Alembic；当前 47 个版本，BASE `8d4738dec4d2`，HEAD `d1e2f3a4b5c6`
 - 桌面端：pywebview + PyInstaller（onedir）
 - Windows 服务：NSSM 注册 `TOS-ERP-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）

@@ -50,7 +50,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **37 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `b3e8d5f7a1c9`
+- 单链 **47 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `d1e2f3a4b5c6`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
