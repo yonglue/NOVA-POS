@@ -186,8 +186,9 @@ def process_part_receive(
     name = item["name"]
     brand = item["brand"]
     quantity = item["quantity"]
-    unit_price = item["unit_price"]
-    line_total = item["line_total"]
+    # 采购 IVA 不可抵扣时，router 会传入含税成本；旧调用保持原价。
+    unit_price = item.get("cost_unit_price", item["unit_price"])
+    line_total = item.get("cost_line_total", item["line_total"])
 
     part = session.exec(
         select(Product).where(func.upper(func.trim(Product.oem)) == oem, func.upper(func.trim(Product.brand)) == brand)

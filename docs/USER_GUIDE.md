@@ -287,7 +287,7 @@ POS 收款面板用于现结。需要挂账时：
 
 报表页按权限显示页签：
 
-`Resumen` 汇总、`Ventas` 销售、`Libro de Ventas` 销售台账、`Compras` 采购、`Inventario` 库存、`Clientes` 客户、`Proveedores` 供应商、`Caja` 收银、`Gastos` 费用、`Auditoría` 审计。
+`Resumen` 汇总、`Ventas` 销售、`Libro de Ventas` 销售台账、`Libro de Compras` 采购台账、`Compras` 采购、`Inventario` 库存、`Clientes` 客户、`Proveedores` 供应商、`Caja` 收银、`Gastos` 费用、`Auditoría` 审计。
 
 常用操作：
 
@@ -305,7 +305,16 @@ POS 收款面板用于现结。需要挂账时：
 
 - 红字按原单退款比例冲减底税、IVA、IGTF，保证每行 `底税 + IVA + IGTF = 总额`。
 - 选日期范围后点 **“Exportar actual”**，可导出 XLSX、CSV 或 PDF 交会计。
-- 采购台账暂未并入：现有采购单没有供应商发票的底税/IVA 字段，需先补采购发票税额录入，避免导出不实数据。
+- 采购台账见下方 `Libro de Compras`。
+
+### 10.2 Libro de Compras（采购台账）
+
+按委内瑞拉营业日列出供应商采购发票，含发票号、采购单号、供应商、RIF/C.I.、底税、IVA、IGTF、BCV 汇率和 USD/Bs 双币金额。
+
+- 新建采购单时，商品单价按**不含税底价**录入，在 `IVA (USD)` 填供应商发票 IVA；采购总额 = 底价 + IVA。
+- 客户不抵扣采购 IVA，因此 IVA 已计入库存成本和供应商应付；台账单列 IVA 供会计核对。
+- 历史采购单 `IVA = 0`，成本不变。
+- 支持 XLSX、CSV、PDF 导出。
 
 ## 11. 财务与费用
 

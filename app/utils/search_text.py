@@ -130,6 +130,7 @@ def supplier_search_words(
     contact_person: object = "",
     phone: object = "",
     address: object = "",
+    rif_or_cedula: object = "",
 ) -> str:
-    """供应商词串：名称、联系人、电话、地址。"""
-    return build_search_words(name, contact_person, phone, address)
+    """供应商词串：名称、联系人、电话、地址、RIF。"""
+    return build_search_words(name, contact_person, phone, address, rif_or_cedula)

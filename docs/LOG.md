@@ -3,11 +3,21 @@
 最后核对：2026-11-22
 
 ## 当前版本
-- 后端 `4.9.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.10.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-23（Libro de Compras + 采购 IVA 入成本）
+- `PurchaseOrder` 新增 `base_amount_usd`、`iva_amount_usd`；`Supplier` 新增 `rif_or_cedula`。迁移 `d1e2f3a4b5c6` 回填历史 `base = total`、`IVA = 0`，历史成本和应付不变。
+- 新建采购单支持 `iva_amount_usd`；总额 = 底价合计 + IVA。历史单据不回溯。
+- 按业务确认：客户不抵扣采购 IVA，IVA 计入库存成本和供应商应付；收货按底价比例分摊 IVA，加权成本和库存流水都用含税成本。
+- 新增 `purchases_book` 报表 section：按委内瑞拉营业日列出供应商发票、RIF、底税、IVA、总额、USD/Bs 双币；支持 XLSX/CSV/PDF 和全量 Excel。
+- 供应商管理/导入支持 RIF，供应商搜索包含 RIF；采购单详情和表单显示小计/IVA/总额。
+- 后端全量 `388 passed, 4 skipped`；采购台账单测 `20 passed`；报表 E2E `14 passed`（含采购台账 IVA、RIF、导出）。
+- 版本升至 `4.10.0`，迁移 head `d1e2f3a4b5c6`。
+
 
 ## 2026-11-22（Libro de Ventas 销售台账）
 - 新增 `sales_book` 报表 section：按营业日输出销售发票与红字贷项，不改结账、库存和税额。

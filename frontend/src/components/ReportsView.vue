@@ -366,6 +366,7 @@ const TABS = [
   { key: "summary", perms: ["financial:view"] },
   { key: "sales", perms: ["financial:view"] },
   { key: "sales_book", perms: ["financial:view"] },
+  { key: "purchases_book", perms: ["financial:view"] },
   { key: "purchases", perms: ["procurement:view"] },
   { key: "inventory", perms: ["parts:view"] },
   { key: "clients", perms: ["clients:view"] },
@@ -402,6 +403,7 @@ const TEXT = {
       summary: "Resumen",
       sales: "Ventas",
       sales_book: "Libro de Ventas",
+      purchases_book: "Libro de Compras",
       purchases: "Compras",
       inventory: "Inventario",
       clients: "Clientes",
@@ -481,6 +483,7 @@ const TEXT = {
       summary: "汇总",
       sales: "销售",
       sales_book: "销售台账",
+      purchases_book: "采购台账",
       purchases: "采购",
       inventory: "库存",
       clients: "客户",
@@ -560,6 +563,7 @@ const TEXT = {
       summary: "Summary",
       sales: "Sales",
       sales_book: "Sales Book",
+      purchases_book: "Purchases Book",
       purchases: "Purchases",
       inventory: "Inventory",
       clients: "Clients",
@@ -770,7 +774,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 const scopeNote = computed(() => data.value.scope_note || "");
 
 const currentExportFormats = computed(() =>
-  ["summary", "sales", "sales_book", "purchases"].includes(currentSection.value)
+  ["summary", "sales", "sales_book", "purchases_book", "purchases"].includes(currentSection.value)
     ? ["xlsx", "csv", "pdf"]
     : ["xlsx", "csv"],
 );

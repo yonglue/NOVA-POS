@@ -6,12 +6,19 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlmodel import Session, select
 
-from app.models import Client, Order, OrderRefundRecord
+from app.models import (
+    Client,
+    Order,
+    OrderRefundRecord,
+    PurchaseOrder,
+    Supplier,
+    VENEZUELA_TZ,
+)
 
 
 def _money(value: Any) -> float:
@@ -153,3 +160,99 @@ def collect_sales_book(
         "bcv_rate": last_rate,
     }
     return {"rows": rows, "totals": totals, "summary": summary, "total": len(rows)}
+
+
+def collect_purchases_book(
+    session: Session,
+    *,
+    start_dt: datetime,
+    end_dt: datetime,
+    lang: str = "es",
+    q: str = "",
+) -> dict[str, Any]:
+    """Libro de Compras：供应商发票底税、IVA、总额与 Bs 折算。
+
+    start_dt/end_dt 是委内瑞拉营业日换算后的 UTC 边界。
+    IVA 不可抵扣，但台账仍单列，便于会计核对发票。
+    """
+    orders = session.exec(
+        select(PurchaseOrder)
+        .where(
+            PurchaseOrder.created_at >= start_dt,
+            PurchaseOrder.created_at < end_dt,
+            PurchaseOrder.status.notin_(("CANCELLED", "OPENING")),
+        )
+        .order_by(PurchaseOrder.created_at.asc(), PurchaseOrder.id.asc())
+    ).all()
+    supplier_ids = {order.supplier_id for order in orders if order.supplier_id}
+    suppliers = {
+        supplier.id: supplier
+        for supplier in (
+            session.exec(select(Supplier).where(Supplier.id.in_(supplier_ids))).all()
+            if supplier_ids
+            else []
+        )
+    }
+
+    rows: list[dict[str, Any]] = []
+    for order in orders:
+        supplier = suppliers.get(order.supplier_id)
+        base = _money(order.base_amount_usd)
+        if base == 0:
+            base = round(_money(order.total_amount_usd) - _money(order.iva_amount_usd), 2)
+        iva = _money(order.iva_amount_usd)
+        igtf = 0.0
+        total = _money(order.total_amount_usd) or round(base + iva + igtf, 2)
+        rate = round(float(order.bcv_rate or 0.0), 4)
+        book_date = (
+            order.created_at.replace(tzinfo=timezone.utc)
+            .astimezone(VENEZUELA_TZ)
+            .date()
+            .isoformat()
+        )
+        rows.append({
+            "date": book_date,
+            "invoice_no": order.supplier_invoice_no or order.po_no,
+            "po_no": order.po_no,
+            "supplier_name": supplier.name if supplier else "",
+            "supplier_rif": (supplier.rif_or_cedula or "") if supplier else "",
+            "base_amount_usd": base,
+            "iva_amount_usd": iva,
+            "igtf_amount_usd": igtf,
+            "total_amount_usd": total,
+            "bcv_rate": rate,
+            "base_amount_bs": round(base * rate, 2),
+            "iva_amount_bs": round(iva * rate, 2),
+            "igtf_amount_bs": round(igtf * rate, 2),
+            "total_amount_bs": round(total * rate, 2),
+        })
+
+    q = (q or "").strip().lower()
+    if q:
+        rows = [
+            row
+            for row in rows
+            if q
+            in " ".join(
+                str(row.get(key) or "")
+                for key in ("invoice_no", "po_no", "supplier_name", "supplier_rif")
+            ).lower()
+        ]
+
+    money_keys = (
+        "base_amount_usd",
+        "iva_amount_usd",
+        "igtf_amount_usd",
+        "total_amount_usd",
+        "base_amount_bs",
+        "iva_amount_bs",
+        "igtf_amount_bs",
+        "total_amount_bs",
+    )
+    totals = {key: round(sum(float(row.get(key) or 0.0) for row in rows), 2) for key in money_keys}
+    return {
+        "rows": rows,
+        "totals": totals,
+        "summary": {**totals, "invoice_count": len(rows), "bcv_rate": rows[-1]["bcv_rate"] if rows else 0.0},
+        "total": len(rows),
+    }

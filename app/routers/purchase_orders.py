@@ -47,12 +47,14 @@ class SupplierCreatePayload(BaseModel):
     name: str
     contact_person: Optional[str] = None
     phone: Optional[str] = None
+    rif_or_cedula: Optional[str] = None
     address: Optional[str] = None
 
 class SupplierUpdatePayload(BaseModel):
     name: str
     contact_person: Optional[str] = None
     phone: Optional[str] = None
+    rif_or_cedula: Optional[str] = None
     address: Optional[str] = None
 
 
@@ -95,6 +97,7 @@ def create_supplier(
         name=payload.name,
         contact_person=payload.contact_person or "",
         phone=payload.phone or "",
+        rif_or_cedula=(payload.rif_or_cedula or "").strip() or None,
         address=payload.address or "",
         debt_usd=0.0
     )
@@ -124,6 +127,7 @@ def update_supplier(
     sup.name = payload.name
     sup.contact_person = payload.contact_person or ""
     sup.phone = payload.phone or ""
+    sup.rif_or_cedula = (payload.rif_or_cedula or "").strip() or None
     sup.address = payload.address or ""
     
     session.add(sup)
@@ -321,7 +325,9 @@ def create_purchase_order(
         snapshot["unit_price"] = float(item.unit_price)
         items_snapshot.append(snapshot)
 
-    total_amount_usd = total_amount_cents / 100
+    base_amount_usd = total_amount_cents / 100
+    iva_amount_usd = round(float(payload.iva_amount_usd or 0.0), 2)
+    total_amount_usd = round(base_amount_usd + iva_amount_usd, 2)
 
     terms_days = (
         int(payload.payment_terms_days)
@@ -332,6 +338,8 @@ def create_purchase_order(
         po_no=po_no,
         supplier_id=supplier.id,
         status="PENDING",
+        base_amount_usd=base_amount_usd,
+        iva_amount_usd=iva_amount_usd,
         total_amount_usd=total_amount_usd,
         expected_date=payload.expected_date,
         payment_terms_days=terms_days,
@@ -350,7 +358,7 @@ def create_purchase_order(
         username=actor.username,
         role=actor.role,
         action="CREATE_PURCHASE_ORDER",
-        details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, total estimado: ${total_amount_usd:.2f}, llegada estimada: {payload.expected_date or 'N/A'}",
+        details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, base: ${base_amount_usd:.2f}, IVA: ${iva_amount_usd:.2f}, total: ${total_amount_usd:.2f}, llegada estimada: {payload.expected_date or 'N/A'}",
     )
 
     return {"status": "success", "po_id": po_id, "po_no": po_no, "message": "Orden de compra creada (pendiente de recepción)"}
@@ -403,6 +411,9 @@ def receive_purchase_order(
 
         supplier = session.get(Supplier, po.supplier_id)
         parsed_items, _total_order_amount = purchase_receive.parse_po_items(po.items_json)
+        # 采购 IVA 不可抵扣：按底价比例分摊，进库存成本，也进供应商应付。
+        po_base = float(po.base_amount_usd or po.total_amount_usd or 0.0)
+        iva_rate = float(po.iva_amount_usd or 0.0) / po_base if po_base > 0 else 0.0
 
         def item_key(oem, brand):
             return (
@@ -456,11 +467,20 @@ def receive_purchase_order(
             line_total = (
                 Decimal(str(item["unit_price"])) * Decimal(str(qty))
             ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            line_iva = (line_total * Decimal(str(iva_rate))).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            line_cost_total = line_total + line_iva
+            unit_cost = (Decimal(str(item["unit_price"])) * (Decimal("1") + Decimal(str(iva_rate)))).quantize(
+                Decimal("0.0001"), rounding=ROUND_HALF_UP
+            )
             receive_rows.append({
                 "key": key,
                 "item": item,
                 "quantity": qty,
                 "line_total": float(line_total),
+                "line_cost_total": float(line_cost_total),
+                "unit_cost": float(unit_cost),
             })
             received_amount_cents += int(line_total * 100)
 
@@ -483,7 +503,9 @@ def receive_purchase_order(
                 {
                     **item,
                     "quantity": row["quantity"],
-                    "line_total": row["line_total"],
+                    "line_total": row["line_cost_total"],
+                    "cost_unit_price": row["unit_cost"],
+                    "cost_line_total": row["line_cost_total"],
                 },
                 supplier.name if supplier else "Unknown Supplier",
                 actor.username,
@@ -491,7 +513,13 @@ def receive_purchase_order(
             key = row["key"]
             received_map[key] = received_map.get(key, 0) + row["quantity"]
 
-        received_amount = Decimal(received_amount_cents) / Decimal("100")
+        received_base_amount = Decimal(received_amount_cents) / Decimal("100")
+        received_amount = (
+            received_base_amount
+            + (received_base_amount * Decimal(str(iva_rate))).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        )
         purchase_receive.update_supplier_debt(session, supplier, received_amount)
 
         received_snapshot = []
@@ -505,6 +533,10 @@ def receive_purchase_order(
                 "received_quantity": received_qty,
                 "received_line_total": round(
                     float(Decimal(str(item["unit_price"])) * Decimal(str(received_qty))), 2
+                ),
+                "received_line_total_with_tax": round(
+                    float(Decimal(str(item["unit_price"])) * Decimal(str(received_qty)))
+                    * (1 + iva_rate), 2
                 ),
             })
 

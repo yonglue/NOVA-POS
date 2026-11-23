@@ -91,6 +91,7 @@ class CreatePurchaseOrderRequest(BaseModel):
     expected_date: Optional[date] = None
     payment_terms_days: Optional[int] = Field(default=None, ge=0, le=365)
     supplier_invoice_no: Optional[str] = Field(default=None, max_length=100)
+    iva_amount_usd: float = Field(default=0.0, ge=0, le=1_000_000_000)
     notes: Optional[str] = Field(default=None, max_length=1000)
 
 

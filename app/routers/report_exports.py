@@ -98,7 +98,7 @@ def export_reportes(
         if message == "all_requires_xlsx":
             raise HTTPException(status_code=400, detail="Full report export requires Excel (.xlsx)")
         if message == "pdf_only_summary":
-            raise HTTPException(status_code=400, detail="PDF is only available for summary, sales, sales book and purchases")
+            raise HTTPException(status_code=400, detail="PDF is only available for summary, sales, sales book, purchases book and purchases")
         if message == "unknown_section":
             raise HTTPException(status_code=404, detail="Report section not found")
         if message == "unknown_report":

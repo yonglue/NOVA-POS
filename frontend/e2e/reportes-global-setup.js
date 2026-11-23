@@ -105,13 +105,25 @@ export default async function globalSetup() {
     client = (Array.isArray(clients) ? clients : clients.items || []).find((x) => x.name === 'E2E Cliente Reportes');
   }
 
+  // 供应商先落 RIF，采购台账才能带出税号。
+  try {
+    await jsonFetch('/api/suppliers', {
+      method: 'POST', token: adminToken,
+      body: { name: 'E2E Proveedor Reportes', rif_or_cedula: 'J-40123456-7' },
+    });
+  } catch (e) {
+    if (!String(e.message).includes('400')) throw e;
+  }
+
   // 采购单 + 全量收货，制造采购/供应商应付/库存流水
   const po = await jsonFetch('/api/purchase-orders', {
     method: 'POST', token: adminToken,
     body: {
       supplier_name: 'E2E Proveedor Reportes',
       po_no: 'E2E-PO-001',
+      supplier_invoice_no: 'FAC-E2E-001',
       payment_terms_days: 30,
+      iva_amount_usd: 8,
       items: [{ oem: OEM, name: 'E2E PART', brand: 'E2E', quantity: 10, unit_price: 5 }],
     },
   });
