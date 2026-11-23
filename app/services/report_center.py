@@ -518,12 +518,13 @@ def collect_section(
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
             "scope_note": (
-                "Facturas de compra registradas en el período. El IVA no es acreditable: "
-                "ya está incluido en el costo de inventario y en la cuenta por pagar."
+                "Facturas de compra recibidas y registradas en el período. "
+                "No se incluyen órdenes pendientes de recepción ni recepciones sin número de factura del proveedor. "
+                "El IVA no es acreditable: ya está incluido en el costo de inventario y en la cuenta por pagar."
                 if lang == "es"
-                else "本期登记的供应商采购发票。采购 IVA 不可抵扣，已计入库存成本和应付。"
+                else "本期已收货且登记供应商发票号的采购发票。未收货采购单和无发票号的收货单不计入。采购 IVA 不可抵扣，已计入库存成本和应付。"
                 if lang == "zh"
-                else "Supplier purchase invoices in the period. Purchase VAT is non-creditable and already included in inventory cost and payables."
+                else "Received supplier purchase invoices with an invoice number in the period. Pending orders and receipts without a supplier invoice number are excluded. Purchase VAT is non-creditable and already included in inventory cost and payables."
             ),
             "columns": _columns_for(section, lang),
             "rows": book["rows"],

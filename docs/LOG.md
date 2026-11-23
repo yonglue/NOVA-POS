@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（Libro de Compras 口径修正）
+- `Libro de Compras` 只纳入**已收货（`RECEIVED` / `PARTIALLY_RECEIVED`）且填写供应商发票号**的采购单；`PENDING` 待收货单、收货但无发票号的单据不再进入台账，也不参与 `Resumen IVA` 采购税额汇总。
+- 修复前，待收货采购单会出现在台账；供应商发票号为空时还会回退用采购单号充当发票号。
+- 新增后端回归：待收货单（即使有发票号）与已收货但无发票号的单据均被排除；`Resumen IVA` 的采购文档数同步只算有效发票。
+- 文档：`USER_GUIDE.md`、`API.md` 同步台账口径。
+
 ## 2026-11-23（UI 文案去纯别名括号）
 - 清理纯解释性别名括号：`Cuentas por Cobrar (Fiado)`、`Deuda (Fiado)`、`Cobrar crédito (fiado)`、`Mayorista (Distribuidor)`、`Regular (Minorista)`、`Detal (minorista)`、`Cierre de Caja (Arqueo Teórico)`、`Entendido (Cerrar)`、`Nombre (Contacto)`、`Producto (Código y Nombre)`、`RIF (Cumplimiento)`、`Carga de inventario (Compra)`。
 - 同步 phrasebook 与调用点：复用已有干净词条 `Cuentas por Cobrar`、`Deuda`、`Mayorista`、`Regular`、`Nombre`、`Producto`、`RIF`、`Cierre de Caja`、`Entendido`，新增 `Cobrar crédito`。

@@ -170,9 +170,11 @@ def collect_purchases_book(
     lang: str = "es",
     q: str = "",
 ) -> dict[str, Any]:
-    """Libro de Compras：供应商发票底税、IVA、总额与 Bs 折算。
+    """Libro de Compras：已收货的供应商发票底税、IVA、总额与 Bs 折算。
 
     start_dt/end_dt 是委内瑞拉营业日换算后的 UTC 边界。
+    只纳入已收货（含部分收货）且登记了供应商发票号的采购单；待收货采购单
+    尚无已确认的采购发票，收货但未填发票号的单据也不能充当税务发票。
     IVA 不可抵扣，但台账仍单列，便于会计核对发票。
     """
     orders = session.exec(
@@ -180,7 +182,9 @@ def collect_purchases_book(
         .where(
             PurchaseOrder.created_at >= start_dt,
             PurchaseOrder.created_at < end_dt,
-            PurchaseOrder.status.notin_(("CANCELLED", "OPENING")),
+            PurchaseOrder.status.in_(("RECEIVED", "PARTIALLY_RECEIVED")),
+            PurchaseOrder.supplier_invoice_no.is_not(None),
+            PurchaseOrder.supplier_invoice_no != "",
         )
         .order_by(PurchaseOrder.created_at.asc(), PurchaseOrder.id.asc())
     ).all()
@@ -212,7 +216,7 @@ def collect_purchases_book(
         )
         rows.append({
             "date": book_date,
-            "invoice_no": order.supplier_invoice_no or order.po_no,
+            "invoice_no": order.supplier_invoice_no,
             "po_no": order.po_no,
             "supplier_name": supplier.name if supplier else "",
             "supplier_rif": (supplier.rif_or_cedula or "") if supplier else "",
