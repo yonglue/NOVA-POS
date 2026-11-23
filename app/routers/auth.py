@@ -201,6 +201,11 @@ def get_staff_list(
     session: Session = Depends(get_session),
 ):
     staffs = session.exec(select(StaffUser)).all()
+    employees = {
+        employee.user_id: employee
+        for employee in session.exec(select(Employee)).all()
+        if employee.user_id
+    }
     result = []
     for s in staffs:
         try:
@@ -214,8 +219,10 @@ def get_staff_list(
             "permissions": perms,
             "created_at": getattr(s, "created_at", ""),
         }
+        # HR 真源是 Employee；没有关联员工时才回退旧 StaffUser 字段。
+        profile_source = employees.get(s.id) or s
         for field in STAFF_PROFILE_FIELDS:
-            row[field] = getattr(s, field, None)
+            row[field] = getattr(profile_source, field, None)
         result.append(row)
     return result
 
@@ -326,13 +333,12 @@ def update_staff(
     if "permissions" in payload:
         staff.permissions_json = json.dumps(next_permissions)
 
-    # 员工档案：payload 里出现即更新（空串归一为 None）
-    for field in STAFF_PROFILE_FIELDS:
-        if field in payload:
-            value = payload.get(field)
-            if isinstance(value, str):
-                value = value.strip() or None
-            setattr(staff, field, value)
+    # HR 档案以 Employee 为唯一真源；这里不再接受档案字段，避免两处写入漂移。
+    if any(field in payload for field in STAFF_PROFILE_FIELDS):
+        raise HTTPException(
+            status_code=400,
+            detail="Los datos del empleado se gestionan en Nómina → Empleados",
+        )
 
     # 只有当密码不为空时才更新密码
     if payload.get("password"):

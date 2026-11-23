@@ -200,9 +200,18 @@
 
           <!-- 员工档案 -->
           <div v-if="canSeeProfile" class="px-5 py-4">
-            <h4 class="text-[10px] font-black text-primary uppercase tracking-wider pb-2">
-              {{ $tv('Datos del empleado') }}
-            </h4>
+            <div class="flex items-center justify-between gap-3 pb-2">
+              <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">
+                {{ $tv('Datos del empleado') }}
+              </h4>
+              <button
+                v-if="canManageEmployees"
+                type="button"
+                class="text-[10px] font-bold text-accent hover:underline"
+                data-testid="user-manage-employees-btn"
+                @click="goToEmployees"
+              >{{ $tv('Gestionar en Empleados') }}</button>
+            </div>
             <p v-if="!hasProfileData" class="text-[11px] text-muted py-2">
               {{ $tv('Sin datos personales registrados') }}
             </p>
@@ -337,41 +346,35 @@
           </section>
 
           <section v-if="canSeeProfile" class="space-y-3">
-            <div class="flex items-center justify-between border-b border-line pb-2">
+            <div class="flex items-center justify-between gap-3 border-b border-line pb-2">
               <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">
                 {{ $tv('Datos del empleado') }}
               </h4>
-              <span class="text-[10px] font-mono text-muted">{{ $tv('Opcional') }}</span>
+              <span class="text-[10px] font-mono text-muted">{{ $tv('Nómina → Empleados') }}</span>
             </div>
-            <div class="grid grid-cols-1 gap-3">
-              <BaseInput v-model="draft.profile.full_name" :label="$tv('Nombre completo')" :placeholder="$tv('Ej: María Pérez')" />
-              <div class="grid grid-cols-2 gap-3">
-                <BaseInput v-model="draft.profile.id_number" :label="$tv('Cédula / RIF')" placeholder="V-12345678" />
-                <BaseInput v-model="draft.profile.hire_date" type="date" :label="$tv('Fecha de ingreso')" />
+
+            <p v-if="isCreate" class="rounded-xl border border-line bg-surface-raised/50 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+              {{ $tv('Al crear la cuenta se genera automáticamente su ficha de empleado. Los datos personales se completan en Nómina → Empleados.') }}
+            </p>
+
+            <template v-else>
+              <div v-if="hasProfileData" class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-line bg-surface-raised/50 p-3">
+                <div v-for="row in profileRows" :key="row.label" class="min-w-0">
+                  <p class="text-[10px] font-bold text-muted">{{ row.label }}</p>
+                  <p class="mt-0.5 truncate text-[11px] text-primary" :title="row.value">{{ row.value }}</p>
+                </div>
               </div>
-              <div class="grid grid-cols-2 gap-3">
-                <BaseInput v-model="draft.profile.phone" type="tel" :label="$tv('Teléfono')" placeholder="0414-1234567" />
-                <BaseInput v-model="draft.profile.email" type="email" :label="$tv('Correo')" placeholder="nombre@empresa.com" :error="emailError" @blur="validateEmail" />
-              </div>
-              <div class="grid grid-cols-2 gap-3">
-                <BaseInput v-model="draft.profile.position" :label="$tv('Cargo')" :placeholder="$tv('Ej: Cajero')" />
-                <BaseInput v-model="draft.profile.department" :label="$tv('Departamento')" :placeholder="$tv('Ej: Ventas')" />
-              </div>
-              <BaseInput v-model="draft.profile.address" :label="$tv('Dirección')" :placeholder="$tv('Calle, número, ciudad')" />
-              <div class="grid grid-cols-2 gap-3">
-                <BaseInput v-model="draft.profile.emergency_contact_name" :label="$tv('Contacto de emergencia')" />
-                <BaseInput v-model="draft.profile.emergency_contact_phone" type="tel" :label="$tv('Teléfono de emergencia')" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-secondary mb-1.5">{{ $tv('Notas') }}</label>
-                <textarea
-                  v-model="draft.profile.notes"
-                  rows="3"
-                  class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-primary resize-y focus:outline-none focus:ring-2 focus:ring-accent/30"
-                  :placeholder="$tv('Observaciones internas...')"
-                ></textarea>
-              </div>
-            </div>
+              <p v-else class="rounded-xl border border-line bg-surface-raised/50 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+                {{ $tv('Sin datos personales registrados. Complétalos en Nómina → Empleados.') }}
+              </p>
+              <button
+                v-if="canManageEmployees"
+                type="button"
+                class="w-full rounded-lg border border-accent/30 bg-accent-soft px-3 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/15"
+                data-testid="user-open-employee-btn"
+                @click="goToEmployees"
+              >{{ $tv('Abrir ficha en Empleados') }}</button>
+            </template>
           </section>
         </div>
 
@@ -461,7 +464,7 @@
       <template #footer>
         <div class="flex items-center justify-between gap-3 w-full">
           <p class="text-[11px] text-muted hidden lg:block">
-            {{ isCreate ? $tv('Se crea la cuenta y su ficha de empleado.') : $tv('Los cambios se aplican al guardar.') }}
+            {{ isCreate ? $tv('Se crea la cuenta y su ficha de empleado.') : $tv('Los cambios de cuenta y permisos se aplican al guardar.') }}
           </p>
           <div class="flex items-center gap-3 ml-auto">
             <AppButton type="button" variant="secondary" size="md" @click="requestCloseForm">
@@ -559,6 +562,7 @@ const props = defineProps({
 const { t } = useI18n();
 const { hasPermission } = usePermissions();
 const { showToast } = useNotifications();
+const emit = defineEmits(["navigate"]);
 
 const PROFILE_KEYS = [
   "full_name",
@@ -586,7 +590,6 @@ const showPassword = ref(false);
 const usernameError = ref("");
 const passwordError = ref("");
 const passwordConfirmError = ref("");
-const emailError = ref("");
 const permSearch = ref("");
 const onlySelected = ref(false);
 const discardVisible = ref(false);
@@ -596,15 +599,12 @@ const pendingRole = ref(null);
 const appliedRole = ref("staff");
 let initialSnapshot = "";
 
-const emptyProfile = () => Object.fromEntries(PROFILE_KEYS.map((key) => [key, ""]));
-
 const emptyDraft = () => ({
   username: "",
   password: "",
   passwordConfirm: "",
   role: "staff",
   permissions: [...ROLE_TEMPLATES.staff],
-  profile: emptyProfile(),
 });
 
 const draft = ref(emptyDraft());
@@ -615,6 +615,11 @@ const selectedStaff = computed(
 
 /** 员工档案里的个人资料只对拥有用户管理权限的账号可见。 */
 const canSeeProfile = computed(() => hasPermission("users:manage"));
+const canManageEmployees = computed(() => hasPermission("payroll:manage"));
+
+const goToEmployees = () => {
+  emit("navigate", { tab: "payroll", sub: "employees" });
+};
 
 const staffColumns = computed(() => [
   { key: "id", label: t.value.staff.colId, headerClass: "px-3 w-16", cellClass: "px-3" },
@@ -837,7 +842,6 @@ const permissionsModified = computed(() => {
 const snapshot = () => JSON.stringify({
   username: draft.value.username,
   role: draft.value.role,
-  profile: draft.value.profile,
   permissions: [...draft.value.permissions].sort(),
 });
 
@@ -848,7 +852,6 @@ const openForm = (mode, staff = null) => {
   usernameError.value = "";
   passwordError.value = "";
   passwordConfirmError.value = "";
-  emailError.value = "";
   permSearch.value = "";
   onlySelected.value = false;
   showPassword.value = false;
@@ -861,9 +864,6 @@ const openForm = (mode, staff = null) => {
       passwordConfirm: "",
       role: staff.role,
       permissions: expandLegacyPermissions([...(staff.permissions || [])]),
-      profile: Object.fromEntries(
-        PROFILE_KEYS.map((key) => [key, staff[key] || ""]),
-      ),
     };
   } else {
     draft.value = emptyDraft();
@@ -960,22 +960,11 @@ const validatePassword = () => {
   return true;
 };
 
-const validateEmail = () => {
-  const email = (draft.value.profile.email || "").trim();
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    emailError.value = localize("Correo inválido");
-    return false;
-  }
-  emailError.value = "";
-  return true;
-};
-
 const submitStaff = async () => {
   if (isSubmitting.value) return;
   const unameOk = validateUsername();
   const pwdOk = validatePassword();
-  const emailOk = validateEmail();
-  if (!unameOk || !pwdOk || !emailOk) return;
+  if (!unameOk || !pwdOk) return;
 
   isSubmitting.value = true;
   const uname = draft.value.username.trim();
@@ -989,9 +978,6 @@ const submitStaff = async () => {
           role: draft.value.role || "staff",
           permissions: [...draft.value.permissions],
           ...(draft.value.password ? { password: draft.value.password } : {}),
-          ...Object.fromEntries(
-            PROFILE_KEYS.map((key) => [key, (draft.value.profile[key] || "").trim() || null]),
-          ),
         }),
       },
     );

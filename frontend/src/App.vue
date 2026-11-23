@@ -248,6 +248,7 @@
 
           <PayrollView
             v-else-if="activeTab === 'payroll' && hasPermission('payroll:view')"
+            :initial-tab="payrollInitialTab"
             @navigate="handlePayrollNavigate"
           />
 
@@ -260,6 +261,7 @@
             "
             :initial-tab="backupInitialTab"
             @initial-tab-consumed="backupInitialTab = ''"
+            @navigate="handlePayrollNavigate"
             @export-parts="exportPartsExcel"
             @import-parts="handleImportParts"
             @export-clients="exportClientsExcel"
@@ -692,6 +694,7 @@ const { hasPermission, getDefaultAllowedTab } = usePermissions();
 const { isPluginEnabled } = usePlugins();
 const activeTab = ref(getDefaultAllowedTab());
 const backupInitialTab = ref("");
+const payrollInitialTab = ref("");
 
 const REPORT_PERMISSIONS = [
   "financial:view",
@@ -907,10 +910,12 @@ const checkAndSwitchTab = (tab) => {
 const handlePayrollNavigate = ({ tab, sub } = {}) => {
   if (!tab) return;
   backupInitialTab.value = tab === "backup" ? sub || "" : "";
+  payrollInitialTab.value = tab === "payroll" ? sub || "" : "";
   checkAndSwitchTab(tab);
 };
 
 const handleTabChange = (newTab) => {
+  if (newTab !== "payroll") payrollInitialTab.value = "";
   if (activeTab.value === "parts" && partsIsDirty.value && newTab !== "parts") {
     pendingTab.value = newTab;
     globalUnsavedModalVisible.value = true;

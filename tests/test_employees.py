@@ -169,6 +169,46 @@ def test_staff_creation_backfills_employee_and_delete_unlinks(client, session):
     assert client.delete(f"/api/employees/{employee.id}").status_code == 200
 
 
+def test_staff_list_reads_hr_profile_from_employee(client, session):
+    _use(["users:manage"])
+    staff = StaffUser(username="hr_source", password_hash="x", role="staff")
+    session.add(staff)
+    session.flush()
+    session.add(
+        Employee(
+            employee_code="EMP-9001",
+            full_name="Fuente HR",
+            position="Cajera",
+            phone="0414-5550000",
+            user_id=staff.id,
+        )
+    )
+    session.commit()
+
+    rows = client.get("/api/staff").json()
+    row = next(item for item in rows if item["username"] == "hr_source")
+    assert row["full_name"] == "Fuente HR"
+    assert row["position"] == "Cajera"
+    assert row["phone"] == "0414-5550000"
+
+
+def test_staff_api_rejects_hr_profile_writes(client, session):
+    _use(["users:manage"])
+    session.add(StaffUser(username="solo_cuenta", password_hash="x", role="staff"))
+    session.commit()
+    staff_id = session.exec(select(StaffUser.id).where(StaffUser.username == "solo_cuenta")).one()
+
+    blocked = client.put(
+        f"/api/staff/{staff_id}",
+        json={"full_name": "Nombre cambiado desde Usuarios"},
+    )
+    assert blocked.status_code == 400
+    assert "Empleados" in blocked.json()["detail"]
+
+    session.expire_all()
+    assert session.get(StaffUser, staff_id).full_name is None
+
+
 def test_employee_profile_and_period_legacy_staff_ids_still_work(client, session):
     _use(["payroll:view", "payroll:manage"])
     session.add(StaffUser(username="legacy", password_hash="x", role="staff", full_name="Legacy"))
