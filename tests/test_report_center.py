@@ -246,6 +246,7 @@ def test_report_export_all_has_one_sheet_per_section(client, session):
         "销售",
         "销售台账",
         "采购台账",
+        "IVA 汇总",
         "采购",
         "库存",
         "客户",
@@ -727,6 +728,65 @@ def test_purchase_book_includes_iva_and_supplier_rif(client, session):
         "&start_date=2026-11-18&end_date=2026-11-18"
     )
     assert pdf.status_code == 200
+    assert pdf.content[:4] == b"%PDF"
+
+
+def test_vat_summary_by_month_and_exports(client, session):
+    _seed_reports(session)
+    supplier = session.exec(select(Supplier).where(Supplier.name == "RPT Proveedor")).one()
+    session.add(
+        PurchaseOrder(
+            po_no="RPT-PO-VAT",
+            supplier_id=supplier.id,
+            status="RECEIVED",
+            base_amount_usd=100,
+            iva_amount_usd=16,
+            total_amount_usd=116,
+            received_amount_usd=116,
+            paid_amount_usd=0,
+            payment_status="UNPAID",
+            supplier_invoice_no="FAC-VAT-1",
+            items_json="[]",
+            bcv_rate=36.5,
+            created_at=datetime(2026, 11, 18, 16, 0),
+        )
+    )
+    session.commit()
+
+    params = "start_date=2026-11-01&end_date=2026-11-30&lang=zh"
+    data = client.get(f"/api/reports/center/vat_summary?{params}").json()
+    assert data["total"] == 1
+    row = data["rows"][0]
+    assert row["month"] == "2026-11"
+    assert row["sales_base_usd"] == 100
+    assert row["sales_iva_usd"] == 16
+    assert row["sales_igtf_usd"] == 0
+    assert row["purchases_base_usd"] == 200
+    assert row["purchases_iva_usd"] == 16
+    assert row["purchases_igtf_usd"] == 0
+    assert row["sales_iva_bs"] == 14400
+    assert row["purchases_iva_bs"] == 584
+    assert data["totals"]["sales_iva_usd"] == 16
+    assert data["totals"]["purchases_iva_usd"] == 16
+    assert data["summary"]["month_count"] == 1
+    assert data["summary"]["sales_document_count"] == 1
+    assert data["summary"]["purchase_document_count"] == 2
+    assert "采购 IVA 不可抵扣" in data["scope_note"]
+
+    xlsx = client.get(f"/api/export/reportes?section=vat_summary&format=xlsx&{params}")
+    assert xlsx.status_code == 200
+    path = "/tmp/test_vat_summary.xlsx"
+    with open(path, "wb") as fh:
+        fh.write(xlsx.content)
+    wb = load_workbook(path)
+    ws = wb.active
+    assert ws["A2"].value == "2026-11"
+    assert ws["C2"].value == 16
+    assert ws["F2"].value == 16
+
+    pdf = client.get(f"/api/export/reportes?section=vat_summary&format=pdf&{params}")
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
     assert pdf.content[:4] == b"%PDF"
 
 

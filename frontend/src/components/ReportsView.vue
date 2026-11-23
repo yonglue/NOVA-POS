@@ -367,6 +367,7 @@ const TABS = [
   { key: "sales", perms: ["financial:view"] },
   { key: "sales_book", perms: ["financial:view"] },
   { key: "purchases_book", perms: ["financial:view"] },
+  { key: "vat_summary", perms: ["financial:view"] },
   { key: "purchases", perms: ["procurement:view"] },
   { key: "inventory", perms: ["parts:view"] },
   { key: "clients", perms: ["clients:view"] },
@@ -404,6 +405,7 @@ const TEXT = {
       sales: "Ventas",
       sales_book: "Libro de Ventas",
       purchases_book: "Libro de Compras",
+      vat_summary: "Resumen IVA",
       purchases: "Compras",
       inventory: "Inventario",
       clients: "Clientes",
@@ -484,6 +486,7 @@ const TEXT = {
       sales: "销售",
       sales_book: "销售台账",
       purchases_book: "采购台账",
+      vat_summary: "IVA 汇总",
       purchases: "采购",
       inventory: "库存",
       clients: "客户",
@@ -564,6 +567,7 @@ const TEXT = {
       sales: "Sales",
       sales_book: "Sales Book",
       purchases_book: "Purchases Book",
+      vat_summary: "VAT Summary",
       purchases: "Purchases",
       inventory: "Inventory",
       clients: "Clients",
@@ -765,7 +769,7 @@ const tableColumns = computed(() =>
   (data.value.columns || []).map((col) => ({
     ...col,
     headerClass: "px-2 whitespace-nowrap",
-    cellClass: col.key === "details" ? "px-2 max-w-[360px] truncate" : "px-2",
+    cellClass: col.key === "details" ? "px-2 max-w-[360px] truncate" : col.kind === "code" ? "px-2 whitespace-nowrap" : "px-2",
   })),
 );
 const dataRows = computed(() => data.value.rows || []);
@@ -774,7 +778,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 const scopeNote = computed(() => data.value.scope_note || "");
 
 const currentExportFormats = computed(() =>
-  ["summary", "sales", "sales_book", "purchases_book", "purchases"].includes(currentSection.value)
+  ["summary", "sales", "sales_book", "purchases_book", "vat_summary", "purchases"].includes(currentSection.value)
     ? ["xlsx", "csv", "pdf"]
     : ["xlsx", "csv"],
 );

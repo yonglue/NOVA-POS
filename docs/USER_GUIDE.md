@@ -287,7 +287,7 @@ POS 收款面板用于现结。需要挂账时：
 
 报表页按权限显示页签：
 
-`Resumen` 汇总、`Ventas` 销售、`Libro de Ventas` 销售台账、`Libro de Compras` 采购台账、`Compras` 采购、`Inventario` 库存、`Clientes` 客户、`Proveedores` 供应商、`Caja` 收银、`Gastos` 费用、`Auditoría` 审计。
+`Resumen` 汇总、`Ventas` 销售、`Libro de Ventas` 销售台账、`Libro de Compras` 采购台账、`Resumen IVA` IVA 汇总、`Compras` 采购、`Inventario` 库存、`Clientes` 客户、`Proveedores` 供应商、`Caja` 收银、`Gastos` 费用、`Auditoría` 审计。
 
 常用操作：
 
@@ -315,6 +315,15 @@ POS 收款面板用于现结。需要挂账时：
 - 客户不抵扣采购 IVA，因此 IVA 已计入库存成本和供应商应付；台账单列 IVA 供会计核对。
 - 历史采购单 `IVA = 0`，成本不变。
 - 支持 XLSX、CSV、PDF 导出。
+
+### 10.3 Resumen IVA（IVA 汇总）
+
+按月汇总销售与采购的底税、IVA、IGTF，并给出 USD 与 Bs 金额，供会计做月度核对。
+
+- 销售 IVA 来自 `Libro de Ventas`，含红字贷项冲减。
+- 采购 IVA 来自 `Libro de Compras`。本账套采购 IVA **不可抵扣**，所以只并列展示，不冲减销售 IVA，也不计入“应缴税额”计算。
+- Bs 金额按每张单据成交时的 BCV 汇率折算后汇总，不按当前汇率重算历史单据。
+- 选月份范围后点 **“Exportar actual”**，可导出 XLSX、CSV 或 PDF。
 
 ## 11. 财务与费用
 

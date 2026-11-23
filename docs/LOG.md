@@ -1,13 +1,20 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-22
+最后核对：2026-11-23
 
 ## 当前版本
-- 后端 `4.10.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 后端 `4.11.0`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
 - 前端 `frontend/package.json` 的 version 仍是脚手架占位 `0.0.0`，未随后端走
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-23（Resumen IVA 月度汇总）
+- 新增 `vat_summary` 报表 section：按月汇总销售/采购底税、IVA、IGTF 与 USD/Bs 金额。
+- 采购 IVA 不可抵扣，报表中与销售 IVA 并列展示，不冲减销售 IVA；Bs 按每张单据历史 BCV 汇率汇总。
+- 支持 XLSX/CSV/PDF、全量 Excel 新增“IVA 汇总”工作表；权限 `financial:view`。
+- 接口 `GET /api/reports/center/vat_summary`，导出 `section=vat_summary`；前端新增 `Resumen IVA` 页签。
+- 后端报表测试新增月度聚合与 XLSX/PDF 用例；版本升至 `4.11.0`。
 
 ## 2026-11-23（Libro de Compras + 采购 IVA 入成本）
 - `PurchaseOrder` 新增 `base_amount_usd`、`iva_amount_usd`；`Supplier` 新增 `rif_or_cedula`。迁移 `d1e2f3a4b5c6` 回填历史 `base = total`、`IVA = 0`，历史成本和应付不变。
