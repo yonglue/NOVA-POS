@@ -8,7 +8,7 @@
 >
 > 当前主分支：`main`
 >
-> 最近合并 PR：[#8](https://github.com/yonglue/TOS-ERP/pull/8)（merge commit `320ad39`）
+> 4.11.1 发布 PR：[#9](https://github.com/yonglue/TOS-ERP/pull/9)（merge commit `e92b1d1`）
 
 ## 技术栈
 
