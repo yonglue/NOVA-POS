@@ -12,7 +12,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
@@ -797,14 +797,19 @@ PDF_DETAIL_COLUMNS = {
         {"key": "total_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 21, "money": True},
     ],
     "purchases_book": [
-        {"key": "date", "es": "Fecha", "zh": "日期", "en": "Date", "w": 16},
-        {"key": "invoice_no", "es": "Factura", "zh": "发票号", "en": "Invoice", "w": 26},
+        {"key": "date", "es": "Fecha", "zh": "日期", "en": "Date", "w": 18},
+        {"key": "invoice_no", "es": "Factura", "zh": "发票号", "en": "Invoice", "w": 24},
         {"key": "supplier_name", "es": "Proveedor", "zh": "供应商", "en": "Supplier", "w": 34},
-        {"key": "supplier_rif", "es": "RIF / C.I.", "zh": "税号", "en": "RIF / ID", "w": 20},
-        {"key": "base_amount_usd", "es": "Base USD", "zh": "底税 USD", "en": "Base USD", "w": 21, "money": True},
-        {"key": "iva_amount_usd", "es": "IVA USD", "zh": "IVA USD", "en": "VAT USD", "w": 18, "money": True},
-        {"key": "igtf_amount_usd", "es": "IGTF USD", "zh": "IGTF USD", "en": "IGTF USD", "w": 16, "money": True},
-        {"key": "total_amount_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 21, "money": True},
+        {"key": "supplier_rif", "es": "RIF / C.I.", "zh": "税号", "en": "RIF / ID", "w": 22},
+        {"key": "base_amount_usd", "es": "Base USD", "zh": "底税 USD", "en": "Base USD", "w": 17, "money": True},
+        {"key": "iva_amount_usd", "es": "IVA USD", "zh": "IVA USD", "en": "VAT USD", "w": 14, "money": True},
+        {"key": "igtf_amount_usd", "es": "IGTF USD", "zh": "IGTF USD", "en": "IGTF USD", "w": 14, "money": True},
+        {"key": "total_amount_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 18, "money": True},
+        {"key": "bcv_rate", "es": "Tasa BCV", "zh": "BCV 汇率", "en": "BCV Rate", "w": 14},
+        {"key": "base_amount_bs", "es": "Base Bs.", "zh": "底税 Bs.", "en": "Base Bs.", "w": 22, "money": True},
+        {"key": "iva_amount_bs", "es": "IVA Bs.", "zh": "IVA Bs.", "en": "VAT Bs.", "w": 20, "money": True},
+        {"key": "igtf_amount_bs", "es": "IGTF Bs.", "zh": "IGTF Bs.", "en": "IGTF Bs.", "w": 20, "money": True},
+        {"key": "total_amount_bs", "es": "Total Bs.", "zh": "总额 Bs.", "en": "Total Bs.", "w": 22, "money": True},
     ],
     "vat_summary": [
         {"key": "month", "es": "Mes", "zh": "月份", "en": "Month", "w": 16},
@@ -929,6 +934,8 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
     email = _clean(getattr(settings, "email", ""))
     rate = float(summary.get("bcv_rate") or getattr(settings, "bcv_rate", 0) or 0)
     title = PDF_SECTION_TITLES[section][lang]
+    is_landscape = section == "purchases_book"
+    content_width = 265 * mm if is_landscape else 178 * mm
 
     buffer = io.BytesIO()
     styles = getSampleStyleSheet()
@@ -949,15 +956,20 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
                               fontSize=8, leading=10.5, textColor=colors.white)
     style_td = ParagraphStyle("RepTD", parent=styles["Normal"], fontName=FONT_FAMILY, fontSize=8, leading=10.5)
     style_td_r = ParagraphStyle("RepTDR", parent=style_td, alignment=2)
+    # 横向台账列多，字号和内边距单独压缩，避免 13 列挤成不可读。
+    style_th_compact = ParagraphStyle("RepTHCompact", parent=style_th, fontSize=7.2, leading=9)
+    style_td_compact = ParagraphStyle("RepTDCompact", parent=style_td, fontSize=7.2, leading=9.2)
+    style_td_compact_r = ParagraphStyle("RepTDCompactR", parent=style_td_compact, alignment=2)
 
-    def table_style(header_rows: int = 1):
+    def table_style(header_rows: int = 1, compact: bool = False):
+        pad = 3 if compact else 5
         return TableStyle([
             ("BACKGROUND", (0, 0), (-1, header_rows - 1), colors.HexColor("#0F172A")),
             ("ROWBACKGROUNDS", (0, header_rows), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
             ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), pad),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), pad),
         ])
 
     meta_bits = [f"RIF: {rif}" if rif else "", address, phone, email]
@@ -971,7 +983,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         Paragraph(f"{labels['generated']}: {data.get('generated_at') or ''}", style_meta),
         Paragraph(f"{labels['rate']}: {rate:,.2f} Bs/$", style_meta),
     ]
-    header = Table([[left, right]], colWidths=[100 * mm, 78 * mm])
+    header = Table([[left, right]], colWidths=[content_width * 0.62, content_width * 0.38])
     header.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -1026,7 +1038,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
             [Paragraph(kpi_labels[i], kpi_label_style), Paragraph(kpi_values[i], kpi_value_style)]
             for i in range(len(kpi_labels))
         ]]
-        kpi_table = Table(kpi_cells, colWidths=[44.5 * mm] * len(kpi_labels))
+        kpi_table = Table(kpi_cells, colWidths=[content_width / len(kpi_labels)] * len(kpi_labels))
         kpi_table.setStyle(TableStyle([
             ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
             ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
@@ -1038,7 +1050,10 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         ]))
         story.extend([kpi_table, Spacer(1, 8)])
 
-        header_row = [Paragraph(col[lang], style_th) for col in cols]
+        cell_style_th = style_th_compact if is_landscape else style_th
+        cell_style = style_td_compact if is_landscape else style_td
+        cell_style_r = style_td_compact_r if is_landscape else style_td_r
+        header_row = [Paragraph(col[lang], cell_style_th) for col in cols]
         table_data = [header_row]
         for row in data_rows[:200]:
             cells = []
@@ -1047,6 +1062,8 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
                 key = col["key"]
                 if col.get("money"):
                     text = _fmt_money(raw)
+                elif key == "bcv_rate":
+                    text = f"{float(raw or 0):,.2f}"
                 elif key.endswith("_at") or key.endswith("_date"):
                     text = _fmt_date(raw)
                 elif key == "payment_method":
@@ -1055,17 +1072,17 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
                     text = _fmt_status(raw)
                 else:
                     text = str(raw or "-")
-                cells.append(Paragraph(text, style_td_r if col.get("money") else style_td))
+                cells.append(Paragraph(text, cell_style_r if col.get("money") or key == "bcv_rate" else cell_style))
             table_data.append(cells)
         if not data_rows:
             table_data.append([Paragraph(labels["empty"], style_body)] + ["" for _ in cols[1:]])
         detail = Table(table_data, colWidths=[col["w"] * mm for col in cols], repeatRows=1)
-        detail.setStyle(table_style())
+        detail.setStyle(table_style(compact=is_landscape))
         story.append(detail)
 
     doc = BaseDocTemplate(
         buffer,
-        pagesize=A4,
+        pagesize=landscape(A4) if is_landscape else A4,
         leftMargin=16 * mm,
         rightMargin=16 * mm,
         topMargin=16 * mm,
@@ -1073,7 +1090,13 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
         title=title,
         author=company_name,
     )
-    doc.addPageTemplates([PageTemplate(id="report", frames=[Frame(16 * mm, 18 * mm, 178 * mm, 263 * mm, id="body")])])
+    frame_height = 176 * mm if is_landscape else 263 * mm
+    doc.addPageTemplates([
+        PageTemplate(
+            id="report",
+            frames=[Frame(16 * mm, 18 * mm, content_width, frame_height, id="body")],
+        )
+    ])
     doc.build(
         story,
         canvasmaker=lambda *args, **kwargs: _NumberedCanvas(*args, footer_note=labels["footer"], **kwargs),

@@ -733,6 +733,16 @@ def test_purchase_book_includes_iva_and_supplier_rif(client, session):
     assert pdf.status_code == 200
     assert pdf.content[:4] == b"%PDF"
 
+    import fitz
+
+    doc = fitz.open(stream=pdf.content, filetype="pdf")
+    page = doc[0]
+    assert page.rect.width > page.rect.height, "Libro de Compras PDF 应为横向 A4"
+    text = page.get_text()
+    for label in ("Base Bs.", "IVA Bs.", "IGTF Bs.", "Total Bs."):
+        assert label in text
+    assert "4,380.00" in text
+
 
 def test_purchase_book_excludes_pending_and_uninvoiced(client, session):
     """Libro de Compras 只认已收货且有供应商发票号的单据。"""
