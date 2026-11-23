@@ -546,7 +546,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0 mb-4">
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 shrink-0 mb-4">
             <BaseInput
               v-model="poForm.expected_date"
               type="date"
@@ -563,6 +563,14 @@
               v-model="poForm.supplier_invoice_no"
               :label="tExt.invoiceNoLabel"
               :placeholder="tExt.optional"
+            />
+            <BaseInput
+              v-model.number="poForm.iva_amount_usd"
+              type="number"
+              min="0"
+              step="0.01"
+              :label="tExt.ivaLabel"
+              :placeholder="'0.00'"
             />
           </div>
 
@@ -696,6 +704,8 @@
         <div class="flex items-center justify-between">
           <div class="text-sm text-secondary">
             {{ tExt.poTotalLabel }}:
+            <span class="font-mono text-secondary">{{ formatMoney(poSubtotalAmount) }}</span>
+            <span class="text-muted">+ IVA</span>
             <span class="font-black text-accent text-xl font-mono">{{ formatMoney(totalPOAmount) }}</span>
           </div>
           <div class="flex items-center gap-3">
@@ -723,6 +733,11 @@
               v-model="newSupplierForm.name"
               :label="tExt.colSupplier + ' *'"
               :placeholder="tExt.phSupplier"
+            />
+            <BaseInput
+              v-model="newSupplierForm.rif_or_cedula"
+              :label="tExt.rifLabel"
+              :placeholder="'J-12345678-9'"
             />
             <div class="grid grid-cols-2 gap-4">
               <BaseInput
@@ -997,6 +1012,8 @@ const tExt = computed(() => {
     expectedDateLabel: "Fecha estimada de llegada",
     termsLabel: "Días de crédito",
     invoiceNoLabel: "Nro. Factura Proveedor",
+    ivaLabel: "IVA (USD)",
+    rifLabel: "RIF / C.I.",
     notesLabel: "Notas",
     poMetaHint: "Opcional: estos datos se guardan con la orden y se usan al recibir.",
     phSupplier: "Buscar o seleccionar proveedor...",
@@ -1342,6 +1359,7 @@ const poForm = ref({
   expected_date: "",
   payment_terms_days: 30,
   supplier_invoice_no: "",
+  iva_amount_usd: 0,
   notes: "",
   items: [],
 });
@@ -1371,6 +1389,7 @@ const newSupplierForm = ref({
   name: "",
   contact_person: "",
   phone: "",
+  rif_or_cedula: "",
   address: "",
 });
 
@@ -1826,6 +1845,7 @@ const openCreateModal = () => {
     expected_date: "",
     payment_terms_days: 30,
     supplier_invoice_no: "",
+    iva_amount_usd: 0,
     notes: "",
     items: [],
   };
@@ -1917,13 +1937,14 @@ const selectPartForItem = (item, part) => {
   item.showDropdown = false;
 };
 
-const totalPOAmount = computed(() => {
+const poSubtotalAmount = computed(() => {
   return poForm.value.items.reduce(
     (sum, item) =>
       sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0),
     0,
   );
 });
+const totalPOAmount = computed(() => poSubtotalAmount.value + (Number(poForm.value.iva_amount_usd) || 0));
 
 const openSupplierModal = () => {
   showSupplierDropdown.value = false;
@@ -1931,6 +1952,7 @@ const openSupplierModal = () => {
     name: "",
     contact_person: "",
     phone: "",
+    rif_or_cedula: "",
     address: "",
   };
   isSupplierModalVisible.value = true;
@@ -1976,6 +1998,7 @@ const submitPO = async () => {
           ? null
           : Number(poForm.value.payment_terms_days),
       supplier_invoice_no: poForm.value.supplier_invoice_no.trim() || null,
+      iva_amount_usd: Number(poForm.value.iva_amount_usd) || 0,
       notes: poForm.value.notes.trim() || null,
       items: validItems.map((i) => ({
         oem: i.oem,

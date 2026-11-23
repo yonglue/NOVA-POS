@@ -41,6 +41,8 @@ PROFIT_KEYS = {
 }
 
 PO_COST_KEYS = {
+    "base_amount_usd",
+    "iva_amount_usd",
     "total_amount_usd",
     "received_amount_usd",
     "paid_amount_usd",

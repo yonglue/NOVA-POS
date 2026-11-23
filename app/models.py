@@ -108,7 +108,7 @@ def _refresh_product_search_words(session, flush_context, instances):
             )
         elif isinstance(obj, Supplier):
             obj.search_words = supplier_search_words(
-                obj.name, obj.contact_person, obj.phone, obj.address
+                obj.name, obj.contact_person, obj.phone, obj.address, obj.rif_or_cedula
             )
 
 
@@ -230,6 +230,7 @@ class Supplier(SQLModel, table=True):
     name: str = Field(index=True, unique=True, max_length=150)
     contact_person: Optional[str] = Field(default=None, max_length=100)
     phone: Optional[str] = Field(default=None, max_length=50)
+    rif_or_cedula: Optional[str] = Field(default=None, max_length=50)
     address: Optional[str] = Field(default=None)
     debt_usd: float = Field(default=0.0)
     payment_terms: int = Field(default=30)          # 账期天数（0=即付）
@@ -253,7 +254,9 @@ class PurchaseOrder(SQLModel, table=True):
     po_no: str = Field(index=True, unique=True, max_length=50)
     supplier_id: int = Field(foreign_key="suppliers.id")
     status: str = Field(default="PENDING", max_length=30)
-    total_amount_usd: float = Field(default=0.0)
+    base_amount_usd: float = Field(default=0.0)       # 不含税货物底额
+    iva_amount_usd: float = Field(default=0.0)        # 供应商发票 IVA；不可抵扣，计入成本
+    total_amount_usd: float = Field(default=0.0)      # base + IVA
     # 下单时的 BCV 汇率快照：A4 单据重打必须用这个，不能按打印日实时汇率重算
     bcv_rate: Optional[float] = Field(default=None)
     received_amount_usd: float = Field(default=0.0)   # 已收货金额（部分收货时小于订单总额）

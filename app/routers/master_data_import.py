@@ -43,6 +43,7 @@ _CLIENT_ALIASES = {
     "name": ["name", "nombre", "cliente", "nombre cliente", "客户名称", "客户"],
     "store_name": ["store_name", "nombre comercial", "tienda", "店铺名"],
     "phone": ["phone", "telefono", "teléfono", "电话"],
+    "rif_or_cedula": ["rif_or_cedula", "rif", "cedula", "cédula", "rif/ci", "税号"],
     "address": ["address", "direccion", "dirección", "地址"],
     "rif_or_cedula": ["rif_or_cedula", "rif", "cedula", "cédula", "rif/cedula", "rif/cédula", "证件号"],
     "client_type": ["client_type", "tipo", "tipo cliente", "客户类型"],
@@ -71,7 +72,7 @@ _CLIENT_TEMPLATE = [
     "fecha_saldo_inicial", "contribuyente_especial", "notas",
 ]
 _SUPPLIER_TEMPLATE = [
-    "nombre", "contacto", "telefono", "direccion", "dias_credito",
+    "nombre", "rif", "contacto", "telefono", "direccion", "dias_credito",
     "limite_credito", "deuda_inicial", "fecha_saldo_inicial",
 ]
 
@@ -252,7 +253,7 @@ def clients_template(actor: Actor = Depends(RequirePermission("clients:manage"))
 def suppliers_template(actor: Actor = Depends(RequirePermission("procurement:suppliers"))):
     return _csv_response(
         _SUPPLIER_TEMPLATE,
-        ["Proveedor Ejemplo", "Ana Pérez", "0414-0000000", "Valencia, Carabobo", "30", "5000", "0", "2025-12-31"],
+        ["Proveedor Ejemplo", "J-12345678-9", "Ana Pérez", "0414-0000000", "Valencia, Carabobo", "30", "5000", "0", "2025-12-31"],
         "plantilla_proveedores.csv",
     )
 
@@ -508,6 +509,7 @@ async def import_suppliers(
         values = {
             "contact_person": _text(row.get("contact_person")) or None,
             "phone": _text(row.get("phone")) or None,
+            "rif_or_cedula": _text(row.get("rif_or_cedula")) or None,
             "address": _text(row.get("address")) or None,
         }
 

@@ -99,11 +99,11 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET/POST/PUT/DELETE | `/api/suppliers...` | 供应商 CRUD |
+| GET/POST/PUT/DELETE | `/api/suppliers...` | 供应商 CRUD；`rif_or_cedula` 用于 Libro de Compras 和搜索 |
 | POST | `/api/suppliers/{id}/pay` | 供应商付款 |
 | GET | `/api/suppliers/{id}/statement` | 对账单 |
 | GET | `/api/suppliers/aging-report` | 供应商账龄 |
-| GET/POST | `/api/purchase-orders` | 采购单列表 / 新建 |
+| GET/POST | `/api/purchase-orders` | 采购单列表 / 新建；新建可带 `iva_amount_usd`，采购总额 = 底价合计 + IVA，IVA 不可抵扣、计入库存成本和应付 |
 | PUT | `/api/purchase-orders/{id}/cancel` | 取消采购单 |
 | POST | `/api/purchase-orders/{id}/receive` | 收货 |
 | GET | `/api/purchase-orders/{id}/pdf` | 采购单 A4 PDF |
@@ -149,8 +149,9 @@
 | GET | `/api/reports/center/{section}/operators` | 所选期间内实际有单据的操作员/收银员列表；`sales` 按销售单、`cash` 按关班记录 |
 | GET | `/api/reports/center/{section}/filters` | 当前模块的筛选定义与选项（采购/库存/客户/供应商/支出/审计各自的主筛选维度；税务台账无额外筛选） |
 | GET | `/api/reports/center/sales_book` | **Libro de Ventas**：按营业日列出销售发票与红字贷项；返回客户 RIF、底税、IVA、IGTF、USD/Bs 双币与合计 |
+| GET | `/api/reports/center/purchases_book` | **Libro de Compras**：按委内瑞拉营业日列出供应商采购发票；返回供应商 RIF、底税、IVA、总额、USD/Bs 双币与合计 |
 | GET | `/api/reports/center/inventory/{product_id}/movements` | 商品库存流水（报表行钻取；无成本权限时隐藏成本与金额） |
-| GET | `/api/export/reportes` | 报表导出；与列表共用同一组筛选参数，导出继承当前筛选；`section=sales_book` 支持 XLSX/CSV/PDF |
+| GET | `/api/export/reportes` | 报表导出；与列表共用同一组筛选参数，导出继承当前筛选；`section=sales_book` / `purchases_book` 支持 XLSX/CSV/PDF |
 | GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |
 | POST | `/api/import/parts` | 商品导入 |
 | GET/POST | `/api/import/template/...`、`/api/import/clients`、`/api/import/suppliers` | 导入模板与客户/供应商导入 |

@@ -245,6 +245,7 @@ def test_report_export_all_has_one_sheet_per_section(client, session):
         "汇总",
         "销售",
         "销售台账",
+        "采购台账",
         "采购",
         "库存",
         "客户",
@@ -594,6 +595,8 @@ def test_cash_reports_filter_by_cashier(client, session):
 def test_purchase_report_maps_utc_timestamp_to_venezuela_business_day(client, session):
     _seed_reports(session)
     supplier = session.exec(select(Supplier).where(Supplier.name == "RPT Proveedor")).one()
+    supplier.rif_or_cedula = "J-12345678-9"
+    session.add(supplier)
     # 2026-11-18 22:00 委内瑞拉时间，存库为 2026-11-19 02:00 UTC。
     session.add(
         PurchaseOrder(
@@ -671,6 +674,59 @@ def test_sales_book_invoices_credit_notes_and_exports(client, session):
     )
     assert pdf.status_code == 200
     assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content[:4] == b"%PDF"
+
+
+def test_purchase_book_includes_iva_and_supplier_rif(client, session):
+    _seed_reports(session)
+    supplier = session.exec(select(Supplier).where(Supplier.name == "RPT Proveedor")).one()
+    supplier.rif_or_cedula = "J-12345678-9"
+    session.add(supplier)
+    session.add(
+        PurchaseOrder(
+            po_no="RPT-PO-TAX",
+            supplier_id=supplier.id,
+            status="RECEIVED",
+            base_amount_usd=100,
+            iva_amount_usd=16,
+            total_amount_usd=116,
+            received_amount_usd=116,
+            paid_amount_usd=0,
+            payment_status="UNPAID",
+            payment_terms_days=15,
+            supplier_invoice_no="FAC-RPT-1",
+            items_json="[]",
+            bcv_rate=36.5,
+            created_at=datetime(2026, 11, 18, 15, 0),
+        )
+    )
+    session.commit()
+
+    data = client.get(
+        "/api/reports/center/purchases_book?start_date=2026-11-18&end_date=2026-11-18&lang=es"
+    ).json()
+    row = next(item for item in data["rows"] if item["po_no"] == "RPT-PO-TAX")
+    assert row["invoice_no"] == "FAC-RPT-1"
+    assert row["supplier_rif"] == "J-12345678-9"
+    assert row["base_amount_usd"] == 100
+    assert row["iva_amount_usd"] == 16
+    assert row["total_amount_usd"] == 116
+    assert row["total_amount_bs"] == 4234
+    assert data["total"] == 2
+    assert data["totals"]["iva_amount_usd"] == 16
+
+    xlsx = client.get(
+        "/api/export/reportes?section=purchases_book&format=xlsx&lang=es"
+        "&start_date=2026-11-18&end_date=2026-11-18"
+    )
+    assert xlsx.status_code == 200
+    assert xlsx.content[:2] == b"PK"
+
+    pdf = client.get(
+        "/api/export/reportes?section=purchases_book&format=pdf&lang=es"
+        "&start_date=2026-11-18&end_date=2026-11-18"
+    )
+    assert pdf.status_code == 200
     assert pdf.content[:4] == b"%PDF"
 
 

@@ -84,7 +84,7 @@
         v-model:selectedIds="selectedIds"
         :columns="supplierColumns"
         :data="paginatedSuppliers"
-        min-width="min-w-[750px]"
+        min-width="min-w-[900px]"
         selectable
         row-key="id"
         :empty-text="tExt.emptyData"
@@ -201,6 +201,16 @@
               <p
                 class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
+                {{ tExt.colRif }}
+              </p>
+              <p class="font-mono text-primary">
+                {{ currentSupplier?.rif_or_cedula || "-" }}
+              </p>
+            </div>
+            <div>
+              <p
+                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+              >
                 {{ tExt.colContact }}
               </p>
               <p class="text-primary">
@@ -234,6 +244,11 @@
             v-model="formData.name"
             :label="tExt.colName + ' *'"
             :placeholder="tExt.phName"
+          />
+          <BaseInput
+            v-model="formData.rif_or_cedula"
+            :label="tExt.colRif"
+            :placeholder="'J-12345678-9'"
           />
           <div class="grid grid-cols-2 gap-4">
             <BaseInput
@@ -456,6 +471,7 @@ const tExt = computed(() => {
     batchDelete: "Eliminar Lote",
     deselect: "Deseleccionar",
     colName: "Proveedor",
+    colRif: "RIF / C.I.",
     colContact: "Contacto",
     colPhone: "Teléfono",
     colDebt: "Deuda Pendiente",
@@ -582,6 +598,11 @@ const supplierColumns = computed(() => [
     cellClass: "px-3 font-bold text-primary",
   },
   {
+    key: "rif_or_cedula",
+    label: tExt.value.colRif,
+    cellClass: "px-3 whitespace-nowrap font-mono",
+  },
+  {
     key: "contact_person",
     label: tExt.value.colContact,
     cellClass: "px-3 whitespace-nowrap",
@@ -613,7 +634,7 @@ const isSupplierActive = (row) =>
 const isSubmitting = ref(false);
 const isSubmittingPay = ref(false);
 
-const formData = ref({ name: "", contact_person: "", phone: "", address: "" });
+const formData = ref({ name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "" });
 const payForm = ref({
   amount_paid: 0,
   payment_method: "Cash_USD",
@@ -921,7 +942,7 @@ const openDetailDrawer = (sup, force = false) => {
     drawerMode.value = "read";
   } else {
     currentSupplier.value = {};
-    formData.value = { name: "", contact_person: "", phone: "", address: "" };
+    formData.value = { name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "" };
     drawerMode.value = "edit";
   }
   detailDrawerVisible.value = true;
