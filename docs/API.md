@@ -36,7 +36,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/pos/orders` | 创建销售/赊账订单；`request_id` 幂等 |
+| POST | `/api/pos/orders` | 创建销售/赊账订单；`request_id` 幂等；`igtf_amount` 为手工录入的销售 IGTF，上限 3% |
 | GET | `/api/pos/orders` | 销售历史；支持日期/客户/状态/搜索 |
 | GET | `/api/pos/orders/paginated` | POS 历史分页 |
 | POST | `/api/pos/orders/{id}/refund` | 退货退款 |

@@ -1708,6 +1708,8 @@ export const PHRASEBOOK = {
   "¿Vaciar el conteo en borrador?": { zh: "清空盘点草稿？", en: "Clear the count draft?", es: "¿Vaciar el conteo en borrador?" },
   "Mostrador": { zh: "开单", en: "Billing", es: "Detal" },
   "Total a cobrar": { zh: "应收合计", en: "Total to charge", es: "Total a cobrar" },
+  "IGTF (USD)": { zh: "IGTF (USD)", en: "IGTF (USD)", es: "IGTF (USD)" },
+  "Máx. 3%": { zh: "最高 3%", en: "Max. 3%", es: "Máx. 3%" },
   "Falta por cobrar": { zh: "待收", en: "Still due", es: "Falta por cobrar" },
   "Pago exacto": { zh: "刚好付清", en: "Exact payment", es: "Pago exacto" },
   "Formas de pago": { zh: "支付方式", en: "Payment methods", es: "Formas de pago" },

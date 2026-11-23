@@ -188,6 +188,8 @@
               :primaryCurrency="primaryCurrency"
               :totalBaseUsd="totalBaseUsd"
               :totalTaxUsd="totalTaxUsd"
+              :igtfAmountUsd="igtfAmountUsd"
+              :maxIgtfUsd="maxIgtfUsd"
               :totalUsd="totalUsd"
               :totalPaidUsd="totalPaidUsd"
               :balanceRemaining="balanceRemaining"
@@ -196,6 +198,7 @@
               :t="t"
               :paymentReference="paymentReference"
               @update:primaryCurrency="primaryCurrency = $event"
+              @update:igtfAmountUsd="setIgtfAmount"
               @checkout="confirmAndPrint"
               @update:reference="paymentReference = $event"
               @focus-channel="focusPaymentChannel"
@@ -537,7 +540,7 @@
 <script setup>
 import { filterBySmartSearch } from "../utils/searchUtils";
 import { pickPrice } from "../utils/pricing";
-import { formatMoney } from "../utils/money";
+import { formatMoney, toMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosTopBar from "./pos/PosTopBar.vue";
@@ -775,7 +778,18 @@ const totalBaseUsd = computed(() => calcBaseTotal(props.cartItems));
 const totalTaxUsd = computed(() =>
   calcTaxTotal(goodsTotalUsd.value, totalBaseUsd.value),
 );
-const igtfAmountUsd = computed(() => 0);
+const igtfAmountUsd = ref(0);
+const maxIgtfUsd = computed(
+  () => Math.floor((goodsTotalUsd.value * 0.03 + Number.EPSILON) * 100) / 100,
+);
+const setIgtfAmount = (value) => {
+  const parsed = Number(value);
+  const safe = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+  igtfAmountUsd.value = toMoney(Math.min(safe, maxIgtfUsd.value));
+};
+watch(maxIgtfUsd, (limit) => {
+  if (igtfAmountUsd.value > limit) igtfAmountUsd.value = limit;
+});
 const totalUsd = computed(() => {
   const totalCents =
     Math.round(goodsTotalUsd.value * 100) +
@@ -1847,6 +1861,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
 
       props.cartItems.splice(0, props.cartItems.length);
       emit("clear-cart");
+      igtfAmountUsd.value = 0;
       paymentReference.value = "";
       quoteClientName.value = "";
       quoteClientId.value = null;
@@ -1913,6 +1928,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
 
       base_usd: Number(data.base_amount_usd ?? totalBaseUsd.value),
       tax_usd: Number(data.tax_amount_usd ?? totalTaxUsd.value),
+      igtf_amount_usd: Number(data.igtf_amount_usd ?? igtfAmountUsd.value),
       total_usd: Number(data.total_usd ?? totalUsd.value),
       total_bs: Number(
         data.total_bs ?? totalUsd.value * (props.bcvRate || 0),
@@ -1941,6 +1957,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
     
     // 重置所有支付和客户状态
     paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
+    igtfAmountUsd.value = 0;
     paymentReference.value = "";
     quoteClientName.value = "Consumidor final";
     quoteClientId.value = null;

@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（报表 PDF 全量分页 + POS 销售 IGTF）
+- 报表 PDF 去掉 `[:200]` 明细上限，超过 200 行自动跨页，不再静默截断；新增 201 行跨页回归。
+- POS 收款面板新增 `IGTF (USD)` 手工输入，默认 0、上限 3%，计入应收总额、销售台账和小票。
+- `PosView` 重置、离线排队、成功结账都会清零 IGTF，避免下一单串税。
+
 ## 2026-11-23（Libro de Compras PDF 横向双币）
 - `Libro de Compras` PDF 改为横向 A4，新增 `Tasa BCV`、`Base Bs.`、`IVA Bs.`、`IGTF Bs.`、`Total Bs.` 列，与 XLSX 的 USD/Bs 双币口径一致。
 - 横向表格单独压缩字号和内边距，日期、RIF 不再折行；其他报表 PDF 仍保持 A4 纵向。

@@ -678,6 +678,42 @@ def test_sales_book_invoices_credit_notes_and_exports(client, session):
     assert pdf.content[:4] == b"%PDF"
 
 
+def test_sales_book_pdf_renders_all_rows_past_200(client, session):
+    """PDF 明细不能静默截断在 200 行；跨页后最后一行仍须存在。"""
+    import fitz
+
+    for i in range(1, 202):
+        session.add(
+            Order(
+                order_no=f"MASS-{i:03d}",
+                client_name="Consumidor final",
+                operator="RPT",
+                base_amount_usd=100,
+                tax_amount_usd=16,
+                igtf_amount_usd=0,
+                total_usd=116,
+                total_bs=104400,
+                bcv_rate=900,
+                payment_method="CASH_USD",
+                status="COMPLETED",
+                payment_status="PAID",
+                created_at=datetime(2026, 11, 20, 10, 0),
+            )
+        )
+    session.commit()
+
+    pdf = client.get(
+        "/api/export/reportes?section=sales_book&format=pdf&lang=es"
+        "&start_date=2026-11-20&end_date=2026-11-20"
+    )
+    assert pdf.status_code == 200
+    doc = fitz.open(stream=pdf.content, filetype="pdf")
+    assert len(doc) > 1
+    text = "".join(page.get_text() for page in doc)
+    assert "MASS-200" in text
+    assert "MASS-201" in text
+
+
 def test_purchase_book_includes_iva_and_supplier_rif(client, session):
     _seed_reports(session)
     supplier = session.exec(select(Supplier).where(Supplier.name == "RPT Proveedor")).one()

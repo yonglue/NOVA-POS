@@ -19,6 +19,8 @@ const props = defineProps({
   primaryCurrency: { type: String, default: "USD" },
   totalBaseUsd: { type: Number, required: true },
   totalTaxUsd: { type: Number, required: true },
+  igtfAmountUsd: { type: Number, default: 0 },
+  maxIgtfUsd: { type: Number, default: 0 },
   totalUsd: { type: Number, required: true },
   totalPaidUsd: { type: Number, required: true },
   balanceRemaining: { type: Number, required: true },
@@ -29,6 +31,7 @@ const props = defineProps({
 });
 const emit = defineEmits([
   "update:primaryCurrency",
+  "update:igtfAmountUsd",
   "checkout",
   "update:reference",
   "focus-channel",
@@ -160,6 +163,26 @@ const money = (usd, opts = {}) =>
           {{ primaryCurrency === "USD"
             ? `Bs ${formatMoney(totalUsd * (bcvRate || 1), { withSymbol: false })}`
             : `$ ${formatMoney(totalUsd, { withSymbol: false })}` }}
+        </div>
+      </div>
+
+      <div class="mt-3 grid grid-cols-[minmax(0,1fr)_104px] items-center gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2">
+        <div class="min-w-0">
+          <div class="text-[10px] font-black uppercase tracking-[0.14em] text-muted">
+            {{ $tv("IGTF (USD)") }}
+          </div>
+          <div class="mt-0.5 font-mono text-[10px] font-bold text-muted">
+            {{ $tv("Máx. 3%") }}: $ {{ formatMoney(maxIgtfUsd, { withSymbol: false }) }}
+          </div>
+        </div>
+        <div class="flex items-baseline justify-end gap-1">
+          <span class="text-[11px] font-bold text-muted">$</span>
+          <PosMoneyInput
+            :model-value="igtfAmountUsd"
+            :step="0.5"
+            data-testid="pos-igtf-input"
+            @update:model-value="$emit('update:igtfAmountUsd', $event)"
+          />
         </div>
       </div>
 
