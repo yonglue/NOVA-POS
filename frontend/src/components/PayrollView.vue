@@ -49,6 +49,13 @@
         >{{ $tv('Perfiles salariales') }}</button>
         <button
           type="button"
+          data-testid="payroll-tab-employees"
+          class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
+          :class="viewMode === 'employees' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
+          @click="switchView('employees')"
+        >{{ $tv('Empleados') }}</button>
+        <button
+          type="button"
           data-testid="payroll-tab-concepts"
           class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
           :class="viewMode === 'concepts' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
@@ -63,9 +70,15 @@
     <PayrollProfilesView
       v-if="viewMode === 'profiles'"
       :can-manage="canManage"
+      @changed="fetchPeriods"
+      @manage-employees="switchView('employees')"
+    />
+
+    <EmployeesView
+      v-else-if="viewMode === 'employees'"
+      :can-manage="canManage"
       :can-manage-users="canManageUsers"
       @changed="fetchPeriods"
-      @manage-employees="emit('navigate', { tab: 'backup', sub: 'usuarios' })"
     />
 
     <PayrollConceptsView
@@ -223,8 +236,8 @@
                   :data-testid="`payroll-item-${row.id}`"
                 >
                   <td class="py-2 pr-3">
-                    <p class="font-bold text-primary">{{ row.staff_full_name || row.staff_username }}</p>
-                    <p class="text-[10px] font-mono text-muted">@{{ row.staff_username }}</p>
+                    <p class="font-bold text-primary">{{ row.employee_name || row.staff_full_name || row.staff_username }}</p>
+                    <p class="text-[10px] font-mono text-muted">{{ row.employee_code || row.staff_username }}</p>
                   </td>
                   <td class="py-2 px-2">
                     <BaseInput v-model="row.base_salary" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
@@ -362,7 +375,7 @@
             <div>
               <p class="text-xs font-bold text-primary">{{ $tv('Empleados a incluir') }}</p>
               <p class="text-[10px] text-muted">
-                {{ createForm.staff_ids.length }} / {{ eligibleProfiles.length }} {{ $tv('seleccionados') }}
+                {{ createForm.employee_ids.length }} / {{ eligibleProfiles.length }} {{ $tv('seleccionados') }}
               </p>
             </div>
             <button
@@ -391,20 +404,21 @@
           <div v-else class="max-h-52 overflow-y-auto custom-scrollbar divide-y divide-line/60">
             <label
               v-for="profile in eligibleProfiles"
-              :key="profile.staff_id"
+              :key="profile.employee_id"
               class="flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-surface-raised/40"
-              :data-testid="`payroll-select-${profile.staff_id}`"
+              :data-testid="`payroll-select-${profile.employee_id}`"
             >
               <input
-                v-model="createForm.staff_ids"
+                v-model="createForm.employee_ids"
                 type="checkbox"
-                :value="profile.staff_id"
+                :value="profile.employee_id"
                 class="h-4 w-4 rounded border-line text-accent"
               />
               <div class="min-w-0 flex-1">
-                <p class="text-xs font-bold text-primary truncate">{{ profile.staff_full_name || profile.staff_username }}</p>
+                <p class="text-xs font-bold text-primary truncate">{{ profile.employee_name || profile.full_name }}</p>
                 <p class="text-[10px] text-muted">
-                  @{{ profile.staff_username }} · {{ profile.position || $tv('Sin cargo') }}
+                  {{ profile.employee_code }}<span v-if="profile.linked_username"> · @{{ profile.linked_username }}</span>
+                  · {{ profile.position || $tv('Sin cargo') }}
                 </p>
               </div>
               <div class="text-right">
@@ -415,7 +429,7 @@
           </div>
         </div>
 
-        <p v-if="createForm.staff_ids.length === 0" class="text-[11px] font-bold text-warning">
+        <p v-if="createForm.employee_ids.length === 0" class="text-[11px] font-bold text-warning">
           {{ $tv('Selecciona al menos un empleado para crear el período.') }}
         </p>
         <p class="text-[11px] text-muted">
@@ -430,7 +444,7 @@
             size="md"
             write-action
             :loading="creating"
-            :disabled="createForm.staff_ids.length === 0"
+            :disabled="createForm.employee_ids.length === 0"
             data-testid="payroll-create-confirm"
             @click="submitCreate"
           >{{ $tv('Crear período') }}</AppButton>
@@ -483,7 +497,7 @@
     >
       <div v-if="paymentRow" class="space-y-3">
         <div class="rounded-lg border border-line bg-surface-raised/50 px-4 py-3">
-          <p class="text-sm font-bold text-primary">{{ paymentRow.staff_full_name || paymentRow.staff_username }}</p>
+          <p class="text-sm font-bold text-primary">{{ paymentRow.employee_name || paymentRow.staff_full_name || paymentRow.staff_username }}</p>
           <div class="grid grid-cols-3 gap-2 mt-2 text-[11px] font-mono">
             <div>
               <p class="text-muted">{{ $tv('Neto') }}</p>
@@ -550,6 +564,7 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import PayrollProfilesView from "./PayrollProfilesView.vue";
+import EmployeesView from "./EmployeesView.vue";
 import PayrollConceptsView from "./PayrollConceptsView.vue";
 import {
   Wallet,
@@ -610,7 +625,7 @@ const createForm = ref({
   period_start: iso(monthStart),
   period_end: iso(monthEnd),
   note: "",
-  staff_ids: [],
+  employee_ids: [],
 });
 
 const currencyOptions = [
@@ -637,7 +652,7 @@ const eligibleProfiles = computed(() =>
 const allProfilesSelected = computed(
   () =>
     eligibleProfiles.value.length > 0 &&
-    eligibleProfiles.value.every((row) => createForm.value.staff_ids.includes(row.staff_id)),
+    eligibleProfiles.value.every((row) => createForm.value.employee_ids.includes(row.employee_id)),
 );
 
 const salaryTypeLabel = (value) =>
@@ -806,12 +821,12 @@ const fetchEligibleProfiles = async (autoSelect = false) => {
     profileOptions.value = payload;
     const eligibleIds = payload
       .filter((row) => row.eligible && row.configured)
-      .map((row) => row.staff_id);
+      .map((row) => row.employee_id);
     if (autoSelect || !profileSelectionInitialized.value) {
-      createForm.value.staff_ids = eligibleIds;
+      createForm.value.employee_ids = eligibleIds;
       profileSelectionInitialized.value = true;
     } else {
-      createForm.value.staff_ids = createForm.value.staff_ids.filter((id) =>
+      createForm.value.employee_ids = createForm.value.employee_ids.filter((id) =>
         eligibleIds.includes(id),
       );
     }
@@ -825,9 +840,9 @@ const fetchEligibleProfiles = async (autoSelect = false) => {
 };
 
 const toggleAllProfiles = () => {
-  createForm.value.staff_ids = allProfilesSelected.value
+  createForm.value.employee_ids = allProfilesSelected.value
     ? []
-    : eligibleProfiles.value.map((row) => row.staff_id);
+    : eligibleProfiles.value.map((row) => row.employee_id);
 };
 
 const goProfiles = () => {
@@ -842,7 +857,7 @@ const openCreate = async () => {
     period_start: iso(new Date(now.getFullYear(), now.getMonth(), 1)),
     period_end: iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
     note: "",
-    staff_ids: [],
+    employee_ids: [],
   };
   profileOptions.value = [];
   profileSelectionInitialized.value = false;
@@ -869,7 +884,7 @@ const submitCreate = async () => {
     showToast(localize("El inicio no puede ser posterior al fin"), "error");
     return;
   }
-  if (createForm.value.staff_ids.length === 0) {
+  if (createForm.value.employee_ids.length === 0) {
     showToast(localize("Selecciona al menos un empleado"), "error");
     return;
   }
@@ -880,7 +895,7 @@ const submitCreate = async () => {
       body: JSON.stringify({
         ...createForm.value,
         note: createForm.value.note || null,
-        staff_ids: createForm.value.staff_ids,
+        employee_ids: createForm.value.employee_ids,
       }),
     });
     if (!res.ok) throw new Error(await readApiError(res));

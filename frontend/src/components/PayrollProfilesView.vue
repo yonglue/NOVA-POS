@@ -14,29 +14,29 @@
             {{ configuredCount }} / {{ profiles.length }} {{ $tv('configurados') }}
           </span>
           <AppButton
-            v-if="canManageUsers"
+            v-if="canManage"
             variant="secondary"
             size="sm"
             :icon="UserPlus"
             data-testid="payroll-manage-employees"
             @click="emit('manage-employees')"
-          >{{ $tv('Nuevo empleado') }}</AppButton>
+          >{{ $tv('Gestionar empleados') }}</AppButton>
         </div>
       </div>
-      <div v-if="!canManageUsers" class="px-6 py-2.5 border-b border-line/60 bg-warning-soft/40 text-[11px] text-secondary">
-        {{ $tv('La creación de empleados requiere permiso de Usuarios; solicita acceso a un administrador.') }}
+      <div class="px-6 py-2.5 border-b border-line/60 bg-surface-raised/40 text-[11px] text-muted">
+        {{ $tv('El empleado es la ficha de nómina; no necesita cuenta de sistema para recibir salario.') }}
       </div>
 
       <BaseTable
         :columns="columns"
         :data="profiles"
         embedded
-        row-key="staff_id"
+        row-key="employee_id"
         min-width="min-w-[980px]"
         :empty-text="$tv('No hay empleados registrados')"
         :empty-icon="Users"
-        :row-attrs="(row) => ({ 'data-testid': `payroll-profile-${row.staff_id}` })"
-        :is-row-active="(row) => row.staff_id === editing?.staff_id"
+        :row-attrs="(row) => ({ 'data-testid': `payroll-profile-${row.employee_id}` })"
+        :is-row-active="(row) => row.employee_id === editing?.employee_id"
         @row-click="openEdit"
       >
         <template #cell-employee="{ row }">
@@ -45,8 +45,10 @@
               {{ initials(row) }}
             </div>
             <div class="min-w-0">
-              <p class="font-bold text-primary truncate">{{ row.staff_full_name || row.staff_username }}</p>
-              <p class="text-[10px] font-mono text-muted">@{{ row.staff_username }}</p>
+              <p class="font-bold text-primary truncate">{{ row.employee_name || row.full_name }}</p>
+              <p class="text-[10px] font-mono text-muted">
+                {{ row.employee_code }}<span v-if="row.linked_username"> · @{{ row.linked_username }}</span>
+              </p>
             </div>
           </div>
         </template>
@@ -96,9 +98,10 @@
     >
       <div v-if="editing" class="space-y-4">
         <div class="rounded-lg border border-line bg-surface-raised/50 px-4 py-3">
-          <p class="text-sm font-bold text-primary">{{ editing.staff_full_name || editing.staff_username }}</p>
+          <p class="text-sm font-bold text-primary">{{ editing.employee_name || editing.full_name }}</p>
           <p class="text-[11px] text-muted">
-            @{{ editing.staff_username }} · {{ editing.position || $tv('Sin cargo') }} · {{ editing.department || $tv('Sin departamento') }}
+            {{ editing.employee_code }}<span v-if="editing.linked_username"> · @{{ editing.linked_username }}</span>
+            · {{ editing.position || $tv('Sin cargo') }} · {{ editing.department || $tv('Sin departamento') }}
           </p>
         </div>
 
@@ -175,7 +178,6 @@ import { apiFetch, readApiError } from "../utils/api";
 
 const props = defineProps({
   canManage: { type: Boolean, default: false },
-  canManageUsers: { type: Boolean, default: false },
 });
 const emit = defineEmits(["changed", "manage-employees"]);
 
@@ -242,7 +244,7 @@ const money = (value, currency = "USD") => {
 };
 
 const initials = (row) => {
-  const name = (row.staff_full_name || row.staff_username || "?").trim();
+  const name = (row.employee_name || row.full_name || row.employee_code || "?").trim();
   return name
     .split(/\s+/)
     .slice(0, 2)
@@ -298,7 +300,7 @@ const saveProfile = async () => {
   }
   saving.value = true;
   try {
-    const res = await apiFetch(`/api/payroll/profiles/${editing.value.staff_id}`, {
+    const res = await apiFetch(`/api/payroll/profiles/${editing.value.employee_id}`, {
       method: "PUT",
       body: JSON.stringify({
         ...form.value,
@@ -314,7 +316,7 @@ const saveProfile = async () => {
     });
     if (!res.ok) throw new Error(await readApiError(res));
     const saved = await res.json();
-    const index = profiles.value.findIndex((row) => row.staff_id === saved.staff_id);
+    const index = profiles.value.findIndex((row) => row.employee_id === saved.employee_id);
     if (index >= 0) profiles.value[index] = saved;
     editVisible.value = false;
     emit("changed");

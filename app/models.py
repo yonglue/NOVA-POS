@@ -565,13 +565,45 @@ class SystemSettings(SQLModel, table=True):
 # 一期只做台账：记录期间、员工明细、审批状态与 A4 工资单，不接入付款/关账现金箱。
 
 
+class Employee(SQLModel, table=True):
+    """HR 员工主数据；与登录账号解耦，user_id 仅表示该员工可登录系统。"""
+
+    __tablename__ = "employee"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    employee_code: str = Field(unique=True, index=True, max_length=40)
+    full_name: str = Field(max_length=120)
+    id_number: Optional[str] = Field(default=None, index=True, max_length=40)   # Cédula / RIF
+    phone: Optional[str] = Field(default=None, max_length=40)
+    email: Optional[str] = Field(default=None, max_length=120)
+    position: Optional[str] = Field(default=None, max_length=80)
+    department: Optional[str] = Field(default=None, max_length=80)
+    hire_date: Optional[str] = Field(default=None, max_length=10)               # YYYY-MM-DD（VE 日历日）
+    address: Optional[str] = Field(default=None, sa_column=Column(Text))
+    emergency_contact_name: Optional[str] = Field(default=None, max_length=120)
+    emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+    status: str = Field(default="ACTIVE", max_length=16)   # ACTIVE / INACTIVE / ON_LEAVE / TERMINATED
+    user_id: Optional[int] = Field(default=None, foreign_key="staffuser.id", unique=True, index=True)
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text))
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+    updated_at: str = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M")
+    )
+    created_by: Optional[str] = Field(default=None, max_length=120)
+    updated_by: Optional[str] = Field(default=None, max_length=120)
+
+
 class PayrollProfile(SQLModel, table=True):
     """员工薪资档案：新周期只从启用且在有效期内的档案生成快照。"""
 
     __tablename__ = "payroll_profile"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    staff_id: int = Field(foreign_key="staffuser.id", unique=True, index=True)
+    # 兼容旧数据：历史档案仍保留账号指针；新档案以 employee_id 为准。
+    staff_id: Optional[int] = Field(default=None, foreign_key="staffuser.id", unique=True, index=True)
+    employee_id: Optional[int] = Field(default=None, foreign_key="employee.id", unique=True, index=True)
     salary_type: str = Field(default="MONTHLY", max_length=20)   # MONTHLY / BIWEEKLY / WEEKLY / DAILY / HOURLY
     base_salary: float = Field(default=0.0)                      # 按 salary_type 计量的默认金额
     currency: str = Field(default="USD", max_length=8)           # USD / VES
@@ -627,6 +659,10 @@ class PayrollItem(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     period_id: int = Field(foreign_key="payroll_period.id", index=True)
+    employee_id: Optional[int] = Field(default=None, foreign_key="employee.id", index=True)
+    employee_code: Optional[str] = Field(default=None, index=True, max_length=40)
+    employee_name: Optional[str] = Field(default=None, max_length=120)
+    # 兼容旧快照：staff_* 继续保存历史展示值，新周期由 employee_* 生成。
     staff_id: Optional[int] = Field(default=None, index=True)
     staff_username: str = Field(index=True, max_length=120)
     staff_full_name: Optional[str] = Field(default=None, max_length=120)
@@ -735,6 +771,7 @@ class PayrollPayment(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     period_id: int = Field(foreign_key="payroll_period.id", index=True)
     item_id: int = Field(foreign_key="payroll_item.id", index=True)
+    employee_id: Optional[int] = Field(default=None, foreign_key="employee.id", index=True)
     staff_id: Optional[int] = Field(default=None, index=True)
     staff_username: str = Field(max_length=120)
     amount: float = Field(default=0.0)
@@ -766,6 +803,7 @@ __all__ = [
     "CashRegisterSession",
     "AdminUser",
     "StaffUser",
+    "Employee",
     "AuditLog",
     "HeldOrder",
     "Expense",

@@ -104,25 +104,16 @@ test('Nómina 建期弹窗可勾选员工', async ({ page }) => {
       if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}`)
       return res.json()
     }
-    const existing = await api('/api/staff')
-    const ensure = async (username) => {
-      let match = existing.find((item) => item.username === username)
-      if (!match) {
-        await api('/api/staff', 'POST', {
-          username,
-          role: 'staff',
-          permissions: [],
-          password: 'E2ePayroll#1',
-        })
-        const fresh = await api('/api/staff')
-        match = fresh.find((item) => item.username === username)
-      }
-      if (!match?.id) throw new Error(`No se pudo crear ${username}`)
-      return match.id
-    }
-    const ids = [await ensure('e2e_pay_select_1'), await ensure('e2e_pay_select_2')]
-    for (const [index, staffId] of ids.entries()) {
-      await api(`/api/payroll/profiles/${staffId}`, 'PUT', {
+    // 员工主数据与登录账号解耦：这里直接建两个无账号员工并发薪。
+    const ids = []
+    for (const [index, name] of ['E2E Nómina Uno', 'E2E Nómina Dos'].entries()) {
+      const employee = await api('/api/employees', 'POST', {
+        full_name: name,
+        position: 'Cajero E2E',
+        status: 'ACTIVE',
+      })
+      ids.push(employee.id)
+      await api(`/api/payroll/profiles/${employee.id}`, 'PUT', {
         salary_type: 'MONTHLY',
         base_salary: 100 + index * 50,
         currency: 'USD',
@@ -148,7 +139,8 @@ test('Nómina 建期弹窗可勾选员工', async ({ page }) => {
 
   await page.locator('[data-testid="payroll-tab-profiles"]').click()
   await page.locator('[data-testid="payroll-manage-employees"]').click()
-  await expect(page.locator('[data-testid="user-create-btn"]')).toBeVisible()
+  await expect(page.locator('[data-testid="payroll-tab-employees"]')).toBeVisible()
+  await expect(page.locator('[data-testid="employee-create-btn"]')).toBeVisible()
 
   await page.waitForTimeout(400)
   expect(runtimeErrors).toEqual([])

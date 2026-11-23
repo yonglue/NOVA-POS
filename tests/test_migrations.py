@@ -138,3 +138,62 @@ def test_unknown_revision_fails_with_actionable_message(tmp_path):
     assert res.returncode != 0
     assert "cab53f43d344" in (res.stdout + res.stderr)
     assert "stamp" in (res.stdout + res.stderr)
+
+
+def test_employee_migration_backfills_staff_and_payroll_profile(tmp_path):
+    """已有登录账号与薪资档案升级后必须自动生成 Employee 并挂接。"""
+    url = "sqlite:///%s" % (tmp_path / "employee_backfill.db")
+    res = _alembic(url, "upgrade", "e2b3c4d5f6a7")
+    assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-4000:]
+
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO staffuser (id, username, password_hash, role, permissions_json, "
+            "token_version, created_at, full_name) VALUES "
+            "(1, 'ana', 'x', 'staff', '[]', 0, '2026-11-22 10:00', 'Ana Silva')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO payroll_profile (id, staff_id, salary_type, base_salary, currency, "
+            "pay_frequency, is_active, created_at, updated_at) VALUES "
+            "(1, 1, 'MONTHLY', 100, 'USD', 'MONTHLY', 1, '2026-11-22 10:00', '2026-11-22 10:00')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO payroll_period (id, period_start, period_end, status, created_at) "
+            "VALUES (1, '2026-11-01', '2026-11-30', 'DRAFT', '2026-11-22 10:00')"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO payroll_item (id, period_id, staff_id, staff_username, base_salary, bonus, "
+            "deductions, net_salary, currency, bcv_rate, salary_profile_id) VALUES "
+            "(1, 1, 1, 'ana', 100, 0, 0, 100, 'USD', 0, 1)"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO payroll_payment (id, period_id, item_id, staff_id, staff_username, "
+            "payment_method, paid_at, created_at) VALUES "
+            "(1, 1, 1, 1, 'ana', 'Transfer', '2026-11-30 10:00', '2026-11-30 10:00')"
+        )
+    engine.dispose()
+
+    res = _alembic(url, "upgrade", "head")
+    assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-4000:]
+
+    engine = create_engine(url)
+    with engine.connect() as conn:
+        employee = conn.exec_driver_sql(
+            "SELECT employee_code, full_name, user_id, status FROM employee"
+        ).one()
+        profile = conn.exec_driver_sql(
+            "SELECT employee_id, staff_id FROM payroll_profile"
+        ).one()
+        item = conn.exec_driver_sql(
+            "SELECT employee_id, employee_code, employee_name FROM payroll_item"
+        ).one()
+        payment = conn.exec_driver_sql(
+            "SELECT employee_id FROM payroll_payment"
+        ).one()
+    engine.dispose()
+    assert employee == ("EMP-0001", "Ana Silva", 1, "ACTIVE")
+    assert profile == (1, 1)
+    assert item == (1, "EMP-0001", "Ana Silva")
+    assert payment == (1,)
+    _assert_schema_matches(url)
