@@ -748,6 +748,7 @@ PDF_SECTION_TITLES = {
     "sales": {"es": "Resumen de Ventas", "zh": "销售汇总", "en": "Sales Summary"},
     "sales_book": {"es": "Libro de Ventas", "zh": "销售台账", "en": "Sales Book"},
     "purchases_book": {"es": "Libro de Compras", "zh": "采购台账", "en": "Purchases Book"},
+    "vat_summary": {"es": "Resumen IVA", "zh": "IVA 汇总", "en": "VAT Summary"},
     "purchases": {"es": "Resumen de Compras", "zh": "采购汇总", "en": "Purchases Summary"},
 }
 
@@ -755,6 +756,7 @@ PDF_SECTION_METRICS = {
     "summary": list(SUMMARY_LABELS.keys()),
     "sales_book": ["base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "base_amount_bs", "tax_amount_bs", "igtf_amount_bs", "total_bs"],
     "purchases_book": ["base_amount_usd", "iva_amount_usd", "igtf_amount_usd", "total_amount_usd", "base_amount_bs", "iva_amount_bs", "igtf_amount_bs", "total_amount_bs"],
+    "vat_summary": [],
     "sales": [
         "revenue_net", "revenue_total", "tax", "igtf", "collected",
         "cost", "gross_profit", "margin", "orders", "avg_ticket",
@@ -804,6 +806,17 @@ PDF_DETAIL_COLUMNS = {
         {"key": "igtf_amount_usd", "es": "IGTF USD", "zh": "IGTF USD", "en": "IGTF USD", "w": 16, "money": True},
         {"key": "total_amount_usd", "es": "Total USD", "zh": "总额 USD", "en": "Total USD", "w": 21, "money": True},
     ],
+    "vat_summary": [
+        {"key": "month", "es": "Mes", "zh": "月份", "en": "Month", "w": 16},
+        {"key": "sales_base_usd", "es": "Base Ventas", "zh": "销售底税", "en": "Sales Base", "w": 19, "money": True},
+        {"key": "sales_iva_usd", "es": "IVA Ventas", "zh": "销售 IVA", "en": "Sales VAT", "w": 18, "money": True},
+        {"key": "sales_igtf_usd", "es": "IGTF Ventas", "zh": "销售 IGTF", "en": "Sales IGTF", "w": 16, "money": True},
+        {"key": "purchases_base_usd", "es": "Base Compras", "zh": "采购底税", "en": "Purch. Base", "w": 20, "money": True},
+        {"key": "purchases_iva_usd", "es": "IVA Compras", "zh": "采购 IVA", "en": "Purch. VAT", "w": 18, "money": True},
+        {"key": "purchases_igtf_usd", "es": "IGTF Compras", "zh": "采购 IGTF", "en": "Purch. IGTF", "w": 16, "money": True},
+        {"key": "sales_iva_bs", "es": "IVA Ventas Bs.", "zh": "销售 IVA Bs.", "en": "Sales VAT Bs.", "w": 20, "money": True},
+        {"key": "purchases_iva_bs", "es": "IVA Compras Bs.", "zh": "采购 IVA Bs.", "en": "Purch. VAT Bs.", "w": 20, "money": True},
+    ],
     "purchases": [
         {"key": "po_no", "es": "Nro. Orden", "zh": "采购单号", "en": "PO No.", "w": 30},
         {"key": "created_at", "es": "Fecha", "zh": "日期", "en": "Date", "w": 21},
@@ -829,6 +842,11 @@ PDF_KPI_LABELS = {
         "es": ["Compras del período", "IVA", "IGTF", "Documentos"],
         "zh": ["本期采购额", "IVA", "IGTF", "单据数"],
         "en": ["Purchases in Period", "VAT", "IGTF", "Documents"],
+    },
+    "vat_summary": {
+        "es": ["IVA Ventas", "IVA Compras (no deducible)", "IGTF", "Meses"],
+        "zh": ["销售 IVA", "采购 IVA（不可抵扣）", "IGTF", "月份数"],
+        "en": ["Sales VAT", "Purchase VAT (non-creditable)", "IGTF", "Months"],
     },
     "purchases": {
         "es": ["Compras del período", "Órdenes", "Recibido", "Por pagar"],
@@ -868,6 +886,11 @@ def _fmt_date(value) -> str:
 
 
 def _kpi_values(section: str, rows: list[dict]) -> list[str]:
+    if section == "vat_summary":
+        sales_iva = sum(float(r.get("sales_iva_usd") or 0) for r in rows)
+        purchases_iva = sum(float(r.get("purchases_iva_usd") or 0) for r in rows)
+        igtf = sum(float(r.get("sales_igtf_usd") or 0) for r in rows) + sum(float(r.get("purchases_igtf_usd") or 0) for r in rows)
+        return [_fmt_money(sales_iva), _fmt_money(purchases_iva), _fmt_money(igtf), f"{len(rows):,}"]
     if section == "purchases_book":
         total = sum(float(r.get("total_amount_usd") or 0) for r in rows)
         iva = sum(float(r.get("iva_amount_usd") or 0) for r in rows)

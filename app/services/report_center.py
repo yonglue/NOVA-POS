@@ -31,7 +31,7 @@ from app.models import (
 )
 
 from app.services.report_filters import apply_row_filters
-from app.services.tax_books import collect_purchases_book, collect_sales_book
+from app.services.tax_books import collect_purchases_book, collect_sales_book, collect_vat_summary
 
 
 REPORT_SECTIONS = (
@@ -39,6 +39,7 @@ REPORT_SECTIONS = (
     "sales",
     "sales_book",
     "purchases_book",
+    "vat_summary",
     "purchases",
     "inventory",
     "clients",
@@ -54,6 +55,7 @@ SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "sales": ("financial:view",),
     "sales_book": ("financial:view",),
     "purchases_book": ("financial:view",),
+    "vat_summary": ("financial:view",),
     "purchases": ("procurement:view",),
     "inventory": ("parts:view",),
     "clients": ("clients:view",),
@@ -68,6 +70,7 @@ TITLES = {
     "sales": {"es": "Ventas", "zh": "销售", "en": "Sales"},
     "sales_book": {"es": "Libro de Ventas", "zh": "销售台账", "en": "Sales Book"},
     "purchases_book": {"es": "Libro de Compras", "zh": "采购台账", "en": "Purchases Book"},
+    "vat_summary": {"es": "Resumen IVA", "zh": "IVA 汇总", "en": "VAT Summary"},
     "purchases": {"es": "Compras", "zh": "采购", "en": "Purchases"},
     "inventory": {"es": "Inventario", "zh": "库存", "en": "Inventory"},
     "clients": {"es": "Clientes", "zh": "客户", "en": "Clients"},
@@ -199,6 +202,17 @@ COLUMNS: dict[str, list[dict[str, Any]]] = {
         _col("igtf_amount_bs", _labels("IGTF (Bs.)", "IGTF (Bs.)", "IGTF (Bs.)"), "money", "right"),
         _col("total_amount_bs", _labels("Total (Bs.)", "总额 (Bs.)", "Total (Bs.)"), "money", "right"),
     ],
+    "vat_summary": [
+        _col("month", _labels("Mes", "月份", "Month"), "code"),
+        _col("sales_base_usd", _labels("Base Ventas (USD)", "销售底税 (USD)", "Sales Base (USD)"), "money", "right"),
+        _col("sales_iva_usd", _labels("IVA Ventas (USD)", "销售 IVA (USD)", "Sales VAT (USD)"), "money", "right"),
+        _col("sales_igtf_usd", _labels("IGTF Ventas (USD)", "销售 IGTF (USD)", "Sales IGTF (USD)"), "money", "right"),
+        _col("purchases_base_usd", _labels("Base Compras (USD)", "采购底税 (USD)", "Purchases Base (USD)"), "money", "right"),
+        _col("purchases_iva_usd", _labels("IVA Compras (USD)", "采购 IVA (USD)", "Purchases VAT (USD)"), "money", "right"),
+        _col("purchases_igtf_usd", _labels("IGTF Compras (USD)", "采购 IGTF (USD)", "Purchases IGTF (USD)"), "money", "right"),
+        _col("sales_iva_bs", _labels("IVA Ventas (Bs.)", "销售 IVA (Bs.)", "Sales VAT (Bs.)"), "money", "right"),
+        _col("purchases_iva_bs", _labels("IVA Compras (Bs.)", "采购 IVA (Bs.)", "Purchases VAT (Bs.)"), "money", "right"),
+    ],
     "purchases": [
         _col("po_no", _labels("Nro. Orden", "采购单号", "PO No."), "code"),
         _col("created_at", _labels("Fecha", "日期", "Date"), "date"),
@@ -283,6 +297,7 @@ MONEY_KEYS = {
     "sales": ("base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "total_bs"),
     "sales_book": ("base_amount_usd", "tax_amount_usd", "igtf_amount_usd", "total_usd", "base_amount_bs", "tax_amount_bs", "igtf_amount_bs", "total_bs"),
     "purchases_book": ("base_amount_usd", "iva_amount_usd", "igtf_amount_usd", "total_amount_usd", "base_amount_bs", "iva_amount_bs", "igtf_amount_bs", "total_amount_bs"),
+    "vat_summary": ("sales_base_usd", "sales_iva_usd", "sales_igtf_usd", "purchases_base_usd", "purchases_iva_usd", "purchases_igtf_usd", "sales_iva_bs", "purchases_iva_bs"),
     "purchases": ("total_amount_usd", "received_amount_usd", "paid_amount_usd", "payable_amount_usd"),
     "inventory": ("cost_value", "retail_value", "stock"),
     "clients": ("debt", "credit_limit"),
@@ -515,6 +530,37 @@ def collect_section(
             "total": book["total"],
             "totals": book["totals"],
             "summary": book["summary"],
+            "top_products": [],
+            "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
+    if section == "vat_summary":
+        data = collect_vat_summary(
+            session,
+            start_dt=start_dt,
+            end_dt=end_dt,
+            purchase_start=purchase_start,
+            purchase_end=purchase_end,
+            lang=lang,
+        )
+        return {
+            "section": section,
+            "title": TITLES[section][lang],
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "scope_note": (
+                "IVA de ventas e IVA de compras por mes. El IVA de compras no es acreditable "
+                "en este régimen: se muestra aparte y no se resta del IVA de ventas."
+                if lang == "es"
+                else "按月汇总销售 IVA 与采购 IVA。本账套采购 IVA 不可抵扣，因此单列，不冲减销售 IVA。"
+                if lang == "zh"
+                else "Monthly sales VAT and purchase VAT. Purchase VAT is non-creditable in this regime: it is shown separately and not netted against sales VAT."
+            ),
+            "columns": _columns_for(section, lang),
+            "rows": data["rows"],
+            "total": data["total"],
+            "totals": data["totals"],
+            "summary": data["summary"],
             "top_products": [],
             "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         }

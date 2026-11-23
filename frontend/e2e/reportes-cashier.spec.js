@@ -107,6 +107,16 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await exportCurrent(page, 'sales_book');
   });
 
+  test('Resumen IVA：销售与采购 IVA 按月汇总并导出', async ({ page }) => {
+    await login(page, ADMIN);
+    await page.click('[data-testid="report-tab-vat_summary"]');
+    await expect(page.locator('[data-testid="report-tab-vat_summary"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('table')).toContainText('IVA Ventas (USD)');
+    await expect(page.locator('table')).toContainText('IVA Compras (USD)');
+    await expect(page.locator('table tbody tr').first()).toBeVisible();
+    await exportCurrent(page, 'vat_summary');
+  });
+
   test('Libro de Compras：IVA、供应商 RIF 与 XLSX 导出', async ({ page }) => {
     await login(page, ADMIN);
     await page.click('[data-testid="report-tab-purchases_book"]');

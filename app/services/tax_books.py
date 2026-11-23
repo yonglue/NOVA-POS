@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlmodel import Session, select
@@ -255,4 +255,97 @@ def collect_purchases_book(
         "totals": totals,
         "summary": {**totals, "invoice_count": len(rows), "bcv_rate": rows[-1]["bcv_rate"] if rows else 0.0},
         "total": len(rows),
+    }
+
+
+def _month_range(start_dt: datetime, end_dt: datetime) -> list[str]:
+    """返回区间覆盖的自然月，格式 YYYY-MM，按时间升序。"""
+    cursor = start_dt.date().replace(day=1)
+    last = (end_dt - timedelta(days=1)).date().replace(day=1)
+    months: list[str] = []
+    while cursor <= last:
+        months.append(cursor.strftime("%Y-%m"))
+        cursor = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return months
+
+
+def collect_vat_summary(
+    session: Session,
+    *,
+    start_dt: datetime,
+    end_dt: datetime,
+    purchase_start: datetime,
+    purchase_end: datetime,
+    lang: str = "es",
+) -> dict[str, Any]:
+    """Resumen IVA：按月汇总销售与采购底税/IVA/IGTF。
+
+    采购 IVA 在本账套不可抵扣，因此不冲减销售 IVA；两种税额只并列展示。
+    Bs 金额按每张单据成交时的 BCV 汇率折算后汇总，不重算历史汇率。
+    """
+    sales = collect_sales_book(session, start_dt=start_dt, end_dt=end_dt, lang=lang)
+    purchases = collect_purchases_book(
+        session,
+        start_dt=purchase_start,
+        end_dt=purchase_end,
+        lang=lang,
+    )
+
+    months = _month_range(start_dt, end_dt)
+    buckets: dict[str, dict[str, float]] = {
+        month: {
+            "sales_base_usd": 0.0,
+            "sales_iva_usd": 0.0,
+            "sales_igtf_usd": 0.0,
+            "purchases_base_usd": 0.0,
+            "purchases_iva_usd": 0.0,
+            "purchases_igtf_usd": 0.0,
+            "sales_iva_bs": 0.0,
+            "purchases_iva_bs": 0.0,
+        }
+        for month in months
+    }
+
+    for row in sales["rows"]:
+        bucket = buckets.setdefault(row["date"][:7], {key: 0.0 for key in next(iter(buckets.values()))})
+        bucket["sales_base_usd"] += float(row.get("base_amount_usd") or 0.0)
+        bucket["sales_iva_usd"] += float(row.get("tax_amount_usd") or 0.0)
+        bucket["sales_igtf_usd"] += float(row.get("igtf_amount_usd") or 0.0)
+        bucket["sales_iva_bs"] += float(row.get("tax_amount_bs") or 0.0)
+
+    for row in purchases["rows"]:
+        bucket = buckets.setdefault(row["date"][:7], {key: 0.0 for key in next(iter(buckets.values()))})
+        bucket["purchases_base_usd"] += float(row.get("base_amount_usd") or 0.0)
+        bucket["purchases_iva_usd"] += float(row.get("iva_amount_usd") or 0.0)
+        bucket["purchases_igtf_usd"] += float(row.get("igtf_amount_usd") or 0.0)
+        bucket["purchases_iva_bs"] += float(row.get("iva_amount_bs") or 0.0)
+
+    rows = []
+    for month in sorted(buckets):
+        rows.append({"month": month, **{key: round(value, 2) for key, value in buckets[month].items()}})
+
+    money_keys = (
+        "sales_base_usd",
+        "sales_iva_usd",
+        "sales_igtf_usd",
+        "purchases_base_usd",
+        "purchases_iva_usd",
+        "purchases_igtf_usd",
+        "sales_iva_bs",
+        "purchases_iva_bs",
+    )
+    totals = {
+        key: round(sum(float(row.get(key) or 0.0) for row in rows), 2)
+        for key in money_keys
+    }
+    return {
+        "rows": rows,
+        "total": len(rows),
+        "totals": totals,
+        "summary": {
+            **totals,
+            "month_count": len(rows),
+            "sales_document_count": sales["total"],
+            "purchase_document_count": purchases["total"],
+        },
     }

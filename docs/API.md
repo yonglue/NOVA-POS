@@ -150,8 +150,9 @@
 | GET | `/api/reports/center/{section}/filters` | 当前模块的筛选定义与选项（采购/库存/客户/供应商/支出/审计各自的主筛选维度；税务台账无额外筛选） |
 | GET | `/api/reports/center/sales_book` | **Libro de Ventas**：按营业日列出销售发票与红字贷项；返回客户 RIF、底税、IVA、IGTF、USD/Bs 双币与合计 |
 | GET | `/api/reports/center/purchases_book` | **Libro de Compras**：按委内瑞拉营业日列出供应商采购发票；返回供应商 RIF、底税、IVA、总额、USD/Bs 双币与合计 |
+| GET | `/api/reports/center/vat_summary` | **Resumen IVA**：按月汇总销售与采购底税、IVA、IGTF、USD/Bs；采购 IVA 不可抵扣，单列不冲减销售 IVA |
 | GET | `/api/reports/center/inventory/{product_id}/movements` | 商品库存流水（报表行钻取；无成本权限时隐藏成本与金额） |
-| GET | `/api/export/reportes` | 报表导出；与列表共用同一组筛选参数，导出继承当前筛选；`section=sales_book` / `purchases_book` 支持 XLSX/CSV/PDF |
+| GET | `/api/export/reportes` | 报表导出；与列表共用同一组筛选参数，导出继承当前筛选；`section=sales_book` / `purchases_book` / `vat_summary` 支持 XLSX/CSV/PDF |
 | GET | `/api/export/...` | 财务、流水、报价、审计、商品、客户导出 |
 | POST | `/api/import/parts` | 商品导入 |
 | GET/POST | `/api/import/template/...`、`/api/import/clients`、`/api/import/suppliers` | 导入模板与客户/供应商导入 |
