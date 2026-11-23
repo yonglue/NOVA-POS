@@ -659,7 +659,7 @@ const permissionGroups = computed(() => {
       permissions: [
         { key: "clients:view", label: localize("Ver clientes") },
         { key: "clients:manage", label: localize("Editar clientes") },
-        { key: "fiado:pay", label: localize("Cobrar crédito (fiado)") },
+        { key: "fiado:pay", label: localize("Cobrar crédito") },
       ],
     },
     {

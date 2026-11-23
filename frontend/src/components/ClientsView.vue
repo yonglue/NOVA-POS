@@ -377,7 +377,7 @@
               <p
                 class="block text-[11px] font-semibold text-muted uppercase mb-1"
               >
-                {{ $tv('Nombre (Contacto)') }}
+                {{ $tv('Nombre') }}
               </p>
               <p class="font-bold text-primary">{{ currentClient?.name }}</p>
             </div>

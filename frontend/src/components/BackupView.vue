@@ -771,7 +771,7 @@ const tExt = computed(() => {
     settingsTitle: "Configuración de Empresa",
     settingsSub: "Configure la información en PDF y la tasa BCV",
     labelCompanyName: "Nombre de la Empresa",
-    labelRif: "RIF (Cumplimiento)",
+    labelRif: "RIF",
     labelAddress: "Dirección",
     labelPhone: "Teléfono empresa",
     labelIssuerPhone: "Teléfono del vendedor",

@@ -106,7 +106,7 @@ const props = defineProps({
 
 const suggestionColumns = computed(() => [
   { key: "select", label: "", headerClass: "px-3 w-12", cellClass: "px-3", align: "center" },
-  { key: "product", label: localize("Producto (Código y Nombre)") },
+  { key: "product", label: localize("Producto") },
   { key: "current_stock", label: localize("Stock Actual"), align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
   { key: "suggested_qty", label: localize("Cant. Sugerida"), align: "center", headerClass: "px-3 w-32", cellClass: "px-3" },
   { key: "unit_price", label: localize("Último Costo"), align: "right", headerClass: "px-3 w-32", cellClass: "px-3" },

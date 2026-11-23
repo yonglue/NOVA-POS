@@ -994,7 +994,7 @@ const tExt = computed(() => {
     suggestionTitle: "Sugerencias de Reabastecimiento",
     suggestionSubtitle: "Sistema filtra productos con stock menor a 5",
     addToPo: "Añadir a Orden",
-    colPart: "Producto (Código y Nombre)",
+    colPart: "Producto",
     colStock: "Stock Actual",
     colSuggestQty: "Cant. Sugerida",
     colLastPrice: "Último Costo",

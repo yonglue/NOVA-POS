@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（UI 文案去纯别名括号）
+- 清理纯解释性别名括号：`Cuentas por Cobrar (Fiado)`、`Deuda (Fiado)`、`Cobrar crédito (fiado)`、`Mayorista (Distribuidor)`、`Regular (Minorista)`、`Detal (minorista)`、`Cierre de Caja (Arqueo Teórico)`、`Entendido (Cerrar)`、`Nombre (Contacto)`、`Producto (Código y Nombre)`、`RIF (Cumplimiento)`、`Carga de inventario (Compra)`。
+- 同步 phrasebook 与调用点：复用已有干净词条 `Cuentas por Cobrar`、`Deuda`、`Mayorista`、`Regular`、`Nombre`、`Producto`、`RIF`、`Cierre de Caja`、`Entendido`，新增 `Cobrar crédito`。
+- 保留币种、单位、税率、技术缩写和必要状态括号（`USD`、`VES`、`Bs.`、`%`、`RIF`、`FIFO`、`A4`、`80mm`、`Días` 等）。
+- `frontend/scripts/ui-check.mjs` 新增 `redundant-ui-alias` 静态规则；`FRONTEND_GUIDELINES.md` 增加文案括号约定。
+
 ## 2026-11-23（POS 纸型按模式锁定）
 - **Detal** 收款与历史只允许 80mm 热敏：结账自动出热敏票，历史只保留“查看/补打 80mm”，A4 入口移除。
 - **Mayor** 收款与历史只允许 A4：确认批发单后继续走 A4 送货单 PDF，历史只保留 A4 预览/打印，热敏补打入口移除。

@@ -357,7 +357,7 @@ const getActionLabel = (code) => {
     },
     RECEIVE_PURCHASE_ORDER: {
       zh: "采购收货入库",
-      es: "Carga de inventario (Compra)",
+      es: "Carga de inventario",
       en: "Receive PO",
     },
     CREATE_PURCHASE_ORDER: {
