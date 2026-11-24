@@ -10,6 +10,7 @@
 4. docs/ARCHITECTURE.md（分层、迁移、时区、授权、打印、POS 口径）
 5. docs/FRONTEND_GUIDELINES.md（UI token、POS 模式规则、测试约定）
 6. docs/LOG.md 顶部最新条目（最近改了什么、验收到哪一步）
+7. docs/BACKLOG.md（4.11.1 Windows 交付后待办、优先级与验收口径）
 
 项目位置：/Users/elias/tos-erp
 当前主分支：main（最新提交以 git log -1 为准）
@@ -26,7 +27,8 @@
 - 委内瑞拉税务口径：销售按 IVA 开票；采购 IVA 不可抵扣，计入库存成本和供应商应付；历史采购单不回溯。
 - 移动端 Web、PWA、离线队列、备份/恢复、License 试用与正式授权、本地打印代理。
 - 正式后端 4.11.1、正式页面与 /api/health 已验证；全量后端回归、前端构建、报表 E2E 通过。
-- 本地开发目录已完成 A 阶段清理：旧 `dist/`、`build/` 已删除，仓库约 784M；`.venv`、`node_modules`、`backups/`、`uploads/` 保留，Windows 安装包需重建。
+- 本地开发目录已完成 A 阶段清理：旧 `dist/`、`build/` 已删除，仓库约 784M；`.venv`、`node_modules`、`backups/`、`uploads/` 保留。
+- Windows 4.11.1 安装包已构建并完成干净机验收（PostgreSQL 16 静默安装、NSSM 服务、健康检查、试用与正式 License 激活）；剩余待办见 `docs/BACKLOG.md`。
 
 业务侧仍待补（不要伪造）：
 - 正式账套当前没有真实采购单和供应商 RIF，Libro de Compras 仍为 0 行；录入时必须使用真实发票号/日期、供应商 RIF、数量、不含税单价、整单 IVA 和实际 IGTF。

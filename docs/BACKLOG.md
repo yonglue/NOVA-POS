@@ -1,0 +1,148 @@
+# BACKLOG — 4.11.1 Windows 交付后待办
+
+最后更新：2026-11-24
+
+本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
+
+优先级：**P0** 影响交付/POS 核心可用；**P1** 高概率返工或现场卡住；**P2** 体验与运维；**P3** 可选优化。
+
+## 已完成（本轮已修/已验证，勿重复开单）
+
+- **D-01 字体资源路径不一致**：frozen 模式原先只认 `_MEIPASS/assets`，安装器却把 assets 放在 `{app}\assets`，导致 `quotation_pdf.register_fonts()` 在 import 阶段抛 `FileNotFoundError`，服务进程活着但 8000 不监听。已在 `dcd074b` 改为“优先 exe 同级 assets，缺失回退 `_MEIPASS`”；干净安装验证 `APP_FONT=True`、`INTERNAL_ASSETS=False`、`/api/health` 返回 4.11.1。
+- **D-02 License 签发/激活文档**：`docs/deploy-guide.md` §5 已扩成 5.1–5.7，覆盖取码、Sources 三种形态、交互向导、批量参数、两种激活方式、状态验证、失败排查、运维注意。提交 `7b2a56e`。
+- **D-03 安装包全链路**：PostgreSQL 16 静默安装、建库/建角色、Alembic 48 个迁移、NSSM 服务、防火墙 8000、每日备份任务均已在干净机验证；30 天试用与 365 天正式 License 均激活成功。
+- **D-04 机器码取码**：`scripts/get_machine_id.ps1` 与后端指纹算法一致；实测输出 `A981BF80FC4C0AAA` / `machine_guid,cpu`，并落盘 `machine_id.txt`。
+
+## P0
+
+### P0-01 Windows 版 print-agent 未随安装包下发
+
+- 现状：安装包不含 `print-agent`，客户机也没有 Node。80mm 小票只能走浏览器打印对话框；代理未启动时前端按设计降级浏览器打印。
+- 影响：收银台无法静默出票，POS-80 体验不完整。
+- 建议：把 Node 运行时 + `print-agent` 打成免安装目录（或单 exe），安装器可选安装到 `C:\TOS-ERP\print-agent`，为当前用户写 Startup 快捷方式；`agent.config.json` 预置 `printerName`/`lineWidth=42`/`encoding=CP850`。
+- 验收：全新客户机不装 Node，`ws://127.0.0.1:8899` 可连；POS 小票静默出纸；代理关闭后能降级浏览器打印且不静默失败。
+
+### P0-02 安装器没有预检现有 PostgreSQL 密码
+
+- 现状：升级/复装时向导让用户输入现有 `postgres` 密码；密码错时仍继续复制文件，15 秒后才由 `post_install.bat` 失败，界面只显示“La configuración del sistema falló”。
+- 影响：现场无法判断是密码错、服务错还是代码错；已出现一次误填 `admin123` 导致整次安装失败。
+- 建议：`PrepareToInstall` 检测到已有 PG 时，先用输入的密码执行 `psql -U postgres -c "SELECT 1"` 验证；失败立即弹明确错误并停在向导，不进入文件复制/建库。或在向导页加“测试连接”按钮。
+- 验收：密码错时 3 秒内提示“postgres 密码错误”，不产生半装状态；密码对时正常继续。
+
+## P1
+
+### P1-01 `post_install.bat` 的 `pause` 会卡死隐藏安装进程
+
+- 现状：`post_install.bat` 在 `tos_erp` 连接校验失败时执行 `pause`，而安装器用 `SW_HIDE` 调用它；一旦走到该分支，安装器会无限等待。
+- 影响：安装看似“卡在最后一步”，只能杀进程。
+- 建议：删除 `pause`，改为写日志后 `exit /b 1`；需要停留时用 `timeout /t 5 /nobreak`。同时把 `init_db.log` 的关键错误回传到安装器日志。
+- 验收：人为制造 DB 校验失败，`post_install.bat` 在 10 秒内退出，安装器显示具体错误。
+
+### P1-02 缺少单实例/迁移互斥，首次启动可能双进程抢 Alembic
+
+- 现状：安装完成瞬间若用户又双击桌面 `TOSERP.exe`，服务进程与桌面进程可能都在端口绑定前跑 `bootstrap()`/Alembic，互相锁表，表现为两个进程都活着但 8000 不监听。
+- 影响：首次装机“假死”，现场容易误判为安装失败。
+- 建议：在 `bootstrap()` 外加命名互斥量/锁文件；桌面模式启动前先探测服务是否已注册并运行；安装器 `post_install` 前确保旧服务已停止；第二个实例等待或明确退出。
+- 验收：服务启动中同时打开桌面端，只有一个实例执行迁移，另一个等待后复用；不会出现双进程长期无监听。
+
+### P1-03 令牌持久化策略需要明确（共用收银机）
+
+- 现状：JWT 存 `localStorage`，默认 12 小时（`TK_TOKEN_TTL_MINUTES=720`）；关闭浏览器再打开，12 小时内直接进入，不需要重新登录。
+- 影响：多人轮班共用一台收银机时，上一班未退出会让下一班直接操作，审计归因错误。
+- 建议：先明确产品策略。可选组合：
+  1. 保持现状，交付文档强制“下班退出”，收银台用 Edge Kiosk / 无痕启动；
+  2. 增加前端 idle auto-lock（如 15–30 分钟）；
+  3. 提供“关窗即退”模式（令牌改 `sessionStorage`，或启动参数隔离会话）。
+- 验收：换班场景不会把操作记到上一人；策略在 `deploy-guide`/`USER_GUIDE` 写清。
+
+### P1-04 `make_license.py` 批量模式漏传 `--sources` 会签出坏 License
+
+- 现状：交互向导默认 `machine_guid,cpu`；批量模式只给 `--machine-id` 时默认 `machine_guid` 单源。客户是双源/三源时，License 必然“机器指纹不匹配”。
+- 影响：签发端静默产出不可用文件，现场才发现。
+- 建议：批量模式要求显式 `--sources`，缺失时直接报错并提示客户 `Sources`；或支持 `--request "MID|sources"` 一段式输入；输出摘要里再次打印 sources。
+- 验收：漏传时命令失败并给出修复命令；正确传入时激活成功。
+
+### P1-05 局域网客户端部署缺少成体系说明
+
+- 现状：`deploy-guide` 只有“另一台电脑访问 `http://主机IP:8000`”一条验收项；没有服务器固定 IP、防火墙排查、Edge/Chrome 快捷方式、Kiosk、翻译提示关闭、会话策略的完整步骤。
+- 影响：每个客户端都要现场解释一遍，易出错。
+- 建议：新增“局域网客户端接入”小节，包含：
+  - 服务器固定 IP / DHCP 保留；
+  - `Test-NetConnection <IP> -Port 8000`；
+  - Edge `--app` 与 Edge Kiosk（`--edge-kiosk-type=fullscreen --no-first-run`）；
+  - 快捷方式图标替换；
+  - 浏览器翻译策略；
+  - 下班退出/换班规则。
+- 验收：非开发人员按文档 10 分钟内配好一台客户端。
+
+## P2
+
+### P2-01 `<html lang="en">` 与默认西语界面不一致
+
+- 现状：`frontend/index.html` 写死 `lang="en"`；`useI18n` 启动后会改成当前语言（默认 `es`），但首屏仍可能被浏览器判定为英文页，反复提示翻译。
+- 建议：静态改为 `lang="es"`，保留运行时同步；若要多语言 SEO/可访问性，按当前 locale 动态更新。
+- 验收：西语界面 + 西语浏览器不再提示翻译；切到中文/英文时 `lang` 正确变化。
+
+### P2-02 安装包与主 exe 未签名
+
+- 现状：`TOSERP_Setup_4.11.1.exe` 和 `TOSERP.exe` 均无代码签名，Win11 SmartScreen 会拦截。
+- 建议：购买 OV/EV 代码签名证书，签名顺序为 `TOSERP.exe` → 安装器；加时间戳；保留证书离线。
+- 验收：全新 Win11 双击不出现“未知发布者”红色拦截。
+
+### P2-03 安装包 427MB，PG 安装器占大头
+
+- 现状：PyInstaller 产物 115.5MB，PG 离线安装器 389.8MB，lzma2 后整包 427.2MB；U 盘/网盘分发偏大。
+- 建议：评估“完整离线包 / 无 PG 精简包”双产物；或外置 PG 安装器按需下载；不要为了体积牺牲离线装机能力。
+- 验收：精简包在已有 PG 的机器可直接装；完整包仍可全离线。
+
+### P2-04 升级/复装的保留策略未形成验收用例
+
+- 现状：复装会重写 `.env`（新随机 DB 密码），`--init-db` 会 `ALTER USER` 轮换数据库密码；数据保留，但 License、管理员密码、`.backup_key` 的保留行为没有单独验收。
+- 建议：增加“覆盖升级”用例：保留数据库、`license.json`、`.backup_key`、管理员账号；明确是否询问 PG 密码；升级前自动备份 `.env`/license。
+- 验收：旧库升级后数据完整、License 仍 `full`、备份可解密。
+
+### P2-05 客户端误运行 `TOSERP.exe` 的提示不友好
+
+- 现状：把 `TOSERP.exe` 拷到客户端运行，会尝试在本机起后端/连本地 DB，失败后只弹通用错误。
+- 建议：frozen 桌面模式启动时若本机无 `.env`/无 PG，直接提示“这是服务器端程序，请用浏览器访问 http://服务器IP:8000”，不要继续初始化。
+- 验收：客户端双击 exe 看到明确指引，不产生半初始化数据库。
+
+## P3
+
+### P3-01 `--app` 快捷方式显示浏览器图标
+
+- 现状：手工 `--app` 快捷方式在 Windows 上使用 Edge/Chrome 默认图标；HTTP 局域网下 PWA 安装通常不可用，无法自动取站点图标。
+- 建议：交付 `TOSERP.ico` 到客户端，文档写明“属性 → 更改图标”；或在 HTTPS 后启用 PWA 安装。
+- 验收：客户端桌面图标为 TOS ERP logo。
+
+### P3-02 试用状态跨卸载保留
+
+- 现状：试用状态写在 `ProgramData\TOS-ERP\trial_state.json`，同一台机器卸载重装不会重新给 30 天（验收机显示剩余 26 天）。
+- 建议：确认这是防重置的有意设计；文档说明。不要提供无条件重置入口。
+- 验收：文档口径与实现一致；客户换新机才是新 30 天。
+
+### P3-03 卸载与数据保留边界未写明
+
+- 现状：卸载器停止/删除服务、防火墙规则、计划任务；不删 PostgreSQL、数据库、`backups`、`.backup_key`。
+- 建议：文档区分“保留数据卸载 / 完全移除”，并强调先备份、`.backup_key` 丢失则备份不可恢复。
+- 验收：运维按文档操作不会误删客户数据。
+
+### P3-04 “logo 不显示”待复现
+
+- 现状：客户反馈 logo 未显示，尚未确认是桌面快捷方式图标，还是页面 `logo.svg` / `logo-mark-white.svg`。
+- 建议：按两种情况分别复现：快捷方式图标 → 换 `.ico`；页面 → 查 `_internal/frontend/dist/logo.svg` 与 `/logo.svg` 响应。
+- 验收：明确根因并关闭；若是打包缺资源，补 E2E/构建断言。
+
+### P3-05 打印代理文档路径不一致
+
+- 现状：`print-agent/README.md` 前文写 `install-autostart.bat`，Windows 小节写 `print-agent/windows/install-autostart.ps1`。
+- 建议：统一为一个入口，补充“当前交付包未内置代理”的显式说明。
+- 验收：文档命令可直接复制执行。
+
+## 交付操作提醒（非代码，但每次装机都要遵守）
+
+- 安装时设置的 `postgres` 超级用户密码必须记录；升级/复装安装器会再次询问，填错会导致 `post_install` 失败。
+- 安装完成后不要立刻双击桌面 `TOSERP.exe`；先等服务起来、`/api/health` 返回 200。
+- License 签发必须使用客户脚本输出的 **Machine ID + Sources 两行**；`--sources` 顺序和内容不能改。
+- 私钥 `keys/license_private.pem` 只留在签发机，不进安装包、不进 Git、不发客户。
+- 局域网客户端只用浏览器访问服务器 `http://<服务器IP>:8000`；不要把 `TOSERP.exe` 拷到客户端。

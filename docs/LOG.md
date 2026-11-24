@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-23
+最后核对：2026-11-24
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,14 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-24（Windows 4.11.1 安装包交付验收 + 字体路径修复 + 待办清单）
+- 在 Windows 11（UTM / ARM64 guest + x64 模拟）上用 x64 便携 Python 3.12.16 完成构建：PyInstaller 产物 `dist\TOSERP`（115.5MB / 867 文件），Inno 安装包 `TOSERP_Setup_4.11.1.exe`（427.2MB，SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。`TOSERP.exe` 与 `python312.dll` 均为 AMD64。
+- 修复打包版字体路径：`app/config.py` frozen 时优先使用 exe 同级 `assets/fonts`，缺失才回退 `sys._MEIPASS`；此前 `register_fonts()` 在 import 阶段抛 `FileNotFoundError`，导致服务进程存在但 8000 不监听。提交 `dcd074b`。
+- 安装包干净机验收通过：PostgreSQL 16 静默安装、建库/建角色、48 个 Alembic 迁移、`TOS-ERP-Backend` 服务、防火墙 8000、每日备份任务；30 天试用与 365 天正式 License 均激活成功。
+- 安装复装失败一次，根因是 PG 密码页误填 `admin123`（现有密码为 `amin123`），`post_install.bat` 报 `password authentication failed for user "postgres"` 并退出 1；改回正确密码后通过。安装器缺少密码预检、`post_install.bat` 的 `pause` 会卡死隐藏进程，已记入 BACKLOG。
+- License 文档扩充：`docs/deploy-guide.md` §5 重写为取码 → 签发 → 激活 → 验证 → 排查 → 运维的单页教程，提交 `7b2a56e`。
+- 新增 `docs/BACKLOG.md`，按 P0/P1/P2/P3 记录交付后待优化项（print-agent 便携包、PG 密码预检、单实例锁、令牌持久化、批量签发 sources 默认值、局域网客户端部署等）。
 
 ## 2026-11-24（三语文案补齐：Nómina / Usuarios / Caja / Empleados）
 - `phrasebook.js` 新增 102 条中西英词条，覆盖此前会回退成西语的 `$tv` / `localize` 调用；集中在 `PayrollView` 25、`UsersView` 25、`CashRegisterView` 24、`PayrollConceptsView` 10、`EmployeesView` 8，其余为 POS 历史/报价/批发与小票工具。
