@@ -6,6 +6,14 @@
 
 优先级：**P0** 影响交付/POS 核心可用；**P1** 高概率返工或现场卡住；**P2** 体验与运维；**P3** 可选优化。
 
+## 已确认的产品/交付口径（2026-11-24）
+
+- **共用终端会话**：采用“关窗即退”，不做 Kiosk 默认。令牌改存 `sessionStorage`，关闭浏览器/应用窗口后必须重新登录；页面刷新仍保持登录。
+- **局域网客户端形态**：不安装 `TOSERP.exe`。客户端只用 Edge/Chrome 的 `--app` 应用窗口访问 `http://服务器IP:8000`；窗口保留标题栏关闭按钮，便于正常关闭。
+- **全屏与关闭的取舍**：需要“一屏铺满但能点 X 关闭”时，用 `--start-maximized`；不要用 `--kiosk` / `--start-fullscreen` 作为日常收银入口，否则只能 `Esc` 或 `Alt+F4`。
+- **安装包体积**：保持当前完整离线包（内含 PostgreSQL 16），不拆无 PG 精简包。
+- **Inventarios 一级 tab**：统一到 `AppSegmented` 填充式分段控件，与 Compras / Movimientos 对齐；需要处理 7 个 tab 的换行或横向滚动。
+
 ## 已完成（本轮已修/已验证，勿重复开单）
 
 - **D-01 字体资源路径不一致**：frozen 模式原先只认 `_MEIPASS/assets`，安装器却把 assets 放在 `{app}\assets`，导致 `quotation_pdf.register_fonts()` 在 import 阶段抛 `FileNotFoundError`，服务进程活着但 8000 不监听。已在 `dcd074b` 改为“优先 exe 同级 assets，缺失回退 `_MEIPASS`”；干净安装验证 `APP_FONT=True`、`INTERNAL_ASSETS=False`、`/api/health` 返回 4.11.1。
@@ -47,13 +55,15 @@
 
 ### P1-03 令牌持久化策略需要明确（共用收银机）
 
+- **已定策略：关窗即退。** 令牌改存 `sessionStorage`，关闭窗口即清会话；页面刷新仍保持登录。
 - 现状：JWT 存 `localStorage`，默认 12 小时（`TK_TOKEN_TTL_MINUTES=720`）；关闭浏览器再打开，12 小时内直接进入，不需要重新登录。
 - 影响：多人轮班共用一台收银机时，上一班未退出会让下一班直接操作，审计归因错误。
-- 建议：先明确产品策略。可选组合：
-  1. 保持现状，交付文档强制“下班退出”，收银台用 Edge Kiosk / 无痕启动；
-  2. 增加前端 idle auto-lock（如 15–30 分钟）；
-  3. 提供“关窗即退”模式（令牌改 `sessionStorage`，或启动参数隔离会话）。
-- 验收：换班场景不会把操作记到上一人；策略在 `deploy-guide`/`USER_GUIDE` 写清。
+- 实现要点：
+  - `frontend/src/utils/api.js` 与 `frontend/src/composables/useAuth.js` 中 token、当前用户、登录标记统一改 `sessionStorage`；语言/主题偏好仍留 `localStorage`。
+  - 客户端快捷方式用 `--app` 普通窗口，不用 Kiosk；窗口关闭按钮即可退出，不需要 `Ctrl+F4` / `Alt+F4`。
+  - 需要全屏观感时用 `--start-maximized`，不要 `--start-fullscreen`，否则标题栏关闭按钮消失。
+  - 验收：关闭窗口后重开必须登录；刷新页面不掉线；换班不会继承上一班会话。
+- 备注：若后续增加“应用内关闭按钮”，可调用 `window.close()` 作为补充，但不作为唯一退出方式。
 
 ### P1-04 `make_license.py` 批量模式漏传 `--sources` 会签出坏 License
 
@@ -69,10 +79,12 @@
 - 建议：新增“局域网客户端接入”小节，包含：
   - 服务器固定 IP / DHCP 保留；
   - `Test-NetConnection <IP> -Port 8000`；
-  - Edge `--app` 与 Edge Kiosk（`--edge-kiosk-type=fullscreen --no-first-run`）；
+  - Edge/Chrome `--app` 应用窗口（默认，保留关闭按钮）；
+  - `--start-maximized` 的“全屏观感”用法；
+  - Edge Kiosk 仅作为临时/展示用途，并注明退出是 `Alt+F4`；
   - 快捷方式图标替换；
   - 浏览器翻译策略；
-  - 下班退出/换班规则。
+  - 下班退出/换班规则（关窗即退）。
 - 验收：非开发人员按文档 10 分钟内配好一台客户端。
 
 ## P2
@@ -91,9 +103,10 @@
 
 ### P2-03 安装包 427MB，PG 安装器占大头
 
+- **已定：保持完整离线包，不拆精简包。** 现场优先保证“无网络也能装完”。
 - 现状：PyInstaller 产物 115.5MB，PG 离线安装器 389.8MB，lzma2 后整包 427.2MB；U 盘/网盘分发偏大。
-- 建议：评估“完整离线包 / 无 PG 精简包”双产物；或外置 PG 安装器按需下载；不要为了体积牺牲离线装机能力。
-- 验收：精简包在已有 PG 的机器可直接装；完整包仍可全离线。
+- 后续可做：仅优化压缩/分发方式，不改变“完整离线包”这一交付形态；不做无 PG 精简包。
+- 验收：目标机器无网络也能一次装完并启动；体积优化不牺牲离线能力。
 
 ### P2-04 升级/复装的保留策略未形成验收用例
 
@@ -106,6 +119,15 @@
 - 现状：把 `TOSERP.exe` 拷到客户端运行，会尝试在本机起后端/连本地 DB，失败后只弹通用错误。
 - 建议：frozen 桌面模式启动时若本机无 `.env`/无 PG，直接提示“这是服务器端程序，请用浏览器访问 http://服务器IP:8000”，不要继续初始化。
 - 验收：客户端双击 exe 看到明确指引，不产生半初始化数据库。
+
+### P2-06 Inventarios 一级 tab 与其他页面视觉不一致
+
+- 现状：`ProductInventoryView.vue` 的一级 tab 是自绘 `<button>`，样式为 `border rounded-lg px-4 py-2 text-sm font-bold`，选中态是描边 + 淡底；`ProcurementCenterView.vue`、`TransactionsView.vue` 等页面用 `AppSegmented`，选中态是 `bg-accent text-white` 实心块。两套视觉并存。
+- 附带缺陷：`ProductInventoryView.vue` 的 `<nav>` 写成 `aria-:label="..."`，是非法属性，应为 `aria-label`。
+- 影响：同一套系统里一级导航样式不统一，切换页面时观感跳变；屏幕阅读器拿不到导航标签。
+- 建议：把 Inventarios 一级 tab 改为 `AppSegmented`（`size="md"`），与 Compras / Movimientos 对齐；7 个 tab 在窄屏需要横向滚动或允许换行，不能挤爆。
+- 待确认：是否同时把 `ReportsView.vue` 的描边 tab 也切到 `AppSegmented`，避免出现第三套样式。
+- 验收：Inventarios 与 Compras 同级 tab 外观一致；窄屏可横向滚动且不遮挡；`aria-label` 正确。
 
 ## P3
 
