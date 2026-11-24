@@ -154,14 +154,14 @@ const handleCreate = async () => {
       body: JSON.stringify({ name: newCategoryName.value.trim() })
     });
     if (res.ok) {
-      showToast("Categoría creada", "success");
+      showToast(localize("Categoría creada"), "success");
       newCategoryName.value = "";
       fetchCategories();
     } else {
       showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isProcessing.value = false;
   }
@@ -181,14 +181,14 @@ const handleUpdate = async (id) => {
       body: JSON.stringify({ name: editCategoryName.value.trim() })
     });
     if (res.ok) {
-      showToast("Categoría actualizada", "success");
+      showToast(localize("Categoría actualizada"), "success");
       editingId.value = null;
       fetchCategories();
     } else {
       showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isProcessing.value = false;
   }
@@ -203,13 +203,13 @@ const handleDelete = (cat) => {
       try {
         const res = await apiFetch(`/api/categories/${cat.id}`, { method: "DELETE" });
         if (res.ok) {
-          showToast("Categoría eliminada", "success");
+          showToast(localize("Categoría eliminada"), "success");
           fetchCategories();
         } else {
           showToast(await readApiError(res), "error");
         }
       } catch (e) {
-        showToast("Error de red", "error");
+        showToast(localize("Error de red"), "error");
       } finally {
         isProcessing.value = false;
       }

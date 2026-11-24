@@ -839,7 +839,7 @@ const openShift = async () => {
     });
     if (!res.ok) return showToast(await readApiError(res), "error");
     applyShiftData(await res.json());
-    showToast("Caja abierta", "success");
+    showToast(localize("Caja abierta"), "success");
     await fetchShift();
     await fetchCashiers();
   } finally {
@@ -849,7 +849,7 @@ const openShift = async () => {
 
 const saveOpeningFloat = async () => {
   if (canManageShifts.value && !selectedShiftId.value) {
-    return showToast("Seleccione un turno abierto", "error");
+    return showToast(localize("Seleccione un turno abierto"), "error");
   }
   isOpening.value = true;
   try {
@@ -865,7 +865,7 @@ const saveOpeningFloat = async () => {
     });
     if (!res.ok) return showToast(await readApiError(res), "error");
     applyShiftData(await res.json());
-    showToast("Fondo actualizado", "success");
+    showToast(localize("Fondo actualizado"), "success");
     await fetchShift(false);
   } finally {
     isOpening.value = false;
@@ -898,7 +898,7 @@ const proxyOpenShift = async () => {
     });
     if (!res.ok) return showToast(await readApiError(res), "error");
     const data = await res.json();
-    showToast("Caja abierta para el cajero", "success");
+    showToast(localize("Caja abierta para el cajero"), "success");
     proxyOpenOperator.value = "";
     proxyOpeningUsd.value = 0;
     proxyOpeningBs.value = 0;
@@ -958,7 +958,7 @@ const generateDailyClose = async () => {
     });
     if (!res.ok) return showToast(await readApiError(res), "error");
     dailySummary.value = await res.json();
-    showToast("Acta diaria generada", "success");
+    showToast(localize("Acta diaria generada"), "success");
     await openDailyPdf(dailyDate.value);
   } catch (e) {
     showToast(e.message || "Error al generar el ACTA diario", "error");
@@ -969,10 +969,10 @@ const generateDailyClose = async () => {
 
 const addMovement = async () => {
   if (!movementForm.value.amount || Number(movementForm.value.amount) <= 0) {
-    return showToast("Indique un monto positivo", "error");
+    return showToast(localize("Indique un monto positivo"), "error");
   }
   if (canManageShifts.value && !selectedShiftId.value) {
-    return showToast("Seleccione un turno abierto", "error");
+    return showToast(localize("Seleccione un turno abierto"), "error");
   }
   isAddingMovement.value = true;
   try {
@@ -991,7 +991,7 @@ const addMovement = async () => {
     if (!res.ok) return showToast(await readApiError(res), "error");
     movementForm.value = { movement_type: "CASH_IN", amount: null, currency: "USD" };
     await fetchShift(false);
-    showToast("Movimiento registrado", "success");
+    showToast(localize("Movimiento registrado"), "success");
   } finally {
     isAddingMovement.value = false;
   }
@@ -1128,7 +1128,7 @@ const submitArqueo = async () => {
 
     if (res.ok) {
       const data = await res.json().catch(() => ({}));
-      showToast("Cierre de caja exitoso", "success");
+      showToast(localize("Cierre de caja exitoso"), "success");
       authorizedBy.value = "";
       channels.value.forEach((c) => (actualValues.value[c.key] = null));
       shiftData.value = null;
@@ -1144,7 +1144,7 @@ const submitArqueo = async () => {
     }
   } catch (e) {
     console.error(e);
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isSubmitting.value = false;
   }

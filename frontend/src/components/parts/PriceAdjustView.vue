@@ -239,7 +239,7 @@ const handleFocus = (index) => {
 const selectPart = (index, part) => {
   const isDuplicate = rows.value.some((r, i) => i !== index && r.part?.id === part.id);
   if (isDuplicate) {
-    showToast("Este producto ya está en la lista", "warning");
+    showToast(localize("Este producto ya está en la lista"), "warning");
     return;
   }
   rows.value[index].part = part;
@@ -375,7 +375,7 @@ const executeAdjustment = async () => {
 
     if (res.ok) {
       const data = await res.json();
-      showToast(`Ajuste aplicado a ${data.updated} productos`, "success");
+      showToast(localizeTemplate("Ajuste aplicado a {n} productos", { n: data.updated }), "success");
       if (mode === "masivo") {
         masivoForm.value.value = 0;
       } else {
@@ -388,7 +388,7 @@ const executeAdjustment = async () => {
       showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isProcessing.value = false;
   }

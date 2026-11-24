@@ -1,4 +1,4 @@
-import { useI18n } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { ref, watch } from "vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "./useNotifications";
@@ -138,16 +138,16 @@ export function usePartActions() {
         fetchDashboardStats();
         if (data.status === "archived") {
           // 绿色成功提示：商品有历史流水，已改为归档隐藏
-          showToast("该商品有历史记录，已归档隐藏", "success");
+          showToast(localize("El producto tiene historial; se archivó y ocultó"), "success");
         } else {
-          showToast("商品已删除", "success");
+          showToast(localize("Producto eliminado"), "success");
         }
       } else {
         showToast(await readApiError(res));
       }
     } catch (e) {
       console.error(e);
-      showToast(t.value.common_ext?.partNetworkError || "网络错误");
+      showToast(t.value.common_ext?.partNetworkError || localize("Error de red"));
     }
   };
 

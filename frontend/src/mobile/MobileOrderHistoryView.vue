@@ -258,7 +258,7 @@
 
               <div class="mt-6 text-center text-[10px] text-muted font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
               <div class="mt-1 text-center text-[8px] text-muted">
-                Generado por TOS ERP
+                {{ $tv('Generado por TOS ERP') }}
               </div>
             </div>
           </div>
@@ -629,7 +629,7 @@ const submitOrderPayment = async () => {
     if (res.ok) {
       showPayModal.value = false;
       selectedOrder.value = null;
-      showToast('Cobro registrado', 'success');
+      showToast(localize('Cobro registrado'), 'success');
       fetchOrders(true); // 重新拉取第一页
       window.dispatchEvent(new Event('refresh-app-data'));
     } else {

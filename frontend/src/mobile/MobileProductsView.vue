@@ -271,7 +271,7 @@
 
 <script setup>
 import { formatMoney, formatNumber } from "../utils/money";
-import { useI18n, localizeReactive, localize } from "../composables/useI18n";
+import { useI18n, localizeReactive, localize, localizeTemplate } from "../composables/useI18n";
 const { t, currentLang } = useI18n();
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue';
 import { Search, Package, Plus, Minus, ArrowLeft, Edit3, ScanLine, X, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
@@ -486,7 +486,7 @@ const savePrice = async () => {
   if (!selectedPart.value || isSavingPrice.value) return;
   const nextPrice = Number(priceDraft.value);
   if (!Number.isFinite(nextPrice) || nextPrice < 0) {
-    return showToast("El precio no puede ser negativo", "error");
+    return showToast(localize("El precio no puede ser negativo"), "error");
   }
   isSavingPrice.value = true;
   try {
@@ -525,7 +525,7 @@ const adjustStock = async (delta) => {
       selectedPart.value = { ...selectedPart.value, stock: newStock };
       const local = parts.value.find((p) => p.id === selectedPart.value.id);
       if (local) local.stock = newStock;
-      showToast(`Stock: ${newStock}`);
+      showToast(localizeTemplate("Stock: {n}", { n: newStock }));
     } else {
       showToast(await readApiError(res), "error");
     }

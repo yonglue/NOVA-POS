@@ -132,7 +132,7 @@
           </button>
           <div class="flex items-center justify-between bg-surface-raised px-4 py-1.5 text-[10px] font-bold text-muted">
             <span>{{ filteredParts.length }} resultados</span>
-            <span>↑↓ moverse · Enter agregar · Esc cerrar</span>
+            <span>{{ $tv('↑↓ moverse · Enter agregar · Esc cerrar') }}</span>
           </div>
         </div>
       </template>
@@ -159,7 +159,7 @@
             :showDiscount="true"
             @select-item="(index) => (selectedCartIndex = index)"
             @update-cart="updateCart"
-            @duplicate-error="(name) => showToast(`El producto ${name} ya está en el carrito`, 'error')"
+            @duplicate-error="(name) => showToast(localizeTemplate('El producto {name} ya está en el carrito', { name }), 'error')"
           />
         </div>
 
@@ -581,7 +581,7 @@ const paymentPanelRef = ref(null);
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
 import { apiFetch, formatApiError, readApiError } from "../utils/api";
-import { useI18n, localize } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { localeDateTime } from "../utils/date";
 import PosCartTable from "./pos/PosCartTable.vue";
@@ -1665,7 +1665,7 @@ const processReturnOrder = async (approvalPin = null) => {
         refundApprovalError.value = message;
         refundApprovalVisible.value = true;
       } else if (res.status === 409) {
-        showToast("No se puede descargar: el producto ya no existe o la orden ya fue procesada.", "error");
+        showToast(localize("No se puede descargar: el producto ya no existe o la orden ya fue procesada."), "error");
       } else {
         showToast(message, "error");
       }
@@ -1685,7 +1685,7 @@ const processReturnOrder = async (approvalPin = null) => {
 
 const openCheckoutPanel = () => {
   if (props.cartItems.length === 0) {
-    showToast("El carrito está vacío. Agregue productos para cobrar.", "error");
+    showToast(localize("El carrito está vacío. Agregue productos para cobrar."), "error");
     return;
   }
   checkoutModalVisible.value = true;

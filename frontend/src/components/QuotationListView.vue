@@ -289,7 +289,7 @@ const loadToPos = async (row) => {
     });
 
     if (validItems.length === 0) {
-      showToast("Todos los productos de esta cotización han sido eliminados del inventario", "error");
+      showToast(localize("Todos los productos de esta cotización han sido eliminados del inventario"), "error");
       return;
     }
 
@@ -302,7 +302,7 @@ const loadToPos = async (row) => {
     }
 
     if (invalidCount > 0) {
-      showToast(`Cotización cargada. ${invalidCount} producto(s) ya no existen.`, "warning");
+      showToast(localizeTemplate("Cotización cargada. {n} producto(s) ya no existen.", { n: invalidCount }), "warning");
     } else {
       showToast(localize("Cotización cargada a la caja"), "success");
     }
@@ -310,7 +310,7 @@ const loadToPos = async (row) => {
     emit("change-tab", "pos");
   } catch (e) {
     console.error(e);
-    showToast("Error al cargar la cotización", "error");
+    showToast(localize("Error al cargar la cotización"), "error");
   }
 };
 
@@ -353,7 +353,7 @@ const previewPdf = async (row) => {
     pdfPreviewTitle.value = `${localize("Cotización")} ${row.quotation_no}`;
     pdfPreviewVisible.value = true;
   } catch (e) {
-    showToast("Error al generar PDF", "error");
+    showToast(localize("Error al generar PDF"), "error");
   }
 };
 
@@ -371,7 +371,7 @@ const downloadPdf = async (row) => {
     a.remove();
     window.URL.revokeObjectURL(url);
   } catch (e) {
-    showToast("Error al descargar PDF", "error");
+    showToast(localize("Error al descargar PDF"), "error");
   }
 };
 
@@ -389,7 +389,7 @@ const deleteQuotation = (row) => {
           showToast(await readApiError(res), "error");
         }
       } catch (e) {
-        showToast("Error de red", "error");
+        showToast(localize("Error de red"), "error");
       }
     }
   );

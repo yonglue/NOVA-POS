@@ -131,14 +131,14 @@ const handleCreate = async () => {
       body: JSON.stringify({ name: newUnitName.value.trim() })
     });
     if (res.ok) {
-      showToast("Unidad creada", "success");
+      showToast(localize("Unidad creada"), "success");
       newUnitName.value = "";
       fetchUnits();
     } else {
       showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isProcessing.value = false;
   }
@@ -158,14 +158,14 @@ const handleUpdate = async (id) => {
       body: JSON.stringify({ name: editUnitName.value.trim() })
     });
     if (res.ok) {
-      showToast("Unidad actualizada", "success");
+      showToast(localize("Unidad actualizada"), "success");
       editingId.value = null;
       fetchUnits();
     } else {
       showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isProcessing.value = false;
   }
@@ -180,13 +180,13 @@ const handleDelete = (unit) => {
       try {
         const res = await apiFetch(`/api/units/${unit.id}`, { method: "DELETE" });
         if (res.ok) {
-          showToast("Unidad eliminada", "success");
+          showToast(localize("Unidad eliminada"), "success");
           fetchUnits();
         } else {
           showToast(await readApiError(res), "error");
         }
       } catch (e) {
-        showToast("Error de red", "error");
+        showToast(localize("Error de red"), "error");
       } finally {
         isProcessing.value = false;
       }

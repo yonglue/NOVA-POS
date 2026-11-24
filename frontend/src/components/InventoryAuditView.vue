@@ -129,7 +129,7 @@ input[type=number]::-webkit-outer-spin-button {
 </style>
 
 <script setup>
-import { localizeTemplate } from "../composables/useI18n";
+import { localize, localizeTemplate } from "../composables/useI18n";
 import { ref, computed, onMounted, nextTick } from "vue";
 import { apiFetch, readApiError } from "../utils/api"; 
 import { useNotifications } from "../composables/useNotifications";
@@ -193,7 +193,7 @@ const handleInput = (index) => {
 const selectPart = (index, part) => {
   const isDuplicate = rows.value.some((r, i) => i !== index && r.part?.id === part.id);
   if (isDuplicate) {
-    showToast("Este producto ya está en la lista", "warning");
+    showToast(localize("Este producto ya está en la lista"), "warning");
     return;
   }
   rows.value[index].part = part;
@@ -239,7 +239,7 @@ const submitAudit = async () => {
       body: JSON.stringify({ items: payload })
     });
     if (res.ok) {
-      showToast("Inventario ajustado correctamente", "success");
+      showToast(localize("Inventario ajustado correctamente"), "success");
       rows.value = initRows(); // 提交成功后清空表格
       activeRowIndex.value = 0;
       nextTick(() => oemRefs.value[0]?.focus());
@@ -248,7 +248,7 @@ const submitAudit = async () => {
       showToast(await readApiError(res), "error");
     }
   } catch (e) {
-    showToast("Error de red", "error");
+    showToast(localize("Error de red"), "error");
   } finally {
     isSubmitting.value = false;
   }

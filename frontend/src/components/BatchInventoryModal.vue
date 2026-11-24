@@ -209,13 +209,13 @@ const isSubmitting = ref(false);
 let searchTimer;
 
 const inboundReasons = [
-  { value: "MANUAL_RECEIPT", label: localize("Reposición manual") },
-  { value: "CUSTOMER_RETURN", label: localize("Devolución de cliente") },
+  { value: "MANUAL_RECEIPT", label: "Reposición manual" },
+  { value: "CUSTOMER_RETURN", label: "Devolución de cliente" },
 ];
 const outboundReasons = [
-  { value: "DAMAGE", label: localize("Producto dañado") },
-  { value: "INVENTORY_LOSS", label: localize("Pérdida de inventario") },
-  { value: "SUPPLIER_RETURN", label: localize("Devolución a proveedor") },
+  { value: "DAMAGE", label: "Producto dañado" },
+  { value: "INVENTORY_LOSS", label: "Pérdida de inventario" },
+  { value: "SUPPLIER_RETURN", label: "Devolución a proveedor" },
 ];
 const reasonOptions = computed(() => props.direction === "IN" ? inboundReasons : outboundReasons);
 const dialogTitle = computed(() => props.direction === "IN" ? localize("Carga masiva de inventario") : localize("Descarga masiva de inventario"));
@@ -279,7 +279,7 @@ const handleFocus = (index) => { activeRowIndex.value = index; };
 const selectPart = (index, part) => {
   const isDuplicate = rows.value.some((r, i) => i !== index && r.part?.id === part.id);
   if (isDuplicate) {
-    showToast("Este producto ya está en la lista", "warning");
+    showToast(localize("Este producto ya está en la lista"), "warning");
     return;
   }
   rows.value[index].part = part;

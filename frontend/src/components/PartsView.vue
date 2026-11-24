@@ -725,16 +725,16 @@ const confirmBatchDelete = async () => {
     selectedIds.value = [];
     if (failed > 0) {
       showToast(
-        `删除完成：删除 ${deleted} 个，归档 ${archived} 个，失败 ${failed} 个`,
+        localizeTemplate("Eliminación completa: {deleted} eliminados, {archived} archivados, {failed} fallidos", { deleted, archived, failed }),
         "error",
       );
     } else if (archived > 0) {
       showToast(
-        `删除完成：删除 ${deleted} 个，归档 ${archived} 个（有历史记录）`,
+        localizeTemplate("Eliminación completa: {deleted} eliminados, {archived} archivados (con historial)", { deleted, archived }),
         "success",
       );
     } else {
-      showToast("商品已删除", "success");
+      showToast(localize("Producto eliminado"), "success");
     }
     emit("refresh-data");
   } catch (e) {
@@ -748,12 +748,12 @@ const addImageFiles = async (files) => {
   if (!files.length) return;
   const room = MAX_IMAGES - keptImages.value.length - editFiles.value.length;
   if (room <= 0) {
-    showToast(`Máximo ${MAX_IMAGES} imágenes por producto`, "error");
+    showToast(localizeTemplate("Máximo {n} imágenes por producto", { n: MAX_IMAGES }), "error");
     return;
   }
   const accepted = files.filter((f) => f.type.startsWith("image/")).slice(0, room);
   if (files.filter((f) => f.type.startsWith("image/")).length > room) {
-    showToast(`Solo se añadieron ${accepted.length} imagen(es): límite ${MAX_IMAGES}`, "error");
+    showToast(localizeTemplate("Solo se añadieron {n} imagen(es): límite {max}", { n: accepted.length, max: MAX_IMAGES }), "error");
   }
   for (const f of accepted) {
     const optimized = await compressImage(f);

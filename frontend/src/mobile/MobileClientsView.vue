@@ -721,7 +721,7 @@ const submitRepay = async () => {
   // 过滤掉金额为 0 或者空的行
   const validSplits = paymentSplits.value.filter(s => Number(s.amount) > 0);
   if (validSplits.length === 0) {
-    return showToast("El monto debe ser mayor a 0", "error");
+    return showToast(localize("El monto debe ser mayor a 0"), "error");
   }
   
   // 前端校验总额是否超过欠款 (可选，后端也有强校验)
@@ -740,7 +740,7 @@ const submitRepay = async () => {
     });
     
     if (res.ok) {
-      showToast("Cobro registrado", "success"); // 🌟 改用绿色全局轻提示
+      showToast(localize("Cobro registrado"), "success"); // 🌟 改用绿色全局轻提示
       showPayModal.value = false;
       // 刷新客户数据
       fetchClients(true);
@@ -783,7 +783,7 @@ const shareMobileStatement = async () => {
     return;
   }
   isGeneratingPdf.value = true;
-  showToast("Generando estado de cuenta...", "info");
+  showToast(localize("Generando estado de cuenta..."), "info");
   
   try {
     const res = await apiFetch(`/api/clients/${selectedClient.value.id}/statement-image`);

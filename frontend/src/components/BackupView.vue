@@ -488,7 +488,7 @@ import {
 import AppButton from "./ui/AppButton.vue";
 import PageHeader from "./ui/PageHeader.vue";
 import BaseModal from "./ui/BaseModal.vue";
-import { useI18n, localize } from "../composables/useI18n";
+import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, apiUrl, readApiError, formatApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
@@ -704,7 +704,7 @@ const checkPrinterStatus = async () => {
     const res = await apiFetch("/api/printer/status");
     if (res.ok) {
       const data = await res.json();
-      showToast(`Impresora: ${data.status || 'Conectada'}`, "success");
+      showToast(localizeTemplate("Impresora: {status}", { status: localize(data.status || "Conectada") }), "success");
     } else {
       showToast(t.backup.printerConnectError, "error");
     }

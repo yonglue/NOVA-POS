@@ -88,7 +88,7 @@
       <div class="space-y-4">
         <div class="grid grid-cols-2 gap-4">
           <BaseInput v-model="form.code" :label="$tv('Código')" placeholder="IVSS" data-testid="payroll-concept-code" />
-          <BaseInput v-model="form.name" :label="$tv('Nombre')" placeholder="Seguro social" data-testid="payroll-concept-name" />
+          <BaseInput v-model="form.name" :label="$tv('Nombre')" :placeholder="$tv('Seguro social')" data-testid="payroll-concept-name" />
         </div>
         <div class="grid grid-cols-2 gap-4">
           <BaseSelect v-model="form.kind" :options="kindOptions" :label="$tv('Tipo')" />

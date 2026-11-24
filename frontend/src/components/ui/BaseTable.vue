@@ -17,7 +17,7 @@ const props = defineProps({
   selectable: { type: Boolean, default: false },
   selectedIds: { type: Array, default: () => [] },
   rowKey: { type: String, default: "id" },
-  emptyText: { type: String, default: "无数据" },
+  emptyText: { type: String, default: "Sin datos" },
   emptyIcon: { type: [Object, Function], default: null },
   sortKey: { type: String, default: "" },
   sortOrder: { type: String, default: "asc" },
@@ -107,7 +107,7 @@ function rowClass(row) {
             <th v-if="selectable" class="px-4 w-12 text-center">
               <input
                 type="checkbox"
-                aria-label="选择全部"
+                :aria-label="$tv('Seleccionar todo')"
                 :checked="isAllSelected"
                 class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 @change="toggleSelectAll"
@@ -167,7 +167,7 @@ function rowClass(row) {
             <td v-if="selectable" class="px-4 text-center" @click.stop>
               <input
                 type="checkbox"
-                aria-label="选择行"
+                :aria-label="$tv('Seleccionar fila')"
                 :checked="isSelected(row)"
                 class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
                 @change="toggleSelect(row[rowKey])"

@@ -15,6 +15,8 @@
 - 修正 9 处近似 key 调用：`Diferencia total`、`Nueva contraseña (opcional)`、`empleados`、`resultados`、`moverse` / `agregar` / `cerrar`、`Procesando…`、`Cargando…`，统一改为词条表已有写法。
 - 验证：`npm run build` 通过；`npm run ui:check` 通过（`redundant-ui-alias` 0，仍保留 55 条历史 `toFixed` 提示）；复扫字面调用，缺失从 111 降到 0（剩余 1 处为注释示例、1 处为带换行键的误报）。
 - 未处理：动态变量传入 `$tv` 的 32 处、未走 `$tv` / `localize` 的硬编码文案；留待下一步。
+- 第二轮（交付前）：补齐动态字典值（班次类型、付款方式代码、页面标题与描述、盘点差异、移动端分组标题）；29 处 toast 与 6 处带插值提示改走 `localize` / `localizeTemplate`；修复模板硬编码 5 处与 `aria-label` 中文硬编码；`BaseTable` 默认空态改 `Sin datos`；`BatchInventoryModal` 原因选项去掉提前 `localize`，改由渲染时 `$tv` 处理。
+- 验证：`npm run build`、`npm run ui:check` 通过；复扫 `$tv` / `localize` 字面调用缺失 0（仅剩 `main.js` 注释示例和带换行键的误报）；模板文本与绑定属性硬编码扫描为 0。
 
 ## 2026-11-23（文档事实校准：迁移 head / 打印代理 / 客户类型文案）
 - 迁移实况校准为 **48 个**，HEAD `e9f3b7c1a5d2`；同步 `README.md`、`ARCHITECTURE.md`、`HANDBOOK.md`。

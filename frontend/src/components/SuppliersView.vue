@@ -394,7 +394,7 @@
 
     <ConfirmDialog
       :visible="unsavedModalVisible"
-      title="Cambios sin guardar"
+      :title="$tv('Cambios sin guardar')"
       :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
       icon="⚠"
       :cancel-text="t.common.cancel"

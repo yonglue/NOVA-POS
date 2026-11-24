@@ -19,7 +19,7 @@
           <template #header-select>
             <input
               type="checkbox"
-              aria-label="选择全部"
+              :aria-label="$tv('Seleccionar todo')"
               :checked="isAllSuggestionsSelected"
               class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
               @change="$emit('toggle-select-all', $event)"
@@ -29,7 +29,7 @@
           <template #cell-select="{ row: item }">
             <input
               type="checkbox"
-              :aria-label="'选择 ' + item.name"
+              :aria-label="$tv('Seleccionar') + ' ' + item.name"
               :checked="selectedSuggestionIds.includes(item.oem)"
               class="rounded border-line-strong text-accent focus:ring-0 w-4 h-4 cursor-pointer"
               @click.stop
