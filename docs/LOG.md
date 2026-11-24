@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-24（商品毛利口径闭环）
+- 明确 `Margen` 为“按标价的毛利率”：标签改为 `Margen bruto (precio de lista)`，公式说明同步写明 `(Precio − Costo) / Precio`；编辑表单、列表、详情统一使用同一口径。
+- 成本未录入（`cost_price <= 0`）不再显示 100% 毛利：后端 `profit_margin_pct` / `profit_usd` 返回 `None`，前端显示 `—`；新增 `app/services/margin.py` 与 `frontend/src/utils/margin.js` 作为单一事实来源。
+- 负毛利不再隐藏：编辑表单、列表和详情保留负值并用 danger 色显示。
+- 多级价闭环：批发价 / 特价低于成本时，编辑表单显示“价格低于成本”警告；批量调价页面注明仅调整标价，批发价和特价不重算。
+- 删除“按毛利率反算售价”死代码：`PartEditForm` 的 `marginPct` prop / emit、`PartsView` 的 `marginPct` / watch / `onMarginInput`、`usePartActions` 的 `newPartMargin` 及 `App.vue` 解构全部移除。
+- 验证：`pytest tests/test_margin_pct.py tests/test_data_visibility.py tests/test_reports_financials.py tests/test_sales_overview.py` 20 passed；`npm run build` 通过；Playwright 实测 10/20 → 50.0%、10/5 → -100.0% danger、成本 0 → `—`、批发价 8 < 成本 10 显示警告。
+
 ## 2026-11-24（4.11.1 前端全站布局、日期入口与会话优化）
 - 统一页面外壳：`App.vue` 的 `main` 改为全宽容器，统一 `p-4 md:p-6 xl:p-8 pb-24`；Header 横向 padding 对齐；删除所有一级页面的 `max-w-[96rem]` / `mx-auto` / `pb-12` / `pb-24`，根容器统一 `w-full min-w-0 space-y-6`。
 - 日期入口清理：移除 Inventarios/Productos 的坏日期（Product 无 timestamp，选日期会清空列表）和 Clientes 主工具条日期；Reportes/Cartera 快照、ReportExportCenter 快照报表不再受日期影响；Proveedores 账龄 as-of 移到导出按钮旁；FMCG 日期移入流水卡片；Cotizaciones 日期只在 Historial 显示。

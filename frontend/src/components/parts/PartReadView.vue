@@ -94,9 +94,13 @@ const formatMarginPct = (price, cost) => {
       <!-- 利润 -->
       <div v-if="showProfit">
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Ganancia') }}</p>
-        <p class="font-mono font-bold" :class="Number(part.profit_usd ?? ((part.price || 0) - (part.cost_price || 0))) >= 0 ? 'text-success' : 'text-danger'">
-          {{ formatMoney(Number(part.profit_usd ?? ((part.price || 0) - (part.cost_price || 0)))) }}
-          <span v-if="part.profit_margin_pct != null" class="text-xs text-muted ml-1">({{ Number(part.profit_margin_pct).toFixed(1) }}%)</span>
+        <p class="font-mono font-bold" :class="part.profit_usd == null ? 'text-muted' : Number(part.profit_usd) >= 0 ? 'text-success' : 'text-danger'">
+          {{ part.profit_usd == null ? '—' : formatMoney(Number(part.profit_usd)) }}
+          <span
+            v-if="part.profit_margin_pct != null"
+            class="text-xs ml-1"
+            :class="Number(part.profit_margin_pct) < 0 ? 'text-danger' : 'text-muted'"
+          >({{ Number(part.profit_margin_pct).toFixed(1) }}%)</span>
         </p>
       </div>
 

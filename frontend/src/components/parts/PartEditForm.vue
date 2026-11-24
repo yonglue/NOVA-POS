@@ -2,6 +2,7 @@
 import AppButton from "../ui/AppButton.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "../../composables/useI18n";
+import { grossMarginPct, formatGrossMarginPct } from "../../utils/margin";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
@@ -12,7 +13,6 @@ import { apiUrl } from "../../utils/api";
 const props = defineProps({
   part: { type: Object, required: true },
   fieldErrors: { type: Object, required: true },
-  marginPct: { type: [Number, String, null], default: null },
   showCost: { type: Boolean, default: false },
   showProfit: { type: Boolean, default: false },
   categoriesList: { type: Array, default: () => [] },
@@ -23,7 +23,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-  "update:marginPct",
   "add-files",
   "remove-existing",
   "remove-new",
@@ -97,12 +96,24 @@ const setSalesMode = (mode) => {
   }
 };
 
-// 毛利率（只读展示）：(售价 - 成本) / 售价
-const marginDisplay = computed(() => {
+// 毛利率（只读展示）：(售价 - 成本) / 售价；成本未录入时显示 —
+const marginValue = computed(() =>
+  grossMarginPct(props.part?.price, props.part?.cost_price),
+);
+const marginDisplay = computed(() => formatGrossMarginPct(marginValue.value));
+
+// 多级价低于成本提示：只提示已填写的价格层，0 视为未设置
+const belowCostTiers = computed(() => {
   const cost = Number(props.part?.cost_price) || 0;
-  const price = Number(props.part?.price) || 0;
-  if (cost <= 0 || price <= 0 || price < cost) return "—";
-  return `${(((price - cost) / price) * 100).toFixed(1)}%`;
+  if (cost <= 0) return [];
+  const tiers = [];
+  if (Number(props.part?.mayorista_price) > 0 && Number(props.part.mayorista_price) < cost) {
+    tiers.push("Mayorista");
+  }
+  if (Number(props.part?.taller_price) > 0 && Number(props.part.taller_price) < cost) {
+    tiers.push("Especial");
+  }
+  return tiers;
 });
 
 const totalImages = computed(
@@ -112,9 +123,6 @@ const totalImages = computed(
 // 固定渲染 maxImages 个格子：空位也占位，既交代上限，又避免图片区下半截空一大块
 const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.value));
 
-const onMarginInput = (raw) => {
-  emit("update:marginPct", raw);
-};
 </script>
 
 <template>
@@ -318,11 +326,15 @@ const onMarginInput = (raw) => {
           :label="t.inventory.colPriceUsd"
         />
         <div v-if="showCost && showProfit">
-          <BaseLabel>{{ $tv('Margen') }}</BaseLabel>
-          <div data-testid="part-margin-display" class="h-[var(--erp-control-height)] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold text-primary tabular-nums">
+          <BaseLabel>{{ $tv('Margen bruto (precio de lista)') }}</BaseLabel>
+          <div
+            data-testid="part-margin-display"
+            class="h-[var(--erp-control-height)] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold tabular-nums"
+            :class="marginValue == null ? 'text-muted' : marginValue < 0 ? 'text-danger' : 'text-primary'"
+          >
             {{ marginDisplay }}
           </div>
-          <p class="text-[11px] text-muted mt-1">{{ $tv('Calculado: (Precio − Costo) / Precio.') }}</p>
+          <p class="text-[11px] text-muted mt-1">{{ $tv('Margen bruto sobre precio de lista: (Precio − Costo) / Precio.') }}</p>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">
@@ -339,6 +351,10 @@ const onMarginInput = (raw) => {
           :label="$tv('Precio Especial ($)')"
         />
       </div>
+      <p v-if="belowCostTiers.length" class="text-[11px] text-danger mt-2">
+        {{ $tv('Precio por debajo del costo') }}:
+        {{ belowCostTiers.map((tier) => $tv(tier)).join(' / ') }}
+      </p>
     </section>
 
     <!-- 库存与税 -->

@@ -168,13 +168,14 @@
           <div class="flex flex-col items-end">
             <span
               class="font-mono font-black"
-              :class="Number(row.profit_usd ?? (row.price - row.cost_price)) >= 0 ? 'text-success' : 'text-danger'"
+              :class="row.profit_usd == null ? 'text-muted' : Number(row.profit_usd) >= 0 ? 'text-success' : 'text-danger'"
             >
-              {{ formatMoney(Number(row.profit_usd ?? (Number(row.price || 0) - Number(row.cost_price || 0)))) }}
+              {{ row.profit_usd == null ? '—' : formatMoney(Number(row.profit_usd)) }}
             </span>
             <span
               v-if="row.profit_margin_pct != null"
-              class="text-[10px] text-muted"
+              class="text-[10px]"
+              :class="Number(row.profit_margin_pct) < 0 ? 'text-danger' : 'text-muted'"
             >
               ({{ Number(row.profit_margin_pct).toFixed(1) }}%)
             </span>
@@ -257,13 +258,11 @@
               :field-errors="fieldErrors"
               :categoriesList="managedCategories"
               :unitsList="managedUnits"
-              :margin-pct="marginPct"
               :show-cost="hasPermission('data:cost_view')"
               :show-profit="hasPermission('data:profit_view')"
               :existing-images="keptImages"
               :new-previews="editPreviews"
               :max-images="MAX_IMAGES"
-              @update:margin-pct="onMarginInput"
               @add-files="addImageFiles"
               @remove-existing="removeExistingImage"
               @remove-new="removeNewImage"
@@ -479,13 +478,6 @@ const handleJumpPage = () => {
   jumpPageInput.value = target;
 };
 
-const formatMarginPct = (price, cost) => {
-  const p = Number(price) || 0;
-  const c = Number(cost) || 0;
-  if (p <= 0 || c <= 0) return null;
-  return +(((p - c) / p) * 100).toFixed(2);
-};
-
 watch([() => props.searchQuery, () => props.selectedBrand, selectedCategory], () => {
   currentPage.value = 1;
   jumpPageInput.value = 1;
@@ -571,8 +563,6 @@ const editFiles = ref([]);
 const editPreviews = ref([]);      // 新增图片的本地预览 URL
 const keptImages = ref([]);        // 编辑时保留的旧图路径
 const MAX_IMAGES = 5;
-const marginPct = ref(null);
-let _marginLock = false;
 
 const openCreateDrawer = () => {
   initFlag = true;
@@ -667,23 +657,6 @@ watch(editingPart, () => {
 }, { deep: true });
 
 watch(isDirty, (val) => emit("update:dirty", val));
-
-watch([drawerMode, () => editingPart.value.price, () => editingPart.value.cost_price], () => {
-  if (_marginLock) return;
-  if (drawerMode.value !== "edit") return;
-  marginPct.value = formatMarginPct(editingPart.value.price, editingPart.value.cost_price);
-}, { immediate: true });
-
-function onMarginInput(raw) {
-  const m = parseFloat(raw);
-  if (isNaN(m)) { marginPct.value = null; return; }
-  marginPct.value = m;
-  const c = Number(editingPart.value.cost_price) || 0;
-  if (m < 0 || m >= 100 || c <= 0) return;
-  _marginLock = true;
-  editingPart.value.price = +(c / (1 - m / 100)).toFixed(2);
-  setTimeout(() => { _marginLock = false; }, 0);
-}
 
 const parseImages = (imageUrlStr) => {
   if (!imageUrlStr) return [];

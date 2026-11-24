@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from sqlmodel import Session, select
 
+from app.services.margin import gross_margin_pct
 from app.models import (
     CashRegisterSession,
     Order,
@@ -278,9 +279,7 @@ def _line_cost(item: OrderItem) -> float:
 
 
 def _margin(revenue: float, cost: float) -> Optional[float]:
-    if cost <= 0 or revenue <= 0:
-        return None
-    return round((revenue - cost) / revenue * 100, 2)
+    return gross_margin_pct(revenue, cost)
 
 
 def _kpi(key: str, lang: str, value: Any, kind: str = "money") -> dict[str, Any]:

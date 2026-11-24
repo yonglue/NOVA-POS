@@ -12,6 +12,7 @@ import json
 from typing import Any, Mapping
 
 from app.deps import Actor, can_view_cost, can_view_profit, can_view_supplier_debt
+from app.services.margin import gross_margin_pct, gross_profit_usd
 
 COST_KEYS = {
     "cost_price",
@@ -97,10 +98,8 @@ def serialize_product(product: Any, actor: Actor) -> dict[str, Any]:
     if can_read_profit(actor):
         price = float(getattr(product, "price", 0) or 0)
         cost = float(getattr(product, "cost_price", 0) or 0)
-        payload["profit_usd"] = round(price - cost, 2)
-        payload["profit_margin_pct"] = (
-            round((price - cost) / price * 100, 2) if price > 0 else None
-        )
+        payload["profit_usd"] = gross_profit_usd(price, cost)
+        payload["profit_margin_pct"] = gross_margin_pct(price, cost)
     if not can_read_cost(actor):
         payload.pop("cost_price", None)
     return payload

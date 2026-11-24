@@ -10,6 +10,10 @@
       </button>
     </div>
 
+    <p class="text-[11px] text-muted -mt-3 mb-3">
+      {{ $tv('Los ajustes de precio solo modifican el precio de lista; mayorista y especial no se recalculan.') }}
+    </p>
+
     <!-- ========================================== -->
     <!-- Tab 1: Excel 极速录入 -->
     <!-- ========================================== -->
@@ -21,8 +25,8 @@
               <th class=" px-4 w-12 text-center">#</th>
               <th class=" px-4 w-56">{{ $tv('Código') }}</th>
               <th class=" px-4">{{ $tv('Producto') }}</th>
-              <th class=" px-4 text-right w-32">{{ $tv('Precio Actual') }}</th>
-              <th class=" px-4 text-right w-40 text-accent">{{ $tv('Nuevo Precio') }}</th>
+              <th class=" px-4 text-right w-32">{{ $tv('Precio de lista actual') }}</th>
+              <th class=" px-4 text-right w-40 text-accent">{{ $tv('Nuevo precio de lista') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-line text-sm">

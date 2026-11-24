@@ -783,8 +783,6 @@ const {
   deletePartModalVisible,
   targetPartForDelete,
   newPart,
-  newPartMargin,
-  onNewPartMarginInput,
   selectedFiles,
   handleFileChange,
   handleAddPart,
