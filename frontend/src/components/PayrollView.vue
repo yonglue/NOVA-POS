@@ -147,7 +147,7 @@
               <span class="text-muted font-mono text-xs ml-2">{{ selectedPeriod.period_start }} → {{ selectedPeriod.period_end }}</span>
             </h3>
             <p class="text-[11px] text-muted">
-              {{ selectedPeriod.items_count }} {{ $tv('empleados') }}
+              {{ selectedPeriod.items_count }} {{ $tv('Empleados') }}
               · {{ selectedPeriod.paid_count || 0 }}/{{ selectedPeriod.items_count }} {{ $tv('pagados') }}
               <span v-if="selectedPeriod.created_by"> · {{ $tv('Creada por') }} {{ selectedPeriod.created_by }}</span>
               <span v-if="selectedPeriod.approved_by"> · {{ $tv('Aprobada por') }} {{ selectedPeriod.approved_by }}</span>

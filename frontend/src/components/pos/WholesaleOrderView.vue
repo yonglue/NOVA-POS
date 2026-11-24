@@ -447,8 +447,8 @@ const submit = async () => {
             <span class="font-mono text-xs font-black text-success">{{ formatMoney(pickPrice(part, client?.client_type || 'Mayorista')) }}</span>
           </button>
           <div class="flex items-center justify-between bg-surface-raised px-4 py-1.5 text-[10px] font-bold text-muted">
-            <span>{{ productResults.length }} {{ $tv('resultados') }}</span>
-            <span>↑↓ {{ $tv('moverse') }} · Enter {{ $tv('agregar') }} · Esc {{ $tv('cerrar') }}</span>
+            <span>{{ productResults.length }} {{ $tv('Resultados') }}</span>
+            <span>↑↓ {{ $tv('Moverse') }} · Enter {{ $tv('Agregar') }} · Esc {{ $tv('Cerrar') }}</span>
           </div>
         </div>
       </template>

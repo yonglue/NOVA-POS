@@ -45,7 +45,7 @@
           class="h-48 flex flex-col items-center justify-center gap-3 text-muted"
         >
           <RefreshCw :size="20" class="animate-spin" />
-          <span class="text-xs font-bold">{{ $tv("Cargando…") }}</span>
+          <span class="text-xs font-bold">{{ $tv("Cargando...") }}</span>
         </div>
 
         <div

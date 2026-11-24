@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-24（三语文案补齐：Nómina / Usuarios / Caja / Empleados）
+- `phrasebook.js` 新增 102 条中西英词条，覆盖此前会回退成西语的 `$tv` / `localize` 调用；集中在 `PayrollView` 25、`UsersView` 25、`CashRegisterView` 24、`PayrollConceptsView` 10、`EmployeesView` 8，其余为 POS 历史/报价/批发与小票工具。
+- 清理 10 处重复 key（对象字面量后者覆盖前者），按“保留最后定义”去重，界面文案不变。
+- 修正 9 处近似 key 调用：`Diferencia total`、`Nueva contraseña (opcional)`、`empleados`、`resultados`、`moverse` / `agregar` / `cerrar`、`Procesando…`、`Cargando…`，统一改为词条表已有写法。
+- 验证：`npm run build` 通过；`npm run ui:check` 通过（`redundant-ui-alias` 0，仍保留 55 条历史 `toFixed` 提示）；复扫字面调用，缺失从 111 降到 0（剩余 1 处为注释示例、1 处为带换行键的误报）。
+- 未处理：动态变量传入 `$tv` 的 32 处、未走 `$tv` / `localize` 的硬编码文案；留待下一步。
+
 ## 2026-11-23（文档事实校准：迁移 head / 打印代理 / 客户类型文案）
 - 迁移实况校准为 **48 个**，HEAD `e9f3b7c1a5d2`；同步 `README.md`、`ARCHITECTURE.md`、`HANDBOOK.md`。
 - 打印代理口径改为“已启用”：`PRINT_ENABLED=true`，本地 `ws://127.0.0.1:8899` 静默打印，失败降级浏览器打印；同步 `ARCHITECTURE.md`、`OPERATIONS.md`、`API.md`、`USER_GUIDE.md`、`print-agent/README.md`。

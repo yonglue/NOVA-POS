@@ -307,7 +307,7 @@
               <BaseInput
                 v-model="draft.password"
                 :type="showPassword ? 'text' : 'password'"
-                :label="isCreate ? t.staff.passwordLabel : $tv('Nueva contraseña (opcional)')"
+                :label="isCreate ? t.staff.passwordLabel : $tv('Nueva Contraseña (opcional)')"
                 :placeholder="isCreate ? $tv('Mínimo 8 caracteres') : $tv('Dejar vacío para no cambiar')"
                 :hint="isCreate ? '' : $tv('Solo se cambia si escribes una nueva.')"
                 autocomplete="new-password"

@@ -350,7 +350,7 @@
               <p class="font-mono font-black text-lg text-primary mt-1">{{ formatMoney(dailySummary.system_total_usd) }} / {{ formatMoney(dailySummary.actual_total_usd) }}</p>
             </div>
             <div class="rounded-lg border border-line bg-surface-raised p-4">
-              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv('Diferencia total') }}</p>
+              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv('Diferencia Total') }}</p>
               <p class="font-mono font-black text-2xl mt-1" :class="dailySummary.difference_usd < -0.01 ? 'text-danger' : 'text-success'">
                 {{ dailySummary.difference_usd > 0 ? '+' : '' }}{{ formatMoney(dailySummary.difference_usd) }}
               </p>

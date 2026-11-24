@@ -318,7 +318,7 @@ const money = (usd, opts = {}) =>
         :disabled="!canCheckout"
         @click="handleCheckout"
       >
-        {{ isProcessingCheckout ? $tv("Procesando…") : $tv("Cobrar y facturar") }}
+        {{ isProcessingCheckout ? $tv("Procesando...") : $tv("Cobrar y facturar") }}
       </AppButton>
     </div>
   </div>
