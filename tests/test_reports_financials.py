@@ -68,7 +68,7 @@ def test_financial_analytics(concurrent_client, concurrent_engine, monkeypatch):
     assert data["gross_profit_usd"] == 60.0
     assert data["total_expenses_usd"] == 20.0
     assert data["net_profit_usd"] == 40.0
-    assert data["profit_margin"] == 60.0
+    assert data["profit_margin"] == 150.0
     assert data["total_debt_usd"] == 150.0
     assert data["total_inventory_usd"] == 50.0
     assert data["total_inventory_bs"] == 500.0

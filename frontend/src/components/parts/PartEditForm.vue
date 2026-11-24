@@ -2,7 +2,7 @@
 import AppButton from "../ui/AppButton.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "../../composables/useI18n";
-import { grossMarginPct, formatGrossMarginPct } from "../../utils/margin";
+import { markupPct, formatMarkupPct } from "../../utils/margin";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
@@ -94,11 +94,11 @@ const setSalesMode = (mode) => {
   }
 };
 
-// 毛利率（只读展示）：(售价 - 成本) / 售价；成本未录入时显示 —
+// 成本加成（只读展示）：(售价 - 成本) / 成本；成本未录入时显示 —
 const marginValue = computed(() =>
-  grossMarginPct(props.part?.price, props.part?.cost_price),
+  markupPct(props.part?.price, props.part?.cost_price),
 );
-const marginDisplay = computed(() => formatGrossMarginPct(marginValue.value));
+const marginDisplay = computed(() => formatMarkupPct(marginValue.value));
 
 // 多级价低于成本提示：只提示已填写的价格层，0 视为未设置
 const belowCostTiers = computed(() => {
@@ -324,7 +324,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           :label="t.inventory.colPriceUsd"
         />
         <div v-if="showCost && showProfit">
-          <BaseLabel>{{ $tv('Margen bruto (precio de lista)') }}</BaseLabel>
+          <BaseLabel>{{ $tv('Margen s/ costo (Markup)') }}</BaseLabel>
           <div
             data-testid="part-margin-display"
             class="h-[var(--erp-control-height)] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold tabular-nums"
@@ -332,7 +332,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           >
             {{ marginDisplay }}
           </div>
-          <p class="text-[11px] text-muted mt-1">{{ $tv('Margen bruto sobre precio de lista: (Precio − Costo) / Precio.') }}</p>
+          <p class="text-[11px] text-muted mt-1">{{ $tv('Margen s/ costo: (Precio − Costo) / Costo.') }}</p>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">

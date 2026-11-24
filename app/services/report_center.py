@@ -30,7 +30,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 
-from app.services.margin import gross_margin_pct
+from app.services.margin import markup_pct
 from app.services.report_filters import apply_row_filters
 from app.services.tax_books import collect_purchases_book, collect_sales_book, collect_vat_summary
 
@@ -642,7 +642,7 @@ def collect_section(
                 if base <= 0
                 else None
                 if cost_missing_count > 0 or cost <= 0
-                else gross_margin_pct(base, cost)
+                else markup_pct(base, cost)
             ),
             "cost_missing_count": cost_missing_count,
             "cost_coverage_pct": cost_coverage_pct,

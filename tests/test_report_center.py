@@ -317,7 +317,7 @@ def test_sales_analysis_reports_use_real_items(client, session):
     assert row["revenue"] == 100
     assert row["cost"] == 40
     assert row["profit"] == 60
-    assert row["margin"] == 60
+    assert row["margin"] == 150.0
     assert row["rank"] == 1
 
     daily = client.get(f"/api/reports/center/sales?report=daily&{params}").json()

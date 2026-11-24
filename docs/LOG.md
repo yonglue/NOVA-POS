@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-24（毛利口径改为成本加成）
+- 全站 `Margen` 改为成本加成：`(Precio − Costo) / Costo`。10 / 20 显示 `100.0%`，10 / 5 显示 `-50.0%`；成本未录入仍显示 `—`。
+- 同步覆盖商品编辑、商品列表、商品详情、移动端、Dashboard、Reportes、报表导出和采购异常提示；相关标签改为 `Margen s/ costo` / `Markup`。
+- 更新 `tests/test_margin_pct.py` 与 `frontend/e2e/parts-edit.spec.js` 的期望值；此前按售价毛利率的日志保留为历史记录。
+
 ## 2026-11-24（全局毛利闭环复查）
 - 修复 `POST /api/parts/batch-price`：补齐 `custom_prices` 分支，按商品 id 精确更新；同时补上缺失的 `PriceAdjustmentLog` 导入。此前“修改选择”会走 `price + 0`，且日志创建处会抛 `NameError`。
 - 报表汇总统一成本缺失口径：`report_center`、Dashboard、Financial analytics 在存在未录成本行时 `margin` 返回 `null`，并返回 `cost_missing_count`；`gross_profit` 保留金额但页面提示“成本未完整录入”。

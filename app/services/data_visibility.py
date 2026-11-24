@@ -12,7 +12,7 @@ import json
 from typing import Any, Mapping
 
 from app.deps import Actor, can_view_cost, can_view_profit, can_view_supplier_debt
-from app.services.margin import gross_margin_pct, gross_profit_usd
+from app.services.margin import markup_pct, gross_profit_usd
 
 COST_KEYS = {
     "cost_price",
@@ -91,7 +91,7 @@ def sanitize_financial_payload(payload: Mapping[str, Any], actor: Actor) -> dict
 def serialize_product(product: Any, actor: Actor) -> dict[str, Any]:
     """商品基础字段 + 仅在授权时保留 cost_price。
 
-    只有利润权限、没有成本权限时，服务端计算单件毛利与毛利率后返回，
+    只有利润权限、没有成本权限时，服务端计算单件毛利与成本加成后返回，
     避免为了显示利润而把 cost_price 下发。
     """
     payload = product.model_dump()
@@ -99,7 +99,8 @@ def serialize_product(product: Any, actor: Actor) -> dict[str, Any]:
         price = float(getattr(product, "price", 0) or 0)
         cost = float(getattr(product, "cost_price", 0) or 0)
         payload["profit_usd"] = gross_profit_usd(price, cost)
-        payload["profit_margin_pct"] = gross_margin_pct(price, cost)
+        # 兼容旧字段名，实际口径为成本加成 Markup。
+        payload["profit_margin_pct"] = markup_pct(price, cost)
     if not can_read_cost(actor):
         payload.pop("cost_price", None)
     return payload

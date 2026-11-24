@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from sqlmodel import Session, select
 
-from app.services.margin import gross_margin_pct
+from app.services.margin import markup_pct
 from app.models import (
     CashRegisterSession,
     Order,
@@ -97,7 +97,7 @@ COLUMNS: dict[str, dict[str, list[dict[str, Any]]]] = {
             _col("revenue", _l("Ventas (USD)", "销售额 (USD)", "Sales (USD)"), "money", "right"),
             _col("cost", _l("Costo (USD)", "成本 (USD)", "Cost (USD)"), "money", "right"),
             _col("profit", _l("Utilidad (USD)", "毛利 (USD)", "Profit (USD)"), "money", "right"),
-            _col("margin", _l("Margen", "毛利率", "Margin"), "pct", "right"),
+            _col("margin", _l("Margen s/ costo", "成本加成率", "Markup"), "pct", "right"),
             _col("share", _l("% del total", "占比", "Share"), "pct", "right"),
             _col("last_sale", _l("Última venta", "最近销售", "Last Sale"), "date"),
         ],
@@ -111,7 +111,7 @@ COLUMNS: dict[str, dict[str, list[dict[str, Any]]]] = {
             _col("total", _l("Total (USD)", "总额 (USD)", "Total (USD)"), "money", "right"),
             _col("cost", _l("Costo (USD)", "成本 (USD)", "Cost (USD)"), "money", "right"),
             _col("profit", _l("Utilidad (USD)", "毛利 (USD)", "Profit (USD)"), "money", "right"),
-            _col("margin", _l("Margen", "毛利率", "Margin"), "pct", "right"),
+            _col("margin", _l("Margen s/ costo", "成本加成率", "Markup"), "pct", "right"),
             _col("refunds", _l("Devoluciones (USD)", "退款 (USD)", "Refunds (USD)"), "money", "right"),
         ],
         "sellers": [
@@ -122,7 +122,7 @@ COLUMNS: dict[str, dict[str, list[dict[str, Any]]]] = {
             _col("revenue", _l("Ventas (USD)", "销售额 (USD)", "Sales (USD)"), "money", "right"),
             _col("avg_ticket", _l("Ticket promedio", "平均客单价", "Average Ticket"), "money", "right"),
             _col("profit", _l("Utilidad (USD)", "毛利 (USD)", "Profit (USD)"), "money", "right"),
-            _col("margin", _l("Margen", "毛利率", "Margin"), "pct", "right"),
+            _col("margin", _l("Margen s/ costo", "成本加成率", "Markup"), "pct", "right"),
             _col("share", _l("% del total", "占比", "Share"), "pct", "right"),
         ],
         "payments": [
@@ -145,7 +145,7 @@ COLUMNS: dict[str, dict[str, list[dict[str, Any]]]] = {
             _col("revenue", _l("Ventas (USD)", "销售额 (USD)", "Sales (USD)"), "money", "right"),
             _col("cost", _l("Costo (USD)", "成本 (USD)", "Cost (USD)"), "money", "right"),
             _col("profit", _l("Utilidad (USD)", "毛利 (USD)", "Profit (USD)"), "money", "right"),
-            _col("margin", _l("Margen", "毛利率", "Margin"), "pct", "right"),
+            _col("margin", _l("Margen s/ costo", "成本加成率", "Markup"), "pct", "right"),
         ],
         "refunds": [
             _col("created_at", _l("Fecha", "日期", "Date"), "date"),
@@ -206,7 +206,7 @@ KPI_LABELS = {
     "units": _l("Unidades", "数量", "Units"),
     "avg_ticket": _l("Ticket promedio", "平均客单价", "Average Ticket"),
     "profit": _l("Utilidad bruta", "毛利润", "Gross Profit"),
-    "margin": _l("Margen bruto", "毛利率", "Gross Margin"),
+    "margin": _l("Margen s/ costo", "成本加成率", "Markup on Cost"),
     "refunds": _l("Devoluciones", "退款", "Refunds"),
     "products": _l("Productos vendidos", "售出商品数", "Products Sold"),
     "sellers": _l("Vendedores", "销售员数", "Sellers"),
@@ -279,7 +279,7 @@ def _line_cost(item: OrderItem) -> float:
 
 
 def _margin(revenue: float, cost: float) -> Optional[float]:
-    return gross_margin_pct(revenue, cost)
+    return markup_pct(revenue, cost)
 
 
 def _kpi(key: str, lang: str, value: Any, kind: str = "money") -> dict[str, Any]:

@@ -31,7 +31,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.services.data_visibility import sanitize_financial_payload
-from app.services.margin import gross_margin_pct
+from app.services.margin import markup_pct
 from app.services.fx import get_effective_rate
 from app.services.shift_summary import compute_period_summary
 
@@ -308,7 +308,7 @@ def get_financial_analytics(
         if base <= 0
         else None
         if cost_missing_count > 0 or cost <= 0
-        else gross_margin_pct(base, cost)
+        else markup_pct(base, cost)
     )
 
     payload = {
@@ -489,7 +489,7 @@ def get_dashboard_summary(
         if base <= 0
         else None
         if cost_missing_count > 0 or cost <= 0
-        else gross_margin_pct(base, cost)
+        else markup_pct(base, cost)
     )
 
     prev_base, prev_tax, _prev_igtf, prev_total, prev_count = _order_totals(

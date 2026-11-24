@@ -294,7 +294,7 @@
 
 <script setup>
 import { formatMoney, formatNumber } from "../utils/money";
-import { grossMarginPct, formatGrossMarginPct } from "../utils/margin";
+import { markupPct, formatMarkupPct } from "../utils/margin";
 import { useI18n, localizeReactive, localize, localizeTemplate } from "../composables/useI18n";
 const { t, currentLang } = useI18n();
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue';
@@ -317,7 +317,7 @@ const labels = localizeReactive({
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
   newProduct: "Nuevo Producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   photoUpload: "Tomar Foto / Subir", oem: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
-  marginLabel: "Margen bruto", belowCost: "Precio por debajo del costo", usesList: "Usa precio de lista",
+  marginLabel: "Margen s/ costo", belowCost: "Precio por debajo del costo", usesList: "Usa precio de lista",
   binLocation: "Ubicación", priceLabel: "Precio Venta ($)", costLabel: "Costo ($)", tallerLabel: "Precio Especial ($)", mayorLabel: "Mayorista ($)",
   regular: "Regular", taller: "Especial", mayor: "Mayor", general: "GENERAL",
   images: "Imágenes", productImage: "Imagen del producto", newImage: "Nueva", addImage: "Añadir",
@@ -478,7 +478,7 @@ const showPriceEditor = ref(false);
 const priceDraft = ref(0);
 const isSavingPrice = ref(false);
 const draftMargin = computed(() =>
-  formatGrossMarginPct(grossMarginPct(priceDraft.value, selectedPart.value?.cost_price)),
+  formatMarkupPct(markupPct(priceDraft.value, selectedPart.value?.cost_price)),
 );
 const draftBelowCost = computed(() => {
   const cost = Number(selectedPart.value?.cost_price) || 0;

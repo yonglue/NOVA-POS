@@ -48,7 +48,7 @@ SUMMARY_LABELS = {
     "gross_profit": {"es": "Utilidad bruta", "zh": "毛利润", "en": "Gross Profit", "kind": "money"},
     "expenses": {"es": "Gastos", "zh": "支出", "en": "Expenses", "kind": "money"},
     "net_profit": {"es": "Utilidad neta", "zh": "净利润", "en": "Net Profit", "kind": "money"},
-    "margin": {"es": "Margen bruto", "zh": "毛利率", "en": "Gross Margin", "kind": "pct"},
+    "margin": {"es": "Margen s/ costo", "zh": "成本加成率", "en": "Markup on Cost", "kind": "pct"},
     "cost_missing_count": {"es": "Líneas sin costo", "zh": "未录成本行数", "en": "Lines without Cost", "kind": "int"},
     "orders": {"es": "Órdenes", "zh": "订单数", "en": "Orders", "kind": "int"},
     "avg_ticket": {"es": "Ticket promedio", "zh": "平均客单价", "en": "Average Ticket", "kind": "money"},

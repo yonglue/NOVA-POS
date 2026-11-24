@@ -278,7 +278,7 @@ const kpiCards = computed(() => {
     value: formatMoney(summary.value.profit_usd),
     sub: marginPct == null ? `${tExt.value.margin}: —` : `${formatNumber(marginPct, 1)}% ${tExt.value.margin}`,
     warning: costMissing > 0
-      ? localizeTemplate("Costo incompleto: {n} líneas; margen no calculado.", { n: costMissing })
+      ? localizeTemplate("Costo incompleto: {n} líneas; margen s/ costo no calculado.", { n: costMissing })
       : "",
     delta: summary.value.profit_delta_pct,
     icon: Wallet,
@@ -349,7 +349,7 @@ const tExt = computed(() => {
     ordersSub: "completados en el periodo",
     avgTicketPeriod: "Ticket Promedio",
     avgTicketSub: "por pedido completado",
-    margin: "margen",
+    margin: "margen s/ costo",
     vsPrev: "vs. periodo anterior",
     inventoryValue: "Valor del Inventario",
     skusLabel: "SKUs Activos",
