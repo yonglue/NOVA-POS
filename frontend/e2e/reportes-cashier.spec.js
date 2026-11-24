@@ -8,15 +8,19 @@ const CASHIER4 = { user: 'e2e_report_cashier4', pass: 'E2eCashier4_2026' };
 const MANAGER = { user: 'e2e_shift_manager', pass: 'E2eShiftManager2026' };
 
 const SECTIONS = [
-  ['sales', 'Ventas'],
   ['purchases', 'Compras'],
-  ['inventory', 'Inventario'],
-  ['clients', 'Clientes'],
-  ['suppliers', 'Proveedores'],
-  ['cash', 'Caja'],
-  ['expenses', 'Gastos'],
-  ['audit', 'Auditoría'],
+  ['cartera', 'Cartera'],
   ['summary', 'Resumen'],
+];
+
+const ALL_TABS = [
+  ['summary', 'Resumen'],
+  ['sales', 'Ventas'],
+  ['sales_book', 'Libro de Ventas'],
+  ['purchases_book', 'Libro de Compras'],
+  ['vat_summary', 'Resumen IVA'],
+  ['purchases', 'Compras'],
+  ['cartera', 'Cartera'],
 ];
 
 async function login(page, account, { pos = false } = {}) {
@@ -83,7 +87,7 @@ async function expectModalContract(page, minWidth, maxWidth) {
   return Math.round(dialogBox.width);
 }
 
-test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => {
+test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', () => {
   test('Ventas：销售员行钻取到商品明细并导出', async ({ page }) => {
     await login(page, ADMIN);
     await page.click('[data-testid="report-tab-sales"]');
@@ -128,20 +132,14 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
     await exportCurrent(page, 'purchases_book');
   });
 
-  test('其余报表：筛选正常、行钻取弹窗打开、XLSX 可下载', async ({ page }) => {
+  test('其余报表：采购与往来账筛选、行钻取弹窗、导出正常', async ({ page }) => {
     await login(page, ADMIN);
     const drill = {
       purchases: /Detalle de orden de compra/,
-      inventory: /Movimientos del producto/,
-      clients: /Estado de cuenta histórico/,
-      suppliers: /Documentos Pendientes|Detalle/,
-      cash: /Flujo de caja del turno/,
-      expenses: /.+/,
-      audit: /.+/,
+      cartera: /Estado de cuenta histórico/,
     };
 
     for (const [section] of SECTIONS) {
-      if (section === 'sales') continue;
       await page.click(`[data-testid="report-tab-${section}"]`);
       await page.waitForTimeout(500);
       await expectNoJson(page);
@@ -149,15 +147,9 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
         await exportCurrent(page, 'summary');
         const rows = page.locator('table tbody tr');
         await expect(rows.first()).toBeVisible();
-        await rows.first().click();
-        await expect(page.locator('[data-testid="report-tab-inventory"]')).toHaveAttribute('aria-current', 'page');
         continue;
       }
 
-      if (section === 'cash') {
-        await page.click('[data-testid="report-subtab-sessions"]');
-        await page.waitForTimeout(500);
-      }
       const rows = page.locator('table tbody tr');
       await expect(rows.first()).toBeVisible();
       await expect(rows.first()).not.toContainText('Sin registros');
@@ -168,19 +160,38 @@ test.describe('Reportes 9 模块筛选、钻取、导出与收银闭环', () => 
       expect(text.trim().length).toBeGreaterThan(0);
       if (drill[section]) expect(text).toMatch(drill[section]);
       await closeModal(page, dialog);
-      await exportCurrent(page, section);
+      await exportCurrent(page, section === 'cartera' ? 'clients' : section);
     }
   });
 
-  test('西/中/英切换：9 模块标签与筛选无 JSON 泄漏', async ({ page }) => {
+  test('Cartera：应收账款与应付账款两个子页签均可钻取', async ({ page }) => {
+    await login(page, ADMIN);
+    await page.click('[data-testid="report-tab-cartera"]');
+    await expect(page.locator('[data-testid="report-subtab-clients"]')).toBeVisible();
+    await expect(page.locator('[data-testid="report-subtab-suppliers"]')).toBeVisible();
+
+    await page.click('[data-testid="report-subtab-clients"]');
+    await page.locator('table tbody tr').first().click();
+    let dialog = await visibleDialog(page);
+    await expect(dialog).toContainText('Estado de cuenta histórico');
+    await closeModal(page, dialog);
+
+    await page.click('[data-testid="report-subtab-suppliers"]');
+    await page.locator('table tbody tr').first().click();
+    dialog = await visibleDialog(page);
+    await expect(dialog).toContainText(/Documentos Pendientes|Detalle/);
+    await closeModal(page, dialog);
+  });
+
+  test('西/中/英切换：7 个一级页签标签与筛选无 JSON 泄漏', async ({ page }) => {
     await login(page, ADMIN);
     const TABS = {
-      zh: { sales: '销售', purchases: '采购', inventory: '库存', clients: '客户', suppliers: '供应商', cash: '收银', expenses: '支出', audit: '审计', summary: '汇总' },
-      en: { sales: 'Sales', purchases: 'Purchases', inventory: 'Inventory', clients: 'Clients', suppliers: 'Suppliers', cash: 'Cash Register', expenses: 'Expenses', audit: 'Audit Log', summary: 'Summary' },
+      zh: { summary: '汇总', sales: '销售', sales_book: '销售台账', purchases_book: '采购台账', vat_summary: 'IVA 汇总', purchases: '采购', cartera: '往来账' },
+      en: { summary: 'Summary', sales: 'Sales', sales_book: 'Sales Book', purchases_book: 'Purchases Book', vat_summary: 'VAT Summary', purchases: 'Purchases', cartera: 'Receivables / Payables' },
     };
     for (const lang of ['zh', 'en']) {
       await page.click(`[data-testid="lang-${lang}"]`);
-      for (const [section] of SECTIONS) {
+      for (const [section] of ALL_TABS) {
         await page.click(`[data-testid="report-tab-${section}"]`);
         await page.waitForTimeout(300);
         await expect(page.locator(`[data-testid="report-tab-${section}"]`)).toContainText(TABS[lang][section]);

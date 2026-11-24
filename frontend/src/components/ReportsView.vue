@@ -150,7 +150,6 @@
           :data="topProductRows"
           row-key="id"
           min-width="min-w-[620px]"
-          @row-click="openTopProduct"
         />
         <div v-else class="px-4 py-10 text-center text-xs text-muted">{{ text.noTopProducts }}</div>
       </div>
@@ -201,7 +200,6 @@
         row-key="id"
         :min-width="tableMinWidth"
         :empty-text="text.noData"
-        :is-row-active="isReportRowActive"
         @row-click="handleReportRowClick"
       >
         <template
@@ -262,22 +260,10 @@
       <span>{{ text.updatedAt }}: {{ updatedAt || '—' }}</span>
     </div>
 
-    <ShiftFlowModal
-      :visible="shiftFlowVisible"
-      :shift-id="shiftFlowId"
-      @close="shiftFlowVisible = false"
-    />
-
     <PurchaseOrderModal
       :visible="purchaseModalVisible"
       :order-id="purchaseOrderId"
       @close="purchaseModalVisible = false"
-    />
-
-    <ProductMovementsModal
-      :visible="productModalVisible"
-      :product-id="productId"
-      @close="productModalVisible = false"
     />
 
     <RecordDetailModal
@@ -351,9 +337,7 @@ import StatusBadge from "./ui/StatusBadge.vue";
 import AppButton from "./ui/AppButton.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import ReportExportCenter from "./ReportExportCenter.vue";
-import ShiftFlowModal from "./reports/ShiftFlowModal.vue";
 import PurchaseOrderModal from "./reports/PurchaseOrderModal.vue";
-import ProductMovementsModal from "./reports/ProductMovementsModal.vue";
 import RecordDetailModal from "./reports/RecordDetailModal.vue";
 import ClientStatementModal from "./ClientStatementModal.vue";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
@@ -369,12 +353,7 @@ const TABS = [
   { key: "purchases_book", perms: ["financial:view"] },
   { key: "vat_summary", perms: ["financial:view"] },
   { key: "purchases", perms: ["procurement:view"] },
-  { key: "inventory", perms: ["parts:view"] },
-  { key: "clients", perms: ["clients:view"] },
-  { key: "suppliers", perms: ["procurement:view"] },
-  { key: "cash", perms: ["shift:report", "financial:view"] },
-  { key: "expenses", perms: ["financial:view"] },
-  { key: "audit", perms: ["users:manage"] },
+  { key: "cartera", perms: ["clients:view", "procurement:view"] },
 ];
 
 const SECTION_REPORTS = {
@@ -388,11 +367,9 @@ const SECTION_REPORTS = {
     { key: "refunds", defaultMode: "" },
     { key: "orders", defaultMode: "" },
   ],
-  cash: [
-    { key: "sessions", defaultMode: "" },
-    { key: "daily", defaultMode: "" },
-    { key: "by_cashier", defaultMode: "" },
-    { key: "audit", defaultMode: "" },
+  cartera: [
+    { key: "clients", defaultMode: "", perms: ["clients:view"] },
+    { key: "suppliers", defaultMode: "", perms: ["procurement:view"] },
   ],
 };
 
@@ -408,6 +385,7 @@ const TEXT = {
       vat_summary: "Resumen IVA",
       purchases: "Compras",
       inventory: "Inventario",
+      cartera: "Cartera",
       clients: "Clientes",
       suppliers: "Proveedores",
       cash: "Caja",
@@ -423,6 +401,8 @@ const TEXT = {
       items: "Transacciones por producto",
       refunds: "Devoluciones",
       orders: "Órdenes",
+      clients: "Cuentas por Cobrar",
+      suppliers: "Cuentas por Pagar",
       sessions: "Sesiones",
       by_cashier: "Por cajero",
       audit: "Auditoría de caja",
@@ -489,6 +469,7 @@ const TEXT = {
       vat_summary: "IVA 汇总",
       purchases: "采购",
       inventory: "库存",
+      cartera: "往来账",
       clients: "客户",
       suppliers: "供应商",
       cash: "收银",
@@ -504,6 +485,8 @@ const TEXT = {
       items: "商品明细",
       refunds: "退款",
       orders: "订单明细",
+      clients: "应收账款",
+      suppliers: "应付账款",
       sessions: "关班记录",
       by_cashier: "按收银员",
       audit: "收银审计",
@@ -570,6 +553,7 @@ const TEXT = {
       vat_summary: "VAT Summary",
       purchases: "Purchases",
       inventory: "Inventory",
+      cartera: "Receivables / Payables",
       clients: "Clients",
       suppliers: "Suppliers",
       cash: "Cash Register",
@@ -585,6 +569,8 @@ const TEXT = {
       items: "Product Detail",
       refunds: "Refunds",
       orders: "Orders",
+      clients: "Accounts Receivable",
+      suppliers: "Accounts Payable",
       sessions: "Sessions",
       by_cashier: "By Cashier",
       audit: "Cash Audit",
@@ -653,7 +639,7 @@ const canExportAll = computed(
   () => hasPermission("data:cost_view") && hasPermission("data:profit_view"),
 );
 const canExportCurrent = computed(() => {
-  const section = currentSection.value;
+  const section = dataSection.value;
   if (["summary", "sales", "cash"].includes(section))
     return hasPermission("data:cost_view") && hasPermission("data:profit_view");
   if (["purchases", "inventory"].includes(section))
@@ -666,18 +652,18 @@ const availableTabs = computed(() => TABS.filter((tab) => hasAnyPermission(tab.p
 const currentSection = ref("summary");
 const currentReport = ref("");
 const currentMode = ref("");
+const dataSection = computed(() => {
+  if (currentSection.value !== "cartera") return currentSection.value;
+  return currentReport.value === "suppliers" ? "suppliers" : "clients";
+});
 const startDate = ref(monthStart());
 const endDate = ref(todayIso());
 const search = ref("");
 const filterDefs = ref([]);
 const activeFilters = ref({});
 const remoteCatalog = ref({});
-const shiftFlowVisible = ref(false);
-const shiftFlowId = ref(null);
 const purchaseModalVisible = ref(false);
 const purchaseOrderId = ref(null);
-const productModalVisible = ref(false);
-const productId = ref(null);
 const recordModalVisible = ref(false);
 const recordModalTitle = ref("");
 const recordModalRow = ref(null);
@@ -732,27 +718,44 @@ function filterSelectOptions(filter) {
 const currentTab = computed(() => availableTabs.value.find((tab) => tab.key === currentSection.value));
 function reportsFor(section) {
   const remote = remoteCatalog.value[section];
-  return Array.isArray(remote) && remote.length
-    ? remote
-    : SECTION_REPORTS[section] || [];
+  const source =
+    Array.isArray(remote) && remote.length
+      ? remote
+      : SECTION_REPORTS[section] || [];
+  return source.filter((report) => !report.perms || hasAnyPermission(report.perms));
 }
 const sectionReports = computed(() => reportsFor(currentSection.value));
-const exportSections = computed(() =>
-  availableTabs.value.map((tab) => ({
-    key: tab.key,
-    label: text.value.tabs[tab.key],
-    reports: reportsFor(tab.key).map((report) => ({
-      key: report.key,
-      label: report.title || text.value.subreports?.[report.key] || report.key,
-    })),
-  })),
-);
+const exportSections = computed(() => {
+  const sections = [];
+  for (const tab of availableTabs.value) {
+    if (tab.key === "cartera") {
+      for (const report of reportsFor("cartera")) {
+        sections.push({
+          key: report.key,
+          label: text.value.subreports?.[report.key] || report.key,
+          reports: [],
+        });
+      }
+      continue;
+    }
+    sections.push({
+      key: tab.key,
+      label: text.value.tabs[tab.key],
+      reports: reportsFor(tab.key).map((report) => ({
+        key: report.key,
+        label: report.title || text.value.subreports?.[report.key] || report.key,
+      })),
+    });
+  }
+  return sections;
+});
+const currentExportSection = computed(() => dataSection.value);
 const defaultExportTargets = computed(() => {
   if (!currentSection.value) return [];
-  if (["sales", "cash"].includes(currentSection.value) && currentReport.value) {
+  if (isAnalysisSection.value && currentReport.value) {
     return [`${currentSection.value}:${currentReport.value}`];
   }
-  return [currentSection.value];
+  return [currentExportSection.value];
 });
 const currentReportDef = computed(() =>
   sectionReports.value.find((report) => report.key === currentReport.value),
@@ -778,7 +781,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 const scopeNote = computed(() => data.value.scope_note || "");
 
 const currentExportFormats = computed(() =>
-  ["summary", "sales", "sales_book", "purchases_book", "vat_summary", "purchases"].includes(currentSection.value)
+  ["summary", "sales", "sales_book", "purchases_book", "vat_summary", "purchases"].includes(currentExportSection.value)
     ? ["xlsx", "csv", "pdf"]
     : ["xlsx", "csv"],
 );
@@ -846,7 +849,7 @@ function subreportClass(key) {
 }
 
 async function loadCatalog(section) {
-  if (!section) return;
+  if (!section || section === "cartera") return;
   try {
     const res = await apiFetch(
       `/api/reports/center/${section}/reports?lang=${lang.value}`,
@@ -929,12 +932,6 @@ function changePage(next) {
   loadReport(false);
 }
 
-const isReportRowActive = (row) => {
-  if (!shiftFlowVisible.value || currentSection.value !== "cash") return false;
-  if (!["sessions", "audit"].includes(currentReport.value)) return false;
-  return String(row?.id ?? "") === String(shiftFlowId.value ?? "");
-};
-
 function handleReportRowClick(row) {
   if (!row) return;
   if (
@@ -951,32 +948,12 @@ function handleReportRowClick(row) {
     purchaseModalVisible.value = true;
     return;
   }
-  if (currentSection.value === "inventory" && row.id) {
-    productId.value = row.id;
-    productModalVisible.value = true;
-    return;
-  }
-  if (currentSection.value === "clients" && row.id) {
+  if (dataSection.value === "clients" && row.id) {
     openClientStatement(row);
     return;
   }
-  if (currentSection.value === "suppliers" && row.id) {
+  if (dataSection.value === "suppliers" && row.id) {
     openSupplierDocs(row);
-    return;
-  }
-  if (["expenses", "audit"].includes(currentSection.value)) {
-    openRecordDetail(row);
-    return;
-  }
-  if (currentSection.value !== "cash") return;
-  if (currentReport.value === "by_cashier" && row.operator) {
-    activeFilters.value = { ...activeFilters.value, operator: row.operator };
-    selectSubreport("sessions");
-    return;
-  }
-  if (["sessions", "audit"].includes(currentReport.value) && row.id) {
-    shiftFlowId.value = row.id;
-    shiftFlowVisible.value = true;
   }
 }
 
@@ -1056,15 +1033,6 @@ async function openSupplierDocs(row) {
   }
 }
 
-function openTopProduct(row) {
-  if (!row?.oem && !row?.name) return;
-  if (!availableTabs.value.some((tab) => tab.key === "inventory")) return;
-  selectSection("inventory");
-  search.value = row.oem || row.name;
-  page.value = 1;
-  loadReport(true);
-}
-
 function setToday() {
   const iso = todayIso();
   startDate.value = iso;
@@ -1074,7 +1042,7 @@ function setToday() {
 
 let filterSeq = 0;
 async function loadFilters() {
-  const section = currentSection.value;
+  const section = dataSection.value;
   if (!section) return;
   const seq = ++filterSeq;
   try {
@@ -1115,7 +1083,7 @@ function onFilterChange(key, value) {
 }
 
 watch(
-  [currentSection, startDate, endDate, currentLang],
+  [dataSection, startDate, endDate, currentLang],
   loadFilters,
   { immediate: true },
 );
@@ -1123,6 +1091,8 @@ watch(
 async function loadReport(resetPage = false) {
   if (!currentSection.value) return;
   if (resetPage) page.value = 1;
+  const section = dataSection.value;
+  if (!section) return;
   const seq = ++requestSeq;
   isLoading.value = true;
   loadError.value = "";
@@ -1140,7 +1110,7 @@ async function loadReport(resetPage = false) {
       params.set("report", currentReport.value);
       if (currentMode.value) params.set("mode", currentMode.value);
     }
-    const res = await apiFetch(`/api/reports/center/${currentSection.value}?${params.toString()}`);
+    const res = await apiFetch(`/api/reports/center/${section}?${params.toString()}`);
     if (!res.ok) {
       let message = text.value.exportFailed;
       try {
@@ -1404,14 +1374,15 @@ async function handleExportCenter({ targets, lang: exportLang, format, startDate
 
 async function downloadReport(section, exportLang, format) {
   try {
+    const exportSection = section === "cartera" ? dataSection.value : section;
     const params = new URLSearchParams({
-      section,
+      section: exportSection,
       format,
       lang: exportLang,
     });
     if (startDate.value) params.set("start_date", startDate.value);
     if (endDate.value) params.set("end_date", endDate.value);
-    if (section !== "all" && search.value.trim()) params.set("q", search.value.trim());
+    if (exportSection !== "all" && search.value.trim()) params.set("q", search.value.trim());
     if (section === currentSection.value) appendActiveFilters(params);
     if (section === currentSection.value && isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
       params.set("report", currentReport.value);
@@ -1419,7 +1390,7 @@ async function downloadReport(section, exportLang, format) {
     }
     const ok = await apiDownload(
       `/api/export/reportes?${params.toString()}`,
-      `TOS_Reporte_${section}.${format}`,
+      `TOS_Reporte_${exportSection}.${format}`,
     );
     if (ok) showToast(text.value.exportStarted, "success");
   } catch (err) {

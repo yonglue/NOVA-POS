@@ -23,6 +23,9 @@
         />
       </div>
       <div class="flex items-center gap-3 shrink-0">
+        <AppButton variant="secondary" size="md" :icon="Download" @click="exportExpenses">
+          {{ $tv("Exportar") }}
+        </AppButton>
         <AppButton variant="primary" size="md" :icon="Plus" write-action @click="isAddModalOpen = true">
           {{ t.expenses.addBtn || "Registrar Gasto" }}
         </AppButton>
@@ -355,12 +358,29 @@ const searchQuery = ref("");
 const expenseStartDate = ref("");
 const expenseEndDate = ref("");
 
+async function exportExpenses() {
+  try {
+    const params = new URLSearchParams({ section: "expenses", format: "xlsx" });
+    if (expenseStartDate.value) params.set("start_date", expenseStartDate.value);
+    if (expenseEndDate.value) params.set("end_date", expenseEndDate.value);
+    if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
+    const ok = await apiDownload(
+      `/api/export/reportes?${params.toString()}`,
+      `TOS_Gastos_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    );
+    if (ok) showToast(localize("Exportación iniciada."), "success");
+  } catch (_) {
+    showToast(localize("No se pudo exportar."), "error");
+  }
+}
+
 import { formatMoney, formatNumber } from "../utils/money";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 
 import {
+  Download,
   RefreshCw,
   Banknote,
   Plus,
@@ -375,6 +395,7 @@ import BaseSelect from "./ui/BaseSelect.vue";
 
 import { ref, computed, onMounted , onUnmounted, watch } from "vue";;;
 import { apiFetch, readApiError } from "../utils/api";
+import { apiDownload } from "../utils/download";
 import { useNotifications } from "../composables/useNotifications";
 import { useAuth } from "../composables/useAuth";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";

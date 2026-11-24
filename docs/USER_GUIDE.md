@@ -40,7 +40,7 @@
 | Principal | `Resumen` 总览 | 库存资产、累计销售、SKU、低库存预警、快捷入口 |
 | Principal | `Finanzas` 财务 | 收入、成本、费用、净利润 |
 | Principal | `Gastos` 费用 | 房租、水电、物流等日常支出；工资请在 `Nómina` 登记 |
-| Principal | `Reportes` 报表 | 销售、采购、库存、客户、供应商、收银、费用、审计 |
+| Principal | `Reportes` 报表 | 销售、采购、税务台账、往来账 |
 | Almacén | `Inventario` 商品与库存 | 商品、库存、盘点、调价、分类、单位、流水 |
 | Almacén | `Compras` 采购 | 采购订单、供应商、补货建议、收货、付款 |
 | Ventas | `Facturación` 开单（页面标题 `Detal`） | POS 收银、挂单、`Historial` |
@@ -286,9 +286,11 @@ POS 收款面板用于现结。需要挂账时：
 
 ## 10. 报表（Reportes）
 
-报表页按权限显示页签：
+报表页按权限显示 7 个一级页签：
 
-`Resumen` 汇总、`Ventas` 销售、`Libro de Ventas` 销售台账、`Libro de Compras` 采购台账、`Resumen IVA` IVA 汇总、`Compras` 采购、`Inventario` 库存、`Clientes` 客户、`Proveedores` 供应商、`Caja` 收银、`Gastos` 费用、`Auditoría` 审计。
+`Resumen` 汇总、`Ventas` 销售、`Libro de Ventas` 销售台账、`Libro de Compras` 采购台账、`Resumen IVA` IVA 汇总、`Compras` 采购、`Cartera` 往来账。
+
+`Cartera` 下分 `Cuentas por Cobrar`（客户应收账款）和 `Cuentas por Pagar`（供应商应付账款）。库存流水、收银班次、费用明细和操作日志的日常查询分别在 `Inventario`、`Cierre de Caja`、`Gastos`、`Auditoría` 模块完成；费用页保留按日期和搜索词直接导出 Excel 的入口。
 
 常用操作：
 

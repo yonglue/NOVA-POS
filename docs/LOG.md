@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（Reportes 一级入口 12 → 7）
+- `Reportes` 一级页签精简为 `Resumen`、`Ventas`、`Libro de Ventas`、`Libro de Compras`、`Resumen IVA`、`Compras`、`Cartera`。
+- 移除重复的 `Inventario`、`Caja`、`Gastos`、`Auditoría` 入口；库存、收银、费用、操作日志回各自模块操作。
+- `Clientes` + `Proveedores` 合并为 `Cartera`，子页签为 `Cuentas por Cobrar` / `Cuentas por Pagar`，按 `clients:view` / `procurement:view` 分别过滤。
+- 报表导出把 `cartera` 展平为后端合法的 `clients` / `suppliers`，避免导出接口 404；当前导出、筛选和分页都走 `dataSection` 映射。
+- `Gastos` 工具栏新增按日期/搜索条件导出 Excel，承接移除的 `Gastos` 报表入口。
+- 验证：前端 `npm run build` 通过；报表 E2E `16 passed`（含 Cartera 双子页签、三语页签、收银闭环）。
+
 ## 2026-11-23（本地开发目录 A 阶段清理）
 - 删除已忽略的旧构建产物：`dist/` 296M（`TOSERP` 146M、`win` 84M、`tos-print-agent-win64.zip` 32M）、`build/` 69M；同时清理 `.pytest_cache`、`__pycache__`、`frontend/test-results`、仓库内旧日志和临时文件。
 - 仓库总占用从约 1.1G 降到 784M；`git status` 干净。
