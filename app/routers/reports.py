@@ -31,6 +31,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.services.data_visibility import sanitize_financial_payload
+from app.services.margin import gross_margin_pct
 from app.services.fx import get_effective_rate
 from app.services.shift_summary import compute_period_summary
 
@@ -68,6 +69,28 @@ def _order_totals(
 
     base, tax, igtf, total, count = session.execute(stmt).one()
     return float(base), float(tax), float(igtf), float(total), int(count)
+
+
+def _missing_cost_count(
+    session: Session,
+    start: Optional[datetime] = None,
+    end: Optional[datetime] = None,
+) -> int:
+    """统计缺少成本快照的已完成销售行；用于提示汇总毛利不可信。"""
+    stmt = (
+        select(func.count(OrderItem.id))
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(
+            Order.status == _COMPLETED,
+            OrderItem.quantity > 0,
+            func.coalesce(OrderItem.cost_price_usd, 0.0) <= 0,
+        )
+    )
+    if start is not None:
+        stmt = stmt.where(Order.created_at >= start)
+    if end is not None:
+        stmt = stmt.where(Order.created_at < end)
+    return int(session.execute(stmt).scalar_one() or 0)
 
 
 def _sales_cost(
@@ -242,6 +265,7 @@ def get_financial_analytics(
 
     base, tax, igtf, total, order_count = _order_totals(session)
     cost = _sales_cost(session)
+    cost_missing_count = _missing_cost_count(session)
 
     inventory_cost = float(session.execute(
         select(func.coalesce(func.sum(Product.stock * Product.cost_price), 0.0))
@@ -279,7 +303,13 @@ def get_financial_analytics(
 
     gross = base - cost
     net = gross - expenses - payroll_cost - legacy_payroll
-    margin = (gross / base * 100.0) if base > 0 else 0.0
+    margin = (
+        0.0
+        if base <= 0
+        else None
+        if cost_missing_count > 0 or cost <= 0
+        else gross_margin_pct(base, cost)
+    )
 
     payload = {
         "total_revenue_usd": round(base, 2),
@@ -290,7 +320,8 @@ def get_financial_analytics(
         "total_collected_usd": round(total, 2),
         "total_cost_usd": round(cost, 2),
         "gross_profit_usd": round(gross, 2),
-        "profit_margin": round(margin, 2),
+        "profit_margin": round(margin, 2) if margin is not None else None,
+        "cost_missing_count": cost_missing_count,
         "total_inventory_usd": round(inventory_cost, 2),
         "total_inventory_bs": round(inventory_cost * bcv, 2),
         "total_debt_usd": round(debt, 2),
@@ -449,9 +480,17 @@ def get_dashboard_summary(
 
     base, tax, _igtf, total, count = _order_totals(session, start, end)
     cost = _sales_cost(session, start, end)
+    cost_missing_count = _missing_cost_count(session, start, end)
     sales = base + tax
     profit = base - cost
     avg_ticket = total / count if count else 0.0
+    margin_value = (
+        0.0
+        if base <= 0
+        else None
+        if cost_missing_count > 0 or cost <= 0
+        else gross_margin_pct(base, cost)
+    )
 
     prev_base, prev_tax, _prev_igtf, prev_total, prev_count = _order_totals(
         session, prev_start, prev_end
@@ -475,7 +514,8 @@ def get_dashboard_summary(
         "sales_bs": round(sales * bcv, 2),
         "net_sales_usd": round(base, 2),
         "profit_usd": round(profit, 2),
-        "profit_margin_pct": round(profit / base * 100, 1) if base else 0.0,
+        "profit_margin_pct": round(margin_value, 1) if margin_value is not None else None,
+        "cost_missing_count": cost_missing_count,
         "order_count": int(count),
         "avg_ticket_usd": round(avg_ticket, 2),
         "prev_sales_usd": round(prev_sales, 2),

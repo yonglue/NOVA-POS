@@ -25,7 +25,7 @@ from app.config import UPLOAD_DIR
 from app.database import get_session
 from app.services.search import search_clauses
 from app.deps import Actor, get_current_actor, RequirePermission
-from app.models import Product, InventoryTransaction, OrderItem
+from app.models import Product, InventoryTransaction, OrderItem, PriceAdjustmentLog
 from app.services.audit import log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.data_visibility import (
@@ -624,28 +624,42 @@ def update_batch_price(
         return {"status": "success", "updated": 0}
 
     details_arr = []
+    custom_prices = payload.custom_prices or {}
     for part in parts:
-        old_price = part.price  # 修复Bug: 必须在修改前保存老价格
-        
-        if payload.type == "percent":
-            part.price = max(0, part.price * (1 + payload.value / 100))
+        old_price = part.price  # 必须在修改前保存老价格
+
+        if custom_prices:
+            # 选择调价：JSON key 是字符串，按商品 id 精确匹配，不能把所有商品都算进来。
+            raw_price = custom_prices.get(str(part.id))
+            if raw_price is None:
+                continue
+            new_price = round(max(0.0, float(raw_price)), 2)
+        elif payload.type == "percent":
+            new_price = round(max(0.0, part.price * (1 + (payload.value or 0) / 100)), 2)
         else:
-            part.price = max(0, part.price + payload.value)
-            
+            new_price = round(max(0.0, part.price + (payload.value or 0)), 2)
+
+        if abs(new_price - old_price) < 0.000001:
+            continue
+
+        part.price = new_price
         session.add(part)
         details_arr.append({
-            "oem": part.oem, 
-            "name": part.name, 
-            "old_price": old_price, 
+            "oem": part.oem,
+            "name": part.name,
+            "old_price": old_price,
             "new_price": part.price
         })
+
+    if not details_arr:
+        return {"status": "success", "updated": 0}
     
     # 记录专门的价格调整日志
     log = PriceAdjustmentLog(
         operator=actor.username,
         adjustment_type=payload.type,
         adjustment_value=payload.value,
-        affected_count=len(parts),
+        affected_count=len(details_arr),
         filter_summary=f"Cat: {payload.category or 'ALL'} | Brand: {payload.brand or 'ALL'} | Search: {payload.search or 'None'}",
         details=json.dumps(details_arr)
     )
@@ -660,12 +674,12 @@ def update_batch_price(
             username=actor.username,
             role=actor.role,
             action="BATCH_PRICE_UPDATE",
-            details=f"Ajuste masivo de precios: {len(parts)} productos actualizados (Tipo: {payload.type}, Valor: {payload.value})"
+            details=f"Ajuste masivo de precios: {len(details_arr)} productos actualizados (Tipo: {payload.type}, Valor: {payload.value})"
         )
     except Exception as e:
         print(f"Failed to write global audit log: {e}")
 
-    return {"status": "success", "updated": len(parts)}
+    return {"status": "success", "updated": len(details_arr)}
 
 # ==========================================
 # 新增：分类管理 (Category / Departamento)

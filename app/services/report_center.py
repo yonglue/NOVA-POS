@@ -30,6 +30,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 
+from app.services.margin import gross_margin_pct
 from app.services.report_filters import apply_row_filters
 from app.services.tax_books import collect_purchases_book, collect_sales_book, collect_vat_summary
 
@@ -582,6 +583,10 @@ def collect_section(
         igtf = sum(float(order.igtf_amount_usd or 0.0) for order in completed)
         total = sum(float(order.total_usd or 0.0) for order in completed)
         cost = sum(float(item.cost_price_usd or 0.0) * int(item.quantity or 0) for item in items)
+        cost_missing_count = sum(1 for item in items if float(item.cost_price_usd or 0.0) <= 0)
+        cost_coverage_pct = (
+            round((len(items) - cost_missing_count) / len(items) * 100, 2) if items else 100.0
+        )
         expenses = _expense_total(session, start, end)
         inventory_cost = sum(
             float(stock or 0) * float(cost_price or 0)
@@ -632,7 +637,15 @@ def collect_section(
             "gross_profit": round(base - cost, 2),
             "expenses": round(expenses, 2),
             "net_profit": round(base - cost - expenses, 2),
-            "margin": round((base - cost) / base * 100, 2) if base else 0.0,
+            "margin": (
+                0.0
+                if base <= 0
+                else None
+                if cost_missing_count > 0 or cost <= 0
+                else gross_margin_pct(base, cost)
+            ),
+            "cost_missing_count": cost_missing_count,
+            "cost_coverage_pct": cost_coverage_pct,
             "orders": len(completed),
             "avg_ticket": round(total / len(completed), 2) if completed else 0.0,
             "inventory_cost": round(inventory_cost, 2),

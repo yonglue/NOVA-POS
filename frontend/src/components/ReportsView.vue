@@ -127,6 +127,14 @@
       <AppButton variant="secondary" size="sm" @click="loadReport(false)">{{ text.retry }}</AppButton>
     </div>
 
+    <div
+      v-if="currentSection !== 'summary' && hasMissingMargin"
+      class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 px-4 py-2.5 text-[11px] leading-relaxed text-warning"
+    >
+      <Info :size="13" class="mt-0.5 shrink-0" />
+      <span>{{ text.marginMissing }}</span>
+    </div>
+
     <!-- 汇总 -->
     <div v-if="currentSection === 'summary'" class="space-y-4">
       <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -139,6 +147,13 @@
           <p class="mt-1 text-xl font-black tabular-nums" :class="card.tone">{{ card.value }}</p>
           <p class="mt-0.5 text-[11px] text-muted">{{ card.sub }}</p>
         </div>
+      </div>
+      <div
+        v-if="Number(summary.cost_missing_count || 0) > 0"
+        class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 px-4 py-2.5 text-[11px] leading-relaxed text-warning"
+      >
+        <Info :size="13" class="mt-0.5 shrink-0" />
+        <span>{{ text.costIncomplete.replace("{n}", String(summary.cost_missing_count)) }}</span>
       </div>
       <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
         <div class="flex items-center justify-between border-b border-line/60 px-4 py-3">
@@ -421,6 +436,8 @@ const TEXT = {
     retry: "Reintentar",
     noData: "Sin registros para este filtro.",
     noTopProducts: "Sin ventas en el período seleccionado.",
+    costIncomplete: "Costo incompleto: {n} línea(s) sin costo; el margen bruto no se calcula.",
+    marginMissing: "Este reporte contiene filas sin costo; el margen no se calcula.",
     topProducts: "Top 5 productos por ventas",
     topProductsHint: "Ordenado por monto vendido",
     updatedAt: "Actualizado",
@@ -505,6 +522,8 @@ const TEXT = {
     retry: "重试",
     noData: "当前筛选条件下没有记录。",
     noTopProducts: "所选期间没有销售数据。",
+    costIncomplete: "成本不完整：{n} 行未录入成本，毛利率不计算。",
+    marginMissing: "本报表包含未录成本的行，毛利率不计算。",
     topProducts: "销量前 5 商品",
     topProductsHint: "按销售金额排序",
     updatedAt: "更新时间",
@@ -589,6 +608,8 @@ const TEXT = {
     retry: "Retry",
     noData: "No records for this filter.",
     noTopProducts: "No sales in the selected period.",
+    costIncomplete: "Incomplete cost: {n} line(s) without cost; gross margin is not calculated.",
+    marginMissing: "This report contains rows without cost; margin is not calculated.",
     topProducts: "Top 5 Products by Sales",
     topProductsHint: "Sorted by sold amount",
     updatedAt: "Updated",
@@ -1265,6 +1286,11 @@ const totalItems = computed(() => {
 });
 
 const summary = computed(() => data.value.summary || {});
+const hasMissingMargin = computed(() => {
+  const rows = data.value.rows || [];
+  if (rows.some((row) => row && row.margin === null)) return true;
+  return (data.value.kpis || []).some((kpi) => kpi.key === "margin" && kpi.value == null);
+});
 
 const summaryCards = computed(() => {
   const s = summary.value;

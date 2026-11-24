@@ -49,6 +49,7 @@ SUMMARY_LABELS = {
     "expenses": {"es": "Gastos", "zh": "支出", "en": "Expenses", "kind": "money"},
     "net_profit": {"es": "Utilidad neta", "zh": "净利润", "en": "Net Profit", "kind": "money"},
     "margin": {"es": "Margen bruto", "zh": "毛利率", "en": "Gross Margin", "kind": "pct"},
+    "cost_missing_count": {"es": "Líneas sin costo", "zh": "未录成本行数", "en": "Lines without Cost", "kind": "int"},
     "orders": {"es": "Órdenes", "zh": "订单数", "en": "Orders", "kind": "int"},
     "avg_ticket": {"es": "Ticket promedio", "zh": "平均客单价", "en": "Average Ticket", "kind": "money"},
     "inventory_cost": {"es": "Inventario a costo", "zh": "库存成本", "en": "Inventory at Cost", "kind": "money"},
@@ -241,7 +242,10 @@ def _write_summary_sheet(wb: Workbook, data: dict, lang: str, sheet_name: Option
 
     summary = data.get("summary") or {}
     for key, meta in SUMMARY_LABELS.items():
-        ws.append([meta[lang], summary.get(key, 0)])
+        value = summary.get(key, 0)
+        if value is None and meta["kind"] in {"money", "pct"}:
+            value = "—"
+        ws.append([meta[lang], value])
         cell = ws.cell(row=ws.max_row, column=2)
         if meta["kind"] == "money":
             cell.number_format = "#,##0.00"
@@ -1001,7 +1005,7 @@ def build_summary_pdf(session: Session, data: dict, lang: str, section: str = "s
                 continue
             raw = summary.get(key, 0)
             if meta["kind"] == "pct":
-                text = f"{float(raw or 0):,.2f}%"
+                text = "—" if raw is None else f"{float(raw):,.2f}%"
             elif meta["kind"] == "money":
                 text = _fmt_money(raw)
             else:

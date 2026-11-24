@@ -52,6 +52,7 @@
           </div>
         </div>
         <div class="mt-2 text-xs text-muted font-mono truncate">{{ card.sub }}</div>
+        <div v-if="card.warning" class="mt-1 text-[10px] text-warning truncate" :title="card.warning">{{ card.warning }}</div>
         <div class="mt-3 flex items-center gap-2">
           <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" :class="deltaPillClass(card.delta)">{{ formatDelta(card.delta) }}</span>
           <span class="text-[11px] text-muted">{{ tExt.vsPrev }}</span>
@@ -202,6 +203,7 @@ const summary = ref({
   net_sales_usd: 0,
   profit_usd: 0,
   profit_margin_pct: 0,
+  cost_missing_count: 0,
   order_count: 0,
   avg_ticket_usd: 0,
   sales_delta_pct: null,
@@ -256,6 +258,8 @@ const deltaPillClass = (value) => {
 
 // 四张 KPI 卡片的唯一数据源：模板只负责排版，避免四段复制粘贴走样
 const kpiCards = computed(() => {
+  const costMissing = Number(summary.value.cost_missing_count || 0);
+  const marginPct = summary.value.profit_margin_pct;
   const cards = [
   {
     key: "sales",
@@ -272,7 +276,10 @@ const kpiCards = computed(() => {
     key: "profit",
     label: tExt.value.profitPeriod,
     value: formatMoney(summary.value.profit_usd),
-    sub: `${formatNumber(summary.value.profit_margin_pct, 1)}% ${tExt.value.margin}`,
+    sub: marginPct == null ? `${tExt.value.margin}: —` : `${formatNumber(marginPct, 1)}% ${tExt.value.margin}`,
+    warning: costMissing > 0
+      ? localizeTemplate("Costo incompleto: {n} líneas; margen no calculado.", { n: costMissing })
+      : "",
     delta: summary.value.profit_delta_pct,
     icon: Wallet,
     barClass: "bg-success",

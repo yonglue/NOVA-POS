@@ -1599,7 +1599,10 @@ const priceAnomalyMessage = computed(() => {
   }
   const lines = priceAnomalyItems.value.map((item) => {
     const direction = Number(item.deviation_pct || 0) > 0 ? "+" : "";
-    return `${item.oem}: ${formatMoney(item.unit_price)} vs costo ${formatMoney(item.baseline_cost)} (${direction}${formatPercent(Number(item.deviation_pct || 0), 2)})`;
+    const tierNote = Array.isArray(item.above_tiers) && item.above_tiers.length
+      ? ` · ${item.above_tiers.join(" / ")}`
+      : "";
+    return `${item.oem}: ${formatMoney(item.unit_price)} vs costo ${formatMoney(item.baseline_cost)} (${direction}${formatPercent(Number(item.deviation_pct || 0), 2)})${tierNote}`;
   });
   return [priceAnomalyHeader.value, ...lines].filter(Boolean).join("\n");
 });

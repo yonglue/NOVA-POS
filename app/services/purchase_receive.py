@@ -98,7 +98,15 @@ def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[D
         unit_price = Decimal(str(item["unit_price"]))
         deviation_pct = ((unit_price - baseline) / baseline) * Decimal("100")
         sale_price = Decimal(str(part.price or 0.0))
-        above_sale = sale_price > 0 and unit_price > sale_price
+        tier_prices = [
+            ("Lista", sale_price),
+            ("Mayorista", Decimal(str(part.mayorista_price or 0.0))),
+            ("Especial", Decimal(str(part.taller_price or 0.0))),
+        ]
+        above_tiers = [
+            label for label, price in tier_prices if price > 0 and unit_price > price
+        ]
+        above_sale = bool(above_tiers)
         if abs(deviation_pct) < alert_pct and not above_sale:
             continue
 
@@ -112,6 +120,7 @@ def detect_price_anomalies(session: Session, receive_rows: List[Dict]) -> List[D
             "sale_price": float(sale_price),
             "deviation_pct": float(deviation_pct.quantize(Decimal("0.01"))),
             "above_sale": above_sale,
+            "above_tiers": above_tiers,
             "requires_admin": requires_admin,
         })
     return anomalies
@@ -135,7 +144,7 @@ def assert_price_anomalies(
             {
                 key: value
                 for key, value in anomaly.items()
-                if key not in {"unit_price", "baseline_cost", "sale_price", "deviation_pct", "above_sale"}
+                if key not in {"unit_price", "baseline_cost", "sale_price", "deviation_pct", "above_sale", "above_tiers"}
             }
             for anomaly in anomalies
         ]

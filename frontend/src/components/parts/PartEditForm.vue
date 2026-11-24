@@ -73,8 +73,6 @@ const categoryOptions = computed(() => {
 });
 
 const tExt = {
-  labelTierMayorista: "Precio Mayorista ($)",
-  labelTierEspecial: "Precio Especial ($)",
   labelTaxRate: "Tasa de IVA",
   taxRateStd: "16% (Estándar)",
   taxRateReduced: "8% (Reducido)",

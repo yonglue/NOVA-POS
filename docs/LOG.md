@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-24（全局毛利闭环复查）
+- 修复 `POST /api/parts/batch-price`：补齐 `custom_prices` 分支，按商品 id 精确更新；同时补上缺失的 `PriceAdjustmentLog` 导入。此前“修改选择”会走 `price + 0`，且日志创建处会抛 `NameError`。
+- 报表汇总统一成本缺失口径：`report_center`、Dashboard、Financial analytics 在存在未录成本行时 `margin` 返回 `null`，并返回 `cost_missing_count`；`gross_profit` 保留金额但页面提示“成本未完整录入”。
+- 报表导出同步：Excel/PDF 汇总中 `margin` 为 `null` 显示 `—`，并输出“未录成本行数”；PDF 不再把缺失值格式化成 `0.00%`。
+- 商品详情补齐 `Precio Especial`，批发价/特价未设置时回退标价并显示“Usa precio de lista”；移动端详情同步。移动端快速改价增加成本、毛利率与低于成本提示。
+- 采购收货 `above_sale` 改为同时比较标价、批发价、特价，异常消息标出受影响价格层。
+- 清理 `PartReadView` 残留 `formatMarginPct`、`PartEditForm` 未使用价格层标签，并更新过期的 e2e 注释。
+- 验证：全量 `pytest` 397 passed / 4 skipped；`npm run build`、`npm run ui:check` 通过；Playwright 验证 Dashboard/Reportes 成本缺失提示、商品详情特价回退。
+
 ## 2026-11-24（商品毛利口径闭环）
 - 明确 `Margen` 为“按标价的毛利率”：标签改为 `Margen bruto (precio de lista)`，公式说明同步写明 `(Precio − Costo) / Precio`；编辑表单、列表、详情统一使用同一口径。
 - 成本未录入（`cost_price <= 0`）不再显示 100% 毛利：后端 `profit_margin_pct` / `profit_usd` 返回 `None`，前端显示 `—`；新增 `app/services/margin.py` 与 `frontend/src/utils/margin.js` 作为单一事实来源。

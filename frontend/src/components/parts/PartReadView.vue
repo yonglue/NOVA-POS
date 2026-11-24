@@ -30,13 +30,6 @@ const parseImages = (imageUrlStr) => {
   }
   return [];
 };
-
-const formatMarginPct = (price, cost) => {
-  const p = Number(price) || 0;
-  const c = Number(cost) || 0;
-  if (p <= 0 || c <= 0) return null;
-  return +(((p - c) / p) * 100).toFixed(2);
-};
 </script>
 
 <template>
@@ -107,7 +100,19 @@ const formatMarginPct = (price, cost) => {
       <!-- 批发价 -->
       <div>
         <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Mayorista') }}</p>
-        <p class="font-mono font-bold text-primary">{{ formatMoney(part.mayorista_price) }}</p>
+        <p class="font-mono font-bold" :class="part.mayorista_price > 0 ? 'text-primary' : 'text-muted'">
+          {{ formatMoney(part.mayorista_price || part.price) }}
+        </p>
+        <p v-if="!part.mayorista_price" class="text-[10px] text-muted">{{ $tv('Usa precio de lista') }}</p>
+      </div>
+
+      <!-- 特价 -->
+      <div>
+        <p class="text-[11px] font-bold text-muted uppercase tracking-wider mb-1">{{ $tv('Precio Especial') }}</p>
+        <p class="font-mono font-bold" :class="part.taller_price > 0 ? 'text-primary' : 'text-muted'">
+          {{ formatMoney(part.taller_price || part.price) }}
+        </p>
+        <p v-if="!part.taller_price" class="text-[10px] text-muted">{{ $tv('Usa precio de lista') }}</p>
       </div>
 
       <!-- 库位 -->

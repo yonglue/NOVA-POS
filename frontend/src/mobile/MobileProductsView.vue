@@ -230,8 +230,20 @@
           <div class="bg-surface rounded-xl border border-line overflow-hidden">
             <h3 class="text-[11px] font-bold text-muted uppercase p-3 bg-surface-raised border-b border-line">{{ labels.specialPrices }}</h3>
             <div class="divide-y divide-line">
-              <div class="p-3 flex justify-between text-xs"><span class="font-bold text-primary">{{ labels.taller }}</span><span class="font-mono font-bold text-info">{{ formatMoney(selectedPart.taller_price) }}</span></div>
-              <div class="p-3 flex justify-between text-xs"><span class="font-bold text-primary">{{ labels.mayor }}</span><span class="font-mono font-bold text-success">{{ formatMoney(selectedPart.mayorista_price) }}</span></div>
+              <div class="p-3 flex justify-between text-xs">
+                <span class="font-bold text-primary">{{ labels.taller }}</span>
+                <span class="text-right">
+                  <span class="font-mono font-bold" :class="selectedPart.taller_price > 0 ? 'text-info' : 'text-muted'">{{ formatMoney(selectedPart.taller_price || selectedPart.price) }}</span>
+                  <span v-if="!selectedPart.taller_price" class="block text-[9px] text-muted">{{ labels.usesList }}</span>
+                </span>
+              </div>
+              <div class="p-3 flex justify-between text-xs">
+                <span class="font-bold text-primary">{{ labels.mayor }}</span>
+                <span class="text-right">
+                  <span class="font-mono font-bold" :class="selectedPart.mayorista_price > 0 ? 'text-success' : 'text-muted'">{{ formatMoney(selectedPart.mayorista_price || selectedPart.price) }}</span>
+                  <span v-if="!selectedPart.mayorista_price" class="block text-[9px] text-muted">{{ labels.usesList }}</span>
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -251,6 +263,17 @@
           </div>
           <label class="mb-1.5 block text-xs font-bold text-muted">{{ labels.priceLabel }}</label>
           <input v-model.number="priceDraft" type="number" min="0" step="0.01" inputmode="decimal" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-3 font-mono text-lg font-bold text-primary outline-none focus:border-accent" />
+          <div v-if="hasPermission('data:cost_view')" class="mt-3 rounded-xl border border-line bg-surface-raised p-3 text-xs">
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-muted">{{ labels.costLabel }}</span>
+              <span class="font-mono font-bold">{{ formatMoney(selectedPart?.cost_price) }}</span>
+            </div>
+            <div v-if="hasPermission('data:profit_view')" class="mt-1 flex items-center justify-between gap-3">
+              <span class="text-muted">{{ labels.marginLabel }}</span>
+              <span class="font-mono font-bold" :class="draftMargin === '—' ? 'text-muted' : draftBelowCost ? 'text-danger' : 'text-success'">{{ draftMargin }}</span>
+            </div>
+            <p v-if="draftBelowCost" class="mt-1 font-bold text-danger">{{ labels.belowCost }}</p>
+          </div>
           <div class="mt-5 flex gap-2">
             <button @click="closePriceEditor" class="flex-1 rounded-xl bg-surface-muted py-3 text-sm font-bold text-secondary active:scale-95">{{ labels.cancel }}</button>
             <button @click="savePrice" data-license-write :disabled="isSavingPrice" class="flex-1 rounded-xl bg-accent py-3 text-sm font-bold text-white active:scale-95 disabled:opacity-50">{{ isSavingPrice ? '...' : labels.save }}</button>
@@ -271,6 +294,7 @@
 
 <script setup>
 import { formatMoney, formatNumber } from "../utils/money";
+import { grossMarginPct, formatGrossMarginPct } from "../utils/margin";
 import { useI18n, localizeReactive, localize, localizeTemplate } from "../composables/useI18n";
 const { t, currentLang } = useI18n();
 import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue';
@@ -293,6 +317,7 @@ const labels = localizeReactive({
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
   newProduct: "Nuevo Producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   photoUpload: "Tomar Foto / Subir", oem: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
+  marginLabel: "Margen bruto", belowCost: "Precio por debajo del costo", usesList: "Usa precio de lista",
   binLocation: "Ubicación", priceLabel: "Precio Venta ($)", costLabel: "Costo ($)", tallerLabel: "Precio Especial ($)", mayorLabel: "Mayorista ($)",
   regular: "Regular", taller: "Especial", mayor: "Mayor", general: "GENERAL",
   images: "Imágenes", productImage: "Imagen del producto", newImage: "Nueva", addImage: "Añadir",
@@ -452,6 +477,13 @@ const firstImage = computed(() => {
 const showPriceEditor = ref(false);
 const priceDraft = ref(0);
 const isSavingPrice = ref(false);
+const draftMargin = computed(() =>
+  formatGrossMarginPct(grossMarginPct(priceDraft.value, selectedPart.value?.cost_price)),
+);
+const draftBelowCost = computed(() => {
+  const cost = Number(selectedPart.value?.cost_price) || 0;
+  return cost > 0 && Number(priceDraft.value) < cost;
+});
 
 const openPriceEditor = () => {
   if (!selectedPart.value) return;
