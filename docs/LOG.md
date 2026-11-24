@@ -16,6 +16,7 @@
 - 导出合并：`PartsView` 的低库存/全量两个按钮合并为一个，`ExportDialog` 增加“范围：全部商品 / 仅低库存”。
 - 会话改为“关窗即退”：token、当前用户、登录标记从 `localStorage` 改 `sessionStorage`；刷新保留，新窗口/新标签页必须重新登录；旧 `localStorage` 只清不读。E2E 取 token 同步改 `sessionStorage`。
 - 验证：`npm run build`、`npm run ui:check` 通过；Playwright 1920×1080 实测侧边栏展开/收起左边缘 252/96px、内容宽度 1792px；Cartera 日期控件 0、Summary 1；刷新保持登录、新标签页回登录页。
+- 提交 `3289885`。
 - 未完成：Windows 安装包需重打；print-agent、PG 密码预检等 P0/P1 安装器项仍按 `docs/BACKLOG.md` 排队。
 
 ## 2026-11-24（Windows 4.11.1 安装包交付验收 + 字体路径修复 + 待办清单）
