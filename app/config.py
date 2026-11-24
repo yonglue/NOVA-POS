@@ -5,9 +5,13 @@ from pathlib import Path
 
 # 判断是否为 PyInstaller 打包后的运行环境
 if getattr(sys, 'frozen', False):
-    # 打包后：数据存在 exe 旁边，资源在临时目录
+    # 打包后：数据存在 exe 旁边；assets 由安装器放到 exe 同级（不在 _internal 里），
+    # 优先用同级 assets，缺失时再回退到 PyInstaller 的 _MEIPASS（兼容把 assets 打进包的构建）。
     TK_BASE_DIR = Path(sys.executable).parent
-    TK_RESOURCE_DIR = Path(sys._MEIPASS)
+    if (TK_BASE_DIR / "assets" / "fonts" / "NotoSans-Regular.ttf").is_file():
+        TK_RESOURCE_DIR = TK_BASE_DIR
+    else:
+        TK_RESOURCE_DIR = Path(sys._MEIPASS)
 else:
     # 开发环境：全部在项目根目录
     TK_BASE_DIR = Path(os.getenv('TK_DESKTOP_DATA_DIR', Path(__file__).resolve().parent.parent))
