@@ -1,6 +1,6 @@
 // src/composables/useAuth.js
 //
-// 登录 / 登出 / 重置管理员密码 / 首次初始化系统，以及登录态在 localStorage 中的持久化。
+// 登录 / 登出 / 重置管理员密码 / 首次初始化系统；登录态存 sessionStorage（关窗即退）。
 
 import { ref } from "vue";
 import {
@@ -9,6 +9,7 @@ import {
   clearAuthStorage,
   getToken,
   setToken,
+  authStorage,
   AUTH_CURRENT_USER_KEY,
   AUTH_EXPIRED_EVENT,
   AUTH_LOGGED_IN_KEY,
@@ -20,7 +21,7 @@ const EMPTY_USER = { username: "", role: "staff", permissions: [] };
 
 function readStoredUser() {
   try {
-    const stored = localStorage.getItem(AUTH_CURRENT_USER_KEY);
+    const stored = authStorage.getItem(AUTH_CURRENT_USER_KEY);
     if (stored) {
       const parsed = JSON.parse(stored);
       return {
@@ -35,7 +36,7 @@ function readStoredUser() {
   return { ...EMPTY_USER };
 }
 
-const hadLoggedInFlag = localStorage.getItem(AUTH_LOGGED_IN_KEY) === "true";
+const hadLoggedInFlag = authStorage.getItem(AUTH_LOGGED_IN_KEY) === "true";
 const hasSession = hadLoggedInFlag && !!getToken();
 if (!hasSession) {
   clearAuthStorage();
@@ -44,7 +45,7 @@ if (!hasSession) {
 
 const isLoggedIn = ref(hasSession);
 const currentAdminUser = ref(
-  hasSession ? localStorage.getItem(AUTH_USERNAME_KEY) || "" : "",
+  hasSession ? authStorage.getItem(AUTH_USERNAME_KEY) || "" : "",
 );
 const currentUserObj = ref(hasSession ? readStoredUser() : { ...EMPTY_USER });
 
@@ -135,9 +136,9 @@ export function useAuth() {
         };
 
         setToken(data.access_token);
-        localStorage.setItem(AUTH_LOGGED_IN_KEY, "true");
-        localStorage.setItem(AUTH_USERNAME_KEY, data.username);
-        localStorage.setItem(AUTH_CURRENT_USER_KEY, JSON.stringify(userData));
+        authStorage.setItem(AUTH_LOGGED_IN_KEY, "true");
+        authStorage.setItem(AUTH_USERNAME_KEY, data.username);
+        authStorage.setItem(AUTH_CURRENT_USER_KEY, JSON.stringify(userData));
 
         currentAdminUser.value = data.username;
         currentUserObj.value = userData;
@@ -177,8 +178,8 @@ export function useAuth() {
       };
       currentAdminUser.value = userData.username;
       currentUserObj.value = userData;
-      localStorage.setItem(AUTH_USERNAME_KEY, userData.username);
-      localStorage.setItem(AUTH_CURRENT_USER_KEY, JSON.stringify(userData));
+      authStorage.setItem(AUTH_USERNAME_KEY, userData.username);
+      authStorage.setItem(AUTH_CURRENT_USER_KEY, JSON.stringify(userData));
       return true;
     } catch (e) {
       return false;

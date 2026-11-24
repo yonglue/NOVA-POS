@@ -2,6 +2,10 @@
 <template>
   <BaseModal :visible="visible" :title="title || labels.title" size="md" @close="$emit('cancel')">
     <div class="space-y-5">
+      <div v-if="showScope && scopeOptions.length">
+        <label class="block text-xs font-medium text-muted mb-2">{{ labels.scopeLabel }}</label>
+        <BaseSelect v-model="scope" :options="scopeOptions" />
+      </div>
       <div>
         <label class="block text-xs font-medium text-muted mb-2">{{ labels.langLabel }}</label>
         <BaseSelect v-model="lang" :options="langOptions" />
@@ -53,11 +57,15 @@ const props = defineProps({
   defaultFormat: { type: String, default: "xlsx" },
   allowCsv: { type: Boolean, default: true },
   allowedFormats: { type: Array, default: () => ["xlsx", "csv", "pdf"] },
+  showScope: { type: Boolean, default: false },
+  scopeOptions: { type: Array, default: () => [] },
+  defaultScope: { type: String, default: "all" },
 });
 const emit = defineEmits(["cancel", "confirm"]);
 
 const lang = ref(props.defaultLang);
 const format = ref(props.defaultFormat);
+const scope = ref(props.defaultScope);
 
 watch(
   () => props.visible,
@@ -65,6 +73,7 @@ watch(
     if (v) {
       lang.value = props.defaultLang;
       format.value = props.defaultFormat;
+      scope.value = props.defaultScope;
     }
   },
 );
@@ -98,6 +107,7 @@ const formatHint = computed(() => {
 const labels = computed(() =>
   localize({
     title: "Exportar datos",
+    scopeLabel: "Alcance del archivo",
     langLabel: "Idioma del archivo",
     formatLabel: "Formato",
     formatHint: formatHint.value,
@@ -113,6 +123,6 @@ const langOptions = [
 ];
 
 function confirm() {
-  emit("confirm", { lang: lang.value, format: format.value });
+  emit("confirm", { lang: lang.value, format: format.value, scope: scope.value });
 }
 </script>

@@ -4,63 +4,25 @@
   审批只进 Finanzas 利润表；实际付款才进 Caja 现金/银行渠道。
 -->
 <template>
-  <div class="space-y-6 max-w-[96rem] mx-auto pb-12">
-    <!-- 操作栏 -->
-    <div
-      class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-3"
-    >
-      <div class="flex items-center gap-3">
-        <div
-          class="w-9 h-9 rounded-lg bg-accent-soft border border-accent/25 flex items-center justify-center text-accent"
-        >
-          <Wallet :size="18" />
-        </div>
-        <div>
-          <h2 class="text-sm font-black text-primary">{{ t.menu.payroll }}</h2>
-          <p class="text-[11px] text-muted">{{ $tv('Perfiles, conceptos, costos, aprobación y pagos por empleado.') }}</p>
-        </div>
-      </div>
-      <AppButton
-        v-if="canManage && viewMode === 'periods'"
-        variant="primary"
-        size="md"
-        :icon="Plus"
-        write-action
-        data-testid="payroll-create-btn"
-        @click="openCreate"
-      >{{ $tv('Nuevo período') }}</AppButton>
-    </div>
-
-    <div class="flex items-center justify-between gap-3 flex-wrap">
-      <div class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface p-1 shadow-xs">
-        <button
-          type="button"
-          data-testid="payroll-tab-periods"
-          class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
-          :class="viewMode === 'periods' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
-          @click="switchView('periods')"
-        >{{ $tv('Períodos') }}</button>
-        <button
-          type="button"
-          data-testid="payroll-tab-profiles"
-          class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
-          :class="viewMode === 'profiles' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
-          @click="switchView('profiles')"
-        >{{ $tv('Perfiles salariales') }}</button>
-        <button
-          type="button"
-          data-testid="payroll-tab-employees"
-          class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
-          :class="viewMode === 'employees' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
-          @click="switchView('employees')"
-        >{{ $tv('Empleados') }}</button>
-        <button
-          type="button"
-          data-testid="payroll-tab-concepts"
-          class="px-3 py-1.5 rounded-md text-xs font-bold transition-colors"
-          :class="viewMode === 'concepts' ? 'bg-accent text-white' : 'text-secondary hover:bg-surface-raised'"
-          @click="switchView('concepts')"
-        >{{ $tv('Conceptos') }}</button>
+  <div class="w-full min-w-0 space-y-6">
+    <!-- 视图切换与主操作：与 Compras / Gastos 同级页面同构 -->
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <AppSegmented
+          :model-value="viewMode"
+          :items="payrollTabs"
+          size="md"
+          @update:model-value="switchView"
+        />
+        <AppButton
+          v-if="canManage && viewMode === 'periods'"
+          variant="primary"
+          size="md"
+          :icon="Plus"
+          write-action
+          data-testid="payroll-create-btn"
+          @click="openCreate"
+        >{{ $tv('Nuevo período') }}</AppButton>
       </div>
       <p class="text-[11px] text-muted">
         {{ $tv('Aprobación = costo en Finanzas; pago = salida de caja o banco.') }}
@@ -563,6 +525,7 @@ import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import PayrollProfilesView from "./PayrollProfilesView.vue";
 import EmployeesView from "./EmployeesView.vue";
 import PayrollConceptsView from "./PayrollConceptsView.vue";
@@ -596,6 +559,13 @@ const canManage = computed(() => hasPermission("payroll:manage"));
 const canApprove = computed(() => hasPermission("payroll:approve"));
 const canPay = computed(() => hasPermission("payroll:pay"));
 const canManageUsers = computed(() => hasPermission("users:manage"));
+
+const payrollTabs = computed(() => [
+  { value: "periods", label: localize("Períodos"), testId: "payroll-tab-periods" },
+  { value: "profiles", label: localize("Perfiles salariales"), testId: "payroll-tab-profiles" },
+  { value: "employees", label: localize("Empleados"), testId: "payroll-tab-employees" },
+  { value: "concepts", label: localize("Conceptos"), testId: "payroll-tab-concepts" },
+]);
 
 const viewMode = ref(
   ["periods", "profiles", "employees", "concepts"].includes(props.initialTab)

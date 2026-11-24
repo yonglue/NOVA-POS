@@ -13,7 +13,7 @@ async function login(page) {
   await page.goto('/')
   
   // 强制清空本地存储，防止残留 Token 直接跳过登录
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
   await page.reload()
 
   const passwordInput = page.locator('input[type="password"]')
@@ -97,7 +97,7 @@ test('Nómina 建期弹窗可勾选员工', async ({ page }) => {
 
   // 建两个员工并配置薪资，验证建期弹窗按日期列出并默认全选。
   const seeded = await page.evaluate(async () => {
-    const token = localStorage.getItem('tostiyk_token')
+    const token = sessionStorage.getItem('tostiyk_token')
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
     const api = async (path, method = 'GET', body) => {
       const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined })

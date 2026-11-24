@@ -1,6 +1,6 @@
 <!-- src/components/ProcurementCenterView.vue -->
 <template>
-  <div class="space-y-6 w-full max-w-[96rem] mx-auto pb-24">
+  <div class="w-full min-w-0 space-y-6">
 
     <!-- 一级导航：统一使用 AppSegmented，与 Inventarios / Clientes 的二级 tab 对齐 -->
     <div class="flex items-center justify-between gap-3 flex-wrap">

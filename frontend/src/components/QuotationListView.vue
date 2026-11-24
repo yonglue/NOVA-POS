@@ -1,30 +1,18 @@
 <template>
-  <div class="space-y-6 w-full pb-24">
+  <div class="w-full min-w-0 space-y-6">
     <!-- 顶部 Tab 切换 -->
-    <div class="flex items-center gap-2 border-b border-line pb-px">
-      <button
-        @click="activeTab = 'pending'"
-        :class="[
-          'px-6 py-3 text-sm font-bold border-b-2 transition-colors cursor-pointer',
-          activeTab === 'pending' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary'
-        ]"
-      >
-        {{ $tv('Cotizaciones Pendientes') }}
-      </button>
-      <button
-        @click="activeTab = 'history'"
-        :class="[
-          'px-6 py-3 text-sm font-bold border-b-2 transition-colors cursor-pointer',
-          activeTab === 'history' ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary'
-        ]"
-      >
-        {{ $tv('Historial Completado') }}
-      </button>
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <AppSegmented
+        :model-value="activeTab"
+        :items="quotationTabs"
+        size="md"
+        @update:model-value="onTabChange"
+      />
     </div>
 
     <!-- 数据表格区 -->
     <div class="space-y-4">
-      <div class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap justify-between items-center gap-3">
+      <div class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center gap-3">
         <div class="w-full md:w-72">
           <BaseSearchInput
             v-model="searchQuery"
@@ -32,6 +20,7 @@
           />
         </div>
         <BaseDateRange
+          v-if="activeTab === 'history'"
           v-model:start-date="quoteStart"
           v-model:end-date="quoteEnd"
           test-id="quotation-date-range"
@@ -168,6 +157,7 @@ import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 const { currentLang } = useI18n();
 
@@ -192,6 +182,21 @@ const quotations = ref([]);
 const searchQuery = ref("");
 const quoteStart = ref("");
 const quoteEnd = ref("");
+
+const quotationTabs = computed(() => [
+  { value: "pending", label: localize("Cotizaciones Pendientes"), testId: "quotation-tab-pending" },
+  { value: "history", label: localize("Historial Completado"), testId: "quotation-tab-history" },
+]);
+
+const onTabChange = (tab) => {
+  if (tab === activeTab.value) return;
+  activeTab.value = tab;
+  if (tab === "pending") {
+    quoteStart.value = "";
+    quoteEnd.value = "";
+    fetchQuotations();
+  }
+};
 
 const columns = computed(() => [
   { key: "quotation_no", label: localize("Nro. Cotización"), headerClass: "px-3 w-36", cellClass: "px-3 whitespace-nowrap" },

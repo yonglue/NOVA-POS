@@ -1,6 +1,6 @@
 <!-- src/components/PartsView.vue -->
 <template>
-  <div class="space-y-6 max-w-[96rem] mx-auto pb-24">
+  <div class="w-full min-w-0 space-y-6">
     <!-- 操作工具栏 -->
     <div class="bg-surface p-3 md:p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-4">
       <!-- 左侧：搜索与筛选 -->
@@ -38,10 +38,6 @@
           />
         </div>
 
-        <!-- 日期筛选 -->
-        <div class="shrink-0 max-w-xs">
-          <BaseDateRange v-model:start-date="startDate" v-model:end-date="endDate" />
-        </div>
       </div>
 
       <!-- 右侧：操作按钮 -->
@@ -57,11 +53,7 @@
           {{ tExt.batchDelete }} ({{ selectedIds.length }})
         </AppButton>
 
-        <AppButton variant="secondary" size="md" :icon="AlertTriangle" @click="openExportDialog('low')">
-          {{ tExt.lowStockList }}
-        </AppButton>
-
-        <AppButton variant="secondary" size="md" :icon="Download" @click="openExportDialog('all')">
+        <AppButton variant="secondary" size="md" :icon="Download" @click="openExportDialog()">
           {{ tExt.exportData }}
         </AppButton>
 
@@ -318,9 +310,11 @@
 
     <ExportDialog
       :visible="exportDialogVisible"
-      :title="exportDialogMode === 'low' ? $tv('Lista de bajo stock') : ''"
       :default-lang="exportLang"
       default-format="xlsx"
+      show-scope
+      :scope-options="exportScopeOptions"
+      default-scope="all"
       @cancel="exportDialogVisible = false"
       @confirm="handleExportConfirm"
     />
@@ -351,12 +345,11 @@ import BaseModal from "./ui/BaseModal.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
-import BaseDateRange from "./ui/BaseDateRange.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download, AlertTriangle } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -376,15 +369,17 @@ const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 const { exportPartsExcel, exportLowStock } = useExports();
 const exportDialogVisible = ref(false);
-const exportDialogMode = ref("all");
 const exportLang = computed(() => getLanguage());
-const openExportDialog = (mode = "all") => {
-  exportDialogMode.value = mode;
+const exportScopeOptions = computed(() => [
+  { label: tExt.value.exportAll, value: "all" },
+  { label: tExt.value.lowStockList, value: "low" },
+]);
+const openExportDialog = () => {
   exportDialogVisible.value = true;
 };
-const handleExportConfirm = ({ lang, format }) => {
+const handleExportConfirm = ({ lang, format, scope }) => {
   exportDialogVisible.value = false;
-  if (exportDialogMode.value === "low") {
+  if (scope === "low") {
     exportLowStock({ lang, format });
     return;
   }
@@ -400,8 +395,6 @@ const normalizeUnit = (unit) => {
 
 // --- 状态数据 ---
 const pageSize = 20;
-const startDate = ref("");
-const endDate = ref("");
 const currentPage = ref(1);
 const jumpPageInput = ref(1);
 const selectedIds = ref([]);
@@ -431,7 +424,8 @@ const fetchManagedData = async () => {
 const tExt = computed(() => {
   return localize({
     exportData: "Exportar",
-    lowStockList: "Lista de bajo stock",
+    exportAll: "Todos los productos",
+    lowStockList: "Solo bajo stock",
     allBrands: "Todas las Marcas",
     allCategories: "Todas las Categorías",
     batchDelete: "Eliminar",
@@ -456,8 +450,6 @@ const SEARCH_FIELDS = ["oem", "name", "brand", "category", "cross_references", "
 
 const filteredParts = computed(() => {
   let result = props.partsList || [];
-  if (startDate.value) result = result.filter((p) => p.timestamp && p.timestamp.slice(0, 10) >= startDate.value);
-  if (endDate.value) result = result.filter((p) => p.timestamp && p.timestamp.slice(0, 10) <= endDate.value);
 
   result = result.filter((i) => {
     const matchBrand = props.selectedBrand === "ALL" || i.brand === props.selectedBrand;

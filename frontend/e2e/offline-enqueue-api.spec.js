@@ -11,7 +11,7 @@ if (!PASSWORD) {
 
 async function login(page) {
   await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
   await page.reload()
   const pw = page.locator('input[type="password"]')
   await expect(pw).toBeVisible({ timeout: 10_000 })

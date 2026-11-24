@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-6 max-w-[96rem] mx-auto pb-24">
+  <div class="w-full min-w-0 space-y-6">
     <!-- 页面标题 -->
 
     <!-- 3 个核心 Tab -->

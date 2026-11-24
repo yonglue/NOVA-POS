@@ -1,88 +1,17 @@
 <template>
-  <div class="space-y-2">
+  <div class="w-full min-w-0 space-y-6">
 
 
     <div class="pb-2">
-      <nav class="flex flex-wrap gap-2" aria-:label="$tv('Product and inventory sections')">
-        <button
-          v-if="canViewParts"
-          type="button"
-          data-testid="product-inventory-tab-products"
-          :aria-current="activeSection === 'products' ? 'page' : undefined"
-          @click="activeSection = 'products'"
-          :class="tabClass('products')"
-        >
-          {{ $tv("Productos") }}
-        </button>
-        <button
-          v-if="canViewParts"
-          type="button"
-          data-testid="product-inventory-tab-ledger"
-          :aria-current="activeSection === 'ledger' ? 'page' : undefined"
-          @click="activeSection = 'ledger'"
-          :class="tabClass('ledger')"
-        >
-          {{ $tv("Existencias") }}
-        </button>
-        <button
-          v-if="canManageAudit"
-          type="button"
-          data-testid="product-inventory-tab-audit"
-          :aria-current="activeSection === 'audit' ? 'page' : undefined"
-          @click="activeSection = 'audit'"
-          :class="tabClass('audit')"
-        >
-          {{ $tv("Ajustes de Cantidad") }}
-        </button>
-        
-        <button
-          v-if="canManageInventory"
-          type="button"
-          :aria-current="activeSection === 'price-adjust' ? 'page' : undefined"
-          @click="activeSection = 'price-adjust'"
-          :class="tabClass('price-adjust')"
-        >
-          {{ $tv("Ajustes de Precios") }}
-        </button>
-        <button
-          v-if="canViewParts"
-          type="button"
-          :aria-current="activeSection === 'categories' ? 'page' : undefined"
-          @click="activeSection = 'categories'"
-          :class="tabClass('categories')"
-        >
-          {{ $tv("Departamentos") }}
-        </button>
-        <button
-          v-if="canViewParts"
-          type="button"
-          :aria-current="activeSection === 'units' ? 'page' : undefined"
-          @click="activeSection = 'units'"
-          :class="tabClass('units')"
-        >
-          {{ $tv("Unidades") }}
-        </button>
-<button
-          v-if="canViewTransactions"
-          type="button"
-          data-testid="nav-transactions"
-          :aria-current="activeSection === 'transactions' ? 'page' : undefined"
-          @click="activeSection = 'transactions'"
-          :class="tabClass('transactions')"
-        >
-          {{ $tv("Movimientos") }}
-        </button>
-        <button
-          v-if="canManageAudit"
-          type="button"
-          data-testid="product-inventory-tab-history"
-          :aria-current="activeSection === 'history' ? 'page' : undefined"
-          @click="activeSection = 'history'"
-          :class="tabClass('history')"
-        >
-          {{ $tv("Historial") }}
-        </button>
-      </nav>
+      <div class="w-full min-w-0 overflow-x-auto">
+        <AppSegmented
+          :model-value="activeSection"
+          :items="inventoryTabs"
+          size="md"
+          :aria-label="$tv('Product and inventory sections')"
+          @update:model-value="activeSection = $event"
+        />
+      </div>
     </div>
 
     <PartsView
@@ -160,14 +89,16 @@ import { apiFetch } from "../utils/api";
 import CategoriesView from "./parts/CategoriesView.vue";
 import UnitsView from "./parts/UnitsView.vue";
 import PriceAdjustView from "./parts/PriceAdjustView.vue";
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { usePermissions } from '../composables/usePermissions';
+import { localize } from '../composables/useI18n';
 import BatchInventoryModal from './BatchInventoryModal.vue';
 import InventoryAuditView from './InventoryAuditView.vue';
 import InventoryHistoryView from './InventoryHistoryView.vue';
 import InventoryStockLedger from './InventoryStockLedger.vue';
 import PartsView from './PartsView.vue';
 import TransactionsView from './TransactionsView.vue';
+import AppSegmented from './ui/AppSegmented.vue';
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -204,6 +135,31 @@ const canAdjustStock =
 const canManageAudit = hasPermission('parts:view') && canAdjustStock;
 const canViewTransactions = hasPermission('transactions:history');
 
+const inventoryTabs = computed(() => {
+  const items = [];
+  if (canViewParts) {
+    items.push({ value: 'products', label: localize('Productos'), testId: 'product-inventory-tab-products' });
+    items.push({ value: 'ledger', label: localize('Existencias'), testId: 'product-inventory-tab-ledger' });
+  }
+  if (canManageAudit) {
+    items.push({ value: 'audit', label: localize('Ajustes de Cantidad'), testId: 'product-inventory-tab-audit' });
+  }
+  if (canManageInventory) {
+    items.push({ value: 'price-adjust', label: localize('Ajustes de Precios'), testId: 'product-inventory-tab-price-adjust' });
+  }
+  if (canViewParts) {
+    items.push({ value: 'categories', label: localize('Departamentos'), testId: 'product-inventory-tab-categories' });
+    items.push({ value: 'units', label: localize('Unidades'), testId: 'product-inventory-tab-units' });
+  }
+  if (canViewTransactions) {
+    items.push({ value: 'transactions', label: localize('Movimientos'), testId: 'nav-transactions' });
+  }
+  if (canManageAudit) {
+    items.push({ value: 'history', label: localize('Historial'), testId: 'product-inventory-tab-history' });
+  }
+  return items;
+});
+
 const categoriesList = ref([]);
 const fetchCategories = async () => {
   try {
@@ -235,13 +191,6 @@ const handleBatchSubmitted = () => {
   emit('refresh-data');
   if (canViewTransactions) emit('load-transactions');
 };
-
-const tabClass = (section) => [
-  'border rounded-lg px-4 py-2 text-sm font-bold transition-all mx-1',
-  activeSection.value === section
-    ? 'border-accent text-accent bg-accent/5 shadow-sm'
-    : 'border-transparent text-muted hover:text-primary hover:bg-surface-raised',
-];
 
 const openTransactions = () => {
   activeSection.value = 'transactions';

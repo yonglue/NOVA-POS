@@ -1,7 +1,7 @@
 <!-- src/components/InventoryAuditView.vue -->
 <template>
   <!-- 复刻 Ajustes de Precios 的外层容器 -->
-  <div class="space-y-4 max-w-[96rem] mx-auto pb-24 relative">
+  <div class="w-full min-w-0 space-y-6 relative">
     
     <!-- 纯表格区域 -->
     <div class="bg-surface rounded-xl border border-line shadow-xs overflow-x-auto">

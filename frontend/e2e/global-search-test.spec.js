@@ -8,7 +8,7 @@ const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 
 async function login(page) {
   await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
   await page.reload()
   await page.locator('input[type="password"]').fill(PASSWORD)
   await page.locator('form input:not([type="password"])').first().fill(USERNAME)

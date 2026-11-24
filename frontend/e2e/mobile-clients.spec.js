@@ -8,7 +8,7 @@ const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 
 async function login(page) {
   await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
   await page.evaluate(() => localStorage.setItem('tostiyk_lang', 'es'))
   await page.reload()
   await page.locator('input[type="password"]').fill(PASSWORD)
@@ -22,7 +22,7 @@ test('编辑客户核心测试', async ({ page, request }) => {
   
   // 1. 登录
   await login(page)
-  const token = await page.evaluate(() => localStorage.getItem('tostiyk_token'))
+  const token = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'))
 
   // 2. 用 API 先造一个客户，避免 UI 输入带来的干扰
   const createRes = await request.post(`${API_BASE}/api/clients`, {

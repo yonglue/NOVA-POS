@@ -32,7 +32,7 @@
       <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header
           v-if="activeTab !== 'pos'"
-          class="h-16 bg-surface/30 backdrop-blur-md border-b border-line/20 px-6 flex items-center justify-between shrink-0 z-40 transition-all"
+          class="h-16 bg-surface/30 backdrop-blur-md border-b border-line/20 px-4 md:px-6 xl:px-8 flex items-center justify-between shrink-0 z-40 transition-all"
         >
           <div class="flex items-center space-x-4">
             <button
@@ -137,9 +137,10 @@
         <main
           ref="mainScrollRef"
           :key="currentLang"
-          class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6"
+          class="flex-1 overflow-y-auto"
           @scroll="handleScroll"
         >
+          <div class="w-full p-4 md:p-6 xl:p-8 pb-24 space-y-6">
           <DashboardView
             v-if="activeTab === 'dashboard'"
             :stats="stats"
@@ -267,7 +268,7 @@
             @export-clients="exportClientsExcel"
             @download-db="downloadDatabaseBackup"
           />
-
+          </div>
         </main>
 
         <Transition name="fade">

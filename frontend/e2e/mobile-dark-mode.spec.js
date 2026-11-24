@@ -7,7 +7,7 @@ const PASSWORD = process.env.PW_ADMIN_PASS
 
 async function login(page) {
   await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
   await page.evaluate(() => localStorage.setItem('tostiyk_lang', 'es'))
   await page.reload()
   await page.locator('input[type="password"]').fill(PASSWORD)

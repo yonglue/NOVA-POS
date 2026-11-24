@@ -3,7 +3,7 @@
 // 库存/客户/流水/报价/看板数据与取数函数。
 
 import { computed, ref } from "vue";
-import { apiFetch, AUTH_CURRENT_USER_KEY } from "../utils/api";
+import { apiFetch, AUTH_CURRENT_USER_KEY, authStorage } from "../utils/api";
 import { getAllParts, putParts } from "../offline/db";
 
 const bcvRate = ref(36.5);
@@ -32,10 +32,10 @@ async function safeJson(url) {
   }
 }
 
-// 🌟 辅助函数：从 localStorage 检查当前用户是否具备指定权限
+// 🌟 辅助函数：从 sessionStorage（关窗即退）检查当前用户权限
 const checkUserPermission = (permKey) => {
   try {
-    const stored = localStorage.getItem(AUTH_CURRENT_USER_KEY);
+    const stored = authStorage.getItem(AUTH_CURRENT_USER_KEY);
     if (!stored) return false;
     const user = JSON.parse(stored);
     const role = user.role || "staff";

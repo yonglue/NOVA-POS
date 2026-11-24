@@ -1,6 +1,6 @@
 <!-- src/components/FmcgWalletView.vue -->
 <template>
-  <div class="space-y-6 w-full pb-24">
+  <div class="w-full min-w-0 space-y-6">
 
     <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
       <div class="lg:col-span-3 space-y-4">
@@ -28,10 +28,6 @@
                 ]"
               />
             </div>
-            <BaseDateRange
-              v-model:start-date="walletStartDate"
-              v-model:end-date="walletEndDate"
-            />
           </div>
           <div class="flex items-center gap-3 shrink-0">
             <button
@@ -83,8 +79,13 @@
           "
           class="bg-surface rounded-xl border border-line/80 shadow-xs overflow-hidden"
         >
-          <div class="px-6 py-4 border-b border-line">
+          <div class="px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
             <h3 class="text-sm font-bold text-primary">{{ ledgerLabel }}</h3>
+            <BaseDateRange
+              v-model:start-date="walletStartDate"
+              v-model:end-date="walletEndDate"
+              size="sm"
+            />
           </div>
           <BaseTable
             :columns="ledgerColumns"

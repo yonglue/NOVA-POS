@@ -7,7 +7,7 @@ const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 
 async function login(page) {
   await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
   await page.reload()
   await page.locator('input[type="password"]').fill(PASSWORD)
   await page.locator('form input:not([type="password"])').first().fill(USERNAME)
@@ -19,7 +19,7 @@ test.describe('采购收货 B2', () => {
   test('创建采购单并收货入库，验证状态变化', async ({ page, request }) => {
     await login(page)
     
-    const token = await page.evaluate(() => localStorage.getItem('tostiyk_token'))
+    const token = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'))
     const authHeader = { Authorization: `Bearer ${token}` }
     
     // 1. 准备供应商

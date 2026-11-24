@@ -20,18 +20,32 @@ export const AUTH_LOGGED_IN_KEY = "tostiyk_logged_in";
 export const AUTH_USERNAME_KEY = "tostiyk_username";
 export const AUTH_CURRENT_USER_KEY = "tostiyk_current_user";
 
+// 登录态放 sessionStorage：刷新保留，关闭窗口/标签页即清空，实现“关窗即退”。
+// 仍保留 localStorage 作为旧版本迁移兼容；读写只认 sessionStorage。
+export const authStorage =
+  typeof sessionStorage !== "undefined" ? sessionStorage : localStorage;
+
 /** 401 复核失败后广播；useAuth 监听后把 isLoggedIn 置 false，显示登录页 */
 export const AUTH_EXPIRED_EVENT = "tostiyk:auth-expired";
 
 const AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/reset-admin"];
 
-export const getToken = () => localStorage.getItem(AUTH_TOKEN_KEY) || "";
+export const getToken = () => authStorage.getItem(AUTH_TOKEN_KEY) || "";
 
 export const setToken = (token) => {
-  if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+  if (token) authStorage.setItem(AUTH_TOKEN_KEY, token);
+  // 清掉旧版本留在 localStorage 的 token，避免升级后又被旧登录态带进去。
+  try {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch (e) {}
 };
 
-export const clearToken = () => localStorage.removeItem(AUTH_TOKEN_KEY);
+export const clearToken = () => {
+  authStorage.removeItem(AUTH_TOKEN_KEY);
+  try {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch (e) {}
+};
 
 /** 清空 Service Worker 中遗留的 API 缓存（旧版本可能缓存过成本/利润）。 */
 export const clearApiCache = async () => {
@@ -50,10 +64,17 @@ export const clearApiCache = async () => {
 
 /** 清理本地登录态；仅由“确认失效”或主动退出调用 */
 export const clearAuthStorage = () => {
-  localStorage.removeItem(AUTH_TOKEN_KEY);
-  localStorage.removeItem(AUTH_LOGGED_IN_KEY);
-  localStorage.removeItem(AUTH_USERNAME_KEY);
-  localStorage.removeItem(AUTH_CURRENT_USER_KEY);
+  for (const key of [
+    AUTH_TOKEN_KEY,
+    AUTH_LOGGED_IN_KEY,
+    AUTH_USERNAME_KEY,
+    AUTH_CURRENT_USER_KEY,
+  ]) {
+    authStorage.removeItem(key);
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {}
+  }
   void clearApiCache();
 };
 
@@ -96,7 +117,7 @@ const verifySessionToken = (tokenToCheck) => {
 const notifyAuthExpired = () => {
   // 已经清理过（同一批并发 401 的后到者）就不再重复广播
   const hasSessionMarkers =
-    !!getToken() || localStorage.getItem(AUTH_LOGGED_IN_KEY) === "true";
+    !!getToken() || authStorage.getItem(AUTH_LOGGED_IN_KEY) === "true";
   if (!hasSessionMarkers) return;
 
   clearAuthStorage();
@@ -216,7 +237,7 @@ export const apiFetch = async (url, options = {}) => {
 
   if (response.status === 401 && !isAuthPublicPath(url)) {
     if (!token) {
-      if (localStorage.getItem(AUTH_LOGGED_IN_KEY) === "true") {
+      if (authStorage.getItem(AUTH_LOGGED_IN_KEY) === "true") {
         notifyAuthExpired();
       }
     } else {

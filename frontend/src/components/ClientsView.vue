@@ -1,6 +1,6 @@
 <!-- src/components/ClientsView.vue -->
 <template>
-  <div class="space-y-6 w-full pb-24">
+  <div class="w-full min-w-0 space-y-6">
     <!-- ==================== 第一层：页面大标题 ==================== -->
 
     <!-- ==================== 第二层：操作工具栏 ==================== -->
@@ -18,10 +18,6 @@
           />
         </div>
 
-        <BaseDateRange
-          v-model:start-date="clientStartDate"
-          v-model:end-date="clientEndDate"
-        />
       </div>
 
       <!-- 右侧：操作按钮组 -->
@@ -823,8 +819,6 @@ const bulkImportVisible = ref(false);
 const batchDeleteModalVisible = ref(false);
 
 // ==================== 分页状态 ====================
-const clientStartDate = ref("");
-const clientEndDate = ref("");
 const agingAsOf = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
 const portfolioAging = ref({
   total_debt: 0,
@@ -859,14 +853,6 @@ const handleSort = (key) => {
 
 const filteredClients = computed(() => {
   let result = props.clientsList || [];
-  if (clientStartDate.value)
-    result = result.filter(
-      (c) => c.timestamp && c.timestamp.slice(0, 10) >= clientStartDate.value,
-    );
-  if (clientEndDate.value)
-    result = result.filter(
-      (c) => c.timestamp && c.timestamp.slice(0, 10) <= clientEndDate.value,
-    );
   // 客户搜索支持拼写容错：peres → perez、bodega cemtral → bodega central
   if (!props.clientSearchQuery?.trim()) return result;
   return filterByFuzzySearch(

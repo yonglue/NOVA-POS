@@ -10,7 +10,7 @@ const FIXTURE_BARCODE = '2001234567899'
 
 async function login(page) {
   await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
   await page.reload()
   await page.locator('input[type="password"]').fill(PASSWORD)
   await page.locator('form input:not([type="password"])').first().fill(USERNAME)

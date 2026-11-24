@@ -1,6 +1,6 @@
 <!-- src/components/ReportsView.vue -->
 <template>
-  <div class="w-full max-w-[96rem] mx-auto space-y-4 pb-24">
+  <div class="w-full min-w-0 space-y-6">
     <!-- 一级导航：与 Inventarios / Compras 同一套 pill tabs；全量导出只保留这一个入口 -->
     <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
       <div class="flex flex-wrap items-center gap-2">
@@ -83,19 +83,21 @@
             />
           </div>
         </template>
-        <BaseDateRange
-          :start-date="startDate"
-          :end-date="endDate"
-          :include-all="false"
-          :clearable="false"
-          test-id="report-date-range"
-          @update:startDate="onStartDate"
-          @update:endDate="onEndDate"
-          @change="handleDateChange"
-        />
-        <AppButton variant="secondary" size="md" @click="setToday">
-          {{ $tv("Hoy") }}
-        </AppButton>
+        <template v-if="showDateRange">
+          <BaseDateRange
+            :start-date="startDate"
+            :end-date="endDate"
+            :include-all="false"
+            :clearable="false"
+            test-id="report-date-range"
+            @update:startDate="onStartDate"
+            @update:endDate="onEndDate"
+            @change="handleDateChange"
+          />
+          <AppButton variant="secondary" size="md" @click="setToday">
+            {{ $tv("Hoy") }}
+          </AppButton>
+        </template>
         <button
           type="button"
           class="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-secondary transition-colors hover:bg-surface-raised hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
@@ -656,6 +658,18 @@ const dataSection = computed(() => {
   if (currentSection.value !== "cartera") return currentSection.value;
   return currentReport.value === "suppliers" ? "suppliers" : "clients";
 });
+const DATE_FILTER_SECTIONS = new Set([
+  "summary",
+  "sales",
+  "sales_book",
+  "purchases_book",
+  "vat_summary",
+  "purchases",
+  "cash",
+  "expenses",
+  "audit",
+]);
+const showDateRange = computed(() => DATE_FILTER_SECTIONS.has(dataSection.value));
 const startDate = ref(monthStart());
 const endDate = ref(todayIso());
 const search = ref("");

@@ -238,7 +238,7 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
     await expect(page.locator('[data-testid="pos-shift-pending-dot"]')).toHaveCount(0);
 
     const result = await page.evaluate(async () => {
-      const token = localStorage.getItem('tostiyk_token');
+      const token = sessionStorage.getItem('tostiyk_token');
       const res = await fetch('/api/pos/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

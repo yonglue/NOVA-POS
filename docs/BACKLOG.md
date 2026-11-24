@@ -53,7 +53,7 @@
 - 建议：在 `bootstrap()` 外加命名互斥量/锁文件；桌面模式启动前先探测服务是否已注册并运行；安装器 `post_install` 前确保旧服务已停止；第二个实例等待或明确退出。
 - 验收：服务启动中同时打开桌面端，只有一个实例执行迁移，另一个等待后复用；不会出现双进程长期无监听。
 
-### P1-03 令牌持久化策略需要明确（共用收银机）
+### P1-03 令牌持久化策略需要明确（共用收银机）— ✅ 代码已完成，待重打包
 
 - **已定策略：关窗即退。** 令牌改存 `sessionStorage`，关闭窗口即清会话；页面刷新仍保持登录。
 - 现状：JWT 存 `localStorage`，默认 12 小时（`TK_TOKEN_TTL_MINUTES=720`）；关闭浏览器再打开，12 小时内直接进入，不需要重新登录。
@@ -120,7 +120,7 @@
 - 建议：frozen 桌面模式启动时若本机无 `.env`/无 PG，直接提示“这是服务器端程序，请用浏览器访问 http://服务器IP:8000”，不要继续初始化。
 - 验收：客户端双击 exe 看到明确指引，不产生半初始化数据库。
 
-### P2-06 Inventarios 一级 tab 与其他页面视觉不一致
+### P2-06 Inventarios 一级 tab 与其他页面视觉不一致 — ✅ 已完成
 
 - 现状：`ProductInventoryView.vue` 的一级 tab 是自绘 `<button>`，样式为 `border rounded-lg px-4 py-2 text-sm font-bold`，选中态是描边 + 淡底；`ProcurementCenterView.vue`、`TransactionsView.vue` 等页面用 `AppSegmented`，选中态是 `bg-accent text-white` 实心块。两套视觉并存。
 - 附带缺陷：`ProductInventoryView.vue` 的 `<nav>` 写成 `aria-:label="..."`，是非法属性，应为 `aria-label`。
@@ -129,7 +129,7 @@
 - 待确认：是否同时把 `ReportsView.vue` 的描边 tab 也切到 `AppSegmented`，避免出现第三套样式。
 - 验收：Inventarios 与 Compras 同级 tab 外观一致；窄屏可横向滚动且不遮挡；`aria-label` 正确。
 
-### P2-07 全站日期入口清理
+### P2-07 全站日期入口清理 — ✅ 已完成
 
 - 详见 `docs/ui-audit-2026-11-24.md` 第 3 节。
 - 应删除：`PartsView` 商品列表日期（`Product` 无 `timestamp`，选日期会把列表清空）、`ClientsView` 主工具条日期。
@@ -137,24 +137,30 @@
 - 应移位/改标签：Proveedores 账龄 as-of、FmcgWallet 流水期间、Cotizaciones 仅历史 tab 显示日期。
 - 验收：日期控件只在会改变数据口径的页面出现；不会出现“选了日期但数据没变”或“选日期后列表为空”。
 
-### P2-08 Cotizaciones 工具条对齐
+### P2-08 Cotizaciones 工具条对齐 — ✅ 已完成
 
 - 现状：搜索左、日期右，`justify-between`；顶部是手写下划线 tab。
 - 建议：搜索 + 日期放同一左侧筛选组；日期仅 `Historial` tab 显示；tab 改 `AppSegmented`。
 - 验收：与 Compras / Movimientos 工具条结构一致；窄屏不溢出。
 
-### P2-09 Nóminas 页面布局对齐
+### P2-09 Nóminas 页面布局对齐 — ✅ 已完成
 
 - 现状：独有“图标 + 标题 + 副标题”卡片、手写四 tab、`pb-12`、主按钮在标题卡。
 - 建议：删除标题卡；`AppSegmented` 四 tab 靠左、`Nuevo período` 靠右；容器统一 `pb-24`；提示改为 tab 下方小字。
 - 验收：与 Compras / Gastos 同级页面骨架一致，业务卡片不动。
 
-### P2-10 侧边栏收起后各页面宽度/留白不一致
+### P2-10 侧边栏收起后各页面宽度/留白不一致 — ✅ 已完成
 
 - 现状：12 处页面根容器用 `max-w-[96rem] mx-auto`，收起侧边栏后主区多出 156px，但内容仍 1536px 居中；另有页面用 `w-full` 撑满，`pb-12` / `pb-24` / 无 `pb` 混用。
 - 附带错位：Header `px-6` 与 `main` 的 `md:p-8` 左边缘差 8px；`ProductInventoryView` 的 tab 撑满，子页 `PartsView` 等又限宽居中，tab 与内容不同边。
 - 建议：App.vue 加唯一页面外壳（全宽 + 统一 `p-4 md:p-6 xl:p-8 pb-24`）；一级页面根容器统一 `w-full min-w-0 space-y-6`，删除各页 `max-w/mx-auto/pb`；Header 内边距与外壳一致；Inventarios 子页去限宽。
 - 验收：1920px 下展开/收起侧边栏，内容左边缘不跳、右边缘用满；Header 与首张卡片左对齐；无页面级居中空白。
+
+### P2-11 Inventarios 导出入口合并 — ✅ 已完成
+
+- `PartsView` 的“Lista de bajo stock”和“Exportar”合并为一个“Exportar”按钮。
+- `ExportDialog` 增加可选“范围”字段：全部商品 / 仅低库存；其他调用方不传 `showScope`，行为不变。
+- 验收：一个入口导出两种范围；低库存仍调用 `/api/export/low-stock`，全量仍调用 `/api/export/parts`。
 
 ## P3
 

@@ -71,7 +71,7 @@ import { useI18n } from "../composables/useI18n";
 const { t } = useI18n();
 import { ref, computed } from 'vue'
 import { X, Lock, KeyRound } from 'lucide-vue-next'
-import { apiFetch, readApiError } from '../utils/api'
+import { apiFetch, readApiError, clearAuthStorage } from '../utils/api'
 import { useNotifications } from '../composables/useNotifications'
 
 const props = defineProps({ modelValue: Boolean })
@@ -109,7 +109,7 @@ const submit = async () => {
       showToast(t.changePassword.success, 'success')
       close()
       setTimeout(() => {
-        localStorage.removeItem('tostiyk_token')
+        clearAuthStorage()
         window.location.reload()
       }, 1500)
     } else {

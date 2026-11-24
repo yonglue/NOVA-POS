@@ -1,6 +1,6 @@
 <!-- src/components/FinancialView.vue -->
 <template>
-  <div class="space-y-6">
+  <div class="w-full min-w-0 space-y-6">
     <!-- 顶部标题与导出按钮 -->
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="min-w-0">

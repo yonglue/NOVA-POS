@@ -1,6 +1,6 @@
 <!-- src/components/TransactionsView.vue -->
 <template>
-  <div class="space-y-6 w-full pb-24">
+  <div class="w-full min-w-0 space-y-6">
     <!-- 第一层：页面大标题 -->
 
     <!-- 统计卡片已按需求移除 -->

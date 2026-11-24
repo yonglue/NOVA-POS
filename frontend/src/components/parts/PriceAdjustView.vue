@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-6 max-w-[96rem] mx-auto pb-24 relative">
+  <div class="w-full min-w-0 space-y-6 relative">
     <!-- 二级 Tab 切换 -->
     <div class="mb-6 flex items-center gap-3">
       <button @click="activeTab = 'seleccion'" :class="tabClass('seleccion')" class="flex items-center gap-2 px-4 py-2 border rounded-lg font-bold text-sm transition-all">

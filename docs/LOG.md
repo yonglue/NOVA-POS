@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-24（4.11.1 前端全站布局、日期入口与会话优化）
+- 统一页面外壳：`App.vue` 的 `main` 改为全宽容器，统一 `p-4 md:p-6 xl:p-8 pb-24`；Header 横向 padding 对齐；删除所有一级页面的 `max-w-[96rem]` / `mx-auto` / `pb-12` / `pb-24`，根容器统一 `w-full min-w-0 space-y-6`。
+- 日期入口清理：移除 Inventarios/Productos 的坏日期（Product 无 timestamp，选日期会清空列表）和 Clientes 主工具条日期；Reportes/Cartera 快照、ReportExportCenter 快照报表不再受日期影响；Proveedores 账龄 as-of 移到导出按钮旁；FMCG 日期移入流水卡片；Cotizaciones 日期只在 Historial 显示。
+- 布局统一：Cotizaciones 与 Nóminas tab 改 `AppSegmented`；Nóminas 删除页内标题卡、主按钮右置；Inventarios 一级 tab 改 `AppSegmented` 并修 `aria-:label`。
+- 导出合并：`PartsView` 的低库存/全量两个按钮合并为一个，`ExportDialog` 增加“范围：全部商品 / 仅低库存”。
+- 会话改为“关窗即退”：token、当前用户、登录标记从 `localStorage` 改 `sessionStorage`；刷新保留，新窗口/新标签页必须重新登录；旧 `localStorage` 只清不读。E2E 取 token 同步改 `sessionStorage`。
+- 验证：`npm run build`、`npm run ui:check` 通过；Playwright 1920×1080 实测侧边栏展开/收起左边缘 252/96px、内容宽度 1792px；Cartera 日期控件 0、Summary 1；刷新保持登录、新标签页回登录页。
+- 未完成：Windows 安装包需重打；print-agent、PG 密码预检等 P0/P1 安装器项仍按 `docs/BACKLOG.md` 排队。
+
 ## 2026-11-24（Windows 4.11.1 安装包交付验收 + 字体路径修复 + 待办清单）
 - 在 Windows 11（UTM / ARM64 guest + x64 模拟）上用 x64 便携 Python 3.12.16 完成构建：PyInstaller 产物 `dist\TOSERP`（115.5MB / 867 文件），Inno 安装包 `TOSERP_Setup_4.11.1.exe`（427.2MB，SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。`TOSERP.exe` 与 `python312.dll` 均为 AMD64。
 - 修复打包版字体路径：`app/config.py` frozen 时优先使用 exe 同级 `assets/fonts`，缺失才回退 `sys._MEIPASS`；此前 `register_fonts()` 在 import 阶段抛 `FileNotFoundError`，导致服务进程存在但 8000 不监听。提交 `dcd074b`。

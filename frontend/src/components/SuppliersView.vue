@@ -1,6 +1,6 @@
 <!-- src/components/SuppliersView.vue -->
 <template>
-  <div class="space-y-6">
+  <div class="w-full min-w-0 space-y-6">
     <!-- 顶部操作栏（与 Clientes / Gastos 一致：独立卡片） -->
     <div
       class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
@@ -13,6 +13,9 @@
               data-testid="search-procurement"
             />
           </div>
+        </div>
+
+        <div class="flex items-center gap-3">
           <BaseDateRange
             v-model:start-date="agingAsOf"
             mode="single"
@@ -21,9 +24,6 @@
             test-id="supplier-aging-as-of"
             @change="onAgingAsOfChange"
           />
-        </div>
-
-        <div class="flex items-center gap-3">
           <!-- 导出账龄分析表按钮 -->
           <AppButton
             v-if="canViewSupplierDebt"

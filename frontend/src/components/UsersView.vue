@@ -5,7 +5,7 @@
   内部 key 仍是 `staff`，权限码仍是 `users:manage`，接口仍是 /api/staff。
 -->
 <template>
-  <div :class="props.embedded ? 'space-y-6 pb-4' : 'space-y-6 max-w-[96rem] mx-auto pb-12'">
+  <div :class="props.embedded ? 'space-y-6 pb-4' : 'w-full min-w-0 space-y-6'">
     <!-- 第二层：统一操作栏 -->
     <div
       class="bg-surface p-4 rounded-xl border border-line/80 shadow-xs flex flex-wrap lg:flex-nowrap items-center justify-between gap-3"

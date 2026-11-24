@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-6 max-w-[96rem] mx-auto pb-24">
+  <div class="w-full min-w-0 space-y-6">
     <div class="flex flex-wrap items-center bg-surface p-4 rounded-xl border border-line shadow-xs">
       
       

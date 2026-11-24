@@ -1,6 +1,6 @@
 <!-- src/components/BackupView.vue -->
 <template>
-  <div class="space-y-6 max-w-[96rem] mx-auto pb-12 relative">
+  <div class="w-full min-w-0 space-y-6 relative">
 
     <!-- Tabs -->
     <div class="flex items-center gap-6 border-b border-line pb-px mt-2 mb-6 overflow-x-auto custom-scrollbar">
@@ -490,7 +490,7 @@ import PageHeader from "./ui/PageHeader.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { apiFetch, apiUrl, readApiError, formatApiError } from "../utils/api";
+import { apiFetch, apiUrl, readApiError, formatApiError, clearAuthStorage, getToken } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { useInventory } from "../composables/useInventory";
 import { usePermissions } from "../composables/usePermissions";
@@ -756,7 +756,7 @@ const changePassword = async () => {
     if (res.ok) {
       showToast(localize("Contraseña actualizada. Iniciando sesión de nuevo..."), "success");
       setTimeout(() => {
-        localStorage.removeItem("tostiyk_token");
+        clearAuthStorage();
         window.location.reload();
       }, 1500);
     } else {
@@ -926,7 +926,7 @@ const uploadCsv = (preview = false) => {
   if (preview) params.append("dry_run", "true");
   const qs = params.toString();
   xhr.open("POST", apiUrl(`/api/import/parts${qs ? "?" + qs : ""}`), true);
-  const token = localStorage.getItem("tostiyk_token");
+  const token = getToken();
   if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) importProgress.value = Math.round((e.loaded / e.total) * 100); };
   xhr.onload = () => {

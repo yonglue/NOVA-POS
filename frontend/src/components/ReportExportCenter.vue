@@ -78,6 +78,7 @@
             :end-date="end"
             :include-all="false"
             :clearable="false"
+            :disabled="!periodAffectsSelection"
             size="md"
             fluid
             test-id="report-export-date-range"
@@ -216,6 +217,12 @@ function clearAll() {
 }
 
 const hasProductsSelected = computed(() => selected.value.includes("sales:products"));
+
+const SNAPSHOT_SECTIONS = new Set(["inventory", "clients", "suppliers"]);
+const periodAffectsSelection = computed(() => {
+  if (!selected.value.length) return true;
+  return selected.value.some((token) => !SNAPSHOT_SECTIONS.has(token.split(":")[0]));
+});
 
 const langOptions = [
   { label: "Español", value: "es" },
