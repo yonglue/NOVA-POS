@@ -1,6 +1,6 @@
 # TOS ERP — Windows 打包与装机指南
 
-最后更新：2026-11-23
+最后更新：2026-11-24
 
 ## 0. 先明确
 - **Windows 安装包必须在 Windows 机器上构建**。PyInstaller 不支持从 macOS 交叉编译 Windows exe。
@@ -76,54 +76,199 @@ build_setup\TOSERP_Setup_4.11.1.exe
 5. 看到 `TOS ERP INSTALLATION COMPLETE`。
 6. 首次没有 `license.json` 时自动进入 30 天试用，服务会正常启动；试用到期后自动转只读。想直接给正式 License，再按第 5 节操作。
 
-## 5. License 流程
+## 5. License 流程（取码 → 签发 → 激活 → 验证）
 
-客户可以先使用 30 天试用，不需要先发机器码。需要正式授权或试用到期后，再按下面流程：
+客户可以先免费用 30 天，不必先发机器码。需要正式授权、或试用到期后系统转只读时，再走下面的完整流程。
 
-客户机器上运行：
+> 私钥只保存在你自己的 Mac/签发机上：`keys/license_private.pem`。绝不放进安装包、Git、聊天记录或发给客户。
+
+### 5.1 客户机取机器码
+
+两种方式，任选一种。
+
+**方式 A：界面查看**
+
+客户用 `admin` 登录，打开“许可证 / Licencia”页面，页面上会显示 `Machine ID` 和 `Sources`。
+
+**方式 B：运行安装包自带脚本（推荐，结果可直接留档）**
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\TOS-ERP\scripts\get_machine_id.ps1
+powershell -ExecutionPolicy Bypass -File "C:\TOS-ERP\scripts\get_machine_id.ps1"
 ```
 
-客户把 `Machine ID` 和 `Sources` 两行发给供应商。供应商在**自己保留私钥的签发环境**执行。
+输出示例：
 
-日常签发推荐直接运行交互向导，不需要背参数：
+```text
+==================================================
+ TOS ERP - 客户机器码
+==================================================
+
+Machine ID : A981BF80FC4C0AAA
+Sources    : machine_guid,cpu
+
+请把上面两行完整发给供应商，供应商会签发 license.json。
+已保存：C:\TOS-ERP\scripts\machine_id.txt
+```
+
+客户需要把 **Machine ID 和 Sources 两行完整发给你**，不能只发机器码。
+
+`Sources` 是客户端实际参与哈希的硬件项，常见三种：
+
+- `machine_guid,cpu`：多数虚拟机、部分品牌机
+- `machine_guid,baseboard,cpu`：多数实体机
+- `machine_guid`：CPU 信息取不到时的单源降级
+
+顺序和内容都必须原样使用，不要自己补、删或调换。
+
+### 5.2 在持有私钥的签发机上签发（当前为 Mac）
+
+进入仓库根目录：
+
+```bash
+cd ~/tos-erp
+```
+
+**方式 A：交互向导（推荐日常使用）**
 
 ```bash
 .venv/bin/python scripts/make_license.py
 ```
 
-按提示输入机器码、Sources、客户名，选择 30 天试用 / 365 天正式 / 自定义天数即可。
+按提示依次输入：
 
-批量/脚本方式：
+1. `私钥路径`：直接回车，使用默认 `keys/license_private.pem`
+2. `客户机器码`：粘贴客户发来的 16 位 Machine ID
+3. `客户 Sources`：默认是 `machine_guid,cpu`；**客户给的不是这两项时，必须手动改成客户的原值**
+4. `客户名称/备注`：例如 `IMPORTACION HIL 88 C.A`
+5. `授权类型`：输入 `2` 表示正式授权 365 天（`1` 为 30 天试用，`3` 为自定义天数）
+6. `输出文件`：直接回车，默认生成 `release/license_<客户>_<机器码>.json`
+7. 确认签发：输入 `Y`
+
+**方式 B：一次性命令**
+
+```bash
+.venv/bin/python scripts/make_license.py \
+  --machine-id A981BF80FC4C0AAA \
+  --sources "machine_guid,cpu" \
+  --customer "IMPORTACION HIL 88 C.A" \
+  --days 365 \
+  --out release/license_cliente.json
+```
+
+参数说明：
+
+- `--machine-id`：客户 16 位机器码，必填
+- `--sources`：必须与客户 `Sources` 完全一致，**批量模式不要省略**
+- `--customer`：客户名称，会写进 license 并在界面显示
+- `--days`：正式授权天数；不加 `--trial` 时 `edition=full`
+- `--trial`：快捷签发 30 天试用，`edition=trial`
+- `--out`：输出路径，目录不存在会自动创建
+- `--key`：私钥路径，默认 `keys/license_private.pem`
+
+> 批量模式只给 `--machine-id`、不给 `--sources` 时，脚本默认按 `machine_guid` 单源签发。客户是双源/三源时这样签出来的 license 一定激活失败。
+
+签发成功会打印客户、机器码、指纹源、到期时间和输出文件路径。
+
+### 5.3 把 license 发给客户
+
+只发签名生成的 `license_<客户>.json`。不要发私钥，也不要发 `release/` 整个目录。
+
+### 5.4 客户机激活
+
+两种方式任选。
+
+**方式 A：界面激活（推荐）**
+
+1. 客户用 `admin` 登录 TOS ERP
+2. 打开“许可证 / Licencia”页面，点“激活许可证”
+3. 把整个 JSON 文件内容原样粘贴进去
+4. 点激活，看到授权成功、试用提示条消失
+
+**方式 B：文件激活**
+
+把 `license_cliente.json` 拷到客户机，然后：
 
 ```powershell
-python scripts\make_license.py `
-  --key C:\secure\license_private.pem `
-  --machine-id <客户机器码> `
-  --sources "<客户 Sources>" `
-  --customer "<客户名称>" `
-  --trial `
-  --out license.json
+Copy-Item ".\license_cliente.json" "C:\TOS-ERP\license.json" -Force
+Restart-Service 'TOS-ERP-Backend' -Force
 ```
 
-- `--trial`：30 天试用，`edition=trial`
-- 正式授权：去掉 `--trial`，用 `--days` 指定天数
-- `--sources` 必须与客户脚本输出的 `Sources` 完全一致
+如果文件在下载目录，用完整路径：
 
-客户把 `license.json` 放到：
+```powershell
+Copy-Item "$env:USERPROFILE\Downloads\license_cliente.json" "C:\TOS-ERP\license.json" -Force
+Restart-Service 'TOS-ERP-Backend' -Force
+```
+
+注意：直接复制供应商发来的文件，不要用记事本另存，避免编码/BOM 问题。
+
+### 5.5 验证激活结果
+
+等 10 秒后查询：
+
+```powershell
+Start-Sleep 10
+(Invoke-RestMethod 'http://127.0.0.1:8000/api/license/status') | ConvertTo-Json
+```
+
+正式授权应看到：
+
+```json
+{
+  "status": "valid",
+  "valid": true,
+  "read_only": false,
+  "edition": "full",
+  "customer": "IMPORTACION HIL 88 C.A",
+  "days_left": 365
+}
+```
+
+同时确认机器码一致：
+
+```powershell
+(Invoke-RestMethod 'http://127.0.0.1:8000/api/license/machine_id') | ConvertTo-Json
+```
+
+### 5.6 常见失败排查
+
+**`机器指纹不匹配`**
+
+签发时的 `Sources` 与客户机当前 `Sources` 不一致，或机器码抄错。重新运行 `get_machine_id.ps1`，按输出的两行原样重签。
+
+**`签名无效` / `License 校验失败`**
+
+私钥用错、JSON 被改动过、或复制时截断。用同一把私钥重新签发，并直接发送原始文件。
+
+**激活后仍是试用**
+
+`license.json` 没放到 `C:\TOS-ERP\license.json`，或服务没重启。确认文件存在后执行：
+
+```powershell
+Restart-Service 'TOS-ERP-Backend' -Force
+```
+
+**写入返回 423 / 界面提示只读**
+
+试用已到期，或试用状态被判定为篡改。属于正常只读保护，激活正式 license 即可恢复。
+
+**服务起不来**
+
+按顺序查看：
 
 ```text
-C:\TOS-ERP\license.json
+C:\TOS-ERP\logs\service-stderr.log
+C:\TOS-ERP\logs\backend.log
+C:\TOS-ERP\logs\init_db.log
 ```
 
-然后：
+### 5.7 运维注意
 
-```bat
-net stop TOS-ERP-Backend
-net start TOS-ERP-Backend
-```
+- 升级或重装前先备份 `C:\TOS-ERP\license.json`。
+- 换主板、换 CPU、重装系统导致 MachineGuid 变化后，原 license 失效，需要重新取码签发。
+- 正式 license 激活后试用即作废；删掉 `license.json` 不会退回试用。
+- 一个服务器 license 覆盖该服务器上的局域网客户端，不按连接数收费。
+- license 过期不会停服务，而是进入只读，仍可登录并重新激活。
 
 ## 6. 验收清单
 - [ ] `http://localhost:8000/api/health` 返回 200
@@ -144,7 +289,7 @@ C:\TOS-ERP\logs\backend.log
 ```
 
 ### License 报机器码不匹配
-确认签发时 `--sources` 和客户脚本输出的 `Sources` 一致；不要手动拼机器码。
+见 §5.6：核对签发时的 `--sources` 与客户 `Sources` 是否完全一致，并确认机器码没有抄错。
 
 ### 客户忘记管理员密码
 在供应商侧用受控流程重置；不要直接改数据库。
