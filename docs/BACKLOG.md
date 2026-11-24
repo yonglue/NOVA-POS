@@ -129,6 +129,26 @@
 - 待确认：是否同时把 `ReportsView.vue` 的描边 tab 也切到 `AppSegmented`，避免出现第三套样式。
 - 验收：Inventarios 与 Compras 同级 tab 外观一致；窄屏可横向滚动且不遮挡；`aria-label` 正确。
 
+### P2-07 全站日期入口清理
+
+- 详见 `docs/ui-audit-2026-11-24.md` 第 3 节。
+- 应删除：`PartsView` 商品列表日期（`Product` 无 `timestamp`，选日期会把列表清空）、`ClientsView` 主工具条日期。
+- 应隐藏/禁用：Reportes > Cartera（客户/供应商快照）、ReportExportCenter 快照类报表。
+- 应移位/改标签：Proveedores 账龄 as-of、FmcgWallet 流水期间、Cotizaciones 仅历史 tab 显示日期。
+- 验收：日期控件只在会改变数据口径的页面出现；不会出现“选了日期但数据没变”或“选日期后列表为空”。
+
+### P2-08 Cotizaciones 工具条对齐
+
+- 现状：搜索左、日期右，`justify-between`；顶部是手写下划线 tab。
+- 建议：搜索 + 日期放同一左侧筛选组；日期仅 `Historial` tab 显示；tab 改 `AppSegmented`。
+- 验收：与 Compras / Movimientos 工具条结构一致；窄屏不溢出。
+
+### P2-09 Nóminas 页面布局对齐
+
+- 现状：独有“图标 + 标题 + 副标题”卡片、手写四 tab、`pb-12`、主按钮在标题卡。
+- 建议：删除标题卡；`AppSegmented` 四 tab 靠左、`Nuevo período` 靠右；容器统一 `pb-24`；提示改为 tab 下方小字。
+- 验收：与 Compras / Gastos 同级页面骨架一致，业务卡片不动。
+
 ## P3
 
 ### P3-01 `--app` 快捷方式显示浏览器图标
