@@ -1,10 +1,14 @@
 <!-- src/components/ImageGalleryModal.vue -->
 <template>
-  <div
-    v-if="visible"
-    @click.self="close"
-    class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-50 p-4 select-none"
-  >
+  <!-- Teleport 到 body：详情弹窗是 z-[201] 的独立堆叠层，预览必须跳出它才能盖在上层。 -->
+  <Teleport to="body">
+    <div
+      v-if="visible"
+      @click.self="close"
+      class="fixed inset-0 erp-modal-overlay flex items-center justify-center z-[260] p-4 select-none pointer-events-auto"
+      data-erp-image-gallery
+      data-erp-floating-layer
+    >
     <!-- 顶部控制工具栏 -->
     <div class="absolute top-6 right-6 flex items-center gap-3 z-10">
       <!-- 缩放控制按钮组 -->
@@ -95,7 +99,8 @@
         {{ index + 1 }} / {{ images.length }}
       </div>
     </template>
-  </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -175,7 +180,9 @@ const next = () => {
 const handleKeydown = (e) => {
   if (!props.visible) return;
   if (e.key === "Escape") {
+    // 图片预览是叠在详情弹窗上的独立层：只关预览，不关下面的详情。
     e.preventDefault();
+    e.stopImmediatePropagation();
     close();
   } else if (e.key === "ArrowLeft") {
     if (props.images && props.images.length > 1) {

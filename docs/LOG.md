@@ -9,6 +9,10 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-24（商品详情图片预览层级）
+- 修复 `Detalles del Producto` 内点击商品图后，图片预览被详情弹窗挡在后层的问题：预览 `Teleport` 到 `body`，层级提到 `z-[260]`，高于 `DialogShell` 的 `z-[200]/z-[201]`。
+- 预览层标记 `data-erp-floating-layer` 并显式 `pointer-events-auto`，兼容 Reka 弹窗对 `body` 的 pointer-events 限制；关闭预览、点遮罩或按 Esc 只关预览，不会连带关闭商品详情。
+
 ## 2026-11-24（毛利口径改为成本加成）
 - 全站 `Margen` 改为成本加成：`(Precio − Costo) / Costo`。10 / 20 显示 `100.0%`，10 / 5 显示 `-50.0%`；成本未录入仍显示 `—`。
 - 同步覆盖商品编辑、商品列表、商品详情、移动端、Dashboard、Reportes、报表导出和采购异常提示；相关标签改为 `Margen s/ costo` / `Markup`。
