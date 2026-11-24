@@ -149,6 +149,13 @@
 - 建议：删除标题卡；`AppSegmented` 四 tab 靠左、`Nuevo período` 靠右；容器统一 `pb-24`；提示改为 tab 下方小字。
 - 验收：与 Compras / Gastos 同级页面骨架一致，业务卡片不动。
 
+### P2-10 侧边栏收起后各页面宽度/留白不一致
+
+- 现状：12 处页面根容器用 `max-w-[96rem] mx-auto`，收起侧边栏后主区多出 156px，但内容仍 1536px 居中；另有页面用 `w-full` 撑满，`pb-12` / `pb-24` / 无 `pb` 混用。
+- 附带错位：Header `px-6` 与 `main` 的 `md:p-8` 左边缘差 8px；`ProductInventoryView` 的 tab 撑满，子页 `PartsView` 等又限宽居中，tab 与内容不同边。
+- 建议：App.vue 加唯一页面外壳（全宽 + 统一 `p-4 md:p-6 xl:p-8 pb-24`）；一级页面根容器统一 `w-full min-w-0 space-y-6`，删除各页 `max-w/mx-auto/pb`；Header 内边距与外壳一致；Inventarios 子页去限宽。
+- 验收：1920px 下展开/收起侧边栏，内容左边缘不跳、右边缘用满；Header 与首张卡片左对齐；无页面级居中空白。
+
 ## P3
 
 ### P3-01 `--app` 快捷方式显示浏览器图标
