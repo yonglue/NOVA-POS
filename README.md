@@ -15,7 +15,7 @@
 - 前端：Vue 3 + Vite + Tailwind CSS v4 + reka-ui + ECharts + lucide-vue-next
 - 后端：FastAPI + SQLModel + Pydantic
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
-- 迁移：Alembic；当前 47 个版本，BASE `8d4738dec4d2`，HEAD `d1e2f3a4b5c6`
+- 迁移：Alembic；当前 48 个版本，BASE `8d4738dec4d2`，HEAD `e9f3b7c1a5d2`
 - 桌面端：pywebview + PyInstaller（onedir）
 - Windows 服务：NSSM 注册 `TOS-ERP-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）

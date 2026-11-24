@@ -1,6 +1,6 @@
 # HANDBOOK — 改代码前必读
 
-最后核对：2026-11-21
+最后核对：2026-11-23
 
 ## 数据一致性（PG/SQLite 通用）
 
@@ -162,4 +162,4 @@ if claimed.rowcount == 0:
 2. 只在 head 后追加
 3. `alembic check` 必须干净
 4. 方言兼容用 `sa.inspect` 先探针
-5. 当前 HEAD `d1e2f3a4b5c6`；改迁移后同步 `ARCHITECTURE.md` / `README.md`
+5. 当前 HEAD `e9f3b7c1a5d2`（48 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`

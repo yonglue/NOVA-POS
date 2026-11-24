@@ -119,7 +119,7 @@ Restart-Service TOS-ERP-Backend
 
 ## 打印
 
-打印代理已暂停，新交付包不含 print-agent。80mm 小票走浏览器 `window.print()`，A4 由后端 `doc_pdf.py` 生成 PDF。详见 `ARCHITECTURE.md`。
+打印代理已恢复启用（源码在 `print-agent/`）。80mm 小票优先由收银机本地代理（`ws://127.0.0.1:8899`）静默打印，代理未启动或失败时降级浏览器 `window.print()`；A4 由后端 `doc_pdf.py` 生成 PDF。当前 Windows 交付包未内置代理，需在收银机手动部署源码版，或等安装包重建后再打包。详见 `ARCHITECTURE.md`。
 
 ## 字体
 

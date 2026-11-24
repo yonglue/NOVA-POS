@@ -1,6 +1,6 @@
 # ARCHITECTURE — 为什么这么设计
 
-最后核对：2026-11-21（对照 `app/`、`frontend/src/`、`alembic/versions/`）
+最后核对：2026-11-23（对照 `app/`、`frontend/src/`、`alembic/versions/`）
 
 ## 分层
 
@@ -50,7 +50,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **47 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `d1e2f3a4b5c6`
+- 单链 **48 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `e9f3b7c1a5d2`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
@@ -82,9 +82,15 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 - **Mayor** 收款与历史：只允许 A4 送货单/订单 PDF；不得出现 80mm 热敏补打入口。
 - 路由由 `PosHistoryModal.mode` 控制；`PosView` 用 `wholesaleVisible` 计算 `historyPrintMode`。新增打印入口必须继承这条规则。
 
-### 打印代理
+### 打印代理（本地，已启用）
 
-2026-10-28 起暂停。新交付包不含独立 PrintAgent.exe / print-agent 客户端；后端仍保留 `app/routers/printer.py` + `app/services/printer.py` 兼容端点，但前端 `frontend/src/composables/usePrintAgent.js` 的 `PRINT_ENABLED = false`，小票通过 `usePosPrint` / `window.print()` 走浏览器打印。不要再写“注释 main.py 注册”。
+- 源码在 `print-agent/`，WebSocket `ws://127.0.0.1:8899`，42 列 CP850 ESC/POS。
+- macOS 走 `lp -o raw`；Windows 走 `print-agent/windows/raw-print.ps1`（Winspool RAW），不经过驱动重排。
+- 前端开关：`frontend/src/composables/usePrintAgent.js` 的 `PRINT_ENABLED = true`。
+- 打印路径：`usePosPrint` 先走代理静默打印；代理未连接或打印失败时 toast 提示，降级 `window.print()` 浏览器打印，离线也能出票。
+- 自启动脚本：`print-agent/macos/`、`print-agent/windows/`；运行日志 `agent.log`（1 MB 轮转），PID 写 `agent.pid`。
+- 交付包：旧 print-agent 二进制包已随 `dist/` 删除，Windows 安装包未内置代理，需在收银机手动部署源码版或后续重建安装包。
+- 后端兼容端点 `app/routers/printer.py` + `app/services/printer.py` 保留，但新代码不要依赖它们。
 
 ## 应收、赊账与批发
 
@@ -121,7 +127,7 @@ POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金�
 
 - 侧边栏 / 首页入口：`Facturación`
 - POS 页面标题：`Detal`（`App.vue::pageTitles.pos` 与 `useI18n.pos.title`）
-- POS 批发按钮：`Mayor`；客户类型显示 `Mayorista (Distribuidor)` 仍保留
+- POS 批发按钮：`Mayor`；客户类型显示 `Regular` / `Mayorista` / `Especial`（纯别名括号已于 2026-11-23 移除）
 - 退出：`Salir de Detal`；批发退出：`¿Salir de Mayor?`
 - 日期组件：`frontend/src/components/ui/BaseDateRange.vue`
   - 面板 `panelZ` 默认 `1000`，高于 `DialogShell` 的遮罩 `z-[200]` / 面板 `z-[201]`

@@ -1,6 +1,6 @@
 # 前端规范
 
-最后核对：2026-11-21（对照 `frontend/src/`）
+最后核对：2026-11-23（对照 `frontend/src/`）
 
 ## 1. 技术栈与目录
 
@@ -100,7 +100,7 @@
 | POS 退出按钮 | `Salir de Detal` |
 | POS 批发按钮 | `Mayor` |
 | 批发退出确认 | `¿Salir de Mayor?` |
-| 客户类型显示 | `Detal (minorista)` / `Mayorista (Distribuidor)` / `Especial` |
+| 客户类型显示 | `Regular` / `Mayorista` / `Especial` |
 
 内部值不要改：`Regular`、`Mayorista`、`Especial`、`Taller` 是后端定价/客户数据依赖。`taller_price`、`oem` 是历史字段名。
 
@@ -164,11 +164,11 @@
 
 ## 11. 打印
 
-- 80mm 小票：`utils/print/receipt.js::renderThermalHtml()`，走 `window.print()`
+- 80mm 小票：`utils/print/receipt.js::renderThermalHtml()`；`usePosPrint` 优先走本地 `print-agent`（`ws://127.0.0.1:8899`，`PRINT_ENABLED=true`）静默打印，代理不可用时降级 `window.print()`
 - A4：后端 `app/services/doc_pdf.py` 出 PDF，前端只预览/下载
 - **纸型按模式锁定**：Detal 收款/历史只允许 80mm；Mayor 收款/历史只允许 A4。`PosHistoryModal` 用 `mode` 切换，不得两种入口同时露出。
 - 关键 testid：`pos-preview-thermal-btn`、`pos-reprint-thermal-btn`、`pos-preview-a4-btn`、`pos-reprint-a4-btn`、`pos-thermal-preview-modal`、`pos-wholesale-view`
-- 不要新增 print-agent 依赖；`PRINT_ENABLED=false`
+- 不要另起第二套打印代理或后端打印端点调用；统一走 `usePrintAgent` / `usePosPrint`
 
 ## 12. 测试与验收
 

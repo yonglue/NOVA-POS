@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-23（文档事实校准：迁移 head / 打印代理 / 客户类型文案）
+- 迁移实况校准为 **48 个**，HEAD `e9f3b7c1a5d2`；同步 `README.md`、`ARCHITECTURE.md`、`HANDBOOK.md`。
+- 打印代理口径改为“已启用”：`PRINT_ENABLED=true`，本地 `ws://127.0.0.1:8899` 静默打印，失败降级浏览器打印；同步 `ARCHITECTURE.md`、`OPERATIONS.md`、`API.md`、`USER_GUIDE.md`、`print-agent/README.md`。
+- 客户类型可见文案统一为 `Regular` / `Mayorista` / `Especial`，删除 `Mayorista (Distribuidor)`、`Detal (minorista)` 残留表述；同步 `ARCHITECTURE.md`、`FRONTEND_GUIDELINES.md`。
+- `ARCHITECTURE.md`、`FRONTEND_GUIDELINES.md`、`HANDBOOK.md` 的“最后核对”日期统一为 2026-11-23。
+- 验证：全仓 grep 确认旧 HEAD、`PRINT_ENABLED=false`、别名括号只存在于历史 LOG 条目；`git diff --check` 干净。
+
 ## 2026-11-23（Reportes 一级入口 12 → 7）
 - `Reportes` 一级页签精简为 `Resumen`、`Ventas`、`Libro de Ventas`、`Libro de Compras`、`Resumen IVA`、`Compras`、`Cartera`。
 - 移除重复的 `Inventario`、`Caja`、`Gastos`、`Auditoría` 入口；库存、收银、费用、操作日志回各自模块操作。

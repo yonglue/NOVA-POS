@@ -54,7 +54,7 @@ uninstall-autostart.bat   # 移除快捷方式并停止代理
 ```
 
 不装 Windows 服务：服务运行在 Session 0，无法可靠访问登录用户的 USB 打印队列。
-免安装打包见 `packaging/README.md`。
+免安装打包（把 node 运行时一起下发）仍在待办；旧二进制包已随 `dist/` 删除，需重新构建。
 
 ## macOS 自启动
 

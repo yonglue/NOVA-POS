@@ -197,9 +197,9 @@
 | GET | `/api/license/status`、`/api/license/machine_id` | 授权状态 / 机器码 |
 | POST | `/api/license/activate` | 激活 License |
 
-## 打印机（暂停）
+## 打印机（后端兼容端点）
 
-`app/routers/printer.py` 仍注册 `/api/printer/status`、`/api/printer/test`、`/api/printer/receipt`，但前端打印代理已停用（`PRINT_ENABLED=false`），实际小票走浏览器 `window.print()`。不要在新代码中依赖这些端点。
+`app/routers/printer.py` 注册 `/api/printer/status`、`/api/printer/test`、`/api/printer/receipt`，仅为兼容保留。前端小票主路径是本地 `print-agent`（`ws://127.0.0.1:8899`，`PRINT_ENABLED=true`），不经这些端点；代理不可用时降级浏览器 `window.print()`。不要在新代码中依赖这些端点。
 
 ## 约定
 

@@ -411,7 +411,7 @@ POS 收款面板用于现结。需要挂账时：
 
 ### 打印（本地代理）
 
-开发/单机阶段在收银电脑上跑 `print-agent`：
+在收银电脑上部署 `print-agent`（源码版，需 Node）：
 
 ```bash
 cd print-agent
@@ -421,6 +421,8 @@ npm test         # 打一张测试小票
 ```
 
 代理会自动找系统里名字含 `POS-80` 的队列（也可在 `agent.config.json` 写死）；POS 页右上角显示打印机连接状态。代理掉线或打印失败时，会提示并退回浏览器打印，不会静默失败。
+
+Windows 用 Winspool RAW 队列打印（`print-agent/windows/raw-print.ps1`），同样自动匹配 `POS-80`。自启动脚本：macOS 用 `print-agent/macos/install-autostart.sh`，Windows 用 `print-agent/windows/install-autostart.ps1`（当前用户级，不需要管理员）。
 
 ### 备份与恢复
 
@@ -481,7 +483,7 @@ npm test         # 打一张测试小票
 先确认光标在搜索框；扫码枪相当于键盘输入，扫完通常自动回车。仍不行就手动输入编码/条码。
 
 **打印不出来？**
-当前 Detal 小票走浏览器打印，不再依赖后台打印代理。检查浏览器是否允许打印、系统默认打印机是否可用；Detal 历史只出 80mm 热敏票，需要 A4 时请在 `Mayor` 的历史里打印送货单。
+Detal 小票优先由收银机本地 `print-agent` 静默打印；代理未运行或打印失败时会提示并退回浏览器打印。先看收银机右下角代理是否在运行、系统里是否有名字含 `POS-80` 的打印机队列，再检查浏览器是否允许打印。Detal 历史只出 80mm 热敏票，需要 A4 时请在 `Mayor` 的历史里打印送货单。
 
 **收款按钮点不了？**
 确认已选商品、金额大于 0；如果用了混合支付，确认已付金额已覆盖应收，或找零逻辑正确。
