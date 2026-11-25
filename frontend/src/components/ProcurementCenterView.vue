@@ -23,16 +23,14 @@
         </div>
 
         <!-- 订单专属筛选 (子Tab) -->
-        <div
+        <AppSegmented
           v-if="activeTab === 'orders'"
-          class="flex items-center gap-1 bg-surface-muted p-1 rounded-lg border border-line shrink-0"
-        >
-          <AppSegmented
-            :model-value="orderSubTab"
-            :items="orderSubTabItems"
-            @update:model-value="onOrderSubTabChange"
-          />
-        </div>
+          :model-value="orderSubTab"
+          :items="orderSubTabItems"
+          size="sm"
+          :aria-label="$tv('Estado de órdenes')"
+          @update:model-value="onOrderSubTabChange"
+        />
 
         <BaseDateRange
           v-model:start-date="orderStartDate"

@@ -162,6 +162,12 @@
 - `ExportDialog` 增加可选“范围”字段：全部商品 / 仅低库存；其他调用方不传 `showScope`，行为不变。
 - 验收：一个入口导出两种范围；低库存仍调用 `/api/export/low-stock`，全量仍调用 `/api/export/parts`。
 
+### P2-12 全站二级 tab 尺寸不一致 — ✅ 已完成
+
+- 现状：`ReportsView` 子报表、`InventoryStockLedger` 出入库、`PriceAdjustView` 两种调价方式是手写按钮；`ProcurementCenterView` 和 `TransactionsView` 外面又套了一层 `bg-surface-muted p-1`，同一层级出现 30 / 38 / 40px 多种高度。
+- 处理：`AppSegmented` 增加可选 `icon`（sm 12 / md 14 / lg 16）；二级 tab 统一 `size="sm"`，涉及 Reportes 子报表与模式、Existencias、Ajustes de Precios、Compras 订单子 tab、Movimientos；System 设置一级 tab 也切到 `AppSegmented size="md"`。
+- 验收：二级 tab 统一为 tablist 30px / 按钮 24px / 字号 11px；一级 tab 保持 34px / 28px / 12px；子报表 testid 与业务切换逻辑保留。
+
 ## P3
 
 ### P3-01 `--app` 快捷方式显示浏览器图标

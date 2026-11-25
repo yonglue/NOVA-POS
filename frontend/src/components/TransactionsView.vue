@@ -24,16 +24,13 @@
         </div>
 
         <!-- 切换 Tab -->
-        <div
-          class="flex items-center gap-1 bg-surface-muted p-1 rounded-lg border border-line shrink-0"
-        >
-          <AppSegmented
-            :model-value="currentTab"
-            :items="txTabItems"
-            size="md"
-            @update:model-value="switchTab($event)"
-          />
-        </div>
+        <AppSegmented
+          :model-value="currentTab"
+          :items="txTabItems"
+          size="sm"
+          :aria-label="$tv('Tipos de movimiento')"
+          @update:model-value="switchTab($event)"
+        />
 
         <!-- 日期 -->
         <BaseDateRange

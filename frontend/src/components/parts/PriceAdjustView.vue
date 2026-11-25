@@ -1,13 +1,14 @@
 <template>
   <div class="w-full min-w-0 space-y-6 relative">
-    <!-- 二级 Tab 切换 -->
-    <div class="mb-6 flex items-center gap-3">
-      <button @click="activeTab = 'seleccion'" :class="tabClass('seleccion')" class="flex items-center gap-2 px-4 py-2 border rounded-lg font-bold text-sm transition-all">
-        <List :size="16" />{{ $tv('Modificar Selección') }}
-      </button>
-      <button @click="activeTab = 'masivo'" :class="tabClass('masivo')" class="flex items-center gap-2 px-4 py-2 border rounded-lg font-bold text-sm transition-all">
-        <Settings :size="16" />{{ $tv('Aplicar Ajuste Masivo') }}
-      </button>
+    <!-- 二级 Tab：与全站二级导航共用 AppSegmented -->
+    <div class="mb-6 flex flex-wrap items-center gap-3">
+      <AppSegmented
+        :model-value="activeTab"
+        :items="adjustTabs"
+        size="sm"
+        :aria-label="$tv('Ajustes de precios')"
+        @update:model-value="activeTab = $event"
+      />
     </div>
 
     <p class="text-[11px] text-muted -mt-3 mb-3">
@@ -173,6 +174,7 @@
 
 <script setup>
 import AppButton from "../ui/AppButton.vue";
+import AppSegmented from "../ui/AppSegmented.vue";
 import { ref, computed, onMounted, nextTick } from "vue";
 import BaseLabel from "../ui/BaseLabel.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
@@ -191,12 +193,10 @@ const props = defineProps({
 const { showToast } = useNotifications();
 
 const activeTab = ref("seleccion");
-const tabClass = (tab) => [
-  'flex items-center gap-2 px-4 py-2 border rounded-lg font-bold text-sm transition-all cursor-pointer',
-  activeTab.value === tab
-    ? 'border-accent text-accent bg-accent/5 shadow-sm'
-    : 'border-transparent text-muted hover:text-primary hover:bg-surface-raised'
-];
+const adjustTabs = computed(() => [
+  { value: "seleccion", label: localize("Modificar Selección"), icon: List },
+  { value: "masivo", label: localize("Aplicar Ajuste Masivo"), icon: Settings },
+]);
 
 const isProcessing = ref(false);
 

@@ -2,19 +2,15 @@
 <template>
   <div class="w-full min-w-0 space-y-6 relative">
 
-    <!-- Tabs -->
-    <div class="flex items-center gap-6 border-b border-line pb-px mt-2 mb-6 overflow-x-auto custom-scrollbar">
-      <button
-        v-for="tab in tabs"
-        :key="tab.key"
-        @click="activeTab = tab.key"
-        :class="[
-          'pb-3 px-2 text-sm font-bold transition-all border-b-2 cursor-pointer whitespace-nowrap',
-          activeTab === tab.key ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-primary',
-        ]"
-      >
-        {{ tab.label }}
-      </button>
+    <!-- 一级 Tab：与全站一级导航共用 AppSegmented -->
+    <div class="flex flex-wrap items-center gap-3 mb-6">
+      <AppSegmented
+        :model-value="activeTab"
+        :items="backupTabItems"
+        size="md"
+        :aria-label="$tv('Configuración del sistema')"
+        @update:model-value="activeTab = $event"
+      />
     </div>
 
     <!-- ==================== EMPRESA ==================== -->
@@ -486,6 +482,7 @@ import {
   Printer, Laptop, RefreshCw, RotateCcw
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import PageHeader from "./ui/PageHeader.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
@@ -541,6 +538,9 @@ const tabs = computed(() =>
     { key: "seguridad", label: localize("Seguridad"), visible: true },
     { key: "sistema", label: localize("Versión"), visible: true },
   ].filter((tab) => tab.visible),
+);
+const backupTabItems = computed(() =>
+  tabs.value.map((tab) => ({ value: tab.key, label: tab.label })),
 );
 
 const rateInput = ref(36.5);

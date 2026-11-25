@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-24（全站二级 tab 尺寸统一）
+- `AppSegmented` 增加可选 `icon`（sm 12 / md 14 / lg 16），二级 tab 统一 `size="sm"`：Reportes 子报表与模式切换、Existencias 出入库、Ajustes de Precios、Compras 订单子 tab、Movimientos。
+- 去掉 Compras / Movimientos 外层重复的 `bg-surface-muted p-1` 包裹，避免同一套组件被撑高；System 设置页的一级 tab 也切到 `AppSegmented size="md"`。
+- 实测二级 tab 统一为 tablist 30px / 按钮 24px / 字号 11px；一级 tab 保持 34px / 28px / 12px。子报表 `report-subtab-*` testid 与各页切换逻辑均保留。
+
 ## 2026-11-24（一级 tab 尺寸统一）
 - `ReportsView` 的描边一级 tab、`CashRegisterView` 的下划线一级 tab 全部切到 `AppSegmented size="md"`，与 Inventarios / Compras 共用同一套尺寸和选中态。
 - 四个页面实测一致：tablist 高 34px、按钮高 28px、字号 12px；Reportes 保留 `report-tab-*` testid，Cierre de Caja 保留 `shift:manage` 才显示“Cierre Diario”的权限逻辑。

@@ -21,36 +21,23 @@
       </AppButton>
     </div>
 
-    <div
-      v-if="sectionReports.length"
-      class="flex flex-wrap items-center gap-2 rounded-xl border border-line/70 bg-surface px-3 py-2"
-    >
-      <button
-        v-for="report in sectionReports"
-        :key="report.key"
-        type="button"
-        :data-testid="'report-subtab-' + report.key"
-        :class="subreportClass(report.key)"
-        @click="selectSubreport(report.key)"
-      >
-        {{ report.title || text.subreports?.[report.key] || report.key }}
-      </button>
-      <div v-if="isProductsReport" class="ml-auto flex items-center gap-1.5">
+    <div v-if="sectionReports.length" class="flex flex-wrap items-center justify-between gap-3">
+      <AppSegmented
+        :model-value="currentReport"
+        :items="subreportItems"
+        size="sm"
+        :aria-label="$tv('Subreportes')"
+        @update:model-value="selectSubreport"
+      />
+      <div v-if="isProductsReport" class="flex items-center gap-2">
         <span class="text-[11px] text-muted">{{ text.modeLabel }}:</span>
-        <button
-          v-for="modeName in ['resumido', 'detallado']"
-          :key="modeName"
-          type="button"
-          class="rounded border px-2.5 py-1 text-[11px] font-bold transition-colors"
-          :class="
-            currentMode === modeName
-              ? 'border-accent bg-accent/5 text-accent'
-              : 'border-line text-secondary hover:border-line-strong'
-          "
-          @click="selectMode(modeName)"
-        >
-          {{ text.modes?.[modeName] || modeName }}
-        </button>
+        <AppSegmented
+          :model-value="currentMode"
+          :items="modeItems"
+          size="sm"
+          :aria-label="$tv('Modo de reporte')"
+          @update:model-value="selectMode"
+        />
       </div>
     </div>
 
@@ -762,6 +749,19 @@ function reportsFor(section) {
   return source.filter((report) => !report.perms || hasAnyPermission(report.perms));
 }
 const sectionReports = computed(() => reportsFor(currentSection.value));
+const subreportItems = computed(() =>
+  sectionReports.value.map((report) => ({
+    value: report.key,
+    label: report.title || text.value.subreports?.[report.key] || report.key,
+    testId: `report-subtab-${report.key}`,
+  })),
+);
+const modeItems = computed(() =>
+  ["resumido", "detallado"].map((mode) => ({
+    value: mode,
+    label: text.value.modes?.[mode] || mode,
+  })),
+);
 const exportSections = computed(() => {
   const sections = [];
   for (const tab of availableTabs.value) {
@@ -866,15 +866,6 @@ onMounted(() => {
   }
   loadReport(true);
 });
-
-function subreportClass(key) {
-  return [
-    "border rounded-md px-3 py-1.5 text-xs font-bold transition-all cursor-pointer",
-    currentReport.value === key
-      ? "border-accent text-accent bg-accent/5"
-      : "border-line text-secondary bg-surface hover:border-line-strong hover:text-primary",
-  ];
-}
 
 async function loadCatalog(section) {
   if (!section || section === "cartera") return;

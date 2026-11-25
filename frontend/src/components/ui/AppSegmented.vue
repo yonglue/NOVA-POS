@@ -7,6 +7,8 @@
     <AppSegmented v-model="statusFilter" :items="[{ value: 'ALL', label: 'Todo' }, ...]" />
 -->
 <script setup>
+import { computed } from "vue";
+
 const props = defineProps({
   modelValue: { type: [String, Number], default: "" },
   items: { type: Array, required: true },
@@ -26,6 +28,10 @@ const SEG_CLASS = {
   md: "h-7 px-3.5 text-xs",
   lg: "h-9 px-4 text-sm",
 };
+
+const iconSize = computed(
+  () => ({ sm: 12, md: 14, lg: 16 })[props.size] || 14,
+);
 </script>
 
 <template>
@@ -49,6 +55,7 @@ const SEG_CLASS = {
       ]"
       @click="select(item.value)"
     >
+      <component v-if="item.icon" :is="item.icon" :size="iconSize" class="shrink-0" />
       {{ item.label }}
       <span
         v-if="item.count !== undefined"

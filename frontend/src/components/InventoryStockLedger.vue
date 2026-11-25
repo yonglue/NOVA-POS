@@ -1,13 +1,14 @@
 <template>
   <section class="space-y-4">
-    <!-- 极简 Tab 切换 (只保留出入库) -->
-    <div class="mb-6 flex items-center gap-3">
-      <button @click="activeTab = 'in'" :class="tabClass('in')">
-        <ArrowDownToLine :size="16" /> {{ $tv('Carga masiva') }}
-      </button>
-      <button @click="activeTab = 'out'" :class="tabClass('out')">
-        <ArrowUpFromLine :size="16" /> {{ $tv('Descarga masiva') }}
-      </button>
+    <!-- 二级 Tab：与全站二级导航共用 AppSegmented -->
+    <div class="mb-6 flex flex-wrap items-center gap-3">
+      <AppSegmented
+        :model-value="activeTab"
+        :items="stockTabs"
+        size="sm"
+        :aria-label="$tv('Movimientos de inventario')"
+        @update:model-value="activeTab = $event"
+      />
     </div>
 
     <!-- 内嵌的批量操作表单 (保留所有业务逻辑) -->
@@ -21,19 +22,19 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import BatchInventoryModal from "./BatchInventoryModal.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import { ArrowDownToLine, ArrowUpFromLine } from "lucide-vue-next";
+import { localize } from "../composables/useI18n";
 
 const emit = defineEmits(['refresh-data']);
 const activeTab = ref('in');
 
-const tabClass = (tab) => [
-  'flex items-center gap-2 px-4 py-2 border rounded-lg font-bold text-sm transition-all cursor-pointer',
-  activeTab.value === tab
-    ? 'border-accent text-accent bg-accent/5 shadow-sm'
-    : 'border-transparent text-muted hover:text-primary hover:bg-surface-raised'
-];
+const stockTabs = computed(() => [
+  { value: "in", label: localize("Carga masiva"), icon: ArrowDownToLine },
+  { value: "out", label: localize("Descarga masiva"), icon: ArrowUpFromLine },
+]);
 
 const handleBatchSubmitted = () => {
   emit('refresh-data');
