@@ -126,8 +126,8 @@
 - 附带缺陷：`ProductInventoryView.vue` 的 `<nav>` 写成 `aria-:label="..."`，是非法属性，应为 `aria-label`。
 - 影响：同一套系统里一级导航样式不统一，切换页面时观感跳变；屏幕阅读器拿不到导航标签。
 - 建议：把 Inventarios 一级 tab 改为 `AppSegmented`（`size="md"`），与 Compras / Movimientos 对齐；7 个 tab 在窄屏需要横向滚动或允许换行，不能挤爆。
-- 待确认：是否同时把 `ReportsView.vue` 的描边 tab 也切到 `AppSegmented`，避免出现第三套样式。
-- 验收：Inventarios 与 Compras 同级 tab 外观一致；窄屏可横向滚动且不遮挡；`aria-label` 正确。
+- 2026-11-24 补充：`ReportsView.vue` 的描边 tab 和 `CashRegisterView.vue` 的下划线 tab 也已切到 `AppSegmented`（`size="md"`）。
+- 验收：Inventarios / Compras / Reportes / Cierre de Caja 一级 tab 尺寸一致（容器 34px、按钮 28px、字号 12px）；窄屏可横向滚动且不遮挡；`aria-label` 正确。
 
 ### P2-07 全站日期入口清理 — ✅ 已完成
 

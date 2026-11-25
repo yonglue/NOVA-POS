@@ -9,6 +9,10 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-24（一级 tab 尺寸统一）
+- `ReportsView` 的描边一级 tab、`CashRegisterView` 的下划线一级 tab 全部切到 `AppSegmented size="md"`，与 Inventarios / Compras 共用同一套尺寸和选中态。
+- 四个页面实测一致：tablist 高 34px、按钮高 28px、字号 12px；Reportes 保留 `report-tab-*` testid，Cierre de Caja 保留 `shift:manage` 才显示“Cierre Diario”的权限逻辑。
+
 ## 2026-11-24（商品详情图片预览层级）
 - 修复 `Detalles del Producto` 内点击商品图后，图片预览被详情弹窗挡在后层的问题：预览 `Teleport` 到 `body`，层级提到 `z-[260]`，高于 `DialogShell` 的 `z-[200]/z-[201]`。
 - 预览层标记 `data-erp-floating-layer` 并显式 `pointer-events-auto`，兼容 Reka 弹窗对 `body` 的 pointer-events 限制；关闭预览、点遮罩或按 Esc 只关预览，不会连带关闭商品详情。

@@ -2,16 +2,15 @@
   <div class="w-full min-w-0 space-y-6">
     <!-- 页面标题 -->
 
-    <!-- 3 个核心 Tab -->
-    <div class="border-b border-line mb-6">
-      <nav class="flex flex-wrap gap-2" :aria-label="$tv('Cierre de caja tabs')">
-        <button @click="activeTab = 'operation'" :class="tabClass('operation')">{{ $tv('Caja / Turno') }}</button>
-        <button @click="activeTab = 'fiado'" :class="tabClass('fiado')">{{ $tv('Cuentas por Cobrar') }}</button>
-        <button v-if="canManageShifts" @click="openDailyTab" :class="tabClass('daily')">{{ $tv('Cierre Diario') }}</button>
-        <button @click="activeTab = 'history'" :class="tabClass('history')">
-          {{ $tv("Historial") }}
-        </button>
-      </nav>
+    <!-- 一级导航：与 Inventarios / Compras / Reportes 共用 AppSegmented -->
+    <div class="flex flex-wrap items-center gap-3">
+      <AppSegmented
+        :model-value="activeTab"
+        :items="cashTabs"
+        size="md"
+        :aria-label="$tv('Cierre de caja tabs')"
+        @update:model-value="onCashTabChange"
+      />
     </div>
 
     <!-- Tab 1: 钱箱 / 班次 -->
@@ -588,6 +587,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import { HandCoins, ClipboardList, Coins, Search, FileText, ScrollText } from "lucide-vue-next";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import { formatMoney, formatNumber } from "../utils/money";
@@ -659,12 +659,25 @@ const breakdownRows = computed(() => {
 });
 
 const activeTab = ref("operation");
-const tabClass = (tab) => [
-  "border-b-2 px-4 py-3 text-sm font-bold transition-colors cursor-pointer",
-  activeTab.value === tab
-    ? "border-accent text-accent dark:text-accent"
-    : "border-transparent text-muted hover:text-primary",
-];
+const cashTabs = computed(() => {
+  const items = [
+    { value: "operation", label: localize("Caja / Turno") },
+    { value: "fiado", label: localize("Cuentas por Cobrar") },
+  ];
+  if (canManageShifts.value) {
+    items.push({ value: "daily", label: localize("Cierre Diario") });
+  }
+  items.push({ value: "history", label: localize("Historial") });
+  return items;
+});
+
+function onCashTabChange(value) {
+  if (value === "daily") {
+    openDailyTab();
+    return;
+  }
+  activeTab.value = value;
+}
 
 const theoretical = ref(null);
 const shiftData = ref(null);

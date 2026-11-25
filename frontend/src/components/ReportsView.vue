@@ -1,21 +1,15 @@
 <!-- src/components/ReportsView.vue -->
 <template>
   <div class="w-full min-w-0 space-y-6">
-    <!-- 一级导航：与 Inventarios / Compras 同一套 pill tabs；全量导出只保留这一个入口 -->
+    <!-- 一级导航：与 Inventarios / Compras 共用 AppSegmented，尺寸和选中态保持一致 -->
     <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <button
-          v-for="tab in availableTabs"
-          :key="tab.key"
-          type="button"
-          :data-testid="'report-tab-' + tab.key"
-          :class="tabClass(tab.key)"
-          :aria-current="currentSection === tab.key ? 'page' : undefined"
-          @click="selectSection(tab.key)"
-        >
-          {{ text.tabs[tab.key] }}
-        </button>
-      </div>
+      <AppSegmented
+        :model-value="currentSection"
+        :items="reportTabItems"
+        size="md"
+        :aria-label="$tv('Secciones de reportes')"
+        @update:model-value="selectSection"
+      />
       <AppButton
         variant="primary"
         size="md"
@@ -352,6 +346,7 @@ import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import AppButton from "./ui/AppButton.vue";
+import AppSegmented from "./ui/AppSegmented.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import ReportExportCenter from "./ReportExportCenter.vue";
 import PurchaseOrderModal from "./reports/PurchaseOrderModal.vue";
@@ -671,6 +666,13 @@ const canExportCurrent = computed(() => {
 });
 
 const availableTabs = computed(() => TABS.filter((tab) => hasAnyPermission(tab.perms)));
+const reportTabItems = computed(() =>
+  availableTabs.value.map((tab) => ({
+    value: tab.key,
+    label: text.value.tabs[tab.key] || tab.key,
+    testId: `report-tab-${tab.key}`,
+  })),
+);
 
 const currentSection = ref("summary");
 const currentReport = ref("");
@@ -864,15 +866,6 @@ onMounted(() => {
   }
   loadReport(true);
 });
-
-function tabClass(key) {
-  return [
-    "border rounded-lg px-4 py-2 text-sm font-bold transition-all cursor-pointer",
-    currentSection.value === key
-      ? "border-accent text-accent bg-accent/5 shadow-sm"
-      : "border-line text-secondary bg-surface hover:border-line-strong hover:text-primary",
-  ];
-}
 
 function subreportClass(key) {
   return [
