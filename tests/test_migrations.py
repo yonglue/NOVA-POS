@@ -98,14 +98,16 @@ upgrade_to_head(Config('alembic.ini'), engine)
 
 def test_alembic_check_has_no_drift(tmp_path):
     import os
-    if "sqlite" in os.environ.get("TEST_DB_URL", "sqlite").lower():
-        import pytest
-        pytest.skip("SQLite 重命名表不自动更新外键，仅在 PG 环境检查漂移")
+    import pytest
+
+    url = os.environ.get("TEST_DB_URL", "")
+    if not url or "sqlite" in url.lower():
+        pytest.skip("SQLite 重命名表不自动更新外键；需用 TEST_DB_URL 指向专用 PostgreSQL 测试库")
     """升到 head 之后，autogenerate 不应该再检测出任何差异。
 
     这条会同时兜住：漏建的列、漏建的索引、类型漂移、漏建的外键。
+    必须用真实 PG 检查；SQLite 的 FK 重命名限制会产生假漂移。
     """
-    url = "sqlite:///%s" % (tmp_path / "drift.db")
     res = _alembic(url, "upgrade", "head")
     assert res.returncode == 0, res.stderr[-4000:]
 
