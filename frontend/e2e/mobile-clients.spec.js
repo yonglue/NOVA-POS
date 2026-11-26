@@ -21,7 +21,7 @@ test('移动端只读查看器不暴露客户、采购与写操作', async ({ pa
 
   await expect(page.locator('[data-testid="mobile-tab-clients"]')).toHaveCount(0)
   await expect(page.locator('[data-testid="mobile-tab-purchases"]')).toHaveCount(0)
-  await expect(page.locator('[data-testid="mobile-tab-reports"]')).toBeVisible()
+  await expect(page.locator('[data-testid="mobile-tab-reports"]')).toHaveCount(0)
 
   await page.locator('[data-testid="mobile-tab-products"]').click()
   await expect(page.getByPlaceholder(/Buscar código/i)).toBeVisible()
@@ -34,6 +34,7 @@ test('移动端只读查看器不暴露客户、采购与写操作', async ({ pa
   await expect(page.locator('[data-license-write]')).toHaveCount(0)
   await expect(page.getByText(/Cobrar Pedido/i)).toHaveCount(0)
 
-  await page.locator('[data-testid="mobile-tab-reports"]').click()
+  await page.locator('[data-testid="mobile-tab-home"]').click()
   await expect(page.getByText(/Ventas netas/i).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hoy', exact: true })).toBeVisible()
 })

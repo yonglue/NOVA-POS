@@ -9,9 +9,9 @@
 
 ## 变更流水（按日期倒序）
 
-## 2026-11-26（移动端只读查看器；全站手刷按钮下线）
-- 移动端底部导航收缩为 4 个业务入口：`Inicio` / `Inventario` / `Ventas` / `Reportes`；`Mi Perfil` 仍走首页右上角头像。移除 `Compras`、`Clientes` 两个底部 tab。
-- 新增 `MobileReportsView`：按日/7 天/本月/上月读取 `/api/reports/center/summary`，展示净销售、已收款、订单、客单、毛利、净利、成本加成率、费用、库存成本/售价、低库存、应收与热销商品；无销售/成本缺失有明确提示。
+## 2026-11-26（移动端只读查看器；报表并入首页；全站手刷按钮下线）
+- 移动端底部导航收缩为 3 个业务入口：`Inicio` / `Inventario` / `Ventas`；`Mi Perfil` 仍走首页右上角头像。移除 `Compras`、`Clientes`、`Reportes` 三个独立 tab。
+- 报表不再作为独立页面：`MobileReportsView` 作为首页内嵌区块，首页顶部即可切 `Hoy / 7 días / Este mes / Mes anterior`，直接展示净销售、已收款、订单、客单、毛利、净利、成本加成率、费用、库存成本/售价、低库存、应收与热销商品；无销售/成本缺失有明确提示。默认周期为 `Hoy`，首页打开先看今天。
 - `MobileDashboardView` 在具备 `financial:view` 时改用同一份 `report_center` 汇总：今日净销售、毛利、订单、客单与低库存和 Reportes 对齐；无财务权限时回退 `/api/dashboard/stats`。
 - 移动端改为只读查看：库存页去掉新增/编辑、拍照上传、改价、库存加减、盘点与扫码；Ventas 页去掉 `Cobrar Pedido` 收款弹窗与付款提交；Mi Perfil 去掉权限矩阵；客户/采购页不再进入底部导航。桌面端保留全部写操作。
 - 移除移动端所有标题栏刷新按钮及 `MobileRefreshButton.vue`；同时删除 Reportes / Auditoría / Compras / Inventario 流水 / 班次历史 / 报价历史 / 应收弹窗中的手刷按钮。保存、查询、重试、在线拉汇率、检查更新、更新后 Reload 等业务动作保留。
