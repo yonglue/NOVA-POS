@@ -46,13 +46,8 @@
           </button>
         </div>
 
-        <!-- 分段控制器 -->
-        <div class="flex bg-surface-muted p-1 rounded-xl">
-          <button @click="activeTab = 'list'" :class="['flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95', activeTab === 'list' ? 'bg-surface shadow-sm text-primary' : 'text-muted']">{{ labels.tabProducts }}</button>
-        </div>
-
         <!-- 搜索（只读查看） -->
-        <div v-if="activeTab === 'list'" class="flex items-center gap-2">
+        <div class="flex items-center gap-2">
           <div class="relative flex-1">
             <Search :size="18" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input v-model="searchQuery" @input="handleSearchInput" type="text" :placeholder="labels.searchPlaceholder" class="w-full bg-surface border border-line rounded-xl pl-10 pr-10 py-3 text-sm outline-none shadow-sm" />
@@ -64,7 +59,7 @@
       </div>
 
       <!-- ========== 1. 商品列表 Tab ========== -->
-      <div v-if="activeTab === 'list'" class="px-5 mt-4 space-y-3">
+      <div class="px-5 mt-4 space-y-3">
         <div class="mb-3 mt-2 space-y-2 px-1">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-muted">{{ partTotal }} {{ labels.productsCount }}</span>
@@ -255,7 +250,7 @@ import ListEndHint from "../components/ui/ListEndHint.vue";
 const labels = localizeReactive({
   inventory: "Inventario", inventoryValue: "Valor del Inventario", inventoryValueHint: "capital en stock",
   totalSkus: "SKUs totales", alerts: "alertas", outOfStock: "Agotados", needRestock: "requieren reposición",
-  tabAll: "Todos", tabProducts: "Productos", tabAudit: "Conteo",
+  tabAll: "Todos",
   searchPlaceholder: "Buscar código, nombre o referencia...", productsCount: "productos",
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
@@ -278,7 +273,6 @@ const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 
 // ====== 分页与 UI 状态 ======
-const activeTab = ref("list");
 const parts = ref([]);
 const partPage = ref(1);
 const partHasMore = ref(true);
@@ -322,8 +316,8 @@ const fetchParts = async (reset = false, silent = false) => {
   try {
     const params = new URLSearchParams({ page: String(partPage.value), page_size: "20" });
     if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
-    if (activeTab.value === "list" && stockFilter.value === "low") params.set("low_stock", "true");
-    if (activeTab.value === "list" && stockFilter.value === "out") params.set("out_of_stock", "true");
+    if (stockFilter.value === "low") params.set("low_stock", "true");
+    if (stockFilter.value === "out") params.set("out_of_stock", "true");
 
     const res = await apiFetch(`/api/parts/paginated?${params.toString()}`);
     if (res.ok) {
@@ -376,11 +370,7 @@ const setStockFilter = (key) => {
   if (stockFilter.value === key) return;
   stockFilter.value = key;
 };
-watch(stockFilter, () => { if (activeTab.value === "list") fetchParts(true); });
-
-watch(activeTab, () => {
-  if (activeTab.value === "list") fetchParts(true);
-});
+watch(stockFilter, () => fetchParts(true));
 
 // ====== 详情 / 快速改价 ======
 const openDetail = (part) => { selectedPart.value = part; };
