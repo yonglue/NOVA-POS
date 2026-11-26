@@ -36,6 +36,39 @@ export function formatMoney(value, options = {}) {
 }
 
 /**
+ * 紧凑美元金额：首页/卡片用，详情仍用 formatMoney 显示完整值。
+ * 例：$ 141.7K / $ 68.3M / $ 2.46M
+ * @param {number} value
+ * @param {{ withSymbol?: boolean }} [options]
+ */
+export function formatCompactMoney(value, options = {}) {
+  const { withSymbol = true } = options;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return withSymbol ? "$ 0.00" : "0.00";
+
+  const abs = Math.abs(n);
+  if (abs < 1_000) return formatMoney(n, { withSymbol });
+
+  let divisor = 1_000;
+  let suffix = "K";
+  if (abs >= 1_000_000_000) {
+    divisor = 1_000_000_000;
+    suffix = "B";
+  } else if (abs >= 1_000_000) {
+    divisor = 1_000_000;
+    suffix = "M";
+  }
+
+  const scaled = abs / divisor;
+  const decimals = scaled < 10 ? 2 : 1;
+  const body = `${scaled.toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}${suffix}`;
+  return `${withSymbol ? "$ " : ""}${n < 0 ? "-" : ""}${body}`;
+}
+
+/**
  * 玻利瓦尔金额（按 BCV 汇率换算后显示）
  * @param {number} usd
  * @param {number} rate BCV 汇率（Bs/USD），为 0 或空时直接显示 0

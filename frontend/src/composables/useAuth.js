@@ -1,6 +1,7 @@
 // src/composables/useAuth.js
 //
-// 登录 / 登出 / 重置管理员密码 / 首次初始化系统；登录态存 sessionStorage（关窗即退）。
+// 登录 / 登出 / 重置管理员密码 / 首次初始化系统。
+// 登录态：手机/平板用 localStorage（杀后台仍保持），桌面用 sessionStorage（关窗即退）。
 
 import { ref } from "vue";
 import {

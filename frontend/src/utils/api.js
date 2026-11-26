@@ -20,10 +20,64 @@ export const AUTH_LOGGED_IN_KEY = "tostiyk_logged_in";
 export const AUTH_USERNAME_KEY = "tostiyk_username";
 export const AUTH_CURRENT_USER_KEY = "tostiyk_current_user";
 
-// 登录态放 sessionStorage：刷新保留，关闭窗口/标签页即清空，实现“关窗即退”。
-// 仍保留 localStorage 作为旧版本迁移兼容；读写只认 sessionStorage。
+// 登录态存储：
+// - 手机/平板：localStorage，杀掉 App 或锁屏后重新打开仍保持登录
+// - 桌面：sessionStorage，保持原来的“关窗即退”
+// 仍保留 localStorage 作为旧版本迁移兼容；桌面读写只认 sessionStorage。
+export const AUTH_PERSIST_KEY = "tostiyk_mobile_persist";
+
+const usePersistentAuthStorage = () => {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return false;
+  }
+  const mobileUserAgent =
+    /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent);
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)").matches;
+  return mobileUserAgent || (coarsePointer && window.innerWidth < 768);
+};
+
+const persistentAuth = usePersistentAuthStorage();
+
 export const authStorage =
-  typeof sessionStorage !== "undefined" ? sessionStorage : localStorage;
+  persistentAuth && typeof localStorage !== "undefined"
+    ? localStorage
+    : typeof sessionStorage !== "undefined"
+      ? sessionStorage
+      : localStorage;
+
+// 升级到移动端持久登录时，清掉旧版本可能残留在 localStorage 的登录态。
+// 只有本次新登录写入 AUTH_PERSIST_KEY 后，才允许从 localStorage 恢复。
+if (persistentAuth && authStorage.getItem(AUTH_PERSIST_KEY) !== "true") {
+  for (const key of [
+    AUTH_TOKEN_KEY,
+    AUTH_LOGGED_IN_KEY,
+    AUTH_USERNAME_KEY,
+    AUTH_CURRENT_USER_KEY,
+  ]) {
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {}
+  }
+}
+
+// 热更新/升级时，如果用户当前确实还登录着（sessionStorage 有完整会话），
+// 平滑迁移到 localStorage，避免第一次打开新版本被强制退出。
+if (persistentAuth && typeof sessionStorage !== "undefined") {
+  const sessionToken = sessionStorage.getItem(AUTH_TOKEN_KEY);
+  const sessionLoggedIn = sessionStorage.getItem(AUTH_LOGGED_IN_KEY) === "true";
+  if (sessionToken && sessionLoggedIn && !authStorage.getItem(AUTH_TOKEN_KEY)) {
+    for (const key of [
+      AUTH_TOKEN_KEY,
+      AUTH_LOGGED_IN_KEY,
+      AUTH_USERNAME_KEY,
+      AUTH_CURRENT_USER_KEY,
+    ]) {
+      const value = sessionStorage.getItem(key);
+      if (value !== null) authStorage.setItem(key, value);
+    }
+    authStorage.setItem(AUTH_PERSIST_KEY, "true");
+  }
+}
 
 /** 401 复核失败后广播；useAuth 监听后把 isLoggedIn 置 false，显示登录页 */
 export const AUTH_EXPIRED_EVENT = "tostiyk:auth-expired";
@@ -33,15 +87,19 @@ const AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/reset-admin"];
 export const getToken = () => authStorage.getItem(AUTH_TOKEN_KEY) || "";
 
 export const setToken = (token) => {
-  if (token) authStorage.setItem(AUTH_TOKEN_KEY, token);
+  if (token) {
+    authStorage.setItem(AUTH_TOKEN_KEY, token);
+    if (persistentAuth) authStorage.setItem(AUTH_PERSIST_KEY, "true");
+  }
   // 清掉旧版本留在 localStorage 的 token，避免升级后又被旧登录态带进去。
   try {
-    localStorage.removeItem(AUTH_TOKEN_KEY);
+    if (!persistentAuth) localStorage.removeItem(AUTH_TOKEN_KEY);
   } catch (e) {}
 };
 
 export const clearToken = () => {
   authStorage.removeItem(AUTH_TOKEN_KEY);
+  if (persistentAuth) authStorage.removeItem(AUTH_PERSIST_KEY);
   try {
     localStorage.removeItem(AUTH_TOKEN_KEY);
   } catch (e) {}
@@ -69,10 +127,14 @@ export const clearAuthStorage = () => {
     AUTH_LOGGED_IN_KEY,
     AUTH_USERNAME_KEY,
     AUTH_CURRENT_USER_KEY,
+    AUTH_PERSIST_KEY,
   ]) {
     authStorage.removeItem(key);
     try {
       localStorage.removeItem(key);
+    } catch (e) {}
+    try {
+      sessionStorage.removeItem(key);
     } catch (e) {}
   }
   void clearApiCache();

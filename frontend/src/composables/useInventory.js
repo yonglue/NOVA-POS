@@ -32,7 +32,7 @@ async function safeJson(url) {
   }
 }
 
-// 🌟 辅助函数：从 sessionStorage（关窗即退）检查当前用户权限
+// 🌟 辅助函数：从统一 authStorage（手机持久、桌面关窗即退）检查当前用户权限
 const checkUserPermission = (permKey) => {
   try {
     const stored = authStorage.getItem(AUTH_CURRENT_USER_KEY);
