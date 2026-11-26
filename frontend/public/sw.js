@@ -1,5 +1,5 @@
 // 每次发版修改这里的版本号
-const CACHE_VERSION = 'v1.3.0';
+const CACHE_VERSION = 'v1.3.1';
 const STATIC_CACHE_NAME = `tos-erp-static-${CACHE_VERSION}`;
 const LEGACY_API_CACHE_PREFIX = 'tos-erp-api-';
 

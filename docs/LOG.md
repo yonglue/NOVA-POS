@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-26（移动端只读查看器；全站手刷按钮下线）
+- 移动端底部导航收缩为 4 个业务入口：`Inicio` / `Inventario` / `Ventas` / `Reportes`；`Mi Perfil` 仍走首页右上角头像。移除 `Compras`、`Clientes` 两个底部 tab。
+- 新增 `MobileReportsView`：按日/7 天/本月/上月读取 `/api/reports/center/summary`，展示净销售、已收款、订单、客单、毛利、净利、成本加成率、费用、库存成本/售价、低库存、应收与热销商品；无销售/成本缺失有明确提示。
+- `MobileDashboardView` 在具备 `financial:view` 时改用同一份 `report_center` 汇总：今日净销售、毛利、订单、客单与低库存和 Reportes 对齐；无财务权限时回退 `/api/dashboard/stats`。
+- 移动端改为只读查看：库存页去掉新增/编辑、拍照上传、改价、库存加减、盘点与扫码；Ventas 页去掉 `Cobrar Pedido` 收款弹窗与付款提交；Mi Perfil 去掉权限矩阵；客户/采购页不再进入底部导航。桌面端保留全部写操作。
+- 移除移动端所有标题栏刷新按钮及 `MobileRefreshButton.vue`；同时删除 Reportes / Auditoría / Compras / Inventario 流水 / 班次历史 / 报价历史 / 应收弹窗中的手刷按钮。保存、查询、重试、在线拉汇率、检查更新、更新后 Reload 等业务动作保留。
+- `sw.js` 缓存版本升至 `v1.3.1`，避免已安装 PWA 继续使用旧壳。
+- 验证：`npm run build` 通过；移动端 Playwright 5 tests passed（Tab 切换/深色模式、商品详情手势返回、库存空态、只读无写入口、深色无白块）；390×844 实测 4 tab 与 Reportes 数据正常。`npm run ui:check` 仍报既有 48 处手写 `toFixed`（本次未新增）。
 ## 2026-11-24（全站二级 tab 尺寸统一）
 - `AppSegmented` 增加可选 `icon`（sm 12 / md 14 / lg 16），二级 tab 统一 `size="sm"`：Reportes 子报表与模式切换、Existencias 出入库、Ajustes de Precios、Compras 订单子 tab、Movimientos。
 - 去掉 Compras / Movimientos 外层重复的 `bg-surface-muted p-1` 包裹，避免同一套组件被撑高；System 设置页的一级 tab 也切到 `AppSegmented size="md"`。

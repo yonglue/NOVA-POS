@@ -7,7 +7,6 @@
         <div class="flex h-10 items-center justify-between gap-3">
           <h1 class="min-w-0 flex-1 truncate text-xl font-black leading-tight text-primary">{{ storeName }}</h1>
           <div class="flex shrink-0 items-center gap-1.5">
-            <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
             <!-- 头像入口必须带可见文字，避免用户不知道点头像会进入设置 -->
             <button
               type="button"
@@ -77,41 +76,16 @@
           </div>
         </section>
 
-        <!-- 4. 双列预警卡片 (可点击跳转) -->
-        <section class="px-5 grid grid-cols-2 gap-3 mb-4">
-          <div @click="switchTab('clients')" class="bg-surface p-3.5 rounded-xl border border-line shadow-sm active:scale-95 transition-transform cursor-pointer">
-            <p class="text-[10px] font-bold text-muted uppercase flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-danger"></span> {{ labels.cuentasCobrar }}
-            </p>
-            <p class="text-xl font-black text-danger font-mono mt-1">{{ formatMoney(debtSummary.total_debt_usd || 0) }}</p>
-          </div>
-          <div @click="switchTab('products')" class="bg-surface p-3.5 rounded-xl border border-line shadow-sm active:scale-95 transition-transform cursor-pointer">
-            <p class="text-[10px] font-bold text-muted uppercase flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-warning"></span> {{ labels.alertaStock }}
-            </p>
-            <p class="text-xl font-black text-primary font-mono mt-1">{{ stats.lowStockCount || 0 }} <span class="text-xs font-bold text-muted">{{ $tv("ítems") }}</span></p>
-          </div>
-          <div
-            v-if="canViewProcurement"
-            @click="switchTab('purchases')"
-            class="col-span-2 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-sm active:scale-95 transition-transform cursor-pointer"
-          >
-            <div class="min-w-0">
-              <p class="flex items-center gap-1 text-[10px] font-bold uppercase text-muted">
-                <span class="h-1.5 w-1.5 rounded-full" :class="overduePurchaseCount ? 'bg-danger' : 'bg-success'"></span>
-                {{ labels.comprasVencidas }}
+        <!-- 4. 库存预警卡片 (只读查看，不进入写操作) -->
+        <section class="px-5 mb-4">
+          <div @click="switchTab('products')" class="flex items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3.5 shadow-sm active:scale-95 transition-transform cursor-pointer">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-warning flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-warning"></span> {{ labels.alertaStock }}
               </p>
-              <p class="mt-1 text-[10px] text-muted">
-                {{ pendingPurchaseCount }} {{ labels.comprasPorRecibir }}
-                <span v-if="dueSoonPurchaseCount" class="ml-1 font-bold text-warning">· {{ dueSoonPurchaseCount }} {{ labels.proximos7 }}</span>
-              </p>
+              <p class="mt-1 text-[10px] text-muted">{{ labels.alertaStockHint }}</p>
             </div>
-            <div class="shrink-0 text-right">
-              <p class="text-lg font-black font-mono" :class="overduePurchaseCount ? 'text-danger' : 'text-success'">
-                {{ overduePurchaseCount }}
-              </p>
-              <p class="text-[9px] font-bold text-muted">{{ overduePurchaseCount ? labels.vencidas : labels.alDia }}</p>
-            </div>
+            <p class="shrink-0 font-mono text-xl font-black text-warning">{{ stats.lowStockCount || 0 }} <span class="text-xs font-bold text-muted">{{ $tv("ítems") }}</span></p>
           </div>
         </section>
 
@@ -119,83 +93,35 @@
 
         
 
-        <!-- 6. 动态流 (原生左右滑动) -->
+        <!-- 6. 最近订单（只读） -->
         <section class="mb-6">
           <div class="mb-2 flex items-center justify-between px-5">
             <h2 class="flex items-center gap-2 text-[13px] font-black tracking-wide text-primary">
-              {{ canViewCollections && activeActivityTab !== 'pedidos' ? $tv('Cobros') : $tv('Pedidos') }}
+              {{ $tv('Últimas ventas') }}
             </h2>
-            <div v-if="canViewCollections" class="flex items-center gap-0.5 text-muted">
-              <button
-                type="button"
-                class="rounded-full p-1 transition-colors active:bg-surface-muted"
-                :class="activeActivityTab === 'cobros' ? 'text-accent' : 'text-muted'"
-                :aria-label="$tv('Ver cobros')"
-                @click="scrollToActivity(0)"
-              >
-                <ChevronLeft :size="14" />
-              </button>
-              <button
-                type="button"
-                class="rounded-full p-1 transition-colors active:bg-surface-muted"
-                :class="activeActivityTab === 'pedidos' ? 'text-accent' : 'text-muted'"
-                :aria-label="$tv('Ver pedidos')"
-                @click="scrollToActivity(1)"
-              >
-                <ChevronRight :size="14" />
-              </button>
-            </div>
+            <button
+              type="button"
+              class="text-[10px] font-bold text-accent active:scale-95"
+              @click="switchTab('transactions')"
+            >
+              {{ $tv('Ver todas') }}
+            </button>
           </div>
 
-
-          <!-- 滑动容器 -->
-          <div ref="activitySwiper" @scroll.passive="onActivityScroll" class="flex overflow-x-auto snap-x snap-mandatory gap-3 px-5 pb-2 [&::-webkit-scrollbar]:hidden touch-pan-x">
-            
-            <!-- 面板 1: 收款流水（无 clients:view 的岗位不显示） -->
-            <div v-if="canViewCollections" class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[calc(100dvh-520px)] min-h-[240px] max-h-[560px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
-              <div v-if="recentCollections.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv("Sin cobros") }}</div>
-              <div v-for="item in recentCollections" :key="item.id" @click="switchTab(item.source === 'POS' ? 'transactions' : 'clients')" class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer">
-                <div class="flex min-w-0 items-center gap-3">
-                  <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
-                    <HandCoins :size="16" />
-                  </div>
-                  <div class="min-w-0">
-                    <p class="truncate text-xs font-bold text-primary">{{ localize(item.client_name) }}</p>
-                    <p class="font-mono text-[10px] text-muted">
-                      {{ (item.timestamp || '').substring(0, 16).replace('T', ' ') }}
-                      <span v-if="item.payment_method"> · {{ localize(item.payment_method) }}</span>
-                      <span class="ml-1 rounded bg-surface-muted px-1 py-0.5 text-[9px] font-bold text-secondary">{{ item.source === 'POS' ? 'POS' : $tv('Cobro') }}</span>
-                    </p>
-                    <p v-if="item.reference_no" class="truncate font-mono text-[10px] text-muted">Ref: {{ item.reference_no }}</p>
-                  </div>
-                </div>
-                <p class="shrink-0 font-mono text-sm font-black text-success">+{{ formatMoney(item.amount_usd) }}</p>
+          <div class="mx-5 overflow-hidden rounded-xl border border-line bg-surface">
+            <div v-if="recentOrders.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv('Sin pedidos') }}</div>
+            <div
+              v-for="order in recentOrders"
+              :key="order.orderId"
+              @click="switchTab('transactions')"
+              class="flex items-center justify-between border-b border-line/50 p-4 last:border-0 active:bg-surface-muted cursor-pointer"
+            >
+              <div class="min-w-0">
+                <p class="max-w-[180px] truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
+                <p class="font-mono text-[10px] text-muted">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
               </div>
-
-              <!-- 底部引导：POS 收款看 Pedidos，客户回款看 Clientes -->
-              <div class="flex items-center justify-center gap-2 py-4 text-[10px] font-bold text-muted">
-                <button @click="switchTab('transactions')" class="transition-colors hover:text-accent active:scale-95">{{ $tv('Pedidos') }}</button>
-                <span class="text-line">·</span>
-                <button @click="switchTab('clients')" class="transition-colors hover:text-accent active:scale-95">{{ $tv('Clientes') }}</button>
-              </div>
+              <p class="shrink-0 font-mono text-sm font-black text-accent">{{ formatMoney(order.totalUsd) }}</p>
             </div>
-
-            <!-- 面板 2: 订单 -->
-            <div class="custom-hide-scroll w-[calc(100vw-40px)] shrink-0 snap-center h-[calc(100dvh-520px)] min-h-[240px] max-h-[560px] overflow-y-auto" style="scrollbar-width: none; -ms-overflow-style: none;">
-              <div v-if="recentOrders.length === 0" class="py-10 text-center text-xs text-muted">{{ $tv('Sin pedidos') }}</div>
-              <div v-for="order in recentOrders" :key="order.orderId" @click="switchTab('transactions')" class="p-4 flex items-center justify-between border-b border-line/50 last:border-0 active:bg-surface-muted cursor-pointer">
-                <div class="min-w-0">
-                  <p class="text-xs font-bold text-primary truncate max-w-[150px]">{{ order.clientName }}</p>
-                  <p class="text-[10px] text-muted font-mono">{{ order.orderId }} · {{ (order.time || '').substring(11, 16) }}</p>
-                </div>
-                <p class="text-sm font-black text-accent font-mono shrink-0">{{ formatMoney(order.totalUsd) }}</p>
-              </div>
-
-              <!-- 底部引导 -->
-              <div @click="switchTab('transactions')" class="py-4 flex items-center justify-center gap-1 text-[10px] font-bold text-muted hover:text-accent cursor-pointer active:scale-95 transition-all"> {{ $tv('Ver más en Pedidos') }} <ChevronRight :size="14" />
-              </div>
-            </div>
-
           </div>
         </section>
 
@@ -214,21 +140,15 @@
 
 <script setup>
 import { formatMoney, formatNumber } from "../utils/money";
-import { computed, ref, onMounted } from "vue";
-import { 
-  TrendingUp, ScanLine, PackagePlus, HandCoins, FileText, ChevronLeft, ChevronRight
-} from "lucide-vue-next";
+import { ref, onMounted } from "vue";
+import { TrendingUp, ChevronRight } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { localizeReactive, localize } from "../composables/useI18n";
+import { localizeReactive, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
-import MobileRefreshButton from "./MobileRefreshButton.vue";
 
 const labels = localizeReactive({
-  ventasHoy: "Ventas de Hoy", beneficio: "Beneficio", pedidos: "Pedidos", ticketProm: "Ticket Prom.",
-  cuentasCobrar: "Cuentas por cobrar", alertaStock: "Alerta de stock", beneficioEstimado: "Beneficio Estimado",
-  actividadReciente: "Actividad Reciente",
-  comprasVencidas: "Compras vencidas", comprasPorRecibir: "por recibir", proximos7: "próximas 7 días",
-  vencidas: "vencidas", alDia: "al día"
+  ventasHoy: "Ventas netas", beneficio: "Utilidad bruta", pedidos: "Pedidos", ticketProm: "Ticket Prom.",
+  alertaStock: "Alerta de stock", alertaStockHint: "productos con stock bajo",
 })
 
 
@@ -238,111 +158,56 @@ const bcvRate = ref(36.50);
 const isLoading = ref(true);
 
 const stats = ref({});
-const debtSummary = ref({});
 const recentOrders = ref([]);
-const recentCollections = ref([]);
-const purchaseOrders = ref([]);
 const { hasPermission } = usePermissions();
-const canViewCollections = computed(() => hasPermission("clients:view"));
-const canViewProcurement = computed(() => hasPermission("procurement:view"));
-const activeActivityTab = ref(canViewCollections.value ? "cobros" : "pedidos");
-const activitySwiper = ref(null);
+const { currentLang } = useI18n();
 
-const localDateKey = (date = new Date()) => {
+// 切换 Tab
+const switchTab = (tabName) => {
+  window.dispatchEvent(new CustomEvent('switch-mobile-tab', { detail: tabName }));
+};
+
+const todayKey = () => {
+  const date = new Date();
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 };
-const addDaysKey = (days) => {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return localDateKey(date);
-};
-const todayKey = computed(() => localDateKey());
-const weekAheadKey = computed(() => addDaysKey(7));
-const pendingPurchase = (order) =>
-  ["PENDING", "PARTIALLY_RECEIVED"].includes(order?.status);
-const pendingPurchaseCount = computed(
-  () => purchaseOrders.value.filter(pendingPurchase).length,
-);
-const overduePurchaseCount = computed(() =>
-  purchaseOrders.value.filter(
-    (order) =>
-      pendingPurchase(order) &&
-      order.expected_date &&
-      order.expected_date < todayKey.value,
-  ).length,
-);
-const dueSoonPurchaseCount = computed(() =>
-  purchaseOrders.value.filter(
-    (order) =>
-      pendingPurchase(order) &&
-      order.expected_date &&
-      order.expected_date >= todayKey.value &&
-      order.expected_date <= weekAheadKey.value,
-  ).length,
-);
-
-// 监听滑动，更新顶部胶囊状态
-const onActivityScroll = (e) => {
-  const width = e.target.clientWidth;
-  const scrollLeft = e.target.scrollLeft;
-  const index = Math.round(scrollLeft / width);
-  
-  if (!canViewCollections.value) {
-    activeActivityTab.value = 'pedidos';
-    return;
-  }
-  activeActivityTab.value = index === 0 ? 'cobros' : 'pedidos';
-};
-
-const scrollToActivity = (index) => {
-  const el = activitySwiper.value;
-  const target = el?.children?.[index];
-  if (!el || !target) return;
-  const first = el.children?.[0];
-  const left = target.offsetLeft - (first?.offsetLeft || 0);
-  el.scrollTo({ left, behavior: 'smooth' });
-};
-
-// 切换 Tab (使用自定义事件，如果你的系统底层用不同的方式，请告诉我)
-const switchTab = (tabName) => {
-  window.dispatchEvent(new CustomEvent('switch-mobile-tab', { detail: tabName }));
-};
-
-const setDate = () => {
-  const d = new Date();
-  const months = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
-  // todayDate.value = `${d.getDate().toString().padStart(2, '0')} ${months[d.getMonth()]}, ${d.getFullYear()}`;
-};
-
 
 const loadDashboardData = async (silent = false) => {
   if (!silent) isLoading.value = true;
   try {
-    const [statsRes, debtRes, rateRes, collectionsRes, ordersRes, settingsRes, purchasesRes] = await Promise.all([
-      apiFetch("/api/dashboard/stats"),
-      canViewCollections.value ? apiFetch("/api/clients/analytics/debt-summary") : Promise.resolve(null),
+    const date = todayKey();
+    const canViewFinancial = hasPermission("financial:view");
+    const statsUrl = canViewFinancial
+      ? `/api/reports/center/summary?start_date=${date}&end_date=${date}&lang=${currentLang.value || "es"}`
+      : "/api/dashboard/stats";
+    const [statsRes, rateRes, ordersRes, settingsRes] = await Promise.all([
+      apiFetch(statsUrl),
       apiFetch("/api/settings/bcv-rate"),
-      canViewCollections.value ? apiFetch("/api/dashboard/collections?limit=20") : Promise.resolve(null),
       apiFetch("/api/pos/orders/paginated?page=1&page_size=20"),
       apiFetch("/api/settings"),
-      canViewProcurement.value ? apiFetch("/api/purchase-orders") : Promise.resolve(null),
     ]);
 
     if (settingsRes.ok) {
       const s = await settingsRes.json();
       storeName.value = s.company_name || "TOS ERP";
     }
-    if (statsRes.ok) stats.value = await statsRes.json();
-    if (debtRes?.ok) {
-      const d = await debtRes.json();
-      debtSummary.value = d;
-    }
-    if (collectionsRes?.ok) {
-      const c = await collectionsRes.json();
-      recentCollections.value = c.items || [];
+    if (statsRes.ok) {
+      const raw = await statsRes.json();
+      if (canViewFinancial) {
+        const summary = raw.summary || {};
+        stats.value = {
+          todaySalesUSD: summary.revenue_net || 0,
+          todayProfitUSD: summary.gross_profit || 0,
+          todayOrderCount: summary.orders || 0,
+          todayAvgTicketUSD: summary.avg_ticket || 0,
+          lowStockCount: summary.low_stock || 0,
+        };
+      } else {
+        stats.value = raw;
+      }
     }
     if (rateRes.ok) {
       const r = await rateRes.json();
@@ -352,11 +217,6 @@ const loadDashboardData = async (silent = false) => {
       const oData = await ordersRes.json();
       recentOrders.value = Array.isArray(oData) ? oData : (oData.items || []);
     }
-    if (purchasesRes?.ok) {
-      const pData = await purchasesRes.json();
-      purchaseOrders.value = Array.isArray(pData) ? pData : (pData.items || []);
-    }
-
   } catch (err) {
     console.error(err);
   } finally {
@@ -368,7 +228,6 @@ const refresh = () => loadDashboardData(true);
 defineExpose({ refresh });
 
 onMounted(() => {
-  setDate();
   loadDashboardData();
 });
 </script>

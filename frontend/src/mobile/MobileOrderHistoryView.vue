@@ -13,7 +13,6 @@
           <FileText :size="18" class="text-accent shrink-0" />
           <span>{{ labels.title }}</span>
         </h1>
-        <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
       </div>
 
       <!-- 今日看板 -->
@@ -275,69 +274,18 @@
             </button>
           </div>
 
-          <!-- 底部固定操作栏：移动端只保留收款，退款统一走桌面 POS -->
-          <div v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' || selectedOrder.status === 'REFUNDED'" class="flex shrink-0 gap-3 border-t border-line bg-surface p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
-            <button
-              v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID' && selectedOrder.status !== 'REFUNDED'"
-              @click="openPayModal"
-              data-license-write
-              class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-success py-3.5 text-sm font-bold text-white shadow-lg transition-transform active:scale-95"
-            >
-              <Wallet :size="20" /> {{ labels.collectBtn }}
-            </button>
-            <div v-else class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-surface-muted py-3.5 text-sm font-bold text-muted">
-              {{ $tv('Pedido Anulado') }}
-            </div>
-          </div>
+          <!-- 移动端只读查看，不提供收款/退款操作 -->
         </div>
       </Transition>
     </Teleport>
     </Teleport>
   </div>
 
-  <!-- 收款弹窗 -->
-  <Teleport to="body">
-    <Transition name="slide-down">
-      <div v-if="showPayModal" class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 px-4" @click.self="showPayModal = false">
-        <div class="bg-surface w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-          <div class="px-5 py-4 border-b border-line flex justify-between items-center">
-            <h2 class="font-bold text-lg text-primary">{{ labels.payTitle }}</h2>
-            <button @click="showPayModal = false" class="p-2 bg-surface-raised rounded-full text-muted active:scale-90"><X :size="20"/></button>
-          </div>
-          <div class="p-5 flex flex-col gap-4">
-            <div class="bg-surface-raised p-3 rounded-xl border border-line">
-              <p class="text-xs text-muted mb-1">{{ labels.pendingDebt }}:</p>
-              <p class="text-2xl font-black text-danger font-mono tabular-nums">${{ (selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || 0)).toFixed(2) }}</p>
-            </div>
-            <div>
-              <label class="text-xs font-bold text-muted mb-1 block">{{ labels.amountLabel }}</label>
-              <input v-model="payAmount" type="number" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-lg font-black outline-none focus:border-success" />
-            </div>
-            <div>
-              <label class="text-xs font-bold text-muted mb-1 block">{{ labels.payMethod }}</label>
-              <select v-model="payMethod" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm font-bold outline-none focus:border-success">
-                <option value="Cash_USD">{{ $tv('Efectivo USD') }}</option>
-                <option value="Cash_BS">{{ $tv('Efectivo Bs.') }}</option>
-                <option value="Pago_Movil">{{ $tv("Pago Móvil") }}</option>
-                <option value="Transfer">{{ $tv('Transferencia') }}</option>
-              </select>
-            </div>
-          </div>
-          <div class="px-5 py-4 border-t border-line bg-surface flex justify-end gap-2">
-            <button @click="showPayModal = false" class="px-4 py-2 text-sm font-bold text-muted active:opacity-50">{{ labels.cancel }}</button>
-            <button @click="submitOrderPayment" data-license-write :disabled="isPaying" class="px-6 py-2 bg-success text-white rounded-xl text-sm font-bold shadow-md disabled:opacity-50 active:scale-95 transition-transform">
-              {{ isPaying ? labels.processing : labels.confirm }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, Wallet, TrendingUp, CalendarDays } from "lucide-vue-next";
+import { FileText, Search, X, ArrowLeft, Phone, MessageCircle, Download, FileDown, TrendingUp, CalendarDays } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatBsAmount } from "../utils/money";
@@ -345,19 +293,18 @@ import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
-import MobileRefreshButton from "./MobileRefreshButton.vue";
 
 const { showToast } = useNotifications();
 const { lang } = useI18n();
 const { t } = useI18n();
 
 const labels = localizeReactive({
-  title: "Pedidos", todaySales: "Ventas de Hoy", ordersToday: "Pedidos hoy", pending: "por cobrar",
+  title: "Ventas", todaySales: "Ventas de Hoy", ordersToday: "Ventas hoy", pending: "por cobrar",
   avgTicket: "Ticket prom.", receivable: "Por cobrar",
   searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPartial: "Parcial", tabPaid: "Pagados",
   period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
-  from: "Desde", to: "Hasta", empty: "No se encontraron pedidos", generalClient: "Consumidor final",
-  owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
+  from: "Desde", to: "Hasta", empty: "No se encontraron ventas", generalClient: "Consumidor final",
+  owed: "Debe", items: "artículos", detailTitle: "Detalle de la Venta", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
 })
@@ -387,10 +334,6 @@ const totalBs = computed(() => {
 });
 const isDownloading = ref(false);
 const isDownloadingPdf = ref(false);
-const showPayModal = ref(false);
-const payAmount = ref(0);
-const payMethod = ref("Cash_USD");
-const isPaying = ref(false);
 
 const translatePaymentStatus = (status) => {
   if (status === 'PAID') return 'PAGADO';
@@ -598,49 +541,6 @@ const onDragEnd = () => {
     selectedOrder.value = null;
   } else {
     dragOffset.value = 0; // 弹回
-  }
-};
-
-const openPayModal = () => {
-  const orderDebt = selectedOrder.value.totalUsd - (selectedOrder.value.paid_amount_usd || 0);
-  payAmount.value = Number(orderDebt.toFixed(2));
-  showPayModal.value = true;
-};
-
-const submitOrderPayment = async () => {
-  if (payAmount.value <= 0 || isPaying.value) return alert(t.common_extra.invalidAmount);
-  isPaying.value = true;
-  try {
-    const clientName = selectedOrder.value.clientName;
-    if (!clientName) throw new Error("Cliente no encontrado");
-
-    const res = await apiFetch("/api/clients/repay", {
-      method: "POST",
-      body: JSON.stringify({
-        client_id: selectedOrder.value.clientId,
-        client_name: clientName,
-        amount_paid: payAmount.value,
-        currency: "USD",
-        payment_method: payMethod.value,
-        target_order_id: selectedOrder.value.dbId,
-      }),
-    });
-
-    if (res.ok) {
-      showPayModal.value = false;
-      selectedOrder.value = null;
-      showToast(localize('Cobro registrado'), 'success');
-      fetchOrders(true); // 重新拉取第一页
-      window.dispatchEvent(new Event('refresh-app-data'));
-    } else {
-      showToast(`Error: ${await readApiError(res)}`, 'error');
-      showPayModal.value = false;
-    }
-  } catch (e) {
-    showToast(localize("Error de red"), 'error');
-    showPayModal.value = false;
-  } finally {
-    isPaying.value = false;
   }
 };
 

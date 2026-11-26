@@ -52,9 +52,8 @@ async function findWhiteBlocks(page) {
 const TABS = [
   { key: 'home', testId: 'mobile-tab-home' },
   { key: 'products', testId: 'mobile-tab-products' },
-  { key: 'purchases', testId: 'mobile-tab-purchases' },
   { key: 'orders', testId: 'mobile-tab-transactions' },
-  { key: 'clients', testId: 'mobile-tab-clients' },
+  { key: 'reports', testId: 'mobile-tab-reports' },
   { key: 'mine', testId: 'btn-mobile-profile' },
 ]
 

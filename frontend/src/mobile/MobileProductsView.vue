@@ -14,7 +14,6 @@
             {{ labels.inventory }}
           </h1>
           <div class="flex shrink-0 items-center gap-2">
-            <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
             <span class="rounded-full bg-surface px-2.5 py-1 text-[10px] font-black text-muted border border-line">
               {{ inventoryStats.total }} SKUs
             </span>
@@ -50,10 +49,9 @@
         <!-- 分段控制器 -->
         <div class="flex bg-surface-muted p-1 rounded-xl">
           <button @click="activeTab = 'list'" :class="['flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95', activeTab === 'list' ? 'bg-surface shadow-sm text-primary' : 'text-muted']">{{ labels.tabProducts }}</button>
-          <button v-if="canAuditStock" @click="activeTab = 'audit'" :class="['flex-1 py-2 text-xs font-bold rounded-lg transition-all active:scale-95', activeTab === 'audit' ? 'bg-surface shadow-sm text-primary' : 'text-muted']">{{ labels.tabAudit }}</button>
         </div>
 
-        <!-- 搜索与扫码（盘点 Tab 使用自己的扫码/搜索） -->
+        <!-- 搜索（只读查看） -->
         <div v-if="activeTab === 'list'" class="flex items-center gap-2">
           <div class="relative flex-1">
             <Search :size="18" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -62,9 +60,6 @@
               <X :size="14" />
             </button>
           </div>
-          <button @click="showScanner = true" class="w-12 h-12 bg-accent text-white rounded-xl flex items-center justify-center active:scale-95 shadow-md shadow-accent/20 shrink-0">
-            <ScanLine :size="22" />
-          </button>
         </div>
       </div>
 
@@ -169,13 +164,7 @@
         <ListEndHint v-if="parts.length > 0" :has-data="true" />
       </div>
 
-      <!-- ========== 2. 盘点 Tab ========== -->
-      <MobileInventoryAudit v-else-if="activeTab === 'audit'" @completed="refresh" />
-
     </div>
-
-    <!-- 扫码组件 -->
-    <MobileScannerModal v-if="activeTab === 'list'" :visible="showScanner" mode="single" @close="showScanner = false" @scan-success="handleScanSuccess" />
 
     <!-- 详情全屏页 -->
     <Teleport to="body">
@@ -210,19 +199,11 @@
               <p class="text-[10px] font-bold text-muted uppercase">{{ labels.stock }}</p>
               <div class="flex items-center justify-between mt-1">
                 <p class="text-2xl font-black font-mono" :class="getStockClass(selectedPart.stock)">{{ selectedPart.stock }}</p>
-                <div v-if="canAdjustStock" class="flex flex-col gap-1">
-                  <!-- 防连点锁 -->
-                  <button @click.stop="adjustStock(1)" data-license-write :disabled="isAdjusting" class="w-7 h-7 bg-success/10 text-success rounded-md flex items-center justify-center active:scale-90 disabled:opacity-50"><Plus :size="14" /></button>
-                  <button @click.stop="adjustStock(-1)" data-license-write :disabled="isAdjusting" class="w-7 h-7 bg-danger/10 text-danger rounded-md flex items-center justify-center active:scale-90 disabled:opacity-50"><Minus :size="14" /></button>
-                </div>
               </div>
             </div>
             <div class="rounded-xl border border-line bg-surface p-4">
               <div class="flex items-center justify-between">
                 <p class="text-[10px] font-bold uppercase text-muted">{{ labels.salePrice }}</p>
-                <button v-if="canManagePrice" @click="openPriceEditor" data-license-write data-testid="btn-edit-price" class="rounded-full p-1 text-accent active:scale-90">
-                  <Edit3 :size="15" />
-                </button>
               </div>
               <p class="mt-1 font-mono text-2xl font-black text-success">{{ formatMoney(selectedPart.price) }}</p>
             </div>
@@ -250,38 +231,6 @@
       </div>
     </Teleport>
 
-    <!-- 快速改售价 -->
-    <Teleport to="body">
-      <div v-if="showPriceEditor" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 px-4" @click.self="closePriceEditor">
-        <div class="w-full max-w-sm rounded-2xl bg-surface p-5 shadow-2xl">
-          <div class="mb-4 flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <h3 class="text-base font-black text-primary">{{ labels.updatePrice }}</h3>
-              <p class="mt-1 truncate text-xs text-muted">{{ selectedPart?.name }}</p>
-            </div>
-            <button @click="closePriceEditor" class="rounded-full p-1 text-muted active:scale-90"><X :size="18" /></button>
-          </div>
-          <label class="mb-1.5 block text-xs font-bold text-muted">{{ labels.priceLabel }}</label>
-          <input v-model.number="priceDraft" type="number" min="0" step="0.01" inputmode="decimal" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-3 font-mono text-lg font-bold text-primary outline-none focus:border-accent" />
-          <div v-if="hasPermission('data:cost_view')" class="mt-3 rounded-xl border border-line bg-surface-raised p-3 text-xs">
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-muted">{{ labels.costLabel }}</span>
-              <span class="font-mono font-bold">{{ formatMoney(selectedPart?.cost_price) }}</span>
-            </div>
-            <div v-if="hasPermission('data:profit_view')" class="mt-1 flex items-center justify-between gap-3">
-              <span class="text-muted">{{ labels.marginLabel }}</span>
-              <span class="font-mono font-bold" :class="draftMargin === '—' ? 'text-muted' : draftBelowCost ? 'text-danger' : 'text-success'">{{ draftMargin }}</span>
-            </div>
-            <p v-if="draftBelowCost" class="mt-1 font-bold text-danger">{{ labels.belowCost }}</p>
-          </div>
-          <div class="mt-5 flex gap-2">
-            <button @click="closePriceEditor" class="flex-1 rounded-xl bg-surface-muted py-3 text-sm font-bold text-secondary active:scale-95">{{ labels.cancel }}</button>
-            <button @click="savePrice" data-license-write :disabled="isSavingPrice" class="flex-1 rounded-xl bg-accent py-3 text-sm font-bold text-white active:scale-95 disabled:opacity-50">{{ isSavingPrice ? '...' : labels.save }}</button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
-
     <!-- 图片全屏预览 -->
     <Teleport to="body">
       <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
@@ -293,19 +242,14 @@
 </template>
 
 <script setup>
-import { formatMoney, formatNumber } from "../utils/money";
-import { markupPct, formatMarkupPct } from "../utils/margin";
-import { useI18n, localizeReactive, localize, localizeTemplate } from "../composables/useI18n";
-const { t, currentLang } = useI18n();
-import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue';
-import { Search, Package, Plus, Minus, ArrowLeft, Edit3, ScanLine, X, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
-import { apiFetch, apiUrl, readApiError } from "../utils/api";
+import { formatMoney } from "../utils/money";
+import { localizeReactive, localize } from "../composables/useI18n";
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { Search, Package, ArrowLeft, X, XCircle, AlertTriangle, Download } from 'lucide-vue-next';
+import { apiFetch, apiUrl } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
-import MobileScannerModal from "./MobileScannerModal.vue";
-import MobileRefreshButton from "./MobileRefreshButton.vue";
-const MobileInventoryAudit = defineAsyncComponent(() => import("./MobileInventoryAudit.vue"));
 import ListEndHint from "../components/ui/ListEndHint.vue";
 
 const labels = localizeReactive({
@@ -332,9 +276,6 @@ const labels = localizeReactive({
 
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
-const canAdjustStock = hasPermission("parts:manage") || hasPermission("parts:stock_adjust");
-const canAuditStock = hasPermission("parts:stock_adjust");
-const canManagePrice = hasPermission("parts:manage");
 
 // ====== 分页与 UI 状态 ======
 const activeTab = ref("list");
@@ -353,10 +294,8 @@ const stockFilters = computed(() => [
   { key: "out", label: labels.outOfStock },
 ]);
 const isDownloadingLowStock = ref(false);
-const isAdjusting = ref(false); // 防止库存连点
 
 const selectedPart = ref(null);
-const showScanner = ref(false);
 const showImageZoom = ref(false);
 
 
@@ -473,106 +412,6 @@ const firstImage = computed(() => {
   const list = parseImages(selectedPart.value?.image_url || "");
   return list.length ? apiUrl(list[0]) : null;
 });
-
-const showPriceEditor = ref(false);
-const priceDraft = ref(0);
-const isSavingPrice = ref(false);
-const draftMargin = computed(() =>
-  formatMarkupPct(markupPct(priceDraft.value, selectedPart.value?.cost_price)),
-);
-const draftBelowCost = computed(() => {
-  const cost = Number(selectedPart.value?.cost_price) || 0;
-  return cost > 0 && Number(priceDraft.value) < cost;
-});
-
-const openPriceEditor = () => {
-  if (!selectedPart.value) return;
-  priceDraft.value = Number(selectedPart.value.price || 0);
-  showPriceEditor.value = true;
-};
-
-const closePriceEditor = () => {
-  if (isSavingPrice.value) return;
-  showPriceEditor.value = false;
-};
-
-const buildPartUpdatePayload = (part, overrides = {}) => ({
-  oem: part.oem,
-  name: part.name,
-  brand: part.brand || "GENERAL",
-  category: part.category || "General",
-  stock: Number(part.stock ?? 0),
-  price: String(part.price ?? 0),
-  ...(hasPermission("data:cost_view")
-    ? { cost_price: String(part.cost_price ?? 0) }
-    : {}),
-  taller_price: String(part.taller_price ?? 0),
-  mayorista_price: String(part.mayorista_price ?? 0),
-  tax_rate: String(part.tax_rate ?? 0.16),
-  bin_location: part.bin_location || "Estante A-1",
-  cross_references: part.cross_references || "",
-  ...overrides,
-});
-
-const savePrice = async () => {
-  if (!selectedPart.value || isSavingPrice.value) return;
-  const nextPrice = Number(priceDraft.value);
-  if (!Number.isFinite(nextPrice) || nextPrice < 0) {
-    return showToast(localize("El precio no puede ser negativo"), "error");
-  }
-  isSavingPrice.value = true;
-  try {
-    const res = await apiFetch(`/api/parts/${selectedPart.value.id}/json`, {
-      method: "PUT",
-      body: JSON.stringify(buildPartUpdatePayload(selectedPart.value, { price: String(nextPrice) })),
-    });
-    if (!res.ok) {
-      showToast(await readApiError(res), "error");
-      return;
-    }
-    selectedPart.value = { ...selectedPart.value, price: nextPrice };
-    const local = parts.value.find((p) => p.id === selectedPart.value.id);
-    if (local) local.price = nextPrice;
-    showPriceEditor.value = false;
-    showToast(localize("Precio actualizado"), "success");
-  } catch (e) {
-    showToast(t.common_extra.networkError, "error");
-  } finally {
-    isSavingPrice.value = false;
-  }
-};
-
-const adjustStock = async (delta) => {
-  if (!selectedPart.value || isAdjusting.value) return;
-  const newStock = Number(selectedPart.value.stock) + delta;
-  if (newStock < 0) return;
-
-  isAdjusting.value = true;
-  try {
-    const res = await apiFetch(`/api/parts/${selectedPart.value.id}/json`, {
-      method: "PUT",
-      body: JSON.stringify(buildPartUpdatePayload(selectedPart.value, { stock: newStock })),
-    });
-    if (res.ok) {
-      selectedPart.value = { ...selectedPart.value, stock: newStock };
-      const local = parts.value.find((p) => p.id === selectedPart.value.id);
-      if (local) local.stock = newStock;
-      showToast(localizeTemplate("Stock: {n}", { n: newStock }));
-    } else {
-      showToast(await readApiError(res), "error");
-    }
-  } catch (e) {
-    showToast(t.common_extra.updateError);
-  } finally {
-    isAdjusting.value = false;
-  }
-};
-
-const handleScanSuccess = (barcode) => {
-  searchQuery.value = barcode;
-  showScanner.value = false;
-  fetchParts(true);
-};
 
 // ====== 全局滑动手势 + IntersectionObserver ======
 const partsSentinel = ref(null);

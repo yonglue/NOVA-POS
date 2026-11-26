@@ -8,8 +8,7 @@
             <Users :size="18" class="text-accent shrink-0" />
             <span>{{ labels.title }}</span>
           </h1>
-          <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
-        </div>
+          </div>
 
         <!-- 总欠款主卡 -->
         <div class="bg-gradient-to-r from-danger to-danger/80 rounded-xl p-4 shadow-sm">
@@ -434,7 +433,6 @@ import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, Plus,
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
-import MobileRefreshButton from "./MobileRefreshButton.vue";
 
 const labels = localizeReactive({
   title: "Clientes", totalReceivable: "Total por cobrar", debtOf: "Deuda de",

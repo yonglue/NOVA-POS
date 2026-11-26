@@ -79,15 +79,6 @@
             {{ $tv("Hoy") }}
           </AppButton>
         </template>
-        <button
-          type="button"
-          class="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-secondary transition-colors hover:bg-surface-raised hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
-          :title="text.refresh"
-          :disabled="isLoading"
-          @click="loadReport(false)"
-        >
-          <RefreshCw :size="14" :class="isLoading ? 'animate-spin' : ''" />
-        </button>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -319,7 +310,6 @@ import {
   Download,
   Info,
   Layers,
-  RefreshCw,
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { apiDownload } from "../utils/download";

@@ -53,9 +53,6 @@
         <AppButton variant="secondary" size="md" :icon="Download" @click="exportAuditLogsCsv">
           {{ tExt.exportBtn }}
         </AppButton>
-        <AppButton variant="secondary" size="md" :icon="RefreshCw" @click="fetchLogs">
-          {{ t.common.refresh }}
-        </AppButton>
       </div>
     </div>
 
@@ -161,7 +158,6 @@ import {
   Plus,
   ShoppingCart,
   FileText,
-  RefreshCw,
   Wallet,
   Edit3,
   ShieldAlert,

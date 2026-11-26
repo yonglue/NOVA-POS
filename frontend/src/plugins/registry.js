@@ -179,14 +179,6 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
     requiredPerm: "parts:view",
   },
   {
-    plugin: "auto_parts",
-    key: "purchases",
-    labelKey: "purchases",
-    iconName: "Truck",
-    componentKey: "MobileProcurementView",
-    requiredPerm: "procurement:view",
-  },
-  {
     plugin: "core",
     key: "transactions",
     labelKey: "orders",
@@ -196,11 +188,11 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
   },
   {
     plugin: "core",
-    key: "clients",
-    labelKey: "clients",
-    iconName: "Users",
-    componentKey: "MobileClientsView",
-    requiredPerm: "clients:view",
+    key: "reports",
+    labelKey: "reports",
+    iconName: "BarChart3",
+    componentKey: "MobileReportsView",
+    requiredPerm: "financial:view",
   },
   {
     plugin: "core",

@@ -8,7 +8,7 @@
 
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
-      <!-- 刷新入口放在各页面标题栏；这里只保留稳定的滚动容器 -->
+      <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->
       <div
         ref="scrollContainer"
         class="absolute inset-0 overflow-y-auto overscroll-y-contain pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
@@ -72,9 +72,8 @@ const { toastMessage, toastType } = useNotifications();
 import {
   Home,
   Package,
-  Truck,
   FileText,
-  Users,
+  BarChart3,
   Settings,
 } from "lucide-vue-next";
 import { useTheme } from "../composables/useTheme";
@@ -82,9 +81,8 @@ import { usePlugins } from "../composables/usePlugins";
 
 import MobileDashboardView from "./MobileDashboardView.vue";
 import MobileProductsView from "./MobileProductsView.vue";
-import MobileProcurementView from "./MobileProcurementView.vue";
 import MobileOrderHistoryView from "./MobileOrderHistoryView.vue";
-import MobileClientsView from "./MobileClientsView.vue";
+import MobileReportsView from "./MobileReportsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -193,9 +191,8 @@ const targetOrderId = ref(null);
 const ICON_MAP = {
   Home,
   Package,
-  Truck,
   FileText,
-  Users,
+  BarChart3,
   Settings,
 };
 
@@ -203,19 +200,17 @@ const ICON_MAP = {
 const VIEW_MAP = {
   MobileDashboardView,
   MobileProductsView,
-  MobileProcurementView,
   MobileOrderHistoryView,
-  MobileClientsView,
+  MobileReportsView,
   MobileSettingsView,
 };
 
 // label 多语言映射（与 Sidebar 的 ICON_MAP 同构：数据在 manifest，映射表在组件）
 const MOBILE_LABELS = {
   home: { zh: "首页", es: "Inicio", en: "Home" },
-  products: { zh: "产品", es: "Productos", en: "Products" },
-  purchases: { zh: "采购", es: "Compras", en: "Purchases" },
-  orders: { zh: "订单", es: "Pedidos", en: "Orders" },
-  clients: { zh: "客户", es: "Clientes", en: "Clients" },
+  products: { zh: "库存", es: "Inventario", en: "Inventory" },
+  orders: { zh: "销售", es: "Ventas", en: "Sales" },
+  reports: { zh: "报表", es: "Reportes", en: "Reports" },
   mine: { zh: "我的", es: "Mi Perfil", en: "Me" },
 };
 

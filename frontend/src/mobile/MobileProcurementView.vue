@@ -6,7 +6,6 @@
           <Truck :size="22" class="text-accent" />
           {{ labels.title }}
         </h1>
-        <MobileRefreshButton :action="refresh" :label="$tv('Actualizar')" />
       </div>
 
       <div class="relative mt-3 overflow-hidden rounded-2xl bg-gradient-to-br from-accent to-accent/80 p-4 text-white shadow-lg">
@@ -416,7 +415,6 @@ import { useI18n, localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import MobileScannerModal from "./MobileScannerModal.vue";
-import MobileRefreshButton from "./MobileRefreshButton.vue";
 import ApprovalPasswordModal from "../components/ApprovalPasswordModal.vue";
 
 const { currentLang } = useI18n();

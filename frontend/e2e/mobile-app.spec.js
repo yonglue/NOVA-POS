@@ -28,8 +28,12 @@ test.describe('移动端主流程 (iPhone 14 Pro 模拟)', () => {
     await page.locator('[data-testid="mobile-tab-transactions"]').click()
     await expect(page.getByText(/Todos/).first()).toBeVisible()
 
-    await page.locator('[data-testid="mobile-tab-clients"]').click()
-    await expect(page.getByText(/Total por cobrar/i)).toBeVisible()
+    await page.locator('[data-testid="mobile-tab-reports"]').click()
+    await expect(page.getByText(/Ventas netas/i).first()).toBeVisible()
+
+    // 移动端只读：不再提供客户管理与收款入口
+    await expect(page.locator('[data-testid="mobile-tab-clients"]')).toHaveCount(0)
+    await expect(page.getByText(/Cobrar Pedido/i)).toHaveCount(0)
 
     // Mi Perfil 已移到首页右上角头像入口，不在底部 tab
     await page.locator('[data-testid="mobile-tab-home"]').click()

@@ -23,16 +23,6 @@
             test-id="inventory-history-date"
             @change="onDateChange"
           />
-          <AppButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            :icon="RefreshCw"
-            :loading="loading"
-            @click="fetchHistory"
-          >
-            {{ loading ? $tv('Actualizando...') : $tv('Actualizar') }}
-          </AppButton>
         </div>
       </div>
 
@@ -123,7 +113,7 @@ import BaseTable from "./ui/BaseTable.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import AppButton from "./ui/AppButton.vue";
-import { History, RefreshCw } from "lucide-vue-next";
+import { History } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 
 const logs = ref([]);

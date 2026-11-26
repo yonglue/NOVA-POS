@@ -30,9 +30,6 @@
             v-model:end-date="endDate"
             size="md"
           />
-          <AppButton variant="secondary" size="lg" :icon="RefreshCw" :loading="loading" @click="load">
-            {{ $tv("Actualizar") }}
-          </AppButton>
         </div>
       </div>
 

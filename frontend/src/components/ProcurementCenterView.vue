@@ -61,14 +61,6 @@
         </transition>
 
         <AppButton
-          v-if="activeTab === 'orders'"
-          variant="secondary"
-          size="md"
-          :icon="RefreshCw"
-          @click="fetchOrders"
-        >{{ t.common.refresh }}</AppButton>
-
-        <AppButton
           v-if="activeTab === 'orders' && canCreatePurchase"
           variant="primary"
           size="md"
@@ -215,13 +207,6 @@
             <AppButton variant="link" size="xs" @click="selectedSuggestionIds = []">{{ tExt.deselect }}</AppButton>
           </div>
         </transition>
-
-        <AppButton
-          variant="secondary"
-          size="md"
-          :icon="RefreshCw"
-          @click="fetchSuggestions"
-        >{{ t.common.refresh }}</AppButton>
       </div>
     </div>
 
@@ -927,7 +912,6 @@ import {
   ShoppingCart,
   Zap,
   CheckCircle2,
-  RefreshCw,
   FileText,
   Building2,
   ClipboardList,

@@ -105,9 +105,6 @@
     </div>
 
     <template #footer>
-      <AppButton variant="secondary" size="lg" :loading="loading" @click="$emit('refresh')">
-        {{ $tv("Actualizar") }}
-      </AppButton>
       <AppButton variant="secondary" size="lg" @click="$emit('update:visible', false)">
         {{ $tv("Cerrar") }}
       </AppButton>

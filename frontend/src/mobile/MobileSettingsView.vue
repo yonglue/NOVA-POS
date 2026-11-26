@@ -11,7 +11,6 @@
             <span>{{ labels.title }}</span>
           </h1>
         </div>
-        <MobileRefreshButton class="mt-0.5" :action="refresh" :label="$tv('Actualizar')" />
       </div>
     </header>
 
@@ -38,71 +37,6 @@
         {{ labels.preferences }}
       </h3>
       <div class="bg-surface rounded-xl border border-line overflow-hidden">
-        <!-- 权限 -->
-        <div class="border-b border-line">
-          <button
-            type="button"
-            class="flex w-full items-center justify-between gap-3 p-4 text-left active:bg-surface-muted transition-colors"
-            :aria-expanded="permissionsExpanded"
-            @click="permissionsExpanded = !permissionsExpanded"
-          >
-            <div class="flex items-center gap-3">
-              <div class="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center text-accent">
-                <ShieldCheck :size="16" />
-              </div>
-              <span class="text-sm font-semibold text-primary">{{ $tv("Permisos") }}</span>
-            </div>
-            <span class="flex shrink-0 items-center gap-1.5">
-              <span class="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-bold text-accent">
-                {{ permissionActiveTotal }}/{{ permissionTotal }}
-              </span>
-              <ChevronDown
-                :size="16"
-                class="text-muted transition-transform duration-200"
-                :class="{ 'rotate-180': permissionsExpanded }"
-              />
-            </span>
-          </button>
-
-          <div v-show="permissionsExpanded" class="border-t border-line bg-surface-muted/20">
-            <div
-              v-if="isFullAccess"
-              class="flex items-center gap-3 px-4 py-3 text-sm font-bold text-primary"
-            >
-              <ShieldCheck :size="16" class="shrink-0 text-success" />
-              {{ $tv("Acceso total") }}
-            </div>
-            <div
-              v-else-if="permissionGroups.length === 0"
-              class="px-4 py-3 text-sm text-muted"
-            >
-              {{ $tv("Sin permisos") }}
-            </div>
-            <div
-              v-for="group in permissionGroups"
-              :key="group.key"
-              class="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 last:border-0"
-            >
-              <div class="flex min-w-0 items-center gap-3">
-                <ShieldCheck
-                  :size="14"
-                  class="shrink-0"
-                  :class="group.sensitive ? 'text-danger' : 'text-accent'"
-                />
-                <span class="truncate text-sm font-medium text-secondary">
-                  {{ $tv(group.title) }}
-                </span>
-              </div>
-              <span
-                class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                :class="group.sensitive ? 'bg-danger/10 text-danger' : 'bg-accent/10 text-accent'"
-              >
-                {{ group.active }}/{{ group.permissions.length }}
-              </span>
-            </div>
-          </div>
-        </div>
-
         <!-- 深色模式开关 -->
         <div class="flex items-center justify-between p-4 border-b border-line">
           <div class="flex items-center gap-3">
@@ -185,13 +119,11 @@
 
 <script setup>
 import { computed, ref, defineAsyncComponent } from "vue";
-import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, ChevronDown, Globe, ShieldCheck } from "lucide-vue-next";
+import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
 import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
-import { usePermissions } from "../composables/usePermissions";
-import MobileRefreshButton from "./MobileRefreshButton.vue";
 const ChangePasswordModal = defineAsyncComponent(() => import("../components/ChangePasswordModal.vue"));
 
 // 临时硬编码文案（下一步接入 useI18n 后统一替换为 t.xxx）
@@ -212,115 +144,6 @@ const labels = localizeReactive({
 
 const { isDark, setTheme } = useTheme();
 const { currentUserObj, handleLogout } = useAuth();
-const { hasPermission } = usePermissions();
-const permissionsExpanded = ref(false);
-
-const userInitial = computed(() =>
-  (currentUserObj.value?.username || "U").charAt(0).toUpperCase(),
-);
-
-const isFullAccess = computed(() => {
-  const role = currentUserObj.value?.role || "staff";
-  const perms = currentUserObj.value?.permissions || [];
-  return role === "super_admin" || role === "admin" || perms.includes("*");
-});
-
-const PERMISSION_GROUPS = [
-  {
-    key: "pos",
-    title: "Detal y Caja",
-    permissions: [
-      "pos:access",
-      "pos:checkout",
-      "pos:refund",
-      "pos:hold",
-      "pos:discount",
-    ],
-  },
-  {
-    key: "inventory",
-    title: "Inventario",
-    permissions: [
-      "parts:view",
-      "parts:manage",
-      "parts:stock_adjust",
-      "parts:import",
-    ],
-  },
-  {
-    key: "clients",
-    title: "Clientes",
-    permissions: ["clients:view", "clients:manage", "fiado:pay"],
-  },
-  {
-    key: "procurement",
-    title: "Compras",
-    permissions: [
-      "procurement:view",
-      "procurement:create",
-      "procurement:receive",
-      "procurement:cancel",
-      "procurement:pay",
-      "procurement:suppliers",
-    ],
-  },
-  {
-    key: "quotations",
-    title: "Cotizaciones",
-    permissions: ["quotations:export"],
-  },
-  {
-    key: "financial",
-    title: "Finanzas",
-    permissions: [
-      "financial:view",
-      "financial:manage",
-      "shift:report",
-      "shift:manage",
-      "transactions:history",
-    ],
-  },
-  {
-    key: "sensitive",
-    title: "Datos sensibles",
-    sensitive: true,
-    permissions: ["data:cost_view", "data:profit_view"],
-  },
-  {
-    key: "system",
-    title: "Sistema",
-    permissions: [
-      "settings:manage",
-      "settings:rate_manage",
-      "db:maintenance",
-      "users:manage",
-    ],
-  },
-];
-
-const permissionGroups = computed(() => {
-  if (isFullAccess.value) {
-    return PERMISSION_GROUPS.map((group) => ({
-      ...group,
-      active: group.permissions.length,
-    }));
-  }
-  return PERMISSION_GROUPS.map((group) => ({
-    ...group,
-    active: group.permissions.filter((permission) =>
-      hasPermission(permission),
-    ).length,
-  })).filter((group) => group.active > 0);
-});
-
-const permissionTotal = PERMISSION_GROUPS.reduce(
-  (sum, group) => sum + group.permissions.length,
-  0,
-);
-const permissionActiveTotal = computed(() =>
-  permissionGroups.value.reduce((sum, group) => sum + group.active, 0),
-);
-
 const backHome = () => {
   window.dispatchEvent(new CustomEvent("switch-mobile-tab", { detail: "home" }));
 };

@@ -14,7 +14,6 @@
           @change="loadHistory"
         />
         <AppButton variant="secondary" size="sm" @click="setToday">{{ $tv("Hoy") }}</AppButton>
-        <AppButton variant="ghost" size="sm" icon-only :icon="RefreshCw" :loading="loading" @click="loadHistory" />
       </div>
       <p class="text-[11px] text-muted">{{ $tv("Solo se muestran sus propios turnos") }}</p>
     </div>
@@ -122,7 +121,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Printer, RefreshCw } from "lucide-vue-next";
+import { Printer } from "lucide-vue-next";
 import BaseTable from "../ui/BaseTable.vue";
 import BaseDateRange from "../ui/BaseDateRange.vue";
 import StatusBadge from "../ui/StatusBadge.vue";
