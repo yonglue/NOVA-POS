@@ -1,0 +1,139 @@
+"""统一利润口径：销售净额、销货成本、日常支出、工资与净利润。
+
+所有对外展示（Resumen / Finanzas / Reportes / 导出）都从这里取数，避免
+“含税总额 / 净额”和“是否扣工资”各自为政。
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import func
+from sqlmodel import Session, select
+
+from app.models import (
+    Expense,
+    Order,
+    OrderItem,
+    PayrollCost,
+    PayrollPeriod,
+)
+from app.services.margin import markup_pct
+from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
+
+
+def compute_profit_summary(session: Session, start: date, end: date) -> dict:
+    """按委内瑞拉业务日区间计算唯一口径的利润汇总。
+
+    - revenue_net：订单 base_amount_usd（不含 IVA / IGTF）
+    - gross_profit：revenue_net - 销货成本
+    - operating_expenses：非工资类日常支出
+    - payroll：已入账工资成本 + 未被工资期间覆盖的历史工资支出
+    - expenses：operating_expenses + payroll（兼容旧页面“总支出”）
+    - net_profit：gross_profit - expenses
+    """
+    start_dt = datetime.combine(start, datetime.min.time())
+    end_dt = datetime.combine(end + timedelta(days=1), datetime.min.time())
+
+    orders = session.exec(
+        select(Order)
+        .where(Order.status == "COMPLETED")
+        .where(Order.created_at >= start_dt, Order.created_at < end_dt)
+    ).all()
+    order_ids = [order.id for order in orders if order.id is not None]
+    items = (
+        session.exec(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
+        if order_ids
+        else []
+    )
+
+    revenue_net = sum(float(order.base_amount_usd or 0.0) for order in orders)
+    tax = sum(float(order.tax_amount_usd or 0.0) for order in orders)
+    igtf = sum(float(order.igtf_amount_usd or 0.0) for order in orders)
+    collected = sum(float(order.total_usd or 0.0) for order in orders)
+    cost = sum(
+        float(item.cost_price_usd or 0.0) * int(item.quantity or 0)
+        for item in items
+    )
+    cost_missing_count = sum(
+        1 for item in items if float(item.cost_price_usd or 0.0) <= 0
+    )
+    cost_coverage_pct = (
+        round((len(items) - cost_missing_count) / len(items) * 100, 2)
+        if items
+        else 100.0
+    )
+
+    operating_expenses = 0.0
+    for expense in session.exec(
+        select(Expense)
+        .where(Expense.expense_date >= start.isoformat())
+        .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.is_payroll_legacy == False)  # noqa: E712
+    ).all():
+        amount = float(expense.amount or 0.0)
+        if (expense.currency or "USD").upper() == "USD":
+            operating_expenses += amount
+        else:
+            operating_expenses += amount / (float(expense.exchange_rate or 1.0) or 1.0)
+
+    legacy_payroll = 0.0
+    covered_ranges = posted_cost_ranges(session)
+    for expense in session.exec(
+        select(Expense)
+        .where(Expense.expense_date >= start.isoformat())
+        .where(Expense.expense_date <= end.isoformat())
+        .where(Expense.is_payroll_legacy == True)  # noqa: E712
+    ).all():
+        if legacy_expense_covered(expense.expense_date, covered_ranges):
+            continue
+        amount = float(expense.amount or 0.0)
+        if (expense.currency or "USD").upper() == "USD":
+            legacy_payroll += amount
+        else:
+            legacy_payroll += amount / (float(expense.exchange_rate or 1.0) or 1.0)
+
+    posted_payroll = float(
+        session.exec(
+            select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
+            .join(PayrollPeriod, PayrollPeriod.id == PayrollCost.period_id)
+            .where(PayrollCost.status == "POSTED")
+            .where(PayrollPeriod.period_end >= start.isoformat())
+            .where(PayrollPeriod.period_start <= end.isoformat())
+        ).one()
+        or 0.0
+    )
+    payroll = posted_payroll + legacy_payroll
+    expenses = operating_expenses + payroll
+
+    gross_profit = revenue_net - cost
+    net_profit = gross_profit - expenses
+    margin = (
+        0.0
+        if revenue_net <= 0
+        else None
+        if cost_missing_count > 0 or cost <= 0
+        else markup_pct(revenue_net, cost)
+    )
+    order_count = len(orders)
+
+    return {
+        "revenue_net": round(revenue_net, 2),
+        "revenue_total": round(revenue_net + tax, 2),
+        "tax": round(tax, 2),
+        "igtf": round(igtf, 2),
+        "collected": round(collected, 2),
+        "cost": round(cost, 2),
+        "gross_profit": round(gross_profit, 2),
+        "operating_expenses": round(operating_expenses, 2),
+        "payroll": round(payroll, 2),
+        "posted_payroll": round(posted_payroll, 2),
+        "legacy_payroll": round(legacy_payroll, 2),
+        "expenses": round(expenses, 2),
+        "net_profit": round(net_profit, 2),
+        "margin": round(margin, 2) if margin is not None else None,
+        "cost_missing_count": cost_missing_count,
+        "cost_coverage_pct": cost_coverage_pct,
+        "orders": order_count,
+        "avg_ticket": round(collected / order_count, 2) if order_count else 0.0,
+    }

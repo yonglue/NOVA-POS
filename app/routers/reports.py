@@ -33,6 +33,7 @@ from app.models import (
 from app.services.data_visibility import sanitize_financial_payload
 from app.services.margin import markup_pct
 from app.services.fx import get_effective_rate
+from app.services.profit_summary import compute_profit_summary
 from app.services.shift_summary import compute_period_summary
 
 router = APIRouter(tags=["看板与财务"])
@@ -152,7 +153,8 @@ def get_dashboard_stats(
         )
     ).all()
     
-    today_sales = sum(float(o.total_usd) for o in today_orders)
+    today_collected = sum(float(o.total_usd) for o in today_orders)
+    today_sales = sum(float(o.base_amount_usd or 0.0) for o in today_orders)
     today_order_count = len(today_orders)
     today_profit = 0.0
 
@@ -163,11 +165,13 @@ def get_dashboard_stats(
         for item in items:
             today_profit += (float(item.price_usd) - float(item.cost_price_usd)) * item.quantity
 
-    today_avg_ticket = today_sales / today_order_count if today_order_count > 0 else 0.0
+    today_avg_ticket = today_collected / today_order_count if today_order_count > 0 else 0.0
 
     payload = {
         # 🌟 今日指标
-        "todaySalesUSD": round(today_sales, 2),
+        "todaySalesUSD": round(today_collected, 2),
+        "todayNetSalesUSD": round(today_sales, 2),
+        "todayCollectedUSD": round(today_collected, 2),
         "todayProfitUSD": round(today_profit, 2),
         "todayOrderCount": today_order_count,
         "todayAvgTicketUSD": round(today_avg_ticket, 2),
@@ -478,54 +482,48 @@ def get_dashboard_summary(
     prev_end = start
     prev_start = start - timedelta(days=days)
 
-    base, tax, _igtf, total, count = _order_totals(session, start, end)
-    cost = _sales_cost(session, start, end)
-    cost_missing_count = _missing_cost_count(session, start, end)
-    sales = base + tax
-    profit = base - cost
-    avg_ticket = total / count if count else 0.0
-    margin_value = (
-        0.0
-        if base <= 0
-        else None
-        if cost_missing_count > 0 or cost <= 0
-        else markup_pct(base, cost)
+    current = compute_profit_summary(session, start.date(), end_inclusive.date())
+    previous = compute_profit_summary(
+        session, prev_start.date(), (prev_end - timedelta(days=1)).date()
     )
 
-    prev_base, prev_tax, _prev_igtf, prev_total, prev_count = _order_totals(
-        session, prev_start, prev_end
-    )
-    prev_cost = _sales_cost(session, prev_start, prev_end)
-    prev_sales = prev_base + prev_tax
-    prev_profit = prev_base - prev_cost
-    prev_avg_ticket = prev_total / prev_count if prev_count else 0.0
-
-    def _delta(current: float, previous: float):
-        if previous == 0:
+    def _delta(current_value: float, previous_value: float):
+        if previous_value == 0:
             return None
-        return round((current - previous) / previous * 100, 1)
+        return round((current_value - previous_value) / previous_value * 100, 1)
 
     bcv = float(get_effective_rate().rate)
     payload = {
         "start_date": start.strftime("%Y-%m-%d"),
         "end_date": end_inclusive.strftime("%Y-%m-%d"),
         "days": days,
-        "sales_usd": round(sales, 2),
-        "sales_bs": round(sales * bcv, 2),
-        "net_sales_usd": round(base, 2),
-        "profit_usd": round(profit, 2),
-        "profit_margin_pct": round(margin_value, 1) if margin_value is not None else None,
-        "cost_missing_count": cost_missing_count,
-        "order_count": int(count),
-        "avg_ticket_usd": round(avg_ticket, 2),
-        "prev_sales_usd": round(prev_sales, 2),
-        "prev_profit_usd": round(prev_profit, 2),
-        "prev_order_count": int(prev_count),
-        "prev_avg_ticket_usd": round(prev_avg_ticket, 2),
-        "sales_delta_pct": _delta(sales, prev_sales),
-        "profit_delta_pct": _delta(profit, prev_profit),
-        "order_delta_pct": _delta(float(count), float(prev_count)),
-        "avg_ticket_delta_pct": _delta(avg_ticket, prev_avg_ticket),
+        # 含税销售额保留给需要“开票总额”的场景；Resumen 主卡走 net_sales_usd。
+        "sales_usd": current["revenue_total"],
+        "sales_bs": round(current["revenue_total"] * bcv, 2),
+        "net_sales_usd": current["revenue_net"],
+        "net_sales_bs": round(current["revenue_net"] * bcv, 2),
+        "collected_usd": current["collected"],
+        "collected_bs": round(current["collected"] * bcv, 2),
+        "profit_usd": current["gross_profit"],
+        "profit_margin_pct": current["margin"],
+        "cost_missing_count": current["cost_missing_count"],
+        "order_count": current["orders"],
+        "avg_ticket_usd": current["avg_ticket"],
+        "expenses_usd": current["operating_expenses"],
+        "payroll_usd": current["payroll"],
+        "net_profit_usd": current["net_profit"],
+        "prev_sales_usd": previous["revenue_total"],
+        "prev_net_sales_usd": previous["revenue_net"],
+        "prev_collected_usd": previous["collected"],
+        "prev_profit_usd": previous["gross_profit"],
+        "prev_order_count": previous["orders"],
+        "prev_avg_ticket_usd": previous["avg_ticket"],
+        "sales_delta_pct": _delta(current["revenue_total"], previous["revenue_total"]),
+        "net_sales_delta_pct": _delta(current["revenue_net"], previous["revenue_net"]),
+        "collected_delta_pct": _delta(current["collected"], previous["collected"]),
+        "profit_delta_pct": _delta(current["gross_profit"], previous["gross_profit"]),
+        "order_delta_pct": _delta(float(current["orders"]), float(previous["orders"])),
+        "avg_ticket_delta_pct": _delta(current["avg_ticket"], previous["avg_ticket"]),
         "bcv_rate": bcv,
     }
     return sanitize_financial_payload(payload, actor)
@@ -560,7 +558,7 @@ def get_7day_trend(
         raise HTTPException(status_code=400, detail="Date range too large (max 366 days)")
 
     stmt = (
-        select(Order.created_at, Order.total_usd)
+        select(Order.created_at, Order.base_amount_usd)
         .where(Order.status == _COMPLETED)
         .where(Order.created_at >= start)
         .where(Order.created_at < end + timedelta(days=1))
@@ -573,11 +571,11 @@ def get_7day_trend(
         d = start + timedelta(days=i)
         trend_dict[d.strftime("%Y-%m-%d")] = 0.0
 
-    for created_at, total_usd in rows:
+    for created_at, base_amount_usd in rows:
         if created_at:
             date_str = created_at.strftime("%Y-%m-%d")
             if date_str in trend_dict:
-                trend_dict[date_str] += float(total_usd or 0.0)
+                trend_dict[date_str] += float(base_amount_usd or 0.0)
 
     result = []
     for i in range(days):

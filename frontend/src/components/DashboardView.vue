@@ -52,6 +52,7 @@
           </div>
         </div>
         <div class="mt-2 text-xs text-muted font-mono truncate">{{ card.sub }}</div>
+        <div v-if="card.sub2" class="mt-0.5 text-[11px] text-muted font-mono truncate">{{ card.sub2 }}</div>
         <div v-if="card.warning" class="mt-1 text-[10px] text-warning truncate" :title="card.warning">{{ card.warning }}</div>
         <div class="mt-3 flex items-center gap-2">
           <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" :class="deltaPillClass(card.delta)">{{ formatDelta(card.delta) }}</span>
@@ -201,12 +202,17 @@ const summary = ref({
   sales_usd: 0,
   sales_bs: 0,
   net_sales_usd: 0,
+  net_sales_bs: 0,
+  collected_usd: 0,
+  collected_bs: 0,
   profit_usd: 0,
   profit_margin_pct: 0,
   cost_missing_count: 0,
   order_count: 0,
   avg_ticket_usd: 0,
   sales_delta_pct: null,
+  net_sales_delta_pct: null,
+  collected_delta_pct: null,
   profit_delta_pct: null,
   order_delta_pct: null,
   avg_ticket_delta_pct: null,
@@ -234,7 +240,6 @@ const loadSummary = async () => {
 const onPeriodChange = () => {
   loadSummary();
   loadTrend();
-  loadPayables();
 };
 
 const formatDelta = (value) => {
@@ -264,9 +269,10 @@ const kpiCards = computed(() => {
   {
     key: "sales",
     label: tExt.value.salesPeriod,
-    value: formatMoney(summary.value.sales_usd),
-    sub: formatBsAmount(summary.value.sales_bs),
-    delta: summary.value.sales_delta_pct,
+    value: formatMoney(summary.value.net_sales_usd),
+    sub: formatBsAmount(summary.value.net_sales_bs),
+    sub2: `${tExt.value.collected}: ${formatMoney(summary.value.collected_usd)}`,
+    delta: summary.value.net_sales_delta_pct,
     icon: TrendingUp,
     barClass: "bg-accent",
     iconClass: "bg-accent/10 text-accent",
@@ -343,13 +349,14 @@ const tExt = computed(() => {
     periodTitle: "Resumen del Periodo",
     periodHint: "datos del periodo seleccionado",
     daysUnit: "días",
-    salesPeriod: "Ventas del Periodo",
-    profitPeriod: "Beneficio del Periodo",
+    salesPeriod: "Ventas Netas",
+    profitPeriod: "Beneficio Bruto",
     ordersPeriod: "Pedidos",
     ordersSub: "completados en el periodo",
     avgTicketPeriod: "Ticket Promedio",
     avgTicketSub: "por pedido completado",
     margin: "margen s/ costo",
+    collected: "Cobrado",
     vsPrev: "vs. periodo anterior",
     inventoryValue: "Valor del Inventario",
     skusLabel: "SKUs Activos",

@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-24
+最后核对：2026-11-26
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,13 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-26（桌面财务口径统一：Resumen / Finanzas / Reportes / 导出）
+- 新增 `app/services/profit_summary.py` 作为唯一利润口径：销售净额取 `Order.base_amount_usd`（不含 IVA / IGTF），毛利 = 净销售 − 销货成本，日常支出与工资分开，净利润 = 毛利 − 日常支出 − 工资；历史工资支出按工资期间去重。
+- `Resumen` 主卡由含税 `Ventas del Periodo` 改为 `Ventas Netas`，直接显示净销售、Bs. 净销售与 `Cobrado`；毛利标签改为 `Beneficio Bruto`，趋势图改用净销售。
+- `Finanzas` 改为以后端 `report_center` summary 为权威数字，不再用前端订单含税总额自行算收入；收入用 `baseAmountUsd`，支付方式分布仍按实收总额；切换日期会重新拉取支出、工资和 summary。清除不存在的 `loadPayables()` 调用。
+- `Reportes` 汇总、移动端首页报表与桌面导出口径同步：净销售、毛利、净利、日常支出、工资全部一致；导出标签由 `Ingresos Totales` / `总收入` / `Total Revenue` 改为 `Ventas Netas` / `净销售额` / `Net Sales`，明细收入改为不含税 base。
+- 验证：`pytest tests/test_financial_export.py tests/test_report_center.py tests/test_reports_financials.py tests/test_payroll.py tests/test_data_visibility.py` 62 passed；`npm run build` 通过；移动端 Playwright 5 passed；桌面 `financial-pl` 1 passed；隔离数据实测三页均为净销售 `$25.86`、毛利 `$10.46`、净利 `$9.46`。
 
 ## 2026-11-26（移动端只读查看器；报表并入首页；客户模块只读回归；全站手刷按钮下线）
 - 移动端底部导航为 4 个业务入口：`Inicio` / `Inventario` / `Ventas` / `Clientes`；`Mi Perfil` 仍走首页右上角头像。移除 `Compras`、`Reportes` 两个独立 tab，保留只读客户模块。

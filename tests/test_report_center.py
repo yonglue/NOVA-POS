@@ -14,6 +14,8 @@ from app.models import (
     Order,
     OrderItem,
     OrderRefundRecord,
+    PayrollCost,
+    PayrollPeriod,
     Product,
     PurchaseOrder,
     Supplier,
@@ -177,6 +179,36 @@ def test_report_center_summary_totals(client, session):
     assert summary["ap"] == 80
     assert summary["inventory_cost"] == 200
     assert summary["low_stock"] == 0
+
+
+def test_report_center_summary_subtracts_posted_payroll(client, session):
+    _seed_reports(session)
+    period = PayrollPeriod(
+        period_start="2026-11-01",
+        period_end="2026-11-30",
+        status="APPROVED",
+        cost_status="POSTED",
+        cost_total_usd=5,
+    )
+    session.add(period)
+    session.flush()
+    session.add(PayrollCost(
+        period_id=period.id,
+        status="POSTED",
+        total_cost_usd=5,
+        posted_by="test",
+    ))
+    session.commit()
+
+    res = client.get(
+        "/api/reports/center/summary?start_date=2026-11-01&end_date=2026-11-30&lang=es"
+    )
+    assert res.status_code == 200
+    summary = res.json()["summary"]
+    assert summary["operating_expenses"] == 10
+    assert summary["payroll"] == 5
+    assert summary["expenses"] == 15
+    assert summary["net_profit"] == 45
 
 
 def test_report_center_sections_have_data(client, session):

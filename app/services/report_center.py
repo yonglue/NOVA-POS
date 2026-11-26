@@ -30,7 +30,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 
-from app.services.margin import markup_pct
+from app.services.profit_summary import compute_profit_summary
 from app.services.report_filters import apply_row_filters
 from app.services.tax_books import collect_purchases_book, collect_sales_book, collect_vat_summary
 
@@ -578,16 +578,7 @@ def collect_section(
             if order_ids
             else []
         )
-        base = sum(float(order.base_amount_usd or 0.0) for order in completed)
-        tax = sum(float(order.tax_amount_usd or 0.0) for order in completed)
-        igtf = sum(float(order.igtf_amount_usd or 0.0) for order in completed)
-        total = sum(float(order.total_usd or 0.0) for order in completed)
-        cost = sum(float(item.cost_price_usd or 0.0) * int(item.quantity or 0) for item in items)
-        cost_missing_count = sum(1 for item in items if float(item.cost_price_usd or 0.0) <= 0)
-        cost_coverage_pct = (
-            round((len(items) - cost_missing_count) / len(items) * 100, 2) if items else 100.0
-        )
-        expenses = _expense_total(session, start, end)
+        profit = compute_profit_summary(session, start, end)
         inventory_cost = sum(
             float(stock or 0) * float(cost_price or 0)
             for stock, cost_price in session.exec(select(Product.stock, Product.cost_price)).all()
@@ -628,26 +619,22 @@ def collect_section(
         ]
 
         summary = {
-            "revenue_net": round(base, 2),
-            "revenue_total": round(base + tax, 2),
-            "tax": round(tax, 2),
-            "igtf": round(igtf, 2),
-            "collected": round(total, 2),
-            "cost": round(cost, 2),
-            "gross_profit": round(base - cost, 2),
-            "expenses": round(expenses, 2),
-            "net_profit": round(base - cost - expenses, 2),
-            "margin": (
-                0.0
-                if base <= 0
-                else None
-                if cost_missing_count > 0 or cost <= 0
-                else markup_pct(base, cost)
-            ),
-            "cost_missing_count": cost_missing_count,
-            "cost_coverage_pct": cost_coverage_pct,
-            "orders": len(completed),
-            "avg_ticket": round(total / len(completed), 2) if completed else 0.0,
+            "revenue_net": profit["revenue_net"],
+            "revenue_total": profit["revenue_total"],
+            "tax": profit["tax"],
+            "igtf": profit["igtf"],
+            "collected": profit["collected"],
+            "cost": profit["cost"],
+            "gross_profit": profit["gross_profit"],
+            "operating_expenses": profit["operating_expenses"],
+            "payroll": profit["payroll"],
+            "expenses": profit["expenses"],
+            "net_profit": profit["net_profit"],
+            "margin": profit["margin"],
+            "cost_missing_count": profit["cost_missing_count"],
+            "cost_coverage_pct": profit["cost_coverage_pct"],
+            "orders": profit["orders"],
+            "avg_ticket": profit["avg_ticket"],
             "inventory_cost": round(inventory_cost, 2),
             "inventory_retail": round(inventory_retail, 2),
             "low_stock": low_stock,
@@ -874,20 +861,6 @@ def collect_section(
         "top_products": top_products,
         "generated_at": datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
     }
-
-
-def _expense_total(session: Session, start: date, end: date) -> float:
-    usd = 0.0
-    other = 0.0
-    for expense in session.exec(
-        select(Expense).where(Expense.expense_date >= start.isoformat(), Expense.expense_date <= end.isoformat())
-    ).all():
-        amount = float(expense.amount or 0.0)
-        if (expense.currency or "USD").upper() == "USD":
-            usd += amount
-        else:
-            other += amount / (float(expense.exchange_rate or 1.0) or 1.0)
-    return round(usd + other, 2)
 
 
 def format_rows(section: str, rows: list[dict[str, Any]], lang: str) -> list[list[Any]]:

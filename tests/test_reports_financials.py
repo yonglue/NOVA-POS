@@ -2,6 +2,8 @@ from datetime import datetime
 from sqlmodel import Session
 from app.models import Order, OrderItem, Product, Expense, Client, _VENEZUELA_TZ
 
+_VE_TZ = _VENEZUELA_TZ
+
 class FakeRate: rate = 10.0
 
 def test_dashboard_stats(concurrent_client, concurrent_engine, monkeypatch):
@@ -29,10 +31,53 @@ def test_dashboard_stats(concurrent_client, concurrent_engine, monkeypatch):
 
     assert data["totalAssetUSD"] == 50.0
     assert data["todaySalesUSD"] == 112.0
+    assert data["todayNetSalesUSD"] == 100.0
+    assert data["todayCollectedUSD"] == 112.0
     assert data["todayProfitUSD"] == 60.0
     assert data["totalNetSalesUSD"] == 100.0
     assert data["totalTaxUSD"] == 10.0
     assert data["totalCollectedUSD"] == 112.0
+
+
+def test_dashboard_summary_uses_net_sales(concurrent_client, concurrent_engine, monkeypatch):
+    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda: FakeRate())
+
+    with Session(concurrent_engine) as session:
+        order = Order(
+            order_no="DS-1",
+            client_name="C1",
+            operator="U",
+            payment_method="Cash_USD",
+            total_usd=116.0,
+            total_bs=1160.0,
+            bcv_rate=10.0,
+            base_amount_usd=100.0,
+            tax_amount_usd=16.0,
+            igtf_amount_usd=0.0,
+            status="COMPLETED",
+            payment_status="PAID",
+            created_at=datetime.now(_VE_TZ).replace(tzinfo=None),
+        )
+        session.add(order)
+        session.flush()
+        session.add(OrderItem(
+            order_id=order.id,
+            oem="DS-OEM",
+            name="DS item",
+            quantity=2,
+            price_usd=50.0,
+            subtotal_usd=100.0,
+            cost_price_usd=20.0,
+        ))
+        session.commit()
+
+    res = concurrent_client.get("/api/reports/dashboard-summary")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["sales_usd"] == 116.0
+    assert data["net_sales_usd"] == 100.0
+    assert data["collected_usd"] == 116.0
+    assert data["profit_usd"] == 60.0
 
 
 def test_financial_analytics(concurrent_client, concurrent_engine, monkeypatch):

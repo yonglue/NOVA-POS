@@ -16,10 +16,10 @@ def _seed_financial(session):
         client_name=client.name,
         operator="test",
         base_amount_usd=100,
-        tax_amount_usd=0,
+        tax_amount_usd=16,
         igtf_amount_usd=0,
-        total_usd=100,
-        total_bs=90000,
+        total_usd=116,
+        total_bs=104400,
         bcv_rate=900,
         payment_method="CASH_USD",
         status="COMPLETED",
@@ -64,7 +64,7 @@ def test_financial_xlsx_has_summary_and_detail(client, session):
 
     summary = wb["汇总"]
     values = {row[0]: row[1:] for row in summary.iter_rows(min_row=1, values_only=True) if row[0]}
-    assert values["总收入"][0] == 100
+    assert values["净销售额"][0] == 100
     assert values["总成本"][0] == 40
     assert values["日常支出"][0] == 10
     assert values["净利润"][0] == 50
@@ -87,7 +87,7 @@ def test_financial_csv_is_localized(client, session):
     assert res.status_code == 200
     text = res.content.decode("utf-8-sig")
     assert "Profit Report" in text
-    assert "Total Revenue" in text
+    assert "Net Sales" in text
     assert "FIN-001" in text
     assert "100.00" in text
 

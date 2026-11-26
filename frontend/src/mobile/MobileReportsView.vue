@@ -236,7 +236,7 @@ const loadFallback = async () => {
   if (!res.ok) throw new Error("dashboard_load_failed");
   const raw = await res.json();
   summary.value = {
-    revenue_net: raw.todaySalesUSD ?? raw.today_sales_usd ?? 0,
+    revenue_net: raw.todayNetSalesUSD ?? raw.todaySalesUSD ?? raw.today_sales_usd ?? 0,
     gross_profit: raw.todayProfitUSD ?? raw.today_profit_usd ?? 0,
     orders: raw.todayOrderCount ?? raw.today_order_count ?? 0,
     avg_ticket: raw.todayAvgTicketUSD ?? raw.today_avg_ticket_usd ?? 0,

@@ -15,10 +15,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
-from app.models import Client, Expense, Order, PayrollCost, PayrollPeriod, _VENEZUELA_TZ
-from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
+from app.models import Client, Order, _VENEZUELA_TZ
 from app.services.export_builder import normalize_lang
 from app.services.fx import get_effective_rate
+from app.services.profit_summary import compute_profit_summary
 
 LANG_TAG = {"es": "ES", "zh": "ZH", "en": "EN"}
 
@@ -32,7 +32,7 @@ LABELS = {
         "concept": "Concepto",
         "usd": "USD",
         "ves": "Bs.",
-        "revenue": "Ingresos Totales",
+        "revenue": "Ventas Netas",
         "cost": "Costo Total",
         "expenses": "Gastos Diarios",
         "payroll": "Costo de Nómina",
@@ -42,8 +42,8 @@ LABELS = {
         "orderNo": "Nro. Orden",
         "date": "Fecha",
         "payment": "Método de Pago",
-        "revenueUsd": "Ingresos (USD)",
-        "revenueVes": "Ingresos (VES)",
+        "revenueUsd": "Ventas netas (USD)",
+        "revenueVes": "Ventas netas (VES)",
         "costUsd": "Costo (USD)",
         "profitUsd": "Ganancia (USD)",
         "profitVes": "Ganancia (Bs.)",
@@ -58,7 +58,7 @@ LABELS = {
         "concept": "项目",
         "usd": "美元",
         "ves": "玻利瓦尔",
-        "revenue": "总收入",
+        "revenue": "净销售额",
         "cost": "总成本",
         "expenses": "日常支出",
         "payroll": "工资成本",
@@ -68,8 +68,8 @@ LABELS = {
         "orderNo": "订单号",
         "date": "日期",
         "payment": "支付方式",
-        "revenueUsd": "收入（USD）",
-        "revenueVes": "收入（VES）",
+        "revenueUsd": "净销售额（USD）",
+        "revenueVes": "净销售额（VES）",
         "costUsd": "成本（USD）",
         "profitUsd": "利润（USD）",
         "profitVes": "利润（Bs.）",
@@ -84,7 +84,7 @@ LABELS = {
         "concept": "Concept",
         "usd": "USD",
         "ves": "Bs.",
-        "revenue": "Total Revenue",
+        "revenue": "Net Sales",
         "cost": "Total Cost",
         "expenses": "Daily Expenses",
         "payroll": "Payroll Cost",
@@ -94,8 +94,8 @@ LABELS = {
         "orderNo": "Order No.",
         "date": "Date",
         "payment": "Payment Method",
-        "revenueUsd": "Revenue (USD)",
-        "revenueVes": "Revenue (VES)",
+        "revenueUsd": "Net Sales (USD)",
+        "revenueVes": "Net Sales (VES)",
         "costUsd": "Cost (USD)",
         "profitUsd": "Profit (USD)",
         "profitVes": "Profit (Bs.)",
@@ -188,7 +188,7 @@ def collect_financial_report(
     total_cost = 0.0
     rows = []
     for order in orders:
-        revenue = float(order.total_usd or 0.0)
+        revenue = float(order.base_amount_usd or 0.0)
         cost = sum(
             float(item.cost_price_usd or 0.0) * int(item.quantity or 0)
             for item in (order.items or [])
@@ -206,48 +206,7 @@ def collect_financial_report(
             "profit_ves": round((revenue - cost) * bcv, 2),
         })
 
-    expenses = float(session.exec(
-        select(func.coalesce(func.sum(Expense.amount), 0.0))
-        .where(Expense.expense_date >= start.isoformat())
-        .where(Expense.expense_date <= end.isoformat())
-        .where(Expense.currency == "USD")
-        .where(Expense.is_payroll_legacy == False)
-    ).one())
-    expenses_bs = float(session.exec(
-        select(func.coalesce(
-            func.sum(Expense.amount / func.nullif(Expense.exchange_rate, 0)), 0.0
-        ))
-        .where(Expense.expense_date >= start.isoformat())
-        .where(Expense.expense_date <= end.isoformat())
-        .where(Expense.currency != "USD")
-        .where(Expense.is_payroll_legacy == False)
-    ).one())
-    total_expenses = round(expenses + expenses_bs, 2)
-
-    legacy_payroll = 0.0
-    covered_ranges = posted_cost_ranges(session)
-    legacy_rows = session.exec(
-        select(Expense)
-        .where(Expense.expense_date >= start.isoformat())
-        .where(Expense.expense_date <= end.isoformat())
-        .where(Expense.is_payroll_legacy == True)
-    ).all()
-    for row in legacy_rows:
-        if legacy_expense_covered(row.expense_date, covered_ranges):
-            continue
-        if (row.currency or "USD").upper() == "USD":
-            legacy_payroll += float(row.amount or 0)
-        else:
-            legacy_payroll += float(row.amount or 0) / float(row.exchange_rate or 1)
-    legacy_payroll = round(legacy_payroll, 2)
-
-    payroll_cost = float(session.exec(
-        select(func.coalesce(func.sum(PayrollCost.total_cost_usd), 0.0))
-        .join(PayrollPeriod, PayrollPeriod.id == PayrollCost.period_id)
-        .where(PayrollCost.status == "POSTED")
-        .where(PayrollPeriod.period_end >= start.isoformat())
-        .where(PayrollPeriod.period_start <= end.isoformat())
-    ).one())
+    profit = compute_profit_summary(session, start, end)
 
     total_debt = float(session.exec(
         select(func.coalesce(func.sum(Client.debt), 0.0))
@@ -259,17 +218,16 @@ def collect_financial_report(
         "start": start.isoformat(),
         "end": end.isoformat(),
         "bcv": bcv,
-        "total_revenue_usd": round(total_revenue, 2),
-        "total_cost_usd": round(total_cost, 2),
-        "total_expenses_usd": total_expenses,
-        "total_payroll_cost_usd": round(payroll_cost + legacy_payroll, 2),
-        "total_legacy_payroll_usd": legacy_payroll,
+        "total_revenue_usd": profit["revenue_net"],
+        "total_cost_usd": profit["cost"],
+        "total_expenses_usd": profit["operating_expenses"],
+        "total_payroll_cost_usd": profit["payroll"],
+        "total_legacy_payroll_usd": profit["legacy_payroll"],
         "total_debt_usd": round(total_debt, 2),
-        "net_profit_usd": round(total_revenue - total_cost - total_expenses - payroll_cost - legacy_payroll, 2),
+        "net_profit_usd": profit["net_profit"],
         "order_count": len(rows),
         "rows": rows,
     }
-
 
 def _csv_cell(value) -> str:
     text = "" if value is None else str(value)

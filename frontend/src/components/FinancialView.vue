@@ -288,7 +288,7 @@ const tExt = computed(() => {
   return localize({
     title: "Centro de Ganancias",
     exportBtn: "Exportar Reporte",
-    revenue: "Ingresos Totales",
+    revenue: "Ventas Netas",
     cost: "Costo Total",
     expenses: "Gastos Diarios",
     payroll: "Costo de Nómina",
@@ -301,8 +301,8 @@ const tExt = computed(() => {
     orderNo: "Nro. Orden",
     time: "Fecha",
     payMethod: "Método de Pago",
-    revenueUsd: "Ingresos (USD)",
-    revenueVes: "Ingresos (VES)",
+    revenueUsd: "Ventas netas (USD)",
+    revenueVes: "Ventas netas (VES)",
     costUsd: "Costo (USD)",
     realProfit: "Ganancia Real",
     noData: "Sin transacciones en este período",
@@ -312,7 +312,7 @@ const tExt = computed(() => {
     yearUnit: "",
     monthUnit: "",
     weekDays: ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"],
-    chartRevenue: "Ingresos",
+    chartRevenue: "Ventas netas",
     chartProfit: "Ganancia Bruta",
     chartAmount: "Monto (USD)",
     chartOther: "Otros",
@@ -372,7 +372,7 @@ const getPaymentMethodLabel = (methodCode, lang = getLanguage()) => {
 };
 
 const bcvRate = ref(36.5);
-const analytics = ref({
+const analyticsFallback = ref({
   total_revenue_usd: 0,
   total_cost_usd: 0,
   total_expenses_usd: 0,
@@ -380,6 +380,9 @@ const analytics = ref({
   total_debt_usd: 0,
   net_profit_usd: 0,
 });
+// 财务页的权威数字来自后端 summary；请求失败时才退回本地聚合。
+const serverAnalytics = ref(null);
+const analytics = computed(() => serverAnalytics.value || analyticsFallback.value);
 
 const paymentBreakdown = ref({
   cardPos: { count: 0, totalUSD: 0 },
@@ -424,6 +427,8 @@ const totalPages = computed(() => Math.ceil(dailyAuditList.value.length / pageSi
 // 当筛选条件变化时，自动重置回第一页
 watch([startDate, endDate], () => {
   currentPage.value = 1;
+  serverAnalytics.value = null;
+  fetchFinancialData();
 });
 
 const hasTrendData = computed(() => dailyAuditList.value.length > 0);
@@ -450,7 +455,9 @@ const dailyAuditList = computed(() => {
   let totalCost = 0;
 
   const list = filtered.map((order) => {
-    const rev = Number(order.totalUsd || 0);
+    // 收入用不含税的 base；含税总额只用于收款方式分布。
+    const rev = Number(order.baseAmountUsd ?? order.totalUsd ?? 0);
+    const collected = Number(order.totalUsd || 0);
     let orderCost = 0;
     if (order.items && order.items.length > 0) {
       order.items.forEach((item) => {
@@ -466,22 +473,22 @@ const dailyAuditList = computed(() => {
 
     if (mUpper.includes("CARD_POS")) {
       cpCount++;
-      cpSum += rev;
+      cpSum += collected;
     } else if (mUpper.includes("PAGO_MOVIL")) {
       pmCount++;
-      pmSum += rev;
+      pmSum += collected;
     } else if (mUpper.includes("CASH_BS")) {
       cbCount++;
-      cbSum += rev;
+      cbSum += collected;
     } else if (mUpper.includes("CASH_USD")) {
       cuCount++;
-      cuSum += rev;
+      cuSum += collected;
     } else if (mUpper.includes("MIXTO") || mUpper.includes("MIX")) {
       mixCount++;
-      mixSum += rev;
+      mixSum += collected;
     } else {
       cuCount++;
-      cuSum += rev;
+      cuSum += collected;
     }
 
     return {
@@ -529,7 +536,7 @@ const dailyAuditList = computed(() => {
     }
   });
 
-  analytics.value = {
+  analyticsFallback.value = {
     total_revenue_usd: totalRev,
     total_cost_usd: totalCost,
     total_expenses_usd: totalExpenses,
@@ -573,6 +580,25 @@ const fetchFinancialData = async () => {
     if (debtRes.ok) {
       const debtData = await debtRes.json();
       fixedDebt.value = debtData.total_debt_usd || 0;
+    }
+
+    // 后端 summary 是 Resumen / Finanzas / Reportes 的唯一口径来源。
+    const summaryRes = await apiFetch(
+      `/api/reports/center/summary?start_date=${startDate.value}&end_date=${endDate.value}&lang=${getLanguage()}`,
+    );
+    if (summaryRes.ok) {
+      const payload = await summaryRes.json();
+      const s = payload.summary || {};
+      serverAnalytics.value = {
+        total_revenue_usd: Number(s.revenue_net || 0),
+        total_cost_usd: Number(s.cost || 0),
+        total_expenses_usd: Number(s.operating_expenses ?? s.expenses ?? 0),
+        total_payroll_cost_usd: Number(s.payroll || 0),
+        total_debt_usd: Number(s.ar ?? fixedDebt.value ?? 0),
+        net_profit_usd: Number(s.net_profit || 0),
+      };
+    } else {
+      serverAnalytics.value = null;
     }
   } catch (e) {
     console.error("加载财务对账数据失败:", e);
