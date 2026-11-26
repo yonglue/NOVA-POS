@@ -94,8 +94,11 @@
           <p class="mt-1 font-mono text-xl font-black text-warning">{{ formatNumber(summary.low_stock, 0) }}</p>
           <p class="mt-0.5 text-[9px] text-muted">{{ labels.lowStockHint }}</p>
         </div>
-        <div v-if="canViewFinancial" class="rounded-xl border border-line bg-surface p-3.5">
-          <p class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ labels.receivable }}</p>
+        <div v-if="canViewFinancial" @click="openClients" role="button" class="rounded-xl border border-line bg-surface p-3.5 transition-transform" :class="hasPermission('clients:view') ? 'cursor-pointer active:scale-95' : ''">
+          <p class="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-muted">
+            <span>{{ labels.receivable }}</span>
+            <ChevronRight :size="12" class="text-muted" />
+          </p>
           <p class="mt-1 font-mono text-xl font-black text-danger">{{ formatMoney(summary.ar) }}</p>
           <p class="mt-0.5 text-[9px] text-muted">{{ labels.receivableHint }}</p>
         </div>
@@ -141,7 +144,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { AlertTriangle } from "lucide-vue-next";
+import { AlertTriangle, ChevronRight } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
@@ -267,6 +270,11 @@ const loadReport = async () => {
   } finally {
     isLoading.value = false;
   }
+};
+
+const openClients = () => {
+  if (!hasPermission("clients:view")) return;
+  window.dispatchEvent(new CustomEvent("switch-mobile-tab", { detail: "clients" }));
 };
 
 const applyPreset = (key) => {

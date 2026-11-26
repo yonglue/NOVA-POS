@@ -34,9 +34,13 @@ test.describe('移动端主流程 (iPhone 14 Pro 模拟)', () => {
     await expect(page.getByRole('button', { name: 'Hoy', exact: true })).toBeVisible()
     await expect(page.locator('[data-testid="mobile-tab-reports"]')).toHaveCount(0)
 
-    // 移动端只读：不再提供客户管理与收款入口
-    await expect(page.locator('[data-testid="mobile-tab-clients"]')).toHaveCount(0)
+    // 客户 Tab 保留，但只读
+    await page.locator('[data-testid="mobile-tab-clients"]').click()
+    await expect(page.getByText(/Total por cobrar/i).first()).toBeVisible()
+    await expect(page.locator('[data-testid="btn-add-client"]')).toHaveCount(0)
     await expect(page.getByText(/Cobrar Pedido/i)).toHaveCount(0)
+
+    await page.locator('[data-testid="mobile-tab-home"]').click()
     await page.locator('[data-testid="btn-mobile-profile"]').click()
 
     const html = page.locator('html')

@@ -24,7 +24,7 @@
       </div>
     </main>
 
-    <!-- 底部导航 (3 个业务 Tab；Mi Perfil 移入右上角头像入口) -->
+    <!-- 底部导航 (4 个业务 Tab；Mi Perfil 移入右上角头像入口) -->
     <!-- 修复：给底部加上 pb-safe，避免被 iOS 的底部横条遮挡 -->
     <nav
       class="fixed bottom-0 left-0 right-0 bg-surface border-t border-line flex items-center justify-around z-40 shrink-0 pb-[env(safe-area-inset-bottom)] h-[calc(68px+env(safe-area-inset-bottom))]"
@@ -73,6 +73,7 @@ import {
   Home,
   Package,
   FileText,
+  Users,
   Settings,
 } from "lucide-vue-next";
 import { useTheme } from "../composables/useTheme";
@@ -81,6 +82,7 @@ import { usePlugins } from "../composables/usePlugins";
 import MobileDashboardView from "./MobileDashboardView.vue";
 import MobileProductsView from "./MobileProductsView.vue";
 import MobileOrderHistoryView from "./MobileOrderHistoryView.vue";
+import MobileClientsView from "./MobileClientsView.vue";
 import MobileSettingsView from "./MobileSettingsView.vue";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -190,6 +192,7 @@ const ICON_MAP = {
   Home,
   Package,
   FileText,
+  Users,
   Settings,
 };
 
@@ -198,6 +201,7 @@ const VIEW_MAP = {
   MobileDashboardView,
   MobileProductsView,
   MobileOrderHistoryView,
+  MobileClientsView,
   MobileSettingsView,
 };
 
@@ -206,6 +210,7 @@ const MOBILE_LABELS = {
   home: { zh: "首页", es: "Inicio", en: "Home" },
   products: { zh: "库存", es: "Inventario", en: "Inventory" },
   orders: { zh: "销售", es: "Ventas", en: "Sales" },
+  clients: { zh: "客户", es: "Clientes", en: "Customers" },
   mine: { zh: "我的", es: "Mi Perfil", en: "Me" },
 };
 

@@ -16,13 +16,28 @@ async function login(page) {
   await expect(page.locator('nav')).toBeVisible({ timeout: 10000 })
 }
 
-test('移动端只读查看器不暴露客户、采购与写操作', async ({ page }) => {
+test('移动端客户模块保留但只读', async ({ page }) => {
   await login(page)
 
-  await expect(page.locator('[data-testid="mobile-tab-clients"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="mobile-tab-clients"]')).toBeVisible()
   await expect(page.locator('[data-testid="mobile-tab-purchases"]')).toHaveCount(0)
   await expect(page.locator('[data-testid="mobile-tab-reports"]')).toHaveCount(0)
 
+  await page.locator('[data-testid="mobile-tab-clients"]').click()
+  await expect(page.getByText(/Total por cobrar/i).first()).toBeVisible()
+  await expect(page.locator('[data-testid="btn-add-client"]')).toHaveCount(0)
+  await expect(page.locator('[data-license-write]')).toHaveCount(0)
+
+  const firstClient = page.locator('[data-testid="client-card"]').first()
+  await expect(firstClient).toBeVisible()
+  await firstClient.click()
+  await expect(page.getByText(/Detalles del cliente/i).first()).toBeVisible()
+  await expect(page.getByText(/Deuda actual/i).first()).toBeVisible()
+  await expect(page.locator('[data-testid="btn-edit-client"]')).toHaveCount(0)
+  await expect(page.locator('[data-license-write]')).toHaveCount(0)
+
+  await page.locator('header button').first().click()
+  await expect(page.getByText(/Total por cobrar/i).first()).toBeVisible()
   await page.locator('[data-testid="mobile-tab-products"]').click()
   await expect(page.getByPlaceholder(/Buscar código/i)).toBeVisible()
   await expect(page.getByText(/Nuevo Producto/i)).toHaveCount(0)

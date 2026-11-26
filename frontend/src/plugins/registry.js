@@ -188,6 +188,14 @@ export const MOBILE_TAB_GROUPS = Object.freeze([
   },
   {
     plugin: "core",
+    key: "clients",
+    labelKey: "clients",
+    iconName: "Users",
+    componentKey: "MobileClientsView",
+    requiredPerm: "clients:view",
+  },
+  {
+    plugin: "core",
     key: "mine",
     labelKey: "mine",
     iconName: "Settings",

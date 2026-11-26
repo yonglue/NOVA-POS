@@ -53,6 +53,7 @@ const TABS = [
   { key: 'home', testId: 'mobile-tab-home' },
   { key: 'products', testId: 'mobile-tab-products' },
   { key: 'orders', testId: 'mobile-tab-transactions' },
+  { key: 'clients', testId: 'mobile-tab-clients' },
   { key: 'mine', testId: 'btn-mobile-profile' },
 ]
 
