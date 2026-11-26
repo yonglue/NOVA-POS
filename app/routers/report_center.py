@@ -1,8 +1,10 @@
 """报表中心 API：按模块返回表格数据和汇总卡片。"""
 
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlmodel import Session
 
 from app.database import get_session
@@ -19,6 +21,7 @@ from app.services.data_visibility import can_read_cost, sanitize_report_payload
 from app.services.report_analysis import collect_analysis, get_catalog, list_report_operators
 from app.services.report_drill import get_product_movements
 from app.services.report_filters import build_filter_dict, get_filter_definitions
+from app.models import Order, OrderItem
 
 router = APIRouter(tags=["报表中心"])
 
@@ -56,6 +59,105 @@ def _build_filters(
         username=username,
         action=action,
     )
+
+
+@router.get("/api/reports/center/financial-daily")
+def get_financial_daily(
+    start_date: str = Query(...),
+    end_date: str = Query(...),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """Finanzas 按日聚合：净销售、实收、成本、毛利和支付方式。
+
+    订单量到几十万时，前端不能再拉全量订单自己算；这里直接由数据库按日聚合。
+    """
+    if not _actor_allowed(actor, "summary"):
+        raise HTTPException(status_code=403, detail=t("AUTH_PERMISSION_MISSING", permission="financial:view"))
+    try:
+        start = datetime.strptime(start_date, "%Y-%m-%d")
+        end = datetime.strptime(end_date, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+    if end < start:
+        raise HTTPException(status_code=400, detail="Rango de fechas inválido")
+    end_exclusive = end + timedelta(days=1)
+
+    revenue_rows = session.exec(
+        select(
+            func.date(Order.created_at),
+            func.count(Order.id),
+            func.coalesce(func.sum(Order.base_amount_usd), 0.0),
+            func.coalesce(func.sum(Order.total_usd), 0.0),
+        )
+        .where(Order.status == "COMPLETED")
+        .where(Order.created_at >= start, Order.created_at < end_exclusive)
+        .group_by(func.date(Order.created_at))
+    ).all()
+    revenue_by_day = {
+        str(day)[:10]: {
+            "orders": int(count or 0),
+            "revenue_net": float(revenue or 0.0),
+            "collected": float(collected or 0.0),
+        }
+        for day, count, revenue, collected in revenue_rows
+    }
+
+    cost_rows = session.exec(
+        select(
+            func.date(Order.created_at),
+            func.coalesce(func.sum(OrderItem.cost_price_usd * OrderItem.quantity), 0.0),
+        )
+        .join(OrderItem, OrderItem.order_id == Order.id)
+        .where(Order.status == "COMPLETED")
+        .where(Order.created_at >= start, Order.created_at < end_exclusive)
+        .group_by(func.date(Order.created_at))
+    ).all()
+    cost_by_day = {str(day)[:10]: float(cost or 0.0) for day, cost in cost_rows}
+
+    payment_rows = session.exec(
+        select(
+            Order.payment_method,
+            func.count(Order.id),
+            func.coalesce(func.sum(Order.total_usd), 0.0),
+        )
+        .where(Order.status == "COMPLETED")
+        .where(Order.created_at >= start, Order.created_at < end_exclusive)
+        .group_by(Order.payment_method)
+    ).all()
+
+    days = []
+    cursor = start.date()
+    while cursor <= end.date():
+        key = cursor.isoformat()
+        revenue = revenue_by_day.get(key, {})
+        cost = cost_by_day.get(key, 0.0)
+        net = float(revenue.get("revenue_net", 0.0))
+        gross = net - cost
+        days.append({
+            "date": key,
+            "orders": int(revenue.get("orders", 0)),
+            "revenue_net": round(net, 2),
+            "collected": round(float(revenue.get("collected", 0.0)), 2),
+            "cost": round(cost, 2),
+            "gross_profit": round(gross, 2),
+            "margin": round(gross / net * 100, 2) if net > 0 else 0.0,
+        })
+        cursor += timedelta(days=1)
+
+    return {
+        "start_date": start.date().isoformat(),
+        "end_date": end.date().isoformat(),
+        "days": days,
+        "payments": [
+            {
+                "method": method or "CASH_USD",
+                "count": int(count or 0),
+                "amount_usd": round(float(amount or 0.0), 2),
+            }
+            for method, count, amount in payment_rows
+        ],
+    }
 
 
 @router.get("/api/reports/available")

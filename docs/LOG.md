@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-26（真实库全量验收：标准数据、Finanzas 日汇总、启动保护）
+- 先在 `backups/tos_erp_before_full_seed_20261126-153638.dump` 备份真实库，再用 `scripts/db_data.py seed --profile standard --yes` 写入标准全量数据并保留：44 万+ 订单、3.2 万采购、600 SKU、6 万客户、24.5 万支出、138.9 万条库存流水；管理员密码未改。
+- 修复 seed 采购成本复利问题：采购单价改为围绕每个商品的初始成本波动，不再基于已被加权平均抬高的 `product.cost_price`；否则多轮入库会把成本推到售价数倍，真实库毛利变负数。已对当前测试库回刷 `products.cost_price` 与 `order_items.cost_price_usd`，11 月净销售 `$3,882,351.91`、成本 `$2,377,112.90`、毛利 `$1,505,239.01`。
+- 新增 `GET /api/reports/center/financial-daily`：数据库按日聚合净销售、实收、成本、毛利和支付方式；几十万订单不再由前端拉 `/api/pos/orders` 的 200 条自己算。
+- `Finanzas` 改为日汇总表：日期、订单数、净销售 USD/Ves、成本、毛利、毛利率；趋势图和支付分布改用后端聚合，支付方式支持 Zelle、USDT、Fiado、转账等全部实际渠道，不再只显示 5 类。
+- 修复全量库启动卡死：`backfill_allocations` 在所有历史付款都已有核销明细时直接跳过，避免 6 万客户 × 4 万付款的 O(N²) 启动扫描；真实库重启已恢复到秒级。
+- 验证：真实库 UI 三页净销售/毛利/净利一致（`$3,882,351.91` / `$1,505,239.01` / `$1,504,876.98`，1–26 日）；`financial-daily` 26 天合计与 summary 完全一致；后端 55 passed；前端 build 通过。
+
 ## 2026-11-26（桌面财务口径统一：Resumen / Finanzas / Reportes / 导出）
 - 新增 `app/services/profit_summary.py` 作为唯一利润口径：销售净额取 `Order.base_amount_usd`（不含 IVA / IGTF），毛利 = 净销售 − 销货成本，日常支出与工资分开，净利润 = 毛利 − 日常支出 − 工资；历史工资支出按工资期间去重。
 - `Resumen` 主卡由含税 `Ventas del Periodo` 改为 `Ventas Netas`，直接显示净销售、Bs. 净销售与 `Cobrado`；毛利标签改为 `Beneficio Bruto`，趋势图改用净销售。

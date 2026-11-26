@@ -157,18 +157,11 @@
         :empty-text="tExt.noData"
         :empty-icon="ClipboardList"
       >
-        <template #cell-order="{ row }">
-          <span class="font-mono font-bold text-accent">#{{ row.id }}</span>
-        </template>
         <template #cell-date="{ row }">
           <span class="text-xs text-muted font-mono">{{ row.date }}</span>
         </template>
-        <template #cell-payment="{ row }">
-          <span
-            class="whitespace-nowrap bg-accent/10 text-accent border border-accent/20 px-2 py-0.5 rounded-sm text-[11px] font-bold font-mono"
-          >
-            {{ getPaymentMethodLabel(row.payment_method) }}
-          </span>
+        <template #cell-orders="{ row }">
+          <span class="font-mono font-bold text-accent">{{ formatNumber(row.orders, 0) }}</span>
         </template>
         <template #cell-usd="{ row }">
           <span class="font-mono font-bold text-primary">{{ formatMoney(row.revenue_usd) }}</span>
@@ -184,6 +177,9 @@
           <span class="ml-1.5 text-[11px] text-success/75 font-normal">
             {{ formatBsAmount(row.profit_usd * bcvRate) }}
           </span>
+        </template>
+        <template #cell-margin="{ row }">
+          <span class="font-mono font-bold text-primary">{{ row.margin.toFixed(1) }}%</span>
         </template>
       </BaseTable>
       <!-- 分页器 -->
@@ -273,13 +269,13 @@ const exportLang = computed(() => getLanguage());
 
 
 const auditColumns = computed(() => [
-  { key: "order", label: tExt.orderNo, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
-  { key: "date", label: tExt.time, headerClass: "px-3", cellClass: "px-3" },
-  { key: "payment", label: tExt.payMethod, headerClass: "px-3", cellClass: "px-3" },
+  { key: "date", label: tExt.date, headerClass: "px-3", cellClass: "px-3 whitespace-nowrap" },
+  { key: "orders", label: tExt.orders, align: "right", headerClass: "px-3", cellClass: "px-3" },
   { key: "usd", label: tExt.revenueUsd, align: "right", headerClass: "px-3", cellClass: "px-3" },
   { key: "ves", label: tExt.revenueVes, align: "right", headerClass: "px-3", cellClass: "px-3" },
   { key: "cost", label: tExt.costUsd, align: "right", headerClass: "px-3", cellClass: "px-3" },
   { key: "profit", label: tExt.realProfit, align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "margin", label: tExt.margin, align: "right", headerClass: "px-3", cellClass: "px-3" },
 ]);
 
 
@@ -296,15 +292,18 @@ const tExt = computed(() => {
     netProfit: "Utilidad Neta",
     paymentBreakdown: "Distribución de Pagos",
     chartTrendTitle: "Tendencia de Ingresos y Ganancias",
-    dailyAuditTitle: "Auditoría Diaria de Ganancias",
-    auditSubtitle: "contribución real",
+    dailyAuditTitle: "Resumen Diario de Ganancias",
+    date: "Fecha",
+    orders: "Pedidos",
+    margin: "Margen %",
+    auditSubtitle: "desglose diario",
     orderNo: "Nro. Orden",
     time: "Fecha",
     payMethod: "Método de Pago",
     revenueUsd: "Ventas netas (USD)",
     revenueVes: "Ventas netas (VES)",
     costUsd: "Costo (USD)",
-    realProfit: "Ganancia Real",
+    realProfit: "Ganancia Bruta",
     noData: "Sin transacciones en este período",
     to: "a",
     close: "Cerrar",
@@ -335,6 +334,8 @@ const PAYMENT_LABELS = {
     MIXTO: "Pago Mixto",
     TRANSFER: "Transferencia",
     ZELLE: "Zelle",
+    USDT: "USDT",
+    FIADO: "Fiado",
   },
   zh: {
     CARD_POS: "POS 刷卡",
@@ -344,6 +345,8 @@ const PAYMENT_LABELS = {
     MIXTO: "混合支付",
     TRANSFER: "银行转账",
     ZELLE: "Zelle",
+    USDT: "USDT",
+    FIADO: "Fiado",
   },
   en: {
     CARD_POS: "POS Card",
@@ -353,6 +356,8 @@ const PAYMENT_LABELS = {
     MIXTO: "Mixed Payment",
     TRANSFER: "Bank Transfer",
     ZELLE: "Zelle",
+    USDT: "USDT",
+    FIADO: "Fiado",
   },
 };
 
@@ -367,6 +372,8 @@ const getPaymentMethodLabel = (methodCode, lang = getLanguage()) => {
   if (m.includes("CASH_USD")) return labels.CASH_USD;
   if (m.includes("MIXTO") || m.includes("MIX")) return labels.MIXTO;
   if (m.includes("ZELLE")) return labels.ZELLE;
+  if (m.includes("USDT")) return labels.USDT;
+  if (m.includes("FIADO")) return labels.FIADO;
   if (m.includes("TRANSFER")) return labels.TRANSFER;
   return methodCode;
 };
@@ -384,21 +391,14 @@ const analyticsFallback = ref({
 const serverAnalytics = ref(null);
 const analytics = computed(() => serverAnalytics.value || analyticsFallback.value);
 
-const paymentBreakdown = ref({
-  cardPos: { count: 0, totalUSD: 0 },
-  pagoMovil: { count: 0, totalUSD: 0 },
-  cashBs: { count: 0, totalUSD: 0 },
-  cashUSD: { count: 0, totalUSD: 0 },
-  pagoMixto: { count: 0, totalUSD: 0 },
-});
+// 支付方式由后端按期间聚合，避免前端只认 5 种旧分类而漏掉 ZELLE / USDT / FIADO。
+const paymentBreakdown = ref([]);
 
 const hasPaymentData = computed(() =>
-  Object.values(paymentBreakdown.value).some(
-    (item) => Number(item.totalUSD) > 0,
-  ),
+  paymentBreakdown.value.some((item) => Number(item.amount_usd) > 0),
 );
 
-const rawOrders = ref([]);
+const dailyRows = ref([]);
 const rawExpenses = ref([]);
 const rawPayrollCosts = ref([]);
 const fixedDebt = ref(0);
@@ -434,80 +434,20 @@ watch([startDate, endDate], () => {
 const hasTrendData = computed(() => dailyAuditList.value.length > 0);
 
 const dailyAuditList = computed(() => {
-  const filtered = rawOrders.value.filter((o) => {
-    if (o.status !== "COMPLETED") return false;
-    const dateStr = (o.time || o.created_at || "").substring(0, 10);
-    return dateStr >= startDate.value && dateStr <= endDate.value;
-  });
+  // 表格和图表都按“天”展示；几十万订单不可能再拉到前端逐单聚合。
+  const list = dailyRows.value.map((day) => ({
+    id: day.date,
+    date: day.date,
+    orders: Number(day.orders || 0),
+    revenue_usd: Number(day.revenue_net || 0),
+    collected_usd: Number(day.collected || 0),
+    cost_usd: Number(day.cost || 0),
+    profit_usd: Number(day.gross_profit || 0),
+    margin: Number(day.margin || 0),
+  }));
 
-  let cpCount = 0,
-    cpSum = 0;
-  let pmCount = 0,
-    pmSum = 0;
-  let cbCount = 0,
-    cbSum = 0;
-  let cuCount = 0,
-    cuSum = 0;
-  let mixCount = 0,
-    mixSum = 0;
-
-  let totalRev = 0;
-  let totalCost = 0;
-
-  const list = filtered.map((order) => {
-    // 收入用不含税的 base；含税总额只用于收款方式分布。
-    const rev = Number(order.baseAmountUsd ?? order.totalUsd ?? 0);
-    const collected = Number(order.totalUsd || 0);
-    let orderCost = 0;
-    if (order.items && order.items.length > 0) {
-      order.items.forEach((item) => {
-        orderCost += Number(item.cost_price || 0) * Number(item.quantity || 0);
-      });
-    }
-    const profit = rev - orderCost;
-    totalRev += rev;
-    totalCost += orderCost;
-
-    const method = String(order.paymentMethod || "Cash_USD").trim();
-    const mUpper = method.toUpperCase();
-
-    if (mUpper.includes("CARD_POS")) {
-      cpCount++;
-      cpSum += collected;
-    } else if (mUpper.includes("PAGO_MOVIL")) {
-      pmCount++;
-      pmSum += collected;
-    } else if (mUpper.includes("CASH_BS")) {
-      cbCount++;
-      cbSum += collected;
-    } else if (mUpper.includes("CASH_USD")) {
-      cuCount++;
-      cuSum += collected;
-    } else if (mUpper.includes("MIXTO") || mUpper.includes("MIX")) {
-      mixCount++;
-      mixSum += collected;
-    } else {
-      cuCount++;
-      cuSum += collected;
-    }
-
-    return {
-      id: order.orderId || order.dbId,
-      date: order.time || order.created_at || "Just now",
-      payment_method: method,
-      revenue_usd: rev,
-      cost_usd: orderCost,
-      profit_usd: profit,
-    };
-  });
-
-  paymentBreakdown.value = {
-    cardPos: { count: cpCount, totalUSD: cpSum },
-    pagoMovil: { count: pmCount, totalUSD: pmSum },
-    cashBs: { count: cbCount, totalUSD: cbSum },
-    cashUSD: { count: cuCount, totalUSD: cuSum },
-    pagoMixto: { count: mixCount, totalUSD: mixSum },
-  };
+  const totalRev = list.reduce((sum, row) => sum + row.revenue_usd, 0);
+  const totalCost = list.reduce((sum, row) => sum + row.cost_usd, 0);
 
   let totalExpenses = 0;
   let legacyPayroll = 0;
@@ -556,9 +496,16 @@ const fetchFinancialData = async () => {
       bcvRate.value = rateData.rate || 36.5;
     }
 
-    const orderRes = await apiFetch("/api/pos/orders");
-    if (orderRes.ok) {
-      rawOrders.value = await orderRes.json();
+    const dailyRes = await apiFetch(
+      `/api/reports/center/financial-daily?start_date=${startDate.value}&end_date=${endDate.value}`,
+    );
+    if (dailyRes.ok) {
+      const payload = await dailyRes.json();
+      dailyRows.value = Array.isArray(payload.days) ? payload.days : [];
+      paymentBreakdown.value = Array.isArray(payload.payments) ? payload.payments : [];
+    } else {
+      dailyRows.value = [];
+      paymentBreakdown.value = [];
     }
 
     const expRes = await apiFetch("/api/expenses");
@@ -754,14 +701,12 @@ const renderPieChart = () => {
     pieChartInstance = echarts.init(pieChartRef.value);
   }
 
-  const pb = paymentBreakdown.value;
-  const data = [
-    { value: pb.cardPos.totalUSD, name: getPaymentMethodLabel("Card_POS") },
-    { value: pb.pagoMovil.totalUSD, name: getPaymentMethodLabel("Pago_Movil") },
-    { value: pb.cashBs.totalUSD, name: getPaymentMethodLabel("Cash_Bs") },
-    { value: pb.cashUSD.totalUSD, name: getPaymentMethodLabel("Cash_USD") },
-    { value: pb.pagoMixto.totalUSD, name: getPaymentMethodLabel("Pago_Mixto") },
-  ].filter((item) => item.value > 0);
+  const data = paymentBreakdown.value
+    .map((item) => ({
+      value: Number(item.amount_usd || 0),
+      name: getPaymentMethodLabel(item.method),
+    }))
+    .filter((item) => item.value > 0);
 
   const colors = getChartColors();
 
@@ -784,7 +729,7 @@ const renderPieChart = () => {
       icon: "circle",
       textStyle: { color: colors.textColor, fontSize: 11, fontWeight: "bold" },
     },
-    color: ["#3b82f6", "#8b5cf6", "#10b981", "#f59e0b", "#6366f1"],
+    color: ["#3b82f6", "#8b5cf6", "#10b981", "#f59e0b", "#6366f1", "#ef4444", "#14b8a6", "#a855f7", "#64748b"],
     series: [
       {
         name: tExt.value.paymentBreakdown,

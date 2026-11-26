@@ -556,6 +556,7 @@ def choose_products_for_po(
 def create_purchase(
     session: Session, day: date, suppliers: list[Supplier], products: list[Product],
     stock: dict[int, int], operators: list[str], status: str, receipt_sequence: int,
+    base_costs: dict[str, float],
 ) -> PurchaseOrder:
     supplier = rng.choice(suppliers)
     line_count = rng.randint(10, 18)
@@ -563,7 +564,7 @@ def create_purchase(
     items = []
     for product in chosen:
         qty = rng.randint(8, 24)
-        unit_price = q2(product.cost_price * rng.uniform(0.95, 1.06))
+        unit_price = q2(base_costs[product.oem] * rng.uniform(0.95, 1.06))
         items.append({
             "oem": product.oem, "name": product.name, "brand": product.brand,
             "quantity": qty, "unit_price": unit_price, "line_total": q2(unit_price * qty),
@@ -1281,6 +1282,9 @@ def seed() -> None:
         products, units_by_product, price_rows, _unit_names = seed_products(session)
         suppliers, clients = seed_suppliers_and_clients(session)
 
+        # 采购单价围绕“初始成本”波动，不能用已被加权平均抬高的当前成本，
+        # 否则多次入库会复利式推高成本，最终让毛利变成负数。
+        base_costs = {p.oem: float(p.cost_price) for p in products}
         stock = {p.id: int(p.stock) for p in products}
         for product in products:
             session.add(InventoryTransaction(
@@ -1358,7 +1362,7 @@ def seed() -> None:
                 po_seq += 1
                 pos.append(create_purchase(
                     session, day, suppliers, products, stock, operators,
-                    purchase_status, po_seq,
+                    purchase_status, po_seq, base_costs,
                 ))
                 work_done += 1
                 progress.update(work_done, f"{day.isoformat()} compras")

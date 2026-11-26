@@ -322,6 +322,24 @@ def backfill_allocations(session: Session) -> dict:
     """
     created = 0
 
+    # 全量库的启动保护：如果所有历史付款都已经有核销明细，就没有任何东西
+    # 需要重建。此时直接返回，避免 6 万客户 × 4 万付款的 O(N²) 启动卡死。
+    client_payment_ids = set(session.exec(select(ClientPaymentRecord.id)).all())
+    client_allocated_ids = set(
+        session.exec(select(ClientPaymentAllocation.payment_id)).all()
+    )
+    supplier_payment_ids = set(session.exec(select(SupplierPaymentRecord.id)).all())
+    supplier_allocated_ids = set(
+        session.exec(select(SupplierPaymentAllocation.payment_id)).all()
+    )
+    if (
+        client_payment_ids
+        and client_allocated_ids >= client_payment_ids
+        and supplier_payment_ids
+        and supplier_allocated_ids >= supplier_payment_ids
+    ):
+        return {"created": 0, "skipped": "all_payments_allocated"}
+
     # 客户：按客户逐笔重放付款
     for client in session.exec(select(Client)).all():
         payment_ids = {

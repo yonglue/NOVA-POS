@@ -181,6 +181,27 @@ def test_report_center_summary_totals(client, session):
     assert summary["low_stock"] == 0
 
 
+def test_financial_daily_matches_summary_totals(client, session):
+    _seed_reports(session)
+
+    summary_res = client.get(
+        "/api/reports/center/summary?start_date=2026-11-01&end_date=2026-11-30&lang=es"
+    )
+    summary = summary_res.json()["summary"]
+
+    daily_res = client.get(
+        "/api/reports/center/financial-daily?start_date=2026-11-01&end_date=2026-11-30"
+    )
+    assert daily_res.status_code == 200
+    payload = daily_res.json()
+    assert len(payload["days"]) == 30
+    assert round(sum(d["revenue_net"] for d in payload["days"]), 2) == summary["revenue_net"]
+    assert round(sum(d["cost"] for d in payload["days"]), 2) == summary["cost"]
+    assert round(sum(d["gross_profit"] for d in payload["days"]), 2) == summary["gross_profit"]
+    assert round(sum(p["amount_usd"] for p in payload["payments"]), 2) == summary["collected"]
+    assert payload["payments"][0]["method"] == "CASH_USD"
+
+
 def test_report_center_summary_subtracts_posted_payroll(client, session):
     _seed_reports(session)
     period = PayrollPeriod(
