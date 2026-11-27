@@ -93,3 +93,51 @@ def test_staff_token_version_mismatch(real_auth_client, session):
     session.add(s); session.commit()
     r = real_auth_client.get("/api/auth/me", headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 401
+
+
+def test_categories_units_require_auth(real_auth_client):
+    assert real_auth_client.get("/api/categories").status_code == 401
+    assert real_auth_client.get("/api/units").status_code == 401
+    assert real_auth_client.post("/api/categories", json={"name": "X"}).status_code == 401
+    assert real_auth_client.post("/api/units", json={"name": "X"}).status_code == 401
+
+
+def test_admin_can_manage_categories(real_auth_client, session):
+    _make_admin(session)
+    tok = _login(real_auth_client, "e2e_admin", "test_pass_123456")
+    h = {"Authorization": f"Bearer {tok}"}
+    assert real_auth_client.get("/api/categories", headers=h).status_code == 200
+    created = real_auth_client.post("/api/categories", headers=h, json={"name": "AuthCat"})
+    assert created.status_code == 200
+    cid = created.json()["id"]
+    assert real_auth_client.delete(f"/api/categories/{cid}", headers=h).status_code == 200
+
+
+def test_uploaded_pdf_requires_auth(real_auth_client, session, monkeypatch, tmp_path):
+    import app.main as main
+
+    (tmp_path / "order_secure.pdf").write_bytes(b"%PDF-1.4 test")
+    (tmp_path / "part_public.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path)
+
+    assert real_auth_client.get("/uploads/order_secure.pdf").status_code == 401
+    assert real_auth_client.get("/uploads/part_public.png").status_code == 200
+
+    _make_admin(session)
+    tok = _login(real_auth_client, "e2e_admin", "test_pass_123456")
+    r = real_auth_client.get(
+        "/uploads/order_secure.pdf", headers={"Authorization": f"Bearer {tok}"}
+    )
+    assert r.status_code == 200
+
+def test_api_docs_wiring_matches_config(real_auth_client):
+    from app.config import API_DOCS_ENABLED
+    from app.main import app
+
+    assert (app.docs_url is not None) == API_DOCS_ENABLED
+    assert (app.redoc_url is not None) == API_DOCS_ENABLED
+    assert (app.openapi_url is not None) == API_DOCS_ENABLED
+    if not API_DOCS_ENABLED:
+        assert real_auth_client.get("/docs").status_code == 404
+        assert real_auth_client.get("/redoc").status_code == 404
+        assert real_auth_client.get("/openapi.json").status_code == 404

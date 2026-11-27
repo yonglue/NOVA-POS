@@ -29,8 +29,8 @@ if ($LASTEXITCODE -ne 0) { throw "Python 依赖安装失败。" }
 Write-Host "[2/4] 构建前端..." -ForegroundColor Yellow
 Push-Location "$Root\frontend"
 try {
-  & npm install
-  if ($LASTEXITCODE -ne 0) { throw "npm install 失败。" }
+  & npm ci
+  if ($LASTEXITCODE -ne 0) { throw "npm ci 失败。" }
   & npm run build
   if ($LASTEXITCODE -ne 0) { throw "npm run build 失败。" }
 } finally {

@@ -108,6 +108,12 @@ STRICT_SECURITY: bool = os.getenv("TK_STRICT_SECURITY", "").strip().lower() in (
     "1", "true", "yes", "on",
 )
 
+# API 文档（/docs、/redoc、/openapi.json）。严格模式默认关闭，避免公网暴露接口结构；
+# 本地开发或受控内网可显式设 TK_ENABLE_API_DOCS=1 打开。
+API_DOCS_ENABLED: bool = os.getenv(
+    "TK_ENABLE_API_DOCS", "0" if STRICT_SECURITY else "1"
+).strip().lower() in ("1", "true", "yes", "on")
+
 # 是否允许 SQLModel.metadata.create_all() 在启动时兜底建表。
 # 默认 True（保持现状）；设为 0 后由 Alembic 独立管理表结构。
 # SQLite 是否强制外键约束。默认关闭：历史代码里有「删商品/删客户」的路径，

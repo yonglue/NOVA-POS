@@ -17,29 +17,36 @@ from app.config import (
 
 _BANNER = "=" * 68
 
-# 弱默认值清单（供告警文本展示）
-WEAK_DEFAULTS = {
-    "TK_ADMIN_PASSWORD": DEFAULT_ADMIN_PASSWORD,
-    "TK_MASTER_PIN": MASTER_SECURITY_PIN,
-}
+# 已知弱默认值。注意：不能从当前配置反推，否则配置成 change-me 时
+# “弱值 == 当前值”永远成立，反而检测不出来。
+WEAK_MASTER_PINS = {"change-me", "CHANGE_ME", "changeme", "change_me"}
+WEAK_ADMIN_PASSWORDS = {"change-me", "CHANGE_ME", "changeme", "change_me"}
+
+
+def _source_label(is_explicit: bool) -> str:
+    return ".env / 环境变量显式设置" if is_explicit else "代码默认值"
 
 
 def config_warnings() -> list[str]:
-    """仅依赖配置（不查库）的弱凭据检查。"""
+    """仅依赖配置（不查库）的弱凭据检查。
+
+    关键：按“实际值”判断，而不是按“是否设置过环境变量”判断。
+    否则 `.env` 里显式写 change-me 会被误判为安全。
+    """
     warnings: list[str] = []
 
-    if not MASTER_PIN_IS_EXPLICIT:
-        source = "在 .env / 环境变量中显式保留" if MASTER_PIN_IS_EXPLICIT else "代码默认值"
+    if MASTER_SECURITY_PIN in WEAK_MASTER_PINS:
         warnings.append(
             f"管理员密码重置密钥仍是出厂值 "
-            f"{WEAK_DEFAULTS['TK_MASTER_PIN']!r}（来源：{source}）。"
+            f"{MASTER_SECURITY_PIN!r}（来源：{_source_label(MASTER_PIN_IS_EXPLICIT)}）。"
             "任何人拿到它都能把 admin 密码重置掉 → 请设置 TK_MASTER_PIN。"
         )
 
-    if not ADMIN_PASSWORD_IS_EXPLICIT:
+    if DEFAULT_ADMIN_PASSWORD in WEAK_ADMIN_PASSWORDS:
         warnings.append(
-            f"未设置 TK_ADMIN_PASSWORD，新建数据库时会使用出厂密码 "
-            f"{WEAK_DEFAULTS['TK_ADMIN_PASSWORD']!r}。"
+            f"管理员初始密码仍是出厂值 {DEFAULT_ADMIN_PASSWORD!r}"
+            f"（来源：{_source_label(ADMIN_PASSWORD_IS_EXPLICIT)}）。"
+            "新建库或调用 reset-admin 后会使用该密码 → 请设置 TK_ADMIN_PASSWORD。"
         )
 
     if JWT_SECRET_SOURCE.startswith("新生成") or JWT_SECRET_SOURCE.startswith("本地密钥文件"):

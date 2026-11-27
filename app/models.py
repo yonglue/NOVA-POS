@@ -129,7 +129,10 @@ class InventoryTransaction(SQLModel, table=True):
     batch_no: Optional[str] = Field(default=None, max_length=64)
     reason: Optional[str] = Field(default=None, max_length=100)
     authorized_by: Optional[str] = Field(default=None, max_length=100)
-    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    timestamp: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
+        index=True,
+    )
 
 
 # ══════════════════════════ 客户与挂账 ══════════════════════════
@@ -175,7 +178,10 @@ class ClientPaymentRecord(SQLModel, table=True):
     original_currency: str = Field(default="USD", max_length=10)
     original_amount: float = Field(default=0.0)
     payment_splits: Optional[str] = Field(default=None, sa_column=Column(Text))
-    timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    timestamp: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
+        index=True,
+    )
 
 
 class ClientPaymentAllocation(SQLModel, table=True):
@@ -271,7 +277,8 @@ class PurchaseOrder(SQLModel, table=True):
     items_json: str
     received_items_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     created_at: NaiveDatetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
+        index=True,
     )
     received_at: Optional[NaiveDatetime] = Field(default=None)
 

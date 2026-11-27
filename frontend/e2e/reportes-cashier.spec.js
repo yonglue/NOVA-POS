@@ -104,7 +104,7 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
   test('Libro de Ventas：发票行、RIF 列与 XLSX 导出', async ({ page }) => {
     await login(page, ADMIN);
     await page.click('[data-testid="report-tab-sales_book"]');
-    await expect(page.locator('[data-testid="report-tab-sales_book"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-testid="report-tab-sales_book"]')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('table tbody tr').first()).toBeVisible();
     await expect(page.locator('table')).toContainText('RIF / C.I.');
     await expect(page.locator('table')).toContainText('E2E Cliente Reportes');
@@ -114,7 +114,7 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
   test('Resumen IVA：销售与采购 IVA 按月汇总并导出', async ({ page }) => {
     await login(page, ADMIN);
     await page.click('[data-testid="report-tab-vat_summary"]');
-    await expect(page.locator('[data-testid="report-tab-vat_summary"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-testid="report-tab-vat_summary"]')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('table')).toContainText('IVA Ventas (USD)');
     await expect(page.locator('table')).toContainText('IVA Compras (USD)');
     await expect(page.locator('table tbody tr').first()).toBeVisible();
@@ -124,7 +124,7 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
   test('Libro de Compras：IVA、供应商 RIF 与 XLSX 导出', async ({ page }) => {
     await login(page, ADMIN);
     await page.click('[data-testid="report-tab-purchases_book"]');
-    await expect(page.locator('[data-testid="report-tab-purchases_book"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-testid="report-tab-purchases_book"]')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('table')).toContainText('FAC-E2E-001');
     await expect(page.locator('table')).toContainText('E2E Proveedor Reportes');
     await expect(page.locator('table')).toContainText('J-40123456-7');
@@ -399,13 +399,13 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
   test('日汇总 ACTA：有 OPEN 时禁止，全部关班后生成一张日汇总', async ({ page }) => {
     await login(page, ADMIN);
     await page.click('[data-testid="nav-cash_register"]');
-    await page.getByRole('button', { name: 'Cierre Diario' }).click();
+    await page.getByRole('tab', { name: 'Cierre Diario' }).click();
     await page.locator('[data-testid="daily-close-refresh"]').click();
 
     await expect(page.locator('[data-testid="daily-open-warning"]')).toBeVisible();
     await expect(page.locator('[data-testid="daily-close-generate"]')).toBeDisabled();
 
-    await page.getByRole('button', { name: 'Caja / Turno' }).click();
+    await page.getByRole('tab', { name: 'Caja / Turno' }).click();
     const selector = page.locator('[data-testid="admin-open-shift-select"]');
     const openOptionValues = await selector.locator('option').evaluateAll((options) =>
       options.filter((option) => !option.disabled && option.value).map((option) => option.value),
@@ -423,7 +423,7 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
     await page.locator('[role="dialog"]').getByRole('button', { name: 'Cerrar' }).click();
     await expect(page.locator('[role="dialog"]')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Cierre Diario' }).click();
+    await page.getByRole('tab', { name: 'Cierre Diario' }).click();
     await page.locator('[data-testid="daily-close-refresh"]').click();
     await expect(page.locator('[data-testid="daily-open-warning"]')).toHaveCount(0);
     const dayResponse = page.waitForResponse(

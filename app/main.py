@@ -4,14 +4,16 @@ if sys.stdout: sys.stdout.reconfigure(encoding="utf-8")
 
 from contextlib import asynccontextmanager
 import os
-from app.config import AUTO_CREATE_TABLES, STRICT_MIGRATION
+from pathlib import Path
+import mimetypes
+from app.config import API_DOCS_ENABLED, AUTO_CREATE_TABLES, STRICT_MIGRATION
 
 from app.routers import backup, categories, units, inventory, master_data_import
 from app.services.backup import auto_backup_task
 from app.services.housekeeping import cleanup_old_backups
 import asyncio
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, Header, Depends, HTTPException, Request, status
 from datetime import date
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,8 +30,9 @@ from app.config import (
     DEFAULT_ADMIN_USERNAME,
     UPLOAD_DIR,
 )
-from app.database import init_db
+from app.database import get_session, init_db
 from app.db_migrate import make_alembic_config, upgrade_to_head
+from app.deps import get_current_actor
 from app.models import AdminUser, Product
 from app.routers import (
     audit_logs,
@@ -161,7 +164,21 @@ async def lifespan(app: FastAPI):
         backup_task.cancel()
 
 
-app = FastAPI(title="TOS ERP API", version=__version__, lifespan=lifespan)
+app = FastAPI(
+    title="TOS ERP API",
+    version=__version__,
+    lifespan=lifespan,
+    docs_url="/docs" if API_DOCS_ENABLED else None,
+    redoc_url="/redoc" if API_DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if API_DOCS_ENABLED else None,
+)
+
+if not API_DOCS_ENABLED:
+    @app.get("/docs", include_in_schema=False)
+    @app.get("/redoc", include_in_schema=False)
+    @app.get("/openapi.json", include_in_schema=False)
+    async def api_docs_disabled():
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
 
 
 @app.middleware("http")
@@ -177,6 +194,37 @@ async def restore_maintenance_guard(request: Request, call_next):
             content={"detail": "RESTORE_IN_PROGRESS", "message": "系统正在恢复数据，请稍候。"},
         )
     return await call_next(request)
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """给页面和 API 补基础安全响应头。
+
+    CSP 只作用于非 API 的 HTML/资源；打印代理是固定本机 ws 地址，单独放行。
+    """
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+    )
+    if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    if not request.url.path.startswith("/api/"):
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "img-src 'self' data: blob: http: https:; "
+            "style-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; "
+            "font-src 'self' data:; "
+            "connect-src 'self' ws://127.0.0.1:8899 ws://localhost:8899; "
+            "object-src 'none'; base-uri 'self'; form-action 'self'; "
+            "frame-ancestors 'none'; worker-src 'self' blob:",
+        )
+    return response
 
 # 前端来源白名单由 TK_CORS_ORIGINS 控制
 app.add_middleware(
@@ -226,9 +274,33 @@ async def sensitive_api_no_store(request: Request, call_next):
         response.headers["Pragma"] = "no-cache"
     return response
 
-# 确保上传目录存在，防止挂载失败
+# 确保上传目录存在
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+
+# 商品图片需要能被 <img> 直接加载，保持公开；PDF/备份等文档必须带 Bearer token。
+PUBLIC_UPLOAD_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+@app.get("/uploads/{filename}")
+def serve_upload(
+    filename: str,
+    authorization: str = Header(default=""),
+    session: Session = Depends(get_session),
+):
+    """上传文件读取：图片公开，其余（PDF/压缩包等）必须登录后访问。"""
+    if not filename or Path(filename).name != filename:
+        raise HTTPException(status_code=404, detail="Not Found")
+    extension = Path(filename).suffix.lower()
+    if extension not in PUBLIC_UPLOAD_EXTENSIONS:
+        get_current_actor(authorization=authorization, session=session)
+
+    upload_root = Path(UPLOAD_DIR).resolve()
+    file_path = (upload_root / filename).resolve()
+    if file_path.parent != upload_root or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    media_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+    return FileResponse(file_path, media_type=media_type)
 
 # 路由注册
 app.include_router(parts.router)

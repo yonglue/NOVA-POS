@@ -15,6 +15,7 @@ from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
+from sqlalchemy import case, func
 from sqlmodel import Session, select
 
 from app.models import (
@@ -568,54 +569,96 @@ def collect_section(
         }
 
     if section == "summary":
-        orders = session.exec(
-            select(Order).where(Order.created_at >= start_dt, Order.created_at < end_dt, Order.status != "OPENING")
-        ).all()
-        completed = [order for order in orders if order.status == "COMPLETED"]
-        order_ids = [order.id for order in completed if order.id is not None]
-        items = (
-            session.exec(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
-            if order_ids
-            else []
-        )
         profit = compute_profit_summary(session, start, end)
-        inventory_cost = sum(
-            float(stock or 0) * float(cost_price or 0)
-            for stock, cost_price in session.exec(select(Product.stock, Product.cost_price)).all()
-        )
-        inventory_retail = sum(
-            float(stock or 0) * float(price or 0)
-            for stock, price in session.exec(select(Product.stock, Product.price)).all()
-        )
-        low_stock = len(session.exec(select(Product).where(Product.stock <= 5, Product.is_active == True)).all())  # noqa: E712
-        ar = sum(float(client.debt or 0.0) for client in session.exec(select(Client)).all())
-        ap = sum(float(supplier.debt_usd or 0.0) for supplier in session.exec(select(Supplier)).all())
-        po_rows = session.exec(
-            select(PurchaseOrder).where(PurchaseOrder.created_at >= purchase_start, PurchaseOrder.created_at < purchase_end, PurchaseOrder.status != "OPENING")
-        ).all()
-        purchase_total = sum(float(po.total_amount_usd or 0.0) for po in po_rows)
-        purchase_payable = sum(float(po.payable_amount_usd or 0.0) for po in po_rows)
-        cash_count = len(
+        inventory_cost, inventory_retail = session.exec(
+            select(
+                func.coalesce(func.sum(Product.stock * Product.cost_price), 0.0),
+                func.coalesce(func.sum(Product.stock * Product.price), 0.0),
+            )
+        ).one()
+        low_stock = int(
             session.exec(
-                select(CashRegisterSession).where(
+                select(func.count(Product.id)).where(
+                    Product.stock <= 5,
+                    Product.is_active == True,  # noqa: E712
+                )
+            ).one()
+            or 0
+        )
+        ar = float(
+            session.exec(select(func.coalesce(func.sum(Client.debt), 0.0))).one() or 0.0
+        )
+        ap = float(
+            session.exec(select(func.coalesce(func.sum(Supplier.debt_usd), 0.0))).one()
+            or 0.0
+        )
+        purchase_total, purchase_payable = session.exec(
+            select(
+                func.coalesce(func.sum(PurchaseOrder.total_amount_usd), 0.0),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                func.coalesce(PurchaseOrder.received_amount_usd, 0.0) > 0,
+                                PurchaseOrder.received_amount_usd,
+                            ),
+                            (
+                                PurchaseOrder.status == "RECEIVED",
+                                PurchaseOrder.total_amount_usd,
+                            ),
+                            else_=0.0,
+                        )
+                    ),
+                    0.0,
+                ),
+            ).where(
+                PurchaseOrder.created_at >= purchase_start,
+                PurchaseOrder.created_at < purchase_end,
+                PurchaseOrder.status != "OPENING",
+            )
+        ).one()
+        cash_count = int(
+            session.exec(
+                select(func.count(CashRegisterSession.id)).where(
                     CashRegisterSession.closed_at >= start.isoformat(),
                     CashRegisterSession.closed_at <= f"{end.isoformat()} 23:59",
                 )
-            ).all()
+            ).one()
+            or 0
         )
 
-        grouped: dict[str, dict[str, Any]] = {}
-        for item in items:
-            key = item.oem or item.name or "-"
-            bucket = grouped.setdefault(
-                key,
-                {"oem": item.oem, "name": item.name, "qty": 0, "amount": 0.0},
+        product_key = func.coalesce(
+            func.nullif(OrderItem.oem, ""),
+            func.nullif(OrderItem.name, ""),
+            "-",
+        )
+        product_amount = func.coalesce(func.sum(OrderItem.subtotal_usd), 0.0)
+        top_rows = session.exec(
+            select(
+                product_key.label("key"),
+                func.min(OrderItem.oem).label("oem"),
+                func.min(OrderItem.name).label("name"),
+                func.coalesce(func.sum(OrderItem.quantity), 0).label("qty"),
+                product_amount.label("amount"),
             )
-            bucket["qty"] += int(item.quantity or 0)
-            bucket["amount"] += float(item.subtotal_usd or 0.0)
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(
+                Order.status == "COMPLETED",
+                Order.created_at >= start_dt,
+                Order.created_at < end_dt,
+            )
+            .group_by(product_key)
+            .order_by(product_amount.desc())
+            .limit(5)
+        ).all()
         top_products = [
-            {**bucket, "amount": round(bucket["amount"], 2)}
-            for bucket in sorted(grouped.values(), key=lambda row: row["amount"], reverse=True)[:5]
+            {
+                "oem": row.oem,
+                "name": row.name,
+                "qty": int(row.qty or 0),
+                "amount": round(float(row.amount or 0.0), 2),
+            }
+            for row in top_rows
         ]
 
         summary = {

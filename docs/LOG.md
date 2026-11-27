@@ -9,6 +9,17 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-26（健康体检修复：P0 安全、报表性能、依赖与备份恢复）
+- **P0 默认凭据**：`.env` 的 `TK_MASTER_PIN` / `TK_ADMIN_PASSWORD` 轮换为 32 字符随机值，开启 `TK_STRICT_SECURITY=1`，`.env` 权限收紧到 `600`；真实库 admin 密码按用户要求保留，未重置。`startup_checks.py` 改为比较实际值是否属于 `change-me/CHANGE_ME/changeme/change_me`，修复“显式写弱值仍误报通过”的问题，并补充弱值/显式弱值/强值三组测试。
+- **接口与上传鉴权**：`/api/categories`、`/api/units` 的读接口加 `parts:view`、写接口加 `parts:manage`；移除 `/uploads` 全公开静态挂载，改为显式文件路由，图片扩展名公开、PDF/压缩包等必须 Bearer token。补充分类/单位 401、admin 200、PDF 上传 401/200 测试。
+- **安全响应头与文档**：增加 CSP、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`Permissions-Policy`，HTTPS 时加 HSTS；`/docs`、`/redoc`、`/openapi.json` 改为按 `TK_ENABLE_API_DOCS` 控制，严格模式默认关闭并显式返回 404（不再落到前端 index），`.env.example` 已补说明。
+- **报表性能**：`profit_summary` 的订单/明细统计改为 SQL 聚合；`report_center` 的 summary 分支改为 SQL 聚合库存成本/零售值、低库存、应收、应付、采购总额/应付、收银场次和 Top 5，不再把 6 万客户、600 商品、3.2 万采购单全量拉进 Python。真实库 11/1–26 结果不变（净销售 `$3,882,351.91`、成本 `$2,377,112.90`、毛利 `$1,505,239.01`、净利 `$1,504,876.98`），API summary 从约 1.8s 降到 0.12–0.28s。
+- **时间索引**：`clientpaymentrecord.timestamp`、`inventorytransaction.timestamp`、`purchase_orders.created_at` 加索引，新增迁移 `a7c1d2e3f4b5` 并已应用到真实库；`alembic check` 无漂移，库存流水按月聚合约 215ms → 32ms。
+- **依赖一致性**：源码未使用的 `vue-i18n` 已卸载，`npm audit --omit=dev` 从 4 high 降为 0；本地 venv 的 `pymupdf4llm` 卸载并安装 `PyMuPDF==1.26.7`，与 `requirements-prod.txt` 对齐，`pip check` 无 broken requirements；`scripts/build_windows.ps1` 改 `npm ci`。
+- **备份恢复演练**：`backups/backup_20261126_220752.zip.enc` 已实际解密、校验 ZIP CRC，并恢复到临时库 `tos_restore_audit`；核心表数量与真实库一致，11 月汇总一致，临时库与临时 ZIP 已删除。`backups` 目录 `700`、备份文件 `600`。
+- **回归**：后端 `406 passed, 4 skipped`；前端 `npm run build` 通过；隔离库主 Playwright `38/38`；`reportes-cashier` 专项 `16/16`。报告页签测试同步从旧的 `aria-current` / `button` 断言改为当前 `AppSegmented` 的 `aria-selected` / `tab`。
+- **未完成/限制**：Windows EXE 仍未在干净 Windows 实机打包安装验证；`npm run ui:check` 仍有 48 个手写 `toFixed(2)` 警告（既有问题，本轮未逐个迁移）。
+
 ## 2026-11-26（移动端首页压缩 + 手机登录保持）
 - 移动端首页从 8 张等权重 KPI 卡压缩为 5 个模块：今日净销售主卡、`Utilidad neta` 结果卡（毛利/支出/加成率收进一行）、`Por cobrar` + `Bajo stock` 待办双卡、`Inventario a costo` 单行、热销商品前 3（可展开到 5）。`Inventario a venta` 从首页移除，保留在库存页；`Hoy` 不再重复显示日期区间；右上角去掉 `Mi Perfil` 文字，只留头像。
 - 首页金额改用紧凑格式（`$141.7K` / `$68.3M`），完整金额放进 `title`；热销商品名不再被金额挤断，金额下沉到第二行。深色模式同步验证。

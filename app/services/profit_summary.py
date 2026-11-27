@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlmodel import Session, select
 
 from app.models import (
@@ -35,32 +35,53 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
     start_dt = datetime.combine(start, datetime.min.time())
     end_dt = datetime.combine(end + timedelta(days=1), datetime.min.time())
 
-    orders = session.exec(
-        select(Order)
+    order_agg = session.exec(
+        select(
+            func.count(Order.id),
+            func.coalesce(func.sum(Order.base_amount_usd), 0.0),
+            func.coalesce(func.sum(Order.tax_amount_usd), 0.0),
+            func.coalesce(func.sum(Order.igtf_amount_usd), 0.0),
+            func.coalesce(func.sum(Order.total_usd), 0.0),
+        )
         .where(Order.status == "COMPLETED")
         .where(Order.created_at >= start_dt, Order.created_at < end_dt)
-    ).all()
-    order_ids = [order.id for order in orders if order.id is not None]
-    items = (
-        session.exec(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
-        if order_ids
-        else []
-    )
+    ).one()
+    order_count = int(order_agg[0] or 0)
+    revenue_net = float(order_agg[1] or 0.0)
+    tax = float(order_agg[2] or 0.0)
+    igtf = float(order_agg[3] or 0.0)
+    collected = float(order_agg[4] or 0.0)
 
-    revenue_net = sum(float(order.base_amount_usd or 0.0) for order in orders)
-    tax = sum(float(order.tax_amount_usd or 0.0) for order in orders)
-    igtf = sum(float(order.igtf_amount_usd or 0.0) for order in orders)
-    collected = sum(float(order.total_usd or 0.0) for order in orders)
-    cost = sum(
-        float(item.cost_price_usd or 0.0) * int(item.quantity or 0)
-        for item in items
-    )
-    cost_missing_count = sum(
-        1 for item in items if float(item.cost_price_usd or 0.0) <= 0
-    )
+    item_agg = session.exec(
+        select(
+            func.count(OrderItem.id),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (func.coalesce(OrderItem.cost_price_usd, 0.0) <= 0, 1),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    func.coalesce(OrderItem.cost_price_usd, 0.0)
+                    * func.coalesce(OrderItem.quantity, 0)
+                ),
+                0.0,
+            ),
+        )
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(Order.status == "COMPLETED")
+        .where(Order.created_at >= start_dt, Order.created_at < end_dt)
+    ).one()
+    item_count = int(item_agg[0] or 0)
+    cost_missing_count = int(item_agg[1] or 0)
+    cost = float(item_agg[2] or 0.0)
     cost_coverage_pct = (
-        round((len(items) - cost_missing_count) / len(items) * 100, 2)
-        if items
+        round((item_count - cost_missing_count) / item_count * 100, 2)
+        if item_count
         else 100.0
     )
 
@@ -115,7 +136,6 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         if cost_missing_count > 0 or cost <= 0
         else markup_pct(revenue_net, cost)
     )
-    order_count = len(orders)
 
     return {
         "revenue_net": round(revenue_net, 2),
