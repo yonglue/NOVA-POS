@@ -312,6 +312,7 @@ import {
   Layers,
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
+import { formatNumber } from "../utils/money";
 import { apiDownload } from "../utils/download";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -1184,7 +1185,7 @@ function formatText(col, value) {
 
 function formatPct(value) {
   if (value === null || value === undefined || value === "") return "—";
-  const rendered = Number(value || 0).toFixed(2);
+  const rendered = formatNumber(value, 2);
   return `${currentLang.value === "es" ? rendered.replace(".", ",") : rendered}%`;
 }
 

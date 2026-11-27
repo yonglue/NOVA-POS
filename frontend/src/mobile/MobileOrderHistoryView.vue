@@ -20,7 +20,7 @@
         <div class="flex items-center justify-between gap-3">
           <div>
             <p class="text-[11px] font-bold text-white/80 uppercase tracking-wider">{{ labels.todaySales }}</p>
-            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ todayStats.sales.toFixed(2) }}</h2>
+            <h2 class="text-2xl font-black text-white font-mono tabular-nums mt-1">$ {{ formatMoney(todayStats.sales, { withSymbol: false }) }}</h2>
           </div>
           <div class="w-11 h-11 ml-2 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shrink-0 border border-white/10"><TrendingUp :size="22" stroke-width="2.5" class="text-white" /></div>
         </div>
@@ -135,9 +135,9 @@
                 </div>
               </div>
               <div class="text-right shrink-0">
-                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ Number(order.totalUsd).toFixed(2) }}</p>
+                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ formatMoney(order.totalUsd, { withSymbol: false }) }}</p>
                 <p v-if="(order.payment_status || order.paymentStatus) !== 'PAID'" class="text-[10px] text-danger font-bold mt-0.5">
-                  {{ labels.owed }}: ${{ (order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0)).toFixed(2) }}
+                  {{ labels.owed }}: ${{ formatMoney(order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0), { withSymbol: false }) }}
                 </p>
                 <span class="text-[10px] text-muted mt-1 inline-block">{{ order.paymentMethod }}</span>
               </div>

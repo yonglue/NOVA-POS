@@ -105,7 +105,7 @@
           
           <!-- 小计 -->
           <td class=" px-1 text-right font-mono font-bold text-primary text-sm pr-4">
-            {{ row.price ? `$ ${(row.price * row.quantity).toFixed(2)}` : '-' }}
+            {{ row.price ? `$ ${formatMoney(row.price * row.quantity, { withSymbol: false })}` : '-' }}
           </td>
           
           <!-- 删除 -->
@@ -143,6 +143,7 @@
 import { ref, watch, onUnmounted } from "vue";
 import { ScanLine, Trash2 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
+import { formatMoney, toMoney } from "../../utils/money";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -278,7 +279,7 @@ const applyDiscount = (index) => {
   if (!row || !row.oem) return;
   const base = Number(row.unit_code === "base" ? row.base_price : row.packaging_price) || 0;
   const pct = Math.min(100, Math.max(0, Number(row.discount_percent) || 0));
-  row.price = Number((base * (1 - pct / 100)).toFixed(2));
+  row.price = toMoney(base * (1 - pct / 100));
   // 折扣改了单价就必须同步父组件，否则合计仍是原价
   emit("update-cart", displayRows.value.filter(r => r.oem));
 };

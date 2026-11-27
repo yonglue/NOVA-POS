@@ -59,7 +59,7 @@
                         <span class="font-bold text-primary block truncate max-w-[150px]">{{ item.name }}</span>
                         <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
                       </div>
-                      <span class="text-accent font-mono">${{ Number(item.price).toFixed(2) }}</span>
+                      <span class="text-accent font-mono">${{ formatMoney(item.price, { withSymbol: false }) }}</span>
                     </li>
                   </ul>
                 </div>
@@ -71,7 +71,7 @@
               </td>
               
               <td class=" px-4 text-right font-mono text-muted">
-                <span v-if="row.part">${{ Number(row.part.price).toFixed(2) }}</span>
+                <span v-if="row.part">${{ formatMoney(row.part.price, { withSymbol: false }) }}</span>
                 <span v-else>-</span>
               </td>
               
@@ -182,6 +182,7 @@ import BaseInput from "../ui/BaseInput.vue";
 import ConfirmDialog from "../ConfirmDialog.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { apiFetch, readApiError } from "../../utils/api";
+import { formatMoney } from "../../utils/money";
 import { List, Settings } from "lucide-vue-next";
 import { useNotifications } from "../../composables/useNotifications";
 import { localize, localizeTemplate } from "../../composables/useI18n";

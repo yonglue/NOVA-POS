@@ -17,8 +17,9 @@
 - **时间索引**：`clientpaymentrecord.timestamp`、`inventorytransaction.timestamp`、`purchase_orders.created_at` 加索引，新增迁移 `a7c1d2e3f4b5` 并已应用到真实库；`alembic check` 无漂移，库存流水按月聚合约 215ms → 32ms。
 - **依赖一致性**：源码未使用的 `vue-i18n` 已卸载，`npm audit --omit=dev` 从 4 high 降为 0；本地 venv 的 `pymupdf4llm` 卸载并安装 `PyMuPDF==1.26.7`，与 `requirements-prod.txt` 对齐，`pip check` 无 broken requirements；`scripts/build_windows.ps1` 改 `npm ci`。
 - **备份恢复演练**：`backups/backup_20261126_220752.zip.enc` 已实际解密、校验 ZIP CRC，并恢复到临时库 `tos_restore_audit`；核心表数量与真实库一致，11 月汇总一致，临时库与临时 ZIP 已删除。`backups` 目录 `700`、备份文件 `600`。
+- **前端金额格式统一**：48 处手写 `.toFixed(2)` 全部迁到 `utils/money.js`（显示走 `formatMoney`/`formatBsAmount`，计算归一走 `toMoney`，费率/百分比走 `formatNumber`）；POS 本地 `format.js` 改为复用统一工具。`npm run ui:check` 从 48 警告降到 0，退出码 0。
 - **回归**：后端 `406 passed, 4 skipped`；前端 `npm run build` 通过；隔离库主 Playwright `38/38`；`reportes-cashier` 专项 `16/16`。报告页签测试同步从旧的 `aria-current` / `button` 断言改为当前 `AppSegmented` 的 `aria-selected` / `tab`。
-- **未完成/限制**：Windows EXE 仍未在干净 Windows 实机打包安装验证；`npm run ui:check` 仍有 48 个手写 `toFixed(2)` 警告（既有问题，本轮未逐个迁移）。
+- **未完成/限制**：Windows EXE 仍未在干净 Windows 实机打包安装验证。
 
 ## 2026-11-26（移动端首页压缩 + 手机登录保持）
 - 移动端首页从 8 张等权重 KPI 卡压缩为 5 个模块：今日净销售主卡、`Utilidad neta` 结果卡（毛利/支出/加成率收进一行）、`Por cobrar` + `Bajo stock` 待办双卡、`Inventario a costo` 单行、热销商品前 3（可展开到 5）。`Inventario a venta` 从首页移除，保留在库存页；`Hoy` 不再重复显示日期区间；右上角去掉 `Mi Perfil` 文字，只留头像。

@@ -6,6 +6,7 @@ import AppButton from "../ui/AppButton.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { filterBySmartSearch } from "../../utils/searchUtils";
+import { formatMoney } from "../../utils/money";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -75,7 +76,7 @@ watch(
           </div>
           <div class="flex shrink-0 items-center gap-3">
             <span class="font-mono text-base font-black text-primary">
-              ${{ (order.total_amount || 0).toFixed(2) }}
+              ${{ formatMoney(order.total_amount, { withSymbol: false }) }}
             </span>
             <AppButton variant="primary" size="sm" @click="$emit('recall', order)">
               {{ tExt.recallBtn }}

@@ -590,7 +590,7 @@ import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import { HandCoins, ClipboardList, Coins, Search, FileText, ScrollText } from "lucide-vue-next";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
-import { formatMoney, formatNumber } from "../utils/money";
+import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { localize } from "../composables/useI18n";
@@ -726,7 +726,7 @@ const countedChannels = computed(() => channels.value.filter((c) => isCounted(c.
 
 const fillFromSystem = () => {
   channels.value.forEach((c) => {
-    actualValues.value[c.key] = Number(c.expected.toFixed(2));
+    actualValues.value[c.key] = toMoney(c.expected);
   });
 };
 

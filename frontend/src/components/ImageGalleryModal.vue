@@ -106,6 +106,7 @@
 <script setup>
 import { Plus, Minus, X, ChevronLeft, ChevronRight } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
+import { toMoney } from "../utils/money";
 
 import { ref, watch, onMounted, onUnmounted, computed } from "vue";
 import { useI18n, localize } from "../composables/useI18n";
@@ -138,13 +139,13 @@ watch([() => props.index, () => props.visible], () => {
 
 const zoomIn = () => {
   if (scale.value < 4.0) {
-    scale.value = Math.min(4.0, +(scale.value + 0.25).toFixed(2));
+    scale.value = Math.min(4.0, toMoney(scale.value + 0.25));
   }
 };
 
 const zoomOut = () => {
   if (scale.value > 0.5) {
-    scale.value = Math.max(0.5, +(scale.value - 0.25).toFixed(2));
+    scale.value = Math.max(0.5, toMoney(scale.value - 0.25));
   }
 };
 

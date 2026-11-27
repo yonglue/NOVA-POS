@@ -40,7 +40,7 @@ const money = (value, symbol = "$") =>
 
 const qtyText = (value) => {
   const n = num(value);
-  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  return Number.isInteger(n) ? String(n) : formatNumber(n, 2);
 };
 
 /** 把各入口（结账 / 历史补打 / 预览）的数据统一成一种结构。 */

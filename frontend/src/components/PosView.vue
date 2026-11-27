@@ -893,10 +893,10 @@ const handlePaymentKeydown = (e, channelKey) => {
 
     if (channelKey === "cashUsd") {
       const goodsNeeded = Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
-      paymentSplit.value.cashUsd = Number(goodsNeeded.toFixed(2));
+      paymentSplit.value.cashUsd = toMoney(goodsNeeded);
     } else {
       const neededUsd = Math.max(0, goodsTotalUsd.value - otherPaidInUsd);
-      paymentSplit.value[channelKey] = Number((neededUsd * rate).toFixed(2));
+      paymentSplit.value[channelKey] = toMoney(neededUsd * rate);
     }
     return;
   }
@@ -944,7 +944,7 @@ watch(
     const rate = props.bcvRate || 1;
     if (newVal > 0) {
       paymentSplit.value = {
-        cardPos: Number((newVal * rate).toFixed(2)),
+        cardPos: toMoney(newVal * rate),
         pagoMovil: 0,
         cashBs: 0,
         cashUsd: 0,
@@ -1841,7 +1841,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       payment_method: dominantMethod,
       payment_reference: paymentReference.value,
       payment_splits: { ...split },
-      igtf_amount: Number(Number(igtfAmountUsd.value).toFixed(2)),
+      igtf_amount: toMoney(igtfAmountUsd.value),
       items: normalizedItems,
     };
 

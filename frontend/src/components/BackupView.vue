@@ -489,6 +489,7 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, apiUrl, readApiError, formatApiError, clearAuthStorage, getToken } from "../utils/api";
 import { apiDownload } from "../utils/download";
+import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
 import { usePermissions } from "../composables/usePermissions";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -869,7 +870,7 @@ const autoFetchRate = async () => {
     const res = await apiFetch("/api/bcv-rate");
     if (res.ok) {
       const data = await res.json();
-      rateInput.value = data.rate.toFixed(2);
+      rateInput.value = formatNumber(data.rate, 2);
       const ok = await updateBcvRate(rateInput.value);
       if (ok) showToast(tExt.value.toastFetchSuccess, "success");
       else showToast(tExt.value.toastRateFail, "error");

@@ -1,5 +1,6 @@
 // src/composables/usePosCart.js
 import { computed, ref } from "vue";
+import { toMoney } from "../utils/money";
 
 const cartItems = ref([]);
 const quoteClientName = ref("Consumidor final");
@@ -82,7 +83,7 @@ export function usePosCart() {
       method,
       originalAmount: numAmount,
       currency,
-      amountUsd: Number(amountUsd.toFixed(2)),
+      amountUsd: toMoney(amountUsd),
     });
     return true;
   };

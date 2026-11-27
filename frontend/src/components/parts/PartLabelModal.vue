@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { Printer, X } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import BarcodeSvg from "../ui/BarcodeSvg.vue";
+import { formatMoney } from "../../utils/money";
 
 const visible = ref(false);
 const part = ref(null);
@@ -64,7 +65,7 @@ defineExpose({ open });
                 part?.oem
               }}</span>
               <span class="text-[13px] font-black leading-none"
-                >${{ Number(part?.price || 0).toFixed(2) }}</span
+                >${{ formatMoney(part?.price, { withSymbol: false }) }}</span
               >
             </div>
           </div>

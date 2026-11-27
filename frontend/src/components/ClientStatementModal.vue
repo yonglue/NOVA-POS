@@ -165,6 +165,7 @@ import { Download, Printer, X } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import { localeDateTime } from "../utils/date";
+import { formatMoney } from "../utils/money";
 
 const emit = defineEmits(["update:visible", "download-pdf", "print"]);
 
@@ -189,7 +190,7 @@ const hasBalanceDifference = computed(
 
 const formatUsd = (value, includeSign = false) => {
   const amount = Number(value || 0);
-  const formatted = `$ ${Math.abs(amount).toFixed(2)}`;
+  const formatted = `$ ${formatMoney(Math.abs(amount), { withSymbol: false })}`;
   if (!includeSign || amount === 0) return amount < 0 ? `-${formatted}` : formatted;
   return `${amount > 0 ? "+" : "-"}${formatted}`;
 };

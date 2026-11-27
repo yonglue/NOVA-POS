@@ -10,7 +10,7 @@ import {
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
-import { formatMoney } from "../../utils/money";
+import { formatMoney, toMoney } from "../../utils/money";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -99,7 +99,7 @@ const handleCheckout = () => {
 const fillRemaining = (channel, isBs) => {
   let amount = owedUsd.value;
   if (isBs) amount = amount * props.bcvRate;
-  props.paymentSplit[channel] = Number(Math.max(0, amount).toFixed(2));
+  props.paymentSplit[channel] = toMoney(Math.max(0, amount));
 };
 
 const money = (usd, opts = {}) =>

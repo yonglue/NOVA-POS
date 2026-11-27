@@ -613,7 +613,7 @@ const renderTrendChart = () => {
         if (!params || params.length === 0) return tExt.value.emptyData;
         let res = params[0].axisValue + "<br/>";
         params.forEach((item) => {
-          res += `${item.marker} ${item.seriesName}: $${Number(item.value).toFixed(2)}<br/>`;
+          res += `${item.marker} ${item.seriesName}: $${formatMoney(item.value, { withSymbol: false })}<br/>`;
         });
         return res;
       },
@@ -719,7 +719,7 @@ const renderPieChart = () => {
       textStyle: { color: "#fff", fontSize: 12 },
       formatter: function (params) {
         if (params.name === tExt.value.emptyData) return tExt.value.emptyData;
-        return `${params.marker} ${params.name}<br/>$${params.value.toFixed(2)} (${params.percent}%)`;
+        return `${params.marker} ${params.name}<br/>$${formatMoney(params.value, { withSymbol: false })} (${params.percent}%)`;
       },
     },
     legend: {

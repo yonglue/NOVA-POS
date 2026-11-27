@@ -1,5 +1,6 @@
 import { ref, nextTick } from "vue";
 import { localeDateTime } from "../utils/date";
+import { toMoney } from "../utils/money";
 import { renderThermalHtml } from "../utils/print/receipt";
 import { usePrintAgent } from "./usePrintAgent";
 import { localize } from "./useI18n";
@@ -127,8 +128,8 @@ export function usePosPrint(showToast, systemConfig) {
     };
     // total_bs 在历史接口里没有单独字段时，用汇率兜底
     if (!receiptData.total_bs && receiptData.exchange_rate) {
-      receiptData.total_bs = Number(
-        (Number(receiptData.total_usd) * Number(receiptData.exchange_rate)).toFixed(2)
+      receiptData.total_bs = toMoney(
+        Number(receiptData.total_usd) * Number(receiptData.exchange_rate)
       );
     }
     showToast(`COPIA · ${receiptData.order_no}`, "success");

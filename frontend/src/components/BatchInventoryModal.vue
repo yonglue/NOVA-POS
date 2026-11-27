@@ -50,7 +50,7 @@
                           <span class="font-bold text-primary block truncate max-w-[150px]">{{ item.name }}</span>
                           <span class="font-mono text-[10px] text-muted">{{ item.oem }}</span>
                         </div>
-                        <span class="text-accent font-mono">${{ Number(item.cost_price || 0).toFixed(2) }}</span>
+                        <span class="text-accent font-mono">${{ formatMoney(item.cost_price, { withSymbol: false }) }}</span>
                       </li>
                     </ul>
                   </div>
@@ -105,7 +105,7 @@
 
                 <!-- 6. 小计 -->
                 <td class=" px-4 text-right font-mono font-bold text-accent">
-                  <span v-if="row.part">${{ lineTotal(row).toFixed(2) }}</span>
+                  <span v-if="row.part">${{ formatMoney(lineTotal(row), { withSymbol: false }) }}</span>
                   <span v-else>-</span>
                 </td>
 
@@ -147,7 +147,7 @@
       <footer :class="embedded ? 'flex items-center justify-between gap-4 mt-6 pt-4 border-t border-line' : 'flex flex-wrap items-center justify-between gap-4 border-t border-line bg-surface-raised/50 px-6 py-4'">
         <div class="flex items-center">
           <span class="text-sm font-bold text-secondary mr-3">{{ $tv('Total del movimiento') }}</span>
-          <strong class="font-mono text-xl text-primary">${{ totalAmount.toFixed(2) }}</strong>
+          <strong class="font-mono text-xl text-primary">${{ formatMoney(totalAmount, { withSymbol: false }) }}</strong>
         </div>
         <div class="flex gap-2">
           <AppButton v-if="!embedded" variant="secondary" size="lg" :disabled="isSubmitting" @click="close">
@@ -169,6 +169,7 @@ import { apiFetch, readApiError } from "../utils/api";
 import { localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
+import { formatMoney } from "../utils/money";
 
 const props = defineProps({
   embedded: { type: Boolean, default: false },

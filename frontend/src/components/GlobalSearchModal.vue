@@ -64,7 +64,7 @@
               </div>
             </div>
             <span class="text-sm font-mono font-bold text-accent dark:text-accent"
-              >${{ Number(part.price || 0).toFixed(2) }}</span
+              >${{ formatMoney(part.price, { withSymbol: false }) }}</span
             >
           </div>
         </div>
@@ -105,7 +105,7 @@
               class="text-xs font-bold"
               :class="(client.debt || 0) > 0 ? 'text-danger ' : 'text-muted'"
             >
-              {{ t.common.debtLabel }}: ${{ (client.debt || 0).toFixed(2) }}
+              {{ t.common.debtLabel }}: ${{ formatMoney(client.debt, { withSymbol: false }) }}
             </span>
           </div>
         </div>
@@ -154,6 +154,7 @@
 
 <script setup>
 import { filterBySmartSearch } from "../utils/searchUtils";
+import { formatMoney } from "../utils/money";
 import { useI18n } from "../composables/useI18n";
 
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";

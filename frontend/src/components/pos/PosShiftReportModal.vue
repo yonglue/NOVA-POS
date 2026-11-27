@@ -5,7 +5,7 @@ import AppButton from "../ui/AppButton.vue";
 
 import { computed, ref, watch } from "vue";
 import BaseModal from "../ui/BaseModal.vue";
-import { formatMoney, formatBsAmount } from "../../utils/money";
+import { formatMoney, formatBsAmount, toMoney } from "../../utils/money";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -26,15 +26,9 @@ watch(
   (val) => {
     if (val && props.shiftStats) {
       actualCounts.value = {
-        cardPos: Number(
-          (props.shiftStats.cardPos.amount * props.bcvRate).toFixed(2),
-        ),
-        pagoMovil: Number(
-          (props.shiftStats.pagoMovil.amount * props.bcvRate).toFixed(2),
-        ),
-        cashBs: Number(
-          (props.shiftStats.cashBs.amount * props.bcvRate).toFixed(2),
-        ),
+        cardPos: toMoney(props.shiftStats.cardPos.amount * props.bcvRate),
+        pagoMovil: toMoney(props.shiftStats.pagoMovil.amount * props.bcvRate),
+        cashBs: toMoney(props.shiftStats.cashBs.amount * props.bcvRate),
         cashUsd: props.shiftStats.cashUsd.amount,
       };
       handoverNotes.value = "";
@@ -44,45 +38,35 @@ watch(
 
 // 差异计算
 const cardPosDiff = computed(() =>
-  Number(
-    (
-      (actualCounts.value.cardPos || 0) -
-      props.shiftStats.cardPos.amount * props.bcvRate
-    ).toFixed(2),
+  toMoney(
+    (actualCounts.value.cardPos || 0) -
+      props.shiftStats.cardPos.amount * props.bcvRate,
   ),
 );
 const pagoMovilDiff = computed(() =>
-  Number(
-    (
-      (actualCounts.value.pagoMovil || 0) -
-      props.shiftStats.pagoMovil.amount * props.bcvRate
-    ).toFixed(2),
+  toMoney(
+    (actualCounts.value.pagoMovil || 0) -
+      props.shiftStats.pagoMovil.amount * props.bcvRate,
   ),
 );
 const cashBsDiff = computed(() =>
-  Number(
-    (
-      (actualCounts.value.cashBs || 0) -
-      props.shiftStats.cashBs.amount * props.bcvRate
-    ).toFixed(2),
+  toMoney(
+    (actualCounts.value.cashBs || 0) -
+      props.shiftStats.cashBs.amount * props.bcvRate,
   ),
 );
 const cashUsdDiff = computed(() =>
-  Number(
-    (
-      (actualCounts.value.cashUsd || 0) - props.shiftStats.cashUsd.amount
-    ).toFixed(2),
+  toMoney(
+    (actualCounts.value.cashUsd || 0) - props.shiftStats.cashUsd.amount,
   ),
 );
 const totalUsdDiff = computed(() => {
   const rate = props.bcvRate || 1;
-  return Number(
-    (
-      cardPosDiff.value / rate +
+  return toMoney(
+    cardPosDiff.value / rate +
       pagoMovilDiff.value / rate +
       cashBsDiff.value / rate +
-      cashUsdDiff.value
-    ).toFixed(2),
+      cashUsdDiff.value,
   );
 });
 
