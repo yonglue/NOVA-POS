@@ -1762,8 +1762,6 @@ export const PHRASEBOOK = {
   "Período": { zh: "期间", en: "Period", es: "Período" },
   "Último pago": { zh: "最近付款", en: "Last payment", es: "Último pago" },
   "sin registro": { zh: "无记录", en: "no record", es: "sin registro" },
-  "Venta al detal": { zh: "零售", en: "Retail sale", es: "Venta al detal" },
-  "Venta al mayor · Crédito": { zh: "批发 · 赊账", en: "Wholesale · Credit", es: "Venta al mayor · Crédito" },
   "Precio al detal": { zh: "零售价", en: "Retail price", es: "Precio al detal" },
   "Precio al mayor": { zh: "批发价", en: "Wholesale price", es: "Precio al mayor" },
   "¿Abrir el modo Mayor?": { zh: "打开批发模式？", en: "Open Wholesale mode?", es: "¿Abrir el modo Mayor?" },

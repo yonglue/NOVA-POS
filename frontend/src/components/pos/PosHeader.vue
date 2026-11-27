@@ -88,9 +88,6 @@ defineEmits([
           <span class="block text-[11px] font-black tracking-[0.08em]">
             {{ mode === 'pos' ? 'DETAL' : 'MAYOR' }}
           </span>
-          <span class="mt-1 hidden text-[9px] font-bold opacity-80 lg:block">
-            {{ mode === 'pos' ? $tv('Venta al detal') : $tv('Venta al mayor · Crédito') }}
-          </span>
         </div>
       </div>
 
