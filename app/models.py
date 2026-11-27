@@ -538,6 +538,10 @@ class HeldOrder(SQLModel, table=True):
     hold_no: str = Field(index=True)
     client_name: str
     payment_method: str
+    sale_mode: str = Field(
+        default="detal", max_length=20,
+        sa_column_kwargs={"server_default": "detal"},
+    )
     items_json: str
     total_amount: float
     timestamp: str

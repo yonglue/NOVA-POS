@@ -56,14 +56,8 @@ test('Mayor 确认单只走 A4，历史不出现热敏补打', async ({ page }) 
     }
   })
   await login(page)
-  await page.locator('[data-testid="nav-pos"]').click()
-
-  // 打开 Mayor：购物车为空时直接进入，有商品时才弹确认框
-  await page.locator('[data-testid="pos-wholesale-btn"]:visible').click()
-  const confirmMayor = page.getByRole('button', { name: 'Abrir Mayor' })
-  if (await confirmMayor.isVisible().catch(() => false)) {
-    await confirmMayor.click()
-  }
+  // Detal 与 Mayor 已拆成两个入口，Mayor 从首页/侧边栏直接进入
+  await page.locator('[data-testid="nav-pos_mayor"]').click();
   const view = page.locator('[data-testid="pos-wholesale-view"]')
   await expect(view).toBeVisible({ timeout: 10_000 })
   await expect(view.getByText('Confirmar pedido a crédito')).toBeVisible({ timeout: 10_000 })

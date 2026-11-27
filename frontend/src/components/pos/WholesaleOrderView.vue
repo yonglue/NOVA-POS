@@ -409,7 +409,7 @@ const submit = async () => {
       :showHoldActions="false"
       :showQuotations="canViewQuotations"
       :historyLabel="$tv('Facturas')"
-      @back-to-pos="requestExit"
+      @back-home="requestExit"
       @open-history="$emit('open-history')"
       @open-overdue="$emit('open-overdue')"
       @open-quotations="$emit('open-quotations')"
@@ -520,8 +520,8 @@ const submit = async () => {
     <ConfirmDialog
       :visible="exitConfirmVisible"
       icon="⚠"
-      :title="$tv('¿Salir de Mayor?')"
-      :message="$tv('Volverá a Detal. El pedido al mayor sin guardar se perderá.')"
+      :title="$tv('¿Volver al Inicio?')"
+      :message="$tv('Se perderá el pedido al mayor sin guardar.')"
       @cancel="exitConfirmVisible = false"
       @confirm="emit('close')"
     />

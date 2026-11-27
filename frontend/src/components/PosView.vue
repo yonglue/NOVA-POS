@@ -74,6 +74,7 @@
       </div>
     </transition>
 
+    <template v-if="!isMayor">
     <!-- 顶部状态栏 -->
     <PosHeader
       :clientName="quoteClientName"
@@ -95,7 +96,6 @@
       @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
-      @open-wholesale="requestOpenWholesale"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
@@ -209,6 +209,7 @@
           </div>
         </aside>
     </div> <!-- 关闭主工作区 -->
+    </template>
 
     <!-- 销售历史弹窗 -->
     <PosHistoryModal
@@ -413,21 +414,11 @@
     <ConfirmDialog
       :visible="exitConfirmVisible"
       icon="⚠"
-      :title="tExt.exitTitle"
+      :title="$tv('¿Volver al Inicio?')"
       :message="tExt.exitMsg"
+      :confirm-text="$tv('Volver al Inicio')"
       @cancel="exitConfirmVisible = false"
       @confirm="executeExitPos"
-    />
-
-    <ConfirmDialog
-      :visible="wholesaleConfirmVisible"
-      icon="⚠"
-      :title="$tv('¿Abrir el modo Mayor?')"
-      :message="$tv('El carrito de Detal se conservará. El pedido al mayor se maneja por separado.')"
-      :confirm-text="$tv('Abrir Mayor')"
-      :cancel-text="$tv('Cancelar')"
-      @cancel="wholesaleConfirmVisible = false"
-      @confirm="executeOpenWholesale"
     />
 
     <!-- 小票预览弹窗 (iframe) -->
@@ -520,7 +511,7 @@
 
     <!-- 批发开单（赊账 + 送货单） -->
     <WholesaleOrderView
-      v-if="wholesaleVisible"
+      v-if="isMayor"
       :partsList="partsList"
       :clientsList="localClientsList"
       :bcvRate="bcvRate"
@@ -530,7 +521,7 @@
       :isConnected="isConnected"
       :overdueCount="overdueSummary.clients_count || 0"
       :heldOrders="heldOrders"
-      @close="wholesaleVisible = false"
+      @close="executeExitPos"
       @refresh="refreshAfterWholesale"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
@@ -682,6 +673,7 @@ const tExt = computed(() => {
 });
 
 const props = defineProps({
+  mode: { type: String, default: "detal" },
   partsList: Array,
   clientsList: Array,
   cartItems: Array,
@@ -717,7 +709,6 @@ const updateCart = (newCart) => {
 };
 const activeItemRef = ref(null);
 const exitConfirmVisible = ref(false);
-const wholesaleConfirmVisible = ref(false);
 let lastModalCloseAt = 0;
 let modalOpenAtEsc = false;
 const markModalClosed = () => {
@@ -998,7 +989,7 @@ const fetchHeldOrders = async () => {
     return;
   }
   try {
-    const res = await apiFetch("/api/held-orders");
+    const res = await apiFetch(`/api/held-orders?sale_mode=${props.mode}`);
     if (res.ok) heldOrders.value = await res.json();
   } catch (e) {
     console.error(e);
@@ -1409,6 +1400,7 @@ const holdCurrentOrder = async () => {
       body: JSON.stringify({
         client_name: selectedClientDetails.value?.name || "Consumidor final",
         payment_method: "Pago_Mixto",
+        sale_mode: props.mode,
         items: props.cartItems,
         total_amount: totalUsd.value,
       }),
@@ -1487,7 +1479,7 @@ const deleteHeldOrder = async (id) => {
 
 const fetchCompletedOrders = async () => {
   try {
-    const res = await apiFetch("/api/pos/orders");
+    const res = await apiFetch(`/api/pos/orders?sale_mode=${props.mode}&limit=200`);
     if (!res.ok) return;
     const ordersData = await res.json();
     completedOrders.value = ordersData;
@@ -1526,7 +1518,9 @@ const fetchOverdue = async () => {
   }
 };
 
-const wholesaleVisible = ref(false);
+// 入口由 App 的 activeTab 决定；PosView 只负责按模式渲染，不再在内部切换
+const isMayor = computed(() => props.mode === "mayor");
+const wholesaleVisible = computed(() => isMayor.value);
 const historyPrintMode = computed(() =>
   wholesaleVisible.value ? "wholesale" : "detal",
 );
@@ -1695,19 +1689,6 @@ const openCheckoutPanel = () => {
   checkoutModalVisible.value = true;
 };
 
-const requestOpenWholesale = () => {
-  if (props.cartItems.length > 0) {
-    wholesaleConfirmVisible.value = true;
-    return;
-  }
-  wholesaleVisible.value = true;
-  fetchOverdue().catch(() => {});
-};
-const executeOpenWholesale = () => {
-  wholesaleConfirmVisible.value = false;
-  wholesaleVisible.value = true;
-  fetchOverdue().catch(() => {});
-};
 
 const confirmExitPos = () => {
   exitConfirmVisible.value = true;
@@ -2208,6 +2189,15 @@ onMounted(() => {
   fetchSystemSettings();
   fetchHeldOrders();
   refreshShiftStatus();
+  if (isMayor.value) fetchOverdue();
+});
+
+watch(isMayor, (mayor) => {
+  historyModalVisible.value = false;
+  overdueModalVisible.value = false;
+  fetchCompletedOrders();
+  fetchHeldOrders();
+  if (mayor) fetchOverdue();
 });
 
 onUnmounted(() => {

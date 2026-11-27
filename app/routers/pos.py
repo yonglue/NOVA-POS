@@ -386,6 +386,7 @@ def create_pos_order(
 def get_pos_orders(
     date: Optional[str] = Query(None, description="可选筛选日期，格式 YYYY-MM-DD"),
     q: Optional[str] = Query(None, description="搜索单号或客户名"),
+    sale_mode: Optional[str] = None,
     limit: int = Query(200, description="返回条数限制"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
@@ -396,6 +397,8 @@ def get_pos_orders(
         .options(selectinload(Order.items))
         .order_by(Order.id.desc())
     )
+    if sale_mode:
+        stmt = stmt.where(Order.sale_mode == sale_mode)
     
     # 统一搜索：单号 / 客户名 / 明细商品（词序无关、去重音、忽略横杠）
     if q:
@@ -508,10 +511,14 @@ def refund_pos_order(
 
 @router.get("/api/held-orders")
 def get_held_orders(
+    sale_mode: Optional[str] = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:hold"))
 ):
-    return session.exec(select(HeldOrder).order_by(HeldOrder.id.desc())).all()
+    stmt = select(HeldOrder).order_by(HeldOrder.id.desc())
+    if sale_mode:
+        stmt = stmt.where(HeldOrder.sale_mode == sale_mode)
+    return session.exec(stmt).all()
 
 
 @router.post("/api/held-orders")
@@ -542,6 +549,7 @@ def create_held_order(
         hold_no=f"HOLD-{now.strftime('%Y%m%d-%H%M%S%f')}",
         client_name=payload.client_name.strip() or "Consumidor final",
         payment_method=payload.payment_method,
+        sale_mode=payload.sale_mode,
         items_json=json.dumps(items_payload, ensure_ascii=False),
         total_amount=float(total_amount),
         timestamp=now.strftime("%Y-%m-%d %H:%M:%S"),
@@ -1403,6 +1411,7 @@ def get_pos_orders_paginated(
     status: str = "ALL",
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    sale_mode: Optional[str] = None,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
@@ -1411,6 +1420,9 @@ def get_pos_orders_paginated(
     from sqlalchemy import func
 
     base = select(Order).where(Order.status != "OPENING")
+
+    if sale_mode:
+        base = base.where(Order.sale_mode == sale_mode)
 
     if status == "PARTIAL":
         base = base.where(Order.payment_status == "PARTIAL")

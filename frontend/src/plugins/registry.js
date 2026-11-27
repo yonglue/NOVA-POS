@@ -103,7 +103,8 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     plugin: "core",
     titleKey: "groupSales",
     items: [
-      { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // POS 置顶并高亮
+      { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // Detal 零售
+      { key: "pos_mayor", iconName: "Truck", requiredPerm: "pos:access" }, // Mayor 批发
       { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
       { key: "quotations", iconName: "FileText", requiredPerm: "quotations:export" },
       /*

@@ -17,7 +17,7 @@
     >
       <Sidebar
         v-model:is-collapsed="isSidebarCollapsed"
-        v-if="activeTab !== 'pos'"
+        v-if="!isPosTab"
         :activeTab="activeTab"
         :mobileMenuOpen="mobileMenuOpen"
         :currentDateTime="currentDateTime"
@@ -31,7 +31,7 @@
       <!-- 右侧主工作区 -->
       <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header
-          v-if="activeTab !== 'pos'"
+          v-if="!isPosTab"
           class="h-16 bg-surface/30 backdrop-blur-md border-b border-line/20 px-4 md:px-6 xl:px-8 flex items-center justify-between shrink-0 z-40 transition-all"
         >
           <div class="flex items-center space-x-4">
@@ -226,7 +226,8 @@
           
 
           <PosView
-            v-else-if="activeTab === 'pos' && hasPermission('pos:access')"
+            v-else-if="isPosTab && hasPermission('pos:access')"
+            :mode="activeTab === 'pos_mayor' ? 'mayor' : 'detal'"
             :partsList="partsList"
             :clientsList="clientsList"
             :cartItems="cartItems"
@@ -509,7 +510,8 @@ const pageTitles = {
   parts: { title: 'Inventario', desc: 'Gestiona los productos, existencias y movimientos.' },
   procurement: { title: 'Compras', desc: 'Gestión de proveedores y órdenes de compra.' },
   clients: { title: 'Clientes', desc: 'Directorio de clientes y cuentas por cobrar.' },
-  pos: { title: 'Detal', desc: 'Emisión de facturas y cobro.' },
+  pos: { title: 'Detal', desc: 'Ventas al detal y cobro inmediato.' },
+  pos_mayor: { title: 'Mayor', desc: 'Pedidos al mayor, crédito y despacho.' },
   cash_register: { title: 'Cierre de Caja', desc: 'Arqueo y cierre de turno.' },
   audit_logs: { title: 'Auditoría', desc: 'Registro de acciones del sistema.' },
   backup: { title: 'Sistema', desc: 'Usuarios, configuración, respaldos y versión.' },
@@ -694,6 +696,7 @@ const { hasPermission, getDefaultAllowedTab } = usePermissions();
 
 const { isPluginEnabled } = usePlugins();
 const activeTab = ref(getDefaultAllowedTab());
+const isPosTab = computed(() => activeTab.value === "pos" || activeTab.value === "pos_mayor");
 const backupInitialTab = ref("");
 const payrollInitialTab = ref("");
 
@@ -740,6 +743,7 @@ const canAccessTab = (tab) => {
     case "procurement":
       return hasPermission("procurement:view");
     case "pos":
+    case "pos_mayor":
       return hasPermission("pos:access");
     case "quotations":
       return hasPermission("quotations:export");
@@ -875,34 +879,14 @@ const tExt = computed(() => {
 });
 
 const handleExitPos = () => {
-  const role = currentUserObj.value?.role || "staff";
-  const hasBackendAccess =
-    hasPermission("parts:view") ||
-    hasPermission("clients:view") ||
-    hasPermission("financial:view") ||
-    hasPermission("settings:manage") ||
-    hasPermission("db:maintenance") ||
-    hasPermission("users:manage") ||
-    role === "admin" ||
-    role === "super_admin";
-  const targetTab = getDefaultAllowedTab();
-  // POS 是独立全屏层。只有确实能落到非 POS 后台页面时才切页；
-  // 否则（例如 cashier 默认仍为 pos）必须退出登录，不能把用户送回 POS。
-  const canLeavePos =
-    hasBackendAccess && targetTab !== "pos" && canAccessTab(targetTab);
-
-  if (!canLeavePos) {
-    showToast(tExt.value.toastPosExit);
-    setTimeout(() => {
-      handleLogout();
-    }, 1500);
-    return;
-  }
-
-  activeTab.value = targetTab;
+  // POS 是独立全屏层；退出后固定回主页，让操作员重新选择 Detal / Mayor。
+  activeTab.value = "dashboard";
+  fetchDashboardStats();
 };
 
 const checkAndSwitchTab = (tab) => {
+  if (tab === "pos" || tab === "pos_mayor") fetchClients();
+  if (tab === "dashboard") fetchDashboardStats();
   activeTab.value = tab;
 };
 
@@ -930,7 +914,7 @@ const handleMenuClick = (key) => {
     return;
   }
   if (key === "dashboard") fetchDashboardStats();
-  if (key === "clients" || key === "pos") fetchClients();
+  if (key === "clients" || key === "pos" || key === "pos_mayor") fetchClients();
   if (key === "quotations") fetchQuotations();
   if (key === "transactions") {
     txCurrentTab.value = "ALL";

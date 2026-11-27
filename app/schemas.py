@@ -165,6 +165,7 @@ class HeldOrderCreatePayload(BaseModel):
 
     client_name: str = "Cliente General"
     payment_method: str = "Cash_USD"
+    sale_mode: Literal["detal", "mayor"] = "detal"
     items: List[POSItemPayload] = Field(min_length=1)
 
 

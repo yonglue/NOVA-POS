@@ -93,7 +93,7 @@
 </template>
 
 <script setup>
-import { ChevronsLeft, ChevronsRight,  BarChart3, Calculator, ClipboardList, Database, FileText, History, LayoutDashboard, Package, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Users, Wallet } from "lucide-vue-next";;
+import { ChevronsLeft, ChevronsRight,  BarChart3, Calculator, ClipboardList, Database, FileText, History, LayoutDashboard, Package, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Truck, Users, Wallet } from "lucide-vue-next";;
 
 import { ref, computed  } from "vue";;;
 import { useI18n } from "../composables/useI18n";
@@ -150,6 +150,7 @@ const ICON_MAP = {
   ClipboardList,
   Users,
   ShoppingCart,
+  Truck,
   History,
   Calculator,
   FileText,

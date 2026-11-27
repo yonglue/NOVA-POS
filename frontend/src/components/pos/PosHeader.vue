@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Store,
   Truck,
+  Home,
   PauseCircle,
   ListRestart,
   Lock,
@@ -59,8 +60,7 @@ defineEmits([
   "open-recall",
   "open-history",
   "open-overdue",
-  "open-wholesale",
-  "back-to-pos",
+  "back-home",
   "open-quotations",
   "open-shift",
   "open-help",
@@ -97,25 +97,15 @@ defineEmits([
       </div>
 
       <button
-        v-if="mode === 'pos'"
+        v-if="mode !== 'pos'"
         type="button"
-        class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-wholesale bg-wholesale px-3 text-[11px] font-black text-white shadow-sm transition-colors hover:border-wholesale-hover hover:bg-wholesale-hover"
-        data-testid="pos-wholesale-btn"
-        :title="$tv('Pedido al mayor a crédito')"
-        @click="$emit('open-wholesale')"
+        class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[11px] font-black text-primary shadow-sm transition-colors hover:border-accent hover:text-accent"
+        data-testid="pos-home-btn"
+        :title="$tv('Volver al Inicio')"
+        @click="$emit('back-home')"
       >
-        <Truck :size="14" />
-        {{ $tv("Mayor") }}
-      </button>
-      <button
-        v-else
-        type="button"
-        class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-accent bg-accent px-3 text-[11px] font-black text-white shadow-sm transition-colors hover:bg-accent-hover hover:border-accent-hover"
-        :title="$tv('Volver a Detal')"
-        @click="$emit('back-to-pos')"
-      >
-        <Store :size="14" />
-        {{ t.pos.title }}
+        <Home :size="14" />
+        {{ $tv("Inicio") }}
       </button>
 
       <div v-if="contextTitle" class="min-w-0 hidden lg:block">
@@ -297,6 +287,7 @@ defineEmits([
           class="!h-10 !w-10"
           :icon="LogOut"
           :tooltip="t.pos.exit"
+          data-testid="pos-exit-btn"
           @click="$emit('confirm-exit')"
         />
       </div>

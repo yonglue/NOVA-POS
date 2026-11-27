@@ -2230,4 +2230,13 @@ export const PHRASEBOOK = {
   "Últimas ventas": { zh: "最近销售", en: "Recent sales" },
   "Ver todas": { zh: "查看全部", en: "View all" },
   "Ver más ventas": { zh: "查看更多销售", en: "View more sales" },
+  "Punto de Venta Detal": { zh: "零售开单", en: "Retail POS" },
+  "Venta al detal · Cobro inmediato": { zh: "零售 · 现结收款", en: "Retail · Pay now" },
+  "Abrir Detal": { zh: "进入零售", en: "Open Retail" },
+  "Pedido Mayor": { zh: "批发订单", en: "Wholesale Order" },
+  "Venta al mayor · Crédito y plazo": { zh: "批发 · 赊账与账期", en: "Wholesale · Credit and terms" },
+  "Inicio": { zh: "首页", en: "Home" },
+  "Volver al Inicio": { zh: "返回首页", en: "Back to Home" },
+  "¿Volver al Inicio?": { zh: "返回首页？", en: "Back to Home?" },
+  "Se perderá el pedido al mayor sin guardar.": { zh: "未保存的批发订单会丢失。", en: "The unsaved wholesale order will be lost." },
 };
