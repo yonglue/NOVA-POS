@@ -59,9 +59,6 @@
               <h1 class="text-xl font-black text-primary leading-tight">
                 {{ currentPageMeta.title }}
               </h1>
-              <p class="text-[11px] text-muted mt-0.5 hidden sm:block">
-                {{ currentPageMeta.desc }}
-              </p>
             </div>
           </div>
 
@@ -503,23 +500,23 @@
 <script setup>
 // 🚨 页面标题映射表
 const pageTitles = {
-  dashboard: { title: 'Resumen', desc: 'Visión general del negocio.' },
-  financial: { title: 'Finanzas', desc: 'Gestión de ingresos y gastos.' },
-  expenses: { title: 'Gastos', desc: 'Registro de gastos operativos.' },
-  reports: { title: 'Reportes', desc: 'Consulta y exportación de todos los datos del negocio.' },
-  parts: { title: 'Inventario', desc: 'Gestiona los productos, existencias y movimientos.' },
-  procurement: { title: 'Compras', desc: 'Gestión de proveedores y órdenes de compra.' },
-  clients: { title: 'Clientes', desc: 'Directorio de clientes y cuentas por cobrar.' },
-  pos: { title: 'Detal', desc: 'Ventas al detal y cobro inmediato.' },
-  pos_mayor: { title: 'Mayor', desc: 'Pedidos al mayor, crédito y despacho.' },
-  cash_register: { title: 'Cierre de Caja', desc: 'Arqueo y cierre de turno.' },
-  audit_logs: { title: 'Auditoría', desc: 'Registro de acciones del sistema.' },
-  backup: { title: 'Sistema', desc: 'Usuarios, configuración, respaldos y versión.' },
-  payroll: { title: 'Nómina', desc: 'Períodos de nómina, salarios por empleado y comprobantes.' },
-  // fmcg_wallet: { title: 'Monedero FMCG', desc: 'Gestión de billetera o monedero.' },
-  quotations: { title: 'Cotizaciones', desc: 'Gestión de cotizaciones y presupuestos.' }
+  dashboard: { title: 'Resumen' },
+  financial: { title: 'Finanzas' },
+  expenses: { title: 'Gastos' },
+  reports: { title: 'Reportes' },
+  parts: { title: 'Inventario' },
+  procurement: { title: 'Compras' },
+  clients: { title: 'Clientes' },
+  pos: { title: 'Detal' },
+  pos_mayor: { title: 'Mayor' },
+  cash_register: { title: 'Cierre de Caja' },
+  audit_logs: { title: 'Auditoría' },
+  backup: { title: 'Sistema' },
+  payroll: { title: 'Nómina' },
+  // fmcg_wallet: { title: 'Monedero FMCG' },
+  quotations: { title: 'Cotizaciones' }
 }
-const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || { title: 'TOS ERP', desc: '' }));
+const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || { title: 'TOS ERP' }));
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";

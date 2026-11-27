@@ -14,6 +14,7 @@
 - **模式隔离**：`PosView` 按 `mode` 只渲染当前模式；Detal 不再显示 `Vencidas`、F7、批发按钮；Mayor 顶栏不再提供“Inicio”按钮，通过右上角退出回主页，Vencidas/逾期只在 Mayor 加载。顶栏模式徽标只保留 `DETAL` / `MAYOR`，不再附加销售方式小标题。购物车保持 Detal 与 Mayor 分离。
 - **挂单**：`held_orders` 新增 `sale_mode`（默认 `detal`，迁移 `c2d3e4f5a6b7`），创建/查询按模式隔离；历史订单 `/api/pos/orders` 与移动端分页也支持 `sale_mode` 过滤。
 - **退出 POS**：顶栏只保留右上角退出按钮，Detal / Mayor 均回主页重新选择入口，不再把只有 POS 权限的收银员直接登出。
+- **全站页头**：移除每个页面标题下的通用说明小字（如“Visión general del negocio.”“Gestión de ingresos y gastos.”），保留页面标题本身；各业务区内的操作规则、字段解释和状态提示不动。
 - **验证**：后端 `407 passed, 4 skipped`；`npm run build` 通过；`reportes-cashier` 16/16；POS 回归 8/8（离线、扫码、IGTF、分级价、报价/补打）；`pos-wholesale-print` 通过；`npm run ui:check` 通过；`alembic check` 无漂移。
 
 ## 2026-11-27（Detal / Mayor 销售模式分层：前端隐藏应收入口，后端拒绝零售赊账）

@@ -365,8 +365,6 @@ const SECTION_REPORTS = {
 
 const TEXT = {
   es: {
-    pageTitle: "Reportes",
-    pageDesc: "Consulta y exportación de todos los datos del negocio.",
     tabs: {
       summary: "Resumen",
       sales: "Ventas",
@@ -451,8 +449,6 @@ const TEXT = {
     amount: "Monto (USD)",
   },
   zh: {
-    pageTitle: "报表中心",
-    pageDesc: "查看并导出全部经营数据。",
     tabs: {
       summary: "汇总",
       sales: "销售",
@@ -537,8 +533,6 @@ const TEXT = {
     amount: "金额（USD）",
   },
   en: {
-    pageTitle: "Reports",
-    pageDesc: "View and export all business data.",
     tabs: {
       summary: "Summary",
       sales: "Sales",
