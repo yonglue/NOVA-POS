@@ -3,7 +3,7 @@
 只放"入参"，出参结构化由各路由内联字典负责，与重构前保持一致。
 """
 
-from typing import List, Optional
+from typing import List, Literal, Optional
 from datetime import date
 from pydantic import BaseModel, Field, condecimal
 from decimal import Decimal
@@ -136,6 +136,8 @@ class POSOrderCreatePayload(BaseModel):
     client_name: str = "Cliente General"
     client_id: Optional[int] = None # 🌟 新增：如果前端选了客户，传ID过来，防同名挂错账
     payment_method: str = "Cash_USD"
+    # Detal = 零售现结；Mayor = 批发，可赊账/账期。默认 Detal，防止老客户端绕过门禁。
+    sale_mode: Literal["detal", "mayor"] = "detal"
     payment_reference: Optional[str] = ""
     payment_splits: Optional[dict] = None  # 各渠道实收金额；未提供时兼容旧客户端的全额实收
     # 前端算好 IGTF 传过来，后端只做上限校验，不再写死 3%

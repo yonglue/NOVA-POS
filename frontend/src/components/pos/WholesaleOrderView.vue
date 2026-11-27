@@ -352,6 +352,7 @@ const submit = async () => {
       client_id: client.value.id,
       client_name: client.value.name,
       payment_method: 'Pago_Mixto',
+      sale_mode: 'mayor',
       payment_splits: { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 },
       igtf_amount: 0,
       request_id: `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,

@@ -83,6 +83,7 @@ def _debt_payload(oem: str) -> dict:
     return {
         "client_name": "I18N-NO-SUCH-CLIENT",
         "payment_method": "Fiado",
+        "sale_mode": "mayor",
         "bcv_rate": 900.0,
         "items": [{"oem": oem, "name": "i18n", "brand": "GENERAL",
                    "quantity": 1, "price": "10"}],

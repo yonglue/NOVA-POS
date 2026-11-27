@@ -129,7 +129,7 @@ def test_client_debt_equals_unpaid_orders(concurrent_client, concurrent_engine):
     for qty in (5, 3):
         r = concurrent_client.post("/api/pos/orders", json={
             "client_name": "INV 客户", "client_id": cid,
-            "payment_method": "Fiado", "bcv_rate": 900.0,
+            "payment_method": "Fiado", "sale_mode": "mayor", "bcv_rate": 900.0,
             "items": [{"oem": oem, "name": f"INV-{oem}", "brand": "GENERAL",
                        "quantity": qty, "price": "10"}],
         })
@@ -204,7 +204,7 @@ def test_no_overpaid_orders(concurrent_client, concurrent_engine):
 
     r = concurrent_client.post("/api/pos/orders", json={
         "client_name": "INV 超付客户", "client_id": cid,
-        "payment_method": "Fiado", "bcv_rate": 900.0,
+        "payment_method": "Fiado", "sale_mode": "mayor", "bcv_rate": 900.0,
         "items": [{"oem": oem, "name": f"INV-{oem}", "brand": "GENERAL",
                    "quantity": 5, "price": "10"}],
     })

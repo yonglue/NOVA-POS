@@ -24,7 +24,7 @@ def test_repay_skips_refunded_orders(concurrent_client, concurrent_engine):
     # 1) 挂账 1：total=50
     r = concurrent_client.post("/api/pos/orders", json={
         "client_name": "Repay Refund Client", "client_id": cid,
-        "payment_method": "Fiado", "bcv_rate": 900.0,
+        "payment_method": "Fiado", "sale_mode": "mayor", "bcv_rate": 900.0,
         "items": [{"oem": "REPAY-REF", "name": "t", "brand": "GENERAL",
                    "quantity": 5, "price": "10"}],
     })
@@ -38,7 +38,7 @@ def test_repay_skips_refunded_orders(concurrent_client, concurrent_engine):
     # 3) 挂账 2：total=50
     r = concurrent_client.post("/api/pos/orders", json={
         "client_name": "Repay Refund Client", "client_id": cid,
-        "payment_method": "Fiado", "bcv_rate": 900.0,
+        "payment_method": "Fiado", "sale_mode": "mayor", "bcv_rate": 900.0,
         "items": [{"oem": "REPAY-REF", "name": "t", "brand": "GENERAL",
                    "quantity": 5, "price": "10"}],
     })

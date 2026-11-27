@@ -600,6 +600,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '挂账客户不存在: {client_name}，请先在客户档案中建档',
         "en": 'Credit client does not exist: {client_name}, create the profile first',
     },
+    'POS_DETAL_PAYMENT_REQUIRED': {
+        "es": 'Detal solo acepta ventas pagadas: complete el cobro o registre esta venta en Mayor',
+        "zh": 'Detal 只接受已结清销售：请完成收款，或改到 Mayor 开单',
+        "en": 'Detal only accepts paid sales: complete the payment or register this sale in Mayor',
+    },
+    'POS_MAYOR_TERMS_REQUIRED': {
+        "es": 'Mayor requiere un plazo de crédito para el cliente: {client_name}',
+        "zh": 'Mayor 赊账必须为客户设置账期: {client_name}',
+        "en": 'Mayor credit requires payment terms for the client: {client_name}',
+    },
     'POS_CREDIT_LIMIT_EXCEEDED': {
         "es": 'Se excedió el límite de crédito: deuda actual ${debt:.2f}, este pedido ${total_usd:.2f}, límite ${credit_limit:.2f}',
         "zh": '超出客户信用额度：当前欠款 ${debt:.2f}，本次 ${total_usd:.2f}，上限 ${credit_limit:.2f}',

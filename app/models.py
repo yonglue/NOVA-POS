@@ -325,6 +325,11 @@ class Order(SQLModel, table=True):
     total_bs: float
     bcv_rate: float
     payment_method: str = Field(max_length=50)
+    # 销售模式：detal=零售现结；mayor=批发（可赊账/账期）。
+    sale_mode: str = Field(
+        default="detal", max_length=20, index=True,
+        sa_column_kwargs={"server_default": "detal"},
+    )
     payment_reference: Optional[str] = Field(default=None, max_length=150)
     payment_splits: Optional[str] = Field(default=None) # 🌟 新增：存 JSON 格式的混合支付明细
     status: str = Field(default="COMPLETED", max_length=30)

@@ -20,6 +20,7 @@ def test_pos_credit_limit_exceeded(client: TestClient, session: Session):
         "client_name": client_obj.name,
         "bcv_rate": 40.0, 
         "payment_method": "Fiado_USD", # 挂账
+        "sale_mode": "mayor",
         "items": [
             {"oem": "TEST-POS-001", "name": "POS测试件", "brand": "GENERAL", "quantity": 2, "price": 10.0}
         ]
@@ -67,6 +68,7 @@ def test_pos_credit_limit_exact_float_boundary(
         "client_id": client_obj.id,
         "client_name": client_obj.name,
         "payment_method": "Pago_Mixto",
+        "sale_mode": "mayor",
         "payment_splits": {
             "cashUsd": 0,
             "cardPos": 0,
@@ -206,6 +208,7 @@ def test_pos_partial_credit_returns_due_date_and_debt_after(client: TestClient, 
         "client_id": client_obj.id,
         "client_name": client_obj.name,
         "payment_method": "Pago_Mixto",
+        "sale_mode": "mayor",
         "payment_splits": {"cashUsd": 8.0},
         "items": [
             {"oem": "TEST-CREDIT-001", "name": "赊销测试件", "brand": "GENERAL", "quantity": 2, "price": 10.0}

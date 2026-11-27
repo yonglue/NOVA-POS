@@ -140,7 +140,7 @@ export default async function globalSetup() {
   await jsonFetch('/api/pos/orders', {
     method: 'POST', token: cashierToken,
     body: {
-      client_id: client.id, client_name: client.name, payment_method: 'Fiado',
+      client_id: client.id, client_name: client.name, payment_method: 'Fiado', sale_mode: 'mayor',
       request_id: 'e2e-report-credit-001',
       items: [{ oem: OEM, name: 'E2E PART', brand: 'E2E', quantity: 2, price: 10 }],
     },

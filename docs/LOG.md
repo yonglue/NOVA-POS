@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-26
+最后核对：2026-11-27
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,13 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-27（Detal / Mayor 销售模式分层：前端隐藏应收入口，后端拒绝零售赊账）
+- **Detal（零售）**：POS 顶栏不再显示 `Vencidas` / F7，帮助弹窗也不列该快捷键；页面挂载和零售结账后不再请求逾期应收，只有进入 Mayor 才按需拉取。零售支付面板本来就没有 Fiado 选项，继续只允许现结。
+- **Mayor（批发）**：继续保留赊账、账期、逾期、账龄和回款能力；打开 Mayor 时再加载 `Vencidas` 数据，帮助弹窗恢复 F7 说明。
+- **订单落库**：`Order` 新增 `sale_mode`（`detal` / `mayor`，默认 `detal`，带索引），迁移 `b1c2d3e4f5a6` 已应用到真实库；POS 创建、历史列表、分页列表和幂等响应都回传该字段。Detal 结账显式传 `detal`，Mayor 批发开单显式传 `mayor`。
+- **接口门禁**：`POST /api/pos/orders` 的 `POSOrderCreatePayload` 默认 `sale_mode=detal`。Detal 只要存在未结清余额（含 `Fiado` 旧请求、部分实收）直接 400，不再只靠前端拦截；Mayor 挂账必须有客户和账期，保留信用额度校验。
+- **验证**：后端 `407 passed, 4 skipped`（新增 Detal 拒赊账且库存/欠款回滚测试）；`npm run build` 通过；`reportes-cashier` 专项 `16/16`（新增 Detal 无 `pos-overdue-btn`，进入 Mayor 后才验证应收弹窗）；`npm run ui:check` 无新增问题；`alembic check` 无漂移。
 
 ## 2026-11-26（健康体检修复：P0 安全、报表性能、依赖与备份恢复）
 - **P0 默认凭据**：`.env` 的 `TK_MASTER_PIN` / `TK_ADMIN_PASSWORD` 轮换为 32 字符随机值，开启 `TK_STRICT_SECURITY=1`，`.env` 权限收紧到 `600`；真实库 admin 密码按用户要求保留，未重置。`startup_checks.py` 改为比较实际值是否属于 `change-me/CHANGE_ME/changeme/change_me`，修复“显式写弱值仍误报通过”的问题，并补充弱值/显式弱值/强值三组测试。

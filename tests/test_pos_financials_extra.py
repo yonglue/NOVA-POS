@@ -29,12 +29,14 @@ def _create_client(engine, name="Cliente Fiado", credit_limit=1000.0, debt=0.0):
 
 
 def _payload(oem="POS-FIN", brand="GENERAL", qty=1, price=100.0,
-             payment_method="Cash_USD", client_name="Cliente General"):
+             payment_method="Cash_USD", client_name="Cliente General",
+             sale_mode="mayor"):
     return {
         "client_name": client_name,
         "items": [{"oem": oem, "name": "资金测试件", "brand": brand,
                    "quantity": qty, "price": price}],
         "payment_method": payment_method,
+        "sale_mode": sale_mode,
         "bcv_rate": 100.0,
         "igtf_amount": 0.0,
         "payment_splits": None,
@@ -231,3 +233,33 @@ def test_supplier_payment_exceeding_debt_rejected(client, session):
 
     session.expire_all()
     assert abs(session.get(Supplier, sid).debt_usd - 50.0) < 0.01
+
+
+def test_detal_rejects_credit_sale(concurrent_client, concurrent_engine):
+    """Detal 是零售现结：直接调 API 造挂账单也必须被拒绝，且不扣库存/不增欠款。"""
+    _create_part(concurrent_engine, oem="POS-DETAL-GUARD", stock=5)
+    cid = _create_client(concurrent_engine, name="Cliente Detal Guard", credit_limit=1000.0)
+
+    res = concurrent_client.post(
+        "/api/pos/orders",
+        json=_payload(
+            oem="POS-DETAL-GUARD",
+            payment_method="Fiado",
+            client_name="Cliente Detal Guard",
+            sale_mode="detal",
+        ),
+    )
+    assert res.status_code == 400, res.text
+    assert "Detal" in res.json().get("detail", ""), res.json()
+
+    with Session(concurrent_engine) as s:
+        client = s.get(Client, cid)
+        part = s.exec(
+            __import__("sqlmodel").select(Product).where(Product.oem == "POS-DETAL-GUARD")
+        ).one()
+        assert abs(client.debt) < 0.01, f"Detal 不应增加欠款，实际 {client.debt}"
+        assert part.stock == 5, f"Detal 拒单后库存应回滚，实际 {part.stock}"
+        orders = s.exec(
+            __import__("sqlmodel").select(Order).where(Order.client_id == cid)
+        ).all()
+        assert not orders, f"Detal 拒单不应落任何订单，实际 {len(orders)} 张"

@@ -124,6 +124,7 @@ def _idempotent_response(session: Session, request_id: Optional[str]):
         "paid_amount_usd": existing.paid_amount_usd,
         "change_usd": existing.change_usd,
         "payment_status": existing.payment_status,
+        "sale_mode": existing.sale_mode,
         "due_date": existing.due_date.strftime("%Y-%m-%d") if existing.due_date else None,
     }
 
@@ -190,7 +191,31 @@ def create_pos_order(
         tendered_usd = pos_checkout.money(collected_usd + change_usd)
         debt_amount = pos_checkout.money(total_usd - collected_usd)
 
-        # 6. 挂账预校验（防并发超额度）
+        # 6. 销售模式门禁：零售 Detal 不允许任何未结清余额；
+        #    批发 Mayor 才能挂账，且必须有客户账期，避免绕过前端直接造欠条。
+        sale_mode = payload.sale_mode
+        terms_days = payload.payment_terms_days
+        if terms_days is None and client and client.payment_terms:
+            terms_days = int(client.payment_terms)
+
+        if sale_mode == "detal" and debt_amount > Decimal("0.009"):
+            raise HTTPException(
+                status_code=400,
+                detail=t("POS_DETAL_PAYMENT_REQUIRED"),
+            )
+        if sale_mode == "mayor" and debt_amount > Decimal("0.009"):
+            if client is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name),
+                )
+            if not terms_days or int(terms_days) <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=t("POS_MAYOR_TERMS_REQUIRED", client_name=client_name),
+                )
+
+        # 6.1 挂账预校验（防并发超额度）
         if debt_amount > 0:
             if client is None:
                 raise HTTPException(status_code=400, detail=t("POS_DEBT_CLIENT_MISSING", client_name=client_name))
@@ -215,10 +240,7 @@ def create_pos_order(
             payment_status = "PARTIAL"
         else:
             payment_status = "PAID"
-        # 单据级账期优先（批发开单），否则回落到客户档案账期
-        terms_days = payload.payment_terms_days
-        if terms_days is None and client and client.payment_terms:
-            terms_days = int(client.payment_terms)
+        # 账期已在上面按“单据级优先，否则客户档案”解析
         due_date = None
         if debt_amount > 0 and terms_days and terms_days > 0:
             # 与 Order.created_at 同口径（VE naive），否则逾期计算会差 4 小时
@@ -247,6 +269,7 @@ def create_pos_order(
             total_bs=float(total_bs),
             bcv_rate=float(d_bcv_rate),
             payment_method=payload.payment_method,
+            sale_mode=sale_mode,
             payment_reference=payload.payment_reference,
             # 落库的是扣掉找零后的净渠道金额，报表按渠道汇总不会虚增现金
             payment_splits=(
@@ -332,6 +355,7 @@ def create_pos_order(
             "tendered_usd": float(tendered_usd),
             "change_usd": float(change_usd),
             "payment_status": payment_status,
+            "sale_mode": sale_mode,
             "due_date": due_date.strftime("%Y-%m-%d") if due_date else None,
             "payment_terms": int(terms_days) if terms_days else 0,
             "client_debt_after": float(client_debt_after or 0),
@@ -413,6 +437,7 @@ def get_pos_orders(
             "igtfAmountUsd": o.igtf_amount_usd,
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
+            "sale_mode": o.sale_mode,
             "paymentReference": o.payment_reference,
             "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,
@@ -1472,6 +1497,7 @@ def get_pos_orders_paginated(
             "igtfAmountUsd": o.igtf_amount_usd,
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
+            "sale_mode": o.sale_mode,
             "paymentReference": o.payment_reference,
             "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,

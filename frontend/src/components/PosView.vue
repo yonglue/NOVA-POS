@@ -87,6 +87,7 @@
       :historyLabel="$tv('Facturas')"
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
+      :showOverdue="false"
       :hasItems="cartItems.length > 0"
       :showHoldActions="canHoldOrders"
       :shiftPendingFloat="shiftPendingFloat"
@@ -256,6 +257,7 @@
 
     <PosHelpModal
       :visible="helpModalVisible"
+      :showOverdue="wholesaleVisible"
       @close="helpModalVisible = false"
     />
 
@@ -1539,6 +1541,8 @@ const refreshAfterWholesale = async () => {
 };
 
 const openOverdueModal = () => {
+  // Vencidas 属于 Mayor 应收，Detal 不打开
+  if (!wholesaleVisible.value) return;
   overdueModalVisible.value = true;
   fetchOverdue();
 };
@@ -1697,10 +1701,12 @@ const requestOpenWholesale = () => {
     return;
   }
   wholesaleVisible.value = true;
+  fetchOverdue().catch(() => {});
 };
 const executeOpenWholesale = () => {
   wholesaleConfirmVisible.value = false;
   wholesaleVisible.value = true;
+  fetchOverdue().catch(() => {});
 };
 
 const confirmExitPos = () => {
@@ -1839,6 +1845,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       client_id: quoteClientId.value || null,
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
+      sale_mode: "detal",
       payment_reference: paymentReference.value,
       payment_splits: { ...split },
       igtf_amount: toMoney(igtfAmountUsd.value),
@@ -1984,7 +1991,6 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
         });
     }
     fetchCompletedOrders().catch(() => {});
-    fetchOverdue().catch(() => {});
   } catch (err) {
     showToast(err.message || tExt.value.toastCheckoutError, "error");
   } finally {
@@ -2130,6 +2136,8 @@ const handleGlobalKeydown = (e) => {
   }
 
   if (e.key === "F7") {
+    // F7 只在 Mayor 批发视图生效
+    if (!wholesaleVisible.value) return;
     e.preventDefault();
     openOverdueModal();
     return;
@@ -2197,7 +2205,6 @@ onMounted(() => {
 
   focusSearch();
   fetchCompletedOrders();
-  fetchOverdue();
   fetchSystemSettings();
   fetchHeldOrders();
   refreshShiftStatus();

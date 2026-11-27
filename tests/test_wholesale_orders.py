@@ -38,6 +38,7 @@ def _payload(client_obj: Client, **extra):
         "client_id": client_obj.id,
         "client_name": client_obj.name,
         "payment_method": "Pago_Mixto",
+        "sale_mode": "mayor",
         "payment_splits": {"cardPos": 0, "pagoMovil": 0, "cashBs": 0, "cashUsd": 0},
         "igtf_amount": 0,
         "items": [
@@ -75,6 +76,7 @@ def test_wholesale_order_overrides_terms_and_stores_delivery(
 
     # 未收款 → 全部挂账，账期按单据级 60 天，不是客户档案的 15 天
     assert data["paid_amount_usd"] == 0
+    assert data["sale_mode"] == "mayor"
     assert data["payment_terms"] == 60
     assert data["delivery_date"] == "2026-11-25"
     assert data["delivery_address"] == "Av. Principal 123"
@@ -85,6 +87,7 @@ def test_wholesale_order_overrides_terms_and_stores_delivery(
     session.expire_all()
     order = session.exec(select(Order).where(Order.order_no == data["order_no"])).first()
     assert order is not None
+    assert order.sale_mode == "mayor"
     assert order.payment_terms_days == 60
     assert order.delivery_date == date(2026, 11, 25)
     assert order.delivery_address == "Av. Principal 123"
@@ -98,6 +101,7 @@ def test_wholesale_order_overrides_terms_and_stores_delivery(
     assert row["client_ref"] == "PO-8891"
     assert row["delivery_date"] == "2026-11-25"
     assert row["payment_terms_days"] == 60
+    assert row["sale_mode"] == "mayor"
 
 
 def test_wholesale_without_terms_falls_back_to_client_profile(

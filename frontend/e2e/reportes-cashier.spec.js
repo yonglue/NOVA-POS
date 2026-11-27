@@ -340,12 +340,16 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
     await page.keyboard.press('Escape');
     await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
 
-    await page.click('[data-testid="pos-overdue-btn"]');
+    await page.locator('button[title*="Atajos"]').click();
     widths.push(await expectModalContract(page, 920, 1000));
     await page.keyboard.press('Escape');
     await expect(page.locator('.erp-modal-content:visible')).toHaveCount(0);
 
-    await page.locator('button[title*="Atajos"]').click();
+    // Vencidas 只在 Mayor 批发视图出现；Detal 零售界面不应暴露应收弹窗
+    await expect(page.locator('[data-testid="pos-overdue-btn"]')).toHaveCount(0);
+    await page.click('[data-testid="pos-wholesale-btn"]');
+    await expect(page.locator('[data-testid="pos-wholesale-view"]')).toBeVisible();
+    await page.click('[data-testid="pos-overdue-btn"]');
     widths.push(await expectModalContract(page, 920, 1000));
     expect(new Set(widths).size).toBe(1);
   });

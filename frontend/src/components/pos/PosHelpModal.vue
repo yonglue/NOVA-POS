@@ -46,8 +46,9 @@ import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { localize } from "../../composables/useI18n";
 
-defineProps({
+const props = defineProps({
   visible: { type: Boolean, default: false },
+  showOverdue: { type: Boolean, default: true },
 });
 defineEmits(["close"]);
 
@@ -82,6 +83,9 @@ const tExt = computed(() =>
   }),
 );
 
+const visibleItems = (items) =>
+  items.filter((item) => !item.overdueOnly || props.showOverdue);
+
 const groups = computed(() => [
   {
     title: tExt.value.sale,
@@ -94,14 +98,14 @@ const groups = computed(() => [
   },
   {
     title: tExt.value.cash,
-    items: [
+    items: visibleItems([
       { label: tExt.value.hold, keys: "F4" },
       { label: tExt.value.recall, keys: "Shift + F4" },
       { label: tExt.value.history, keys: "F6" },
-      { label: tExt.value.overdue, keys: "F7" },
+      { label: tExt.value.overdue, keys: "F7", overdueOnly: true },
       { label: tExt.value.charge, keys: "F9" },
       { label: tExt.value.help, keys: "F1" },
-    ],
+    ]),
   },
   {
     title: tExt.value.payment,

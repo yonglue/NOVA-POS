@@ -42,6 +42,7 @@ defineProps({
   currentDateTime: { type: String, default: "" },
   bcvRate: { type: Number, default: 1 },
   overdueCount: { type: Number, default: 0 },
+  showOverdue: { type: Boolean, default: true },
   hasItems: { type: Boolean, default: false },
   mode: { type: String, default: "pos" },
   contextTitle: { type: String, default: "" },
@@ -210,7 +211,7 @@ defineEmits([
         {{ historyLabel || t.pos.salesHistory }}
       </AppButton>
 
-      <div class="relative">
+      <div v-if="showOverdue" class="relative">
         <AppButton
           variant="secondary"
           size="sm"
