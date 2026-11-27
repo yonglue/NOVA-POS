@@ -16,6 +16,7 @@
 - **列表减重**：行内操作按钮由持续填充底色改为透明底 + hover 淡色；Gastos 分类徽标改中性灰底，Clientes 的 `Regular` 类型徽标去蓝底、删除按钮去红底。
 - **验证**：`npm run build` 通过；`npm run ui:check` 全项 0 问题；采集 1600×1000 同视口前后截图（Resumen / Finanzas / Gastos / Clientes），见 `artifacts/ui-cleanliness/`。
 - **未做**：仅调整排版与视觉权重，未改业务逻辑、数据口径或页面结构。
+- **首页入口**：按反馈移除 Resumen 页的两张 Detal / Mayor 入口卡，首页从欢迎横幅直接进入周期摘要；两个 POS 入口继续保留在侧边栏 `Detal` / `Mayor`，`reportes-cashier` 专项改为点击侧边栏进入 Mayor。
 
 ## 2026-11-27（Detal / Mayor 拆成两个独立入口）
 - **入口**：首页新增 `Detal 零售` 与 `Mayor 批发` 两张入口卡；桌面侧边栏新增 `Mayor`，原 `Detal` 保留。POS 仍为全屏层，但两个入口用独立 `activeTab`（`pos` / `pos_mayor`）承载，不再从 Detal 内部按钮切 Mayor。

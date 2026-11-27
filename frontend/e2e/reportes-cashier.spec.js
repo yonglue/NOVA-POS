@@ -350,8 +350,7 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
     await page.click('[data-testid="pos-exit-btn"]');
     await page.getByRole('button', { name: 'Salir de Detal' }).click();
     await expect(page.locator('[data-testid="nav-pos_mayor"]')).toBeVisible();
-    await expect(page.locator('[data-testid="home-pos-mayor"]')).toBeVisible();
-    await page.click('[data-testid="home-pos-mayor"]');
+    await page.click('[data-testid="nav-pos_mayor"]');
     await expect(page.locator('[data-testid="pos-wholesale-view"]')).toBeVisible();
     await page.click('[data-testid="pos-overdue-btn"]');
     widths.push(await expectModalContract(page, 920, 1000));

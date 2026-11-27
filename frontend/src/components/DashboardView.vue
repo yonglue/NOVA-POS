@@ -14,51 +14,6 @@
       </div>
     </div>
 
-    <!-- Detal / Mayor 双入口：两个销售模式从这里分开进入 -->
-    <div v-if="hasPermission('pos:access')" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <button
-        type="button"
-        data-testid="home-pos-detal"
-        class="group relative overflow-hidden rounded-xl border border-accent/20 bg-surface p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md"
-        @click="$emit('navigate', 'pos')"
-      >
-        <div class="absolute inset-x-0 top-0 h-[3px] bg-accent"></div>
-        <div class="flex items-start gap-4">
-          <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
-            <Store :size="24" />
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="erp-card-title block">{{ $tv("Punto de Venta Detal") }}</span>
-            <span class="mt-1 block text-xs font-medium text-muted">{{ $tv("Venta al detal · Cobro inmediato") }}</span>
-            <span class="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold tracking-wide text-accent">
-              {{ $tv("Abrir Detal") }} →
-            </span>
-          </span>
-        </div>
-      </button>
-
-      <button
-        type="button"
-        data-testid="home-pos-mayor"
-        class="group relative overflow-hidden rounded-xl border border-wholesale/25 bg-surface p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-wholesale/60 hover:shadow-md"
-        @click="$emit('navigate', 'pos_mayor')"
-      >
-        <div class="absolute inset-x-0 top-0 h-[3px] bg-wholesale"></div>
-        <div class="flex items-start gap-4">
-          <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-wholesale-soft text-wholesale">
-            <Truck :size="24" />
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="erp-card-title block">{{ $tv("Pedido Mayor") }}</span>
-            <span class="mt-1 block text-xs font-medium text-muted">{{ $tv("Venta al mayor · Crédito y plazo") }}</span>
-            <span class="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold tracking-wide text-wholesale">
-              {{ $tv("Abrir Mayor") }} →
-            </span>
-          </span>
-        </div>
-      </button>
-    </div>
-
     <!-- 周期摘要标题 + 全站统一日期控件 -->
     <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
       <div>
@@ -183,8 +138,6 @@ import {
   Boxes,
   Wallet,
   Receipt,
-  Store,
-  Truck,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
