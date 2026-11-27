@@ -56,7 +56,7 @@
             </button>
             <!-- 🚨 全局页面动态标题 -->
             <div class="flex flex-col justify-center">
-              <h1 class="text-xl font-black text-primary leading-tight">
+              <h1 class="erp-page-title">
                 {{ currentPageMeta.title }}
               </h1>
             </div>

@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-27（统一字号字重 + 表格/列表减重）
+- **排版 token**：`style.css` 新增页面标题 20px/800、区块标题 17px/700、卡片标题 15px/600、KPI 24px/800、标签 11px/500、说明 11px/400；新增 `.erp-page-title` / `.erp-section-title` / `.erp-card-title` / `.erp-label` / `.erp-caption` / `.erp-kpi`，全站不再混用 9/10/11/12/13/18/20/26px 与 900 字重。
+- **页面接入**：App 页头、Resumen 的 KPI/分区标题、Finanzas 的 6 张 KPI 与图表标题、Gastos/Clientes 的详情标签统一改用上述 token；KPI 标签取消全大写与加粗，主数字 26px/900 收敛到 24px/800，正文与分区标题降一档字重。
+- **表格减重**：`BaseTable` 去外层阴影，表头去灰底/去全大写/去字距，表头与行线改为 65%/45% 透明度的细线，`tbody` 去掉 `divide-y`，行高 32→34px，最后一行不画线；选中条 4→2px，`tfoot` 背景与边框减淡。全局 `table` 规则同步，9 个原生表格页一并生效。
+- **列表减重**：行内操作按钮由持续填充底色改为透明底 + hover 淡色；Gastos 分类徽标改中性灰底，Clientes 的 `Regular` 类型徽标去蓝底、删除按钮去红底。
+- **验证**：`npm run build` 通过；`npm run ui:check` 全项 0 问题；采集 1600×1000 同视口前后截图（Resumen / Finanzas / Gastos / Clientes），见 `artifacts/ui-cleanliness/`。
+- **未做**：仅调整排版与视觉权重，未改业务逻辑、数据口径或页面结构。
+
 ## 2026-11-27（Detal / Mayor 拆成两个独立入口）
 - **入口**：首页新增 `Detal 零售` 与 `Mayor 批发` 两张入口卡；桌面侧边栏新增 `Mayor`，原 `Detal` 保留。POS 仍为全屏层，但两个入口用独立 `activeTab`（`pos` / `pos_mayor`）承载，不再从 Detal 内部按钮切 Mayor。
 - **模式隔离**：`PosView` 按 `mode` 只渲染当前模式；Detal 不再显示 `Vencidas`、F7、批发按钮；Mayor 顶栏不再提供“Inicio”按钮，通过右上角退出回主页，Vencidas/逾期只在 Mayor 加载。顶栏模式徽标只保留 `DETAL` / `MAYOR`，不再附加销售方式小标题。购物车保持 Detal 与 Mayor 分离。

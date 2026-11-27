@@ -1,7 +1,7 @@
 <!-- src/components/ui/BaseTable.vue -->
 <!--
   统一数据表（全站唯一表格实现）。
-  - 纵向密度由 style.css 的 @layer base 统一（表头 8px / 正文 6px / 行高 32px），
+  - 纵向密度由 style.css 的 @layer base 统一（表头 9px / 正文 5px / 行高 34px），
     这里不要再写 py-*。
   - embedded: 嵌在已有卡片里时关掉自身的边框/圆角/阴影，避免双重描边。
 -->
@@ -42,7 +42,7 @@ const isAllSelected = computed(
 const wrapperClass = computed(() =>
   props.embedded
     ? ""
-    : "bg-surface rounded-xl border border-line shadow-xs overflow-hidden",
+    : "bg-surface rounded-xl border border-line/80 overflow-hidden",
 );
 
 function toggleSelectAll() {
@@ -101,9 +101,7 @@ function rowClass(row) {
     <div class="overflow-x-auto">
       <table class="w-full text-left border-collapse" :class="minWidth">
         <thead>
-          <tr
-            class="bg-surface-muted border-b border-line font-semibold text-secondary uppercase tracking-wider"
-          >
+          <tr class="font-semibold text-secondary">
             <th v-if="selectable" class="px-4 w-12 text-center">
               <input
                 type="checkbox"
@@ -119,9 +117,9 @@ function rowClass(row) {
               :class="[
                 col.headerClass || 'px-4',
                 col.sortable
-                  ? 'cursor-pointer select-none hover:bg-surface-muted transition-colors'
+                  ? 'cursor-pointer select-none hover:bg-surface-raised/60 transition-colors'
                   : '',
-                isStickyRight(col) ? 'sticky right-0 z-20 bg-surface-muted' : '',
+                isStickyRight(col) ? 'sticky right-0 z-20 bg-surface' : '',
               ]"
               @click="col.sortable ? handleSort(col.key) : null"
             >
@@ -147,7 +145,7 @@ function rowClass(row) {
           </tr>
         </thead>
 
-        <tbody class="divide-y divide-line">
+        <tbody>
           <tr v-if="data.length === 0">
             <td :colspan="columnCount" class="!py-0">
               <AppEmptyState size="sm" :icon="emptyIcon" :title="emptyText" />
@@ -159,7 +157,7 @@ function rowClass(row) {
             :key="row[rowKey]"
             v-bind="rowAttrs ? rowAttrs(row) : {}"
             :class="[
-              'transition-colors cursor-pointer border-l-4 align-middle',
+              'transition-colors cursor-pointer border-l-2 align-middle',
               rowClass(row),
             ]"
             @click="$emit('row-click', row)"
@@ -196,7 +194,7 @@ function rowClass(row) {
         </tbody>
 
         <!-- 合计行：financial / cash register 这类表需要表尾汇总 -->
-        <tfoot v-if="$slots.footer" class="bg-surface-raised border-t border-line-strong">
+        <tfoot v-if="$slots.footer" class="bg-surface-raised/50 border-t border-line/80">
           <tr>
             <td
               v-if="selectable"

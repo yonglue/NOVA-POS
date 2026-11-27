@@ -50,10 +50,7 @@
           </template>
 
           <template #cell-category="{ row: item }">
-            <span
-              class="whitespace-nowrap px-2 py-0.5 rounded-sm text-[11px] font-bold border" 
-              :class="getCategoryColorClass(item.category || currentExpense?.category)"
-            >
+            <span class="whitespace-nowrap rounded-md border border-line/60 bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-secondary">
               {{ getCategoryLabel(item.category) }}<span v-if="item.is_payroll_legacy"> · {{ $tv('Histórico') }}</span>
             </span>
           </template>
@@ -64,7 +61,7 @@
 
           <template #cell-amount="{ row: item }">
             <span
-              class="font-mono font-black"
+              class="font-mono font-bold"
               :class="item.currency === 'USD' ? 'text-success ' : 'text-accent dark:text-accent'"
             >
               {{ item.currency === "USD" ? formatMoney(item.amount) : ("Bs. " + formatNumber(item.amount)) }}
@@ -133,35 +130,35 @@
       <!-- 只读详情模式 -->
       <div v-if="drawerMode === 'read'" class="p-6 space-y-5">
         <div class="bg-surface-raised p-4 rounded-xl border border-line">
-          <div class="text-xs text-muted font-bold uppercase mb-1">{{ $tv('Descripción') }}</div>
+          <div class="text-xs font-medium text-muted mb-1">{{ $tv('Descripción') }}</div>
           <div class="text-base font-bold text-primary">{{ currentExpense?.description || '-' }}</div>
         </div>
         
         <div class="grid grid-cols-2 gap-4">
           <div class="bg-surface-raised p-4 rounded-xl border border-line">
-            <div class="text-xs text-muted font-bold uppercase mb-1">{{ $tv('Fecha') }}</div>
+            <div class="text-xs font-medium text-muted mb-1">{{ $tv('Fecha') }}</div>
             <div class="font-mono text-primary font-bold">{{ currentExpense?.expense_date }}</div>
           </div>
           <div class="bg-surface-raised p-4 rounded-xl border border-line">
-            <div class="text-xs text-muted font-bold uppercase mb-1">{{ $tv('Categoría') }}</div>
+            <div class="text-xs font-medium text-muted mb-1">{{ $tv('Categoría') }}</div>
             <div class="text-primary font-bold">{{ getCategoryLabel(currentExpense?.category) }}</div>
           </div>
           <div class="bg-surface-raised p-4 rounded-xl border border-line">
-            <div class="text-xs text-muted font-bold uppercase mb-1">{{ $tv('Monto') }}</div>
-            <div class="font-mono text-primary font-black text-lg">
+            <div class="text-xs font-medium text-muted mb-1">{{ $tv('Monto') }}</div>
+            <div class="font-mono text-primary font-bold text-lg">
               {{ currentExpense?.currency === 'USD' ? formatMoney(currentExpense?.amount) : ("Bs. " + formatNumber(currentExpense?.amount)) }}
             </div>
           </div>
           <div class="bg-surface-raised p-4 rounded-xl border border-line">
-            <div class="text-xs text-muted font-bold uppercase mb-1">{{ $tv('Método de Pago') }}</div>
+            <div class="text-xs font-medium text-muted mb-1">{{ $tv('Método de Pago') }}</div>
             <div class="text-primary font-bold">{{ getPaymentMethodLabel(currentExpense?.payment_method) }}</div>
           </div>
           <div class="bg-surface-raised p-4 rounded-xl border border-line col-span-2" v-if="currentExpense?.currency !== 'USD'">
-            <div class="text-xs text-muted font-bold uppercase mb-1">{{ $tv('Tasa de Cambio') }}</div>
+            <div class="text-xs font-medium text-muted mb-1">{{ $tv('Tasa de Cambio') }}</div>
             <div class="font-mono text-primary font-bold">{{ currentExpense?.exchange_rate }} Bs/$</div>
           </div>
           <div class="bg-surface-raised p-4 rounded-xl border border-line col-span-2">
-            <div class="text-xs text-muted font-bold uppercase mb-1">{{ $tv('Registrado por') }}</div>
+            <div class="text-xs font-medium text-muted mb-1">{{ $tv('Registrado por') }}</div>
             <div class="text-primary font-bold">{{ currentExpense?.created_by || '-' }}</div>
           </div>
         </div>
@@ -252,7 +249,7 @@
     
     <div>
       <label
-        class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+        class="block text-xs font-medium text-muted mb-1"
         >{{ $tv("Categoría *") }}</label
       >
       <select
@@ -268,7 +265,7 @@
     </div>
     <div>
       <label
-        class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+        class="block text-xs font-medium text-muted mb-1"
         >{{ $tv("Descripción *") }}</label
       >
       <input
@@ -281,7 +278,7 @@
     <div class="grid grid-cols-2 gap-4">
       <div>
         <label
-          class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+          class="block text-xs font-medium text-muted mb-1"
           >{{ $tv('Monto *') }}</label
         >
         <input
@@ -293,7 +290,7 @@
       </div>
       <div>
         <label
-          class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+          class="block text-xs font-medium text-muted mb-1"
           >{{ $tv('Moneda') }}</label
         >
         <select
@@ -307,7 +304,7 @@
     </div>
     <div>
       <label
-        class="block text-xs font-bold text-muted uppercase tracking-wider mb-1"
+        class="block text-xs font-medium text-muted mb-1"
         >{{ $tv("Método de Pago") }}</label
       >
       <select
@@ -344,14 +341,6 @@ const isSalaryCategory = (value) => {
     .toUpperCase()
     .replace(/[^A-Z0-9\u4e00-\u9fff]/g, "");
   return ["NOMINA", "NOMINAS", "SALARIO", "SALARIOS", "SUELDO", "SUELDOS", "工资", "薪资", "薪水"].includes(normalized);
-};
-const getCategoryColorClass = (category) => {
-  const cat = String(category || "").toLowerCase();
-  if (cat.includes("alquiler") || cat.includes("renta")) return "bg-accent/10 text-accent  border-transparent";
-  if (cat.includes("nomina") || cat.includes("sueldo") || cat.includes("salario")) return "bg-success/10 text-success  border-transparent";
-  if (cat.includes("servicio") || cat.includes("luz") || cat.includes("agua")) return "bg-warning/10 text-warning  border-transparent";
-  if (cat.includes("logistica") || cat.includes("flete") || cat.includes("transporte")) return "bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-transparent";
-  return "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-transparent";
 };
 const searchQuery = ref("");
 

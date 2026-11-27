@@ -61,11 +61,10 @@ const ICONS = {
 const iconComponent = computed(() => ICONS[props.icon] || HelpCircle);
 const colorClasses = computed(() => {
   const map = {
-    emerald:
-      "bg-success/15 text-success hover:bg-success/15  ",
-    blue: "bg-accent/15 text-accent hover:bg-accent/15  ",
-    rose: "bg-danger/15 text-danger hover:bg-danger/15  ",
-    gray: "bg-surface-raised text-secondary hover:bg-surface-muted  ",
+    emerald: "text-success hover:bg-success/10",
+    blue: "text-accent hover:bg-accent/10",
+    rose: "text-danger hover:bg-danger/10",
+    gray: "text-secondary hover:bg-surface-muted",
   };
   return map[props.color] || map.gray;
 });

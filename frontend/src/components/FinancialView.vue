@@ -4,7 +4,7 @@
     <!-- 顶部标题与导出按钮 -->
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="min-w-0">
-        <h2 class="text-lg font-black text-primary tracking-tight">{{ $tv('Indicadores del período') }}</h2>
+        <h2 class="erp-section-title">{{ $tv('Indicadores del período') }}</h2>
         <p class="text-xs text-muted font-medium mt-1">{{ $tv('Ingresos, costos, gastos y resultado neto.') }}</p>
       </div>
 
@@ -30,66 +30,66 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 items-stretch">
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-accent">
         <div class="flex items-start justify-between gap-2">
-          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.revenue }}</p>
+          <p class="erp-label">{{ tExt.revenue }}</p>
           <span class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0"><TrendingUp :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="font-mono font-black text-accent text-2xl">{{ formatMoney(analytics.total_revenue_usd) }}</div>
+          <div class="erp-kpi font-mono text-accent">{{ formatMoney(analytics.total_revenue_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_revenue_usd * bcvRate) }}</p>
         </div>
       </div>
 
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-accent">
         <div class="flex items-start justify-between gap-2">
-          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.cost }}</p>
+          <p class="erp-label">{{ tExt.cost }}</p>
           <span class="w-9 h-9 rounded-lg bg-surface-muted text-secondary flex items-center justify-center shrink-0"><Boxes :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="font-mono font-black text-primary text-2xl">{{ formatMoney(analytics.total_cost_usd) }}</div>
+          <div class="erp-kpi font-mono text-primary">{{ formatMoney(analytics.total_cost_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_cost_usd * bcvRate) }}</p>
         </div>
       </div>
 
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-danger/40">
         <div class="flex items-start justify-between gap-2">
-          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.expenses }}</p>
+          <p class="erp-label">{{ tExt.expenses }}</p>
           <span class="w-9 h-9 rounded-lg bg-danger/10 text-danger flex items-center justify-center shrink-0"><Receipt :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-expenses" class="font-mono font-black text-danger text-2xl">{{ formatMoney(analytics.total_expenses_usd) }}</div>
+          <div data-testid="total-expenses" class="erp-kpi font-mono text-danger">{{ formatMoney(analytics.total_expenses_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_expenses_usd * bcvRate) }}</p>
         </div>
       </div>
 
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-accent/40">
         <div class="flex items-start justify-between gap-2">
-          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.payroll }}</p>
+          <p class="erp-label">{{ tExt.payroll }}</p>
           <span class="w-9 h-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center shrink-0"><UsersRound :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div data-testid="total-payroll" class="font-mono font-black text-accent text-2xl">{{ formatMoney(analytics.total_payroll_cost_usd) }}</div>
+          <div data-testid="total-payroll" class="erp-kpi font-mono text-accent">{{ formatMoney(analytics.total_payroll_cost_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_payroll_cost_usd * bcvRate) }}</p>
         </div>
       </div>
 
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-warning/40">
         <div class="flex items-start justify-between gap-2">
-          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.debt }}</p>
+          <p class="erp-label">{{ tExt.debt }}</p>
           <span class="w-9 h-9 rounded-lg bg-warning/10 text-warning flex items-center justify-center shrink-0"><CreditCard :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="font-mono font-black text-warning text-2xl">{{ formatMoney(analytics.total_debt_usd) }}</div>
+          <div class="erp-kpi font-mono text-warning">{{ formatMoney(analytics.total_debt_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.total_debt_usd * bcvRate) }}</p>
         </div>
       </div>
 
       <div class="bg-surface rounded-xl border border-line shadow-sm p-4 flex flex-col min-h-[132px] transition-colors hover:border-success/40">
         <div class="flex items-start justify-between gap-2">
-          <p class="text-[11px] font-bold text-muted uppercase tracking-wider">{{ tExt.netProfit }}</p>
+          <p class="erp-label">{{ tExt.netProfit }}</p>
           <span class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" :class="analytics.net_profit_usd >= 0 ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'"><Wallet :size="18" /></span>
         </div>
         <div class="mt-auto pt-4">
-          <div class="font-mono font-black text-2xl" :class="analytics.net_profit_usd >= 0 ? 'text-success' : 'text-danger'">{{ formatMoney(analytics.net_profit_usd) }}</div>
+          <div class="erp-kpi font-mono" :class="analytics.net_profit_usd >= 0 ? 'text-success' : 'text-danger'">{{ formatMoney(analytics.net_profit_usd) }}</div>
           <p class="text-[11px] text-muted font-mono mt-1">{{ formatBsAmount(analytics.net_profit_usd * bcvRate) }}</p>
         </div>
       </div>
@@ -102,7 +102,7 @@
         class="bg-surface/75 backdrop-blur-xl rounded-xl border border-line/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
       >
         <h3
-          class="font-bold text-primary text-base mb-4 flex items-center gap-2"
+          class="erp-card-title mb-4 flex items-center gap-2"
         >
           <span></span> {{ tExt.chartTrendTitle }}
         </h3>
@@ -117,7 +117,7 @@
         class="bg-surface/75 backdrop-blur-xl rounded-xl border border-line/80 shadow-xl p-6 transition-shadow duration-300 hover:shadow-2xl"
       >
         <div class="flex items-center justify-between mb-4">
-          <h3 class="font-bold text-primary text-base flex items-center gap-2">
+          <h3 class="erp-card-title flex items-center gap-2">
             <span></span> {{ tExt.paymentBreakdown }}
           </h3>
           <span
@@ -141,7 +141,7 @@
         class="p-4 border-b border-line flex items-center justify-between bg-surface-raised/80"
       >
         <div>
-          <h3 class="font-bold text-primary text-base">
+          <h3 class="erp-card-title">
             {{ tExt.dailyAuditTitle }}
           </h3>
           <p class="text-xs text-muted mt-0.5 font-medium">

@@ -64,7 +64,7 @@
     <div class="bg-surface p-4 md:p-5 rounded-xl border border-line/80 shadow-xs">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
         <div>
-          <h3 class="text-sm font-black text-primary">{{ tExt.portfolioTitle }}</h3>
+          <h3 class="erp-card-title">{{ tExt.portfolioTitle }}</h3>
           <p class="text-[11px] text-muted mt-0.5">{{ tExt.portfolioHint }}</p>
         </div>
         <BaseDateRange
@@ -78,24 +78,24 @@
       </div>
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div class="bg-surface-raised/60 border border-line rounded-lg p-3">
-          <div class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ tExt.portfolioTotal }}</div>
-          <div class="font-mono font-black text-primary text-lg mt-1">{{ formatMoney(portfolioAging.total_debt) }}</div>
+          <div class="text-[10px] font-medium text-muted">{{ tExt.portfolioTotal }}</div>
+          <div class="font-mono font-bold text-primary text-lg mt-1">{{ formatMoney(portfolioAging.total_debt) }}</div>
         </div>
         <div class="bg-success/10 border border-success/20 rounded-lg p-3">
-          <div class="text-[10px] font-bold text-success uppercase tracking-wider">{{ tExt.portfolioCurrent }}</div>
-          <div class="font-mono font-black text-success text-lg mt-1">{{ formatMoney(portfolioAging.current) }}</div>
+          <div class="text-[10px] font-medium text-success">{{ tExt.portfolioCurrent }}</div>
+          <div class="font-mono font-bold text-success text-lg mt-1">{{ formatMoney(portfolioAging.current) }}</div>
         </div>
         <div class="bg-warning/10 border border-warning/20 rounded-lg p-3">
-          <div class="text-[10px] font-bold text-warning uppercase tracking-wider">{{ tExt.portfolio1to30 }}</div>
-          <div class="font-mono font-black text-warning text-lg mt-1">{{ formatMoney(portfolioAging.overdue_1_30) }}</div>
+          <div class="text-[10px] font-medium text-warning">{{ tExt.portfolio1to30 }}</div>
+          <div class="font-mono font-bold text-warning text-lg mt-1">{{ formatMoney(portfolioAging.overdue_1_30) }}</div>
         </div>
         <div class="bg-danger/10 border border-danger/20 rounded-lg p-3">
-          <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.portfolio31to60 }}</div>
-          <div class="font-mono font-black text-danger text-lg mt-1">{{ formatMoney(portfolioAging.overdue_31_60) }}</div>
+          <div class="text-[10px] font-medium text-danger">{{ tExt.portfolio31to60 }}</div>
+          <div class="font-mono font-bold text-danger text-lg mt-1">{{ formatMoney(portfolioAging.overdue_31_60) }}</div>
         </div>
         <div class="bg-danger/15 border border-danger/30 rounded-lg p-3">
-          <div class="text-[10px] font-bold text-danger uppercase tracking-wider">{{ tExt.portfolio60plus }}</div>
-          <div class="font-mono font-black text-danger text-lg mt-1">{{ formatMoney(portfolioAging.overdue_60_plus) }}</div>
+          <div class="text-[10px] font-medium text-danger">{{ tExt.portfolio60plus }}</div>
+          <div class="font-mono font-bold text-danger text-lg mt-1">{{ formatMoney(portfolioAging.overdue_60_plus) }}</div>
         </div>
       </div>
     </div>
@@ -134,12 +134,12 @@
         <template #cell-client_type="{ row: c }">
           <span
             :class="[
-              'inline-flex px-2 py-0.5 rounded-md text-xs font-semibold',
+              'inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium',
               c.client_type === 'Mayorista'
-                ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
+                ? 'bg-wholesale-soft text-wholesale'
                 : c.client_type === 'Especial' || c.client_type === 'Taller'
-                  ? 'bg-warning/10 text-warning '
-                  : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
+                  ? 'bg-warning/5 text-warning'
+                  : 'bg-surface-muted text-secondary',
             ]"
           >
             {{ getClientTypeLabel(c.client_type) }}
@@ -194,9 +194,10 @@
             />
             <AppButton
               v-if="hasPermission('clients:manage')"
-              variant="danger-soft"
+              variant="ghost"
               size="xs"
               icon-only
+              class="text-danger/80 hover:bg-danger/10 hover:text-danger"
               :icon="Trash2"
               tooltip="Eliminar"
               @click="$emit('delete-client', c)"
@@ -300,7 +301,7 @@
               {{ tExt.currentDebt }}
             </div>
             <div class="flex items-baseline gap-2">
-              <span class="font-black text-danger  text-2xl font-mono"
+              <span class="font-bold text-danger text-2xl font-mono"
                 >{{ formatMoney(currentClient?.debt) }}</span
               >
               <span class="text-danger  font-medium text-xs">
@@ -347,7 +348,7 @@
             <!-- Código (客户编号) -->
             <div>
               <p
-                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-medium text-muted mb-1"
               >
                 {{ $tv('Código') }}
               </p>
@@ -359,7 +360,7 @@
             <!-- Tienda (店名) -->
             <div v-if="currentClient?.store_name">
               <p
-                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-medium text-muted mb-1"
               >
                 {{ $tv("Tienda") }}
               </p>
@@ -371,7 +372,7 @@
             <!-- Nombre (联系人) -->
             <div :class="currentClient?.store_name ? 'col-span-2' : ''">
               <p
-                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-medium text-muted mb-1"
               >
                 {{ $tv('Nombre') }}
               </p>
@@ -379,7 +380,7 @@
             </div>
             <div>
               <p
-                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-medium text-muted mb-1"
               >
                 {{ t.clients.colType }}
               </p>
@@ -398,7 +399,7 @@
             </div>
             <div>
               <p
-                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-medium text-muted mb-1"
               >
                 {{ t.clients.colPhone }}
               </p>
@@ -408,7 +409,7 @@
             </div>
             <div class="col-span-2">
               <p
-                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-medium text-muted mb-1"
               >
                 {{ t.clients.colRif }}
               </p>
@@ -418,7 +419,7 @@
             </div>
             <div class="col-span-2">
               <p
-                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-medium text-muted mb-1"
               >
                 {{ t.clients.colAddress }}
               </p>
@@ -427,10 +428,10 @@
             <div
               class="col-span-2 bg-surface-raised dark:bg-surface-raised p-3 rounded-xl border border-line"
             >
-              <p class="block text-[11px] font-semibold text-muted uppercase mb-1">
+              <p class="block text-[11px] font-medium text-muted mb-1">
                 {{ $tv("Plazo de Pago") }}
               </p>
-              <p class="text-base font-black text-primary">
+              <p class="text-base font-bold text-primary">
                 {{ currentClient?.payment_terms || 30 }} {{ $tv('Días') }}
               </p>
             </div>
@@ -438,17 +439,17 @@
               class="col-span-2 bg-accent/10 dark:bg-accent/20 p-3 rounded-xl border border-accent"
             >
               <p
-                class="text-[11px] font-semibold text-accent dark:text-accent uppercase mb-1"
+                class="text-[11px] font-medium text-accent dark:text-accent mb-1"
               >
                 {{ $tv('Límite de Crédito') }}
               </p>
-              <p class="text-lg font-black text-accent dark:text-accent">
+              <p class="text-lg font-bold text-accent dark:text-accent">
                 {{ formatMoney(currentClient?.credit_limit) }}
               </p>
             </div>
             <div class="col-span-2" v-if="currentClient?.notes">
               <p
-                class="block text-[11px] font-semibold text-muted uppercase mb-1"
+                class="block text-[11px] font-medium text-muted mb-1"
               >
                 {{ $tv("Notas") }}
               </p>
@@ -519,7 +520,7 @@
                 type="number"
                 step="0.01"
                 min="0"
-                class="w-full bg-surface border border-line-strong rounded-md px-3 py-1.5 text-lg font-black font-mono text-primary outline-none focus:border-accent focus:ring-0 transition-colors"
+                class="w-full bg-surface border border-line-strong rounded-md px-3 py-1.5 text-lg font-bold font-mono text-primary outline-none focus:border-accent focus:ring-0 transition-colors"
               />
             </div>
             <div class="flex bg-surface-muted p-1 rounded-xl shrink-0 mb-0.5">
@@ -538,7 +539,7 @@
               >{{ tExt.usdEquivalent }}:</span
             >
             <span
-              class="text-sm font-black text-accent dark:text-accent font-mono"
+              class="text-sm font-bold text-accent dark:text-accent font-mono"
             >
               {{
                 formatMoney(
