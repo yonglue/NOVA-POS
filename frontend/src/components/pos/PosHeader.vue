@@ -12,7 +12,6 @@ import {
   AlertTriangle,
   Store,
   Truck,
-  Home,
   PauseCircle,
   ListRestart,
   Lock,
@@ -60,7 +59,6 @@ defineEmits([
   "open-recall",
   "open-history",
   "open-overdue",
-  "back-home",
   "open-quotations",
   "open-shift",
   "open-help",
@@ -95,18 +93,6 @@ defineEmits([
           </span>
         </div>
       </div>
-
-      <button
-        v-if="mode !== 'pos'"
-        type="button"
-        class="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[11px] font-black text-primary shadow-sm transition-colors hover:border-accent hover:text-accent"
-        data-testid="pos-home-btn"
-        :title="$tv('Volver al Inicio')"
-        @click="$emit('back-home')"
-      >
-        <Home :size="14" />
-        {{ $tv("Inicio") }}
-      </button>
 
       <div v-if="contextTitle" class="min-w-0 hidden lg:block">
         <h2 class="truncate text-[13px] font-black leading-tight text-primary">{{ contextTitle }}</h2>

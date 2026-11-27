@@ -11,9 +11,9 @@
 
 ## 2026-11-27（Detal / Mayor 拆成两个独立入口）
 - **入口**：首页新增 `Detal 零售` 与 `Mayor 批发` 两张入口卡；桌面侧边栏新增 `Mayor`，原 `Detal` 保留。POS 仍为全屏层，但两个入口用独立 `activeTab`（`pos` / `pos_mayor`）承载，不再从 Detal 内部按钮切 Mayor。
-- **模式隔离**：`PosView` 按 `mode` 只渲染当前模式；Detal 不再显示 `Vencidas`、F7、批发按钮；Mayor 顶栏改为返回首页，Vencidas/逾期只在 Mayor 加载。购物车保持 Detal 与 Mayor 分离。
+- **模式隔离**：`PosView` 按 `mode` 只渲染当前模式；Detal 不再显示 `Vencidas`、F7、批发按钮；Mayor 顶栏不再提供“Inicio”按钮，通过右上角退出回主页，Vencidas/逾期只在 Mayor 加载。购物车保持 Detal 与 Mayor 分离。
 - **挂单**：`held_orders` 新增 `sale_mode`（默认 `detal`，迁移 `c2d3e4f5a6b7`），创建/查询按模式隔离；历史订单 `/api/pos/orders` 与移动端分页也支持 `sale_mode` 过滤。
-- **退出 POS**：退出后回主页重新选择入口，不再把只有 POS 权限的收银员直接登出。
+- **退出 POS**：顶栏只保留右上角退出按钮，Detal / Mayor 均回主页重新选择入口，不再把只有 POS 权限的收银员直接登出。
 - **验证**：后端 `407 passed, 4 skipped`；`npm run build` 通过；`reportes-cashier` 16/16；POS 回归 8/8（离线、扫码、IGTF、分级价、报价/补打）；`pos-wholesale-print` 通过；`npm run ui:check` 通过；`alembic check` 无漂移。
 
 ## 2026-11-27（Detal / Mayor 销售模式分层：前端隐藏应收入口，后端拒绝零售赊账）

@@ -414,9 +414,9 @@
     <ConfirmDialog
       :visible="exitConfirmVisible"
       icon="⚠"
-      :title="$tv('¿Volver al Inicio?')"
+      :title="tExt.exitTitle"
       :message="tExt.exitMsg"
-      :confirm-text="$tv('Volver al Inicio')"
+      :confirm-text="$tv('Salir de Detal')"
       @cancel="exitConfirmVisible = false"
       @confirm="executeExitPos"
     />

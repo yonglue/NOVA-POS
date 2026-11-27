@@ -348,7 +348,7 @@ test.describe('Reportes 精简模块筛选、钻取、导出与收银闭环', ()
     // Vencidas 只在 Mayor 批发视图出现；Detal 零售界面不应暴露应收弹窗
     await expect(page.locator('[data-testid="pos-overdue-btn"]')).toHaveCount(0);
     await page.click('[data-testid="pos-exit-btn"]');
-    await page.getByRole('button', { name: 'Volver al Inicio' }).click();
+    await page.getByRole('button', { name: 'Salir de Detal' }).click();
     await expect(page.locator('[data-testid="nav-pos_mayor"]')).toBeVisible();
     await expect(page.locator('[data-testid="home-pos-mayor"]')).toBeVisible();
     await page.click('[data-testid="home-pos-mayor"]');

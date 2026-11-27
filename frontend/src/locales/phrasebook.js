@@ -2238,5 +2238,7 @@ export const PHRASEBOOK = {
   "Inicio": { zh: "首页", en: "Home" },
   "Volver al Inicio": { zh: "返回首页", en: "Back to Home" },
   "¿Volver al Inicio?": { zh: "返回首页？", en: "Back to Home?" },
+  "Salir de Detal": { zh: "退出开单", en: "Exit billing", es: "Salir de Detal" },
+  "Salir de Mayor": { zh: "退出批发", en: "Exit wholesale", es: "Salir de Mayor" },
   "Se perderá el pedido al mayor sin guardar.": { zh: "未保存的批发订单会丢失。", en: "The unsaved wholesale order will be lost." },
 };
