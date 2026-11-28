@@ -630,6 +630,89 @@
 
     </SideDrawer>
 
+    <!-- 新增客户：与新增商品统一为居中弹窗 -->
+    <BaseModal
+      :visible="createModalVisible"
+      :title="$tv('Nuevo Cliente')"
+      size="xl"
+      body-class="p-0"
+      @close="requestCloseCreate"
+    >
+      <div class="space-y-7 p-6 sm:p-8" @input="isDirty = true">
+        <section class="space-y-4">
+          <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+            <User :size="16" class="text-accent" />
+            {{ $tv('Identificación') }}
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <BaseInput v-model="editForm.name" :label="t.clients.colName + ' *'" />
+            <BaseInput v-model="editForm.client_code" :label="$tv('Código Cliente')" />
+            <BaseInput v-model="editForm.store_name" :label="'Tienda'" />
+            <BaseInput v-model="editForm.rif_or_cedula" :label="t.clients.colRif" />
+          </div>
+        </section>
+
+        <section class="space-y-4 border-t border-line/60 pt-6">
+          <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+            <Phone :size="16" class="text-accent" />
+            {{ $tv('Contacto') }}
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <BaseInput v-model="editForm.phone" :label="t.clients.colPhone" />
+            <div class="sm:col-span-2">
+              <BaseInput v-model="editForm.address" :label="t.clients.colAddress" />
+            </div>
+          </div>
+        </section>
+
+        <section class="space-y-4 border-t border-line/60 pt-6">
+          <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+            <DollarSign :size="16" class="text-accent" />
+            {{ $tv('Crédito') }}
+          </div>
+          <div class="grid gap-4 sm:grid-cols-3">
+            <BaseInput
+              v-model.number="editForm.credit_limit"
+              type="number"
+              :label="$tv('Límite de Crédito ($)')"
+            />
+            <BaseInput
+              v-model.number="editForm.payment_terms"
+              type="number"
+              :label="$tv('Plazo (Días)')"
+              placeholder="30"
+            />
+            <BaseSelect
+              v-model="editForm.client_type"
+              :label="t.clients.colType"
+              :options="[
+                { label: tExt.regular, value: 'Regular' },
+                { label: tExt.mayorista, value: 'Mayorista' },
+                { label: tExt.especial, value: 'Especial' },
+              ]"
+            />
+          </div>
+        </section>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-3">
+          <AppButton variant="secondary" size="md" @click="requestCloseCreate">
+            {{ t.common.cancel }}
+          </AppButton>
+          <AppButton
+            variant="primary"
+            size="md"
+            write-action
+            :loading="isSavingEdit"
+            @click="saveClient"
+          >
+            {{ $tv('Crear Cliente') }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
     <ClientStatementModal
       v-model:visible="statementModalVisible"
       :client="currentClient"
@@ -695,7 +778,7 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import { ref, computed, watch, toRefs, onMounted, onUnmounted, getCurrentInstance } from "vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
-import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, MessageCircle, Upload } from 'lucide-vue-next';
+import { FileSpreadsheet, Users, Search, Banknote, XCircle, Trash2, Printer, Plus, FileText, Edit3, User, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, MessageCircle, Upload, Phone } from 'lucide-vue-next';
 import PageHeader from "./ui/PageHeader.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
@@ -706,6 +789,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import SideDrawer from "./SideDrawer.vue";
+import BaseModal from "./ui/BaseModal.vue";
 import BulkImportDrawer from "./BulkImportDrawer.vue";
 import ClientStatementModal from "./ClientStatementModal.vue";
 
@@ -982,6 +1066,7 @@ const confirmBatchDelete = async () => {
 };
 
 const detailDrawerVisible = ref(false);
+const createModalVisible = ref(false);
 const drawerMode = ref("read");
 const currentClient = ref(null)
 const currentAging = ref(null);
@@ -1050,7 +1135,7 @@ const saveClient = async () => {
 
   isSavingEdit.value = true;
   try {
-    const isCreate = drawerMode.value === "create";
+    const isCreate = createModalVisible.value;
     const url = isCreate ? "/api/clients" : `/api/clients/${currentClient.value.id}`;
     const method = isCreate ? "POST" : "PUT";
     
@@ -1064,7 +1149,11 @@ const saveClient = async () => {
       isDirty.value = false; // 保存成功后，先重置脏数据标记
       if (isCreate) {
         showToast(tExt.value.createSuccess || localize("Cliente creado con éxito"));
-        closeDrawer(true); // 强制关闭，跳过拦截
+        createModalVisible.value = false;
+        detailDrawerVisible.value = false;
+        drawerMode.value = "read";
+        currentClient.value = null;
+        isDirty.value = false;
         emit("refresh-data");
       } else {
         currentClient.value = { ...updated };
@@ -1220,16 +1309,19 @@ const openCreateDrawer = () => {
   editForm.value = {
     id: null,
     name: "",
+    client_code: "",
     store_name: "",
     client_type: "Regular",
     phone: "",
     address: "",
     rif_or_cedula: "",
+    notes: "",
     credit_limit: 0,
     payment_terms: 0,
   };
   drawerMode.value = "create";
-  detailDrawerVisible.value = true;
+  detailDrawerVisible.value = false;
+  createModalVisible.value = true;
 };
 
 const openDetailDrawer = (client, force = false) => {
@@ -1246,12 +1338,29 @@ const openDetailDrawer = (client, force = false) => {
 };
 
 const cancelEditOrCreate = () => {
-  if (drawerMode.value === "create") {
-    closeDrawer();
-  } else {
-    drawerMode.value = "read";
-    isDirty.value = false;
+  if (createModalVisible.value) {
+    requestCloseCreate();
+    return;
   }
+  drawerMode.value = "read";
+  isDirty.value = false;
+};
+
+const forceCloseCreate = () => {
+  createModalVisible.value = false;
+  drawerMode.value = "read";
+  currentClient.value = null;
+  isDirty.value = false;
+};
+
+const requestCloseCreate = () => {
+  if (!createModalVisible.value) return;
+  if (isDirty.value) {
+    pendingAction.value = forceCloseCreate;
+    unsavedModalVisible.value = true;
+    return;
+  }
+  forceCloseCreate();
 };
 
 const closeDrawer = (force = false) => {

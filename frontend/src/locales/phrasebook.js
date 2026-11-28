@@ -580,6 +580,8 @@ export const PHRASEBOOK = {
   "Monto": { zh: "金额", en: "Amount" },
   "Navegación Rápida": { zh: "快捷导航", en: "Quick Navigation" },
   "Nuevo Cliente": { zh: "新增客户", en: "Add Client", es: "Nuevo cliente" },
+  "Crear Cliente": { zh: "创建客户", en: "Create Client", es: "Crear cliente" },
+  "Crédito": { zh: "信用与账期", en: "Credit", es: "Crédito" },
   "Nómina": { zh: "员工工资 (Nómina)", en: "Salary" },
   "OEM": { zh: "编码", en: "Code", es: "Código" },
   "Pagado": { zh: "已付金额", en: "Paid" },
