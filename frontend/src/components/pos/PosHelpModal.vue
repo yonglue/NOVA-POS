@@ -54,18 +54,19 @@ defineEmits(["close"]);
 
 const tExt = computed(() =>
   localize({
-    title: "Atajos de Detal",
+    title: "Atajos de Detal / Mayor",
     sale: "Búsqueda y cliente",
     cash: "Ventas y cobros",
     payment: "Cobro",
     cart: "Carrito",
-    searchFocus: "Buscar producto",
-    searchResult: "Moverse entre resultados",
-    addProduct: "Agregar producto",
+    searchFocus: "Enfocar línea de búsqueda",
+    searchResult: "Elegir resultado",
+    addProduct: "Agregar y pasar a la siguiente línea",
     changeRow: "Cambiar línea del carrito",
     qty: "Ajustar cantidad",
-    removeLine: "Quitar línea seleccionada",
-    clearCart: "Vaciar carrito",
+    editCell: "Código → Producto → Cantidad → Unidad → Precio",
+    confirmCell: "Confirmar y bajar de línea",
+    removeLine: "Borrar la línea actual",
     client: "Buscar cliente",
     hold: "Pausar venta",
     recall: "Recuperar venta en espera",
@@ -123,9 +124,9 @@ const groups = computed(() => [
     title: tExt.value.cart,
     items: [
       { label: tExt.value.changeRow, keys: "↑ / ↓" },
-      { label: tExt.value.qty, keys: "+ / -" },
-      { label: tExt.value.removeLine, keys: "Delete" },
-      { label: tExt.value.clearCart, keys: "Alt + Delete" },
+      { label: tExt.value.editCell, keys: "Tab / Shift + Tab" },
+      { label: tExt.value.confirmCell, keys: "Enter" },
+      { label: tExt.value.removeLine, keys: "Ctrl + Delete" },
     ],
   },
 ]);

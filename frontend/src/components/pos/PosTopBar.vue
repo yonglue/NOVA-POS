@@ -6,8 +6,8 @@
   -->
   <div class="p-2 border-b border-line flex gap-2 bg-surface items-stretch w-full">
     <div class="flex flex-1 min-w-0 items-stretch gap-2">
-      <!-- 商品搜索（左） -->
-      <div class="relative flex-1 min-w-0 flex items-center">
+      <!-- 商品搜索（左）；明细网格模式下隐藏，搜索直接落在每一行 -->
+      <div v-if="!hideSearch" class="relative flex-1 min-w-0 flex items-center">
         <div
           class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"
         >
@@ -29,7 +29,7 @@
 
       <!-- 客户选择（右） -->
       <div
-        :class="clientWidthClass"
+        :class="hideSearch ? 'flex-1 min-w-0 max-w-[520px]' : clientWidthClass"
         class="relative shrink-0 flex items-center min-w-0"
       >
         <!-- 状态 1：已选择客户 -->
@@ -119,6 +119,7 @@ defineProps({
   selectedClientDetails: { type: Object, default: null },
   t: { type: Object, required: true },
   clientWidthClass: { type: String, default: "w-[30%] min-w-[200px] max-w-[260px]" },
+  hideSearch: { type: Boolean, default: false },
   asideWidthClass: { type: String, default: "w-[25%]" },
 });
 

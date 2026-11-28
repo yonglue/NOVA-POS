@@ -2,9 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import PosCartTable from './PosCartTable.vue';
 import PosHeader from './PosHeader.vue';
-import PosTopBar from './PosTopBar.vue';
-import PosCartSummary from './PosCartSummary.vue';
-import PosItemPreview from './PosItemPreview.vue';
+import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
@@ -70,8 +68,68 @@ const handleEsc = (e) => {
     return;
   exitConfirmVisible.value = true;
 };
-onMounted(() => window.addEventListener('keydown', handleEsc));
-onBeforeUnmount(() => window.removeEventListener('keydown', handleEsc));
+const handleGlobalKeys = (e) => {
+  if (e.key === 'Escape') {
+    handleEsc(e);
+    return;
+  }
+  if (document.querySelector('.erp-modal-content')) return;
+
+  const active = document.activeElement;
+  const isInput =
+    active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
+
+  // F5 必须拦住，避免刷新丢失当前批发订单。
+  if (e.key === 'F5') {
+    e.preventDefault();
+    return;
+  }
+
+  if (e.ctrlKey && e.key === 'Enter') {
+    e.preventDefault();
+    submit();
+    return;
+  }
+
+  if (e.key === 'F1') {
+    e.preventDefault();
+    emit('open-help');
+    return;
+  }
+
+  if (e.key === 'F2' || e.key === '/') {
+    if (e.key === '/' && isInput) return;
+    e.preventDefault();
+    focusSearch();
+    return;
+  }
+
+  if (e.key === 'F3') {
+    e.preventDefault();
+    openClientPicker();
+    return;
+  }
+
+  if (e.key === 'F6') {
+    e.preventDefault();
+    emit('open-history');
+    return;
+  }
+
+  if (e.key === 'F7') {
+    e.preventDefault();
+    emit('open-overdue');
+    return;
+  }
+
+  if (e.key === 'F9') {
+    e.preventDefault();
+    submit();
+    return;
+  }
+};
+onMounted(() => window.addEventListener('keydown', handleGlobalKeys));
+onBeforeUnmount(() => window.removeEventListener('keydown', handleGlobalKeys));
 
 /* ───────── 本地购物车（与 POS 购物车互不干扰）───────── */
 const cartItems = ref([]);
@@ -81,6 +139,14 @@ const selectedItem = computed(() => {
   const item = cartItems.value[selectedIndex.value];
   return item && item.oem ? item : null;
 });
+const cartUnitCount = computed(() =>
+  cartItems.value.reduce(
+    (sum, item) =>
+      sum +
+      (Number(item.base_quantity) || Number(item.quantity) || 0),
+    0,
+  ),
+);
 
 const selectWholesaleItem = (index) => {
   selectedIndex.value = index;
@@ -95,10 +161,12 @@ watch(
 );
 
 const handleUpdateCart = (items) => {
-  cartItems.value = items.map((row) => {
+  const normalized = items.map((row) => {
     const part = props.partsList.find((p) => p.oem === row.oem) || {};
     return { ...row, brand: row.brand || part.brand || 'GENERAL' };
   });
+  // 原地替换，保持数组引用，避免表格每次改单元格都重建、丢焦点。
+  cartItems.value.splice(0, cartItems.value.length, ...normalized);
 };
 
 /* ───────── 商品搜索（与 POS 一致，仅此一个入口）───────── */
@@ -106,6 +174,20 @@ const productQuery = ref('');
 const productOpen = ref(false);
 const productIndex = ref(0);
 const posTopBarRef = ref(null);
+const cartTableRef = ref(null);
+
+const focusSearch = () =>
+  nextTick(() => {
+    if (cartTableRef.value?.focusFirstEmptyCode) {
+      cartTableRef.value.focusFirstEmptyCode();
+    } else {
+      posTopBarRef.value?.focusSearch();
+    }
+  });
+
+const handleStockError = (part) => {
+  notify(`Sin stock: ${part?.oem || ''}`);
+};
 
 watch(productQuery, (value) => {
   if (value.trim()) productOpen.value = true;
@@ -190,7 +272,7 @@ const addWholesaleProduct = (part) => {
   productQuery.value = '';
   productOpen.value = false;
   productIndex.value = 0;
-  nextTick(() => posTopBarRef.value?.focusSearch());
+  nextTick(() => cartTableRef.value?.focusNextEmptyCode?.());
 };
 
 const handleProductKeydown = (e) => {
@@ -198,6 +280,25 @@ const handleProductKeydown = (e) => {
     if (e.key === 'Escape') {
       productQuery.value = '';
       productOpen.value = false;
+    }
+    if (
+      e.key === 'Tab' &&
+      !e.shiftKey &&
+      !productQuery.value.trim() &&
+      cartItems.value.length
+    ) {
+      e.preventDefault();
+      selectedIndex.value = cartItems.value.length - 1;
+      nextTick(() => cartTableRef.value?.focusLastQty());
+    }
+    if (
+      e.key === 'ArrowDown' &&
+      !productQuery.value.trim() &&
+      cartItems.value.length
+    ) {
+      e.preventDefault();
+      selectedIndex.value = 0;
+      nextTick(() => cartTableRef.value?.focusFirstQty());
     }
     return;
   }
@@ -398,6 +499,9 @@ const submit = async () => {
     <!-- 顶栏：与收银台共用同一套结构、按钮和尺寸 -->
     <PosHeader
       mode="wholesale"
+      :quoteClientName="client?.name || ''"
+      :selectedClientDetails="client"
+      @open-client-modal="openClientPicker"
       :t="t"
       :currentUser="currentUser"
       :heldOrders="heldOrders"
@@ -416,52 +520,6 @@ const submit = async () => {
       @confirm-exit="requestExit"
     />
 
-    <!-- 客户选择在左，商品搜索在右；整组宽度与商品明细框一致 -->
-    <PosTopBar
-      ref="posTopBarRef"
-      v-model="productQuery"
-      :quoteClientName="client?.name || ''"
-      :selectedClientDetails="client"
-      :t="t"
-      asideWidthClass="w-[25%]"
-      @search-keydown="handleProductKeydown"
-      @open-client-modal="openClientPicker"
-    >
-      <template #search-results>
-        <div
-          v-if="productOpen && productQuery.trim()"
-          class="absolute left-0 right-0 top-[calc(100%+4px)] z-[60] overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
-        >
-          <button
-            v-for="(part, idx) in productResults"
-            :key="part.id || part.oem"
-            type="button"
-            class="flex w-full items-center gap-3 border-b border-line/50 px-4 py-2.5 text-left transition-colors last:border-0"
-            :class="idx === productIndex ? 'bg-accent/10' : 'hover:bg-surface-raised'"
-            @mousedown.prevent
-            @click="addWholesaleProduct(part)"
-          >
-            <span class="font-mono text-[11px] font-black text-accent">{{ part.oem }}</span>
-            <span class="min-w-0 flex-1 truncate text-xs font-bold text-primary">{{ part.name }}</span>
-            <span class="font-mono text-[11px] font-bold text-muted">Stock {{ part.stock ?? 0 }}</span>
-            <span class="font-mono text-xs font-black text-success">{{ formatMoney(pickPrice(part, client?.client_type || 'Mayorista')) }}</span>
-          </button>
-          <div class="flex items-center justify-between bg-surface-raised px-4 py-1.5 text-[10px] font-bold text-muted">
-            <span>{{ productResults.length }} {{ $tv('Resultados') }}</span>
-            <span>↑↓ {{ $tv('Moverse') }} · Enter {{ $tv('Agregar') }} · Esc {{ $tv('Cerrar') }}</span>
-          </div>
-        </div>
-      </template>
-
-      <template #aside>
-        <PosCartSummary
-          :count="cartItems.length"
-          :label="cartItems.length === 1 ? $tv('artículo') : $tv('artículos')"
-          tone="mayor"
-        />
-      </template>
-    </PosTopBar>
-
     <PosClientPicker
       v-model:visible="clientPickerVisible"
       :clients="clientsSource"
@@ -471,10 +529,10 @@ const submit = async () => {
       @clear="clearClient"
     />
 
-    <div class="flex-1 min-h-0 flex overflow-hidden p-2 gap-2">
-      <!-- 明细：与收银台同一边框、同一表格 -->
+    <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
         <PosCartTable
+          ref="cartTableRef"
           :cartItems="cartItems"
           :partsList="partsList"
           :clientType="client?.client_type || 'Mayorista'"
@@ -482,30 +540,28 @@ const submit = async () => {
           :showDiscount="true"
           @update-cart="handleUpdateCart"
           @select-item="selectWholesaleItem"
+          @stock-error="handleStockError"
+          @request-search="focusSearch"
+          @request-checkout="submit"
           @duplicate-error="notify"
         />
-      </div>
-
-      <!-- 右侧商品预览与总额：与收银台同一组件、同一布局 -->
-      <aside class="w-[25%] min-h-0 flex flex-col shrink-0 relative h-full overflow-hidden">
-        <PosItemPreview
-          :activeItem="selectedItem"
+        <PosGridFooter
+          mode="mayor"
+          :item="selectedItem"
+          :itemCount="cartItems.length"
+          :totalUnits="cartUnitCount"
           priceLabel="Precio al mayor"
-          priceTone="mayor"
-          :unitPrice="Number(selectedItem?.price || 0)"
           :totalBase="baseUsd"
           :totalTax="taxUsd"
           :totalUsd="totalUsd"
-          :hasItems="cartItems.length > 0"
-          :checkoutLabel="submitting ? 'Creando…' : 'Confirmar pedido a crédito'"
+          :hasItems="cartItems.length > 0 && Boolean(client)"
+          :checkoutLabel="submitting ? 'Creando…' : (client ? 'Confirmar pedido a crédito' : 'Seleccione cliente')"
           checkoutVariant="wholesale"
           :checkoutLoading="submitting"
-          :showCheckoutShortcut="false"
-          :emptyTitle="$tv('Seleccione una línea')"
-          :emptyHint="$tv('Seleccione un producto del pedido para ver la foto.')"
+          shortcutLabel="Ctrl+Enter"
           @checkout="submit"
         />
-      </aside>
+      </div>
     </div>
 
     <!-- toast -->

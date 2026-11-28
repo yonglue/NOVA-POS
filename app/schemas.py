@@ -252,6 +252,15 @@ class ShiftClosePayload(BaseModel):
     notes: str = ""
 
 
+class DailyCashClosePayload(BaseModel):
+    """极简每日关账：只盘钱箱里的美元和玻利瓦尔现金。"""
+
+    actual_cash_usd: NonNegativeMoney = Decimal("0.00")
+    actual_cash_bs: NonNegativeMoney = Decimal("0.00")
+    difference_reason: str = ""
+    notes: str = ""
+
+
 class CashRegisterCreatePayload(BaseModel):
     operator: str = "Elias"
     bcv_rate_snapshot: RateType = Decimal("0.0000")

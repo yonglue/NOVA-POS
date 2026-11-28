@@ -2,7 +2,6 @@
 <script setup>
 import { computed, ref, onMounted, nextTick } from "vue";
 import {
-  ArrowLeft,
   Banknote,
   CreditCard,
   Smartphone,
@@ -113,17 +112,9 @@ const money = (usd, opts = {}) =>
     <!-- 顶部总额 + 显示币种 -->
     <div class="shrink-0 border-b border-line/70 px-4 pb-3 pt-3">
       <div class="mb-2 flex items-center justify-between gap-3">
-        <button
-          type="button"
-          class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-black uppercase tracking-wider text-muted transition-colors hover:bg-surface-raised hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
-          :title="$tv('Volver al detalle')"
-          :disabled="isProcessingCheckout || isSubmitting"
-          data-testid="pos-payment-back"
-          @click="$emit('close')"
-        >
-          <ArrowLeft :size="14" />
-          {{ $tv("Volver") }}
-        </button>
+        <div class="inline-flex h-7 shrink-0 items-center rounded-md px-1.5 text-[10px] font-black uppercase tracking-wider text-muted">
+          {{ $tv("Cobrar") }}
+        </div>
         <div class="grid w-[132px] shrink-0 grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5">
           <button
             type="button"

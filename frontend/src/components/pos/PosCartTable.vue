@@ -1,207 +1,362 @@
 <template>
-  <div ref="containerRef" @scroll.passive="handleScroll" :class="{ 'is-scrolling': isScrolling }" class="flex-1 flex flex-col overflow-y-auto overflow-x-hidden bg-surface rounded-xl border border-line relative custom-scrollbar w-full">
-    <table v-if="displayRows.length" data-testid="cart-table" class="w-full text-left border-collapse table-fixed" style="min-width: 720px;">
-      <thead class="sticky top-0 bg-surface-muted z-10 shadow-sm">
-        <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider">
-          <th class="px-1 w-[36px] text-center">#</th>
-          <th class="px-1 w-[150px] text-left">{{ $tv('Código') }}</th>
-          <th class=" px-1 text-left">{{ $tv('PRODUCTO') }}</th>
-          <th v-if="showDiscount" class="px-1 w-[64px] text-center">%</th>
-          <th class="px-1 w-[90px] text-center">{{ $tv('PRECIO') }}</th>
-          <th class="px-1 w-[70px] text-center">{{ $tv('CANT.') }}</th>
-          <th class="px-1 w-[72px] text-center">{{ $tv('UNIDAD') }}</th>
-          <th class="px-1 w-[90px] text-right pr-3">{{ $tv('SUBTOTAL') }}</th>
-          <th class="pl-1 pr-2 w-[52px] text-center">{{ $tv('ACCIÓN') }}</th>
+  <div
+    ref="containerRef"
+    @scroll.passive="handleScroll"
+    :class="{ 'is-scrolling': isScrolling }"
+    class="flex-1 flex flex-col overflow-y-auto overflow-x-auto bg-surface rounded-xl border border-line relative custom-scrollbar w-full"
+  >
+    <!--
+      成品行为像一张“可编辑的发票明细纸”：
+      空白行永远铺满可视区，每行第一列就是扫码/搜索入口。
+    -->
+    <table
+      data-testid="cart-table"
+      class="h-full w-full text-left border-collapse table-fixed"
+      style="min-width: 1200px"
+    >
+      <thead class="sticky top-0 bg-surface-muted z-20">
+        <tr class="border-b border-line text-secondary text-[11px] font-extrabold uppercase tracking-wider h-[40px]">
+          <th class="w-[56px] px-2 text-center">#</th>
+          <th class="w-[180px] px-2 text-left">{{ $tv('Código') }}</th>
+          <th class="px-2 text-left">{{ $tv('Producto') }}</th>
+          <th class="w-[100px] px-2 text-center">{{ $tv('Stock') }}</th>
+          <th class="w-[100px] px-2 text-center">{{ $tv('Cant.') }}</th>
+          <th class="w-[200px] px-2 text-center">{{ $tv('Unidad') }}</th>
+          <th class="w-[145px] px-2 text-center">{{ $tv('Precio') }}</th>
+          <th class="w-[175px] px-3 text-right">{{ $tv('Subtotal') }}</th>
+          <th class="w-[48px] px-1 text-center">
+            <span class="sr-only">{{ $tv('Acciones') }}</span>
+          </th>
         </tr>
       </thead>
       <tbody class="text-sm font-medium">
         <tr
           v-for="(row, index) in displayRows"
           :key="row._key"
-          @click="selectRow(index)"
-          @focusin="selectRow(index)"
+          :data-row-index="index"
           :class="[
-            'border-b border-line/40 transition-colors cursor-pointer h-[48px]',
-            selectedCartIndex === index ? 'bg-accent/5 border-l-2 border-accent' : 'hover:bg-surface-raised/50 border-l-2 border-transparent'
+            'pos-line-row border-b border-line/40 transition-colors',
+            index % 2 === 1 ? 'pos-line-even' : '',
+            row.oem && cartIndexFor(row) === selectedCartIndex
+              ? 'bg-accent/5'
+              : 'hover:bg-accent/[0.03]',
           ]"
+          @click="handleRowClick(row, index)"
         >
-          <td class=" px-1 text-center text-muted text-xs font-mono">{{ index + 1 }}</td>
-          
-          <!-- OEM -->
-          <td class="px-1">
-            <span class="block truncate px-2 font-mono font-bold uppercase text-primary" :title="row.oem">
+          <td class="px-2 text-center text-muted text-[12px] font-mono">
+            {{ index + 1 }}
+          </td>
+
+          <!-- 商品号码：独立输入框 -->
+          <td class="px-2">
+            <button
+              v-if="row.oem"
+              :ref="(el) => setCodeButtonRef(row._key, el)"
+              type="button"
+              class="field-box h-[34px] w-full text-left outline-none px-2 font-mono font-bold uppercase text-primary truncate"
+              @click.stop="selectFilledRow(row)"
+              @keydown="handleFilledCodeKeydown($event, row)"
+            >
               {{ row.oem }}
+            </button>
+            <div v-else class="relative">
+              <Search :size="14" class="absolute left-2 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+              <input
+                :ref="(el) => setCodeInputRef(row._key, el)"
+                v-model="row._codeQuery"
+                type="text"
+                :data-testid="index === firstEmptyIndex ? 'pos-search-input' : null"
+                :placeholder="$tv('Buscar código...')"
+                autocomplete="off"
+                spellcheck="false"
+                class="field-box h-[34px] w-full outline-none pl-7 pr-2 text-[13px] font-semibold text-primary placeholder:text-muted placeholder:font-medium"
+                @focus="handleSearchFocus(row, 'code', $event)"
+                @input="handleSearchInput(row, 'code', $event)"
+                @blur="handleSearchBlur(row, 'code')"
+                @keydown="handleSearchKeydown($event, row, index, 'code')"
+              />
+            </div>
+          </td>
+
+          <!-- 商品介绍：独立输入框 -->
+          <td class="px-2">
+            <div v-if="row.oem" class="group relative">
+              <button
+                type="button"
+                class="field-box h-[34px] w-full text-left outline-none px-2 flex items-center text-[12px] leading-[14px] tracking-tight text-primary"
+                :title="row.name"
+                @click.stop="selectFilledRow(row)"
+                @keydown="handleFilledCodeKeydown($event, row)"
+              >
+                <span class="line-clamp-2 w-full">{{ row.name }}</span>
+              </button>
+            </div>
+            <div v-else class="relative">
+              <input
+                :ref="(el) => setDescInputRef(row._key, el)"
+                v-model="row._descQuery"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                class="field-box h-[34px] w-full outline-none px-2 text-[13px] text-primary placeholder:text-muted placeholder:font-medium"
+                @focus="handleSearchFocus(row, 'desc', $event)"
+                @input="handleSearchInput(row, 'desc', $event)"
+                @blur="handleSearchBlur(row, 'desc')"
+                @keydown="handleSearchKeydown($event, row, index, 'desc')"
+              />
+            </div>
+          </td>
+
+          <td class="px-2 text-center">
+            <span v-if="row.oem" class="font-mono text-[12px] font-bold" :class="isLowStock(row) ? 'text-danger' : 'text-secondary'">
+              {{ row.stock ?? 0 }}
             </span>
+            <span v-else class="font-mono text-[12px] text-muted/60">–</span>
           </td>
 
-          <!-- 产品名称 -->
-          <td class=" px-1 text-primary truncate text-sm" :title="row.name">
-            {{ row.name }}
-          </td>
-
-          <!-- 折扣 %（批发） -->
-          <td v-if="showDiscount" class=" px-1 text-center">
+          <td class="px-2 text-center">
             <input
               v-if="row.oem"
-              v-model.number="row.discount_percent"
-              @change="applyDiscount(index)"
-              type="number"
-              min="0"
-              max="100"
-              step="1"
-              class="w-full bg-transparent text-center font-mono text-xs text-warning outline-none border-0 focus:ring-0 p-0 no-spinner"
-              :title="$tv('Descuento por línea')"
-            />
-            <span v-else class="text-muted font-mono text-xs">-</span>
-          </td>
-
-          <!-- 单价 -->
-          <td class=" px-1 text-center">
-            <input
-              v-if="row.oem"
-              v-model.number="row.price"
-              @change="updatePrice(index)"
-              type="number"
-              step="0.01"
-              class="w-full bg-transparent text-center font-mono font-bold text-primary outline-none border-0 focus:ring-0 p-0 text-sm"
-            />
-            <span v-else class="text-primary font-mono text-sm opacity-50">-</span>
-          </td>
-          
-          <!-- 数量 -->
-          <td class=" px-1 text-center">
-            <input
-              v-if="row.oem"
+              :ref="(el) => setCellRef(`${row._key}:qty`, el)"
               v-model.number="row.quantity"
-              @change="updateQty(index)"
+              @focusin="emitSelect(row)"
+              @focus="$event.target.select()"
+              @change="commitRow(row)"
+              @keydown="handleCellKeydown($event, row, 'qty')"
               type="number"
               min="1"
-              class="w-full bg-transparent text-center font-mono font-bold text-primary outline-none border-0 focus:ring-0 p-0 text-sm no-spinner"
+              step="1"
+              class="cell-input w-full bg-transparent text-center font-mono font-black text-primary outline-none border-0 p-0 text-sm no-spinner"
             />
-            <span v-else class="text-primary font-mono text-sm opacity-50">-</span>
+            <span v-else class="font-mono text-sm text-muted/60">1</span>
           </td>
-          
-          <!-- 单位 -->
-          <td class=" px-1 text-center relative" @click.stop>
-            <!-- 下拉选择框（隐藏原生箭头，纯文字展示） -->
-            <select
-              v-if="row.oem && hasPackagingUnit(row)"
-              v-model="row.unit_code"
-              @change="changeUnit(index)"
-              class="w-full bg-transparent text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none hover:text-accent transition-colors"
-            >
-              <option value="base" class="bg-surface text-primary">{{ baseUnitLabel(row) }}</option>
-              <option :value="boxUnitCode(row)" class="bg-surface text-primary">{{ packagingUnitLabel(row) }}</option>
-            </select>
-            
-            <!-- 基础单位（不可选） -->
-            <span v-else-if="row.oem" class="text-xs font-bold text-primary">
+
+          <td class="px-2 text-center">
+            <div v-if="row.oem && hasPackagingUnit(row)" class="relative">
+              <select
+                :ref="(el) => setCellRef(`${row._key}:unit`, el)"
+                v-model="row.unit_code"
+                @focusin="emitSelect(row)"
+                @change="changeUnit(row)"
+                @keydown="handleCellKeydown($event, row, 'unit')"
+                class="cell-input w-full bg-transparent border-0 text-center font-bold text-xs text-primary outline-none cursor-pointer appearance-none pr-5"
+              >
+                <option value="base" class="bg-surface text-primary">{{ baseUnitLabel(row) }}</option>
+                <option :value="boxUnitCode(row)" class="bg-surface text-primary">{{ packagingUnitLabel(row) }}</option>
+              </select>
+              <ChevronDown :size="13" class="absolute right-1 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+            </div>
+            <span v-else-if="row.oem" class="inline-flex items-center justify-center gap-1 text-xs font-bold text-primary">
               {{ baseUnitLabel(row) }}
+              <ChevronDown :size="12" class="text-muted/50" />
             </span>
-            
-            <!-- 空行 -->
-            <span v-else class="text-primary font-mono text-sm opacity-50">-</span>
+            <span v-else class="inline-flex items-center justify-center gap-1 text-xs font-semibold text-muted">
+              {{ $tv('Unidad') }}
+              <ChevronDown :size="12" class="text-muted/50" />
+            </span>
           </td>
-          
-          <!-- 小计 -->
-          <td class=" px-1 text-right font-mono font-bold text-primary text-sm pr-4">
-            {{ row.price ? `$ ${formatMoney(row.price * row.quantity, { withSymbol: false })}` : '-' }}
-          </td>
-          
-          <!-- 删除 -->
-          <td class=" px-1 text-center">
-            <AppButton
+
+          <td class="px-2 text-center">
+            <input
               v-if="row.oem"
-              variant="danger-soft"
-              size="sm"
-              icon-only
-              :icon="Trash2"
-              :tooltip="$tv('Quitar producto')"
-              @click.stop="removeRow(index)"
+              :ref="(el) => setCellRef(`${row._key}:price`, el)"
+              v-model.number="row.price"
+              @focusin="emitSelect(row)"
+              @focus="$event.target.select()"
+              @change="commitRow(row)"
+              @keydown="handleCellKeydown($event, row, 'price')"
+              type="number"
+              min="0"
+              step="0.01"
+              class="cell-input w-full bg-transparent text-center font-mono font-bold text-primary outline-none border-0 p-0 text-sm no-spinner"
             />
+            <span v-else class="font-mono text-sm text-muted/60">0</span>
+          </td>
+
+          <td class="px-3 text-right">
+            <span v-if="row.oem" class="font-mono font-bold text-primary text-[13px]">
+              $ {{ formatMoney(lineTotal(row), { withSymbol: false }) }}
+            </span>
+            <span v-else class="font-mono text-sm text-muted/50">–</span>
+          </td>
+
+          <!-- 行操作：固定在最右侧 -->
+          <td class="px-1 text-center">
+            <button
+              v-if="row.oem"
+              type="button"
+              data-testid="pos-line-delete"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-danger/50"
+              :title="$tv('Quitar producto') + ' · Ctrl + Delete'"
+              :aria-label="$tv('Quitar producto')"
+              @click.stop="clearRow(row)"
+            >
+              <Trash2 :size="16" />
+            </button>
           </td>
         </tr>
       </tbody>
     </table>
 
-    <div v-if="!cartItems.length" class="flex-1 px-6 py-8 flex flex-col items-center justify-center text-center select-none">
-      <div class="w-14 h-14 rounded-2xl bg-accent/10 text-accent flex items-center justify-center mb-4">
-        <ScanLine :size="28" />
+    <!-- 搜索候选：Teleport 到 body，避免被表格滚动容器裁切 -->
+    <Teleport to="body">
+      <div
+        v-if="activeSearchKey && activeSearchQuery"
+        ref="dropdownListRef"
+        :style="dropdownStyle"
+        data-testid="pos-search-results"
+        class="fixed z-[95] max-h-[320px] overflow-y-auto rounded-xl border border-line bg-surface shadow-2xl custom-scrollbar"
+      >
+        <button
+          v-for="(part, resultIndex) in searchResults"
+          :key="part.id ?? `${part.oem}-${resultIndex}`"
+          type="button"
+          class="search-item w-full px-3 py-2.5 text-left flex items-start justify-between gap-4 border-b border-line/40 last:border-b-0 transition-colors"
+          :class="resultIndex === activeSearchIndex ? 'bg-accent/10' : 'hover:bg-accent/5'"
+          @mousedown.prevent
+          @click="choosePart(part, 'qty')"
+          @mouseenter="activeSearchIndex = resultIndex"
+        >
+          <span class="min-w-0">
+            <span class="block font-mono font-bold text-[13px] text-primary truncate">{{ part.oem }}</span>
+            <span class="block text-[11px] text-secondary truncate mt-0.5">{{ part.name }}</span>
+          </span>
+          <span class="shrink-0 text-right">
+            <span class="block font-mono text-[11px] font-bold text-primary">{{ formatMoney(pickPrice(part, clientType)) }}</span>
+            <span class="block text-[10px] font-semibold mt-0.5" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
+              Stock {{ part.stock ?? 0 }}
+            </span>
+          </span>
+        </button>
+        <div v-if="!searchResults.length" class="px-3 py-3 text-xs text-muted">
+          {{ $tv('Sin resultados') }}
+        </div>
+        <div class="px-3 py-1.5 text-[10px] font-semibold text-muted border-t border-line/40 bg-surface-raised/60">
+          ↑↓ {{ $tv('Seleccionar') }} · Enter {{ $tv('Agregar') }} · Tab {{ $tv('Cantidad') }}
+        </div>
       </div>
-      <p class="text-sm font-black text-primary">{{ $tv('Busque un producto para comenzar') }}</p>
-      <p class="text-xs text-muted font-medium mt-1 max-w-md">{{ $tv('Use el buscador de arriba o escanee el código de barras.') }}</p>
-      <div class="flex flex-wrap items-center justify-center gap-2 mt-4">
-        <span class="px-2.5 py-1 rounded-md bg-surface-raised border border-line text-[10px] font-bold text-secondary">F2 / {{ $tv('Buscar') }}</span>
-        <span class="px-2.5 py-1 rounded-md bg-surface-raised border border-line text-[10px] font-bold text-secondary">Enter {{ $tv('Agregar') }}</span>
-        <span class="px-2.5 py-1 rounded-md bg-surface-raised border border-line text-[10px] font-bold text-secondary">F3 {{ $tv('Cliente') }}</span>
-      </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onUnmounted } from "vue";
-import { ScanLine, Trash2 } from "lucide-vue-next";
-import AppButton from "../ui/AppButton.vue";
-import { formatMoney, toMoney } from "../../utils/money";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { ChevronDown, Search, Trash2 } from "lucide-vue-next";
+import { formatMoney } from "../../utils/money";
+import { pickPrice } from "../../utils/pricing";
+import { filterBySmartSearch } from "../../utils/searchUtils";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
   partsList: { type: Array, required: true },
   clientType: { type: String, default: "Regular" },
   selectedCartIndex: { type: Number, default: -1 },
-  // 批发开单：显示行折扣列（POS 快速收银保持不显示）
+  // 兼容旧调用；新版网格按图去掉折扣列，折扣值仍原样保留在购物车里。
   showDiscount: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["select-item", "update-cart", "duplicate-error"]);
+const emit = defineEmits([
+  "select-item",
+  "update-cart",
+  "duplicate-error",
+  "stock-error",
+  "request-search",
+  "request-checkout",
+]);
+
+const MIN_ROWS = 12;
+const MAX_ROWS = 12;
+const ROW_HEIGHT = 52;
+const HEADER_HEIGHT = 40;
+
+const containerRef = ref(null);
+const viewportRows = ref(MIN_ROWS);
+const displayRows = ref([]);
+const codeInputs = new Map();
+const descInputs = new Map();
+const codeButtons = new Map();
+const cellRefs = new Map();
+const activeSearchKey = ref(null);
+const activeSearchField = ref("code");
+const activeSearchIndex = ref(0);
+const searchFocusToken = ref(0);
+const dropdownPos = ref({ top: 0, left: 0, width: 560 });
+const dropdownListRef = ref(null);
+const isScrolling = ref(false);
+
+let scrollTimer = null;
+let suppressSync = false;
+let suppressTimer = null;
+
+const randomKey = () =>
+  `line-${Date.now()}-${Math.random().toString(16).slice(2, 9)}`;
+
+const blankRow = (key = randomKey()) => ({
+  _key: key,
+  _codeQuery: "",
+  _descQuery: "",
+  oem: "",
+  id: null,
+  name: "",
+  brand: "GENERAL",
+  stock: 0,
+  price: 0,
+  base_price: 0,
+  packaging_price: 0,
+  cost_price: 0,
+  image_url: "",
+  tax_rate: 0.16,
+  quantity: 1,
+  unit_code: "base",
+  base_quantity: 1,
+  base_unit: "Unidad",
+  packaging_unit: "",
+  packaging_qty: 1,
+  units: [],
+  has_any_units: false,
+  discount_percent: 0,
+});
 
 const rowFromItem = (item) => ({
+  ...blankRow(),
   ...item,
+  _key: randomKey(),
+  _codeQuery: "",
+  _descQuery: "",
+  quantity: Math.max(1, Math.trunc(Number(item.quantity) || 1)),
+  price: Number(item.price) || 0,
   discount_percent: Number(item.discount_percent) || 0,
-  _key: Date.now() + Math.random(),
 });
 
-const displayRows = ref(props.cartItems.map(rowFromItem));
-const containerRef = ref(null);
-
-const rowMatchesItem = (row, item) =>
-  row.oem &&
-  ((row.id != null && item.id != null && row.id === item.id) ||
-    (row.oem === item.oem && (row.brand || "GENERAL") === (item.brand || "GENERAL")));
-
-const syncRowsFromCart = () => {
-  const cart = props.cartItems || [];
-  const rows = displayRows.value;
-  // 更新已存在行的数量 / 价格 / 单位，不打断正在输入的行。
-  for (const item of cart) {
-    const row = rows.find((r) => rowMatchesItem(r, item));
-    if (!row) continue;
-    row.quantity = item.quantity;
-    row.price = item.price;
-    row.unit_code = item.unit_code;
-    row.base_quantity = item.base_quantity;
-    row.discount_percent = Number(item.discount_percent) || 0;
-  }
-  // 外部（顶部搜索、恢复挂单等）新增的商品补进表格。
-  for (const item of cart) {
-    if (rows.some((r) => rowMatchesItem(r, item))) continue;
-    rows.push(rowFromItem(item));
-  }
-};
-
-watch(() => props.cartItems.length, (newLen) => {
-  if (newLen === 0) {
-    displayRows.value = [];
-    return;
-  }
-  syncRowsFromCart();
-});
-
-watch(
-  () => props.cartItems.map((i) => `${i.oem}|${i.quantity}|${i.price}|${i.unit_code}|${i.base_quantity}`).join(";"),
-  () => syncRowsFromCart(),
+const actualRows = computed(() => displayRows.value.filter((row) => row.oem));
+const firstEmptyIndex = computed(() =>
+  displayRows.value.findIndex((row) => !row.oem),
 );
+const activeRow = computed(() =>
+  displayRows.value.find((row) => row._key === activeSearchKey.value) || null,
+);
+const activeSearchQuery = computed(() => {
+  const row = activeRow.value;
+  if (!row) return "";
+  return String(
+    activeSearchField.value === "desc" ? row._descQuery : row._codeQuery
+  ).trim();
+});
+
+const searchResults = computed(() => {
+  if (!activeSearchQuery.value) return [];
+  const fields =
+    activeSearchField.value === "desc"
+      ? ["name", "brand", "oem"]
+      : ["oem", "barcode", "cross_references", "name"];
+  return filterBySmartSearch(props.partsList, activeSearchQuery.value, fields, 12);
+});
+
+const dropdownStyle = computed(() => ({
+  top: `${dropdownPos.value.top}px`,
+  left: `${dropdownPos.value.left}px`,
+  width: `${dropdownPos.value.width}px`,
+}));
 
 const FMCG_BASE_FALLBACK = "Unidad";
 const FMCG_BOX_FALLBACK = "Caja";
@@ -211,24 +366,10 @@ const fmcgUnit = (row, isBase) => {
   return units.find((unit) => Boolean(unit.is_base) === isBase);
 };
 
-const packagingQtyFor = (part) => {
-  const boxUnit = Array.isArray(part?.units)
-    ? part.units.find((unit) => !unit.is_base)
-    : null;
-  return Math.max(
-    1,
-    Math.trunc(Number(boxUnit?.qty_per_base ?? part?.packaging_qty) || 1),
-  );
-};
-
 const baseUnitLabel = (row) => {
   const fmcgBase = fmcgUnit(row, true);
   const raw = String(fmcgBase?.name || row?.base_unit || "").trim();
-  const packaging = String(
-    fmcgUnit(row, false)?.name || row?.packaging_unit || "",
-  ).trim();
-  // 数据里 base_unit 和 packaging_unit 同为 "Caja" 时，两个 option 会重名；
-  // 此时基础单位显示 Unidad，避免下拉框看起来只有包装单位。
+  const packaging = String(fmcgUnit(row, false)?.name || row?.packaging_unit || "").trim();
   if (!raw || raw === "↑" || raw === packaging) return FMCG_BASE_FALLBACK;
   return raw;
 };
@@ -246,121 +387,758 @@ const hasPackagingUnit = (row) =>
   Boolean(row?.packaging_unit && row.packaging_unit !== "↑") ||
   (Array.isArray(row?.units) && row.units.some((unit) => !unit.is_base));
 
-const selectRow = (index) => {
-  if (displayRows.value[index]?.oem) emit("select-item", index);
+const packagingQtyFor = (part) => {
+  const boxUnit = Array.isArray(part?.units)
+    ? part.units.find((unit) => !unit.is_base)
+    : null;
+  return Math.max(
+    1,
+    Math.trunc(Number(boxUnit?.qty_per_base ?? part?.packaging_qty) || 1),
+  );
 };
 
-const toggleUnit = (index) => {
-  const row = displayRows.value[index];
-  if (!row || !row.oem || !hasPackagingUnit(row)) return;
-
-  row.unit_code = row.unit_code === "base" ? boxUnitCode(row) : "base";
-  row.price =
-    row.unit_code === "base" ? row.base_price : row.packaging_price;
-
-  if (props.showDiscount) applyDiscount(index);
-  emit("update-cart", displayRows.value.filter(r => r.oem));
+const isLowStock = (row) => {
+  const available = Number(row?.stock ?? 0);
+  const needed = Number(row?.base_quantity ?? row?.quantity ?? 0);
+  return needed > 0 && needed > available;
 };
 
-const changeUnit = (index) => {
+const lineTotal = (row) => Number(row?.price || 0) * Number(row?.quantity || 0);
+
+const setCodeInputRef = (key, el) => {
+  if (el) codeInputs.set(key, el);
+  else codeInputs.delete(key);
+};
+const setDescInputRef = (key, el) => {
+  if (el) descInputs.set(key, el);
+  else descInputs.delete(key);
+};
+const setCodeButtonRef = (key, el) => {
+  if (el) codeButtons.set(key, el);
+  else codeButtons.delete(key);
+};
+const setCellRef = (key, el) => {
+  if (el) cellRefs.set(key, el);
+  else cellRefs.delete(key);
+};
+
+const cartIndexFor = (row) => actualRows.value.indexOf(row);
+
+const emitSelect = (row) => {
+  emit("select-item", cartIndexFor(row));
+};
+
+const cleanRow = (row) => {
+  const { _key, _codeQuery, _descQuery, ...rest } = row;
+  return rest;
+};
+
+const emitCart = () => {
+  suppressSync = true;
+  emit("update-cart", actualRows.value.map(cleanRow));
+  if (suppressTimer) clearTimeout(suppressTimer);
+  suppressTimer = setTimeout(() => {
+    suppressSync = false;
+    suppressTimer = null;
+  }, 0);
+};
+
+const ensureBlankRows = () => {
+  const target = Math.max(
+    MIN_ROWS,
+    viewportRows.value,
+    actualRows.value.length + 1,
+  );
+  while (displayRows.value.length < target) {
+    displayRows.value.push(blankRow());
+  }
+  while (
+    displayRows.value.length > target &&
+    !displayRows.value[displayRows.value.length - 1].oem
+  ) {
+    displayRows.value.pop();
+  }
+};
+
+const rebuildFromCart = () => {
+  closeSearch();
+  displayRows.value = (props.cartItems || []).map(rowFromItem);
+  ensureBlankRows();
+};
+
+const cartSignature = computed(() =>
+  (props.cartItems || [])
+    .map(
+      (item) =>
+        `${item.id ?? ""}|${item.oem}|${item.brand || ""}|${item.quantity}|${item.price}|${item.unit_code}|${item.base_quantity}|${item.discount_percent}`,
+    )
+    .join(";"),
+);
+
+watch(cartSignature, () => {
+  if (suppressSync) return;
+  rebuildFromCart();
+});
+
+const updateViewportRows = () => {
+  const height = Number(containerRef.value?.clientHeight || 0);
+  const usable = Math.max(0, height - HEADER_HEIGHT);
+  viewportRows.value = Math.min(
+    MAX_ROWS,
+    Math.max(MIN_ROWS, Math.floor(usable / ROW_HEIGHT) || MIN_ROWS),
+  );
+  ensureBlankRows();
+};
+
+/* ───────── 行内商品搜索 ───────── */
+
+const positionDropdown = (inputEl) => {
+  const rect = inputEl?.getBoundingClientRect?.();
+  if (!rect) return;
+  const width = Math.min(Math.max(rect.width, 560), 760, window.innerWidth - 24);
+  const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
+  let top = rect.bottom + 4;
+  if (top + 320 > window.innerHeight) {
+    top = Math.max(12, rect.top - 324);
+  }
+  dropdownPos.value = { top, left, width };
+};
+
+const activeSearchInput = () => {
+  const row = activeRow.value;
+  if (!row) return null;
+  return activeSearchField.value === "desc"
+    ? descInputs.get(row._key)
+    : codeInputs.get(row._key);
+};
+
+// 搜索结果使用 fixed 定位；表格滚动/横向拖动时要跟着当前输入框一起移动，
+// 而不是固定在视口某处。输入框滚出表格可视区时直接收起。
+const syncDropdownToInput = () => {
+  if (!activeSearchKey.value) return;
+  const input = activeSearchInput();
+  const container = containerRef.value;
+  if (!input || !container) {
+    closeSearch();
+    return;
+  }
+  const inputRect = input.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  const visibleTop = containerRect.top + HEADER_HEIGHT;
+  if (inputRect.top < visibleTop || inputRect.top > containerRect.bottom) {
+    closeSearch();
+    return;
+  }
+  positionDropdown(input);
+};
+
+const closeSearch = () => {
+  activeSearchKey.value = null;
+  activeSearchIndex.value = 0;
+  activeSearchField.value = "code";
+};
+
+const scrollActiveResultIntoView = () => {
+  nextTick(() => {
+    const list = dropdownListRef.value;
+    const item = list?.querySelectorAll(".search-item")[activeSearchIndex.value];
+    if (!list || !item) return;
+    const itemTop = item.offsetTop;
+    const itemBottom = itemTop + item.offsetHeight;
+    const viewTop = list.scrollTop;
+    const viewBottom = viewTop + list.clientHeight;
+    if (itemTop < viewTop) list.scrollTop = itemTop;
+    else if (itemBottom > viewBottom) list.scrollTop = itemBottom - list.clientHeight;
+  });
+};
+
+const handleSearchFocus = (row, field, event) => {
+  searchFocusToken.value += 1;
+  activeSearchKey.value = row._key;
+  activeSearchField.value = field;
+  activeSearchIndex.value = 0;
+  if (String(field === "desc" ? row._descQuery : row._codeQuery).trim()) {
+    positionDropdown(event.target);
+  }
+};
+
+const handleSearchInput = (row, field, event) => {
+  if (field === "desc") row._descQuery = event.target.value;
+  else row._codeQuery = event.target.value;
+  activeSearchKey.value = row._key;
+  activeSearchField.value = field;
+  activeSearchIndex.value = 0;
+  positionDropdown(event.target);
+  scrollActiveResultIntoView();
+};
+
+const handleSearchBlur = (row, field) => {
+  const token = searchFocusToken.value;
+  setTimeout(() => {
+    if (
+      token === searchFocusToken.value &&
+      activeSearchKey.value === row._key &&
+      activeSearchField.value === field
+    ) {
+      closeSearch();
+    }
+  }, 120);
+};
+
+const fillRowFromPart = (row, part) => {
+  const basePrice = Number(pickPrice(part, props.clientType)) || 0;
+  const packageQty = packagingQtyFor(part);
+  Object.assign(row, {
+    id: part.id ?? null,
+    oem: part.oem || "",
+    name: part.name || "",
+    brand: part.brand || "GENERAL",
+    stock: Number(part.stock) || 0,
+    price: basePrice,
+    base_price: basePrice,
+    packaging_price: basePrice * packageQty,
+    cost_price: Number(part.cost_price) || 0,
+    image_url: part.image_url || "",
+    tax_rate: part.tax_rate ?? 0.16,
+    quantity: 1,
+    unit_code: "base",
+    base_quantity: 1,
+    base_unit: part.base_unit || "Unidad",
+    packaging_unit: part.packaging_unit || "",
+    packaging_qty: packageQty,
+    units: Array.isArray(part.units) ? part.units : [],
+    has_any_units:
+      (Array.isArray(part.units) && part.units.length > 0) ||
+      Boolean(part.has_any_units),
+    discount_percent: 0,
+    _codeQuery: "",
+    _descQuery: "",
+  });
+};
+
+const partMatchesRow = (row, part) =>
+  row.oem &&
+  ((row.id != null && part.id != null && String(row.id) === String(part.id)) ||
+    (row.oem === part.oem &&
+      (row.brand || "GENERAL") === (part.brand || "GENERAL")));
+
+const focusNextBlankAfter = (row) => {
+  const currentIndex = displayRows.value.indexOf(row);
+  let nextIndex = displayRows.value.findIndex(
+    (candidate, index) => index > currentIndex && !candidate.oem,
+  );
+  if (nextIndex === -1) {
+    displayRows.value.push(blankRow());
+    nextIndex = displayRows.value.length - 1;
+  }
+  ensureBlankRows();
+  return nextIndex;
+};
+
+const choosePart = (part, focusMode = "next") => {
+  let row = activeRow.value;
+  if (!part || !row) return;
+  if (Number(part.stock) <= 0) {
+    emit("stock-error", part);
+    return;
+  }
+
+  // 不允许隔行录入：如果当前空白行前面还有空行，商品统一落到第一空白行
+  if (!row.oem) {
+    const firstEmpty = displayRows.value.findIndex((candidate) => !candidate.oem);
+    const currentIndex = displayRows.value.indexOf(row);
+    if (firstEmpty !== -1 && firstEmpty !== currentIndex) {
+      const codeQuery = row._codeQuery;
+      const descQuery = row._descQuery;
+      row._codeQuery = "";
+      row._descQuery = "";
+      row = displayRows.value[firstEmpty];
+      if (activeSearchField.value === "desc") row._descQuery = descQuery;
+      else row._codeQuery = codeQuery;
+      activeSearchKey.value = row._key;
+    }
+  }
+
+  const existing = displayRows.value.find((candidate) => partMatchesRow(candidate, part));
+  if (existing && existing !== row) {
+    existing.quantity = Math.max(1, Number(existing.quantity || 1) + 1);
+    commitRow(existing);
+    closeSearch();
+    emitSelect(existing);
+    const existingIndex = displayRows.value.indexOf(existing);
+    nextTick(() => {
+      if (focusMode === "qty") {
+        focusCell(existingIndex, "qty");
+        return;
+      }
+      const nextIndex = focusNextBlankAfter(existing);
+      focusCode(nextIndex);
+    });
+    return;
+  }
+
+  fillRowFromPart(row, part);
+  closeSearch();
+  emitCart();
+  emitSelect(row);
+  const rowIndex = displayRows.value.indexOf(row);
+  nextTick(() => {
+    if (focusMode === "qty") {
+      focusCell(rowIndex, "qty");
+      return;
+    }
+    const nextIndex = focusNextBlankAfter(row);
+    focusCode(nextIndex);
+  });
+};
+
+const handleSearchKeydown = (event, row, index, field) => {
+  if (event.ctrlKey && event.key === "Enter") {
+    event.preventDefault();
+    event.stopPropagation();
+    emit("request-checkout");
+    return;
+  }
+  if (event.ctrlKey && event.key === "Delete") {
+    event.preventDefault();
+    event.stopPropagation();
+    clearRow(row);
+    return;
+  }
+
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (searchResults.value.length) {
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      activeSearchIndex.value =
+        (activeSearchIndex.value + step + searchResults.value.length) %
+        searchResults.value.length;
+      scrollActiveResultIntoView();
+    } else if (field === "code") {
+      focusCode(index + (event.key === "ArrowDown" ? 1 : -1));
+    } else {
+      focusDesc(index + (event.key === "ArrowDown" ? 1 : -1));
+    }
+    return;
+  }
+
+  if (event.key === "Enter") {
+    event.preventDefault();
+    event.stopPropagation();
+    const part = searchResults.value[activeSearchIndex.value] || searchResults.value[0];
+    if (part) choosePart(part, "qty");
+    else if (field === "code") focusDesc(index);
+    return;
+  }
+
+  if (event.key === "Tab") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (activeSearchQuery.value && searchResults.value.length) {
+      const part = searchResults.value[activeSearchIndex.value] || searchResults.value[0];
+      choosePart(part, "qty");
+      return;
+    }
+    if (field === "code") {
+      if (event.shiftKey) focusCode(index - 1);
+      else focusDesc(index);
+    } else {
+      if (event.shiftKey) focusCode(index);
+      else focusCode(index + 1);
+    }
+    return;
+  }
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (field === "desc") row._descQuery = "";
+    else row._codeQuery = "";
+    closeSearch();
+  }
+};
+
+/* ───────── 单元格操作 ───────── */
+
+const focusCode = (index) => {
+  if (index < 0) index = 0;
+  // 固定 12 行：越过最后一行后回到第一行，不追加空白行
+  if (index >= displayRows.value.length) index = 0;
   const row = displayRows.value[index];
   if (!row) return;
+  nextTick(() => {
+    const el = row.oem ? codeButtons.get(row._key) : codeInputs.get(row._key);
+    el?.focus?.();
+    if (!row.oem && typeof el?.select === "function") el.select();
+  });
+};
 
-  // 非 base 都视为包装单位（FMCG code 可能是 "box"/"caja" 等）
+const focusDesc = (index) => {
+  if (index < 0) index = 0;
+  if (index >= displayRows.value.length) index = 0;
+  const row = displayRows.value[index];
+  if (!row) return;
+  if (row.oem) {
+    focusCode(index);
+    return;
+  }
+  nextTick(() => {
+    const el = descInputs.get(row._key);
+    el?.focus?.();
+    if (typeof el?.select === "function") el.select();
+  });
+};
+
+const focusCell = (rowIndex, col) => {
+  const row = displayRows.value[rowIndex];
+  if (!row) return;
+  if (!row.oem || col === "code") {
+    focusCode(rowIndex);
+    return;
+  }
+  const el = cellRefs.get(`${row._key}:${col}`);
+  if (!el) {
+    focusCode(rowIndex);
+    return;
+  }
+  nextTick(() => {
+    el.focus?.();
+    if (typeof el.select === "function") el.select();
+  });
+};
+
+const focusCellByRow = (row, col) => {
+  const index = displayRows.value.indexOf(row);
+  if (index === -1) return;
+  focusCell(index, col);
+};
+
+const focusFirstEmptyCode = () => {
+  let index = displayRows.value.findIndex((row) => !row.oem);
+  if (index === -1) {
+    displayRows.value.push(blankRow());
+    index = displayRows.value.length - 1;
+  }
+  focusCode(index);
+};
+
+const focusNextEmptyCode = () => {
+  let index = displayRows.value.findIndex((row) => !row.oem);
+  if (index === -1) {
+    displayRows.value.push(blankRow());
+    index = displayRows.value.length - 1;
+  }
+  focusCode(index);
+};
+
+const moveForwardFrom = (row, col) => {
+  const columns = hasPackagingUnit(row) ? ["qty", "unit", "price"] : ["qty", "price"];
+  const index = columns.indexOf(col);
+  if (index >= 0 && index < columns.length - 1) {
+    focusCellByRow(row, columns[index + 1]);
+    return;
+  }
+  const nextIndex = (displayRows.value.indexOf(row) + 1) % displayRows.value.length;
+  focusCode(nextIndex);
+};
+
+const moveBackwardFrom = (row, col) => {
+  const columns = hasPackagingUnit(row) ? ["qty", "unit", "price"] : ["qty", "price"];
+  const index = columns.indexOf(col);
+  if (index > 0) {
+    focusCellByRow(row, columns[index - 1]);
+    return;
+  }
+  focusCode(displayRows.value.indexOf(row));
+};
+
+const moveRow = (row, col, step) => {
+  const currentIndex = displayRows.value.indexOf(row);
+  let targetIndex = currentIndex + step;
+  if (targetIndex < 0) return;
+  if (targetIndex >= displayRows.value.length) targetIndex = 0;
+  const targetRow = displayRows.value[targetIndex];
+  if (!targetRow) return;
+  if (targetRow.oem && cellRefs.get(`${targetRow._key}:${col}`)) {
+    focusCellByRow(targetRow, col);
+  } else {
+    focusCode(targetIndex);
+  }
+};
+
+const handleCellKeydown = (event, row, col) => {
+  if (event.ctrlKey && event.key === "Enter") {
+    event.preventDefault();
+    event.stopPropagation();
+    commitRow(row);
+    emit("request-checkout");
+    return;
+  }
+  if (event.ctrlKey && event.key === "Delete") {
+    event.preventDefault();
+    event.stopPropagation();
+    clearRow(row);
+    return;
+  }
+
+  if (event.key === "Tab") {
+    event.preventDefault();
+    event.stopPropagation();
+    commitRow(row);
+    if (event.shiftKey) moveBackwardFrom(row, col);
+    else moveForwardFrom(row, col);
+    return;
+  }
+
+  if (event.key === "Enter") {
+    event.preventDefault();
+    event.stopPropagation();
+    commitRow(row);
+    if (col === "qty") moveForwardFrom(row, "qty");
+    else if (col === "unit") moveForwardFrom(row, "unit");
+    else {
+      const nextIndex = (displayRows.value.indexOf(row) + 1) % displayRows.value.length;
+      focusCode(nextIndex);
+    }
+    return;
+  }
+
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    event.stopPropagation();
+    commitRow(row);
+    moveRow(row, col, event.key === "ArrowDown" ? 1 : -1);
+    return;
+  }
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    const index = displayRows.value.indexOf(row);
+    emitSelect(row);
+    focusCode(index);
+  }
+};
+
+const handleFilledCodeKeydown = (event, row) => {
+  if (event.ctrlKey && event.key === "Enter") {
+    event.preventDefault();
+    event.stopPropagation();
+    emit("request-checkout");
+    return;
+  }
+  if (event.ctrlKey && event.key === "Delete") {
+    event.preventDefault();
+    event.stopPropagation();
+    clearRow(row);
+    return;
+  }
+  if (event.key === "Enter" || event.key === "Tab") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.shiftKey) moveBackwardFrom(row, "qty");
+    else focusCellByRow(row, "qty");
+    return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    event.stopPropagation();
+    moveRow(row, "code", event.key === "ArrowDown" ? 1 : -1);
+    return;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    focusFirstEmptyCode();
+  }
+};
+
+const commitRow = (row) => {
+  if (!row || !row.oem) return;
+  row.quantity = Math.max(1, Math.trunc(Number(row.quantity) || 1));
+  row.price = Math.max(0, Number(row.price) || 0);
+  const unitsPerLine =
+    row.unit_code === "base" ? 1 : Math.max(1, Number(row.packaging_qty) || 1);
+  row.base_quantity = row.quantity * unitsPerLine;
+  emitCart();
+};
+
+const changeUnit = (row) => {
+  if (!row || !row.oem) return;
   row.price =
-    row.unit_code === "base" ? row.base_price : row.packaging_price;
-
-  if (props.showDiscount) applyDiscount(index);
+    row.unit_code === "base"
+      ? Number(row.base_price || 0)
+      : Number(row.packaging_price || 0);
+  commitRow(row);
+  focusCellByRow(row, "price");
 };
 
-/** 行折扣：按基础/包装价重算单价，折扣永远作用在标价上，不叠加。 */
-const applyDiscount = (index) => {
-  const row = displayRows.value[index];
-  if (!row || !row.oem) return;
-  const base = Number(row.unit_code === "base" ? row.base_price : row.packaging_price) || 0;
-  const pct = Math.min(100, Math.max(0, Number(row.discount_percent) || 0));
-  row.price = toMoney(base * (1 - pct / 100));
-  // 折扣改了单价就必须同步父组件，否则合计仍是原价
-  emit("update-cart", displayRows.value.filter(r => r.oem));
+const clearRow = (row) => {
+  if (!row) return;
+  const index = displayRows.value.indexOf(row);
+  const key = row._key;
+  if (row.oem) {
+    Object.assign(row, blankRow(key));
+    emitCart();
+  } else {
+    row._codeQuery = "";
+    row._descQuery = "";
+  }
+  closeSearch();
+  emit("select-item", -1);
+  if (index >= 0) focusCode(index);
+  ensureBlankRows();
 };
 
-const updatePrice = (index) => {
-  const row = displayRows.value[index];
-  if (row && row.price < 0) row.price = 0;
-  emit("update-cart", displayRows.value.filter(r => r.oem));
+const clearAllRows = () => {
+  let cleared = false;
+  for (const row of displayRows.value) {
+    if (row.oem) {
+      Object.assign(row, blankRow(row._key));
+      cleared = true;
+    } else {
+      row._codeQuery = "";
+      row._descQuery = "";
+    }
+  }
+  closeSearch();
+  if (cleared) emitCart();
+  emit("select-item", -1);
+  ensureBlankRows();
+  focusFirstEmptyCode();
 };
 
-const updateQty = (index) => {
-  emit("update-cart", displayRows.value.filter(r => r.oem));
+const clearRowByCartIndex = (cartIndex) => {
+  const row = actualRows.value[cartIndex];
+  if (row) clearRow(row);
 };
 
-const removeRow = (index) => {
-  displayRows.value.splice(index, 1);
-  emit("update-cart", displayRows.value.filter(r => r.oem));
-};
-
-const clearRows = () => {
-  displayRows.value = [];
-  emit("update-cart", []);
-};
-
-const adjustQty = (index, delta) => {
-  const row = displayRows.value[index];
-  if (!row || !row.oem) return;
+const adjustQty = (cartIndex, delta) => {
+  const row = actualRows.value[cartIndex];
+  if (!row) return;
   row.quantity = Math.max(1, Number(row.quantity || 1) + delta);
-  emit("update-cart", displayRows.value.filter(r => r.oem));
+  commitRow(row);
 };
 
+const selectFilledRow = (row) => {
+  emitSelect(row);
+};
 
-
-const isScrolling = ref(false);
-let scrollTimer = null;
+const handleRowClick = (row, index) => {
+  if (row.oem) {
+    emitSelect(row);
+  } else {
+    emit("select-item", -1);
+  }
+  if (!row.oem) focusCode(index);
+};
 
 const handleScroll = () => {
+  if (activeSearchKey.value) {
+    requestAnimationFrame(syncDropdownToInput);
+  }
   isScrolling.value = true;
   if (scrollTimer) clearTimeout(scrollTimer);
   scrollTimer = setTimeout(() => {
     isScrolling.value = false;
-  }, 800); // 停止滚动 800ms 后淡出
+  }, 800);
 };
 
-defineExpose({
-  removeRow,
-  clearRows,
-  adjustQty,
+onMounted(() => {
+  rebuildFromCart();
+  updateViewportRows();
+  nextTick(() => focusFirstEmptyCode());
 });
 
 onUnmounted(() => {
   if (scrollTimer) clearTimeout(scrollTimer);
+  if (suppressTimer) clearTimeout(suppressTimer);
+  codeInputs.clear();
+  descInputs.clear();
+  codeButtons.clear();
+  cellRefs.clear();
+});
+
+defineExpose({
+  removeRow: clearRowByCartIndex,
+  clearRows: clearAllRows,
+  adjustQty,
+  focusCell,
+  focusQty: (index = 0) => {
+    const target = actualRows.value[index];
+    if (target) focusCell(displayRows.value.indexOf(target), "qty");
+  },
+  focusFirstQty: () => {
+    const target = actualRows.value[0];
+    if (target) focusCell(displayRows.value.indexOf(target), "qty");
+    else focusFirstEmptyCode();
+  },
+  focusLastQty: () => {
+    const target = actualRows.value[actualRows.value.length - 1];
+    if (target) focusCell(displayRows.value.indexOf(target), "qty");
+    else focusFirstEmptyCode();
+  },
+  focusFirstEmptyCode,
+  focusNextEmptyCode,
+  focusCode,
 });
 </script>
 
 <style scoped>
-/* 极细滚动条宽度 */
+.pos-line-row {
+  height: auto;
+  min-height: 52px;
+}
+
+.pos-line-even {
+  background: color-mix(in srgb, var(--color-primary) 2.5%, transparent);
+}
+
+.field-box {
+  background: color-mix(in srgb, var(--color-surface-raised) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-line) 62%, transparent);
+  border-radius: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field-box:hover {
+  border-color: color-mix(in srgb, var(--color-accent) 32%, var(--color-line));
+}
+.field-box:focus,
+.field-box:focus-within {
+  background: var(--color-surface);
+  border-color: color-mix(in srgb, var(--color-accent) 72%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+
+.cell-input {
+  border-radius: 6px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.cell-input:hover {
+  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
+}
+.cell-input:focus {
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-accent) 65%, transparent);
+}
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-
-/* 轨道透明 */
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
-
-/* 滑块默认隐藏，但加上过渡动画 */
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: transparent;
   border-radius: 4px;
-  transition: background-color 0.5s ease; /* 0.5秒平滑淡出 */
+  transition: background-color 0.5s ease;
 }
-
-/* 当 is-scrolling 类存在时，滑块显示（半透明灰） */
 .custom-scrollbar.is-scrolling::-webkit-scrollbar-thumb {
   background: rgba(156, 163, 175, 0.5);
-  transition: background-color 0s; /* 出现时不需要过渡，瞬间出现 */
+  transition: background-color 0s;
 }
-
-/* 隐藏数字输入框的上下小箭头 */
 .no-spinner::-webkit-inner-spin-button,
 .no-spinner::-webkit-outer-spin-button {
   -webkit-appearance: none;

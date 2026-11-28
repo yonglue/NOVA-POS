@@ -32,6 +32,7 @@ from app.models import (
 )
 from app.schemas import (
     CashMovementPayload,
+    DailyCashClosePayload,
     HeldOrderCreatePayload,
     POSOrderCreatePayload,
     RefundPayload,
@@ -230,9 +231,15 @@ def create_pos_order(
                              credit_limit=credit_limit),
                 )
 
-        # 7. 生成订单头（第一笔交易自动开班兜底，期初备用金标记为待补录）
-        auto_opening = shifts.get_open_shift(session, actor.username) is None
-        shift = shifts.ensure_open_shift(session, actor.username)
+        # 7. 生成订单头（首次交易自动开当天钱箱，期初沿用上一班实际现金）
+        open_shift = shifts.get_open_shift(session, actor.username)
+        if open_shift is not None and (open_shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+            raise HTTPException(
+                status_code=409,
+                detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
+            )
+        auto_opening = open_shift is None
+        shift = shifts.ensure_daily_shift(session, actor.username)
         order_no = make_order_no()
         if collected_usd == 0:
             payment_status = "UNPAID"
@@ -325,7 +332,8 @@ def create_pos_order(
         if auto_opening:
             log_action(
                 session, actor.username, actor.role, "SHIFT_AUTO_OPEN",
-                f"Caja #{shift.id} abierta automáticamente por la primera venta; fondo de caja pendiente",
+                f"Caja #{shift.id} abierta automáticamente por la primera venta; "
+                f"fondo continuado ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
             )
 
         if price_approver:
@@ -696,6 +704,137 @@ def _shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) ->
         "summary": shifts.build_shift_summary(session, shift, end_ve=end_ve),
         "movements": shifts.list_movements(session, shift),
     }
+
+
+def _daily_cash_payload(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    stale: bool = False,
+    created: bool = False,
+) -> dict:
+    end_ve = shifts.parse_ve(shift.closed_at) if shift.status == "CLOSED" else None
+    summary = shifts.build_shift_summary(session, shift, end_ve=end_ve)
+    channels = summary["expected_cash_drawer"]
+    totals = summary["summary"]
+    rate = float(summary["bcv_rate"]) or 1.0
+    expected_usd = round(float(channels.get("cashUsd", 0) or 0), 2)
+    expected_bs = round(float(channels.get("cashBs", 0) or 0), 2)
+    closed = shift.status == "CLOSED"
+    actual_usd = round(float(shift.actual_cash_usd or 0), 2) if closed else None
+    actual_bs = round(float(shift.actual_cash_bs or 0), 2) if closed else None
+    difference = (
+        round((actual_usd - expected_usd) + (actual_bs - expected_bs) / rate, 2)
+        if closed
+        else None
+    )
+    receivable = session.exec(
+        select(func.coalesce(func.sum(Client.debt), 0))
+    ).one()
+    return {
+        "shift": shift,
+        "summary": summary,
+        "cash": {
+            "expected_usd": expected_usd,
+            "expected_bs": expected_bs,
+            "actual_usd": actual_usd,
+            "actual_bs": actual_bs,
+            "difference_usd": difference,
+            "bcv_rate": round(rate, 4),
+        },
+        "day": {
+            "retail_sales_usd": round(float(totals.get("total_retail_sales_usd", 0) or 0), 2),
+            "wholesale_sales_usd": round(float(totals.get("total_wholesale_sales_usd", 0) or 0), 2),
+            "wholesale_credit_usd": round(float(totals.get("total_wholesale_credit_usd", 0) or 0), 2),
+            "collections_usd": round(float(totals.get("total_repaid_usd", 0) or 0), 2),
+            "receivables_usd": round(float(receivable or 0), 2),
+            "expenses_usd": round(float(totals.get("total_expenses_usd", 0) or 0), 2),
+            "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),
+            "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
+        },
+        "closed": closed,
+        "stale": stale,
+        "created": created,
+    }
+
+
+@router.get("/api/pos/cash-close")
+def get_daily_cash_close(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+):
+    """当前营业日的唯一钱箱。
+
+    当天没有任何 Cierre 记录时自动创建；当天已关账则返回已关账记录，
+    不会在同一个营业日再开第二个钱箱。
+    """
+    day = business_today().strftime("%Y-%m-%d")
+    start_s = f"{day} 00:00:00"
+    end_s = f"{(business_today() + timedelta(days=1)).strftime('%Y-%m-%d')} 00:00:00"
+    record = session.exec(
+        select(CashRegisterSession)
+        .where(
+            CashRegisterSession.operator == actor.username,
+            CashRegisterSession.opened_at >= start_s,
+            CashRegisterSession.opened_at < end_s,
+        )
+        .order_by(CashRegisterSession.id.desc())
+    ).first()
+    created = False
+    if record is None:
+        existing = shifts.get_open_shift(session, actor.username)
+        if existing is not None:
+            record = existing
+        else:
+            record = shifts.ensure_daily_shift(session, actor.username)
+            session.commit()
+            session.refresh(record)
+            created = True
+            log_action(
+                session,
+                actor.username,
+                actor.role,
+                "SHIFT_AUTO_DAILY",
+                f"Caja diaria #{record.id} abierta automáticamente; "
+                f"fondo ${float(record.opening_float_usd):.2f} / Bs {float(record.opening_float_bs):.2f}",
+            )
+    stale = (record.opened_at or "")[:10] != day
+    return _daily_cash_payload(session, record, stale=stale, created=created)
+
+
+@router.post("/api/pos/cash-close/close")
+def close_daily_cash(
+    payload: DailyCashClosePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+):
+    """日终关账：只核对 Efectivo USD / Bs，保存后锁定当天钱箱。"""
+    shift = shifts.get_open_shift(session, actor.username)
+    if not shift:
+        raise HTTPException(status_code=404, detail="No hay una caja abierta")
+    shift, summary = shifts.close_cash_shift(
+        session,
+        shift,
+        actor_name=actor.username,
+        actual_cash_usd=float(payload.actual_cash_usd),
+        actual_cash_bs=float(payload.actual_cash_bs),
+        notes=payload.notes,
+        difference_reason=payload.difference_reason,
+    )
+    session.commit()
+    session.refresh(shift)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_CLOSE_CASH",
+        f"Cierre de caja #{shift.id}: esperado ${float(summary['cash_difference']['expected_usd']):.2f} "
+        f"+ Bs {float(summary['cash_difference']['expected_bs']):.2f}, "
+        f"real ${float(summary['cash_difference']['actual_usd']):.2f} "
+        f"+ Bs {float(summary['cash_difference']['actual_bs']):.2f}, "
+        f"diferencia ${float(summary['difference_usd']):.2f}",
+    )
+    return _daily_cash_payload(session, shift)
 
 
 def _actual_map(payload: ShiftClosePayload) -> dict:

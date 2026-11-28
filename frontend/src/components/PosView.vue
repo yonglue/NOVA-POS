@@ -78,6 +78,8 @@
     <!-- 顶部状态栏 -->
     <PosHeader
       :clientName="quoteClientName"
+      :quoteClientName="quoteClientName"
+      :selectedClientDetails="selectedClientDetails"
       @open-client-modal="openClientSearchModal"
       :t="t"
       :currentUser="currentUser"
@@ -99,116 +101,82 @@
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
-      @checkout="checkoutModalVisible = true"
+      @checkout="openCheckoutPanel"
     />
 
-    <!-- 顶部操作区：搜索 + 客户 + 商品数量摘要；与 Mayor 一样直接位于顶栏下 -->
-    <PosTopBar
-      ref="posTopBarRef"
-      v-model="deskSearchQuery"
-      :quoteClientName="quoteClientName"
-      :selectedClientDetails="selectedClientDetails"
-      :t="t"
-      asideWidthClass="w-[25%]"
-      @search-keydown="handleSearchKeydown"
-      @open-client-modal="openClientSearchModal"
-    >
-      <template #search-results>
-        <div
-          v-if="deskSearchQuery.trim() && filteredParts.length"
-          class="absolute left-0 right-0 top-[calc(100%+4px)] z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
-        >
-          <button
-            v-for="(part, idx) in filteredParts.slice(0, 7)"
-            :key="part.id || part.oem"
-            type="button"
-            class="flex w-full items-center gap-3 border-b border-line/50 px-4 py-2.5 text-left transition-colors last:border-0"
-            :class="idx === selectedIndex ? 'bg-accent/10' : 'hover:bg-surface-raised'"
-            @click="selectAndAddToCart(part)"
-          >
-            <span class="font-mono text-[11px] font-black text-accent">{{ part.oem }}</span>
-            <span class="min-w-0 flex-1 truncate text-xs font-bold text-primary">{{ part.name }}</span>
-            <span class="font-mono text-[11px] font-bold text-muted">Stock {{ part.stock ?? 0 }}</span>
-            <span class="font-mono text-xs font-black text-success">{{ formatMoney(part.base_price || part.price || 0) }}</span>
-          </button>
-          <div class="flex items-center justify-between bg-surface-raised px-4 py-1.5 text-[10px] font-bold text-muted">
-            <span>{{ filteredParts.length }} resultados</span>
-            <span>{{ $tv('↑↓ moverse · Enter agregar · Esc cerrar') }}</span>
-          </div>
-        </div>
-      </template>
-
-      <template #aside>
-        <PosCartSummary
-          :count="cartItems.length"
-          :label="cartItems.length === 1 ? $tv('artículo') : $tv('artículos')"
-          tone="detal"
+    <!-- 中间主工作区：全宽表格 + 底部合计条，Detal / Mayor 共用同一套交互 -->
+    <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
+      <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
+        <PosCartTable
+          ref="cartTableRef"
+          :cartItems="cartItems"
+          :partsList="partsList"
+          :clientType="selectedClientDetails?.client_type || 'Regular'"
+          :selectedCartIndex="selectedCartIndex"
+          :showDiscount="true"
+          @select-item="(index) => (selectedCartIndex = index)"
+          @update-cart="updateCart"
+          @stock-error="handleStockError"
+          @request-search="focusSearch"
+          @request-checkout="openCheckoutPanel"
+          @duplicate-error="(name) => showToast(localizeTemplate('El producto {name} ya está en el carrito', { name }), 'error')"
         />
-      </template>
-    </PosTopBar>
+        <PosGridFooter
+          mode="detal"
+          :item="selectedCartItem"
+          :itemCount="cartItems.length"
+          :totalUnits="cartUnitCount"
+          priceLabel="Precio al detal"
+          :totalBase="totalBaseUsd"
+          :totalTax="totalTaxUsd"
+          :totalUsd="totalUsd"
+          :hasItems="cartItems.length > 0"
+          checkoutLabel="Cobrar y facturar"
+          checkoutVariant="success"
+          shortcutLabel="F9"
+          @checkout="openCheckoutPanel"
+        />
+      </div>
+    </div>
 
-    <!-- 中间主工作区：与 Mayor 使用同一层 padding、间距和横向容器 -->
-    <div class="flex-1 min-h-0 flex overflow-hidden p-2 gap-2">
-        <!-- 左列：商品明细 -->
-        <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
-          <PosCartTable
-            ref="cartTableRef"
+    <!-- 支付抽屉：不再挤占表格宽度，从右侧覆盖打开 -->
+    <Teleport to="body">
+      <div
+        v-if="checkoutModalVisible"
+        class="fixed inset-0 z-[90] flex justify-end bg-black/30 backdrop-blur-[1px]"
+        @click.self="closeCheckoutPanel"
+      >
+        <div
+          class="h-full w-full max-w-[440px] overflow-hidden border-l border-line bg-surface shadow-2xl animate-in slide-in-from-right-2"
+          @keydown="handlePaymentPanelKeydown"
+        >
+          <PosPaymentPanel
+            ref="paymentPanelRef"
             :cartItems="cartItems"
-            :partsList="partsList"
-            :clientType="selectedClientDetails?.client_type || 'Regular'"
-            :selectedCartIndex="selectedCartIndex"
-            :showDiscount="true"
-            @select-item="(index) => (selectedCartIndex = index)"
-            @update-cart="updateCart"
-            @duplicate-error="(name) => showToast(localizeTemplate('El producto {name} ya está en el carrito', { name }), 'error')"
+            :bcvRate="bcvRate"
+            :paymentSplit="paymentSplit"
+            :primaryCurrency="primaryCurrency"
+            :totalBaseUsd="totalBaseUsd"
+            :totalTaxUsd="totalTaxUsd"
+            :igtfAmountUsd="igtfAmountUsd"
+            :maxIgtfUsd="maxIgtfUsd"
+            :totalUsd="totalUsd"
+            :totalPaidUsd="totalPaidUsd"
+            :balanceRemaining="balanceRemaining"
+            :isSubmitting="isSubmitting"
+            :isProcessingCheckout="isProcessingCheckout"
+            :t="t"
+            :paymentReference="paymentReference"
+            @update:primaryCurrency="primaryCurrency = $event"
+            @update:igtfAmountUsd="setIgtfAmount"
+            @checkout="confirmAndPrint"
+            @update:reference="paymentReference = $event"
+            @focus-channel="focusPaymentChannel"
+            @close="closeCheckoutPanel"
           />
         </div>
-
-        <!-- 右列：商品大图与支付面板切换区；容器语义与 Mayor 保持一致 -->
-        <aside class="w-[25%] min-h-0 flex flex-col shrink-0 relative h-full overflow-hidden">
-          <PosItemPreview
-            v-if="!checkoutModalVisible"
-            :activeItem="selectedCartIndex >= 0 ? cartItems[selectedCartIndex] : null"
-            priceLabel="Precio al detal"
-            priceTone="detal"
-            :unitPrice="Number(selectedCartIndex >= 0 ? cartItems[selectedCartIndex]?.price || 0 : 0)"
-            :totalBase="totalBaseUsd"
-            :totalTax="totalTaxUsd"
-            :totalUsd="totalUsd"
-            :hasItems="cartItems.length > 0"
-            @checkout="openCheckoutPanel"
-          />
-
-          <!-- 支付面板代替大图显示 -->
-          <div v-else class="h-full w-full bg-surface border border-line rounded-xl overflow-hidden shadow-lg animate-in slide-in-from-right-2">
-            <PosPaymentPanel
-              ref="paymentPanelRef"
-              :cartItems="cartItems"
-              :bcvRate="bcvRate"
-              :paymentSplit="paymentSplit"
-              :primaryCurrency="primaryCurrency"
-              :totalBaseUsd="totalBaseUsd"
-              :totalTaxUsd="totalTaxUsd"
-              :igtfAmountUsd="igtfAmountUsd"
-              :maxIgtfUsd="maxIgtfUsd"
-              :totalUsd="totalUsd"
-              :totalPaidUsd="totalPaidUsd"
-              :balanceRemaining="balanceRemaining"
-              :isSubmitting="isSubmitting"
-              :isProcessingCheckout="isProcessingCheckout"
-              :t="t"
-              :paymentReference="paymentReference"
-              @update:primaryCurrency="primaryCurrency = $event"
-              @update:igtfAmountUsd="setIgtfAmount"
-              @checkout="confirmAndPrint"
-              @update:reference="paymentReference = $event"
-              @focus-channel="focusPaymentChannel"
-              @keydown="handlePaymentPanelKeydown"
-              @close="checkoutModalVisible = false"
-            />
-          </div>
-        </aside>
-    </div> <!-- 关闭主工作区 -->
+      </div>
+    </Teleport>
     </template>
 
     <!-- 销售历史弹窗 -->
@@ -536,11 +504,9 @@ import { pickPrice } from "../utils/pricing";
 import { formatMoney, toMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
-import PosTopBar from "./pos/PosTopBar.vue";
-import PosCartSummary from "./pos/PosCartSummary.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
 import WholesaleOrderView from "./pos/WholesaleOrderView.vue";
-import PosItemPreview from "./pos/PosItemPreview.vue";
+import PosGridFooter from "./pos/PosGridFooter.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";
 import PosClientPicker from "./pos/PosClientPicker.vue";
@@ -701,11 +667,26 @@ const searchInputRef = ref(null);
 const posTopBarRef = ref(null);
 const selectedIndex = ref(0);
 const selectedCartIndex = ref(0);
+const cartTableRef = ref(null);
+const selectedCartItem = computed(() => props.cartItems?.[selectedCartIndex.value] || null);
+const cartUnitCount = computed(() =>
+  (props.cartItems || []).reduce(
+    (sum, item) =>
+      sum +
+      (Number(item.base_quantity) || Number(item.quantity) || 0),
+    0,
+  ),
+);
+
+// 原地更新父组件购物车，避免每次改数量/价格都清空再重建，
+// 否则表格会丢失当前单元格焦点，键盘流会断。
 const updateCart = (newCart) => {
-  emit("clear-cart");
-  newCart.forEach(item => emit("add-to-cart", item));
-  // 这里通过触发 add-to-cart 让父组件更新，同时本地组件树响应
-  // 由于这是受控组件，最好让 App.vue 接管，这里只需触发 emit 即可。
+  if (!props.cartItems) return;
+  props.cartItems.splice(
+    0,
+    props.cartItems.length,
+    ...(newCart || []).map((item) => ({ ...item })),
+  );
 };
 const activeItemRef = ref(null);
 const exitConfirmVisible = ref(false);
@@ -1257,7 +1238,7 @@ const selectAndAddToCart = (part) => {
     showToast(`${tExt.value.toastStockError}: ${part.oem}`, "error");
     return;
   }
-  const existing = props.cartItems.find(
+  const existingIndex = props.cartItems.findIndex(
     (i) =>
       (i.id != null &&
         part.id != null &&
@@ -1265,6 +1246,7 @@ const selectAndAddToCart = (part) => {
       (i.oem === part.oem &&
         (i.brand || "GENERAL") === (part.brand || "GENERAL")),
   );
+  const existing = existingIndex >= 0 ? props.cartItems[existingIndex] : null;
   if (existing) {
     existing.quantity = Number(existing.quantity || 0) + 1;
     const unitsPerLine =
@@ -1302,7 +1284,13 @@ const selectAndAddToCart = (part) => {
   }
   deskSearchQuery.value = "";
   selectedIndex.value = 0;
-  focusSearch();
+  selectedCartIndex.value = existingIndex >= 0 ? existingIndex : props.cartItems.length - 1;
+  // 扫码/搜索加购后，光标直接落到下一张空白行，下一枪不会打进数量框。
+  nextTick(() => cartTableRef.value?.focusNextEmptyCode?.());
+};
+
+const handleStockError = (part) => {
+  showToast(`${tExt.value.toastStockError}: ${part?.oem || ""}`, "error");
 };
 
 const updateCartUnit = (index, unitCode) => {
@@ -1364,6 +1352,19 @@ const handleSearchKeydown = (e) => {
   }
 
   if (
+    e.key === "Tab" &&
+    !e.shiftKey &&
+    !hasSearchQuery &&
+    props.cartItems.length > 0
+  ) {
+    e.preventDefault();
+    e.stopPropagation();
+    selectedCartIndex.value = props.cartItems.length - 1;
+    nextTick(() => cartTableRef.value?.focusLastQty());
+    return;
+  }
+
+  if (
     e.key === "ArrowDown" &&
     (!hasSearchQuery || results.length === 0) &&
     props.cartItems.length > 0
@@ -1372,6 +1373,7 @@ const handleSearchKeydown = (e) => {
     e.stopPropagation();
     if (searchInputRef.value) searchInputRef.value.blur();
     selectedCartIndex.value = 0;
+    nextTick(() => cartTableRef.value?.focusFirstQty());
     return;
   }
 
@@ -1383,7 +1385,13 @@ const handleSearchKeydown = (e) => {
 };
 
 const focusSearch = () => {
-  if (searchInputRef.value) posTopBarRef.value?.focusSearch();
+  nextTick(() => {
+    if (cartTableRef.value?.focusFirstEmptyCode) {
+      cartTableRef.value.focusFirstEmptyCode();
+    } else {
+      posTopBarRef.value?.focusSearch();
+    }
+  });
 };
 const deleteLastItem = () => {
   if (props.cartItems.length > 0) props.cartItems.pop();
@@ -1689,6 +1697,11 @@ const openCheckoutPanel = () => {
   checkoutModalVisible.value = true;
 };
 
+const closeCheckoutPanel = () => {
+  if (isProcessingCheckout.value || isSubmitting.value) return;
+  checkoutModalVisible.value = false;
+};
+
 
 const confirmExitPos = () => {
   exitConfirmVisible.value = true;
@@ -1982,6 +1995,9 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
 };
 
 const handleGlobalKeydown = (e) => {
+  // Mayor 由 WholesaleOrderView 自己接管键盘，避免 Detal 的 F2/F3/F9 误触。
+  if (isMayor.value) return;
+
   const isInput = ["INPUT", "TEXTAREA", "SELECT"].includes(
     document.activeElement.tagName,
   );
@@ -2058,7 +2074,7 @@ const handleGlobalKeydown = (e) => {
 
   if (e.key === "/" && !isInput) {
     e.preventDefault();
-    posTopBarRef.value?.focusSearch();
+    focusSearch();
     return;
   }
 
@@ -2092,7 +2108,7 @@ const handleGlobalKeydown = (e) => {
 
   if (e.key === "F2" || e.key === "/") {
     e.preventDefault();
-    posTopBarRef.value?.focusSearch();
+    focusSearch();
     return;
   }
 
@@ -2184,7 +2200,13 @@ onMounted(() => {
   document.addEventListener("erp:modal-closed", markModalClosed);
   document.addEventListener("keydown", captureEscState, true);
 
-  focusSearch();
+  nextTick(() => {
+    if (cartTableRef.value?.focusFirstEmptyCode) {
+      cartTableRef.value.focusFirstEmptyCode();
+    } else {
+      focusSearch();
+    }
+  });
   fetchCompletedOrders();
   fetchSystemSettings();
   fetchHeldOrders();

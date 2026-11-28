@@ -232,11 +232,24 @@ def compute_period_summary(
     sales_orders = session.exec(sales_stmt).all()
 
     total_sales_usd = 0.0
+    total_retail_sales_usd = 0.0
+    total_wholesale_sales_usd = 0.0
+    total_wholesale_credit_usd = 0.0
     total_iva_usd = 0.0
     total_igtf_usd = 0.0
     ticket_count = 0
     for order in sales_orders:
-        total_sales_usd += float(order.total_usd or 0)
+        sale_total = float(order.total_usd or 0)
+        total_sales_usd += sale_total
+        is_wholesale = (order.sale_mode or "detal").strip().lower() == "mayor"
+        if is_wholesale:
+            total_wholesale_sales_usd += sale_total
+            paid_at_sale = float(getattr(order, "paid_at_sale_usd", 0) or 0)
+            credit = max(0.0, sale_total - paid_at_sale)
+            if credit > 0.005:
+                total_wholesale_credit_usd += credit
+        else:
+            total_retail_sales_usd += sale_total
         total_iva_usd += float(order.tax_amount_usd or 0)
         total_igtf_usd += float(order.igtf_amount_usd or 0)
         if order.status != "REFUNDED":
@@ -414,6 +427,9 @@ def compute_period_summary(
         "shift_id": shift_id,
         "summary": {
             "total_sales_usd": round(total_sales_usd, 2),
+            "total_retail_sales_usd": round(total_retail_sales_usd, 2),
+            "total_wholesale_sales_usd": round(total_wholesale_sales_usd, 2),
+            "total_wholesale_credit_usd": round(total_wholesale_credit_usd, 2),
             "total_refund_usd": round(total_refund_usd, 2),
             "total_repaid_usd": round(total_repaid_usd, 2),
             "total_expenses_usd": round(total_expenses_usd, 2),

@@ -15,6 +15,8 @@ import {
   PauseCircle,
   ListRestart,
   Lock,
+  User,
+  ChevronDown,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { localize } from "../../composables/useI18n";
@@ -35,6 +37,8 @@ const roleLabel = (role) => {
 
 defineProps({
   clientName: { type: String, default: "" },
+  quoteClientName: { type: String, default: "" },
+  selectedClientDetails: { type: Object, default: null },
   t: { type: Object, required: true },
   currentUser: { type: Object },
   heldOrders: { type: Array, default: () => [] },
@@ -243,9 +247,47 @@ defineEmits([
         {{ t.pos.shortcutGuide }}
       </AppButton>
 
+      <!-- 客户选择：与退出按钮同一水平线，放在最右侧操作组内 -->
+      <button
+        type="button"
+        data-testid="pos-client-btn"
+        class="group flex h-10 w-[200px] min-[1360px]:w-[228px] max-w-[26vw] shrink-0 items-center gap-2 rounded-lg border px-2.5 text-left transition-colors"
+        :class="
+          quoteClientName
+            ? 'border-accent/35 bg-accent/5 hover:bg-accent/10'
+            : 'border-line bg-surface hover:border-accent/50 hover:text-accent'
+        "
+        :title="quoteClientName ? $tv('Cambiar cliente') : $tv('Seleccionar cliente')"
+        @click="$emit('open-client-modal')"
+      >
+        <span
+          class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
+          :class="quoteClientName ? 'bg-accent/10 text-accent' : 'bg-surface-raised text-muted group-hover:text-accent'"
+        >
+          <User :size="14" />
+        </span>
+        <span class="min-w-0 flex-1 leading-tight">
+          <span class="block truncate text-[12px] font-black text-primary">
+            {{ quoteClientName ? (selectedClientDetails?.store_name || quoteClientName) : (mode === 'pos' ? $tv('Consumidor final') : $tv('Seleccionar cliente')) }}
+          </span>
+          <span class="mt-0.5 flex items-center gap-1.5 truncate text-[9px] font-bold text-muted">
+            <span v-if="selectedClientDetails?.rif_or_cedula" class="truncate font-mono">
+              {{ selectedClientDetails.rif_or_cedula }}
+            </span>
+            <span v-if="selectedClientDetails?.client_type" class="truncate">
+              {{ selectedClientDetails.client_type }}
+            </span>
+            <span v-if="!quoteClientName" class="truncate">
+              {{ mode === 'pos' ? $tv('Cliente opcional') : $tv('Obligatorio para crédito') }} · F3
+            </span>
+          </span>
+        </span>
+        <ChevronDown :size="14" class="shrink-0 text-muted group-hover:text-accent" />
+      </button>
+
       <div class="flex h-10 items-center gap-2 border-l border-line pl-2.5">
         <div
-          class="flex h-10 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
+          class="hidden min-[1360px]:flex h-10 items-center gap-2 bg-surface-raised border border-line pl-2 pr-3 rounded-lg shadow-sm cursor-pointer transition-colors hover:bg-surface-muted"
         >
           <div
             class="relative flex items-center justify-center w-7 h-7 rounded-md bg-accent text-white font-black text-xs uppercase shrink-0"

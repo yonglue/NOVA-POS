@@ -61,9 +61,11 @@ def _create_shift(
     notes: str = "",
     auto: bool = False,
     operator_name: Optional[str] = None,
+    pending_float: Optional[bool] = None,
 ) -> CashRegisterSession:
     rate = float(fx.get_effective_rate().rate)
     opened = now_ve()
+    pending = auto if pending_float is None else bool(pending_float)
     shift = CashRegisterSession(
         opened_at=format_ve(opened),
         closed_at=None,
@@ -74,7 +76,7 @@ def _create_shift(
         opening_float_usd=max(0.0, float(opening_float_usd or 0)),
         opening_float_bs=max(0.0, float(opening_float_bs or 0)),
         opened_automatically=auto,
-        opening_float_pending=auto,
+        opening_float_pending=pending,
         notes=notes or ("Apertura automática; fondo de caja pendiente" if auto else ""),
     )
     session.add(shift)
@@ -146,6 +148,55 @@ def ensure_open_shift(session: Session, actor_name: str) -> CashRegisterSession:
         return shift
     try:
         return _create_shift(session, actor_name, auto=True)
+    except IntegrityError:
+        session.rollback()
+        shift = get_open_shift(session, actor_name)
+        if shift:
+            return shift
+        raise
+
+
+def _previous_closed_shift(
+    session: Session, operator_name: str
+) -> Optional[CashRegisterSession]:
+    return session.exec(
+        select(CashRegisterSession)
+        .where(
+            CashRegisterSession.operator == operator_name,
+            CashRegisterSession.status == "CLOSED",
+        )
+        .order_by(CashRegisterSession.closed_at.desc(), CashRegisterSession.id.desc())
+    ).first()
+
+
+def ensure_daily_shift(session: Session, actor_name: str) -> CashRegisterSession:
+    """每日钱箱：首次进入 Cierre/POS 时自动开，不要求手工补期初。
+
+    期初现金自动沿用同一收银员上一笔已关账的实际现金；没有历史则从 0 开始。
+    这样收银员只需要在日终盘一次现金，不再单独“开班”。
+    """
+    shift = get_open_shift(session, actor_name)
+    if shift:
+        return shift
+
+    previous = _previous_closed_shift(session, actor_name)
+    opening_usd = float(previous.actual_cash_usd or 0) if previous else 0.0
+    opening_bs = float(previous.actual_cash_bs or 0) if previous else 0.0
+    note = (
+        f"Apertura automática diaria; fondo continuado de caja #{previous.id}"
+        if previous
+        else "Apertura automática diaria; fondo inicial 0"
+    )
+    try:
+        return _create_shift(
+            session,
+            actor_name,
+            opening_float_usd=opening_usd,
+            opening_float_bs=opening_bs,
+            notes=note,
+            auto=True,
+            pending_float=False,
+        )
     except IntegrityError:
         session.rollback()
         shift = get_open_shift(session, actor_name)
@@ -340,4 +391,69 @@ def close_shift(
     session.flush()
 
     summary["difference_usd"] = round(difference_usd, 2)
+    return shift, summary
+
+
+def close_cash_shift(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    actor_name: str,
+    actual_cash_usd: float,
+    actual_cash_bs: float,
+    notes: str = "",
+    difference_reason: str = "",
+) -> tuple[CashRegisterSession, dict]:
+    """极简 Cierre：只盘 Efectivo USD / Bs，其他渠道不要求人工重盘。
+
+    非现金渠道在记录里按系统金额归档，避免旧的 Cierre Z 报表把它们误报成
+    大额短缺；页面和日汇总会明确说明“仅现金实盘”。
+    """
+    if shift.status != "OPEN":
+        raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+
+    closed = now_ve()
+    shift.closed_at = format_ve(closed)
+    summary = build_shift_summary(session, shift, end_ve=closed)
+    apply_summary_to_shift(shift, summary)
+
+    channels = summary["expected_cash_drawer"]
+    rate = float(summary["bcv_rate"]) or 1.0
+    expected_usd = float(channels.get("cashUsd", 0) or 0)
+    expected_bs = float(channels.get("cashBs", 0) or 0)
+    actual_usd = float(actual_cash_usd or 0)
+    actual_bs = float(actual_cash_bs or 0)
+    difference_usd = round((actual_usd - expected_usd) + (actual_bs - expected_bs) / rate, 2)
+
+    if abs(difference_usd) > 0.01 and not (difference_reason or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Hay diferencia de efectivo: indique el motivo antes de cerrar",
+        )
+
+    shift.actual_cash_usd = actual_usd
+    shift.actual_cash_bs = actual_bs
+    # 非现金渠道不参与本模式的人工盘点，按系统值归档。
+    shift.actual_card_pos = float(channels.get("cardPos", 0) or 0)
+    shift.actual_pago_movil = float(channels.get("pagoMovil", 0) or 0)
+    shift.actual_transfer_bs = float(channels.get("transfer", 0) or 0)
+    shift.actual_zelle = float(channels.get("zelle", 0) or 0)
+    shift.actual_usdt = float(channels.get("usdt", 0) or 0)
+    shift.closed_by = actor_name
+    shift.authorized_by = ""
+    shift.difference_reason = (difference_reason or "").strip()
+    shift.opening_float_pending = False
+    shift.notes = (notes or "").strip() or "Cierre de efectivo; canales electrónicos no recontados"
+    shift.status = "CLOSED"
+    session.add(shift)
+    session.flush()
+
+    summary["difference_usd"] = difference_usd
+    summary["cash_difference"] = {
+        "expected_usd": round(expected_usd, 2),
+        "expected_bs": round(expected_bs, 2),
+        "actual_usd": round(actual_usd, 2),
+        "actual_bs": round(actual_bs, 2),
+        "difference_usd": difference_usd,
+    }
     return shift, summary
