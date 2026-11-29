@@ -14,7 +14,9 @@
 - **P0-02 PostgreSQL 密码预检**：`TOSERP.iss` 在密码向导 `NextButtonClick` 对已有 PostgreSQL 调 `psql -w` 实测，使用临时 `.pgpass` 避免引号问题；失败弹明确错误并停在向导，不进入文件复制。
 - **P1-01 隐藏安装卡死**：`deploy\post_install.bat` 删除两处 `pause`；DB 初始化 / `tos_erp` 连接失败时写 `logs\post_install.log`，并追加 `init_db.log` 尾部，立即 `exit /b 1`。
 - **P2-04 升级保留**：写新 `.env` 前自动备份旧 `.env` / `license.json` / `.backup_key` 到 `backups\pre-upgrade-YYYYMMDD-HHMMSS\` 并收紧 ACL；新增 `deploy\verify_upgrade.ps1` 的 Before/After 验收（行数、admin 登录、License、`.backup_key`、备份 `.env` 哈希）。
-- **文档**：`docs/deploy-guide.md` 增加 print-agent、覆盖升级、验收清单；`docs/BACKLOG.md` 四项补实现说明。待 Windows 构建机做真实安装/升级实测。
+- **文档**：`docs/deploy-guide.md` 增加 print-agent、覆盖升级、验收清单；`docs/BACKLOG.md` 四项补实现说明。
+- **2026-11-29 Windows 实测**：在 `WIN-JJAIQEL6UI9` 用 x64 便携 Python 3.12.16 构建 `dist\TOSERP\TOSERP.exe`（PyInstaller `Windows-64bit-intel`，115MB）与 `TOSERP_Setup_4.11.1.exe`（417,614,096 字节，SHA256 `9CE42D9A7FB85D6DBE93880732A1ECD5DDAD514A3B6AF5B1137FE077788B32B5`，未签名）。全新安装：PG 16.10 静默安装、`post_install` done、admin 登录成功、print-agent 用内置 `node.exe` 监听 8899、Startup 快捷方式生成。覆盖升级：`verify_upgrade.ps1 -Phase After` 通过，数据/License/`.backup_key`/admin 登录保留。错误 PG 密码：停在向导，`psql exit 2`，不复制文件。
+- **2026-11-29 实测补修**：`b866a32` 在 `PrepareToInstall` 先停服务/杀进程/停打印代理，解决升级替换 `TOSERP.exe` 时 `DeleteFile failed; code 5`；`63449d7` 在 PG 预检批处理清空 `PGPASSWORD`，避免环境变量绕过 `.pgpass`。
 
 ## 2026-11-29（HKA80 协议基线 + 多品牌驱动骨架）
 - **协议文档**：新增 `docs/FISCAL_PROTOCOLS.md`，记录 FISCAT HKA80 税控用户手册要点、The Factory HKA Rev 3.6 的串口/帧/LRC/状态命令、多品牌公开手册矩阵和真机验收顺序；`docs/README.md` 索引同步。

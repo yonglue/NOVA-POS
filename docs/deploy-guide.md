@@ -290,7 +290,8 @@ C:\TOS-ERP\logs\init_db.log
 ### 6.1 密码与数据行为
 
 - 升级/复装**一定会再次询问**现有 `postgres` 超级用户密码；不会静默复用旧密码。
-- 在密码向导点“下一步”时，安装器用 `psql -w -U postgres -d postgres -c "SELECT 1"` 实测。密码错或 PostgreSQL 没运行，会在 3 秒内弹错并停在向导，不进入文件复制、不建库、不产生半装状态。
+- 在密码向导点“下一步”时，安装器用 `psql -w -U postgres -d postgres -c "SELECT 1"` 实测。密码错或 PostgreSQL 没运行，会在 3 秒内弹错并停在向导，不进入文件复制、不建库、不产生半装状态。测试批处理会先清空 `PGPASSWORD`，避免父进程环境变量绕过 `.pgpass`。
+- 进入安装阶段后，安装器会先停止 `TOS-ERP-Backend` 服务、结束 `TOSERP.exe`，并调用 `print-agent\windows\stop-agent.ps1` 停止旧代理，再替换文件；不需要客户手工停服务。
 - `post_install.bat` 会重新生成 `.env` 和 `tos_erp` 数据库密码，并执行 `--init-db` 的 `ALTER USER` 轮换。业务数据保留。
 - 写新 `.env` 之前，自动备份到：
   `C:\TOS-ERP\backups\pre-upgrade-YYYYMMDD-HHMMSS\`
