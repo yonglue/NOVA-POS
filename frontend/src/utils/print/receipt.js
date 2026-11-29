@@ -79,6 +79,16 @@ export function buildReceiptModel(data = {}) {
     },
     doc: {
       no: data.order_no || "-",
+      noLabel:
+        data.document_no_label ||
+        (data.document_kind === "FISCAL_INVOICE"
+          ? "Factura N°:"
+          : data.document_title
+            ? "Recibo N°:"
+            : "Pedido:"),
+      title: data.document_title || "",
+      nonFiscal: Boolean(data.non_fiscal),
+      kind: data.document_kind || "",
       date: data.date || "",
       printedAt: data.print_time || "",
       cashier: data.cashier || data.operator || "",
@@ -161,6 +171,8 @@ export function renderThermalHtml(data = {}) {
   .company { font-size: 14px; font-weight: 700; letter-spacing: .5px; word-break: break-word; }
   .meta { font-size: 9.5px; }
   .copy { border: 1px solid #000; padding: 2px 4px; margin: 4px 0; font-size: 9.5px; font-weight: 700; }
+  .doc-title { font-size: 12px; font-weight: 700; margin: 3px 0; letter-spacing: .5px; }
+  .nofiscal { border: 1px solid #000; padding: 3px 5px; margin: 4px 0; font-size: 9.5px; font-weight: 700; letter-spacing: .3px; }
   .item { padding: 2px 0; page-break-inside: avoid; }
   .item-name { word-break: break-word; overflow-wrap: anywhere; }
   .total { font-size: 13px; font-weight: 700; margin-top: 4px; }
@@ -177,11 +189,13 @@ export function renderThermalHtml(data = {}) {
   </div>
 
   ${doc.copyLabel ? `<div class="copy center">${esc(doc.copyLabel)}</div>` : ""}
+  ${doc.title ? `<div class="doc-title center">${esc(doc.title)}</div>` : ""}
+  ${doc.nonFiscal ? `<div class="nofiscal center">${esc("NO VÁLIDO COMO FACTURA")}</div>` : ""}
 
   <div class="divider"></div>
 
   <div class="meta">
-    <div class="row"><span>${esc("Pedido:")}</span><span class="b">${esc(doc.no)}</span></div>
+    <div class="row"><span>${esc(doc.noLabel)}</span><span class="b">${esc(doc.no)}</span></div>
     ${doc.date ? `<div class="row"><span>${esc("Fecha:")}</span><span>${esc(doc.date)}</span></div>` : ""}
     ${doc.printedAt ? `<div class="row"><span>${esc("Impreso:")}</span><span>${esc(doc.printedAt)}</span></div>` : ""}
     <div class="row"><span>${esc("Cliente:")}</span><span class="b">${esc(client.name)}</span></div>

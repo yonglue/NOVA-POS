@@ -26,6 +26,7 @@ class SystemSettingsPayload(BaseModel):
     refund_approval_ratio_pct: Optional[float] = None
     purchase_price_alert_pct: Optional[float] = None
     purchase_price_admin_pct: Optional[float] = None
+    fiscal_mode_enabled: Optional[bool] = None
 
 class BcvRatePayload(BaseModel):
     rate: float
@@ -49,7 +50,8 @@ def get_settings(
         "refund_approval_amount_usd": settings.refund_approval_amount_usd,
         "refund_approval_ratio_pct": settings.refund_approval_ratio_pct,
         "purchase_price_alert_pct": settings.purchase_price_alert_pct,
-        "purchase_price_admin_pct": settings.purchase_price_admin_pct
+        "purchase_price_admin_pct": settings.purchase_price_admin_pct,
+        "fiscal_mode_enabled": bool(settings.fiscal_mode_enabled),
     }
 
 @router.post("/api/settings")
@@ -74,6 +76,8 @@ def update_settings(
         settings.purchase_price_alert_pct = max(0.0, min(1000.0, float(payload.purchase_price_alert_pct)))
     if payload.purchase_price_admin_pct is not None:
         settings.purchase_price_admin_pct = max(0.0, min(1000.0, float(payload.purchase_price_admin_pct)))
+    if payload.fiscal_mode_enabled is not None:
+        settings.fiscal_mode_enabled = bool(payload.fiscal_mode_enabled)
     session.add(settings)
     session.commit()
 

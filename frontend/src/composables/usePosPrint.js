@@ -60,8 +60,26 @@ export function usePosPrint(showToast, systemConfig) {
     printHtml(renderThermalHtml(payload));
   };
 
+  const fiscalDocMeta = (order = {}) => {
+    const kind = order.document_kind || order.documentKind || "INTERNAL_SALE";
+    const title =
+      kind === "FISCAL_INVOICE"
+        ? "FACTURA"
+        : systemConfig.value?.fiscal_mode_enabled
+          ? "RECIBO INTERNO"
+          : "";
+    return {
+      document_kind: kind,
+      document_title: title,
+      non_fiscal: Boolean(
+        systemConfig.value?.fiscal_mode_enabled && kind === "INTERNAL_SALE",
+      ),
+    };
+  };
+
   const previewOrderTicket = (order) => {
     const html = renderThermalHtml({
+      ...fiscalDocMeta(order),
       company_name: systemConfig.value?.company_name || "TOS ERP",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
@@ -103,6 +121,7 @@ export function usePosPrint(showToast, systemConfig) {
   /** 历史订单补打：走同一 80mm 渲染器，并打上 COPIA 标记。 */
   const reprintOrderTicket = (order) => {
     const receiptData = {
+      ...fiscalDocMeta(order),
       company_name: systemConfig.value?.company_name || "TOS ERP",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",

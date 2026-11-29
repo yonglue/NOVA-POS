@@ -48,6 +48,11 @@ import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
 from app.services.audit import log_action
 from app.services.data_visibility import can_read_cost
+from app.fiscal.constants import (
+    BILLING_NOT_REQUIRED,
+    BILLING_PENDING,
+    DOCUMENT_KIND_FISCAL,
+)
 import json
 import os
 
@@ -126,6 +131,8 @@ def _idempotent_response(session: Session, request_id: Optional[str]):
         "change_usd": existing.change_usd,
         "payment_status": existing.payment_status,
         "sale_mode": existing.sale_mode,
+        "document_kind": existing.document_kind,
+        "billing_status": existing.billing_status,
         "due_date": existing.due_date.strftime("%Y-%m-%d") if existing.due_date else None,
     }
 
@@ -293,6 +300,15 @@ def create_pos_order(
             except ValueError:
                 delivery_day = None
 
+        # 单据性质：内部销售单默认不要求开票；客户明确要补开正单才进队列。
+        # 正单入口当前也先落 PENDING，等 Mock/真机驱动回传发票号后再闭环。
+        document_kind = payload.document_kind
+        billing_status = (
+            BILLING_PENDING
+            if payload.invoice_requested or document_kind == DOCUMENT_KIND_FISCAL
+            else BILLING_NOT_REQUIRED
+        )
+
         new_order = Order(
             order_no=order_no,
             client_name=client_name,
@@ -313,6 +329,8 @@ def create_pos_order(
             bcv_rate=float(d_bcv_rate),
             payment_method=payload.payment_method,
             sale_mode=sale_mode,
+            document_kind=document_kind,
+            billing_status=billing_status,
             payment_reference=payload.payment_reference,
             # 落库的是扣掉找零后的净渠道金额，报表按渠道汇总不会虚增现金
             payment_splits=(
@@ -421,6 +439,8 @@ def create_pos_order(
             "change_usd": float(change_usd),
             "payment_status": payment_status,
             "sale_mode": sale_mode,
+            "document_kind": document_kind,
+            "billing_status": billing_status,
             "due_date": due_date.strftime("%Y-%m-%d") if due_date else None,
             "payment_terms": int(terms_days) if terms_days else 0,
             "client_debt_after": float(client_debt_after or 0),
@@ -506,6 +526,8 @@ def get_pos_orders(
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "sale_mode": o.sale_mode,
+            "document_kind": o.document_kind,
+            "billing_status": o.billing_status,
             "paymentReference": o.payment_reference,
             "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,
@@ -1706,6 +1728,8 @@ def get_pos_orders_paginated(
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "sale_mode": o.sale_mode,
+            "document_kind": o.document_kind,
+            "billing_status": o.billing_status,
             "paymentReference": o.payment_reference,
             "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,

@@ -245,6 +245,11 @@
             @refresh-clients="fetchClients"
           />
 
+          <FiscalInvoiceView
+            v-else-if="activeTab === 'fiscal' && canAccessTab('fiscal')"
+            @toast="({ message, type }) => showToast(message, type)"
+          />
+
           <PayrollView
             v-else-if="activeTab === 'payroll' && hasPermission('payroll:view')"
             :initial-tab="payrollInitialTab"
@@ -509,13 +514,19 @@ const pageTitles = {
   clients: { title: 'Clientes' },
   pos: { title: 'Detal' },
   pos_mayor: { title: 'Mayor' },
+  fiscal: { title: 'Facturación' },
   cash_register: { title: 'Cierre de Caja' },
   audit_logs: { title: 'Auditoría' },
   backup: { title: 'Sistema' },
   payroll: { title: 'Nómina' },
   quotations: { title: 'Cotizaciones' }
 }
-const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || { title: 'TOS ERP' }));
+const currentPageMeta = computed(() => {
+  if (activeTab.value === "pos" && fiscalModeEnabled.value) {
+    return localize({ title: "Presupuestos" });
+  }
+  return localize(pageTitles[activeTab.value] || { title: "TOS ERP" });
+});
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
@@ -587,6 +598,9 @@ const ClientsView = defineAsyncComponent(
   () => import("./components/ClientsView.vue"),
 );
 const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
+const FiscalInvoiceView = defineAsyncComponent(
+  () => import("./components/FiscalInvoiceView.vue"),
+);
 const BackupView = defineAsyncComponent(
   () => import("./components/BackupView.vue"),
 );
@@ -612,6 +626,7 @@ import { usePartActions } from "./composables/usePartActions";
 import { useClientActions } from "./composables/useClientActions";
 import { useAuth } from "./composables/useAuth";
 import { usePermissions } from "./composables/usePermissions";
+import { useFiscalMode } from "./composables/useFiscalMode";
 import { useNotifications } from "./composables/useNotifications";
 const { toastMessage, toastType , showToast} = useNotifications();
 import { useInventory } from "./composables/useInventory";
@@ -689,6 +704,7 @@ const {
 } = useAuth();
 
 const { hasPermission, getDefaultAllowedTab } = usePermissions();
+const { fiscalModeEnabled, loadFiscalMode } = useFiscalMode();
 
 const { isPluginEnabled } = usePlugins();
 const activeTab = ref(getDefaultAllowedTab());
@@ -741,6 +757,8 @@ const canAccessTab = (tab) => {
     case "pos":
     case "pos_mayor":
       return hasPermission("pos:access");
+    case "fiscal":
+      return fiscalModeEnabled.value && hasPermission("pos:access");
     case "quotations":
       return hasPermission("quotations:export");
     case "payroll":
@@ -1001,10 +1019,17 @@ const confirmDeleteQuotation = async () => {
 
 watch(isLoggedIn, (newVal) => {
   if (newVal) {
+    loadFiscalMode();
     activeTab.value = getDefaultAllowedTab();
     refreshAll();
   } else {
     activeTab.value = "dashboard";
+  }
+});
+
+watch(fiscalModeEnabled, (enabled) => {
+  if (!enabled && activeTab.value === "fiscal") {
+    activeTab.value = "pos";
   }
 });
 
@@ -1073,6 +1098,7 @@ onMounted(async () => {
   window.addEventListener("keydown", handleGlobalKeydown);
   if (!isLoggedIn.value) return;
   if (await validateSession()) {
+    await loadFiscalMode();
     refreshAll();
   }
 });

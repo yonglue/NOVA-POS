@@ -1,7 +1,7 @@
 # FISCAL CONTRACT — 税控机接入契约（草案）
 
-最后核对：2026-11-28（只做设计，已补充销售入口与三闭环）
-状态：Draft v2，等待确认后再开 `feat/fiscal-core`
+最后核对：2026-11-28（第一刀 P1A-1 已落地，真机协议仍未接入）
+状态：Draft v2；已开 `feat/fiscal-core`，Mock 补开正单可运行
 
 ## 1. 目标与边界
 
@@ -506,3 +506,24 @@ close() -> void
 - 标准单据金额与订单金额差异 `0.00`。
 - 机器返回差异超过 `0.01 Bs` 时，必须产生 `RECONCILIATION_REQUIRED`，不得静默通过。
 - 所有税控动作可在 `FiscalEvent` + `AuditLog` 追溯。
+
+
+## 16. 第一刀实现进度（2026-11-28）
+
+已落地：
+
+- `Order.document_kind` / `Order.billing_status` 与迁移。
+- `FiscalTerminal` / `FiscalDocument` / `FiscalDocumentLine` / `FiscalZReport` / `FiscalEvent` 五张表。
+- `SystemSettings.fiscal_mode_enabled` 总开关，关闭时保持旧菜单与旧行为。
+- POS 下单默认 `INTERNAL_SALE + NOT_REQUIRED`；勾选“以后补开正单”后进入 `PENDING`。
+- `Presupuestos` 入口（税控模式开启后替代旧 Detal 菜单名）。
+- `Facturación` 入口：待开票队列、已开票列表、Mock 补开正单。
+- 80mm 内部单标题与 `NO VÁLIDO COMO FACTURA` 标识；Mock 不冒用 SENIAT 编号。
+- 内部单补开后只改 `billing_status`，不改 `document_kind`，不生成第二张订单、不重复扣库存/收入。
+
+尚未落地：
+
+- 真实厂商驱动、串口/网络协议、控制号/发票号回传。
+- 完整正单收银台（客户 RIF 校验、税控终端预检、税基/IVA/IGTF 预览）。
+- 贷项单、Reporte X/Z、人工回填 UI、STRICT/DEGRADED/SHADOW 运行模式。
+- Detal/Mayor 的 UI 合并。

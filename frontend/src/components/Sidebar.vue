@@ -93,12 +93,13 @@
 </template>
 
 <script setup>
-import { ChevronsLeft, ChevronsRight,  BarChart3, Calculator, ClipboardList, Database, FileText, History, LayoutDashboard, Package, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Truck, Users, Wallet } from "lucide-vue-next";;
+import { ChevronsLeft, ChevronsRight,  BarChart3, Calculator, ClipboardList, Database, FileText, History, LayoutDashboard, Package, Receipt, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Truck, Users, Wallet } from "lucide-vue-next";;
 
-import { ref, computed  } from "vue";;;
+import { ref, computed, onMounted  } from "vue";;;
 import { useI18n } from "../composables/useI18n";
 import { useAuth } from "../composables/useAuth";
 import { usePlugins } from "../composables/usePlugins";
+import { useFiscalMode } from "../composables/useFiscalMode";
 import { getDesktopTabGroups } from "../plugins/registry";
 
 
@@ -120,6 +121,9 @@ const emit = defineEmits([
 const { t } = useI18n();
 const { currentUserObj } = useAuth();
 const { isPluginEnabled } = usePlugins();
+const { fiscalModeEnabled, loadFiscalMode } = useFiscalMode();
+
+onMounted(() => loadFiscalMode());
 
 const handleMenuClick = (key) => {
   emit("update:activeTab", key);
@@ -159,6 +163,7 @@ const ICON_MAP = {
   Database,
   Wallet,
   BarChart3,
+  Receipt,
 };
 
 const groupedMenuItems = computed(() => {
@@ -178,6 +183,21 @@ const groupedMenuItems = computed(() => {
       return mapped;
     }),
   }));
+
+  // 税控模式关闭时，销售组保持旧菜单：Detal / Mayor，且不出现 Facturación。
+  // 开启后：pos 改名为 Presupuestos，并显示只做正单的 Facturación 入口。
+  if (fiscalModeEnabled.value) {
+    groups.forEach((group) => {
+      group.items = group.items.map((item) => {
+        if (item.key === "pos") return { ...item, labelKey: "presupuestos" };
+        return item;
+      });
+    });
+  } else {
+    groups.forEach((group) => {
+      group.items = group.items.filter((item) => item.key !== "fiscal");
+    });
+  }
 
   const role = currentUserObj.value?.role || "staff";
   const userPerms = currentUserObj.value?.permissions || [];

@@ -342,6 +342,17 @@ class Order(SQLModel, table=True):
         default="detal", max_length=20, index=True,
         sa_column_kwargs={"server_default": "detal"},
     )
+    # 单据性质：INTERNAL_SALE=内部销售单（默认）；FISCAL_INVOICE=税控正单。
+    # 内部单后补正单时，这里不改写，避免历史销售被重新归类。
+    document_kind: str = Field(
+        default="INTERNAL_SALE", max_length=20, index=True,
+        sa_column_kwargs={"server_default": "INTERNAL_SALE"},
+    )
+    # 开票状态：NOT_REQUIRED / PENDING / INVOICED / INVOICED_LATER
+    billing_status: str = Field(
+        default="NOT_REQUIRED", max_length=20, index=True,
+        sa_column_kwargs={"server_default": "NOT_REQUIRED"},
+    )
     payment_reference: Optional[str] = Field(default=None, max_length=150)
     payment_splits: Optional[str] = Field(default=None) # 🌟 新增：存 JSON 格式的混合支付明细
     status: str = Field(default="COMPLETED", max_length=30)
@@ -606,6 +617,10 @@ class SystemSettings(SQLModel, table=True):
     refund_approval_ratio_pct: float = Field(default=30.0)
     purchase_price_alert_pct: float = Field(default=30.0)
     purchase_price_admin_pct: float = Field(default=50.0)
+    # 税控功能总开关。关闭时保持旧菜单/旧行为，开启后才出现 Presupuestos / Facturación。
+    fiscal_mode_enabled: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
 
 
 # ══════════════════════════ 工资（Nómina）══════════════════════════

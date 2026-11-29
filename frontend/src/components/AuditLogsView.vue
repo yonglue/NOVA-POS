@@ -205,6 +205,8 @@ const actionOptions = [
   "DEBT_COLLECTION",
   "POS_ORDER",
   "POS_REFUND",
+  "FISCAL_INVOICE_REQUESTED",
+  "FISCAL_INVOICE_ISSUED",
   "SHIFT_HANDOVER",
   "UPDATE_STOCK",
   "STOCK_IN",
@@ -289,6 +291,16 @@ const getActionLabel = (code) => {
       zh: "POS 退款",
       es: "Devolución en POS",
       en: "POS Refund",
+    },
+    FISCAL_INVOICE_REQUESTED: {
+      zh: "申请税控发票",
+      es: "Solicitud de factura fiscal",
+      en: "Fiscal invoice requested",
+    },
+    FISCAL_INVOICE_ISSUED: {
+      zh: "开具税控发票",
+      es: "Factura fiscal emitida",
+      en: "Fiscal invoice issued",
     },
     SHIFT_HANDOVER: {
       zh: "交班结算",

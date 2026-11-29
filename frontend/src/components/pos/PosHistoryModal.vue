@@ -73,6 +73,18 @@
                 {{ order.clientName }}
               </span>
               <span
+                v-if="fiscalModeEnabled && order.billing_status === 'PENDING'"
+                class="rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning"
+              >
+                {{ $tv("Factura pendiente") }}
+              </span>
+              <span
+                v-else-if="fiscalModeEnabled && order.billing_status === 'INVOICED_LATER'"
+                class="rounded border border-success/40 bg-success/10 px-2 py-0.5 text-[10px] font-black text-success"
+              >
+                {{ $tv("Factura emitida") }}
+              </span>
+              <span
                 v-if="order.status === 'REFUNDED'"
                 class="px-2 py-0.5 bg-danger/15 text-danger text-[10px] font-black rounded border border-danger"
               >
@@ -164,6 +176,15 @@
                 />
               </template>
               <AppButton
+                v-if="fiscalModeEnabled && order.document_kind === 'INTERNAL_SALE' && (!order.billing_status || order.billing_status === 'NOT_REQUIRED') && order.status !== 'REFUNDED'"
+                variant="secondary"
+                size="sm"
+                icon-only
+                :icon="FilePlus2"
+                :tooltip="$tv('Solicitar factura fiscal')"
+                @click.stop="$emit('request-invoice', order)"
+              />
+              <AppButton
                 v-if="canRefund && order.status !== 'REFUNDED'"
                 variant="ghost"
                 size="sm"
@@ -212,7 +233,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { History, Search, FileText, Printer, Receipt, Eye, Undo2, CheckCircle2 } from "lucide-vue-next";
+import { History, Search, FileText, Printer, Receipt, Eye, Undo2, CheckCircle2, FilePlus2 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
@@ -233,8 +254,9 @@ const props = defineProps({
   orders: Array,
   canRefund: { type: Boolean, default: true },
   mode: { type: String, default: "detal" },
+  fiscalModeEnabled: { type: Boolean, default: false },
 });
-const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview"]);
+const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview", "request-invoice"]);
 
 const isWholesale = computed(() => props.mode === "wholesale");
 
@@ -242,7 +264,7 @@ const { t } = useI18n();
 
 const tExt = computed(() => {
   return localize({
-    title: "Historial de facturas",
+    title: props.fiscalModeEnabled ? "Historial de recibos" : "Historial de facturas",
     searchPlaceholder: "Buscar por N° de factura o cliente…",
     todayBtn: "Hoy",
     allBtn: "Todo el Historial",

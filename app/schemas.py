@@ -139,6 +139,10 @@ class POSOrderCreatePayload(BaseModel):
     payment_method: str = "Cash_USD"
     # Detal = 零售现结；Mayor = 批发，可赊账/账期。默认 Detal，防止老客户端绕过门禁。
     sale_mode: Literal["detal", "mayor"] = "detal"
+    # 单据性质：内部销售单（默认）或税控正单。第一刀只落语义，不接真机协议。
+    document_kind: Literal["INTERNAL_SALE", "FISCAL_INVOICE"] = "INTERNAL_SALE"
+    # 内部销售时客户要求“以后补开正单”，进待开票队列。
+    invoice_requested: bool = False
     payment_reference: Optional[str] = ""
     payment_splits: Optional[dict] = None  # 各渠道实收金额；未提供时兼容旧客户端的全额实收
     # 前端算好 IGTF 传过来，后端只做上限校验，不再写死 3%

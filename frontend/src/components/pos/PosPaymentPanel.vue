@@ -31,6 +31,9 @@ const props = defineProps({
   isProcessingCheckout: { type: Boolean, default: false },
   t: { type: Object, required: true },
   paymentReference: { type: String, default: "" },
+  showInvoiceRequest: { type: Boolean, default: false },
+  invoiceRequested: { type: Boolean, default: false },
+  checkoutLabel: { type: String, default: "" },
 });
 const emit = defineEmits([
   "update:primaryCurrency",
@@ -38,6 +41,7 @@ const emit = defineEmits([
   "checkout",
   "update:reference",
   "update:discountPercent",
+  "update:invoiceRequested",
   "reset-discount",
   "focus-channel",
   "close",
@@ -348,6 +352,28 @@ const money = (usd, opts = {}) =>
             class="w-2/3 border-b border-line bg-transparent pb-1 text-right text-sm font-bold text-primary outline-none transition-colors placeholder:text-muted focus:border-accent"
           />
         </div>
+
+        <div
+          v-if="showInvoiceRequest"
+          class="mt-1 -mx-3 flex items-center justify-between gap-3 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5"
+        >
+          <div class="min-w-0">
+            <p class="text-[12px] font-black text-primary">{{ $tv("Solicitar factura fiscal") }}</p>
+            <p class="mt-0.5 text-[10px] text-muted">
+              {{ $tv("Se emitirá después desde Facturación; el recibo interno no vale como factura.") }}
+            </p>
+          </div>
+          <label class="relative inline-flex shrink-0 cursor-pointer items-center">
+            <input
+              type="checkbox"
+              class="peer sr-only"
+              :checked="invoiceRequested"
+              @change="$emit('update:invoiceRequested', $event.target.checked)"
+            />
+            <span class="h-5 w-9 rounded-full bg-line transition-colors peer-checked:bg-accent"></span>
+            <span class="absolute left-0.5 h-4 w-4 rounded-full bg-surface shadow transition-transform peer-checked:translate-x-4"></span>
+          </label>
+        </div>
       </div>
     </div>
 
@@ -363,7 +389,7 @@ const money = (usd, opts = {}) =>
         :disabled="!canCheckout"
         @click="handleCheckout"
       >
-        {{ isProcessingCheckout ? $tv("Procesando...") : $tv("Cobrar y facturar") }}
+        {{ isProcessingCheckout ? $tv("Procesando...") : $tv(checkoutLabel || "Cobrar y facturar") }}
       </AppButton>
     </div>
   </div>

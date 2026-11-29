@@ -55,7 +55,7 @@
       <h2
         class="text-white text-2xl font-black mt-8 tracking-widest drop-shadow-lg"
       >
-        {{ tExt.checkoutSuccessTitle }}
+        {{ checkoutSuccessLabel }}
       </h2>
     </div>
 
@@ -87,7 +87,7 @@
       :isConnected="isConnected"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
-      :historyLabel="$tv('Facturas')"
+      :historyLabel="historyLabel"
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
       :showOverdue="false"
@@ -174,11 +174,15 @@
             :isProcessingCheckout="isProcessingCheckout"
             :t="t"
             :paymentReference="paymentReference"
+            :showInvoiceRequest="showInvoiceRequest"
+            :invoiceRequested="invoiceRequested"
+            :checkoutLabel="checkoutButtonLabel"
             @update:primaryCurrency="primaryCurrency = $event"
             @update:igtfAmountUsd="setIgtfAmount"
             @checkout="confirmAndPrint"
             @update:reference="paymentReference = $event"
             @update:discountPercent="setDiscountPercent"
+            @update:invoiceRequested="invoiceRequested = $event"
             @reset-discount="resetClientDiscount"
             @focus-channel="focusPaymentChannel"
             @close="closeCheckoutPanel"
@@ -194,12 +198,14 @@
       :orders="completedOrders"
       :canRefund="canRefundOrders"
       :mode="historyPrintMode"
+      :fiscalModeEnabled="isFiscalMode"
       @close="historyModalVisible = false"
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
       @thermal-preview="previewOrderTicket"
       @thermal="reprintOrderTicket"
       @return="confirmReturnOrder"
+      @request-invoice="handleRequestInvoice"
     />
 
     <!-- 历史报价单（A4） -->
@@ -1618,6 +1624,28 @@ const openHistoryModal = async () => {
   historyModalVisible.value = true;
 };
 
+const handleRequestInvoice = async (order) => {
+  if (!order?.dbId) return;
+  try {
+    const res = await apiFetch(`/api/fiscal/orders/${order.dbId}/request`, {
+      method: "POST",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = data?.detail;
+      throw new Error(
+        (typeof detail === "object" && detail?.message) ||
+          data?.message ||
+          localize("No se pudo solicitar la factura"),
+      );
+    }
+    showToast(localize("Factura fiscal solicitada"), "success");
+    await fetchCompletedOrders();
+  } catch (e) {
+    showToast(e.message || localize("No se pudo solicitar la factura"), "error");
+  }
+};
+
 // ── 逾期应收看板 ──────────────────────────────────────────────
 const overdueModalVisible = ref(false);
 const overdueLoading = ref(false);
@@ -1644,6 +1672,23 @@ const fetchOverdue = async () => {
 
 // 入口由 App 的 activeTab 决定；PosView 只负责按模式渲染，不再在内部切换
 const isMayor = computed(() => props.mode === "mayor");
+const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabled));
+// 第一刀只在 Detal 现结提供“以后补开正单”；Mayor 赊账单后续再纳入。
+const showInvoiceRequest = computed(() => isFiscalMode.value && !isMayor.value);
+const checkoutButtonLabel = computed(() =>
+  isFiscalMode.value
+    ? localize("Cobrar y emitir recibo interno")
+    : localize("Cobrar y facturar"),
+);
+const checkoutSuccessLabel = computed(() =>
+  isFiscalMode.value ? localize("Venta registrada") : tExt.value.checkoutSuccessTitle,
+);
+const checkoutSuccessToast = computed(() =>
+  isFiscalMode.value ? localize("Venta registrada N°") : tExt.value.toastCheckoutSuccess,
+);
+const historyLabel = computed(() =>
+  isFiscalMode.value ? localize("Recibos") : localize("Facturas"),
+);
 const wholesaleVisible = computed(() => isMayor.value);
 const historyPrintMode = computed(() =>
   wholesaleVisible.value ? "wholesale" : "detal",
@@ -1862,6 +1907,7 @@ const handleCheckout = async () => {
 const isSubmitting = ref(false)
 const checkoutModalVisible = ref(false);
 const isProcessingCheckout = ref(false);
+const invoiceRequested = ref(false);
 const printData = ref(null);
 const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
 const belowCostApprovalError = ref("");
@@ -1980,6 +2026,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
       sale_mode: props.mode,
+      invoice_requested: Boolean(invoiceRequested.value && showInvoiceRequest.value),
       payment_reference: paymentReference.value,
       payment_splits: { ...split },
       igtf_amount: toMoney(igtfAmountUsd.value),
@@ -2010,6 +2057,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       props.cartItems.splice(0, props.cartItems.length);
       emit("clear-cart");
       igtfAmountUsd.value = 0;
+      invoiceRequested.value = false;
       paymentReference.value = "";
       quoteClientName.value = "";
       quoteClientId.value = null;
@@ -2072,6 +2120,16 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
       order_no: data.order_no,
+      document_kind: data.document_kind || "INTERNAL_SALE",
+      document_title:
+        data.document_kind === "FISCAL_INVOICE"
+          ? localize("FACTURA")
+          : isFiscalMode.value
+            ? localize("RECIBO INTERNO")
+            : "",
+      non_fiscal: Boolean(
+        isFiscalMode.value && (data.document_kind || "INTERNAL_SALE") === "INTERNAL_SALE"
+      ),
       date: localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
       client_name: quoteClientName.value || "Consumidor final",
@@ -2126,8 +2184,8 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     const changeUsd = Number(data.change_usd || 0);
     showToast(
       changeUsd > 0
-        ? `${tExt.value.toastCheckoutSuccess} ${data.order_no} · ${localize("Vuelto")}: ${formatMoney(changeUsd)}`
-        : `${tExt.value.toastCheckoutSuccess} ${data.order_no}`,
+        ? `${checkoutSuccessToast.value} ${data.order_no} · ${localize("Vuelto")}: ${formatMoney(changeUsd)}`
+        : `${checkoutSuccessToast.value} ${data.order_no}`,
       "success",
     );
 
@@ -2138,6 +2196,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     // 重置所有支付和客户状态
     paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
     igtfAmountUsd.value = 0;
+    invoiceRequested.value = false;
     paymentReference.value = "";
     quoteClientName.value = "Consumidor final";
     quoteClientId.value = null;

@@ -54,6 +54,19 @@
             <h4 class="text-sm font-black text-primary">{{ $tv("Seguridad operativa") }}</h4>
             <p class="mt-1 text-xs text-muted">{{ $tv("Estos límites se aplican a devoluciones y recepciones de compra.") }}</p>
           </div>
+          <div class="flex items-center justify-between gap-4 rounded-xl border border-accent/20 bg-accent/5 px-4 py-3">
+            <div>
+              <p class="text-sm font-black text-primary">{{ $tv("Modo fiscal (beta)") }}</p>
+              <p class="mt-0.5 text-xs text-muted">
+                {{ $tv("Activa Presupuestos y Facturación. Desactivado mantiene el menú y el flujo actuales.") }}
+              </p>
+            </div>
+            <label class="relative inline-flex cursor-pointer items-center">
+              <input v-model="settings.fiscal_mode_enabled" type="checkbox" class="peer sr-only" />
+              <span class="h-6 w-11 rounded-full bg-line transition-colors peer-checked:bg-accent"></span>
+              <span class="absolute left-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform peer-checked:translate-x-5"></span>
+            </label>
+          </div>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Límite de devolución (USD)") }}</label>
@@ -492,6 +505,7 @@ import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
 import { usePermissions } from "../composables/usePermissions";
+import { useFiscalMode } from "../composables/useFiscalMode";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import UsersView from "./UsersView.vue";
 
@@ -510,6 +524,7 @@ const { t } = useI18n();
 const { showToast } = useNotifications();
 const { bcvRate, updateBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
+const { setFiscalMode } = useFiscalMode();
 const canManageRate = hasPermission("settings:rate_manage");
 
 const activeTab = ref("");
@@ -557,6 +572,7 @@ const settings = ref({
   refund_approval_ratio_pct: 30,
   purchase_price_alert_pct: 30,
   purchase_price_admin_pct: 50,
+  fiscal_mode_enabled: false,
 });
 const backupList = ref([]);
 const isBackingUp = ref(false);
@@ -851,8 +867,10 @@ const fetchSettings = async () => {
 const saveSettings = async () => {
   try {
     const res = await apiFetch("/api/settings", { method: "POST", body: JSON.stringify(settings.value) });
-    if (res.ok) showToast(tExt.value.toastSettingsSaved, "success");
-    else showToast(tExt.value.toastSettingsFail, "error");
+    if (res.ok) {
+      setFiscalMode(settings.value.fiscal_mode_enabled);
+      showToast(tExt.value.toastSettingsSaved, "success");
+    } else showToast(tExt.value.toastSettingsFail, "error");
   } catch (e) { showToast(tExt.value.toastNetworkError, "error"); }
 };
 

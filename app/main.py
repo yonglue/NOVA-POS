@@ -39,6 +39,7 @@ from app.routers import (
     auth,
     clients,
     exports,
+    fiscal,
     parts,
     pos,
     purchase_orders,
@@ -319,6 +320,7 @@ app.include_router(auth.router)
 app.include_router(audit_logs.router)
 app.include_router(purchase_orders.router)
 app.include_router(pos.router)
+app.include_router(fiscal.router)
 app.include_router(settings.router)
 app.include_router(employees.router)
 app.include_router(expenses.router)
