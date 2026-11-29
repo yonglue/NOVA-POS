@@ -45,14 +45,16 @@ const queueVisible = ref(false);
       class="fixed inset-0 z-[95] flex bg-black/40 p-2 backdrop-blur-[2px] md:p-6"
       @click.self="queueVisible = false"
     >
-      <div class="relative mx-auto h-full w-full max-w-6xl overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-2xl">
-        <button
-          type="button"
-          class="absolute right-3 top-3 z-10 rounded-lg border border-line bg-surface-raised p-2 text-muted hover:text-primary"
-          @click="queueVisible = false"
-        >
-          <X :size="18" />
-        </button>
+      <div class="mx-auto h-full w-full max-w-6xl overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-2xl">
+        <div class="mb-3 flex items-center justify-end">
+          <button
+            type="button"
+            class="rounded-lg border border-line bg-surface-raised p-2 text-muted hover:text-primary"
+            @click="queueVisible = false"
+          >
+            <X :size="18" />
+          </button>
+        </div>
         <FiscalInvoiceView @toast="({ message, type }) => showToast(message, type)" />
       </div>
     </div>
