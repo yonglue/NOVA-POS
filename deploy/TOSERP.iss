@@ -168,6 +168,7 @@ begin
   end;
 
   FileText := '@echo off' + #13#10 +
+              'set "PGPASSWORD="' + #13#10 +
               'set "PGPASSFILE=' + PassFile + '"' + #13#10 +
               '"' + BinDir + '\psql.exe" -w -h localhost -p 5432 -U postgres -d postgres -c "SELECT 1" >nul 2>&1' + #13#10 +
               'exit /b %errorlevel%' + #13#10;
@@ -192,6 +193,7 @@ begin
   DeleteFile(PassFile);
   DeleteFile(BatchFile);
 
+  Log('PostgreSQL password test exit code: ' + IntToStr(ResultCode));
   if ResultCode <> 0 then
   begin
     ErrorMessage := 'La contraseña de postgres no es válida o PostgreSQL no está en ejecución.' + #13#10 +
