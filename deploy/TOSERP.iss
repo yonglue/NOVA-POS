@@ -51,6 +51,16 @@ Source: "nssm_setup.md"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm.exe"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "{#PrintAgentPayload}\*"; DestDir: "{app}\print-agent"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: printagent
 
+[InstallDelete]
+; 覆盖升级前清掉旧版程序目录，避免 4.5.x 的 _internal/numpy 残留污染新版。
+; 只删程序文件，.env、license.json、.backup_key、logs、backups、uploads 保留。
+Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\assets"
+Type: filesandordirs; Name: "{app}\scripts"
+Type: filesandordirs; Name: "{app}\deploy"
+Type: filesandordirs; Name: "{app}\print-agent"
+Type: files; Name: "{app}\TOSERP.exe"
+
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
