@@ -290,10 +290,31 @@ begin
   Result := (ResultCode = 0);
 end;
 
+procedure StopExistingBackend();
+var
+  ResultCode: Integer;
+  StopScript: String;
+begin
+  Log('Stopping existing TOS ERP backend and print agent before file copy.');
+  Exec(ExpandConstant('{sys}\sc.exe'), 'stop TOS-ERP-Backend', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM TOSERP.exe', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  StopScript := ExpandConstant('{app}\print-agent\windows\stop-agent.ps1');
+  if FileExists(StopScript) then
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+         '-NoProfile -ExecutionPolicy Bypass -File "' + StopScript + '" -Quiet',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  Sleep(2500);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   NeedsRestart := False;
+  StopExistingBackend();
 
   if PgWasMissing then begin
     if not RunPostgresInstaller() then begin

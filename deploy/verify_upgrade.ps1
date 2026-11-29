@@ -1,4 +1,4 @@
-# TOS ERP - cobertura de upgrade / reinstalacion
+﻿# TOS ERP - cobertura de upgrade / reinstalacion
 #
 # Uso:
 #   Antes de ejecutar el instalador de upgrade:
