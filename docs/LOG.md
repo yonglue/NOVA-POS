@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-27
+最后核对：2026-11-29
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,13 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-29（HKA80 协议基线 + 多品牌驱动骨架）
+- **协议文档**：新增 `docs/FISCAL_PROTOCOLS.md`，记录 FISCAT HKA80 税控用户手册要点、The Factory HKA Rev 3.6 的串口/帧/LRC/状态命令、多品牌公开手册矩阵和真机验收顺序；`docs/README.md` 索引同步。
+- **驱动骨架**：新增 `app/fiscal/drivers/`，落地品牌无关的 `FiscalDriver` / `DriverCapabilities` / `TerminalStatus` / `FiscalResult` 契约；`frame.py` 支持 `STX + DATA + ETX + LRC` 帧、坏 LRC 和超时；`transport.py` 提供 `SerialTransport`（默认 `9600, 8, E, 1`，pyserial 延迟导入）；`hka80.py` 提供 `Hka80Codec` 与 `Hka80Driver`，只实现 `probe()` / `get_status()`，开票/贷项/作废/X/Z 明确未实现。
+- **依赖**：`requirements-prod.txt` 增加 `pyserial==3.5`，本地 venv 已安装。
+- **测试**：新增 `tests/test_fiscal_protocol.py` 11 个测试通过，覆盖 LRC、帧往返、前置噪声、坏 LRC、`ENQ` 状态请求、ST1 状态位、`probe()`、未实现边界、串口默认参数和驱动注册表。
+- **未做**：未改 `FiscalService` 的 Mock 开票路径；未凭 Rev 3.6 直接发开票命令；HKA112 / Dascom 1125 只作结构参考，不套 HKA80。
 
 ## 2026-11-27（统一字号字重 + 表格/列表减重）
 - **排版 token**：`style.css` 新增页面标题 20px/800、区块标题 17px/700、卡片标题 15px/600、KPI 24px/800、标签 11px/500、说明 11px/400；新增 `.erp-page-title` / `.erp-section-title` / `.erp-card-title` / `.erp-label` / `.erp-caption` / `.erp-kpi`，全站不再混用 9/10/11/12/13/18/20/26px 与 900 字重。

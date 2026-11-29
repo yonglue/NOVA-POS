@@ -1,7 +1,7 @@
 # FISCAL CONTRACT — 税控机接入契约（草案）
 
-最后核对：2026-11-28（P1A-1 与 P1A-2 单入口已落地，真机协议仍未接入）
-状态：Draft v2；已开 `feat/fiscal-core`，Mock 补开正单可运行
+最后核对：2026-11-29（HKA80 协议骨架已落地，真机开票命令仍未验证）
+状态：Draft v3；已开 `feat/fiscal-core`，Mock 正单与协议骨架可运行
 
 ## 1. 目标与边界
 
@@ -541,3 +541,30 @@ close() -> void
 - 贷项单、Reporte X/Z、STRICT/DEGRADED/SHADOW 运行模式。
 - 正单历史 A4 补打仍走订单 PDF，税控号只进了 80mm 副本；A4 税控版式待补。
 - Detal/Mayor 共用同一套购物车/定价组件的深度合并；当前只统一了入口和模式切换，底层仍是两套工作区组件。
+
+## 18. 协议层进度（2026-11-29）
+
+已落地：
+
+- 新增 `docs/FISCAL_PROTOCOLS.md`：HKA80 税控用户手册要点、The Factory HKA Rev 3.6 协议基线、多品牌手册矩阵、真机验收顺序。
+- 新增 `app/fiscal/drivers/`：品牌无关的 `FiscalDriver` / `DriverCapabilities` / `TerminalStatus` / `FiscalResult` 契约。
+- 新增 `frame.py`：`STX + DATA + ETX + LRC` 帧构造/解析，LRC 覆盖到 ETX；统一处理超时、坏 LRC、前置噪声。
+- 新增 `transport.py`：`SerialTransport`，默认按协议手册 `9600, 8, E, 1`，支持后续改用 `8N1`；pyserial 延迟导入。
+- 新增 `hka80.py`：`Hka80Codec` + `Hka80Driver` 骨架，已实现 `probe()` / `get_status()`，通过 `ENQ` 读状态；开票/贷项/作废/X/Z 明确抛 `FiscalNotImplementedError`。
+- 新增 `tests/test_fiscal_protocol.py`：帧、LRC、状态位、`probe()`、未实现边界、串口默认参数、驱动注册表共 11 个测试通过。
+- `requirements-prod.txt` 增加 `pyserial==3.5`。
+
+刻意未做：
+
+- 没有改 `FiscalService` 的 Mock 开票路径，避免协议骨架影响已通过的 P1B 收银台。
+- 没有凭 Rev 3.6 直接发开票命令；先等真机 `ENQ/S1/S2` 和测试发票确认。
+- 没有把 HKA112 / Dascom 1125 当成 HKA80 的现成命令集；它们只作结构参考。
+
+下一步闸门：
+
+1. 真机 `ENQ` 能稳定返回状态帧。
+2. 确认 `8E1` 还是 `8N1`。
+3. 用测试模式或最小发票确认 HKA80 的实际开票命令。
+4. 再实现 `issue_invoice()`，之后才接贷项、作废、X/Z。
+
+详细协议基线见 `docs/FISCAL_PROTOCOLS.md`。
