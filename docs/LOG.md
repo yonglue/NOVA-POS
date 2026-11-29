@@ -16,6 +16,7 @@
 - **文档**：新增 `docs/FISCAL_RIGAZSA.md`，记录 DLL 哈希、44 个 `PF*` 导出、税码参考、`COM3` 端口约定和真机验收顺序；`docs/README.md` 增加索引。
 - **测试**：`tests/test_fiscal_rigazsa.py` 覆盖端口归一化、状态成功/失败、打开失败、重复关闭、未实现边界和注册表；fiscal 相关 29 个测试通过。
 - **未做**：没有真实 RIGAZSA 机器；`PFabrefiscal/PFrenglon/PFtotal/PFpagoMonto/PFCierraNF` 参数顺序未确认；DLL 未进仓库，放在本地 `vendor/rigazsa/` 并由 `.gitignore` 排除。
+- **NetSoft-App 逆向补充**：解出 `Netsoft-App-Distribuidor-x64 1.2.2` / `x86-Portable-Cliente 1.2.0` 的 Electron `app.asar`，确认厂商实际走 **serialport 9600 8N1 + `\\.\COMx`**，不调用 DLL；还原帧格式 `STX+seq+payload+ETX+4位ASCII BCC`、状态查询 `4D 1C 4E`、开单 `0x40/0x41/0x42/0x44/0x45` 和数值补零规则。新增 `rigazsa_serial.py` 只读驱动与 9 个协议测试；合计 37 个 fiscal 测试通过。
 ## 2026-11-29（Windows 交付四项：print-agent / PG 预检 / 安装卡死 / 升级保留）
 - **P0-01 print-agent 内置**：新增 `packaging/build-print-agent.ps1`，下载 `node.exe`、复制 `agent.js` / `ws` / `iconv-lite`，产出 `dist\win\tos-print-agent-win64`；`deploy\build_setup.bat` 自动构建；`TOSERP.iss` 增加默认勾选的 `printagent` 任务，安装到 `{app}\print-agent`，以原用户身份执行 `windows\install-autostart.ps1 -StartNow`，写当前用户 Startup。客户机不再需要 Node。
 - **P0-02 PostgreSQL 密码预检**：`TOSERP.iss` 在密码向导 `NextButtonClick` 对已有 PostgreSQL 调 `psql -w` 实测，使用临时 `.pgpass` 避免引号问题；失败弹明确错误并停在向导，不进入文件复制。

@@ -111,7 +111,7 @@ def test_hka80_serial_defaults_match_protocol_manual():
 
 
 def test_driver_registry_resolves_hka80():
-    assert list_driver_keys() == ("hka80", "rigazsa_dll")
+    assert list_driver_keys() == ("hka80", "rigazsa_dll", "rigazsa_serial")
     assert get_driver_class("hka80") is Hka80Driver
     assert get_driver_capabilities("hka80").fiscal_capable is True
 

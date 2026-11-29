@@ -97,3 +97,68 @@ x64 DLL 共 44 个 `PF*` 导出：
 - 不要把 `servicio.exe` 放进安装包。
 - 不要在未确认参数顺序前调用开票/作废/Z 报表。
 - 不要把 `supports_invoice=True` 当成“已经能开票”。
+
+## 9. NetSoft-App 1.2.x 逆向结论（2026-11-29）
+
+从 `Netsoft-App-Distribuidor-x64 1.2.2.rar` 和 `Netsoft-App-x86-Portable-Clientes 1.2.0.rar` 解出 Electron 安装包，再解 `app.asar` 得到完整前端源码。结论比 DLL 更直接：
+
+- 应用**没有调用** `rigazsaNetsoft.dll`。
+- 它用 Node `serialport` 直接打开 `\\.\COMx`。
+- 串口参数：`9600, 8 data bits, 1 stop bit, no parity`（代码只显式设置 baudRate/dataBits/stopBits）。
+- 端口值来自 `SerialPort.list()` 的 `comName`，即完整 `COM4`，不是数字 `4`。
+- 自定义帧格式：`STX + seq + payload + ETX + BCC`。
+  - `STX=0x02`，`ETX=0x03`，`SEP=0x1C`
+  - 序号从 `0x1F` 自增，到 `0x7F` 回绕
+  - BCC = STX 到 ETX 所有字节之和，转 4 位大写十六进制 ASCII
+- 状态查询：payload `4D 1C 4E`（`CONSULTA_ESTADO` + 普通参数）。
+- 响应同样以 `STX/ETX/BCC` 包裹，业务字段用 `SEP` 分隔；前两个字段分别是打印机状态和 fiscal 状态，都是 4 位十六进制 ASCII。
+
+已落地对应代码：
+
+- `app/fiscal/drivers/rigazsa_serial.py`
+  - `build_frame()` / `parse_frame()` / `read_frame()`
+  - `parse_status_payload()` 解析打印机和 fiscal 状态位
+  - `RigazsaSerialDriver` 只实现 `probe()` / `get_status()` / `close()`
+- `tests/test_fiscal_rigazsa_serial.py`
+  - 固定验证状态帧 `02 20 4D 1C 4E 03 30 30 44 43`
+  - 验证 BCC、超时、开票未实现、状态位阻止开票
+
+### 9.1 已还原的开票命令
+
+| 命令 | 字节 | 关键字段 |
+| --- | --- | --- |
+| 开正单/贷项 | `0x40` | 客户名、RIF、单据号、机器序列、日期、时间、类型 `N`/`D`、`0x7F`、空格 |
+| 文本行 | `0x41` | 文本、审计标记 `S`；可选居中/加粗掩码 |
+| 商品行 | `0x42` | 描述、数量、单价、税率、`M` 销售 / `m` 作废 |
+| 小计/付款 | `0x44` | 描述、金额、分类 `T` 付款 / `D` 金额折扣 / `P` 百分比折扣 / `I` IGTF / `C` 取消 |
+| 关单 | `0x45` | `A` 部分关闭 / `E` 经济关闭并打下一张表头 |
+| 状态 | `0x4D` | 参数 `0x4E` 普通 / `0x53` 打印信息 |
+| X 报表 | `0x39` + `0x58` | 只读报表，未实现 |
+| Z 报表 | `0x39` + `0x5A` | 绝不在生产/测试机随意执行 |
+
+数值格式来自 `ControllerFacturasRapidas.js` / `ControllerCommandFactManual.js`：
+
+- 数量：3 位小数，转整数后左补 0 到 7 位，例如 `0001000` = 1.000。
+- 单价：2 位小数，转整数后左补 0 到 10 位，例如 `0000001200` = 12.00。
+- 税率：基点字符串，`1600` = 16.00%，`800` = 8.00%，`3100` = 31.00%。
+- 付款/折扣金额：去掉小数点后的整数金额，`12345` = 123.45；代码里常见补到 8 位，但测试页也直接传未补零值。
+- 商品描述最长 39 字符；客户名最长 37，RIF 最长 12，机器序列最长 12。
+
+开单顺序（从 NetSoft 测试页还原）：
+
+1. `0x40` 开单，类型 `N` 销售 / `D` 贷项。
+2. 若干 `0x41` 文本行。
+3. 若干 `0x42` 商品行，`M` 销售、`m` 作废。
+4. 可选 `0x44` 折扣 `D`/`P`、IGTF `I`。
+5. `0x44` 付款 `T`。
+6. `0x45` 关单 `E`（或 `A` 部分关闭）。
+7. 读 `0x4D` 状态确认 fiscal 状态；正式上线还要从关单响应取发票号/控制号/机器序列。
+
+这些目前只写进文档和测试，不开放给 `FiscalService`；必须先真机跑一张测试单，确认响应字段和数值补零规则。
+
+### 9.2 与 DLL 路线的关系
+
+- 串口协议是主路线，不依赖厂商 DLL，也不受 32/64 位限制。
+- `rigazsaNetsoft.dll` 继续保留作备用/对照；当前 `rigazsa_dll` 只做只读探测。
+- 驱动注册表现在有三个 key：`hka80`、`rigazsa_dll`、`rigazsa_serial`。
+- 生产默认不要选 `rigazsa_serial` 开票，直到真机验收通过。

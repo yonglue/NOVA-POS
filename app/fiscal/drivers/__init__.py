@@ -26,6 +26,7 @@ from app.fiscal.drivers.frame import (
 from app.fiscal.drivers.hka80 import HKA80_SERIAL_DEFAULTS, Hka80Codec, Hka80Driver
 from app.fiscal.drivers.rigazsa_dll import RigazsaDllDriver, normalize_port
 from app.fiscal.drivers.rigazsa_mock import RigazsaMockDll
+from app.fiscal.drivers.rigazsa_serial import RigazsaSerialDriver
 from app.fiscal.drivers.registry import (
     UnknownDriverError,
     get_driver_capabilities,
@@ -54,6 +55,7 @@ __all__ = [
     "Hka80Driver",
     "RigazsaDllDriver",
     "RigazsaMockDll",
+    "RigazsaSerialDriver",
     "normalize_port",
     "SerialTransport",
     "TerminalStatus",

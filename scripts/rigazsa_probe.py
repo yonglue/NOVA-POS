@@ -28,11 +28,18 @@ if str(ROOT) not in sys.path:
 
 from app.fiscal.drivers.base import FiscalDriverError  # noqa: E402
 from app.fiscal.drivers.rigazsa_dll import DEFAULT_DLL_NAME, RigazsaDllDriver  # noqa: E402
+from app.fiscal.drivers.rigazsa_serial import RigazsaSerialDriver  # noqa: E402
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="RIGAZSA FD-TA55A 只读探测")
-    parser.add_argument("--port", required=True, help="COM 端口，例如 COM3 或 3")
+    parser.add_argument("--port", required=True, help="COM 端口，例如 COM3")
+    parser.add_argument(
+        "--mode",
+        choices=("serial", "dll"),
+        default="serial",
+        help="serial=NetSoft 原生串口协议（推荐）；dll=厂商 DLL 只读探测",
+    )
     parser.add_argument(
         "--dll",
         default=os.getenv("RIGAZSA_DLL", str(ROOT / "vendor" / "rigazsa" / DEFAULT_DLL_NAME)),
@@ -44,13 +51,17 @@ def main() -> int:
         print("Este script solo corre en Windows; no hay COM/DLL en este sistema.", file=sys.stderr)
         return 2
 
-    driver = RigazsaDllDriver(args.port, dll_path=args.dll)
+    if args.mode == "serial":
+        driver = RigazsaSerialDriver(args.port)
+    else:
+        driver = RigazsaDllDriver(args.port, dll_path=args.dll)
     try:
         status = driver.probe()
         payload = {
+            "mode": args.mode,
             "port": args.port,
             "ready": status.ready,
-            "mode": status.mode,
+            "terminal_mode": status.mode,
             "raw": status.raw_payload.decode("cp1252", errors="replace"),
             "error_code": status.error_code,
             "error_message": status.error_message,
@@ -61,6 +72,7 @@ def main() -> int:
         print(
             json.dumps(
                 {
+                    "mode": args.mode,
                     "port": args.port,
                     "ready": False,
                     "error_code": getattr(exc, "code", "ERROR"),

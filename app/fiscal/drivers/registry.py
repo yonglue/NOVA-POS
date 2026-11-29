@@ -5,10 +5,12 @@ from __future__ import annotations
 from app.fiscal.drivers.base import DriverCapabilities, FiscalDriver
 from app.fiscal.drivers.hka80 import Hka80Driver
 from app.fiscal.drivers.rigazsa_dll import RigazsaDllDriver
+from app.fiscal.drivers.rigazsa_serial import RigazsaSerialDriver
 
 _DRIVER_CLASSES: dict[str, type[FiscalDriver]] = {
     Hka80Driver.driver_key: Hka80Driver,
     RigazsaDllDriver.driver_key: RigazsaDllDriver,
+    RigazsaSerialDriver.driver_key: RigazsaSerialDriver,
 }
 
 
