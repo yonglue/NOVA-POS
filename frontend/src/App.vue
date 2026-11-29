@@ -513,7 +513,6 @@ const pageTitles = {
   audit_logs: { title: 'Auditoría' },
   backup: { title: 'Sistema' },
   payroll: { title: 'Nómina' },
-  // fmcg_wallet: { title: 'Monedero FMCG' },
   quotations: { title: 'Cotizaciones' }
 }
 const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || { title: 'TOS ERP' }));

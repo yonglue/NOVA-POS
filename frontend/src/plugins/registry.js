@@ -107,16 +107,6 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
       { key: "pos_mayor", iconName: "Truck", requiredPerm: "pos:access" }, // Mayor 批发
       { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
       { key: "quotations", iconName: "FileText", requiredPerm: "quotations:export" },
-      /*
-      {
-        key: "fmcg_wallet",
-        labelKey: "fmcgWallet",
-        iconName: "Wallet",
-        plugin: "fmcg",
-        requiredPerm: "financial:view",
-      },
-      */
-      
       {
         key: "cash_register",
         labelKey: "cashRegister",

@@ -248,7 +248,6 @@ scripts/get_machine_id.ps1
 app/license/verifier.py
 app/license/trial.py
 app/license/fingerprint.py
-app/license/heartbeat.py
 app/services/license_state.py
 app/routers/license.py
 scripts/make_license.py

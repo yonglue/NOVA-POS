@@ -144,7 +144,7 @@
 
 ### 9.1 Detal / Mayor 模式辨识
 
-- 两种模式的 `artículos` 摘要共用 `PosCartSummary.vue`：固定 `h-10`、`text-[11px]`、`font-black`、`tabular-nums`，只允许模式色不同；禁止各页各写一套字号和高度。
+- 两种模式的 `artículos` 摘要直接在 `PosGridFooter.vue` 内联：固定 `text-[11px]`、`font-black`、`tabular-nums`，只允许模式色不同；禁止各页各写一套字号和高度。
 - 顶栏必须有常驻模式徽标：当前模式用浅色底，可切换模式用实心按钮。规则是“浅色 = 当前，实心 = 可切换”，不能只靠页面标题区分。
 - Detal 用蓝色；Mayor 用独立 `wholesale` token（琥珀色），不得复用 `warning`，避免“批发模式”被误读成“警告”。
 - 预览区必须显式写 `Precio al detal` / `Precio al mayor`，并显示当前选中行单价；不能只给总额，让操作员猜适用价格层级。
@@ -152,7 +152,7 @@
 - Mayor CTA 固定为 `Confirmar pedido a crédito`；Detal 固定为 `Cobrar y facturar`。
 - 模式级规则应放在对应控件旁，不再额外堆一条横贯屏幕的提示条占用操作区高度。
 - 文案括号只用于币种、单位、税率、技术缩写或必要状态（如 `USD`、`Bs.`、`%`、`RIF`、`FIFO`、`A4`）；不得写纯别名解释（如 `Fiado`、`Distribuidor`、`Minorista`）。
-- 关键 testid：`pos-cart-summary`、`pos-mode-indicator`、`pos-preview-price-mode`、`pos-open-checkout`。
+- 关键 testid：`pos-footer-article-count`、`pos-mode-indicator`、`pos-preview-price-mode`、`pos-open-checkout`。
 
 ## 10. 移动端
 
