@@ -18,7 +18,9 @@
 
 所有 `/api/*`（登录、初始化、License 状态、健康检查等公开端点除外）都需要 `Authorization: Bearer <token>`。权限用 `RequirePermission("...")` / `get_current_actor` 实现；常见权限：
 
-`pos:access`、`pos:discount`、`parts:view`、`parts:manage`、`parts:import`、`clients:view`、`procurement:view`、`quotations:export`、`financial:view`、`shift:report`、`users:manage`、`settings:manage`、`db:maintenance`、`data:cost_view`、`data:profit_view`。
+`pos:access`、`pos:discount`、`pos:price_override`、`parts:view`、`parts:manage`、`parts:import`、`clients:view`、`procurement:view`、`quotations:export`、`financial:view`、`shift:report`、`users:manage`、`settings:manage`、`db:maintenance`、`data:cost_view`、`data:profit_view`。
+
+`pos:discount` 管客户折扣覆盖与低于成本授权；手工改价单独使用 `pos:price_override`，只发给需要授权的管理员/店长。超级管理员天然拥有全部权限。
 
 ## 认证与初始化
 
@@ -36,7 +38,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/pos/orders` | 创建销售/赊账订单；`request_id` 幂等；`igtf_amount` 为手工录入的销售 IGTF，上限 3% |
+| POST | `/api/pos/orders` | 创建销售/赊账订单；`request_id` 幂等；`igtf_amount` 为手工录入的销售 IGTF，上限 3%。任何行提交价偏离服务端目录价（容差 0.01）时须带 `price_override_pin`，由拥有 `pos:price_override` 的账号密码确认，否则 403 `PRICE_APPROVAL_REQUIRED`；`price_override_reason` 可选，最长 300 字 |
 | GET | `/api/pos/orders` | 销售历史；支持日期/客户/状态/搜索 |
 | GET | `/api/pos/orders/paginated` | POS 历史分页 |
 | POST | `/api/pos/orders/{id}/refund` | 退货退款 |

@@ -481,6 +481,16 @@
     @confirm="handleBelowCostApproval"
   />
 
+  <!-- 手工改价授权弹窗：整单所有手工价一次确认 -->
+  <PosPriceApprovalModal
+    :visible="priceApprovalVisible"
+    :items="priceApprovalItems"
+    :loading="isSubmitting"
+    :error="priceApprovalError"
+    @cancel="closePriceApproval"
+    @confirm="handlePriceApproval"
+  />
+
   <!-- 结账成功提示动画 -->
 
     <!-- 逾期应收看板 -->
@@ -570,6 +580,7 @@ import PosCartTable from "./pos/PosCartTable.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
+import PosPriceApprovalModal from "./pos/PosPriceApprovalModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import PosHelpModal from "./pos/PosHelpModal.vue";
 import PosHistoryModal from "./pos/PosHistoryModal.vue";
@@ -783,6 +794,31 @@ const selectedClientDetails = computed(() => {
 });
 
 const canEditDiscount = computed(() => hasPermission("pos:discount"));
+const catalogUnitPrice = (item) => {
+  if (!item) return 0;
+  if ((item.unit_code || "base") === "base") return Number(item.base_price) || 0;
+  return Number(item.packaging_price) || 0;
+};
+const manualPriceLines = computed(() =>
+  (props.cartItems || [])
+    .map((item) => {
+      const catalogPrice = catalogUnitPrice(item);
+      const submittedPrice = Number(item.price) || 0;
+      if (catalogPrice <= 0 || Math.abs(catalogPrice - submittedPrice) <= 0.01) {
+        return null;
+      }
+      return {
+        oem: item.oem,
+        name: item.name,
+        brand: item.brand,
+        unit_code: item.unit_code || "base",
+        catalog_price: catalogPrice,
+        submitted_price: submittedPrice,
+        difference: submittedPrice - catalogPrice,
+      };
+    })
+    .filter(Boolean),
+);
 const discountOverride = ref(null);
 const clientDiscountPercent = computed(() => {
   const pct = Number(selectedClientDetails.value?.discount_percent || 0);
@@ -1829,6 +1865,9 @@ const isProcessingCheckout = ref(false);
 const printData = ref(null);
 const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
 const belowCostApprovalError = ref("");
+const priceApprovalVisible = ref(false);
+const priceApprovalError = ref("");
+const priceApprovalItems = ref([]);
 const returnConfirmVisible = ref(false); // 新增：退货确认弹窗
 const pendingReturnId = ref(null);
 const refundApprovalVisible = ref(false);
@@ -1847,8 +1886,28 @@ const handleBelowCostApproval = (approvalPin) => {
   confirmAndPrint(approvalPin || null, true);
 };
 
-const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
+const closePriceApproval = () => {
   if (isSubmitting.value) return;
+  priceApprovalVisible.value = false;
+  priceApprovalError.value = "";
+};
+
+const handlePriceApproval = ({ pin, reason }) => {
+  priceApprovalVisible.value = false;
+  priceApprovalError.value = "";
+  confirmAndPrint(pin || null, true, reason || "");
+};
+
+const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, priceReason = "") => {
+  if (isSubmitting.value) return;
+
+  // 手工改价：整单一次管理员确认。落后端由服务端目录价再次强制校验。
+  if (!skipPriceCheck && manualPriceLines.value.length > 0) {
+    priceApprovalItems.value = manualPriceLines.value;
+    priceApprovalError.value = "";
+    priceApprovalVisible.value = true;
+    return;
+  }
 
   // 拦截：检查是否有商品售价低于成本价。授权岗位确认一次即可；
   // 非授权岗位必须把店长/管理员密码交给后端验证，不能由前端伪造 bypass。
@@ -1932,6 +1991,10 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
     }
     if (overridePin) {
       payload.force_override_pin = overridePin;
+      payload.price_override_pin = overridePin;
+    }
+    if (priceReason) {
+      payload.price_override_reason = priceReason;
     }
 
     const res = await apiFetch("/api/pos/orders", {
@@ -1952,6 +2015,9 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       quoteClientId.value = null;
       quoteClientRif.value = "";
       discountOverride.value = null;
+      priceApprovalVisible.value = false;
+      priceApprovalItems.value = [];
+      priceApprovalError.value = "";
       emit("generate-quote");
       checkoutSuccessVisible.value = true;
       setTimeout(() => {
@@ -1963,6 +2029,23 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
 
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
+      const detail = errorData?.detail;
+      // 服务端发现手工改价（例如旧报价带入的成交价）：直接打开管理员授权弹窗。
+      if (
+        res.status === 403 &&
+        detail &&
+        typeof detail === "object" &&
+        detail.code === "PRICE_APPROVAL_REQUIRED"
+      ) {
+        priceApprovalItems.value =
+          Array.isArray(detail.overrides) && detail.overrides.length
+            ? detail.overrides
+            : manualPriceLines.value;
+        priceApprovalError.value =
+          detail.message || localize("Cambio de precio requiere autorización.");
+        priceApprovalVisible.value = true;
+        return;
+      }
       // 用 formatApiError 保证 errMsg 一定是字符串：
       // 422 时 errorData.detail 是数组，直接当 errMsg 会导致下面的 .toLowerCase() 崩溃。
       const errMsg = (errorData && errorData.detail)
@@ -2060,6 +2143,9 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
     quoteClientId.value = null;
     quoteClientRif.value = "";
     discountOverride.value = null;
+    priceApprovalVisible.value = false;
+    priceApprovalItems.value = [];
+    priceApprovalError.value = "";
     selectedCartIndex.value = 0;
     pendingRequestId.value = null;
     checkoutModalVisible.value = false; // 关闭右侧支付面板
@@ -2126,6 +2212,9 @@ const handleGlobalKeydown = (e) => {
       handled = true;
     } else if (belowCostModalVisible.value) {
       closeBelowCostModal();
+      handled = true;
+    } else if (priceApprovalVisible.value) {
+      closePriceApproval();
       handled = true;
     } else if (helpModalVisible.value) {
       helpModalVisible.value = false;

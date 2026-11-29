@@ -155,6 +155,18 @@ def create_pos_order(
             actor, client, payload.discount_override_percent
         )
 
+        # 2.2 手工改价：以服务端目录价为唯一真相，整单一次管理员确认。
+        client_type = getattr(client, "client_type", None) or "Regular"
+        manual_price_approver, manual_price_reason, manual_price_overrides = (
+            pos_checkout.assert_manual_price_approval(
+                session,
+                deduped_items,
+                client_type,
+                payload.price_override_pin,
+                payload.price_override_reason,
+            )
+        )
+
         # 2.5 价格红线：折后价低于成本必须有授权岗位确认，或提供店长/管理员密码。
         # 这一步只读校验，不扣库存；先拦掉，避免先扣库存再回滚。
         price_approver = pos_checkout.assert_price_redlines(
@@ -173,6 +185,9 @@ def create_pos_order(
                 client_name,
                 actor.username,
                 discount_percent=discount_percent,
+                client_type=client_type,
+                price_approver=manual_price_approver,
+                price_override_reason=manual_price_reason,
             )
         )
 
@@ -287,6 +302,9 @@ def create_pos_order(
             gross_amount_usd=float(total_gross),
             discount_amount_usd=float(total_discount),
             client_discount_percent=float(discount_percent),
+            has_manual_price=bool(manual_price_overrides),
+            manual_price_approved_by=manual_price_approver,
+            manual_price_reason=manual_price_reason,
             base_amount_usd=float(total_base),
             tax_amount_usd=float(total_tax),
             igtf_amount_usd=float(igtf_amount),
@@ -363,6 +381,18 @@ def create_pos_order(
                 f"Venta bajo costo autorizada, N°: {order_no}, autorizado por: {price_approver}"
             )
 
+        if manual_price_approver:
+            price_lines = "; ".join(
+                f"{row['oem']}: {row['catalog_price']:.2f}->{row['submitted_price']:.2f}"
+                for row in manual_price_overrides
+            )
+            log_action(
+                session, actor.username, actor.role, "POS_MANUAL_PRICE_APPROVED",
+                f"Precio manual autorizado, N°: {order_no}, "
+                f"autorizado por: {manual_price_approver}, "
+                f"motivo: {manual_price_reason or '-'}, líneas: {price_lines}",
+            )
+
         # 赊账信息：到期日、账期与挂账后的客户累计欠款（小票/前端要显示）
         client_debt_after = None
         if client is not None:
@@ -380,6 +410,9 @@ def create_pos_order(
             "gross_amount_usd": float(total_gross),
             "discount_amount_usd": float(total_discount),
             "client_discount_percent": float(discount_percent),
+            "has_manual_price": bool(manual_price_overrides),
+            "manual_price_approved_by": manual_price_approver,
+            "manual_price_reason": manual_price_reason,
             "base_amount_usd": float(total_base),
             "tax_amount_usd": float(total_tax),
             "igtf_amount_usd": float(igtf_amount),

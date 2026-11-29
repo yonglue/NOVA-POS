@@ -28,6 +28,7 @@ export const ROLE_TEMPLATES = Object.freeze({
     "pos:refund",
     "pos:hold",
     "pos:discount",
+    "pos:price_override",
     "parts:view",
     "parts:manage",
     "parts:stock_adjust",

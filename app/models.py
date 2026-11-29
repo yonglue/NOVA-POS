@@ -15,6 +15,7 @@ from sqlmodel import Field, Relationship, SQLModel, Column, Text
 # 新界面按动作授权，总括权限仅作为历史兼容，不再作为岗位模板。
 ALL_PERMISSIONS = [
     "pos:access", "pos:checkout", "pos:refund", "pos:hold", "pos:discount",
+    "pos:price_override",
     "parts:view", "parts:manage", "parts:stock_adjust", "parts:import",
     "clients:view", "clients:manage", "fiado:pay",
     "quotations:export", "procurement:view",
@@ -355,6 +356,10 @@ class Order(SQLModel, table=True):
     delivery_date: Optional[date] = Field(default=None)       # 约定送货日
     delivery_address: Optional[str] = Field(default=None, sa_column=Column(Text))     # 送货地址
     client_ref: Optional[str] = Field(default=None, max_length=100)  # 客户订单号/PO
+    # 手工改价审批：整单所有手工价由同一位管理员一次性确认。
+    has_manual_price: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    manual_price_approved_by: Optional[str] = Field(default=None, max_length=100)
+    manual_price_reason: Optional[str] = Field(default=None, max_length=300)
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     )
@@ -402,6 +407,9 @@ class OrderItem(SQLModel, table=True):
     # price_usd/subtotal_usd 为折后净额；list_price/gross/discount 为折扣前快照。
     price_usd: float
     subtotal_usd: float
+    # 目录价快照：手工改价时 list_price 已不等于目录价，必须单独记录。
+    catalog_price_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    is_price_override: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     list_price_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
     gross_subtotal_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
     discount_percent: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})

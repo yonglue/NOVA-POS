@@ -4,6 +4,7 @@ import PosCartTable from './PosCartTable.vue';
 import PosHeader from './PosHeader.vue';
 import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
+import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
 import { filterBySmartSearch } from '../../utils/searchUtils';
@@ -355,6 +356,48 @@ const totalUsd = computed(() => goodsTotalUsd(cartItems.value));
 const baseUsd = computed(() => baseTotalUsd(cartItems.value));
 const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 
+/* ───────── 手工改价审批 ───────── */
+const catalogUnitPrice = (item) => {
+  if (!item) return 0;
+  if ((item.unit_code || 'base') === 'base') return Number(item.base_price) || 0;
+  return Number(item.packaging_price) || 0;
+};
+const manualPriceLines = computed(() =>
+  (cartItems.value || [])
+    .map((item) => {
+      const catalogPrice = catalogUnitPrice(item);
+      const submittedPrice = Number(item.price) || 0;
+      if (catalogPrice <= 0 || Math.abs(catalogPrice - submittedPrice) <= 0.01) {
+        return null;
+      }
+      return {
+        oem: item.oem,
+        name: item.name,
+        brand: item.brand,
+        unit_code: item.unit_code || 'base',
+        catalog_price: catalogPrice,
+        submitted_price: submittedPrice,
+        difference: submittedPrice - catalogPrice,
+      };
+    })
+    .filter(Boolean),
+);
+const priceApprovalVisible = ref(false);
+const priceApprovalItems = ref([]);
+const priceApprovalError = ref('');
+
+const closePriceApproval = () => {
+  if (submitting.value) return;
+  priceApprovalVisible.value = false;
+  priceApprovalError.value = '';
+};
+
+const handlePriceApproval = ({ pin, reason }) => {
+  priceApprovalVisible.value = false;
+  priceApprovalError.value = '';
+  performSubmit(pin || null, reason || '');
+};
+
 /* ───────── 提交 ───────── */
 const submitting = ref(false);
 const toast = ref('');
@@ -428,7 +471,7 @@ const printSalesVoucher = async (orderId, printWindow) => {
   }
 };
 
-const submit = async () => {
+const submit = () => {
   if (submitting.value) return;
   if (!client.value) {
     notify('Seleccione un cliente: el pedido mayorista va a crédito.');
@@ -442,6 +485,17 @@ const submit = async () => {
     notify('El cliente no tiene plazo de crédito configurado.');
     return;
   }
+  if (manualPriceLines.value.length > 0) {
+    priceApprovalItems.value = manualPriceLines.value;
+    priceApprovalError.value = '';
+    priceApprovalVisible.value = true;
+    return;
+  }
+  performSubmit();
+};
+
+const performSubmit = async (approvalPin = null, priceReason = '') => {
+  if (submitting.value) return;
 
   // 先同步打开打印窗口，保住用户手势，避免 await 后被浏览器拦截
   const printWindow = openPrintWindow();
@@ -466,13 +520,39 @@ const submit = async () => {
         unit_code: r.unit_code || 'base',
       })),
     };
+    if (approvalPin) {
+      payload.price_override_pin = approvalPin;
+      payload.force_override_pin = approvalPin;
+    }
+    if (priceReason) payload.price_override_reason = priceReason;
+
     const res = await apiFetch('/api/pos/orders', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data?.detail || data?.message || 'No se pudo crear el pedido.');
+      const detail = data?.detail;
+      if (
+        res.status === 403 &&
+        detail &&
+        typeof detail === 'object' &&
+        detail.code === 'PRICE_APPROVAL_REQUIRED'
+      ) {
+        if (printWindow && !printWindow.closed) printWindow.close();
+        priceApprovalItems.value =
+          Array.isArray(detail.overrides) && detail.overrides.length
+            ? detail.overrides
+            : manualPriceLines.value;
+        priceApprovalError.value = detail.message || 'Cambio de precio requiere autorización.';
+        priceApprovalVisible.value = true;
+        return;
+      }
+      throw new Error(
+        typeof detail === 'string'
+          ? detail
+          : detail?.message || data?.message || 'No se pudo crear el pedido.',
+      );
     }
     if (!data.order_id) throw new Error('No se pudo identificar el pedido creado.');
 
@@ -480,6 +560,9 @@ const submit = async () => {
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
     cartItems.value = [];
     selectedIndex.value = -1;
+    priceApprovalVisible.value = false;
+    priceApprovalItems.value = [];
+    priceApprovalError.value = '';
     emit('refresh');
     await printSalesVoucher(data.order_id, printWindow);
   } catch (err) {
@@ -571,6 +654,15 @@ const submit = async () => {
     >
       {{ toast }}
     </div>
+
+    <PosPriceApprovalModal
+      :visible="priceApprovalVisible"
+      :items="priceApprovalItems"
+      :loading="submitting"
+      :error="priceApprovalError"
+      @cancel="closePriceApproval"
+      @confirm="handlePriceApproval"
+    />
 
     <ConfirmDialog
       :visible="exitConfirmVisible"

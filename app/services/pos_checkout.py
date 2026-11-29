@@ -63,6 +63,91 @@ def resolve_discount_percent(actor, client, override=None) -> Decimal:
     return normalize_discount_percent(getattr(client, "discount_percent", 0) if client else 0)
 
 
+def pick_catalog_price(part: Product, client_type: Optional[str]) -> Decimal:
+    """与前端 pickPrice 同口径：类型价 <= 0 时回退零售价。"""
+    retail = Decimal(str(getattr(part, "price", 0) or 0))
+    tier = (client_type or "Regular").strip()
+    if tier in {"Especial", "Taller"}:
+        value = Decimal(str(getattr(part, "taller_price", 0) or 0))
+        return value if value > 0 else retail
+    if tier == "Mayorista":
+        value = Decimal(str(getattr(part, "mayorista_price", 0) or 0))
+        return value if value > 0 else retail
+    return retail
+
+
+def resolve_catalog_unit_price(
+    session: Session, part: Product, item, client_type: Optional[str]
+) -> Decimal:
+    """返回当前销售单位的目录价（包装价 = 基础单价 × 换算数量）。"""
+    base_price = pick_catalog_price(part, client_type)
+    quantity = Decimal(str(item.quantity))
+    if quantity <= 0:
+        raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
+    base_qty = Decimal(resolve_base_qty(session, part, item))
+    return (base_price * base_qty / quantity).quantize(
+        Decimal("0.0001"), rounding=ROUND_HALF_UP
+    )
+
+
+def collect_manual_price_overrides(
+    session: Session,
+    items: List,
+    client_type: Optional[str],
+    tolerance: Decimal = Decimal("0.01"),
+) -> List[dict]:
+    """列出提交价与目录价不一致的行，供服务端拦截和前端审批弹窗展示。"""
+    overrides: List[dict] = []
+    for item in items:
+        part = resolve_part(session, item.oem, item.brand)
+        catalog_price = resolve_catalog_unit_price(session, part, item, client_type)
+        submitted_price = Decimal(str(item.price))
+        if abs(submitted_price - catalog_price) <= tolerance:
+            continue
+        overrides.append(
+            {
+                "oem": item.oem,
+                "name": item.name or part.name,
+                "brand": item.brand or part.brand,
+                "unit_code": item.unit_code or "base",
+                "catalog_price": float(catalog_price),
+                "submitted_price": float(submitted_price),
+                "difference": float(submitted_price - catalog_price),
+            }
+        )
+    return overrides
+
+
+def assert_manual_price_approval(
+    session: Session,
+    items: List,
+    client_type: Optional[str],
+    approval_pin: Optional[str],
+    reason: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[str], List[dict]]:
+    """任何手工改价都必须由拥有 pos:price_override 的管理员密码确认。"""
+    overrides = collect_manual_price_overrides(session, items, client_type)
+    if not overrides:
+        return None, None, []
+
+    approved_by = _find_price_approver(
+        session, approval_pin, permission="pos:price_override"
+    )
+    if not approved_by:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "PRICE_APPROVAL_REQUIRED",
+                "message": (
+                    "Cambio de precio manual: se requiere la contraseña de un "
+                    "administrador autorizado."
+                ),
+                "overrides": overrides,
+            },
+        )
+    return approved_by, (reason or "").strip() or None, overrides
+
+
 def merge_cart_items(items: List) -> List:
     """合并购物车中重复的商品项（根据 OEM, 品牌, 价格, 单位）"""
     merged = {}
@@ -187,13 +272,17 @@ def resolve_base_qty(session: Session, part: Product, item) -> int:
     return base_qty
 
 
-def _find_price_approver(session: Session, password: Optional[str]) -> Optional[str]:
-    """用店长/管理员密码确认价格授权；返回授权人用户名。"""
+def _find_price_approver(
+    session: Session,
+    password: Optional[str],
+    permission: str = "pos:discount",
+) -> Optional[str]:
+    """用管理员/店长密码确认价格授权；返回授权人用户名。"""
     if not password or not password.strip():
         return None
     clean_password = password.strip()
 
-    # 管理员账号天然拥有全权限；员工只允许 manager 且实际拥有 pos:discount。
+    # 管理员账号天然拥有全权限；员工只允许 manager 且实际拥有对应价格权限。
     for admin in session.exec(select(AdminUser)).all():
         if verify_password(clean_password, admin.password_hash):
             return admin.username
@@ -209,7 +298,7 @@ def _find_price_approver(session: Session, password: Optional[str]) -> Optional[
             role=staff.role,
             permissions=permissions,
         )
-        if not has_permission(approver, "pos:discount"):
+        if not has_permission(approver, permission):
             continue
         if verify_password(clean_password, staff.password_hash):
             return staff.username
@@ -315,6 +404,9 @@ def prepare_order_items(
     client_name: str,
     operator: Optional[str] = None,
     discount_percent=None,
+    client_type: Optional[str] = None,
+    price_approver: Optional[str] = None,
+    price_override_reason: Optional[str] = None,
 ) -> Tuple[Decimal, Decimal, Decimal, Decimal, List[dict]]:
     """
     处理每个商品：扣减库存、生成库存流水、计算税费。
@@ -355,6 +447,27 @@ def prepare_order_items(
         d_price = Decimal(str(item.price))
         if d_price <= 0:
             raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
+        catalog_price = resolve_catalog_unit_price(session, part, item, client_type)
+        is_price_override = abs(d_price - catalog_price) > Decimal("0.01")
+        if is_price_override and not price_approver:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "PRICE_APPROVAL_REQUIRED",
+                    "message": "Cambio de precio manual sin autorización.",
+                    "overrides": [
+                        {
+                            "oem": item.oem,
+                            "name": item.name or part_name,
+                            "brand": item.brand or part.brand,
+                            "unit_code": item.unit_code or "base",
+                            "catalog_price": float(catalog_price),
+                            "submitted_price": float(d_price),
+                            "difference": float(d_price - catalog_price),
+                        }
+                    ],
+                },
+            )
         d_quantity = Decimal(str(item.quantity))
         gross_line_total = money(d_price * d_quantity)
         discount_amount = money(gross_line_total * disc / Decimal("100"))
@@ -415,6 +528,8 @@ def prepare_order_items(
             "unit_code": (item.unit_code or None),
             "price_usd": float(net_unit_price),
             "subtotal_usd": float(line_total),
+            "catalog_price_usd": float(catalog_price),
+            "is_price_override": is_price_override,
             "list_price_usd": float(d_price),
             "gross_subtotal_usd": float(gross_line_total),
             "discount_percent": float(disc),

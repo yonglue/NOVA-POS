@@ -89,7 +89,7 @@ def test_with_unit_code_but_no_units_defined_falls_back(engine):
         s.add(p); s.commit()
 
         result = create_pos_order(
-            payload=_payload([_item(oem="SKU-B", qty=2, unit_code="box")]),
+            payload=_payload([_item(oem="SKU-B", qty=2, price=Decimal("8"), unit_code="box")]),
             actor=_actor(), session=s,
         )
         assert result["status"] == "success"
@@ -112,7 +112,7 @@ def test_box_unit_multiplies_stock_deduction(engine):
         s.commit()
 
         create_pos_order(
-            payload=_payload([_item(oem="SKU-C", qty=2, price=Decimal("120"),
+            payload=_payload([_item(oem="SKU-C", qty=2, price=Decimal("2880"),
                                     unit_code="box")]),
             actor=_actor(), session=s,
         )
@@ -164,7 +164,7 @@ def test_insufficient_stock_with_unit_conversion(engine):
         with pytest.raises(HTTPException) as ei:
             create_pos_order(
                 payload=_payload([_item(oem="SKU-E", qty=2,
-                                        price=Decimal("120"), unit_code="box")]),
+                                        price=Decimal("2880"), unit_code="box")]),
                 actor=_actor(), session=s,
             )
         assert ei.value.status_code == 400
@@ -263,7 +263,7 @@ def test_fmcg_unit_beats_legacy_packaging_qty(engine):
 
         create_pos_order(
             payload=_payload([_item(oem="SKU-FMCG-PRIORITY", qty=2,
-                                    price=Decimal("10"), unit_code="box")]),
+                                    price=Decimal("240"), unit_code="box")]),
             actor=_actor(), session=s,
         )
         s.refresh(p)

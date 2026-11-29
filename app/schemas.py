@@ -149,6 +149,9 @@ class POSOrderCreatePayload(BaseModel):
     request_id: Optional[str] = Field(default=None, max_length=64)
     # 低于成本价销售时，非授权岗位需要输入店长/管理员密码；授权岗位可留空。
     force_override_pin: Optional[str] = Field(default=None, max_length=100)
+    # 手工改价必须由拥有 pos:price_override 的管理员确认；密码同时用于本次整单。
+    price_override_pin: Optional[str] = Field(default=None, max_length=100)
+    price_override_reason: Optional[str] = Field(default=None, max_length=300)
     # ── 批发单据字段（POS 不传时全部为 None，行为不变）──────────────
     # 单据级账期：覆盖客户档案账期，只影响这一单的到期日
     payment_terms_days: Optional[int] = Field(default=None, ge=0, le=3650)

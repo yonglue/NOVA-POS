@@ -16,11 +16,13 @@ def _setup(session: Session) -> tuple[Product, Client]:
         brand="GENERAL",
         stock=50,
         price=10.0,
+        mayorista_price=9.0,
         cost_price=5.0,
         tax_rate=0.0,
     )
     client_obj = Client(
         name="Mayorista Test",
+        client_type="Mayorista",
         payment_terms=15,
         credit_limit=10000.0,
         debt=0.0,

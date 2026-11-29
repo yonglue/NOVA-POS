@@ -642,7 +642,8 @@ const permissionGroups = computed(() => {
         { key: "pos:checkout", label: localize("Cobrar y Facturar") },
         { key: "pos:refund", label: localize("Procesar devoluciones y reembolsos") },
         { key: "pos:hold", label: localize("Retener y recuperar pedidos") },
-        { key: "pos:discount", label: localize("Aplicar descuentos y cambios de precio") },
+        { key: "pos:discount", label: localize("Aplicar descuentos") },
+        { key: "pos:price_override", label: localize("Autorizar cambios de precio") },
       ],
     },
     {

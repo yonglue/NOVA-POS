@@ -61,10 +61,19 @@ def test_pos_checkout_with_vip_price(client: TestClient, session: Session):
         cost_price=5.0, tax_rate=0.16
     )
     session.add(part)
+    client_obj = Client(
+        name="VIP2级核心代理",
+        client_type="Mayorista",
+        credit_limit=1000.0,
+        payment_terms=30,
+    )
+    session.add(client_obj)
     session.commit()
+    session.refresh(client_obj)
     
-    # 2. 模拟前端 POS 下单（选中 VIP2 客户，单价按 vip2_price 传 10.00）
+    # 2. 模拟前端 POS 下单（选中 Mayorista 客户，单价按类型价传 10.00）
     order_payload = {
+        "client_id": client_obj.id,
         "client_name": "VIP2级核心代理",
         "payment_method": "Cash_USD",
         "bcv_rate": 36.5,
