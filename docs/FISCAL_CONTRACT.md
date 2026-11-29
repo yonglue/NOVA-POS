@@ -1,0 +1,508 @@
+# FISCAL CONTRACT — 税控机接入契约（草案）
+
+最后核对：2026-11-28（只做设计，已补充销售入口与三闭环）
+状态：Draft v2，等待确认后再开 `feat/fiscal-core`
+
+## 1. 目标与边界
+
+目标：让 TOS-ERP 在不依赖具体税控机品牌的前提下，具备“税控单据”的完整生命周期：
+
+- 税控终端配置与状态
+- 发票开具、失败重试、重打
+- 贷项单（Nota de Crédito）
+- Reporte X / Reporte Z
+- 人工回填与降级模式
+- 审计、幂等、金额对账
+
+明确不做：
+
+- 不把普通 80mm ESC/POS 小票当税控发票
+- 不直接向 SENIAT 实时上送数据
+- 不替代现有 80mm 热敏与 A4 单据通道
+- 不在没有真机和协议时承诺生产合规
+- 不先做全品牌兼容，只留统一适配器
+
+## 2. 核心原则
+
+1. **商业订单与税控单据分离。** `Order` 只负责销售、库存、收款、赊账；税控状态放独立表。
+2. **税控合法金额以 Bs 为准。** USD 是参考金额，`bcv_rate` 使用订单成交时快照。
+3. **税控单号以机器回传为准。** ERP 不预生成发票号、控制号，不伪造税控号。
+4. **人工回填只录入真实外部税控单号。** 不允许系统自行生成一个“看起来像税控号”的编号。
+5. **一张订单可以有多次开票尝试，但只能有一张有效税控发票。** 重试是同一税控单据的状态流转，不是新建单据。
+6. **金额差异必须显性化。** 税控机返回值与 ERP 标准单据不一致时，记录差异并阻断日结，不静默覆盖。
+
+## 2.1 产品结构
+
+目标结构不是“再做一套税控 POS”，而是“两个入口、一个销售内核、三种单据性质、两种销售模式”。
+
+```text
+首页
+├── Presupuestos（非正单入口）
+│     └── 销售工作区（预选 INTERNAL_SALE）
+│           ├── Detal / Mayor
+│           ├── 商品 / 购物车 / 定价
+│           ├── 收款 / 扣库存 / 班次
+│           └── 80mm 内部单
+│                 └── 订单详情 → 后续补开正单
+│
+└── Facturación（正单入口）
+      └── 同一销售工作区（锁定 FISCAL_INVOICE）
+            ├── Detal / Mayor
+            ├── 客户 / RIF 校验
+            ├── 税控终端预检
+            ├── 税基 / IVA / IGTF 预览
+            ├── 收款
+            └── 税控机开票
+                  ├── 成功 → 发票号 / 控制号 + 可选 80mm 副本
+                  └── 失败 → 重试 / 待开票 / 管理员回填
+```
+
+命名规则：
+
+- 对外菜单名由运营决定，可以叫 `Presupuestos` / `Facturación`，也可以后续改成 `Ventas internas` / `Facturación Fiscal`。
+- 菜单名不进入数据模型。底层单据性质固定为 `INTERNAL_SALE` / `FISCAL_INVOICE`，报价仍是独立的 `QuotationRecord`。
+- `Presupuestos` 如果同时承载报价和内部销售，必须拆成 `Cotización` / `Venta interna` 两个子页签；不能混在同一张单里。
+
+订单侧新增语义：
+
+| 字段 | 取值 | 说明 |
+|---|---|---|
+| `Order.document_kind` | `INTERNAL_SALE` / `FISCAL_INVOICE` | 成交时按哪种单据性质完成 |
+| `Order.sale_mode` | `DETAL` / `MAYOR` | 复用现有字段 |
+| `Order.billing_status` | `NOT_REQUIRED` / `PENDING` / `INVOICED` / `INVOICED_LATER` | 待开票、已开票、后补开票 |
+| `FiscalDocument` | 0 或 1 张有效发票 | 发票号、控制号只存在这里 |
+
+`billing_status` 规则：
+
+- 普通内部销售默认 `NOT_REQUIRED`，不进入待开票队列。
+- 客户明确说“以后要正单”时，收银员标记 `PENDING`，进入 `Pendientes de factura`。
+- 内部单已经补开正单后变为 `INVOICED_LATER`。
+- 正单入口成交直接 `INVOICED`。
+- 不允许把所有内部单默认塞进待开票队列，否则队列会失去意义。
+
+原则：
+
+- 内部销售后补正单时，`document_kind` 不改写，`billing_status` 变为 `INVOICED_LATER`，避免历史销售被重新归类。
+- 内部单和正单共用同一个 `Order`、同一套库存和班次，不生成第二张订单。
+- `QUOTE` 不属于 `Order`，不扣库存、不收款，也不进入销售报表。
+
+## 2.2 单据流转
+
+```text
+内部销售：
+选商品 → 收款 → 扣库存 → 80mm 内部单 → Order(INTERNAL_SALE)
+    └── 需要正单时：订单详情 → FiscalDocument → 税控机 → 发票号
+          └── 不再收款、不再扣库存
+
+正单销售：
+选客户/RIF → 选商品 → 税控终端预检 → 税基/IVA/IGTF 预览 → 收款 → 税控机
+    ├── 成功 → Order(FISCAL_INVOICE) + FiscalDocument(ISSUED)
+    │           └── 可选 80mm「COPIA NO FISCAL」
+    └── 失败 → FAILED / UNKNOWN → 重试 / 待开票 / 管理员回填
+```
+
+内部单打印规则：
+
+- 标题只能是 `RECIBO INTERNO` / `DOCUMENTO INTERNO` / `NOTA DE ENTREGA`，不能出现 `FACTURA`。
+- 必须有 `NO VÁLIDO COMO FACTURA` 标识。
+- 可以使用独立展示前缀，但底层仍关联同一个 `order_id`。
+- 后续补开正单时，原内部单不变，只新增税控单据。
+
+## 2.3 三闭环与日期口径
+
+### 库存闭环
+
+- 内部销售和正单销售都只扣一次库存。
+- 报价不扣库存。
+- 后补正单不再扣库存。
+- 退款/退货只回滚一次。
+
+### 销售与资金闭环
+
+- 当日销售 = 内部销售 + 正单销售，按 `Order` 只统计一次。
+- 税控发票不生成第二笔收入。
+- 后补正单不重复计收入。
+- 退款只冲减一次；贷项单关联退款，不在 ERP 再冲一次。
+- 报价单独统计，不进销售、不进现金。
+
+### 税控闭环
+
+- 正单成功，或人工回填真实外部单号后，税控单据才闭环。
+- 降级模式允许 `PENDING / 待开票`，库存和销售可以先闭环，但必须进入待开票队列。
+- Z 报表只做税控累计与 ERP 汇总的对账，不作为第二套销售数据源。
+
+### 日期口径
+
+- `Order.created_at`：销售业务日，用于库存、现金、销售统计。
+- `FiscalDocument.fiscal_issued_at`：税控开票日，用于 Libro Fiscal / IVA 台账。
+- 退款日、贷项单开票日分开记录。
+- 内部单今天卖、明天补正单时，销售计入今天，税控台账计入实际开票日；不能用一个日期打天下。
+
+### 必要报表
+
+- `Ventas del día`：内部销售 + 正单销售合计。
+- `Pendientes de factura`：内部销售中 `billing_status=PENDING` 的待开票队列。
+- `Libro Fiscal`：只读 `FiscalDocument`，按税控开票日归集。
+- `Reporte Z`：税控机累计 vs ERP 汇总，差异单独列出。
+
+## 3. 分层
+
+```text
+Vue 3 界面
+    ↓
+FastAPI /api/fiscal/*
+    ↓
+FiscalService（标准单据组装、状态机、幂等、审计、对账）
+    ↓
+FiscalDriver 契约
+    ├── MockFiscalDriver（开发/测试）
+    ├── ManualFiscalDriver（外部机器出票，人工回填）
+    └── VendorFiscalDriver（真机协议适配，后续实现）
+```
+
+厂商协议、串口参数、命令字、错误码只存在于 `VendorFiscalDriver`，不得进入 `FiscalService` 或订单业务。
+
+## 4. 数据模型
+
+### 4.1 FiscalTerminal
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 主键 |
+| `code` | 终端编码，唯一 |
+| `name` | 显示名称 |
+| `driver_key` | `mock` / `manual` / 厂商适配器 key |
+| `brand` / `model` | 品牌型号，未知可空 |
+| `fiscal_serial` | 机器税控序列号，首次连接后回填 |
+| `connection_type` | `serial` / `usb` / `network` / `manual` |
+| `connection_config` | JSON：端口、波特率、校验、编码等 |
+| `capabilities` | JSON：支持税率、支付类型、贷项、X/Z 等能力 |
+| `status` | `UNCONFIGURED / OFFLINE / READY / ERROR / Z_PENDING` |
+| `last_status_at` | 最近状态时间 |
+| `last_invoice_no` | 最近成功发票号，仅用于展示/对账 |
+| `last_z_no` / `last_z_at` | 最近 Z |
+| `enabled` / `is_default` | 启用与默认终端 |
+| `created_at` / `updated_at` | 时间 |
+
+### 4.2 FiscalDocument
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 主键 |
+| `terminal_id` | 税控终端 |
+| `order_id` | 关联商业订单，可空但发票必填 |
+| `refund_id` | 贷项单关联退款记录，可空 |
+| `parent_document_id` | 贷项单关联原发票 |
+| `document_type` | `INVOICE` / `CREDIT_NOTE` |
+| `status` | 见状态机 |
+| `idempotency_key` | 服务端生成的唯一键 |
+| `fiscal_invoice_no` | 机器回传发票号 |
+| `fiscal_control_no` | 机器回传控制号 |
+| `fiscal_serial` | 开票机器序列号快照 |
+| `fiscal_issued_at` | 机器开票时间 |
+| `currency` | 固定 `VES` |
+| `bcv_rate` | 成交汇率快照 |
+| `base_total_bs` / `tax_total_bs` / `igtf_total_bs` | 标准单据汇总 |
+| `exempt_total_bs` / `discount_total_bs` | 免税与折扣 |
+| `total_bs` / `total_usd_reference` | 税控总额与 USD 参考 |
+| `request_payload` | 不可变的标准单据快照 |
+| `response_payload` | 机器原始响应，敏感字段脱敏 |
+| `error_code` / `error_message` | 失败分类与可读原因 |
+| `retryable` | 是否允许直接重试 |
+| `attempt_count` | 尝试次数 |
+| `manual_entered_by` / `manual_reason` | 人工回填人与原因 |
+| `print_count` / `last_printed_at` | 重打次数 |
+| `created_at` / `updated_at` | 时间 |
+
+约束：
+
+- `idempotency_key` 唯一。
+- 同一 `terminal_id + order_id + document_type=INVOICE` 只允许一张有效发票，不靠用户界面防重。
+- `fiscal_invoice_no` 在同一终端内唯一（允许空值）。
+- 贷项单必须能追溯到原发票；部分退款允许多张贷项单，按 `refund_id` 区分。
+
+### 4.3 FiscalDocumentLine
+
+| 字段 | 说明 |
+|---|---|
+| `document_id` | 所属税控单据 |
+| `line_no` | 行号 |
+| `order_item_id` / `part_id` | 来源，可空 |
+| `description` | 打印描述 |
+| `quantity` / `unit_price_bs` | 数量与本币单价 |
+| `discount_bs` | 行折扣 |
+| `tax_code` / `tax_rate` | 税控税率档位与税率 |
+| `base_bs` / `tax_bs` / `igtf_bs` / `total_bs` | 行金额 |
+| `is_exempt` | 是否免税 |
+| `source_line_id` | 贷项单冲回的原行 |
+
+### 4.4 FiscalZReport
+
+| 字段 | 说明 |
+|---|---|
+| `terminal_id` | 终端 |
+| `z_no` | 机器回传 Z 号 |
+| `business_date` | 业务日 |
+| `shift_id` | 关联班次，可空 |
+| `invoice_from` / `invoice_to` | 发票号区间 |
+| `invoice_count` | 张数 |
+| `gross_bs` / `exempt_bs` / `base_bs` / `tax_bs` / `igtf_bs` / `total_bs` | 税控累计 |
+| `erp_total_bs` | ERP 汇总 |
+| `diff_bs` / `diff_detail` | 差异与明细 |
+| `status` | `ISSUED / FAILED / RECONCILED / DIFF` |
+| `raw_response` | 机器原始响应 |
+| `closed_by` / `created_at` | 操作人与时间 |
+
+### 4.5 FiscalEvent
+
+记录所有关键动作：连接、状态查询、开票请求、机器响应、失败、重试、重打、人工回填、作废、X、Z。用于审计和问题复盘，不替代 `AuditLog`。
+
+## 5. 标准税控单据
+
+`FiscalService` 只认这一份内部文档，驱动负责翻译成厂商命令。
+
+```text
+document_type
+terminal / company
+client: name, rif, address, special_taxpayer
+lines: description, qty, unit_price_bs, discount_bs, tax_code, tax_rate,
+       base_bs, tax_bs, igtf_bs, total_bs
+tax_summary: [{tax_code, rate, base_bs, tax_bs, exempt_bs}]
+payment_summary: [{channel, fiscal_payment_type, amount_bs, amount_usd_ref}]
+totals: base, exempt, tax, igtf, discount, total_bs, total_usd_ref, bcv_rate
+related: original_invoice_no, original_control_no, refund_reason
+```
+
+规则：
+
+- 金额统一用 `Decimal`，禁止 `float` 进入税控计算。
+- 先按行计算 Bs，再按税率汇总；最后总额用行合计，不用“总额反推”。
+- 税控总额与 ERP 订单总额允许的展示差异为 `0.00`；机器舍入导致的差异单独记录，超过 `0.01 Bs` 进入 `RECONCILIATION_REQUIRED`。
+- IGTF 是否独立成行、按哪些支付方式收取，由配置决定，不写死 3%。
+- 特殊纳税人代扣 IVA 先作为配置能力；第一版只保留字段和校验，不默认启用。
+- 客户 RIF 缺失时，第一版允许“Consumidor Final”，但正式发票是否允许由终端配置决定。
+
+## 6. 状态机
+
+```text
+DRAFT
+  → QUEUED
+  → SENDING
+      → ISSUED
+      → FAILED
+      → UNKNOWN（已发出但未收到确认，必须先查询/人工核对，禁止直接重发）
+  → MANUAL_ENTERED（外部机器已出票，人工回填真实单号）
+ISSUED → VOIDED
+```
+
+约束：
+
+- `UNKNOWN` 是防重复开票的关键状态，不能当成普通失败直接重试。
+- 重试只允许 `FAILED + retryable=true`；`UNKNOWN` 必须先做状态查询或人工确认。
+- 重打不改变状态，只增加 `print_count` 并写 `FiscalEvent`。
+- 作废必须保留原单据，不删除记录。
+- 贷项单是独立 `FiscalDocument`，不是把原发票状态改成退款。
+
+## 7. 幂等与防重
+
+- 服务端生成 `idempotency_key`，不由前端传入。
+- 发票键：`terminal_code + order_id + INVOICE`。
+- 贷项键：`terminal_code + order_id + CREDIT_NOTE + refund_id`。
+- 相同键重复请求返回原单据，不再次调用机器。
+- 超时后进入 `UNKNOWN`，先查询机器状态；查询不到则要求管理员核对，不允许自动重发。
+- 机器回传号是最终真相；ERP 只保存，不参与生成。
+
+## 8. 驱动契约
+
+```text
+probe() -> Capabilities
+open(config) -> void
+get_status() -> TerminalStatus
+issue_invoice(document) -> FiscalResult
+issue_credit_note(document) -> FiscalResult
+void_document(document_ref, reason) -> FiscalResult
+reprint(document_ref, copy_label) -> FiscalResult
+report_x() -> ReportResult
+report_z() -> ReportResult
+close() -> void
+```
+
+`FiscalResult` 至少包含：
+
+- `success`
+- `invoice_no` / `control_no` / `fiscal_serial`
+- `issued_at`
+- `total_bs` / `tax_bs` / `igtf_bs`
+- `raw_response`
+- `error_code` / `error_message` / `retryable`
+- `capability_warnings`
+
+错误分类固定为：
+
+- `CONNECTION`
+- `OFFLINE`
+- `NOT_FISCALIZED`
+- `PAPER`
+- `Z_PENDING`
+- `TAX_RATE_UNSUPPORTED`
+- `PAYMENT_UNSUPPORTED`
+- `DATA_INVALID`
+- `TIMEOUT_UNKNOWN`
+- `MACHINE_REJECTED`
+- `INTERNAL`
+
+## 9. 运行模式
+
+| 模式 | 行为 | 适用 |
+|---|---|---|
+| `OFF` | 不调用税控，订单按现有流程完成 | 未启用终端 |
+| `STRICT` | 税控成功后才允许完成订单 | 有正式税控机的门店 |
+| `DEGRADED` | 订单先完成，税控待回填；仅管理员可补录 | 机器故障、协议未通 |
+| `SHADOW` | 只生成标准单据和预览，不调用机器 | 开发/演练 |
+
+`DEGRADED` 的人工回填只能录入外部税控机已开出的真实号码，并记录操作人、原因、外部票据照片/备注。它不是“免开票”。
+
+## 10. UI 与入口
+
+入口层 2 个，流程内 5 个，另加 1 个待开票队列。`Facturación` 是同一销售工作区的锁定模式，不是第二套 POS。
+
+1. **Presupuestos**：非正单入口。默认 `INTERNAL_SALE`，走 80mm 内部单；如同时承载报价，内部再分 `Cotización / Venta interna`。
+2. **Facturación**：正单入口。锁定 `FISCAL_INVOICE`，强制客户/RIF、税控终端和税控金额校验。
+3. **Sistema → Hardware**：`Impresora Fiscal` 卡片。终端配置、连接状态、测试、X/Z。
+4. **销售结算区**：显示单据性质与税控状态。`内部单 / 正单 / 未配置 / 就绪 / 开票中 / 已开票 / 失败 / 待回填`。
+5. **订单详情/历史**：显示 `INTERNAL_SALE / FISCAL_INVOICE`、税控发票号、控制号、开票日期、重打、复制标记，以及“补开正单”入口。
+6. **退款流程**：生成贷项单，关联原发票，展示冲回的 base/IVA/IGTF。
+7. **Cierre / 日结**：Z 状态、发票区间、税控累计、ERP 汇总、差异；Z 未完成时按模式阻断或警告。
+8. **Pendientes de factura**：待开票队列，按客户、金额、销售日期、账期筛选，支持补开正单。
+
+默认策略：
+
+- 按你的运营场景，`Presupuestos → Detal` 可以默认走 80mm 内部单，需要时再切正单。
+- `Facturación` 入口不允许切内部单。
+- 如果会计确认某些销售必须当场开正单，则终端默认单据改为 `FISCAL_INVOICE`，内部单只能作为副本。
+- 内部单必须独立标识、独立编号展示、独立台账，不能与 `Factura` 共用模板。
+
+界面文案固定西班牙语；键盘流和现有 POS 操作不能被税控弹窗打断。税控失败以行内状态和单次提示为主，不连续弹窗。
+
+后续再做：Libro Fiscal、终端管理、税率/支付映射配置、管理员人工回填页。
+
+## 11. 配置项
+
+以下全部配置化，不硬编码：
+
+- 默认单据性质：`INTERNAL_SALE` / `FISCAL_INVOICE`
+- 税率档位与税控税率代码
+- 支付渠道 → 税控支付类型
+- IGTF 规则与独立行策略
+- 特殊纳税人代扣规则
+- 发票系列、抬头附加信息、法律声明
+- Z 触发方式与关账闸门
+- 终端连接参数、编码、超时、重试次数
+- 各终端运行模式
+- 是否允许内部单后补正单、谁有权操作
+- 是否允许 80mm `COPIA NO FISCAL`
+
+## 12. 分阶段推进
+
+### P0：契约评审（当前）
+
+产出：本文档。确认数据模型、状态机、幂等、运行模式、销售入口、三闭环和第一版范围。不改代码。
+
+### P1A：销售入口与单据语义
+
+- 建立共享 `SalesWorkspace`，合并 Detal / Mayor 为两个模式
+- `Order.document_kind`、`Order.billing_status`
+- 内部销售 80mm 模板与独立标识
+- `Presupuestos` / `Facturación` 两个入口，底层同一内核
+- `Pendientes de factura` 队列
+- 验收：内部销售扣库存只一次、销售只计一次、报价不扣库存
+
+### P1B：税控内核 + Mock
+
+- 新增 5 张税控表与迁移
+- `FiscalService`、`FiscalDriver` 契约、`MockFiscalDriver`
+- `/api/fiscal/*` 最小接口
+- 终端配置、测试开票、订单税控状态
+- 特性开关默认关闭
+- 验收：成功、失败、超时 `UNKNOWN`、防重、重打、审计
+
+### P2：业务映射
+
+- 税率分组、支付映射、IGTF、Bs 舍入
+- 贷项单
+- X/Z 与班次日结对账
+- `STRICT / DEGRADED / SHADOW`
+- 内部单后补正单：不重复库存、不重复收入、双日期归档
+- 验收：标准单据与订单金额零差异；贷项正确冲回；Z 可对账
+
+### P3：人工回填与降级试点
+
+- 管理员回填真实外部税控号
+- 失败队列、差异处理
+- 验收：断网/断机时业务可继续，但税控状态不伪造
+
+### P4：真机适配
+
+- 拿到机器和协议后新增 `VendorFiscalDriver`
+- 能力探测、错误码映射、串口/USB 接入
+- 真机验收：状态、发票、失败恢复、重打、贷项、X、Z
+
+## 13. 范围与实施顺序
+
+目标结构：
+
+- Detal / Mayor 共用销售工作区，保留两个模式。
+- `Presupuestos` / `Facturación` 两个入口，同一内核。
+- 同时支持 `INTERNAL_SALE` 和 `FISCAL_INVOICE`。
+- 支持内部单后补正单。
+
+首个可运行切片：
+
+- 先做 **Detal 现结**
+- 只做 **单终端**
+- 只做 **一个税控税率档位**
+- 只做 **现金 Bs / 现金 USD / 卡 / Pago Móvil**
+- 只做 **发票 + 重打 + 失败重试 + X/Z**
+- 贷项单放 P2；Mayor 赊销、报价单、送货单在 P1A 后逐步并入，不在第一切片同时重构
+
+实施顺序建议：
+
+1. 先定单据语义和共享销售内核，避免两套订单。
+2. 再做内部单和待开票队列。
+3. 再接税控内核和 Mock。
+4. 最后做 Detal/Mayor 的完整 UI 合并和真机适配。
+
+不要同时重构 Detal/Mayor UI、税控内核、打印通道；这三件事一起做，回归面太大。
+
+## 14. 待确认决策
+
+| 决策 | 建议默认 |
+|---|---|
+| Detal / Mayor 合并为同一销售工作区 | 是，保留两个模式，不做两套订单 |
+| `Presupuestos` / `Facturación` 只作为入口名 | 是；底层用 `INTERNAL_SALE` / `FISCAL_INVOICE` |
+| `Presupuestos` 是否同时放报价 | 待确认；若放，必须拆 `Cotización / Venta interna` |
+| 默认走 80mm 内部单，按需切正单 | 暂按你的场景；但需会计确认法定开票义务 |
+| 内部单后补正单 | 是，关联原单，不重复库存/收入 |
+| 销售日与税控开票日分开 | 是 |
+| 允许 DEGRADED 人工回填 | 是，仅管理员，且只录真实外部单号 |
+| Z 并入现有 Cierre | 否，独立税控 Z 再对账 |
+| 税率/支付/IGTF 全部配置化 | 是 |
+| 超时后自动重发 | 否，先进入 UNKNOWN 核对 |
+| 第一个可运行切片只做 Detal | 是 |
+| 第一版支持多品牌 | 否，只留适配器 |
+
+## 15. 验收口径
+
+- 现有 `421 passed, 4 skipped` 不得回退。
+- 税控关闭时，现有 POS、打印、日结行为零变化。
+- 内部销售：扣库存一次、销售计一次、80mm 内部单不出现 `FACTURA`。
+- 正单销售：税控成功后才完成法定单据；失败进入 `FAILED / UNKNOWN`，不自动重发。
+- 内部单后补正单：不生成第二张订单、不再扣库存、不重复计收入。
+- 报价：不扣库存、不收款、不进销售报表。
+- 当日销售 = 内部销售 + 正单销售，税控单据不产生第二笔收入。
+- 退款只冲减一次；贷项单不重复冲减。
+- `Order.created_at` 与 `FiscalDocument.fiscal_issued_at` 分别归档，Libro Fiscal 按开票日归集。
+- Mock 驱动下发票、失败、超时、重试、重打、贷项、X/Z 全部可跑通。
+- 标准单据金额与订单金额差异 `0.00`。
+- 机器返回差异超过 `0.01 Bs` 时，必须产生 `RECONCILIATION_REQUIRED`，不得静默通过。
+- 所有税控动作可在 `FiscalEvent` + `AuditLog` 追溯。
