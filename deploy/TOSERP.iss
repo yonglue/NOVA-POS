@@ -6,6 +6,7 @@
 #define MyAppPublisher "TOS Tech"
 #define MyAppExeName "TOSERP.exe"
 #define PgInstallerName "postgresql-16.x-windows-x64.exe"
+#define PrintAgentPayload "..\dist\win\tos-print-agent-win64"
 
 [Setup]
 AppId={{8B9D5F2C-4A3E-4B7D-9F1C-2E8A7D5F3B1C}
@@ -33,6 +34,7 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
+Name: "printagent"; Description: "Instalar agente de impresión silenciosa (POS-80)"; GroupDescription: "Tareas adicionales:"; Flags: checkedonce
 
 [Files]
 Source: "..\dist\TOSERP\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -40,21 +42,27 @@ Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubd
 Source: "redist\{#PgInstallerName}"; DestDir: "{tmp}"; Flags: dontcopy noencryption
 Source: "..\scripts\get_machine_id.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "post_install.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "write_pgpass.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "verify_upgrade.ps1"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "backup_daily.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "install_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "uninstall_service.bat"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm_setup.md"; DestDir: "{app}\deploy"; Flags: ignoreversion
 Source: "nssm.exe"; DestDir: "{app}\deploy"; Flags: ignoreversion
+Source: "{#PrintAgentPayload}\*"; DestDir: "{app}\print-agent"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: printagent
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\TOS ERP Print Agent (probar)"; Filename: "{app}\print-agent\start-agent.bat"; WorkingDir: "{app}\print-agent"; Tasks: printagent
 
 [Run]
 ; post_install.bat is executed from [Code] CurStepChanged(ssPostInstall)
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow"; Flags: runhidden runasoriginaluser nowait postinstall skipifsilent; Tasks: printagent
 
 [UninstallRun]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Tasks: printagent
 Filename: "{app}\deploy\nssm.exe"; Parameters: "stop TOS-ERP-Backend"; Flags: runhidden; RunOnceId: "StopService"
 Filename: "{app}\deploy\nssm.exe"; Parameters: "remove TOS-ERP-Backend confirm"; Flags: runhidden; RunOnceId: "RemoveService"
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""TOS-ERP-8000"""; Flags: runhidden; RunOnceId: "RemoveFirewall"
@@ -125,6 +133,75 @@ begin
   Result := AdminPasswordPage.Values[0];
 end;
 
+function PgPassEscape(const Value: String): String;
+var
+  Count: Integer;
+begin
+  Result := Value;
+  Count := StringChangeEx(Result, '\', '\\', True);
+  Count := StringChangeEx(Result, ':', '\:', True);
+end;
+
+function TestPostgresPassword(const Password: String; var ErrorMessage: String): Boolean;
+var
+  BinDir, ServiceName, PassFile, BatchFile, FileText: String;
+  ResultCode: Integer;
+begin
+  Result := False;
+  ErrorMessage := '';
+
+  if not FindPostgreSQL(BinDir, ServiceName) then
+  begin
+    ErrorMessage := 'No se detectó PostgreSQL en esta máquina.' + #13#10 +
+                    'Verifique que PostgreSQL 16 esté instalado y que psql.exe exista.';
+    Exit;
+  end;
+
+  PassFile := ExpandConstant('{tmp}\tos_pgpass_test.conf');
+  BatchFile := ExpandConstant('{tmp}\tos_pgpass_test.bat');
+
+  if not SaveStringToFile(PassFile,
+      AnsiString('localhost:5432:*:postgres:' + PgPassEscape(Password) + #13#10), False) then
+  begin
+    ErrorMessage := 'No se pudo crear el archivo temporal de autenticación PostgreSQL.';
+    Exit;
+  end;
+
+  FileText := '@echo off' + #13#10 +
+              'set "PGPASSFILE=' + PassFile + '"' + #13#10 +
+              '"' + BinDir + '\psql.exe" -w -h localhost -p 5432 -U postgres -d postgres -c "SELECT 1" >nul 2>&1' + #13#10 +
+              'exit /b %errorlevel%' + #13#10;
+
+  if not SaveStringToFile(BatchFile, AnsiString(FileText), False) then
+  begin
+    DeleteFile(PassFile);
+    ErrorMessage := 'No se pudo crear el archivo temporal de verificación PostgreSQL.';
+    Exit;
+  end;
+
+  Log('Testing existing PostgreSQL password before copying files.');
+  if not Exec(ExpandConstant('{cmd}'), '/c "' + BatchFile + '"', '',
+              SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    DeleteFile(PassFile);
+    DeleteFile(BatchFile);
+    ErrorMessage := 'No se pudo ejecutar psql.exe para verificar la contraseña.';
+    Exit;
+  end;
+
+  DeleteFile(PassFile);
+  DeleteFile(BatchFile);
+
+  if ResultCode <> 0 then
+  begin
+    ErrorMessage := 'La contraseña de postgres no es válida o PostgreSQL no está en ejecución.' + #13#10 +
+                    'Corrija la contraseña en este paso. El instalador no copiará archivos ni modificará la base.';
+    Exit;
+  end;
+
+  Result := True;
+end;
+
 procedure InitializeWizard;
 begin
   PgWasMissing := not IsPostgreSqlInstalled;
@@ -147,6 +224,8 @@ begin
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  ErrorMessage: String;
 begin
   Result := True;
 
@@ -157,6 +236,11 @@ begin
     end else if Pos('"', PgPasswordPage.Values[0]) > 0 then begin
       MsgBox('The PostgreSQL password cannot contain double quotes.', mbError, MB_OK);
       Result := False;
+    end else if not PgWasMissing then begin
+      if not TestPostgresPassword(PgPasswordPage.Values[0], ErrorMessage) then begin
+        MsgBox(ErrorMessage, mbError, MB_OK);
+        Result := False;
+      end;
     end;
   end else if CurPageID = AdminPasswordPage.ID then begin
     if Length(AdminPasswordPage.Values[0]) < 8 then begin
@@ -247,6 +331,20 @@ begin
     Log('post_install.bat failed, exit code=' + IntToStr(ResultCode));
 end;
 
+function GetPostInstallLogTail(): String;
+var
+  LogFile: String;
+  Content: AnsiString;
+begin
+  Result := '';
+  LogFile := ExpandConstant('{app}\logs\post_install.log');
+  if not LoadStringFromFile(LogFile, Content) then
+    Exit;
+  if Length(Content) > 900 then
+    Content := Copy(Content, Length(Content) - 899, 900);
+  Result := String(Content);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then
@@ -263,7 +361,8 @@ begin
   if not RunPostInstall() then
   begin
     MsgBox('La configuracion del sistema fallo.' + #13#10 +
-           'Revise los logs en ' + ExpandConstant('{app}') + '\logs' + #13#10 +
+           'Revise los logs en ' + ExpandConstant('{app}') + '\logs' + #13#10 + #13#10 +
+           GetPostInstallLogTail() + #13#10 +
            'y vuelva a ejecutar el instalador.',
            mbError, MB_OK);
     RaiseException('post_install.bat failed');

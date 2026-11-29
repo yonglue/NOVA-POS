@@ -1,6 +1,6 @@
 # BACKLOG — 4.11.1 Windows 交付后待办
 
-最后更新：2026-11-24
+最后更新：2026-11-29
 
 本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
 
@@ -28,6 +28,7 @@
 - 现状：安装包不含 `print-agent`，客户机也没有 Node。80mm 小票只能走浏览器打印对话框；代理未启动时前端按设计降级浏览器打印。
 - 影响：收银台无法静默出票，POS-80 体验不完整。
 - 建议：把 Node 运行时 + `print-agent` 打成免安装目录（或单 exe），安装器可选安装到 `C:\TOS-ERP\print-agent`，为当前用户写 Startup 快捷方式；`agent.config.json` 预置 `printerName`/`lineWidth=42`/`encoding=CP850`。
+- **2026-11-29 已实现**：新增 `packaging/build-print-agent.ps1`，把 `node.exe + ws + iconv-lite + agent.js` 打成 `dist\win\tos-print-agent-win64`；`build_setup.bat` 自动构建；`TOSERP.iss` 新增默认勾选的 `printagent` 任务、安装到 `{app}\print-agent`、用原用户身份写 Startup 并 `-StartNow`；`agent.config.json` 仍是 `lineWidth=42` / `CP850` / 自动匹配 `POS-80`。待 Windows 构建机做“无 Node 客户机”实测。
 - 验收：全新客户机不装 Node，`ws://127.0.0.1:8899` 可连；POS 小票静默出纸；代理关闭后能降级浏览器打印且不静默失败。
 
 ### P0-02 安装器没有预检现有 PostgreSQL 密码
@@ -35,6 +36,7 @@
 - 现状：升级/复装时向导让用户输入现有 `postgres` 密码；密码错时仍继续复制文件，15 秒后才由 `post_install.bat` 失败，界面只显示“La configuración del sistema falló”。
 - 影响：现场无法判断是密码错、服务错还是代码错；已出现一次误填 `admin123` 导致整次安装失败。
 - 建议：`PrepareToInstall` 检测到已有 PG 时，先用输入的密码执行 `psql -U postgres -c "SELECT 1"` 验证；失败立即弹明确错误并停在向导，不进入文件复制/建库。或在向导页加“测试连接”按钮。
+- **2026-11-29 已实现**：`TOSERP.iss` 在 `NextButtonClick(PgPasswordPage)` 对已有 PostgreSQL 调 `TestPostgresPassword()`；用临时 `.pgpass` + `psql -w` 实测，失败弹西语错误并阻断下一页，临时文件清理。待 Windows 构建机做错密码/正确密码两次实测。
 - 验收：密码错时 3 秒内提示“postgres 密码错误”，不产生半装状态；密码对时正常继续。
 
 ## P1
@@ -44,6 +46,7 @@
 - 现状：`post_install.bat` 在 `tos_erp` 连接校验失败时执行 `pause`，而安装器用 `SW_HIDE` 调用它；一旦走到该分支，安装器会无限等待。
 - 影响：安装看似“卡在最后一步”，只能杀进程。
 - 建议：删除 `pause`，改为写日志后 `exit /b 1`；需要停留时用 `timeout /t 5 /nobreak`。同时把 `init_db.log` 的关键错误回传到安装器日志。
+- **2026-11-29 已实现**：`deploy\post_install.bat` 两处 `pause` 已删除；DB 初始化或 `tos_erp` 连接失败时写 `logs\post_install.log`，并把 `init_db.log` 尾部追加进去，然后 `exit /b 1`。待 Windows 构建机人为制造失败实测 10 秒内退出。
 - 验收：人为制造 DB 校验失败，`post_install.bat` 在 10 秒内退出，安装器显示具体错误。
 
 ### P1-02 缺少单实例/迁移互斥，首次启动可能双进程抢 Alembic
@@ -112,6 +115,7 @@
 
 - 现状：复装会重写 `.env`（新随机 DB 密码），`--init-db` 会 `ALTER USER` 轮换数据库密码；数据保留，但 License、管理员密码、`.backup_key` 的保留行为没有单独验收。
 - 建议：增加“覆盖升级”用例：保留数据库、`license.json`、`.backup_key`、管理员账号；明确是否询问 PG 密码；升级前自动备份 `.env`/license。
+- **2026-11-29 已实现**：`post_install.bat` 在覆盖旧 `.env` 前备份到 `backups\pre-upgrade-YYYYMMDD-HHMMSS\`，含 `.env` / `license.json` / `.backup_key`，并收紧 ACL；新增 `deploy\verify_upgrade.ps1` 的 Before/After 快照验收（行数、admin 登录、License、`.backup_key`、备份 `.env` 哈希）；安装器始终询问 PG 密码，管理员密码按向导输入决定保留或修改。待 Windows 构建机跑一次真实覆盖升级。
 - 验收：旧库升级后数据完整、License 仍 `full`、备份可解密。
 
 ### P2-05 客户端误运行 `TOSERP.exe` 的提示不友好

@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-29（Windows 交付四项：print-agent / PG 预检 / 安装卡死 / 升级保留）
+- **P0-01 print-agent 内置**：新增 `packaging/build-print-agent.ps1`，下载 `node.exe`、复制 `agent.js` / `ws` / `iconv-lite`，产出 `dist\win\tos-print-agent-win64`；`deploy\build_setup.bat` 自动构建；`TOSERP.iss` 增加默认勾选的 `printagent` 任务，安装到 `{app}\print-agent`，以原用户身份执行 `windows\install-autostart.ps1 -StartNow`，写当前用户 Startup。客户机不再需要 Node。
+- **P0-02 PostgreSQL 密码预检**：`TOSERP.iss` 在密码向导 `NextButtonClick` 对已有 PostgreSQL 调 `psql -w` 实测，使用临时 `.pgpass` 避免引号问题；失败弹明确错误并停在向导，不进入文件复制。
+- **P1-01 隐藏安装卡死**：`deploy\post_install.bat` 删除两处 `pause`；DB 初始化 / `tos_erp` 连接失败时写 `logs\post_install.log`，并追加 `init_db.log` 尾部，立即 `exit /b 1`。
+- **P2-04 升级保留**：写新 `.env` 前自动备份旧 `.env` / `license.json` / `.backup_key` 到 `backups\pre-upgrade-YYYYMMDD-HHMMSS\` 并收紧 ACL；新增 `deploy\verify_upgrade.ps1` 的 Before/After 验收（行数、admin 登录、License、`.backup_key`、备份 `.env` 哈希）。
+- **文档**：`docs/deploy-guide.md` 增加 print-agent、覆盖升级、验收清单；`docs/BACKLOG.md` 四项补实现说明。待 Windows 构建机做真实安装/升级实测。
+
 ## 2026-11-29（HKA80 协议基线 + 多品牌驱动骨架）
 - **协议文档**：新增 `docs/FISCAL_PROTOCOLS.md`，记录 FISCAT HKA80 税控用户手册要点、The Factory HKA Rev 3.6 的串口/帧/LRC/状态命令、多品牌公开手册矩阵和真机验收顺序；`docs/README.md` 索引同步。
 - **驱动骨架**：新增 `app/fiscal/drivers/`，落地品牌无关的 `FiscalDriver` / `DriverCapabilities` / `TerminalStatus` / `FiscalResult` 契约；`frame.py` 支持 `STX + DATA + ETX + LRC` 帧、坏 LRC 和超时；`transport.py` 提供 `SerialTransport`（默认 `9600, 8, E, 1`，pyserial 延迟导入）；`hka80.py` 提供 `Hka80Codec` 与 `Hka80Driver`，只实现 `probe()` / `get_status()`，开票/贷项/作废/X/Z 明确未实现。

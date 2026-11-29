@@ -1,6 +1,6 @@
 # TOS ERP — Windows 打包与装机指南
 
-最后更新：2026-11-24
+最后更新：2026-11-29
 
 ## 0. 先明确
 - **Windows 安装包必须在 Windows 机器上构建**。PyInstaller 不支持从 macOS 交叉编译 Windows exe。
@@ -60,13 +60,28 @@ build_setup\TOSERP_Setup_4.11.1.exe
 
 安装器会：
 - 检测 PostgreSQL；没有则静默安装 PostgreSQL 16（安装包需放在 `deploy\redist\postgresql-16.x-windows-x64.exe`）
-- 已有 PostgreSQL 则直接复用，不重复安装
+- 已有 PostgreSQL 则先验证 `postgres` 密码，密码错立即停在向导，不复制文件
 - 生成随机数据库密码 / JWT / MASTER PIN
-- 写入 `C:\TOS-ERP\.env`
+- 写入 `C:\TOS-ERP\.env`；覆盖升级时先备份旧 `.env`、`license.json`、`.backup_key`
 - 创建数据库和 `tos_erp` 用户
 - 注册 `TOS-ERP-Backend` 服务
 - 注册每日 03:00 备份任务
 - 开放防火墙 8000
+- 可选安装 `print-agent` 到 `C:\TOS-ERP\print-agent`（自带 Node，客户机不需要装 Node）
+
+### 3.1 print-agent（80mm 静默打印）
+
+安装器任务页默认勾选“Instalar agente de impresión silenciosa (POS-80)”。安装后：
+
+- 代理目录：`C:\TOS-ERP\print-agent`
+- 配置：`agent.config.json`，默认 `lineWidth=42`、`encoding=CP850`、`printerName=""`（自动匹配 `POS-80`）
+- 地址：`ws://127.0.0.1:8899`
+- 自启动：安装器以“原用户”身份运行 `windows\install-autostart.ps1`，在**运行安装器的 Windows 账户**的 Startup 里创建快捷方式并立即启动
+- 如果收银员使用另一个 Windows 账户，请在该账户下再运行一次 `C:\TOS-ERP\print-agent\install-autostart.bat`
+
+`print-agent` 不注册 Windows 服务：服务在 Session 0 里无法可靠访问登录用户的 USB 打印队列。代理退出或端口不可用时，前端按设计降级为浏览器打印，不会静默丢单。
+
+构建安装器时，`build_setup.bat` 会自动调用 `packaging\build-print-agent.ps1`，下载并内置 `node.exe`，再执行 `npm ci`。构建机需要 Node/npm；客户机不需要。
 
 ## 4. 手工装机流程
 1. 安装 PostgreSQL 16，记住 `postgres` 超级用户密码。
@@ -270,7 +285,44 @@ C:\TOS-ERP\logs\init_db.log
 - 一个服务器 license 覆盖该服务器上的局域网客户端，不按连接数收费。
 - license 过期不会停服务，而是进入只读，仍可登录并重新激活。
 
-## 6. 验收清单
+## 6. 覆盖升级 / 复装
+
+### 6.1 密码与数据行为
+
+- 升级/复装**一定会再次询问**现有 `postgres` 超级用户密码；不会静默复用旧密码。
+- 在密码向导点“下一步”时，安装器用 `psql -w -U postgres -d postgres -c "SELECT 1"` 实测。密码错或 PostgreSQL 没运行，会在 3 秒内弹错并停在向导，不进入文件复制、不建库、不产生半装状态。
+- `post_install.bat` 会重新生成 `.env` 和 `tos_erp` 数据库密码，并执行 `--init-db` 的 `ALTER USER` 轮换。业务数据保留。
+- 写新 `.env` 之前，自动备份到：
+  `C:\TOS-ERP\backups\pre-upgrade-YYYYMMDD-HHMMSS\`
+  包含旧 `.env`、`license.json`、`.backup_key`，目录权限收紧到 Administrators/SYSTEM。
+- `license.json` 和 `.backup_key` 不会被覆盖。管理员密码取安装向导里输入的值：输入原密码即保留，输入新密码即修改。
+
+### 6.2 覆盖升级验收
+
+在旧版本上先跑一次快照，再运行升级安装器，最后跑验收：
+
+```powershell
+cd C:\TOS-ERP
+powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
+  -Phase Before -AdminPassword "当前管理员密码"
+
+# 运行 TOSERP_Setup_4.11.1.exe 覆盖安装
+
+powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
+  -Phase After -AdminPassword "当前管理员密码"
+```
+
+脚本会检查：
+
+- `client` / `orders` / `adminuser` 行数没有减少
+- 管理员登录仍成功
+- `license.json` 的哈希和 License 状态没有变化
+- `.backup_key` 哈希没有变化
+- 最新 `pre-upgrade-*` 目录里的 `.env` 与升级前 `.env` 哈希一致
+
+全部通过时输出 `OK: upgrade conserva datos...`；否则列出具体失败项。
+
+## 7. 验收清单
 - [ ] `http://localhost:8000/api/health` 返回 200
 - [ ] 浏览器打开 `http://localhost:8000` 能登录
 - [ ] 桌面 exe 能打开独立窗口
@@ -279,8 +331,11 @@ C:\TOS-ERP\logs\init_db.log
 - [ ] `C:\TOS-ERP\backups\` 有备份
 - [ ] 局域网另一台电脑能访问 `http://主机IP:8000`
 - [ ] `C:\TOS-ERP\logs\backend.log` 无启动错误
+- [ ] `print-agent` 端口 `8899` 正在监听：`Get-NetTCPConnection -LocalPort 8899 -State Listen`
+- [ ] POS 测试小票能从 POS-80 静默出纸；关闭代理后前端明确降级为浏览器打印
+- [ ] 覆盖升级后 `verify_upgrade.ps1 -Phase After` 全部通过
 
-## 7. 常见问题
+## 8. 常见问题
 ### 服务启动失败
 查看：
 ```text

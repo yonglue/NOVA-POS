@@ -34,6 +34,16 @@ if not exist "%~dp0redist\postgresql-16.x-windows-x64.exe" (
     exit /b 1
 )
 
+if not exist "%~dp0..\dist\win\tos-print-agent-win64\node\node.exe" (
+    echo [INFO] Building print-agent payload...
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\packaging\build-print-agent.ps1"
+    if errorlevel 1 (
+        echo [ERROR] print-agent packaging failed.
+        pause
+        exit /b 1
+    )
+)
+
 cd /d "%~dp0"
 
 "%ISCC%" TOSERP.iss
