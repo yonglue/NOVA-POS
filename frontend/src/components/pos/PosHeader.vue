@@ -17,6 +17,7 @@ import {
   Lock,
   User,
   ChevronDown,
+  Receipt,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { localize } from "../../composables/useI18n";
@@ -56,6 +57,7 @@ defineProps({
   historyLabel: { type: String, default: "" },
   shiftPendingFloat: { type: Boolean, default: false },
   allowModeSwitch: { type: Boolean, default: false },
+  showFiscalQueue: { type: Boolean, default: false },
 });
 
 defineEmits([
@@ -64,6 +66,7 @@ defineEmits([
   "hold-order",
   "open-recall",
   "open-history",
+  "open-fiscal-queue",
   "open-overdue",
   "open-quotations",
   "open-shift",
@@ -123,16 +126,19 @@ defineEmits([
         :class="
           mode === 'pos'
             ? 'border-accent/30 bg-accent/5 text-accent'
-            : 'border-wholesale/40 bg-wholesale-soft text-wholesale'
+            : mode === 'fiscal'
+              ? 'border-success/30 bg-success/5 text-success'
+              : 'border-wholesale/40 bg-wholesale-soft text-wholesale'
         "
         data-testid="pos-mode-indicator"
-        :data-mode="mode === 'pos' ? 'detal' : 'mayor'"
+        :data-mode="mode === 'pos' ? 'detal' : mode === 'fiscal' ? 'fiscal' : 'mayor'"
       >
         <Store v-if="mode === 'pos'" :size="14" />
+        <Receipt v-else-if="mode === 'fiscal'" :size="14" />
         <Truck v-else :size="14" />
         <div class="leading-none">
           <span class="block text-[11px] font-black tracking-[0.08em]">
-            {{ mode === 'pos' ? 'DETAL' : 'MAYOR' }}
+            {{ mode === 'pos' ? 'DETAL' : mode === 'fiscal' ? 'FISCAL' : 'MAYOR' }}
           </span>
         </div>
       </div>
@@ -217,6 +223,18 @@ defineEmits([
           class="pointer-events-none absolute -right-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
         >{{ heldOrders.length > 9 ? '9+' : heldOrders.length }}</span>
       </div>
+
+      <AppButton
+        v-if="showFiscalQueue"
+        variant="secondary"
+        size="sm"
+        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+        :icon="Receipt"
+        :tooltip="$tv('Facturas fiscales y colas')"
+        @click="$emit('open-fiscal-queue')"
+      >
+        {{ $tv("Facturas") }}
+      </AppButton>
 
       <AppButton
         variant="secondary"

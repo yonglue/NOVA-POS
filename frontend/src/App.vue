@@ -222,6 +222,23 @@
 
           
 
+          <FiscalCashierView
+            v-else-if="activeTab === 'fiscal' && canAccessTab('fiscal')"
+            :partsList="partsList"
+            :clientsList="clientsList"
+            :bcvRate="bcvRate"
+            :currentDateTime="currentDateTime"
+            :currentUser="currentUserObj"
+            @exit-pos="handleExitPos"
+            @refresh-clients="fetchClients"
+            @refresh="
+              fetchTransactions();
+              fetchParts();
+              fetchDashboardStats();
+              fetchClients();
+            "
+          />
+
           <PosView
             v-else-if="isPosTab && hasPermission('pos:access')"
             :mode="activeTab === 'pos_mayor' ? 'mayor' : 'detal'"
@@ -246,10 +263,6 @@
             @refresh-clients="fetchClients"
           />
 
-          <FiscalInvoiceView
-            v-else-if="activeTab === 'fiscal' && canAccessTab('fiscal')"
-            @toast="({ message, type }) => showToast(message, type)"
-          />
 
           <PayrollView
             v-else-if="activeTab === 'payroll' && hasPermission('payroll:view')"
@@ -523,6 +536,9 @@ const pageTitles = {
   quotations: { title: 'Cotizaciones' }
 }
 const currentPageMeta = computed(() => {
+  if (activeTab.value === "fiscal") {
+    return localize({ title: "Facturación" });
+  }
   if ((activeTab.value === "pos" || activeTab.value === "pos_mayor") && fiscalModeEnabled.value) {
     return localize({ title: "Presupuestos" });
   }
@@ -599,8 +615,8 @@ const ClientsView = defineAsyncComponent(
   () => import("./components/ClientsView.vue"),
 );
 const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
-const FiscalInvoiceView = defineAsyncComponent(
-  () => import("./components/FiscalInvoiceView.vue"),
+const FiscalCashierView = defineAsyncComponent(
+  () => import("./components/FiscalCashierView.vue"),
 );
 const BackupView = defineAsyncComponent(
   () => import("./components/BackupView.vue"),

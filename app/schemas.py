@@ -162,6 +162,7 @@ class POSOrderCreatePayload(BaseModel):
     delivery_date: Optional[str] = Field(default=None, max_length=20)   # YYYY-MM-DD
     delivery_address: Optional[str] = Field(default=None, max_length=300)
     client_ref: Optional[str] = Field(default=None, max_length=100)     # 客户订单号/PO
+    client_rif: Optional[str] = Field(default=None, max_length=50)      # 税控正单客户 RIF
     items: List[POSItemPayload]
 
 

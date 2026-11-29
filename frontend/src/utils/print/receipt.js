@@ -94,6 +94,8 @@ export function buildReceiptModel(data = {}) {
       cashier: data.cashier || data.operator || "",
       copyLabel: data.copy_label || "",
       reference: data.reference || "",
+      fiscalControl: data.fiscal_control_no || "",
+      fiscalSerial: data.fiscal_serial || "",
     },
     client: {
       name: data.client_name || "Consumidor final",
@@ -196,6 +198,8 @@ export function renderThermalHtml(data = {}) {
 
   <div class="meta">
     <div class="row"><span>${esc(doc.noLabel)}</span><span class="b">${esc(doc.no)}</span></div>
+    ${doc.fiscalControl ? `<div class="row"><span>${esc("Control N°:")}</span><span class="b">${esc(doc.fiscalControl)}</span></div>` : ""}
+    ${doc.fiscalSerial ? `<div class="row"><span>${esc("Máquina:")}</span><span>${esc(doc.fiscalSerial)}</span></div>` : ""}
     ${doc.date ? `<div class="row"><span>${esc("Fecha:")}</span><span>${esc(doc.date)}</span></div>` : ""}
     ${doc.printedAt ? `<div class="row"><span>${esc("Impreso:")}</span><span>${esc(doc.printedAt)}</span></div>` : ""}
     <div class="row"><span>${esc("Cliente:")}</span><span class="b">${esc(client.name)}</span></div>

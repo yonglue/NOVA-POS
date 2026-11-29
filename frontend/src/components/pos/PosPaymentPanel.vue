@@ -34,6 +34,8 @@ const props = defineProps({
   showInvoiceRequest: { type: Boolean, default: false },
   invoiceRequested: { type: Boolean, default: false },
   checkoutLabel: { type: String, default: "" },
+  fiscalCheckout: { type: Boolean, default: false },
+  clientRif: { type: String, default: "" },
 });
 const emit = defineEmits([
   "update:primaryCurrency",
@@ -118,6 +120,10 @@ const money = (usd, opts = {}) =>
   props.primaryCurrency === "USD"
     ? formatMoney(usd, opts)
     : `Bs ${formatMoney(Number(usd) * (props.bcvRate || 1), { withSymbol: false })}`;
+
+const totalBaseBs = computed(() => Number(props.totalBaseUsd || 0) * (props.bcvRate || 1));
+const totalTaxBs = computed(() => Number(props.totalTaxUsd || 0) * (props.bcvRate || 1));
+const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (props.bcvRate || 1));
 </script>
 
 <template>
@@ -212,6 +218,28 @@ const money = (usd, opts = {}) =>
           {{ primaryCurrency === "USD"
             ? `Bs ${formatMoney(totalUsd * (bcvRate || 1), { withSymbol: false })}`
             : `$ ${formatMoney(totalUsd, { withSymbol: false })}` }}
+        </div>
+      </div>
+
+      <div
+        v-if="fiscalCheckout"
+        class="mt-3 space-y-1 rounded-lg border border-success/25 bg-success/5 px-3 py-2 font-mono text-[10px] font-bold"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-muted">{{ $tv("RIF") }}</span>
+          <span class="truncate text-primary">{{ clientRif || $tv("Consumidor final") }}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-muted">{{ $tv("Base imponible") }}</span>
+          <span class="text-primary">Bs {{ formatMoney(totalBaseBs, { withSymbol: false }) }}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-muted">{{ $tv("IVA") }}</span>
+          <span class="text-primary">Bs {{ formatMoney(totalTaxBs, { withSymbol: false }) }}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-muted">{{ $tv("IGTF") }}</span>
+          <span class="text-primary">Bs {{ formatMoney(igtfBs, { withSymbol: false }) }}</span>
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 """POS 收银：下单（扣库存 + 落订单）/ 历史订单 / 退货回滚 / 云端挂单。"""
 
 import logging
+import re
 logger = logging.getLogger(__name__)
 
 from datetime import datetime, timedelta
@@ -309,6 +310,23 @@ def create_pos_order(
             else BILLING_NOT_REQUIRED
         )
 
+        # 税控正单必须带客户 RIF；已有客户档案时优先用档案里的 RIF，
+        # 避免前端漏传或旧客户端把 RIF 塞进 client_ref。
+        client_rif = (payload.client_rif or "").strip()
+        if not client_rif and client is not None:
+            client_rif = (client.rif_or_cedula or "").strip()
+        if document_kind == DOCUMENT_KIND_FISCAL:
+            if client is not None and not client_rif:
+                raise HTTPException(
+                    status_code=400,
+                    detail="La factura fiscal requiere RIF del cliente.",
+                )
+            if client_rif and not re.match(r"^[JGVEPjgvep]-?\d{8,9}(-\d)?$", client_rif):
+                raise HTTPException(
+                    status_code=400,
+                    detail="RIF inválido para factura fiscal.",
+                )
+
         new_order = Order(
             order_no=order_no,
             client_name=client_name,
@@ -348,6 +366,7 @@ def create_pos_order(
             delivery_date=delivery_day,
             delivery_address=(payload.delivery_address or "").strip() or None,
             client_ref=(payload.client_ref or "").strip() or None,
+            client_rif=client_rif or None,
             shift_id=shift.id,
         )
         session.add(new_order)
@@ -447,6 +466,7 @@ def create_pos_order(
             "delivery_date": delivery_day.isoformat() if delivery_day else None,
             "delivery_address": (payload.delivery_address or "").strip() or None,
             "client_ref": (payload.client_ref or "").strip() or None,
+            "client_rif": client_rif or None,
             "shift_id": shift.id,
             "shift_opened_automatically": bool(shift.opened_automatically),
             "shift_opening_float_pending": bool(shift.opening_float_pending),
@@ -540,6 +560,7 @@ def get_pos_orders(
             "delivery_date": o.delivery_date.isoformat() if o.delivery_date else None,
             "delivery_address": o.delivery_address,
             "client_ref": o.client_ref,
+            "client_rif": o.client_rif,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "time": time_str,
@@ -1720,6 +1741,7 @@ def get_pos_orders_paginated(
             "clientId": o.client_id,
             "clientName": o.client_name,
             "client_phone": client_phones.get(o.client_id) if o.client_id else None,
+            "client_rif": o.client_rif,
             "operator": o.operator,
             "totalBs": o.total_bs,
             "baseAmountUsd": o.base_amount_usd,

@@ -7,6 +7,7 @@
         :items="[
           { value: 'pending', label: $tv('Pendientes de factura') },
           { value: 'issued', label: $tv('Facturas emitidas') },
+          { value: 'issues', label: $tv('Incidencias') },
         ]"
         size="md"
       />
@@ -69,9 +70,9 @@
       </BaseTable>
 
       <BaseTable
-        v-else
+        v-else-if="activeTab === 'issued'"
         :columns="issuedColumns"
-        :data="documents"
+        :data="issuedDocuments"
         row-key="id"
         :empty-text="$tv('Aún no hay facturas emitidas')"
         min-width="min-w-[1080px]"
@@ -100,7 +101,81 @@
           </span>
         </template>
       </BaseTable>
+
+      <BaseTable
+        v-else
+        :columns="issueColumns"
+        :data="issueDocuments"
+        row-key="id"
+        :empty-text="$tv('No hay facturas FAILED ni UNKNOWN')"
+        min-width="min-w-[1080px]"
+      >
+        <template #cell-status="{ row }">
+          <span
+            class="rounded-md px-2 py-0.5 text-[11px] font-black"
+            :class="row.status === 'UNKNOWN' ? 'bg-warning/10 text-warning' : 'bg-danger/10 text-danger'"
+          >
+            {{ row.status }}
+          </span>
+        </template>
+        <template #cell-order_no="{ row }">
+          <span class="font-mono text-xs text-secondary">{{ row.order_no || "-" }}</span>
+        </template>
+        <template #cell-client_name="{ row }">
+          <span class="font-semibold text-primary">{{ row.client_name || "-" }}</span>
+        </template>
+        <template #cell-error_code="{ row }">
+          <span class="font-mono text-[11px] text-danger">{{ row.error_code || "-" }}</span>
+        </template>
+        <template #cell-actions="{ row }">
+          <div class="flex justify-end gap-2">
+            <AppButton
+              v-if="row.status === 'FAILED'"
+              variant="success"
+              size="xs"
+              :loading="retryingId === row.id"
+              @click.stop="retryDocument(row)"
+            >
+              {{ $tv("Reintentar") }}
+            </AppButton>
+            <AppButton
+              variant="secondary"
+              size="xs"
+              :loading="manualSaving"
+              @click.stop="openManual(row)"
+            >
+              {{ $tv("Registrar número") }}
+            </AppButton>
+          </div>
+        </template>
+      </BaseTable>
     </div>
+
+    <BaseModal
+      v-model:visible="manualVisible"
+      :title="$tv('Registrar factura real')"
+      size="sm"
+    >
+      <div v-if="manualTarget" class="space-y-3">
+        <p class="text-xs text-secondary">
+          {{ $tv("Solo registre números que existan realmente en la máquina fiscal.") }}
+        </p>
+        <input v-model="manualForm.invoice_no" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" :placeholder="$tv('N° de factura')" />
+        <input v-model="manualForm.control_no" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" :placeholder="$tv('N° de control')" />
+        <input v-model="manualForm.issued_at" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" :placeholder="$tv('Fecha ISO (opcional)')" />
+        <textarea v-model="manualForm.reason" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" rows="2" :placeholder="$tv('Motivo / observación')" />
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="manualVisible = false">
+            {{ $tv("Cancelar") }}
+          </AppButton>
+          <AppButton variant="success" size="md" :loading="manualSaving" @click="submitManual">
+            {{ $tv("Guardar número real") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
 
     <BaseModal
       v-model:visible="confirmVisible"
@@ -148,7 +223,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { Receipt, RefreshCw } from "lucide-vue-next";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
@@ -168,6 +243,18 @@ const documents = ref([]);
 const confirmVisible = ref(false);
 const selected = ref(null);
 const issuingId = ref(null);
+const retryingId = ref(null);
+const manualVisible = ref(false);
+const manualTarget = ref(null);
+const manualSaving = ref(false);
+const manualForm = ref({ invoice_no: "", control_no: "", issued_at: "", reason: "" });
+
+const issuedDocuments = computed(() =>
+  documents.value.filter((doc) => doc.status === "ISSUED" || doc.status === "MANUAL_ENTERED"),
+);
+const issueDocuments = computed(() =>
+  documents.value.filter((doc) => doc.status === "FAILED" || doc.status === "UNKNOWN"),
+);
 
 const pendingColumns = [
   { key: "order_no", label: "Pedido" },
@@ -187,6 +274,15 @@ const issuedColumns = [
   { key: "fiscal_issued_at", label: "Emitida" },
   { key: "total_bs", label: "Total Bs", align: "right" },
   { key: "status", label: "Estado", align: "center" },
+];
+
+const issueColumns = [
+  { key: "status", label: "Estado", align: "center" },
+  { key: "order_no", label: "Pedido" },
+  { key: "client_name", label: "Cliente" },
+  { key: "fiscal_invoice_no", label: "Factura" },
+  { key: "error_code", label: "Error" },
+  { key: "actions", label: "", align: "right", cellClass: "px-4 w-56" },
 ];
 
 const toast = (message, type = "success") => emit("toast", { message, type });
@@ -226,6 +322,60 @@ const loadAll = async () => {
   }
 };
 
+const openManual = (row) => {
+  manualTarget.value = row;
+  manualForm.value = { invoice_no: "", control_no: "", issued_at: "", reason: "" };
+  manualVisible.value = true;
+};
+
+const retryDocument = async (row) => {
+  retryingId.value = row.id;
+  try {
+    const res = await apiFetch(`/api/fiscal/documents/${row.id}/retry`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = data?.detail;
+      throw new Error(
+        (typeof detail === "object" && detail?.message) || data?.message || `${res.status}`,
+      );
+    }
+    toast(`Factura emitida: ${data.document?.fiscal_invoice_no || ""}`, "success");
+    await loadAll();
+  } catch (e) {
+    toast(e.message || "No se pudo reintentar", "error");
+  } finally {
+    retryingId.value = null;
+  }
+};
+
+const submitManual = async () => {
+  if (!manualTarget.value) return;
+  manualSaving.value = true;
+  try {
+    const res = await apiFetch(`/api/fiscal/documents/${manualTarget.value.id}/manual`, {
+      method: "POST",
+      body: JSON.stringify(manualForm.value),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = data?.detail;
+      throw new Error(
+        (typeof detail === "object" && detail?.message) || data?.message || `${res.status}`,
+      );
+    }
+    manualVisible.value = false;
+    toast(`Factura registrada: ${data.document?.fiscal_invoice_no || ""}`, "success");
+    await loadAll();
+  } catch (e) {
+    toast(e.message || "No se pudo registrar", "error");
+  } finally {
+    manualSaving.value = false;
+  }
+};
+
 const openConfirm = (row) => {
   selected.value = row;
   confirmVisible.value = true;
@@ -254,6 +404,9 @@ const confirmIssue = async () => {
     await loadAll();
   } catch (e) {
     toast(e.message || "No se pudo emitir la factura", "error");
+    confirmVisible.value = false;
+    selected.value = null;
+    await loadAll();
   } finally {
     issuingId.value = null;
   }

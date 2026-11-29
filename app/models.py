@@ -367,6 +367,7 @@ class Order(SQLModel, table=True):
     delivery_date: Optional[date] = Field(default=None)       # 约定送货日
     delivery_address: Optional[str] = Field(default=None, sa_column=Column(Text))     # 送货地址
     client_ref: Optional[str] = Field(default=None, max_length=100)  # 客户订单号/PO
+    client_rif: Optional[str] = Field(default=None, max_length=50)  # 税控发票客户 RIF
     # 手工改价审批：整单所有手工价由同一位管理员一次性确认。
     has_manual_price: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     manual_price_approved_by: Optional[str] = Field(default=None, max_length=100)

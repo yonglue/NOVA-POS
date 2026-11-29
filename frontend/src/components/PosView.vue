@@ -92,13 +92,16 @@
       :overdueCount="overdueSummary.clients_count || 0"
       :showOverdue="false"
       :hasItems="cartItems.length > 0"
-      :showHoldActions="canHoldOrders"
+      :showHoldActions="canHoldOrders && !isFiscalCheckout"
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
-      :allowModeSwitch="true"
+      :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
+      :allowModeSwitch="!isFiscalCheckout"
+      :showFiscalQueue="isFiscalCheckout"
       @switch-mode="$emit('switch-sale-mode', $event)"
       @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
+      @open-fiscal-queue="$emit('open-fiscal-queue')"
       @open-overdue="openOverdueModal"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
@@ -129,14 +132,14 @@
           :item="selectedCartItem"
           :itemCount="cartItems.length"
           :totalUnits="cartUnitCount"
-          priceLabel="Precio al detal"
+          :priceLabel="footerPriceLabel"
           :totalBase="totalBaseUsd"
           :totalTax="totalTaxUsd"
           :discountPercent="effectiveDiscountPercent"
           :discountAmountUsd="discountAmountUsd"
           :totalUsd="totalUsd"
           :hasItems="cartItems.length > 0"
-          checkoutLabel="Cobrar y facturar"
+          :checkoutLabel="footerCheckoutLabel"
           checkoutVariant="success"
           shortcutLabel="F9"
           @checkout="openCheckoutPanel"
@@ -179,6 +182,8 @@
             :showInvoiceRequest="showInvoiceRequest"
             :invoiceRequested="invoiceRequested"
             :checkoutLabel="checkoutButtonLabel"
+            :fiscalCheckout="isFiscalCheckout"
+            :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
             @update:primaryCurrency="primaryCurrency = $event"
             @update:igtfAmountUsd="setIgtfAmount"
             @checkout="confirmAndPrint"
@@ -691,6 +696,7 @@ const props = defineProps({
   bcvRate: Number,
   currentDateTime: String,
   currentUser: Object,
+  fiscalCheckout: { type: Boolean, default: false },
 });
 
 const emit = defineEmits([
@@ -700,6 +706,7 @@ const emit = defineEmits([
   "clear-cart",
   "refresh-clients",
   "switch-sale-mode",
+  "open-fiscal-queue",
 ]);
 
 const deskSearchQuery = ref("");
@@ -1625,6 +1632,32 @@ const fetchCompletedOrders = async () => {
 
 const openHistoryModal = async () => {
   await fetchCompletedOrders();
+  // 历史小票补打要带税控发票号/控制号；只映射真正 ISSUED/MANUAL_ENTERED 的凭证。
+  try {
+    const res = await apiFetch("/api/fiscal/documents?limit=500");
+    if (res.ok) {
+      const data = await res.json();
+      const byOrder = new Map(
+        (data.items || [])
+          .filter((doc) => doc.order_id && ["ISSUED", "MANUAL_ENTERED"].includes(doc.status))
+          .map((doc) => [doc.order_id, doc]),
+      );
+      completedOrders.value = completedOrders.value.map((order) => {
+        const doc = byOrder.get(order.dbId);
+        return doc
+          ? {
+              ...order,
+              fiscal_invoice_no: doc.fiscal_invoice_no,
+              fiscal_control_no: doc.fiscal_control_no,
+              fiscal_serial: doc.fiscal_serial,
+              client_rif: doc.client_rif || order.client_rif,
+            }
+          : order;
+      });
+    }
+  } catch {
+    /* 税控服务不可用时仍允许查看普通历史 */
+  }
   historyModalVisible.value = true;
 };
 
@@ -1676,22 +1709,49 @@ const fetchOverdue = async () => {
 
 // 入口由 App 的 activeTab 决定；PosView 只负责按模式渲染，不再在内部切换
 const isMayor = computed(() => props.mode === "mayor");
+const isFiscalCheckout = computed(() => Boolean(props.fiscalCheckout));
 const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabled));
-// 第一刀只在 Detal 现结提供“以后补开正单”；Mayor 赊账单后续再纳入。
-const showInvoiceRequest = computed(() => isFiscalMode.value && !isMayor.value);
+// 只在 Presupuestos 的 Detal 现结提供“以后补开正单”；正单收银台直接开票，Mayor 后续再纳入。
+const showInvoiceRequest = computed(
+  () => isFiscalMode.value && !isMayor.value && !isFiscalCheckout.value,
+);
 const checkoutButtonLabel = computed(() =>
-  isFiscalMode.value
-    ? localize("Cobrar y emitir recibo interno")
-    : localize("Cobrar y facturar"),
+  isFiscalCheckout.value
+    ? localize("Cobrar y emitir factura fiscal")
+    : isFiscalMode.value
+      ? localize("Cobrar y emitir recibo interno")
+      : localize("Cobrar y facturar"),
 );
 const checkoutSuccessLabel = computed(() =>
-  isFiscalMode.value ? localize("Venta registrada") : tExt.value.checkoutSuccessTitle,
+  isFiscalCheckout.value
+    ? localize("Factura fiscal emitida")
+    : isFiscalMode.value
+      ? localize("Venta registrada")
+      : tExt.value.checkoutSuccessTitle,
 );
 const checkoutSuccessToast = computed(() =>
-  isFiscalMode.value ? localize("Venta registrada N°") : tExt.value.toastCheckoutSuccess,
+  isFiscalCheckout.value
+    ? localize("Factura fiscal N°")
+    : isFiscalMode.value
+      ? localize("Venta registrada N°")
+      : tExt.value.toastCheckoutSuccess,
 );
 const historyLabel = computed(() =>
-  isFiscalMode.value ? localize("Recibos") : localize("Facturas"),
+  isFiscalCheckout.value
+    ? localize("Facturas fiscales")
+    : isFiscalMode.value
+      ? localize("Recibos")
+      : localize("Facturas"),
+);
+const footerCheckoutLabel = computed(() =>
+  isFiscalCheckout.value
+    ? localize("Emitir factura fiscal")
+    : isFiscalMode.value
+      ? localize("Cobrar y emitir recibo interno")
+      : localize("Cobrar y facturar"),
+);
+const footerPriceLabel = computed(() =>
+  isFiscalCheckout.value ? localize("Precio fiscal") : localize("Precio al detal"),
 );
 const wholesaleVisible = computed(() => isMayor.value);
 const historyPrintMode = computed(() =>
@@ -2006,6 +2066,18 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     };
   });
 
+  if (isFiscalCheckout.value) {
+    const rif = (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim();
+    if (quoteClientId.value && !rif) {
+      showToast(localize("La factura fiscal requiere RIF del cliente."), "error");
+      return;
+    }
+    if (rif && !/^[JGVEP]-?\d{8,9}(-\d)?$/i.test(rif)) {
+      showToast(localize("RIF inválido para factura fiscal."), "error");
+      return;
+    }
+  }
+
   isSubmitting.value = true;
 
   try {
@@ -2030,6 +2102,9 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
       sale_mode: props.mode,
+      document_kind: isFiscalCheckout.value ? "FISCAL_INVOICE" : "INTERNAL_SALE",
+      client_rif:
+        (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim() || null,
       invoice_requested: Boolean(invoiceRequested.value && showInvoiceRequest.value),
       payment_reference: paymentReference.value,
       payment_splits: { ...split },
@@ -2051,7 +2126,8 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     const res = await apiFetch("/api/pos/orders", {
       method: "POST",
       body: JSON.stringify(payload),
-      offline: { queueOnFail: true },
+      // 税控正单不能离线排队：没有机器回传就不能算已开票。
+      ...(isFiscalCheckout.value ? {} : { offline: { queueOnFail: true } }),
     });
 
     if (res.status === 202) {
@@ -2118,29 +2194,60 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
 
     const data = await res.json();
 
+    // 正单收银台：订单落库后立即请求税控机开票。Mock 成功才写发票号/控制号；
+    // 失败/超时保留订单为 PENDING，交给 Facturación 重试或人工回填。
+    let fiscalDoc = null;
+    let fiscalIssueFailed = false;
+    let fiscalIssueError = "";
+    if (isFiscalCheckout.value) {
+      const invoiceRes = await apiFetch(`/api/fiscal/orders/${data.order_id}/invoice`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "POS fiscal checkout" }),
+      });
+      const invoiceBody = await invoiceRes.json().catch(() => ({}));
+      if (invoiceRes.ok) {
+        fiscalDoc = invoiceBody.document || null;
+      } else {
+        fiscalIssueFailed = true;
+        const detail = invoiceBody?.detail;
+        fiscalIssueError =
+          (detail && typeof detail === "object" && detail.message) ||
+          (typeof detail === "string" ? detail : "") ||
+          localize("No se pudo emitir la factura fiscal. Revise Facturación.");
+      }
+    }
+
+    const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || props.bcvRate || 1);
     printData.value = {
       company_name: systemConfig.value?.company_name || "TOSTIYK (TK)",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
-      order_no: data.order_no,
-      document_kind: data.document_kind || "INTERNAL_SALE",
+      order_no: fiscalDoc?.fiscal_invoice_no || data.order_no,
+      document_kind: fiscalDoc ? "FISCAL_INVOICE" : data.document_kind || "INTERNAL_SALE",
       document_title:
-        data.document_kind === "FISCAL_INVOICE"
+        fiscalDoc
           ? localize("FACTURA")
-          : isFiscalMode.value
-            ? localize("RECIBO INTERNO")
-            : "",
+          : data.document_kind === "FISCAL_INVOICE"
+            ? localize("FACTURA")
+            : isFiscalMode.value
+              ? localize("RECIBO INTERNO")
+              : "",
       non_fiscal: Boolean(
-        isFiscalMode.value && (data.document_kind || "INTERNAL_SALE") === "INTERNAL_SALE"
+        !fiscalDoc &&
+          isFiscalMode.value &&
+          (data.document_kind || "INTERNAL_SALE") === "INTERNAL_SALE"
       ),
+      fiscal_invoice_no: fiscalDoc?.fiscal_invoice_no || "",
+      fiscal_control_no: fiscalDoc?.fiscal_control_no || "",
+      fiscal_serial: fiscalDoc?.fiscal_serial || "",
       date: localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
-      client_name: quoteClientName.value || "Consumidor final",
-      client_rif: quoteClientRif.value || "",
+      client_name: fiscalDoc?.client_name || quoteClientName.value || "Consumidor final",
+      client_rif: fiscalDoc?.client_rif || data.client_rif || quoteClientRif.value || "",
       cashier: props.currentUser?.username || "Admin",
       // 一律使用后端返回的权威汇率/总额/找零，避免前端汇率与服务端缓存汇率不一致
-      exchange_rate: Number(data.bcv_rate ?? props.bcvRate ?? 0),
+      exchange_rate: Number(fiscalDoc?.bcv_rate ?? data.bcv_rate ?? props.bcvRate ?? 0),
       change: Number(data.change_usd || 0),
       // 赊账三件套：到期日 / 账期 / 挂账后的累计欠款
       due_date: data.due_date || "",
@@ -2168,30 +2275,49 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       client_discount_percent: Number(
         data.client_discount_percent ?? effectiveDiscountPercent.value,
       ),
-      base_usd: Number(data.base_amount_usd ?? totalBaseUsd.value),
-      tax_usd: Number(data.tax_amount_usd ?? totalTaxUsd.value),
-      igtf_amount_usd: Number(data.igtf_amount_usd ?? igtfAmountUsd.value),
-      total_usd: Number(data.total_usd ?? totalUsd.value),
+      base_usd: Number(
+        fiscalDoc?.base_total_bs != null
+          ? Number(fiscalDoc.base_total_bs) / fiscalRate
+          : (data.base_amount_usd ?? totalBaseUsd.value),
+      ),
+      tax_usd: Number(
+        fiscalDoc?.tax_total_bs != null
+          ? Number(fiscalDoc.tax_total_bs) / fiscalRate
+          : (data.tax_amount_usd ?? totalTaxUsd.value),
+      ),
+      igtf_amount_usd: Number(
+        fiscalDoc?.igtf_total_bs != null
+          ? Number(fiscalDoc.igtf_total_bs) / fiscalRate
+          : (data.igtf_amount_usd ?? igtfAmountUsd.value),
+      ),
+      total_usd: Number(fiscalDoc?.total_usd_reference ?? data.total_usd ?? totalUsd.value),
       total_bs: Number(
-        data.total_bs ?? totalUsd.value * (props.bcvRate || 0),
+        fiscalDoc?.total_bs ?? data.total_bs ?? totalUsd.value * (props.bcvRate || 0),
       ),
       payment: { ...paymentSplit.value },
       reference: paymentReference.value,
     };
 
-    checkoutSuccessVisible.value = true;
-    setTimeout(() => {
-      checkoutSuccessVisible.value = false;
-    }, 1500);
+    if (!fiscalIssueFailed) {
+      checkoutSuccessVisible.value = true;
+      setTimeout(() => {
+        checkoutSuccessVisible.value = false;
+      }, 1500);
+    }
     refreshShiftStatus();
 
     const changeUsd = Number(data.change_usd || 0);
-    showToast(
-      changeUsd > 0
-        ? `${checkoutSuccessToast.value} ${data.order_no} · ${localize("Vuelto")}: ${formatMoney(changeUsd)}`
-        : `${checkoutSuccessToast.value} ${data.order_no}`,
-      "success",
-    );
+    const documentNo = fiscalDoc?.fiscal_invoice_no || data.order_no;
+    if (fiscalIssueFailed) {
+      showToast(fiscalIssueError, "error");
+    } else {
+      showToast(
+        changeUsd > 0
+          ? `${checkoutSuccessToast.value} ${documentNo} · ${localize("Vuelto")}: ${formatMoney(changeUsd)}`
+          : `${checkoutSuccessToast.value} ${documentNo}`,
+        "success",
+      );
+    }
 
     // ============ 核心：结账成功后的终极清空逻辑 ============
     props.cartItems.splice(0, props.cartItems.length); // 清空表格数据
@@ -2215,9 +2341,11 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     
     emit("generate-quote"); // 刷新系统数据
 
-    autoPrintReceipt(printData.value).catch((err) => {
-      console.warn("打印失败（不影响订单完成）:", err);
-    });
+    if (!fiscalIssueFailed) {
+      autoPrintReceipt(printData.value).catch((err) => {
+        console.warn("打印失败（不影响订单完成）:", err);
+      });
+    }
 
     const pendingQid = localStorage.getItem("pending_quotation_id");
     if (pendingQid && data.order_id) {

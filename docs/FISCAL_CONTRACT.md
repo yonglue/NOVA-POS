@@ -493,7 +493,7 @@ close() -> void
 
 ## 15. 验收口径
 
-- 现有 `421 passed, 4 skipped` 不得回退。
+- 现有 `428 passed, 4 skipped` 不得回退。
 - 税控关闭时，现有 POS、打印、日结行为零变化。
 - 内部销售：扣库存一次、销售计一次、80mm 内部单不出现 `FACTURA`。
 - 正单销售：税控成功后才完成法定单据；失败进入 `FAILED / UNKNOWN`，不自动重发。
@@ -522,9 +522,22 @@ close() -> void
 - 80mm 内部单标题与 `NO VÁLIDO COMO FACTURA` 标识；Mock 不冒用 SENIAT 编号。
 - 内部单补开后只改 `billing_status`，不改 `document_kind`，不生成第二张订单、不重复扣库存/收入。
 
+## 17. P1B 正单收银台进度（2026-11-28）
+
+已落地：
+
+- `Facturación` 现在是正单收银台：复用同一套销售工作区，锁定 `FISCAL_INVOICE`，顶栏不允许切 Detal/Mayor。
+- 客户 RIF：`Order.client_rif`、`FiscalDocument.client_name/client_rif` 快照；已有客户无 RIF 时后端 400，格式按 `J/V/G/E/P-12345678-9` 校验。
+- 支付面板显示客户 RIF、税基、IVA、IGTF 的 Bs 预览。
+- 结账后自动调用 Mock 税控开票；成功才把发票号/控制号/机器号写入 80mm 副本，并更新 `billing_status`。
+- Mock `failed`：单据 `FAILED`、订单保持 `PENDING`，可重试；Mock `timeout`：单据 `UNKNOWN`，禁止自动重发，必须人工核对。
+- `POST /api/fiscal/documents/{id}/retry` 仅重试 `FAILED`；`POST /api/fiscal/documents/{id}/manual` 仅管理员回填真实外部发票号/控制号，状态变 `MANUAL_ENTERED`。
+- `Facturación` 内“Facturas”抽屉增加 `Incidencias` 页签，可重试/人工登记。
+- 迁移 `b7c8d9e0f1a2` 已执行；后端 `428 passed, 4 skipped`，前端 build 与 `ui:check` 通过。
+
 尚未落地：
 
-- 真实厂商驱动、串口/网络协议、控制号/发票号回传。
-- 完整正单收银台（客户 RIF 校验、税控终端预检、税基/IVA/IGTF 预览）。
-- 贷项单、Reporte X/Z、人工回填 UI、STRICT/DEGRADED/SHADOW 运行模式。
+- 真实厂商驱动、串口/网络协议、控制号/发票号自动回传、终端预检心跳。
+- 贷项单、Reporte X/Z、STRICT/DEGRADED/SHADOW 运行模式。
+- 正单历史 A4 补打仍走订单 PDF，税控号只进了 80mm 副本；A4 税控版式待补。
 - Detal/Mayor 共用同一套购物车/定价组件的深度合并；当前只统一了入口和模式切换，底层仍是两套工作区组件。

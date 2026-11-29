@@ -76,6 +76,8 @@ class FiscalDocument(SQLModel, table=True):
     fiscal_control_no: Optional[str] = Field(default=None, max_length=60)
     fiscal_serial: Optional[str] = Field(default=None, max_length=80)
     fiscal_issued_at: Optional[NaiveDatetime] = Field(default=None, index=True)
+    client_name: Optional[str] = Field(default=None, max_length=150)
+    client_rif: Optional[str] = Field(default=None, max_length=50)
 
     currency: str = Field(default="VES", max_length=10)
     bcv_rate: Decimal = Field(

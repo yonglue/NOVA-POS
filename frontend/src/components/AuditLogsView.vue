@@ -207,6 +207,10 @@ const actionOptions = [
   "POS_REFUND",
   "FISCAL_INVOICE_REQUESTED",
   "FISCAL_INVOICE_ISSUED",
+  "FISCAL_INVOICE_FAILED",
+  "FISCAL_INVOICE_UNKNOWN",
+  "FISCAL_INVOICE_RETRIED",
+  "FISCAL_MANUAL_ENTERED",
   "SHIFT_HANDOVER",
   "UPDATE_STOCK",
   "STOCK_IN",
@@ -301,6 +305,26 @@ const getActionLabel = (code) => {
       zh: "开具税控发票",
       es: "Factura fiscal emitida",
       en: "Fiscal invoice issued",
+    },
+    FISCAL_INVOICE_FAILED: {
+      zh: "税控开票失败",
+      es: "Fallo al emitir factura fiscal",
+      en: "Fiscal invoice failed",
+    },
+    FISCAL_INVOICE_UNKNOWN: {
+      zh: "税控结果未知",
+      es: "Resultado fiscal desconocido",
+      en: "Fiscal invoice unknown",
+    },
+    FISCAL_INVOICE_RETRIED: {
+      zh: "税控开票重试",
+      es: "Reintento de factura fiscal",
+      en: "Fiscal invoice retried",
+    },
+    FISCAL_MANUAL_ENTERED: {
+      zh: "人工回填税控号码",
+      es: "Número fiscal registrado manualmente",
+      en: "Fiscal number manually entered",
     },
     SHIFT_HANDOVER: {
       zh: "交班结算",

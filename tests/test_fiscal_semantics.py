@@ -3,7 +3,8 @@
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from app.models import InventoryTransaction, Order, Product
+from app.fiscal.models import FiscalDocument
+from app.models import Client, InventoryTransaction, Order, Product
 
 
 def _setup(session: Session) -> Product:
@@ -22,9 +23,18 @@ def _setup(session: Session) -> Product:
     return part
 
 
-def _payload(*, invoice_requested: bool = False):
+def _payload(
+    *,
+    invoice_requested: bool = False,
+    document_kind: str = "INTERNAL_SALE",
+    client_id: int | None = None,
+    client_rif: str | None = None,
+):
     return {
         "client_name": "Consumidor final",
+        "client_id": client_id,
+        "document_kind": document_kind,
+        "client_rif": client_rif,
         "payment_method": "Cash_USD",
         "sale_mode": "detal",
         "payment_splits": {"cashUsd": 10},
@@ -129,3 +139,106 @@ def test_fiscal_mode_setting_round_trip(client: TestClient):
     current = client.get("/api/settings")
     assert current.status_code == 200
     assert current.json()["fiscal_mode_enabled"] is True
+
+
+def test_fiscal_invoice_requires_and_snapshots_client_rif(client: TestClient, session: Session):
+    _setup(session)
+    fiscal_client = Client(name="Cliente fiscal", rif_or_cedula="")
+    session.add(fiscal_client)
+    session.commit()
+    session.refresh(fiscal_client)
+
+    rejected = client.post(
+        "/api/pos/orders",
+        json=_payload(document_kind="FISCAL_INVOICE", client_id=fiscal_client.id),
+    )
+    assert rejected.status_code == 400
+    assert "RIF" in rejected.json()["detail"]
+
+    fiscal_client.rif_or_cedula = "J-12345678-9"
+    session.add(fiscal_client)
+    session.commit()
+
+    created = client.post(
+        "/api/pos/orders",
+        json=_payload(document_kind="FISCAL_INVOICE", client_id=fiscal_client.id),
+    )
+    assert created.status_code == 200, created.text
+    order_data = created.json()
+    assert order_data["client_rif"] == "J-12345678-9"
+    assert order_data["billing_status"] == "PENDING"
+
+    issued = client.post(f"/api/fiscal/orders/{order_data['order_id']}/invoice", json={})
+    assert issued.status_code == 200, issued.text
+    doc = issued.json()["document"]
+    assert doc["client_name"] == "Cliente fiscal"
+    assert doc["client_rif"] == "J-12345678-9"
+
+
+def test_mock_failure_is_retryable_and_keeps_order_pending(client: TestClient, session: Session):
+    _setup(session)
+    order_id = client.post("/api/pos/orders", json=_payload(invoice_requested=True)).json()["order_id"]
+
+    failed = client.post(
+        f"/api/fiscal/orders/{order_id}/invoice",
+        json={"outcome": "failed", "reason": "fallo de prueba"},
+    )
+    assert failed.status_code == 502, failed.text
+    detail = failed.json()["detail"]
+    assert detail["code"] == "FISCAL_DRIVER_FAILED"
+    doc = detail["document"]
+    assert doc["status"] == "FAILED"
+    assert doc["retryable"] is True
+    assert doc["fiscal_invoice_no"] is None
+
+    session.expire_all()
+    assert session.get(Order, order_id).billing_status == "PENDING"
+
+    retried = client.post(f"/api/fiscal/documents/{doc['id']}/retry", json={})
+    assert retried.status_code == 200, retried.text
+    retried_doc = retried.json()["document"]
+    assert retried_doc["status"] == "ISSUED"
+    assert retried_doc["attempt_count"] == 2
+    assert retried_doc["fiscal_invoice_no"].startswith("MOCK-")
+
+    session.expire_all()
+    assert session.get(Order, order_id).billing_status == "INVOICED_LATER"
+
+
+def test_mock_timeout_requires_manual_registration(client: TestClient, session: Session):
+    _setup(session)
+    order_id = client.post("/api/pos/orders", json=_payload(invoice_requested=True)).json()["order_id"]
+
+    timeout = client.post(
+        f"/api/fiscal/orders/{order_id}/invoice",
+        json={"outcome": "timeout"},
+    )
+    assert timeout.status_code == 504, timeout.text
+    doc = timeout.json()["detail"]["document"]
+    assert doc["status"] == "UNKNOWN"
+    assert doc["retryable"] is False
+
+    blocked = client.post(f"/api/fiscal/documents/{doc['id']}/retry", json={})
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["code"] == "FISCAL_UNKNOWN_RECONCILIATION"
+
+    manual = client.post(
+        f"/api/fiscal/documents/{doc['id']}/manual",
+        json={
+            "invoice_no": "F-00001234",
+            "control_no": "C-00009999",
+            "issued_at": "2026-11-28T10:00:00-04:00",
+            "reason": "verificado en máquina",
+        },
+    )
+    assert manual.status_code == 200, manual.text
+    manual_doc = manual.json()["document"]
+    assert manual_doc["status"] == "MANUAL_ENTERED"
+    assert manual_doc["fiscal_invoice_no"] == "F-00001234"
+    assert manual_doc["fiscal_control_no"] == "C-00009999"
+
+    session.expire_all()
+    order = session.get(Order, order_id)
+    assert order.billing_status == "INVOICED_LATER"
+    stored = session.get(FiscalDocument, doc["id"])
+    assert stored.manual_entered_by == "test_bot"
