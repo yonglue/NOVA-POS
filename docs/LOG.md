@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-29（RIGAZSA FD-TA55A 离线准备）
+- **驱动骨架**：新增 `app/fiscal/drivers/rigazsa_dll.py`，按现有 `FiscalDriver` 契约实现 `probe()` / `get_status()` / `close()`，只调用 `PFabrepuerto`、`PFestatus`、`PFcierrapuerto`；开票/作废/X/Z 明确抛 `FiscalNotImplementedError`。
+- **Mock 与探测**：新增 `rigazsa_mock.py` 和 `scripts/rigazsa_probe.py`，无真机时可跑契约测试，有真机时只读探测 COM 口，不打印、不开票。
+- **注册表**：`rigazsa_dll` 已注册，`implemented_operations` 只有 `probe/get_status`；现有 `hka80` 行为不变。
+- **文档**：新增 `docs/FISCAL_RIGAZSA.md`，记录 DLL 哈希、44 个 `PF*` 导出、税码参考、`COM3` 端口约定和真机验收顺序；`docs/README.md` 增加索引。
+- **测试**：`tests/test_fiscal_rigazsa.py` 覆盖端口归一化、状态成功/失败、打开失败、重复关闭、未实现边界和注册表；fiscal 相关 29 个测试通过。
+- **未做**：没有真实 RIGAZSA 机器；`PFabrefiscal/PFrenglon/PFtotal/PFpagoMonto/PFCierraNF` 参数顺序未确认；DLL 未进仓库，放在本地 `vendor/rigazsa/` 并由 `.gitignore` 排除。
 ## 2026-11-29（Windows 交付四项：print-agent / PG 预检 / 安装卡死 / 升级保留）
 - **P0-01 print-agent 内置**：新增 `packaging/build-print-agent.ps1`，下载 `node.exe`、复制 `agent.js` / `ws` / `iconv-lite`，产出 `dist\win\tos-print-agent-win64`；`deploy\build_setup.bat` 自动构建；`TOSERP.iss` 增加默认勾选的 `printagent` 任务，安装到 `{app}\print-agent`，以原用户身份执行 `windows\install-autostart.ps1 -StartNow`，写当前用户 Startup。客户机不再需要 Node。
 - **P0-02 PostgreSQL 密码预检**：`TOSERP.iss` 在密码向导 `NextButtonClick` 对已有 PostgreSQL 调 `psql -w` 实测，使用临时 `.pgpass` 避免引号问题；失败弹明确错误并停在向导，不进入文件复制。

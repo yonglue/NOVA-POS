@@ -23,6 +23,7 @@
 | `ARCHITECTURE.md` | 分层、数据模型、时区、迁移、授权、打印、POS/赊账/搜索口径 |
 | `FISCAL_CONTRACT.md` | 税控机接入契约：终端、税控单据、状态机、幂等、驱动接口与分期（草案） |
 | `FISCAL_PROTOCOLS.md` | HKA80 协议基线、帧/状态解析、多品牌手册矩阵与真机验收顺序 |
+| `FISCAL_RIGAZSA.md` | RIGAZSA FD-TA55A DLL 骨架、探测脚本、税码参考与真机上线顺序 |
 | `FRONTEND_GUIDELINES.md` | Token、组件、金额、日期、国际化、金额/日期筛选与弹层交互 |
 | `USER_GUIDE.md` | 开单、库存、采购、客户、交班、报表、移动端操作 |
 | `DATA_TOOLS.md` | `status`、`clear`、`seed` 的命令、规模与安全边界 |

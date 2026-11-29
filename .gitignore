@@ -115,3 +115,9 @@ print-agent/agent.log
 print-agent/agent.log.1
 print-agent/agent.pid
 print-agent/node/
+
+# 厂商税控 DLL/驱动：只在本地 vendor 存放，不提交
+vendor/rigazsa/*.dll
+vendor/rigazsa/*.rar
+vendor/rigazsa/*.zip
+vendor/rigazsa/*.exe
