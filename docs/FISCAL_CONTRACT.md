@@ -517,7 +517,8 @@ close() -> void
 - `SystemSettings.fiscal_mode_enabled` 总开关，关闭时保持旧菜单与旧行为。
 - POS 下单默认 `INTERNAL_SALE + NOT_REQUIRED`；勾选“以后补开正单”后进入 `PENDING`。
 - `Presupuestos` 入口（税控模式开启后替代旧 Detal 菜单名）。
-- `Facturación` 入口：待开票队列、已开票列表、Mock 补开正单。
+- 销售入口合并为单一 `Ventas`：顶栏内切换 `Detal / Mayor`，`pos_mayor` 不再单独占菜单项；购物车有货时禁止切换模式。
+- `Facturación` 入口：待开票队列、已开票列表、Mock 补开正单；历史内部单可直接申请补开。
 - 80mm 内部单标题与 `NO VÁLIDO COMO FACTURA` 标识；Mock 不冒用 SENIAT 编号。
 - 内部单补开后只改 `billing_status`，不改 `document_kind`，不生成第二张订单、不重复扣库存/收入。
 
@@ -526,4 +527,4 @@ close() -> void
 - 真实厂商驱动、串口/网络协议、控制号/发票号回传。
 - 完整正单收银台（客户 RIF 校验、税控终端预检、税基/IVA/IGTF 预览）。
 - 贷项单、Reporte X/Z、人工回填 UI、STRICT/DEGRADED/SHADOW 运行模式。
-- Detal/Mayor 的 UI 合并。
+- Detal/Mayor 共用同一套购物车/定价组件的深度合并；当前只统一了入口和模式切换，底层仍是两套工作区组件。

@@ -55,9 +55,11 @@ defineProps({
   showQuotations: { type: Boolean, default: true },
   historyLabel: { type: String, default: "" },
   shiftPendingFloat: { type: Boolean, default: false },
+  allowModeSwitch: { type: Boolean, default: false },
 });
 
 defineEmits([
+  "switch-mode",
   "open-client-modal",
   "hold-order",
   "open-recall",
@@ -75,8 +77,48 @@ defineEmits([
     class="h-12 bg-surface border-b border-line px-4 flex items-center justify-between shrink-0 shadow-sm"
   >
     <div class="flex items-center space-x-3">
-      <!-- 常驻模式徽标：不依赖按钮文案，先告诉操作员当前在哪个模式 -->
+      <!-- 销售模式：单入口内切换 Detal / Mayor；购物车有货时禁止切换，避免丢单 -->
       <div
+        v-if="allowModeSwitch"
+        class="hidden md:flex h-10 shrink-0 items-center rounded-lg border border-line bg-surface p-0.5"
+        data-testid="pos-mode-switch"
+        :data-mode="mode === 'pos' ? 'detal' : 'mayor'"
+      >
+        <button
+          type="button"
+          class="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-black tracking-[0.06em] transition-colors"
+          :class="
+            mode === 'pos'
+              ? 'bg-accent text-white'
+              : 'text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
+          "
+          :disabled="hasItems && mode !== 'pos'"
+          :title="hasItems && mode !== 'pos' ? $tv('Finaliza o pausa la venta para cambiar de modo') : ''"
+          @click="$emit('switch-mode', 'detal')"
+        >
+          <Store :size="13" />
+          DETAL
+        </button>
+        <button
+          type="button"
+          class="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-black tracking-[0.06em] transition-colors"
+          :class="
+            mode !== 'pos'
+              ? 'bg-wholesale text-white'
+              : 'text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
+          "
+          :disabled="hasItems && mode === 'pos'"
+          :title="hasItems && mode === 'pos' ? $tv('Finaliza o pausa la venta para cambiar de modo') : ''"
+          @click="$emit('switch-mode', 'mayor')"
+        >
+          <Truck :size="13" />
+          MAYOR
+        </button>
+      </div>
+
+      <!-- 旧静态徽标：保留给未开启切换的调用方（如将来只读模式） -->
+      <div
+        v-else
         class="hidden md:flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3"
         :class="
           mode === 'pos'

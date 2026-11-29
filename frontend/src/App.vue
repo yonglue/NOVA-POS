@@ -233,6 +233,7 @@
             :bcvRate="bcvRate"
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
+            @switch-sale-mode="switchSaleMode"
             @add-to-cart="addToCart"
             @generate-quote="
               fetchTransactions();
@@ -512,7 +513,7 @@ const pageTitles = {
   parts: { title: 'Inventario' },
   procurement: { title: 'Compras' },
   clients: { title: 'Clientes' },
-  pos: { title: 'Detal' },
+  pos: { title: 'Ventas' },
   pos_mayor: { title: 'Mayor' },
   fiscal: { title: 'Facturación' },
   cash_register: { title: 'Cierre de Caja' },
@@ -522,7 +523,7 @@ const pageTitles = {
   quotations: { title: 'Cotizaciones' }
 }
 const currentPageMeta = computed(() => {
-  if (activeTab.value === "pos" && fiscalModeEnabled.value) {
+  if ((activeTab.value === "pos" || activeTab.value === "pos_mayor") && fiscalModeEnabled.value) {
     return localize({ title: "Presupuestos" });
   }
   return localize(pageTitles[activeTab.value] || { title: "TOS ERP" });
@@ -709,6 +710,10 @@ const { fiscalModeEnabled, loadFiscalMode } = useFiscalMode();
 const { isPluginEnabled } = usePlugins();
 const activeTab = ref(getDefaultAllowedTab());
 const isPosTab = computed(() => activeTab.value === "pos" || activeTab.value === "pos_mayor");
+const switchSaleMode = (mode) => {
+  if (mode === "mayor") activeTab.value = "pos_mayor";
+  else if (mode === "detal") activeTab.value = "pos";
+};
 const backupInitialTab = ref("");
 const payrollInitialTab = ref("");
 

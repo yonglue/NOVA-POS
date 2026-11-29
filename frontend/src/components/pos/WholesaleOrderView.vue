@@ -35,6 +35,7 @@ const emit = defineEmits([
   'open-overdue',
   'open-quotations',
   'open-help',
+  'switch-sale-mode',
 ]);
 
 /* ───────── ESC 退出确认 ───────── */
@@ -596,6 +597,8 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :showHoldActions="false"
       :showQuotations="canViewQuotations"
       :historyLabel="$tv('Facturas')"
+      :allowModeSwitch="true"
+      @switch-mode="$emit('switch-sale-mode', $event)"
       @open-history="$emit('open-history')"
       @open-overdue="$emit('open-overdue')"
       @open-quotations="$emit('open-quotations')"

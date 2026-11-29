@@ -95,6 +95,8 @@
       :showHoldActions="canHoldOrders"
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
+      :allowModeSwitch="true"
+      @switch-mode="$emit('switch-sale-mode', $event)"
       @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
@@ -527,6 +529,7 @@
       :overdueCount="overdueSummary.clients_count || 0"
       :heldOrders="heldOrders"
       @close="executeExitPos"
+      @switch-sale-mode="$emit('switch-sale-mode', $event)"
       @refresh="refreshAfterWholesale"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
@@ -696,6 +699,7 @@ const emit = defineEmits([
   "exit-pos",
   "clear-cart",
   "refresh-clients",
+  "switch-sale-mode",
 ]);
 
 const deskSearchQuery = ref("");
