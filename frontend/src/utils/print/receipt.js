@@ -91,6 +91,9 @@ export function buildReceiptModel(data = {}) {
     },
     items,
     totals: {
+      gross: num(data.gross_amount_usd ?? data.grossAmountUsd),
+      discount: num(data.discount_amount_usd ?? data.discountAmountUsd),
+      discountPct: num(data.client_discount_percent ?? data.clientDiscountPercent),
       base: num(data.base_usd ?? data.baseAmountUsd),
       tax: num(data.tax_usd ?? data.taxAmountUsd),
       igtf: num(data.igtf_amount_usd ?? data.igtfAmountUsd),
@@ -193,6 +196,8 @@ export function renderThermalHtml(data = {}) {
   <div class="divider"></div>
 
   <div class="meta">
+    ${totals.gross > 0 && totals.discount > 0 ? `<div class="row"><span>${esc("Importe bruto:")}</span><span>${money(totals.gross)}</span></div>` : ""}
+    ${totals.discount > 0 ? `<div class="row"><span>${esc(`Descuento cliente (${formatNumber(totals.discountPct, 2)}%):`)}</span><span>-${money(totals.discount)}</span></div>` : ""}
     ${totals.base > 0 ? `<div class="row"><span>${esc("Subtotal:")}</span><span>${money(totals.base)}</span></div>` : ""}
     ${totals.tax > 0 ? `<div class="row"><span>${esc("IVA:")}</span><span>${money(totals.tax)}</span></div>` : ""}
     ${totals.igtf > 0 ? `<div class="row"><span>IGTF:</span><span>${money(totals.igtf)}</span></div>` : ""}

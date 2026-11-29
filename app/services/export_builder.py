@@ -84,6 +84,7 @@ SPEC: dict[str, list[tuple[str, str, str, str, str, int]]] = {
         ("address", "Dirección", "地址", "Address", "text", 34),
         ("rif_or_cedula", "RIF/Cédula", "RIF/证件号", "RIF/ID", "code", 18),
         ("client_type", "Tipo", "类型", "Type", "client_type", 14),
+        ("discount_percent", "Descuento (%)", "客户折扣 (%)", "Discount (%)", "number", 14),
         ("debt", "Deuda (USD)", "欠款 (USD)", "Debt (USD)", "money", 16),
         ("credit_limit", "Límite de crédito (USD)", "信用额度 (USD)", "Credit Limit (USD)", "money", 20),
         ("is_special_taxpayer", "Contribuyente especial", "特殊纳税人", "Special Taxpayer", "bool", 20),

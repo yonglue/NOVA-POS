@@ -175,6 +175,10 @@
             <div class="border-l border-white/20 pl-4 text-right">
               <p class="text-[10px] font-bold uppercase tracking-widest text-white/80">{{ labels.creditLimit }}</p>
               <p class="mt-0.5 font-mono text-base font-bold text-white">{{ formatMoney(selectedClient.credit_limit) }}</p>
+              <p class="mt-1 text-[10px] font-semibold text-white/70">
+                {{ localize("Descuento") }}:
+                <span class="font-mono text-white">{{ formatNumber(Number(selectedClient.discount_percent || 0), 2) }}%</span>
+              </p>
             </div>
           </div>
 
@@ -285,7 +289,7 @@
 import { ref, onMounted, onUnmounted, watch } from "vue";
 import { Search, Phone, ArrowLeft, MessageCircle, HandCoins, ChevronRight, MapPin, Clock, X, Users } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { formatMoney } from "../utils/money";
+import { formatMoney, formatNumber } from "../utils/money";
 import { localize, localizeReactive } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";

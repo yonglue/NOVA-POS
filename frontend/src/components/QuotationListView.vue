@@ -174,7 +174,7 @@ const runConfirm = async () => {
   confirmState.value.visible = false;
   if (action) await action();
 };
-const { cartItems, clearCart, quoteClientName } = usePosCart();
+const { cartItems, clearCart, quoteClientName, quoteClientId, quoteClientRif } = usePosCart();
 
 
 const activeTab = ref("pending"); // 默认展示待处理
@@ -280,11 +280,17 @@ const loadToPos = async (row) => {
     parsedItems.forEach(item => {
       const exists = latestParts.find(p => p.oem === item.oem);
       if (exists) {
+        // 新报价带客户 id 时，快照 price 是折后价，载入收银台必须回到原价，
+        // 由 POS 按客户当前折扣重新计算；旧报价无客户 id，直接沿用快照净价，避免二次打折。
+        const hasClient = row.client_id != null;
+        const listPrice = Number(item.list_price);
         validItems.push({
           oem: item.oem,
           name: item.name || exists.name,
           brand: exists.brand || "GENERAL",
-          price: Number(item.price) || exists.price,
+          price: hasClient
+            ? (Number.isFinite(listPrice) && listPrice > 0 ? listPrice : Number(item.price) || exists.price)
+            : Number(item.price) || exists.price,
           quantity: Number(item.quantity),
           tax_rate: exists.tax_rate ?? 0.16 
         });
@@ -302,6 +308,8 @@ const loadToPos = async (row) => {
     clearCart();
     cartItems.value = validItems;
 
+    quoteClientId.value = row.client_id ?? null;
+    quoteClientRif.value = row.client_rif || "";
     if (row.client_name && row.client_name !== "Consumidor final") {
       quoteClientName.value = row.client_name;
     }

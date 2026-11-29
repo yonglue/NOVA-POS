@@ -23,6 +23,7 @@ export function useClientActions(onRefresh) {
     client_type: "Regular",
     notes: "",
     credit_limit: 500, // 🌟 确保有这个默认值
+    discount_percent: 0,
   });
 
   const getToastMsg = (key) => {
@@ -58,6 +59,7 @@ export function useClientActions(onRefresh) {
           client_type: "Regular",
           notes: "",
           credit_limit: 500,
+          discount_percent: 0,
         };
         fetchClients();
 

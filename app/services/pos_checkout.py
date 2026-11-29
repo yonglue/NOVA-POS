@@ -39,6 +39,30 @@ def money(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def normalize_discount_percent(value) -> Decimal:
+    """折扣率固定为 0-100、两位小数；空值按 0 处理。"""
+    try:
+        pct = Decimal(str(value or 0))
+    except (InvalidOperation, TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Descuento inválido")
+    if not pct.is_finite() or pct < 0 or pct > 100:
+        raise HTTPException(status_code=400, detail="El descuento debe estar entre 0 y 100")
+    return pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def resolve_discount_percent(actor, client, override=None) -> Decimal:
+    """客户档案折扣为默认；临时覆盖必须拥有 pos:discount 权限。"""
+    if override is not None:
+        from app.deps import has_permission
+        if not has_permission(actor, "pos:discount"):
+            raise HTTPException(
+                status_code=403,
+                detail="Solo un usuario autorizado puede modificar el descuento del cliente.",
+            )
+        return normalize_discount_percent(override)
+    return normalize_discount_percent(getattr(client, "discount_percent", 0) if client else 0)
+
+
 def merge_cart_items(items: List) -> List:
     """合并购物车中重复的商品项（根据 OEM, 品牌, 价格, 单位）"""
     merged = {}
@@ -247,6 +271,7 @@ def assert_price_redlines(
     items: List,
     approval_pin: Optional[str],
     actor,
+    discount_percent=None,
 ) -> Optional[str]:
     """拦截低于成本价的销售。
 
@@ -255,6 +280,7 @@ def assert_price_redlines(
     """
     from app.deps import has_permission
 
+    disc = normalize_discount_percent(discount_percent)
     below_cost = []
     for item in items:
         part = resolve_part(session, item.oem, item.brand)
@@ -264,8 +290,9 @@ def assert_price_redlines(
             * Decimal(base_qty)
             / Decimal(item.quantity)
         )
-        if Decimal(str(item.price)) < unit_cost:
-            below_cost.append((item.oem, unit_cost, Decimal(str(item.price))))
+        effective_price = Decimal(str(item.price)) * (Decimal("1") - disc / Decimal("100"))
+        if effective_price < unit_cost:
+            below_cost.append((item.oem, unit_cost, effective_price))
 
     if not below_cost:
         return None
@@ -287,13 +314,17 @@ def prepare_order_items(
     deduped_items: List,
     client_name: str,
     operator: Optional[str] = None,
-) -> Tuple[Decimal, Decimal, List[dict]]:
+    discount_percent=None,
+) -> Tuple[Decimal, Decimal, Decimal, Decimal, List[dict]]:
     """
     处理每个商品：扣减库存、生成库存流水、计算税费。
     ⚠️ 注意：这里包含数据库更新操作，但绝不在此处 commit。
     """
     total_base_amount = Decimal("0.00")
     total_tax_amount = Decimal("0.00")
+    total_gross_amount = Decimal("0.00")
+    total_discount_amount = Decimal("0.00")
+    disc = normalize_discount_percent(discount_percent)
     order_items_to_create = []
 
     for item in deduped_items:
@@ -325,8 +356,13 @@ def prepare_order_items(
         if d_price <= 0:
             raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
         d_quantity = Decimal(str(item.quantity))
-        line_total = money(d_price * d_quantity)
-        base_unit_price = d_price * d_quantity / Decimal(base_qty)
+        gross_line_total = money(d_price * d_quantity)
+        discount_amount = money(gross_line_total * disc / Decimal("100"))
+        line_total = gross_line_total - discount_amount
+        net_unit_price = (line_total / d_quantity).quantize(
+            Decimal("0.0001"), rounding=ROUND_HALF_UP
+        )
+        base_unit_price = line_total / Decimal(base_qty)
 
         # 生成库存流水
         current_part = session.get(Product, part_id)
@@ -367,6 +403,8 @@ def prepare_order_items(
 
         total_base_amount += base_sub
         total_tax_amount += tax_sub
+        total_gross_amount += gross_line_total
+        total_discount_amount += discount_amount
 
         order_items_to_create.append({
             "part_id": part_id,
@@ -375,15 +413,25 @@ def prepare_order_items(
             "quantity": item.quantity,
             "base_quantity": base_qty,
             "unit_code": (item.unit_code or None),
-            "price_usd": float(d_price),
+            "price_usd": float(net_unit_price),
             "subtotal_usd": float(line_total),
+            "list_price_usd": float(d_price),
+            "gross_subtotal_usd": float(gross_line_total),
+            "discount_percent": float(disc),
+            "discount_amount_usd": float(discount_amount),
             "cost_price_usd": float(part_cost_price),
             "tax_rate": float(item_tax_rate),
             "base_subtotal_usd": float(base_sub),
             "tax_subtotal_usd": float(tax_sub),
         })
 
-    return total_base_amount, total_tax_amount, order_items_to_create
+    return (
+        total_base_amount,
+        total_tax_amount,
+        total_gross_amount,
+        total_discount_amount,
+        order_items_to_create,
+    )
 
 
 def validate_totals(total_base: Decimal, total_tax: Decimal, igtf_amount: Decimal):

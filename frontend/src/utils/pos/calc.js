@@ -1,21 +1,39 @@
 // src/utils/pos/calc.js
 // POS 所有金额计算纯函数。保留原有的“分(cents)”计算以避免浮点误差。
 
-/** 货品总价（含税，USD） */
-export function goodsTotalUsd(items) {
-  const totalCents = items.reduce((sum, item) => {
-    // 与后端 money(price × qty) 对齐：先算行总额再舍入，不能先舍单价再乘数量
-    return sum + Math.round(item.price * item.quantity * 100);
-  }, 0);
+const normPct = (value) => Math.min(100, Math.max(0, Number(value) || 0));
+
+/** 单行折扣：先算毛额到分，再按折扣率舍入到分，与后端完全同口径。 */
+export function lineAmountCents(item, discountPercent = 0) {
+  const grossCents = Math.round(Number(item.price || 0) * Number(item.quantity || 0) * 100);
+  const discountCents = Math.round((grossCents * normPct(discountPercent)) / 100);
+  return grossCents - discountCents;
+}
+
+/** 货品总价（含税，折后 USD） */
+export function goodsTotalUsd(items, discountPercent = 0) {
+  const totalCents = items.reduce(
+    (sum, item) => sum + lineAmountCents(item, discountPercent),
+    0,
+  );
   return totalCents / 100;
 }
 
-/** 反推税前总价（USD） */
-export function baseTotalUsd(items) {
+/** 折扣前货品总价（含税，USD） */
+export function grossGoodsTotalUsd(items) {
+  const totalCents = items.reduce(
+    (sum, item) => sum + Math.round(Number(item.price || 0) * Number(item.quantity || 0) * 100),
+    0,
+  );
+  return totalCents / 100;
+}
+
+/** 反推税前总价（USD，折后） */
+export function baseTotalUsd(items, discountPercent = 0) {
   let totalCents = 0;
   items.forEach((item) => {
     const rate = item.tax_rate ?? 0.16;
-    const lineTotalCents = Math.round(item.price * item.quantity * 100);
+    const lineTotalCents = lineAmountCents(item, discountPercent);
     if (rate > 0) {
       totalCents += Math.round(lineTotalCents / (1.0 + rate));
     } else {

@@ -556,13 +556,22 @@ def build_order_pdf(
     base_usd = float(getattr(order, "base_amount_usd", 0) or 0)
     tax_usd = float(getattr(order, "tax_amount_usd", 0) or 0)
     igtf_usd = float(getattr(order, "igtf_amount_usd", 0) or 0)
+    gross_usd = float(getattr(order, "gross_amount_usd", 0) or 0)
+    discount_usd = float(getattr(order, "discount_amount_usd", 0) or 0)
+    discount_pct = float(getattr(order, "client_discount_percent", 0) or 0)
 
-    totals = [
+    totals = []
+    if discount_usd > 0.009:
+        totals.extend([
+            ("Importe bruto USD", money(gross_usd), False),
+            (f"Descuento cliente ({discount_pct:g}%)", f"- {money(discount_usd)}", False),
+        ])
+    totals.extend([
         ("Subtotal USD", money(base_usd), False),
         ("Subtotal Bs", money(base_usd * rate, "Bs."), False),
         ("IVA USD", money(tax_usd), False),
         ("IVA Bs", money(tax_usd * rate, "Bs."), False),
-    ]
+    ])
     if igtf_usd > 0:
         totals.append(("IGTF USD", money(igtf_usd), False))
         totals.append(("IGTF Bs", money(igtf_usd * rate, "Bs."), False))

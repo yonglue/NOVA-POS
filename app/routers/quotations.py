@@ -27,6 +27,7 @@ import app.services.fx as fx
 from app.services.numbering import make_quotation_no
 from app.services.quotation_pdf import build_quotation_pdf, normalize_lang
 from app.services.doc_pdf import build_order_pdf
+from app.services.pos_checkout import normalize_discount_percent
 
 router = APIRouter(tags=["报价单"])
 
@@ -118,38 +119,78 @@ def generate_and_save_quotation(
                 detail=t("QUOTE_QTY_POSITIVE", oem=item.oem),
             )
 
-    # 使用 Decimal 计算总价，防止精度丢失
-    total_usd_dec = Decimal("0.00")
-    for item in payload.items:
-        line_total = (Decimal(str(item.price)) * item.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        total_usd_dec += line_total
-    
-    total_usd = float(total_usd_dec) 
-    total_bs = float((total_usd_dec * Decimal(str(bcv_rate))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
-
-    quotation_no = make_quotation_no()
-    items_snapshot = [item.model_dump() for item in payload.items]
-
     client_name = payload.client_name.strip() if payload.client_name else "Cliente General"
-    client_obj = session.exec(select(Client).where(Client.name == client_name)).first()
+    client_obj = None
+    if payload.client_id:
+        client_obj = session.get(Client, payload.client_id)
+    if client_obj is None:
+        client_obj = session.exec(select(Client).where(Client.name == client_name)).first()
 
     if not client_obj and client_name != "Cliente General":
         client_obj = Client(name=client_name, client_type="Regular", debt=0.0)
         session.add(client_obj)
         session.flush()
 
+    # 报价同样按客户档案折扣收口；报价快照保留折扣前/后两套金额。
+    discount_percent = normalize_discount_percent(
+        getattr(client_obj, "discount_percent", 0) if client_obj else 0
+    )
+    total_usd_dec = Decimal("0.00")
+    gross_total_dec = Decimal("0.00")
+    discount_total_dec = Decimal("0.00")
+    items_snapshot = []
+    pdf_items = []
+    for item in payload.items:
+        list_price = Decimal(str(item.price))
+        gross_line = (list_price * item.quantity).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        discount_amount = (gross_line * discount_percent / Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        net_line = gross_line - discount_amount
+        net_unit = (net_line / item.quantity).quantize(
+            Decimal("0.0001"), rounding=ROUND_HALF_UP
+        )
+        total_usd_dec += net_line
+        gross_total_dec += gross_line
+        discount_total_dec += discount_amount
+        snapshot = item.model_dump()
+        snapshot.update({
+            "list_price": float(list_price),
+            "price": float(net_unit),
+            "gross_subtotal": float(gross_line),
+            "discount_percent": float(discount_percent),
+            "discount_amount": float(discount_amount),
+            "subtotal": float(net_line),
+        })
+        items_snapshot.append(snapshot)
+        pdf_items.append(_PdfItemAdapter(item.oem, item.name, item.quantity, net_unit))
+
+    total_usd = float(total_usd_dec)
+    total_bs = float(
+        (total_usd_dec * Decimal(str(bcv_rate))).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+    )
+    quotation_no = make_quotation_no()
+
     # 获取客户的 RIF / 身份证信息以供热敏打印使用
-    client_rif = getattr(client_obj, "rif", None) or getattr(client_obj, "ci", None) or "V-00000000"
+    client_rif = getattr(client_obj, "rif_or_cedula", None) or getattr(client_obj, "rif", None) or "V-00000000"
 
     lang = normalize_lang(getattr(payload, "lang", "es"))
 
     record = QuotationRecord(
         quotation_no=quotation_no,
+        client_id=client_obj.id if client_obj else None,
         client_name=client_name,
         operator=actor.username,
         total_usd=total_usd,
         total_bs=total_bs,
         bcv_rate=float(bcv_rate),
+        gross_total_usd=float(gross_total_dec),
+        discount_amount_usd=float(discount_total_dec),
+        client_discount_percent=float(discount_percent),
         lang=lang,
         items_json=json.dumps(items_snapshot, ensure_ascii=False, default=float),
     )
@@ -174,10 +215,13 @@ def generate_and_save_quotation(
         quotation_no=quotation_no,
         client_name=client_name,
         client_obj=client_obj,
-        items=payload.items,
+        items=pdf_items,
         total_usd=total_usd,
         total_bs=total_bs,
         lang=lang,
+        gross_total_usd=float(gross_total_dec),
+        discount_amount_usd=float(discount_total_dec),
+        client_discount_percent=float(discount_percent),
         settings=settings,
         vendor_name=actor.username,
     )
@@ -265,6 +309,9 @@ def download_existing_pdf(
                 total_usd=record.total_usd,
                 total_bs=record.total_bs,
                 lang=normalize_lang(lang or record.lang),
+                gross_total_usd=record.gross_total_usd,
+                discount_amount_usd=record.discount_amount_usd,
+                client_discount_percent=record.client_discount_percent,
                 settings=read_system_settings(session) or SystemSettings(),
             )
             if os.path.exists(pdf_path):
@@ -293,6 +340,9 @@ def download_existing_pdf(
                 total_usd=order.total_usd,
                 total_bs=order.total_bs,
                 lang="es",
+                gross_total_usd=order.gross_amount_usd,
+                discount_amount_usd=order.discount_amount_usd,
+                client_discount_percent=order.client_discount_percent,
                 settings=read_system_settings(session) or SystemSettings(),
             )
             if os.path.exists(pdf_path):
@@ -376,6 +426,9 @@ def download_a4_pdf(
                 total_usd=record.total_usd,
                 total_bs=record.total_bs,
                 lang=normalize_lang(record.lang),
+                gross_total_usd=record.gross_total_usd,
+                discount_amount_usd=record.discount_amount_usd,
+                client_discount_percent=record.client_discount_percent,
                 settings=read_system_settings(session) or SystemSettings(),
                 vendor_name=actor.username,
             )

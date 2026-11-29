@@ -92,6 +92,9 @@ def build_quotation_pdf(
     lang: str,
     settings=None,
     vendor_name: Optional[str] = None,
+    gross_total_usd: Optional[float] = None,
+    discount_amount_usd: Optional[float] = None,
+    client_discount_percent: Optional[float] = None,
 ) -> None:
     """报价单 A4：版式统一走 app/services/doc_pdf.py，不再自带一套排版。"""
     # 局部导入，避免 doc_pdf 反向依赖本模块的字体注册时形成循环
@@ -128,11 +131,20 @@ def build_quotation_pdf(
         f"Vendedor: {vendor_name}" if vendor_name else "",
     ]
 
-    totals = [
+    gross = float(gross_total_usd or 0)
+    discount = float(discount_amount_usd or 0)
+    discount_pct = float(client_discount_percent or 0)
+    totals = []
+    if discount > 0.009:
+        totals.extend([
+            ("IMPORTE BRUTO USD", money(gross), False),
+            (f"DESCUENTO CLIENTE ({discount_pct:g}%)", f"- {money(discount)}", False),
+        ])
+    totals.extend([
         ("TOTAL USD", money(total_usd), True),
         ("Total Bs", money(total_bs, "Bs."), False),
         ("Tasa BCV", f"{rate:,.2f} Bs/$" if rate else "-", False),
-    ]
+    ])
 
     build_a4_document(
         pdf_path=pdf_path,

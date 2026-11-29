@@ -112,6 +112,7 @@
           :cartItems="cartItems"
           :partsList="partsList"
           :clientType="selectedClientDetails?.client_type || 'Regular'"
+          :discountPercent="effectiveDiscountPercent"
           :selectedCartIndex="selectedCartIndex"
           :showDiscount="true"
           @select-item="(index) => (selectedCartIndex = index)"
@@ -129,6 +130,8 @@
           priceLabel="Precio al detal"
           :totalBase="totalBaseUsd"
           :totalTax="totalTaxUsd"
+          :discountPercent="effectiveDiscountPercent"
+          :discountAmountUsd="discountAmountUsd"
           :totalUsd="totalUsd"
           :hasItems="cartItems.length > 0"
           checkoutLabel="Cobrar y facturar"
@@ -158,6 +161,10 @@
             :primaryCurrency="primaryCurrency"
             :totalBaseUsd="totalBaseUsd"
             :totalTaxUsd="totalTaxUsd"
+            :discountPercent="effectiveDiscountPercent"
+            :clientDiscountPercent="clientDiscountPercent"
+            :discountAmountUsd="discountAmountUsd"
+            :canEditDiscount="canEditDiscount"
             :igtfAmountUsd="igtfAmountUsd"
             :maxIgtfUsd="maxIgtfUsd"
             :totalUsd="totalUsd"
@@ -171,6 +178,8 @@
             @update:igtfAmountUsd="setIgtfAmount"
             @checkout="confirmAndPrint"
             @update:reference="paymentReference = $event"
+            @update:discountPercent="setDiscountPercent"
+            @reset-discount="resetClientDiscount"
             @focus-channel="focusPaymentChannel"
             @close="closeCheckoutPanel"
           />
@@ -333,6 +342,18 @@
           step="0.01"
           class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
           placeholder="500.00"
+        />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-muted mb-1">{{ $tv("Descuento Cliente (%)") }}</label>
+        <input
+          v-model.number="newClientForm.discount_percent"
+          type="number"
+          min="0"
+          max="100"
+          step="0.01"
+          class="w-full bg-surface-raised border border-line rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-accent font-mono text-primary"
+          placeholder="0.00"
         />
       </div>
       <div>
@@ -501,7 +522,7 @@
 <script setup>
 import { filterBySmartSearch } from "../utils/searchUtils";
 import { pickPrice } from "../utils/pricing";
-import { formatMoney, toMoney } from "../utils/money";
+import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
 import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
@@ -513,10 +534,12 @@ import PosClientPicker from "./pos/PosClientPicker.vue";
 import PosShiftReportModal from "./pos/PosShiftReportModal.vue";
 import {
   goodsTotalUsd as calcGoodsTotal,
+  grossGoodsTotalUsd as calcGrossGoodsTotal,
   baseTotalUsd as calcBaseTotal,
   taxTotalUsd as calcTaxTotal,
   paidTotalUsd as calcPaidTotal,
   balanceUsd as calcBalance,
+  lineAmountCents,
 } from "../utils/pos/calc";
 import { fmtPrimary, fmtBsChannel, fmtUsdChannel } from "../utils/pos/format";
 import {
@@ -747,8 +770,40 @@ const paymentSplit = ref({
   cashUsd: 0,
 });
 
-const goodsTotalUsd = computed(() => calcGoodsTotal(props.cartItems));
-const totalBaseUsd = computed(() => calcBaseTotal(props.cartItems));
+const localClientsList = ref([]);
+const selectedClientDetails = computed(() => {
+  if (!quoteClientId.value) return null;
+  const list =
+    localClientsList.value.length > 0
+      ? localClientsList.value
+      : props.clientsList;
+  return (
+    list?.find((c) => String(c.id) === String(quoteClientId.value)) || null
+  );
+});
+
+const canEditDiscount = computed(() => hasPermission("pos:discount"));
+const discountOverride = ref(null);
+const clientDiscountPercent = computed(() => {
+  const pct = Number(selectedClientDetails.value?.discount_percent || 0);
+  return Math.min(100, Math.max(0, pct));
+});
+const effectiveDiscountPercent = computed(() =>
+  discountOverride.value == null
+    ? clientDiscountPercent.value
+    : Math.min(100, Math.max(0, Number(discountOverride.value) || 0)),
+);
+
+const goodsTotalUsd = computed(() =>
+  calcGoodsTotal(props.cartItems, effectiveDiscountPercent.value),
+);
+const grossGoodsUsd = computed(() => calcGrossGoodsTotal(props.cartItems));
+const discountAmountUsd = computed(() =>
+  Math.max(0, Math.round((grossGoodsUsd.value - goodsTotalUsd.value) * 100) / 100),
+);
+const totalBaseUsd = computed(() =>
+  calcBaseTotal(props.cartItems, effectiveDiscountPercent.value),
+);
 const totalTaxUsd = computed(() =>
   calcTaxTotal(goodsTotalUsd.value, totalBaseUsd.value),
 );
@@ -1020,7 +1075,6 @@ const {
 
 
 const clientModalVisible = ref(false);
-const localClientsList = ref([]);
 
 const openClientSearchModal = async () => {
   // 立即用 props 兜底打开弹窗，避免网络阻塞 UI
@@ -1052,17 +1106,41 @@ const selectClient = (client) => {
 // 移除了原本会覆盖用户当前选择的 watch（props 仅作初始化兜底）
 // POS 页面以收银员当前选择为准
 
-const selectedClientDetails = computed(() => {
-  if (!quoteClientId.value) return null;
-  const list =
-    localClientsList.value.length > 0
-      ? localClientsList.value
-      : props.clientsList;
-  // 修复：使用 String() 统一转为字符串比较，防止数字 1 和字符串 "1" 不相等
-  return (
-    list?.find((c) => String(c.id) === String(quoteClientId.value)) || null
-  );
-});
+
+const setDiscountPercent = (value) => {
+  const next = Math.min(100, Math.max(0, Math.round((Number(value) || 0) * 100) / 100));
+  discountOverride.value = next === clientDiscountPercent.value ? null : next;
+};
+const resetClientDiscount = () => {
+  discountOverride.value = null;
+};
+watch(
+  selectedClientDetails,
+  () => {
+    discountOverride.value = null;
+  },
+  { flush: "post" },
+);
+
+// 报价页会通过共享购物车状态回填客户；父层传入后同步到本页，
+// 让客户类型价和折扣立即生效。
+watch(
+  () => props.quoteClientId,
+  (id) => {
+    if (String(id ?? "") !== String(quoteClientId.value ?? "")) {
+      quoteClientId.value = id ?? null;
+      discountOverride.value = null;
+    }
+  },
+  { immediate: true },
+);
+watch(
+  () => props.quoteClientName,
+  (name) => {
+    if (name && name !== quoteClientName.value) quoteClientName.value = name;
+  },
+  { immediate: true },
+);
 
 const clearClient = () => {
   quoteClientName.value = "";
@@ -1087,6 +1165,7 @@ const newClientForm = ref({
   rif_number: "",
   address: "",
   credit_limit: 500,
+  discount_percent: 0,
   payment_terms: 30,
   client_type: "Regular",
   notes: "",
@@ -1156,6 +1235,7 @@ const saveNewClient = async () => {
     phone: finalPhone,
     address: (newClientForm.value.address || "").trim(),
     credit_limit: Math.max(0, Number(newClientForm.value.credit_limit) || 0),
+    discount_percent: Math.min(100, Math.max(0, Number(newClientForm.value.discount_percent) || 0)),
     payment_terms: Math.max(
       0,
       Math.trunc(Number(newClientForm.value.payment_terms) || 0),
@@ -1773,9 +1853,10 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
   // 拦截：检查是否有商品售价低于成本价。授权岗位确认一次即可；
   // 非授权岗位必须把店长/管理员密码交给后端验证，不能由前端伪造 bypass。
   if (!skipPriceCheck) {
+    const factor = 1 - effectiveDiscountPercent.value / 100;
     const belowCostItems = props.cartItems.filter(
       (i) =>
-        i.price <
+        Number(i.price) * factor <
         (i.cost_price || 0) *
           ((i.unit_code || "base") !== "base" ? i.packaging_qty : 1),
     );
@@ -1811,7 +1892,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       name: i.name,
       brand: i.brand || "GENERAL",
       quantity,
-      price: Number(Number(i.price).toFixed(4)),
+      price: Math.round(Number(i.price) * 10000) / 10000,
       unit_code: i.unit_code || "base",
     };
   });
@@ -1839,13 +1920,16 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       client_id: quoteClientId.value || null,
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
-      sale_mode: "detal",
+      sale_mode: props.mode,
       payment_reference: paymentReference.value,
       payment_splits: { ...split },
       igtf_amount: toMoney(igtfAmountUsd.value),
       items: normalizedItems,
     };
 
+    if (discountOverride.value != null) {
+      payload.discount_override_percent = toMoney(discountOverride.value);
+    }
     if (overridePin) {
       payload.force_override_pin = overridePin;
     }
@@ -1867,6 +1951,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       quoteClientName.value = "";
       quoteClientId.value = null;
       quoteClientRif.value = "";
+      discountOverride.value = null;
       emit("generate-quote");
       checkoutSuccessVisible.value = true;
       setTimeout(() => {
@@ -1918,15 +2003,26 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
       client_debt_after: Number(data.client_debt_after || 0),
       paid_amount_usd: Number(data.paid_amount_usd || 0),
 
-      items: props.cartItems.map((item) => ({
-        name: item.name,
-        oem: item.oem || "",
-        quantity: item.quantity,
-        unit_label: displayUnitLabel(item),
-        price: item.price,
-        tax_rate: item.tax_rate ?? 0.16,
-      })),
+      items: props.cartItems.map((item) => {
+        const netCents = lineAmountCents(item, effectiveDiscountPercent.value);
+        const qty = Math.max(1, Number(item.quantity) || 1);
+        return {
+          name: item.name,
+          oem: item.oem || "",
+          quantity: item.quantity,
+          unit_label: displayUnitLabel(item),
+          price: netCents / 100 / qty,
+          list_price: item.price,
+          discount_percent: effectiveDiscountPercent.value,
+          tax_rate: item.tax_rate ?? 0.16,
+        };
+      }),
 
+      gross_amount_usd: Number(data.gross_amount_usd ?? grossGoodsUsd.value),
+      discount_amount_usd: Number(data.discount_amount_usd ?? discountAmountUsd.value),
+      client_discount_percent: Number(
+        data.client_discount_percent ?? effectiveDiscountPercent.value,
+      ),
       base_usd: Number(data.base_amount_usd ?? totalBaseUsd.value),
       tax_usd: Number(data.tax_amount_usd ?? totalTaxUsd.value),
       igtf_amount_usd: Number(data.igtf_amount_usd ?? igtfAmountUsd.value),
@@ -1963,6 +2059,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false) => {
     quoteClientName.value = "Consumidor final";
     quoteClientId.value = null;
     quoteClientRif.value = "";
+    discountOverride.value = null;
     selectedCartIndex.value = 0;
     pendingRequestId.value = null;
     checkoutModalVisible.value = false; // 关闭右侧支付面板

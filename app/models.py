@@ -147,6 +147,13 @@ class Client(SQLModel, table=True):
     address: Optional[str] = Field(default="")
     rif_or_cedula: Optional[str] = Field(default="")
     client_type: Optional[str] = Field(default="Regular")
+    # 客户默认折扣率（0-100），在 Detal/Mayorista/Especial 类型价之后再减。
+    discount_percent: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=100.0,
+        sa_column_kwargs={"server_default": "0"},
+    )
     debt: float = Field(default=0.0)
     credit_limit: float = Field(default=500.0)
     notes: Optional[str] = Field(default="")
@@ -317,6 +324,10 @@ class Order(SQLModel, table=True):
     request_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=64)
     operator: str = Field(max_length=100)
     
+    # base/tax 均为折后净额；gross/discount 保留折扣前的对照口径。
+    gross_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    discount_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    client_discount_percent: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
     base_amount_usd: float = Field(default=0.0)
     tax_amount_usd: float = Field(default=0.0)
     igtf_amount_usd: float = Field(default=0.0)
@@ -388,8 +399,13 @@ class OrderItem(SQLModel, table=True):
     oem: str = Field(max_length=100)
     name: str = Field(max_length=150)
     quantity: int
+    # price_usd/subtotal_usd 为折后净额；list_price/gross/discount 为折扣前快照。
     price_usd: float
     subtotal_usd: float
+    list_price_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    gross_subtotal_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    discount_percent: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    discount_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
     
     # 🌟 新增：卖出那一刻的商品真实成本快照
     cost_price_usd: float = Field(default=0.0) 
@@ -419,6 +435,9 @@ class QuotationRecord(SQLModel, table=True):
     total_usd: float
     total_bs: float
     bcv_rate: float
+    gross_total_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    discount_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    client_discount_percent: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
     lang: str
     items_json: str
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))

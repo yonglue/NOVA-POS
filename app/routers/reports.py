@@ -163,7 +163,10 @@ def get_dashboard_stats(
         order_ids = [o.id for o in today_orders]
         items = session.exec(select(OrderItem).where(OrderItem.order_id.in_(order_ids))).all()
         for item in items:
-            today_profit += (float(item.price_usd) - float(item.cost_price_usd)) * item.quantity
+            # 折扣已经落在 subtotal_usd（折后净额）；不能再用 price×qty 重复计算。
+            today_profit += float(item.subtotal_usd) - (
+                float(item.cost_price_usd) * item.quantity
+            )
 
     today_avg_ticket = today_collected / today_order_count if today_order_count > 0 else 0.0
 

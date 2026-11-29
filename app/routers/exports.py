@@ -371,7 +371,8 @@ def export_clients_csv(
         {
             "client_code": c.client_code, "name": c.name, "store_name": c.store_name,
             "phone": c.phone, "address": c.address, "rif_or_cedula": c.rif_or_cedula,
-            "client_type": c.client_type, "debt": c.debt, "credit_limit": c.credit_limit,
+            "client_type": c.client_type, "discount_percent": c.discount_percent,
+            "debt": c.debt, "credit_limit": c.credit_limit,
             "is_special_taxpayer": c.is_special_taxpayer, "notes": c.notes,
         }
         for c in clients

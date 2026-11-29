@@ -150,15 +150,30 @@ def create_pos_order(
         if not deduped_items:
             raise HTTPException(status_code=400, detail=t("ORDER_EMPTY"))
 
-        # 2.5 价格红线：低于成本价必须有授权岗位确认，或提供店长/管理员密码。
-        # 这一步只读校验，不扣库存；先拦掉，避免先扣库存再回滚。
-        price_approver = pos_checkout.assert_price_redlines(
-            session, deduped_items, payload.force_override_pin, actor
+        # 2.1 客户折扣：档案折扣为默认，临时覆盖仅授权岗位可用。
+        discount_percent = pos_checkout.resolve_discount_percent(
+            actor, client, payload.discount_override_percent
         )
 
-        # 3. 处理明细（扣库存、算税、生成流水）
-        total_base, total_tax, items_to_create = pos_checkout.prepare_order_items(
-            session, deduped_items, client_name, actor.username
+        # 2.5 价格红线：折后价低于成本必须有授权岗位确认，或提供店长/管理员密码。
+        # 这一步只读校验，不扣库存；先拦掉，避免先扣库存再回滚。
+        price_approver = pos_checkout.assert_price_redlines(
+            session,
+            deduped_items,
+            payload.force_override_pin,
+            actor,
+            discount_percent=discount_percent,
+        )
+
+        # 3. 处理明细（扣库存、按客户折扣算净额/税费、生成流水）
+        total_base, total_tax, total_gross, total_discount, items_to_create = (
+            pos_checkout.prepare_order_items(
+                session,
+                deduped_items,
+                client_name,
+                actor.username,
+                discount_percent=discount_percent,
+            )
         )
 
         # 4. 计算总额并校验 IGTF
@@ -269,6 +284,9 @@ def create_pos_order(
             client_id=client.id if client else None,
             request_id=request_id,
             operator=actor.username,
+            gross_amount_usd=float(total_gross),
+            discount_amount_usd=float(total_discount),
+            client_discount_percent=float(discount_percent),
             base_amount_usd=float(total_base),
             tax_amount_usd=float(total_tax),
             igtf_amount_usd=float(igtf_amount),
@@ -327,7 +345,10 @@ def create_pos_order(
 
         log_action(
             session, actor.username, actor.role, "POS_ORDER",
-            f"POS venta completada, N°: {order_no}, Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
+            f"POS venta completada, N°: {order_no}, Bruto: ${total_gross:.2f}, "
+            f"Descuento: {discount_percent}% / ${total_discount:.2f}, "
+            f"Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, "
+            f"IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
         )
         if auto_opening:
             log_action(
@@ -356,6 +377,9 @@ def create_pos_order(
             "total_usd": float(total_usd),
             "total_bs": float(total_bs),
             "bcv_rate": float(d_bcv_rate),
+            "gross_amount_usd": float(total_gross),
+            "discount_amount_usd": float(total_discount),
+            "client_discount_percent": float(discount_percent),
             "base_amount_usd": float(total_base),
             "tax_amount_usd": float(total_tax),
             "igtf_amount_usd": float(igtf_amount),

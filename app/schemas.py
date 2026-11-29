@@ -49,6 +49,7 @@ class QuotationItemPayload(BaseModel):
 
 
 class CreateQuotationRequest(BaseModel):
+    client_id: Optional[int] = None
     client_name: Optional[str] = "Cliente General"
     lang: Optional[str] = "es"
     payment_method: Optional[str] = "Cash_USD"
@@ -142,6 +143,8 @@ class POSOrderCreatePayload(BaseModel):
     payment_splits: Optional[dict] = None  # 各渠道实收金额；未提供时兼容旧客户端的全额实收
     # 前端算好 IGTF 传过来，后端只做上限校验，不再写死 3%
     igtf_amount: NonNegativeMoney = Decimal("0.00")
+    # 客户档案折扣为默认；临时覆盖必须拥有 pos:discount 权限。
+    discount_override_percent: Optional[float] = Field(default=None, ge=0, le=100)
     # 幂等键：前端一次结算生成一个 UUID，重试时复用
     request_id: Optional[str] = Field(default=None, max_length=64)
     # 低于成本价销售时，非授权岗位需要输入店长/管理员密码；授权岗位可留空。

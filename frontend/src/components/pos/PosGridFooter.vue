@@ -87,6 +87,14 @@
           <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("IVA") }} 16%</div>
           <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ formatMoney(totalTax) }}</div>
         </div>
+        <div v-if="Number(discountAmountUsd) > 0" class="text-right">
+          <div class="text-[13px] font-black uppercase tracking-wide text-accent min-[1360px]:text-[14px]">
+            {{ $tv("DTO") }} {{ formatNumber(Number(discountPercent), 2) }}%
+          </div>
+          <div class="mt-1 whitespace-nowrap font-mono text-[22px] font-black text-accent min-[1360px]:text-[24px]">
+            - {{ formatMoney(discountAmountUsd) }}
+          </div>
+        </div>
         <div class="text-right">
           <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("Total") }}</div>
           <div class="mt-1 whitespace-nowrap font-mono text-[48px] font-black leading-none text-success min-[1360px]:text-[52px]">{{ formatMoney(totalUsd) }}</div>
@@ -179,7 +187,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { ChevronLeft, ChevronRight, Package, X, ZoomIn } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
-import { formatMoney } from "../../utils/money";
+import { formatMoney, formatNumber } from "../../utils/money";
 import { apiUrl } from "../../utils/api";
 import { parseImages } from "../../utils/image";
 
@@ -195,6 +203,8 @@ const props = defineProps({
   priceLabel: { type: String, default: "Precio al detal" },
   totalBase: { type: Number, default: 0 },
   totalTax: { type: Number, default: 0 },
+  discountPercent: { type: Number, default: 0 },
+  discountAmountUsd: { type: Number, default: 0 },
   totalUsd: { type: Number, default: 0 },
   hasItems: { type: Boolean, default: false },
   checkoutLabel: { type: String, default: "Cobrar y facturar" },

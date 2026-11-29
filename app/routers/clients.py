@@ -227,6 +227,7 @@ def update_client(
     db_client.client_code = client_data.client_code  # 🌟 补上客户编号更新
     db_client.store_name = client_data.store_name 
     db_client.client_type = client_data.client_type
+    db_client.discount_percent = client_data.discount_percent
     db_client.phone = client_data.phone
     db_client.address = client_data.address
     db_client.rif_or_cedula = client_data.rif_or_cedula

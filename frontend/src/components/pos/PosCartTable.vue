@@ -174,7 +174,13 @@
           </td>
 
           <td class="px-3 text-right">
-            <span v-if="row.oem" class="font-mono font-bold text-primary text-[13px]">
+            <span
+              v-if="row.oem"
+              class="font-mono font-bold text-primary text-[13px]"
+              :title="props.discountPercent > 0
+                ? `${$tv('Precio lista')}: $${formatMoney(Number(row.price) * Number(row.quantity), { withSymbol: false })} · ${$tv('Descuento')} ${formatNumber(Number(props.discountPercent), 2)}%`
+                : ''"
+            >
               $ {{ formatMoney(lineTotal(row), { withSymbol: false }) }}
             </span>
             <span v-else class="font-mono text-sm text-muted/50">–</span>
@@ -222,7 +228,10 @@
             <span class="block text-[11px] text-secondary truncate mt-0.5">{{ part.name }}</span>
           </span>
           <span class="shrink-0 text-right">
-            <span class="block font-mono text-[11px] font-bold text-primary">{{ formatMoney(pickPrice(part, clientType)) }}</span>
+            <span class="block font-mono text-[11px] font-bold text-primary">
+              {{ formatMoney(listPrice(part)) }}
+              <span v-if="Number(props.discountPercent) > 0" class="ml-1 text-[9px] text-accent">-{{ formatNumber(Number(props.discountPercent), 2) }}%</span>
+            </span>
             <span class="block text-[10px] font-semibold mt-0.5" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
               Stock {{ part.stock ?? 0 }}
             </span>
@@ -242,14 +251,16 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronDown, Search, Trash2 } from "lucide-vue-next";
-import { formatMoney } from "../../utils/money";
+import { formatMoney, formatNumber } from "../../utils/money";
 import { pickPrice } from "../../utils/pricing";
 import { filterBySmartSearch } from "../../utils/searchUtils";
+import { lineAmountCents } from "../../utils/pos/calc";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
   partsList: { type: Array, required: true },
   clientType: { type: String, default: "Regular" },
+  discountPercent: { type: Number, default: 0 },
   selectedCartIndex: { type: Number, default: -1 },
   // 兼容旧调用；新版网格按图去掉折扣列，折扣值仍原样保留在购物车里。
   showDiscount: { type: Boolean, default: false },
@@ -403,7 +414,11 @@ const isLowStock = (row) => {
   return needed > 0 && needed > available;
 };
 
-const lineTotal = (row) => Number(row?.price || 0) * Number(row?.quantity || 0);
+const lineTotal = (row) => lineAmountCents(row, props.discountPercent) / 100;
+const listPrice = (part) => {
+  const price = Number(pickPrice(part, props.clientType) || 0);
+  return price * (1 - Math.min(100, Math.max(0, Number(props.discountPercent) || 0)) / 100);
+};
 
 const setCodeInputRef = (key, el) => {
   if (el) codeInputs.set(key, el);

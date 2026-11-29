@@ -9,7 +9,7 @@ import {
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
-import { formatMoney, toMoney } from "../../utils/money";
+import { formatMoney, formatNumber, toMoney } from "../../utils/money";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -23,6 +23,10 @@ const props = defineProps({
   totalUsd: { type: Number, required: true },
   totalPaidUsd: { type: Number, required: true },
   balanceRemaining: { type: Number, required: true },
+  discountPercent: { type: Number, default: 0 },
+  clientDiscountPercent: { type: Number, default: 0 },
+  discountAmountUsd: { type: Number, default: 0 },
+  canEditDiscount: { type: Boolean, default: false },
   isSubmitting: { type: Boolean, default: false },
   isProcessingCheckout: { type: Boolean, default: false },
   t: { type: Object, required: true },
@@ -33,6 +37,8 @@ const emit = defineEmits([
   "update:igtfAmountUsd",
   "checkout",
   "update:reference",
+  "update:discountPercent",
+  "reset-discount",
   "focus-channel",
   "close",
 ]);
@@ -43,6 +49,9 @@ const paidCents = computed(() =>
 );
 const owedUsd = computed(() => Math.max(0, totalCents.value - paidCents.value) / 100);
 const isFullyPaid = computed(() => totalCents.value > 0 && owedUsd.value <= 0.009);
+const discountIsOverride = computed(
+  () => Math.abs(Number(props.discountPercent) - Number(props.clientDiscountPercent)) > 0.001,
+);
 const paymentProgress = computed(() => {
   if (!totalCents.value) return 0;
   return Math.min(100, Math.round((paidCents.value / totalCents.value) * 100));
@@ -134,6 +143,51 @@ const money = (usd, opts = {}) =>
           >
             Bs
           </button>
+        </div>
+      </div>
+
+      <div
+        v-if="Number(discountPercent) > 0 || canEditDiscount"
+        class="mb-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-raised px-3 py-1.5"
+      >
+        <div class="min-w-0">
+          <div class="text-[10px] font-black uppercase tracking-[0.12em] text-muted">
+            {{ $tv("Descuento cliente") }}
+          </div>
+          <div v-if="Number(discountAmountUsd) > 0" class="font-mono text-[11px] font-bold text-accent">
+            - $ {{ formatMoney(discountAmountUsd, { withSymbol: false }) }}
+          </div>
+          <div v-else class="text-[10px] font-semibold text-muted">
+            {{ $tv("Sin descuento") }}
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <template v-if="canEditDiscount">
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              :value="formatNumber(Number(discountPercent), 2)"
+              class="h-8 w-[64px] rounded-md border border-line bg-surface px-2 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent"
+              :title="$tv('Descuento temporal para esta venta')"
+              @change="$emit('update:discountPercent', $event.target.value)"
+              @keydown.enter.prevent
+            />
+            <span class="text-xs font-bold text-muted">%</span>
+            <button
+              v-if="discountIsOverride"
+              type="button"
+              class="h-8 rounded-md border border-line px-2 text-[10px] font-bold text-muted hover:text-primary"
+              :title="$tv('Volver al descuento del cliente')"
+              @click="$emit('reset-discount')"
+            >
+              {{ $tv("Restaurar") }}
+            </button>
+          </template>
+          <span v-else class="font-mono text-sm font-black text-primary">
+            {{ formatNumber(Number(discountPercent), 2) }}%
+          </span>
         </div>
       </div>
 

@@ -158,6 +158,12 @@
           {{ c.rif_or_cedula || '-' }}
         </template>
         
+        <template #cell-discount_percent="{ row: c }">
+          <span class="font-mono text-xs" :class="Number(c.discount_percent || 0) > 0 ? 'text-accent font-bold' : 'text-muted'">
+            {{ formatNumber(Number(c.discount_percent || 0), 2) }}%
+          </span>
+        </template>
+
         <template #cell-payment_terms="{ row: c }">
           <span class="font-mono text-xs text-secondary">{{ c.payment_terms || 30 }}</span>
         </template>
@@ -426,13 +432,23 @@
               <p class="text-primary">{{ currentClient?.address || "-" }}</p>
             </div>
             <div
-              class="col-span-2 bg-surface-raised dark:bg-surface-raised p-3 rounded-xl border border-line"
+              class="bg-surface-raised dark:bg-surface-raised p-3 rounded-xl border border-line"
             >
               <p class="block text-[11px] font-medium text-muted mb-1">
                 {{ $tv("Plazo de Pago") }}
               </p>
               <p class="text-base font-bold text-primary">
                 {{ currentClient?.payment_terms || 30 }} {{ $tv('Días') }}
+              </p>
+            </div>
+            <div
+              class="bg-surface-raised dark:bg-surface-raised p-3 rounded-xl border border-line"
+            >
+              <p class="block text-[11px] font-medium text-muted mb-1">
+                {{ $tv("Descuento Cliente") }}
+              </p>
+              <p class="text-base font-bold text-primary">
+                {{ formatNumber(Number(currentClient?.discount_percent || 0), 2) }} %
               </p>
             </div>
             <div
@@ -494,6 +510,15 @@
               placeholder="30"
             />
           </div>
+          <BaseInput
+            v-model.number="editForm.discount_percent"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            :label="$tv('Descuento Cliente (%)')"
+            placeholder="0.00"
+          />
 
           <!-- 客户类型 -->
           <BaseSelect
@@ -670,11 +695,20 @@
             <DollarSign :size="16" class="text-accent" />
             {{ $tv('Crédito') }}
           </div>
-          <div class="grid gap-4 sm:grid-cols-3">
+          <div class="grid gap-4 sm:grid-cols-2">
             <BaseInput
               v-model.number="editForm.credit_limit"
               type="number"
               :label="$tv('Límite de Crédito ($)')"
+            />
+            <BaseInput
+              v-model.number="editForm.discount_percent"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              :label="$tv('Descuento Cliente (%)')"
+              placeholder="0.00"
             />
             <BaseInput
               v-model.number="editForm.payment_terms"
@@ -784,7 +818,7 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { localeDateTime } from "../utils/date";
 import { apiFetch, readApiError } from "../utils/api";
 import { filterByFuzzySearch } from "../utils/searchUtils";
-import { formatMoney, formatBsAmount } from "../utils/money";
+import { formatMoney, formatBsAmount, formatNumber } from "../utils/money";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -986,6 +1020,7 @@ const clientColumns = computed(() => [
   { key: 'phone', label: proxy.$tv('Teléfono'), headerClass: 'px-3 w-32', cellClass: 'px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
   { key: 'address', label: proxy.$tv('Dirección'), headerClass: 'px-3 w-[22%]', cellClass: 'px-3 text-xs text-secondary truncate whitespace-nowrap' },
   { key: 'rif', label: 'RIF', headerClass: 'px-3 w-24', cellClass: 'px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
+  { key: 'discount_percent', label: proxy.$tv('Descuento'), headerClass: 'px-3 w-20 text-center', cellClass: 'px-3 text-center whitespace-nowrap', sortable: true, align: 'center' },
   { key: 'payment_terms', label: proxy.$tv('Plazo'), headerClass: 'px-3 w-20 text-center', cellClass: 'px-3 text-center whitespace-nowrap', sortable: true, align: 'center' },
   { key: 'debt', label: proxy.$tv('Deuda'), headerClass: 'px-3 w-24 text-right', cellClass: 'px-3 text-right whitespace-nowrap', sortable: true, align: 'right' },
   { key: 'action', label: proxy.$tv('Acción'), headerClass: 'px-3 w-24 text-center', cellClass: 'px-3 text-center whitespace-nowrap', align: 'center' },
@@ -1092,6 +1127,7 @@ const editForm = ref({
   rif_or_cedula: "",
   notes: "",
   credit_limit: 500,
+  discount_percent: 0,
   payment_terms: 30,
   is_special_taxpayer: false,
 });
@@ -1119,6 +1155,7 @@ const switchToEdit = () => {
     phone: currentClient.value.phone || "",
     address: currentClient.value.address || "",
     credit_limit: currentClient.value.credit_limit || 500.0,
+    discount_percent: currentClient.value.discount_percent || 0,
     payment_terms: currentClient.value.payment_terms || 30,
     rif_or_cedula: currentClient.value.rif_or_cedula || "",
     notes: currentClient.value.notes || "",
@@ -1317,6 +1354,7 @@ const openCreateDrawer = () => {
     rif_or_cedula: "",
     notes: "",
     credit_limit: 0,
+    discount_percent: 0,
     payment_terms: 0,
   };
   drawerMode.value = "create";

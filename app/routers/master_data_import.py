@@ -47,6 +47,7 @@ _CLIENT_ALIASES = {
     "address": ["address", "direccion", "dirección", "地址"],
     "rif_or_cedula": ["rif_or_cedula", "rif", "cedula", "cédula", "rif/cedula", "rif/cédula", "证件号"],
     "client_type": ["client_type", "tipo", "tipo cliente", "客户类型"],
+    "discount_percent": ["discount_percent", "descuento", "descuento cliente", "descuento_cliente", "descuento (%)", "折扣", "客户折扣"],
     "debt": ["debt", "deuda", "saldo", "saldo inicial", "deuda inicial", "期初欠款", "欠款"],
     "credit_limit": ["credit_limit", "limite credito", "límite de crédito", "limite", "信用额度"],
     "payment_terms": ["payment_terms", "dias credito", "días crédito", "plazo", "账期"],
@@ -68,7 +69,7 @@ _SUPPLIER_ALIASES = {
 
 _CLIENT_TEMPLATE = [
     "codigo_cliente", "nombre", "nombre_comercial", "rif", "telefono", "direccion",
-    "tipo_cliente", "limite_credito", "dias_credito", "deuda_inicial",
+    "tipo_cliente", "descuento_cliente", "limite_credito", "dias_credito", "deuda_inicial",
     "fecha_saldo_inicial", "contribuyente_especial", "notas",
 ]
 _SUPPLIER_TEMPLATE = [
@@ -323,6 +324,7 @@ async def import_clients(
         opening_debt = max(0.0, _number(row.get("debt")))
         credit_limit = _number(row.get("credit_limit"))
         payment_terms = max(0, _integer(row.get("payment_terms")))
+        discount_percent = min(100.0, max(0.0, _number(row.get("discount_percent"))))
 
         # 更新已有记录时只覆盖文件中实际提供的列，避免缺列把旧值重置为默认值。
         values = {}
@@ -334,6 +336,8 @@ async def import_clients(
             values["address"] = _text(row.get("address"))
         if row.get("client_type") not in (None, ""):
             values["client_type"] = _text(row.get("client_type"))
+        if row.get("discount_percent") not in (None, ""):
+            values["discount_percent"] = discount_percent
         if row.get("notes") not in (None, ""):
             values["notes"] = _text(row.get("notes"))
         if row.get("is_special_taxpayer") not in (None, ""):
@@ -406,6 +410,7 @@ async def import_clients(
             client_type=values.get("client_type", "Regular"),
             notes=values.get("notes", ""),
             is_special_taxpayer=values.get("is_special_taxpayer", False),
+            discount_percent=values.get("discount_percent", 0.0),
             debt=opening_debt,
             credit_limit=max(0.0, credit_limit) if row.get("credit_limit") not in (None, "") else 500.0,
             payment_terms=payment_terms if row.get("payment_terms") not in (None, "") else 30,
