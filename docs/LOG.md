@@ -18,6 +18,18 @@
 - **2026-11-29 Windows 实测**：在 `WIN-JJAIQEL6UI9` 用 x64 便携 Python 3.12.16 构建 `dist\TOSERP\TOSERP.exe`（PyInstaller `Windows-64bit-intel`，115MB）与 `TOSERP_Setup_4.11.1.exe`（417,614,096 字节，SHA256 `9CE42D9A7FB85D6DBE93880732A1ECD5DDAD514A3B6AF5B1137FE077788B32B5`，未签名）。全新安装：PG 16.10 静默安装、`post_install` done、admin 登录成功、print-agent 用内置 `node.exe` 监听 8899、Startup 快捷方式生成。覆盖升级：`verify_upgrade.ps1 -Phase After` 通过，数据/License/`.backup_key`/admin 登录保留。错误 PG 密码：停在向导，`psql exit 2`，不复制文件。
 - **2026-11-29 实测补修**：`b866a32` 在 `PrepareToInstall` 先停服务/杀进程/停打印代理，解决升级替换 `TOSERP.exe` 时 `DeleteFile failed; code 5`；`63449d7` 在 PG 预检批处理清空 `PGPASSWORD`，避免环境变量绕过 `.pgpass`。
 
+## 2026-11-29（Windows 第 9/10 项：卸载验收 + 4.5.0→4.11.1 升级）
+
+- **最终包重建**：包含 `dc7b6fe` 的 `TOSERP_Setup_4.11.1.exe` 重打完成，417,619,099 字节，SHA256 `509813736163C374ED89A00CC26CBB9222CB5CD8800FA7DB3175AEA86C8367B5`；`TOSERP.exe` 内含当前与 legacy 两把 License 公钥。
+- **卸载验收**：在独立目录 `C:\TOS-ERP-UninstallTest` 走 Inno 卸载。服务、`TOSERP.exe`、print-agent、Startup 快捷方式、`TOS-ERP-Backup` 计划任务、防火墙规则 `TOS-ERP-8000` 全部清除，8000 端口关闭；PostgreSQL 服务与 `tos_erp` 数据保留。卸载目录只留下 `.env`、`.backup_key`、`.license_trial`、`backups`、`logs`、`deploy\db_credentials.bat`、`print-agent\agent.log` 等数据文件。
+- **4.5.0 真实升级**：用真实 `TOSERP_Setup_4.5.0.exe`（SHA256 `8411DC7D...`）装到 `C:\TOS-ERP-UpgradeTest`，旧版 API 写入 2 个客户、1 个商品（库存 10）、2 张订单；再用最终 4.11.1 覆盖升级。
+- **升级缺陷 1**：4.5.0 内置公钥与当前公钥不同，直接放当前 License 会报“签名无效”。修复 `dc7b6fe` 让 `app/license/verifier.py` 依次尝试 `license_public.pem` 与 `license_public_legacy.pem`，`TOSERP.spec` 把两把公钥都打进包。当前 License 路径已实测；旧签名分支因仓库没有旧私钥，未做真实旧 License 运行验证。
+- **升级缺陷 2**：覆盖升级只覆盖文件、不清理旧 `_internal`，4.5.0 的旧 numpy 会让 4.11.1 启动报 `module 'numpy' has no attribute 'short'`。修复 `dc7b6fe` 在 `deploy/TOSERP.iss` 增加 `[InstallDelete]`，升级复制前删除 `_internal`、`assets`、`scripts`、`deploy`、`print-agent`、`TOSERP.exe`，保留 `.env`、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`。
+- **最终升级实测**：新包覆盖后服务 Running、8000 监听、`post_install done`；`_internal` 在 12:38 被重新创建（旧目录已删除），`_internal\keys\license_public_legacy.pem` 哈希 `43A4923C...` 正确；商品库存 10→8、2 张订单、2 个客户全部保留；`/api/license/status` 仍为 `IMPORTACION HIL 88 C.A`、full、365 天、trial false；`/api/system/version` 返回 4.11.1。
+- **主环境恢复**：测试库 `tos_erp` 删除，`tos_erp_main_20261129_v2` 改回 `tos_erp`；最终 4.11.1 重装到 `C:\TOS-ERP`，重新下发正式 License。恢复后主库 `client=1 orders=0 adminuser=1`，服务路径 `C:\TOS-ERP\deploy\nssm.exe`，License 正确。
+- **备份**：升级测试前主库 `C:\tos-erp\backups\main-before-upgrade-v2.dump`；4.5.0 测试库 `C:\tos-erp\backups\upgrade-test-4.5.0.dump`。
+- **未做**：代码签名；原生 x64 Win10/11 干净机；POS-80 真机出纸；旧签名 License 的真实运行验证。
+
 ## 2026-11-29（HKA80 协议基线 + 多品牌驱动骨架）
 - **协议文档**：新增 `docs/FISCAL_PROTOCOLS.md`，记录 FISCAT HKA80 税控用户手册要点、The Factory HKA Rev 3.6 的串口/帧/LRC/状态命令、多品牌公开手册矩阵和真机验收顺序；`docs/README.md` 索引同步。
 - **驱动骨架**：新增 `app/fiscal/drivers/`，落地品牌无关的 `FiscalDriver` / `DriverCapabilities` / `TerminalStatus` / `FiscalResult` 契约；`frame.py` 支持 `STX + DATA + ETX + LRC` 帧、坏 LRC 和超时；`transport.py` 提供 `SerialTransport`（默认 `9600, 8, E, 1`，pyserial 延迟导入）；`hka80.py` 提供 `Hka80Codec` 与 `Hka80Driver`，只实现 `probe()` / `get_status()`，开票/贷项/作废/X/Z 明确未实现。

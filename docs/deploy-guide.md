@@ -323,6 +323,49 @@ powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 
 全部通过时输出 `OK: upgrade conserva datos...`；否则列出具体失败项。
 
+### 6.3 从 4.5.0 升级到 4.11.1
+
+4.11.1 安装器会在复制文件前删除旧 `_internal`、`assets`、`scripts`、`deploy`、`print-agent` 和 `TOSERP.exe`，保留 `.env`、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`。这是为了避免 4.5.0 的旧 numpy 等残留导致启动报 `module 'numpy' has no attribute 'short'`。
+
+升级前建议：
+
+```powershell
+# 停服务并备份数据库
+Stop-Service TOS-ERP-Backend
+$env:PGPASSWORD="<postgres 密码>"
+& "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe" -U postgres -Fc `
+  -f C:\TOS-ERP\backups\before-upgrade.dump tos_erp
+Remove-Item Env:PGPASSWORD
+```
+
+然后运行 `TOSERP_Setup_4.11.1.exe` 覆盖安装。安装完成后核对：
+
+```powershell
+Get-Service TOS-ERP-Backend | Select-Object Status
+Get-NetTCPConnection -LocalPort 8000 -State Listen
+Invoke-RestMethod http://127.0.0.1:8000/api/license/status | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/api/system/version | ConvertTo-Json
+```
+
+如果 4.5.0 用的是旧公钥签发的 License，4.11.1 会回退到 `keys/license_public_legacy.pem` 验签；当前公钥签发的 License 仍然优先生效。
+
+### 6.4 卸载（保留数据）
+
+运行 `{app}\unins000.exe`。卸载会停止并删除 `TOS-ERP-Backend` 服务、结束 `TOSERP.exe` 和 print-agent、删除 Startup 快捷方式、`TOS-ERP-Backup` 计划任务、防火墙规则 `TOS-ERP-8000`，关闭 8000 端口。
+
+不会删除：
+
+- PostgreSQL 服务和 `tos_erp` 数据库
+- `.env`
+- `license.json`
+- `.backup_key`
+- `backups`
+- `logs`
+- `uploads`
+- `print-agent\agent.log`
+
+卸载后目录可能仍保留 `.env`、`.backup_key`、`.license_trial`、`backups`、`logs`、`deploy\db_credentials.bat`、`print-agent\agent.log`。重装前先确认这些数据已备份；`.backup_key` 丢失会导致已有加密备份无法恢复。
+
 ## 7. 验收清单
 - [ ] `http://localhost:8000/api/health` 返回 200
 - [ ] 浏览器打开 `http://localhost:8000` 能登录
@@ -335,6 +378,8 @@ powershell -ExecutionPolicy Bypass -File .\deploy\verify_upgrade.ps1 `
 - [ ] `print-agent` 端口 `8899` 正在监听：`Get-NetTCPConnection -LocalPort 8899 -State Listen`
 - [ ] POS 测试小票能从 POS-80 静默出纸；关闭代理后前端明确降级为浏览器打印
 - [ ] 覆盖升级后 `verify_upgrade.ps1 -Phase After` 全部通过
+- [ ] 从 4.5.0 覆盖升级后服务 Running、8000 监听、旧数据与 License 保留
+- [ ] 卸载后服务/进程/Startup/计划任务/防火墙清除，PostgreSQL 与 `tos_erp` 数据保留
 
 ## 8. 常见问题
 ### 服务启动失败

@@ -120,7 +120,14 @@
 - 建议：增加“覆盖升级”用例：保留数据库、`license.json`、`.backup_key`、管理员账号；明确是否询问 PG 密码；升级前自动备份 `.env`/license。
 - **2026-11-29 已实现**：`post_install.bat` 在覆盖旧 `.env` 前备份到 `backups\pre-upgrade-YYYYMMDD-HHMMSS\`，含 `.env` / `license.json` / `.backup_key`，并收紧 ACL；新增 `deploy\verify_upgrade.ps1` 的 Before/After 快照验收（行数、admin 登录、License、`.backup_key`、备份 `.env` 哈希）；安装器始终询问 PG 密码，管理员密码按向导输入决定保留或修改。
 - **2026-11-29 Windows 实测**：覆盖升级前 `client=1 orders=0 adminuser=1`、License trial 有效；升级后 `verify_upgrade.ps1 -Phase After` 返回 OK，业务数据、License、`.backup_key`、admin 登录全部保留，备份目录 `pre-upgrade-20261129-034824` 生成。升级前文件锁问题已在 `b866a32` 修复：`PrepareToInstall` 先 `sc stop TOS-ERP-Backend`、`taskkill /F /IM TOSERP.exe`、执行 `print-agent\windows\stop-agent.ps1`，再复制文件。
+- **2026-11-29 真实 4.5.0 升级**：`dc7b6fe` 增加 `[InstallDelete]` 清理旧 `_internal`/程序目录，解决 4.5.0 的 numpy 残留导致 4.11.1 报 `module 'numpy' has no attribute 'short'`；同时接受 legacy License 公钥。最终包覆盖升级后服务、8000、数据（客户 2 / 商品库存 8 / 订单 2）、正式 License 全部正常。
 - 验收：旧库升级后数据完整、License 仍 `full`、备份可解密。
+
+### P2-06 License 公钥轮换兼容
+
+- 现状：4.5.0 内置公钥与当前签发公钥不同，旧客户直接用新 License 会报“签名无效”。
+- **已实现**：`app/license/verifier.py` 依次尝试 `license_public.pem` 和 `license_public_legacy.pem`，`TOSERP.spec` 同时打包两把公钥；当前 License 路径已在 4.11.1 实机验证。
+- 待补：仓库没有旧私钥，无法生成旧签名样本；旧签名分支尚未做真实旧 License 运行验证。若旧客户实际升级失败，需换发当前公钥签发的 License。
 
 ### P2-05 客户端误运行 `TOSERP.exe` 的提示不友好
 
@@ -193,10 +200,11 @@
 ### P3-03 卸载与数据保留边界未写明
 
 - 现状：卸载器停止/删除服务、防火墙规则、计划任务；不删 PostgreSQL、数据库、`backups`、`.backup_key`。
+- **2026-11-29 已实测**：在 `C:\TOS-ERP-UninstallTest` 卸载后服务、`TOSERP.exe`、print-agent、Startup 快捷方式、`TOS-ERP-Backup` 计划任务、防火墙 `TOS-ERP-8000` 全部消失，8000 关闭；PostgreSQL 服务仍 Running，`client=1`、`orders=0`、`admin=1` 保留。目录仅剩 `.env`、`.backup_key`、`.license_trial`、`backups`、`logs`、`deploy\db_credentials.bat`、`print-agent\agent.log`。
 - 建议：文档区分“保留数据卸载 / 完全移除”，并强调先备份、`.backup_key` 丢失则备份不可恢复。
 - 验收：运维按文档操作不会误删客户数据。
 
-### P3-04 “logo 不显示”待复现
+### P2-05 客户端误运行 `TOSERP.exe` 的提示不友好
 
 - 现状：客户反馈 logo 未显示，尚未确认是桌面快捷方式图标，还是页面 `logo.svg` / `logo-mark-white.svg`。
 - 建议：按两种情况分别复现：快捷方式图标 → 换 `.ico`；页面 → 查 `_internal/frontend/dist/logo.svg` 与 `/logo.svg` 响应。
