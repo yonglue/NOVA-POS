@@ -40,6 +40,19 @@
       >
         <AppSegmented v-model="statusFilter" :items="statusSegments" size="lg" />
       </div>
+
+      <!-- 汇总：全部单数 + 正单单独显示 -->
+      <div
+        class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line/60 bg-surface/40 px-6 py-2 text-[12px] font-bold text-muted shrink-0"
+        data-testid="pos-history-summary"
+      >
+        <span>{{ $tv("Total") }}: <span class="font-mono text-primary">{{ orderSummary.total }}</span></span>
+        <template v-if="fiscalModeEnabled">
+          <span>{{ $tv("Facturas") }}: <span class="font-mono text-success">{{ orderSummary.fiscal }}</span></span>
+          <span>{{ $tv("Internas") }}: <span class="font-mono text-warning">{{ orderSummary.internal }}</span></span>
+          <span>{{ $tv("Facturado") }}: <span class="font-mono text-primary">{{ formatMoney(orderSummary.fiscalAmount) }}</span></span>
+        </template>
+      </div>
       <!-- 列表区 -->
       <div
         class="min-h-0 flex-1 overflow-y-auto p-6 bg-surface/20 space-y-3"
@@ -343,6 +356,25 @@ const daysBetween = (fromDate, toDate) => {
   const b = new Date(`${toDate}T12:00:00`);
   return Math.round((b - a) / 86400000);
 };
+
+const isFiscalOrder = (order) =>
+  order.document_kind === "FISCAL_INVOICE" ||
+  order.document_kind === "FISCAL" ||
+  ["INVOICED", "INVOICED_LATER"].includes(order.billing_status);
+
+const orderSummary = computed(() => {
+  const rows = filteredOrders.value;
+  const fiscalRows = rows.filter(isFiscalOrder);
+  const fiscalAmount = fiscalRows
+    .filter((order) => order.status !== "REFUNDED")
+    .reduce((sum, order) => sum + (Number(order.totalUsd) || 0), 0);
+  return {
+    total: rows.length,
+    fiscal: fiscalRows.length,
+    internal: rows.length - fiscalRows.length,
+    fiscalAmount,
+  };
+});
 
 const filteredOrders = computed(() => {
   let result = props.orders || [];

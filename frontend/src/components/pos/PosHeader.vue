@@ -55,6 +55,7 @@ defineProps({
   showHoldActions: { type: Boolean, default: true },
   showQuotations: { type: Boolean, default: true },
   historyLabel: { type: String, default: "" },
+  showHistory: { type: Boolean, default: true },
   shiftPendingFloat: { type: Boolean, default: false },
   allowModeSwitch: { type: Boolean, default: false },
   showFiscalQueue: { type: Boolean, default: false },
@@ -119,26 +120,23 @@ defineEmits([
         </button>
       </div>
 
-      <!-- 旧静态徽标：保留给未开启切换的调用方（如将来只读模式） -->
+      <!-- 旧静态徽标：Facturación 不再显示左上角 FISCAL 标识 -->
       <div
-        v-else
+        v-else-if="mode !== 'fiscal'"
         class="hidden md:flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3"
         :class="
           mode === 'pos'
             ? 'border-accent/30 bg-accent/5 text-accent'
-            : mode === 'fiscal'
-              ? 'border-success/30 bg-success/5 text-success'
-              : 'border-wholesale/40 bg-wholesale-soft text-wholesale'
+            : 'border-wholesale/40 bg-wholesale-soft text-wholesale'
         "
         data-testid="pos-mode-indicator"
         :data-mode="mode === 'pos' ? 'detal' : mode === 'fiscal' ? 'fiscal' : 'mayor'"
       >
         <Store v-if="mode === 'pos'" :size="14" />
-        <Receipt v-else-if="mode === 'fiscal'" :size="14" />
         <Truck v-else :size="14" />
         <div class="leading-none">
           <span class="block text-[11px] font-black tracking-[0.08em]">
-            {{ mode === 'pos' ? 'DETAL' : mode === 'fiscal' ? 'FISCAL' : 'MAYOR' }}
+            {{ mode === 'pos' ? 'DETAL' : 'MAYOR' }}
           </span>
         </div>
       </div>
@@ -237,6 +235,7 @@ defineEmits([
       </AppButton>
 
       <AppButton
+        v-if="showHistory"
         variant="secondary"
         size="sm"
         class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"

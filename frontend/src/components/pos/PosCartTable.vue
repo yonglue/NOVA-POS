@@ -11,7 +11,7 @@
     -->
     <table
       data-testid="cart-table"
-      class="h-full w-full text-left border-collapse table-fixed"
+      class="w-full text-left border-collapse table-fixed"
       style="min-width: 1200px"
     >
       <thead class="sticky top-0 bg-surface-muted z-20">
@@ -275,8 +275,8 @@ const emit = defineEmits([
   "request-checkout",
 ]);
 
-const MIN_ROWS = 12;
-const MAX_ROWS = 12;
+const MIN_ROWS = 1;
+const MAX_ROWS = 1;
 const ROW_HEIGHT = 52;
 const HEADER_HEIGHT = 40;
 
@@ -778,7 +778,7 @@ const handleSearchKeydown = (event, row, index, field) => {
 
 const focusCode = (index) => {
   if (index < 0) index = 0;
-  // 固定 12 行：越过最后一行后回到第一行，不追加空白行
+  // 只保留当前商品行 + 1 行空白输入行
   if (index >= displayRows.value.length) index = 0;
   const row = displayRows.value[index];
   if (!row) return;

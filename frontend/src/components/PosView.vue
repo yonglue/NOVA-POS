@@ -93,6 +93,7 @@
       :showOverdue="false"
       :hasItems="cartItems.length > 0"
       :showHoldActions="canHoldOrders && !isFiscalCheckout"
+      :showHistory="canViewSalesHistory"
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
       :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
@@ -521,6 +522,7 @@
 
     <PosShiftModal
       v-model:visible="shiftReportModalVisible"
+      :can-close-cash="canCloseCash"
       @toast="({ message, type }) => showToast(message, type)"
       @shift-changed="refreshShiftStatus"
     />
@@ -705,6 +707,8 @@ const props = defineProps({
   currentDateTime: String,
   currentUser: Object,
   fiscalCheckout: { type: Boolean, default: false },
+  canViewSalesHistory: { type: Boolean, default: true },
+  canCloseCash: { type: Boolean, default: true },
 });
 
 const emit = defineEmits([
@@ -1697,6 +1701,7 @@ const deleteHeldOrder = async (id) => {
 };
 
 const fetchCompletedOrders = async () => {
+  if (!props.canViewSalesHistory) return;
   try {
     const res = await apiFetch(`/api/pos/orders?sale_mode=${props.mode}&limit=200`);
     if (!res.ok) return;
@@ -1709,6 +1714,10 @@ const fetchCompletedOrders = async () => {
 };
 
 const openHistoryModal = async () => {
+  if (!props.canViewSalesHistory) {
+    showToast(localize("Historial de ventas requiere permiso"), "error");
+    return;
+  }
   await fetchCompletedOrders();
   // 历史小票补打要带税控发票号/控制号；只映射真正 ISSUED/MANUAL_ENTERED 的凭证。
   try {
@@ -2604,6 +2613,7 @@ const handleGlobalKeydown = (e) => {
 
   if (e.key === "F6") {
     e.preventDefault();
+    if (!props.canViewSalesHistory) return;
     openHistoryModal();
     return;
   }

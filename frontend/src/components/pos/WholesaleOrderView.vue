@@ -19,6 +19,7 @@ const canViewQuotations = computed(() => hasPermission('quotations:export'));
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
+  showHistory: { type: Boolean, default: true },
   clientsList: { type: Array, default: () => [] },
   bcvRate: { type: Number, default: 1 },
   currentUser: { type: Object, default: null },
@@ -610,6 +611,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :overdueCount="overdueCount"
       :hasItems="cartItems.length > 0"
       :showHoldActions="false"
+      :showHistory="showHistory"
       :showQuotations="canViewQuotations"
       :historyLabel="$tv('Facturas')"
       :allowModeSwitch="true"

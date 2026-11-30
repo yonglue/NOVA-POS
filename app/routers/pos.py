@@ -495,7 +495,7 @@ def get_pos_orders(
     sale_mode: Optional[str] = None,
     limit: int = Query(200, description="返回条数限制"),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access"))
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage"))
 ):
     stmt = (
         select(Order)
@@ -933,7 +933,7 @@ def get_daily_cash_close(
 def close_daily_cash(
     payload: DailyCashClosePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """日终关账：只核对 Efectivo USD / Bs，保存后锁定当天钱箱。"""
     shift = shifts.get_open_shift(session, actor.username)

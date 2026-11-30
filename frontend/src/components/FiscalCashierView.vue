@@ -13,6 +13,8 @@ defineProps({
   bcvRateMeta: { type: Object, default: () => ({}) },
   currentDateTime: String,
   currentUser: Object,
+  canViewSalesHistory: { type: Boolean, default: true },
+  canCloseCash: { type: Boolean, default: true },
 });
 
 defineEmits(["exit-pos", "refresh-clients", "refresh"]);
@@ -34,6 +36,8 @@ const queueVisible = ref(false);
     :bcvRateMeta="bcvRateMeta"
     :currentDateTime="currentDateTime"
     :currentUser="currentUser"
+    :can-view-sales-history="canViewSalesHistory"
+    :can-close-cash="canCloseCash"
     @clear-cart="cartItems = []"
     @open-fiscal-queue="queueVisible = true"
     @exit-pos="$emit('exit-pos')"
