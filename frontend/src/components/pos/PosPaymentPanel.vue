@@ -11,6 +11,7 @@ import {
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
 import { formatMoney, formatNumber, toMoney } from "../../utils/money";
+import { localize } from "../../composables/useI18n";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -94,7 +95,8 @@ const referenceInputRef = ref(null);
 
 onMounted(() => {
   nextTick(() => {
-    cardPosInputRef.value?.focus();
+    // Supermarket default is cash; card/transfer stay one Alt+number away.
+    cashUsdInputRef.value?.focus();
   });
 });
 
@@ -132,6 +134,73 @@ const fillRemaining = (channel, isBs) => {
     amount = amount * props.bcvRate;
   }
   props.paymentSplit[channel] = toMoney(Math.max(0, amount));
+};
+
+const onlyDefaultCardSplit = computed(() => {
+  const card = Number(props.paymentSplit.cardPos) || 0;
+  return (
+    card > 0 &&
+    ["pagoMovil", "cashBs", "cashUsd"].every(
+      (key) => Math.round((Number(props.paymentSplit[key]) || 0) * 100) === 0,
+    )
+  );
+});
+
+const hasNonCashTender = computed(() => {
+  const pago = Number(props.paymentSplit.pagoMovil) || 0;
+  const card = Number(props.paymentSplit.cardPos) || 0;
+  return pago > 0 || (card > 0 && !onlyDefaultCardSplit.value);
+});
+
+// Cash-only sales (including the legacy "card pre-filled with the whole total"
+// default) use the sale total, so the strip stays stable after a denomination
+// is picked. A real mixed split falls back to the remaining amount.
+const quickCashBase = computed(() =>
+  hasNonCashTender.value ? owedUsd.value : Number(props.totalUsd) || 0,
+);
+
+const quickCashOptions = computed(() => {
+  const owed = quickCashBase.value;
+  if (owed <= 0) return [];
+  const isUsd = props.primaryCurrency === "USD";
+  if (!isUsd && !Number(props.bcvRate)) return [];
+  const rate = Number(props.bcvRate) || 0;
+  const paidCurrency = owed * (isUsd ? 1 : rate);
+  // Work in USD steps so Bs cash buttons stay meaningful, then convert for display.
+  const steps = [5, 10, 20, 50];
+  const values = [toMoney(paidCurrency)];
+  for (const step of steps) {
+    const nextUsd = Math.floor(owed / step + 1e-9) * step + step;
+    const rounded = toMoney(isUsd ? nextUsd : nextUsd * rate);
+    if (!values.includes(rounded)) values.push(rounded);
+  }
+  return values.slice(0, 5).map((value, index) => ({
+    value,
+    exact: index === 0,
+    label: index === 0
+      ? localize("Exacto")
+      : isUsd
+        ? `$${formatMoney(value, { withSymbol: false })}`
+        : `Bs ${formatMoney(value, { withSymbol: false })}`,
+  }));
+});
+
+const applyQuickCash = (option) => {
+  if (onlyDefaultCardSplit.value) {
+    // Clear the placeholder card amount before taking cash.
+    props.paymentSplit.cardPos = 0;
+  }
+  if (props.primaryCurrency === "USD") {
+    props.paymentSplit.cashUsd = toMoney(option.value);
+    nextTick(() => cashUsdInputRef.value?.focus());
+  } else {
+    props.paymentSplit.cashBs = toMoney(option.value);
+    nextTick(() => cashBsInputRef.value?.focus());
+  }
+};
+
+const handlePaymentEnter = () => {
+  if (canCheckout.value) handleCheckout();
 };
 
 const money = (usd, opts = {}) =>
@@ -347,6 +416,27 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           <span class="font-mono text-[11px] font-bold text-muted">Alt + 1…4</span>
         </div>
 
+        <div v-if="quickCashOptions.length" class="mb-3 rounded-xl border border-success/20 bg-success/5 px-3 py-2.5">
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <span class="text-[10px] font-black uppercase tracking-[0.14em] text-success">{{ $tv("Cobro rápido") }}</span>
+            <span class="text-[10px] font-bold text-muted">{{ $tv("Enter cobra") }}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+            <button
+              v-for="option in quickCashOptions"
+              :key="option.value"
+              type="button"
+              class="h-9 rounded-lg border px-2 font-mono text-[12px] font-black transition-colors"
+              :class="option.exact
+                ? 'border-success/40 bg-success text-white hover:bg-success/90'
+                : 'border-line bg-surface text-primary hover:border-success/40 hover:bg-success/10'"
+              @click="applyQuickCash(option)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+
         <div class="flex flex-col">
           <!-- Card POS -->
           <div
@@ -360,7 +450,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
-                <PosMoneyInput class="flex-1" ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="paymentSplit.cardPos = $event" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" />
+                <PosMoneyInput class="flex-1" ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="paymentSplit.cardPos = $event" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>
@@ -377,7 +467,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
-                <PosMoneyInput class="flex-1" ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="paymentSplit.pagoMovil = $event" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" />
+                <PosMoneyInput class="flex-1" ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="paymentSplit.pagoMovil = $event" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>
@@ -394,7 +484,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
-                <PosMoneyInput class="flex-1" ref="cashBsInputRef" data-channel="cashBs" :model-value="paymentSplit.cashBs" @update:model-value="paymentSplit.cashBs = $event" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" />
+                <PosMoneyInput class="flex-1" ref="cashBsInputRef" data-channel="cashBs" :model-value="paymentSplit.cashBs" @update:model-value="paymentSplit.cashBs = $event" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>
@@ -411,7 +501,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-success">$</span>
-                <PosMoneyInput class="flex-1" ref="cashUsdInputRef" data-testid="pay-cash-usd" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" />
+                <PosMoneyInput class="flex-1" ref="cashUsdInputRef" data-testid="pay-cash-usd" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>

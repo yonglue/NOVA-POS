@@ -113,6 +113,29 @@
 
     <!-- 中间主工作区：全宽表格 + 底部合计条，Detal / Mayor 共用同一套交互 -->
     <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
+      <div
+        data-testid="pos-scan-feedback"
+        class="shrink-0 flex h-9 items-center gap-2 rounded-lg border px-3 text-xs"
+        :class="lastScan?.status === 'error'
+          ? 'border-danger/30 bg-danger/5 text-danger'
+          : lastScan
+            ? 'border-success/25 bg-success/5 text-primary'
+            : 'border-line bg-surface text-muted'"
+      >
+        <ScanBarcode :size="16" :class="lastScan?.status === 'error' ? 'text-danger' : lastScan ? 'text-success' : 'text-muted'" />
+        <template v-if="lastScan">
+          <span class="shrink-0 font-black uppercase tracking-wider" :class="lastScan.status === 'error' ? 'text-danger' : 'text-success'">
+            {{ lastScan.status === "error" ? $tv("Error") : $tv("Último") }}
+          </span>
+          <span class="max-w-[180px] shrink-0 truncate font-mono font-bold text-primary">{{ lastScan.code || "—" }}</span>
+          <span v-if="lastScan.name" class="min-w-0 truncate font-bold text-secondary">{{ lastScan.name }}</span>
+          <span v-if="lastScan.status === 'ok'" class="ml-auto shrink-0 rounded-md bg-success/10 px-1.5 py-0.5 font-mono font-black text-success">×{{ lastScan.quantity || 1 }}</span>
+          <span v-else class="ml-auto min-w-0 truncate text-[11px] font-bold text-danger">{{ lastScan.message }}</span>
+        </template>
+        <template v-else>
+          <span class="truncate font-semibold">{{ $tv("Escanee el código · F2 buscar · F9 cobrar") }}</span>
+        </template>
+      </div>
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
         <PosCartTable
           ref="cartTableRef"
@@ -127,7 +150,9 @@
           @stock-error="handleStockError"
           @request-search="focusSearch"
           @request-checkout="openCheckoutPanel"
-          @duplicate-error="(name) => showToast(localizeTemplate('El producto {name} ya está en el carrito', { name }), 'error')"
+          @line-added="handleLineAdded"
+          @duplicate-error="handleDuplicateError"
+          @scan-not-found="handleScanNotFound"
         />
         <PosGridFooter
           mode="detal"
@@ -657,6 +682,7 @@ import {
   Wallet,
   ChevronDown,
   AlertTriangle,
+  ScanBarcode,
   X,
 } from "lucide-vue-next";
 
@@ -667,6 +693,7 @@ import { apiFetch, formatApiError, readApiError } from "../utils/api";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { localeDateTime } from "../utils/date";
+import { playScanFeedback } from "../utils/scanFeedback";
 import PosCartTable from "./pos/PosCartTable.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -795,6 +822,10 @@ const quoteClientId = ref(null);
 const quoteClientRif = ref("");
 const paymentReference = ref("");
 const searchInputRef = ref(null);
+const scanBuffer = ref("");
+let scanLastKeyAt = 0;
+let scanBufferTimer = null;
+const lastScan = ref(null);
 const posTopBarRef = ref(null);
 const selectedIndex = ref(0);
 const selectedCartIndex = ref(0);
@@ -1260,6 +1291,7 @@ const showToast = (msg, type = "error") => {
   toastMessage.value = msg;
   toastType.value = type;
   if (toastTimer) clearTimeout(toastTimer);
+  resetScanBuffer();
   toastTimer = setTimeout(() => {
     toastMessage.value = "";
   }, 1500);
@@ -1487,6 +1519,62 @@ const filteredParts = computed(() => {
   );
 });
 
+const normalizeScanCode = (value) =>
+  String(value || "").trim().toUpperCase();
+
+// Local exact-match index. A scan never waits for the network: all barcode/OEM
+// keys are resolved against the catalog already loaded by the POS.
+const barcodeIndex = computed(() => {
+  const index = new Map();
+  for (const part of props.partsList || []) {
+    const keys = [part?.barcode, part?.oem];
+    for (const key of keys) {
+      const normalized = normalizeScanCode(key);
+      if (normalized && !index.has(normalized)) index.set(normalized, part);
+    }
+  }
+  return index;
+});
+
+const findPartByScan = (code) => barcodeIndex.value.get(normalizeScanCode(code)) || null;
+
+const showScanSuccess = (part, code, quantity) => {
+  lastScan.value = {
+    status: "ok",
+    code: normalizeScanCode(code || part?.barcode || part?.oem),
+    name: part?.name || "",
+    quantity: Math.max(1, Number(quantity) || 1),
+  };
+  playScanFeedback("ok");
+};
+
+const showScanError = (code, message) => {
+  lastScan.value = {
+    status: "error",
+    code: normalizeScanCode(code),
+    message: message || localize("Código no encontrado"),
+  };
+  playScanFeedback("error");
+};
+
+const handleLineAdded = ({ part, code, quantity } = {}) => {
+  if (!part) return;
+  showScanSuccess(part, code || part.barcode || part.oem, quantity);
+};
+
+const handleScanNotFound = (code) => {
+  const message = `${localize("Código no encontrado")}: ${normalizeScanCode(code)}`;
+  showScanError(code, message);
+  showToast(message, "error");
+};
+
+const handleDuplicateError = (name) => {
+  const message = localizeTemplate("El producto {name} ya está en el carrito", { name });
+  lastScan.value = { status: "error", code: String(name || ""), message };
+  playScanFeedback("duplicate");
+  showToast(message, "error");
+};
+
 const packagingQtyFor = (part) => {
   const boxUnit = Array.isArray(part?.units)
     ? part.units.find((unit) => !unit.is_base)
@@ -1516,8 +1604,9 @@ const displayUnitLabel = (item) => {
   return base;
 };
 
-const selectAndAddToCart = (part) => {
+const selectAndAddToCart = (part, options = {}) => {
   if (part.stock <= 0) {
+    showScanError(part.oem, tExt.value.toastStockError);
     showToast(`${tExt.value.toastStockError}: ${part.oem}`, "error");
     return;
   }
@@ -1568,11 +1657,14 @@ const selectAndAddToCart = (part) => {
   deskSearchQuery.value = "";
   selectedIndex.value = 0;
   selectedCartIndex.value = existingIndex >= 0 ? existingIndex : props.cartItems.length - 1;
+  const addedItem = props.cartItems[selectedCartIndex.value];
+  showScanSuccess(part, options.scanCode || part.barcode || part.oem, addedItem?.quantity || 1);
   // 扫码/搜索加购后，光标直接落到下一张空白行，下一枪不会打进数量框。
   nextTick(() => cartTableRef.value?.focusNextEmptyCode?.());
 };
 
 const handleStockError = (part) => {
+  showScanError(part?.oem || "", tExt.value.toastStockError);
   showToast(`${tExt.value.toastStockError}: ${part?.oem || ""}`, "error");
 };
 
@@ -2641,6 +2733,89 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   }
 };
 
+const resetScanBuffer = () => {
+  scanBuffer.value = "";
+  scanLastKeyAt = 0;
+  if (scanBufferTimer) {
+    clearTimeout(scanBufferTimer);
+    scanBufferTimer = null;
+  }
+};
+
+const hasBlockingPosModal = () =>
+  Boolean(
+    checkoutModalVisible.value ||
+      historyModalVisible.value ||
+      shiftReportModalVisible.value ||
+      helpModalVisible.value ||
+      clientModalVisible.value ||
+      newClientModalVisible.value ||
+      recallModalVisible.value ||
+      recallConfirmVisible.value ||
+      refundApprovalVisible.value ||
+      belowCostModalVisible.value ||
+      priceApprovalVisible.value ||
+      exitConfirmVisible.value ||
+      checkoutSuccessVisible.value ||
+      isProcessingCheckout.value,
+  );
+
+/**
+ * Keyboard-wedge scanner capture when focus is NOT in a text field.
+ * The empty cart row remains the primary scan target; this listener only
+ * rescues scans fired while focus sits on a button/blank area, so a cashier
+ * never has to click back into the code column.
+ */
+const handleScannerKeydown = (e) => {
+  if (isMayor.value || e.defaultPrevented || e.isComposing) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (hasBlockingPosModal()) {
+    resetScanBuffer();
+    return;
+  }
+  const target = e.target;
+  const tag = String(target?.tagName || "").toUpperCase();
+  if (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target?.isContentEditable
+  ) {
+    resetScanBuffer();
+    return;
+  }
+
+  if (e.key.length === 1) {
+    if (!/^[0-9A-Za-z._-]$/.test(e.key)) return;
+    const now = Date.now();
+    if (now - scanLastKeyAt > 200) scanBuffer.value = "";
+    scanLastKeyAt = now;
+    scanBuffer.value = `${scanBuffer.value}${e.key}`.slice(0, 64);
+    e.preventDefault();
+    e.stopPropagation();
+    if (scanBufferTimer) clearTimeout(scanBufferTimer);
+    scanBufferTimer = setTimeout(resetScanBuffer, 350);
+    return;
+  }
+
+  if (e.key !== "Enter" || !scanBuffer.value) return;
+  const code = scanBuffer.value;
+  resetScanBuffer();
+  // Short buffers are ordinary keyboard activity, not a barcode.
+  if (code.length < 4) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+  const part = findPartByScan(code);
+  if (!part) {
+    const message = `${localize("Código no encontrado")}: ${code}`;
+    showScanError(code, message);
+    showToast(message, "error");
+    return;
+  }
+  selectAndAddToCart(part, { scanCode: code });
+};
+
 const handleGlobalKeydown = (e) => {
   // Mayor 由 WholesaleOrderView 自己接管键盘，避免 Detal 的 F2/F3/F9 误触。
   if (isMayor.value) return;
@@ -2847,6 +3022,7 @@ const handleGlobalKeydown = (e) => {
 };
 
 onMounted(() => {
+  window.addEventListener("keydown", handleScannerKeydown, true);
   window.addEventListener("keydown", handleGlobalKeydown);
   document.addEventListener("erp:modal-closed", markModalClosed);
   document.addEventListener("keydown", captureEscState, true);
@@ -2874,6 +3050,7 @@ watch(isMayor, (mayor) => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener("keydown", handleScannerKeydown, true);
   window.removeEventListener("keydown", handleGlobalKeydown);
   document.removeEventListener("erp:modal-closed", markModalClosed);
   document.removeEventListener("keydown", captureEscState, true);

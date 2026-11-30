@@ -10,6 +10,7 @@
     @keydown.space.prevent="$emit('space')"
     @keydown.up.prevent="$emit('up')"
     @keydown.down.prevent="$emit('down')"
+    @keydown.enter.prevent="$emit('enter')"
   />
 </template>
 
@@ -22,7 +23,7 @@ defineProps({
   placeholder: { type: String, default: "0.00" },
 });
 
-defineEmits(["update:modelValue", "space", "up", "down"]);
+defineEmits(["update:modelValue", "space", "up", "down", "enter"]);
 
 const inputEl = ref(null);
 defineExpose({

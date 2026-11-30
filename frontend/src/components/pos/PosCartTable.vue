@@ -273,6 +273,8 @@ const emit = defineEmits([
   "stock-error",
   "request-search",
   "request-checkout",
+  "line-added",
+  "scan-not-found",
 ]);
 
 const MIN_ROWS = 1;
@@ -653,6 +655,7 @@ const focusNextBlankAfter = (row) => {
 const choosePart = (part, focusMode = "next") => {
   let row = activeRow.value;
   if (!part || !row) return;
+  const scannedCode = String(row._codeQuery || row._descQuery || "").trim();
   if (Number(part.stock) <= 0) {
     emit("stock-error", part);
     return;
@@ -680,6 +683,11 @@ const choosePart = (part, focusMode = "next") => {
     commitRow(existing);
     closeSearch();
     emitSelect(existing);
+    emit("line-added", {
+      part,
+      code: scannedCode || part.barcode || part.oem,
+      quantity: existing.quantity,
+    });
     const existingIndex = displayRows.value.indexOf(existing);
     nextTick(() => {
       if (focusMode === "qty") {
@@ -696,6 +704,11 @@ const choosePart = (part, focusMode = "next") => {
   closeSearch();
   emitCart();
   emitSelect(row);
+  emit("line-added", {
+    part,
+    code: scannedCode || part.barcode || part.oem,
+    quantity: Number(row.quantity) || 1,
+  });
   const rowIndex = displayRows.value.indexOf(row);
   nextTick(() => {
     if (focusMode === "qty") {
@@ -743,7 +756,17 @@ const handleSearchKeydown = (event, row, index, field) => {
     event.stopPropagation();
     const part = searchResults.value[activeSearchIndex.value] || searchResults.value[0];
     if (part) choosePart(part, "qty");
-    else if (field === "code") focusDesc(index);
+    else if (field === "code") {
+      const code = String(row._codeQuery || "").trim();
+      if (code.length >= 4 && /^[0-9A-Za-z._-]+$/.test(code)) {
+        emit("scan-not-found", code);
+        row._codeQuery = "";
+        // Unknown scan stays on the code column, ready for the next item.
+        nextTick(() => focusCode(index));
+        return;
+      }
+      focusDesc(index);
+    }
     return;
   }
 
