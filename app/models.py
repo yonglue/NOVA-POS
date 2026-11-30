@@ -396,6 +396,10 @@ class OrderRefundRecord(SQLModel, table=True):
     refund_amount_usd: float
     returned_paid_usd: float
     reversed_debt_usd: float
+    # 实际退款渠道快照；为空时按原订单支付渠道兜底（兼容旧数据）
+    refund_method: Optional[str] = Field(default=None, max_length=50)
+    refund_reference: Optional[str] = Field(default=None, max_length=100)
+    refund_bcv_rate: Optional[float] = Field(default=None)
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     )

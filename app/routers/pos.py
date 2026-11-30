@@ -592,8 +592,24 @@ def refund_pos_order(
 
         # 2. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
         shift = shifts.get_open_shift(session, actor.username)
+        refund_method = (payload.refund_method if payload else None) or None
+        refund_reference = (payload.refund_reference if payload else None) or None
+        if refund_method:
+            refund_method = refund_method.strip()
+            if refund_method not in {"Cash_USD", "Cash_BS", "Card_POS", "Pago_Movil"}:
+                raise HTTPException(status_code=400, detail=t("REFUND_METHOD_INVALID"))
+        refund_bcv_rate = None
+        if refund_method in {"Cash_BS", "Card_POS", "Pago_Movil"}:
+            rate_snapshot = fx.get_effective_rate()
+            refund_bcv_rate = float(rate_snapshot.rate)
         pos_checkout.process_refund_transactions(
-            session, order, actor.username, shift_id=shift.id if shift else None
+            session,
+            order,
+            actor.username,
+            shift_id=shift.id if shift else None,
+            refund_method=refund_method,
+            refund_reference=refund_reference,
+            refund_bcv_rate=refund_bcv_rate,
         )
 
         session.commit()

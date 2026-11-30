@@ -462,30 +462,48 @@
     </BaseModal>
 
   </div>
-  <!-- 退货警告弹窗 (使用统一组件) -->
-  <ConfirmDialog
-    :visible="returnConfirmVisible"
-    :title="$tv('Confirmar descarga de inventario')"
-    :message="$tv('¿Está seguro de procesar la descarga de inventario?\nEl stock se revertirá y el reembolso se registrará como gasto.')"
-    :cancel-text="$tv('Cancelar')"
-    :confirm-text="$tv('Confirmar')"
-    is-danger
-    @cancel="returnConfirmVisible = false"
-    @confirm="processReturnOrder"
-  />
-
-  <!-- 退款授权弹窗：所有退单仅管理员密码可通过 -->
+  <!-- 退款授权弹窗：选择实际出款渠道；非管理员必须管理员密码 -->
   <ApprovalPasswordModal
     :visible="refundApprovalVisible"
     :title="$tv('Autorización de devolución')"
     :message="refundApprovalError || $tv('Toda devolución requiere la contraseña de administrador para continuar.')"
+    :require-password="!canRefundWithoutPin"
     :confirm-text="$tv('Autorizar devolución')"
     :cancel-text="$tv('Cancelar')"
     :loading="refundLoading"
     :error="refundApprovalError"
     @cancel="closeRefundApproval"
     @confirm="processReturnOrder"
-  />
+  >
+    <div class="space-y-3">
+      <div v-if="refundOrderTotal > 0" class="flex items-center justify-between rounded-xl border border-line bg-surface-raised px-4 py-2.5">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Monto a reembolsar') }}</span>
+        <span class="font-mono text-sm font-black text-danger">{{ formatMoney(refundOrderTotal) }}</span>
+      </div>
+      <label class="block space-y-1.5">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Forma de reembolso') }}</span>
+        <select
+          v-model="refundMethod"
+          data-testid="refund-method"
+          class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 text-sm font-semibold text-primary outline-none focus:border-accent"
+        >
+          <option value="Cash_USD">{{ $tv('Efectivo USD') }}</option>
+          <option value="Cash_BS">{{ $tv('Efectivo Bs') }}</option>
+          <option value="Card_POS">{{ $tv('Tarjeta / Punto') }}</option>
+          <option value="Pago_Movil">{{ $tv('Pago Móvil') }}</option>
+        </select>
+      </label>
+      <label v-if="refundNeedsReference" class="block space-y-1.5">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Referencia de la devolución') }}</span>
+        <input
+          v-model="refundReference"
+          data-testid="refund-reference"
+          class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 text-sm font-semibold text-primary outline-none focus:border-accent"
+          :placeholder="$tv('Opcional: número de referencia')"
+        />
+      </label>
+    </div>
+  </ApprovalPasswordModal>
 
   <!-- 低于成本价授权弹窗：店长可直接确认，收银员必须输入店长/管理员密码 -->
   <ApprovalPasswordModal
@@ -1939,9 +1957,37 @@ const refreshShiftStatus = async () => {
     shiftPendingFloat.value = false;
   }
 };
-const confirmReturnOrder = (dbId) => {
-  pendingReturnId.value = dbId;
-  returnConfirmVisible.value = true;
+const defaultRefundMethod = (order = {}) => {
+  const method = String(order.paymentMethod || "").toUpperCase();
+  const splits = order.paymentSplits || {};
+  const splitKeys = Object.keys(splits).filter((key) => Number(splits[key] || 0) > 0);
+  if (splitKeys.length === 1) {
+    const key = splitKeys[0].toLowerCase();
+    if (key === "cashbs") return "Cash_BS";
+    if (key === "cardpos") return "Card_POS";
+    if (key === "pagomovil") return "Pago_Movil";
+    if (key === "cascusd") return "Cash_USD";
+  }
+  // 挂账/赊账退款若没有明确后续回款渠道，默认现金 USD，避免误扣电子渠道。
+  if (method.includes("FIADO") || method.includes("CREDIT") || method.includes("ABONO")) {
+    return "Cash_USD";
+  }
+  if (method.includes("CASH_BS") || method.includes("EFECTIVO_BS")) return "Cash_BS";
+  if (method.includes("CARD") || method.includes("POS")) return "Card_POS";
+  if (method.includes("PAGO_MOVIL") || method.includes("PAGO MOVIL")) return "Pago_Movil";
+  return "Cash_USD";
+};
+
+const confirmReturnOrder = (order) => {
+  const orderData = order && typeof order === "object" ? order : null;
+  pendingReturnId.value = orderData?.dbId ?? order;
+  if (!pendingReturnId.value) return;
+  const source = orderData || completedOrders.value.find((item) => item.dbId === pendingReturnId.value) || {};
+  refundOrderTotal.value = Number(source.totalUsd || 0);
+  refundMethod.value = defaultRefundMethod(source);
+  refundReference.value = "";
+  refundApprovalError.value = "";
+  refundApprovalVisible.value = true;
 };
 
 const closeRefundApproval = () => {
@@ -1959,16 +2005,17 @@ const processReturnOrder = async (approvalPin = null) => {
   try {
     const res = await apiFetch(`/api/pos/orders/${dbId}/refund`, {
       method: "POST",
-      ...(approvalPin
-        ? { body: JSON.stringify({ approval_pin: approvalPin }) }
-        : {}),
+      body: JSON.stringify({
+        ...(approvalPin ? { approval_pin: approvalPin } : {}),
+        refund_method: refundMethod.value,
+        ...(refundReference.value.trim() ? { refund_reference: refundReference.value.trim() } : {}),
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       const message = formatApiError(err, res.status);
-      // 403 是后端的高额退款管理员授权线，不是普通失败。
+      // 403 是退款管理员授权线，不是普通失败。
       if (res.status === 403) {
-        returnConfirmVisible.value = false;
         refundApprovalError.value = message;
         refundApprovalVisible.value = true;
       } else if (res.status === 409) {
@@ -1978,7 +2025,6 @@ const processReturnOrder = async (approvalPin = null) => {
       }
       return; // 失败时保留弹窗，不关闭
     }
-    returnConfirmVisible.value = false;
     refundApprovalVisible.value = false;
     refundApprovalError.value = "";
     showToast("" + tExt.value.toastReturnSuccess, "success");
@@ -2087,11 +2133,17 @@ const belowCostApprovalError = ref("");
 const priceApprovalVisible = ref(false);
 const priceApprovalError = ref("");
 const priceApprovalItems = ref([]);
-const returnConfirmVisible = ref(false); // 新增：退货确认弹窗
 const pendingReturnId = ref(null);
 const refundApprovalVisible = ref(false);
 const refundApprovalError = ref("");
 const refundLoading = ref(false);
+const refundMethod = ref("Cash_USD");
+const refundReference = ref("");
+const refundOrderTotal = ref(0);
+const canRefundWithoutPin = computed(() =>
+  ["admin", "super_admin"].includes(String(props.currentUser?.role || "").toLowerCase()),
+);
+const refundNeedsReference = computed(() => ["Card_POS", "Pago_Movil"].includes(refundMethod.value));
 
 const closeBelowCostModal = () => {
   if (isSubmitting.value) return;
@@ -2504,8 +2556,8 @@ const handleGlobalKeydown = (e) => {
     } else if (recallConfirmVisible.value) {
       cancelRecallOrder();
       handled = true;
-    } else if (returnConfirmVisible.value) {
-      returnConfirmVisible.value = false;
+    } else if (refundApprovalVisible.value) {
+      closeRefundApproval();
       handled = true;
     } else if (exitConfirmVisible.value) {
       exitConfirmVisible.value = false;

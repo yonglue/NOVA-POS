@@ -155,6 +155,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '客户档案已不存在，退款已取消',
         "en": 'Client profile no longer exists, refund cancelled',
     },
+    'REFUND_METHOD_INVALID': {
+        "es": 'Método de reembolso no válido',
+        "zh": '退款渠道无效',
+        "en": 'Invalid refund method',
+    },
     'HELD_ORDER_EMPTY': {
         "es": 'El pedido en espera no puede estar vacío',
         "zh": '挂单不能为空',

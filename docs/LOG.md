@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（POS：退款实际渠道闭环）
+- **新增** `OrderRefundRecord.refund_method / refund_reference / refund_bcv_rate`，Alembic `f9a0b1c2d3e4`；旧记录为空时仍按原订单渠道兜底。
+- **行为** 退款弹窗选择实际出款渠道（现金 USD / 现金 Bs / 刷卡 / Pago Móvil），非管理员仍需管理员密码；Cierre 按实际渠道扣钱箱，不再把赊账退款一律记到 `cashUsd`。
+- **验证** 后端全量 526 passed / 4 skipped；前端 build 通过；隔离库 UI 验证收银员可见历史、退款弹窗含渠道与管理员密码。
+- **边界** 仍是整单退款；部分退货、挂单库存预占、电子支付收单对账与外部回款账本同步未在本轮处理。
+
 ## 2026-11-29（Nómina：章节收尾）
 - **状态** 定为 `DEV COMPLETE — PROD PENDING`：开发阶段功能闭环并冻结，不再新增工资功能；生产发薪/申报未签收。
 - **收尾依据** 转账试跑 18/18 PASS、全现金试跑 16/16 PASS、后端全量 524 passed / 4 skipped、前端 build 通过、Alembic HEAD `d3e4f5a6b7c8`。

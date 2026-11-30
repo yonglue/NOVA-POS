@@ -135,8 +135,11 @@ def test_debt_order_refund_reverses_client_debt(concurrent_client, concurrent_en
         ))
         s.commit()
 
-    # 3) 退款
-    res = concurrent_client.post(f"/api/pos/orders/{oid}/refund")
+    # 3) 退款：明确实际出款渠道
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={"refund_method": "Pago_Movil", "refund_reference": "PM-REF-1"},
+    )
     assert res.status_code == 200, res.text
 
     # 4) 校验：库存回滚 5→6、客户欠款 100→0、台账新增 REFUND 记录
@@ -156,6 +159,13 @@ def test_debt_order_refund_reverses_client_debt(concurrent_client, concurrent_en
         assert len(refunds) == 1
         assert refunds[0].balance_after == 6
         assert refunds[0].operator == "test_bot"
+
+        from app.models import OrderRefundRecord
+        refund_record = s.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
+        ).one()
+        assert refund_record.refund_method == "Pago_Movil"
+        assert refund_record.refund_reference == "PM-REF-1"
 
 
 def test_supplier_payment_reduces_debt_and_allocates(client, session):

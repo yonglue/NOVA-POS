@@ -627,7 +627,13 @@ def validate_and_sum_payment_splits(
 
 
 def process_refund_transactions(
-    session: Session, order: Order, created_by: str, shift_id: int | None = None
+    session: Session,
+    order: Order,
+    created_by: str,
+    shift_id: int | None = None,
+    refund_method: str | None = None,
+    refund_reference: str | None = None,
+    refund_bcv_rate: float | None = None,
 ) -> OrderRefundRecord:
     """回滚库存与客户账款，并记录全单退款。调用方负责提交事务。"""
     for item in order.items:
@@ -720,6 +726,9 @@ def process_refund_transactions(
         refund_amount_usd=float(total),
         returned_paid_usd=float(returned_paid),
         reversed_debt_usd=float(reversed_debt),
+        refund_method=refund_method,
+        refund_reference=refund_reference,
+        refund_bcv_rate=refund_bcv_rate,
         created_by=created_by,
         shift_id=shift_id,
     )

@@ -167,8 +167,10 @@ class POSOrderCreatePayload(BaseModel):
 
 
 class RefundPayload(BaseModel):
-    # 高额退款时，店长必须输入管理员密码；管理员本人操作可留空。
+    # 非管理员退款必须输入管理员密码；管理员本人操作可留空。
     approval_pin: Optional[str] = Field(default=None, max_length=100)
+    refund_method: Optional[str] = Field(default=None, max_length=50)
+    refund_reference: Optional[str] = Field(default=None, max_length=100)
 
 
 class HeldOrderCreatePayload(BaseModel):

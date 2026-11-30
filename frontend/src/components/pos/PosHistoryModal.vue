@@ -208,7 +208,7 @@
                 write-action
                 :icon="Undo2"
                 :tooltip="$tv('Devolver al inventario')"
-                @click.stop="$emit('return', order.dbId)"
+                @click.stop="$emit('return', order)"
               />
               <span
                 v-else-if="order.status === 'REFUNDED'"

@@ -24,8 +24,10 @@ from app.models import (
     Expense,
     Order,
     OrderItem,
+    OrderRefundRecord,
     _VENEZUELA_TZ,
 )
+from app.services.shift_summary import compute_period_summary
 
 
 import pytest
@@ -249,3 +251,51 @@ def test_daily_close_includes_expense_created_at_2300_in_caracas(
     assert next_day.status_code == 200, next_day.text
     assert same_day.json()["summary"]["total_expenses_usd"] == 7.0
     assert next_day.json()["summary"]["total_expenses_usd"] == 0.0
+
+
+def test_refund_record_channel_overrides_original_order_channel(session: Session):
+    """实际退款渠道优先：现金销售退到 Pago Móvil 时，不应再扣现金箱。"""
+    now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    order = Order(
+        order_no="DC-REFUND-CHANNEL",
+        client_name="C",
+        operator="U",
+        payment_method="Cash_USD",
+        total_usd=100.0,
+        total_bs=3650.0,
+        bcv_rate=36.5,
+        base_amount_usd=100.0,
+        tax_amount_usd=0.0,
+        igtf_amount_usd=0.0,
+        status="REFUNDED",
+        payment_status="PAID",
+        paid_at_sale_usd=100.0,
+        paid_amount_usd=100.0,
+        created_at=now_ve,
+    )
+    session.add(order)
+    session.flush()
+    session.add(OrderRefundRecord(
+        order_id=order.id,
+        client_id=None,
+        refund_amount_usd=100.0,
+        returned_paid_usd=100.0,
+        reversed_debt_usd=0.0,
+        refund_method="Pago_Movil",
+        refund_reference="PM-1",
+        refund_bcv_rate=36.5,
+        created_by="U",
+        created_at=now_ve,
+    ))
+    session.commit()
+
+    summary = compute_period_summary(
+        session,
+        start_ve=now_ve - timedelta(hours=1),
+        end_ve=now_ve + timedelta(hours=1),
+        fallback_rate=36.5,
+        refund_mode="refund_records",
+    )
+    channels = summary["expected_cash_drawer"]
+    assert channels["cashUsd"] == 100.0
+    assert channels["pagoMovil"] == -3650.0
