@@ -59,12 +59,30 @@
         <template #cell-salary="{ row }">
           <template v-if="row.configured">
             <p class="text-xs font-bold text-primary">{{ salaryTypeLabel(row.salary_type) }}</p>
-            <p class="text-[10px] text-muted">{{ frequencyLabel(row.pay_frequency) }}</p>
+            <p class="text-[10px] text-muted">
+              {{ row.salary_mode === 'MONTHLY' ? $tv('Mensual LOTTT') : frequencyLabel(row.pay_frequency) }}
+            </p>
           </template>
           <span v-else class="text-[11px] font-bold text-warning">{{ $tv('Sin configurar') }}</span>
         </template>
         <template #cell-base="{ row }">
-          <span v-if="row.configured" class="font-mono text-xs font-bold text-primary">{{ money(row.base_salary, row.currency) }}</span>
+          <div v-if="row.configured" class="space-y-0.5">
+            <template v-if="row.salary_mode === 'MONTHLY'">
+              <p v-if="row.monthly_base_ves > 0" class="font-mono text-xs font-bold text-primary">
+                {{ money(row.monthly_base_ves, 'VES') }}<span class="text-[10px] font-normal text-muted"> /mes</span>
+              </p>
+              <p v-if="row.monthly_base_usd > 0" class="font-mono text-xs font-bold text-primary">
+                {{ money(row.monthly_base_usd, 'USD') }}<span class="text-[10px] font-normal text-muted"> /mes</span>
+              </p>
+            </template>
+            <span v-else class="font-mono text-xs font-bold text-primary">{{ money(row.base_salary, row.currency) }}</span>
+            <p v-if="row.cestaticket_usd > 0" class="text-[10px] text-muted">
+              Cestaticket {{ money(row.cestaticket_usd, 'USD') }}
+            </p>
+            <p v-if="row.foreign_bonus_usd > 0" class="text-[10px] text-muted">
+              Bono {{ money(row.foreign_bonus_usd, 'USD') }}{{ row.bonus_is_salarial ? ' · salarial' : ' · no salarial' }}
+            </p>
+          </div>
           <span v-else class="text-muted">—</span>
         </template>
         <template #cell-payment="{ row }">
@@ -108,13 +126,46 @@
         <div class="grid grid-cols-2 gap-4">
           <BaseSelect v-model="form.salary_type" :options="salaryTypeOptions" :label="$tv('Tipo de salario')" />
           <BaseSelect v-model="form.pay_frequency" :options="frequencyOptions" :label="$tv('Frecuencia de pago')" />
-          <BaseInput v-model="form.base_salary" type="number" :label="$tv('Monto base por período')" />
+          <BaseSelect v-model="form.salary_mode" :options="salaryModeOptions" :label="$tv('Modo de cálculo')" />
           <BaseSelect v-model="form.currency" :options="currencyOptions" :label="$tv('Moneda')" />
+          <BaseInput
+            v-if="form.salary_mode === 'PERIOD'"
+            v-model="form.base_salary"
+            type="number"
+            :label="$tv('Monto base por período')"
+          />
         </div>
 
         <p class="text-[11px] text-muted -mt-2">
-          {{ $tv('El monto base se copia a cada período; luego puedes ajustarlo en el detalle.') }}
+          <template v-if="form.salary_mode === 'PERIOD'">
+            {{ $tv('El monto base se copia a cada período; luego puedes ajustarlo en el detalle.') }}
+          </template>
+          <template v-else>
+            {{ $tv('Salario mensual LOTTT: el motor lo divide según los días del período.') }}
+          </template>
         </p>
+
+        <div v-if="form.salary_mode === 'MONTHLY'" class="rounded-lg border border-line p-4 space-y-3">
+          <div>
+            <h4 class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv('Salario mensual y conceptos') }}</h4>
+            <p class="text-[11px] text-muted mt-0.5">
+              {{ $tv('Cestaticket y bono no salarial no entran en IVSS/RPE/FAOV; el bono salarial sí.') }}
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <BaseInput v-model="form.monthly_base_ves" type="number" :label="$tv('Salario mensual VES')" />
+            <BaseInput v-model="form.monthly_base_usd" type="number" :label="$tv('Salario mensual USD')" />
+            <BaseInput v-model="form.cestaticket_usd" type="number" :label="$tv('Cestaticket mensual USD')" />
+            <BaseInput v-model="form.foreign_bonus_usd" type="number" :label="$tv('Bono no salarial USD')" />
+            <BaseInput v-model="form.utilidades_days" type="number" :label="$tv('Días utilidades')" />
+            <BaseInput v-model="form.vacation_days" type="number" :label="$tv('Días vacaciones')" />
+            <BaseInput v-model="form.vacation_bonus_days" type="number" :label="$tv('Días bono vacacional')" />
+          </div>
+          <label class="flex items-center gap-2 text-xs font-semibold text-secondary cursor-pointer">
+            <input v-model="form.bonus_is_salarial" type="checkbox" class="h-4 w-4 rounded border-line text-accent" />
+            {{ $tv('El bono USD tiene carácter salarial') }}
+          </label>
+        </div>
 
         <div class="grid grid-cols-2 gap-4">
           <BaseInput v-model="form.effective_from" type="date" :label="$tv('Vigencia desde')" />
@@ -210,6 +261,10 @@ const salaryTypeOptions = [
   { value: "DAILY", label: localize("Diario") },
   { value: "HOURLY", label: localize("Por hora") },
 ];
+const salaryModeOptions = [
+  { value: "MONTHLY", label: localize("Mensual LOTTT") },
+  { value: "PERIOD", label: localize("Monto por período") },
+];
 const frequencyOptions = [
   { value: "MONTHLY", label: localize("Mensual") },
   { value: "BIWEEKLY", label: localize("Quincenal") },
@@ -222,6 +277,15 @@ const currencyOptions = [
 
 const form = ref({
   salary_type: "MONTHLY",
+  salary_mode: "PERIOD",
+  monthly_base_ves: 0,
+  monthly_base_usd: 0,
+  cestaticket_usd: 0,
+  foreign_bonus_usd: 0,
+  bonus_is_salarial: false,
+  utilidades_days: 30,
+  vacation_days: 15,
+  vacation_bonus_days: 15,
   base_salary: 0,
   currency: "USD",
   pay_frequency: "MONTHLY",
@@ -277,6 +341,15 @@ const openEdit = (row) => {
   editing.value = row;
   form.value = {
     salary_type: row.salary_type || "MONTHLY",
+    salary_mode: row.salary_mode || "PERIOD",
+    monthly_base_ves: Number(row.monthly_base_ves) || 0,
+    monthly_base_usd: Number(row.monthly_base_usd) || 0,
+    cestaticket_usd: Number(row.cestaticket_usd) || 0,
+    foreign_bonus_usd: Number(row.foreign_bonus_usd) || 0,
+    bonus_is_salarial: Boolean(row.bonus_is_salarial),
+    utilidades_days: Number(row.utilidades_days) || 30,
+    vacation_days: Number(row.vacation_days) || 15,
+    vacation_bonus_days: Number(row.vacation_bonus_days) || 15,
     base_salary: Number(row.base_salary) || 0,
     currency: row.currency || "USD",
     pay_frequency: row.pay_frequency || "MONTHLY",
@@ -305,6 +378,13 @@ const saveProfile = async () => {
       body: JSON.stringify({
         ...form.value,
         base_salary: Number(form.value.base_salary) || 0,
+        monthly_base_ves: Number(form.value.monthly_base_ves) || 0,
+        monthly_base_usd: Number(form.value.monthly_base_usd) || 0,
+        cestaticket_usd: Number(form.value.cestaticket_usd) || 0,
+        foreign_bonus_usd: Number(form.value.foreign_bonus_usd) || 0,
+        utilidades_days: Number(form.value.utilidades_days) || 0,
+        vacation_days: Number(form.value.vacation_days) || 0,
+        vacation_bonus_days: Number(form.value.vacation_bonus_days) || 0,
         effective_from: form.value.effective_from || null,
         effective_to: form.value.effective_to || null,
         payment_method: form.value.payment_method || null,

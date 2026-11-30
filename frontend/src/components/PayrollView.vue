@@ -29,8 +29,28 @@
       </p>
     </div>
 
+    <PayrollAdvancesView
+      v-if="viewMode === 'advances'"
+      :can-manage="canManage"
+      @changed="fetchPeriods"
+    />
+
+    <PayrollBenefitsView
+      v-else-if="viewMode === 'benefits'"
+      :can-manage="canManage"
+      @changed="fetchPeriods"
+    />
+
+    <PayrollSettlementsView
+      v-else-if="viewMode === 'settlements'"
+      :can-manage="canManage"
+      :can-approve="canApprove"
+      :can-pay="canPay"
+      @changed="fetchPeriods"
+    />
+
     <PayrollProfilesView
-      v-if="viewMode === 'profiles'"
+      v-else-if="viewMode === 'profiles'"
       :can-manage="canManage"
       @changed="fetchPeriods"
       @manage-employees="switchView('employees')"
@@ -48,6 +68,8 @@
       :can-manage="canManage"
       @changed="fetchPeriods"
     />
+
+    <PayrollParametersView v-else-if="viewMode === 'parameters'" />
 
     <template v-else>
       <!-- 期间列表 -->
@@ -134,6 +156,21 @@
               @click="downloadPdf"
             >PDF</AppButton>
             <AppButton
+              variant="secondary"
+              size="sm"
+              :icon="FileText"
+              data-testid="payroll-bank-txt-ves"
+              @click="downloadBankTxt('VES')"
+            >TXT Bs</AppButton>
+            <AppButton
+              v-if="Number(selectedPeriod.total_net_usd || 0) > 0"
+              variant="secondary"
+              size="sm"
+              :icon="FileText"
+              data-testid="payroll-bank-txt-usd"
+              @click="downloadBankTxt('USD')"
+            >TXT USD</AppButton>
+            <AppButton
               v-if="canApprove && selectedPeriod.status === 'DRAFT'"
               variant="primary"
               size="sm"
@@ -166,7 +203,12 @@
 
         <div class="px-6 py-5">
           <div class="flex items-center justify-between pb-3">
-            <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">{{ $tv('Detalle por empleado') }}</h4>
+            <div class="flex items-center gap-3">
+              <h4 class="text-[10px] font-black text-primary uppercase tracking-wider">{{ $tv('Detalle por empleado') }}</h4>
+              <span v-if="isLegalPeriod" class="text-[10px] font-bold text-accent">
+                {{ $tv('LOTTT: base/bono bloqueados; ajusta el perfil y crea otro período') }}
+              </span>
+            </div>
             <span v-if="dirty" class="text-[11px] font-bold text-warning">{{ $tv('Cambios sin guardar') }}</span>
             <span v-else-if="selectedPeriod.status === 'APPROVED'" class="text-[11px] font-bold text-accent flex items-center gap-1">
               <Lock :size="12" />
@@ -200,6 +242,26 @@
                   <td class="py-2 pr-3">
                     <p class="font-bold text-primary">{{ row.employee_name || row.staff_full_name || row.staff_username }}</p>
                     <p class="text-[10px] font-mono text-muted">{{ row.employee_code || row.staff_username }}</p>
+                    <div class="mt-1 flex items-center gap-2">
+                      <button
+                        type="button"
+                        class="text-[10px] font-bold text-muted hover:underline"
+                        :data-testid="`payroll-payslip-${row.id}`"
+                        @click.stop="downloadPayslip(row)"
+                      >{{ $tv('Recibo A4') }}</button>
+                      <button
+                        type="button"
+                        class="text-[10px] font-bold text-muted hover:underline"
+                        :data-testid="`payroll-payslip80-${row.id}`"
+                        @click.stop="downloadPayslip80(row)"
+                      >{{ $tv('Recibo 80mm') }}</button>
+                      <button
+                        type="button"
+                        class="text-[10px] text-muted hover:underline"
+                        :data-testid="`payroll-payslip-issues-${row.id}`"
+                        @click.stop="openPayslipHistory(row)"
+                      >{{ $tv('Recibos') }}</button>
+                    </div>
                   </td>
                   <td class="py-2 px-2">
                     <BaseInput v-model="row.base_salary" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
@@ -220,7 +282,18 @@
                     {{ money(companyCostOf(row), row.currency) }}
                   </td>
                   <td class="py-2 px-2 text-right font-mono font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
-                    {{ money(netOf(row), row.currency) }}
+                    {{ money(netOf(row), isLegalPeriod ? 'VES' : row.currency) }}
+                    <span v-if="isLegalPeriod && Number(row.net_usd || 0) > 0" class="block text-[10px] text-muted font-normal">
+                      {{ money(row.net_usd, 'USD') }}
+                    </span>
+                    <span
+                      v-if="Number(row.advance_deduction_ves || 0) > 0 || Number(row.advance_deduction_usd || 0) > 0"
+                      class="block text-[10px] text-warning font-normal"
+                    >
+                      {{ $tv('Anticipo') }}:
+                      <template v-if="Number(row.advance_deduction_ves || 0) > 0">{{ money(row.advance_deduction_ves, 'VES') }}</template>
+                      <template v-if="Number(row.advance_deduction_usd || 0) > 0"> {{ money(row.advance_deduction_usd, 'USD') }}</template>
+                    </span>
                   </td>
                   <td class="py-2 px-2">
                     <BaseSelect
@@ -241,31 +314,45 @@
                     />
                   </td>
                   <td class="py-2 px-2">
-                    <div v-if="row.payment_status === 'PAID'" class="space-y-1">
-                      <span class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-success-soft text-success border-success/40">
-                        {{ $tv('Pagado') }}
-                      </span>
-                      <p class="text-[10px] text-muted font-mono">{{ row.payment_reference || '—' }} · {{ row.paid_by || '—' }}</p>
-                    </div>
-                    <div v-else-if="selectedPeriod.status === 'APPROVED'" class="flex flex-wrap items-center gap-1.5">
-                      <span
-                        class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
-                        :class="row.payment_status === 'PARTIAL' ? 'bg-accent-soft text-accent border-accent/30' : 'bg-warning-soft text-warning border-warning/40'"
-                      >{{ row.payment_status === 'PARTIAL' ? $tv('Parcial') : $tv('Pendiente') }}</span>
-                      <p class="text-[10px] text-muted font-mono">
+                    <div class="space-y-1.5">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span
+                          v-if="row.payment_status === 'PAID'"
+                          class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-success-soft text-success border-success/40"
+                        >{{ $tv('Pagado') }}</span>
+                        <span
+                          v-else
+                          class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
+                          :class="row.payment_status === 'PARTIAL' ? 'bg-accent-soft text-accent border-accent/30' : 'bg-warning-soft text-warning border-warning/40'"
+                        >{{ row.payment_status === 'PARTIAL' ? $tv('Parcial') : $tv('Pendiente') }}</span>
+                        <button
+                          v-if="(row.payments || []).length > 0"
+                          type="button"
+                          class="text-[10px] font-bold text-muted hover:underline"
+                          :data-testid="`payroll-payments-${row.id}`"
+                          @click.stop="openPaymentHistory(row)"
+                        >{{ $tv('Pagos') }}</button>
+                      </div>
+                      <p v-if="row.payment_status === 'PAID'" class="text-[10px] text-muted font-mono">
+                        {{ row.payment_reference || '—' }} · {{ row.paid_by || '—' }}
+                      </p>
+                      <div v-if="isLegalPeriod && row.payment_status !== 'PAID'" class="text-[10px] text-muted font-mono space-y-0.5">
+                        <p v-if="remainingOf(row, 'VES') > 0">{{ $tv('Saldo VES') }}: {{ money(remainingOf(row, 'VES'), 'VES') }}</p>
+                        <p v-if="remainingOf(row, 'USD') > 0">{{ $tv('Saldo USD') }}: {{ money(remainingOf(row, 'USD'), 'USD') }}</p>
+                      </div>
+                      <p v-else-if="row.payment_status !== 'PAID'" class="text-[10px] text-muted font-mono">
                         {{ $tv('Saldo') }}: {{ money(remainingOf(row), row.currency) }}
                       </p>
                       <AppButton
-                        v-if="canPay"
+                        v-if="canPay && selectedPeriod.status === 'APPROVED' && hasRemaining(row)"
                         variant="success"
                         size="xs"
                         :icon="Banknote"
                         write-action
                         :data-testid="`payroll-pay-${row.id}`"
                         @click.stop="openPayment(row)"
-                      >{{ $tv('Pagar saldo') }}</AppButton>
+                      >{{ $tv('Registrar pago') }}</AppButton>
                     </div>
-                    <span v-else class="text-muted">—</span>
                   </td>
                 </tr>
                 <tr v-if="items.length === 0">
@@ -463,26 +550,34 @@
           <div class="grid grid-cols-3 gap-2 mt-2 text-[11px] font-mono">
             <div>
               <p class="text-muted">{{ $tv('Neto') }}</p>
-              <p class="font-bold text-primary">{{ money(paymentRow.net_salary, paymentRow.currency) }}</p>
+              <p class="font-bold text-primary">{{ money(paymentNet, paymentCurrency) }}</p>
             </div>
             <div>
               <p class="text-muted">{{ $tv('Pagado') }}</p>
-              <p class="font-bold text-success">{{ money(paymentRow.paid_amount || 0, paymentRow.currency) }}</p>
+              <p class="font-bold text-success">{{ money(paymentPaid, paymentCurrency) }}</p>
             </div>
             <div>
               <p class="text-muted">{{ $tv('Saldo') }}</p>
-              <p class="font-bold text-warning">{{ money(remainingOf(paymentRow), paymentRow.currency) }}</p>
+              <p class="font-bold text-warning">{{ money(paymentRemaining, paymentCurrency) }}</p>
             </div>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
+          <BaseSelect
+            v-if="isLegalPeriod"
+            v-model="paymentCurrency"
+            :options="paymentCurrencyOptions"
+            :label="$tv('Moneda del pago')"
+            data-testid="payroll-payment-currency"
+            @update:modelValue="onPaymentCurrencyChange"
+          />
           <BaseInput
             v-model="paymentAmount"
             type="number"
             :label="$tv('Monto a pagar')"
             data-testid="payroll-payment-amount"
           />
-          <div data-testid="payroll-payment-method">
+          <div :class="isLegalPeriod ? 'col-span-2' : ''" data-testid="payroll-payment-method">
             <BaseSelect
               v-model="paymentMethod"
               :options="paymentMethodOptions"
@@ -516,6 +611,158 @@
         </div>
       </template>
     </BaseModal>
+
+    <BaseModal
+      :visible="historyVisible"
+      :title="$tv('Pagos del empleado')"
+      size="md"
+      @close="historyVisible = false"
+    >
+      <div v-if="historyRow" class="space-y-3">
+        <p class="text-xs text-muted">
+          {{ historyRow.employee_name || historyRow.staff_full_name || historyRow.staff_username }} ·
+          {{ money(netOf(historyRow), isLegalPeriod ? 'VES' : historyRow.currency) }}
+        </p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] min-w-[520px]">
+            <thead>
+              <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
+                <th class="text-left py-2 pr-2 font-black">{{ $tv('Fecha') }}</th>
+                <th class="text-right py-2 px-2 font-black">{{ $tv('Monto') }}</th>
+                <th class="text-left py-2 px-2 font-black">{{ $tv('Forma') }}</th>
+                <th class="text-left py-2 px-2 font-black">{{ $tv('Estado') }}</th>
+                <th class="text-right py-2 pl-2 font-black"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="payment in historyRow.payments || []"
+                :key="payment.id"
+                class="border-b border-line/60 align-top"
+              >
+                <td class="py-2 pr-2 font-mono text-muted">{{ payment.paid_at || '—' }}</td>
+                <td class="py-2 px-2 text-right font-mono font-bold text-primary">
+                  {{ money(payment.amount, payment.currency) }}
+                </td>
+                <td class="py-2 px-2">
+                  <p class="font-bold text-secondary">{{ paymentMethodLabel(payment.payment_method) }}</p>
+                  <p class="text-[10px] font-mono text-muted">{{ payment.reference || '—' }}</p>
+                </td>
+                <td class="py-2 px-2">
+                  <span
+                    class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
+                    :class="payment.status === 'ACTIVE' ? 'bg-success-soft text-success border-success/40' : 'bg-surface-muted text-muted border-line'"
+                  >{{ payment.status === 'ACTIVE' ? $tv('Activo') : $tv('Reversado') }}</span>
+                  <p v-if="payment.status !== 'ACTIVE'" class="text-[10px] text-muted mt-1 max-w-[180px]">
+                    {{ payment.reversal_reason }}
+                  </p>
+                </td>
+                <td class="py-2 pl-2 text-right">
+                  <button
+                    v-if="canPay && payment.status === 'ACTIVE'"
+                    type="button"
+                    class="text-[10px] font-bold text-danger hover:underline"
+                    @click="openPaymentReversal(payment)"
+                  >{{ $tv('Reversar') }}</button>
+                </td>
+              </tr>
+              <tr v-if="!(historyRow.payments || []).length">
+                <td colspan="5" class="py-6 text-center text-muted">{{ $tv('Sin pagos registrados') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-end w-full">
+          <AppButton variant="secondary" size="sm" @click="historyVisible = false">{{ $tv('Cerrar') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <BaseModal
+      :visible="payslipHistoryVisible"
+      :title="$tv('Recibos emitidos')"
+      size="md"
+      @close="payslipHistoryVisible = false"
+    >
+      <div v-if="payslipHistoryRow" class="space-y-3" data-testid="payslip-issues-modal">
+        <p class="text-xs text-muted">
+          {{ payslipHistoryRow.employee_name || payslipHistoryRow.staff_full_name || payslipHistoryRow.staff_username }} ·
+          {{ payslipHistoryRow.employee_code || '—' }} · {{ $tv('A4 original + copia') }}
+        </p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] min-w-[560px]">
+            <thead>
+              <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
+                <th class="text-right py-2 pr-2 font-black">#</th>
+                <th class="text-left py-2 px-2 font-black">{{ $tv('Fecha') }}</th>
+                <th class="text-left py-2 px-2 font-black">{{ $tv('Documento') }}</th>
+                <th class="text-left py-2 px-2 font-black">{{ $tv('Operador') }}</th>
+                <th class="text-left py-2 pl-2 font-black">SHA256</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="issue in payslipIssues" :key="issue.id" class="border-b border-line/60">
+                <td class="py-2 pr-2 text-right font-mono font-bold text-primary">{{ issue.copy_no }}</td>
+                <td class="py-2 px-2 font-mono text-muted">{{ issue.issued_at }}</td>
+                <td class="py-2 px-2 font-mono text-secondary">{{ issue.doc_no }}</td>
+                <td class="py-2 px-2">{{ issue.issued_by || '—' }}</td>
+                <td class="py-2 pl-2 font-mono text-[10px] text-muted" :title="issue.pdf_sha256">
+                  {{ (issue.pdf_sha256 || '').slice(0, 12) }}…
+                </td>
+              </tr>
+              <tr v-if="!payslipHistoryBusy && !payslipIssues.length">
+                <td colspan="5" class="py-6 text-center text-muted">{{ $tv('Sin recibos emitidos') }}</td>
+              </tr>
+              <tr v-if="payslipHistoryBusy">
+                <td colspan="5" class="py-6 text-center text-muted">{{ $tv('Cargando...') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="text-[10px] text-muted">
+          {{ $tv('Cada descarga genera un recibo completo: ORIGINAL del trabajador y COPIA de la empresa. El SHA256 permite verificar el archivo entregado.') }}
+        </p>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-end w-full">
+          <AppButton variant="secondary" size="sm" @click="payslipHistoryVisible = false">{{ $tv('Cerrar') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
+
+    <BaseModal
+      :visible="reverseVisible"
+      :title="$tv('Reversar pago')"
+      size="sm"
+      @close="reverseVisible = false"
+    >
+      <div v-if="reverseTarget" class="space-y-3">
+        <p class="text-xs text-muted">
+          {{ reverseTarget.paid_at }} · {{ money(reverseTarget.amount, reverseTarget.currency) }} ·
+          {{ paymentMethodLabel(reverseTarget.payment_method) }}
+        </p>
+        <BaseInput v-model="reverseReason" :label="$tv('Motivo de reversión')" />
+        <p v-if="reverseTarget.affects_cash" class="rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-[11px] text-warning">
+          {{ $tv('Este pago salió de caja; al reversarlo sale del resumen de caja y cierre. No se crea un movimiento nuevo.') }}
+        </p>
+        <p v-else class="text-[11px] text-muted">
+          {{ $tv('El saldo del empleado y el estado del período se recalculan con los pagos activos.') }}
+        </p>
+      </div>
+      <template #footer>
+        <div class="flex items-center justify-end gap-3 w-full">
+          <AppButton variant="secondary" size="sm" @click="reverseVisible = false">{{ $tv('Cancelar') }}</AppButton>
+          <AppButton
+            variant="danger"
+            size="sm"
+            :loading="reverseBusy"
+            @click="submitPaymentReversal"
+          >{{ $tv('Confirmar reversión') }}</AppButton>
+        </div>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -527,18 +774,24 @@ import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import PayrollProfilesView from "./PayrollProfilesView.vue";
+import PayrollAdvancesView from "./PayrollAdvancesView.vue";
+import PayrollBenefitsView from "./PayrollBenefitsView.vue";
+import PayrollSettlementsView from "./PayrollSettlementsView.vue";
 import EmployeesView from "./EmployeesView.vue";
 import PayrollConceptsView from "./PayrollConceptsView.vue";
+import PayrollParametersView from "./PayrollParametersView.vue";
 import {
   Wallet,
   Plus,
   FileDown,
+  FileText,
   CheckCircle2,
   RotateCcw,
   Save,
   ChevronRight,
   Lock,
   Banknote,
+  History,
   UserCog,
 } from "lucide-vue-next";
 import { ref, computed, onMounted, watch } from "vue";
@@ -562,13 +815,17 @@ const canManageUsers = computed(() => hasPermission("users:manage"));
 
 const payrollTabs = computed(() => [
   { value: "periods", label: localize("Períodos"), testId: "payroll-tab-periods" },
+  { value: "advances", label: localize("Anticipos"), testId: "payroll-tab-advances" },
+  { value: "benefits", label: localize("Prestaciones"), testId: "payroll-tab-benefits" },
+  { value: "settlements", label: localize("Liquidación"), testId: "payroll-tab-settlements" },
   { value: "profiles", label: localize("Perfiles salariales"), testId: "payroll-tab-profiles" },
   { value: "employees", label: localize("Empleados"), testId: "payroll-tab-employees" },
   { value: "concepts", label: localize("Conceptos"), testId: "payroll-tab-concepts" },
+  { value: "parameters", label: localize("Parámetros"), testId: "payroll-tab-parameters" },
 ]);
 
 const viewMode = ref(
-  ["periods", "profiles", "employees", "concepts"].includes(props.initialTab)
+  ["periods", "advances", "benefits", "settlements", "profiles", "employees", "concepts", "parameters"].includes(props.initialTab)
     ? props.initialTab
     : "periods",
 );
@@ -586,8 +843,19 @@ const paymentVisible = ref(false);
 const paymentRow = ref(null);
 const paymentReference = ref("");
 const paymentAmount = ref(0);
+const paymentCurrency = ref("VES");
 const paymentMethod = ref("");
 const paymentBusy = ref(false);
+const historyVisible = ref(false);
+const historyRow = ref(null);
+const payslipHistoryVisible = ref(false);
+const payslipHistoryRow = ref(null);
+const payslipIssues = ref([]);
+const payslipHistoryBusy = ref(false);
+const reverseVisible = ref(false);
+const reverseTarget = ref(null);
+const reverseReason = ref("");
+const reverseBusy = ref(false);
 const profileOptions = ref([]);
 const profileOptionsLoading = ref(false);
 const profileSelectionInitialized = ref(false);
@@ -641,7 +909,8 @@ const salaryTypeLabel = (value) =>
     HOURLY: localize("Por hora"),
   })[value] || value || "—";
 
-const editable = computed(() => canManage.value && selectedPeriod.value?.status === "DRAFT");
+const isLegalPeriod = computed(() => selectedPeriod.value?.calculation_mode === "VE_LEGAL");
+const editable = computed(() => canManage.value && selectedPeriod.value?.status === "DRAFT" && !isLegalPeriod.value);
 
 const statusLabel = (status) =>
   ({
@@ -680,10 +949,13 @@ const money = (value, currency = "USD") => {
 const legalDeductionsOf = (row) =>
   Math.max(Number(row.deductions || 0) - Number(row.manual_deductions || 0), 0);
 const companyCostOf = (row) =>
-  Number(row.total_cost || 0) > 0
-    ? Number(row.total_cost)
-    : Number(row.base_salary || 0) + Number(row.bonus || 0) + Number(row.employer_contributions || 0);
+  isLegalPeriod.value
+    ? Number(row.employer_cost_ves || row.total_cost || 0)
+    : Number(row.total_cost || 0) > 0
+      ? Number(row.total_cost)
+      : Number(row.base_salary || 0) + Number(row.bonus || 0) + Number(row.employer_contributions || 0);
 const netOf = (row) => {
+  if (isLegalPeriod.value) return Number(row.net_ves || 0);
   const base = Number(row.base_salary) || 0;
   const bonus = Number(row.bonus) || 0;
   const deductions = Number(row.deductions) || 0;
@@ -696,6 +968,17 @@ const totals = computed(() => {
   const usd = { base: 0, bonus: 0, deductions: 0, manual: 0, employer: 0, cost: 0, net: 0 };
   const ves = { base: 0, bonus: 0, deductions: 0, manual: 0, employer: 0, cost: 0, net: 0 };
   for (const row of items.value) {
+    if (isLegalPeriod.value) {
+      ves.base += Number(row.base_salary) || 0;
+      ves.bonus += Number(row.bonus) || 0;
+      ves.deductions += Number(row.deductions) || 0;
+      ves.manual += Number(row.manual_deductions) || 0;
+      ves.employer += Number(row.employer_contributions) || 0;
+      ves.cost += companyCostOf(row);
+      ves.net += Number(row.net_ves) || 0;
+      usd.net += Number(row.net_usd) || 0;
+      continue;
+    }
     const bucket = String(row.currency).toUpperCase() === "VES" ? ves : usd;
     bucket.base += Number(row.base_salary) || 0;
     bucket.bonus += Number(row.bonus) || 0;
@@ -977,11 +1260,22 @@ const submitReopen = async () => {
   }
 };
 
-const remainingOf = (row) => {
+const remainingOf = (row, currency = null) => {
   if (!row) return 0;
+  if (isLegalPeriod.value) {
+    const cur = String(currency || paymentCurrency.value || "VES").toUpperCase();
+    if (cur === "USD") {
+      return Math.max(Number(row.remaining_usd ?? (Number(row.net_usd || 0) - Number(row.paid_usd || 0))), 0);
+    }
+    return Math.max(Number(row.remaining_ves ?? (Number(row.net_ves || 0) - Number(row.paid_ves || 0))), 0);
+  }
   if (row.remaining_amount !== undefined && row.remaining_amount !== null) return Number(row.remaining_amount);
   return Math.max(Number(row.net_salary || 0) - Number(row.paid_amount || 0), 0);
 };
+const hasRemaining = (row) =>
+  isLegalPeriod.value
+    ? remainingOf(row, "VES") > 0 || remainingOf(row, "USD") > 0
+    : remainingOf(row) > 0;
 const normalizePaymentMethod = (value, currency) => {
   const method = String(value || "").trim().toUpperCase();
   if (["EFECTIVO", "CASH", "CASH_USD", "CASH_BS"].includes(method)) {
@@ -992,8 +1286,9 @@ const normalizePaymentMethod = (value, currency) => {
   if (["TARJETA", "CARD", "PUNTO"].includes(method)) return "CARD";
   return method;
 };
-const paymentOptionsFor = (row) => {
-  const cash = String(row?.currency || "USD").toUpperCase() === "VES" ? "CASH_BS" : "CASH_USD";
+const paymentOptionsFor = (row, currency = null) => {
+  const cur = String(currency || paymentCurrency.value || row?.currency || "USD").toUpperCase();
+  const cash = cur === "VES" ? "CASH_BS" : "CASH_USD";
   return [
     { value: cash, label: localize("Efectivo") },
     { value: "TRANSFER", label: localize("Transferencia") },
@@ -1003,13 +1298,45 @@ const paymentOptionsFor = (row) => {
     { value: "USDT", label: "USDT" },
   ];
 };
-const paymentMethodOptions = computed(() => paymentOptionsFor(paymentRow.value));
+const paymentCurrencyOptions = computed(() => {
+  const options = [];
+  if (remainingOf(paymentRow.value, "VES") > 0) options.push({ value: "VES", label: "VES" });
+  if (remainingOf(paymentRow.value, "USD") > 0) options.push({ value: "USD", label: "USD" });
+  return options.length ? options : [{ value: "VES", label: "VES" }];
+});
+const paymentNet = computed(() => {
+  const row = paymentRow.value;
+  if (!row) return 0;
+  return isLegalPeriod.value
+    ? Number((paymentCurrency.value === "USD" ? row.net_usd : row.net_ves) || 0)
+    : Number(row.net_salary || 0);
+});
+const paymentPaid = computed(() => {
+  const row = paymentRow.value;
+  if (!row) return 0;
+  return isLegalPeriod.value
+    ? Number((paymentCurrency.value === "USD" ? row.paid_usd : row.paid_ves) || 0)
+    : Number(row.paid_amount || 0);
+});
+const paymentRemaining = computed(() => remainingOf(paymentRow.value, paymentCurrency.value));
+const paymentMethodOptions = computed(() => paymentOptionsFor(paymentRow.value, paymentCurrency.value));
 const paymentMethodIsCash = computed(() => ["CASH_USD", "CASH_BS"].includes(String(paymentMethod.value || "")));
+const onPaymentCurrencyChange = () => {
+  paymentAmount.value = remainingOf(paymentRow.value, paymentCurrency.value);
+  paymentMethod.value =
+    normalizePaymentMethod(paymentMethod.value, paymentCurrency.value) ||
+    paymentOptionsFor(paymentRow.value, paymentCurrency.value)[0].value;
+};
 const openPayment = (row) => {
   paymentRow.value = row;
   paymentReference.value = "";
-  paymentAmount.value = remainingOf(row);
-  paymentMethod.value = normalizePaymentMethod(row.payment_method, row.currency) || paymentMethodOptions.value[0].value;
+  if (isLegalPeriod.value) {
+    paymentCurrency.value = remainingOf(row, "VES") > 0 ? "VES" : "USD";
+  } else {
+    paymentCurrency.value = String(row.currency || "USD").toUpperCase();
+  }
+  paymentAmount.value = remainingOf(row, paymentCurrency.value);
+  paymentMethod.value = normalizePaymentMethod(row.payment_method, paymentCurrency.value) || paymentMethodOptions.value[0].value;
   paymentVisible.value = true;
 };
 
@@ -1020,8 +1347,8 @@ const submitPayment = async () => {
     showToast(localize("El monto del pago debe ser mayor que cero"), "error");
     return;
   }
-  if (amount > remainingOf(paymentRow.value) + 0.009) {
-    showToast(localize("El monto supera el saldo pendiente"), "error");
+  if (amount > remainingOf(paymentRow.value, paymentCurrency.value) + 0.009) {
+    showToast(`${localize("El monto supera el saldo pendiente")} (${paymentCurrency.value})`, "error");
     return;
   }
   if (!String(paymentMethod.value || "").trim()) {
@@ -1038,6 +1365,7 @@ const submitPayment = async () => {
         body: JSON.stringify({
           reference: paymentReference.value.trim() || null,
           amount: Number(paymentAmount.value) || 0,
+          currency: isLegalPeriod.value ? paymentCurrency.value : null,
           payment_method: paymentMethod.value.trim() || null,
         }),
       },
@@ -1052,6 +1380,145 @@ const submitPayment = async () => {
     showToast(String(e.message || e), "error");
   } finally {
     paymentBusy.value = false;
+  }
+};
+
+const paymentMethodLabel = (method) => ({
+  TRANSFER: localize("Transferencia"),
+  CASH_USD: localize("Efectivo USD"),
+  CASH_BS: localize("Efectivo Bs"),
+  PAGO_MOVIL: localize("Pago móvil"),
+  CARD: localize("Punto de venta"),
+  ZELLE: "Zelle",
+  USDT: "USDT",
+})[method] || method || "—";
+
+const openPaymentHistory = (row) => {
+  historyRow.value = row;
+  historyVisible.value = true;
+};
+
+const openPaymentReversal = (payment) => {
+  reverseTarget.value = payment;
+  reverseReason.value = "";
+  reverseVisible.value = true;
+};
+
+const submitPaymentReversal = async () => {
+  if (!selectedPeriod.value || !historyRow.value || !reverseTarget.value || reverseBusy.value) return;
+  if (!reverseReason.value.trim()) {
+    showToast(localize("Indica el motivo de reversión"), "error");
+    return;
+  }
+  reverseBusy.value = true;
+  try {
+    const periodId = selectedPeriod.value.id;
+    const rowId = historyRow.value.id;
+    const paymentId = reverseTarget.value.id;
+    const res = await apiFetch(
+      `/api/payroll/periods/${periodId}/items/${rowId}/payments/${paymentId}/reverse`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason: reverseReason.value.trim() }),
+      },
+    );
+    if (!res.ok) throw new Error(await readApiError(res));
+    reverseVisible.value = false;
+    historyVisible.value = false;
+    await fetchPeriods();
+    selectedId.value = periodId;
+    await loadDetail(periodId);
+    showToast(localize("Pago reversado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  } finally {
+    reverseBusy.value = false;
+  }
+};
+
+const downloadPayslip = async (row) => {
+  if (!selectedPeriod.value || !row) return;
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}/items/${row.id}/payslip`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `recibo_${row.employee_code || row.staff_username || row.id}_${selectedPeriod.value.period_start}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+    const copyNo = res.headers.get("x-payslip-copy");
+    showToast(copyNo ? localize("Recibo A4 generado") + ` #${copyNo}` : localize("Recibo A4 generado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+const downloadPayslip80 = async (row) => {
+  if (!selectedPeriod.value || !row) return;
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}/items/${row.id}/payslip80`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `recibo80_${row.employee_code || row.staff_username || row.id}_${selectedPeriod.value.period_start}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+    const copyNo = res.headers.get("x-payslip-copy");
+    showToast(copyNo ? localize("Recibo 80mm generado") + ` #${copyNo}` : localize("Recibo 80mm generado"), "success");
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+const downloadBankTxt = async (currency) => {
+  if (!selectedPeriod.value) return;
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}/bank-txt?currency=${currency}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nomina_${selectedPeriod.value.period_start}_${selectedPeriod.value.period_end}_${currency.toLowerCase()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+    const count = res.headers.get("x-bank-txt-count") || "0";
+    const skipped = Number(res.headers.get("x-bank-txt-skipped") || 0);
+    showToast(
+      skipped > 0
+        ? `${localize("TXT bancario generado")}: ${count} · ${localize("omitidos sin banco")}: ${skipped}`
+        : `${localize("TXT bancario generado")}: ${count}`,
+      skipped > 0 ? "warning" : "success",
+    );
+  } catch (e) {
+    showToast(String(e.message || e), "error");
+  }
+};
+
+const openPayslipHistory = async (row) => {
+  if (!selectedPeriod.value || !row) return;
+  payslipHistoryRow.value = row;
+  payslipHistoryVisible.value = true;
+  payslipHistoryBusy.value = true;
+  try {
+    const res = await apiFetch(`/api/payroll/periods/${selectedPeriod.value.id}/items/${row.id}/payslip/issues?template=A4_2UP_V2`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    payslipIssues.value = await res.json();
+  } catch (e) {
+    payslipIssues.value = [];
+    showToast(String(e.message || e), "error");
+  } finally {
+    payslipHistoryBusy.value = false;
   }
 };
 

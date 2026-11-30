@@ -13,11 +13,10 @@ let reconnectTimer = null;
 let heartTimer = null;
 let currentResolve = null;
 let currentReject = null;
-let isInitialized = false;
 
 const WS_URL = "ws://127.0.0.1:8899";
 
-const connect = () => {
+const connect = ({ reconnect = false } = {}) => {
   if (!PRINT_ENABLED) return; // 🚫 停用时不连 ws，避免每 5 秒重连噪音
   if (
     ws &&
@@ -53,23 +52,46 @@ const connect = () => {
     } catch (err) {}
   };
 
+  ws.onerror = () => {
+    // 本地打印代理没启动时，浏览器本身会记录一次连接失败；
+    // 这里不再额外 console.error，避免控制台出现红色 JS 报错。
+  };
+
   ws.onclose = () => {
     isConnected.value = false;
     if (heartTimer) clearInterval(heartTimer);
-    reconnectTimer = setTimeout(connect, 5000);
+    if (reconnect) reconnectTimer = setTimeout(() => connect({ reconnect: true }), 5000);
   };
 };
 
+const ensureConnection = (timeout = 2500) =>
+  new Promise((resolve) => {
+    if (isConnected.value) return resolve(true);
+    connect({ reconnect: false });
+    if (!ws) return resolve(false);
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeout);
+    ws.addEventListener("open", () => finish(true), { once: true });
+    ws.addEventListener("close", () => finish(false), { once: true });
+    ws.addEventListener("error", () => finish(false), { once: true });
+  });
+
 const { t } = useI18n();
 export function usePrintAgent() {
-  if (!isInitialized && typeof window !== "undefined") {
-    connect();
-    isInitialized = true;
-  }
-
-  const printReceipt = (orderData) => {
+  // 不在页面加载时主动连 127.0.0.1:8899：代理没启动会持续产生红色
+  // WebSocket 连接失败记录。改成第一次真正打印时再按需连接。
+  const printReceipt = async (orderData) => {
     if (!PRINT_ENABLED) {
-      return Promise.resolve({ success: false, disabled: true }); // resolve 避免 unhandled rejection
+      return { success: false, disabled: true }; // resolve 避免 unhandled rejection
+    }
+    if (!isConnected.value && !(await ensureConnection())) {
+      throw new Error(t.value.common_ext.printAgentOffline);
     }
     return new Promise((resolve, reject) => {
       if (!isConnected.value) return reject(new Error(t.value.common_ext.printAgentOffline));

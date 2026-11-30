@@ -12,6 +12,7 @@ import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
+import { localize } from '../../composables/useI18n';
 
 const { hasPermission } = usePermissions();
 const canViewQuotations = computed(() => hasPermission('quotations:export'));
@@ -36,6 +37,8 @@ const emit = defineEmits([
   'open-quotations',
   'open-help',
   'switch-sale-mode',
+  'open-shift',
+  'create-client',
 ]);
 
 /* ───────── ESC 退出确认 ───────── */
@@ -338,6 +341,18 @@ const selectClient = (c) => {
   clientPickerVisible.value = false;
 };
 
+// 新建客户由父级统一走 /api/clients，建好后回填并立即选中，避免 Mayor 再手动找。
+const addNewClient = (created) => {
+  if (!created?.id) return;
+  const exists = ownClients.value.some((item) => item.id === created.id);
+  if (!exists) ownClients.value = [created, ...ownClients.value];
+  client.value = created;
+  clientPickerVisible.value = false;
+  showToast(localize("Cliente creado y seleccionado"));
+};
+
+defineExpose({ addNewClient });
+
 const clearClient = () => {
   client.value = null;
 };
@@ -603,6 +618,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       @open-overdue="$emit('open-overdue')"
       @open-quotations="$emit('open-quotations')"
       @open-help="$emit('open-help')"
+      @open-shift="$emit('open-shift')"
       @confirm-exit="requestExit"
     />
 
@@ -611,8 +627,11 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :clients="clientsSource"
       :selected-client="client"
       :selected-name="client?.name || ''"
+      :allow-create="true"
+      :create-label="$tv('Crear este cliente')"
       @select="selectClient"
       @clear="clearClient"
+      @create="(name) => emit('create-client', name)"
     />
 
     <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">

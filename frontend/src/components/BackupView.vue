@@ -54,19 +54,6 @@
             <h4 class="text-sm font-black text-primary">{{ $tv("Seguridad operativa") }}</h4>
             <p class="mt-1 text-xs text-muted">{{ $tv("Estos límites se aplican a devoluciones y recepciones de compra.") }}</p>
           </div>
-          <div class="flex items-center justify-between gap-4 rounded-xl border border-accent/20 bg-accent/5 px-4 py-3">
-            <div>
-              <p class="text-sm font-black text-primary">{{ $tv("Modo fiscal (beta)") }}</p>
-              <p class="mt-0.5 text-xs text-muted">
-                {{ $tv("Activa Presupuestos y Facturación. Desactivado mantiene el menú y el flujo actuales.") }}
-              </p>
-            </div>
-            <label class="relative inline-flex cursor-pointer items-center">
-              <input v-model="settings.fiscal_mode_enabled" type="checkbox" class="peer sr-only" />
-              <span class="h-6 w-11 rounded-full bg-line transition-colors peer-checked:bg-accent"></span>
-              <span class="absolute left-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform peer-checked:translate-x-5"></span>
-            </label>
-          </div>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Límite de devolución (USD)") }}</label>
@@ -123,7 +110,7 @@
             <div class="flex items-center gap-3">
               <div class="relative flex-1">
                 <span class="absolute left-4 top-3 text-sm font-bold text-muted">{{ $tv('Bs.') }}</span>
-                <input v-model.number="rateInput" type="number" step="0.01" :disabled="!canManageRate" class="w-full bg-surface border border-line rounded-xl pl-12 pr-4 py-2.5 text-lg outline-none focus:border-accent font-black font-mono text-primary transition-colors disabled:opacity-60 disabled:cursor-not-allowed" />
+                <input v-model.number="rateInput" type="number" step="0.0001" :disabled="!canManageRate" class="w-full bg-surface border border-line rounded-xl pl-12 pr-4 py-2.5 text-lg outline-none focus:border-accent font-black font-mono text-primary transition-colors disabled:opacity-60 disabled:cursor-not-allowed" />
               </div>
               <div class="text-xs font-bold text-muted whitespace-nowrap">/ 1 USD</div>
             </div>
@@ -522,7 +509,7 @@ const emit = defineEmits([
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
-const { bcvRate, updateBcvRate } = useInventory();
+const { bcvRate, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { setFiscalMode } = useFiscalMode();
 const canManageRate = hasPermission("settings:rate_manage");
@@ -559,7 +546,7 @@ const backupTabItems = computed(() =>
   tabs.value.map((tab) => ({ value: tab.key, label: tab.label })),
 );
 
-const rateInput = ref(36.5);
+const rateInput = ref(0);
 const isFetchingRate = ref(false);
 const settings = ref({
   company_name: "",
@@ -572,7 +559,7 @@ const settings = ref({
   refund_approval_ratio_pct: 30,
   purchase_price_alert_pct: 30,
   purchase_price_admin_pct: 50,
-  fiscal_mode_enabled: false,
+  fiscal_mode_enabled: true,
 });
 const backupList = ref([]);
 const isBackingUp = ref(false);
@@ -855,7 +842,7 @@ const tExt = computed(() => {
   });
 });
 
-watch(bcvRate, (newVal) => { if (newVal) rateInput.value = newVal; }, { immediate: true });
+watch(bcvRate, (newVal) => { rateInput.value = newVal || 0; }, { immediate: true });
 
 const fetchSettings = async () => {
   try {
@@ -885,15 +872,25 @@ const saveRate = async () => {
 const autoFetchRate = async () => {
   isFetchingRate.value = true;
   try {
-    const res = await apiFetch("/api/bcv-rate");
-    if (res.ok) {
-      const data = await res.json();
-      rateInput.value = formatNumber(data.rate, 2);
-      const ok = await updateBcvRate(rateInput.value);
-      if (ok) showToast(tExt.value.toastFetchSuccess, "success");
-      else showToast(tExt.value.toastRateFail, "error");
-    } else showToast(tExt.value.toastFetchFail, "error");
-  } catch (e) { showToast(tExt.value.toastNetworkError, "error"); } finally { isFetchingRate.value = false; }
+    // 切回官方自动模式并立即抓一次；不再把在线价写死成手工汇率。
+    const res = await apiFetch("/api/settings/bcv-rate/auto", { method: "POST" });
+    if (!res.ok) {
+      showToast(tExt.value.toastFetchFail, "error");
+      return;
+    }
+    const data = await res.json();
+    if (!Number(data.rate) || data.stale) {
+      showToast(tExt.value.toastFetchFail, "error");
+      return;
+    }
+    rateInput.value = formatNumber(data.rate, 4);
+    await fetchBcvRate();
+    showToast(tExt.value.toastFetchSuccess, "success");
+  } catch (e) {
+    showToast(tExt.value.toastNetworkError, "error");
+  } finally {
+    isFetchingRate.value = false;
+  }
 };
 
 const runCleanup = async () => {

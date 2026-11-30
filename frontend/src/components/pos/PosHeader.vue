@@ -45,7 +45,7 @@ defineProps({
   heldOrders: { type: Array, default: () => [] },
   isConnected: { type: Boolean, default: false },
   currentDateTime: { type: String, default: "" },
-  bcvRate: { type: Number, default: 1 },
+  bcvRate: { type: Number, default: 0 },
   overdueCount: { type: Number, default: 0 },
   showOverdue: { type: Boolean, default: true },
   hasItems: { type: Boolean, default: false },
@@ -150,7 +150,7 @@ defineEmits([
 
       <!-- 打印状态指示灯 -->
       <div
-        class="flex items-center justify-center p-1 cursor-pointer transition-all"
+        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface cursor-pointer transition-all"
         :title="isConnected ? t.pos.printerConnected : t.pos.printerOffline"
         @click="!isConnected && showToast(t.pos.printerOfflineAlert, 'error')"
       >
@@ -170,11 +170,11 @@ defineEmits([
         </svg>
       </div>
 
-      <span class="text-sm font-bold text-secondary whitespace-nowrap shrink-0">{{ currentDateTime }}</span>
+      <span class="flex h-10 shrink-0 items-center rounded-lg border border-line bg-surface px-3 text-sm font-bold text-secondary whitespace-nowrap">{{ currentDateTime }}</span>
 
       <!-- BCV 汇率胶囊：与首页顶部保持一致 -->
       <div
-        class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs shrink-0"
+        class="hidden sm:flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-2xs shrink-0"
         :title="$tv('Tasa BCV')"
       >
         <span class="flex h-5 w-5 items-center justify-center rounded-md bg-accent/10 text-accent">
@@ -182,7 +182,7 @@ defineEmits([
         </span>
         <span class="text-[9px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
         <span class="font-mono text-[12px] font-bold text-primary">
-          {{ formatNumber(bcvRate || 0, 2) }}
+          {{ formatNumber(bcvRate || 0, 4) }}
         </span>
         <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
       </div>
@@ -195,7 +195,7 @@ defineEmits([
         <AppButton
           variant="secondary"
           size="sm"
-          class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
           :icon="PauseCircle"
           :tooltip="$tv('Pausar venta') + ' (F4)'"
           :disabled="!hasItems"
@@ -210,7 +210,7 @@ defineEmits([
         <AppButton
           variant="secondary"
           size="sm"
-          class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
           :icon="ListRestart"
           :tooltip="$tv('Ventas en espera') + ' (Shift+F4)'"
           data-testid="pos-recall-btn"
@@ -228,7 +228,7 @@ defineEmits([
         v-if="showFiscalQueue"
         variant="secondary"
         size="sm"
-        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="Receipt"
         :tooltip="$tv('Facturas fiscales y colas')"
         @click="$emit('open-fiscal-queue')"
@@ -239,7 +239,7 @@ defineEmits([
       <AppButton
         variant="secondary"
         size="sm"
-        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="History"
         :tooltip="(historyLabel ? $tv('Historial de facturas') : $tv('Historial de ventas')) + ' (F6)'"
         data-testid="pos-history-btn"
@@ -252,7 +252,7 @@ defineEmits([
         <AppButton
           variant="secondary"
           size="sm"
-          class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
           :icon="AlertTriangle"
           :class="overdueCount > 0 ? '!text-danger !border-danger/40' : ''"
           :tooltip="$tv('Cuentas por cobrar vencidas') + ' (F7)'"
@@ -271,7 +271,7 @@ defineEmits([
         v-if="showQuotations"
         variant="secondary"
         size="sm"
-        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="FileText"
         :tooltip="$tv('Cotizaciones')"
         data-testid="pos-quotations-btn"
@@ -283,13 +283,13 @@ defineEmits([
       <AppButton
         variant="secondary"
         size="sm"
-        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="Lock"
         :tooltip="shiftPendingFloat ? $tv('Cierre de caja · Fondo pendiente') : $tv('Cierre de caja')"
         data-testid="pos-shift-btn"
         @click="$emit('open-shift')"
       >
-        {{ $tv('Caja') }}<span
+        {{ $tv('Cierre') }}<span
           v-if="shiftPendingFloat"
           class="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-danger align-middle"
           data-testid="pos-shift-pending-dot"
@@ -299,7 +299,7 @@ defineEmits([
       <AppButton
         variant="secondary"
         size="sm"
-        class="!h-10 min-w-[54px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
         :icon="Keyboard"
         :tooltip="$tv('Atajos de teclado') + ' (F1)'"
         @click="$emit('open-help')"
@@ -328,7 +328,7 @@ defineEmits([
         </span>
         <span class="min-w-0 flex-1 leading-tight">
           <span class="block truncate text-[12px] font-black text-primary">
-            {{ quoteClientName ? (selectedClientDetails?.store_name || quoteClientName) : (mode === 'pos' ? $tv('Consumidor final') : $tv('Seleccionar cliente')) }}
+            {{ quoteClientName ? (selectedClientDetails?.store_name || quoteClientName) : (mode === 'pos' ? $tv('Cliente general') : $tv('Seleccionar cliente')) }}
           </span>
           <span class="mt-0.5 flex items-center gap-1.5 truncate text-[9px] font-bold text-muted">
             <span v-if="selectedClientDetails?.rif_or_cedula" class="truncate font-mono">

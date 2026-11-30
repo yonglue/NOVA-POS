@@ -281,7 +281,14 @@ def build_shift_summary(
     end_ve: Optional[datetime] = None,
 ) -> dict:
     start = parse_ve(shift.opened_at) or parse_ve(shift.closed_at) or now_ve()
-    end = end_ve or parse_ve(shift.closed_at) or now_ve()
+    # 开着的班次不能把 closed_at（历史脏数据/自动默认值）当成截止时间，
+    # 否则当天的销售、收款会全部落在窗口之外，汇总恒为 0。
+    if shift.status == "OPEN":
+        end = end_ve or now_ve()
+    else:
+        end = end_ve or parse_ve(shift.closed_at) or now_ve()
+    if end <= start:
+        end = end_ve or now_ve()
     if end <= start:
         end = start + timedelta(minutes=1)
     rate = float(fx.get_effective_rate().rate)
@@ -401,13 +408,16 @@ def close_cash_shift(
     actor_name: str,
     actual_cash_usd: float,
     actual_cash_bs: float,
+    actual_card_pos: Optional[float] = None,
+    actual_pago_movil: Optional[float] = None,
     notes: str = "",
     difference_reason: str = "",
 ) -> tuple[CashRegisterSession, dict]:
-    """极简 Cierre：只盘 Efectivo USD / Bs，其他渠道不要求人工重盘。
+    """每日 Cierre：按 POS 的四个收款渠道核对实际到账。
 
-    非现金渠道在记录里按系统金额归档，避免旧的 Cierre Z 报表把它们误报成
-    大额短缺；页面和日汇总会明确说明“仅现金实盘”。
+    Punto de venta / Pago Móvil 平时是系统自动入账，但日结仍要求核对，
+    避免 POS 成交了、银行侧没到账却直接关账。未传电子渠道金额的旧客户端
+    仍按系统金额归档，保持兼容。
     """
     if shift.status != "OPEN":
         raise HTTPException(status_code=409, detail="La caja ya está cerrada")
@@ -419,41 +429,63 @@ def close_cash_shift(
 
     channels = summary["expected_cash_drawer"]
     rate = float(summary["bcv_rate"]) or 1.0
-    expected_usd = float(channels.get("cashUsd", 0) or 0)
-    expected_bs = float(channels.get("cashBs", 0) or 0)
-    actual_usd = float(actual_cash_usd or 0)
-    actual_bs = float(actual_cash_bs or 0)
-    difference_usd = round((actual_usd - expected_usd) + (actual_bs - expected_bs) / rate, 2)
+    expected = {
+        "cashUsd": float(channels.get("cashUsd", 0) or 0),
+        "cashBs": float(channels.get("cashBs", 0) or 0),
+        "cardPos": float(channels.get("cardPos", 0) or 0),
+        "pagoMovil": float(channels.get("pagoMovil", 0) or 0),
+        "transfer": float(channels.get("transfer", 0) or 0),
+        "zelle": float(channels.get("zelle", 0) or 0),
+        "usdt": float(channels.get("usdt", 0) or 0),
+    }
+    actual = {
+        "cashUsd": float(actual_cash_usd or 0),
+        "cashBs": float(actual_cash_bs or 0),
+        "cardPos": expected["cardPos"] if actual_card_pos is None else float(actual_card_pos or 0),
+        "pagoMovil": expected["pagoMovil"] if actual_pago_movil is None else float(actual_pago_movil or 0),
+        "transfer": expected["transfer"],
+        "zelle": expected["zelle"],
+        "usdt": expected["usdt"],
+    }
+    difference_usd = round(
+        (actual["cashUsd"] - expected["cashUsd"])
+        + (actual["cashBs"] - expected["cashBs"]) / rate
+        + (actual["cardPos"] - expected["cardPos"]) / rate
+        + (actual["pagoMovil"] - expected["pagoMovil"]) / rate
+        + (actual["transfer"] - expected["transfer"]) / rate
+        + (actual["zelle"] - expected["zelle"])
+        + (actual["usdt"] - expected["usdt"]),
+        2,
+    )
 
     if abs(difference_usd) > 0.01 and not (difference_reason or "").strip():
         raise HTTPException(
             status_code=400,
-            detail="Hay diferencia de efectivo: indique el motivo antes de cerrar",
+            detail="Hay diferencia en el cierre: indique el motivo antes de cerrar",
         )
 
-    shift.actual_cash_usd = actual_usd
-    shift.actual_cash_bs = actual_bs
-    # 非现金渠道不参与本模式的人工盘点，按系统值归档。
-    shift.actual_card_pos = float(channels.get("cardPos", 0) or 0)
-    shift.actual_pago_movil = float(channels.get("pagoMovil", 0) or 0)
-    shift.actual_transfer_bs = float(channels.get("transfer", 0) or 0)
-    shift.actual_zelle = float(channels.get("zelle", 0) or 0)
-    shift.actual_usdt = float(channels.get("usdt", 0) or 0)
+    shift.actual_cash_usd = actual["cashUsd"]
+    shift.actual_cash_bs = actual["cashBs"]
+    shift.actual_card_pos = actual["cardPos"]
+    shift.actual_pago_movil = actual["pagoMovil"]
+    shift.actual_transfer_bs = actual["transfer"]
+    shift.actual_zelle = actual["zelle"]
+    shift.actual_usdt = actual["usdt"]
     shift.closed_by = actor_name
     shift.authorized_by = ""
     shift.difference_reason = (difference_reason or "").strip()
     shift.opening_float_pending = False
-    shift.notes = (notes or "").strip() or "Cierre de efectivo; canales electrónicos no recontados"
+    shift.notes = (notes or "").strip() or "Cierre diario de caja"
     shift.status = "CLOSED"
     session.add(shift)
     session.flush()
 
     summary["difference_usd"] = difference_usd
     summary["cash_difference"] = {
-        "expected_usd": round(expected_usd, 2),
-        "expected_bs": round(expected_bs, 2),
-        "actual_usd": round(actual_usd, 2),
-        "actual_bs": round(actual_bs, 2),
+        "expected_usd": round(expected["cashUsd"], 2),
+        "expected_bs": round(expected["cashBs"], 2),
+        "actual_usd": round(actual["cashUsd"], 2),
+        "actual_bs": round(actual["cashBs"], 2),
         "difference_usd": difference_usd,
     }
     return shift, summary

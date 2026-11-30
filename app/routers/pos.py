@@ -206,9 +206,10 @@ def create_pos_order(
         is_legacy_debt_payment = pos_checkout.is_debt_payment(payload.payment_method)
 
         # 5. 汇率校验与计算 Bs 总额
-        d_bcv_rate = fx.get_effective_rate().rate
-        if d_bcv_rate <= 0:
-            raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
+        rate_snapshot = fx.get_effective_rate()
+        d_bcv_rate = rate_snapshot.rate
+        if d_bcv_rate <= 0 or getattr(rate_snapshot, "stale", False):
+            raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
         total_bs = pos_checkout.money(total_usd * d_bcv_rate)
 
         # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
@@ -655,7 +656,7 @@ def create_held_order(
 
     held = HeldOrder(
         hold_no=f"HOLD-{now.strftime('%Y%m%d-%H%M%S%f')}",
-        client_name=payload.client_name.strip() or "Consumidor final",
+        client_name=payload.client_name.strip() or "Cliente general",
         payment_method=payload.payment_method,
         sale_mode=payload.sale_mode,
         items_json=json.dumps(items_payload, ensure_ascii=False),
@@ -823,8 +824,33 @@ def _daily_cash_payload(
     closed = shift.status == "CLOSED"
     actual_usd = round(float(shift.actual_cash_usd or 0), 2) if closed else None
     actual_bs = round(float(shift.actual_cash_bs or 0), 2) if closed else None
+    channel_defs = (
+        ("cashUsd", "USD", "actual_cash_usd"),
+        ("cashBs", "Bs", "actual_cash_bs"),
+        ("cardPos", "Bs", "actual_card_pos"),
+        ("pagoMovil", "Bs", "actual_pago_movil"),
+        ("transfer", "Bs", "actual_transfer_bs"),
+        ("zelle", "USD", "actual_zelle"),
+        ("usdt", "USD", "actual_usdt"),
+    )
+    channel_payload = {}
+    for key, currency, actual_attr in channel_defs:
+        expected = round(float(channels.get(key, 0) or 0), 2)
+        actual = round(float(getattr(shift, actual_attr, 0) or 0), 2) if closed else None
+        channel_payload[key] = {
+            "expected": expected,
+            "actual": actual,
+            "currency": currency,
+        }
     difference = (
-        round((actual_usd - expected_usd) + (actual_bs - expected_bs) / rate, 2)
+        round(
+            sum(
+                (channel["actual"] - channel["expected"])
+                / (rate if channel["currency"] == "Bs" else 1)
+                for channel in channel_payload.values()
+            ),
+            2,
+        )
         if closed
         else None
     )
@@ -842,6 +868,7 @@ def _daily_cash_payload(
             "difference_usd": difference,
             "bcv_rate": round(rate, 4),
         },
+        "channels": channel_payload,
         "day": {
             "retail_sales_usd": round(float(totals.get("total_retail_sales_usd", 0) or 0), 2),
             "wholesale_sales_usd": round(float(totals.get("total_wholesale_sales_usd", 0) or 0), 2),
@@ -918,6 +945,8 @@ def close_daily_cash(
         actor_name=actor.username,
         actual_cash_usd=float(payload.actual_cash_usd),
         actual_cash_bs=float(payload.actual_cash_bs),
+        actual_card_pos=None if payload.actual_card_pos is None else float(payload.actual_card_pos),
+        actual_pago_movil=None if payload.actual_pago_movil is None else float(payload.actual_pago_movil),
         notes=payload.notes,
         difference_reason=payload.difference_reason,
     )
@@ -1444,6 +1473,18 @@ def list_my_shifts(
     rows = []
     for record in records:
         system_total, actual_total, difference = _shift_totals(record)
+        # 开着的班次还没写 total_revenue_usd，列表不能一直显示 $0.00；
+        # 直接按该班次订单合计算，与点开后的流水合计对齐。
+        revenue = float(record.total_revenue_usd or 0)
+        if record.status == "OPEN":
+            revenue = float(
+                session.exec(
+                    select(func.coalesce(func.sum(Order.total_usd), 0))
+                    .where(Order.shift_id == record.id)
+                    .where(Order.status != "OPENING")
+                ).one()
+                or 0
+            )
         rows.append(
             {
                 "id": record.id,
@@ -1457,7 +1498,7 @@ def list_my_shifts(
                 "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
                 "opened_automatically": bool(record.opened_automatically),
                 "opening_float_pending": bool(record.opening_float_pending),
-                "total_revenue_usd": round(float(record.total_revenue_usd or 0), 2),
+                "total_revenue_usd": round(revenue, 2),
                 "system_total_usd": system_total,
                 "actual_total_usd": actual_total if record.status == "CLOSED" else None,
                 "difference_usd": difference if record.status == "CLOSED" else None,

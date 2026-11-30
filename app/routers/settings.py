@@ -87,8 +87,14 @@ def update_settings(
 
 @router.get("/api/settings/bcv-rate")
 def get_bcv_rate(session: Session = Depends(get_session)):
-    settings = get_system_settings(session)
-    return {"rate": settings.bcv_rate}
+    # 这里返回的是服务端实际用于计价的权威快照，而不是数据库裸值。
+    snapshot = fx.get_effective_rate()
+    return {
+        "rate": float(snapshot.rate),
+        "source": snapshot.source,
+        "updated_at": snapshot.updated_at.isoformat() if snapshot.updated_at else None,
+        "stale": bool(snapshot.stale),
+    }
 
 @router.post("/api/settings/bcv-rate")
 def update_bcv_rate(
@@ -97,15 +103,50 @@ def update_bcv_rate(
     actor: Actor = Depends(RequirePermission("settings:rate_manage"))
 ):
     settings = get_system_settings(session)
-    settings.bcv_rate = round(payload.rate, 2)
+    settings.bcv_rate = round(payload.rate, 4)
+    settings.bcv_rate_mode = "manual"
+    settings.bcv_rate_source = "manual_override"
+    settings.bcv_rate_updated_at = fx.now_ve()
     session.add(settings)
     session.commit()
     # 汇率立即生效，不能等 fx 的 5 分钟 TTL
     fx.invalidate_rate_cache()
-    
+
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
                details=f"Actualización manual de tasa: {settings.bcv_rate}")
-    return {"status": "success", "rate": settings.bcv_rate}
+    return {
+        "status": "success",
+        "rate": settings.bcv_rate,
+        "source": "manual_override",
+        "updated_at": settings.bcv_rate_updated_at.isoformat() if settings.bcv_rate_updated_at else None,
+        "stale": False,
+    }
+
+
+@router.post("/api/settings/bcv-rate/auto")
+def use_auto_bcv_rate(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:rate_manage"))
+):
+    """从应急手工汇率切回官方自动模式，并立即抓一次。"""
+    settings = get_system_settings(session)
+    settings.bcv_rate_mode = "auto"
+    settings.bcv_rate_source = "auto"
+    settings.bcv_rate_updated_at = None
+    session.add(settings)
+    session.commit()
+    fx.invalidate_rate_cache()
+
+    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
+               details="Modo de tasa cambiado a automático (BCV oficial)")
+    snapshot = fx.get_effective_rate(force_refresh=True)
+    return {
+        "status": "success",
+        "rate": float(snapshot.rate),
+        "source": snapshot.source,
+        "updated_at": snapshot.updated_at.isoformat() if snapshot.updated_at else None,
+        "stale": bool(snapshot.stale),
+    }
 
 @router.post("/api/settings/cleanup")
 def cleanup_database(

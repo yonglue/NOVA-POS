@@ -310,7 +310,7 @@ const loadToPos = async (row) => {
 
     quoteClientId.value = row.client_id ?? null;
     quoteClientRif.value = row.client_rif || "";
-    if (row.client_name && row.client_name !== "Consumidor final") {
+    if (row.client_name && !["Cliente general", "Consumidor final"].includes(row.client_name)) {
       quoteClientName.value = row.client_name;
     }
 

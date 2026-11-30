@@ -264,10 +264,12 @@ class ShiftClosePayload(BaseModel):
 
 
 class DailyCashClosePayload(BaseModel):
-    """极简每日关账：只盘钱箱里的美元和玻利瓦尔现金。"""
+    """每日关账：盘点 POS 的四个收款渠道（电子渠道也按实际到账核对）。"""
 
     actual_cash_usd: NonNegativeMoney = Decimal("0.00")
     actual_cash_bs: NonNegativeMoney = Decimal("0.00")
+    actual_card_pos: Optional[NonNegativeMoney] = None
+    actual_pago_movil: Optional[NonNegativeMoney] = None
     difference_reason: str = ""
     notes: str = ""
 

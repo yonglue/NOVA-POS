@@ -98,7 +98,7 @@ export function buildReceiptModel(data = {}) {
       fiscalSerial: data.fiscal_serial || "",
     },
     client: {
-      name: data.client_name || "Consumidor final",
+      name: data.client_name || "Cliente general",
       rif: data.client_rif || "",
     },
     items,

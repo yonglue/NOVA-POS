@@ -227,6 +227,7 @@
             :partsList="partsList"
             :clientsList="clientsList"
             :bcvRate="bcvRate"
+            :bcvRateMeta="bcvRateMeta"
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
             @exit-pos="handleExitPos"
@@ -248,6 +249,7 @@
             :quoteClientId="quoteClientId"
             :quoteClientName="quoteClientName"
             :bcvRate="bcvRate"
+            :bcvRateMeta="bcvRateMeta"
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
             @switch-sale-mode="switchSaleMode"
@@ -669,6 +671,7 @@ const targetQuote = ref(null);
 
 const {
   bcvRate,
+  bcvRateMeta,
   partsList,
   clientsList,
   transactionsList,
@@ -685,7 +688,7 @@ const {
   refreshAll,
 } = useInventory();
 
-const formattedBcvRate = computed(() => formatNumber(bcvRate.value || 0, 2));
+const formattedBcvRate = computed(() => formatNumber(bcvRate.value || 0, 4));
 
 const {
   cartItems,

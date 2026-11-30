@@ -4,12 +4,13 @@
     :visible="visible"
     :title="$tv('Cotizaciones')"
     size="xl"
-    panel-class="max-w-5xl"
-    body-class="p-0"
+    panel-class="!h-[589px] !w-[94vw] !max-w-[1180px] !max-h-[88vh]"
+    body-class="p-0 overflow-hidden"
     data-testid="pos-quotation-history-modal"
     @update:visible="!loading && $emit('update:visible', $event)"
     @close="requestClose"
   >
+    <div class="flex h-full min-h-0 flex-col">
       <!-- 工具栏：搜索 + 日期 -->
       <div
         class="p-4 border-b border-line/60 bg-surface/40 shrink-0 flex flex-wrap gap-4 items-center"
@@ -84,7 +85,7 @@
                 {{ q.quotation_no }}
               </span>
               <span class="text-sm font-bold text-primary truncate">
-                {{ q.client_name || $tv("Consumidor final") }}
+                {{ ["Cliente general", "Consumidor final"].includes(q.client_name) ? $tv("Cliente general") : (q.client_name || $tv("Cliente general")) }}
               </span>
               <span
                 v-if="isConverted(q)"
@@ -145,9 +146,10 @@
           </div>
         </template>
       </div>
+    </div>
 
       <template #footer>
-        <div class="flex items-center justify-between">
+        <div class="flex w-full items-center justify-between gap-6">
         <span class="text-xs text-muted font-bold">
           {{ $tv("Encontrados") }}
           <strong class="text-primary">{{ filteredQuotations.length }}</strong>

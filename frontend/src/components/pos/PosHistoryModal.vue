@@ -4,11 +4,13 @@
     :visible="visible"
     :title="tExt.title"
     size="standard"
-    body-class="p-0"
+    panel-class="!h-[589px] !w-[94vw] !max-w-[1180px] !max-h-[88vh]"
+    body-class="p-0 overflow-hidden"
     data-testid="pos-history-modal"
     @update:visible="$emit('update:visible', $event)"
     @close="$emit('close')"
   >
+    <div class="flex h-full min-h-0 flex-col">
       <!-- 工具栏 (搜索与日期) -->
       <div
         data-testid="pos-history-modal"
@@ -40,7 +42,7 @@
       </div>
       <!-- 列表区 -->
       <div
-        class="p-6 bg-surface/20 space-y-3"
+        class="min-h-0 flex-1 overflow-y-auto p-6 bg-surface/20 space-y-3"
       >
         <div
           v-for="order in filteredOrders"
@@ -70,7 +72,7 @@
                 {{ payBadge(order).label }}
               </span>
               <span class="text-sm font-bold text-primary truncate">
-                {{ order.clientName }}
+                {{ ["Cliente general", "Cliente General", "Consumidor final"].includes(order.clientName) ? $tv("Cliente general") : order.clientName }}
               </span>
               <span
                 v-if="fiscalModeEnabled && order.billing_status === 'PENDING'"
@@ -216,6 +218,7 @@
           :description="tExt.emptyHint"
         />
       </div>
+    </div>
 
       <template #footer-meta>
         <span class="text-xs text-muted font-bold"
@@ -264,7 +267,7 @@ const { t } = useI18n();
 
 const tExt = computed(() => {
   return localize({
-    title: props.fiscalModeEnabled ? "Historial de recibos" : "Historial de facturas",
+    title: props.fiscalModeEnabled ? "Historias" : "Historial de facturas",
     searchPlaceholder: "Buscar por N° de factura o cliente…",
     todayBtn: "Hoy",
     allBtn: "Todo el Historial",

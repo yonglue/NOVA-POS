@@ -1,0 +1,85 @@
+{
+  "port": "COM4",
+  "serial": {
+    "baud": 9600,
+    "bytesize": 8,
+    "parity": "N",
+    "stopbits": 1,
+    "timeout": 3.0
+  },
+  "sequence": {
+    "first": 32,
+    "step": 1,
+    "wrap": 32,
+    "allow_legacy_0x1f": false
+  },
+  "blank_style": "space",
+  "date_format": "AAMMDD",
+  "open_invoice": {
+    "layout": "rigazsa_dll",
+    "normal_header": "blank",
+    "campo8_9": "two_sep",
+    "max_customer": 38,
+    "max_rif": 12,
+    "max_refund": 12,
+    "max_serial": 12
+  },
+  "tax_rate_code": null,
+  "amount": {
+    "format": "integer",
+    "qty_width": 7,
+    "qty_decimals": 3,
+    "amount_width": 10,
+    "amount_decimals": 2,
+    "dot_pad": false
+  },
+  "item": {
+    "amount_semantics": "unit_price",
+    "max_description": 20,
+    "default_modifier": "M"
+  },
+  "payment": {
+    "default_type": "T",
+    "allowed_types": ["T", "D", "P", "I", "C"],
+    "default_code": "0000",
+    "max_description": 20
+  },
+  "close": {
+    "full": "T",
+    "partial": "A",
+    "full_igtf": "U",
+    "partial_igtf": "B",
+    "credit": "T"
+  },
+  "igtf": {
+    "path": "close_modifier",
+    "base": "foreign_payment",
+    "fx_rate": null,
+    "rate": "0.03",
+    "rounding": "half_up",
+    "payment_line_tail_char": null
+  },
+  "response": {
+    "fields": {
+      "status": null,
+      "invoice_count": null,
+      "invoice_no": null,
+      "credit_count": null,
+      "igtf_amount": null
+    }
+  },
+  "_notes": {
+    "sequence.first": "首帧就是 32=0x20；PNP 范围 0x20..0x7F。0x1F 是 NetSoft 遗留值，只有 allow_legacy_0x1f=true 才允许试。",
+    "blank_style": "space = 单字节空格（DLL 行为）；empty = 真空串；del_7f = 0x7F。",
+    "date_format": "AAMMDD（YYMMDD，PNP 手册）或 DDMMAA（DDMMYY，备选）。贷项日期必须是原发票日期。",
+    "amount.format": "integer = 补零整数（DLL 的 %07ld/%010lld）；dot = nnnn.nnn / nnnnnn.nn（PNP 写法，可开 dot_pad 补零）。",
+    "item.amount_semantics": "unit_price = 0x42 字段是单价（DLL §10.4）；line_amount = 行金额（PNP 手册字面）。第一次真机必须 qty=1，再做 qty=2 验证。",
+    "item.default_modifier": "M = 销售行；m = 作废行，必须由文档显式覆盖。",
+    "tax_rate_code": "默认 null，必须由文档 item.tax_rate 或本键显式提供；不要默认 0001。",
+    "close": "全额 T、部分 A、全额+IGTF U、部分+IGTF B；贷项默认 T，待真机确认。",
+    "igtf.path": "close_modifier = 0x45 B/U + 外币金额；payment_line = 0x44 I 行（默认禁用，需配置尾字符）。",
+    "igtf.base": "foreign_payment = 以外币支付金额为基数；total = 以整单合计为基数。",
+    "igtf.fx_rate": "外币→Bs 汇率，仅用于本地 IGTF 估算；null 时不估算，避免把外币金额直接当 Bs。",
+    "response.fields": "0x45 响应字段索引，0-based；全部 null 时只输出 raw fields，标记 positions_unconfigured。"
+  }
+}

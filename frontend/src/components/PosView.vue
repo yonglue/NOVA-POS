@@ -147,21 +147,26 @@
       </div>
     </div>
 
-    <!-- 支付抽屉：不再挤占表格宽度，从右侧覆盖打开 -->
+    <!-- 收款弹窗：居中、双栏，1111×843 下不出现内部滚动 -->
     <Teleport to="body">
       <div
         v-if="checkoutModalVisible"
-        class="fixed inset-0 z-[90] flex justify-end bg-black/30 backdrop-blur-[1px]"
+        class="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
         @click.self="closeCheckoutPanel"
       >
         <div
-          class="h-full w-full max-w-[440px] overflow-hidden border-l border-line bg-surface shadow-2xl animate-in slide-in-from-right-2"
+          ref="checkoutDialogRef"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cobrar"
+          class="max-h-[88vh] w-[94vw] max-w-[1180px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl animate-in fade-in zoom-in-95 duration-150"
           @keydown="handlePaymentPanelKeydown"
         >
           <PosPaymentPanel
             ref="paymentPanelRef"
             :cartItems="cartItems"
             :bcvRate="bcvRate"
+            :rateReady="rateReady"
             :paymentSplit="paymentSplit"
             :primaryCurrency="primaryCurrency"
             :totalBaseUsd="totalBaseUsd"
@@ -497,7 +502,6 @@
   <!-- 手工改价授权弹窗：整单所有手工价一次确认 -->
   <PosPriceApprovalModal
     :visible="priceApprovalVisible"
-    :items="priceApprovalItems"
     :loading="isSubmitting"
     :error="priceApprovalError"
     @cancel="closePriceApproval"
@@ -524,6 +528,7 @@
     <!-- 批发开单（赊账 + 送货单） -->
     <WholesaleOrderView
       v-if="isMayor"
+      ref="wholesaleViewRef"
       :partsList="partsList"
       :clientsList="localClientsList"
       :bcvRate="bcvRate"
@@ -540,6 +545,8 @@
       @open-overdue="openOverdueModal"
       @open-quotations="openQuotationHistoryModal"
       @open-help="helpModalVisible = true"
+      @open-shift="openShiftReportModal"
+      @create-client="(name) => prepareCreateClient(name, 'Mayorista')"
     />
 </template>
 
@@ -693,7 +700,8 @@ const props = defineProps({
   cartItems: Array,
   quoteClientId: { type: [Number, String], default: null },
   quoteClientName: { type: String, default: "" },
-  bcvRate: Number,
+  bcvRate: { type: Number, default: 0 },
+  bcvRateMeta: { type: Object, default: () => ({}) },
   currentDateTime: String,
   currentUser: Object,
   fiscalCheckout: { type: Boolean, default: false },
@@ -797,6 +805,9 @@ const paymentSplit = ref({
   cashBs: 0,
   cashUsd: 0,
 });
+const checkoutModalVisible = ref(false);
+const checkoutDialogRef = ref(null);
+const lastFocusBeforeCheckout = ref(null);
 
 const localClientsList = ref([]);
 const selectedClientDetails = computed(() => {
@@ -881,6 +892,9 @@ const totalUsd = computed(() => {
 const totalPaidUsd = computed(() =>
   calcPaidTotal(paymentSplit.value, props.bcvRate),
 );
+const rateReady = computed(
+  () => Number(props.bcvRate) > 0 && props.bcvRateMeta?.stale !== true,
+);
 const balanceRemaining = computed(() =>
   calcBalance(totalUsd.value, totalPaidUsd.value),
 );
@@ -960,7 +974,8 @@ const handlePaymentKeydown = (e, channelKey) => {
 
   if (e.key === " " || e.key === "=") {
     e.preventDefault();
-    const rate = props.bcvRate || 1;
+    const rate = Number(props.bcvRate) || 0;
+    if (rate <= 0) return;
     let otherPaidInUsd = 0;
     for (const k in paymentSplit.value) {
       if (k !== channelKey) {
@@ -1020,22 +1035,83 @@ const focusPaymentChannel = (channel) => {
   }
 };
 
+const blankPaymentSplit = () => ({
+  cardPos: 0,
+  pagoMovil: 0,
+  cashBs: 0,
+  cashUsd: 0,
+});
+
+const allPaymentSplitsZero = computed(() =>
+  ["cardPos", "pagoMovil", "cashBs", "cashUsd"].every(
+    (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
+  ),
+);
+
+const onlyCardSplitHasValue = computed(
+  () =>
+    Math.round((Number(paymentSplit.value.cardPos) || 0) * 100) !== 0 &&
+    ["pagoMovil", "cashBs", "cashUsd"].every(
+      (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
+    ),
+);
+
+/** 默认刷卡金额 = 含 IGTF 的应收总额（不是商品小计） */
+const applyDefaultCardSplit = () => {
+  const rate = Number(props.bcvRate) || 0;
+  const total = Number(totalUsd.value) || 0;
+  if (rate > 0 && total > 0) {
+    paymentSplit.value = {
+      ...blankPaymentSplit(),
+      cardPos: toMoney(total * rate),
+    };
+  } else {
+    paymentSplit.value = blankPaymentSplit();
+  }
+};
+
 watch(
-  goodsTotalUsd,
-  (newVal) => {
-    const rate = props.bcvRate || 1;
-    if (newVal > 0) {
-      paymentSplit.value = {
-        cardPos: toMoney(newVal * rate),
-        pagoMovil: 0,
-        cashBs: 0,
-        cashUsd: 0,
-      };
-    } else {
-      paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
+  totalUsd,
+  (newVal, oldVal) => {
+    const rate = Number(props.bcvRate) || 0;
+    const oldTotal = Number(oldVal) || 0;
+    const newTotal = Number(newVal) || 0;
+    if (checkoutModalVisible.value) {
+      // 面板已打开：只有“刷卡金额仍等于旧应收”的初始状态才跟随 IGTF/折扣更新；
+      // 收银员一旦手工改过刷卡金额或拆了渠道，就不覆盖。
+      const cardPos = Number(paymentSplit.value.cardPos) || 0;
+      const untouchedDefault =
+        onlyCardSplitHasValue.value &&
+        Math.abs(cardPos - oldTotal * rate) <= 0.02;
+      if (untouchedDefault && rate > 0 && newTotal > 0) {
+        paymentSplit.value.cardPos = toMoney(newTotal * rate);
+      }
+      return;
     }
+    applyDefaultCardSplit();
   },
   { immediate: true },
+);
+
+// 汇率在后台自动更新时，未动过的“默认刷卡”也跟着换，避免用旧价开单。
+watch(
+  () => props.bcvRate,
+  (newRate, oldRate) => {
+    if (checkoutModalVisible.value) return;
+    const rate = Number(newRate) || 0;
+    const previousRate = Number(oldRate) || 0;
+    const total = Number(totalUsd.value) || 0;
+    const cardPos = Number(paymentSplit.value.cardPos) || 0;
+    if (
+      onlyCardSplitHasValue.value &&
+      total > 0 &&
+      rate > 0 &&
+      previousRate > 0 &&
+      Math.abs(cardPos - total * previousRate) <= 0.02
+    ) {
+      paymentSplit.value.cardPos = toMoney(total * rate);
+    }
+  },
 );
 
 watch(
@@ -1089,6 +1165,7 @@ const completedOrders = ref([]);
 const historyModalVisible = ref(false);
 const quotationHistoryModalVisible = ref(false);
 const shiftReportModalVisible = ref(false);
+const wholesaleViewRef = ref(null);
 const shiftPendingFloat = ref(false);
 
 const pendingRequestId = ref(null);
@@ -1145,7 +1222,7 @@ const openClientSearchModal = async () => {
 
 const selectClient = (client) => {
   if (!client) {
-    quoteClientName.value = "Consumidor final";
+    quoteClientName.value = "Cliente general";
     quoteClientId.value = null;
     quoteClientRif.value = "";
   } else {
@@ -1237,7 +1314,7 @@ const formatRifNumber = (e) => {
   newClientForm.value.rif_number = val;
 };
 
-const prepareCreateClient = (nameToCreate) => {
+const prepareCreateClient = (nameToCreate, clientType = "Regular") => {
   newClientForm.value = {
     name: nameToCreate || "",
     client_code: "",
@@ -1248,7 +1325,7 @@ const prepareCreateClient = (nameToCreate) => {
     address: "",
     credit_limit: 500,
     payment_terms: 30,
-    client_type: "Regular",
+    client_type: clientType,
     notes: "",
     is_special_taxpayer: false,
   };
@@ -1310,6 +1387,7 @@ const saveNewClient = async () => {
       quoteClientName.value = data.name;
       quoteClientId.value = data.id ?? null;
       quoteClientRif.value = data.rif_or_cedula || data.rif || "";
+      if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(data);
       clientModalVisible.value = false;
       showToast("" + tExt.value.toastClientCreated, "success");
       emit("refresh-clients");
@@ -1539,7 +1617,7 @@ const holdCurrentOrder = async () => {
     const res = await apiFetch("/api/held-orders", {
       method: "POST",
       body: JSON.stringify({
-        client_name: selectedClientDetails.value?.name || "Consumidor final",
+        client_name: selectedClientDetails.value?.name || "Cliente general",
         payment_method: "Pago_Mixto",
         sale_mode: props.mode,
         items: props.cartItems,
@@ -1587,7 +1665,7 @@ const executeRecallOrder = (order) => {
     const matchedClient = props.clientsList?.find(
       (c) => c.name === order.client_name,
     );
-    quoteClientName.value = order.client_name || "Consumidor final";
+    quoteClientName.value = order.client_name || "Cliente general";
     quoteClientId.value = matchedClient?.id ?? null;
     apiFetch(`/api/held-orders/${order.id}`, { method: "DELETE" }).then(() =>
       fetchHeldOrders(),
@@ -1715,13 +1793,7 @@ const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabl
 const showInvoiceRequest = computed(
   () => isFiscalMode.value && !isMayor.value && !isFiscalCheckout.value,
 );
-const checkoutButtonLabel = computed(() =>
-  isFiscalCheckout.value
-    ? localize("Cobrar y emitir factura fiscal")
-    : isFiscalMode.value
-      ? localize("Cobrar y emitir recibo interno")
-      : localize("Cobrar y facturar"),
-);
+const checkoutButtonLabel = computed(() => localize("Cobrar"));
 const checkoutSuccessLabel = computed(() =>
   isFiscalCheckout.value
     ? localize("Factura fiscal emitida")
@@ -1740,16 +1812,10 @@ const historyLabel = computed(() =>
   isFiscalCheckout.value
     ? localize("Facturas fiscales")
     : isFiscalMode.value
-      ? localize("Recibos")
+      ? localize("Historias")
       : localize("Facturas"),
 );
-const footerCheckoutLabel = computed(() =>
-  isFiscalCheckout.value
-    ? localize("Emitir factura fiscal")
-    : isFiscalMode.value
-      ? localize("Cobrar y emitir recibo interno")
-      : localize("Cobrar y facturar"),
-);
+const footerCheckoutLabel = computed(() => localize("Cobrar"));
 const footerPriceLabel = computed(() =>
   isFiscalCheckout.value ? localize("Precio fiscal") : localize("Precio al detal"),
 );
@@ -1919,12 +1985,27 @@ const openCheckoutPanel = () => {
     showToast(localize("El carrito está vacío. Agregue productos para cobrar."), "error");
     return;
   }
+  if (!rateReady.value) {
+    showToast(
+      localize("La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar."),
+      "error",
+    );
+    return;
+  }
+  lastFocusBeforeCheckout.value =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (allPaymentSplitsZero.value) applyDefaultCardSplit();
   checkoutModalVisible.value = true;
 };
 
 const closeCheckoutPanel = () => {
   if (isProcessingCheckout.value || isSubmitting.value) return;
   checkoutModalVisible.value = false;
+  const target = lastFocusBeforeCheckout.value;
+  lastFocusBeforeCheckout.value = null;
+  if (target && typeof target.focus === "function") {
+    requestAnimationFrame(() => target.focus());
+  }
 };
 
 
@@ -1937,8 +2018,27 @@ const executeExitPos = () => {
 };
 
 const handleCheckout = async () => {
-  // 超收现在合法（现金找零），只拦截负数/非法金额
+  // 超收现在合法（现金找零），但卡/移动支付不能覆盖找零
   if (props.cartItems.length === 0 || hasInvalidPaymentAmounts.value) {
+    return;
+  }
+  if (!rateReady.value) {
+    showToast(
+      localize("La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar."),
+      "error",
+    );
+    return;
+  }
+  const rate = Number(props.bcvRate) || 0;
+  const changeUsd = Math.max(0, Math.round((totalPaidUsd.value - totalUsd.value) * 100) / 100);
+  const cashCoverUsd =
+    (Number(paymentSplit.value.cashUsd) || 0) +
+    (rate > 0 ? (Number(paymentSplit.value.cashBs) || 0) / rate : 0);
+  if (changeUsd > cashCoverUsd + 0.009) {
+    showToast(
+      localize("El vuelto solo puede salir de efectivo (USD o Bs)."),
+      "error",
+    );
     return;
   }
   if (amountOwedUsd.value > 0.009) {
@@ -1969,7 +2069,6 @@ const handleCheckout = async () => {
 };
 
 const isSubmitting = ref(false)
-const checkoutModalVisible = ref(false);
 const isProcessingCheckout = ref(false);
 const invoiceRequested = ref(false);
 const printData = ref(null);
@@ -2097,7 +2196,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         : channelMethods[activeChannels[0][0]];
 
     const payload = {
-      client_name: quoteClientName.value || "Consumidor final",
+      client_name: quoteClientName.value || "Cliente general",
       client_id: quoteClientId.value || null,
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
@@ -2217,7 +2316,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       }
     }
 
-    const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || props.bcvRate || 1);
+    const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || props.bcvRate || 0);
     printData.value = {
       company_name: systemConfig.value?.company_name || "TOSTIYK (TK)",
       rif: systemConfig.value?.rif || "",
@@ -2243,7 +2342,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       fiscal_serial: fiscalDoc?.fiscal_serial || "",
       date: localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
-      client_name: fiscalDoc?.client_name || quoteClientName.value || "Consumidor final",
+      client_name: fiscalDoc?.client_name || quoteClientName.value || "Cliente general",
       client_rif: fiscalDoc?.client_rif || data.client_rif || quoteClientRif.value || "",
       cashier: props.currentUser?.username || "Admin",
       // 一律使用后端返回的权威汇率/总额/找零，避免前端汇率与服务端缓存汇率不一致
@@ -2328,7 +2427,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     igtfAmountUsd.value = 0;
     invoiceRequested.value = false;
     paymentReference.value = "";
-    quoteClientName.value = "Consumidor final";
+    quoteClientName.value = "Cliente general";
     quoteClientId.value = null;
     quoteClientRif.value = "";
     discountOverride.value = null;
@@ -2418,7 +2517,7 @@ const handleGlobalKeydown = (e) => {
       newClientModalVisible.value = false;
       handled = true;
     } else if (checkoutModalVisible.value) {
-      checkoutModalVisible.value = false;
+      closeCheckoutPanel();
       handled = true;
     } else if (deskSearchQuery.value.trim()) {
       deskSearchQuery.value = "";

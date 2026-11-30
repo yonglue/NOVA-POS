@@ -10,6 +10,7 @@ defineProps({
   partsList: Array,
   clientsList: Array,
   bcvRate: Number,
+  bcvRateMeta: { type: Object, default: () => ({}) },
   currentDateTime: String,
   currentUser: Object,
 });
@@ -30,6 +31,7 @@ const queueVisible = ref(false);
     :clientsList="clientsList"
     :cartItems="cartItems"
     :bcvRate="bcvRate"
+    :bcvRateMeta="bcvRateMeta"
     :currentDateTime="currentDateTime"
     :currentUser="currentUser"
     @clear-cart="cartItems = []"

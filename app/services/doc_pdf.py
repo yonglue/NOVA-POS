@@ -1001,6 +1001,20 @@ PAYROLL_COLUMNS = (
     ("Pago", 0.09, "center"),
 )
 
+# VE_LEGAL 期间：工资以 VES 为法定基数，Cestaticket/外币奖金另列 USD 净额；
+# Anticipo 单列，避免和法定扣款混在一起被误读。
+PAYROLL_COLUMNS_VE = (
+    ("Empleado", 0.17, "left"),
+    ("Base Bs", 0.10, "right"),
+    ("Bono Bs", 0.08, "right"),
+    ("Ded. Bs", 0.09, "right"),
+    ("Anticipo", 0.11, "right"),
+    ("Neto Bs", 0.11, "right"),
+    ("Neto USD", 0.09, "right"),
+    ("Costo Bs", 0.13, "right"),
+    ("Pago", 0.12, "center"),
+)
+
 
 def build_payroll_pdf(
     *,
@@ -1012,14 +1026,58 @@ def build_payroll_pdf(
 ) -> None:
     """Nómina A4：期间汇总 + 员工明细 + 合计与签字位（台账与工资单，不直接发钱）。"""
     company_dict = company_from_settings(settings)
+    is_ve = (getattr(period, "calculation_mode", "") or "").upper() == "VE_LEGAL"
+    bcv_rate = float(getattr(period, "bcv_rate", 0) or 0)
     rows = []
     total_usd = 0.0
     total_ves = 0.0
     total_cost_usd = 0.0
     total_cost_ves = 0.0
+    total_advance_ves = 0.0
+    total_advance_usd = 0.0
     paid_count = 0
 
     for item in items:
+        payment_status = (getattr(item, "payment_status", "UNPAID") or "UNPAID").upper()
+        if payment_status == "PAID":
+            paid_count += 1
+
+        if is_ve:
+            net_ves = float(getattr(item, "net_ves", 0) or 0)
+            net_usd = float(getattr(item, "net_usd", 0) or 0)
+            advance_ves = float(getattr(item, "advance_deduction_ves", 0) or 0)
+            advance_usd = float(getattr(item, "advance_deduction_usd", 0) or 0)
+            employer_cost = float(getattr(item, "employer_cost_ves", 0) or getattr(item, "total_cost", 0) or 0)
+            total_ves += net_ves
+            total_usd += net_usd
+            total_cost_ves += employer_cost
+            total_advance_ves += advance_ves
+            total_advance_usd += advance_usd
+            if bcv_rate > 0:
+                total_cost_usd += employer_cost / bcv_rate
+            advance_label = []
+            if advance_ves > 0:
+                advance_label.append(f"Bs {advance_ves:,.2f}")
+            if advance_usd > 0:
+                advance_label.append(f"$ {advance_usd:,.2f}")
+            rows.append(
+                [
+                    getattr(item, "employee_name", None)
+                    or getattr(item, "staff_full_name", None)
+                    or getattr(item, "employee_code", None)
+                    or getattr(item, "staff_username", "-"),
+                    f"Bs {float(getattr(item, 'base_salary', 0) or 0):,.2f}",
+                    f"Bs {float(getattr(item, 'bonus', 0) or 0):,.2f}",
+                    f"Bs {float(getattr(item, 'deductions', 0) or 0):,.2f}",
+                    " / ".join(advance_label) or "—",
+                    f"Bs {net_ves:,.2f}",
+                    f"$ {net_usd:,.2f}" if net_usd > 0 else "—",
+                    f"Bs {employer_cost:,.2f}",
+                    "PAGADO" if payment_status == "PAID" else ("PARCIAL" if payment_status == "PARTIAL" else "PENDIENTE"),
+                ]
+            )
+            continue
+
         currency = (getattr(item, "currency", "USD") or "USD").upper()
         symbol = "Bs " if currency == "VES" else "$"
         net = float(getattr(item, "net_salary", 0) or 0)
@@ -1031,9 +1089,6 @@ def build_payroll_pdf(
         else:
             total_usd += net
             total_cost_usd += total_cost
-        payment_status = (getattr(item, "payment_status", "UNPAID") or "UNPAID").upper()
-        if payment_status == "PAID":
-            paid_count += 1
         rows.append(
             [
                 getattr(item, "employee_name", None)
@@ -1059,17 +1114,36 @@ def build_payroll_pdf(
         ("Empleados", str(len(rows)), False),
         ("Pagados", f"{paid_count}/{len(rows)}", False),
     ]
+    if is_ve:
+        totals.insert(2, ("Anticipos Bs", f"Bs {total_advance_ves:,.2f}", False))
+        totals.insert(3, ("Anticipos USD", f"${total_advance_usd:,.2f}", True))
+
+    meta_lines = [
+        f"Período: {getattr(period, 'period_start', '-')} → {getattr(period, 'period_end', '-')}",
+        f"Estado: {getattr(period, 'status', 'DRAFT')}",
+    ]
+    if is_ve:
+        meta_lines.append(
+            f"Modo: VE_LEGAL · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else "Modo: VE_LEGAL · Tasa BCV: no informada"
+        )
+    meta_lines += [
+        f"Aprobado por: {getattr(period, 'approved_by', None) or '-'}",
+        f"Emitido: {ve_now()} · Operador: {operator_label}",
+    ]
+
+    ve_notes = []
+    if is_ve:
+        ve_notes = [
+            "LOTTT: bases normal/integral congeladas al crear el período; no se recalculan al editar.",
+            f"Anticipos descontados: Bs {total_advance_ves:,.2f} · USD {total_advance_usd:,.2f} (no afectan IVSS/RPE/FAOV).",
+            "Esta versión no calcula ISLR; LOPCYMAT se incluye solo si la tasa está configurada. Confirmar con el contador local antes de presentar.",
+        ]
 
     build_a4_document(
         pdf_path=pdf_path,
         title="NÓMINA",
         doc_no=f"Nro: NOM-{getattr(period, 'id', '-')}",
-        meta_lines=[
-            f"Período: {getattr(period, 'period_start', '-')} → {getattr(period, 'period_end', '-')}",
-            f"Estado: {getattr(period, 'status', 'DRAFT')}",
-            f"Aprobado por: {getattr(period, 'approved_by', None) or '-'}",
-            f"Emitido: {ve_now()} · Operador: {operator_label}",
-        ],
+        meta_lines=meta_lines,
         company=company_dict,
         left_title="EMPRESA",
         left_lines=[
@@ -1084,7 +1158,7 @@ def build_payroll_pdf(
             f"Total neto USD: ${total_usd:,.2f}",
             f"Costo total USD: ${total_cost_usd:,.2f}",
         ],
-        columns=PAYROLL_COLUMNS,
+        columns=PAYROLL_COLUMNS_VE if is_ve else PAYROLL_COLUMNS,
         rows=rows,
         totals=totals,
         notes=(
@@ -1092,11 +1166,552 @@ def build_payroll_pdf(
             [
                 f"Nota del período: {getattr(period, 'note', '') or 'Sin notas'}",
                 f"Estado del costo: {getattr(period, 'cost_status', 'NONE')} · Costo empresa incluido en Finanzas.",
+                *ve_notes,
             ],
         ),
         signatures=["Preparado por", "Revisado por", "Recibido por"],
         footer_note="Documento de control interno — generado por TOS ERP",
     )
+
+
+def _slip_amount(value, symbol: str) -> str:
+    value = float(value or 0)
+    if abs(value) < 0.005:
+        return "—"
+    return f"{symbol} {value:,.2f}"
+
+
+def _slip_fit(c, text, font: str, size: float, width: float) -> str:
+    text = "" if text is None else str(text)
+    if c.stringWidth(text, font, size) <= width:
+        return text
+    suffix = "…"
+    while text and c.stringWidth(text + suffix, font, size) > width:
+        text = text[:-1]
+    return text + suffix
+
+
+def _slip_wrap(c, text, font: str, size: float, width: float, max_lines: int = 2):
+    words = ("" if text is None else str(text)).split()
+    lines, current = [], ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if c.stringWidth(candidate, font, size) <= width:
+            current = candidate
+        else:
+            if current:
+                lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = _slip_fit(c, lines[-1] + "…", font, size, width)
+    return lines
+
+
+def build_payroll_slip_pdf(
+    *,
+    pdf_path: str,
+    period,
+    item,
+    components=None,
+    settings=None,
+    operator_label: str = "Operador",
+) -> None:
+    """A4 工资条：同一页上下两份，中间裁切线；上份给员工，下份给公司。"""
+    company = company_from_settings(settings)
+    is_ve = (getattr(period, "calculation_mode", "") or "").upper() == "VE_LEGAL"
+    bcv_rate = float(getattr(period, "bcv_rate", 0) or 0)
+    components = list(components or [])
+
+    entries = []
+    total_income_ves = total_income_usd = 0.0
+    total_deduct_ves = total_deduct_usd = 0.0
+    seen_earning = seen_deduction = False
+    for component in components:
+        kind = (getattr(component, "kind", "") or "").upper()
+        if kind == "EMPLOYER_CONTRIBUTION":
+            continue
+        amount_ves = float(getattr(component, "amount_ves", 0) or 0)
+        amount_usd = float(getattr(component, "amount_usd", 0) or 0)
+        if abs(amount_ves) < 0.005 and abs(amount_usd) < 0.005:
+            continue
+        name = getattr(component, "name", "") or getattr(component, "code", "") or "Concepto"
+        if kind == "EARNING":
+            seen_earning = True
+            if (getattr(component, "currency", "VES") or "VES").upper() == "USD":
+                entries.append((name, "", _slip_amount(amount_usd, "$"), "", ""))
+                total_income_usd += amount_usd
+            else:
+                entries.append((name, _slip_amount(amount_ves, "Bs"), "", "", ""))
+                total_income_ves += amount_ves
+        elif "DEDUCTION" in kind:
+            seen_deduction = True
+            if (getattr(component, "currency", "VES") or "VES").upper() == "USD":
+                entries.append((name, "", "", "", _slip_amount(amount_usd, "$")))
+                total_deduct_usd += amount_usd
+            else:
+                entries.append((name, "", "", _slip_amount(amount_ves, "Bs"), ""))
+                total_deduct_ves += amount_ves
+
+    if not seen_earning:
+        base = float(getattr(item, "base_salary", 0) or 0)
+        bonus = float(getattr(item, "bonus", 0) or 0)
+        currency = (getattr(item, "currency", "USD") or "USD").upper()
+        if is_ve:
+            if base:
+                entries.insert(0, ("Sueldo base", _slip_amount(base, "Bs"), "", "", ""))
+                total_income_ves += base
+            if bonus:
+                entries.insert(1, ("Bono", _slip_amount(bonus, "Bs"), "", "", ""))
+                total_income_ves += bonus
+            net_usd = float(getattr(item, "net_usd", 0) or 0)
+            if net_usd:
+                entries.append(("Asignación USD", "", _slip_amount(net_usd, "$"), "", ""))
+                total_income_usd += net_usd
+        else:
+            symbol = "$" if currency == "USD" else "Bs"
+            if base:
+                entries.insert(0, ("Sueldo base", _slip_amount(base, symbol), "", "", ""))
+                if currency == "USD":
+                    total_income_usd += base
+                else:
+                    total_income_ves += base
+            if bonus:
+                row = ("Bono", _slip_amount(bonus, symbol), "", "", "") if currency == "VES" else ("Bono", "", _slip_amount(bonus, symbol), "", "")
+                entries.insert(1, row)
+                if currency == "USD":
+                    total_income_usd += bonus
+                else:
+                    total_income_ves += bonus
+
+    if not seen_deduction:
+        deductions = float(getattr(item, "deductions", 0) or 0)
+        manual = float(getattr(item, "manual_deductions", 0) or 0)
+        advance_ves = float(getattr(item, "advance_deduction_ves", 0) or 0)
+        advance_usd = float(getattr(item, "advance_deduction_usd", 0) or 0)
+        if deductions:
+            entries.append(("Deducciones legales", "", "", _slip_amount(deductions, "Bs"), ""))
+            total_deduct_ves += deductions
+        if manual:
+            entries.append(("Otras deducciones", "", "", _slip_amount(manual, "Bs"), ""))
+            total_deduct_ves += manual
+        if advance_ves:
+            entries.append(("Anticipo", "", "", _slip_amount(advance_ves, "Bs"), ""))
+            total_deduct_ves += advance_ves
+        if advance_usd:
+            entries.append(("Anticipo USD", "", "", "", _slip_amount(advance_usd, "$")))
+            total_deduct_usd += advance_usd
+
+    if is_ve:
+        net_ves = float(getattr(item, "net_ves", 0) or 0)
+        net_usd = float(getattr(item, "net_usd", 0) or 0)
+    else:
+        currency = (getattr(item, "currency", "USD") or "USD").upper()
+        net = float(getattr(item, "net_salary", 0) or 0)
+        net_ves, net_usd = (net, 0.0) if currency == "VES" else (0.0, net)
+
+    if not entries:
+        entries = [("Sin conceptos registrados", "", "", "", "")]
+
+    employer = float(getattr(item, "employer_contributions", 0) or 0)
+    payment_status = (getattr(item, "payment_status", "UNPAID") or "UNPAID").upper()
+    status_label = {"PAID": "PAGADO", "PARTIAL": "PARCIAL"}.get(payment_status, "PENDIENTE")
+    method = (getattr(item, "payment_method", "") or "").upper()
+    method_label = {
+        "TRANSFER": "TRANSFERENCIA",
+        "CASH_USD": "EFECTIVO USD",
+        "CASH_BS": "EFECTIVO BS",
+        "PAGO_MOVIL": "PAGO MÓVIL",
+        "CARD": "PUNTO DE VENTA",
+        "ZELLE": "ZELLE",
+        "USDT": "USDT",
+    }.get(method, method or "—")
+    worker = (
+        getattr(item, "employee_name", None)
+        or getattr(item, "staff_full_name", None)
+        or getattr(item, "employee_code", None)
+        or getattr(item, "staff_username", "-")
+    )
+    worker_code = getattr(item, "employee_code", None) or getattr(item, "staff_username", "-")
+    period_label = f"{getattr(period, 'period_start', '-')} → {getattr(period, 'period_end', '-')}"
+    doc_no = f"REC-{getattr(period, 'id', '-')}-{getattr(item, 'id', '-')}"
+
+    c = _canvas.Canvas(pdf_path, pagesize=A4)
+    c.setTitle(f"Recibo de pago {worker} {period_label}")
+    c.setAuthor(company.get("name") or "TOS ERP")
+    c.setSubject("Recibo de pago A4 — original y copia")
+    c.setFont(FONT_FAMILY, 7)
+
+    def draw_copy(base_y: float, top: float, copy_label: str, rows, full_page: bool):
+        left = 10 * mm
+        content_w = PAGE_W - 20 * mm
+        company_name = company.get("name") or "TOS ERP"
+        c.setFont(f"{FONT_FAMILY}-Bold", 12)
+        c.setFillColor(INK)
+        c.drawString(left, top - 7 * mm, _slip_fit(c, company_name, f"{FONT_FAMILY}-Bold", 12, 105 * mm))
+        c.setFont(FONT_FAMILY, 7)
+        c.setFillColor(INK_SOFT)
+        rif = f"RIF: {company.get('rif') or '-'}"
+        c.drawString(left, top - 12 * mm, _slip_fit(c, rif, FONT_FAMILY, 7, 110 * mm))
+        address = company.get("address") or ""
+        if address:
+            c.drawString(left, top - 16 * mm, _slip_fit(c, address, FONT_FAMILY, 6.5, 115 * mm))
+
+        c.setFont(f"{FONT_FAMILY}-Bold", 13)
+        c.setFillColor(INK)
+        c.drawRightString(left + content_w, top - 7 * mm, "RECIBO DE PAGO")
+        c.setFont(FONT_FAMILY, 7)
+        c.setFillColor(INK_SOFT)
+        c.drawRightString(left + content_w, top - 12 * mm, doc_no)
+        c.setFont(f"{FONT_FAMILY}-Bold", 7.5)
+        c.setFillColor(MUTED)
+        c.drawRightString(left + content_w, top - 16 * mm, copy_label)
+
+        c.setStrokeColor(LINE)
+        c.setLineWidth(0.6)
+        c.line(left, top - 19 * mm, left + content_w, top - 19 * mm)
+
+        c.setFillColor(INK)
+        c.setFont(f"{FONT_FAMILY}-Bold", 8)
+        c.drawString(left, top - 25 * mm, "Trabajador:")
+        c.setFont(FONT_FAMILY, 8)
+        c.drawString(left + 22 * mm, top - 25 * mm, _slip_fit(c, worker, FONT_FAMILY, 8, 95 * mm))
+        c.setFont(f"{FONT_FAMILY}-Bold", 8)
+        c.drawString(left + 124 * mm, top - 25 * mm, "Código:")
+        c.setFont(FONT_FAMILY, 8)
+        c.drawString(left + 143 * mm, top - 25 * mm, _slip_fit(c, worker_code, FONT_FAMILY, 8, 35 * mm))
+
+        c.setFont(f"{FONT_FAMILY}-Bold", 8)
+        c.drawString(left, top - 30 * mm, "Período:")
+        c.setFont(FONT_FAMILY, 8)
+        c.drawString(left + 22 * mm, top - 30 * mm, period_label)
+        c.setFont(f"{FONT_FAMILY}-Bold", 8)
+        c.drawString(left + 124 * mm, top - 30 * mm, "Emisión:")
+        c.setFont(FONT_FAMILY, 8)
+        c.drawRightString(left + content_w, top - 30 * mm, ve_now())
+
+        table_top = top - 34 * mm
+        col_widths = [75 * mm, 30 * mm, 25 * mm, 30 * mm, 26 * mm]
+        header_h = 5.5 * mm
+        available = table_top - header_h - (base_y + 59 * mm)
+        row_h = min(7.2 * mm, available / max(len(rows), 1))
+        text_size = 7.2 if row_h >= 4.2 * mm else 6.8 if row_h >= 3.4 * mm else 6.2 if row_h >= 2.8 * mm else 5.6
+        text_pad = min(1.35 * mm, row_h * 0.4)
+        c.setFillColor(HEAD_BG)
+        c.rect(left, table_top - header_h, content_w, header_h, stroke=0, fill=1)
+        c.setStrokeColor(LINE)
+        c.setLineWidth(0.4)
+        c.rect(left, table_top - header_h, content_w, header_h, stroke=1, fill=0)
+        headers = ["Concepto", "Asig. Bs", "Asig. USD", "Ded. Bs", "Ded. USD"]
+        aligns = ["left", "right", "right", "right", "right"]
+        c.setFont(f"{FONT_FAMILY}-Bold", 6.5)
+        c.setFillColor(INK)
+        cx = left
+        for label, cw, align in zip(headers, col_widths, aligns):
+            if align == "right":
+                c.drawRightString(cx + cw - 1.5 * mm, table_top - 3.8 * mm, label)
+            else:
+                c.drawString(cx + 1.5 * mm, table_top - 3.8 * mm, label)
+            cx += cw
+
+        y = table_top - header_h
+        c.setFont(FONT_FAMILY, text_size)
+        for idx, (concept, asig_bs, asig_usd, ded_bs, ded_usd) in enumerate(rows):
+            c.setStrokeColor(LINE)
+            c.setLineWidth(0.3)
+            c.line(left, y - row_h, left + content_w, y - row_h)
+            if idx % 2 == 1:
+                c.setFillColor(ZEBRA)
+                c.rect(left, y - row_h, content_w, row_h, stroke=0, fill=1)
+            c.setFillColor(INK_SOFT)
+            c.drawString(left + 1.5 * mm, y - row_h + text_pad, _slip_fit(c, concept, FONT_FAMILY, text_size, col_widths[0] - 3 * mm))
+            values = [asig_bs, asig_usd, ded_bs, ded_usd]
+            cx = left + col_widths[0]
+            for value, cw in zip(values, col_widths[1:]):
+                if value:
+                    c.drawRightString(cx + cw - 1.5 * mm, y - row_h + text_pad, value)
+                cx += cw
+            y -= row_h
+
+        c.setStrokeColor(LINE)
+        c.setLineWidth(0.4)
+        c.line(left, y, left + content_w, y)
+
+        total_y = base_y + 53 * mm
+        c.setFont(FONT_FAMILY, 7.5)
+        c.setFillColor(INK_SOFT)
+        c.drawString(left, total_y, f"Total asignaciones Bs: {total_income_ves:,.2f}")
+        c.drawString(left + 95 * mm, total_y, f"Total deducciones Bs: {total_deduct_ves:,.2f}")
+        if total_income_usd or total_deduct_usd:
+            c.drawString(left, total_y - 4.5 * mm, f"Total asignaciones USD: {total_income_usd:,.2f}")
+            c.drawString(left + 95 * mm, total_y - 4.5 * mm, f"Total deducciones USD: {total_deduct_usd:,.2f}")
+
+        c.setFillColor(HEAD_BG)
+        c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=0, fill=1)
+        c.setStrokeColor(LINE)
+        c.rect(left, base_y + 38 * mm, content_w, 10.5 * mm, stroke=1, fill=0)
+        c.setFont(f"{FONT_FAMILY}-Bold", 8)
+        c.setFillColor(INK)
+        c.drawString(left + 2 * mm, base_y + 43.8 * mm, "NETO A PAGAR")
+        net_text = []
+        if net_ves > 0:
+            net_text.append(f"Bs {net_ves:,.2f}")
+        if net_usd > 0:
+            net_text.append(f"$ {net_usd:,.2f}")
+        c.setFont(f"{FONT_FAMILY}-Bold", 12)
+        c.drawRightString(left + content_w - 2 * mm, base_y + 42.8 * mm, " · ".join(net_text) or "Bs 0,00")
+
+        c.setFont(FONT_FAMILY, 7)
+        c.setFillColor(INK_SOFT)
+        employer_text = f"Aportes patronales (informativo): Bs {employer:,.2f} · no se descuentan del neto"
+        c.drawString(left, base_y + 33 * mm, _slip_fit(c, employer_text, FONT_FAMILY, 7, content_w))
+        status_text = f"Estado del pago: {status_label} · Forma: {method_label}"
+        reference = getattr(item, "payment_reference", None)
+        if reference:
+            status_text += f" · Ref: {reference}"
+        c.drawString(left, base_y + 28 * mm, _slip_fit(c, status_text, FONT_FAMILY, 7, content_w))
+
+        c.setStrokeColor(INK_SOFT)
+        c.setLineWidth(0.5)
+        c.line(left + 8 * mm, base_y + 20 * mm, left + 76 * mm, base_y + 20 * mm)
+        c.line(left + 112 * mm, base_y + 20 * mm, left + content_w - 8 * mm, base_y + 20 * mm)
+        c.setFont(FONT_FAMILY, 6.5)
+        c.setFillColor(MUTED)
+        c.drawCentredString(left + 42 * mm, base_y + 16.5 * mm, "Firma del trabajador")
+        c.drawCentredString(left + 137 * mm, base_y + 16.5 * mm, "Firma / sello de la empresa")
+
+        if is_ve:
+            note = (
+                "Base legal congelada al crear el período. Esta versión no calcula ISLR; "
+                "LOPCYMAT se incluye solo si la tasa está configurada. "
+                "Confirmar con el contador antes de presentar. Documento generado por TOS ERP."
+            )
+        else:
+            note = "Documento de control interno generado por TOS ERP."
+        c.setFont(FONT_FAMILY, 6)
+        c.setFillColor(MUTED)
+        c.drawString(left, base_y + 9 * mm, _slip_fit(c, note, FONT_FAMILY, 6, content_w))
+        c.drawString(left, base_y + 5.5 * mm, f"Operador: {operator_label} · Tasa BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else f"Operador: {operator_label}")
+
+    if len(entries) <= 14:
+        draw_copy(0, 143 * mm, "COPIA — EMPRESA", entries, False)
+        c.setStrokeColor(LINE)
+        c.setDash(3, 3)
+        c.setLineWidth(0.6)
+        c.line(8 * mm, PAGE_H / 2, PAGE_W - 8 * mm, PAGE_H / 2)
+        c.setDash()
+        c.setFont(f"{FONT_FAMILY}-Bold", 6)
+        c.setFillColor(MUTED)
+        c.drawCentredString(PAGE_W / 2, PAGE_H / 2 + 1.8 * mm, "LÍNEA DE CORTE")
+        draw_copy(PAGE_H / 2, PAGE_H / 2 + 143 * mm, "ORIGINAL — TRABAJADOR", entries, False)
+        c.showPage()
+    else:
+        # 组件过多时不再截断：原件、副本各占一页，仍为同一份 A4 工资条。
+        for copy_label in ("ORIGINAL — TRABAJADOR", "COPIA — EMPRESA"):
+            draw_copy(0, 285 * mm, copy_label, entries, True)
+            c.setFont(FONT_FAMILY, 6)
+            c.setFillColor(MUTED)
+            c.drawString(10 * mm, 292 * mm, f"{copy_label} · Conceptos: {len(entries)}")
+            c.showPage()
+    c.save()
+
+
+def build_payroll_slip_80mm_pdf(
+    *,
+    pdf_path: str,
+    period,
+    item,
+    components=None,
+    settings=None,
+    operator_label: str = "Operador",
+) -> None:
+    """80mm 热敏工资条：单份、窄版、金额逐项不截断；不是 A4 的缩放版。"""
+    company = company_from_settings(settings)
+    is_ve = (getattr(period, "calculation_mode", "") or "").upper() == "VE_LEGAL"
+    bcv_rate = float(getattr(period, "bcv_rate", 0) or 0)
+    components = list(components or [])
+
+    entries = []
+    for component in components:
+        kind = (getattr(component, "kind", "") or "").upper()
+        if kind == "EMPLOYER_CONTRIBUTION":
+            continue
+        amount_ves = float(getattr(component, "amount_ves", 0) or 0)
+        amount_usd = float(getattr(component, "amount_usd", 0) or 0)
+        if abs(amount_ves) < 0.005 and abs(amount_usd) < 0.005:
+            continue
+        entries.append(
+            {
+                "kind": kind,
+                "code": (getattr(component, "code", "") or "").upper(),
+                "name": getattr(component, "name", "") or getattr(component, "code", "") or "Concepto",
+                "amount_ves": amount_ves,
+                "amount_usd": amount_usd,
+                "currency": (getattr(component, "currency", "VES") or "VES").upper(),
+            }
+        )
+
+    if not any(row["kind"] == "EARNING" for row in entries):
+        base = float(getattr(item, "base_salary", 0) or 0)
+        bonus = float(getattr(item, "bonus", 0) or 0)
+        if base:
+            entries.append({"kind": "EARNING", "name": "Sueldo base", "amount_ves": base, "amount_usd": 0.0, "currency": "VES"})
+        if bonus:
+            entries.append({"kind": "EARNING", "name": "Bono", "amount_ves": bonus, "amount_usd": 0.0, "currency": "VES"})
+    if not any("DEDUCTION" in row["kind"] for row in entries):
+        deductions = float(getattr(item, "deductions", 0) or 0)
+        manual = float(getattr(item, "manual_deductions", 0) or 0)
+        if deductions:
+            entries.append({"kind": "DEDUCTION", "name": "Deducciones legales", "amount_ves": deductions, "amount_usd": 0.0, "currency": "VES"})
+        if manual:
+            entries.append({"kind": "DEDUCTION", "name": "Otras deducciones", "amount_ves": manual, "amount_usd": 0.0, "currency": "VES"})
+    advance_ves = float(getattr(item, "advance_deduction_ves", 0) or 0)
+    advance_usd = float(getattr(item, "advance_deduction_usd", 0) or 0)
+    has_advance_component = any("ANTICIPO" in row.get("code", "") or "ADVANCE" in row.get("code", "") for row in entries)
+    if advance_ves and not has_advance_component:
+        entries.append({"kind": "DEDUCTION", "code": "ANTICIPO", "name": "Anticipo", "amount_ves": advance_ves, "amount_usd": 0.0, "currency": "VES"})
+    if advance_usd and not has_advance_component:
+        entries.append({"kind": "DEDUCTION", "code": "ANTICIPO_USD", "name": "Anticipo USD", "amount_ves": 0.0, "amount_usd": advance_usd, "currency": "USD"})
+    if not entries:
+        entries = [{"kind": "EARNING", "name": "Sin conceptos registrados", "amount_ves": 0.0, "amount_usd": 0.0, "currency": "VES"}]
+
+    line_h = 4.5 * mm
+    page_h = max(150 * mm, 74 * mm + len(entries) * line_h + 44 * mm)
+    page_w = 80 * mm
+    c = _canvas.Canvas(pdf_path, pagesize=(page_w, page_h))
+    c.setTitle(f"Recibo 80mm {getattr(item, 'employee_code', '-')} {getattr(period, 'period_start', '-')}")
+    c.setAuthor(company.get("name") or "TOS ERP")
+
+    left = 4 * mm
+    right = page_w - 4 * mm
+    width = right - left
+    y = page_h - 6 * mm
+
+    def text(value, *, size=6.5, bold=False, right_align=False, gap=4.2 * mm, color=INK):
+        nonlocal y
+        c.setFont(f"{FONT_FAMILY}-Bold" if bold else FONT_FAMILY, size)
+        c.setFillColor(color)
+        if right_align:
+            c.drawRightString(right, y, _slip_fit(c, str(value), f"{FONT_FAMILY}-Bold" if bold else FONT_FAMILY, size, width))
+        else:
+            c.drawString(left, y, _slip_fit(c, str(value), f"{FONT_FAMILY}-Bold" if bold else FONT_FAMILY, size, width))
+        y -= gap
+
+    def rule(gap=3.0 * mm):
+        nonlocal y
+        c.setStrokeColor(LINE)
+        c.setLineWidth(0.4)
+        c.line(left, y, right, y)
+        y -= gap
+
+    company_name = company.get("name") or "TOS ERP"
+    for line in _slip_wrap(c, company_name, f"{FONT_FAMILY}-Bold", 8.5, width, max_lines=2):
+        text(line, size=8.5, bold=True, gap=4.8 * mm)
+    text(f"RIF: {company.get('rif') or '-'}", size=6, color=INK_SOFT, gap=4.6 * mm)
+    text("RECIBO DE PAGO", size=10, bold=True, right_align=True, gap=4.6 * mm)
+    text(f"REC-{getattr(period, 'id', '-')}-{getattr(item, 'id', '-')}", size=6, right_align=True, color=MUTED, gap=4.6 * mm)
+    text("ORIGINAL — TRABAJADOR", size=6, bold=True, color=MUTED, gap=4.4 * mm)
+    rule()
+
+    worker = (
+        getattr(item, "employee_name", None)
+        or getattr(item, "staff_full_name", None)
+        or getattr(item, "employee_code", None)
+        or getattr(item, "staff_username", "-")
+    )
+    code = getattr(item, "employee_code", None) or getattr(item, "staff_username", "-")
+    text("TRABAJADOR", size=6, bold=True, color=MUTED, gap=4.2 * mm)
+    text(worker, size=8, bold=True, gap=4.8 * mm)
+    text(f"{code} · {getattr(period, 'period_start', '-')} → {getattr(period, 'period_end', '-')}", size=6, color=INK_SOFT, gap=4.6 * mm)
+    rule()
+
+    earnings = [row for row in entries if row["kind"] == "EARNING"]
+    deductions = [row for row in entries if "DEDUCTION" in row["kind"]]
+    total_income_ves = sum(row["amount_ves"] for row in earnings if row["currency"] == "VES")
+    total_income_usd = sum(row["amount_usd"] for row in earnings if row["currency"] == "USD")
+    total_deduct_ves = sum(row["amount_ves"] for row in deductions if row["currency"] == "VES")
+    total_deduct_usd = sum(row["amount_usd"] for row in deductions if row["currency"] == "USD")
+
+    def section(title, rows, sign=""):
+        nonlocal y
+        text(title, size=6.5, bold=True, gap=4.0 * mm)
+        for row in rows:
+            amount = row["amount_usd"] if row["currency"] == "USD" else row["amount_ves"]
+            if abs(amount) < 0.005:
+                continue
+            symbol = "$" if row["currency"] == "USD" else "Bs"
+            c.setFont(FONT_FAMILY, 6.3)
+            c.setFillColor(INK)
+            c.drawString(left, y, _slip_fit(c, row["name"], FONT_FAMILY, 6.3, width - 22 * mm))
+            c.drawRightString(right, y, f"{sign}{symbol} {amount:,.2f}")
+            y -= line_h
+
+    section("ASIGNACIONES", earnings)
+    total_income = " · ".join(
+        part for part in (
+            f"Bs {total_income_ves:,.2f}" if total_income_ves else "",
+            f"$ {total_income_usd:,.2f}" if total_income_usd else "",
+        ) if part
+    ) or "Bs 0.00"
+    text(f"Total asignaciones: {total_income}", size=6.5, bold=True, gap=4.8 * mm)
+    rule(gap=2.6 * mm)
+
+    section("DEDUCCIONES", deductions, sign="-")
+    total_deduct = " · ".join(
+        part for part in (
+            f"Bs {total_deduct_ves:,.2f}" if total_deduct_ves else "",
+            f"$ {total_deduct_usd:,.2f}" if total_deduct_usd else "",
+        ) if part
+    ) or "Bs 0.00"
+    text(f"Total deducciones: {total_deduct}", size=6.5, bold=True, gap=5.2 * mm)
+    rule(gap=2.6 * mm)
+
+    net_ves = float(getattr(item, "net_ves", 0) or 0) if is_ve else (float(getattr(item, "net_salary", 0) or 0) if (getattr(item, "currency", "USD") or "USD").upper() == "VES" else 0.0)
+    net_usd = float(getattr(item, "net_usd", 0) or 0) if is_ve else (float(getattr(item, "net_salary", 0) or 0) if (getattr(item, "currency", "USD") or "USD").upper() == "USD" else 0.0)
+    text("NETO A PAGAR", size=7, bold=True, color=MUTED, gap=4.2 * mm)
+    text(f"Bs {net_ves:,.2f}", size=11, bold=True, gap=6.0 * mm)
+    if net_usd:
+        text(f"$ {net_usd:,.2f}", size=10, bold=True, gap=5.8 * mm)
+
+    employer = float(getattr(item, "employer_contributions", 0) or 0)
+    if employer:
+        text(f"Aportes patronales: Bs {employer:,.2f}", size=6, color=INK_SOFT, gap=4.4 * mm)
+    payment_status = (getattr(item, "payment_status", "UNPAID") or "UNPAID").upper()
+    status_label = {"PAID": "PAGADO", "PARTIAL": "PARCIAL"}.get(payment_status, "PENDIENTE")
+    method = (getattr(item, "payment_method", "") or "").upper()
+    method_label = {
+        "TRANSFER": "TRANSFERENCIA",
+        "CASH_USD": "EFECTIVO USD",
+        "CASH_BS": "EFECTIVO BS",
+        "PAGO_MOVIL": "PAGO MÓVIL",
+        "CARD": "PUNTO DE VENTA",
+        "ZELLE": "ZELLE",
+        "USDT": "USDT",
+    }.get(method, method or "—")
+    text(f"Estado: {status_label} · Forma: {method_label}", size=6, color=INK_SOFT, gap=4.4 * mm)
+    rule(gap=4.0 * mm)
+    c.setFont(FONT_FAMILY, 6)
+    c.setFillColor(MUTED)
+    c.drawString(left, y, "Firma del trabajador")
+    y -= 7 * mm
+
+    note = (
+        "Base legal congelada. No calcula ISLR; LOPCYMAT solo si la tasa está configurada. "
+        "Confirmar con el contador antes de presentar."
+    )
+    c.setFont(FONT_FAMILY, 5.4)
+    c.setFillColor(MUTED)
+    for line in _slip_wrap(c, note, FONT_FAMILY, 5.4, width, max_lines=3):
+        c.drawString(left, y, line)
+        y -= 3.4 * mm
+    c.drawString(
+        left,
+        y,
+        f"Operador: {operator_label}" + (f" · BCV: {bcv_rate:,.4f}" if bcv_rate > 0 else ""),
+    )
+    c.save()
 
 
 SHIFT_FLOW_COLUMNS = (

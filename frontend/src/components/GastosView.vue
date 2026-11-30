@@ -642,7 +642,7 @@ const openDetailDrawer = (item) => {
       description: "",
       amount: 0,
       currency: "USD",
-      exchange_rate: 36.5,
+      exchange_rate: 0,
       payment_method: "Cash_USD",
       created_by: currentUserObj.value?.username || "Admin",
       // 用委内瑞拉时区，和后端记录的 time 字段同源；

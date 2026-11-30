@@ -535,7 +535,7 @@ const translations = {
       confirmAndPrint: "Confirmar",
       keyFocus: "Buscar",
       keyClient: "Cliente",
-      keyHold: "Pausar",
+      keyHold: "Pendiente",
       keyClear: "Limpiar",
       keyDeleteLast: "Eliminar",
       keyBack: "Volver",

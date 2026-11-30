@@ -4,9 +4,11 @@
     :visible="visible"
     :title="$tv('Cuentas por cobrar vencidas')"
     size="standard"
+    panel-class="!h-[589px] !w-[94vw] !max-w-[1180px] !max-h-[88vh]"
+    body-class="p-0 overflow-hidden"
     @update:visible="$emit('update:visible', $event)"
   >
-    <div class="flex flex-col gap-5">
+    <div class="flex h-full min-h-0 flex-col gap-5 overflow-y-auto p-5">
       <!-- 汇总 -->
       <div class="grid grid-cols-3 gap-3">
         <div class="rounded-xl border border-line bg-surface-raised p-4">

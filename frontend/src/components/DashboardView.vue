@@ -392,7 +392,7 @@ defineProps({
   },
   bcvRate: {
     type: Number,
-    default: 36.5,
+    default: 0,
   },
 });
 

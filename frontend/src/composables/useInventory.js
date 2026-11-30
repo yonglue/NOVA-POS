@@ -6,7 +6,12 @@ import { computed, ref } from "vue";
 import { apiFetch, AUTH_CURRENT_USER_KEY, authStorage } from "../utils/api";
 import { getAllParts, putParts } from "../offline/db";
 
-const bcvRate = ref(36.5);
+const bcvRate = ref(0);
+const bcvRateMeta = ref({
+  source: "",
+  updated_at: null,
+  stale: true,
+});
 const partsList = ref([]);
 const clientsList = ref([]);
 const transactionsList = ref([]);
@@ -165,13 +170,20 @@ export function useInventory() {
     if (data) stats.value = data;
   };
 
-  // 🌟 修改：从本地配置读取汇率
+  // 🌟 从后端取“实际用于计价”的权威汇率快照（含来源/时间/是否过期）
   const fetchBcvRate = async () => {
     const data = await safeJson("/api/settings/bcv-rate");
-    if (data) bcvRate.value = data.rate;
+    if (data) {
+      bcvRate.value = Number(data.rate) || 0;
+      bcvRateMeta.value = {
+        source: data.source || "",
+        updated_at: data.updated_at || null,
+        stale: data.stale !== false,
+      };
+    }
   };
 
-  // 🌟 新增：手动更新汇率并保存到本地
+  // 🌟 新增：手动更新汇率并保存到本地（应急覆盖）
   const updateBcvRate = async (newRate) => {
     try {
       const res = await apiFetch("/api/settings/bcv-rate", {
@@ -180,7 +192,12 @@ export function useInventory() {
       });
       if (res.ok) {
         const data = await res.json();
-        bcvRate.value = data.rate;
+        bcvRate.value = Number(data.rate) || 0;
+        bcvRateMeta.value = {
+          source: data.source || "manual_override",
+          updated_at: data.updated_at || null,
+          stale: false,
+        };
         return true;
       }
     } catch (e) {
@@ -207,6 +224,7 @@ export function useInventory() {
 
   return {
     bcvRate,
+    bcvRateMeta,
     partsList,
     clientsList,
     transactionsList,

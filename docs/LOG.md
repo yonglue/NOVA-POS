@@ -9,6 +9,120 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-29（Nómina：章节收尾）
+- **状态** 定为 `DEV COMPLETE — PROD PENDING`：开发阶段功能闭环并冻结，不再新增工资功能；生产发薪/申报未签收。
+- **收尾依据** 转账试跑 18/18 PASS、全现金试跑 16/16 PASS、后端全量 524 passed / 4 skipped、前端 build 通过、Alembic HEAD `d3e4f5a6b7c8`。
+- **边界** 公司 IVSS/LOPCYMAT/ISLR 口径、真实员工 cutover、银行模板（仅转账需要）、物理打印/签收仍未覆盖；这些转入“生产接入”章节。
+- **收尾说明** 新增 `docs/payroll_chapter_close.md`，记录已收尾范围、生产门槛、冻结规则和下一章节入口。
+
+## 2026-11-29（Nómina：全现金发薪试跑）
+- **场景** 开发阶段无真实员工数据，按最接近委内瑞拉门店现金发薪的合成基线跑：5 名员工、2026-11-01→21、BCV 100、全部 `CASH_BS / CASH_USD`，不使用银行 TXT。
+- **链路** 建期 → 审批/成本过账 → A4/80mm 工资条 → 开箱（期初现金刚好覆盖工资）→ 逐人现金付款 → 全员 `PAID` → 班次工资汇总 → 钱箱应付余额 0 → 关箱差异 0。
+- **结果** 16/16 PASS：净额 VES 9,545.71、USD 56.00（折合 USD 151.46）；A4/80mm 各 5 份；发放审计 10 条；银行导出 0 条；付款流水 7 条，全部 `affects_cash=True` 且归属同一班次。
+- **产物** 报告 `docs/payroll_cash_dry_run.md` + JSON `docs/payroll_cash_dry_run.json`；样张在 `/tmp/payroll_cash_dry_run_2026-11-29/`；隔离库 `tos_payroll_dryrun_cash_20261129`。
+- **边界** 仍是合成员工和假设口径：IVSS 风险 II 9%、LOPCYMAT 默认 0、ISLR 不代扣、Cestacicket/美元奖金按非工资；不是生产申报数据。
+
+## 2026-11-29（Nómina：隔离 PostgreSQL 生产前试跑）
+- **新增** `scripts/payroll_dry_run.py`：只允许库名含 `dryrun` 的 PostgreSQL 库运行；默认拒绝已有员工，`--reset` 才清空 dryrun 库；不碰开发/生产库。
+- **链路** 5 名 DEMO 员工 → 建期 2026-11-01→21 → 审批/成本过账 → 每人 A4 + 80mm 工资条 → VES/USD 银行 TXT → 部分付款 → 反转 → 全员付清 → 反转退回 APPROVED → 补付重新 PAID。
+- **结果** 18/18 检查通过：净额 VES 9,545.71、USD 56.00；VES TXT 5 笔合计 9,545.71；USD TXT 2 笔合计 56.00；A4/80mm 各 5 份工资条、80mm 宽度 80.00mm；发放审计 10 条、银行导出审计 2 条、付款流水 9 条（2 条反转）。
+- **产物** 报告 `docs/payroll_dry_run.md` + JSON `docs/payroll_dry_run.json`；样张与 TXT 在 `/tmp/payroll_dry_run_2026-11-29/`；隔离库 `tos_payroll_dryrun_20261129`。
+- **边界** 仍是 DEMO 合成员工，不是真实申报数据；真实银行模板、公司 IVSS/LOPCYMAT/ISLR 口径、真实员工 cutover 和物理打印机未覆盖。
+
+## 2026-11-29（Nómina：80mm 工资条 + 银行付款 TXT）
+- **新增** `build_payroll_slip_80mm_pdf()`：80mm 窄版单份工资条，页面高度随组件数自适应；`ASIGNACIONES / DEDUCCIONES / NETO A PAGAR` 分行打印，双币分别显示 `Bs` 与 `$`；组件过多时增高纸张，不截断；不计算 ISLR，LOPCYMAT 仅在配置费率时计入。
+- **新增 API** `GET /api/payroll/periods/{period_id}/items/{item_id}/payslip80`：返回 `recibo80_{工号}_{period_start}.pdf`，`X-Payslip-Template: 80MM_V1`；复用 `payroll_payslip_issue` 记录发放副本号、操作员和 SHA256。
+- **新增银行 TXT** `app/services/payroll_bank.py`：通用分号格式 `TOSERP;NOMINA_VE;V1`，含公司、期间、币种、笔数、合计、`OMITIDOS`、固定列头和逐笔 `DETALLE`；金额来自 `net_ves / net_usd`，只导出 `payment_method` 为转账类且银行账号非空的员工，现金员工自动跳过并计入 `OMITIDOS`。
+- **新增 API** `GET /api/payroll/periods/{period_id}/bank-txt?currency=VES|USD`：仅允许 `APPROVED / PAID` 期间；返回 `X-Bank-Txt-SHA256 / Count / Skipped / Total`。新增 `PayrollBankExport` 审计表（迁移 `d3e4f5a6b7c8`），记录币种、文件名、笔数、合计、操作员和时间；新增 `GET /bank-exports` 查询历史。
+- **前端** 期间工具栏增加 `TXT Bs`、有美元净额时显示 `TXT USD`；员工姓名下增加 `Recibo 80mm`；下载 toast 显示笔数，跳过无银行资料时显示 `omitidos` 警告。
+- **验证** 新增 `tests/test_payroll_80mm_bank.py` 9 项（80mm 宽度/内容/审计、外币净额、20 条组件不截断、VES 合计对平、USD 仅美元行、缺银行资料拒绝、草稿期拒绝、非法币种拒绝、A4/80mm 副本号相互独立）；隔离 SQLite Playwright 实际点击下载 `recibo80_DEMO-001_2026-11-01.pdf` 与 `nomina_2026-11-01_2026-11-21_ves.txt`，再下载美元 `nomina_2026-10-01_2026-10-21_usd.txt`；TXT 的 `TOTAL` 与 `DETALLE` 求和一致。全量 **524 passed / 4 skipped**，前端 build 通过；Alembic HEAD `d3e4f5a6b7c8`，迁移总数 68。
+- **边界** 当前 TXT 是通用格式，不是某一家银行的固定宽度/校验位格式；正式接入银行前需按目标银行模板替换 renderer，账号校验位和批次头尾仍需银行确认。
+
+## 2026-11-29（Nómina：全量情景模拟，不依赖公司档案）
+- **引擎新增可选情景参数** `PayrollParameters.pension_min_base_ves` 与 `lopcymat_employer_rate`，默认均为 `0`，不改变现有工资结果；只有显式传入或 `LOPCYMAT_ENABLED` 开启时才影响成本。
+- **LOPCYMAT** 进入 `PayrollResult.lopcymat_employer_ves` 与 `employer_cost_ves`；`payroll_bridge.py` 在费率大于 0 时写 `LOPCYMAT_PAT` 组件和明细。默认未启用，工资条仍标注“未计算”。
+- **养老金最低基数** 用 `max(工资+非工资奖金, pension_min_base_ves × monthly_factor)`；默认 0 时与旧结果完全一致。快照新增 `pension_base_raw_ves / pension_floor_ves / lopcymat_base_ves`。
+- **参数装配** `build_engine_parameters()` 支持 `PENSION_MIN_BASE_VES` 与 `LOPCYMAT_ENABLED`（后者开启后才读取 `LOPCYMAT_REFERENCE_RATE`），不新增迁移、不改变种子条数。
+- **合成矩阵** 新增 `scripts/simulate_payroll_ve.py`，跑 4 个企业画像（Riesgo II/IV/V、Riesgo V + 240 USD 养老金 piso）× 5 类员工 × 2 个期间，共 **40 个情景**；输出 `docs/payroll_ve_simulation.md`。
+- **ISLR** 仅按 Tarifa 1 做年化压力估算，写入报告并明确标注“不含 AR-I、不是正式代扣”；未进入生产默认。
+- **验证** 新增 `tests/test_payroll_ve_scenarios.py` 8 项（9/10/11% IVSS、LOPCYMAT、养老金 piso、工资/非工资奖金差异、参数装配开关、建期写 LOPCYMAT 组件/明细）；矩阵断言全部通过；后端全量 **515 passed / 4 skipped**，前端 build 通过。
+
+## 2026-11-29（Nómina：工资条发放审计 + 多组件不截断）
+- **新增迁移** `b0c1d2e3f4a5`：新建 `payroll_payslip_issue`，记录每次工资条下载的 `period_id / item_id / employee_id / employee_code / doc_no / copy_no / issued_at / issued_by / pdf_sha256 / template_version`；Alembic HEAD 推进到 `b0c1d2e3f4a5`，迁移总数 67。
+- **发放/补打审计** `GET /items/{item_id}/payslip` 每次下载写一条 issue，返回 `X-Payslip-Copy / X-Payslip-Doc-No / X-Payslip-SHA256`；同员工重复下载依次为副本 1、2、3…，SHA256 用于核对交付文件。
+- **新增查询** `GET /api/payroll/periods/{id}/items/{item_id}/payslip/issues`，按副本号倒序返回发放历史。
+- **不截断** 工资条组件 14 条以内仍是一页上下两份；超过 14 条自动改为原件、副本各一页（2 页），全部组件按行高自适应打印，不再 `entries[:14]` 静默丢项。
+- **前端** `Recibo A4` 移到员工姓名下方避免 1280 宽横向滚动藏按钮；新增 `Recibos` 发放历史弹窗（副本号/时间/单号/操作员/SHA256 前 12 位），下载 toast 显示 `#副本号`。
+- **验证** `tests/test_payroll_payslip.py` 增至 5 项（A4 两份、未知员工、多组件 2 页不截断、外币折算、发放审计副本号/SHA）；隔离 SQLite Playwright 实际点击 `Recibo A4` 成功下载 `recibo_DEMO-001_2026-11-01.pdf`，再打开 `Recibos` 看到副本 #1、操作员 admin、SHA `9357db4ae244…`。全量 **507 passed / 4 skipped**，前端 build 通过。
+
+## 2026-11-29（Nómina：A4 工资条一式两份）
+- **新增** `build_payroll_slip_pdf()`：单员工 A4 一页，纵向上下两份相同 `RECIBO DE PAGO`，中间虚线 `LÍNEA DE CORTE`；上份 `ORIGINAL — TRABAJADOR`，下份 `COPIA — EMPRESA`。
+- **内容** 公司名/RIF/地址、单号 `REC-{period_id}-{item_id}`、员工姓名与工号、期间、签发时间、收入/扣款 5 列（Concepto / Asig. Bs / Asig. USD / Ded. Bs / Ded. USD）、双币合计、NETO、雇主缴费提示、付款状态与方式、员工/公司签字线、ISLR/LOPCYMAT 未计算提示、操作员与 BCV。
+- **新增 API** `GET /api/payroll/periods/{period_id}/items/{item_id}/payslip`，返回 `recibo_{工号}_{period_start}.pdf`；期间级 `/periods/{id}/pdf` 仍是全员工资台账，二者不混用。
+- **前端** Pago 列增加 `Recibo A4` 按钮，逐人下载；已付/部分付款/未付行都可生成。
+- **修复** 非工资外币奖金在不足月期间按 `monthly_factor` 折算后，组件 `amount_ves` 之前仍取月额，导致工资条外币收入、USD 净额与养老金基数看起来不一致；现统一用期间折算额，`amount_original` 保留月额。新增断言 `DEMO-009` 21 天期间 `BONO_EXTRANJERO` 组件 135.48 USD / 13,548.00 Bs。
+- **验证** 新增 `tests/test_payroll_payslip.py` 3 项（A4 PDF/一页/文件名、未知员工 404、不足月外币奖金折算一致性）；实际渲染 Ana 单币与 Daniela 双币工资条，两份不重叠、裁切线居中、净额与合计可对平。
+
+## 2026-11-29（Nómina P3：工资期逐人付款反转）
+- **新增迁移** `a9b0c1d2e3f4`：`payroll_payment` 增加 `reversed_at / reversed_by / reversal_reason`，状态新增 `REVERSED`；Alembic HEAD 推进到 `a9b0c1d2e3f4`。
+- **新增 API** `POST /api/payroll/periods/{id}/items/{item_id}/payments/{payment_id}/reverse`：原因必填；只允许本人员工下 `ACTIVE` 流水；同一流水不可重复反转；付款流水保留审计信息，不删除。
+- **余额重算** 不再做减法，而是按全部 `ACTIVE` 流水重算 `paid_ves / paid_usd / paid_amount`；VE 双币分别求和，避免混合汇率或跨币种把历史付款冲错；无有效流水时清空 `paid_at / paid_by / payment_reference`。
+- **期间回退** 任意一笔反转后若不再全员付清，`PAID` 自动退回 `APPROVED` 并清空 `paid_at`，可继续补付；全员仍付清时保持 `PAID`。
+- **现金口径** 工资付款创建时**不写** `CashMovement`，班次与日结直接按 `PayrollPayment.status == ACTIVE` 统计；因此反转只把流水置 `REVERSED`，自动退出班次现金渠道和日结，不额外补 `CASH_IN`，避免与既有汇总重复计数。
+- **前端** Pago 列增加 `Pagos` 入口、付款流水弹窗（日期/金额/方式/参考/状态/原因）、`Reversar` 原因弹窗；已付行也能查看历史，部分付款行保留 `Registrar pago`。
+- **验证** 新增 `tests/test_payroll_payment_reversal.py` 3 项（部分付款反转与补付、现金付款反转退出班次汇总、VE 双币 USD 付款反转）；隔离 SQLite 实际 UI 走通“Pagos → Reversar → 原因 → 确认 → Pendiente / Saldo 恢复”。后端全量 **502 passed / 4 skipped**，前端 build 通过。
+- **仍未做** 已 APPLIED/PARTIAL 预支的反向冲回、80mm 工资条、银行 TXT、ISLR/LOPCYMAT。
+
+## 2026-11-29（Nómina P3 收口：预支作废 + 现金冲回）
+- **新增迁移** `f8a9b0c1d2e3`：`payroll_advance` 增加 `voided_at / voided_by / void_reason`，Alembic HEAD 推进到 `f8a9b0c1d2e3`；序列化补三个审计字段。
+- **新增 API** `POST /api/payroll/advances/{id}/void`：必须填原因；已作废不可重复；`deducted_amount > 0` 一律拒绝，避免作废已被工资期抵扣的预支；只允许未抵扣的 `OPEN` 预支。
+- **现金冲回** 现金预支作废要求当前用户有打开班次，校验 `shift_id` 归属，并写 `CashMovement(CASH_IN)`，参考号 `REV ANTICIPO <工号> #<id>`；转账预支只改状态，不动现金箱。
+- **前端** Anticipos 表格增加行级 `Anular`、作废原因弹窗和现金提示；状态筛选增加 `Anulados`，作废后在“Todos”可见状态、原因和审计人。
+- **验证** `tests/test_payroll_advances.py` 追加 3 项（手工预支作废/重复拦截、已抵扣拒绝、现金预支写 `CASH_IN`），文件 8 项通过；隔离 SQLite 实际 UI 走通“Anular → 原因 → 确认 → 状态 VOID”。后端全量 **499 passed / 4 skipped**，前端 build 通过。
+- **取代** 上一版 P3 条目中的“未做：预支作废与现金冲回”。
+- **仍未做** 已 APPLIED/PARTIAL 预支的反向冲回（需同时反写 `PayrollItem` / `PayrollAdvanceApplication`）、工资期逐人付款流水作废、80mm 工资条、银行 TXT、ISLR/LOPCYMAT。
+
+## 2026-11-29（Nómina P3：离职结算付款 / 作废）
+- **新增** `PayrollSettlementPayment` 与迁移 `c5d6e7f8a9b0`、`d6e7f8a9b0c1`：离职结算支持 VES/USD 分次付款、BCV 折算、付款方式、参考号、现金班次；新增 `paid_ves/paid_usd/paid_equiv_ves`、`paid_at/paid_by`、`void_reason/voided_by/voided_at`。
+- **新增 API** `GET/POST /api/payroll/settlements/{id}/payments`、`POST /api/payroll/settlements/{id}/payment`、`POST /api/payroll/settlements/{id}/void`：只允许已确认结算付款；USD 付款保留 6 位小数；现金付款必须开箱并写 `CashMovement(CASH_OUT)`；未付清保持 `CONFIRMED`，付清转 `PAID`；有付款流水的结算禁止直接作废。
+- **前端** Liquidación 页面增加 `Pagar` / `Pagos` / `Anular`：付款弹窗显示总额/已付/余额，支持 VES/USD、转账/现金/Zelle/USDT；付款流水可逐笔查看并填写原因反查；列表演示已付与余额，表格在 1280 宽下不再横向溢出。
+- **付款反转** 新增 `POST /api/payroll/settlements/{id}/payments/{payment_id}/reverse` 与迁移 `e7f8a9b0c1d2`：只允许反转 ACTIVE 流水；VES/USD 分别冲回，`paid_equiv_ves` 按每条流水的实付等值重算，付清转回 `CONFIRMED`；现金反转要求开箱并写 `CashMovement(CASH_IN)`；同一流水不可重复反转。
+- **验证** P2/P3 结算测试共 11 项（分期付款、USD BCV 折算、现金出款、草稿确认、未付作废、已付禁止作废、部分反转、USD 全额反转、现金反转）；实际隔离 UI 走通“新建→确认→付款→查看 Pagos→Reversar→余额恢复”；后端全量 **496 passed / 4 skipped**，前端 build 通过。
+- **未做** 离职付款退款出账规则、预支作废与现金冲回、80mm 工资条、银行 TXT、ISLR/LOPCYMAT。
+
+## 2026-11-29（Nómina P2：prestaciones 台账 + 离职结算）
+- **新增** `PayrollBenefitLedger` / `PayrollSettlement` 与迁移 `b4c5d6e7f8a9`：prestaciones 按员工+季度唯一，记录 15 天 integral daily、金额和 `ACCRUED/PAID/CANCELLED`；离职结算保存完整的假期、bono、utilidades、prestaciones 台账/法定比较、预支和其他扣减，状态 `DRAFT/CONFIRMED/PAID/VOID`，并落 `calculation_snapshot_json`。
+- **新增** `app/services/payroll_benefits.py`：年度福利参考额（vacaciones/bono/utilidades 用 salario normal diario）、季度 15 天 prestaciones 计提（integral daily）、离职 preview/save（prestaciones 取台账与 30 天/年孰高，扣未结预支，USD 预支按 BCV 折算），参数一律从当前 ACTIVE 版本装配。
+- **新增 API** `GET /api/payroll/benefits`、`GET /api/payroll/benefits/ledger`、`POST /api/payroll/benefits/prestaciones`、`GET /api/payroll/settlements`、`POST /api/payroll/settlements/preview`、`POST /api/payroll/settlements`、`POST /api/payroll/settlements/{id}/confirm`。
+- **前端** 新增 “Prestaciones” 与 “Liquidación” 两个 tab：福利汇总/季度计提、离职预览/保存/确认；明确提示不计算 ISLR、LOPCYMAT、不当解雇赔偿和利息。
+- **验证** 新增 `tests/test_payroll_benefits.py` 4 项（normal daily 口径、季度幂等、台账 vs 法定孰高+预支扣减、草稿保存/列表/确认）；后端全量 **489 passed / 4 skipped**，前端 build 通过。
+- **未做** 离职付款/作废、结算冲回台账、vacaciones fraccionadas 单独口径、遣散费/通知期、利息、ISLR/LOPCYMAT。
+
+## 2026-11-29（Nómina P1：预支/POS 借支 + 现金出款 + 工资期抵扣）
+- **新增** `PayrollAdvance` / `PayrollAdvanceApplication` 与迁移 `a3b4c5d6e7f8`：预支按原币登记，记录 BCV 双币折算、已抵扣、状态 `OPEN/PARTIAL/APPLIED`、来源 `MANUAL/POS_CASH`、付款方式、班次与 `affects_cash`；每次工资期抵扣写独立 application 流水。
+- **新增** `GET/POST /api/payroll/advances`：列表支持 `status=OPEN`（含 PARTIAL）与员工过滤；创建支持 VES/USD，USD 必须能取得 BCV；`CASH_USD/CASH_BS` 强制要求当前打开班次，并写 `CashMovement(CASH_OUT)`，银行/转账不动现金箱。
+- **工资期抵扣** `app/services/payroll_advances.py`：只扣同币种 `net_ves` / `net_usd`，不改毛额、法定扣款基数和雇主成本；逐笔写 `ANTICIPO_{id}` component、`ANTICIPO` detail 和 application；支持跨期分次扣完。
+- **接口/序列化**：建期时调用 `apply_advances_to_item()`；`PayrollItem` 输出 `advance_deduction_ves/usd`；前端新增 “Anticipos” tab、台账/汇总/新建弹窗和工资明细预支提示。
+- **A4 工资单**：`build_payroll_pdf()` 对 `VE_LEGAL` 改用 9 列版式（Base/Bono/Ded./Anticipo/Neto Bs/Neto USD/Costo Bs/Pago），合计区增加 Anticipos Bs/USD 与 BCV 行；备注明确“不计算 ISLR/LOPCYMAT”，并说明预支不改变 IVSS/RPE/FAOV 基数。
+- **验证**：新增 5 项预支集成测试（VES 抵扣、USD 抵扣、超额跨期 PARTIAL、现金出款/无班次拒绝、PDF 双币/预支/未税提示）；后端全量 **485 passed / 4 skipped**，前端 build 通过。
+- **未做**：预支作废与现金冲回、每期抵扣上限/最低净额、跨币种抵扣、80mm 工资条与银行 TXT。
+
+## 2026-11-29（税控：PNP 协议基座 + 现场工具箱 + 客户信息表）
+- **新增** `docs/FISCAL_PNP_PROTOCOL.md`：DESARROLLOS PNP《Protocolo de Comunicación Fiscal V5.4》压缩基座（帧、`0x12` 续传、状态位与独立状态码 `00–14`、9 个命令字段、`0x40` 九字段、错误码摘录、Z 规则、与 RIGAZSA 的 5 个冲突点）；明确标注“PNP 标准答案，非 RIGAZSA 官方手册，`[待验]` 不作为事实”。
+- **修正** `docs/FISCAL_RIGAZSA.md` §10：§10.4 `0x40` 改为“被退发票号 + 客户名/RIF/机器序列 + 日期/时间 + 类型”、`0x45` 补 PNP 的 `A/B/T/U`；§10.5 整表重写（第 3 槽 = 被退发票号，5/7/9 = 客户名/RIF/机器序列，11/13 = 日期/时间，16/17 未用）；§10.6 改为 IGTF 双路径并存（官方 `0x45` `B`/`U` + 外币金额 vs DLL `0x44` 分类 `I`）；§10.7 改为序号 `0x1F` vs `0x20`、日期 `AAMMDD`、`0x44` 无手册、`0x45` 是否支持 `B/U`。
+- **修正** `docs/FISCAL_UNDERSTANDING.md`：HKA80 串口定为 `9600 8E1`（来源官方 Python SDK `Tfhka.py`），§5 待验清单去掉 parity；关系一节补 PNP 文档。
+- **新增** `docs/FISCAL_CONTRACT.md` 附录 A“双打印机契约”：热敏（spooler/ESC-POS/单向）与税控（独占 COM/帧协议/有状态）并存，八条硬约束（税控机不得注册为打印机、法定重打只能由机器出、关单前纸面不得出现 fiscal 号、纸上有字≠发票成立、通道隔离与超时、不用从机打印口、端口不写死、缺纸归属）、纸面文案表、四条验收。
+- **新增** `docs/FISCAL_CUSTOMER_INTAKE.md`：阶段 0 客户/机器信息表（客户与主体、机器身份、历史锚点、授权号段、测试授权、运营窗口、现场条件、内部登记）+ 判定表与五条红线。
+- **新增** `tools/fiscal-field-kit/`（独立目录，不依赖业务代码）：`rigazsa_frames.py`（组帧/拆帧/状态位）、`fiscal_probe.py`（只读诊断：列端口+芯片推断、状态查询、自定义只读 payload、hexdump、JSONL 日志）、`fiscal_try.py`（可配置单张试打，默认 dry-run，`--send` 需手输确认，预检不过即拒，超时即停不重发）、`fiscal_try_config.json`（序号起点/占位/日期格式/金额格式/税率码/关单修饰符全部可调）、`sample_document.json`（0.01 Bs 最小单）、`README.md`（现场三步、判定表、试打纪律、参数表）。
+- **验证**：三脚本编译通过；`ports` 正常；状态帧 `02 20 4D 1C 4E 03 30 30 44 43` 与文档测试向量一致；dry-run 生成开单/商品/付款/关单四帧且 BCC 正确；打不开端口与无响应两条错误路径均给出可读提示。
+- **未做**：未接真机，`issue_invoice` 仍未实现；`STRICT/DEGRADED/SHADOW`、人工回填页、贷项、X/Z 未落地。
+
+## 2026-11-29（税控文档：认知备忘 + DLL 静态分析）
+- **新增** `docs/FISCAL_UNDERSTANDING.md`：三种 HKA80 版本判定（FISCAT Venezuela V02 / Panamá V1.01 / 商用 ESC/POS）、物理层-帧层-语义层三层模型、四条开发约束；更正原文“必须启用 rtscts”，该条只适用 HKA80，RIGAZSA 相反。
+- **`docs/FISCAL_RIGAZSA.md` 增 §10**：对 `dll.zip` 内两份 x86 构建做只读反汇编（2021/41 导出、2022 IGTF/43 导出，哈希与 §2 记录不同）；确认 `9600 8N1`、无流控、BCC 为 STX..ETX 加法求和 `%04X`、分隔符 `0x1C`、日期 6 位/时间 4 位、`0x40` 17 字段布局、IGTF 为 `0x44` + 硬编码 "IGTF" + 分类 `0x49`；`PFabrefiscal` 只传单号 + 1 串，日期时间由机器侧补。
+- **`docs/README.md`**：索引新增 `FISCAL_UNDERSTANDING.md`，`FISCAL_RIGAZSA.md` 行补 §10 说明，“单一事实源”补税控协议口径指向。
+- **未做**：未加载执行任何 DLL，未接真机；三个业务串次序、日期格式、应答字段、序号回绕仍待实测。
+
 ## 2026-11-29（RIGAZSA FD-TA55A 离线准备）
 - **驱动骨架**：新增 `app/fiscal/drivers/rigazsa_dll.py`，按现有 `FiscalDriver` 契约实现 `probe()` / `get_status()` / `close()`，只调用 `PFabrepuerto`、`PFestatus`、`PFcierrapuerto`；开票/作废/X/Z 明确抛 `FiscalNotImplementedError`。
 - **Mock 与探测**：新增 `rigazsa_mock.py` 和 `scripts/rigazsa_probe.py`，无真机时可跑契约测试，有真机时只读探测 COM 口，不打印、不开票。
