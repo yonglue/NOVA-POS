@@ -44,17 +44,16 @@ export function usePosPrint(showToast, systemConfig) {
     };
 
     // 优先走本地代理：ESC/POS 静默直打，不弹系统打印框。
-    if (isConnected.value) {
-      try {
-        // 直接透传完整小票数据，代理与浏览器预览共用同一套字段，避免两边漂移。
-        await printReceipt({ ...payload, lang: "es" });
-        console.log("WebSocket 打印成功");
-        return;
-      } catch (err) {
-        // 代理掉线/打印机缺纸时不能悄悄吞掉，提示后降级浏览器打印。
-        console.warn("WebSocket 打印失败:", err.message);
-        showToast(localize("Impresora local falló, usando impresión del navegador"), "error");
-      }
+    // 不先看 isConnected：页面刚加载时还没连过代理，必须先让 printReceipt 尝试连接。
+    try {
+      // 直接透传完整小票数据，代理与浏览器预览共用同一套字段，避免两边漂移。
+      await printReceipt({ ...payload, lang: "es" });
+      console.log("WebSocket 打印成功");
+      return;
+    } catch (err) {
+      // 代理掉线/打印机缺纸时不能悄悄吞掉，提示后降级浏览器打印。
+      console.warn("WebSocket 打印失败:", err.message);
+      showToast(localize("Impresora local falló, usando impresión del navegador"), "error");
     }
 
     printHtml(renderThermalHtml(payload));
