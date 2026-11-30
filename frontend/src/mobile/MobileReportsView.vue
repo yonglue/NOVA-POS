@@ -195,6 +195,12 @@ import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
 import { localizeReactive, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
+import {
+  veAddDays,
+  veDateKey,
+  veMonthStart,
+  vePreviousMonthRange,
+} from "../utils/veDate";
 
 const labels = localizeReactive({
   netSales: "Ventas netas",
@@ -249,30 +255,19 @@ const visibleTopProducts = computed(() =>
 );
 const hasMoreTopProducts = computed(() => topProducts.value.length > 3);
 
-const dateKey = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
 const presetRange = (key) => {
-  const today = new Date();
-  if (key === "today") return { start: dateKey(today), end: dateKey(today) };
+  const today = veDateKey();
+  if (key === "today") return { start: today, end: today };
   if (key === "7d") {
-    const start = new Date(today);
-    start.setDate(start.getDate() - 6);
-    return { start: dateKey(start), end: dateKey(today) };
+    return { start: veAddDays(today, -6), end: today };
   }
   if (key === "month") {
     return {
-      start: dateKey(new Date(today.getFullYear(), today.getMonth(), 1)),
-      end: dateKey(today),
+      start: veMonthStart(today),
+      end: today,
     };
   }
-  const previous = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-  const previousEnd = new Date(today.getFullYear(), today.getMonth(), 0);
-  return { start: dateKey(previous), end: dateKey(previousEnd) };
+  return vePreviousMonthRange(today);
 };
 
 const presets = computed(() => [

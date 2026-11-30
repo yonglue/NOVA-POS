@@ -137,7 +137,7 @@
           <h2 class="text-sm font-bold text-primary">{{ labels.detailTitle }}</h2>
         </header>
 
-        <div class="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 pb-10">
+        <div class="flex-1 space-y-4 overflow-y-auto p-4 pb-10">
           <div class="flex items-start gap-3">
             <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-2xl font-black text-white shadow-sm">
               {{ (selectedClient?.name || '?').charAt(0).toUpperCase() }}

@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-[100dvh] w-full overflow-hidden relative flex items-center justify-center bg-surface-raised dark:bg-[#0b1120] p-4"
+  <div class="min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto relative flex items-start md:items-center justify-center bg-surface-raised dark:bg-[#0b1120] p-4 py-8 md:py-4 md:overflow-hidden"
   >
     <div
       class="fixed -top-32 -left-32 w-[500px] h-[500px] bg-accent/20 dark:bg-accent/10 rounded-full blur-[120px] pointer-events-none"
@@ -24,20 +24,18 @@
     
 
     <div class="w-full max-w-5xl z-10 relative">
-      <div class="w-full flex flex-col md:flex-row bg-surface border border-line rounded-3xl shadow-2xl overflow-hidden transition-all duration-500 min-h-[520px]"
+      <div class="w-full flex flex-col md:flex-row bg-surface border border-line rounded-3xl shadow-2xl overflow-hidden transition-all duration-500 md:min-h-[520px]"
       >
         
       <!-- 左侧：品牌展示区 -->
       <div class="w-full md:w-5/12 bg-gradient-to-br from-accent to-accent-hover p-10 flex flex-col justify-center items-center text-white relative">
         <div class="z-10 flex flex-col items-center text-center">
-          <div class="flex items-center justify-center gap-3">
+          <div class="flex items-center justify-center">
             <img
               src="/logo-mark-white.svg"
               alt="TOS"
               class="h-10 w-auto drop-shadow-[0_8px_22px_rgba(2,6,23,0.28)]"
             />
-            <span class="h-7 w-px bg-white/30"></span>
-            <span class="text-2xl font-black tracking-[0.18em] text-white">ERP</span>
           </div>
         </div>
       </div>
@@ -205,7 +203,7 @@
             </AppButton>
             <div class="mt-6 pt-5 border-t border-line/50 text-center">
               <p class="text-[10px] text-muted/70 font-mono tracking-wider">
-                © 2026 TOS ERP · Multimoneda<span v-if="appVersion"> · v{{ appVersion }}</span>
+                © 2026 · Multimoneda<span v-if="appVersion"> · v{{ appVersion }}</span>
               </p>
             </div>
           </form>
