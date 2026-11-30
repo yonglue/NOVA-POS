@@ -284,6 +284,9 @@ class DailyCashClosePayload(BaseModel):
     actual_pago_movil: Optional[NonNegativeMoney] = None
     difference_reason: str = ""
     notes: str = ""
+    # 无 shift:manage 权限时，用管理员密码或员工条码授权关账。
+    authorization: str = ""
+    auth_mode: str = ""
 
 
 class CashRegisterCreatePayload(BaseModel):

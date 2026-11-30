@@ -34,8 +34,6 @@ const props = defineProps({
   isProcessingCheckout: { type: Boolean, default: false },
   t: { type: Object, required: true },
   paymentReference: { type: String, default: "" },
-  showInvoiceRequest: { type: Boolean, default: false },
-  invoiceRequested: { type: Boolean, default: false },
   checkoutLabel: { type: String, default: "" },
   fiscalCheckout: { type: Boolean, default: false },
   clientRif: { type: String, default: "" },
@@ -46,7 +44,6 @@ const emit = defineEmits([
   "checkout",
   "update:reference",
   "update:discountPercent",
-  "update:invoiceRequested",
   "reset-discount",
   "focus-channel",
   "close",
@@ -257,10 +254,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         </span>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <div class="grid w-[150px] grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5">
+        <div class="grid w-[168px] grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5">
           <button
             type="button"
-            class="flex h-9 items-center justify-center rounded-md px-1 text-[12px] font-black transition-colors"
+            class="flex h-10 items-center justify-center rounded-md px-1 text-[13px] font-black transition-colors"
             :class="primaryCurrency === 'USD' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
             :title="$tv('Ver montos en dólares')"
             @click="setCurrency('USD')"
@@ -269,7 +266,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           </button>
           <button
             type="button"
-            class="flex h-9 items-center justify-center rounded-md px-1 text-[12px] font-black transition-colors"
+            class="flex h-10 items-center justify-center rounded-md px-1 text-[13px] font-black transition-colors"
             :class="primaryCurrency === 'BS' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
             :title="$tv('Ver montos en bolívares')"
             @click="setCurrency('BS')"
@@ -279,7 +276,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         </div>
         <button
           type="button"
-          class="flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
+          class="flex h-10 w-10 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
           :title="$tv('Cerrar')"
           @click="$emit('close')"
         >
@@ -345,7 +342,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             </span>
           </div>
           <div
-            class="flex min-h-[64px] items-center whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary"
+            class="flex min-h-[76px] items-center whitespace-nowrap text-7xl font-black leading-none tracking-tighter text-primary"
           >
             {{ formatMoney(primaryCurrency === "USD" ? totalUsd : totalUsd * (Number(bcvRate) || 0), { withSymbol: false }) }}
           </div>
@@ -454,7 +451,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               v-for="option in quickCashOptions"
               :key="option.value"
               type="button"
-              class="h-9 rounded-lg border px-2 font-mono text-[12px] font-black transition-colors"
+              class="h-10 rounded-lg border px-2.5 font-mono text-[13px] font-black transition-colors"
               :class="option.exact
                 ? 'border-success/40 bg-success text-white hover:bg-success/90'
                 : 'border-line bg-surface text-primary hover:border-success/40 hover:bg-success/10'"
@@ -468,13 +465,13 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         <div class="flex flex-col">
           <!-- Card POS -->
           <div
-            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-surface-raised"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
             @click="$emit('focus-channel', 'cardPos')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_144px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><CreditCard :size="17" /></span>
-                <span class="truncate text-[14px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCardPos }}</span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCardPos }}</span>
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
@@ -485,13 +482,13 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
           <!-- Pago Móvil -->
           <div
-            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-surface-raised"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
             @click="$emit('focus-channel', 'pagoMovil')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_144px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Smartphone :size="17" /></span>
-                <span class="truncate text-[14px] font-bold text-primary group-hover:text-accent">{{ t.pos.payPagoMovil }}</span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payPagoMovil }}</span>
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
@@ -502,13 +499,13 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
           <!-- Efectivo Bs -->
           <div
-            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-surface-raised"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
             @click="$emit('focus-channel', 'cashBs')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_144px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Wallet :size="17" /></span>
-                <span class="truncate text-[14px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCashBs }}</span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCashBs }}</span>
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
@@ -522,10 +519,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-success/5"
             @click="$emit('focus-channel', 'cashUsd')"
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_144px] items-center gap-2">
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-success/10 text-success"><Banknote :size="17" /></span>
-                <span class="truncate text-[14px] font-bold text-success">{{ t.pos.payCashUsd }}</span>
+                <span class="truncate text-[15px] font-bold text-success">{{ t.pos.payCashUsd }}</span>
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-success">$</span>

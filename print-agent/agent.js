@@ -175,6 +175,7 @@ function renderReceipt(data) {
   s += line(`Cajero:   ${data.cashier || data.operator || "Admin"}`);
   s += divider("-");
 
+  const rate = Number(data.exchange_rate || data.bcv_rate || 0);
   const items = Array.isArray(data.items) ? data.items : [];
   let totalItems = 0;
   let exentoBase = 0;
@@ -185,13 +186,16 @@ function renderReceipt(data) {
 
   for (const item of items) {
     const qty = Number(item.quantity ?? item.qty ?? 1);
-    const price = Number(item.price ?? item.price_usd ?? 0);
-    const lineTotal = Number(item.total ?? qty * price);
+    const priceUsd = Number(item.price ?? item.price_usd ?? 0);
+    // 商品单价和行金额统一折算成 Bs；没有汇率时保留原值，避免整张票变 0。
+    const price = rate > 0 ? priceUsd * rate : priceUsd;
+    const lineTotalUsd = Number(item.total ?? qty * priceUsd);
+    const lineTotal = rate > 0 ? lineTotalUsd * rate : lineTotalUsd;
     totalItems += qty;
 
-    const rate = Number(item.tax_rate ?? item.taxRate ?? 0.16);
-    if (rate === 0) exentoBase += lineTotal;
-    else if (rate === 0.08) {
+    const taxRate = Number(item.tax_rate ?? item.taxRate ?? 0.16);
+    if (taxRate === 0) exentoBase += lineTotal;
+    else if (taxRate === 0.08) {
       const base = lineTotal / 1.08;
       base8 += base;
       tax8 += lineTotal - base;
@@ -211,7 +215,7 @@ function renderReceipt(data) {
         name = name.slice(LINE_WIDTH - 2);
       }
     }
-    s += row(`  ${qty} x $${money(price)}`, `$${money(lineTotal)}`);
+    s += row(`  ${qty} x Bs.${money(price)}`, `Bs.${money(lineTotal)}`);
   }
 
   s += divider("-");
@@ -219,32 +223,23 @@ function renderReceipt(data) {
 
   const subtotal =
     Number(exentoBase + base8 + base16 + tax8 + tax16).toFixed(2);
-  s += row("SUBTOTAL:", `$${subtotal}`);
+  s += row("SUBTOTAL:", `Bs.${money(subtotal)}`);
   if (base8 > 0) {
-    s += row("BIG 8,00%", `$${money(base8)}`);
-    s += row("IVA (8%)", `$${money(tax8)}`);
+    s += row("BIG 8,00%", `Bs.${money(base8)}`);
+    s += row("IVA (8%)", `Bs.${money(tax8)}`);
   }
   if (base16 > 0) {
-    s += row("BIG 16,00%", `$${money(base16)}`);
-    s += row("IVA (16%)", `$${money(tax16)}`);
+    s += row("BIG 16,00%", `Bs.${money(base16)}`);
+    s += row("IVA (16%)", `Bs.${money(tax16)}`);
   }
   s += divider("-");
 
   const totalUsd = Number(data.total_usd ?? subtotal);
-  const totalBs = Number(data.total_bs || 0);
-  const rate = Number(data.exchange_rate || 0);
-  // 小票以玻利瓦尔为主显示（顾客实际付款币种），USD 作为定价参考。
-  if (totalBs > 0) {
-    s += "\x1B\x45\x01"; // bold
-    s += row("TOTAL BS", `Bs. ${money(totalBs)}`);
-    s += "\x1B\x45\x00"; // bold off
-    s += row("TOTAL USD", `$${money(totalUsd)}`);
-    if (rate > 0) s += row("TASA BCV", `${money(rate)} Bs/USD`);
-  } else {
-    s += "\x1B\x45\x01";
-    s += row("TOTAL USD", `$${money(totalUsd)}`);
-    s += "\x1B\x45\x00";
-  }
+  const totalBs = Number(data.total_bs || 0) || (rate > 0 ? totalUsd * rate : 0);
+  s += "\x1B\x45\x01"; // bold
+  s += row("TOTAL BS", `Bs. ${money(totalBs)}`);
+  s += "\x1B\x45\x00"; // bold off
+  if (rate > 0) s += row("TASA BCV", `${money(rate)} Bs/USD`);
   s += divider("=");
 
   s += center("Forma de Pago:");
@@ -252,7 +247,10 @@ function renderReceipt(data) {
   if (payment && typeof payment === "object") {
     if (Number(payment.cardPos) > 0) s += center(`Tarjeta: Bs. ${money(payment.cardPos)}`);
     if (Number(payment.pagoMovil) > 0) s += center(`Pago Movil: Bs. ${money(payment.pagoMovil)}`);
-    if (Number(payment.cashUsd) > 0) s += center(`Efectivo USD: $${money(payment.cashUsd)}`);
+    if (Number(payment.cashUsd) > 0) {
+      const cashUsdBs = rate > 0 ? Number(payment.cashUsd) * rate : Number(payment.cashUsd);
+      s += center(`Efectivo: Bs. ${money(cashUsdBs)}`);
+    }
     if (Number(payment.cashBs) > 0) s += center(`Efectivo Bs: Bs. ${money(payment.cashBs)}`);
   } else {
     s += center(data.payment_method || "Contado");

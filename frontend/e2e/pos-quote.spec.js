@@ -144,7 +144,7 @@ test.describe('POS 核心业务与打印闭环', () => {
           ),
         { timeout: 10_000 },
       )
-      .toContain('TOTAL USD')
+      .toContain('TOTAL BS')
     await previewModal.evaluate((el) => {
       const root = el.closest('.erp-modal-content')
       root?.querySelector('header button')?.click()

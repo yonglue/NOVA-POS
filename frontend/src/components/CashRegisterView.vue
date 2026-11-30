@@ -134,7 +134,7 @@
                     </span>
                     <input
                       v-model="actuals[row.key]"
-                      class="cash-input h-full w-full min-w-0 bg-transparent px-2 text-right font-mono text-sm font-bold text-primary outline-none"
+                      class="cash-input h-full w-full min-w-0 border-0 rounded-none bg-transparent px-2 text-right font-mono text-sm font-bold text-primary shadow-none outline-none focus:border-0 focus:shadow-none focus:outline-none"
                       type="number"
                       inputmode="decimal"
                       min="0"
@@ -201,7 +201,7 @@
             <p class="text-sm font-bold" :class="actionState.tone">{{ actionState.text }}</p>
             <div class="flex items-center justify-end gap-2">
               <template v-if="!isClosed">
-                <AppButton variant="secondary" :disabled="closing" @click="resetCount">
+                <AppButton variant="secondary" :disabled="closing || !props.canCloseCash" @click="resetCount">
                   {{ $tv("Restablecer") }}
                 </AppButton>
                 <AppButton
@@ -212,7 +212,7 @@
                   data-testid="daily-cash-close-btn"
                   @click="closeCash"
                 >
-                  {{ closing ? $tv("Guardando...") : $tv("Cerrar caja y guardar") }}
+                  {{ closing ? $tv("Guardando...") : (canCloseCash ? $tv("Cerrar caja y guardar") : $tv("Cerrar con autorización")) }}
                 </AppButton>
               </template>
               <AppButton v-else variant="secondary" :icon="FileText" @click="openPdf(shift.id)">
@@ -384,6 +384,41 @@
       </div>
     </div>
 
+    <Teleport to="body">
+      <div
+        v-if="authOpen"
+        class="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+        @click.self="cancelAuth"
+      >
+        <div class="w-full max-w-[520px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+          <div class="border-b border-line px-6 py-4">
+            <h3 class="text-lg font-black text-primary">{{ $tv("Autorización de cierre") }}</h3>
+            <p class="mt-1 text-sm font-semibold text-secondary">
+              {{ $tv("Ingrese la contraseña de administrador o escanee el código del empleado.") }}
+            </p>
+          </div>
+          <div class="space-y-4 px-6 py-5">
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Contraseña de administrador") }}</span>
+              <input ref="authPasswordRef" v-model="authPassword" type="password" autocomplete="off" class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-base font-semibold outline-none focus:border-accent" @keydown.enter.prevent="submitAuth" />
+            </label>
+            <div class="flex items-center gap-3 text-[11px] font-black uppercase tracking-wide text-muted">
+              <span class="h-px flex-1 bg-line"></span>{{ $tv("o") }}<span class="h-px flex-1 bg-line"></span>
+            </div>
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Código / barra del empleado") }}</span>
+              <input v-model="authBarcode" autocomplete="off" class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 font-mono text-base font-bold outline-none focus:border-accent" @keydown.enter.prevent="submitAuth" />
+            </label>
+            <p v-if="authError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ authError }}</p>
+          </div>
+          <div class="flex justify-end gap-3 border-t border-line px-6 py-4">
+            <AppButton variant="secondary" size="lg" :disabled="closing" @click="cancelAuth">{{ $tv("Cancelar") }}</AppButton>
+            <AppButton variant="primary" size="lg" :loading="closing" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <PdfPreviewModal
       v-model:visible="pdfVisible"
       :src="pdfUrl"
@@ -394,7 +429,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import BaseTable from "./ui/BaseTable.vue";
@@ -418,12 +453,21 @@ import { localize } from "../composables/useI18n";
 
 const { showToast } = useNotifications();
 
+const props = defineProps({
+  canCloseCash: { type: Boolean, default: true },
+});
+
 const activeTab = ref("close");
 const current = ref(null);
 const loading = ref(false);
 const closing = ref(false);
 const differenceReason = ref("");
 const note = ref("");
+const authOpen = ref(false);
+const authPassword = ref("");
+const authBarcode = ref("");
+const authError = ref("");
+const authPasswordRef = ref(null);
 
 const CHANNEL_DEFS = [
   { key: "cardPos", label: "Punto de venta", currency: "Bs", icon: CreditCard, iconTone: "bg-accent/10 text-accent" },
@@ -548,6 +592,7 @@ const statusPill = computed(() => {
 
 const actionState = computed(() => {
   if (isClosed.value) return { text: localize("Cierre guardado"), tone: "text-success" };
+  if (!props.canCloseCash) return { text: localize("Cierre requiere autorización de administrador"), tone: "text-warning" };
   if (diff.value === null) return { text: localize("Complete el contado de los 4 canales"), tone: "text-warning" };
   if (hasDiff.value && !differenceReason.value.trim()) {
     return { text: localize("Falta el motivo de la diferencia"), tone: "text-warning" };
@@ -558,7 +603,12 @@ const actionState = computed(() => {
 
 const needsReason = computed(() => hasDiff.value && !differenceReason.value.trim());
 const canClose = computed(
-  () => Boolean(current.value) && !isClosed.value && diff.value !== null && !needsReason.value && !closing.value,
+  () =>
+    Boolean(current.value) &&
+    !isClosed.value &&
+    diff.value !== null &&
+    !needsReason.value &&
+    !closing.value,
 );
 
 function formatDateTime(value) {
@@ -631,8 +681,38 @@ async function fetchCurrent() {
   }
 }
 
+function cancelAuth() {
+  if (closing.value) return;
+  authOpen.value = false;
+  authError.value = "";
+  authPassword.value = "";
+  authBarcode.value = "";
+}
+
+async function submitAuth() {
+  const password = authPassword.value.trim();
+  const barcode = authBarcode.value.trim();
+  if (!password && !barcode) {
+    authError.value = localize("Ingrese contraseña o código de empleado");
+    return;
+  }
+  await performClose({ auth_mode: barcode ? "barcode" : "password", authorization: barcode || password });
+}
+
 async function closeCash() {
   if (!canClose.value) return;
+  if (!props.canCloseCash) {
+    authOpen.value = true;
+    authError.value = "";
+    authPassword.value = "";
+    authBarcode.value = "";
+    nextTick(() => authPasswordRef.value?.focus?.());
+    return;
+  }
+  await performClose();
+}
+
+async function performClose(auth = null) {
   closing.value = true;
   try {
     const res = await apiFetch("/api/pos/cash-close/close", {
@@ -644,15 +724,19 @@ async function closeCash() {
         actual_pago_movil: Number(actuals.value.pagoMovil) || 0,
         difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
         notes: note.value.trim(),
+        ...(auth ? auth : {}),
       }),
     });
     if (!res.ok) throw new Error(await readApiError(res));
     current.value = await res.json();
+    authOpen.value = false;
+    authError.value = "";
     showToast(localize("Cierre de caja guardado"), "success");
     await fetchHistory();
     if (current.value?.shift?.id) openPdf(current.value.shift.id);
   } catch (e) {
-    showToast(e.message || "No se pudo cerrar la caja", "error");
+    if (auth) authError.value = e.message;
+    else showToast(e.message || "No se pudo cerrar la caja", "error");
   } finally {
     closing.value = false;
   }

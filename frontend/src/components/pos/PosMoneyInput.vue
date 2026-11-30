@@ -6,7 +6,7 @@
     type="text"
     inputmode="decimal"
     :placeholder="placeholder"
-    class="w-full min-w-0 bg-transparent text-right font-mono font-black text-primary outline-none ring-0 border-0 focus:ring-0 focus:outline-none text-xl p-0 placeholder-muted/50"
+    class="w-full min-w-0 bg-transparent text-right font-mono font-black text-primary outline-none ring-0 border-0 focus:ring-0 focus:outline-none text-2xl p-0 placeholder-muted/50"
     @keydown.space.prevent="$emit('space')"
     @keydown.up.prevent="$emit('up')"
     @keydown.down.prevent="$emit('down')"

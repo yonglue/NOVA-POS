@@ -132,7 +132,7 @@ export function usePosPrint(showToast, systemConfig) {
       fiscal_serial: order.fiscal_serial || "",
       date: order.time || order.created_at || order.date || "",
       print_time: localeDateTime(new Date()),
-      copy_label: "COPIA / REIMPRESIÓN",
+      copy_label: "COPIA / REIMPRESION",
       client_name: order.clientName || order.client_name || "Cliente general",
       client_rif: order.client_rif || "",
       cashier: order.operator || order.cashier || "Admin",

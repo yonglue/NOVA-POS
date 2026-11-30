@@ -89,7 +89,7 @@
 
     <!-- ==================== TASAS BCV ==================== -->
     <div v-if="activeTab === 'tasas'" class="space-y-6">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-2xl space-y-5">
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
             <TrendingUp :size="20" />
@@ -99,37 +99,72 @@
             <p class="text-xs text-muted mt-0.5">{{ $tv('Gestione la tasa de cambio local.') }}</p>
           </div>
         </div>
-        
-        <div class="bg-accent/5 p-5 rounded-xl border border-accent/20 flex flex-col justify-between">
-          <div>
-            <div class="flex items-center justify-between mb-3">
-              <label class="block text-sm font-black text-primary">{{ tExt.rateTitle }}</label>
-              <span class="bg-accent/10 text-accent px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-wider uppercase">{{ tExt.offlineMode }}</span>
-            </div>
-            <p class="text-xs text-secondary mb-4 leading-relaxed">{{ tExt.rateDesc }}</p>
-            <div class="flex items-center gap-3">
-              <div class="relative flex-1">
-                <span class="absolute left-4 top-3 text-sm font-bold text-muted">{{ $tv('Bs.') }}</span>
-                <input v-model.number="rateInput" type="number" step="0.0001" :disabled="!canManageRate" class="w-full bg-surface border border-line rounded-xl pl-12 pr-4 py-2.5 text-lg outline-none focus:border-accent font-black font-mono text-primary transition-colors disabled:opacity-60 disabled:cursor-not-allowed" />
+
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
+          <div class="bg-accent/5 p-5 rounded-xl border border-accent/20 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <label class="block text-sm font-black text-primary">{{ tExt.rateTitle }}</label>
+                <span class="bg-accent/10 text-accent px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-wider uppercase">{{ tExt.offlineMode }}</span>
               </div>
-              <div class="text-xs font-bold text-muted whitespace-nowrap">/ 1 USD</div>
+              <p class="text-xs text-secondary mb-4 leading-relaxed">{{ tExt.rateDesc }}</p>
+              <div class="flex items-center gap-3">
+                <div class="relative flex-1">
+                  <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-muted">{{ $tv('Bs.') }}</span>
+                  <input v-model.number="rateInput" type="number" step="0.0001" :disabled="!canManageRate" class="w-full bg-surface border border-line rounded-xl pl-12 pr-4 py-4 text-2xl outline-none focus:border-accent font-black font-mono text-primary transition-colors disabled:opacity-60 disabled:cursor-not-allowed" />
+                </div>
+                <div class="text-xs font-bold text-muted whitespace-nowrap">/ 1 USD</div>
+              </div>
+              <div class="mt-4 grid grid-cols-2 gap-3">
+                <div class="rounded-lg border border-line bg-surface px-4 py-3">
+                  <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Fuente") }}</p>
+                  <p class="mt-1 text-sm font-black text-primary">{{ rateSourceLabel }}</p>
+                </div>
+                <div class="rounded-lg border border-line bg-surface px-4 py-3">
+                  <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Última actualización") }}</p>
+                  <p class="mt-1 text-sm font-black text-primary">{{ rateUpdatedLabel }}</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex gap-2 mt-5 pt-4 border-t border-line">
+              <AppButton v-if="canManageRate" variant="primary" size="md" class="flex-1" :icon="Save" write-action @click="saveRate">
+                {{ tExt.btnSaveRate }}
+              </AppButton>
+              <AppButton
+                v-if="canManageRate"
+                variant="secondary"
+                size="md"
+                :loading="isFetchingRate"
+                :icon="RefreshCw"
+                @click="autoFetchRate"
+              >
+                {{ isFetchingRate ? tExt.fetching : tExt.btnFetchOnline }}
+              </AppButton>
             </div>
           </div>
 
-          <div class="flex gap-2 mt-4 pt-4 border-t border-line">
-            <AppButton v-if="canManageRate" variant="primary" size="md" class="flex-1" :icon="Save" write-action @click="saveRate">
-              {{ tExt.btnSaveRate }}
-            </AppButton>
-            <AppButton
-              v-if="canManageRate"
-              variant="secondary"
-              size="md"
-              :loading="isFetchingRate"
-              :icon="RefreshCw"
-              @click="autoFetchRate"
-            >
-              {{ isFetchingRate ? tExt.fetching : tExt.btnFetchOnline }}
-            </AppButton>
+          <div class="space-y-4">
+            <div class="rounded-xl border border-line bg-surface-raised p-5">
+              <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Tasa vigente") }}</p>
+              <p class="mt-1 font-mono text-3xl font-black text-primary">{{ formattedRate }}</p>
+              <p class="text-xs font-bold text-muted">Bs / USD</p>
+              <div class="mt-4 flex items-center gap-2">
+                <span class="rounded-md px-2 py-1 text-[10px] font-black uppercase" :class="rateMeta.stale ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'">
+                  {{ rateMeta.stale ? $tv("Desactualizada") : $tv("Actualizada") }}
+                </span>
+                <span class="text-[11px] font-bold text-muted">{{ rateSourceLabel }}</span>
+              </div>
+            </div>
+
+            <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+              <p class="font-bold text-primary">{{ $tv("Cómo se aplica") }}</p>
+              <ul class="mt-2 space-y-2">
+                <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La tasa manual se usa de inmediato en caja y finanzas.") }}</span></li>
+                <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Las ventas ya guardadas conservan su tasa histórica.") }}</span></li>
+                <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Obtener Online cambia el modo a automático.") }}</span></li>
+              </ul>
+            </div>
           </div>
         </div>
       </div>
@@ -283,7 +318,7 @@
 
     <!-- ==================== TERMINAL FISCAL ==================== -->
     <div v-if="activeTab === 'fiscal_terminal' && canSettings" class="space-y-6">
-      <div v-if="canSettings" class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-4xl space-y-5">
+      <div v-if="canSettings" class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-start gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-sm">
             <Usb :size="20" />
@@ -505,8 +540,8 @@
     </div>
 
     <!-- ==================== IMPRESORA ==================== -->
-    <div v-if="activeTab === 'impresora'" class="space-y-6">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-2xl space-y-5">
+    <div v-if="activeTab === 'impresora'" class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-success/10 text-success flex items-center justify-center font-bold text-lg shadow-sm">
             <Printer :size="20" />
@@ -516,41 +551,80 @@
             <p class="text-xs text-muted mt-0.5">{{ $tv("Verifique el estado del agente de impresión") }}</p>
           </div>
           <span
-            class="ml-auto rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider"
-            :class="printAgentConnected ? 'bg-success/10 text-success' : 'bg-surface text-muted border border-line'"
+            class="ml-auto rounded-lg px-3 py-1.5 text-[11px] font-black uppercase tracking-wider"
+            :class="printAgentConnected ? 'bg-success/10 text-success' : 'bg-surface border border-line text-muted'"
           >
             {{ printAgentConnected ? "ONLINE" : "OFFLINE" }}
           </span>
         </div>
-        <div class="flex items-center justify-between p-4 bg-surface-raised rounded-xl border border-line">
-          <div>
-            <p class="font-bold text-primary text-sm">{{ $tv("Estado del Servicio") }}</p>
-            <p class="text-xs text-muted mt-0.5">{{ $tv("Prueba de conexión con Print Agent") }}</p>
+
+        <div class="grid gap-4 md:grid-cols-2">
+          <div class="rounded-xl border border-line bg-surface-raised p-5 flex flex-col gap-4">
+            <div>
+              <p class="font-bold text-primary text-sm">{{ $tv("Estado del Servicio") }}</p>
+              <p class="text-xs text-muted mt-1">{{ $tv("Prueba de conexión con Print Agent") }}</p>
+            </div>
+            <AppButton variant="secondary" size="md" block :loading="isCheckingPrinter" @click="checkPrinterStatus">
+              {{ isCheckingPrinter ? $tv('Verificando...') : $tv('Verificar Estado') }}
+            </AppButton>
           </div>
-          <AppButton variant="secondary" size="sm" :loading="isCheckingPrinter" @click="checkPrinterStatus">
-            {{ isCheckingPrinter ? 'Verificando...' : $tv('Verificar Estado') }}
-          </AppButton>
-        </div>
-        <div class="flex items-center justify-between p-4 bg-surface-raised rounded-xl border border-line">
-          <div>
-            <p class="font-bold text-primary text-sm">{{ $tv("Prueba de Impresión") }}</p>
-            <p class="text-xs text-muted mt-0.5">{{ $tv("Envía un ticket de prueba a la impresora") }}</p>
+
+          <div class="rounded-xl border border-line bg-surface-raised p-5 flex flex-col gap-4">
+            <div>
+              <p class="font-bold text-primary text-sm">{{ $tv("Prueba de Impresión") }}</p>
+              <p class="text-xs text-muted mt-1">{{ $tv("Envía un ticket de prueba a la impresora") }}</p>
+            </div>
+            <AppButton variant="primary" size="md" block :loading="isTestingPrint" @click="testPrint">
+              {{ isTestingPrint ? $tv('Imprimiendo...') : $tv('Test de Impresión') }}
+            </AppButton>
           </div>
-          <AppButton variant="primary" size="sm" :loading="isTestingPrint" @click="testPrint">
-            {{ isTestingPrint ? 'Imprimiendo...' : $tv('Test de Impresión') }}
-          </AppButton>
         </div>
+
+        <div class="grid gap-3 sm:grid-cols-3">
+          <div class="rounded-lg border border-line bg-surface px-4 py-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Print Agent</p>
+            <p class="mt-1 font-mono text-sm font-black" :class="printAgentConnected ? 'text-success' : 'text-danger'">{{ printAgentConnected ? "ONLINE" : "OFFLINE" }}</p>
+          </div>
+          <div class="rounded-lg border border-line bg-surface px-4 py-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Puerto local") }}</p>
+            <p class="mt-1 font-mono text-sm font-black text-primary">127.0.0.1:8899</p>
+          </div>
+          <div class="rounded-lg border border-line bg-surface px-4 py-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Formato") }}</p>
+            <p class="mt-1 font-mono text-sm font-black text-primary">80 mm · ESC/POS</p>
+          </div>
+        </div>
+
         <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
           <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
-            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que TOS Print Agent esté ejecutándose en esta computadora.') }} </p>
+            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que TOS Print Agent esté ejecutándose en esta computadora.') }}
+          </p>
         </div>
       </div>
 
+      <div class="space-y-6">
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
+          <h3 class="font-bold text-primary text-base">{{ $tv("Guía rápida") }}</h3>
+          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Compruebe que el Print Agent esté iniciado.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Verifique la conexión y el estado de la cola.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Envíe una prueba antes de cobrar.") }}</span></li>
+          </ol>
+        </div>
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
+          <h3 class="font-bold text-primary text-base">{{ $tv("Si no imprime") }}</h3>
+          <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
+            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Confirme que la impresora esté encendida y con papel.") }}</span></li>
+            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Revise el cable USB y la cola predeterminada.") }}</span></li>
+            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Reinicie el Print Agent si el estado sigue OFFLINE.") }}</span></li>
+          </ul>
+        </div>
+      </div>
     </div>
 
     <!-- ==================== SEGURIDAD (修改密码) ==================== -->
-    <div v-if="activeTab === 'seguridad'" class="space-y-6">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-2xl space-y-5">
+    <div v-if="activeTab === 'seguridad'" class="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
             <KeyRound :size="20" />
@@ -561,32 +635,44 @@
           </div>
         </div>
 
-        <div class="space-y-4 max-w-md">
-          <div>
+        <div class="grid gap-4 md:grid-cols-2">
+          <div class="md:col-span-2">
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Contraseña Actual") }}</label>
-            <input v-model="pwdForm.old_password" type="password" autocomplete="current-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <input v-model="pwdForm.old_password" type="password" autocomplete="current-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div>
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Nueva Contraseña") }}</label>
-            <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" :placeholder="$tv('Mínimo 8 caracteres')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <input v-model="pwdForm.new_password" type="password" autocomplete="new-password" :placeholder="$tv('Mínimo 8 caracteres')" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
           <div>
             <label class="block text-xs font-bold text-muted mb-1.5 uppercase tracking-wider">{{ $tv("Confirmar Nueva Contraseña") }}</label>
-            <input v-model="pwdForm.confirm_password" type="password" autocomplete="new-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-semibold transition-colors" />
+            <input v-model="pwdForm.confirm_password" type="password" autocomplete="new-password" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent font-semibold transition-colors" />
           </div>
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
           <AppButton variant="primary" size="md" :loading="isChangingPwd" :icon="Save" @click="changePassword">
-            {{ isChangingPwd ? 'Guardando...' : $tv('Guardar Contraseña') }}
+            {{ isChangingPwd ? $tv('Guardando...') : $tv('Guardar Contraseña') }}
           </AppButton>
+        </div>
+      </div>
+
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
+        <h3 class="font-bold text-primary text-base">{{ $tv("Recomendaciones de seguridad") }}</h3>
+        <ul class="space-y-3 text-xs leading-relaxed text-muted">
+          <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Use al menos 8 caracteres con letras y números.") }}</span></li>
+          <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("No comparta la contraseña de administrador.") }}</span></li>
+          <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Cambie la clave si sospecha un acceso no autorizado.") }}</span></li>
+        </ul>
+        <div class="rounded-lg border border-warning/20 bg-warning/10 p-4 text-xs text-warning leading-relaxed">
+          {{ $tv("Al guardar, la sesión se cerrará para aplicar la nueva clave.") }}
         </div>
       </div>
     </div>
 
     <!-- ==================== SISTEMA (版本信息) ==================== -->
-    <div v-if="activeTab === 'sistema'" class="space-y-6">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-2xl space-y-5">
+    <div v-if="activeTab === 'sistema'" class="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
             <Laptop :size="20" />
@@ -597,22 +683,29 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-4">
-          <div class="bg-surface-raised p-4 rounded-xl border border-line">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="bg-surface-raised p-5 rounded-xl border border-line">
             <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Versión Actual") }}</p>
-            <p class="font-mono text-lg font-black text-primary">v{{ sysVersion.version || 'Desconocida' }}</p>
+            <p class="font-mono text-2xl font-black text-primary">v{{ sysVersion.version || $tv('Desconocida') }}</p>
           </div>
-          <div class="bg-surface-raised p-4 rounded-xl border border-line">
+          <div class="bg-surface-raised p-5 rounded-xl border border-line">
             <p class="text-xs text-muted font-bold uppercase mb-1">{{ $tv("Fecha de Compilación") }}</p>
-            <p class="font-mono text-sm font-bold text-primary">{{ sysVersion.build_date || 'N/A' }}</p>
+            <p class="font-mono text-base font-bold text-primary">{{ sysVersion.build_date || 'N/A' }}</p>
           </div>
         </div>
 
-        <div class="pt-4 border-t border-line">
-          <AppButton variant="secondary" size="md" block :loading="isCheckingUpdates" :icon="RefreshCw" @click="checkUpdates">
-            {{ isCheckingUpdates ? 'Buscando actualizaciones...' : $tv('Buscar Actualizaciones') }}
-          </AppButton>
+        <div class="rounded-xl border border-line bg-surface-raised p-4 text-xs text-muted leading-relaxed">
+          {{ $tv("Esta pantalla muestra la versión instalada y comprueba si hay una actualización disponible.") }}
         </div>
+      </div>
+
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm flex flex-col gap-4">
+        <h3 class="font-bold text-primary text-base">{{ $tv("Actualizaciones") }}</h3>
+        <p class="text-xs text-muted leading-relaxed">{{ $tv("Busque una versión nueva sin cerrar la sesión actual.") }}</p>
+        <AppButton variant="secondary" size="md" block :loading="isCheckingUpdates" :icon="RefreshCw" @click="checkUpdates">
+          {{ isCheckingUpdates ? $tv('Buscando actualizaciones...') : $tv('Buscar Actualizaciones') }}
+        </AppButton>
+        <p class="mt-auto text-[11px] text-muted">{{ $tv("Las actualizaciones se instalan desde el paquete del sistema.") }}</p>
       </div>
     </div>
 
@@ -740,7 +833,7 @@ const emit = defineEmits([
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
-const { bcvRate, updateBcvRate, fetchBcvRate } = useInventory();
+const { bcvRate, bcvRateMeta, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { setFiscalMode } = useFiscalMode();
 const { isConnected: printAgentConnected, checkConnection, printReceipt } = usePrintAgent();
@@ -785,6 +878,24 @@ const backupTabItems = computed(() =>
 
 const rateInput = ref(0);
 const isFetchingRate = ref(false);
+const formattedRate = computed(() => formatNumber(Number(bcvRate.value) || 0, 4));
+const rateMeta = computed(() => bcvRateMeta.value || { source: "", stale: true });
+const rateUpdatedLabel = computed(() => {
+  const raw = rateMeta.value.updated_at;
+  if (!raw) return localize("Sin datos");
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return localize("Sin datos");
+  return d.toLocaleString("es-VE", { dateStyle: "short", timeStyle: "short" });
+});
+const rateSourceLabel = computed(() => {
+  const labels = {
+    manual_override: localize("Manual"),
+    auto: localize("Automática"),
+    fallback: localize("Respaldo"),
+    cache: localize("Caché"),
+  };
+  return labels[rateMeta.value.source] || localize("Sin datos");
+});
 const settings = ref({
   company_name: "",
   rif: "",
@@ -1183,6 +1294,9 @@ const testPrint = async () => {
         { name: "Producto de prueba A", quantity: 1, price: 10, tax_rate: 0.16 },
         { name: "Producto de prueba B", quantity: 2, price: 5, tax_rate: 0 },
       ],
+      base_usd: 17.24,
+      tax_usd: 2.76,
+      igtf_usd: 0,
       total_usd: 20,
       total_bs: 730,
       payment: { cashUsd: 20 },

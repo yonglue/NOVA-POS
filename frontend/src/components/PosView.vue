@@ -59,20 +59,22 @@
       </h2>
     </div>
 
-    <!-- 右上角提示条 -->
-    <transition name="fade">
-      <div
-        v-if="toastMessage"
-        :class="
-          toastType === 'success'
-            ? 'bg-success/90 border-success'
-            : 'bg-danger/90 border-danger'
-        "
-        class="fixed top-2 right-4 z-[100] text-white px-4 py-3 rounded-xl shadow-xl backdrop-blur-md border flex items-center gap-2 text-sm font-bold animate-bounce"
-      >
-        <span>{{ toastMessage }}</span>
-      </div>
-    </transition>
+    <!-- 右上角提示条：Teleport 到 body，避免被历史/预览弹窗遮罩盖住 -->
+    <Teleport to="body">
+      <transition name="fade">
+        <div
+          v-if="toastMessage"
+          :class="
+            toastType === 'success'
+              ? 'bg-success/90 border-success'
+              : 'bg-danger/90 border-danger'
+          "
+          class="fixed top-2 right-4 z-[300] text-white px-4 py-3 rounded-xl shadow-xl backdrop-blur-md border flex items-center gap-2 text-sm font-bold animate-bounce"
+        >
+          <span>{{ toastMessage }}</span>
+        </div>
+      </transition>
+    </Teleport>
 
     <template v-if="!isMayor">
     <!-- 顶部状态栏 -->
@@ -94,11 +96,11 @@
       :hasItems="cartItems.length > 0"
       :showHoldActions="canHoldOrders && !isFiscalCheckout"
       :showHistory="canViewSalesHistory"
-      :showCashClose="canCloseCash"
+      :showCashClose="canViewCashClose"
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
       :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
-      :allowModeSwitch="!isFiscalCheckout"
+      :allowModeSwitch="!isFiscalCheckout && !isFiscalMode"
       :showFiscalQueue="isFiscalCheckout"
       @switch-mode="$emit('switch-sale-mode', $event)"
       @hold-order="holdCurrentOrder"
@@ -172,7 +174,7 @@
           role="dialog"
           aria-modal="true"
           aria-label="Cobrar"
-          class="max-h-[88vh] w-[94vw] max-w-[1180px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+          class="max-h-[90vh] w-[95vw] max-w-[1280px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl animate-in fade-in zoom-in-95 duration-150"
           @keydown="handlePaymentPanelKeydown"
         >
           <PosPaymentPanel
@@ -197,8 +199,6 @@
             :isProcessingCheckout="isProcessingCheckout"
             :t="t"
             :paymentReference="paymentReference"
-            :showInvoiceRequest="showInvoiceRequest"
-            :invoiceRequested="invoiceRequested"
             :checkoutLabel="checkoutButtonLabel"
             :fiscalCheckout="isFiscalCheckout"
             :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
@@ -207,7 +207,6 @@
             @checkout="confirmAndPrint"
             @update:reference="paymentReference = $event"
             @update:discountPercent="setDiscountPercent"
-            @update:invoiceRequested="invoiceRequested = $event"
             @reset-discount="resetClientDiscount"
             @focus-channel="focusPaymentChannel"
             @close="closeCheckoutPanel"
@@ -230,7 +229,6 @@
       @thermal-preview="previewOrderTicket"
       @thermal="reprintOrderTicket"
       @return="confirmReturnOrder"
-      @request-invoice="handleRequestInvoice"
     />
 
     <!-- 历史报价单（A4） -->
@@ -790,6 +788,7 @@ const props = defineProps({
   fiscalCheckout: { type: Boolean, default: false },
   canViewSalesHistory: { type: Boolean, default: true },
   canCloseCash: { type: Boolean, default: true },
+  canViewCashClose: { type: Boolean, default: true },
 });
 
 const emit = defineEmits([
@@ -1281,7 +1280,7 @@ const showToast = (msg, type = "error") => {
   resetScanBuffer();
   toastTimer = setTimeout(() => {
     toastMessage.value = "";
-  }, 1500);
+  }, 3000);
 };
 
 const {
@@ -1924,28 +1923,6 @@ const openHistoryModal = async () => {
   historyModalVisible.value = true;
 };
 
-const handleRequestInvoice = async (order) => {
-  if (!order?.dbId) return;
-  try {
-    const res = await apiFetch(`/api/fiscal/orders/${order.dbId}/request`, {
-      method: "POST",
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const detail = data?.detail;
-      throw new Error(
-        (typeof detail === "object" && detail?.message) ||
-          data?.message ||
-          localize("No se pudo solicitar la factura"),
-      );
-    }
-    showToast(localize("Factura fiscal solicitada"), "success");
-    await fetchCompletedOrders();
-  } catch (e) {
-    showToast(e.message || localize("No se pudo solicitar la factura"), "error");
-  }
-};
-
 // ── 逾期应收看板 ──────────────────────────────────────────────
 const overdueModalVisible = ref(false);
 const overdueLoading = ref(false);
@@ -1974,10 +1951,6 @@ const fetchOverdue = async () => {
 const isMayor = computed(() => props.mode === "mayor");
 const isFiscalCheckout = computed(() => Boolean(props.fiscalCheckout));
 const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabled));
-// 只在 Presupuestos 的 Detal 现结提供“以后补开正单”；正单收银台直接开票，Mayor 后续再纳入。
-const showInvoiceRequest = computed(
-  () => isFiscalMode.value && !isMayor.value && !isFiscalCheckout.value,
-);
 const checkoutButtonLabel = computed(() => localize("Cobrar"));
 const checkoutSuccessLabel = computed(() =>
   isFiscalCheckout.value
@@ -2331,7 +2304,6 @@ const handleCheckout = async () => {
 
 const isSubmitting = ref(false)
 const isProcessingCheckout = ref(false);
-const invoiceRequested = ref(false);
 const printData = ref(null);
 const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
 const belowCostApprovalError = ref("");
@@ -2483,7 +2455,6 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       document_kind: isFiscalCheckout.value ? "FISCAL_INVOICE" : "INTERNAL_SALE",
       client_rif:
         (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim() || null,
-      invoice_requested: Boolean(invoiceRequested.value && showInvoiceRequest.value),
       payment_reference: paymentReference.value,
       payment_splits: { ...split },
       igtf_amount: toMoney(igtfAmountUsd.value),
@@ -2515,8 +2486,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       props.cartItems.splice(0, props.cartItems.length);
       emit("clear-cart");
       igtfAmountUsd.value = 0;
-      invoiceRequested.value = false;
-      paymentReference.value = "";
+        paymentReference.value = "";
       quoteClientName.value = "";
       quoteClientId.value = null;
       quoteClientRif.value = "";
@@ -2528,7 +2498,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       checkoutSuccessVisible.value = true;
       setTimeout(() => {
         checkoutSuccessVisible.value = false;
-      }, 1500);
+      }, 900);
       showToast(`${offlineMsg} ${offlineData.order_no || ""}`, "success");
       return;
     }
@@ -2680,7 +2650,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       checkoutSuccessVisible.value = true;
       setTimeout(() => {
         checkoutSuccessVisible.value = false;
-      }, 1500);
+      }, 900);
     }
     refreshShiftStatus();
 
@@ -2704,7 +2674,6 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     // 重置所有支付和客户状态
     paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
     igtfAmountUsd.value = 0;
-    invoiceRequested.value = false;
     paymentReference.value = "";
     quoteClientName.value = "Cliente general";
     quoteClientId.value = null;
@@ -2742,7 +2711,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   } finally {
     setTimeout(() => {
       isSubmitting.value = false;
-    }, 1000);
+    }, 300);
   }
 };
 

@@ -24,6 +24,8 @@ from app.models import (
     CashMovement,
     CashRegisterSession,
     Client,
+    AdminUser,
+    Employee,
     HeldOrder,
     InventoryTransaction,
     Order,
@@ -48,6 +50,7 @@ import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
 from app.services.audit import log_action
+from app.security import verify_password
 from app.services.data_visibility import can_read_cost
 from app.fiscal.constants import (
     BILLING_NOT_REQUIRED,
@@ -1011,6 +1014,33 @@ def get_daily_cash_close(
     return _daily_cash_payload(session, record, stale=stale, created=created)
 
 
+def _authorize_shift_close(session: Session, mode: str, secret: str) -> str:
+    """用管理员密码或员工条码换取一次 shift:manage 授权，返回授权人。"""
+    value = (secret or "").strip()
+    if not value:
+        raise HTTPException(status_code=403, detail="Cierre requiere contraseña o código de empleado")
+
+    if mode == "barcode":
+        employee = session.exec(
+            select(Employee).where(Employee.employee_code == value, Employee.status == "ACTIVE")
+        ).first()
+        staff = session.get(StaffUser, employee.user_id) if employee and employee.user_id else None
+        if staff:
+            approver = Actor(username=staff.username, role=staff.role, permissions=staff.permissions)
+            if has_permission(approver, "shift:manage"):
+                return employee.full_name or f"{employee.employee_code} ({staff.username})"
+        raise HTTPException(status_code=403, detail="Código de empleado inválido o sin permiso de cierre")
+
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(value, admin.password_hash):
+            return admin.username
+    for staff in session.exec(select(StaffUser)).all():
+        approver = Actor(username=staff.username, role=staff.role, permissions=staff.permissions)
+        if has_permission(approver, "shift:manage") and verify_password(value, staff.password_hash):
+            return staff.username
+    raise HTTPException(status_code=403, detail="Contraseña inválida o sin permiso de cierre")
+
+
 @router.post("/api/pos/cash-close/close")
 def close_daily_cash(
     payload: DailyCashClosePayload,
@@ -1018,6 +1048,11 @@ def close_daily_cash(
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """日终关账：只核对 Efectivo USD / Bs，保存后锁定当天钱箱。"""
+    approver = None
+    if not has_permission(actor, "shift:manage"):
+        approver = _authorize_shift_close(
+            session, (payload.auth_mode or "").strip().lower(), payload.authorization
+        )
     shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         raise HTTPException(status_code=404, detail="No hay una caja abierta")
@@ -1043,7 +1078,9 @@ def close_daily_cash(
         f"+ Bs {float(summary['cash_difference']['expected_bs']):.2f}, "
         f"real ${float(summary['cash_difference']['actual_usd']):.2f} "
         f"+ Bs {float(summary['cash_difference']['actual_bs']):.2f}, "
-        f"diferencia ${float(summary['difference_usd']):.2f}",
+        f"diferencia ${float(summary['difference_usd']):.2f}, "
+        f"motivo: {payload.difference_reason or '-'}"
+        + (f", autorizado por {approver}" if approver else ""),
     )
     return _daily_cash_payload(session, shift)
 

@@ -4,7 +4,7 @@
     :title="$tv('Cierre de caja')"
     size="standard"
     body-class="p-0 overflow-hidden"
-    panel-class="!h-[88vh] !w-[94vw] !max-w-[1180px] !max-h-[88vh]"
+    panel-class="!h-[90vh] !w-[95vw] !max-w-[1280px] !max-h-[90vh]"
     @close="closeModal"
   >
     <div class="flex h-full min-h-0 flex-col">
@@ -68,7 +68,7 @@
 
                 <div class="border-b border-line px-4 py-3.5">
                   <div class="mb-2.5 flex items-center justify-between gap-3">
-                    <h2 class="text-[15px] font-black text-primary">{{ $tv("Resumen por módulo") }}</h2>
+                    <h2 class="text-base font-black text-primary">{{ $tv("Resumen por módulo") }}</h2>
                     <span class="text-[11px] font-bold text-muted">{{ $tv("Solo lectura") }}</span>
                   </div>
                   <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -121,7 +121,7 @@
 
                       <div class="flex items-center justify-between gap-3 sm:justify-end sm:text-right">
                         <span class="text-[11px] font-bold uppercase text-muted sm:hidden">{{ $tv("Esperado") }}</span>
-                        <span class="whitespace-nowrap font-mono text-[13px] font-semibold text-secondary">{{ channel.expectedText }}</span>
+                        <span class="whitespace-nowrap font-mono text-sm font-semibold text-secondary">{{ channel.expectedText }}</span>
                       </div>
 
                       <div class="flex items-center justify-between gap-3 sm:justify-end">
@@ -135,7 +135,7 @@
                           </span>
                           <input
                             v-model="actualCounts[channel.key]"
-                            class="shift-input h-full w-full min-w-0 bg-transparent px-2 text-right font-mono text-sm font-bold text-primary outline-none"
+                            class="shift-input h-full w-full min-w-0 border-0 rounded-none bg-transparent px-2 text-right font-mono text-base font-bold text-primary shadow-none outline-none focus:border-0 focus:shadow-none focus:outline-none"
                             type="number"
                             inputmode="decimal"
                             min="0"
@@ -145,7 +145,7 @@
                             :data-testid="channelTestId(channel.key)"
                           />
                         </div>
-                        <div v-else class="whitespace-nowrap font-mono text-[13px] font-bold text-primary sm:text-right">
+                        <div v-else class="whitespace-nowrap font-mono text-sm font-bold text-primary sm:text-right">
                           {{ channel.actualText }}
                         </div>
                       </div>
@@ -199,7 +199,7 @@
               <aside class="min-w-0">
                 <section class="rounded-xl border border-line bg-surface shadow-sm">
                   <div class="border-b border-line px-4 py-3">
-                    <h2 class="text-[15px] font-black text-primary">{{ $tv("Resumen del cierre") }}</h2>
+                    <h2 class="text-base font-black text-primary">{{ $tv("Resumen del cierre") }}</h2>
                   </div>
 
                   <div class="space-y-2.5 px-4 py-3">
@@ -262,13 +262,13 @@
           </AppButton>
           <AppButton variant="secondary" size="lg" @click="closeModal">{{ $tv("Cerrar") }}</AppButton>
           <AppButton
-            v-if="current && !isClosed && tab === 'current' && canCloseCash"
+            v-if="current && !isClosed && tab === 'current'"
             variant="primary"
             size="lg"
             :disabled="!canClose"
             :loading="busy"
             @click="closeCash"
-          >{{ $tv("Cerrar caja y guardar") }}</AppButton>
+          >{{ canCloseCash ? $tv("Cerrar caja y guardar") : $tv("Cerrar con autorización") }}</AppButton>
           <AppButton
             v-else-if="current && isClosed && tab === 'current'"
             variant="secondary"
@@ -280,11 +280,58 @@
         </div>
       </div>
     </template>
+
+    <Teleport to="body">
+      <div
+        v-if="authOpen"
+        class="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+        @click.self="cancelAuth"
+      >
+        <div class="w-full max-w-[520px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+          <div class="border-b border-line px-6 py-4">
+            <h3 class="text-lg font-black text-primary">{{ $tv("Autorización de cierre") }}</h3>
+            <p class="mt-1 text-sm font-semibold text-secondary">
+              {{ $tv("Ingrese la contraseña de administrador o escanee el código del empleado.") }}
+            </p>
+          </div>
+          <div class="space-y-4 px-6 py-5">
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Contraseña de administrador") }}</span>
+              <input
+                ref="authPasswordRef"
+                v-model="authPassword"
+                type="password"
+                autocomplete="off"
+                class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-base font-semibold outline-none focus:border-accent"
+                @keydown.enter.prevent="submitAuth"
+              />
+            </label>
+            <div class="flex items-center gap-3 text-[11px] font-black uppercase tracking-wide text-muted">
+              <span class="h-px flex-1 bg-line"></span>{{ $tv("o") }}<span class="h-px flex-1 bg-line"></span>
+            </div>
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Código / barra del empleado") }}</span>
+              <input
+                v-model="authBarcode"
+                autocomplete="off"
+                class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 font-mono text-base font-bold outline-none focus:border-accent"
+                @keydown.enter.prevent="submitAuth"
+              />
+            </label>
+            <p v-if="authError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ authError }}</p>
+          </div>
+          <div class="flex justify-end gap-3 border-t border-line px-6 py-4">
+            <AppButton variant="secondary" size="lg" :disabled="busy" @click="cancelAuth">{{ $tv("Cancelar") }}</AppButton>
+            <AppButton variant="primary" size="lg" :loading="busy" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </BaseModal>
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import BaseModal from "../ui/BaseModal.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
 import AppButton from "../ui/AppButton.vue";
@@ -309,6 +356,11 @@ const printing = ref(false);
 const errorText = ref("");
 const differenceReason = ref("");
 const note = ref("");
+const authOpen = ref(false);
+const authPassword = ref("");
+const authBarcode = ref("");
+const authError = ref("");
+const authPasswordRef = ref(null);
 
 const CHANNEL_DEFS = [
   { key: "cardPos", label: "Punto de venta", currency: "Bs", icon: CreditCard, iconTone: "bg-accent/10 text-accent" },
@@ -431,7 +483,7 @@ const statusPill = computed(() => {
 });
 const actionState = computed(() => {
   if (isClosed.value) return { text: localize("Cierre guardado"), tone: "text-success" };
-  if (!props.canCloseCash) return { text: localize("Cierre requiere permiso"), tone: "text-warning" };
+  if (!props.canCloseCash) return { text: localize("Cierre requiere autorización de administrador"), tone: "text-warning" };
   if (diff.value === null) return { text: localize("Complete el contado de los 4 canales"), tone: "text-warning" };
   if (hasDiff.value && !differenceReason.value.trim()) {
     return { text: localize("Falta el motivo de la diferencia"), tone: "text-warning" };
@@ -442,7 +494,6 @@ const actionState = computed(() => {
 const needsReason = computed(() => hasDiff.value && !differenceReason.value.trim());
 const canClose = computed(
   () =>
-    props.canCloseCash &&
     Boolean(current.value) &&
     !isClosed.value &&
     diff.value !== null &&
@@ -506,12 +557,39 @@ watch(
   },
 );
 
-async function closeCash() {
-  if (!props.canCloseCash) {
-    emit("toast", { message: localize("Cierre requiere permiso"), type: "error" });
+function cancelAuth() {
+  if (busy.value) return;
+  authOpen.value = false;
+  authError.value = "";
+  authPassword.value = "";
+  authBarcode.value = "";
+}
+
+async function submitAuth() {
+  const password = authPassword.value.trim();
+  const barcode = authBarcode.value.trim();
+  if (!password && !barcode) {
+    authError.value = localize("Ingrese contraseña o código de empleado");
     return;
   }
+  const mode = barcode ? "barcode" : "password";
+  await performClose({ auth_mode: mode, authorization: barcode || password });
+}
+
+async function closeCash() {
   if (!canClose.value) return;
+  if (!props.canCloseCash) {
+    authOpen.value = true;
+    authError.value = "";
+    authPassword.value = "";
+    authBarcode.value = "";
+    nextTick(() => authPasswordRef.value?.focus?.());
+    return;
+  }
+  await performClose();
+}
+
+async function performClose(auth = null) {
   busy.value = true;
   errorText.value = "";
   try {
@@ -524,14 +602,18 @@ async function closeCash() {
         actual_pago_movil: Number(actualCounts.value.pagoMovil) || 0,
         difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
         notes: note.value.trim(),
+        ...(auth ? auth : {}),
       }),
     });
     if (!res.ok) throw new Error(await readApiError(res));
     current.value = await res.json();
+    authOpen.value = false;
+    authError.value = "";
     emit("toast", { message: localize("Cierre de caja guardado"), type: "success" });
     emit("shift-changed");
   } catch (e) {
-    errorText.value = e.message;
+    if (auth) authError.value = e.message;
+    else errorText.value = e.message;
   } finally {
     busy.value = false;
   }

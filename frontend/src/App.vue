@@ -63,21 +63,21 @@
           </div>
 
           <!-- 右上角模块与图标 -->
-          <div class="flex shrink-0 items-center gap-2 h-full">
+          <div class="flex shrink-0 items-center gap-2.5 h-full">
             <!-- 1. BCV 汇率：银行图标 + 数值 -->
             <div
-              class="hidden xl:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs"
+              class="hidden xl:flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-sm"
               :title="$tv('Tasa BCV')"
             >
-              <span class="flex h-5 w-5 items-center justify-center rounded-md bg-accent/10 text-accent">
-                <Landmark :size="13" :stroke-width="2" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-md bg-accent/10 text-accent">
+                <Landmark :size="15" :stroke-width="2" />
               </span>
-              <span class="text-[9px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
-              <span class="font-mono text-[12px] font-bold text-primary">{{ formattedBcvRate }}</span>
-              <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
+              <span class="text-[10px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
+              <span class="font-mono text-[13px] font-bold text-primary">{{ formattedBcvRate }}</span>
+              <span class="text-[9px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
             </div>
 
-            <div class="hidden xl:block h-4 w-px bg-line/50"></div>
+            <div class="hidden xl:block h-6 w-px bg-line/60"></div>
 
             <div class="flex items-center gap-2">
               <!-- 2. 语言切换 -->
@@ -86,13 +86,15 @@
               <ThemeSwitcher />
             </div>
 
-            <div class="h-4 w-px bg-line/50"></div>
+            <div class="hidden sm:block h-6 w-px bg-line/60"></div>
 
             <!-- 4. 用户头像与名称 -->
-            <div class="flex items-center gap-2">
+            <div
+              class="hidden min-[1180px]:flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-2 shadow-sm cursor-default"
+              :title="$tv('Nombre de usuario')"
+            >
               <div
-                class="relative flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-[11px] uppercase ring-1 ring-line/40 cursor-default"
-                :title="$tv('Nombre de usuario')"
+                class="relative flex items-center justify-center w-7 h-7 rounded-md bg-accent text-white font-black text-[11px] uppercase shrink-0"
               >
                 {{
                   currentUserObj?.username
@@ -103,9 +105,14 @@
                   class="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 bg-success ring-2 ring-surface rounded-full"
                 ></span>
               </div>
-              <span class="hidden xl:inline text-xs font-semibold text-primary cursor-default">{{
-                currentUserObj?.username
-              }}</span>
+              <div class="min-w-0 leading-tight">
+                <span class="block max-w-[110px] truncate text-[9px] font-extrabold uppercase tracking-wider text-muted">
+                  {{ currentRoleLabel }}
+                </span>
+                <span class="mt-0.5 block max-w-[110px] truncate text-xs font-bold text-primary">
+                  {{ currentUserObj?.username }}
+                </span>
+              </div>
             </div>
 
             <!-- 5. 退出登录按钮 -->
@@ -113,6 +120,7 @@
               variant="danger"
               size="sm"
               icon-only
+              class="!h-10 !w-10"
               :icon="LogOut"
               :tooltip="$tv('Cerrar Sesión')"
               @click="handleLogout"
@@ -169,6 +177,7 @@
             v-else-if="
               activeTab === 'cash_register' && canAccessCashRegister
             "
+            :can-close-cash="canCloseCash"
           />
 
           <ProductInventoryView
@@ -231,7 +240,7 @@
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
             :can-view-sales-history="true"
-            :can-close-cash="canAccessCashRegister"
+            :can-close-cash="canCloseCash"
             @exit-pos="handleExitPos"
             @refresh-clients="fetchClients"
             @refresh="
@@ -255,7 +264,8 @@
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
             :can-view-sales-history="true"
-            :can-close-cash="canAccessCashRegister"
+            :can-close-cash="canCloseCash"
+            :can-view-cash-close="canAccessCashRegister"
             @switch-sale-mode="switchSaleMode"
             @add-to-cart="addToCart"
             @generate-quote="
@@ -695,6 +705,20 @@ const {
 
 const formattedBcvRate = computed(() => formatNumber(bcvRate.value || 0, 4));
 
+const currentRoleLabel = computed(() => {
+  const role = currentUserObj?.role;
+  const labels = {
+    super_admin: localize("Superadministrador"),
+    admin: localize("Administrador"),
+    manager: localize("Manager"),
+    cashier: localize("Cashier"),
+    warehouse: localize("Warehouse"),
+    accountant: localize("Contador"),
+    staff: localize("Staff"),
+  };
+  return labels[role] || role || localize("Staff");
+});
+
 const {
   cartItems,
   quoteClientName,
@@ -757,6 +781,8 @@ const canAccessReports = computed(() =>
 const canAccessCashRegister = computed(
   () => hasPermission("shift:report") || hasPermission("shift:manage"),
 );
+// 查看 Cierre 与关账拆权：shift:report 只读，shift:manage 才能落账。
+const canCloseCash = computed(() => hasPermission("shift:manage"));
 
 // 权限被管理员收紧后，当前页面若已无权访问，立即回落到默认允许页。
 const canAccessTab = (tab) => {

@@ -6,7 +6,7 @@ from typing import List, Optional
 import json
 
 from pydantic import NaiveDatetime
-from sqlalchemy import event, Index, Numeric, text, UniqueConstraint
+from sqlalchemy import event, Index, Numeric, text, UniqueConstraint, DateTime
 from sqlalchemy.orm import Session as SASession
 from sqlmodel import Field, Relationship, SQLModel, Column, Text
 
@@ -646,7 +646,11 @@ class SystemSettings(SQLModel, table=True):
     # 汇率模式：auto = 自动抓官方；manual = 管理员应急覆盖。
     bcv_rate_mode: str = Field(default="auto", max_length=16)
     bcv_rate_source: str = Field(default="seed", max_length=64)
-    bcv_rate_updated_at: Optional[datetime] = Field(default=None)
+    # 数据库列是 timestamp without time zone；显式用 DateTime，避免 SQLModel
+    # 默认 UTCDateTime 要求带时区、写入 naive 业务时间时报 500。
+    bcv_rate_updated_at: Optional[datetime] = Field(
+        default=None, sa_column=Column(DateTime, nullable=True)
+    )
     # 安全阈值（可在“Respaldos > Empresa”中调整，不能写死在前端）
     refund_approval_amount_usd: float = Field(default=100.0)
     refund_approval_ratio_pct: float = Field(default=30.0)

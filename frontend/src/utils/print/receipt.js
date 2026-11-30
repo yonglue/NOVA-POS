@@ -10,15 +10,16 @@
 
 import { formatBsAmount, formatMoney, formatNumber } from "../money";
 
+// 小票面向顾客，一切金额按 Bs 展示；美元渠道按当日 BCV 折算成 Bs。
 const PAY_META = {
-  cashUsd: { label: "Efectivo USD", symbol: "$" },
+  cashUsd: { label: "Efectivo", symbol: "Bs.", usd: true },
   cashBs: { label: "Efectivo Bs", symbol: "Bs." },
   cardPos: { label: "Punto de Venta", symbol: "Bs." },
   pagoMovil: { label: "Pago Móvil", symbol: "Bs." },
   transferBs: { label: "Transferencia Bs", symbol: "Bs." },
-  zelle: { label: "Zelle", symbol: "$" },
-  usdt: { label: "USDT", symbol: "$" },
-  mixto: { label: "Pago Mixto", symbol: "$" },
+  zelle: { label: "Zelle", symbol: "Bs.", usd: true },
+  usdt: { label: "USDT", symbol: "Bs.", usd: true },
+  mixto: { label: "Pago Mixto", symbol: "Bs.", usd: true },
 };
 
 const esc = (value) =>
@@ -45,16 +46,25 @@ const qtyText = (value) => {
 
 /** 把各入口（结账 / 历史补打 / 预览）的数据统一成一种结构。 */
 export function buildReceiptModel(data = {}) {
+  const rate = num(data.exchange_rate ?? data.bcv_rate);
+  const totalUsd = num(data.total_usd ?? data.total);
+  const totalBs = num(data.total_bs ?? data.totalAmountBs) || totalUsd * rate;
+  // 商品行按 BCV 折成 Bs；如果缺少汇率，保持原始数值避免出现全 0 小票。
+  const scale = rate > 0 ? rate : 1;
+
   const items = (data.items || []).map((item) => {
     const qty = num(item.quantity ?? item.qty);
     const price = num(item.price ?? item.unit_price ?? item.price_usd);
+    const amount = num(item.amount ?? item.subtotal_usd ?? price * qty);
     return {
       name: String(item.name || item.oem || "Producto"),
       oem: String(item.oem || ""),
       qty,
       unit: String(item.unit_label || item.unit || ""),
       price,
-      amount: num(item.amount ?? item.subtotal_usd ?? price * qty),
+      amount,
+      priceBs: price * scale,
+      amountBs: amount * scale,
       taxRate: Number(item.tax_rate ?? item.taxRate ?? 0),
     };
   });
@@ -62,11 +72,16 @@ export function buildReceiptModel(data = {}) {
   const payments = Object.entries(data.payment || {})
     .filter(([, value]) => num(value) !== 0)
     .map(([key, value]) => {
-      const meta = PAY_META[key] || { label: key, symbol: "$" };
-      return { key, label: meta.label, symbol: meta.symbol, amount: num(value) };
+      const meta = PAY_META[key] || { label: key, symbol: "Bs." };
+      const raw = num(value);
+      return {
+        key,
+        label: meta.label,
+        symbol: "Bs.",
+        amount: meta.usd ? raw * scale : raw,
+      };
     });
 
-  const totalUsd = num(data.total_usd ?? data.total);
   const paid = num(data.paid_amount_usd ?? data.paid ?? totalUsd);
   const debt = Math.max(0, Math.round((totalUsd - paid) * 100) / 100);
 
@@ -110,11 +125,20 @@ export function buildReceiptModel(data = {}) {
       tax: num(data.tax_usd ?? data.taxAmountUsd),
       igtf: num(data.igtf_amount_usd ?? data.igtfAmountUsd),
       totalUsd,
-      totalBs: num(data.total_bs ?? data.totalAmountBs),
-      rate: num(data.exchange_rate ?? data.bcv_rate),
+      totalBs,
+      rate,
       paid,
       debt,
       change: num(data.change ?? data.change_usd),
+      grossBs: num(data.gross_amount_usd ?? data.grossAmountUsd) * scale,
+      discountBs: num(data.discount_amount_usd ?? data.discountAmountUsd) * scale,
+      baseBs: num(data.base_usd ?? data.baseAmountUsd) * scale,
+      taxBs: num(data.tax_usd ?? data.taxAmountUsd) * scale,
+      igtfBs: num(data.igtf_amount_usd ?? data.igtfAmountUsd) * scale,
+      paidBs: paid * scale,
+      debtBs: debt * scale,
+      changeBs: num(data.change ?? data.change_usd) * scale,
+      clientDebtBs: num(data.client_debt_after ?? data.clientDebt) * scale,
     },
     payments,
     dueDate: data.due_date || "",
@@ -129,9 +153,9 @@ function itemRows(items) {
       (item) => `
       <div class="item">
         <div class="item-name">${esc(item.name)}</div>
-        <div class="row">
-          <span>${esc(item.oem ? item.oem + " · " : "")}${qtyText(item.qty)}${item.unit ? " " + esc(item.unit) : ""} × ${money(item.price)}</span>
-          <span class="b">${money(item.amount)}</span>
+        <div class="row item-calc">
+          <span>${qtyText(item.qty)}${item.unit ? " " + esc(item.unit) : ""} × ${money(item.priceBs, "Bs.")}</span>
+          <span class="b">${money(item.amountBs, "Bs.")}</span>
         </div>
       </div>`
     )
@@ -177,6 +201,9 @@ export function renderThermalHtml(data = {}) {
   .nofiscal { border: 1px solid #000; padding: 3px 5px; margin: 4px 0; font-size: 9.5px; font-weight: 700; letter-spacing: .3px; }
   .item { padding: 2px 0; page-break-inside: avoid; }
   .item-name { word-break: break-word; overflow-wrap: anywhere; }
+  .item-calc { font-size: 9.5px; }
+  .item-calc > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-calc > span:last-child { white-space: nowrap; flex-shrink: 0; }
   .total { font-size: 13px; font-weight: 700; margin-top: 4px; }
   .thanks { margin-top: 8px; font-size: 9.5px; }
   table { width: 100%; border-collapse: collapse; }
@@ -214,20 +241,19 @@ export function renderThermalHtml(data = {}) {
   <div class="divider"></div>
 
   <div class="meta">
-    ${totals.gross > 0 && totals.discount > 0 ? `<div class="row"><span>${esc("Importe bruto:")}</span><span>${money(totals.gross)}</span></div>` : ""}
-    ${totals.discount > 0 ? `<div class="row"><span>${esc(`Descuento cliente (${formatNumber(totals.discountPct, 2)}%):`)}</span><span>-${money(totals.discount)}</span></div>` : ""}
-    ${totals.base > 0 ? `<div class="row"><span>${esc("Subtotal:")}</span><span>${money(totals.base)}</span></div>` : ""}
-    ${totals.tax > 0 ? `<div class="row"><span>${esc("IVA:")}</span><span>${money(totals.tax)}</span></div>` : ""}
-    ${totals.igtf > 0 ? `<div class="row"><span>IGTF:</span><span>${money(totals.igtf)}</span></div>` : ""}
-    ${totals.totalBs > 0 ? `<div class="row total"><span>${esc("TOTAL BS:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>` : ""}
-    <div class="row ${totals.totalBs > 0 ? "" : "total"}"><span>${esc("TOTAL USD:")}</span><span>${money(totals.totalUsd)}</span></div>
+    ${totals.grossBs > 0 && totals.discountBs > 0 ? `<div class="row"><span>${esc("Importe bruto:")}</span><span>${money(totals.grossBs, "Bs.")}</span></div>` : ""}
+    ${totals.discountBs > 0 ? `<div class="row"><span>${esc(`Descuento cliente (${formatNumber(totals.discountPct, 2)}%):`)}</span><span>-${money(totals.discountBs, "Bs.")}</span></div>` : ""}
+    ${totals.baseBs > 0 ? `<div class="row"><span>${esc("Subtotal:")}</span><span>${money(totals.baseBs, "Bs.")}</span></div>` : ""}
+    ${totals.taxBs > 0 ? `<div class="row"><span>${esc("IVA:")}</span><span>${money(totals.taxBs, "Bs.")}</span></div>` : ""}
+    ${totals.igtfBs > 0 ? `<div class="row"><span>IGTF:</span><span>${money(totals.igtfBs, "Bs.")}</span></div>` : ""}
+    <div class="row total"><span>${esc("TOTAL BS:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>
     ${totals.rate > 0 ? `<div class="row"><span>${esc("Tasa BCV:")}</span><span>${formatNumber(totals.rate)} Bs/$</span></div>` : ""}
     ${hasDebt ? `
-      <div class="row"><span>${esc("Abonado:")}</span><span>${money(totals.paid)}</span></div>
-      <div class="row b"><span>${esc("Saldo:")}</span><span>${money(totals.debt)}</span></div>
+      <div class="row"><span>${esc("Abonado:")}</span><span>${money(totals.paidBs, "Bs.")}</span></div>
+      <div class="row b"><span>${esc("Saldo:")}</span><span>${money(totals.debtBs, "Bs.")}</span></div>
       ${model.terms > 0 ? `<div class="row"><span>${esc("Plazo:")}</span><span>${model.terms} ${esc("días")}</span></div>` : ""}
       ${model.dueDate ? `<div class="row"><span>${esc("Vence:")}</span><span>${esc(model.dueDate)}</span></div>` : ""}
-      ${model.clientDebt > 0.001 ? `<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(model.clientDebt)}</span></div>` : ""}
+      ${model.clientDebtBs > 0.001 ? `<div class="row b"><span>${esc("Deuda total:")}</span><span>${money(model.clientDebtBs, "Bs.")}</span></div>` : ""}
     ` : ""}
   </div>
 
@@ -236,7 +262,7 @@ export function renderThermalHtml(data = {}) {
     <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
     ${paymentRows(payments)}
     ${doc.reference ? `<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>` : ""}
-    ${totals.change > 0 ? `<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.change)}</span></div>` : ""}
+    ${totals.changeBs > 0 ? `<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>` : ""}
   </div>` : ""}
 
   <div class="divider"></div>
