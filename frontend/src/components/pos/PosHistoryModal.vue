@@ -120,7 +120,7 @@
               <span>{{ $tv("Abonado") }}: <span class="font-bold text-secondary">{{ formatMoney(order.paid_amount_usd || 0) }}</span></span>
               <span class="w-1 h-1 rounded-full bg-line-strong"></span>
               <span>
-                {{ $tv("Saldo") }}: <span class="font-bold text-warning">{{ formatMoney((order.totalUsd || 0) - (order.paid_amount_usd || 0)) }}</span>
+                {{ $tv("Saldo") }}: <span class="font-bold text-warning">{{ formatMoney(Math.max(0, (order.totalUsd || 0) - (order.paid_amount_usd || 0) - refundedAmount(order))) }}</span>
               </span>
               <span class="w-1 h-1 rounded-full bg-line-strong"></span>
               <span>
@@ -142,7 +142,11 @@
                   order.status === 'REFUNDED' ? 'text-muted line-through' : 'text-success'
                 ]"
               >
-                {{ formatMoney(order.totalUsd) }}
+                {{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order)) }}
+              </div>
+              <div v-if="refundedAmount(order) > 0" class="text-[11px] font-mono text-muted">
+                <span v-if="order.status !== 'REFUNDED'">{{ $tv("Bruto") }} {{ formatMoney(order.totalUsd) }} · </span>
+                {{ $tv("Devuelto") }} <span class="font-bold text-warning">{{ formatMoney(refundedAmount(order)) }}</span>
               </div>
               <div class="text-[10px] text-muted font-bold uppercase">
                 {{ getPaymentMethodLabel(order.paymentMethod) }}
@@ -334,6 +338,11 @@ const setDateAll = () => {
   endDate.value = "";
 };
 
+const refundedAmount = (order) =>
+  Math.max(0, Number(order.refundedAmountUsd ?? order.refunded_amount_usd ?? 0));
+const netOrderTotal = (order) =>
+  Math.max(0, Number(order.totalUsd || order.total_usd || 0) - refundedAmount(order));
+
 /** 付款状态徽章：现结/部分/全赊/逾期，全站统一四色。 */
 const payBadge = (order) => {
   if (order.status === "REFUNDED") return null;
@@ -370,7 +379,7 @@ const orderSummary = computed(() => {
   const fiscalRows = rows.filter(isFiscalOrder);
   const fiscalAmount = fiscalRows
     .filter((order) => order.status !== "REFUNDED")
-    .reduce((sum, order) => sum + (Number(order.totalUsd) || 0), 0);
+    .reduce((sum, order) => sum + netOrderTotal(order), 0);
   return {
     total: rows.length,
     fiscal: fiscalRows.length,

@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（POS：历史列表显示退款净额）
+- **展示** 桌面销售历史和移动端销售列表的订单主金额改为“原单金额 - 累计已退金额”；部分退款同时显示 `Bruto` 原额和 `Devuelto` 已退金额，避免列表继续用毛额造成误解。
+- **配套** 欠款/余额同步扣除累计退款欠款；桌面历史顶部 `Facturado` 按净额汇总；移动端详情显示 `Bruto / Total USD / Devuelto` 三段，`Total Bs` 按净额比例折算。
+- **验证** 前端 build 通过；隔离库 Playwright 在 1280px 桌面历史与 390px 移动销售列表均验证：原单 $100、已退 $60 时主金额显示 $40，并显示 `Devuelto $60.00`。
+
 ## 2026-11-30（POS：部分退货按行/数量闭环）
 - **数据** `OrderItem` 增加 `refunded_quantity / refunded_base_quantity / refunded_amount_usd` 累计已退；新增 `OrderRefundLine` 记录每次退款的行、数量、base 数量和金额；`OrderRefundRecord.order_id` 由唯一索引改为普通索引，支持一单多次退款；迁移 `e0f1a2b3c4d5`。
 - **接口** 退款请求新增可选 `items: [{order_item_id, quantity}]`；不传仍按整单剩余全退，兼容旧客户端。返回增加 `refund_amount_usd / order_status / refund_status`（`FULL` / `PARTIAL`）。

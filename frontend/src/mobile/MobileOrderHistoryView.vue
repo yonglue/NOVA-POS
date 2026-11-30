@@ -135,9 +135,12 @@
                 </div>
               </div>
               <div class="text-right shrink-0">
-                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ formatMoney(order.totalUsd, { withSymbol: false }) }}</p>
+                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order), { withSymbol: false }) }}</p>
+                <p v-if="refundedAmount(order) > 0" class="text-[10px] text-warning font-bold mt-0.5">
+                  {{ $tv("Devuelto") }}: ${{ formatMoney(refundedAmount(order), { withSymbol: false }) }}
+                </p>
                 <p v-if="(order.payment_status || order.paymentStatus) !== 'PAID'" class="text-[10px] text-danger font-bold mt-0.5">
-                  {{ labels.owed }}: ${{ formatMoney(order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0), { withSymbol: false }) }}
+                  {{ labels.owed }}: ${{ formatMoney(Math.max(0, order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0) - refundedAmount(order)), { withSymbol: false }) }}
                 </p>
                 <span class="text-[10px] text-muted mt-1 inline-block">{{ order.paymentMethod }}</span>
               </div>
@@ -230,13 +233,15 @@
               <div class="border-t border-line-strong pt-2 text-xs space-y-1">
                 <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>{{ formatMoney(selectedOrder.baseAmountUsd) }}</span></div>
                 <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>{{ formatMoney(selectedOrder.taxAmountUsd) }}</span></div>
-                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
+                <div v-if="refundedAmount(selectedOrder) > 0" class="flex justify-between text-muted"><span>{{ $tv("Bruto") }}:</span> <span>{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
+                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>{{ formatMoney(netOrderTotal(selectedOrder)) }}</span></div>
+                <div v-if="refundedAmount(selectedOrder) > 0" class="flex justify-between font-bold text-warning"><span>{{ $tv("Devuelto") }}:</span> <span>-{{ formatMoney(refundedAmount(selectedOrder)) }}</span></div>
                 <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ formatBsAmount(totalBs) }}</span></div>
 
                 <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>{{ formatMoney(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) }}</span></div>
                 <div class="flex justify-between font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
                   <span>{{ $tv("Deuda pendiente:") }}</span>
-                  <span>{{ formatMoney(selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)) }}</span>
+                  <span>{{ formatMoney(Math.max(0, selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) - refundedAmount(selectedOrder))) }}</span>
                 </div>
               </div>
               <!-- 底部附加信息，填满视觉空白 -->
@@ -328,10 +333,19 @@ const receiptRef = ref(null);
 const company = ref({ name: "TOS ERP", rif: "", address: "", phone: "", email: "" });
 const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.rif}` : "", company.value.address].filter(Boolean).join(" · "));
 const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
+const refundedAmount = (order) =>
+  Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
+const netOrderTotal = (order) =>
+  Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - refundedAmount(order));
+
 const totalBs = computed(() => {
   const o = selectedOrder.value;
   if (!o) return 0;
-  return Number(o.totalBs ?? o.total_bs ?? 0) || Number(o.totalUsd) * Number(o.bcvRate || 0);
+  const net = netOrderTotal(o);
+  const explicit = Number(o.totalBs ?? o.total_bs ?? 0);
+  const gross = Number(o.totalUsd || 0);
+  if (explicit > 0 && gross > 0) return explicit * net / gross;
+  return net * Number(o.bcvRate || o.bcv_rate || 0);
 });
 const isDownloading = ref(false);
 const isDownloadingPdf = ref(false);

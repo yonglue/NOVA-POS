@@ -1456,6 +1456,8 @@ export const PHRASEBOOK = {
   "Referencia de la devolución": { zh: "退款参考号", en: "Refund reference" },
   "Opcional: número de referencia": { zh: "可选：参考号", en: "Optional: reference number" },
   "Parcialmente devuelto": { zh: "部分退货", en: "Partially refunded" },
+  "Devuelto": { zh: "已退", en: "Refunded", es: "Devuelto" },
+  "Bruto": { zh: "原额", en: "Gross", es: "Bruto" },
   "Toda devolución requiere la contraseña de administrador para continuar.": { zh: "所有退单都需要管理员密码才能继续。", en: "Every refund requires the administrator password to continue." },
   "Esta devolución supera el límite configurado. Ingrese la contraseña de administrador para continuar.": { zh: "该退款超过授权线，请输入管理员密码继续。", en: "This refund exceeds the configured threshold. Enter the administrator password to continue." },
   "Autorizar devolución": { zh: "授权退款", en: "Authorize refund" },
