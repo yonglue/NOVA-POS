@@ -78,11 +78,17 @@ const money = (value, currency = "VES") => {
   return `${currency === "USD" ? "$" : "Bs"} ${n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
+const formatLocal = (value, decimals = 2) =>
+  Number(value || 0).toLocaleString("es-VE", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+
 const valueLabel = (row) => {
   const value = Number(row.value || 0);
-  if (row.unit === "PERCENT") return `${(value * 100).toFixed(2)}%`;
-  if (row.unit === "MULTIPLIER") return `${value.toFixed(2)}×`;
-  if (row.unit === "DAYS") return `${value.toFixed(0)} ${$tv("días")}`;
+  if (row.unit === "PERCENT") return `${formatLocal(value * 100)}%`;
+  if (row.unit === "MULTIPLIER") return `${formatLocal(value)}×`;
+  if (row.unit === "DAYS") return `${formatLocal(value, 0)} ${$tv("días")}`;
   return money(value, row.currency || "VES");
 };
 

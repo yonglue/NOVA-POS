@@ -92,6 +92,7 @@ const pagoMovilInputRef = ref(null);
 const cashBsInputRef = ref(null);
 const cashUsdInputRef = ref(null);
 const referenceInputRef = ref(null);
+const cardEdited = ref(false);
 
 onMounted(() => {
   nextTick(() => {
@@ -128,12 +129,20 @@ const handleCheckout = () => {
 };
 
 const fillRemaining = (channel, isBs) => {
-  let amount = owedUsd.value;
+  let amount =
+    channel !== "cardPos" && cardIsPlaceholder.value
+      ? Number(props.totalUsd) || 0
+      : owedUsd.value;
   if (isBs) {
     if (!Number(props.bcvRate)) return;
     amount = amount * props.bcvRate;
   }
-  props.paymentSplit[channel] = toMoney(Math.max(0, amount));
+  const value = toMoney(Math.max(0, amount));
+  if (channel === "cardPos") {
+    updateCardAmount(value);
+  } else {
+    updatePaymentAmount(channel, value);
+  }
 };
 
 const onlyDefaultCardSplit = computed(() => {
@@ -146,10 +155,29 @@ const onlyDefaultCardSplit = computed(() => {
   );
 });
 
+const updatePaymentAmount = (channel, value) => {
+  // The card field starts prefilled with the whole total as a legacy default.
+  // Any manual cash / Pago Móvil entry means the operator chose another channel,
+  // so drop that placeholder instead of charging both.
+  if (cardIsPlaceholder.value && channel !== "cardPos") {
+    props.paymentSplit.cardPos = 0;
+  }
+  props.paymentSplit[channel] = value;
+};
+
+const cardIsPlaceholder = computed(
+  () => onlyDefaultCardSplit.value && !cardEdited.value,
+);
+
+const updateCardAmount = (value) => {
+  cardEdited.value = true;
+  props.paymentSplit.cardPos = value;
+};
+
 const hasNonCashTender = computed(() => {
   const pago = Number(props.paymentSplit.pagoMovil) || 0;
   const card = Number(props.paymentSplit.cardPos) || 0;
-  return pago > 0 || (card > 0 && !onlyDefaultCardSplit.value);
+  return pago > 0 || (card > 0 && !cardIsPlaceholder.value);
 });
 
 // Cash-only sales (including the legacy "card pre-filled with the whole total"
@@ -186,7 +214,7 @@ const quickCashOptions = computed(() => {
 });
 
 const applyQuickCash = (option) => {
-  if (onlyDefaultCardSplit.value) {
+  if (cardIsPlaceholder.value) {
     // Clear the placeholder card amount before taking cash.
     props.paymentSplit.cardPos = 0;
   }
@@ -450,7 +478,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
-                <PosMoneyInput class="flex-1" ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="paymentSplit.cardPos = $event" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" @enter="handlePaymentEnter" />
+                <PosMoneyInput class="flex-1" ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="updateCardAmount($event)" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>
@@ -467,7 +495,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
-                <PosMoneyInput class="flex-1" ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="paymentSplit.pagoMovil = $event" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" @enter="handlePaymentEnter" />
+                <PosMoneyInput class="flex-1" ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="updatePaymentAmount('pagoMovil', $event)" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>
@@ -484,7 +512,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
-                <PosMoneyInput class="flex-1" ref="cashBsInputRef" data-channel="cashBs" :model-value="paymentSplit.cashBs" @update:model-value="paymentSplit.cashBs = $event" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" @enter="handlePaymentEnter" />
+                <PosMoneyInput class="flex-1" ref="cashBsInputRef" data-channel="cashBs" :model-value="paymentSplit.cashBs" @update:model-value="updatePaymentAmount('cashBs', $event)" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>
@@ -501,7 +529,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-success">$</span>
-                <PosMoneyInput class="flex-1" ref="cashUsdInputRef" data-testid="pay-cash-usd" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" @enter="handlePaymentEnter" />
+                <PosMoneyInput class="flex-1" ref="cashUsdInputRef" data-testid="pay-cash-usd" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="updatePaymentAmount('cashUsd', $event)" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>

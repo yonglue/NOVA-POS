@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（POS：收银验收修复）
+- **收款** 修复默认刷卡占位金额与手工现金叠加：用户在现金 USD、现金 Bs、Pago Móvil 或按 `Espacio` 补全金额时，若刷卡金额仍是开场占位值且未被手工改过，自动清零，避免“刷卡全额 + 现金找零”的重复收款；用户手工改过刷卡金额后按真实混合支付保留，不误清。`Espacio` 补全按销售总额计算，不使用被占位刷卡抵消后的 0 应收。
+- **清理** 移除 `WholesaleOrderView` 已不再使用的旧商品搜索状态和处理函数。
+- **前端门禁** 修正 `PayrollParametersView` 两处百分比/倍数手写 `toFixed(2)`，`npm run ui:check` 全绿。
+- **验证** 前端 build 通过；后端全量 **530 passed / 4 skipped**。隔离库验证：Fiscal 现金 $20 收款 `cashUsd=20, cardPos=0, change=0`；Detal 两行商品扫码、`↑` 选行、`+` 改数量后现金 $60 收款正确；快捷 `$25` 清空刷卡占位并显示找零 $5；手工刷卡 Bs 9285.45 + 现金 $10 的混合支付保留两个渠道，合计应收 $20。
+- **待决** 实测 `/api/quotations` 只返回 `QuotationRecord`，POS/Facturación 税控单不会出现在 Presupuestos（Cotizaciones）列表；这与“Facturación 单要出现在 Presupuestos、Presupuestos 单不能出现在 Facturación”的业务口径不一致，需确认“Presupuestos”指 Cotizaciones 模块还是 Detal/Mayor 经营视图后再改。
+
 ## 2026-11-30（POS：独立扫码条 + 键盘选行）
 - **扫码入口** 新增三页共用的 `PosScanBar`：Detal、Facturación（复用 `PosView`）、Mayor（`WholesaleOrderView`）都在购物车上方使用同一条独立扫码框，不再每行一个条码输入；扫码框常驻焦点，下一次扫码不会落进数量框。
 - **购物车** `PosCartTable` 去掉自动追加的空白扫码行，只显示已加购商品；清空行/清空整车直接删行，不再留空白。选中行改为左侧强调条 + 11% 主色底，并自动滚入可视区。

@@ -8,7 +8,6 @@ import PosClientPicker from './PosClientPicker.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
-import { filterBySmartSearch } from '../../utils/searchUtils';
 import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney } from '../../utils/money';
@@ -181,9 +180,6 @@ const handleUpdateCart = (items) => {
 };
 
 /* ───────── 商品搜索（与 POS 一致，仅此一个入口）───────── */
-const productQuery = ref('');
-const productOpen = ref(false);
-const productIndex = ref(0);
 const posTopBarRef = ref(null);
 const cartTableRef = ref(null);
 const scanBarRef = ref(null);
@@ -230,24 +226,6 @@ const adjustSelectedQty = (delta) => {
   };
   nextTick(() => cartTableRef.value?.scrollToCartIndex?.(index));
 };
-
-watch(productQuery, (value) => {
-  if (value.trim()) productOpen.value = true;
-});
-
-const productResults = computed(() => {
-  if (!productQuery.value.trim()) return [];
-  return filterBySmartSearch(
-    props.partsList,
-    productQuery.value,
-    ['oem', 'name', 'brand', 'cross_references', 'barcode'],
-    8,
-  );
-});
-
-watch(productResults, () => {
-  productIndex.value = 0;
-});
 
 const packagingQtyFor = (part) => {
   const boxUnit = Array.isArray(part?.units)
@@ -314,9 +292,6 @@ const addWholesaleProduct = (part, scanCode = '') => {
     selectedIndex.value = cartItems.value.length - 1;
   }
 
-  productQuery.value = '';
-  productOpen.value = false;
-  productIndex.value = 0;
   const added = cartItems.value[selectedIndex.value];
   lastScan.value = {
     status: 'ok',
@@ -325,50 +300,6 @@ const addWholesaleProduct = (part, scanCode = '') => {
     quantity: added?.quantity || 1,
   };
   nextTick(() => scanBarRef.value?.focus?.());
-};
-
-const handleProductKeydown = (e) => {
-  if (!productResults.value.length) {
-    if (e.key === 'Escape') {
-      productQuery.value = '';
-      productOpen.value = false;
-    }
-    if (
-      e.key === 'Tab' &&
-      !e.shiftKey &&
-      !productQuery.value.trim() &&
-      cartItems.value.length
-    ) {
-      e.preventDefault();
-      selectedIndex.value = cartItems.value.length - 1;
-      nextTick(() => cartTableRef.value?.focusLastQty());
-    }
-    if (
-      e.key === 'ArrowDown' &&
-      !productQuery.value.trim() &&
-      cartItems.value.length
-    ) {
-      e.preventDefault();
-      selectedIndex.value = 0;
-      nextTick(() => cartTableRef.value?.focusFirstQty());
-    }
-    return;
-  }
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    productIndex.value = (productIndex.value + 1) % productResults.value.length;
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    productIndex.value =
-      (productIndex.value - 1 + productResults.value.length) %
-      productResults.value.length;
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    const part = productResults.value[productIndex.value] || productResults.value[0];
-    if (part) addWholesaleProduct(part);
-  } else if (e.key === 'Escape') {
-    productOpen.value = false;
-  }
 };
 
 /* ───────── 客户选择（与 Facturación 共用同一选择器）───────── */
