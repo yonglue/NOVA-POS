@@ -108,6 +108,33 @@ def get_or_create_mock_terminal(session: Session) -> FiscalTerminal:
     return terminal
 
 
+def terminal_config(terminal: FiscalTerminal) -> dict[str, Any]:
+    try:
+        loaded = json.loads(terminal.connection_config or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def set_default_terminal(session: Session, terminal: FiscalTerminal) -> FiscalTerminal:
+    """把某个终端设为唯一默认；Mock 也可以被恢复为默认。"""
+    if not terminal.enabled:
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_DISABLED",
+            f"Terminal fiscal '{terminal.code}' está deshabilitado.",
+            409,
+        )
+    for other in session.exec(select(FiscalTerminal)).all():
+        if other.id != terminal.id and other.is_default:
+            other.is_default = False
+            session.add(other)
+    terminal.is_default = True
+    terminal.updated_at = _now_ve()
+    session.add(terminal)
+    session.flush()
+    return terminal
+
+
 def get_terminal(session: Session, terminal_id: Optional[int] = None) -> FiscalTerminal:
     if terminal_id is not None:
         terminal = session.get(FiscalTerminal, terminal_id)
@@ -183,11 +210,20 @@ def upsert_terminal(
         terminal = FiscalTerminal(code=code, name=name, driver_key=driver_key)
         session.add(terminal)
 
+    existing_config = terminal_config(terminal)
     config: dict[str, Any] = {
         "port": (port or "").strip(),
-        "cashier_secret": cashier_secret or "",
+        "cashier_secret": (
+            cashier_secret
+            if cashier_secret is not None
+            else str(existing_config.get("cashier_secret") or "")
+        ),
         "allow_z": bool(allow_z),
-        "payment_methods": payment_methods or {},
+        "payment_methods": (
+            payment_methods
+            if payment_methods is not None
+            else existing_config.get("payment_methods") or {}
+        ),
     }
     terminal.name = name.strip() or code
     terminal.driver_key = driver_key

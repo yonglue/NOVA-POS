@@ -466,6 +466,10 @@ class Hka80Driver(FiscalDriver):
     def get_status(self) -> TerminalStatus:
         return self._read_status()
 
+    def read_identity(self) -> Hka80S1:
+        """只读 S1 身份/计数；不打印、不改税控状态。"""
+        return self._read_s1()
+
     def _invoice_lines(
         self, document: Mapping[str, Any]
     ) -> tuple[list[tuple[str, str]], Decimal, Decimal]:

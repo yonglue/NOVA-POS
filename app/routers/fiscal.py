@@ -1,5 +1,6 @@
 """税控 API：终端配置、待开票队列、真实/Mock 补开正单、已开票列表。"""
 
+import json
 from datetime import datetime
 from typing import Literal, Optional
 
@@ -22,6 +23,8 @@ from app.fiscal.service import (
     resolve_manual_invoice,
     serialize_document,
     serialize_pending_order,
+    set_default_terminal,
+    terminal_config,
     upsert_terminal,
 )
 from app.models import Order
@@ -37,6 +40,12 @@ class FiscalInvoicePayload(BaseModel):
     terminal_id: Optional[int] = Field(default=None, ge=1)
     # 仅 Mock 驱动使用：success / failed / timeout，便于演练失败与 UNKNOWN。
     outcome: Literal["success", "failed", "timeout"] = "success"
+
+
+class FiscalProbePayload(BaseModel):
+    port: str = Field(min_length=1, max_length=200)
+    cashier_secret: Optional[str] = Field(default=None, max_length=20)
+    fiscal_serial: Optional[str] = Field(default=None, max_length=80)
 
 
 class FiscalTerminalPayload(BaseModel):
@@ -122,6 +131,10 @@ def get_fiscal_terminals(
                 "last_status_at": t.last_status_at.strftime("%Y-%m-%d %H:%M:%S")
                 if t.last_status_at
                 else "",
+                "port": terminal_config(t).get("port", ""),
+                "payment_methods": terminal_config(t).get("payment_methods", {}),
+                "allow_z": bool(terminal_config(t).get("allow_z", False)),
+                "capabilities": json.loads(t.capabilities or "{}"),
             }
             for t in terminals
         ],
@@ -129,11 +142,139 @@ def get_fiscal_terminals(
     }
 
 
+@router.post("/api/fiscal/terminals/probe")
+def probe_fiscal_port(
+    payload: FiscalProbePayload,
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """保存前试探测；不写数据库，不开票，不打 X/Z。"""
+    terminal = FiscalTerminal(
+        code="PROBE-TEMP",
+        name="Probe temporal",
+        driver_key="hka80",
+        connection_type="serial",
+        fiscal_serial=payload.fiscal_serial,
+        connection_config=json.dumps(
+            {
+                "port": payload.port.strip(),
+                "cashier_secret": payload.cashier_secret or "",
+                "allow_z": False,
+            },
+            ensure_ascii=False,
+        ),
+    )
+    try:
+        driver = build_driver(terminal)
+        try:
+            status = driver.probe()
+            identity = None
+            identity_error = ""
+            try:
+                identity = driver.read_identity()
+            except FiscalDriverError as exc:
+                identity_error = exc.message
+        finally:
+            driver.close()
+    except FiscalDriverError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    return {
+        "status": "success",
+        "ready": status.ready,
+        "mode": status.mode,
+        "fiscal_mode": status.fiscal_mode,
+        "flags": status.flags,
+        "last_invoice_no": status.last_invoice_no,
+        "rif": status.rif,
+        "machine_registration": status.machine_registration,
+        "error_code": status.error_code,
+        "error_message": status.error_message,
+        "identity": {
+            "last_invoice_no": identity.last_invoice_no,
+            "last_nonfiscal_no": identity.last_nonfiscal_no,
+            "last_z_no": identity.last_z_no,
+            "rif": identity.rif,
+            "machine_registration": identity.machine_registration,
+            "printer_date": identity.printer_date,
+            "printer_time": identity.printer_time,
+        }
+        if identity
+        else None,
+        "identity_error": identity_error,
+    }
+
+
+@router.get("/api/fiscal/serial-ports")
+def get_fiscal_serial_ports(
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """列出本机串口；只读，不打开端口，不发任何税控命令。"""
+    try:
+        from serial.tools import list_ports
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "PYSERIAL_NOT_INSTALLED", "message": "pyserial no está instalado."},
+        ) from exc
+    items = []
+    for port in list_ports.comports():
+        items.append(
+            {
+                "device": port.device,
+                "description": port.description or "",
+                "hwid": port.hwid or "",
+                "manufacturer": port.manufacturer or "",
+                "vid": port.vid,
+                "pid": port.pid,
+            }
+        )
+    items.sort(key=lambda item: (0 if "/cu." in item["device"] else 1, item["device"]))
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/api/fiscal/terminals/{terminal_id}/default")
+def make_fiscal_terminal_default(
+    terminal_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    """把指定终端设为唯一默认；Mock 也可以恢复为默认。"""
+    try:
+        terminal = get_terminal(session, terminal_id)
+        set_default_terminal(session, terminal)
+        session.commit()
+        session.refresh(terminal)
+    except FiscalDomainError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "FISCAL_TERMINAL_DEFAULT_SET",
+        f"{terminal.code} / {terminal.driver_key}",
+    )
+    return {
+        "status": "success",
+        "terminal": {
+            "id": terminal.id,
+            "code": terminal.code,
+            "driver_key": terminal.driver_key,
+            "is_default": terminal.is_default,
+        },
+    }
+
+
 @router.post("/api/fiscal/terminals")
 def configure_fiscal_terminal(
     payload: FiscalTerminalPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("users:manage")),
+    actor: Actor = Depends(RequirePermission("settings:manage")),
 ):
     """注册/更新真实终端；默认把新终端设为默认，Mock 自动退居备用。"""
     try:

@@ -229,10 +229,34 @@ POST /api/fiscal/terminals
 ```
 
 ```http
+GET /api/fiscal/serial-ports
+```
+
+列出本机串口，不打开端口、不发税控命令。返回 `device / description / hwid / manufacturer / vid / pid`，macOS 优先 `/dev/cu.*`。
+
+```http
+POST /api/fiscal/terminals/probe
+{
+  "port": "/dev/cu.usbmodem...",
+  "fiscal_serial": "Z7C7022986"
+}
+```
+
+保存前试探测：只发 `ENQ` 和 `S1`，不写数据库、不开票、不打 X/Z，返回 `ready`、`mode`、`flags`，以及 `identity` 中的最后发票号、RIF、注册号、机器日期/时间。`S1` 失败时仍返回状态，并附 `identity_error`。
+
+```http
 POST /api/fiscal/terminals/{id}/probe
 ```
 
-`probe` 只读 `ENQ`/状态，不会开票，也不会打 X/Z。配置默认终端后，`POST /api/fiscal/orders/{id}/invoice` 会走真实驱动；不配置则继续使用 Mock。
+对已保存终端做同样的只读探测。配置默认终端后，`POST /api/fiscal/orders/{id}/invoice` 会走真实驱动；不配置则继续使用 Mock。
+
+```http
+POST /api/fiscal/terminals/{id}/default
+```
+
+把指定终端设为唯一默认；`MOCK-01` 也可以通过这个接口恢复为默认。
+
+管理员单页入口：`Sistema → Hardware → Terminal Fiscal`。页面只给 `settings:manage` / `db:maintenance` 可见，普通收银员不显示。
 
 ## 7. 真机验收顺序
 

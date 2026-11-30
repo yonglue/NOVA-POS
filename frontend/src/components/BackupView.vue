@@ -281,8 +281,229 @@
       </div>
     </div>
 
-    <!-- ==================== HARDWARE (打印机) ==================== -->
+    <!-- ==================== HARDWARE ==================== -->
     <div v-if="activeTab === 'hardware'" class="space-y-6">
+      <!-- ==================== TERMINAL FISCAL HKA80 ==================== -->
+      <div v-if="canSettings" class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-4xl space-y-5">
+        <div class="flex items-start gap-3 border-b border-line pb-4">
+          <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-sm">
+            <Usb :size="20" />
+          </div>
+          <div class="min-w-0">
+            <h3 class="font-bold text-primary text-base">{{ $tv("Terminal Fiscal") }} · FISCAT HKA80</h3>
+            <p class="text-xs text-muted mt-0.5">
+              {{ $tv("Solo lectura de estado e identidad. No imprime, no abre Z y no transmite al SENIAT.") }}
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Puerto serial") }}</label>
+            <input
+              v-model.trim="fiscalForm.port"
+              list="fiscal-port-list"
+              type="text"
+              spellcheck="false"
+              :placeholder="$tv('/dev/cu.usbmodem...')"
+              class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm font-mono outline-none focus:border-accent transition-colors"
+            />
+            <datalist id="fiscal-port-list">
+              <option v-for="port in fiscalPorts" :key="port.device" :value="port.device">
+                {{ port.description || port.device }}
+              </option>
+            </datalist>
+            <div class="flex flex-wrap gap-2">
+              <AppButton variant="secondary" size="sm" :icon="RefreshCw" :loading="isLoadingFiscalPorts" @click="loadFiscalPorts">
+                {{ $tv("Actualizar puertos") }}
+              </AppButton>
+              <AppButton
+                variant="primary"
+                size="sm"
+                :icon="Usb"
+                :loading="isProbingFiscal"
+                :disabled="!fiscalForm.port"
+                @click="probeFiscal"
+              >
+                {{ $tv("Probar conexión") }}
+              </AppButton>
+            </div>
+            <p class="text-[11px] text-muted leading-relaxed">
+              {{ $tv("Si no aparece el puerto, reconecte el USB y actualice. En macOS use /dev/cu.*, no /dev/tty.*.") }}
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-line bg-surface-raised p-4 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Estado de conexión") }}</p>
+              <span v-if="fiscalProbe" :class="fiscalProbeOk ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'" class="rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider">
+                {{ fiscalProbeOk ? $tv("Listo") : $tv("Revisar") }}
+              </span>
+              <span v-else class="rounded-lg bg-surface px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-muted">
+                {{ $tv("Sin probar") }}
+              </span>
+            </div>
+            <template v-if="fiscalProbe">
+              <div class="flex items-center gap-2 text-sm">
+                <CheckCircle2 v-if="fiscalProbeOk" :size="16" class="text-success" />
+                <XCircle v-else :size="16" class="text-warning" />
+                <span class="font-bold text-primary">
+                  {{ fiscalProbeOk ? $tv("Máquina fiscal detectada") : $tv("Máquina no lista") }}
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-[11px]">
+                <div class="rounded-lg bg-surface p-2.5 border border-line">
+                  <p class="text-muted">{{ $tv("Modo") }}</p>
+                  <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.mode || "-" }}</p>
+                </div>
+                <div class="rounded-lg bg-surface p-2.5 border border-line">
+                  <p class="text-muted">{{ $tv("Última factura") }}</p>
+                  <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.identity?.last_invoice_no || fiscalProbe.last_invoice_no || "-" }}</p>
+                </div>
+                <div class="rounded-lg bg-surface p-2.5 border border-line">
+                  <p class="text-muted">{{ $tv("RIF") }}</p>
+                  <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.identity?.rif || fiscalProbe.rif || "-" }}</p>
+                </div>
+                <div class="rounded-lg bg-surface p-2.5 border border-line">
+                  <p class="text-muted">{{ $tv("Registro") }}</p>
+                  <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.identity?.machine_registration || fiscalProbe.machine_registration || "-" }}</p>
+                </div>
+              </div>
+              <p v-if="fiscalProbe.identity_error" class="text-[11px] text-warning leading-relaxed">
+                {{ $tv("Estado disponible, pero S1 no respondió:") }} {{ fiscalProbe.identity_error }}
+              </p>
+            </template>
+            <p v-else class="text-xs text-muted leading-relaxed">
+              {{ $tv("Seleccione el puerto y pruebe. No se guarda nada hasta confirmar.") }}
+            </p>
+          </div>
+        </div>
+
+        <div v-if="fiscalProbeError" class="rounded-xl border border-danger/20 bg-danger/10 p-4 text-xs text-danger leading-relaxed">
+          <p class="font-bold">{{ $tv("No se pudo detectar la máquina") }}</p>
+          <p class="mt-1">{{ fiscalProbeError }}</p>
+        </div>
+
+        <div v-if="fiscalProbe && !fiscalProbeOk" class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs text-warning leading-relaxed">
+          <p class="font-bold">{{ $tv("La máquina respondió, pero no está lista para facturar.") }}</p>
+          <p class="mt-1">{{ $tv("Puede guardar el puerto para diagnóstico, pero no se recomienda ponerla como predeterminada.") }}</p>
+        </div>
+
+        <div class="border-t border-line pt-5 space-y-4">
+          <button
+            type="button"
+            class="flex w-full items-center justify-between gap-3 text-left"
+            @click="showFiscalAdvanced = !showFiscalAdvanced"
+          >
+            <div>
+              <p class="text-sm font-black text-primary">{{ $tv("Opciones avanzadas") }}</p>
+              <p class="text-[11px] text-muted mt-0.5">{{ $tv("Solo para instalación o soporte. El cajero no debe modificarlas.") }}</p>
+            </div>
+            <ChevronDown :size="18" class="text-muted transition-transform" :class="showFiscalAdvanced ? 'rotate-180' : ''" />
+          </button>
+
+          <div v-if="showFiscalAdvanced" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Código del terminal") }}</label>
+              <input v-model.trim="fiscalForm.code" type="text" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Nombre") }}</label>
+              <input v-model.trim="fiscalForm.name" type="text" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Serial fiscal") }}</label>
+              <input v-model.trim="fiscalForm.fiscal_serial" type="text" placeholder="Z7C7022986" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Clave de cajero (opcional)") }}</label>
+              <input v-model.trim="fiscalForm.cashier_secret" type="password" autocomplete="off" :placeholder="$tv('No cambiar')" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+              <p class="mt-1 text-[11px] text-muted">{{ $tv("Es el código CAJERO dentro de la máquina fiscal, no la contraseña de TOS ERP.") }}</p>
+            </div>
+            <div class="md:col-span-2">
+              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Códigos de pago de la máquina") }}</label>
+              <div class="grid grid-cols-3 gap-2">
+                <div>
+                  <span class="mb-1 block text-[10px] font-bold text-muted uppercase">{{ $tv("Efectivo") }}</span>
+                  <input v-model.trim="fiscalForm.payment_cash" type="text" inputmode="numeric" maxlength="2" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm outline-none focus:border-accent" />
+                </div>
+                <div>
+                  <span class="mb-1 block text-[10px] font-bold text-muted uppercase">{{ $tv("Tarjeta") }}</span>
+                  <input v-model.trim="fiscalForm.payment_card" type="text" inputmode="numeric" maxlength="2" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm outline-none focus:border-accent" />
+                </div>
+                <div>
+                  <span class="mb-1 block text-[10px] font-bold text-muted uppercase">{{ $tv("Pago Móvil") }}</span>
+                  <input v-model.trim="fiscalForm.payment_pago" type="text" inputmode="numeric" maxlength="2" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm outline-none focus:border-accent" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <label class="flex items-start gap-2 text-xs text-secondary cursor-pointer">
+            <input v-model="fiscalForm.is_default" type="checkbox" class="mt-0.5 accent-accent" />
+            <span>{{ $tv("Usar este terminal como predeterminado para facturar.") }}</span>
+          </label>
+
+          <div class="flex justify-end">
+            <AppButton
+              variant="primary"
+              size="md"
+              :icon="Save"
+              :loading="isSavingFiscal"
+              :disabled="!fiscalProbeOk"
+              write-action
+              @click="saveFiscalTerminal"
+            >
+              {{ $tv("Guardar terminal") }}
+            </AppButton>
+          </div>
+        </div>
+
+        <div class="border-t border-line pt-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 class="text-sm font-black text-primary">{{ $tv("Terminales registrados") }}</h4>
+              <p class="text-[11px] text-muted mt-0.5">{{ $tv("Puede volver a Mock sin apagar la máquina fiscal.") }}</p>
+            </div>
+            <AppButton variant="secondary" size="sm" :icon="RotateCcw" :loading="isSettingFiscalDefault" @click="restoreMockTerminal">
+              {{ $tv("Restablecer Mock") }}
+            </AppButton>
+          </div>
+
+          <div v-if="fiscalTerminals.length" class="space-y-2">
+            <div
+              v-for="terminal in fiscalTerminals"
+              :key="terminal.id"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised px-4 py-3"
+            >
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-primary text-sm">{{ terminal.code }}</span>
+                  <span class="rounded-md bg-surface px-2 py-0.5 text-[10px] font-bold text-muted uppercase">{{ terminal.driver_key }}</span>
+                  <span v-if="terminal.is_default" class="rounded-md bg-success/10 px-2 py-0.5 text-[10px] font-black text-success uppercase">{{ $tv("Predeterminado") }}</span>
+                  <span v-if="!terminal.enabled" class="rounded-md bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning uppercase">{{ $tv("Deshabilitado") }}</span>
+                </div>
+                <p class="mt-1 text-[11px] text-muted break-all">
+                  {{ terminal.name || terminal.code }}
+                  <span v-if="terminal.port"> · {{ terminal.port }}</span>
+                  <span v-if="terminal.last_invoice_no"> · {{ $tv("Última factura") }} {{ terminal.last_invoice_no }}</span>
+                </p>
+              </div>
+              <AppButton
+                v-if="!terminal.is_default && terminal.enabled"
+                variant="secondary"
+                size="sm"
+                :loading="isSettingFiscalDefault"
+                @click="makeFiscalDefault(terminal)"
+              >
+                {{ $tv("Usar este") }}
+              </AppButton>
+            </div>
+          </div>
+          <p v-else class="text-xs text-muted">{{ $tv("Todavía no hay terminales registrados.") }}</p>
+        </div>
+      </div>
+
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-2xl space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-success/10 text-success flex items-center justify-center font-bold text-lg shadow-sm">
@@ -316,6 +537,7 @@
             <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que el programa TostiykPrintAgent.exe esté ejecutándose en la bandeja del sistema de esta computadora.') }} </p>
         </div>
       </div>
+
     </div>
 
     <!-- ==================== SEGURIDAD (修改密码) ==================== -->
@@ -479,7 +701,7 @@ import {
   Database, Building2, TrendingUp, ShieldCheck, Eraser, FileSpreadsheet,
   UploadCloud,
   Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
-  Printer, Laptop, RefreshCw, RotateCcw
+  Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
@@ -578,6 +800,219 @@ const sysVersion = ref({ version: "", build_date: "" });
 const isCheckingUpdates = ref(false);
 const isCheckingPrinter = ref(false);
 const isTestingPrint = ref(false);
+
+// Terminal fiscal HKA80
+const fiscalPorts = ref([]);
+const fiscalTerminals = ref([]);
+const fiscalProbe = ref(null);
+const fiscalProbeError = ref("");
+const isLoadingFiscalPorts = ref(false);
+const isProbingFiscal = ref(false);
+const isSavingFiscal = ref(false);
+const isSettingFiscalDefault = ref(false);
+const showFiscalAdvanced = ref(false);
+const fiscalForm = ref({
+  code: "HKA80-01",
+  name: "FISCAT HKA80",
+  port: "",
+  fiscal_serial: "Z7C7022986",
+  cashier_secret: "",
+  payment_cash: "01",
+  payment_card: "02",
+  payment_pago: "03",
+  is_default: true,
+});
+const fiscalProbeOk = computed(() =>
+  Boolean(fiscalProbe.value?.ready && fiscalProbe.value?.fiscal_mode),
+);
+
+const fiscalTerminalPort = (terminal) => terminal?.port || "";
+const fiscalPayment = (terminal, key, fallback) =>
+  terminal?.payment_methods?.[key] || fallback;
+
+const fillFiscalForm = (terminal, preserveProbe = false) => {
+  fiscalForm.value = {
+    code: terminal.code || "HKA80-01",
+    name: terminal.name || "FISCAT HKA80",
+    port: fiscalTerminalPort(terminal),
+    fiscal_serial: terminal.fiscal_serial || "",
+    cashier_secret: "",
+    payment_cash: fiscalPayment(terminal, "cash", "01"),
+    payment_card: fiscalPayment(terminal, "card", "02"),
+    payment_pago: fiscalPayment(terminal, "pago_movil", "03"),
+    is_default: Boolean(terminal.is_default),
+  };
+  if (!preserveProbe) {
+    fiscalProbe.value = null;
+    fiscalProbeError.value = "";
+  }
+};
+
+const loadFiscalPorts = async () => {
+  isLoadingFiscalPorts.value = true;
+  try {
+    const res = await apiFetch("/api/fiscal/serial-ports");
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    fiscalPorts.value = data.items || [];
+    if (!fiscalForm.value.port && fiscalPorts.value.length) {
+      const preferred =
+        fiscalPorts.value.find((port) =>
+          /28E9:018A|GD32|usbmodem/i.test(
+            `${port.hwid || ""} ${port.description || ""}`,
+          ),
+        ) ||
+        fiscalPorts.value.find((port) => port.device.includes("/cu.usbmodem")) ||
+        fiscalPorts.value.find((port) => port.device.includes("/cu.")) ||
+        fiscalPorts.value[0];
+      fiscalForm.value.port = preferred.device;
+    }
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isLoadingFiscalPorts.value = false;
+  }
+};
+
+const loadFiscalTerminals = async ({ preserveProbe = false } = {}) => {
+  try {
+    const res = await apiFetch("/api/fiscal/terminals");
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    fiscalTerminals.value = data.items || [];
+    const real = fiscalTerminals.value.find(
+      (terminal) => terminal.driver_key === "hka80",
+    );
+    if (real) fillFiscalForm(real, preserveProbe);
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  }
+};
+
+const loadFiscalSetup = async () => {
+  await loadFiscalPorts();
+  await loadFiscalTerminals();
+};
+
+const probeFiscal = async () => {
+  if (!fiscalForm.value.port) {
+    return showToast(localize("Seleccione un puerto serial"), "error");
+  }
+  isProbingFiscal.value = true;
+  fiscalProbe.value = null;
+  fiscalProbeError.value = "";
+  try {
+    const res = await apiFetch("/api/fiscal/terminals/probe", {
+      method: "POST",
+      body: JSON.stringify({
+        port: fiscalForm.value.port,
+        cashier_secret: fiscalForm.value.cashier_secret || null,
+        fiscal_serial: fiscalForm.value.fiscal_serial || null,
+      }),
+    });
+    if (!res.ok) {
+      fiscalProbeError.value = await readApiError(res);
+      return;
+    }
+    fiscalProbe.value = await res.json();
+    if (fiscalProbe.value?.identity?.machine_registration) {
+      fiscalForm.value.fiscal_serial =
+        fiscalProbe.value.identity.machine_registration;
+    }
+  } catch (e) {
+    fiscalProbeError.value = localize("Error de red");
+  } finally {
+    isProbingFiscal.value = false;
+  }
+};
+
+const saveFiscalTerminal = async () => {
+  if (!fiscalProbeOk.value) {
+    return showToast(localize("Primero debe probar la máquina fiscal"), "error");
+  }
+  isSavingFiscal.value = true;
+  try {
+    const payload = {
+      code: fiscalForm.value.code.trim(),
+      name: fiscalForm.value.name.trim() || "FISCAT HKA80",
+      driver_key: "hka80",
+      connection_type: "serial",
+      port: fiscalForm.value.port.trim(),
+      fiscal_serial: fiscalForm.value.fiscal_serial.trim(),
+      payment_methods: {
+        cash: fiscalForm.value.payment_cash.trim() || "01",
+        card: fiscalForm.value.payment_card.trim() || "02",
+        pago_movil: fiscalForm.value.payment_pago.trim() || "03",
+      },
+      is_default: Boolean(fiscalForm.value.is_default),
+    };
+    if (fiscalForm.value.cashier_secret) {
+      payload.cashier_secret = fiscalForm.value.cashier_secret;
+    }
+    const res = await apiFetch("/api/fiscal/terminals", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    await loadFiscalTerminals({ preserveProbe: true });
+    showToast(localize("Terminal fiscal guardado"), "success");
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isSavingFiscal.value = false;
+  }
+};
+
+const makeFiscalDefault = async (terminal) => {
+  if (!terminal || terminal.is_default) return;
+  isSettingFiscalDefault.value = true;
+  try {
+    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/default`, {
+      method: "POST",
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    await loadFiscalTerminals();
+    showToast(
+      localizeTemplate("Terminal predeterminado: {code}", { code: terminal.code }),
+      "success",
+    );
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isSettingFiscalDefault.value = false;
+  }
+};
+
+const restoreMockTerminal = async () => {
+  const mock = fiscalTerminals.value.find(
+    (terminal) => terminal.driver_key === "mock" || terminal.code === "MOCK-01",
+  );
+  if (!mock) {
+    return showToast(localize("No hay terminal Mock registrado"), "error");
+  }
+  await makeFiscalDefault(mock);
+  const currentMock = fiscalTerminals.value.find(
+    (terminal) => terminal.driver_key === "mock" || terminal.code === "MOCK-01",
+  );
+  if (currentMock?.is_default) {
+    const real = fiscalTerminals.value.find(
+      (terminal) => terminal.driver_key === "hka80",
+    );
+    if (real) fillFiscalForm(real);
+  }
+};
 
 const fetchBackupStatus = async () => {
   try {
@@ -843,6 +1278,10 @@ const tExt = computed(() => {
 });
 
 watch(bcvRate, (newVal) => { rateInput.value = newVal || 0; }, { immediate: true });
+
+watch(activeTab, (tab) => {
+  if (tab === "hardware") loadFiscalSetup();
+});
 
 const fetchSettings = async () => {
   try {
