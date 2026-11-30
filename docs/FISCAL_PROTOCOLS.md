@@ -1,7 +1,7 @@
 # FISCAL PROTOCOLS — 多品牌税控协议基线
 
-最后核对：2026-11-29
-状态：HKA80 协议骨架已落地；真机开票命令未验证
+最后核对：2026-11-30
+状态：HKA80 原始协议驱动已接入 `FiscalService`（S1/X 真机通过）；开票被机器 FUNCIONALIDAD LIMITADA 拦截，待解锁后真机验收
 
 ## 1. 目的
 
@@ -100,14 +100,17 @@ Rev 3.6 已覆盖：
 
 ## 4. HKA80 状态解析现状
 
-当前只解析：
+当前已解析：
 
 - `ST1` 原始 8 位
 - `ST2` 原始 8 位
 - `ST1` 的已知语义位：fiscal transaction、no fiscal transaction、buffer full、fiscal memory full、fiscal memory almost full、fiscal mode
 - `ready = fiscal_mode && !buffer_full && !fiscal_memory_full`
+- `S1` 扩展状态：最后发票号、最后借记/贷项号、最后非税单、最后 Z、RIF、注册号、机器日期/时间、收银员号
 
 `ST2` 的语义位在 Rev 3.6 里存在互相覆盖的说明，先不硬映射，等真机状态样本齐了再补。
+
+真机 S1 已通过 Mac 原生串口读到；开票/收银员/训练模式命令在这个退役机上均返回 `NAK`，与 X 报告里的 `FUNCIONALIDAD LIMITADA` 一致。
 
 ## 5. 代码结构
 
@@ -116,7 +119,7 @@ app/fiscal/drivers/
 ├── base.py        # FiscalDriver 契约、Capabilities、Result、Status
 ├── frame.py       # STX/ETX/LRC、帧读写
 ├── transport.py   # Transport 协议、SerialTransport
-├── hka80.py       # HKA80 codec + driver 骨架
+├── hka80.py       # HKA80 codec + 驱动（状态/开票/X）
 └── __init__.py
 ```
 
@@ -124,16 +127,16 @@ app/fiscal/drivers/
 
 - `probe()`：发 `ENQ`，读状态帧
 - `get_status()`
+- `issue_invoice()`：客户资料、商品行、小计、付款、S1 回读
+- `report_x()`：发 `I0X`
 - `close()`
-- 明确的 `FiscalNotImplementedError`：开票命令尚未真机验证
 
-尚未实现：
+开票序列按 Rev 1.1 原始协议实现，单测覆盖；`issue_invoice()` 尚未在真机成功出票，原因是机器处于 `FUNCIONALIDAD LIMITADA`，不是帧/命令编码问题。
 
-- `issue_invoice()`
-- `issue_credit_note()`
-- `void_document()`
-- `reprint()`
-- `report_x()` / `report_z()`
+尚未实现或默认禁用：
+
+- `issue_credit_note()` / `void_document()` / `reprint()`：等机器解锁后真机确认
+- `report_z()`：默认禁用，需显式 `allow_z=True`；Z 仍应按人工流程执行
 
 ## 6. 多品牌策略
 
@@ -199,6 +202,38 @@ close()
 
 不要同时开两个品牌 adapter；先打通 HKA80，再把结构复制到第二个品牌。
 
+## 6.5 服务层接入（2026-11-30）
+
+`FiscalService` 现在按 `FiscalTerminal.driver_key` 分流：
+
+- `mock`：保留原有 `issue_mock_invoice`，用于开发和失败演练。
+- `hka80` / `rigazsa_serial` / `rigazsa_dll`：走 `drivers/factory.py` 构造真实驱动，调用 `driver.issue_invoice()`。
+- 真实开票先把 `FiscalDocument` 落为 `SENDING` 并提交，再发串口命令；成功后回填 `ISSUED`，失败按驱动异常落 `FAILED` / `UNKNOWN`。
+- `MACHINE_NAK`、`TIMEOUT_*`、`INVOICE_NOT_CONFIRMED` 一律进入 `UNKNOWN`，不自动重发；只有 `NOT_READY`、`FISCAL_TRANSACTION_OPEN`、连接类错误才会 `FAILED + retryable`。
+- `HKA80` 的 IGTF 尚未实现；带 IGTF 的订单会以 `FISCAL_IGTF_NOT_SUPPORTED` 拒绝，避免发出与 ERP 总额不一致的票据。
+
+终端配置 API：
+
+```http
+POST /api/fiscal/terminals
+{
+  "code": "HKA80-01",
+  "name": "FISCAT HKA80",
+  "driver_key": "hka80",
+  "port": "/dev/cu.usbmodem...",
+  "fiscal_serial": "Z7C7022986",
+  "cashier_secret": "0000",
+  "payment_methods": {"cash": "01", "card": "02", "pago_movil": "03"},
+  "is_default": true
+}
+```
+
+```http
+POST /api/fiscal/terminals/{id}/probe
+```
+
+`probe` 只读 `ENQ`/状态，不会开票，也不会打 X/Z。配置默认终端后，`POST /api/fiscal/orders/{id}/invoice` 会走真实驱动；不配置则继续使用 Mock。
+
 ## 7. 真机验收顺序
 
 1. `ENQ` / `S1`：读到 ST1/ST2，确认 `fiscal_mode`、buffer、memory 状态。
@@ -213,7 +248,7 @@ close()
 
 ## 8. 当前测试
 
-`tests/test_fiscal_protocol.py` 覆盖：
+`tests/test_fiscal_protocol.py` 覆盖协议层；`tests/test_fiscal_service_real.py` 用假驱动覆盖服务层 `ISSUED` 与 `UNKNOWN` 落库。协议层覆盖：
 
 - LRC 包含 ETX
 - 帧构造/解析
@@ -222,7 +257,10 @@ close()
 - `ENQ` 状态请求
 - HKA80 状态位
 - `probe()` 写入 `ENQ`
-- 开票未实现时明确抛错
+- S1 字段解析
+- 开票命令编码（客户行、商品行、付款）
+- 开票成功序列与 NAK 中止
+- 部分付款 + 最后一笔关单
 - 9600/8/E/1 默认参数
 - 驱动注册表按 `driver_key` 解析 HKA80、未知 key 报错
 
@@ -234,9 +272,11 @@ close()
 
 ## 9. 待真机确认
 
-- HKA80 的 PC 串口到底是 `8E1` 还是 `8N1`
-- `S1`/`S2` 的 ST1/ST2 位定义是否与 Rev 3.6 完全一致
-- 开票命令是否与 Rev 3.6 相同
+- 开票在解除 `FUNCIONALIDAD LIMITADA` 后能否被真机接受
+- 客户资料到底走 `i00` 行，还是走 DLL 的 `iR*`/`iS*` 高层命令
+- `S1` 的 S1 字段偏移与 C# `LeerCampoS1(21,8)` 是否完全一致
+- 控制号（Número de Control）在纸质票据上的读取方式
+- 贷项单 `d/f`、作废 `7`、重打的实际命令格式
 - 控制号在哪个应答帧、哪个字段
 - 是否有训练模式/测试发票
 - X/Z 是否可完全由 PC 命令触发，还是必须手持机

@@ -1,7 +1,7 @@
 # FISCAL CONTRACT — 税控机接入契约（草案）
 
 最后核对：2026-11-29（HKA80 协议骨架已落地，真机开票命令仍未验证）
-状态：Draft v3；已开 `feat/fiscal-core`，Mock 正单与协议骨架可运行
+状态：Draft v4；Mock 正单可运行，HKA80 原始驱动已接入 `FiscalService`（真实开票待机器解锁）
 
 ## 1. 目标与边界
 
@@ -556,7 +556,7 @@ close() -> void
 
 刻意未做：
 
-- 没有改 `FiscalService` 的 Mock 开票路径，避免协议骨架影响已通过的 P1B 收银台。
+- 保留 Mock 开票路径；真实终端通过 `FiscalTerminal.driver_key` 分流，共用同一 `FiscalDocument` 状态机。
 - 没有凭 Rev 3.6 直接发开票命令；先等真机 `ENQ/S1/S2` 和测试发票确认。
 - 没有把 HKA112 / Dascom 1125 当成 HKA80 的现成命令集；它们只作结构参考。
 
