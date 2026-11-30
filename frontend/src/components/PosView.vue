@@ -94,6 +94,7 @@
       :hasItems="cartItems.length > 0"
       :showHoldActions="canHoldOrders && !isFiscalCheckout"
       :showHistory="canViewSalesHistory"
+      :showCashClose="canCloseCash"
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
       :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
@@ -473,11 +474,11 @@
     @confirm="processReturnOrder"
   />
 
-  <!-- 高额退款授权弹窗：仅管理员密码可通过 -->
+  <!-- 退款授权弹窗：所有退单仅管理员密码可通过 -->
   <ApprovalPasswordModal
     :visible="refundApprovalVisible"
-    :title="$tv('Devolución de alto valor')"
-    :message="refundApprovalError || $tv('Esta devolución supera el límite configurado. Ingrese la contraseña de administrador para continuar.')"
+    :title="$tv('Autorización de devolución')"
+    :message="refundApprovalError || $tv('Toda devolución requiere la contraseña de administrador para continuar.')"
     :confirm-text="$tv('Autorizar devolución')"
     :cancel-text="$tv('Cancelar')"
     :loading="refundLoading"
@@ -614,7 +615,7 @@ const { t } = useI18n();
 const { hasPermission } = usePermissions();
 const canApproveBelowCost = computed(() => hasPermission("pos:discount"));
 const canHoldOrders = computed(() => hasPermission("pos:hold"));
-const canRefundOrders = computed(() => hasPermission("pos:refund"));
+const canRefundOrders = computed(() => hasPermission("pos:access"));
 
 const tExt = computed(() => {
   return localize({

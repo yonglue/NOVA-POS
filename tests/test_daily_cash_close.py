@@ -157,15 +157,14 @@ def test_previous_open_cash_is_returned_as_stale_not_reopened(client: TestClient
 
 
 def test_cash_close_requires_supervisor_permission(client: TestClient, session: Session):
-    """收银员可查看当日钱箱，但不能执行 Cierre（关账需要 shift:report/manage）。"""
+    """收银员不能打开 Cierre；查看与关账都需要 shift:report/manage。"""
     app.dependency_overrides[get_current_actor] = lambda: Actor(
         username="cashier_bot",
         role="cashier",
         permissions=["pos:access", "pos:checkout"],
     )
     opened = client.get("/api/pos/cash-close")
-    assert opened.status_code == 200, opened.text
-    assert opened.json()["closed"] is False
+    assert opened.status_code == 403, opened.text
 
     res = client.post(
         "/api/pos/cash-close/close",

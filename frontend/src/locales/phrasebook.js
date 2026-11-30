@@ -1446,6 +1446,8 @@ export const PHRASEBOOK = {
   "Desconocido": { zh: "未知", en: "Unknown" },
   "Superadministrador": { zh: "超级管理员", en: "Super Administrator" },
   "Devolución de alto valor": { zh: "高额退款", en: "High-value refund" },
+  "Autorización de devolución": { zh: "退单授权", en: "Refund authorization" },
+  "Toda devolución requiere la contraseña de administrador para continuar.": { zh: "所有退单都需要管理员密码才能继续。", en: "Every refund requires the administrator password to continue." },
   "Esta devolución supera el límite configurado. Ingrese la contraseña de administrador para continuar.": { zh: "该退款超过授权线，请输入管理员密码继续。", en: "This refund exceeds the configured threshold. Enter the administrator password to continue." },
   "Autorizar devolución": { zh: "授权退款", en: "Authorize refund" },
   "Precio de compra anormal": { zh: "采购价异常", en: "Abnormal purchase price" },

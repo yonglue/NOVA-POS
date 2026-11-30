@@ -321,36 +321,20 @@ def assert_refund_redline(
     actor,
     approval_pin: Optional[str],
 ) -> Optional[str]:
-    """高额退款红线。
+    """退款授权红线。
 
-    当前退款为全单退款，退款比例恒为 100%，所以实际以金额阈值为主；
-    比例阈值保留给未来部分退款，避免把“小额外全退”也升级给管理员。
-    管理员本人可直接操作；店长/其他退款岗位超过阈值必须输入管理员密码。
+    当前退款为全单退款；所有非管理员退款都必须输入管理员密码，
+    管理员本人可直接操作。这样收银员/店长都无法单独完成退单。
     """
-    from app.services.config_service import get_system_settings
-
-    settings = get_system_settings(session)
-    amount = money(order.total_usd)
-    total = money(order.total_usd)
-    ratio_pct = (amount / total * Decimal("100")) if total > 0 else Decimal("100")
-
-    amount_threshold = Decimal(str(getattr(settings, "refund_approval_amount_usd", 100.0) or 0.0))
-    ratio_threshold = Decimal(str(getattr(settings, "refund_approval_ratio_pct", 30.0) or 0.0))
-
     if getattr(actor, "role", "") in {"admin", "super_admin"}:
         return None
-    if amount <= amount_threshold or ratio_pct < ratio_threshold:
-        return None
 
+    # 所有退款都必须由管理员密码放行，收银员/店长不能单独退单。
     approver = _find_admin_approver(session, approval_pin)
     if not approver:
         raise HTTPException(
             status_code=403,
-            detail=t(
-                "POS_REFUND_REQUIRES_ADMIN",
-                amount=f"{amount:.2f}",
-                threshold=f"{amount_threshold:.2f}",
-            ),
+            detail=t("POS_REFUND_REQUIRES_ADMIN"),
         )
     return approver
 

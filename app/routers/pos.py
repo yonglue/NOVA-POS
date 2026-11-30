@@ -495,7 +495,7 @@ def get_pos_orders(
     sale_mode: Optional[str] = None,
     limit: int = Query(200, description="返回条数限制"),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage"))
+    actor: Actor = Depends(RequirePermission("pos:access"))
 ):
     stmt = (
         select(Order)
@@ -576,7 +576,7 @@ def get_pos_orders(
 def refund_pos_order(
     order_id: int,
     payload: Optional[RefundPayload] = None,
-    actor: Actor = Depends(RequirePermission("pos:refund")),
+    actor: Actor = Depends(RequirePermission("pos:access")),
     session: Session = Depends(get_session),
 ):
     order = session.get(Order, order_id)
@@ -585,7 +585,7 @@ def refund_pos_order(
     order_no = order.order_no
 
     try:
-        # 1. 高额退款授权：管理员本人放行；店长超过阈值必须输入管理员密码。
+        # 1. 退款授权：管理员本人放行；其他岗位一律需要管理员密码。
         refund_approver = pos_checkout.assert_refund_redline(
             session, order, actor, payload.approval_pin if payload else None
         )
@@ -888,7 +888,7 @@ def _daily_cash_payload(
 @router.get("/api/pos/cash-close")
 def get_daily_cash_close(
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """当前营业日的唯一钱箱。
 

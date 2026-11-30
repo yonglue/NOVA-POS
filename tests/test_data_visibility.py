@@ -158,27 +158,17 @@ def test_pos_order_items_cost_masked_for_cashier(client: TestClient, session: Se
     )
     session.commit()
 
-    _act_as(
-        Actor(
-            username="supervisor",
-            role="manager",
-            permissions=["pos:access", "shift:report"],
-        )
-    )
+    _act_as(Actor(username="cashier", role="cashier", permissions=["pos:access"]))
     response = client.get("/api/pos/orders")
     assert response.status_code == 200
     item = response.json()[0]["items"][0]
     assert "cost_price" not in item
 
-    # 收银员没有班次报表权限，不能读取历史销售记录
-    _act_as(Actor(username="cashier", role="cashier", permissions=["pos:access"]))
-    assert client.get("/api/pos/orders").status_code == 403
-
     _act_as(
         Actor(
             username="manager",
             role="manager",
-            permissions=["pos:access", "shift:report", "data:cost_view"],
+            permissions=["pos:access", "data:cost_view"],
         )
     )
     item = client.get("/api/pos/orders").json()[0]["items"][0]

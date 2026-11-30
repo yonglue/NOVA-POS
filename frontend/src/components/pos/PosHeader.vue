@@ -56,6 +56,7 @@ defineProps({
   showQuotations: { type: Boolean, default: true },
   historyLabel: { type: String, default: "" },
   showHistory: { type: Boolean, default: true },
+  showCashClose: { type: Boolean, default: true },
   shiftPendingFloat: { type: Boolean, default: false },
   allowModeSwitch: { type: Boolean, default: false },
   showFiscalQueue: { type: Boolean, default: false },
@@ -280,6 +281,7 @@ defineEmits([
       </AppButton>
 
       <AppButton
+        v-if="showCashClose"
         variant="secondary"
         size="sm"
         class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
