@@ -281,9 +281,8 @@
       </div>
     </div>
 
-    <!-- ==================== HARDWARE ==================== -->
-    <div v-if="activeTab === 'hardware'" class="space-y-6">
-      <!-- ==================== TERMINAL FISCAL HKA80 ==================== -->
+    <!-- ==================== TERMINAL FISCAL ==================== -->
+    <div v-if="activeTab === 'fiscal_terminal' && canSettings" class="space-y-6">
       <div v-if="canSettings" class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-4xl space-y-5">
         <div class="flex items-start gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-sm">
@@ -503,7 +502,10 @@
           <p v-else class="text-xs text-muted">{{ $tv("Todavía no hay terminales registrados.") }}</p>
         </div>
       </div>
+    </div>
 
+    <!-- ==================== IMPRESORA ==================== -->
+    <div v-if="activeTab === 'impresora'" class="space-y-6">
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm max-w-2xl space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-success/10 text-success flex items-center justify-center font-bold text-lg shadow-sm">
@@ -513,6 +515,12 @@
             <h3 class="font-bold text-primary text-base">{{ $tv("Diagnóstico de Impresora") }}</h3>
             <p class="text-xs text-muted mt-0.5">{{ $tv("Verifique el estado del agente de impresión") }}</p>
           </div>
+          <span
+            class="ml-auto rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider"
+            :class="printAgentConnected ? 'bg-success/10 text-success' : 'bg-surface text-muted border border-line'"
+          >
+            {{ printAgentConnected ? "ONLINE" : "OFFLINE" }}
+          </span>
         </div>
         <div class="flex items-center justify-between p-4 bg-surface-raised rounded-xl border border-line">
           <div>
@@ -534,7 +542,7 @@
         </div>
         <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
           <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
-            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que el programa TostiykPrintAgent.exe esté ejecutándose en la bandeja del sistema de esta computadora.') }} </p>
+            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv('Si la impresora no funciona, asegúrese de que TOS Print Agent esté ejecutándose en esta computadora.') }} </p>
         </div>
       </div>
 
@@ -715,6 +723,7 @@ import { formatNumber } from "../utils/money";
 import { useInventory } from "../composables/useInventory";
 import { usePermissions } from "../composables/usePermissions";
 import { useFiscalMode } from "../composables/useFiscalMode";
+import { usePrintAgent } from "../composables/usePrintAgent";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import UsersView from "./UsersView.vue";
 
@@ -734,6 +743,7 @@ const { showToast } = useNotifications();
 const { bcvRate, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { setFiscalMode } = useFiscalMode();
+const { isConnected: printAgentConnected, checkConnection, printReceipt } = usePrintAgent();
 const canManageRate = hasPermission("settings:rate_manage");
 
 const activeTab = ref("");
@@ -756,8 +766,13 @@ const tabs = computed(() =>
       visible: canSettings || canDb,
     },
     {
-      key: "hardware",
-      label: localize("Hardware"),
+      key: "fiscal_terminal",
+      label: localize("Terminal Fiscal"),
+      visible: canSettings,
+    },
+    {
+      key: "impresora",
+      label: localize("Impresora"),
       visible: canSettings || canDb,
     },
     { key: "seguridad", label: localize("Seguridad"), visible: true },
@@ -1140,28 +1155,42 @@ const executeRestore = async () => {
 const checkPrinterStatus = async () => {
   isCheckingPrinter.value = true;
   try {
-    const res = await apiFetch("/api/printer/status");
-    if (res.ok) {
-      const data = await res.json();
-      showToast(localizeTemplate("Impresora: {status}", { status: localize(data.status || "Conectada") }), "success");
+    const ok = await checkConnection();
+    if (ok) {
+      showToast(localizeTemplate("Print Agent conectado: {status}", { status: "OK" }), "success");
     } else {
-      showToast(t.backup.printerConnectError, "error");
+      showToast(localize("Print Agent no está en ejecución"), "error");
     }
   } catch (e) {
-    showToast(t.backup.printAgentNotFound, "error");
+    showToast(localize("Print Agent no está en ejecución"), "error");
   } finally { isCheckingPrinter.value = false; }
 };
 
 const testPrint = async () => {
   isTestingPrint.value = true;
   try {
-    const res = await apiFetch("/api/printer/test", { method: "POST" });
-    if (res.ok) {
-      showToast(t.backup.testTicketSent, "success");
-    } else {
-      showToast(t.backup.printError, "error");
-    }
-  } catch (e) { showToast(localize("Error de red"), "error"); } finally { isTestingPrint.value = false; }
+    await printReceipt({
+      company_name: "TOS ERP",
+      rif: "J-00000000-0",
+      address: "Prueba de impresión",
+      phone: "000-0000000",
+      order_no: "TEST-001",
+      date: new Date().toLocaleString("es-VE"),
+      client_name: "Consumidor final",
+      cashier: "Agente",
+      exchange_rate: 36.5,
+      items: [
+        { name: "Producto de prueba A", quantity: 1, price: 10, tax_rate: 0.16 },
+        { name: "Producto de prueba B", quantity: 2, price: 5, tax_rate: 0 },
+      ],
+      total_usd: 20,
+      total_bs: 730,
+      payment: { cashUsd: 20 },
+    });
+    showToast(localize("Ticket de prueba enviado"), "success");
+  } catch (e) {
+    showToast(e?.message || localize("No se pudo imprimir el ticket de prueba"), "error");
+  } finally { isTestingPrint.value = false; }
 };
 
 // Sistema
@@ -1176,7 +1205,7 @@ const checkUpdates = () => {
   isCheckingUpdates.value = true;
   setTimeout(() => {
     isCheckingUpdates.value = false;
-    showToast(t.backup.alreadyLatest, "success");
+    showToast(localize("Ya está en la última versión"), "success");
   }, 1500);
 };
 
@@ -1280,7 +1309,7 @@ const tExt = computed(() => {
 watch(bcvRate, (newVal) => { rateInput.value = newVal || 0; }, { immediate: true });
 
 watch(activeTab, (tab) => {
-  if (tab === "hardware") loadFiscalSetup();
+  if (tab === "fiscal_terminal") loadFiscalSetup();
 });
 
 const fetchSettings = async () => {

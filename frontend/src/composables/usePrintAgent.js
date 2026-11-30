@@ -110,5 +110,7 @@ export function usePrintAgent() {
     });
   };
 
-  return { isConnected, isPrinting, printReceipt };
+  const checkConnection = async () => await ensureConnection();
+
+  return { isConnected, isPrinting, printReceipt, checkConnection };
 }
