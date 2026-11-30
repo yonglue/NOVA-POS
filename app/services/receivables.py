@@ -13,7 +13,7 @@ from typing import Optional
 
 from sqlmodel import Session, select
 
-from app.models import Client, Order
+from app.models import Client, Order, OrderRefundRecord
 
 _VE_TZ_HINT = "America/Caracas"
 
@@ -45,6 +45,16 @@ def overdue_summary(
     today = as_of or business_today()
     orders = _open_orders(session, today)
 
+    order_ids = [o.id for o in orders]
+    refund_debt = {}
+    if order_ids:
+        for record in session.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
+        ).all():
+            refund_debt[record.order_id] = refund_debt.get(record.order_id, 0.0) + float(
+                record.reversed_debt_usd or 0
+            )
+
     client_ids = {o.client_id for o in orders if o.client_id}
     clients = {
         c.id: c for c in session.exec(select(Client).where(Client.id.in_(client_ids))).all()
@@ -52,7 +62,12 @@ def overdue_summary(
 
     groups: dict = {}
     for order in orders:
-        outstanding = round(float(order.total_usd) - float(order.paid_amount_usd or 0), 2)
+        outstanding = round(
+            float(order.total_usd)
+            - float(order.paid_amount_usd or 0)
+            - float(refund_debt.get(order.id, 0.0)),
+            2,
+        )
         if outstanding <= 0.009:
             continue
         key = order.client_id or f"name:{order.client_name}"

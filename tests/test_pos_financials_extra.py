@@ -273,3 +273,146 @@ def test_detal_rejects_credit_sale(concurrent_client, concurrent_engine):
             __import__("sqlmodel").select(Order).where(Order.client_id == cid)
         ).all()
         assert not orders, f"Detal 拒单不应落任何订单，实际 {len(orders)} 张"
+
+
+def _seed_two_line_order(engine, *, paid=100.0, total=100.0, paid_at_sale=None, status="COMPLETED"):
+    """两行订单：A 3×20=60，B 2×20=40，便于验证按数量部分退。"""
+    from app.models import OrderItem
+
+    with Session(engine) as s:
+        a = Product(oem="POS-PART-A", name="部分退款A", brand="GENERAL",
+                    stock=10, price=20.0, cost_price=10.0, tax_rate=0.0)
+        b = Product(oem="POS-PART-B", name="部分退款B", brand="GENERAL",
+                    stock=10, price=20.0, cost_price=10.0, tax_rate=0.0)
+        s.add(a); s.add(b); s.commit(); s.refresh(a); s.refresh(b)
+
+        order = Order(
+            order_no="ORD-PARTIAL-1",
+            client_name="Cliente Parcial",
+            operator="test_bot",
+            base_amount_usd=total,
+            tax_amount_usd=0.0,
+            igtf_amount_usd=0.0,
+            total_usd=total,
+            total_bs=total * 100.0,
+            bcv_rate=100.0,
+            payment_method="Cash_USD",
+            status=status,
+            payment_status="PAID" if paid >= total else "PARTIAL",
+            paid_at_sale_usd=paid if paid_at_sale is None else paid_at_sale,
+            paid_amount_usd=paid,
+        )
+        s.add(order); s.commit(); s.refresh(order)
+        oid = order.id
+        s.add(OrderItem(
+            order_id=oid, part_id=a.id, oem=a.oem, name=a.name,
+            quantity=3, price_usd=20.0, subtotal_usd=60.0,
+            base_subtotal_usd=60.0, tax_subtotal_usd=0.0,
+            base_quantity=3, cost_price_usd=10.0, tax_rate=0.0,
+        ))
+        s.add(OrderItem(
+            order_id=oid, part_id=b.id, oem=b.oem, name=b.name,
+            quantity=2, price_usd=20.0, subtotal_usd=40.0,
+            base_subtotal_usd=40.0, tax_subtotal_usd=0.0,
+            base_quantity=2, cost_price_usd=10.0, tax_rate=0.0,
+        ))
+        s.commit()
+        item_a = s.exec(
+            __import__("sqlmodel").select(OrderItem).where(OrderItem.order_id == oid, OrderItem.oem == "POS-PART-A")
+        ).one()
+        return oid, a.id, b.id, item_a.id
+
+
+def test_partial_refund_by_quantity_then_rest(concurrent_client, concurrent_engine):
+    """按行数量部分退：第一次只退 A 的 1 件，第二次退剩余，金额/库存/状态都准确。"""
+    from sqlmodel import select
+    from app.models import OrderItem, OrderRefundRecord, OrderRefundLine
+
+    oid, a_id, b_id, item_a_id = _seed_two_line_order(concurrent_engine)
+
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={"refund_method": "Cash_USD", "items": [{"order_item_id": item_a_id, "quantity": 1}]},
+    )
+    assert res.status_code == 200, res.text
+    assert abs(res.json()["refund_amount_usd"] - 20.0) < 0.01
+    assert res.json()["order_status"] == "COMPLETED"
+    assert res.json()["refund_status"] == "PARTIAL"
+
+    with Session(concurrent_engine) as s:
+        assert s.get(Product, a_id).stock == 11
+        assert s.get(Product, b_id).stock == 10
+        order = s.get(Order, oid)
+        assert order.status == "COMPLETED"
+        item = s.exec(select(OrderItem).where(OrderItem.id == item_a_id)).one()
+        assert item.refunded_quantity == 1
+        assert item.refunded_base_quantity == 1
+        assert abs(item.refunded_amount_usd - 20.0) < 0.01
+        lines = s.exec(select(OrderRefundLine).where(OrderRefundLine.order_item_id == item_a_id)).all()
+        assert len(lines) == 1 and lines[0].quantity == 1
+
+    # 超出剩余数量必须拒绝
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={"refund_method": "Cash_USD", "items": [{"order_item_id": item_a_id, "quantity": 3}]},
+    )
+    assert res.status_code == 409, res.text
+
+    # 第二次退剩余全部
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={"refund_method": "Pago_Movil", "refund_reference": "PM-PART-2"},
+    )
+    assert res.status_code == 200, res.text
+    assert abs(res.json()["refund_amount_usd"] - 80.0) < 0.01
+    assert res.json()["order_status"] == "REFUNDED"
+
+    with Session(concurrent_engine) as s:
+        assert s.get(Product, a_id).stock == 13
+        assert s.get(Product, b_id).stock == 12
+        order = s.get(Order, oid)
+        assert order.status == "REFUNDED"
+        records = s.exec(select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)).all()
+        assert len(records) == 2
+        assert abs(sum(r.refund_amount_usd for r in records) - 100.0) < 0.01
+        assert records[1].refund_method == "Pago_Movil"
+        all_items = s.exec(select(OrderItem).where(OrderItem.order_id == oid)).all()
+        assert all(i.refunded_quantity == i.quantity for i in all_items)
+
+
+def test_partial_refund_credit_reverses_debt_before_cash(concurrent_client, concurrent_engine):
+    """赊账部分退：先冲欠款，欠款冲完才退现金，避免 Cierre 多扣钱箱。"""
+    from sqlmodel import select
+    from app.models import Client, OrderRefundRecord
+
+    oid, a_id, b_id, item_a_id = _seed_two_line_order(
+        concurrent_engine, paid=40.0, total=100.0, paid_at_sale=40.0
+    )
+    with Session(concurrent_engine) as s:
+        c = Client(name="Cliente Parcial", credit_limit=1000.0, debt=60.0)
+        s.add(c); s.commit(); s.refresh(c)
+        order = s.get(Order, oid)
+        order.client_id = c.id
+        order.due_date = __import__("datetime").datetime(2026, 11, 1)
+        s.add(order)
+        cid = c.id
+        s.commit()
+
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={"refund_method": "Cash_USD", "items": [{"order_item_id": item_a_id, "quantity": 1}]},
+    )
+    assert res.status_code == 200, res.text
+
+    with Session(concurrent_engine) as s:
+        assert abs(s.get(Client, cid).debt - 40.0) < 0.01
+        record = s.exec(select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)).one()
+        assert abs(record.refund_amount_usd - 20.0) < 0.01
+        assert abs(record.reversed_debt_usd - 20.0) < 0.01
+        assert abs(record.returned_paid_usd) < 0.01
+
+    from datetime import date
+    from app.services.receivables import overdue_summary
+    with Session(concurrent_engine) as s:
+        summary = overdue_summary(s, as_of=date(2026, 12, 31))
+        assert abs(summary["total_overdue_usd"] - 40.0) < 0.01, summary

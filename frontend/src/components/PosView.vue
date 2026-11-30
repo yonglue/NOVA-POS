@@ -472,13 +472,62 @@
     :cancel-text="$tv('Cancelar')"
     :loading="refundLoading"
     :error="refundApprovalError"
+    size="md"
+    :confirm-disabled="refundLines.length > 0 && refundSelectedCount === 0"
     @cancel="closeRefundApproval"
     @confirm="processReturnOrder"
   >
     <div class="space-y-3">
-      <div v-if="refundOrderTotal > 0" class="flex items-center justify-between rounded-xl border border-line bg-surface-raised px-4 py-2.5">
+      <div v-if="refundLines.length" class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Productos a devolver') }}</span>
+          <button
+            type="button"
+            class="text-xs font-bold text-accent hover:underline"
+            @click="toggleAllRefundLines"
+          >
+            {{ allRefundLinesSelected ? $tv('Deseleccionar todo') : $tv('Seleccionar todo') }}
+          </button>
+        </div>
+        <div class="space-y-2 rounded-xl border border-line bg-surface-raised/60 p-2">
+          <div
+            v-for="line in refundLines"
+            :key="line.itemId"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-surface px-2.5 py-2"
+          >
+            <label class="flex min-w-0 items-start gap-2">
+              <input
+                v-model="line.selected"
+                data-testid="refund-line-select"
+                type="checkbox"
+                class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+              />
+              <span class="min-w-0">
+                <span class="block truncate text-sm font-semibold text-primary">{{ line.name }}</span>
+                <span class="block text-[11px] text-muted">
+                  {{ line.unitLabel }} · {{ $tv('Disponible') }} {{ line.maxQty }}
+                </span>
+              </span>
+            </label>
+            <div class="flex items-center gap-1.5">
+              <input
+                v-model.number="line.qty"
+                data-testid="refund-line-qty"
+                type="number"
+                min="1"
+                :max="line.maxQty"
+                :disabled="!line.selected"
+                class="w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent disabled:opacity-50"
+                @input="normalizeRefundLine(line)"
+              />
+              <span class="w-10 text-[11px] font-semibold text-muted">/ {{ line.maxQty }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center justify-between rounded-xl border border-line bg-surface-raised px-4 py-2.5">
         <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Monto a reembolsar') }}</span>
-        <span class="font-mono text-sm font-black text-danger">{{ formatMoney(refundOrderTotal) }}</span>
+        <span data-testid="refund-total" class="font-mono text-sm font-black text-danger">{{ formatMoney(refundOrderTotal) }}</span>
       </div>
       <label class="block space-y-1.5">
         <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Forma de reembolso') }}</span>
@@ -1983,11 +2032,41 @@ const confirmReturnOrder = (order) => {
   pendingReturnId.value = orderData?.dbId ?? order;
   if (!pendingReturnId.value) return;
   const source = orderData || completedOrders.value.find((item) => item.dbId === pendingReturnId.value) || {};
-  refundOrderTotal.value = Number(source.totalUsd || 0);
+  refundLines.value = (source.items || [])
+    .map((item) => {
+      const maxQty = Math.max(0, Number(item.refundable_quantity ?? item.quantity ?? 0));
+      const refundable = Number(item.refundable_amount_usd ?? 0);
+      return {
+        itemId: item.item_id ?? item.id,
+        name: item.name,
+        unitLabel: item.unit_label || "",
+        maxQty,
+        qty: maxQty,
+        selected: maxQty > 0,
+        unitAmount: maxQty > 0 ? refundable / maxQty : 0,
+      };
+    })
+    .filter((line) => line.itemId && line.maxQty > 0);
   refundMethod.value = defaultRefundMethod(source);
   refundReference.value = "";
   refundApprovalError.value = "";
   refundApprovalVisible.value = true;
+};
+
+const normalizeRefundLine = (line) => {
+  const max = Math.max(1, Number(line.maxQty) || 1);
+  let qty = Math.round(Number(line.qty) || 0);
+  if (qty < 1) qty = 1;
+  if (qty > max) qty = max;
+  line.qty = qty;
+};
+
+const toggleAllRefundLines = () => {
+  const next = !allRefundLinesSelected.value;
+  refundLines.value.forEach((line) => {
+    line.selected = next;
+    if (next && (!line.qty || line.qty < 1)) line.qty = line.maxQty;
+  });
 };
 
 const closeRefundApproval = () => {
@@ -2000,6 +2079,15 @@ const processReturnOrder = async (approvalPin = null) => {
   const dbId = pendingReturnId.value;
   if (!dbId) return;
 
+  const selectedLines = refundLines.value.filter(
+    (line) => line.selected && Number(line.qty) > 0,
+  );
+  if (refundLines.value.length > 0 && selectedLines.length === 0) {
+    refundApprovalError.value = localize("Seleccione al menos una línea o cantidad para devolver.");
+    refundApprovalVisible.value = true;
+    return;
+  }
+
   refundLoading.value = true;
   refundApprovalError.value = "";
   try {
@@ -2009,6 +2097,14 @@ const processReturnOrder = async (approvalPin = null) => {
         ...(approvalPin ? { approval_pin: approvalPin } : {}),
         refund_method: refundMethod.value,
         ...(refundReference.value.trim() ? { refund_reference: refundReference.value.trim() } : {}),
+        ...(refundLines.value.length > 0
+          ? {
+              items: selectedLines.map((line) => ({
+                order_item_id: line.itemId,
+                quantity: Math.round(Number(line.qty)),
+              })),
+            }
+          : {}),
       }),
     });
     if (!res.ok) {
@@ -2027,6 +2123,7 @@ const processReturnOrder = async (approvalPin = null) => {
     }
     refundApprovalVisible.value = false;
     refundApprovalError.value = "";
+    refundLines.value = [];
     showToast("" + tExt.value.toastReturnSuccess, "success");
     fetchCompletedOrders();
   } catch (e) {
@@ -2139,7 +2236,18 @@ const refundApprovalError = ref("");
 const refundLoading = ref(false);
 const refundMethod = ref("Cash_USD");
 const refundReference = ref("");
-const refundOrderTotal = ref(0);
+const refundLines = ref([]);
+const refundSelectedCount = computed(
+  () => refundLines.value.filter((line) => line.selected && Number(line.qty) > 0).length,
+);
+const allRefundLinesSelected = computed(
+  () => refundLines.value.length > 0 && refundSelectedCount.value === refundLines.value.length,
+);
+const refundOrderTotal = computed(() =>
+  refundLines.value
+    .filter((line) => line.selected && Number(line.qty) > 0)
+    .reduce((sum, line) => sum + Number(line.unitAmount || 0) * Number(line.qty || 0), 0),
+);
 const canRefundWithoutPin = computed(() =>
   ["admin", "super_admin"].includes(String(props.currentUser?.role || "").toLowerCase()),
 );

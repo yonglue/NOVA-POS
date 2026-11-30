@@ -109,25 +109,24 @@ def get_ar_aging(session: Session, as_of: date) -> dict:
     orders = session.exec(
         select(Order).where(Order.created_at < end_ve, Order.status != "CANCELLED")
     ).all()
-    refunds = {
-        r.order_id: r
-        for r in session.exec(select(OrderRefundRecord)).all()
-    }
+    refunds: dict[int, list[OrderRefundRecord]] = {}
+    for record in session.exec(select(OrderRefundRecord)).all():
+        refunds.setdefault(record.order_id, []).append(record)
 
     entities: Dict[str, dict] = {}
     details: list[dict] = []
     totals = {"current": 0.0, "overdue_1_30": 0.0, "overdue_31_60": 0.0, "overdue_60_plus": 0.0}
 
     for order in orders:
-        refund = refunds.get(order.id)
-        # 退款发生在截至日之前：该单已关闭；发生在之后：截至日仍按退款前状态计入。
-        if refund and refund.created_at < end_ve:
-            continue
-        if order.status == "REFUNDED" and refund is None:
+        records = refunds.get(order.id, [])
+        before = [record for record in records if record.created_at < end_ve]
+        # 整单已退且退款发生在截至日之前：该单关闭。部分退款只冲欠款，订单仍保留。
+        if order.status == "REFUNDED" and (before or not records):
             continue
 
         paid = float(order.paid_at_sale_usd or 0.0) + float(allocated.get(order.id, 0.0))
-        unpaid = round(float(order.total_usd or 0.0) - paid, 2)
+        refunded_debt = sum(float(record.reversed_debt_usd or 0) for record in before)
+        unpaid = round(float(order.total_usd or 0.0) - paid - refunded_debt, 2)
         if unpaid <= 0.009:
             continue
 

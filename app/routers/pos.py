@@ -87,6 +87,10 @@ def _serialize_order_items(
     serialized = {}
     for order in orders:
         serialized[order.id] = []
+        base_total = sum(
+            max(0.0, float(row.base_subtotal_usd or row.subtotal_usd or 0))
+            for row in order.items
+        ) or sum(max(0.0, float(row.subtotal_usd or 0)) for row in order.items)
         for item in order.items:
             part = parts_by_id.get(item.part_id)
             unit_code = (item.unit_code or "").strip().casefold()
@@ -97,7 +101,13 @@ def _serialize_order_items(
                 and unit_code == packaging_unit.strip().casefold()
                 and unit_code != base_unit.strip().casefold()
             )
+            line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
+            igtf_share = (
+                float(order.igtf_amount_usd or 0) * line_base / base_total
+                if base_total > 0 else 0.0
+            )
             serialized[order.id].append({
+                "item_id": item.id,
                 "oem": item.oem,
                 "name": item.name,
                 "quantity": item.quantity,
@@ -105,6 +115,17 @@ def _serialize_order_items(
                 "unit_code": item.unit_code,
                 "unit_label": packaging_unit if is_packaging else base_unit,
                 "price": item.price_usd,
+                "subtotal_usd": item.subtotal_usd,
+                "refundable_amount_usd": (
+                    line_base
+                    + max(0.0, float(item.tax_subtotal_usd or 0))
+                    + igtf_share
+                    - float(item.refunded_amount_usd or 0)
+                ),
+                "refunded_quantity": item.refunded_quantity or 0,
+                "refundable_quantity": max(
+                    0, int(item.quantity or 0) - int(item.refunded_quantity or 0)
+                ),
                 **({"cost_price": item.cost_price_usd} if can_read_cost(actor) else {}),
             })
     return serialized
@@ -564,6 +585,14 @@ def get_pos_orders(
             "client_rif": o.client_rif,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
+            "refundedAmountUsd": round(
+                sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
+            ),
+            "refund_status": (
+                "FULL" if o.status == "REFUNDED"
+                else "PARTIAL" if any(float(item.refunded_amount_usd or 0) > 0 for item in o.items)
+                else None
+            ),
             "time": time_str,
             "created_at": time_str,
             "operator": o.operator,
@@ -602,7 +631,15 @@ def refund_pos_order(
         if refund_method in {"Cash_BS", "Card_POS", "Pago_Movil"}:
             rate_snapshot = fx.get_effective_rate()
             refund_bcv_rate = float(rate_snapshot.rate)
-        pos_checkout.process_refund_transactions(
+        refund_items = None
+        if payload and payload.items is not None:
+            if not payload.items:
+                raise HTTPException(status_code=400, detail=t("REFUND_NOTHING_SELECTED"))
+            refund_items = [
+                (row.order_item_id, int(row.quantity)) for row in payload.items
+            ]
+
+        refund_record = pos_checkout.process_refund_transactions(
             session,
             order,
             actor.username,
@@ -610,10 +647,17 @@ def refund_pos_order(
             refund_method=refund_method,
             refund_reference=refund_reference,
             refund_bcv_rate=refund_bcv_rate,
+            refund_items=refund_items,
         )
 
         session.commit()
-        log_action(session, actor.username, actor.role, "POS_REFUND", f"Ejecutar devolución POS, N°: {order_no}")
+        log_action(
+            session,
+            actor.username,
+            actor.role,
+            "POS_REFUND",
+            f"Ejecutar devolución POS, N°: {order_no}, monto: ${refund_record.refund_amount_usd:.2f}",
+        )
         if refund_approver:
             log_action(
                 session,
@@ -623,7 +667,13 @@ def refund_pos_order(
                 f"Devolución de alto valor autorizada, N°: {order_no}, autorizado por: {refund_approver}",
             )
 
-        return {"status": "success", "message": f"Pedido {order_no} devuelto y stock revertido exitosamente"}
+        return {
+            "status": "success",
+            "message": f"Pedido {order_no} devuelto y stock revertido exitosamente",
+            "refund_amount_usd": refund_record.refund_amount_usd,
+            "order_status": order.status,
+            "refund_status": "FULL" if order.status == "REFUNDED" else "PARTIAL",
+        }
         
     except HTTPException:
         session.rollback()
@@ -1817,6 +1867,14 @@ def get_pos_orders_paginated(
             "paid_amount_usd": o.paid_amount_usd,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
+            "refundedAmountUsd": round(
+                sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
+            ),
+            "refund_status": (
+                "FULL" if o.status == "REFUNDED"
+                else "PARTIAL" if any(float(item.refunded_amount_usd or 0) > 0 for item in o.items)
+                else None
+            ),
             "time": time_str,
             "created_at": time_str,
             "operator": o.operator,

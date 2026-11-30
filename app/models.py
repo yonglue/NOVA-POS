@@ -387,7 +387,7 @@ class Order(SQLModel, table=True):
 class OrderRefundRecord(SQLModel, table=True):
     __tablename__ = "order_refund_records"
     __table_args__ = (
-        Index("ix_order_refund_records_order_id", "order_id", unique=True),
+        Index("ix_order_refund_records_order_id", "order_id"),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -405,6 +405,22 @@ class OrderRefundRecord(SQLModel, table=True):
     )
     created_by: str = Field(max_length=100)
     shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
+
+
+class OrderRefundLine(SQLModel, table=True):
+    """一次退款里按订单行拆出的明细，用于部分退货的库存和金额追踪。"""
+
+    __tablename__ = "order_refund_lines"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    refund_id: int = Field(foreign_key="order_refund_records.id", index=True)
+    order_item_id: int = Field(foreign_key="order_items.id", index=True)
+    oem: str = Field(max_length=100)
+    name: str = Field(max_length=150)
+    quantity: int
+    base_quantity: float
+    amount_usd: float
 
 
 class OrderItem(SQLModel, table=True):
@@ -443,6 +459,10 @@ class OrderItem(SQLModel, table=True):
     # base_quantity: 实际扣库存的 base 单位数量；老订单恒等于 quantity
     unit_code: Optional[str] = Field(default=None, max_length=32)
     base_quantity: int = Field(default=0)
+    # 部分退货累计快照；按行数量与 base 数量双重扣减，避免重复退。
+    refunded_quantity: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    refunded_base_quantity: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    refunded_amount_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
 
     order: Optional[Order] = Relationship(back_populates="items")
 

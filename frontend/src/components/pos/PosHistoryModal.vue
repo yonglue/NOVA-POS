@@ -337,6 +337,9 @@ const setDateAll = () => {
 /** 付款状态徽章：现结/部分/全赊/逾期，全站统一四色。 */
 const payBadge = (order) => {
   if (order.status === "REFUNDED") return null;
+  if (order.refund_status === "PARTIAL") {
+    return { label: localize("Parcialmente devuelto"), cls: "bg-warning/15 text-warning border-warning/40" };
+  }
   const status = String(order.payment_status || "").toUpperCase();
   const due = order.due_date || "";
   const owed = Number(order.totalUsd || order.total_usd || 0) -

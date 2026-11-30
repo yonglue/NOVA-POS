@@ -166,11 +166,18 @@ class POSOrderCreatePayload(BaseModel):
     items: List[POSItemPayload]
 
 
+class RefundItemSelection(BaseModel):
+    order_item_id: int
+    quantity: int = Field(gt=0)
+
+
 class RefundPayload(BaseModel):
     # 非管理员退款必须输入管理员密码；管理员本人操作可留空。
     approval_pin: Optional[str] = Field(default=None, max_length=100)
     refund_method: Optional[str] = Field(default=None, max_length=50)
     refund_reference: Optional[str] = Field(default=None, max_length=100)
+    # 不传 = 整单剩余全退；传入则按订单行数量部分退。
+    items: Optional[List[RefundItemSelection]] = None
 
 
 class HeldOrderCreatePayload(BaseModel):

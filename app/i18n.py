@@ -160,6 +160,31 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '退款渠道无效',
         "en": 'Invalid refund method',
     },
+    'REFUND_ITEM_INVALID': {
+        "es": 'La línea seleccionada no pertenece a este pedido',
+        "zh": '所选退货行不属于该订单',
+        "en": 'Selected refund line does not belong to this order',
+    },
+    'REFUND_ITEM_DUPLICATED': {
+        "es": 'La misma línea fue seleccionada dos veces',
+        "zh": '同一退货行被重复选择',
+        "en": 'The same refund line was selected twice',
+    },
+    'REFUND_QTY_INVALID': {
+        "es": 'La cantidad a devolver debe ser mayor que cero',
+        "zh": '退货数量必须大于零',
+        "en": 'Refund quantity must be greater than zero',
+    },
+    'REFUND_QTY_EXCEEDED': {
+        "es": 'La cantidad de {name} supera lo pendiente ({remaining})',
+        "zh": '{name} 的退货数量超过剩余可退数量（{remaining}）',
+        "en": 'Refund quantity for {name} exceeds remaining ({remaining})',
+    },
+    'REFUND_NOTHING_SELECTED': {
+        "es": 'Seleccione al menos una línea o cantidad para devolver',
+        "zh": '请至少选择一行或一个退货数量',
+        "en": 'Select at least one line or quantity to refund',
+    },
     'HELD_ORDER_EMPTY': {
         "es": 'El pedido en espera no puede estar vacío',
         "zh": '挂单不能为空',

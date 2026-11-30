@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-29
+最后核对：2026-11-30
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,15 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-11-30（POS：部分退货按行/数量闭环）
+- **数据** `OrderItem` 增加 `refunded_quantity / refunded_base_quantity / refunded_amount_usd` 累计已退；新增 `OrderRefundLine` 记录每次退款的行、数量、base 数量和金额；`OrderRefundRecord.order_id` 由唯一索引改为普通索引，支持一单多次退款；迁移 `e0f1a2b3c4d5`。
+- **接口** 退款请求新增可选 `items: [{order_item_id, quantity}]`；不传仍按整单剩余全退，兼容旧客户端。返回增加 `refund_amount_usd / order_status / refund_status`（`FULL` / `PARTIAL`）。
+- **金额与欠款** 行金额按“折后净额 + 税 + 按行净额分摊的 IGTF”计算；部分数量按行剩余比例折算，最后一行补齐分币差。欠款优先冲减，只有超出欠款的部分才记为实际退现，Cierre 只扣真正退出去的钱。
+- **状态** 部分退款订单保持 `COMPLETED`，剩余金额归零才置 `REFUNDED`；应收逾期、账龄、客户回款核销均按累计退款欠款扣减，历史弹窗用 `refund_status=PARTIAL` 显示“Parcialmente devuelto”，不引入新订单状态。
+- **前端** 退款弹窗增加退货商品行：复选框、可退数量、数量输入、行金额、全选/取消全选、实时退款总额；没有选中行时禁用确认。
+- **验证** 新增两段式部分退款、部分退款赊账欠款优先、逾期应收扣减测试；后端全量 **528 passed / 4 skipped**；前端 build 通过；隔离库 `e0f1a2b3c4d5` 用 Playwright 实际提交两次部分退款，剩余归零后订单 `REFUNDED`、三条退款记录合计原单金额；历史弹窗显示部分退货徽章。
+- **边界** 部分退款订单的销售报表仍按原单毛额计入，退款通过退款记录/Cierre/应收单独体现；“按原支付比例退现金”未采用，当前统一为欠款优先冲减。
 
 ## 2026-11-30（POS：退款实际渠道闭环）
 - **新增** `OrderRefundRecord.refund_method / refund_reference / refund_bcv_rate`，Alembic `f9a0b1c2d3e4`；旧记录为空时仍按原订单渠道兜底。

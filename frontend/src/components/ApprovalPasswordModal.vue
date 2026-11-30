@@ -15,6 +15,8 @@ const props = defineProps({
   cancelText: { type: String, default: "Cancelar" },
   loading: { type: Boolean, default: false },
   error: { type: String, default: "" },
+  size: { type: String, default: "sm" },
+  confirmDisabled: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["cancel", "confirm"]);
@@ -42,7 +44,7 @@ function submit() {
   <BaseModal
     :visible="visible"
     :title="title"
-    size="sm"
+    :size="size"
     :closable="!loading"
     @close="$emit('cancel')"
   >
@@ -88,7 +90,7 @@ function submit() {
           size="md"
           write-action
           :loading="loading"
-          :disabled="requirePassword && !password.trim()"
+          :disabled="confirmDisabled || (requirePassword && !password.trim())"
           @click="submit"
         >
           {{ confirmText }}
