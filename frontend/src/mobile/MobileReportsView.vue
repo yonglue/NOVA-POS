@@ -29,25 +29,25 @@
       <section class="px-5 pt-4">
         <div class="relative overflow-hidden rounded-xl bg-hero p-4 shadow-lg border border-white/10">
           <div class="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-accent/20 blur-3xl"></div>
-          <div v-if="summary.bcv_rate" class="absolute right-4 top-4 z-10 rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[9px] font-semibold text-white/75 backdrop-blur">
+          <div v-if="summary.bcv_rate" class="absolute right-4 top-4 z-10 rounded-lg border border-white/10 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white/75 backdrop-blur">
             BCV <span class="ml-1 font-mono font-bold text-white">{{ formatNumber(summary.bcv_rate) }}</span>
           </div>
           <div class="relative">
-            <p class="text-[9px] font-bold uppercase tracking-widest text-sky-300">{{ labels.netSales }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">{{ labels.netSales }}</p>
             <p class="mt-1 font-mono text-[32px] font-black leading-none tracking-tight text-white" :title="formatMoney(summary.revenue_net)">
               {{ compactMoney(summary.revenue_net) }}
             </p>
             <div class="mt-3 grid gap-2 border-t border-white/10 pt-2" :class="canViewFinancial ? 'grid-cols-3' : 'grid-cols-2'">
               <div v-if="canViewFinancial" class="min-w-0">
-                <p class="text-[9px] text-white/60">{{ labels.collected }}</p>
+                <p class="text-[10px] text-white/60">{{ labels.collected }}</p>
                 <p class="truncate font-mono text-sm font-bold text-white" :title="formatMoney(summary.collected)">{{ compactMoney(summary.collected) }}</p>
               </div>
               <div class="min-w-0">
-                <p class="text-[9px] text-white/60">{{ labels.orders }}</p>
+                <p class="text-[10px] text-white/60">{{ labels.orders }}</p>
                 <p class="truncate font-mono text-sm font-bold text-white">{{ formatNumber(summary.orders, 0) }}</p>
               </div>
               <div class="min-w-0">
-                <p class="text-[9px] text-white/60">{{ labels.avgTicket }}</p>
+                <p class="text-[10px] text-white/60">{{ labels.avgTicket }}</p>
                 <p class="truncate font-mono text-sm font-bold text-white">{{ formatMoney(summary.avg_ticket) }}</p>
               </div>
             </div>
@@ -59,26 +59,26 @@
         <div class="rounded-xl border border-line bg-surface p-4 shadow-xs">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <p class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ labels.netProfit }}</p>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.netProfit }}</p>
               <p class="mt-1 font-mono text-2xl font-black leading-tight" :class="netProfitTone" :title="formatMoney(summary.net_profit)">
                 {{ compactMoney(summary.net_profit) }}
               </p>
-              <p class="mt-0.5 text-[9px] text-muted">{{ labels.afterExpenses }}</p>
+              <p class="mt-0.5 text-[10px] text-muted">{{ labels.afterExpenses }}</p>
             </div>
             <div v-if="hasPermission('data:cost_view')" class="shrink-0 rounded-lg bg-info/10 px-2.5 py-1.5 text-right">
-              <p class="text-[8px] font-bold uppercase tracking-wider text-info/80">{{ labels.margin }}</p>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-info/80">{{ labels.margin }}</p>
               <p class="mt-0.5 font-mono text-sm font-black text-info">{{ formatMarkupPct(summary.margin) }}</p>
             </div>
           </div>
           <div class="mt-3 grid grid-cols-2 gap-3 border-t border-line/60 pt-2.5">
             <div>
-              <p class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ labels.grossProfit }}</p>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.grossProfit }}</p>
               <p class="mt-0.5 font-mono text-xs font-bold" :class="netProfitTone" :title="formatMoney(summary.gross_profit)">
                 {{ compactMoney(summary.gross_profit) }}
               </p>
             </div>
             <div>
-              <p class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ labels.expenses }}</p>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.expenses }}</p>
               <p class="mt-0.5 font-mono text-xs font-bold text-warning" :title="formatMoney(summary.expenses)">
                 {{ compactMoney(summary.expenses) }}
               </p>
@@ -95,14 +95,14 @@
           class="rounded-xl border border-line bg-surface p-3.5 transition-transform"
           :class="hasPermission('clients:view') ? 'cursor-pointer active:scale-95' : ''"
         >
-          <p class="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-muted">
+          <p class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted">
             <span>{{ labels.receivable }}</span>
             <ChevronRight v-if="hasPermission('clients:view')" :size="12" class="text-muted" />
           </p>
           <p class="mt-1 font-mono text-2xl font-black leading-tight text-danger" :title="formatMoney(summary.ar)">
             {{ compactMoney(summary.ar) }}
           </p>
-          <p class="mt-0.5 text-[9px] text-muted">{{ labels.receivableHint }}</p>
+          <p class="mt-0.5 text-[10px] text-muted">{{ labels.receivableHint }}</p>
         </div>
         <div
           @click="openInventory"
@@ -110,12 +110,12 @@
           class="rounded-xl border border-warning/30 bg-warning/5 p-3.5 transition-transform"
           :class="canViewInventory ? 'cursor-pointer active:scale-95' : ''"
         >
-          <p class="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-warning">
+          <p class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-warning">
             <span>{{ labels.lowStock }}</span>
             <ChevronRight v-if="canViewInventory" :size="12" class="text-warning/80" />
           </p>
           <p class="mt-1 font-mono text-2xl font-black leading-tight text-warning">{{ formatNumber(summary.low_stock, 0) }}</p>
-          <p class="mt-0.5 text-[9px] text-muted">{{ labels.lowStockHint }}</p>
+          <p class="mt-0.5 text-[10px] text-muted">{{ labels.lowStockHint }}</p>
         </div>
       </section>
 
@@ -127,12 +127,12 @@
           :class="canViewInventory ? '' : 'cursor-default'"
         >
           <div class="min-w-0">
-            <p class="text-[9px] font-bold uppercase tracking-wider text-success">{{ labels.inventoryCost }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-success">{{ labels.inventoryCost }}</p>
             <p class="mt-0.5 font-mono text-lg font-black leading-tight text-success" :title="formatMoney(summary.inventory_cost)">
               {{ compactMoney(summary.inventory_cost) }}
             </p>
           </div>
-          <div class="flex shrink-0 items-center gap-1.5 text-[9px] text-muted">
+          <div class="flex shrink-0 items-center gap-1.5 text-[10px] text-muted">
             <span>{{ labels.currentValue }}</span>
             <ChevronRight v-if="canViewInventory" :size="13" class="text-success" />
           </div>
@@ -164,7 +164,7 @@
             <div class="min-w-0 flex-1">
               <p class="truncate text-[11px] font-bold text-primary">{{ row.name || row.oem || "—" }}</p>
               <div class="mt-0.5 flex items-center justify-between gap-2">
-                <p class="truncate font-mono text-[9px] text-muted">
+                <p class="truncate font-mono text-[10px] text-muted">
                   {{ row.oem || "—" }} · {{ formatNumber(row.qty, 0) }} {{ labels.units }}
                 </p>
                 <p class="shrink-0 font-mono text-[11px] font-black text-primary">{{ formatMoney(row.amount) }}</p>

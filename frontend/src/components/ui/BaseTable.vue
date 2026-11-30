@@ -6,8 +6,8 @@
   - embedded: 嵌在已有卡片里时关掉自身的边框/圆角/阴影，避免双重描边。
 -->
 <script setup>
-import { computed } from "vue";
-import { ArrowUp, ArrowDown } from "lucide-vue-next";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from "lucide-vue-next";
 import AppEmptyState from "./AppEmptyState.vue";
 
 const props = defineProps({
@@ -23,11 +23,42 @@ const props = defineProps({
   sortOrder: { type: String, default: "asc" },
   isRowActive: { type: Function, default: null },
   embedded: { type: Boolean, default: false },
+  // 冻结第一列（含全选列）；只对确实需要横向滚动的大表开启
+  stickyFirstColumn: { type: Boolean, default: false },
   // 额外的行属性（如 data-testid），返回对象会被 v-bind 到 <tr>
   rowAttrs: { type: Function, default: null },
 });
 
 const emit = defineEmits(["update:selectedIds", "sort", "row-click"]);
+
+const scrollRef = ref(null);
+const hasOverflow = ref(false);
+const canScrollLeft = ref(false);
+const canScrollRight = ref(false);
+let resizeObserver = null;
+
+function updateScrollState() {
+  const el = scrollRef.value;
+  if (!el) return;
+  hasOverflow.value = el.scrollWidth > el.clientWidth + 1;
+  canScrollLeft.value = el.scrollLeft > 1;
+  canScrollRight.value =
+    el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+}
+
+onMounted(() => {
+  nextTick(updateScrollState);
+  if (typeof ResizeObserver === "undefined" || !scrollRef.value) return;
+  resizeObserver = new ResizeObserver(updateScrollState);
+  resizeObserver.observe(scrollRef.value);
+  const table = scrollRef.value.querySelector("table");
+  if (table) resizeObserver.observe(table);
+});
+
+onUnmounted(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
 
 const columnCount = computed(
   () => props.columns.length + (props.selectable ? 1 : 0),
@@ -81,6 +112,16 @@ function isStickyRight(col) {
   return col?.stickyRight === true;
 }
 
+function isStickyLeft(col) {
+  if (!props.stickyFirstColumn) return false;
+  return col?.key === props.columns[0]?.key;
+}
+
+function stickyLeftStyle(col) {
+  if (!isStickyLeft(col)) return undefined;
+  return { left: props.selectable ? "48px" : "0px" };
+}
+
 function isSelected(row) {
   return props.selectedIds.includes(row[props.rowKey]);
 }
@@ -97,12 +138,16 @@ function rowClass(row) {
 </script>
 
 <template>
-  <div :class="wrapperClass">
-    <div class="overflow-x-auto">
+  <div :class="[wrapperClass, 'relative']">
+    <div ref="scrollRef" class="overflow-x-auto" @scroll="updateScrollState">
       <table class="w-full text-left border-collapse" :class="minWidth">
         <thead>
           <tr class="font-semibold text-secondary">
-            <th v-if="selectable" class="px-4 w-12 text-center">
+            <th
+              v-if="selectable"
+              class="px-4 w-12 text-center"
+              :class="stickyFirstColumn ? 'sticky left-0 z-20 bg-surface' : ''"
+            >
               <input
                 type="checkbox"
                 :aria-label="$tv('Seleccionar todo')"
@@ -120,7 +165,11 @@ function rowClass(row) {
                   ? 'cursor-pointer select-none hover:bg-surface-raised/60 transition-colors'
                   : '',
                 isStickyRight(col) ? 'sticky right-0 z-20 bg-surface' : '',
+                isStickyLeft(col)
+                  ? 'sticky z-20 bg-surface shadow-[6px_0_8px_-6px_rgba(15,23,42,0.18)]'
+                  : '',
               ]"
+              :style="stickyLeftStyle(col)"
               @click="col.sortable ? handleSort(col.key) : null"
             >
               <div
@@ -162,7 +211,12 @@ function rowClass(row) {
             ]"
             @click="$emit('row-click', row)"
           >
-            <td v-if="selectable" class="px-4 text-center" @click.stop>
+            <td
+              v-if="selectable"
+              class="px-4 text-center"
+              :class="stickyFirstColumn ? 'sticky left-0 z-10 bg-surface' : ''"
+              @click.stop
+            >
               <input
                 type="checkbox"
                 :aria-label="$tv('Seleccionar fila')"
@@ -184,7 +238,11 @@ function rowClass(row) {
                 isStickyRight(col)
                   ? 'sticky right-0 z-10 bg-surface shadow-[-6px_0_8px_-6px_rgba(15,23,42,0.18)]'
                   : '',
+                isStickyLeft(col)
+                  ? 'sticky z-10 bg-surface shadow-[6px_0_8px_-6px_rgba(15,23,42,0.18)]'
+                  : '',
               ]"
+              :style="stickyLeftStyle(col)"
             >
               <slot :name="'cell-' + col.key" :row="row" :value="row[col.key]">
                 {{ row[col.key] }}
@@ -218,6 +276,24 @@ function rowClass(row) {
           </tr>
         </tfoot>
       </table>
+    </div>
+
+    <div
+      v-if="hasOverflow && canScrollLeft"
+      class="pointer-events-none absolute inset-y-0 left-0 z-30 w-8 bg-gradient-to-r from-surface to-transparent"
+    ></div>
+    <div
+      v-if="hasOverflow && canScrollRight"
+      class="pointer-events-none absolute inset-y-0 right-0 z-30 w-8 bg-gradient-to-l from-surface to-transparent"
+    ></div>
+
+    <div
+      v-if="hasOverflow"
+      class="flex items-center justify-center gap-1.5 border-t border-line/60 bg-surface-raised/40 px-3 py-1 text-[10px] font-medium text-muted"
+    >
+      <ArrowLeft :size="11" class="shrink-0" />
+      <span>Desliza para ver más columnas</span>
+      <ArrowRight :size="11" class="shrink-0" />
     </div>
   </div>
 </template>

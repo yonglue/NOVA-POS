@@ -78,7 +78,7 @@
       </div>
       <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div class="bg-surface-raised/60 border border-line rounded-lg p-3">
-          <div class="text-[10px] font-medium text-muted">{{ tExt.portfolioTotal }}</div>
+          <div class="text-[10px] font-medium text-primary">{{ tExt.portfolioTotal }}</div>
           <div class="font-mono font-bold text-primary text-lg mt-1">{{ formatMoney(portfolioAging.total_debt) }}</div>
         </div>
         <div class="bg-success/10 border border-success/20 rounded-lg p-3">
@@ -107,6 +107,7 @@
         :columns="clientColumns"
         :data="paginatedClients"
         :selectable="true"
+        sticky-first-column
         :selectedIds="selectedIds"
         @update:selectedIds="selectedIds = $event"
         rowKey="id"

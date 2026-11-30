@@ -26,15 +26,15 @@
         </div>
         <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.ordersToday }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.ordersToday }}</p>
             <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ todayStats.count }}</p>
           </div>
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.avgTicket }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.avgTicket }}</p>
             <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ formatMoney(averageTicket) }}</p>
           </div>
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
             <p class="mt-0.5 font-mono text-lg font-black" :class="todayStats.receivable ? 'text-warning' : 'text-white/90'">{{ formatMoney(todayStats.receivable || 0) }}</p>
           </div>
         </div>
@@ -125,7 +125,7 @@
                 <h3 class="font-bold text-sm text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
                 <div class="flex items-center gap-2 mt-0.5">
                   <p class="text-[10px] text-muted font-mono">{{ order.time }}</p>
-                  <span class="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
+                  <span class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
                       'bg-success/10 text-success': (order.payment_status || order.paymentStatus) === 'PAID',
                       'bg-danger/10 text-danger': (order.payment_status || order.paymentStatus) === 'UNPAID',
                       'bg-warning/10 text-warning': (order.payment_status || order.paymentStatus) === 'PARTIAL',
@@ -219,7 +219,7 @@
                     <tr v-for="item in selectedOrder.items" :key="item.oem" class="border-b border-line text-xs">
                       <td class=" pr-2">
                         <p class="font-bold text-primary">{{ item.name }}</p>
-                        <p class="text-[9px] text-muted font-mono">{{ item.oem }}</p>
+                        <p class="text-[10px] text-muted font-mono">{{ item.oem }}</p>
                       </td>
                       <td class=" text-center text-secondary">{{ item.quantity }}</td>
                       <td class=" text-right font-bold text-primary">{{ formatMoney(item.amount ?? item.price * item.quantity) }}</td>
@@ -256,7 +256,7 @@
               </div>
 
               <div class="mt-6 text-center text-[10px] text-muted font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
-              <div class="mt-1 text-center text-[8px] text-muted">
+              <div class="mt-1 text-center text-[10px] text-muted">
                 {{ $tv('Generado por TOS ERP') }}
               </div>
             </div>

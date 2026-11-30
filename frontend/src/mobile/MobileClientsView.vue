@@ -21,19 +21,19 @@
         </div>
         <div class="mt-3 grid grid-cols-4 gap-2 border-t border-white/15 pt-3">
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.agingCurrent }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.agingCurrent }}</p>
             <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.current || 0) }}</p>
           </div>
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging1_30 }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging1_30 }}</p>
             <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_1_30 || 0) }}</p>
           </div>
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging31_60 }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging31_60 }}</p>
             <p class="mt-0.5 font-mono text-[11px] font-black text-white/90">{{ formatMoney(agingSummary.overdue_31_60 || 0) }}</p>
           </div>
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging60Plus }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.aging60Plus }}</p>
             <p class="mt-0.5 font-mono text-[11px] font-black" :class="Number(agingSummary.overdue_60_plus) > 0 ? 'text-warning' : 'text-white/90'">{{ formatMoney(agingSummary.overdue_60_plus || 0) }}</p>
           </div>
         </div>
@@ -145,7 +145,7 @@
             <div class="min-w-0 flex-1 pt-0.5">
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="truncate font-mono text-lg font-bold text-primary">{{ selectedClient.client_code || 'S/N' }}</h1>
-                <span class="max-w-[120px] truncate rounded bg-surface-muted px-1.5 py-0.5 text-[9px] font-bold text-secondary">{{ selectedClient.client_type || labels.regularClient }}</span>
+                <span class="max-w-[120px] truncate rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold text-secondary">{{ selectedClient.client_type || labels.regularClient }}</span>
               </div>
               <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ selectedClient.name }}</p>
               <p class="mt-0.5 truncate text-[11px] text-muted">{{ selectedClient.store_name || labels.noStore }}</p>
@@ -191,10 +191,10 @@
             <div v-if="currentAging" class="rounded-xl border border-line bg-surface p-3">
               <h3 class="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.agingTitle }}</h3>
               <div class="grid grid-cols-4 gap-1 text-center text-xs">
-                <div><p class="text-[9px] text-muted">{{ labels.agingCurrent }}</p><p class="mt-0.5 font-mono font-bold text-primary">{{ formatMoney(currentAging.current) }}</p></div>
-                <div><p class="text-[9px] text-muted">{{ labels.aging1_30 }}</p><p class="mt-0.5 font-mono font-bold text-warning">{{ formatMoney(currentAging.overdue_1_30) }}</p></div>
-                <div><p class="text-[9px] text-muted">{{ labels.aging31_60 }}</p><p class="mt-0.5 font-mono font-bold text-danger">{{ formatMoney(currentAging.overdue_31_60) }}</p></div>
-                <div><p class="text-[9px] text-muted">{{ labels.aging60Plus }}</p><p class="mt-0.5 font-mono font-bold text-danger">{{ formatMoney(currentAging.overdue_60_plus) }}</p></div>
+                <div><p class="text-[10px] text-muted">{{ labels.agingCurrent }}</p><p class="mt-0.5 font-mono font-bold text-primary">{{ formatMoney(currentAging.current) }}</p></div>
+                <div><p class="text-[10px] text-muted">{{ labels.aging1_30 }}</p><p class="mt-0.5 font-mono font-bold text-warning">{{ formatMoney(currentAging.overdue_1_30) }}</p></div>
+                <div><p class="text-[10px] text-muted">{{ labels.aging31_60 }}</p><p class="mt-0.5 font-mono font-bold text-danger">{{ formatMoney(currentAging.overdue_31_60) }}</p></div>
+                <div><p class="text-[10px] text-muted">{{ labels.aging60Plus }}</p><p class="mt-0.5 font-mono font-bold text-danger">{{ formatMoney(currentAging.overdue_60_plus) }}</p></div>
               </div>
             </div>
 
@@ -221,7 +221,7 @@
                 <div class="min-w-0 flex-1 pr-3">
                   <div class="flex items-center gap-2">
                     <span class="font-mono text-xs font-bold text-primary">{{ order.orderId }}</span>
-                    <span class="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase" :class="statusClass(order.payment_status)">{{ translatePaymentStatus(order.payment_status) }}</span>
+                    <span class="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase" :class="statusClass(order.payment_status)">{{ translatePaymentStatus(order.payment_status) }}</span>
                   </div>
                   <p class="mt-1 font-mono text-[10px] text-muted">{{ (order.time || '').substring(0, 10) }} · {{ order.paymentMethod || '—' }}</p>
                 </div>
@@ -236,15 +236,15 @@
               <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.clientData }}</h3>
               <div class="grid grid-cols-2 gap-2 text-xs">
                 <div @click="copyToClipboard(selectedClient.phone)" class="cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
-                  <p class="text-[9px] uppercase text-muted">{{ labels.phone }}</p>
+                  <p class="text-[10px] uppercase text-muted">{{ labels.phone }}</p>
                   <p data-testid="client-phone-display" class="mt-0.5 font-mono font-bold text-primary">{{ selectedClient.phone || '-' }}</p>
                 </div>
                 <div @click="copyToClipboard(selectedClient.rif_or_cedula)" class="cursor-pointer rounded-lg p-1.5 transition-colors active:bg-surface-muted">
-                  <p class="text-[9px] uppercase text-muted">RIF</p>
+                  <p class="text-[10px] uppercase text-muted">RIF</p>
                   <p class="mt-0.5 font-mono font-bold text-primary">{{ selectedClient.rif_or_cedula || '-' }}</p>
                 </div>
                 <div class="col-span-2">
-                  <p class="text-[9px] uppercase text-muted">{{ labels.address }}</p>
+                  <p class="text-[10px] uppercase text-muted">{{ labels.address }}</p>
                   <p class="mt-0.5 flex-1 pr-2 text-[11px] font-bold text-primary">{{ selectedClient.address || '-' }}</p>
                 </div>
               </div>

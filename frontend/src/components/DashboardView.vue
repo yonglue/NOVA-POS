@@ -3,14 +3,13 @@
   <div class="w-full min-w-0 space-y-6">
     <!-- 欢迎横幅 (恢复经典的蓝紫渐变，与系统主色调完美统一) -->
     <div
-      class="bg-gradient-to-r from-accent to-accent-hover rounded-xl p-5 sm:p-6 text-white shadow-sm border flex flex-col justify-center transition-colors"
+      class="bg-gradient-to-r from-accent to-accent-hover rounded-xl px-5 py-4 sm:px-6 sm:py-5 text-white shadow-sm border flex flex-col justify-center transition-colors"
     >
-      <div class="relative z-10 flex flex-col justify-center items-start px-8 py-3 md:py-4 w-full">
+      <div class="relative z-10 flex w-full flex-col justify-center items-start">
         <div class="space-y-1">
-          <h1 class="text-[24px] font-extrabold text-white tracking-tight">{{ $tv('¡Bienvenido a TOS ERP!') }}</h1>
-          <p class="text-white/90 text-sm md:text-base font-medium mt-0.5">{{ $tv('Gestión inteligente para tu negocio. Resumen del día:') }} {{ new Date().toLocaleDateString(currentLang === 'zh' ? 'zh-CN' : currentLang === 'en' ? 'en-US' : 'es-VE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }}</p>
+          <h1 class="text-[20px] sm:text-[22px] font-extrabold text-white tracking-tight">{{ $tv('¡Bienvenido a TOS ERP!') }}</h1>
+          <p class="text-white/90 text-sm font-medium mt-0.5">{{ $tv('Gestión inteligente para tu negocio. Resumen del día:') }} {{ new Date().toLocaleDateString(currentLang === 'zh' ? 'zh-CN' : currentLang === 'en' ? 'en-US' : 'es-VE', { timeZone: 'America/Caracas', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }}</p>
         </div>
-        
       </div>
     </div>
 

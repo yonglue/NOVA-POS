@@ -81,6 +81,7 @@
         :data="paginatedParts"
         min-width="min-w-[1000px]"
         selectable
+        sticky-first-column
         row-key="id"
         :row-attrs="partRowAttrs"
         :empty-text="tExt.emptyParts"
