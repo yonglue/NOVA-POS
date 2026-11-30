@@ -111,31 +111,17 @@
       @checkout="openCheckoutPanel"
     />
 
-    <!-- 中间主工作区：全宽表格 + 底部合计条，Detal / Mayor 共用同一套交互 -->
+    <!-- 中间主工作区：独立扫码条 + 全宽表格 + 底部合计条 -->
     <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
-      <div
-        data-testid="pos-scan-feedback"
-        class="shrink-0 flex h-9 items-center gap-2 rounded-lg border px-3 text-xs"
-        :class="lastScan?.status === 'error'
-          ? 'border-danger/30 bg-danger/5 text-danger'
-          : lastScan
-            ? 'border-success/25 bg-success/5 text-primary'
-            : 'border-line bg-surface text-muted'"
-      >
-        <ScanBarcode :size="16" :class="lastScan?.status === 'error' ? 'text-danger' : lastScan ? 'text-success' : 'text-muted'" />
-        <template v-if="lastScan">
-          <span class="shrink-0 font-black uppercase tracking-wider" :class="lastScan.status === 'error' ? 'text-danger' : 'text-success'">
-            {{ lastScan.status === "error" ? $tv("Error") : $tv("Último") }}
-          </span>
-          <span class="max-w-[180px] shrink-0 truncate font-mono font-bold text-primary">{{ lastScan.code || "—" }}</span>
-          <span v-if="lastScan.name" class="min-w-0 truncate font-bold text-secondary">{{ lastScan.name }}</span>
-          <span v-if="lastScan.status === 'ok'" class="ml-auto shrink-0 rounded-md bg-success/10 px-1.5 py-0.5 font-mono font-black text-success">×{{ lastScan.quantity || 1 }}</span>
-          <span v-else class="ml-auto min-w-0 truncate text-[11px] font-bold text-danger">{{ lastScan.message }}</span>
-        </template>
-        <template v-else>
-          <span class="truncate font-semibold">{{ $tv("Escanee el código · F2 buscar · F9 cobrar") }}</span>
-        </template>
-      </div>
+      <PosScanBar
+        ref="scanBarRef"
+        :partsList="partsList"
+        :status="lastScan"
+        @add-part="handleScanBarAdd"
+        @not-found="handleScanNotFound"
+        @move-selection="moveCartSelection"
+        @adjust-qty="adjustSelectedQty"
+      />
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
         <PosCartTable
           ref="cartTableRef"
@@ -682,7 +668,6 @@ import {
   Wallet,
   ChevronDown,
   AlertTriangle,
-  ScanBarcode,
   X,
 } from "lucide-vue-next";
 
@@ -695,6 +680,7 @@ import { usePermissions } from "../composables/usePermissions";
 import { localeDateTime } from "../utils/date";
 import { playScanFeedback } from "../utils/scanFeedback";
 import PosCartTable from "./pos/PosCartTable.vue";
+import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
@@ -830,6 +816,7 @@ const posTopBarRef = ref(null);
 const selectedIndex = ref(0);
 const selectedCartIndex = ref(0);
 const cartTableRef = ref(null);
+const scanBarRef = ref(null);
 const selectedCartItem = computed(() => props.cartItems?.[selectedCartIndex.value] || null);
 const cartUnitCount = computed(() =>
   (props.cartItems || []).reduce(
@@ -1659,8 +1646,40 @@ const selectAndAddToCart = (part, options = {}) => {
   selectedCartIndex.value = existingIndex >= 0 ? existingIndex : props.cartItems.length - 1;
   const addedItem = props.cartItems[selectedCartIndex.value];
   showScanSuccess(part, options.scanCode || part.barcode || part.oem, addedItem?.quantity || 1);
-  // 扫码/搜索加购后，光标直接落到下一张空白行，下一枪不会打进数量框。
-  nextTick(() => cartTableRef.value?.focusNextEmptyCode?.());
+  // 扫码/搜索加购后，焦点固定回独立扫码条，下一枪不会打进数量框。
+  nextTick(() => scanBarRef.value?.focus?.());
+};
+
+const handleScanBarAdd = ({ part, code } = {}) => {
+  if (part) selectAndAddToCart(part, { scanCode: code });
+};
+
+const moveCartSelection = (delta) => {
+  const length = props.cartItems.length;
+  if (!length) return;
+  const current =
+    selectedCartIndex.value < 0
+      ? (delta > 0 ? 0 : length - 1)
+      : selectedCartIndex.value;
+  selectedCartIndex.value = Math.min(
+    length - 1,
+    Math.max(0, current + (selectedCartIndex.value < 0 ? 0 : delta)),
+  );
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(selectedCartIndex.value));
+};
+
+const adjustSelectedQty = (delta) => {
+  const index = selectedCartIndex.value;
+  const item = props.cartItems[index];
+  if (!item) return;
+  cartTableRef.value?.adjustQty(index, delta);
+  lastScan.value = {
+    status: "ok",
+    code: item.barcode || item.oem || "",
+    name: item.name || "",
+    quantity: Math.max(1, Number(item.quantity || 1) + delta),
+  };
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(index));
 };
 
 const handleStockError = (part) => {
@@ -1760,13 +1779,7 @@ const handleSearchKeydown = (e) => {
 };
 
 const focusSearch = () => {
-  nextTick(() => {
-    if (cartTableRef.value?.focusFirstEmptyCode) {
-      cartTableRef.value.focusFirstEmptyCode();
-    } else {
-      posTopBarRef.value?.focusSearch();
-    }
-  });
+  nextTick(() => scanBarRef.value?.focus?.());
 };
 const deleteLastItem = () => {
   if (props.cartItems.length > 0) props.cartItems.pop();
@@ -3027,13 +3040,7 @@ onMounted(() => {
   document.addEventListener("erp:modal-closed", markModalClosed);
   document.addEventListener("keydown", captureEscState, true);
 
-  nextTick(() => {
-    if (cartTableRef.value?.focusFirstEmptyCode) {
-      cartTableRef.value.focusFirstEmptyCode();
-    } else {
-      focusSearch();
-    }
-  });
+  nextTick(() => scanBarRef.value?.focus?.());
   fetchCompletedOrders();
   fetchSystemSettings();
   fetchHeldOrders();

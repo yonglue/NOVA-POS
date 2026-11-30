@@ -38,7 +38,7 @@
             'pos-line-row border-b border-line/40 transition-colors',
             index % 2 === 1 ? 'pos-line-even' : '',
             row.oem && cartIndexFor(row) === selectedCartIndex
-              ? 'bg-accent/5'
+              ? 'pos-line-selected'
               : 'hover:bg-accent/[0.03]',
           ]"
           @click="handleRowClick(row, index)"
@@ -277,8 +277,8 @@ const emit = defineEmits([
   "scan-not-found",
 ]);
 
-const MIN_ROWS = 1;
-const MAX_ROWS = 1;
+const MIN_ROWS = 0;
+const MAX_ROWS = 0;
 const ROW_HEIGHT = 52;
 const HEADER_HEIGHT = 40;
 
@@ -461,26 +461,16 @@ const emitCart = () => {
 };
 
 const ensureBlankRows = () => {
-  const target = Math.max(
-    MIN_ROWS,
-    viewportRows.value,
-    actualRows.value.length + 1,
-  );
-  while (displayRows.value.length < target) {
-    displayRows.value.push(blankRow());
-  }
-  while (
-    displayRows.value.length > target &&
-    !displayRows.value[displayRows.value.length - 1].oem
-  ) {
-    displayRows.value.pop();
+  // The scan input is a standalone bar now; the table only shows real cart lines.
+  const target = actualRows.value.length;
+  if (displayRows.value.length > target) {
+    displayRows.value = displayRows.value.filter((row) => row.oem);
   }
 };
 
 const rebuildFromCart = () => {
   closeSearch();
   displayRows.value = (props.cartItems || []).map(rowFromItem);
-  ensureBlankRows();
 };
 
 const cartSignature = computed(() =>
@@ -853,21 +843,12 @@ const focusCellByRow = (row, col) => {
 };
 
 const focusFirstEmptyCode = () => {
-  let index = displayRows.value.findIndex((row) => !row.oem);
-  if (index === -1) {
-    displayRows.value.push(blankRow());
-    index = displayRows.value.length - 1;
-  }
-  focusCode(index);
+  // Route legacy callers to the standalone scan bar.
+  emit("request-search");
 };
 
 const focusNextEmptyCode = () => {
-  let index = displayRows.value.findIndex((row) => !row.oem);
-  if (index === -1) {
-    displayRows.value.push(blankRow());
-    index = displayRows.value.length - 1;
-  }
-  focusCode(index);
+  emit("request-search");
 };
 
 const moveForwardFrom = (row, col) => {
@@ -1014,36 +995,22 @@ const changeUnit = (row) => {
 const clearRow = (row) => {
   if (!row) return;
   const index = displayRows.value.indexOf(row);
-  const key = row._key;
   if (row.oem) {
-    Object.assign(row, blankRow(key));
+    displayRows.value.splice(index, 1);
     emitCart();
-  } else {
-    row._codeQuery = "";
-    row._descQuery = "";
   }
   closeSearch();
   emit("select-item", -1);
-  if (index >= 0) focusCode(index);
-  ensureBlankRows();
+  emit("request-search");
 };
 
 const clearAllRows = () => {
-  let cleared = false;
-  for (const row of displayRows.value) {
-    if (row.oem) {
-      Object.assign(row, blankRow(row._key));
-      cleared = true;
-    } else {
-      row._codeQuery = "";
-      row._descQuery = "";
-    }
-  }
+  const cleared = displayRows.value.some((row) => row.oem);
+  displayRows.value = [];
   closeSearch();
   if (cleared) emitCart();
   emit("select-item", -1);
-  ensureBlankRows();
-  focusFirstEmptyCode();
+  emit("request-search");
 };
 
 const clearRowByCartIndex = (cartIndex) => {
@@ -1085,7 +1052,6 @@ const handleScroll = () => {
 onMounted(() => {
   rebuildFromCart();
   updateViewportRows();
-  nextTick(() => focusFirstEmptyCode());
 });
 
 onUnmounted(() => {
@@ -1097,10 +1063,21 @@ onUnmounted(() => {
   cellRefs.clear();
 });
 
+const scrollToCartIndex = (cartIndex) => {
+  nextTick(() => {
+    const row = actualRows.value[cartIndex];
+    const rowIndex = displayRows.value.indexOf(row);
+    if (rowIndex < 0) return;
+    const el = containerRef.value?.querySelector(`[data-row-index="${rowIndex}"]`);
+    el?.scrollIntoView?.({ block: "nearest" });
+  });
+};
+
 defineExpose({
   removeRow: clearRowByCartIndex,
   clearRows: clearAllRows,
   adjustQty,
+  scrollToCartIndex,
   focusCell,
   focusQty: (index = 0) => {
     const target = actualRows.value[index];
@@ -1126,6 +1103,11 @@ defineExpose({
 .pos-line-row {
   height: auto;
   min-height: 52px;
+}
+
+.pos-line-selected {
+  background: color-mix(in srgb, var(--color-accent) 11%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
 }
 
 .pos-line-even {

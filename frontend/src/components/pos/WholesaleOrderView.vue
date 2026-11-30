@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import PosCartTable from './PosCartTable.vue';
+import PosScanBar from './PosScanBar.vue';
 import PosHeader from './PosHeader.vue';
 import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
@@ -135,7 +136,10 @@ const handleGlobalKeys = (e) => {
     return;
   }
 };
-onMounted(() => window.addEventListener('keydown', handleGlobalKeys));
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeys);
+  nextTick(() => scanBarRef.value?.focus?.());
+});
 onBeforeUnmount(() => window.removeEventListener('keydown', handleGlobalKeys));
 
 /* ───────── 本地购物车（与 POS 购物车互不干扰）───────── */
@@ -182,18 +186,49 @@ const productOpen = ref(false);
 const productIndex = ref(0);
 const posTopBarRef = ref(null);
 const cartTableRef = ref(null);
+const scanBarRef = ref(null);
+const lastScan = ref(null);
 
-const focusSearch = () =>
-  nextTick(() => {
-    if (cartTableRef.value?.focusFirstEmptyCode) {
-      cartTableRef.value.focusFirstEmptyCode();
-    } else {
-      posTopBarRef.value?.focusSearch();
-    }
-  });
+const focusSearch = () => nextTick(() => scanBarRef.value?.focus?.());
 
 const handleStockError = (part) => {
-  notify(`Sin stock: ${part?.oem || ''}`);
+  const message = `${localize('Sin stock')}: ${part?.oem || ''}`;
+  lastScan.value = { status: 'error', code: part?.oem || '', message };
+  notify(message);
+};
+
+const handleScanNotFound = (code) => {
+  const message = `${localize('Código no encontrado')}: ${code}`;
+  lastScan.value = { status: 'error', code, message };
+  notify(message);
+};
+
+const moveCartSelection = (delta) => {
+  const length = cartItems.value.length;
+  if (!length) return;
+  const current =
+    selectedIndex.value < 0
+      ? (delta > 0 ? 0 : length - 1)
+      : selectedIndex.value;
+  selectedIndex.value = Math.min(
+    length - 1,
+    Math.max(0, current + (selectedIndex.value < 0 ? 0 : delta)),
+  );
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(selectedIndex.value));
+};
+
+const adjustSelectedQty = (delta) => {
+  const index = selectedIndex.value;
+  const item = cartItems.value[index];
+  if (!item) return;
+  cartTableRef.value?.adjustQty(index, delta);
+  lastScan.value = {
+    status: 'ok',
+    code: item.barcode || item.oem || '',
+    name: item.name || '',
+    quantity: Math.max(1, Number(item.quantity || 1) + delta),
+  };
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(index));
 };
 
 watch(productQuery, (value) => {
@@ -224,9 +259,12 @@ const packagingQtyFor = (part) => {
   );
 };
 
-const addWholesaleProduct = (part) => {
+const addWholesaleProduct = (part, scanCode = '') => {
   if (Number(part?.stock) <= 0) {
-    notify(`${part.oem}: sin stock`);
+    const message = `${part.oem}: ${localize('sin stock')}`;
+    lastScan.value = { status: 'error', code: part.oem, message };
+    notify(message);
+    nextTick(() => scanBarRef.value?.focus?.());
     return;
   }
 
@@ -279,7 +317,14 @@ const addWholesaleProduct = (part) => {
   productQuery.value = '';
   productOpen.value = false;
   productIndex.value = 0;
-  nextTick(() => cartTableRef.value?.focusNextEmptyCode?.());
+  const added = cartItems.value[selectedIndex.value];
+  lastScan.value = {
+    status: 'ok',
+    code: scanCode || part.barcode || part.oem || '',
+    name: part.name || '',
+    quantity: added?.quantity || 1,
+  };
+  nextTick(() => scanBarRef.value?.focus?.());
 };
 
 const handleProductKeydown = (e) => {
@@ -639,6 +684,15 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     />
 
     <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
+      <PosScanBar
+        ref="scanBarRef"
+        :partsList="partsList"
+        :status="lastScan"
+        @add-part="({ part, code }) => addWholesaleProduct(part, code)"
+        @not-found="handleScanNotFound"
+        @move-selection="moveCartSelection"
+        @adjust-qty="adjustSelectedQty"
+      />
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
         <PosCartTable
           ref="cartTableRef"
