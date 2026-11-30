@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-11-30（新增云端只读镜像方案）
+最后核对：2026-11-30（新增云端只读镜像方案与前端 UI 审计）
 
 ## 阅读顺序
 
@@ -35,6 +35,7 @@
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `LOG.md` | 版本与变更流水（只追加） |
 | `BACKLOG.md` | 4.11.1 Windows 交付后待办、优先级与验收口径 |
+| `ui-audit-2026-11-30.md` | 2026-11-30 前端 UI 审计：768–1023 桌面壳、标题折行、Tab 溢出、移动端滚动/日期/键盘 |
 | `ui-audit-2026-11-24.md` | 报表重复性、全站日期选择、Cotizaciones/Nóminas 布局核查结论 |
 | `PROJECT_HANDOFF_2026-11-20.md` | 2026-11-20 Windows 交付/License 专项交接（历史快照） |
 | `NEW_CHAT_PROMPT.md` | 新对话启动提示词 |
