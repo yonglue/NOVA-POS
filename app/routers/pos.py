@@ -349,6 +349,11 @@ def create_pos_order(
                     detail="RIF inválido para factura fiscal.",
                 )
 
+        sales_channel = (
+            "fiscal"
+            if document_kind == DOCUMENT_KIND_FISCAL
+            else (payload.sales_channel or sale_mode)
+        )
         new_order = Order(
             order_no=order_no,
             client_name=client_name,
@@ -369,6 +374,7 @@ def create_pos_order(
             bcv_rate=float(d_bcv_rate),
             payment_method=payload.payment_method,
             sale_mode=sale_mode,
+            sales_channel=sales_channel,
             document_kind=document_kind,
             billing_status=billing_status,
             payment_reference=payload.payment_reference,
@@ -514,6 +520,8 @@ def get_pos_orders(
     date: Optional[str] = Query(None, description="可选筛选日期，格式 YYYY-MM-DD"),
     q: Optional[str] = Query(None, description="搜索单号或客户名"),
     sale_mode: Optional[str] = None,
+    sales_channel: Optional[str] = None,
+    include_fiscal: bool = False,
     limit: int = Query(200, description="返回条数限制"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
@@ -524,7 +532,13 @@ def get_pos_orders(
         .options(selectinload(Order.items))
         .order_by(Order.id.desc())
     )
-    if sale_mode:
+    if sales_channel:
+        channels = [sales_channel]
+        if include_fiscal and sales_channel != "fiscal":
+            channels.append("fiscal")
+        stmt = stmt.where(Order.sales_channel.in_(channels))
+    elif sale_mode:
+        # 兼容旧客户端；新前端统一按 sales_channel 过滤。
         stmt = stmt.where(Order.sale_mode == sale_mode)
     
     # 统一搜索：单号 / 客户名 / 明细商品（词序无关、去重音、忽略横杠）
@@ -568,6 +582,7 @@ def get_pos_orders(
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "sale_mode": o.sale_mode,
+            "sales_channel": o.sales_channel,
             "document_kind": o.document_kind,
             "billing_status": o.billing_status,
             "paymentReference": o.payment_reference,
@@ -945,6 +960,7 @@ def _daily_cash_payload(
             "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),
             "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
         },
+        "scope_summary": shifts.build_scope_summary(session, shift, end_ve=end_ve),
         "closed": closed,
         "stale": stale,
         "created": created,
@@ -1857,6 +1873,7 @@ def get_pos_orders_paginated(
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "sale_mode": o.sale_mode,
+            "sales_channel": o.sales_channel,
             "document_kind": o.document_kind,
             "billing_status": o.billing_status,
             "paymentReference": o.payment_reference,

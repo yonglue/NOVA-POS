@@ -13,7 +13,15 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.models import CashMovement, CashRegisterSession, _VENEZUELA_TZ
+from app.models import (
+    CashMovement,
+    CashRegisterSession,
+    ClientPaymentAllocation,
+    ClientPaymentRecord,
+    Order,
+    OrderRefundRecord,
+    _VENEZUELA_TZ,
+)
 from app.services import fx
 from app.services.shift_summary import compute_period_summary
 
@@ -319,6 +327,111 @@ def build_shift_summary(
         }
     )
     return summary
+
+
+SCOPE_DEFS = (
+    ("fiscal", "Facturación"),
+    ("detal", "Detal"),
+    ("mayor", "Mayor"),
+)
+
+
+def build_scope_summary(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    end_ve: Optional[datetime] = None,
+) -> list[dict]:
+    """Shared shift, module-level read-only subtotals.
+
+    Facturación only sees fiscal orders. Detal/Mayor cierres stay their own
+    channel; the Total row is the physical drawer that is actually closed.
+    """
+    start = parse_ve(shift.opened_at) or parse_ve(shift.closed_at) or now_ve()
+    if shift.status == "OPEN":
+        end = end_ve or now_ve()
+    else:
+        end = end_ve or parse_ve(shift.closed_at) or now_ve()
+    if end <= start:
+        end = start + timedelta(minutes=1)
+
+    payments = session.exec(
+        select(ClientPaymentRecord).where(
+            ClientPaymentRecord.timestamp >= start + timedelta(hours=4),
+            ClientPaymentRecord.timestamp < end + timedelta(hours=4),
+        )
+    ).all()
+    payment_ids = [p.id for p in payments if p.id is not None]
+    allocations = (
+        session.exec(
+            select(ClientPaymentAllocation).where(
+                ClientPaymentAllocation.payment_id.in_(payment_ids)
+            )
+        ).all()
+        if payment_ids
+        else []
+    )
+    allocation_order_ids = {a.order_id for a in allocations}
+    order_channels = {}
+    if allocation_order_ids:
+        rows = session.exec(
+            select(Order.id, Order.sales_channel, Order.sale_mode).where(
+                Order.id.in_(allocation_order_ids)
+            )
+        ).all()
+        for order_id, channel, sale_mode in rows:
+            order_channels[order_id] = channel or sale_mode or "detal"
+
+    post_sale_by_channel = {key: 0.0 for key, _ in SCOPE_DEFS}
+    for allocation in allocations:
+        channel = order_channels.get(allocation.order_id, "detal")
+        if channel in post_sale_by_channel:
+            post_sale_by_channel[channel] += float(allocation.amount_usd or 0)
+
+    result = []
+    for key, label in (*SCOPE_DEFS, ("total", "Total")):
+        stmt = select(Order).where(
+            Order.created_at >= start,
+            Order.created_at < end,
+            Order.status.notin_(["CANCELLED", "OPENING"]),
+        )
+        if key != "total":
+            stmt = stmt.where(Order.sales_channel == key)
+        orders = session.exec(stmt).all()
+        order_ids = [o.id for o in orders if o.id is not None]
+
+        sales_usd = sum(float(o.total_usd or 0) for o in orders)
+        paid_at_sale_usd = sum(float(getattr(o, "paid_at_sale_usd", 0) or 0) for o in orders)
+        tickets = sum(1 for o in orders if o.status != "REFUNDED")
+
+        refunds_usd = 0.0
+        if order_ids:
+            refunds = session.exec(
+                select(OrderRefundRecord).where(
+                    OrderRefundRecord.created_at >= start,
+                    OrderRefundRecord.created_at < end,
+                    OrderRefundRecord.order_id.in_(order_ids),
+                )
+            ).all()
+            refunds_usd = sum(float(r.refund_amount_usd or 0) for r in refunds)
+
+        if key == "total":
+            post_sale_usd = sum(float(p.amount_usd or 0) for p in payments)
+        else:
+            post_sale_usd = post_sale_by_channel[key]
+        collected_usd = paid_at_sale_usd + post_sale_usd
+        result.append(
+            {
+                "key": key,
+                "label": label,
+                "sales_usd": round(sales_usd, 2),
+                "refunds_usd": round(refunds_usd, 2),
+                "net_sales_usd": round(max(0.0, sales_usd - refunds_usd), 2),
+                "collected_usd": round(collected_usd, 2),
+                "tickets": tickets,
+            }
+        )
+    return result
 
 
 def apply_summary_to_shift(shift: CashRegisterSession, summary: dict) -> None:

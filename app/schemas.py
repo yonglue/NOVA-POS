@@ -139,6 +139,8 @@ class POSOrderCreatePayload(BaseModel):
     payment_method: str = "Cash_USD"
     # Detal = 零售现结；Mayor = 批发，可赊账/账期。默认 Detal，防止老客户端绕过门禁。
     sale_mode: Literal["detal", "mayor"] = "detal"
+    # 归属台账：不传时按 document_kind/sale_mode 推导；税控正单强制 fiscal。
+    sales_channel: Optional[Literal["detal", "mayor", "fiscal"]] = None
     # 单据性质：内部销售单（默认）或税控正单。第一刀只落语义，不接真机协议。
     document_kind: Literal["INTERNAL_SALE", "FISCAL_INVOICE"] = "INTERNAL_SALE"
     # 内部销售时客户要求“以后补开正单”，进待开票队列。
@@ -186,6 +188,7 @@ class HeldOrderCreatePayload(BaseModel):
     client_name: str = "Cliente General"
     payment_method: str = "Cash_USD"
     sale_mode: Literal["detal", "mayor"] = "detal"
+    sales_channel: Optional[Literal["detal", "mayor", "fiscal"]] = None
     items: List[POSItemPayload] = Field(min_length=1)
 
 

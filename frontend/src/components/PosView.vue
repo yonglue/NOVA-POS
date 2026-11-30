@@ -1771,7 +1771,10 @@ const deleteHeldOrder = async (id) => {
 const fetchCompletedOrders = async () => {
   if (!props.canViewSalesHistory) return;
   try {
-    const res = await apiFetch(`/api/pos/orders?sale_mode=${props.mode}&limit=200`);
+    const channel = isFiscalCheckout.value ? "fiscal" : props.mode;
+    const params = new URLSearchParams({ sales_channel: channel, limit: "200" });
+    if (channel !== "fiscal") params.set("include_fiscal", "true");
+    const res = await apiFetch(`/api/pos/orders?${params.toString()}`);
     if (!res.ok) return;
     const ordersData = await res.json();
     completedOrders.value = ordersData;
@@ -2371,6 +2374,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
       sale_mode: props.mode,
+      sales_channel: isFiscalCheckout.value ? "fiscal" : props.mode,
       document_kind: isFiscalCheckout.value ? "FISCAL_INVOICE" : "INTERNAL_SALE",
       client_rif:
         (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim() || null,

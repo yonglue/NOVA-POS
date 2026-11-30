@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（POS：Facturación 台账隔离）
+- **数据** `Order` 新增 `sales_channel`（`detal / mayor / fiscal`），与 `sale_mode` 解耦：税控单继续保持零售价格与库存口径，但历史/Cierre 可按操作台归属；迁移 `b5a6c7d8e9f0`，回填历史 `FISCAL_INVOICE → fiscal`、`sale_mode=mayor → mayor`，其余 `detal`。
+- **写入** 税控正单强制 `sales_channel=fiscal`；Detal/Mayor 按入口写自己的渠道，不传时由 `document_kind / sale_mode` 推导。
+- **历史** Facturación 只查 `fiscal`；Detal 与 Mayor 历史分别查自己的渠道并显式带 `fiscal`，所以两处都能看到税控单。桌面历史沿用原有列表样式，不新增另一套组件。
+- **Cierre** 只有一套共享钱箱、一次实际关账。新增只读 `Facturación / Detal / Mayor / Total` 四个小计：前三者各看自己的销售、已收和退款，`Total` 汇总全部；实盘录入和“Cerrar caja”仍只在 `Total` 执行，避免与共享钱箱实盘冲突。
+- **验证** 新增 `tests/test_sales_channel.py`：税控单写 `fiscal` 而 `sale_mode` 保持 `detal`；Facturación 历史不含 Detal/Mayor；Detal/Mayor 历史都包含 fiscal；Cierre 三个模块小计不重叠、`Total` 等于三者之和。后端全量 **530 passed / 4 skipped**；前端 build 通过；隔离库 Playwright 验证 Facturación 历史仅 1 张税控单、Cierre 显示 `Facturación $20 / Detal $0 / Mayor $0 / Total $20`。
+- **边界** 没有独立钱箱；因此 Facturación 不做独立实盘/独立关账。内部单后补开税控正单不改写 `sales_channel`，仍按原销售入口归属，避免历史重分类。
+
 ## 2026-11-30（POS：历史列表显示退款净额）
 - **展示** 桌面销售历史和移动端销售列表的订单主金额改为“原单金额 - 累计已退金额”；部分退款同时显示 `Bruto` 原额和 `Devuelto` 已退金额，避免列表继续用毛额造成误解。
 - **配套** 欠款/余额同步扣除累计退款欠款；桌面历史顶部 `Facturado` 按净额汇总；移动端详情显示 `Bruto / Total USD / Devuelto` 三段，`Total Bs` 按净额比例折算。

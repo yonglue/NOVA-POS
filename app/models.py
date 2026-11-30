@@ -342,6 +342,12 @@ class Order(SQLModel, table=True):
         default="detal", max_length=20, index=True,
         sa_column_kwargs={"server_default": "detal"},
     )
+    # 操作台/台账归属：detal=Detal，mayor=Mayor，fiscal=Facturación。
+    # 与 sale_mode 分开，保证税控单仍按零售价格/库存口径计算，但历史与 Cierre 可独立。
+    sales_channel: str = Field(
+        default="detal", max_length=20, index=True,
+        sa_column_kwargs={"server_default": "detal"},
+    )
     # 单据性质：INTERNAL_SALE=内部销售单（默认）；FISCAL_INVOICE=税控正单。
     # 内部单后补正单时，这里不改写，避免历史销售被重新归类。
     document_kind: str = Field(

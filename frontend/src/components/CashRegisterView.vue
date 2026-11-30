@@ -63,6 +63,36 @@
             {{ $tv("Esta caja viene de un día anterior sin cerrar. Ciérrela antes de continuar con el nuevo día.") }}
           </div>
 
+          <div class="border-b border-line px-4 py-4 md:px-5">
+            <div class="mb-3 flex items-center justify-between gap-3">
+              <h2 class="text-[15px] font-black text-primary">{{ $tv("Resumen por módulo") }}</h2>
+              <span class="text-[11px] font-bold text-muted">{{ $tv("Solo lectura") }}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <div
+                v-for="scope in scopeSummary"
+                :key="scope.key"
+                class="rounded-xl border px-3.5 py-3"
+                :class="scope.key === 'total' ? 'border-accent/30 bg-accent/5' : 'border-line bg-surface-muted'"
+              >
+                <div class="flex items-baseline justify-between gap-2">
+                  <span class="truncate text-[13px] font-extrabold" :class="scope.key === 'total' ? 'text-accent' : 'text-primary'">
+                    {{ $tv(scope.label) }}
+                  </span>
+                  <span class="shrink-0 text-[11px] font-bold text-muted">{{ scope.tickets }} {{ $tv("fact.") }}</span>
+                </div>
+                <p class="mt-1 font-mono text-[19px] font-black text-primary">{{ formatMoney(scope.net_sales_usd) }}</p>
+                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-muted">
+                  <span>{{ $tv("Cobrado") }} <span class="font-mono text-secondary">{{ formatMoney(scope.collected_usd) }}</span></span>
+                  <span v-if="scope.refunds_usd > 0">{{ $tv("Devuelto") }} <span class="font-mono text-danger">{{ formatMoney(scope.refunds_usd) }}</span></span>
+                </div>
+              </div>
+            </div>
+            <p class="mt-2.5 text-xs leading-5 text-muted">
+              {{ $tv("Los módulos son subtotales de la misma caja. El conteo y el cierre se hacen una sola vez en Total.") }}
+            </p>
+          </div>
+
           <div class="px-4 pb-4 pt-4 md:px-5 md:pb-5">
             <h2 class="mb-3 text-[15px] font-black text-primary">{{ $tv("Formas de pago · arqueo") }}</h2>
 
@@ -436,6 +466,14 @@ const signedMoney = (value) => {
   return `${value > 0 ? "+" : "−"} ${formatMoney(Math.abs(value))}`;
 };
 
+const scopeSummary = computed(() =>
+  (current.value?.scope_summary || []).map((scope) => ({
+    ...scope,
+    net_sales_usd: Number(scope.net_sales_usd || 0),
+    collected_usd: Number(scope.collected_usd || 0),
+    refunds_usd: Number(scope.refunds_usd || 0),
+  })),
+);
 const channelRows = computed(() =>
   CHANNEL_DEFS.map((def) => {
     const payload = channels.value?.[def.key] || {};

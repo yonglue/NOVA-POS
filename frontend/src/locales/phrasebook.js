@@ -2221,6 +2221,13 @@ export const PHRASEBOOK = {
   "Detal y Caja": { zh: "零售与收银", en: "Detal and Cash" },
   "Resumen de ventas, utilidad e inventario": { zh: "销售、利润与库存汇总", en: "Sales, profit and inventory summary" },
   "Ventas netas": { zh: "净销售额", en: "Net sales" },
+  "Resumen por módulo": { zh: "模块小计", en: "Module summary", es: "Resumen por módulo" },
+  "Solo lectura": { zh: "只读", en: "Read-only", es: "Solo lectura" },
+  "Los módulos son subtotales de la misma caja. El conteo y el cierre se hacen una sola vez en Total.": {
+    zh: "各模块只是同一钱箱的小计；盘点和关账只在“总计”执行一次。",
+    en: "Modules are subtotals of the same drawer. Counting and closing happen once in Total.",
+    es: "Los módulos son subtotales de la misma caja. El conteo y el cierre se hacen una sola vez en Total.",
+  },
   "Cobrado": { zh: "已收款", en: "Collected" },
   "Utilidad bruta": { zh: "毛利润", en: "Gross profit" },
   "antes de gastos": { zh: "未扣费用", en: "before expenses" },
