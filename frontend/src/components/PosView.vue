@@ -100,7 +100,7 @@
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
       :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
-      :allowModeSwitch="!isFiscalCheckout && !isFiscalMode"
+      :allowModeSwitch="!isFiscalCheckout"
       :showFiscalQueue="isFiscalCheckout"
       @switch-mode="$emit('switch-sale-mode', $event)"
       @hold-order="holdCurrentOrder"
