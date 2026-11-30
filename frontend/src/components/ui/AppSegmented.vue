@@ -7,7 +7,7 @@
     <AppSegmented v-model="statusFilter" :items="[{ value: 'ALL', label: 'Todo' }, ...]" />
 -->
 <script setup>
-import { computed } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 
 const props = defineProps({
   modelValue: { type: [String, Number], default: "" },
@@ -32,11 +32,38 @@ const SEG_CLASS = {
 const iconSize = computed(
   () => ({ sm: 12, md: 14, lg: 16 })[props.size] || 14,
 );
+
+const rootRef = ref(null);
+
+function scrollActiveIntoView() {
+  nextTick(() => {
+    const root = rootRef.value;
+    if (!root) return;
+    const active = root.querySelector('[aria-selected="true"]');
+    if (!active) return;
+    const rootRect = root.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    const left = activeRect.left - rootRect.left + root.scrollLeft;
+    const right = left + activeRect.width;
+    if (left < root.scrollLeft) {
+      root.scrollTo({ left: Math.max(0, left - 8), behavior: "smooth" });
+    } else if (right > root.scrollLeft + root.clientWidth) {
+      root.scrollTo({
+        left: right - root.clientWidth + 8,
+        behavior: "smooth",
+      });
+    }
+  });
+}
+
+watch(() => props.modelValue, scrollActiveIntoView);
+onMounted(scrollActiveIntoView);
 </script>
 
 <template>
   <div
-    class="inline-flex items-center gap-0.5 p-0.5 bg-surface-raised border border-line rounded-md"
+    ref="rootRef"
+    class="flex w-fit max-w-full items-center gap-0.5 overflow-x-auto overscroll-x-contain p-0.5 bg-surface-raised border border-line rounded-md"
     role="tablist"
   >
     <button
@@ -48,7 +75,7 @@ const iconSize = computed(
       :data-testid="item.testId || undefined"
       :class="[
         SEG_CLASS[size],
-        'inline-flex items-center gap-1.5 rounded-sm font-semibold transition-colors cursor-pointer whitespace-nowrap',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-sm font-semibold transition-colors cursor-pointer whitespace-nowrap',
         item.value === modelValue
           ? 'bg-accent text-white'
           : 'text-secondary hover:bg-surface-muted hover:text-primary',

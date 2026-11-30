@@ -1,4 +1,5 @@
 import { t } from "../composables/useI18n";
+import { isMobileLayout } from "./layout";
 // src/utils/api.js
 //
 // 统一请求层：
@@ -33,7 +34,7 @@ const usePersistentAuthStorage = () => {
   const mobileUserAgent =
     /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent);
   const coarsePointer = window.matchMedia?.("(pointer: coarse)").matches;
-  return mobileUserAgent || (coarsePointer && window.innerWidth < 768);
+  return mobileUserAgent || (coarsePointer && isMobileLayout());
 };
 
 const persistentAuth = usePersistentAuthStorage();

@@ -53,7 +53,7 @@
         </div>
         <div class="mt-2 text-xs text-muted font-mono truncate">{{ card.sub }}</div>
         <div v-if="card.sub2" class="mt-0.5 text-[11px] text-muted font-mono truncate">{{ card.sub2 }}</div>
-        <div v-if="card.warning" class="mt-1 text-[10px] text-warning truncate" :title="card.warning">{{ card.warning }}</div>
+        <div v-if="card.warning" class="mt-1 text-[10px] leading-snug text-warning line-clamp-2" :title="card.warning">{{ card.warning }}</div>
         <div class="mt-3 flex items-center gap-2">
           <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" :class="deltaPillClass(card.delta)">{{ formatDelta(card.delta) }}</span>
           <span class="text-[11px] text-muted">{{ tExt.vsPrev }}</span>

@@ -34,7 +34,7 @@
           v-if="!isPosTab"
           class="h-16 bg-surface/30 backdrop-blur-md border-b border-line/20 px-4 md:px-6 xl:px-8 flex items-center justify-between shrink-0 z-40 transition-all"
         >
-          <div class="flex items-center space-x-4">
+          <div class="flex min-w-0 flex-1 items-center gap-4">
             <button
               @click="mobileMenuOpen = !mobileMenuOpen"
               class="md:hidden p-2 text-secondary hover:bg-accent/10 dark:bg-accent/20 rounded-xl transition-colors cursor-pointer"
@@ -55,18 +55,18 @@
               </svg>
             </button>
             <!-- 🚨 全局页面动态标题 -->
-            <div class="flex flex-col justify-center">
-              <h1 class="erp-page-title">
+            <div class="flex min-w-0 flex-col justify-center">
+              <h1 class="erp-page-title truncate">
                 {{ currentPageMeta.title }}
               </h1>
             </div>
           </div>
 
           <!-- 右上角模块与图标 -->
-          <div class="flex items-center gap-2 h-full">
+          <div class="flex shrink-0 items-center gap-2 h-full">
             <!-- 1. BCV 汇率：银行图标 + 数值 -->
             <div
-              class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs"
+              class="hidden xl:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs"
               :title="$tv('Tasa BCV')"
             >
               <span class="flex h-5 w-5 items-center justify-center rounded-md bg-accent/10 text-accent">
@@ -77,7 +77,7 @@
               <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
             </div>
 
-            <div class="h-4 w-px bg-line/50"></div>
+            <div class="hidden xl:block h-4 w-px bg-line/50"></div>
 
             <div class="flex items-center gap-2">
               <!-- 2. 语言切换 -->
@@ -103,7 +103,7 @@
                   class="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 bg-success ring-2 ring-surface rounded-full"
                 ></span>
               </div>
-              <span class="hidden sm:inline text-xs font-semibold text-primary cursor-default">{{
+              <span class="hidden xl:inline text-xs font-semibold text-primary cursor-default">{{
                 currentUserObj?.username
               }}</span>
             </div>
@@ -566,12 +566,13 @@ import {
   watch,
 } from "vue";
 import { useTheme } from "./composables/useTheme";
+import { isMobileLayout } from "./utils/layout";
 
 useTheme();
 
-const isMobile = ref(window.innerWidth < 768);
+const isMobile = ref(isMobileLayout());
 const updateIsMobile = () => {
-  isMobile.value = window.innerWidth < 768;
+  isMobile.value = isMobileLayout();
 };
 onMounted(() => window.addEventListener("resize", updateIsMobile));
 onUnmounted(() => window.removeEventListener("resize", updateIsMobile));
