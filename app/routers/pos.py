@@ -693,8 +693,16 @@ def refund_pos_order(
                 raise HTTPException(status_code=400, detail=t("REFUND_METHOD_INVALID"))
         refund_bcv_rate = None
         if refund_method in {"Cash_BS", "Card_POS", "Pago_Movil"}:
-            rate_snapshot = fx.get_effective_rate()
-            refund_bcv_rate = float(rate_snapshot.rate)
+            # 优先用原订单汇率快照；老订单没有快照时才取当前有效汇率。
+            # 当前汇率不可用或已陈旧时必须拒绝，不能悄悄按另一个汇率退款。
+            order_rate = float(order.bcv_rate or 0.0)
+            if order_rate > 0:
+                refund_bcv_rate = order_rate
+            else:
+                rate_snapshot = fx.get_effective_rate()
+                if rate_snapshot.rate <= 0 or rate_snapshot.stale:
+                    raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
+                refund_bcv_rate = float(rate_snapshot.rate)
         refund_items = None
         if payload and payload.items is not None:
             if not payload.items:

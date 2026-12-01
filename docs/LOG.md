@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（新 Copilot 审计有效项收口）
+- **CORS**：`TK_CORS_ORIGINS` 启动期只接受精确 `http(s)://host[:port]`，拒绝 `*`/通配域名/路径/查询/用户信息；配合 `allow_credentials=True` 不再有通配源风险。
+- **备份**：加密失败改为删除明文 zip、sql 和半成品 `.enc`，标记 `last_success=false`，不再静默保留明文备份。
+- **移动入库**：商品行 `with_for_update()`，流水 `balance_after` 与提交后库存一致；新增 `request_id`/`X-Request-Id` 幂等，同键不同 payload 409。
+- **盘点**：批量锁定商品行后再覆盖库存，避免并发 POS/采购/入库被盘点结果覆盖。
+- **恢复快照**：前置快照生成后 `chmod 0600`，无 POSIX 权限时记录告警但不阻断。
+- **退款汇率**：优先原订单 `bcv_rate`，老订单无快照才取当前汇率；当前汇率不可用/陈旧时拒绝退款。
+- **验证**：`578 passed / 4 skipped`；新增 CORS、移动入库、备份加密失败回归。
+
 ## 2026-12-01（Copilot 审计第二轮收口）
 - **IGTF**：`TK_IGTF_RATE` 默认 3%；服务端只按 `cashUsd`（外币现金）部分重算，客户端 `igtf_amount` 只做一致性校验；前端改为只读自动计算，设置接口返回 `igtf_rate`。当前口径下 Bs/卡/移动支付不计，若银行卡实际扣美元需另行定义。
 - **严格模式**：`config_warnings()` 只返回弱 PIN/弱管理员密码等启动阻断项；JWT 本地/新生成密钥改为 `config_advisories()` 部署提示，严格模式不再因此拒绝启动；多实例仍要求显式 `TK_JWT_SECRET`。

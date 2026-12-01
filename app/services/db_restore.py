@@ -262,6 +262,11 @@ def restore_database(sql_filepath):
         _log(f"前置快照失败，取消恢复: {msg}")
         cleanup()
         return False, list(_LOG), {"partial": False, "uploads_ok": True}
+    try:
+        os.chmod(snapshot_path, 0o600)
+        _log("前置快照权限已收紧为 0600")
+    except OSError as exc:
+        _log(f"警告：无法收紧前置快照权限（Windows 或无 POSIX 权限）: {exc}")
     _log("前置快照完成")
 
     clean_file = os.path.join(

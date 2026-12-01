@@ -260,7 +260,7 @@ npm run ui:check
 ```
 
 - 后端端口 `8000`，前端 `5173`。
-- 当前基线：后端 `567 passed / 4 skipped`；前端 build 通过；`ui:check` 可能仍有 `PartLabelModal.vue` 的历史 `bg-white` 告警。
+- 当前基线：后端 `578 passed / 4 skipped`；前端 build 通过；`ui:check` 可能仍有 `PartLabelModal.vue` 的历史 `bg-white` 告警。
 - 不要依赖 `npm run dev` 的热更新做验收；关键 UI 变更要重新 build 或强制刷新。
 
 ### 6.2 推荐新增回归
@@ -286,6 +286,19 @@ npm run ui:check
 - 盘点与批量出入库支持 `request_id`/`X-Request-Id` 幂等；同键同请求回放，同键不同请求 409。迁移 `9c1d2e3f4a5b` 新增 `operation_requests`。
 - 数据库恢复的 uploads 替换失败会标记 `partial=true`/`uploads_ok=false`，前端显示“部分成功”，不再报完整成功。
 - 打印代理离线降级新增 Playwright 用例 `e2e/pos-print-fallback.spec.js`。
+
+### 7.1 新审计报告有效项收口（2026-12-01）
+
+新 Copilot 报告中的 P1-5、P2-1、P2-5、P3-1、P3-2 生成时点早于 `ea7364c`，当前已修复；其余有效项已处理：
+
+- **CORS**：`CORS_ORIGINS` 改为启动期精确校验，拒绝 `*`、通配符域名、路径、查询串、用户信息和非 http(s) 来源；`allow_credentials=True` 不再可能叠加入射通配源。
+- **备份明文**：加密失败时不再保留 `.zip` 降级包，删除 zip/sql/半成品 `.enc`，`last_success=false`，并把错误写入 `last_error`。生产口径为“绝不留明文备份”。
+- **移动端极速入库**：先对商品行 `with_for_update()`，在同一事务内直接累加 ORM 库存并写流水，`balance_after` 与提交后库存一致；新增 `request_id`/`X-Request-Id` 幂等，重复提交回放原结果。
+- **盘点**：盘点提交前按商品 ID 批量 `with_for_update()`，避免盘点期间 POS/采购/入库的并发改动被直接覆盖。
+- **恢复前置快照**：快照生成后尝试 `chmod 0600`；Windows/无 POSIX 权限时记录告警并继续，不阻断恢复。
+- **退款汇率**：Bs/卡/Pago Móvil 退款优先使用原订单 `bcv_rate` 快照；老订单无快照才取当前汇率，当前汇率不可用或 `stale` 时 400 `FX_RATE_UNAVAILABLE`。
+
+仍保留产品口径待确认：盘点是否要冲突检测而非“提交值即真值”、生产 CORS 是否要局域网动态来源、退款是否对所有渠道强制原汇率、备份是否允许显式降级明文。
 
 ---
 

@@ -166,6 +166,8 @@ def test_debt_order_refund_reverses_client_debt(concurrent_client, concurrent_en
         ).one()
         assert refund_record.refund_method == "Pago_Movil"
         assert refund_record.refund_reference == "PM-REF-1"
+        # 必须使用原订单汇率快照，而不是退款时重新取汇率。
+        assert refund_record.refund_bcv_rate == 100.0
 
 
 def test_supplier_payment_reduces_debt_and_allocates(client, session):

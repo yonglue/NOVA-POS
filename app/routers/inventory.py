@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, UploadFile, Header
 from pydantic import BaseModel
 from sqlalchemy import func
-from sqlmodel import Session, select, update
+from sqlmodel import Session, select
 
 from app.database import get_session
 from app.services.search import search_clauses
@@ -306,7 +306,6 @@ def audit_inventory(
 
     # 先校验全部行，避免执行到一半才发现重复 ID / 负库存 / 商品不存在。
     seen_ids: set[int] = set()
-    parts_by_id: dict[int, Product] = {}
     for item in payload.items:
         if item.actual_stock < 0:
             raise HTTPException(
@@ -320,13 +319,19 @@ def audit_inventory(
             )
         seen_ids.add(item.part_id)
 
-        part = session.get(Product, item.part_id)
-        if not part or not part.is_active:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Producto no encontrado: {item.part_id}",
-            )
-        parts_by_id[item.part_id] = part
+    # 与 POS 出库/采购收货/移动入库串行：先锁行，再读取最新库存。
+    parts = session.exec(
+        select(Product)
+        .where(Product.id.in_(seen_ids), Product.is_active == True)
+        .with_for_update()
+    ).all()
+    parts_by_id = {part.id: part for part in parts}
+    missing_ids = seen_ids - set(parts_by_id)
+    if missing_ids:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Producto no encontrado: {sorted(missing_ids)[0]}",
+        )
 
     changed_count = 0
     unchanged_count = 0
@@ -413,16 +418,22 @@ class StockInItem(BaseModel):
 
 class StockInPayload(BaseModel):
     items: List[StockInItem]
+    request_id: Optional[str] = ""
 
 @router.post("/api/inventory/stock-in")
 def mobile_stock_in(
     payload: StockInPayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
+    x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
 ):
     """移动端连续扫码极速入库（不挂供应商应付，按档案成本记账）"""
     if not payload.items:
         raise HTTPException(status_code=400, detail=t("PART_STOCKIN_EMPTY"))
+    idem_key = _idempotency_key("mobile_stock_in", payload.request_id or x_request_id)
+    replayed = _replay_or_conflict(session, idem_key, "mobile_stock_in", payload)
+    if replayed is not None:
+        return replayed
 
     batch_no = f"MOBILE-IN-{datetime.now(ZoneInfo('America/Caracas')).strftime('%Y%m%d%H%M%S')}"
     operator = actor.username
@@ -430,35 +441,38 @@ def mobile_stock_in(
     processed_count = 0
 
     try:
+        part_ids = {item.part_id for item in payload.items if item.quantity > 0}
+        parts = session.exec(
+            select(Product).where(Product.id.in_(part_ids)).with_for_update()
+        ).all()
+        parts_by_id = {part.id: part for part in parts}
+        missing_ids = part_ids - set(parts_by_id)
+        if missing_ids:
+            raise HTTPException(
+                status_code=404,
+                detail=t("PART_STOCKIN_NOT_FOUND", part_id=sorted(missing_ids)[0]),
+            )
+
         for item in payload.items:
             if item.quantity <= 0:
                 continue
 
-            part = session.get(Product, item.part_id)
-            if not part:
-                raise HTTPException(status_code=404, detail=t("PART_STOCKIN_NOT_FOUND", part_id=item.part_id))
-
+            part = parts_by_id[item.part_id]
             old_stock = part.stock
-            
-            changed = session.exec(
-                update(Product)
-                .where(Product.id == part.id)
-                .values(stock=Product.stock + item.quantity)
-                .execution_options(synchronize_session=False)
-            )
-            if changed.rowcount != 1:
-                raise HTTPException(status_code=409, detail=t("PART_UPDATE_CONFLICT", name=part.name))
+            # 行锁内直接改 ORM 对象：流水余额与同一事务提交后的库存完全一致。
+            part.stock += item.quantity
+            session.add(part)
 
             unit_cost = part.cost_price or 0.0
             total_amount = item.quantity * unit_cost
-            
+
             tx = InventoryTransaction(
                 part_id=part.id,
                 part_oem=part.oem,
                 part_name=part.name,
                 type="PURCHASE_RECEIVE",
                 quantity=item.quantity,
-                balance_after=part.stock + item.quantity,
+                balance_after=part.stock,
                 unit_price=unit_cost,
                 total_amount=total_amount,
                 customer_or_supplier=f"Ingreso rápido móvil|{batch_no}|{operator}",
@@ -467,11 +481,18 @@ def mobile_stock_in(
             )
             session.add(tx)
             processed_count += 1
-            
+
             audit_logs.append(
                 f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(OEM:{part.oem}) stock anterior:{old_stock} -> +{item.quantity}"
             )
 
+        result = {
+            "status": "success",
+            "batch_no": batch_no,
+            "processed_count": processed_count,
+            "message": f"{processed_count} productos ingresados exitosamente",
+        }
+        _remember(session, idem_key, "mobile_stock_in", payload, result)
         session.commit()
 
         for log_detail in audit_logs:
@@ -483,7 +504,7 @@ def mobile_stock_in(
                 details=log_detail
             )
 
-        return {"status": "success", "message": f"{processed_count} productos ingresados exitosamente"}
+        return result
 
     except HTTPException:
         session.rollback()
