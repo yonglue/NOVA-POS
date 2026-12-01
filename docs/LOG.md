@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（Dashboard 已收口径与开票资料收口）
+- **已收统一口径**：新增 `app/services/order_money.py`；`collected` 改为订单实际已付（`paid_amount_usd`，兼容 `paid_at_sale_usd` 和迁移前无实付字段的 `PAID` 老单）。Dashboard 的 `Cobrado`、报表中心 summary/daily、Finanzas 的 `total_collected_usd` 全部同口径，赊账未收部分不再算已收。
+- **客单价**：改为净销售额 / 订单数，不再用含税且可能未到账的金额计算。
+- **今日指标**：`/api/dashboard/stats` 的 `todaySalesUSD` 保留含税销售额，`todayCollectedUSD` 改为实际已收；`todayAvgTicketUSD` 按净销售额计算。
+- **开票资料**：`invoice-profile` 改为仅 `pos:access` 或 `clients:pii` 可读，只有 `clients:view` 不能遍历 client_id 批量取 RIF；响应加 `Cache-Control: no-store, private`，只返回单客户最小字段。
+- **验证**：后端全量 **594 passed / 4 skipped**；新增赊账已收、老 PAID 单回退、开票资料权限测试。
+
 ## 2026-12-01（删除入库流水与 setup 反代收口）
 - **删除入库流水**：库存小于流水数量时不再 clamp 到 0 后删除流水，改为 409 `TX_ROLLBACK_INSUFFICIENT_STOCK`，保留流水和原库存，避免账实静默不符。
 - **setup 本机判断**：首次初始化同时校验真实连接地址与 `X-Forwarded-For` 起始地址；反向代理后的外网请求即使连接地址显示 127.0.0.1 也会被拒绝，防止未初始化实例被远程抢占超级管理员。

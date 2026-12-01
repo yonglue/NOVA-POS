@@ -40,6 +40,7 @@ from app.services.data_visibility import sanitize_financial_payload, strip_sales
 from app.services.margin import markup_pct
 from app.services.fx import get_effective_rate
 from app.services.profit_summary import compute_profit_summary
+from app.services.order_money import effective_collected_usd, order_collected_expr
 from app.services.shift_summary import compute_period_summary
 
 router = APIRouter(tags=["看板与财务"])
@@ -76,6 +77,17 @@ def _order_totals(
 
     base, tax, igtf, total, count = session.execute(stmt).one()
     return float(base), float(tax), float(igtf), float(total), int(count)
+
+
+def _order_collected_total(session: Session) -> float:
+    """已完成订单的实际已收合计，老 PAID 单按应收总额回退。"""
+    return float(
+        session.exec(
+            select(func.coalesce(func.sum(order_collected_expr()), 0.0))
+            .where(Order.status == _COMPLETED)
+        ).one()
+        or 0.0
+    )
 
 
 def _missing_cost_count(
@@ -148,7 +160,9 @@ def get_dashboard_stats(
     ).scalar_one()
 
     # 2. 全局订单统计
-    base, tax, igtf, total, order_count = _order_totals(session)
+    base, tax, igtf, _total, order_count = _order_totals(session)
+
+    total_collected = _order_collected_total(session)
 
     # 3. 🌟 今日业绩统计
     today_orders = session.exec(
@@ -158,8 +172,9 @@ def get_dashboard_stats(
             Order.status.notin_(["REFUNDED", "OPENING", "CANCELLED"])
         )
     ).all()
-    
-    today_collected = sum(float(o.total_usd) for o in today_orders)
+
+    today_sales_gross = sum(float(o.total_usd or 0.0) for o in today_orders)
+    today_collected = sum(effective_collected_usd(o) for o in today_orders)
     today_sales = sum(float(o.base_amount_usd or 0.0) for o in today_orders)
     today_order_count = len(today_orders)
     today_profit = 0.0
@@ -174,11 +189,11 @@ def get_dashboard_stats(
                 float(item.cost_price_usd) * item.quantity
             )
 
-    today_avg_ticket = today_collected / today_order_count if today_order_count > 0 else 0.0
+    today_avg_ticket = today_sales / today_order_count if today_order_count > 0 else 0.0
 
     payload = {
         # 🌟 今日指标
-        "todaySalesUSD": round(today_collected, 2),
+        "todaySalesUSD": round(today_sales_gross, 2),
         "todayNetSalesUSD": round(today_sales, 2),
         "todayCollectedUSD": round(today_collected, 2),
         "todayProfitUSD": round(today_profit, 2),
@@ -199,7 +214,7 @@ def get_dashboard_stats(
         "totalNetSalesUSD": round(base, 2),
         "totalTaxUSD": round(tax, 2),
         "totalIgtfUSD": round(igtf, 2),
-        "totalCollectedUSD": round(total, 2),
+        "totalCollectedUSD": round(total_collected, 2),
         "totalSKUs": int(sku_count),
         "lowStockCount": int(low_stock_count),
         "orderCount": int(order_count),
@@ -279,7 +294,8 @@ def get_financial_analytics(
 ):
     bcv = float(get_effective_rate().rate)
 
-    base, tax, igtf, total, order_count = _order_totals(session)
+    base, tax, igtf, _total, order_count = _order_totals(session)
+    collected_total = _order_collected_total(session)
     cost = _sales_cost(session)
     cost_missing_count = _missing_cost_count(session)
 
@@ -333,7 +349,7 @@ def get_financial_analytics(
         "total_sales_bs": round((base + tax) * bcv, 2),
         "total_tax_usd": round(tax, 2),
         "total_igtf_usd": round(igtf, 2),
-        "total_collected_usd": round(total, 2),
+        "total_collected_usd": round(collected_total, 2),
         "total_cost_usd": round(cost, 2),
         "gross_profit_usd": round(gross, 2),
         "profit_margin": round(margin, 2) if margin is not None else None,

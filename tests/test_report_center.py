@@ -69,6 +69,8 @@ def _seed_reports(session):
         payment_method="CASH_USD",
         status="COMPLETED",
         payment_status="PAID",
+        paid_amount_usd=116,
+        paid_at_sale_usd=116,
         created_at=datetime(2026, 11, 18, 10, 0),
     )
     session.add(order)

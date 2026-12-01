@@ -7,7 +7,7 @@ from typing import Optional
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
 
 from decimal import Decimal, ROUND_HALF_UP
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from app.i18n import t
 from fastapi.responses import StreamingResponse
 import io
@@ -246,13 +246,19 @@ def lookup_clients(
 @router.get("/api/clients/{client_id}/invoice-profile")
 def get_client_invoice_profile(
     client_id: int,
+    response: Response,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("clients:view", "pos:access")),
+    actor: Actor = Depends(RequireAnyPermission("pos:access", "clients:pii")),
 ):
-    """POS 开票用的最小客户资料：只给名称和 RIF，不返回电话/地址。"""
+    """POS 开票用的单客户最小资料：只给名称和 RIF，不返回电话/地址。
+
+    仅收银（pos:access）或有 PII 权限的账号可读；只有 clients:view 不能靠
+    遍历 client_id 批量拿 RIF。响应不缓存，避免开票资料留在共享代理缓存里。
+    """
     client = session.get(Client, client_id)
     if not client:
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    response.headers["Cache-Control"] = "no-store, private"
     return {
         "id": client.id,
         "name": client.name,
