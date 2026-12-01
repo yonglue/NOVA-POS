@@ -34,7 +34,13 @@
           {{ tExt.batchDelete }} ({{ tExt.batchSelected }} {{ selectedIds.length }})
         </AppButton>
 
-        <AppButton variant="secondary" size="md" :icon="FileSpreadsheet" @click="exportDialogVisible = true">
+        <AppButton
+          v-if="hasPermission('clients:pii')"
+          variant="secondary"
+          size="md"
+          :icon="FileSpreadsheet"
+          @click="exportDialogVisible = true"
+        >
           {{ tExt.exportClients }}
         </AppButton>
         <AppButton
