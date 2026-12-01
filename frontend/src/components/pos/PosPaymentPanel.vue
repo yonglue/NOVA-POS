@@ -39,7 +39,6 @@ const props = defineProps({
 });
 const emit = defineEmits([
   "update:primaryCurrency",
-  "update:igtfAmountUsd",
   "checkout",
   "update:reference",
   "update:discountPercent",
@@ -377,12 +376,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           </div>
           <div class="flex items-baseline justify-end gap-1">
             <span class="text-[11px] font-bold text-muted">$</span>
-            <PosMoneyInput
-              :model-value="igtfAmountUsd"
-              :step="0.5"
+            <span
+              class="font-mono font-black text-2xl text-primary"
               data-testid="pos-igtf-input"
-              @update:model-value="$emit('update:igtfAmountUsd', $event)"
-            />
+            >{{ formatMoney(igtfAmountUsd, { withSymbol: false }) }}</span>
           </div>
         </div>
 

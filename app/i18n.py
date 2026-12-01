@@ -90,6 +90,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": 'IGTF 金额不能为负数',
         "en": 'IGTF amount cannot be negative',
     },
+    'IGTF_MISMATCH': {
+        "es": 'IGTF no coincide con el cálculo del servidor: esperado {expected} USD',
+        "zh": 'IGTF 与服务端计算不一致：应为 {expected} USD',
+        "en": 'IGTF does not match server calculation: expected USD {expected}',
+    },
     'IGTF_EXCEEDED': {
         "es": 'El monto IGTF excede el máximo (hasta ${max_igtf:.2f})',
         "zh": 'IGTF 金额超过上限（最多 ${max_igtf:.2f}）',

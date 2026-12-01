@@ -634,6 +634,23 @@ class SupplierPaymentRecord(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     )
 
+class OperationRequest(SQLModel, table=True):
+    """写操作的幂等记录。
+
+    以 operation + 客户端 request_id 作为主键；同键同请求体直接回放上次结果，
+    同键不同请求体则拒绝，避免“重试一次变成做两次”。
+    """
+    __tablename__ = "operation_requests"
+    key: str = Field(primary_key=True, max_length=96)
+    operation: str = Field(index=True, max_length=48)
+    payload_hash: str = Field(max_length=64)
+    result_json: str = Field(default="{}", sa_column=Column(Text, nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
+        sa_column=Column(DateTime, nullable=False),
+    )
+
+
 class SystemSettings(SQLModel, table=True):
     __tablename__ = "system_settings"
     

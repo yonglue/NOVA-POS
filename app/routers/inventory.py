@@ -1,13 +1,16 @@
-from uuid import uuid4
 """库存管理：批量出入库 / 盘点 / 移动端极速入库。"""
+import hashlib
 import json
+import logging
 import math
+import re
+from uuid import uuid4
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, UploadFile, Header
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import Session, select, update
@@ -15,12 +18,56 @@ from sqlmodel import Session, select, update
 from app.database import get_session
 from app.services.search import search_clauses
 from app.deps import Actor, RequirePermission
-from app.models import Product, InventoryTransaction
+from app.models import Product, InventoryTransaction, OperationRequest
 from app.services.data_visibility import can_read_cost, serialize_products
 from app.i18n import t
 from app.services.audit import log_action
 
 router = APIRouter(tags=["库存"])
+logger = logging.getLogger(__name__)
+
+_IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _idempotency_key(operation: str, request_id: str | None) -> str | None:
+    value = (request_id or "").strip()
+    if not value:
+        return None
+    if not _IDEMPOTENCY_RE.fullmatch(value):
+        raise HTTPException(status_code=400, detail="request_id 只能包含字母、数字、-、_，最长 64 位")
+    return f"{operation}:{value}"
+
+
+def _payload_hash(payload: BaseModel) -> str:
+    data = payload.model_dump(exclude={"request_id"}, mode="json")
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _replay_or_conflict(session: Session, key: str | None, operation: str, payload: BaseModel) -> dict | None:
+    if key is None:
+        return None
+    record = session.get(OperationRequest, key)
+    if not record:
+        return None
+    if record.operation != operation or record.payload_hash != _payload_hash(payload):
+        raise HTTPException(status_code=409, detail="IDEMPOTENCY_CONFLICT")
+    try:
+        return json.loads(record.result_json)
+    except Exception:
+        raise HTTPException(status_code=409, detail="IDEMPOTENCY_CORRUPTED")
+
+
+def _remember(session: Session, key: str | None, operation: str, payload: BaseModel, result: dict) -> None:
+    if key is None:
+        return
+    session.add(OperationRequest(
+        key=key,
+        operation=operation,
+        payload_hash=_payload_hash(payload),
+        result_json=json.dumps(result, ensure_ascii=False, default=str),
+    ))
+
 
 class BatchMovementItem(BaseModel):
     part_id: int
@@ -34,6 +81,7 @@ class BatchMovementPayload(BaseModel):
     reason: str
     reference: Optional[str] = ""
     authorized_by: Optional[str] = ""
+    request_id: Optional[str] = ""
     items: List[BatchMovementItem]
 
 
@@ -111,6 +159,7 @@ def create_batch_inventory_movement(
     payload: BatchMovementPayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
+    x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
 ):
     if payload.direction not in ("IN", "OUT"):
         raise HTTPException(status_code=400, detail="direction must be IN or OUT")
@@ -118,6 +167,10 @@ def create_batch_inventory_movement(
         raise HTTPException(status_code=400, detail="reason is required")
     if not payload.items:
         raise HTTPException(status_code=400, detail="items must not be empty")
+    idem_key = _idempotency_key("batch_movements", payload.request_id or x_request_id)
+    replayed = _replay_or_conflict(session, idem_key, "batch_movements", payload)
+    if replayed is not None:
+        return replayed
 
     for item in payload.items:
         if item.quantity <= 0:
@@ -200,18 +253,20 @@ def create_batch_inventory_movement(
                 )
             )
 
+        result = {
+            "status": "success",
+            "batch_no": batch_no,
+            "direction": payload.direction,
+            "processed_count": len(payload.items),
+        }
+        _remember(session, idem_key, "batch_movements", payload, result)
         session.commit()
     except Exception:
         session.rollback()
         logger.exception("Batch inventory movement failed; transaction rolled back")
         raise
 
-    return {
-        "status": "success",
-        "batch_no": batch_no,
-        "direction": payload.direction,
-        "processed_count": len(payload.items),
-    }
+    return result
 
 
 # ==================== 🌟 库存盘点接口 ====================
@@ -224,16 +279,22 @@ class AuditPayload(BaseModel):
     items: List[AuditItemPayload]
     reason: Optional[str] = ""
     note: Optional[str] = ""
+    request_id: Optional[str] = ""
 
 @router.post("/api/inventory/audit")
 def audit_inventory(
     payload: AuditPayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
+    x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
 ):
     """批次盘点：先全量校验，再一次性调整库存并写汇总/逐项审计日志。"""
     if not payload.items:
         raise HTTPException(status_code=400, detail="El conteo no contiene productos.")
+    idem_key = _idempotency_key("audit", payload.request_id or x_request_id)
+    replayed = _replay_or_conflict(session, idem_key, "audit", payload)
+    if replayed is not None:
+        return replayed
 
     batch_no = (
         f"AUDIT-{datetime.now(ZoneInfo('America/Caracas')).strftime('%Y%m%d%H%M%S')}"
@@ -293,6 +354,7 @@ def audit_inventory(
             unit_price=part.cost_price or 0.0,
             total_amount=abs(diff) * (part.cost_price or 0.0),
             customer_or_supplier=f"Ajuste de inventario|{batch_no}|{operator}",
+            batch_no=batch_no,
             operator=operator,
             timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
@@ -305,6 +367,15 @@ def audit_inventory(
             f"stock anterior:{old_stock} -> real:{item.actual_stock}, motivo:{item_reason}"
         )
 
+    result = {
+        "status": "success",
+        "batch_no": batch_no,
+        "counted_count": len(payload.items),
+        "changed_count": changed_count,
+        "unchanged_count": unchanged_count,
+        "message": f"Conteo completado: {changed_count} productos ajustados, {unchanged_count} sin diferencia",
+    }
+    _remember(session, idem_key, "audit", payload, result)
     session.commit()
 
     summary = (
@@ -331,14 +402,7 @@ def audit_inventory(
             details=log_detail,
         )
 
-    return {
-        "status": "success",
-        "batch_no": batch_no,
-        "counted_count": len(payload.items),
-        "changed_count": changed_count,
-        "unchanged_count": unchanged_count,
-        "message": f"Conteo completado: {changed_count} productos ajustados, {unchanged_count} sin diferencia",
-    }
+    return result
 
 
 

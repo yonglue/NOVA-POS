@@ -53,7 +53,7 @@ from app.routers import (
     license as license_router,
 )
 from app.security import hash_password, verify_password
-from app.startup_checks import config_warnings, report
+from app.startup_checks import config_advisories, config_warnings, report
 from app.services import license_state
 from app.routers import employees
 from app.routers import expenses
@@ -107,6 +107,7 @@ def bootstrap() -> None:
     print(f"🎯 数据库: {database.engine.url.render_as_string(hide_password=True)}")
 
     warnings = config_warnings()
+    advisories = config_advisories()
     weak_admin_pwd = ""
 
     with Session(database.engine) as session:
@@ -149,7 +150,7 @@ def bootstrap() -> None:
                 )
 
     cleanup_old_backups(retention_days=30)
-    report(warnings)
+    report(warnings, advisories)
 
 
 @asynccontextmanager

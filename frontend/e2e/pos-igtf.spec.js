@@ -14,7 +14,7 @@ async function login(page) {
   await expect(page.locator('nav')).toBeVisible()
 }
 
-test('POS 销售 IGTF：手工录入后进入总额并提交后端', async ({ page }) => {
+test('POS 销售 IGTF：按外币现金自动计算并提交后端', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
 
@@ -27,11 +27,11 @@ test('POS 销售 IGTF：手工录入后进入总额并提交后端', async ({ pa
   await page.locator('[data-testid="pos-open-checkout"]').click()
   await expect(page.locator('[data-testid="pos-igtf-input"]')).toBeVisible()
 
-  // 货款 77.00，3% 上限 2.31。
-  await page.locator('[data-testid="pos-igtf-input"]').fill('2.31')
+  // 货款 77.00，外币现金支付 → 服务端/前端同口径按 3% 自动算 2.31，不允许手改。
   await page.locator('input[data-channel="cardPos"]').fill('0')
   await page.locator('[data-testid="pay-cash-usd"]').fill('79.31')
   await page.locator('[data-testid="pay-cash-usd"]').press('Tab')
+  await expect(page.locator('[data-testid="pos-igtf-input"]')).toHaveText(/2\.31/)
 
   const requestPromise = page.waitForRequest(
     (req) => req.url().includes('/api/pos/orders') && req.method() === 'POST',

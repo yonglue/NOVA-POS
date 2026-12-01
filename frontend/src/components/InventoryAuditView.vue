@@ -136,6 +136,7 @@ import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
 
 const { showToast } = useNotifications();
+const submissionId = ref("");
 const emit = defineEmits(["refresh-data"]);
 
 const MAX_ROWS = 12;
@@ -233,12 +234,19 @@ const submitAudit = async () => {
       reason: r.reason || ""
     }));
 
+  if (!submissionId.value) {
+    submissionId.value = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
   try {
     const res = await apiFetch("/api/inventory/audit", {
       method: "POST",
-      body: JSON.stringify({ items: payload })
+      requestId: submissionId.value,
+      body: JSON.stringify({ items: payload, request_id: submissionId.value })
     });
     if (res.ok) {
+      submissionId.value = "";
       showToast(localize("Inventario ajustado correctamente"), "success");
       rows.value = initRows(); // 提交成功后清空表格
       activeRowIndex.value = 0;

@@ -240,8 +240,12 @@ def create_pos_order(
             )
         )
 
-        # 4. 计算总额并校验 IGTF
-        goods_total, igtf_amount = pos_checkout.validate_totals(total_base, total_tax, payload.igtf_amount)
+        # 4. 计算总额；IGTF 由服务端按外币现金部分重算，客户端值只做一致性校验。
+        goods_total = pos_checkout.money(total_base + total_tax)
+        igtf_amount = pos_checkout.validate_igtf(
+            payload.igtf_amount,
+            pos_checkout.calculate_igtf(goods_total, payload.payment_method, payload.payment_splits),
+        )
         total_usd = pos_checkout.money(goods_total + igtf_amount)
 
         is_legacy_debt_payment = pos_checkout.is_debt_payment(payload.payment_method)

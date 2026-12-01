@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（Copilot 审计第二轮收口）
+- **IGTF**：`TK_IGTF_RATE` 默认 3%；服务端只按 `cashUsd`（外币现金）部分重算，客户端 `igtf_amount` 只做一致性校验；前端改为只读自动计算，设置接口返回 `igtf_rate`。当前口径下 Bs/卡/移动支付不计，若银行卡实际扣美元需另行定义。
+- **严格模式**：`config_warnings()` 只返回弱 PIN/弱管理员密码等启动阻断项；JWT 本地/新生成密钥改为 `config_advisories()` 部署提示，严格模式不再因此拒绝启动；多实例仍要求显式 `TK_JWT_SECRET`。
+- **幂等**：新增 `operation_requests` 表与迁移 `9c1d2e3f4a5b`；盘点/批量出入库接受 `request_id` 或 `X-Request-Id`，同键同请求回放，同键不同请求 409；前端提交带稳定 ID。
+- **备份恢复**：数据库成功但 uploads 替换失败时返回 `success=true, partial=true, uploads_ok=false`，前端提示“部分成功”，不再报完整成功。
+- **打印降级**：新增 `frontend/e2e/pos-print-fallback.spec.js`，mock WebSocket 离线并验证 iframe 浏览器打印被调用；`pos-igtf` E2E 改为自动计算。
+- **验证**：`567 passed / 4 skipped`；前端 build 通过；`alembic heads` 单 head；本地 PG 已应用迁移，`/api/health` 200。
+
 ## 2026-12-01（Copilot 审计复核修复）
 - **审计报表**：`report_center.actor_allowed()` 对 `section=="audit"` 只认 `super_admin`；普通 admin 不再能通过 `/api/reports/center/audit` 或 `section=all` 导出审计工作表。
 - **客户对账单 PII**：`/api/clients/{id}/statement` 与 `/statement-image` 改为要求 `clients:pii`；普通收银/财务无 PII 时 403。`statement-data` 仍可用，但已验证不含电话/RIF/地址。

@@ -534,6 +534,42 @@ def prepare_order_items(
     )
 
 
+def calculate_igtf(goods_total: Decimal, payment_method: str, payment_splits: Optional[dict], rate: Optional[Decimal] = None) -> Decimal:
+    """按“实际以 divisa 现金支付的部分”计算 IGTF；这是服务端唯一权威口径。
+
+    规则：
+    - 只对 Cash_USD（外币现金）计税；Bs 现金/卡/移动支付不计。
+    - 税基不超过商品净额+IVA；找零不重复计税。
+    - 无支付拆分时，Cash_USD 视为全额现金支付；其他方式视为 0。
+    """
+    from app.config import IGTF_RATE as configured_rate
+
+    effective = Decimal(str(configured_rate if rate is None else rate))
+    if effective <= 0:
+        return Decimal("0.00")
+    goods = money(goods_total)
+    if payment_splits is None:
+        cash_usd = goods if "cash_usd" in (payment_method or "").lower().replace("-", "_") else Decimal("0.00")
+    else:
+        try:
+            cash_usd = Decimal(str(payment_splits.get("cashUsd", 0)))
+        except (InvalidOperation, TypeError, ValueError):
+            cash_usd = Decimal("0.00")
+    if not cash_usd.is_finite() or cash_usd <= 0:
+        return Decimal("0.00")
+    taxable = min(cash_usd, goods)
+    return money(taxable * effective)
+
+
+def validate_igtf(declared: Decimal, expected: Decimal) -> Decimal:
+    """客户端可传值用于展示，但必须与服务端重算一致，避免任意改税。"""
+    declared_money = money(declared)
+    expected_money = money(expected)
+    if abs(declared_money - expected_money) > Decimal("0.01"):
+        raise HTTPException(status_code=400, detail=t("IGTF_MISMATCH", expected=expected_money))
+    return expected_money
+
+
 def validate_totals(total_base: Decimal, total_tax: Decimal, igtf_amount: Decimal):
     """校验总价与 IGTF"""
     goods_total = money(total_base + total_tax)

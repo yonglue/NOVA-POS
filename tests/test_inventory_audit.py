@@ -105,3 +105,37 @@ def test_batch_audit_rejects_duplicate_and_empty(client: TestClient, session: Se
     assert duplicate.status_code == 400
     session.expire_all()
     assert session.get(Product, part.id).stock == 3
+
+
+def test_batch_audit_is_idempotent_with_request_id(client: TestClient, session: Session):
+    part = _make_part(session, "AUDIT-IDEMPOTENT", 10)
+    body = {
+        "items": [{"part_id": part.id, "actual_stock": 8, "reason": "Conteo"}],
+        "reason": "Conteo mensual",
+        "request_id": "audit-req-001",
+    }
+    first = client.post("/api/inventory/audit", json=body)
+    second = client.post("/api/inventory/audit", json=body)
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json()["batch_no"] == second.json()["batch_no"]
+
+    session.expire_all()
+    assert session.get(Product, part.id).stock == 8
+    txs = session.exec(
+        select(InventoryTransaction).where(
+            InventoryTransaction.batch_no == first.json()["batch_no"]
+        )
+    ).all()
+    assert len(txs) == 1
+
+
+def test_batch_audit_rejects_same_request_id_with_different_payload(client: TestClient, session: Session):
+    part = _make_part(session, "AUDIT-CONFLICT", 10)
+    base = {"items": [{"part_id": part.id, "actual_stock": 8}], "reason": "Conteo"}
+    assert client.post("/api/inventory/audit", json={**base, "request_id": "audit-req-002"}).status_code == 200
+    res = client.post(
+        "/api/inventory/audit",
+        json={**base, "items": [{"part_id": part.id, "actual_stock": 9}], "request_id": "audit-req-002"},
+    )
+    assert res.status_code == 409

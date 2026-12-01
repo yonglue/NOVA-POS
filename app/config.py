@@ -104,6 +104,12 @@ ADMIN_PASSWORD_IS_EXPLICIT: bool = "TK_ADMIN_PASSWORD" in os.environ
 MASTER_PIN_IS_EXPLICIT: bool = "TK_MASTER_PIN" in os.environ
 
 # 严格模式：检测到仍在使用弱默认值就拒绝启动（公网部署建议开启）
+# IGTF：委内瑞拉对以 divisa 支付的交易征收 3%。税率可能随 Gaceta 调整，
+# 因此用部署配置而不是写死在代码里；只允许 0–20%，避免误配成 300%。
+IGTF_RATE: float = float(os.getenv("TK_IGTF_RATE", "0.03"))
+if not 0.0 <= IGTF_RATE <= 0.20:
+    raise ValueError("TK_IGTF_RATE 必须在 0.00–0.20 之间（0.03 = 3%）")
+
 STRICT_SECURITY: bool = os.getenv("TK_STRICT_SECURITY", "").strip().lower() in (
     "1", "true", "yes", "on",
 )

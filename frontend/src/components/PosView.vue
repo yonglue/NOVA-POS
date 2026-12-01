@@ -203,7 +203,6 @@
             :fiscalCheckout="isFiscalCheckout"
             :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
             @update:primaryCurrency="primaryCurrency = $event"
-            @update:igtfAmountUsd="setIgtfAmount"
             @checkout="confirmAndPrint"
             @update:reference="paymentReference = $event"
             @update:discountPercent="setDiscountPercent"
@@ -961,18 +960,29 @@ const totalBaseUsd = computed(() =>
 const totalTaxUsd = computed(() =>
   calcTaxTotal(goodsTotalUsd.value, totalBaseUsd.value),
 );
-const igtfAmountUsd = ref(0);
-const maxIgtfUsd = computed(
-  () => Math.floor((goodsTotalUsd.value * 0.03 + Number.EPSILON) * 100) / 100,
-);
-const setIgtfAmount = (value) => {
-  const parsed = Number(value);
-  const safe = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
-  igtfAmountUsd.value = toMoney(Math.min(safe, maxIgtfUsd.value));
-};
-watch(maxIgtfUsd, (limit) => {
-  if (igtfAmountUsd.value > limit) igtfAmountUsd.value = limit;
+const systemConfig = ref({
+  company_name: "TOSTIYK (TK) - VENEZUELA",
+  rif: "J-00000000-0",
+  address: "Valencia, Carabobo",
 });
+
+const igtfAmountUsd = ref(0);
+const igtfRate = computed(() => {
+  const rate = Number(systemConfig.value?.igtf_rate);
+  return Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : 0.03;
+});
+const autoIgtfUsd = computed(() => {
+  const cashUsd = Number(paymentSplit.value?.cashUsd) || 0;
+  const taxable = Math.min(Math.max(0, cashUsd), goodsTotalUsd.value);
+  return toMoney(taxable * igtfRate.value);
+});
+watch(
+  [goodsTotalUsd, () => paymentSplit.value?.cashUsd, igtfRate],
+  () => {
+    igtfAmountUsd.value = autoIgtfUsd.value;
+  },
+  { immediate: true },
+);
 const totalUsd = computed(() => {
   const totalCents =
     Math.round(goodsTotalUsd.value * 100) +
@@ -1214,12 +1224,6 @@ watch(
     }
   },
 );
-
-const systemConfig = ref({
-  company_name: "TOSTIYK (TK) - VENEZUELA",
-  rif: "J-00000000-0",
-  address: "Valencia, Carabobo",
-});
 
 const fetchSystemSettings = async () => {
   try {

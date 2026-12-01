@@ -199,3 +199,30 @@ def test_batch_packaging_stock_out_checks_base_unit_quantity(
                 InventoryTransaction.part_id == part_id
             )
         ).all() == []
+
+
+def test_batch_movement_is_idempotent_with_request_id(concurrent_client, concurrent_engine):
+    with Session(concurrent_engine) as session:
+        part = _create_part(session, oem="BATCH-IDEMPOTENT", stock=4)
+        part_id = part.id
+
+    body = {
+        "direction": "IN",
+        "reason": "MANUAL_RECEIPT",
+        "items": [{"part_id": part_id, "quantity": 3, "unit_price": 8.5}],
+        "request_id": "batch-req-001",
+    }
+    first = concurrent_client.post("/api/inventory/batch-movements", json=body)
+    second = concurrent_client.post("/api/inventory/batch-movements", json=body)
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json()["batch_no"] == second.json()["batch_no"]
+
+    with Session(concurrent_engine) as session:
+        assert session.get(Product, part_id).stock == 7
+        txs = session.exec(
+            select(InventoryTransaction).where(
+                InventoryTransaction.batch_no == first.json()["batch_no"]
+            )
+        ).all()
+        assert len(txs) == 1

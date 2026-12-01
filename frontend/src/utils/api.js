@@ -219,6 +219,7 @@ export const apiFetch = async (url, options = {}) => {
   };
 
   // 新增：自动生成并注入 X-Request-Id（防重复提交幂等）
+  if (options.requestId) headers["X-Request-Id"] = options.requestId;
   if (!headers["X-Request-Id"]) {
     headers["X-Request-Id"] =
       typeof crypto !== "undefined" && crypto.randomUUID

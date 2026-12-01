@@ -1,5 +1,9 @@
 import os
 
+# IGTF 由服务端权威计算；测试默认按 0% 计，避免历史夹具被迫改动。
+# 专门的 IGTF 测试会 monkeypatch 回 3%。
+os.environ["TK_IGTF_RATE"] = "0"
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, text

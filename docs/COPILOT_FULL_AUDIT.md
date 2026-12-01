@@ -260,7 +260,7 @@ npm run ui:check
 ```
 
 - 后端端口 `8000`，前端 `5173`。
-- 当前基线：后端 `555+ passed / 4 skipped`；前端 build 通过；`ui:check` 可能仍有 `PartLabelModal.vue` 的历史 `bg-white` 告警。
+- 当前基线：后端 `567 passed / 4 skipped`；前端 build 通过；`ui:check` 可能仍有 `PartLabelModal.vue` 的历史 `bg-white` 告警。
 - 不要依赖 `npm run dev` 的热更新做验收；关键 UI 变更要重新 build 或强制刷新。
 
 ### 6.2 推荐新增回归
@@ -281,6 +281,11 @@ npm run ui:check
 - `superadmin` 账号已在本机创建；`admin` 已降为 `admin`；审计前端和后端都只认 `super_admin`。
 - `/api/auth/reset-admin` 支持可选 `username` 与 `new_password`；忘记密码可用安全 PIN 重置指定管理员。
 - 主安全 PIN 在本机 `.env` 的 `TK_MASTER_PIN` 中维护；**不要把值写进仓库或文档**。
+- IGTF 改为服务端权威计算：`TK_IGTF_RATE` 默认 `0.03`，只对 `cashUsd`（外币现金）部分计 3%，Bs/卡/移动支付不计；客户端传的 `igtf_amount` 只做一致性校验，不一致 400。
+- 前端 IGTF 只读展示，按 `systemConfig.igtf_rate` 自动算，不再允许手工改写税。
+- 盘点与批量出入库支持 `request_id`/`X-Request-Id` 幂等；同键同请求回放，同键不同请求 409。迁移 `9c1d2e3f4a5b` 新增 `operation_requests`。
+- 数据库恢复的 uploads 替换失败会标记 `partial=true`/`uploads_ok=false`，前端显示“部分成功”，不再报完整成功。
+- 打印代理离线降级新增 Playwright 用例 `e2e/pos-print-fallback.spec.js`。
 
 ---
 
@@ -460,9 +465,18 @@ F. 一段“本轮不建议改”的清单，避免过度重构。
 - **旧进程**：如果后端行为与代码不一致，先确认 8000 端口是不是旧 uvicorn。
 - **API 文档**：严格模式下默认关闭 `/docs`；不要假设线上可访问。
 - **密钥**：`TK_MASTER_PIN`、`TK_ADMIN_PASSWORD`、JWT、备份密钥都只在环境/本机，审计报告不得复述。
+- **IGTF 口径**：当前只对外币现金 `cashUsd` 计 3%，`cashBs`/`cardPos`/`pagoMovil` 视为玻利瓦尔支付不计；如果实际银行卡也扣美元，需要按银行渠道重新定义税基，不能只改前端。
+- **幂等键**：只有客户端传 `request_id` 或 `X-Request-Id` 时才生效；旧客户端重复提交仍可能重复执行，迁移期要前端统一带上稳定 ID。
+- **恢复部分成功**：数据库已替换、uploads 失败时 `success=true, partial=true`；这仍是“部分成功”，运维必须手工检查 `uploads/`，不要把 `success` 当成全部完成。
 
 ---
 
-## 14. 一句话总结
+## 14. 在 VS Code 继续审计
+
+操作步骤、Copilot Chat 提示词、补丁审查和 E2E 命令见 `docs/VSCODE_COPILOT_WORKFLOW.md`。核心顺序：**Ask 只读审计 → 让它出补丁计划 → Agent 一次只改一个模块 → 本地 pytest/build → 人工看 diff**。
+
+---
+
+## 15. 一句话总结
 
 这份文档不是“让 Copilot 随便看看”，而是给它一套**事实边界 + 业务不变量 + 权限红线 + 输出格式**。按第 9 节主提示词执行，才能得到可落地、可回归、不会乱改业务口径的全量审计结果。

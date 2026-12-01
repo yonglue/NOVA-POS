@@ -10,6 +10,7 @@ from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.services.audit import log_action
 from app.services.config_service import get_system_settings
 from app.services import fx
+from app.config import IGTF_RATE
 from app.models import SystemSettings
 
 router = APIRouter(tags=["系统设置"])
@@ -52,6 +53,7 @@ def get_settings(
         "purchase_price_alert_pct": settings.purchase_price_alert_pct,
         "purchase_price_admin_pct": settings.purchase_price_admin_pct,
         "fiscal_mode_enabled": bool(settings.fiscal_mode_enabled),
+        "igtf_rate": IGTF_RATE,
     }
 
 @router.post("/api/settings")

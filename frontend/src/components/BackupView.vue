@@ -1201,7 +1201,9 @@ const pollRestore = async () => {
     }
     isRestoring.value = false;
     restoreStage.value = "";
-    if (st.success) {
+    if (st.success && st.partial) {
+      showToast(tExt.value.restorePartial, "error");
+    } else if (st.success) {
       showToast(tExt.value.restoreDone, "success");
     } else {
       showToast(`${tExt.value.restoreFailed}: ${(st.message || "").split("\n").slice(-2).join(" ")}`, "error");
@@ -1411,6 +1413,7 @@ const tExt = computed(() => {
     restoreRunning: "Restaurando base de datos e imágenes...",
     restoreWaiting: "Esperando al servidor...",
     restoreDone: "Restauración completada",
+    restorePartial: "Base de datos restaurada, pero las imágenes no se pudieron reemplazar. Revisa uploads manualmente.",
     restoreFailed: "Restauración fallida (se revirtió al estado anterior)",
     backupFailed: "Error de respaldo",
     networkError: "Error de red",
