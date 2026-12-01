@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（删除入库流水与 setup 反代收口）
+- **删除入库流水**：库存小于流水数量时不再 clamp 到 0 后删除流水，改为 409 `TX_ROLLBACK_INSUFFICIENT_STOCK`，保留流水和原库存，避免账实静默不符。
+- **setup 本机判断**：首次初始化同时校验真实连接地址与 `X-Forwarded-For` 起始地址；反向代理后的外网请求即使连接地址显示 127.0.0.1 也会被拒绝，防止未初始化实例被远程抢占超级管理员。
+- **验证**：新增 `tests/test_inventory_and_setup_guard.py`；后端全量 **591 passed / 4 skipped**。
+
 ## 2026-12-01（离线 IndexedDB 跨账号隔离）
 - **数据库隔离**：`frontend/src/offline/db.js` 按 `源站 + API 基址 + 用户名` 生成独立 IndexedDB 名；不同账号的 `pending_orders`、`cached_parts`、`meta` 完全分开，账号切换自动关闭旧连接。
 - **flush 防串号**：`useOfflineQueue` 在读取队列、发送请求、删除队列入队单前都校验当前账号作用域；切号立即中止本轮同步，保留原账号的离线单，不用新账号 token 发送旧队列。

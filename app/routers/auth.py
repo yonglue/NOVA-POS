@@ -1,12 +1,13 @@
 """登录、管理员重置、员工账号管理。"""
 
 import hmac
+import ipaddress
 import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.i18n import t
-from sqlmodel import select,  Session, select
+from sqlmodel import Session, select
 
 from app.config import (
     DEFAULT_ADMIN_PASSWORD,
@@ -81,6 +82,33 @@ def _client_ip(request: Request) -> str:
         if forwarded:
             return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
+
+
+def _is_loopback_host(host: str) -> bool:
+    value = (host or "").strip()
+    if value == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(value).is_loopback
+    except ValueError:
+        return False
+
+
+def _is_local_setup_request(request: Request) -> bool:
+    """首次初始化只允许真正从本机发起。
+
+    反向代理会把远端请求的 ``request.client.host`` 变成 127.0.0.1；必须同时看
+    原始 X-Forwarded-For，否则任何外网用户都能在未初始化时抢占超级管理员。
+    直连时伪造 XFF 也会因为真实连接地址不是回环而被拒绝。
+    """
+    connection_host = request.client.host if request.client else ""
+    if not _is_loopback_host(connection_host):
+        return False
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        original_host = forwarded.split(",")[0].strip()
+        return _is_loopback_host(original_host)
+    return True
 
 
 def _reject_if_locked(limiter, key: str) -> None:
@@ -410,8 +438,7 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
     from app.models import AdminUser
     from app.security import hash_password
 
-    client_host = request.client.host if request.client else ""
-    if client_host not in ("127.0.0.1", "::1", "localhost"):
+    if not _is_local_setup_request(request):
         raise HTTPException(
             status_code=403,
             detail="La inicialización solo está permitida desde el equipo local.",

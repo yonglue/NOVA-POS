@@ -315,6 +315,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '编码 [{oem}] 有多个品牌，无法确定回滚行；请拆分商品档案',
         "en": 'Code [{oem}] has multiple brands, cannot determine which row to rollback; split product file',
     },
+    'TX_ROLLBACK_INSUFFICIENT_STOCK': {
+        "es": 'No se puede eliminar esta entrada: stock actual ${stock}, movimiento ${qty}. El stock quedaría negativo.',
+        "zh": '无法删除该入库流水：当前库存 ${stock}，流水数量 ${qty}，删除后库存会变负。',
+        "en": 'Cannot delete this inbound movement: current stock ${stock}, movement ${qty}; stock would go negative.',
+    },
     'SUPPLIER_NAME_EXISTS': {
         "es": 'El nombre del proveedor ya existe',
         "zh": '供应商名称已存在',

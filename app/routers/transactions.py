@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.i18n import t
 from pydantic import BaseModel
 import re
-from sqlalchemy import func, case
+from sqlalchemy import func
 from sqlmodel import Session, select, update
 
 from app.database import get_session
@@ -274,16 +274,22 @@ def delete_transaction(
                 raise HTTPException(status_code=409, detail=t("TX_PART_CHANGED"))
             new_stock = old_stock + tx.quantity
         elif tx.type == "IN":
-            # 删除入库单，意味着把货拿走，库存减少（兜底不能扣成负数）
+            # 删除入库单意味着把货拿走；库存不足时整单拒绝，不能悄悄扣成 0。
+            if old_stock < tx.quantity:
+                session.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail=t("TX_ROLLBACK_INSUFFICIENT_STOCK", stock=old_stock, qty=tx.quantity),
+                )
             changed = session.exec(
                 update(Product)
-                .where(Product.id == part.id)
-                .values(stock=case((Product.stock < tx.quantity, 0), else_=Product.stock - tx.quantity))
+                .where(Product.id == part.id, Product.stock >= tx.quantity)
+                .values(stock=Product.stock - tx.quantity)
             )
             if changed.rowcount != 1:
                 session.rollback()
-                raise HTTPException(status_code=409, detail=t("TX_PART_CHANGED"))
-            new_stock = max(0, old_stock - tx.quantity)
+                raise HTTPException(status_code=409, detail=t("TX_ROLLBACK_INSUFFICIENT_STOCK", stock=old_stock, qty=tx.quantity))
+            new_stock = old_stock - tx.quantity
 
     session.delete(tx)
     session.commit()
