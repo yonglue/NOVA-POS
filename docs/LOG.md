@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（离线 IndexedDB 跨账号隔离）
+- **数据库隔离**：`frontend/src/offline/db.js` 按 `源站 + API 基址 + 用户名` 生成独立 IndexedDB 名；不同账号的 `pending_orders`、`cached_parts`、`meta` 完全分开，账号切换自动关闭旧连接。
+- **flush 防串号**：`useOfflineQueue` 在读取队列、发送请求、删除队列入队单前都校验当前账号作用域；切号立即中止本轮同步，保留原账号的离线单，不用新账号 token 发送旧队列。
+- **缓存防串号**：`useInventory` 的商品缓存读写与内存列表在账号切换后会校验/清空，避免下一位登录者看到上一位的数据。
+- **边界**：旧全局库 `tostiyk_offline` 保留但不自动迁移，避免把无法确认归属的旧离线单归入新账号；升级前如仍有待同步单，应先在原账号完成同步。
+- **验证**：前端 `npm run build` 通过；`offline-queue.spec.js` 5 passed，新增 A/B 账号离线队列与商品缓存隔离用例。
+
 ## 2026-12-01（P1 五连与幂等收口）
 - **客户还款**：请求体支持 `request_id`，与 header 共用同一幂等键；同键同 payload 回放，同键不同金额 409 `IDEMPOTENCY_CONFLICT`。前端打开还款表单生成稳定 ID，成功才清空。
 - **部分退款**：退款请求支持 `request_id`，按订单 ID + 退款明细落 `operation_requests`；重复提交回放，同键不同行/数量 409。重复提交不再二次退库存、二次退款。

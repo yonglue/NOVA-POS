@@ -663,7 +663,7 @@ import { usePermissions } from "./composables/usePermissions";
 import { useFiscalMode } from "./composables/useFiscalMode";
 import { useNotifications } from "./composables/useNotifications";
 const { toastMessage, toastType , showToast} = useNotifications();
-import { useInventory } from "./composables/useInventory";
+import { useInventory, resetInventoryCaches } from "./composables/useInventory";
 import { usePosCart } from "./composables/usePosCart";
 import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
@@ -1095,6 +1095,14 @@ watch(fiscalModeEnabled, (enabled) => {
     activeTab.value = "pos";
   }
 });
+
+watch(
+  () => currentUserObj.value?.username,
+  (newName, oldName) => {
+    // 账号变化（退出或换号）时清空内存列表；IndexedDB 由 db.js 按账号隔离。
+    if (oldName && newName !== oldName) resetInventoryCaches();
+  },
+);
 
 watch(
   currentUserObj,

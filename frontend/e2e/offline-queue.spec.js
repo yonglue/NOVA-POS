@@ -91,4 +91,68 @@ test.describe('离线队列 (IndexedDB 底层)', () => {
     expect(result.allLen).toBe(0)
     expect(result.meta).toBeUndefined()
   })
+
+  test('不同登录账号的离线队列与商品缓存互相隔离', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const db = await import('/src/offline/db.js')
+      const setUser = (username, role = 'cashier') => {
+        sessionStorage.setItem(
+          'tostiyk_current_user',
+          JSON.stringify({ username, role, permissions: [] }),
+        )
+      }
+
+      setUser('cashier-a')
+      const nameA = db.getOfflineDBName()
+      await db.clearAll()
+      await db.putOrder({ local_id: 'A-1' })
+      await db.putParts([{ id: 1, name: 'A-ONLY' }])
+
+      setUser('cashier-b')
+      const nameB = db.getOfflineDBName()
+      const bOrdersBefore = (await db.getAllOrders()).length
+      const bPartsBefore = (await db.getAllParts()).length
+      await db.clearAll()
+      await db.putOrder({ local_id: 'B-1' })
+      const bCount = await db.getOrderCount()
+
+      setUser('cashier-a')
+      const aCount = await db.getOrderCount()
+      const aParts = (await db.getAllParts()).length
+
+      return {
+        nameA,
+        nameB,
+        bOrdersBefore,
+        bPartsBefore,
+        bCount,
+        aCount,
+        aParts,
+      }
+    })
+
+    expect(result.nameA).not.toBe(result.nameB)
+    expect(result.bOrdersBefore).toBe(0)
+    expect(result.bPartsBefore).toBe(0)
+    expect(result.bCount).toBe(1)
+    expect(result.aCount).toBe(1)
+    expect(result.aParts).toBe(1)
+
+    // 清理两个账号的库，避免影响后续用例
+    await page.evaluate(async () => {
+      const db = await import('/src/offline/db.js')
+      const setUser = (username, role = 'cashier') => {
+        sessionStorage.setItem(
+          'tostiyk_current_user',
+          JSON.stringify({ username, role, permissions: [] }),
+        )
+      }
+      setUser('cashier-a')
+      await db.clearAll()
+      setUser('cashier-b')
+      await db.clearAll()
+      sessionStorage.removeItem('tostiyk_current_user')
+      await db.closeDB()
+    })
+  })
 })

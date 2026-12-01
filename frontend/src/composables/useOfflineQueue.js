@@ -11,6 +11,7 @@ import {
   deleteOrder,
   putMeta,
   getMeta,
+  getOfflineScope,
 } from "../offline/db";
 import { apiFetch, readApiError } from "../utils/api";
 
@@ -52,10 +53,14 @@ export function useOfflineQueue() {
 
   async function refreshCount() {
     try {
+      const scope = getOfflineScope();
       const orders = await getAllOrders();
+      // 请求期间账号已切换：不要把上一个账号的数量写到当前 UI。
+      if (getOfflineScope() !== scope) return;
       pendingCount.value = orders.length;
       failedCount.value = orders.filter((order) => order.sync_error).length;
       const last = await getMeta("last_sync_at");
+      if (getOfflineScope() !== scope) return;
       if (last && !lastSyncAt.value) lastSyncAt.value = last;
     } catch (e) {
       // 无 IndexedDB 环境（如极端权限）静默失败
@@ -63,9 +68,12 @@ export function useOfflineQueue() {
   }
 
   async function clearFailedOrders() {
+    const scope = getOfflineScope();
     const failedOrders = (await getAllOrders()).filter(
       (order) => order.sync_error,
     );
+    // 账号已切换：不能替另一个账号删除失败单。
+    if (getOfflineScope() !== scope) return 0;
     await Promise.all(
       failedOrders.map((order) => deleteOrder(order.local_id)),
     );
@@ -83,6 +91,7 @@ export function useOfflineQueue() {
   async function flush() {
     if (syncing.value)
       return { attempted: 0, synced: 0, failed: 0, aborted: true };
+    const scope = getOfflineScope();
     syncing.value = true;
     lastError.value = "";
     let attempted = 0,
@@ -91,10 +100,19 @@ export function useOfflineQueue() {
       aborted = false;
     try {
       const all = await getAllOrders();
+      // 队列读取完成前账号已切换：不要用新账号的 token 发送旧账号的队列。
+      if (getOfflineScope() !== scope) {
+        return { attempted: 0, synced: 0, failed: 0, aborted: true };
+      }
       all.sort((a, b) =>
         String(a.enqueued_at || "").localeCompare(String(b.enqueued_at || "")),
       );
       for (const order of all) {
+        if (getOfflineScope() !== scope) {
+          aborted = true;
+          lastError.value = "ACCOUNT_CHANGED";
+          break;
+        }
         if (order.sync_error) continue; // 🌟 跳过已标记失败的坏单
         attempted++;
         try {
@@ -102,6 +120,12 @@ export function useOfflineQueue() {
             method: "POST",
             body: JSON.stringify(order),
           });
+          // 请求期间账号切换：保留该单，等原账号回来再按同一 request_id 重放。
+          if (getOfflineScope() !== scope) {
+            aborted = true;
+            lastError.value = "ACCOUNT_CHANGED";
+            break;
+          }
           if (res.ok) {
             await deleteOrder(order.local_id);
             synced++;
@@ -135,7 +159,7 @@ export function useOfflineQueue() {
           break;
         }
       }
-      if (synced > 0) {
+      if (synced > 0 && getOfflineScope() === scope) {
         lastSyncAt.value = new Date().toISOString();
         try {
           await putMeta("last_sync_at", lastSyncAt.value);
