@@ -37,3 +37,27 @@ def test_reset_admin_wrong_pin(real_auth_client):
     r = real_auth_client.post("/api/auth/reset-admin",
                               json={"security_pin": "definitely-wrong-pin"})
     assert r.status_code == 403
+
+
+def test_reset_named_superadmin_with_new_password(real_auth_client, session):
+    su = AdminUser(username="superadmin",
+                   password_hash=hash_password("old_super_pass"),
+                   role="super_admin", token_version=0)
+    session.add(su); session.commit(); session.refresh(su)
+
+    r = real_auth_client.post("/api/auth/reset-admin",
+        json={
+            "security_pin": MASTER_SECURITY_PIN,
+            "username": "superadmin",
+            "new_password": "new_super_pass",
+        })
+    assert r.status_code == 200, r.text
+
+    session.expire(su)
+    session.refresh(su)
+    assert su.token_version == 1
+
+    r = real_auth_client.post("/api/auth/login",
+        json={"username": "superadmin", "password": "new_super_pass"})
+    assert r.status_code == 200, r.text
+    assert r.json()["role"] == "super_admin"

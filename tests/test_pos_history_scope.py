@@ -130,11 +130,21 @@ def test_refund_requires_pos_refund_before_order_lookup(
     assert "ADMIN" in response.text or "admin" in response.text.lower()
 
 
-def test_audit_view_and_export_share_one_permission(client: TestClient):
+def test_audit_view_and_export_are_super_admin_only(client: TestClient):
     _act_as(Actor("gerente", "manager", ["users:manage"]))
     assert client.get("/api/audit-logs").status_code == 403
     assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 403
 
+    # audit:view 已从前端权限颗粒移除；即使旧账号还带着它，也不能再读审计。
     _act_as(Actor("gerente", "manager", ["audit:view"]))
+    assert client.get("/api/audit-logs").status_code == 403
+    assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 403
+
+    # 普通 admin 也不行，只有 super_admin 角色放行。
+    _act_as(Actor("admin", "admin", ["*"]))
+    assert client.get("/api/audit-logs").status_code == 403
+    assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 403
+
+    _act_as(Actor("superadmin", "super_admin", ["*"]))
     assert client.get("/api/audit-logs").status_code == 200
     assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 200

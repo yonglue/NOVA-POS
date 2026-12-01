@@ -13,6 +13,7 @@
 | 业务用户 / 培训 | `USER_GUIDE.md` |
 | 清库 / 注入数据 | `DATA_TOOLS.md` |
 | 新开对话继续开发 | `NEW_CHAT_PROMPT.md` → `../README.md` |
+| 用 Copilot 做全量审计 | `COPILOT_FULL_AUDIT.md` |
 
 ## 文档索引
 
@@ -41,6 +42,7 @@
 | `NEW_CHAT_PROMPT.md` | 新对话启动提示词 |
 | `API.md` | 接口分组、鉴权与 OpenAPI 入口 |
 | `TECH_BRIEF_FOR_GEMINI.md` | 给外部 AI 的短版技术架构、业务规则与改代码约束 |
+| `COPILOT_FULL_AUDIT.md` | 给 VS Code Copilot 的全量审计手册、主提示词、模块提示词与验收清单 |
 | `samples/iva-2026-10-11/` | 独立验收库的 IVA/台账演示导出；不写入正式账套 |
 
 ## 单一事实源

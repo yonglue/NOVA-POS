@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（收款自适应、标签预设、superadmin 审计门禁）
+- **收款面板** `PosPaymentPanel` 的 `Total a cobrar` 按容器宽度逐级缩字号（ResizeObserver + 实测溢出），切换 USD/Bs 仍自适应；`Cobrar` 按钮改用新增的 `AppButton size="xl"`（48px 高、字号更大）。
+- **价格标签** `PartLabelModal` 支持竖版 `30×50 / 40×60 / 50×70` 三种预设，默认 `40×60`；80mm 热敏单张居中，A4 按预设自动排格（6×5 / 4×4 / 3×3）；条码 SVG 限制最大宽度，无条码时名称居中铺满标签。
+- **账号与审计** 创建 `superadmin` 管理员；本机 `admin` 角色降为 `admin`。`/api/audit-logs` 与 `/api/export/audit-logs` 改为 `require_super_admin`，普通 admin 和旧 `audit:view` 全部 403；前端 Auditoría 继续只按 `super_admin` 显示。
+- **忘记密码** `/api/auth/reset-admin` 新增可选 `username` / `new_password`，可在登录页指定管理员账号并用安全 PIN 重置；默认仍重置 `admin`。
+- **文档** 新增 `docs/COPILOT_FULL_AUDIT.md`（VS Code Copilot 全量审计手册）。
+- **验证** 后端回归、前端 build 与审计/重置专项测试通过。
+
 ## 2026-12-01（权限第三刀：税控队列/文档、报价单下载、客户账本）
 - **税控** `/api/fiscal/pending-invoices`、`/api/fiscal/documents` 默认按 `Order.operator` 收口；`sales:history_all` / `fiscal:manage` 才看全店；无 `clients:pii` 时 `client_rif` 置空。补开票、待开票申请、文档重试都校验订单归属；串口探测改 `fiscal:manage`。
 - **报价单** `/api/quotations/download/{id}`、`/api/quotation/pdf/download`、`/api/quotation/image/download` 按订单/报价单 operator 校验；`sales:history_all` / `quotations:export` 才跨人。删除无单号时返回最新 PDF 的兜底；`mark-converted` 校验归属。

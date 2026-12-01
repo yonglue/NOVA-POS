@@ -1,6 +1,6 @@
 <!-- src/components/pos/PosPaymentPanel.vue -->
 <script setup>
-import { computed, ref, onMounted, nextTick } from "vue";
+import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import {
   Banknote,
   CreditCard,
@@ -83,6 +83,41 @@ const canCheckout = computed(
     !props.isProcessingCheckout,
 );
 
+// 金额位数会随币种/汇率变化，超长时逐级缩小字号，避免穿出左栏。
+const totalAmountText = computed(() =>
+  formatMoney(
+    props.primaryCurrency === "USD" ? props.totalUsd : props.totalUsd * (Number(props.bcvRate) || 0),
+    { withSymbol: false },
+  ),
+);
+const totalAmountRef = ref(null);
+const totalAmountStyle = ref({});
+let totalAmountFrame = 0;
+let totalAmountObserver = null;
+
+const fitTotalAmount = () => {
+  if (totalAmountFrame) cancelAnimationFrame(totalAmountFrame);
+  totalAmountFrame = requestAnimationFrame(() => {
+    const el = totalAmountRef.value;
+    if (!el) return;
+    el.style.fontSize = "";
+    const baseSize = Number.parseFloat(window.getComputedStyle(el).fontSize) || 48;
+    let size = baseSize;
+    const available = el.clientWidth;
+    if (available > 0) {
+      while (size > 18 && el.scrollWidth > available + 1) {
+        size -= 2;
+        el.style.fontSize = `${size}px`;
+      }
+    }
+    totalAmountStyle.value = { fontSize: `${size}px` };
+  });
+};
+
+watch([totalAmountText, () => props.totalUsd, () => props.bcvRate], () =>
+  nextTick(fitTotalAmount),
+);
+
 const cardPosInputRef = ref(null);
 const pagoMovilInputRef = ref(null);
 const cashBsInputRef = ref(null);
@@ -94,7 +129,18 @@ onMounted(() => {
   nextTick(() => {
     // Supermarket default is cash; card/transfer stay one Alt+number away.
     cashUsdInputRef.value?.focus();
+    fitTotalAmount();
+    if (totalAmountRef.value && typeof ResizeObserver !== "undefined") {
+      totalAmountObserver = new ResizeObserver(() => fitTotalAmount());
+      totalAmountObserver.observe(totalAmountRef.value);
+    }
   });
+});
+
+onBeforeUnmount(() => {
+  if (totalAmountFrame) cancelAnimationFrame(totalAmountFrame);
+  totalAmountObserver?.disconnect();
+  totalAmountObserver = null;
 });
 
 defineExpose({
@@ -288,11 +334,13 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             </span>
           </div>
           <div
-            class="flex min-h-[92px] items-center whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl xl:text-8xl"
+            ref="totalAmountRef"
+            :style="totalAmountStyle"
+            class="flex min-h-[92px] max-w-full items-center overflow-hidden whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl xl:text-8xl"
           >
-            {{ formatMoney(primaryCurrency === "USD" ? totalUsd : totalUsd * (Number(bcvRate) || 0), { withSymbol: false }) }}
+            {{ totalAmountText }}
           </div>
-          <div class="mt-2 whitespace-nowrap font-mono text-xs font-bold text-muted">
+          <div class="mt-2 max-w-full truncate whitespace-nowrap font-mono text-xs font-bold text-muted">
             {{ primaryCurrency === "USD"
               ? `Bs ${formatMoney(totalUsd * (Number(bcvRate) || 0), { withSymbol: false })}`
               : `$ ${formatMoney(totalUsd, { withSymbol: false })}` }}
@@ -478,7 +526,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
       <AppButton
         data-testid="pos-checkout-btn"
         variant="success"
-        size="lg"
+        size="xl"
         write-action
         block
         :loading="isProcessingCheckout"

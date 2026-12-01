@@ -29,6 +29,8 @@ class LoginPayload(BaseModel):
 
 class ResetPasswordPayload(BaseModel):
     security_pin: str
+    username: Optional[str] = None
+    new_password: Optional[str] = None
 
 
 class CreateStaffPayload(BaseModel):

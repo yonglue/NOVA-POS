@@ -18,12 +18,12 @@ const props = defineProps({
     validator: (v) =>
       ["primary", "secondary", "ghost", "danger", "danger-soft", "success", "wholesale", "link"].includes(v),
   },
-  // 尺寸：与输入框基线对齐（sm 28 / md 34 / lg 40）
+  // 尺寸：与输入框基线对齐（sm 28 / md 34 / lg 40 / xl 48）
   size: {
     type: String,
     default: "md",
-    // xs(24) 专供表格行内操作，sm(28) / md(34) / lg(40) 为常规尺寸
-    validator: (v) => ["xs", "sm", "md", "lg"].includes(v),
+    // xs(24) 专供表格行内操作，sm(28) / md(34) / lg(40) 为常规尺寸，xl 用于收银确认等强操作
+    validator: (v) => ["xs", "sm", "md", "lg", "xl"].includes(v),
   },
   icon: { type: [Object, Function], default: null },
   iconRight: { type: [Object, Function], default: null },
@@ -56,6 +56,7 @@ const SIZE_CLASS = {
   sm: "h-7 gap-1.5 text-xs font-semibold",
   md: "h-[34px] gap-2 text-[13px] font-semibold",
   lg: "h-10 gap-2 text-sm font-bold",
+  xl: "h-12 gap-2.5 text-base font-black sm:text-lg",
 };
 
 const PADDING_CLASS = {
@@ -63,6 +64,7 @@ const PADDING_CLASS = {
   sm: "px-2.5",
   md: "px-3.5",
   lg: "px-5",
+  xl: "px-6",
 };
 
 const ICON_ONLY_CLASS = {
@@ -70,9 +72,10 @@ const ICON_ONLY_CLASS = {
   sm: "w-7",
   md: "w-[34px]",
   lg: "w-10",
+  xl: "w-12",
 };
 
-const ICON_SIZE = { xs: 14, sm: 14, md: 16, lg: 18 };
+const ICON_SIZE = { xs: 14, sm: 14, md: 16, lg: 18, xl: 20 };
 
 const classes = computed(() => {
   const size = props.size;

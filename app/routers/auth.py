@@ -167,18 +167,25 @@ def reset_admin_password(
 
     reset_pin_limiter.reset(rate_key)
 
-    user = session.exec(select(AdminUser).where(AdminUser.username == DEFAULT_ADMIN_USERNAME)).first()
-    default_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
+    # 允许只重置指定管理员（例如 superadmin），不传时保持旧行为重置默认 admin。
+    target_username = (payload.username or DEFAULT_ADMIN_USERNAME).strip() or DEFAULT_ADMIN_USERNAME
+    next_password = payload.new_password or DEFAULT_ADMIN_PASSWORD
+    if len(next_password) < 8:
+        raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
+
+    user = session.exec(select(AdminUser).where(AdminUser.username == target_username)).first()
     if user:
-        user.password_hash = default_hash
+        user.password_hash = hash_password(next_password)
         user.token_version = (getattr(user, "token_version", 0) or 0) + 1
         session.add(user)
-    else:
+    elif target_username == DEFAULT_ADMIN_USERNAME:
         session.add(AdminUser(
             username=DEFAULT_ADMIN_USERNAME,
-            password_hash=default_hash,
+            password_hash=hash_password(next_password),
             role="super_admin",
         ))
+    else:
+        raise HTTPException(status_code=404, detail=t("USER_NOT_FOUND"))
     session.commit()
     return {"status": "success", "message": "Contraseña restablecida correctamente"}
 

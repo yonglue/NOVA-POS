@@ -25,6 +25,8 @@ function render() {
   const format = isValidEan13(props.value) ? "EAN13" : props.fallbackFormat;
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.style.maxWidth = "100%";
+  svg.style.height = "auto";
   svgContainer.value.appendChild(svg);
   try {
     JsBarcode(svg, props.value, {

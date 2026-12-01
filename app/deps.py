@@ -133,6 +133,13 @@ def require_admin(actor: Actor = Depends(get_current_actor)) -> Actor:
     return actor
 
 
+def require_super_admin(actor: Actor = Depends(get_current_actor)) -> Actor:
+    """仅超级管理员可访问；普通 admin 也不行，用于审计日志等敏感入口。"""
+    if actor.role != "super_admin":
+        raise HTTPException(status_code=403, detail=t("AUTH_FORBIDDEN"))
+    return actor
+
+
 class RequirePermission:
     """细粒度权限校验依赖类。"""
     def __init__(self, required_permission: str):

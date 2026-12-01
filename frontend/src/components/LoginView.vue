@@ -222,9 +222,19 @@
       @update:visible="resetModalVisible = $event"
     >
       <p class="text-xs text-muted leading-relaxed">
-        {{ $tv('Ingresa el PIN de seguridad para restablecer la contraseña del usuario') }}
-        <strong class="text-primary">"admin"</strong>.
+        {{ $tv("Ingrese el usuario administrador y el PIN de seguridad para restablecer la contraseña.") }}
       </p>
+
+      <div>
+        <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('Usuario administrador') }}</label>
+        <input
+          v-model="resetUsername"
+          type="text"
+          autocomplete="username"
+          placeholder="admin / superadmin"
+          class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
+        />
+      </div>
 
       <div>
         <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('PIN de Seguridad') }}</label>
@@ -233,6 +243,18 @@
           type="password"
           autocomplete="current-password"
           placeholder="••••••••"
+          @keydown.enter="submitResetPassword"
+          class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
+        />
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-bold text-muted uppercase tracking-wider mb-2">{{ $tv('Nueva contraseña (opcional)') }}</label>
+        <input
+          v-model="resetNewPassword"
+          type="password"
+          autocomplete="new-password"
+          :placeholder="$tv('Si se deja vacío se usa la contraseña por defecto')"
           @keydown.enter="submitResetPassword"
           class="w-full h-[34px] bg-surface-raised border border-line rounded-md px-3 text-sm outline-none focus:border-accent"
         />
@@ -283,6 +305,8 @@ const {
   initializeSystem,
   resetModalVisible,
   resetPinInput,
+  resetUsername,
+  resetNewPassword,
   resetMessage,
   isSubmittingReset,
   openResetModal,

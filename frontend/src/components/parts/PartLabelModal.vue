@@ -8,12 +8,79 @@ import { formatMoney, formatBs, formatNumber } from "../../utils/money";
 import { isValidEan13 } from "../../utils/barcode";
 import { useInventory } from "../../composables/useInventory";
 
-// 价格标签采用竖版 30 × 50 mm；80mm 热敏纸居中打印一张。
-const LABEL_W_MM = 30;
-const LABEL_H_MM = 50;
-const A4_COLS = 6;
-const A4_ROWS = 5;
-const A4_PER_SHEET = A4_COLS * A4_ROWS;
+// 竖版价格标签预设；80mm 热敏纸每次居中打印一张，A4 按当前预设自动排格。
+const LABEL_PRESETS = [
+  {
+    id: "compact",
+    label: "30 × 50",
+    w: 30,
+    h: 50,
+    padding: 1.5,
+    nameSize: 7.2,
+    nameLines: 2,
+    nameHeight: 9,
+    barcodeMaxH: 11,
+    oemSize: 5.8,
+    priceSize: 10.6,
+    typeSize: 5.4,
+    a4Cols: 6,
+    a4Rows: 5,
+    gapX: 2.8,
+    gapY: 3,
+    previewBarcodeH: 22,
+    previewBarcodeW: 0.8,
+  },
+  {
+    id: "standard",
+    label: "40 × 60",
+    w: 40,
+    h: 60,
+    padding: 2,
+    nameSize: 8.6,
+    nameLines: 3,
+    nameHeight: 12,
+    barcodeMaxH: 14,
+    oemSize: 6.6,
+    priceSize: 13,
+    typeSize: 6,
+    a4Cols: 4,
+    a4Rows: 4,
+    gapX: 6,
+    gapY: 6,
+    previewBarcodeH: 28,
+    previewBarcodeW: 1.0,
+  },
+  {
+    id: "large",
+    label: "50 × 70",
+    w: 50,
+    h: 70,
+    padding: 2.2,
+    nameSize: 9.6,
+    nameLines: 3,
+    nameHeight: 15,
+    barcodeMaxH: 17,
+    oemSize: 7.2,
+    priceSize: 15,
+    typeSize: 6.6,
+    a4Cols: 3,
+    a4Rows: 3,
+    gapX: 6,
+    gapY: 6,
+    previewBarcodeH: 34,
+    previewBarcodeW: 1.15,
+  },
+];
+
+const labelPreset = ref("standard");
+const activeLabelPreset = computed(
+  () => LABEL_PRESETS.find((item) => item.id === labelPreset.value) || LABEL_PRESETS[1],
+);
+const LABEL_W_MM = computed(() => activeLabelPreset.value.w);
+const LABEL_H_MM = computed(() => activeLabelPreset.value.h);
+const A4_COLS = computed(() => activeLabelPreset.value.a4Cols);
+const A4_ROWS = computed(() => activeLabelPreset.value.a4Rows);
+const A4_PER_SHEET = computed(() => A4_COLS.value * A4_ROWS.value);
 
 const visible = ref(false);
 const parts = ref([]);
@@ -59,7 +126,7 @@ const totalLabels = computed(() => parts.value.length * copies.value);
 const a4Pages = computed(() => {
   const offset = Math.max(0, Number(startCell.value) - 1);
   const slots = offset + totalLabels.value;
-  return Math.max(1, Math.ceil(slots / A4_PER_SHEET));
+  return Math.max(1, Math.ceil(slots / A4_PER_SHEET.value));
 });
 const thermalPages = computed(() => Math.max(1, totalLabels.value));
 const totalPages = computed(() => (mode.value === "a4" ? a4Pages.value : thermalPages.value));
@@ -73,7 +140,11 @@ watch(copies, (value) => {
 watch(startCell, (value) => {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 1) startCell.value = 1;
-  if (n > A4_PER_SHEET) startCell.value = A4_PER_SHEET;
+  if (n > A4_PER_SHEET.value) startCell.value = A4_PER_SHEET.value;
+});
+
+watch(labelPreset, () => {
+  startCell.value = 1;
 });
 
 const priceFor = (part) => {
@@ -111,10 +182,10 @@ const flatLabels = computed(() => {
 });
 
 const a4Slots = computed(() => {
-  const slots = Array(A4_PER_SHEET).fill(null);
+  const slots = Array(A4_PER_SHEET.value).fill(null);
   const offset = Math.max(0, Number(startCell.value) - 1);
   let cursor = 0;
-  for (let i = offset; i < A4_PER_SHEET && cursor < flatLabels.value.length; i += 1) {
+  for (let i = offset; i < A4_PER_SHEET.value && cursor < flatLabels.value.length; i += 1) {
     slots[i] = flatLabels.value[cursor];
     cursor += 1;
   }
@@ -153,7 +224,7 @@ const escapeHtml = (value) =>
 const labelHtml = (part, options = {}) => {
   const price = displayPrice(part);
   const barcode = showBarcode.value ? barcodeMarkup(part, options.barcode) : "";
-  return `<div class="label">
+  return `<div class="label${barcode ? "" : " no-barcode"}">
     ${showName.value ? `<div class="name">${escapeHtml(part?.name || part?.oem || "")}</div>` : ""}
     ${barcode ? `<div class="barcode">${barcode}</div>` : ""}
     <div class="foot">
@@ -168,30 +239,33 @@ const labelHtml = (part, options = {}) => {
 };
 
 const buildPrintDocument = () => {
+  const preset = activeLabelPreset.value;
+  const barcodeBaseWidth = preset.w >= 50 ? 1.2 : preset.w >= 40 ? 1.05 : 1.0;
   const commonCss = `
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     html, body { margin: 0; padding: 0; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; }
-    .label { width: ${LABEL_W_MM}mm; height: ${LABEL_H_MM}mm; padding: 1.7mm; overflow: hidden; border: 0.2mm solid #111; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; background: #fff; }
-    .name { font-size: 7.2pt; font-weight: 800; line-height: 1.1; text-align: center; height: 7.6mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-    .barcode { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0.5mm 0; }
-    .barcode svg { max-width: 46mm; max-height: 10.5mm; width: auto; height: auto; }
-    .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 1mm; min-height: 6mm; }
-    .oem { font-size: 6pt; font-family: "Courier New", monospace; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 20mm; }
+    .label { width: ${preset.w}mm; height: ${preset.h}mm; padding: ${preset.padding}mm; overflow: hidden; border: 0.2mm solid #111; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; background: #fff; }
+    .name { font-size: ${preset.nameSize}pt; font-weight: 800; line-height: 1.1; text-align: center; height: ${preset.nameHeight}mm; overflow: hidden; display: -webkit-box; -webkit-line-clamp: ${preset.nameLines}; -webkit-box-orient: vertical; }
+    .label.no-barcode .name { flex: 1; height: auto; display: flex; align-items: center; justify-content: center; padding: 1mm 0; -webkit-line-clamp: unset; }
+    .barcode { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0.6mm 0; }
+    .barcode svg { max-width: 100%; max-height: ${preset.barcodeMaxH}mm; width: auto; height: auto; display: block; }
+    .foot { display: flex; flex-direction: column; align-items: stretch; gap: 0.8mm; flex-shrink: 0; }
+    .oem { font-size: ${preset.oemSize}pt; font-family: "Courier New", monospace; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     .price { margin-left: auto; text-align: right; line-height: 1; white-space: nowrap; }
-    .ptype { display: block; font-size: 5.4pt; font-weight: 800; letter-spacing: 0.04em; color: #444; }
-    .main { display: block; font-size: 10.6pt; font-weight: 900; }
-    .secondary { display: block; font-size: 6.7pt; font-weight: 700; margin-top: 0.3mm; }
+    .ptype { display: block; font-size: ${preset.typeSize}pt; font-weight: 800; letter-spacing: 0.04em; color: #444; }
+    .main { display: block; font-size: ${preset.priceSize}pt; font-weight: 900; }
+    .secondary { display: block; font-size: ${Math.max(6, preset.oemSize)}pt; font-weight: 700; margin-top: 0.3mm; }
   `;
 
   if (mode.value === "thermal") {
     return `<!doctype html><html><head><meta charset="utf-8"><title>Etiquetas 80mm</title>
       <style>
-        @page { size: 80mm ${LABEL_H_MM}mm; margin: 0; }
+        @page { size: 80mm ${preset.h}mm; margin: 0; }
         ${commonCss}
-        .page { width: 80mm; height: ${LABEL_H_MM}mm; display: flex; align-items: center; justify-content: center; page-break-after: always; overflow: hidden; }
+        .page { width: 80mm; height: ${preset.h}mm; display: flex; align-items: center; justify-content: center; page-break-after: always; overflow: hidden; }
         .page:last-child { page-break-after: auto; }
       </style></head><body>
-      ${(flatLabels.value.length ? flatLabels.value : [null]).map((part) => `<div class="page">${part ? labelHtml(part, { barcode: { height: 30, width: 1.0, fontSize: 7 } }) : ""}</div>`).join("")}
+      ${(flatLabels.value.length ? flatLabels.value : [null]).map((part) => `<div class="page">${part ? labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 3.2), width: barcodeBaseWidth, fontSize: 7 } }) : ""}</div>`).join("")}
       </body></html>`;
   }
 
@@ -201,9 +275,9 @@ const buildPrintDocument = () => {
   let cursor = 0;
   let pageIndex = 0;
   do {
-    const slots = Array(A4_PER_SHEET).fill(null);
+    const slots = Array(A4_PER_SHEET.value).fill(null);
     let slot = pageIndex === 0 ? offset : 0;
-    while (slot < A4_PER_SHEET && cursor < labels.length) {
+    while (slot < A4_PER_SHEET.value && cursor < labels.length) {
       slots[slot] = labels[cursor];
       slot += 1;
       cursor += 1;
@@ -216,12 +290,12 @@ const buildPrintDocument = () => {
     <style>
       @page { size: A4; margin: 8mm; }
       ${commonCss}
-      .sheet { width: 194mm; height: 281mm; display: grid; grid-template-columns: repeat(${A4_COLS}, ${LABEL_W_MM}mm); grid-template-rows: repeat(${A4_ROWS}, ${LABEL_H_MM}mm); gap: 3mm 2.8mm; align-content: start; page-break-after: always; }
+      .sheet { width: 194mm; height: 281mm; display: grid; grid-template-columns: repeat(${preset.a4Cols}, ${preset.w}mm); grid-template-rows: repeat(${preset.a4Rows}, ${preset.h}mm); gap: ${preset.gapY}mm ${preset.gapX}mm; align-content: start; page-break-after: always; }
       .sheet:last-child { page-break-after: auto; }
-      .slot { width: ${LABEL_W_MM}mm; height: ${LABEL_H_MM}mm; overflow: hidden; }
+      .slot { width: ${preset.w}mm; height: ${preset.h}mm; overflow: hidden; }
       .slot .label { border: 0; }
     </style></head><body>
-    ${pages.map((slots) => `<div class="sheet">${slots.map((part) => `<div class="slot">${part ? labelHtml(part, { barcode: { height: 28, width: 0.95, fontSize: 6.2 } }) : ""}</div>`).join("")}</div>`).join("")}
+    ${pages.map((slots) => `<div class="sheet">${slots.map((part) => `<div class="slot">${part ? labelHtml(part, { barcode: { height: Math.round(preset.barcodeMaxH * 2.8), width: barcodeBaseWidth * 0.92, fontSize: 6.2 } }) : ""}</div>`).join("")}</div>`).join("")}
     </body></html>`;
 };
 
@@ -289,8 +363,25 @@ defineExpose({ open, close });
                 <button type="button" class="rounded-xl border px-3 py-3 text-left transition-colors" :class="mode === 'a4' ? 'border-accent bg-accent/5 text-accent' : 'border-line bg-surface text-secondary hover:border-accent/50'" @click="mode = 'a4'">
                   <FileText :size="18" />
                   <span class="mt-1 block text-xs font-black">A4</span>
-                  <span class="block text-[10px] font-medium opacity-75">{{ $tv("Hoja 6 × 5") }}</span>
+                  <span class="block text-[10px] font-medium opacity-75">Hoja {{ A4_COLS }} × {{ A4_ROWS }}</span>
                 </button>
+              </div>
+
+              <div class="mt-3">
+                <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Tamaño de etiqueta") }}</p>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button
+                    v-for="preset in LABEL_PRESETS"
+                    :key="preset.id"
+                    type="button"
+                    class="rounded-lg border px-2 py-2 text-center transition-colors"
+                    :class="labelPreset === preset.id ? 'border-accent bg-accent/5 text-accent' : 'border-line bg-surface text-secondary hover:border-accent/50'"
+                    @click="labelPreset = preset.id"
+                  >
+                    <span class="block text-[10px] font-black">{{ preset.label }}</span>
+                    <span class="block text-[9px] font-medium opacity-70">mm</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -343,37 +434,67 @@ defineExpose({ open, close });
 
           <main class="min-h-[320px] overflow-auto bg-surface-raised p-4 sm:p-6">
             <div v-if="mode === 'thermal'" class="flex flex-col items-center justify-center gap-4">
-              <div class="rounded-xl bg-surface shadow-md" style="width: 30mm; height: 50mm; padding: 1.5mm; display: flex; flex-direction: column; justify-content: space-between">
-                <div class="line-clamp-3 h-[10.5mm] text-center text-[8px] font-extrabold leading-tight text-primary">{{ parts[0]?.name || "—" }}</div>
-                <div class="flex min-h-0 flex-1 items-center justify-center">
-                  <BarcodeSvg v-if="showBarcode && parts[0]?.barcode" :value="parts[0].barcode" :height="30" :width="1.0" :font-size="7" fallback-format="CODE128" />
+              <div
+                class="rounded-xl bg-surface shadow-md"
+                :style="{
+                  width: `${LABEL_W_MM}mm`,
+                  height: `${LABEL_H_MM}mm`,
+                  padding: `${activeLabelPreset.padding}mm`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                }"
+              >
+                <div
+                  class="overflow-hidden text-center font-extrabold leading-tight text-primary"
+                  :style="{
+                    fontSize: `${activeLabelPreset.nameSize}pt`,
+                    height: showBarcode && parts[0]?.barcode ? `${activeLabelPreset.nameHeight}mm` : 'auto',
+                    display: showBarcode && parts[0]?.barcode ? '-webkit-box' : 'flex',
+                    alignItems: showBarcode && parts[0]?.barcode ? 'initial' : 'center',
+                    justifyContent: showBarcode && parts[0]?.barcode ? 'initial' : 'center',
+                    flex: showBarcode && parts[0]?.barcode ? '0 0 auto' : '1 1 auto',
+                    WebkitBoxOrient: 'vertical',
+                    WebkitLineClamp: showBarcode && parts[0]?.barcode ? activeLabelPreset.nameLines : 'unset',
+                  }"
+                >{{ parts[0]?.name || "—" }}</div>
+                <div v-if="showBarcode && parts[0]?.barcode" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                  <BarcodeSvg v-if="showBarcode && parts[0]?.barcode" :value="parts[0].barcode" :height="activeLabelPreset.previewBarcodeH" :width="activeLabelPreset.previewBarcodeW" :font-size="7" fallback-format="CODE128" />
                 </div>
-                <div class="flex min-h-[9mm] flex-col gap-0.5">
-                  <span v-if="showOem" class="truncate font-mono text-[7px] text-muted">{{ parts[0]?.oem || parts[0]?.barcode }}</span>
-                  <div class="text-right leading-none">
-                    <span v-if="showPriceType" class="block text-[7px] font-black tracking-wide text-muted">{{ typeLabel }}</span>
-                    <span class="block text-[15px] font-black text-primary">{{ displayPrice(parts[0] || {}).primary }}</span>
-                    <span v-if="displayPrice(parts[0] || {}).secondary" class="mt-0.5 block text-[9px] font-bold text-secondary">{{ displayPrice(parts[0] || {}).secondary }}</span>
+                <div class="flex flex-col gap-0.5 leading-none">
+                  <span v-if="showOem" class="truncate font-mono text-muted" :style="{ fontSize: `${activeLabelPreset.oemSize}pt` }">{{ parts[0]?.oem || parts[0]?.barcode }}</span>
+                  <div class="text-right">
+                    <span v-if="showPriceType" class="block font-black tracking-wide text-muted" :style="{ fontSize: `${activeLabelPreset.typeSize}pt` }">{{ typeLabel }}</span>
+                    <span class="block font-black text-primary" :style="{ fontSize: `${activeLabelPreset.priceSize}pt` }">{{ displayPrice(parts[0] || {}).primary }}</span>
+                    <span v-if="displayPrice(parts[0] || {}).secondary" class="mt-0.5 block font-bold text-secondary" :style="{ fontSize: `${Math.max(6, activeLabelPreset.oemSize)}pt` }">{{ displayPrice(parts[0] || {}).secondary }}</span>
                   </div>
                 </div>
               </div>
-              <p class="text-[11px] font-medium text-muted">{{ $tv("Vista previa de la primera etiqueta") }} · 30 × 50 mm</p>
+              <p class="text-[11px] font-medium text-muted">{{ $tv("Vista previa de la primera etiqueta") }} · {{ LABEL_W_MM }} × {{ LABEL_H_MM }} mm</p>
             </div>
 
             <div v-else class="mx-auto max-w-[720px]">
               <div class="rounded-lg bg-white p-[3.8%] shadow-lg" style="aspect-ratio: 210 / 297">
-                <div class="grid h-full w-full grid-cols-6 grid-rows-5 gap-x-[3%] gap-y-[1.5%]">
+                <div
+                  class="grid h-full w-full"
+                  :style="{
+                    gridTemplateColumns: `repeat(${A4_COLS}, minmax(0, 1fr))`,
+                    gridTemplateRows: `repeat(${A4_ROWS}, minmax(0, 1fr))`,
+                    columnGap: `${activeLabelPreset.gapX}mm`,
+                    rowGap: `${activeLabelPreset.gapY}mm`,
+                  }"
+                >
                   <div v-for="(part, index) in a4Slots" :key="index" class="flex min-h-0 flex-col justify-between overflow-hidden border border-dashed border-line/80 bg-white p-1.5 text-primary">
                     <template v-if="part">
-                      <div v-if="showName" class="line-clamp-2 text-center text-[8px] font-extrabold leading-tight">{{ part.name }}</div>
-                      <div class="flex min-h-0 flex-1 items-center justify-center">
-                        <BarcodeSvg v-if="showBarcode && part.barcode" :value="part.barcode" :height="14" :width="0.75" :font-size="5" fallback-format="CODE128" />
+                      <div v-if="showName" class="overflow-hidden text-center font-extrabold leading-tight" :style="{ fontSize: `${Math.max(6, activeLabelPreset.nameSize - 1.4)}pt`, WebkitLineClamp: showBarcode && part.barcode ? activeLabelPreset.nameLines : 'unset', flex: showBarcode && part.barcode ? '0 0 auto' : '1 1 auto', display: showBarcode && part.barcode ? '-webkit-box' : 'flex', alignItems: showBarcode && part.barcode ? 'initial' : 'center', justifyContent: showBarcode && part.barcode ? 'initial' : 'center' }">{{ part.name }}</div>
+                      <div v-if="showBarcode && part.barcode" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                        <BarcodeSvg v-if="showBarcode && part.barcode" :value="part.barcode" :height="Math.round(activeLabelPreset.previewBarcodeH * 0.55)" :width="activeLabelPreset.previewBarcodeW * 0.8" :font-size="5" fallback-format="CODE128" />
                       </div>
                       <div class="flex flex-col gap-0.5 leading-none">
-                        <span v-if="showOem" class="truncate font-mono text-[6px] text-muted">{{ part.oem || part.barcode }}</span>
+                        <span v-if="showOem" class="truncate font-mono text-muted" :style="{ fontSize: `${Math.max(5.6, activeLabelPreset.oemSize - 0.6)}pt` }">{{ part.oem || part.barcode }}</span>
                         <div class="text-right">
-                          <span v-if="showPriceType" class="block text-[6px] font-black text-muted">{{ typeLabel }}</span>
-                          <span class="block text-[9px] font-black">{{ displayPrice(part).primary }}</span>
+                          <span v-if="showPriceType" class="block font-black text-muted" :style="{ fontSize: `${Math.max(5.6, activeLabelPreset.typeSize)}pt` }">{{ typeLabel }}</span>
+                          <span class="block font-black" :style="{ fontSize: `${Math.max(7, activeLabelPreset.priceSize - 3.2)}pt` }">{{ displayPrice(part).primary }}</span>
                         </div>
                       </div>
                     </template>
@@ -381,7 +502,7 @@ defineExpose({ open, close });
                   </div>
                 </div>
               </div>
-              <p class="mt-2 text-center text-[11px] font-medium text-muted">{{ $tv("Vista previa de la primera hoja") }} · A4 6 × 5</p>
+              <p class="mt-2 text-center text-[11px] font-medium text-muted">{{ $tv("Vista previa de la primera hoja") }} · A4 {{ A4_COLS }} × {{ A4_ROWS }} · {{ LABEL_W_MM }} × {{ LABEL_H_MM }} mm</p>
             </div>
           </main>
         </div>

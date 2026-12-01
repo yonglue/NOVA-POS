@@ -142,3 +142,10 @@
 6. 再决定是否拆 manager 角色；这一步影响面最大，最后做。
 
 审计后已执行第一刀（税控）与第二刀（销售历史/PII/退款/审计/Dashboard）；P2 的前端缓存与移动报表响应式已同步处理。
+
+## 2026-12-01 更新：Auditoría 只对 super_admin
+
+- 后端 `GET /api/audit-logs` 与 `GET /api/export/audit-logs` 已改为 `require_super_admin`；普通 `admin`、manager 和仍带 `audit:view` 的历史账号统一 403。
+- 前端 `Sidebar.vue` / `App.vue` 继续按 `role === "super_admin"` 隐藏入口；`UsersView` 与 manager 模板已移除 `audit:view` 权限颗粒。
+- 本机数据库已创建 `superadmin` 账号，并把 `admin` 的角色从 `super_admin` 降为 `admin`。部署到其他环境时需要同步角色，否则库里角色仍是 `super_admin` 的 admin 仍会被放行。
+- 忘记密码：`POST /api/auth/reset-admin` 支持可选 `username` 与 `new_password`，用安全 PIN 可重置指定管理员；默认仍重置 `admin`。
