@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（FISCAL 资料：HKA V8.3、SRP-350 双铭牌机、HKA 集成 DLL）
+- **新机识别** 照片确认同一机体两张铭牌：原厂 `BIXOLON SRP-350plusCOG`（S/N `HKMV8KA13030459`）与 The Factory HKA 税控铭牌（Modelo `SRP-350`，税控序列号 `8008032001`，SENIAT 注册号 `Z1B8032001`）。税控身份以 HKA 铭牌为准，不能拿原厂 S/N 当税控序列。
+- **接口** HKA SRP-350 手册确认 PC 通信是 RJ11 6P RS232，不是以太网；背面三口为 PC RS232 / Display RS232 / 钱箱。普通 RJ45 网线不可用，需要 RJ11→DB9 母串口线 + USB 转 RS232。串口参数 9600 / 8 / 偶校验 / 1，RTS/CTS。
+- **协议基线** 找到并采用《The Factory HKA Manual de Protocolos y Comandos V8.3（Venezuela，2017-03）》作为主基线；V8.3 明确支持 `HKA-80`、`SRP-350`、`SRP-812`、`HKA-112`，含 S1/S2/S2E/S21/S22/S23/S3/S4/S5/S8E/S8P/SV 与发票/贷项/借记/非税文档命令。HKA80 与 SRP-350 支付方式编号不同，不能互相套用。
+- **集成资料** 上传包补齐 `tfhkaif.dll`、`tfhkaif_rs232.dll`、`autoFI.exe`；`tfhkaif_rs232` 是串口版本，导出 `OpenPort/ClosePort/GetFpProperty/SetFpProperty/CheckDrawer`。`BemaFI32` 是 Bematech/Yanco，`WINFIS32` 是另一协议家族，`upgrade.rar` 的 `vmax3fpi` 是 VMAX 路径，均不作为 HKA 主驱动。`xFIinf.inf` 上传内容无效。
+- **文档** 以上细节已写入 `docs/FISCAL_PROTOCOLS.md`：新机身份、接口/线序、V8.3 基线、机型差异、DLL 清单、接机只读顺序。
+- **边界** 本轮只做资料收口，不写代码、不接真机。HKA80 仍受 `FUNCIONALIDAD LIMITADA` 限制；新机尚未做只读探测，不能宣称已可合法开票。
+
 ## 2026-11-30（价格标签：80 mm + A4 双输出）
 - **标签模型** `PartLabelModal` 从「50×30 mm 固定零售价」重写为统一样板：支持 `Detal / Mayor / Especial` 三档价格、`USD / Bs / USD+Bs`、每商品份数、名称/条码/OEM/价格类型开关；`Mayor`、`Especial` 未配置时仍回退 `price`，不伪造价格。
 - **两种排版** `80 mm` 用单张 `80×30 mm` 页面、标签居中；`A4` 用 `3×8 / 50×30 mm` 标签纸，支持起始格留空、多页和批量。两者使用独立 HTML/`@page`，不复用全站打印 CSS。

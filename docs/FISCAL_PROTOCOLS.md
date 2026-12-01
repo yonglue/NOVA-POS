@@ -1,7 +1,7 @@
 # FISCAL PROTOCOLS — 多品牌税控协议基线
 
 最后核对：2026-11-30
-状态：HKA80 原始协议驱动已接入 `FiscalService`（S1/X 真机通过）；开票被机器 FUNCIONALIDAD LIMITADA 拦截，待解锁后真机验收
+状态：HKA80 原始协议驱动已接入 `FiscalService`（S1/X 真机通过）；开票被机器 FUNCIONALIDAD LIMITADA 拦截，待解锁后真机验收。HKA/Bixolon SRP-350 双铭牌机资料与协议已确认，待接线做只读验证；尚未写新驱动。
 
 ## 1. 目的
 
@@ -38,11 +38,28 @@
 
 注意：用户手册里“显示端口”的 parity 写的是 `Ninguna`；协议手册写的是 `Par`。这两个不是同一个端口定义，但第一次接真机必须用 `S1/ENQ` 实测，不能凭猜。
 
-## 3. 协议基线：The Factory HKA Rev 3.6
+## 2.1 新机器：The Factory HKA / BIXOLON SRP-350（同一机体双铭牌）
 
-来源：《Manual de Protocolo y Comandos Para Impresoras Fiscales “The Factory HKA” Rev 3.6，13/09/2010》。
+已确认两张铭牌拍的是同一台机器，不是两台：
 
-它不是 HKA80 专属手册，但覆盖 HKA 税控家族的通用命令结构，是当前公开资料里最接近的一份。
+| 项目 | 值 |
+|---|---|
+| 原厂铭牌 | `BIXOLON SRP-350plusCOG`，S/N `HKMV8KA13030459`，INPUT 24V 2.0A，MADE IN KOREA |
+| 税控铭牌 | `THE FACTORY HKA C.A.`，RIF `J-31217119-7`，Modelo `SRP-350`，No. Serial `8008032001`，No. Registro `Z1B8032001` |
+| 税控合规 | 铭牌标注 `Máquina Fiscal Homologada por el SENIAT` |
+| 接口 | 背面 3 个 RJ11 样式口 + 圆形电源 DIN；按 HKA SRP-350 手册，三口分别是 PC RS232、Display RS232、钱箱 |
+| PC 连接 | **RJ11 6P RS232，不是以太网口**；普通 RJ45 网线不可用 |
+| PC 线 | HKA 专用 RJ11→DB9 母串口线 + USB 转 RS232；线序 `1→8、3→5、4→2、5→3、6→7` |
+| 串口参数 | 9600 bps、8 数据位、偶校验、1 停止位；RTS/CTS 按手册 |
+| 当前 TOS 驱动 | 无；不能套 `hka80`，也不能按原厂 S/N 当税控序列号 |
+
+这台机器的正确身份是 **BIXOLON SRP-350 平台、经 The Factory HKA 税控化**。税控编号以 HKA 铭牌的 `8008032001` 为准，原厂 S/N 只用于硬件识别。
+
+## 3. 协议基线：The Factory HKA V8.3（Venezuela，2017-03）
+
+来源：《Manual de Protocolos y Comandos — Impresoras Fiscales，Versión 8.3 — Venezuela，Marzo 2017，The Factory HKA, C.A.》。
+
+V8.3 取代此前 Rev 3.6 作为主基线：它明确把 `HKA-80`、`SRP-350`、`SRP-812`、`HKA-112` 等列在支持机型/支付方式表中，并给出 S1/S2/S2E/S21/S22/S23/S3/S4/S5/S8E/S8P/SV 的完整状态帧。机型和支付方式编号不能跨机型照抄。
 
 ### 3.1 串口
 
@@ -51,7 +68,7 @@ Baud rate   9600 bps
 Data bits   8
 Parity      Par (even)
 Stop bits   1
-Flujo       host CTS / printer DTR
+Flujo       RTS/CTS（PC RTS → 打印机 CTS；线未接流控时先按无流控试 ENQ）
 ```
 
 ### 3.2 控制字符
@@ -87,16 +104,43 @@ STX + DATA + ETX + LRC
 
 ### 3.5 命令章节
 
-Rev 3.6 已覆盖：
+V8.3 已覆盖：
 
 - 参数编程：收银员、支付方式名称、时间、日期、税率、页眉页脚、flags
 - 发票：开始/结束收银员、客户数据、备注、商品行、更正、小计、折扣/加价、作废行、作废发票、总额、直接支付/部分支付、条码
 - 贷项单/退货：客户与原发票、退货商品、作废行、关闭退货
-- 非税控文档：文本、开钱箱、现金取出/入账、编程值打印
+- 借记单：客户与原发票、商品行、总额、支付
+- 非税控文档：文本（`80/81`）、开钱箱（`0/w`）、现金取出/入账、编程值打印
 - 显示：时间/日期、商业消息、普通消息
-- 状态：S1、S2、S3、S4、S5、S8
-- 报表：X/Z、税控内存按日期/按 Z 号、审计内存重印
-- 支票：STAR HSP7000 专属，HKA80 不适用
+- 状态：S1、S2、S2E、S21、S22、S23、S3、S4、S5、S8E/S8P、SV
+- 报表：X/X2/Z/Z2、税控内存按日期/按 Z 号、审计内存重印
+- 支票：STAR HSP7000 专属，HKA80/SRP-350 不适用
+
+### 3.6 机型差异（必须按机型取参数）
+
+| 项目 | HKA80 | HKA/Bixolon SRP-350 |
+|---|---|---|
+| 支付方式编号表 | 使用 `SRP-812 / HKA-80 / DT-230 / PP9...` 一组 | 使用 `SRP-350 / HKA-112 / HSP7000...` 另一组 |
+| PC 物理口 | USB Type-B，另有可选 RJ11 RS232 | RJ11 RS232（PC 口），无以太网 |
+| 普通打印 | 用户手册标 ESC/POS | 税控固件；普通打印按 HKA 非税文档或 ESC/POS 能力实测 |
+| 非税文本 | `STX 80 <texto> ETX LRC`，`81` 关闭 | 同一帧结构，仍按机型字符表/行宽验证 |
+| 状态读取 | `ENQ` + `S1/S3/S5/SV` | 同一帧结构，先只读确认 |
+
+**不能把 HKA80 的支付方式编号、税率参数、驱动配置直接复制到 SRP-350。** 两者共享帧格式，不共享机型参数表。
+
+### 3.7 HKA 集成 DLL / 工具清单（只作对照，不随安装包下发）
+
+| 文件 | 结论 |
+|---|---|
+| `tfhkaif.dll` | 32 位 HKA 接口，导出 `OpenFpctrl` / `CloseFpctrl` / `CheckFprinter` / `ReadFpStatus` / `SendCmd` / `SendNCmd` / `UploadStatusCmd` |
+| `tfhkaif_rs232.dll` | 同族串口版本，额外导出 `OpenPort` / `ClosePort` / `GetFpProperty` / `SetFpProperty` / `CheckDrawer` |
+| `autoFI.exe` | 32 位 VB6 打印前端，引用 `TFHKAIF.DLL`、`rigazsaNetsofthelp.dll`，含 `caja_Bixilon/mayor_Bixilon/Encabezado_srp350`；不是驱动本体 |
+| `BemaFI32.dll/.ini` | Bematech/Yanco 家族，`ModeloImp=BEMATECH`，不适用于 HKA/Bixolon |
+| `WINFIS32.dll` | 另一套 `OpenComFiscal/InitFiscal/MandaPaqueteFiscal` 协议家族，不可与 HKA 混用 |
+| `upgrade.rar` | 含 `rigazsaNetsofthelp.dll`、`vmax3fpi.dll`；VMAX 路径，不是 HKA 主驱动 |
+| `xFIinf.inf` | 上传内容只有 `3||3`，不是有效 INF |
+
+`tfhkaif` 只负责传输和状态，具体 fiscal 命令仍按 V8.3 手册组帧；不要把 DLL 当作协议文档。
 
 ## 4. HKA80 状态解析现状
 
@@ -111,6 +155,19 @@ Rev 3.6 已覆盖：
 `ST2` 的语义位在 Rev 3.6 里存在互相覆盖的说明，先不硬映射，等真机状态样本齐了再补。
 
 真机 S1 已通过 Mac 原生串口读到；开票/收银员/训练模式命令在这个退役机上均返回 `NAK`，与 X 报告里的 `FUNCIONALIDAD LIMITADA` 一致。
+
+### 4.1 HKA/Bixolon SRP-350 待验证清单
+
+接机当天只做只读，顺序固定：
+
+1. 确认 PC 口：两个 RS232 RJ11 中找 `PC` 丝印；不确定就逐口只发 `ENQ`，不要发业务命令。
+2. `ENQ`：读 `STX + STS1 + STS2 + ETX + LRC`，确认不忙/不报错。
+3. `S1`：确认税控序列号 `8008032001`、注册号 `Z1B8032001`、最后发票号、最后非税单、机器日期/时间。
+4. `S3`：确认三档税率和 flags 已编程；`S5` 确认税控/审计内存；`SV` 确认机型。
+5. 记录连接前后的非税文档计数，再决定是否做 `80/81` 非税试打。
+6. 合法发票必须用真实小额销售，不能打假金额；第一张一旦 totalize 就是合法凭证，失败不重复重发到 totalize。
+
+**不要在这台机器上复用 HKA80 的支付方式编号、税率参数或驱动配置。**
 
 ## 5. 代码结构
 
@@ -183,12 +240,12 @@ close()
 | 机器 | 公开资料 | 当前判断 |
 |---|---|---|
 | `FISCAT HKA80` | 税控用户手册 + HKA 通用协议 Rev 3.6 | 主基线 |
-| `HKA112` | 协议 Rev 1.19（2013） | 参考新版 HKA 集成方式，不直接套 HKA80 |
+| `HKA112` | HKA V8.3 支付方式表 + Rev 1.19（2013） | 同族参考，按机型参数取，不直接套 HKA80 |
 | `Dascom Tally 1125` | 协议 Rev 5.0 | 第二协议族，可做点阵发票机参考 |
-| `Bixolon SRP-812` | 只有 Flags Ver 2.2 | 配置参考，缺完整协议 |
+| `Bixolon SRP-812` | HKA V8.3 支持机型 + Flags Ver 2.2 | 支付方式表与 SRP-350/HKA80 不同，需按 V8.3 |
 | `Epson PF-220A` | 第三方驱动 ID 表 | 不够，缺协议 |
 | `Aclas PP9 / PP9+` | 兼容机型列表 | 不够，缺协议 |
-| `SRP-350` | 通用 ESC/POS 集成手册 | 不是税控协议 |
+| `HKA/Bixolon SRP-350` | HKA V8.3 + SRP-350 用户手册 + `tfhkaif` DLL | 税控化 BIXOLON；RJ11 RS232，待接线只读 |
 
 ### 6.4 新增品牌流程
 
@@ -270,6 +327,15 @@ POST /api/fiscal/terminals/{id}/default
 8. Z 报表与 ERP 汇总对账。
 9. 失败/超时：确认 `UNKNOWN` 不自动重发。
 
+### 7.1 HKA/Bixolon SRP-350 接机当天
+
+1. 接线：RJ11 6P→DB9 母 + USB-RS232；确认 PC 口，不插钱箱口。
+2. 只读：`ENQ`，再 `S1/S3/S5/SV`，记录税控序列号、注册号、最后发票号、税率、内存和原始十六进制日志。
+3. 非税试打：记录连接前后的非税文档计数；`80/81` 只用于版式和字符验证，会打印 `NO FISCAL`。
+4. 合法首单：用真实小额销售，不用假金额；第一张发票 totalize 后就是合法凭证，失败不重复重发到 totalize。
+5. 开票后核对：发票号、控制号、机器序列号、时间、税额/合计与 ERP 一致。
+6. 首单通过后才评估贷项/作废/重打；Z 和 SENIAT 上传另按人工流程。
+
 ## 8. 当前测试
 
 `tests/test_fiscal_protocol.py` 覆盖协议层；`tests/test_fiscal_service_real.py` 用假驱动覆盖服务层 `ISSUED` 与 `UNKNOWN` 落库。协议层覆盖：
@@ -309,7 +375,12 @@ POST /api/fiscal/terminals/{id}/default
 
 ## 10. 参考链接
 
-- HKA 通用协议 Rev 3.6：<https://es.slideshare.net/slideshow/manual-de-protocolo-y-comandos-para-impresoras-fiscales-the-factory-hka-version-36/151860538>
+- **HKA 协议与命令 V8.3（主基线，2017-03）**：<https://pdfcoffee.com/manual-de-protocolos-y-comando-venezuela-v83-3-pdf-free.html>
+- **HKA 集成 API V2.3**：<https://pdfcoffee.com/software-de-integracion-de-impresoras-fiscales-hka-v2-3-pdf-free.html>
+- **HKA80 用户手册（官方 PDF）**：<https://thefactoryhka.com/bo/images/productos/hka80/HKA80%20-%20Manual%20de%20usuario.pdf>
+- **HKA80 产品册（接口/税控参数）**：<https://www.thefactoryhka.com/tfhkaBancoImagenesSitesNew/public/productos/hka80/files/32a_Brochure.pdf>
+- **HKA SRP-350 用户手册（端口/串口/线序）**：<https://thefactoryhka.com/extranet-pa/downloads/MANUAL%20DE%20USUARIO%20SRP-350.pdf>
+- HKA 通用协议 Rev 3.6（历史参考）：<https://es.slideshare.net/slideshow/manual-de-protocolo-y-comandos-para-impresoras-fiscales-the-factory-hka-version-36/151860538>
 - HKA112 协议 Rev 1.19（2013，仅参考）：<https://kupdf.net/download/ve-hka112-manual-de-protocolo-de-comandos_58e1b51adc0d605b258970ed_pdf>
 - Dascom Tally 1125 协议 Rev 5.0（仅参考）：<https://studylib.es/doc/9069500/ve-tally1125-manual-de-protocolo-version-para-integradore>
 - Bixolon SRP-812 Flags Ver 2.2（仅参考）：<https://www.studocu.com/latam/course/instituto-universitario-politecnico-santiago-marino/computacion-2/4373768>
