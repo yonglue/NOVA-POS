@@ -24,6 +24,7 @@ ALL_PERMISSIONS = [
     "financial:view", "financial:manage", "shift:report", "shift:manage", "transactions:history",
     "data:cost_view", "data:profit_view",
     "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage",
+    "fiscal:manage", "fiscal:manual", "fiscal:internal_sale",
     "payroll:view", "payroll:manage", "payroll:approve", "payroll:pay"
 ]
 

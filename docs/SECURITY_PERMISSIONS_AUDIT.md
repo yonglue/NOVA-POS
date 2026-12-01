@@ -8,16 +8,24 @@
 
 | 级别 | 问题 | 位置 | 影响 |
 |---|---|---|---|
-| P0 | 税控页硬编码“MODO MOCK”，实际调用真机开票 | `frontend/src/components/FiscalInvoiceView.vue:27,182,217,388` | 收银员以为在打模拟票，实际生成合法 fiscal 凭证 |
-| P0 | 税控模式只在 UI，后端接受客户端传 `document_kind` | `app/routers/pos.py:331`、`app/schemas.py:145` | 税控开启时仍可提交 `INTERNAL_SALE`，绕过税控开票 |
-| P0 | `users:manage` 可人工回填 FAILED/UNKNOWN fiscal 文档 | `app/routers/fiscal.py:543` | 店长可手工补真实发票号/控制号，覆盖税控异常 |
+| P0 | 税控页硬编码“MODO MOCK”，实际调用真机开票（已修） | `frontend/src/components/FiscalInvoiceView.vue` | 收银员以为在打模拟票，实际生成合法 fiscal 凭证 |
+| P0 | 税控模式只在 UI，后端接受客户端传 `document_kind`（已修：收银员拦截，店长显式例外） | `app/routers/pos.py`、`app/schemas.py:145` | 税控开启时仍可提交 `INTERNAL_SALE`，绕过税控开票 |
+| P0 | `users:manage` 可人工回填 FAILED/UNKNOWN fiscal 文档（已修：改 `fiscal:manual`，店长保留） | `app/routers/fiscal.py` | 手工补真实发票号/控制号，覆盖税控异常 |
 | P1 | `pos:access` 可读全部销售流水、客户电话/RIF/地址、逾期应收 | `app/routers/pos.py:530,1815,1954` | 收银员可枚举全店订单和客户资料，不限于本班 |
 | P1 | `pos:refund` 权限实际未使用 | `frontend/src/components/PosView.vue:696`、`app/routers/pos.py:626` | 有/无 `pos:refund` 都能看到退款入口；权限勾选无效 |
 | P1 | 审计日志“查看要 admin、导出只要 users:manage” | `app/routers/audit_logs.py:20`、`app/routers/exports.py:203` | 店长不能看页面，但可直接导出全部审计日志 |
-| P1 | `manager` 模板接近管理员（34/36 权限码，功能上≈35/36） | `frontend/src/utils/staffPermissions.js:25-60` | 店长可管用户、改税控模式、手工补票、发工资 |
+| P1 | `manager` 模板接近管理员（37/39 权限码，功能上≈38/39） | `frontend/src/utils/staffPermissions.js` | 店长可管用户、改税控模式、手工补票、发工资 |
 | P2 | 前端从 localStorage 读 role/permissions | `frontend/src/composables/useAuth.js:23-35` | 可改本地 role 解锁 UI；后端多数接口仍拦住，但不是安全边界 |
 | P2 | Sidebar 不展开旧总括权限 | `frontend/src/components/Sidebar.vue:202-230` | 旧账号菜单比后端实际权限少，功能不一致 |
 | P2 | 移动报表权限只算一次，不是 computed | `frontend/src/mobile/MobileReportsView.vue:236-238` | 权限被收回后页面可能继续显示到刷新 |
+
+## 第一刀落地（2026-11-30）
+
+- **税控页真假标识** `FiscalInvoiceView` 从默认终端 `driver_key` 派生 `MOCK / FISCAL REAL / SIN TERMINAL`；真机必须勾选额外确认，未知终端直接禁止确认，不再硬编码 `MODO MOCK`。
+- **后端 fiscal 强制** `POST /api/pos/orders` 在 `fiscal_mode_enabled=true` 时拒绝 `INTERNAL_SALE`；收银员没有 `fiscal:internal_sale` 不能绕过。店长保留该显式例外，仍可走内部销售单。
+- **权限码拆分** 新增 `fiscal:manage`（税控模式/终端）、`fiscal:manual`（人工补票）、`fiscal:internal_sale`（税控期内内部单）。manager 模板与已有 manager 账号通过迁移 `c6d7e8f9a0b1` 补齐三项；`settings:manage`/`users:manage` 不再自动附带税控高危能力。
+- **门禁替换** 终端探测/注册/设默认改 `fiscal:manage`；人工补票改 `fiscal:manual`；税控模式开关仍走 `settings:manage` 入口，但字段级要求 `fiscal:manage`。
+- **验证** 后端全量 `544 passed / 4 skipped`；前端 `npm run build` 通过。
 
 ## P0 详述
 
@@ -39,13 +47,13 @@
 
 店长模板包含 `settings:manage`，所以店长可以关税控、切 Mock。对“所有销售必须合法税控开票”的门店，这是合规漏洞。
 
-修复：税控模式开关、默认终端切换、Mock 回退改为 admin-only 或独立 `fiscal:admin`；`pos/orders` 在 fiscal mode 下强制 fiscal 单据，拒绝 `INTERNAL_SALE`（补开票走独立“内部单”入口，不经过 POS 收款）。
+修复（已执行）：税控模式开关、默认终端切换、终端注册/探测改为独立 `fiscal:manage`；`pos/orders` 在 fiscal mode 下默认拒绝 `INTERNAL_SALE`，只有显式拥有 `fiscal:internal_sale` 的店长可走内部单。`settings:manage` 不再自动附带税控高危能力。
 
 ### 3. 手工回填 fiscal 文档权限错位
 
 `POST /api/fiscal/documents/{id}/manual` 的注释写“管理员人工回填”，实际依赖是 `RequirePermission("users:manage")`。店长有 `users:manage`，可以给 FAILED/UNKNOWN 文档写入真实发票号/控制号。
 
-修复：改为 `require_admin`，或新增 `fiscal:manual` 且只授予 owner/admin。
+修复（已执行）：改为 `RequirePermission("fiscal:manual")`；manager 模板与已有 manager 账号通过迁移补齐，保留店长能力，但不再由 `users:manage` 间接获得。
 
 ## P1 详述
 
@@ -78,7 +86,7 @@
 
 ### 7. `manager` 模板接近 admin
 
-`ROLE_TEMPLATES.manager` 含 34 个权限码，覆盖 POS、库存、客户、采购、财务、工资、设置、用户、税控配置；只缺 `db:maintenance` 和 `procurement:manage`（后者被 6 个采购叶子权限覆盖），功能上接近 35/36。这意味着“店长”可以：
+`ROLE_TEMPLATES.manager` 含 37 个权限码，覆盖 POS、库存、客户、采购、财务、工资、设置、用户、税控配置；只缺 `db:maintenance` 和 `procurement:manage`（后者被 6 个采购叶子权限覆盖），功能上接近 38/39。这意味着“店长”可以：
 - 管理用户、重置员工密码；
 - 改税控模式和默认终端；
 - 手工补 fiscal 票；
@@ -103,4 +111,4 @@
 5. 接通 `pos:refund`，统一审计日志门禁。
 6. 再决定是否拆 manager 角色；这一步影响面最大，最后做。
 
-本轮只做审计，没有改代码。
+审计后已执行第一刀：税控页面真假标识、后端 fiscal 强制、税控权限码拆分；P1/P2 尚未改代码。

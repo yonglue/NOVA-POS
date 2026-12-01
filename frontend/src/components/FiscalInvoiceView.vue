@@ -22,9 +22,33 @@
           <BaseSearchInput v-model="query" :placeholder="$tv('Buscar pedido o cliente...')" @search="loadPending" />
         </div>
         <div class="flex items-center gap-2 text-xs font-bold text-muted">
-          <span class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-1 text-warning">
+          <span
+            v-if="terminalStatus === 'loading'"
+            class="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-1 text-muted"
+          >
+            <Receipt :size="14" />
+            {{ $tv("VERIFICANDO TERMINAL") }}
+          </span>
+          <span
+            v-else-if="terminalStatus === 'unknown'"
+            class="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2 py-1 text-danger"
+          >
+            <Receipt :size="14" />
+            {{ $tv("SIN TERMINAL FISCAL") }}
+          </span>
+          <span
+            v-else-if="terminalStatus === 'mock'"
+            class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-1 text-warning"
+          >
             <Receipt :size="14" />
             {{ $tv("MODO MOCK") }}
+          </span>
+          <span
+            v-else
+            class="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2 py-1 text-danger"
+          >
+            <Receipt :size="14" />
+            {{ $tv("FISCAL REAL") }} · {{ defaultTerminal?.code }}
           </span>
           <span>{{ pending.length }} {{ $tv("pendientes") }}</span>
         </div>
@@ -139,6 +163,7 @@
               {{ $tv("Reintentar") }}
             </AppButton>
             <AppButton
+              v-if="canManualFiscal"
               variant="secondary"
               size="xs"
               :loading="manualSaving"
@@ -179,12 +204,16 @@
 
     <BaseModal
       v-model:visible="confirmVisible"
-      :title="$tv('Emitir factura Mock')"
+      :title="isMockTerminal ? $tv('Emitir factura Mock') : $tv('Emitir factura fiscal REAL')"
       size="sm"
     >
       <div v-if="selected" class="space-y-3">
         <p class="text-sm text-secondary">
-          {{ $tv("Se generará una factura simulada para el pedido") }}
+          {{
+            isMockTerminal
+              ? $tv("Se generará una factura simulada para el pedido")
+              : $tv("Se emitirá una factura fiscal real para el pedido")
+          }}
           <strong class="font-mono text-primary">{{ selected.order_no }}</strong>.
         </p>
         <div class="rounded-xl border border-line bg-surface-raised p-3 text-sm">
@@ -196,10 +225,29 @@
             <span class="text-muted">{{ $tv("Total") }}</span>
             <span class="font-mono font-bold text-primary">Bs {{ formatMoney(selected.total_bs) }}</span>
           </div>
+          <div v-if="!isMockTerminal" class="mt-1 flex justify-between gap-3">
+            <span class="text-muted">{{ $tv("Terminal") }}</span>
+            <span class="text-right font-mono font-bold text-danger">
+              {{ defaultTerminal?.code }} · {{ defaultTerminal?.fiscal_serial || $tv("sin serial") }}
+            </span>
+          </div>
         </div>
-        <p class="text-xs text-warning">
+        <p v-if="isMockTerminal" class="text-xs text-warning">
           {{ $tv("Modo de prueba: no se conecta a una máquina fiscal real y no consume numeración SENIAT.") }}
         </p>
+        <p v-else-if="terminalStatus === 'real'" class="text-xs text-danger">
+          {{ $tv("Esta operación consume numeración SENIAT y genera un documento fiscal real. Verifique el terminal y el RIF del cliente.") }}
+        </p>
+        <p v-else class="text-xs text-danger">
+          {{ $tv("No hay terminal fiscal configurado. No se puede emitir una factura real.") }}
+        </p>
+        <label
+          v-if="terminalStatus === 'real'"
+          class="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-3 text-xs text-danger"
+        >
+          <input v-model="realConfirmed" type="checkbox" class="mt-0.5 h-4 w-4" />
+          <span>{{ $tv("Confirmo que este terminal es real y que se consumirá numeración fiscal.") }}</span>
+        </label>
       </div>
       <template #footer>
         <div class="flex justify-end gap-2">
@@ -207,14 +255,16 @@
             {{ $tv("Cancelar") }}
           </AppButton>
           <AppButton
-            variant="success"
+            v-if="terminalStatus !== 'unknown'"
+            :variant="isMockTerminal ? 'success' : 'danger'"
             size="md"
             :icon="Receipt"
             :loading="Boolean(issuingId)"
+            :disabled="!isMockTerminal && !realConfirmed"
             write-action
             @click="confirmIssue"
           >
-            {{ $tv("Confirmar factura Mock") }}
+            {{ isMockTerminal ? $tv("Confirmar factura Mock") : $tv("Confirmar factura fiscal real") }}
           </AppButton>
         </div>
       </template>
@@ -232,8 +282,10 @@ import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
+import { usePermissions } from "../composables/usePermissions";
 
 const emit = defineEmits(["toast"]);
+const { hasPermission } = usePermissions();
 
 const activeTab = ref("pending");
 const loading = ref(false);
@@ -248,6 +300,20 @@ const manualVisible = ref(false);
 const manualTarget = ref(null);
 const manualSaving = ref(false);
 const manualForm = ref({ invoice_no: "", control_no: "", issued_at: "", reason: "" });
+const terminals = ref([]);
+const terminalsLoaded = ref(false);
+const realConfirmed = ref(false);
+
+const defaultTerminal = computed(
+  () => terminals.value.find((terminal) => terminal.is_default) || null,
+);
+const terminalStatus = computed(() => {
+  if (!terminalsLoaded.value) return "loading";
+  if (!defaultTerminal.value) return "unknown";
+  return defaultTerminal.value.driver_key === "mock" ? "mock" : "real";
+});
+const isMockTerminal = computed(() => terminalStatus.value === "mock");
+const canManualFiscal = computed(() => hasPermission("fiscal:manual"));
 
 const issuedDocuments = computed(() =>
   documents.value.filter((doc) => doc.status === "ISSUED" || doc.status === "MANUAL_ENTERED"),
@@ -313,10 +379,26 @@ const loadDocuments = async () => {
   }
 };
 
+const loadTerminals = async () => {
+  try {
+    const res = await apiFetch("/api/fiscal/terminals");
+    if (res.ok) {
+      const data = await res.json();
+      terminals.value = data.items || [];
+    } else {
+      terminals.value = [];
+    }
+  } catch (e) {
+    terminals.value = [];
+  } finally {
+    terminalsLoaded.value = true;
+  }
+};
+
 const loadAll = async () => {
   loading.value = true;
   try {
-    await Promise.all([loadPending(), loadDocuments()]);
+    await Promise.all([loadPending(), loadDocuments(), loadTerminals()]);
   } finally {
     loading.value = false;
   }
@@ -378,11 +460,14 @@ const submitManual = async () => {
 
 const openConfirm = (row) => {
   selected.value = row;
+  realConfirmed.value = false;
   confirmVisible.value = true;
 };
 
 const confirmIssue = async () => {
   if (!selected.value) return;
+  if (terminalStatus.value === "loading" || terminalStatus.value === "unknown") return;
+  if (terminalStatus.value === "real" && !realConfirmed.value) return;
   issuingId.value = selected.value.order_id;
   try {
     const res = await apiFetch(`/api/fiscal/orders/${selected.value.order_id}/invoice`, {

@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app.fiscal.models import FiscalDocument
+from app.deps import Actor, get_current_actor
 from app.models import Client, InventoryTransaction, Order, Product
 
 
@@ -21,6 +22,14 @@ def _setup(session: Session) -> Product:
     session.commit()
     session.refresh(part)
     return part
+
+
+def _use_actor(permissions, role="cashier"):
+    from app.main import app
+
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="qa_cashier", role=role, permissions=permissions
+    )
 
 
 def _payload(
@@ -139,6 +148,71 @@ def test_fiscal_mode_setting_round_trip(client: TestClient):
     current = client.get("/api/settings")
     assert current.status_code == 200
     assert current.json()["fiscal_mode_enabled"] is True
+
+
+def test_fiscal_mode_toggle_requires_fiscal_manage(client: TestClient):
+    _use_actor(["settings:manage"], role="manager")
+    denied = client.post(
+        "/api/settings",
+        json={
+            "company_name": "TOS ERP",
+            "rif": "J-00000000-0",
+            "address": "Valencia",
+            "phone": "+58",
+            "fiscal_mode_enabled": True,
+        },
+    )
+    assert denied.status_code == 403, denied.text
+
+    _use_actor(["settings:manage", "fiscal:manage"], role="manager")
+    allowed = client.post(
+        "/api/settings",
+        json={
+            "company_name": "TOS ERP",
+            "rif": "J-00000000-0",
+            "address": "Valencia",
+            "phone": "+58",
+            "fiscal_mode_enabled": True,
+        },
+    )
+    assert allowed.status_code == 200, allowed.text
+
+
+def test_fiscal_mode_rejects_internal_pos_order(client: TestClient, session: Session):
+    _setup(session)
+    enabled = client.post(
+        "/api/settings",
+        json={
+            "company_name": "TOS ERP",
+            "rif": "J-00000000-0",
+            "address": "Valencia",
+            "phone": "+58",
+            "fiscal_mode_enabled": True,
+        },
+    )
+    assert enabled.status_code == 200, enabled.text
+
+    # 收银员没有 fiscal:internal_sale，不能靠 document_kind 绕过税控。
+    _use_actor(["pos:access", "pos:checkout"])
+    rejected = client.post("/api/pos/orders", json=_payload())
+    assert rejected.status_code == 400, rejected.text
+    assert "Modo fiscal activo" in rejected.text
+
+    allowed = client.post(
+        "/api/pos/orders",
+        json=_payload(document_kind="FISCAL_INVOICE", client_rif="J-12345678-9"),
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["document_kind"] == "FISCAL_INVOICE"
+
+    # 店长保留显式例外：可以走内部销售单，但仍必须拥有专用权限。
+    _use_actor(
+        ["pos:access", "pos:checkout", "fiscal:internal_sale"],
+        role="manager",
+    )
+    internal = client.post("/api/pos/orders", json=_payload())
+    assert internal.status_code == 200, internal.text
+    assert internal.json()["document_kind"] == "INTERNAL_SALE"
 
 
 def test_fiscal_invoice_requires_and_snapshots_client_rif(client: TestClient, session: Session):

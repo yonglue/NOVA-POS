@@ -50,6 +50,7 @@ import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
 from app.services.audit import log_action
+from app.services.config_service import get_system_settings
 from app.security import verify_password
 from app.services.data_visibility import can_read_cost
 from app.fiscal.constants import (
@@ -172,6 +173,22 @@ def create_pos_order(
     cached = _idempotent_response(session, request_id)
     if cached is not None:
         return cached
+
+    # 税控模式开启时，POS 收款只允许税控正单；内部销售/自用单必须走独立入口，
+    # 不能靠客户端传 document_kind 绕过税控开票。
+    system_settings = get_system_settings(session)
+    if (
+        bool(getattr(system_settings, "fiscal_mode_enabled", False))
+        and payload.document_kind != DOCUMENT_KIND_FISCAL
+        and not has_permission(actor, "fiscal:internal_sale")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Modo fiscal activo: el POS solo puede emitir facturas fiscales. "
+                "Use el flujo de recibo interno fuera del POS."
+            ),
+        )
 
     try:
         # 1. 查客户

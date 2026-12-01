@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, text
 
 from app.database import get_session, engine
-from app.deps import Actor, get_current_actor, RequirePermission
+from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.services.audit import log_action
 from app.services.config_service import get_system_settings
 from app.services import fx
@@ -77,6 +77,13 @@ def update_settings(
     if payload.purchase_price_admin_pct is not None:
         settings.purchase_price_admin_pct = max(0.0, min(1000.0, float(payload.purchase_price_admin_pct)))
     if payload.fiscal_mode_enabled is not None:
+        # 税控模式属于独立的高危配置，不能只靠 settings:manage 顺带拿到。
+        # 店长保留该能力，但必须显式拥有 fiscal:manage。
+        if not has_permission(actor, "fiscal:manage"):
+            raise HTTPException(
+                status_code=403,
+                detail="Se requiere permiso fiscal:manage para cambiar el modo fiscal.",
+            )
         settings.fiscal_mode_enabled = bool(payload.fiscal_mode_enabled)
     session.add(settings)
     session.commit()

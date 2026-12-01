@@ -145,7 +145,7 @@ def get_fiscal_terminals(
 @router.post("/api/fiscal/terminals/probe")
 def probe_fiscal_port(
     payload: FiscalProbePayload,
-    actor: Actor = Depends(RequirePermission("settings:manage")),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
 ):
     """保存前试探测；不写数据库，不开票，不打 X/Z。"""
     terminal = FiscalTerminal(
@@ -238,7 +238,7 @@ def get_fiscal_serial_ports(
 def make_fiscal_terminal_default(
     terminal_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("settings:manage")),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
 ):
     """把指定终端设为唯一默认；Mock 也可以恢复为默认。"""
     try:
@@ -274,7 +274,7 @@ def make_fiscal_terminal_default(
 def configure_fiscal_terminal(
     payload: FiscalTerminalPayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("settings:manage")),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
 ):
     """注册/更新真实终端；默认把新终端设为默认，Mock 自动退居备用。"""
     try:
@@ -540,9 +540,9 @@ def manually_resolve_fiscal_document(
     document_id: int,
     payload: FiscalManualResolvePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("users:manage")),
+    actor: Actor = Depends(RequirePermission("fiscal:manual")),
 ):
-    """管理员人工回填真实外部发票号/控制号；只允许 FAILED/UNKNOWN。"""
+    """有 fiscal:manual 权限的人可人工回填真实外部发票号/控制号；只允许 FAILED/UNKNOWN。"""
     doc = session.get(FiscalDocument, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Documento fiscal no encontrado")

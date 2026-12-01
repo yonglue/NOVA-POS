@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（权限第一刀：税控真假标识、fiscal 强制、权限码拆分）
+- **税控页面** `FiscalInvoiceView` 不再硬编码 `MODO MOCK`：按默认终端 `driver_key` 显示 `MOCK / FISCAL REAL / SIN TERMINAL`；真机必须额外勾选确认，未知终端禁止确认，真机确认框展示终端 code + fiscal serial。
+- **后端强制** `POST /api/pos/orders` 在 `fiscal_mode_enabled=true` 时默认拒绝 `INTERNAL_SALE`；只有显式拥有 `fiscal:internal_sale` 的店长可走内部单，收银员不能靠客户端传 `document_kind` 绕过税控。
+- **权限拆分** 新增 `fiscal:manage`（税控模式/终端探测/注册/设默认）、`fiscal:manual`（人工回填 FAILED/UNKNOWN）、`fiscal:internal_sale`（税控期内内部单）。`settings:manage` 不再自动附带税控配置，`users:manage` 不再自动附带人工补票；manager 模板保留三项，已有 manager 账号由迁移 `c6d7e8f9a0b1` 补齐。
+- **验证** 后端全量 **544 passed / 4 skipped**；前端 `npm run build` 通过。
+
 ## 2026-11-30（FISCAL 资料：Aclas PP9 / PP9+ / PP9MX 型号分叉）
 - **关键纠正** Aclas 不是单一协议族。`PP9 / PP9+` 在委内瑞拉税控渠道属于 **The Factory HKA 家族**，Galac 兼容表把它们与 `HKA80`、`Bixolon 812`、`Dascom 1140` 并列；安装资料要求 Aclas/Bixolon 机型加载 `fpctrl.dll` + `tfhkaif.dll`。此前“Aclas 走自己私有协议、不能碰 HKA”的判断作废。
 - **PP9+ 规格** 80mm、150mm/s、203dpi、2000 个 Z、2GB 审计内存、16Mbit 工作内存、30 收银员、24 支付方式、3 税率 + 免税 + 感知税 + IGTF；USB Type-B、RJ11 RS232、RJ11 钱箱，集成 WiFi，蓝牙经外置 Dongle，13.8V 2.5A。SENIAT 依据 `SNAT/2018/0141`。
