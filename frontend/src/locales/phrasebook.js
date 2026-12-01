@@ -2697,3 +2697,26 @@ Object.assign(PHRASEBOOK, {
   "文案": { zh: "文案", en: "Copy" },
   "输入百分比后，按成本自动计算售价。": { zh: "输入百分比后，按成本自动计算售价。", en: "Enter a percentage to calculate the sale price from cost." },
 });
+
+Object.assign(PHRASEBOOK, {
+  "Etiquetas de precio": { zh: "价格标签", en: "Price labels", es: "Etiquetas de precio" },
+  "Elija el formato y el precio antes de imprimir.": { zh: "请选择格式和价格后再打印。", en: "Choose the format and price before printing." },
+  "Formato de impresión": { zh: "打印格式", en: "Print format" },
+  "Etiqueta individual": { zh: "单张标签", en: "Single label" },
+  "Hoja 3 × 8": { zh: "整页 3 × 8", en: "3 × 8 sheet" },
+  "Tipo de precio": { zh: "价格类型", en: "Price type" },
+  "Copias por producto": { zh: "每个商品份数", en: "Copies per product" },
+  "Empezar en la celda": { zh: "起始格", en: "Start at cell" },
+  "Las celdas anteriores se dejan en blanco.": { zh: "之前的格子留空。", en: "Previous cells are left blank." },
+  "Contenido": { zh: "内容", en: "Content" },
+  "productos": { zh: "个商品", en: "products" },
+  "etiquetas": { zh: "张标签", en: "labels" },
+  "páginas": { zh: "页", en: "pages" },
+  "En el diálogo elija la impresora de 80 mm.": { zh: "在打印对话框中选择 80 mm 打印机。", en: "In the dialog, choose the 80 mm printer." },
+  "Imprima en A4 al 100 %, sin ajustar a la página.": { zh: "以 A4 100% 原尺寸打印，不要缩放适应页面。", en: "Print A4 at 100%, without fit-to-page." },
+  "Vista previa de la primera etiqueta": { zh: "第一张标签预览", en: "Preview of the first label" },
+  "Vista previa de la primera hoja": { zh: "第一页预览", en: "Preview of the first sheet" },
+  "Revise la hoja antes de imprimir.": { zh: "打印前请检查整页。", en: "Check the sheet before printing." },
+  "Revise la etiqueta antes de imprimir.": { zh: "打印前请检查标签。", en: "Check the label before printing." },
+  "Etiquetas": { zh: "标签", en: "Labels", es: "Etiquetas" },
+});
