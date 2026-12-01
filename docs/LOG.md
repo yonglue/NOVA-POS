@@ -9,6 +9,34 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（价格标签：80 mm + A4 双输出）
+- **标签模型** `PartLabelModal` 从「50×30 mm 固定零售价」重写为统一样板：支持 `Detal / Mayor / Especial` 三档价格、`USD / Bs / USD+Bs`、每商品份数、名称/条码/OEM/价格类型开关；`Mayor`、`Especial` 未配置时仍回退 `price`，不伪造价格。
+- **两种排版** `80 mm` 用单张 `80×30 mm` 页面、标签居中；`A4` 用 `3×8 / 50×30 mm` 标签纸，支持起始格留空、多页和批量。两者使用独立 HTML/`@page`，不复用全站打印 CSS。
+- **批量入口** `PartsView` 多选工具栏新增 `Etiquetas (n)`，直接进入 A4 批量；单商品详情 `Etiqueta` 默认进入 80 mm 单张。`BarcodeSvg` 新增 `fallbackFormat`，EAN13 不合法时标签可用 CODE128，不影响其他调用点。
+- **打印闭环** 标签改为独立 iframe 打印，不再依赖 `window.print()` 和全局 `visibility:hidden`，规避空白打印；80 mm 与 A4 分别固定页面尺寸。打印预览与真实输出同源。
+- **验证** 前端 `npm run build` 通过；Playwright 实测单商品 80 mm/A4 预览、两商品批量 A4、起始格和份数汇总；将打印 HTML 渲染为 PDF 复核：80 mm 页面 80×30 mm、A4 为 595×842 pt，标签按 50×30 mm 定位。提交 `9f63213`。
+- **边界** A4 当前固定 `3×8 / 50×30 mm`；其他标签纸规格需再做模板参数。80 mm 真机打印仍需现场确认驱动自定义纸张、左右偏移和标签间距，今天未做物理出纸验收。
+
+## 2026-11-30（POS/设置：关账权限、小票口径、汇率保存与多语言收口）
+- **Cierre 权限** 收银员可打开 Cierre，但关账需管理员密码或具备 `shift:manage` 的员工条码；后端 `POST /api/pos/cash-close/close` 从仅 `shift:manage` 改为 `shift:report || shift:manage`，无 `shift:manage` 时强制校验授权方式并写审计授权人。
+- **界面放大** POS 收款弹窗 `max-w` 1180→1280、总额字号提升到 `7xl`、金额输入到 `2xl`；POS 内 Cierre 同步放大；历史订单操作改为带文字的大按钮，移除“申请税票”入口。
+- **小票 Bs-only** 浏览器小票与 Print Agent 的 ESC/POS 小票删除 `TOTAL USD`，商品单价/行金额、Subtotal、IVA、TOTAL、Abonado、Saldo、Deuda、Vuelto 全部按 Bs；美元现金先按 BCV 折 Bs。
+- **打印反馈** POS 成功提示 1500ms→3000ms，结账遮罩 1500ms→900ms，`isSubmitting` 重置 1000ms→300ms；补打提示改 `Teleport` + `z-[300]`，不再被历史/预览弹窗遮挡；补打标签乱码 `ó` 改为 ASCII `COPIA / REIMPRESION`。
+- **汇率 500 修复** `SystemSettings.bcv_rate_updated_at` 由 SQLModel 的 `UTCDateTime` 改为显式 `DateTime`，与数据库 `timestamp without time zone` 对齐；`POST /api/settings/bcv-rate {"rate":950}` 由 500 恢复 200，`GET` 返回 `rate=950.0 / source=manual_override / stale=false`，无需迁移。
+- **设置页与首页** 系统设置税率/打印机/安全/版本改宽幅双栏，新增当前汇率、来源、更新时间、生效说明及打印机诊断/指南；首页右上角 BCV、语言、主题、账户、退出统一 40px 圆角控件并显示角色+用户名。
+- **输入框与多语言** `Formas de pago · arqueo` 去掉 wrapper + 全局 `input` 造成的双边框；补充三语词条并做静态审计，`$tv()`/`localize()` 字面量缺失为 0；中文菜单 `presupuestos` 改“报价平台”、`fiscal` 改“销售平台”。
+- **历史与模式** 销售/发票历史弹窗放大到 1280×720，新增净销售额、平均客单、退货金额/退货数、开票结构、商品行/件数，新增 `Hoy / Todo` 快捷筛选；`fiscal_mode_enabled=true` 时普通 POS 的 Detal/Mayor 切换改为仅 `!isFiscalCheckout` 隐藏，提交 `5e96107`。
+- **验证** 前端 build 通过；浏览器实测 Cierre 授权、单边框、放大收款面板、历史汇总、中文菜单、汇率保存 toast；后端 `curl` 验证汇率保存/读取。主提交 `141e48a`，模式修复 `5e96107`。
+- **边界** 未重跑后端全量测试与 Playwright E2E；汇率后续 UI 曾显示 980，以当前 DB/接口为准。
+
+## 2026-11-30（FISCAL HKA80：真机只读验收与开票限制）
+- **硬件** FISCAT HKA80（序列号 `1907022986`）经 USB 识别为 `GD32-CDC_ACM`，Mac 原生串口可读；`S1` 扩展状态解析通过。
+- **只读验收** TOS 终端探测成功，读取到机器状态、税控模式、注册号、最后发票号 `00031886`；X 报告可正常打印和读取。未发送开票命令，未打 Z。
+- **开票限制** 该退役机对开票/收银员/训练模式命令返回 `NAK`，X 报告显示 `FUNCIONALIDAD LIMITADA`；因此真实开票链路仍未验收。机器同时存在长期未上传 SENIAT 记录（报告显示 672/681 天），WiFi/上传未打通。
+- **业务口径** `FiscalService` 已接入 HKA80 驱动（S1/X），真实开票按 `SENDING → ISSUED / FAILED / UNKNOWN` 状态机；Mock 仍为默认终端。贷记单、作废、补打和 Z 尚未实现或未验证，不能作为营业级税控使用。
+- **文档** 协议细节、帧结构、状态位和真机限制已同步到 `docs/FISCAL_PROTOCOLS.md`；本条只记录今天的验收进度，不重复协议内容。
+- **待办** 新机器重复配置前先补“真机开票硬开关”，避免界面写死 MOCK 时误发真实税票；再按“探测 → 登记 → 测试出票 → SENIAT → 退货/作废/补打”顺序验收。
+
 ## 2026-11-30（POS：收银验收修复）
 - **收款** 修复默认刷卡占位金额与手工现金叠加：用户在现金 USD、现金 Bs、Pago Móvil 或按 `Espacio` 补全金额时，若刷卡金额仍是开场占位值且未被手工改过，自动清零，避免“刷卡全额 + 现金找零”的重复收款；用户手工改过刷卡金额后按真实混合支付保留，不误清。`Espacio` 补全按销售总额计算，不使用被占位刷卡抵消后的 0 应收。
 - **清理** 移除 `WholesaleOrderView` 已不再使用的旧商品搜索状态和处理函数。
