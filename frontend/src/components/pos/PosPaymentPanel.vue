@@ -11,7 +11,6 @@ import {
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
 import { formatMoney, formatNumber, toMoney } from "../../utils/money";
-import { localize } from "../../composables/useI18n";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -171,59 +170,6 @@ const updateCardAmount = (value) => {
   props.paymentSplit.cardPos = value;
 };
 
-const hasNonCashTender = computed(() => {
-  const pago = Number(props.paymentSplit.pagoMovil) || 0;
-  const card = Number(props.paymentSplit.cardPos) || 0;
-  return pago > 0 || (card > 0 && !cardIsPlaceholder.value);
-});
-
-// Cash-only sales (including the legacy "card pre-filled with the whole total"
-// default) use the sale total, so the strip stays stable after a denomination
-// is picked. A real mixed split falls back to the remaining amount.
-const quickCashBase = computed(() =>
-  hasNonCashTender.value ? owedUsd.value : Number(props.totalUsd) || 0,
-);
-
-const quickCashOptions = computed(() => {
-  const owed = quickCashBase.value;
-  if (owed <= 0) return [];
-  const isUsd = props.primaryCurrency === "USD";
-  if (!isUsd && !Number(props.bcvRate)) return [];
-  const rate = Number(props.bcvRate) || 0;
-  const paidCurrency = owed * (isUsd ? 1 : rate);
-  // Work in USD steps so Bs cash buttons stay meaningful, then convert for display.
-  const steps = [5, 10, 20, 50];
-  const values = [toMoney(paidCurrency)];
-  for (const step of steps) {
-    const nextUsd = Math.floor(owed / step + 1e-9) * step + step;
-    const rounded = toMoney(isUsd ? nextUsd : nextUsd * rate);
-    if (!values.includes(rounded)) values.push(rounded);
-  }
-  return values.slice(0, 5).map((value, index) => ({
-    value,
-    exact: index === 0,
-    label: index === 0
-      ? localize("Exacto")
-      : isUsd
-        ? `$${formatMoney(value, { withSymbol: false })}`
-        : `Bs ${formatMoney(value, { withSymbol: false })}`,
-  }));
-});
-
-const applyQuickCash = (option) => {
-  if (cardIsPlaceholder.value) {
-    // Clear the placeholder card amount before taking cash.
-    props.paymentSplit.cardPos = 0;
-  }
-  if (props.primaryCurrency === "USD") {
-    props.paymentSplit.cashUsd = toMoney(option.value);
-    nextTick(() => cashUsdInputRef.value?.focus());
-  } else {
-    props.paymentSplit.cashBs = toMoney(option.value);
-    nextTick(() => cashBsInputRef.value?.focus());
-  }
-};
-
 const handlePaymentEnter = () => {
   if (canCheckout.value) handleCheckout();
 };
@@ -285,7 +231,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
       </div>
     </div>
 
-    <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] max-[900px]:grid-cols-1">
+    <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] max-[900px]:grid-cols-1">
       <!-- 左栏：总额、折扣、IGTF、进度、Falta/Vuelto -->
       <section class="flex min-h-0 flex-col gap-4 overflow-y-auto border-r border-line/60 px-6 py-5 max-[900px]:border-r-0 max-[900px]:border-b">
         <div
@@ -342,7 +288,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             </span>
           </div>
           <div
-            class="flex min-h-[76px] items-center whitespace-nowrap text-7xl font-black leading-none tracking-tighter text-primary"
+            class="flex min-h-[92px] items-center whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl xl:text-8xl"
           >
             {{ formatMoney(primaryCurrency === "USD" ? totalUsd : totalUsd * (Number(bcvRate) || 0), { withSymbol: false }) }}
           </div>
@@ -411,7 +357,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             <div class="text-[10px] font-black uppercase tracking-[0.14em] text-muted">
               {{ $tv("Falta") }}
             </div>
-            <div class="mt-1 font-mono text-xl font-black" :class="owedUsd > 0 ? 'text-accent' : 'text-success'">
+            <div class="mt-1 font-mono text-xl font-black" :class="owedUsd > 0 ? 'text-danger' : 'text-success'">
               {{ money(owedUsd) }}
             </div>
           </div>
@@ -439,27 +385,6 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             {{ $tv("Formas de pago") }}
           </h3>
           <span class="font-mono text-[11px] font-bold text-muted">Alt + 1…4</span>
-        </div>
-
-        <div v-if="quickCashOptions.length" class="mb-3 rounded-xl border border-success/20 bg-success/5 px-3 py-2.5">
-          <div class="mb-2 flex items-center justify-between gap-2">
-            <span class="text-[10px] font-black uppercase tracking-[0.14em] text-success">{{ $tv("Cobro rápido") }}</span>
-            <span class="text-[10px] font-bold text-muted">{{ $tv("Enter cobra") }}</span>
-          </div>
-          <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-            <button
-              v-for="option in quickCashOptions"
-              :key="option.value"
-              type="button"
-              class="h-10 rounded-lg border px-2.5 font-mono text-[13px] font-black transition-colors"
-              :class="option.exact
-                ? 'border-success/40 bg-success text-white hover:bg-success/90'
-                : 'border-line bg-surface text-primary hover:border-success/40 hover:bg-success/10'"
-              @click="applyQuickCash(option)"
-            >
-              {{ option.label }}
-            </button>
-          </div>
         </div>
 
         <div class="flex flex-col">
