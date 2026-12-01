@@ -137,7 +137,7 @@ watch(query, () => {
             ref="inputRef"
             v-model="query"
             type="text"
-            :placeholder="$tv('Buscar por nombre, teléfono o RIF…')"
+            :placeholder="$tv('Buscar por nombre, código o tienda…')"
             class="h-12 w-full rounded-xl border border-line bg-surface pl-11 pr-4 text-sm font-bold text-primary shadow-sm outline-none transition-all placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
             @keydown="handleKeydown"
           />

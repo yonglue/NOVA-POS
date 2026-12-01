@@ -19,7 +19,7 @@ import re
 
 from app.database import get_session
 from app.services.search import search_clauses
-from app.deps import Actor, get_current_actor, RequirePermission, RequireAnyPermission
+from app.deps import Actor, get_current_actor, RequirePermission, RequireAnyPermission, has_permission
 from app.models import (
     Client,
     ClientPaymentRecord,
@@ -37,6 +37,19 @@ from app.services.aging import get_client_aging as get_client_aging_as_of, parse
 import app.services.fx as fx
 
 router = APIRouter(tags=["客户"])
+
+CLIENT_PII_FIELDS = ("phone", "address", "rif_or_cedula", "notes")
+
+
+def _client_payload(client: Client, actor: Actor) -> dict:
+    """clients:view 只返回基础档案；clients:pii 才返回电话/地址/RIF/备注。"""
+    data = client.model_dump()
+    if not has_permission(actor, "clients:pii"):
+        for field in CLIENT_PII_FIELDS:
+            data[field] = ""
+    # 搜索索引串里含电话/RIF，不应随档案一起下发。
+    data["search_words"] = None
+    return data
 
 
 def _idempotent_repayment_response(session: Session, request_id: Optional[str]):
@@ -61,7 +74,8 @@ def get_clients(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("clients:view"))
 ):
-    return session.exec(select(Client).order_by(Client.id.desc())).all()
+    clients = session.exec(select(Client).order_by(Client.id.desc())).all()
+    return [_client_payload(client, actor) for client in clients]
 
 @router.post("/api/clients")
 def create_client(
@@ -172,7 +186,7 @@ def get_clients_paginated(
 
     items = []
     for client in clients:
-        item = client.model_dump()
+        item = _client_payload(client, actor)
         last_payment = last_payment_by_id.get(client.id) or last_payment_by_name.get(client.name)
         item["last_payment_date"] = (
             last_payment.strftime("%Y-%m-%d") if last_payment else None
@@ -186,6 +200,24 @@ def get_clients_paginated(
         "debt_client_count": debt_client_count
     }
 
+@router.get("/api/clients/{client_id}/invoice-profile")
+def get_client_invoice_profile(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("clients:view", "pos:access")),
+):
+    """POS 开票用的最小客户资料：只给名称和 RIF，不返回电话/地址。"""
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    return {
+        "id": client.id,
+        "name": client.name,
+        "store_name": client.store_name,
+        "rif_or_cedula": client.rif_or_cedula or "",
+    }
+
+
 @router.get("/api/clients/{client_id}")
 def get_client(
     client_id: int,
@@ -195,8 +227,7 @@ def get_client(
     client = session.get(Client, client_id)
     if not client:
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
-    client_data = client.model_dump()
-    return client_data
+    return _client_payload(client, actor)
 
 @router.put("/api/clients/{client_id}")
 def update_client(

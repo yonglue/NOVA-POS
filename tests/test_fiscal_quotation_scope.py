@@ -266,3 +266,60 @@ def test_client_ledger_and_pii_export_are_not_open_to_cashier(client: TestClient
     )
     assert client.get(f"/api/clients/{client_row.id}/statement-data").status_code == 200
     assert client.get("/api/export/clients?format=csv&lang=es").status_code == 200
+
+
+def test_client_directory_masks_pii_but_invoice_profile_keeps_rif(
+    client: TestClient, session: Session
+):
+    client_row = Client(
+        name="Cliente QA",
+        store_name="Tienda QA",
+        phone="0414-000-0000",
+        address="Av. Principal",
+        rif_or_cedula="V-12345678",
+        notes="No llamar después de las 6",
+    )
+    session.add(client_row)
+    session.commit()
+    session.refresh(client_row)
+
+    _act_as(
+        Actor(
+            "cajero1",
+            "cashier",
+            ["clients:view", "pos:access"],
+        )
+    )
+    listing = client.get("/api/clients").json()
+    row = next(item for item in listing if item["id"] == client_row.id)
+    assert row["name"] == "Cliente QA"
+    assert row["phone"] == ""
+    assert row["address"] == ""
+    assert row["rif_or_cedula"] == ""
+    assert row["notes"] == ""
+    assert row["search_words"] is None
+
+    page = client.get("/api/clients/paginated?page=1&page_size=20").json()
+    page_row = next(item for item in page["items"] if item["id"] == client_row.id)
+    assert page_row["phone"] == ""
+    assert page_row["rif_or_cedula"] == ""
+
+    detail = client.get(f"/api/clients/{client_row.id}").json()
+    assert detail["phone"] == ""
+    assert detail["address"] == ""
+
+    invoice_profile = client.get(
+        f"/api/clients/{client_row.id}/invoice-profile"
+    ).json()
+    assert invoice_profile == {
+        "id": client_row.id,
+        "name": "Cliente QA",
+        "store_name": "Tienda QA",
+        "rif_or_cedula": "V-12345678",
+    }
+
+    _act_as(Actor("gerente", "manager", ["clients:view", "clients:pii"]))
+    full = client.get(f"/api/clients/{client_row.id}").json()
+    assert full["phone"] == "0414-000-0000"
+    assert full["address"] == "Av. Principal"
+    assert full["rif_or_cedula"] == "V-12345678"

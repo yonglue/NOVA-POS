@@ -13,7 +13,8 @@
 - **税控** `/api/fiscal/pending-invoices`、`/api/fiscal/documents` 默认按 `Order.operator` 收口；`sales:history_all` / `fiscal:manage` 才看全店；无 `clients:pii` 时 `client_rif` 置空。补开票、待开票申请、文档重试都校验订单归属；串口探测改 `fiscal:manage`。
 - **报价单** `/api/quotations/download/{id}`、`/api/quotation/pdf/download`、`/api/quotation/image/download` 按订单/报价单 operator 校验；`sales:history_all` / `quotations:export` 才跨人。删除无单号时返回最新 PDF 的兜底；`mark-converted` 校验归属。
 - **客户账本** 客户对账单、账龄、未结清订单查询要求 `sales:history_all` / `financial:view` / `clients:manage`；客户导出要求 `clients:pii`；前端隐藏无权限入口并停止自动拉账龄。
-- **验证** 后端全量 **554 passed / 4 skipped**；前端 `npm run build` 通过；新增 `tests/test_fiscal_quotation_scope.py`。
+- **客户档案字段级脱敏** `GET /api/clients`、`/paginated`、`/{id}` 无 `clients:pii` 时电话/地址/RIF/备注置空，`search_words` 不下发；新增 `/api/clients/{id}/invoice-profile` 只给 POS 开票最小资料，前端选中客户后按需拉 RIF。
+- **验证** 后端全量 **555 passed / 4 skipped**；前端 `npm run build` 通过；新增 `tests/test_fiscal_quotation_scope.py`。
 
 ## 2026-11-30（权限第二刀：销售历史范围、客户 PII、退款、审计、Dashboard）
 - **销售历史** `GET /api/pos/orders` 与 `/paginated` 默认按 `order.operator == 当前账号` 过滤；`today_stats` 也按本人/全店收口。新增 `sales:history_all` 才返回全店；新增 `clients:pii` 才下发 `client_phone/client_rif/delivery_address/client_ref`，`clients:manage` 自动隐含 PII。逾期应收从 `pos:access` 改为 `fiado:pay` / `financial:view` / `sales:history_all`。

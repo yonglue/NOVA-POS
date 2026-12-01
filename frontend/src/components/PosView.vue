@@ -1323,6 +1323,31 @@ const selectClient = (client) => {
   clientModalVisible.value = false;
 };
 
+// clients:view 不再返回 RIF；POS 只按当前选中的客户拉取开票最小资料。
+let invoiceProfileRequest = 0;
+const loadInvoiceProfile = async (clientId) => {
+  if (!clientId) return;
+  const requestId = ++invoiceProfileRequest;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}/invoice-profile`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (requestId === invoiceProfileRequest && String(quoteClientId.value) === String(clientId)) {
+      quoteClientRif.value = data.rif_or_cedula || "";
+    }
+  } catch (e) {
+    console.error("拉取客户开票资料失败", e);
+  }
+};
+
+watch(
+  () => quoteClientId.value,
+  (clientId) => {
+    if (clientId) loadInvoiceProfile(clientId);
+  },
+  { immediate: true },
+);
+
 // 移除了原本会覆盖用户当前选择的 watch（props 仅作初始化兜底）
 // POS 页面以收银员当前选择为准
 

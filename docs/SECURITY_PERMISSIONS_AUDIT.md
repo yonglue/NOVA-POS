@@ -16,7 +16,7 @@
 | P1 | 审计日志“查看要 admin、导出只要 users:manage”（已修：统一 `audit:view`） | `app/routers/audit_logs.py`、`app/routers/exports.py`、`app/services/report_center.py` | 店长不能看页面，但可直接导出全部审计日志 |
 | P1 | `pos:access` 可读全店待开票队列、税控文档、终端串口（已修：本人/`sales:history_all`/`fiscal:manage`） | `app/routers/fiscal.py`、`app/fiscal/service.py` | 任意收银员可枚举全店待开票订单、发票号、客户名/RIF |
 | P1 | 订单/报价单 PDF/图片按 ID/单号直接下载，无归属校验（已修：本人/`sales:history_all`/`quotations:export`） | `app/routers/quotations.py` | 可越权预览、打印、带走别人的客户单据与订单明细 |
-| P1 | `clients:view` 可看任意客户对账单/账龄并导出全部 PII（已修：账本/导出需 `financial:view`/`sales:history_all`/`clients:pii`） | `app/routers/clients.py`、`app/routers/exports.py` | 收银员可读全店客户历史流水、欠款与电话/RIF/地址 |
+| P1 | `clients:view` 可看任意客户档案、对账单/账龄并导出 PII（已修：档案字段需 `clients:pii`；账本需 `financial:view`/`sales:history_all`/`clients:manage`；导出需 `clients:pii`） | `app/routers/clients.py`、`app/routers/exports.py` | 收银员可读全店客户电话/RIF/地址、历史流水与欠款 |
 | P1 | `manager` 模板接近管理员（40/42，仅缺 `db:maintenance` 与旧总括 `procurement:manage`） | `frontend/src/utils/staffPermissions.js` | 按用户决定保留店长的用户/税控/工资权限，不拆 manager |
 | P2 | 前端从 localStorage 读 role/permissions | `frontend/src/composables/useAuth.js:23-35` | 可改本地 role 解锁 UI；后端多数接口仍拦住，但不是安全边界 |
 | P2 | Sidebar 不展开旧总括权限（已修） | `frontend/src/components/Sidebar.vue` | 旧账号菜单比后端实际权限少，功能不一致 |
@@ -48,6 +48,13 @@
 - **客户账本** 客户对账单 PDF/JSON、对账单图片、账龄、未结清订单查询改为 `RequireAnyPermission("sales:history_all","financial:view","clients:manage")`；客户导出改为 `clients:pii`。前端 `ClientsView` 对无账本权限的账号隐藏“Estado de cuenta”入口，并停止自动拉账龄。
 - **设备面** `/api/fiscal/serial-ports` 收紧为 `fiscal:manage`；`/api/fiscal/terminals` 保留 `pos:access` 只读，供收银页判断 Mock/真机。
 - **验证** 后端全量 **554 passed / 4 skipped**；前端 `npm run build` 通过。新增 `tests/test_fiscal_quotation_scope.py` 覆盖税控队列/文档归属、跨人补开票、报价单/订单 PDF/图片/转单 IDOR、客户账本与导出。
+
+## 第四刀落地（2026-12-01）
+
+- **客户档案字段级脱敏** `GET /api/clients`、`GET /api/clients/paginated`、`GET /api/clients/{id}` 统一走 `_client_payload`：没有 `clients:pii` 时 `phone`、`address`、`rif_or_cedula`、`notes` 返回空字符串，`search_words` 始终不下发。`clients:manage` 仍通过 `clients:pii` 隐含看到完整档案。
+- **POS 开票最小资料** 新增 `GET /api/clients/{id}/invoice-profile`，只返回 `id/name/store_name/rif_or_cedula`，不返回电话和地址；POS 选中客户后按需拉取 RIF，不再依赖客户列表里的完整字段。
+- **前端** `PosView` 在 `quoteClientId` 变化时拉取开票最小资料；客户选择器搜索提示改为“nombre, código o tienda”，不再承诺按电话/RIF 搜索（这两项已从基础列表脱敏）。
+- **验证** 后端全量 **555 passed / 4 skipped**；前端 `npm run build` 通过。`test_fiscal_quotation_scope.py` 增加客户档案脱敏与 invoice-profile 最小字段断言。
 
 ## P0 详述
 
