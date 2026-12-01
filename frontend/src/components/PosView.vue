@@ -277,6 +277,7 @@
       allow-create
       :create-label="tExt.createThisClient"
       :not-found-label="tExt.clientNotFound"
+      :search-clients="searchClientsForPicker"
       @select="selectClient"
       @clear="clearClient"
       @create="prepareCreateClient"
@@ -1295,6 +1296,20 @@ const {
 
 
 const clientModalVisible = ref(false);
+
+const searchClientsForPicker = async (query) => {
+  try {
+    const res = await apiFetch(
+      `/api/clients/lookup?q=${encodeURIComponent(query)}&limit=50`,
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.items || [];
+  } catch (e) {
+    console.error("搜索客户失败", e);
+    return [];
+  }
+};
 
 const openClientSearchModal = async () => {
   // 立即用 props 兜底打开弹窗，避免网络阻塞 UI

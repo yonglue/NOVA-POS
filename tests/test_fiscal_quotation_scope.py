@@ -318,6 +318,15 @@ def test_client_directory_masks_pii_but_invoice_profile_keeps_rif(
         "rif_or_cedula": "V-12345678",
     }
 
+    # 脱敏后仍可按电话/RIF 搜索，但搜索接口只回最小字段。
+    by_phone = client.get(
+        "/api/clients/lookup?q=0414-000-0000&limit=10"
+    ).json()["items"]
+    assert any(item["id"] == client_row.id for item in by_phone)
+    assert "phone" not in by_phone[0] and "rif_or_cedula" not in by_phone[0]
+    by_rif = client.get("/api/clients/lookup?q=V-12345678&limit=10").json()["items"]
+    assert any(item["id"] == client_row.id for item in by_rif)
+
     _act_as(Actor("gerente", "manager", ["clients:view", "clients:pii"]))
     full = client.get(f"/api/clients/{client_row.id}").json()
     assert full["phone"] == "0414-000-0000"

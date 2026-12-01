@@ -52,6 +52,21 @@ def _client_payload(client: Client, actor: Actor) -> dict:
     return data
 
 
+def _client_lookup_payload(client: Client) -> dict:
+    """搜索/选客用的最小身份资料；不返回电话、地址、RIF。"""
+    return {
+        "id": client.id,
+        "client_code": client.client_code,
+        "name": client.name,
+        "store_name": client.store_name,
+        "client_type": client.client_type,
+        "discount_percent": client.discount_percent,
+        "payment_terms": client.payment_terms,
+        "debt": client.debt,
+        "is_special_taxpayer": client.is_special_taxpayer,
+    }
+
+
 def _idempotent_repayment_response(session: Session, request_id: Optional[str]):
     if not request_id:
         return None
@@ -199,6 +214,29 @@ def get_clients_paginated(
         "total_debt": float(total_debt),
         "debt_client_count": debt_client_count
     }
+
+@router.get("/api/clients/lookup")
+def lookup_clients(
+    q: str = "",
+    limit: int = 30,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("clients:view", "pos:access")),
+):
+    """按名称/编号/电话/RIF 搜索客户，但只返回选客所需的最小字段。"""
+    needle = (q or "").strip()
+    if not needle:
+        return {"items": []}
+    clauses = search_clauses(Client, needle)
+    if not clauses:
+        return {"items": []}
+    clients = session.exec(
+        select(Client)
+        .where(and_(*clauses))
+        .order_by(Client.name.asc(), Client.id.asc())
+        .limit(max(1, min(int(limit or 30), 100)))
+    ).all()
+    return {"items": [_client_lookup_payload(client) for client in clients]}
+
 
 @router.get("/api/clients/{client_id}/invoice-profile")
 def get_client_invoice_profile(

@@ -812,6 +812,7 @@ const canViewClientLedger = computed(
     hasPermission("financial:view") ||
     hasPermission("clients:manage"),
 );
+const canViewClientPii = computed(() => hasPermission("clients:pii"));
 const exportDialogVisible = ref(false);
 const exportLang = computed(() => getLanguage());
 const confirmExport = ({ lang, format }) => {
@@ -989,13 +990,18 @@ const handleSort = (key) => {
   }
 };
 
+const remoteClients = ref([]);
+let remoteSearchTimer = null;
+let remoteSearchSeq = 0;
+
 const filteredClients = computed(() => {
-  let result = props.clientsList || [];
-  // 客户搜索支持拼写容错：peres → perez、bodega cemtral → bodega central
-  if (!props.clientSearchQuery?.trim()) return result;
+  const query = props.clientSearchQuery?.trim();
+  if (!query) return props.clientsList || [];
+  // 无 clients:pii 时，电话/RIF 已脱敏；改为服务端最小资料搜索，仍可按电话/RIF 找人。
+  if (!canViewClientPii.value) return remoteClients.value;
   return filterByFuzzySearch(
-    result,
-    props.clientSearchQuery,
+    props.clientsList || [],
+    query,
     ["name", "store_name", "rif_or_cedula", "phone", "client_code", "address"],
   );
 });
@@ -1064,10 +1070,33 @@ const handleJumpPage = () => {
 
 watch(
   () => props.clientSearchQuery,
-  () => {
+  (query) => {
     currentPage.value = 1;
     jumpPageInput.value = 1;
+    if (remoteSearchTimer) clearTimeout(remoteSearchTimer);
+    if (!query?.trim() || canViewClientPii.value) {
+      remoteClients.value = [];
+      return;
+    }
+    const seq = ++remoteSearchSeq;
+    remoteSearchTimer = setTimeout(async () => {
+      try {
+        const res = await apiFetch(
+          `/api/clients/lookup?q=${encodeURIComponent(query.trim())}&limit=100`,
+        );
+        if (!res.ok) {
+          if (seq === remoteSearchSeq) remoteClients.value = [];
+          return;
+        }
+        const data = await res.json();
+        if (seq === remoteSearchSeq) remoteClients.value = data.items || [];
+      } catch (e) {
+        console.error("搜索客户失败", e);
+        if (seq === remoteSearchSeq) remoteClients.value = [];
+      }
+    }, 300);
   },
+  { immediate: true },
 );
 
 watch(currentPage, (val) => {

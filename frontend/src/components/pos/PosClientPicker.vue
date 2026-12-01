@@ -15,12 +15,16 @@ const props = defineProps({
   allowCreate: { type: Boolean, default: false },
   createLabel: { type: String, default: "Crear este cliente" },
   notFoundLabel: { type: String, default: "" },
+  searchClients: { type: Function, default: null },
 });
 const emit = defineEmits(["update:visible", "select", "clear", "create"]);
 
 const query = ref("");
 const selectedIndex = ref(0);
 const inputRef = ref(null);
+const remoteResults = ref([]);
+let remoteSearchTimer = null;
+let remoteSearchSeq = 0;
 
 const selectedLabel = computed(
   () => props.selectedClient?.store_name || props.selectedClient?.name || props.selectedName || "",
@@ -37,6 +41,7 @@ watch(
     if (!visible) return;
     query.value = hasSelection.value ? selectedLabel.value : "";
     selectedIndex.value = 0;
+    remoteResults.value = [];
     nextTick(() => {
       inputRef.value?.focus();
       inputRef.value?.select?.();
@@ -44,16 +49,16 @@ watch(
   },
 );
 
-const filteredClients = computed(() =>
-  query.value.trim()
-    ? filterByFuzzySearch(
-        props.clients,
-        query.value,
-        ["name", "store_name", "phone", "rif", "rif_or_cedula", "client_code", "address"],
-        300,
-      )
-    : props.clients,
-);
+const filteredClients = computed(() => {
+  if (!query.value.trim()) return props.clients;
+  if (props.searchClients) return remoteResults.value;
+  return filterByFuzzySearch(
+    props.clients,
+    query.value,
+    ["name", "store_name", "phone", "rif", "rif_or_cedula", "client_code", "address"],
+    300,
+  );
+});
 
 const close = () => emit("update:visible", false);
 
@@ -104,8 +109,23 @@ const handleKeydown = (e) => {
   }
 };
 
-watch(query, () => {
+watch(query, (value) => {
   selectedIndex.value = 0;
+  if (!props.searchClients) return;
+  if (remoteSearchTimer) clearTimeout(remoteSearchTimer);
+  if (!value.trim()) {
+    remoteResults.value = [];
+    return;
+  }
+  const seq = ++remoteSearchSeq;
+  remoteSearchTimer = setTimeout(async () => {
+    try {
+      const rows = await props.searchClients(value.trim());
+      if (seq === remoteSearchSeq) remoteResults.value = rows || [];
+    } catch (e) {
+      if (seq === remoteSearchSeq) remoteResults.value = [];
+    }
+  }, 250);
 });
 </script>
 

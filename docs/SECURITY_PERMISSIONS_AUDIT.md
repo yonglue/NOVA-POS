@@ -53,6 +53,7 @@
 
 - **客户档案字段级脱敏** `GET /api/clients`、`GET /api/clients/paginated`、`GET /api/clients/{id}` 统一走 `_client_payload`：没有 `clients:pii` 时 `phone`、`address`、`rif_or_cedula`、`notes` 返回空字符串，`search_words` 始终不下发。`clients:manage` 仍通过 `clients:pii` 隐含看到完整档案。
 - **POS 开票最小资料** 新增 `GET /api/clients/{id}/invoice-profile`，只返回 `id/name/store_name/rif_or_cedula`，不返回电话和地址；POS 选中客户后按需拉取 RIF，不再依赖客户列表里的完整字段。
+- **脱敏后的搜索便利** 新增 `GET /api/clients/lookup`，按名称/编号/店铺/电话/RIF 匹配，但只返回 `id/client_code/name/store_name/client_type/discount_percent/payment_terms/debt`，不返回电话/地址/RIF；无 `clients:pii` 时客户列表和 POS 选客改走该接口，避免脱敏后按电话/RIF 找不到人。
 - **前端** `PosView` 在 `quoteClientId` 变化时拉取开票最小资料；客户选择器搜索提示改为“nombre, código o tienda”，不再承诺按电话/RIF 搜索（这两项已从基础列表脱敏）。
 - **验证** 后端全量 **555 passed / 4 skipped**；前端 `npm run build` 通过。`test_fiscal_quotation_scope.py` 增加客户档案脱敏与 invoice-profile 最小字段断言。
 

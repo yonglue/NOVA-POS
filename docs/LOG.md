@@ -14,6 +14,7 @@
 - **报价单** `/api/quotations/download/{id}`、`/api/quotation/pdf/download`、`/api/quotation/image/download` 按订单/报价单 operator 校验；`sales:history_all` / `quotations:export` 才跨人。删除无单号时返回最新 PDF 的兜底；`mark-converted` 校验归属。
 - **客户账本** 客户对账单、账龄、未结清订单查询要求 `sales:history_all` / `financial:view` / `clients:manage`；客户导出要求 `clients:pii`；前端隐藏无权限入口并停止自动拉账龄。
 - **客户档案字段级脱敏** `GET /api/clients`、`/paginated`、`/{id}` 无 `clients:pii` 时电话/地址/RIF/备注置空，`search_words` 不下发；新增 `/api/clients/{id}/invoice-profile` 只给 POS 开票最小资料，前端选中客户后按需拉 RIF。
+- **脱敏后搜索** 新增 `/api/clients/lookup`：按名称/编号/店铺/电话/RIF 匹配，只回选客最小字段；客户列表与 POS 选客无 PII 时改走服务端搜索，保持按电话/RIF 找人便利。
 - **验证** 后端全量 **555 passed / 4 skipped**；前端 `npm run build` 通过；新增 `tests/test_fiscal_quotation_scope.py`。
 
 ## 2026-11-30（权限第二刀：销售历史范围、客户 PII、退款、审计、Dashboard）
