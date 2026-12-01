@@ -56,7 +56,7 @@ test('打印代理离线时自动降级到浏览器打印，不阻断收银', as
 
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
-  const searchInput = page.locator('[data-testid="pos-search-input"]')
+  const searchInput = page.locator('[data-testid="pos-scan-input"]')
   await searchInput.fill('TK-12345')
   await searchInput.press('Enter')
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText('TK-12345')

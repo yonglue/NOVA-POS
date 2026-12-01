@@ -18,7 +18,7 @@ test('POS 销售 IGTF：按外币现金自动计算并提交后端', async ({ pa
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
 
-  const searchInput = page.locator('[data-testid="pos-search-input"]')
+  const searchInput = page.locator('[data-testid="pos-scan-input"]')
   await searchInput.fill('TK-12345')
   await searchInput.press('Enter')
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText('TEST PART')

@@ -58,6 +58,14 @@ export default async function globalSetup() {
   }
   const adminToken = await login(ADMIN, ADMIN_PASS);
 
+  // 本套用例走普通 POS 报表账，不测税控开票；新建库默认开启税控模式，
+  // 会拒绝非 fiscal 的 POS 单。先显式关闭，保证 fixture 可落单。
+  const settings = await jsonFetch('/api/settings', { token: adminToken });
+  await jsonFetch('/api/settings', {
+    method: 'POST', token: adminToken,
+    body: { ...settings, fiscal_mode_enabled: false },
+  });
+
   for (const [username, password] of [[CASHIER, CASHIER_PASS], [CASHIER2, CASHIER2_PASS], [CASHIER3, CASHIER3_PASS], [CASHIER4, CASHIER4_PASS]]) {
     try {
       await jsonFetch('/api/staff', {
@@ -149,7 +157,8 @@ export default async function globalSetup() {
     method: 'POST', token: cashierToken,
     body: {
       client_name: 'Consumidor final', payment_method: 'Cash_USD',
-      payment_splits: { cashUsd: 10, cardPos: 0, pagoMovil: 0, cashBs: 0 },
+      payment_splits: { cashUsd: 10.3, cardPos: 0, pagoMovil: 0, cashBs: 0 },
+      igtf_amount: 0.3,
       request_id: 'e2e-report-cash-001',
       items: [{ oem: OEM, name: 'E2E PART', brand: 'E2E', quantity: 1, price: 10 }],
     },
@@ -167,7 +176,7 @@ export default async function globalSetup() {
     body: {
       actual_cash_usd: 9, actual_cash_bs: 0, actual_card_pos_bs: 0,
       actual_pago_movil_bs: 0, actual_transfer_bs: 0, actual_zelle_usd: 0,
-      actual_usdt_usd: 0, authorized_by: '', difference_reason: '', notes: 'E2E close',
+      actual_usdt_usd: 0, authorized_by: ADMIN, difference_reason: 'E2E caja difference', notes: 'E2E close',
     },
   });
 

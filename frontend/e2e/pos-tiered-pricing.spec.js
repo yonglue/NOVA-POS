@@ -64,12 +64,12 @@ test('Mayorista 客户加购自动走 mayorista_price（$60 而非 $100）', asy
   await expect(page.locator('[data-testid="pos-client-btn"]')).toContainText(FIXTURE_CLIENT)
 
   // 2. 搜索并加购 FIXTURE_OEM
-  const searchInput = page.locator('[data-testid="pos-search-input"]')
+  const searchInput = page.locator('[data-testid="pos-scan-input"]')
   await searchInput.fill(FIXTURE_OEM)
   // 等待下拉列表的结果出现（通常 PC 端会有下拉框）
   await page.waitForTimeout(1000) 
   // 直接模拟用户点击第一条搜索结果，而不是按回车（更贴近真实操作，避免快捷键绑定失效）
-  const firstResult = page.locator('[data-testid="pos-search-results"] li, [data-testid="pos-search-results"] .search-item').first()
+  const firstResult = page.locator('[data-testid="pos-scan-results"] button').first()
   if (await firstResult.count() > 0) {
       await firstResult.click()
   } else {

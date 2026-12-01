@@ -56,11 +56,12 @@ test('Mayor 确认单只走 A4，历史不出现热敏补打', async ({ page }) 
     }
   })
   await login(page)
-  // Detal 与 Mayor 已拆成两个入口，Mayor 从首页/侧边栏直接进入
-  await page.locator('[data-testid="nav-pos_mayor"]').click();
+  // 单一 POS 入口内切到 Mayor
+  await page.locator('[data-testid="nav-pos"]').click();
+  await page.locator('[data-testid="pos-mode-switch"] button', { hasText: 'MAYOR' }).click();
   const view = page.locator('[data-testid="pos-wholesale-view"]')
   await expect(view).toBeVisible({ timeout: 10_000 })
-  await expect(view.getByText('Confirmar pedido a crédito')).toBeVisible({ timeout: 10_000 })
+  await expect(view.locator('[data-testid="pos-client-btn"]')).toBeVisible({ timeout: 10_000 })
 
   // 选择有账期的 Mayorista 客户
   await view.locator('[data-testid="pos-client-btn"]').click()
@@ -72,7 +73,7 @@ test('Mayor 确认单只走 A4，历史不出现热敏补打', async ({ page }) 
   await expect(view.locator('[data-testid="pos-client-btn"]')).toContainText(FIXTURE_CLIENT)
 
   // 加购固定测试商品
-  const searchInput = view.locator('[data-testid="pos-search-input"]')
+  const searchInput = view.locator('[data-testid="pos-scan-input"]')
   await searchInput.fill(PRODUCT_OEM)
   await searchInput.press('Enter')
   await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_OEM)
