@@ -14,7 +14,7 @@
  */
 import { API_BASE, authStorage, AUTH_CURRENT_USER_KEY } from "../utils/api";
 
-// 旧版本全局库名。保留导出仅用于兼容/排障，不再作为实际连接目标。
+// 旧版本全局库名。升级后不再使用，首次打开离线库时自动删除。
 export const LEGACY_DB_NAME = "tostiyk_offline";
 export const DB_NAME = LEGACY_DB_NAME;
 export const DB_NAME_PREFIX = "tos_erp_offline_v1";
@@ -25,6 +25,29 @@ export const STORE_META = "meta";
 
 let _dbPromise = null;
 let _dbKey = null;
+let _legacyPurgeStarted = false;
+
+/** 删除旧版全局库；数据可清空，避免旧队列/缓存长期残留。 */
+export function purgeLegacyDB() {
+  if (typeof indexedDB === "undefined") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.deleteDatabase(LEGACY_DB_NAME);
+      req.onsuccess = () => resolve(true);
+      req.onerror = () => resolve(false);
+      // 其他标签页仍连着旧库：请求会保留，等旧连接关闭后继续删除。
+      req.onblocked = () => resolve(false);
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+function _purgeLegacyOnce() {
+  if (_legacyPurgeStarted) return;
+  _legacyPurgeStarted = true;
+  void purgeLegacyDB();
+}
 
 function _hashScope(value) {
   let h = 0x811c9dc5;
@@ -61,6 +84,7 @@ export function getOfflineDBName() {
 }
 
 export function openDB() {
+  _purgeLegacyOnce();
   const dbName = getOfflineDBName();
   if (_dbKey !== dbName) {
     const previous = _dbPromise;

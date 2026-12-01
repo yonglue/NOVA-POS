@@ -155,4 +155,34 @@ test.describe('离线队列 (IndexedDB 底层)', () => {
       await db.closeDB()
     })
   })
+
+  test('旧版全局 IndexedDB 被清理', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const legacyName = 'tostiyk_offline'
+      await new Promise((resolve, reject) => {
+        const req = indexedDB.open(legacyName, 1)
+        req.onupgradeneeded = (evt) => {
+          const db = evt.target.result
+          if (!db.objectStoreNames.contains('pending_orders')) {
+            db.createObjectStore('pending_orders', { keyPath: 'local_id' })
+              .put({ local_id: 'LEGACY-1' })
+          }
+        }
+        req.onsuccess = () => {
+          req.result.close()
+          resolve()
+        }
+        req.onerror = () => reject(req.error)
+      })
+
+      const db = await import('/src/offline/db.js')
+      await db.purgeLegacyDB()
+      if (!indexedDB.databases) return null
+      const names = (await indexedDB.databases()).map((item) => item.name)
+      return { exists: names.includes(legacyName) }
+    })
+
+    expect(result).not.toBeNull()
+    expect(result.exists).toBe(false)
+  })
 })
