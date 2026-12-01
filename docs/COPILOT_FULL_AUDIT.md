@@ -260,7 +260,7 @@ npm run ui:check
 ```
 
 - 后端端口 `8000`，前端 `5173`。
-- 当前基线：后端 `578 passed / 4 skipped`；前端 build 通过；`ui:check` 可能仍有 `PartLabelModal.vue` 的历史 `bg-white` 告警。
+- 当前基线：后端 `580 passed / 4 skipped`；前端 build 通过；`ui:check` 可能仍有 `PartLabelModal.vue` 的历史 `bg-white` 告警。
 - 不要依赖 `npm run dev` 的热更新做验收；关键 UI 变更要重新 build 或强制刷新。
 
 ### 6.2 推荐新增回归
@@ -294,11 +294,11 @@ npm run ui:check
 - **CORS**：`CORS_ORIGINS` 改为启动期精确校验，拒绝 `*`、通配符域名、路径、查询串、用户信息和非 http(s) 来源；`allow_credentials=True` 不再可能叠加入射通配源。
 - **备份明文**：加密失败时不再保留 `.zip` 降级包，删除 zip/sql/半成品 `.enc`，`last_success=false`，并把错误写入 `last_error`。生产口径为“绝不留明文备份”。
 - **移动端极速入库**：先对商品行 `with_for_update()`，在同一事务内直接累加 ORM 库存并写流水，`balance_after` 与提交后库存一致；新增 `request_id`/`X-Request-Id` 幂等，重复提交回放原结果。
-- **盘点**：盘点提交前按商品 ID 批量 `with_for_update()`，避免盘点期间 POS/采购/入库的并发改动被直接覆盖。
+- **盘点**：提交必须带 `expected_stock`（开始盘点时看到的系统库存）；服务端按商品 ID 批量 `with_for_update()` 后逐项比对，任一商品已被 POS/采购/入库改动就整批 409 `AUDIT_STOCK_CONFLICT`，返回最新库存，前端回填后要求重新确认，不再用盘点值直接覆盖并发变更。
 - **恢复前置快照**：快照生成后尝试 `chmod 0600`；Windows/无 POSIX 权限时记录告警并继续，不阻断恢复。
 - **退款汇率**：Bs/卡/Pago Móvil 退款优先使用原订单 `bcv_rate` 快照；老订单无快照才取当前汇率，当前汇率不可用或 `stale` 时 400 `FX_RATE_UNAVAILABLE`。
 
-仍保留产品口径待确认：盘点是否要冲突检测而非“提交值即真值”、生产 CORS 是否要局域网动态来源、退款是否对所有渠道强制原汇率、备份是否允许显式降级明文。
+口径已确认（2026-12-01）：盘点采用冲突检测（1B）；生产 CORS 只允许精确来源（2A）；退款仅 Bs/卡/Pago 强制原订单快照，老订单无快照取当前但拒绝 stale（3B）；备份加密失败永远失败并删除明文（4A）。
 
 - 本轮提交：`5beb5ca`（`fix: 收口 CORS、明文备份、移动入库并发与退款汇率`）。
 - 当前断点：代码与回归已完成，今晚到此为止；明天从上面四个产品口径开始确认，再决定是否补冲突检测、动态 CORS、全渠道原汇率或备份降级开关。

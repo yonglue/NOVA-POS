@@ -272,6 +272,7 @@ def create_batch_inventory_movement(
 # ==================== 🌟 库存盘点接口 ====================
 class AuditItemPayload(BaseModel):
     part_id: int
+    expected_stock: int
     actual_stock: int
     reason: Optional[str] = ""
 
@@ -307,7 +308,7 @@ def audit_inventory(
     # 先校验全部行，避免执行到一半才发现重复 ID / 负库存 / 商品不存在。
     seen_ids: set[int] = set()
     for item in payload.items:
-        if item.actual_stock < 0:
+        if item.expected_stock < 0 or item.actual_stock < 0:
             raise HTTPException(
                 status_code=400,
                 detail=t("PART_AUDIT_QTY_NEGATIVE", part_id=item.part_id),
@@ -331,6 +332,36 @@ def audit_inventory(
         raise HTTPException(
             status_code=404,
             detail=f"Producto no encontrado: {sorted(missing_ids)[0]}",
+        )
+
+    # 盘点值不能直接盖掉盘点期间发生的 POS/采购/入库变更。
+    # expected_stock 是用户开始盘点时看到的系统库存；与锁内读到的当前库存不一致即拒绝整批。
+    conflicts = []
+    for item in payload.items:
+        part = parts_by_id[item.part_id]
+        if part.stock != item.expected_stock:
+            conflicts.append({
+                "part_id": part.id,
+                "oem": part.oem,
+                "name": part.name,
+                "expected_stock": item.expected_stock,
+                "current_stock": part.stock,
+            })
+    if conflicts:
+        names = "；".join(
+            f"{c['oem']} {c['expected_stock']}→{c['current_stock']}"
+            for c in conflicts[:5]
+        )
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "AUDIT_STOCK_CONFLICT",
+                "message": (
+                    "El stock cambió durante el conteo; vuelva a contar los productos marcados. "
+                    f"{names}"
+                ),
+                "conflicts": conflicts,
+            },
         )
 
     changed_count = 0
