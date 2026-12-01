@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（FISCAL 资料：Aclas PP9 / PP9+ / PP9MX 型号分叉）
+- **关键纠正** Aclas 不是单一协议族。`PP9 / PP9+` 在委内瑞拉税控渠道属于 **The Factory HKA 家族**，Galac 兼容表把它们与 `HKA80`、`Bixolon 812`、`Dascom 1140` 并列；安装资料要求 Aclas/Bixolon 机型加载 `fpctrl.dll` + `tfhkaif.dll`。此前“Aclas 走自己私有协议、不能碰 HKA”的判断作废。
+- **PP9+ 规格** 80mm、150mm/s、203dpi、2000 个 Z、2GB 审计内存、16Mbit 工作内存、30 收银员、24 支付方式、3 税率 + 免税 + 感知税 + IGTF；USB Type-B、RJ11 RS232、RJ11 钱箱，集成 WiFi，蓝牙经外置 Dongle，13.8V 2.5A。SENIAT 依据 `SNAT/2018/0141`。
+- **PP9MX 分叉** 官方手册确认它是普通 80mm 热敏机：ESC/POS、RS232 + USB、8Mbit Flash、4KB 缓冲、钱箱口，**没有税控内存，不能开合法发票**。铭牌如果是 PP9MX，税控路线直接不成立。
+- **待确认** 新机铭牌具体是 `PP9`、`PP9+` 还是 `PP9MX`；PP9+ 的支付方式编号、flags 和固件版本仍需按 HKA V8.3 机型表核对。The Factory 新机型公开要求 flags `21=30、50=01、63=01`。
+- **文档** 已写入 `docs/FISCAL_PROTOCOLS.md` §3.8 和品牌矩阵；本轮不写代码、不接真机。
+
 ## 2026-11-30（FISCAL 资料：HKA V8.3、SRP-350 双铭牌机、HKA 集成 DLL）
 - **新机识别** 照片确认同一机体两张铭牌：原厂 `BIXOLON SRP-350plusCOG`（S/N `HKMV8KA13030459`）与 The Factory HKA 税控铭牌（Modelo `SRP-350`，税控序列号 `8008032001`，SENIAT 注册号 `Z1B8032001`）。税控身份以 HKA 铭牌为准，不能拿原厂 S/N 当税控序列。
 - **接口** HKA SRP-350 手册确认 PC 通信是 RJ11 6P RS232，不是以太网；背面三口为 PC RS232 / Display RS232 / 钱箱。普通 RJ45 网线不可用，需要 RJ11→DB9 母串口线 + USB 转 RS232。串口参数 9600 / 8 / 偶校验 / 1，RTS/CTS。

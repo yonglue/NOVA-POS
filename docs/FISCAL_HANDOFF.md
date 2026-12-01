@@ -10,7 +10,8 @@ RIGAZSA FD-TA55A 的**离线准备已完成**：协议文档、接入契约、�
 
 - **HKA80**：真机 S1/X 已通过；开票/收银员/训练模式命令返回 `NAK`，X 报告 `FUNCIONALIDAD LIMITADA`；不能作为营业级税控。
 - **HKA/Bixolon SRP-350**：新机已注册（税控序列 `8008032001`，注册号 `Z1B8032001`），协议按 HKA V8.3；PC 口是 RJ11 RS232，待接只读。没有现成驱动，也不能套 HKA80。
-- **资料位置**：`docs/FISCAL_PROTOCOLS.md` 的 §2.1、§3.5–3.7、§4.1、§7.1；本轮未写代码。
+- **Aclas 新机**：先确认铭牌是 `PP9`、`PP9+` 还是 `PP9MX`。PP9/PP9+ 属 The Factory 家族，走 `fpctrl.dll` + `tfhkaif.dll` 接口层，可能就是已上传的 DLL；PP9MX 是普通 ESC/POS，不是税控机。具体型号未确认前不写驱动、不接线发命令。
+- **资料位置**：`docs/FISCAL_PROTOCOLS.md` 的 §2.1、§3.5–3.8、§4.1、§7.1；本轮未写代码。
 
 ## 已确认的事实（可以当基础用）
 

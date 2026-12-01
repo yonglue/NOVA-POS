@@ -1,7 +1,7 @@
 # FISCAL PROTOCOLS — 多品牌税控协议基线
 
 最后核对：2026-11-30
-状态：HKA80 原始协议驱动已接入 `FiscalService`（S1/X 真机通过）；开票被机器 FUNCIONALIDAD LIMITADA 拦截，待解锁后真机验收。HKA/Bixolon SRP-350 双铭牌机资料与协议已确认，待接线做只读验证；尚未写新驱动。
+状态：HKA80 原始协议驱动已接入 `FiscalService`（S1/X 真机通过）；开票被机器 FUNCIONALIDAD LIMITADA 拦截，待解锁后真机验收。HKA/Bixolon SRP-350 双铭牌机资料与协议已确认，待接线做只读验证；尚未写新驱动。Aclas PP9/PP9+/PP9MX 已完成型号分叉核对：PP9/PP9+ 属 The Factory 家族，PP9MX 是普通 ESC/POS，不能开票。
 
 ## 1. 目的
 
@@ -142,6 +142,23 @@ V8.3 已覆盖：
 
 `tfhkaif` 只负责传输和状态，具体 fiscal 命令仍按 V8.3 手册组帧；不要把 DLL 当作协议文档。
 
+### 3.8 Aclas 型号分叉（2026-11-30 核）
+
+Aclas 不是单一协议族。委内瑞拉税控渠道里，`PP9 / PP9+` 属于 **The Factory HKA 家族**，与 `HKA80`、`Bixolon 812`、`Dascom 1140` 并列；`PP9MX` 则是普通 80mm 热敏打印机，不是税控机。只看“Aclas”三个字无法决定接线和协议。
+
+| 型号 | 定位 | 关键规格 | 接口 | 协议判断 |
+|---|---|---|---|---|
+| `PP9` | 税控热敏 | 80mm、2000 个 Z、2GB 审计内存、30 收银员、24 支付方式、3 税率 + 免税；内置电池、客户屏 | RJ11 RS232（PC）、USB Type-B、RJ11 钱箱 | The Factory 家族；安装资料要求 `fpctrl.dll` + `tfhkaif.dll` |
+| `PP9+ / PP9 Plus` | 税控热敏，PP9 增强 | 80mm、150mm/s、203dpi、2000 个 Z、2GB 审计、16Mbit 工作内存、30 收银员、24 支付方式、3 税率 + 免税 + 感知税 + IGTF | USB Type-B、RJ11 RS232、RJ11 钱箱；集成 WiFi；蓝牙经外置 Dongle；13.8V 2.5A | The Factory 家族；SENIAT 依据 `SNAT/2018/0141` |
+| `PP9MX` | 普通热敏打印机，非税控 | 80mm、150mm/s、203dpi、8Mbit Flash、4KB 缓冲、ESC/POS、钱箱口 | RS232 + USB | **ESC/POS，不是 fiscal**；不能开合法发票 |
+
+关键结论：
+
+1. **PP9/PP9+ 走 The Factory 接口层，不再按“Aclas 私有协议”另起一套。** Galac 的兼容表把 `Aclas PP9 / Aclas PP9+` 列在 `TheFactory` 家族；其安装资料明确写 Aclas/Bixolon 机型加载 `fpctrl.dll` 和 `tfhkaif.dll`。因此已上传的 `tfhkaif.dll` 很可能就是这台新机的接口 DLL，但仍需真机确认。
+2. **PP9 与 HKA80 的支付方式编号同组。** HKA V8.3 的 `SRP-812 / HKA-80 / DT-230 / PP9...` 为同一组；`PP9+` 仍需按 V8.3 机型表核对，不能直接抄 HKA80 的终端配置。
+3. **The Factory 新机型要求 flags `21=30、50=01、63=01`。** 这是 Galac 对“新型 TheFactory”给出的编程前提，接机时先只读确认，不直接改。
+4. **先确认铭牌型号，再决定路线。** 若铭牌是 `PP9MX`，它只能当普通小票机，税控开票这条路直接不成立；若铭牌是 `PP9` 或 `PP9+`，才进入 The Factory/HKA 只读与开票验证。
+
 ## 4. HKA80 状态解析现状
 
 当前已解析：
@@ -244,7 +261,8 @@ close()
 | `Dascom Tally 1125` | 协议 Rev 5.0 | 第二协议族，可做点阵发票机参考 |
 | `Bixolon SRP-812` | HKA V8.3 支持机型 + Flags Ver 2.2 | 支付方式表与 SRP-350/HKA80 不同，需按 V8.3 |
 | `Epson PF-220A` | 第三方驱动 ID 表 | 不够，缺协议 |
-| `Aclas PP9 / PP9+` | 兼容机型列表 | 不够，缺协议 |
+| `Aclas PP9 / PP9+` | TheFactory 兼容表 + PP9 用户手册 + PP9+ 产品册 + `tfhkaif` | 走 TheFactory/HKA 接口层；待确认铭牌型号、flags、支付方式表 |
+| `Aclas PP9MX` | 官方用户手册 | 普通 ESC/POS 热敏机，不是税控机；不能开合法发票 |
 | `HKA/Bixolon SRP-350` | HKA V8.3 + SRP-350 用户手册 + `tfhkaif` DLL | 税控化 BIXOLON；RJ11 RS232，待接线只读 |
 
 ### 6.4 新增品牌流程
@@ -386,4 +404,8 @@ POST /api/fiscal/terminals/{id}/default
 - Bixolon SRP-812 Flags Ver 2.2（仅参考）：<https://www.studocu.com/latam/course/instituto-universitario-politecnico-santiago-marino/computacion-2/4373768>
 - Epson PF-220A 驱动型号表：<http://www.impresoras-fiscales.com/manuales/web/epsonve/tabla_ident.htm>
 - Aclas 兼容税控机列表：<https://galac.com/galac/assets/download/manuales/SAW-ImpresorasFiscales-Compatibles.pdf>
+- Aclas PP9 用户手册（ManualsLib，端口/错误码/操作）：<https://www.manualslib.es/manual/44031/Aclas-Pp9.html>
+- The Factory PP9 Plus 产品册（规格/接口/SENIAT）：<https://www.thefactoryhka.com/tfhkaBancoImagenesSitesNew/public/productos/pp9-plus/files/90f_Brochure.pdf>
+- Aclas PP9MX 官方用户手册（ESC/POS，非税控）：<https://download.aclas.com/upload/202101/19/202101190959014042.pdf>
+- Galac 税控安装说明（Aclas/Bixolon 加载 `fpctrl.dll` + `tfhkaif.dll`）：<https://kupdf.net/download/manual-de-instalacion-impresoras-fiscales_59d6c6a508bbc52073434abb_pdf>
 
