@@ -84,6 +84,9 @@ TITLES = {
 
 
 def actor_allowed(role: str, permissions: list[str], section: str) -> bool:
+    # Auditoría 是唯一例外：只看角色，不看 audit:view，也不让普通 admin 旁路。
+    if section == "audit":
+        return role == "super_admin"
     if role in ("super_admin", "admin") or "*" in (permissions or []):
         return True
     return any(permission in (permissions or []) for permission in SECTION_PERMISSIONS[section])

@@ -48,7 +48,6 @@ export function usePosPrint(showToast, systemConfig) {
     try {
       // 直接透传完整小票数据，代理与浏览器预览共用同一套字段，避免两边漂移。
       await printReceipt({ ...payload, lang: "es" });
-      console.log("WebSocket 打印成功");
       return;
     } catch (err) {
       // 代理掉线/打印机缺纸时不能悄悄吞掉，提示后降级浏览器打印。

@@ -241,6 +241,7 @@ READ_ONLY_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 READ_ONLY_ALLOWLIST = {
     "/api/auth/login",
     "/api/auth/password",
+    "/api/auth/reset-admin",  # 忘记密码是恢复入口，只读期也必须可用
     "/api/license/activate",
     "/api/backup/trigger",  # 备份是数据安全动作，不算业务写入
 }
@@ -355,12 +356,12 @@ async def catch_exceptions_middleware(request: Request, call_next):
             headers["Access-Control-Allow-Credentials"] = "true"
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"detail": str(e)},
+            content={"detail": t("INTERNAL_ERROR"), "code": "INTERNAL_ERROR"},
             headers=headers,
         )
 
 # ====== 🌟 Phase 2.1 语言上下文中间件 ======
-from app.i18n import normalize_lang, set_lang, reset_lang
+from app.i18n import normalize_lang, set_lang, reset_lang, t
 
 @app.middleware("http")
 async def language_context_middleware(request: Request, call_next):

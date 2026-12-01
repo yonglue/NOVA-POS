@@ -621,7 +621,7 @@ def receive_purchase_order(
     except Exception as e:
         session.rollback()
         logger.exception(f"❌ Error grave en recepción de compra, rollback ejecutado. Detalle: {e}")
-        raise HTTPException(status_code=500, detail=t("PO_RECEIVE_FAILED", error=str(e)))
+        raise HTTPException(status_code=500, detail=t("INTERNAL_ERROR"))
 
 
 @router.get("/api/purchase-orders", response_model=None)

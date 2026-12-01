@@ -149,3 +149,13 @@
 - 前端 `Sidebar.vue` / `App.vue` 继续按 `role === "super_admin"` 隐藏入口；`UsersView` 与 manager 模板已移除 `audit:view` 权限颗粒。
 - 本机数据库已创建 `superadmin` 账号，并把 `admin` 的角色从 `super_admin` 降为 `admin`。部署到其他环境时需要同步角色，否则库里角色仍是 `super_admin` 的 admin 仍会被放行。
 - 忘记密码：`POST /api/auth/reset-admin` 支持可选 `username` 与 `new_password`，用安全 PIN 可重置指定管理员；默认仍重置 `admin`。
+
+
+## 2026-12-01 Copilot 全量审计复核
+
+- 报表中心的审计 section 和 `all` 导出已补 `super_admin` 硬门禁；普通 admin 不再能旁路。
+- 客户对账单 PDF 与图片下载已要求 `clients:pii`；`statement-data` 不含 PII，仍按原权限提供。
+- 全局未处理异常与采购收货异常不再向客户端返回异常原文。
+- License 激活重复定义已删除，正式 License 会作废试用。
+- License 到期只读期允许 `reset-admin`，保证忘记密码可恢复。
+- 尚未处理：IGTF 是否由服务端按支付渠道重算、盘点/批量出入库幂等键、备份 uploads 部分成功状态、严格模式 JWT 来源告警阻断；这些需要业务口径或更大改动确认。

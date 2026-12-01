@@ -487,7 +487,7 @@ def get_client_statement(
     client_id: int,
     lang: str = "es",
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage"))
+    actor: Actor = Depends(RequirePermission("clients:pii"))
 ):
     """下载客户对账单 PDF"""
     client = session.get(Client, client_id)
@@ -654,7 +654,7 @@ def get_client_aging(
 def get_client_statement_image(
     client_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage"))
+    actor: Actor = Depends(RequirePermission("clients:pii"))
 ):
     from fastapi.responses import StreamingResponse
     from app.services.client_statement_pdf import generate_client_statement

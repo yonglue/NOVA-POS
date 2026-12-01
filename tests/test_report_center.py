@@ -1052,3 +1052,27 @@ def test_report_drill_endpoints(client, session):
     assert body["rows"][0]["type"] == "OUT"
     assert body["rows"][0]["quantity"] == 1
     assert body["rows"][0]["unit_price"] == 20
+
+
+def test_report_center_audit_export_is_super_admin_only(client, session):
+    """审计报表和 all 导出不能让普通 admin 旁路。"""
+    _seed_reports(session)
+
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="admin", role="admin", permissions=["*"]
+    )
+    try:
+        assert client.get("/api/reports/center/audit").status_code == 403
+        assert client.get("/api/export/reportes?section=audit&format=csv").status_code == 403
+
+        res = client.get("/api/export/reportes?section=all&format=xlsx&lang=en")
+        assert res.status_code == 200
+        path = "/tmp/test_report_admin_all_without_audit.xlsx"
+        with open(path, "wb") as fh:
+            fh.write(res.content)
+        wb = load_workbook(path)
+        assert all("Audit" not in name for name in wb.sheetnames)
+    finally:
+        app.dependency_overrides[get_current_actor] = lambda: Actor(
+            username="test_bot", role="super_admin", permissions=["*"]
+        )

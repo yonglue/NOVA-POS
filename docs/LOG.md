@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（Copilot 审计复核修复）
+- **审计报表**：`report_center.actor_allowed()` 对 `section=="audit"` 只认 `super_admin`；普通 admin 不再能通过 `/api/reports/center/audit` 或 `section=all` 导出审计工作表。
+- **客户对账单 PII**：`/api/clients/{id}/statement` 与 `/statement-image` 改为要求 `clients:pii`；普通收银/财务无 PII 时 403。`statement-data` 仍可用，但已验证不含电话/RIF/地址。
+- **异常响应**：全局 500 与采购收货 500 不再回传 `str(e)`，只返回 `INTERNAL_ERROR`，细节进服务端日志。
+- **License**：删除重复的 `activate_document` 定义，恢复“激活正式 License 后作废试用”的逻辑。
+- **只读恢复**：License 到期只读期允许 `/api/auth/reset-admin`，避免账号与 License 双重锁死。
+- **打印调试**：移除 `usePosPrint` 的成功 `console.log`。
+- **验证**：`558 passed / 4 skipped`；前端 build 通过。
+
 ## 2026-12-01（收款自适应、标签预设、superadmin 审计门禁）
 - **收款面板** `PosPaymentPanel` 的 `Total a cobrar` 按容器宽度逐级缩字号（ResizeObserver + 实测溢出），切换 USD/Bs 仍自适应；`Cobrar` 按钮改用新增的 `AppButton size="xl"`（48px 高、字号更大）。
 - **价格标签** `PartLabelModal` 支持竖版 `30×50 / 40×60 / 50×70` 三种预设，默认 `40×60`；80mm 热敏单张居中，A4 按预设自动排格（6×5 / 4×4 / 3×3）；条码 SVG 限制最大宽度，无条码时名称居中铺满标签。
