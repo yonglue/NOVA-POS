@@ -191,7 +191,7 @@
               @click="handleRepayClick(c)"
             />
             <AppButton
-              v-if="hasPermission('clients:view')"
+              v-if="canViewClientLedger"
               variant="ghost"
               size="xs"
               icon-only
@@ -615,7 +615,13 @@
         class="absolute bottom-0 inset-x-0 p-3 bg-surface/95 backdrop-blur-md border-t border-line flex flex-wrap items-center justify-end gap-2 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
       >
 
-        <AppButton variant="secondary" size="sm" :icon="FileText" @click="downloadStatement(currentClient)">
+        <AppButton
+          v-if="canViewClientLedger"
+          variant="secondary"
+          size="sm"
+          :icon="FileText"
+          @click="downloadStatement(currentClient)"
+        >
           {{ $tv('Estado de cuenta') }}
         </AppButton>
         <AppButton
@@ -794,6 +800,12 @@
 <script setup>
 import { usePermissions } from "../composables/usePermissions";
 const { hasPermission } = usePermissions();
+const canViewClientLedger = computed(
+  () =>
+    hasPermission("sales:history_all") ||
+    hasPermission("financial:view") ||
+    hasPermission("clients:manage"),
+);
 const exportDialogVisible = ref(false);
 const exportLang = computed(() => getLanguage());
 const confirmExport = ({ lang, format }) => {
@@ -1107,7 +1119,7 @@ const drawerMode = ref("read");
 const currentClient = ref(null)
 const currentAging = ref(null);
 watch(() => currentClient.value?.id, (newId) => {
-  if (newId) {
+  if (newId && canViewClientLedger.value) {
     fetchAging(newId);
   } else {
     currentAging.value = null;

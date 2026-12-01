@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 
 from app.config import PUBLIC_BASE_URL, UPLOAD_DIR
 from app.database import get_session
-from app.deps import Actor, get_current_actor, RequirePermission
+from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.models import (
     Product, Client, InventoryTransaction, QuotationRecord, SystemSettings, Order,
 )
@@ -30,6 +30,30 @@ from app.services.doc_pdf import build_order_pdf
 from app.services.pos_checkout import normalize_discount_percent
 
 router = APIRouter(tags=["报价单"])
+
+
+def _can_view_all_orders(actor: Actor) -> bool:
+    return has_permission(actor, "sales:history_all")
+
+
+def _can_view_all_quotations(actor: Actor) -> bool:
+    return has_permission(actor, "quotations:export") or has_permission(
+        actor, "sales:history_all"
+    )
+
+
+def _assert_order_access(order: Order, actor: Actor) -> None:
+    if _can_view_all_orders(actor):
+        return
+    if order.operator != actor.username:
+        raise HTTPException(status_code=403, detail="No autorizado para este pedido")
+
+
+def _assert_quotation_access(record: QuotationRecord, actor: Actor) -> None:
+    if _can_view_all_quotations(actor):
+        return
+    if record.operator != actor.username:
+        raise HTTPException(status_code=403, detail="No autorizado para esta cotización")
 
 
 class _PdfItemAdapter:
@@ -262,13 +286,14 @@ def generate_and_save_quotation(
     }
 
 
-@router.get("/api/quotation/pdf/download", dependencies=[Depends(RequirePermission("pos:access"))])
+@router.get("/api/quotation/pdf/download")
 def download_existing_pdf(
     request: Request,
     quotation_no: Optional[str] = None, 
     order_no: Optional[str] = None,
     lang: Optional[str] = None, 
-    session: Session = Depends(get_session)
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """PDF 下载路由：直接响应并生成 PDF。"""
     
@@ -288,6 +313,7 @@ def download_existing_pdf(
 
         record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == target_no)).first()
         if record:
+            _assert_quotation_access(record, actor)
             pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{target_no}.pdf")
             items_data = json.loads(record.items_json)
             items = [
@@ -320,6 +346,7 @@ def download_existing_pdf(
         from app.models import Order
         order = session.exec(select(Order).where(Order.order_no == target_no)).first()
         if order:
+            _assert_order_access(order, actor)
             pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{target_no}.pdf")
             items = [
                 PdfItemAdapter(
@@ -348,12 +375,6 @@ def download_existing_pdf(
             if os.path.exists(pdf_path):
                 return FileResponse(pdf_path, media_type="application/pdf", filename=f"Order_{target_no}.pdf")
 
-    files = [f for f in os.listdir(UPLOAD_DIR) if f.startswith("quotation_") and f.endswith(".pdf")]
-    if files:
-        files.sort(key=lambda x: os.path.getmtime(os.path.join(UPLOAD_DIR, x)), reverse=True)
-        latest_pdf = os.path.join(UPLOAD_DIR, files[0])
-        return FileResponse(latest_pdf, media_type="application/pdf", filename="TOS_Quotation.pdf")
-
     raise HTTPException(status_code=404, detail=t("QUOTE_PDF_NOT_FOUND"))
 
 
@@ -374,6 +395,7 @@ def download_a4_pdf(
     if source != "quotation":
         order = session.get(Order, record_id)
         if order:
+            _assert_order_access(order, actor)
             items = [
                 _PdfItemAdapter(i.oem, i.name, i.quantity, i.price_usd)
                 for i in order.items
@@ -401,6 +423,7 @@ def download_a4_pdf(
     if source != "order":
         record = session.get(QuotationRecord, record_id)
         if record:
+            _assert_quotation_access(record, actor)
             items_data = json.loads(record.items_json or "[]")
             items = [
                 _PdfItemAdapter(
@@ -450,11 +473,15 @@ def mark_quotation_converted(
     quote = session.get(QuotationRecord, quotation_id)
     if not quote:
         raise HTTPException(status_code=404, detail=t("QUOTE_NOT_FOUND"))
+    _assert_quotation_access(quote, actor)
     if quote.converted_order_id:
         return {"status": "already_converted", "order_id": quote.converted_order_id}
     order_id = payload.get("order_id")
     if not order_id:
         raise HTTPException(status_code=400, detail=t("QUOTE_MISSING_ORDER_ID"))
+    order = session.get(Order, int(order_id))
+    if order:
+        _assert_order_access(order, actor)
     quote.converted_order_id = int(order_id)
     quote.converted_at = datetime.now(timezone.utc).replace(tzinfo=None)
     session.add(quote)
@@ -468,16 +495,18 @@ def mark_quotation_converted(
     )
     return {"status": "success", "quotation_id": quotation_id, "order_id": order_id}
 
-@router.get("/api/quotation/image/download", dependencies=[Depends(RequirePermission("pos:access"))])
+@router.get("/api/quotation/image/download")
 def download_quotation_image(
     quotation_no: str,
-    session: Session = Depends(get_session)
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
 ):
     """移动端专用：将报价单 PDF 转换为 PNG 图片直接返回"""
     # 1. 查记录
     record = session.exec(select(QuotationRecord).where(QuotationRecord.quotation_no == quotation_no)).first()
     if not record:
         raise HTTPException(status_code=404, detail=t("QUOTATION_NOT_FOUND"))
+    _assert_quotation_access(record, actor)
         
     # 2. 生成或获取 PDF 字节流 (复用你原本的 PDF 生成逻辑)
     pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{quotation_no}.pdf")

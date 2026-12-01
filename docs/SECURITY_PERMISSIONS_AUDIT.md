@@ -14,6 +14,9 @@
 | P1 | `pos:access` 可读全部销售流水、客户电话/RIF/地址、逾期应收（已修：`sales:history_all` / `clients:pii` / 催收权限） | `app/routers/pos.py` | 收银员可枚举全店订单和客户资料，不限于本班 |
 | P1 | `pos:refund` 权限实际未使用（已修：UI 与接口都要求 `pos:refund`） | `frontend/src/components/PosView.vue`、`app/routers/pos.py` | 有/无 `pos:refund` 都能看到退款入口；权限勾选无效 |
 | P1 | 审计日志“查看要 admin、导出只要 users:manage”（已修：统一 `audit:view`） | `app/routers/audit_logs.py`、`app/routers/exports.py`、`app/services/report_center.py` | 店长不能看页面，但可直接导出全部审计日志 |
+| P1 | `pos:access` 可读全店待开票队列、税控文档、终端串口（已修：本人/`sales:history_all`/`fiscal:manage`） | `app/routers/fiscal.py`、`app/fiscal/service.py` | 任意收银员可枚举全店待开票订单、发票号、客户名/RIF |
+| P1 | 订单/报价单 PDF/图片按 ID/单号直接下载，无归属校验（已修：本人/`sales:history_all`/`quotations:export`） | `app/routers/quotations.py` | 可越权预览、打印、带走别人的客户单据与订单明细 |
+| P1 | `clients:view` 可看任意客户对账单/账龄并导出全部 PII（已修：账本/导出需 `financial:view`/`sales:history_all`/`clients:pii`） | `app/routers/clients.py`、`app/routers/exports.py` | 收银员可读全店客户历史流水、欠款与电话/RIF/地址 |
 | P1 | `manager` 模板接近管理员（40/42，仅缺 `db:maintenance` 与旧总括 `procurement:manage`） | `frontend/src/utils/staffPermissions.js` | 按用户决定保留店长的用户/税控/工资权限，不拆 manager |
 | P2 | 前端从 localStorage 读 role/permissions | `frontend/src/composables/useAuth.js:23-35` | 可改本地 role 解锁 UI；后端多数接口仍拦住，但不是安全边界 |
 | P2 | Sidebar 不展开旧总括权限（已修） | `frontend/src/components/Sidebar.vue` | 旧账号菜单比后端实际权限少，功能不一致 |
@@ -37,6 +40,14 @@
 - **前端门禁** `can-view-sales-history` 改为 computed；`MobileReportsView` 两个权限布尔改为 `computed`；`Sidebar` 使用 `expandLegacyPermissions` 展开旧总括权限。
 - **权限码** 新增 `sales:history_all`、`clients:pii`、`audit:view`；manager 模板 40/42（仅缺 `db:maintenance`、旧总括 `procurement:manage`），accountant 补 `sales:history_all`、`clients:pii`。已有账号由迁移 `e8f9a0b1c2d3` 回填。
 - **验证** 后端全量 **550 passed / 4 skipped**；前端 `npm run build` 通过；`ui:check` 仅保留 `PartLabelModal.vue` 两处历史 `bg-white`。
+
+## 第三刀落地（2026-12-01）
+
+- **税控队列与文档** `GET /api/fiscal/pending-invoices`、`GET /api/fiscal/documents` 默认按 `Order.operator == 当前账号` 过滤；只有 `sales:history_all` 或 `fiscal:manage` 看全店。无 `clients:pii` 时 `client_rif` 返回 null。`POST /api/fiscal/orders/{id}/request`、`/invoice` 和文档重试都校验订单归属，收银员不能给别人的订单补开票。
+- **报价单/订单下载** `GET /api/quotations/download/{record_id}`、`/api/quotation/pdf/download`、`/api/quotation/image/download` 都按 `Order.operator` / `QuotationRecord.operator` 校验；`sales:history_all` 或 `quotations:export` 才允许跨人。删除“无单号时返回最新 PDF”的全局兜底；`mark-converted` 也校验报价单和订单归属。
+- **客户账本** 客户对账单 PDF/JSON、对账单图片、账龄、未结清订单查询改为 `RequireAnyPermission("sales:history_all","financial:view","clients:manage")`；客户导出改为 `clients:pii`。前端 `ClientsView` 对无账本权限的账号隐藏“Estado de cuenta”入口，并停止自动拉账龄。
+- **设备面** `/api/fiscal/serial-ports` 收紧为 `fiscal:manage`；`/api/fiscal/terminals` 保留 `pos:access` 只读，供收银页判断 Mock/真机。
+- **验证** 后端全量 **554 passed / 4 skipped**；前端 `npm run build` 通过。新增 `tests/test_fiscal_quotation_scope.py` 覆盖税控队列/文档归属、跨人补开票、报价单/订单 PDF/图片/转单 IDOR、客户账本与导出。
 
 ## P0 详述
 

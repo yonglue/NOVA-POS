@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.database import get_session
-from app.deps import Actor, RequirePermission
+from app.deps import Actor, RequirePermission, has_permission
 from app.fiscal.drivers.base import FiscalDriverError
 from app.fiscal.drivers.factory import build_driver
 from app.fiscal.models import FiscalDocument, FiscalTerminal
@@ -32,6 +32,23 @@ from app.services.audit import log_action
 from app.utils.timezone import VENEZUELA_TZ
 
 router = APIRouter(tags=["税控"])
+
+
+def _fiscal_scope_operator(actor: Actor):
+    """None = 看全店；否则只看该操作员自己的待开票/税控文档。"""
+    if has_permission(actor, "sales:history_all") or has_permission(actor, "fiscal:manage"):
+        return None
+    return actor.username
+
+
+def _can_view_fiscal_pii(actor: Actor) -> bool:
+    return has_permission(actor, "clients:pii")
+
+
+def _assert_order_in_fiscal_scope(order: Order, actor: Actor) -> None:
+    operator = _fiscal_scope_operator(actor)
+    if operator is not None and order.operator != operator:
+        raise HTTPException(status_code=403, detail="No autorizado para esta orden")
 
 
 class FiscalInvoicePayload(BaseModel):
@@ -75,9 +92,14 @@ def get_pending_invoices(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
-    orders = list_pending_orders(session, q=q, limit=limit)
+    operator = _fiscal_scope_operator(actor)
+    include_pii = _can_view_fiscal_pii(actor)
+    orders = list_pending_orders(session, q=q, limit=limit, operator=operator)
     return {
-        "items": [serialize_pending_order(order) for order in orders],
+        "items": [
+            serialize_pending_order(order, include_pii=include_pii)
+            for order in orders
+        ],
         "total": len(orders),
     }
 
@@ -89,7 +111,12 @@ def get_fiscal_documents(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
-    docs = list_documents(session, limit=limit, status=status)
+    docs = list_documents(
+        session,
+        limit=limit,
+        status=status,
+        operator=_fiscal_scope_operator(actor),
+    )
     order_ids = {doc.order_id for doc in docs if doc.order_id}
     orders = {}
     if order_ids:
@@ -100,7 +127,14 @@ def get_fiscal_documents(
             ).all()
         }
     return {
-        "items": [serialize_document(doc, orders.get(doc.order_id)) for doc in docs],
+        "items": [
+            serialize_document(
+                doc,
+                orders.get(doc.order_id),
+                include_pii=_can_view_fiscal_pii(actor),
+            )
+            for doc in docs
+        ],
         "total": len(docs),
     }
 
@@ -208,7 +242,7 @@ def probe_fiscal_port(
 
 @router.get("/api/fiscal/serial-ports")
 def get_fiscal_serial_ports(
-    actor: Actor = Depends(RequirePermission("pos:access")),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
 ):
     """列出本机串口；只读，不打开端口，不发任何税控命令。"""
     try:
@@ -384,6 +418,7 @@ def request_order_invoice(
     order = session.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
+    _assert_order_in_fiscal_scope(order, actor)
     try:
         request_invoice(session, order)
         session.commit()
@@ -414,6 +449,7 @@ def issue_order_invoice(
     order = session.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
+    _assert_order_in_fiscal_scope(order, actor)
     try:
         doc = issue_invoice_service(
             session,
@@ -449,7 +485,9 @@ def issue_order_invoice(
     terminal = session.get(FiscalTerminal, doc.terminal_id) if doc.terminal_id else None
     body = {
         "status": "success" if doc.status == "ISSUED" else doc.status.lower(),
-        "document": serialize_document(doc, order),
+        "document": serialize_document(
+            doc, order, include_pii=_can_view_fiscal_pii(actor)
+        ),
         "billing_status": order.billing_status if order else None,
         "mock": bool(terminal and terminal.driver_key == "mock"),
     }
@@ -501,6 +539,7 @@ def retry_fiscal_document(
     order = session.get(Order, doc.order_id) if doc.order_id else None
     if not order:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
+    _assert_order_in_fiscal_scope(order, actor)
     try:
         doc = issue_invoice_service(
             session,
@@ -529,7 +568,9 @@ def retry_fiscal_document(
     terminal = session.get(FiscalTerminal, doc.terminal_id) if doc.terminal_id else None
     return {
         "status": "success",
-        "document": serialize_document(doc, order),
+        "document": serialize_document(
+            doc, order, include_pii=_can_view_fiscal_pii(actor)
+        ),
         "billing_status": order.billing_status if order else None,
         "mock": bool(terminal and terminal.driver_key == "mock"),
     }
@@ -583,6 +624,8 @@ def manually_resolve_fiscal_document(
     )
     return {
         "status": "success",
-        "document": serialize_document(doc, order),
+        "document": serialize_document(
+            doc, order, include_pii=_can_view_fiscal_pii(actor)
+        ),
         "billing_status": order.billing_status if order else None,
     }

@@ -359,7 +359,7 @@ def export_low_stock(
         )
     return build_export(entity, lang_n, fmt, rows, summary)
 
-@router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:view"))])
+@router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:pii"))])
 def export_clients_csv(
     lang: str = Query("es"),
     format: str = Query("csv"),

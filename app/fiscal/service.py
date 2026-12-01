@@ -758,14 +758,22 @@ def issue_real_invoice(
 
 
 def list_pending_orders(
-    session: Session, *, q: Optional[str] = None, limit: int = 200
+    session: Session,
+    *,
+    q: Optional[str] = None,
+    limit: int = 200,
+    operator: Optional[str] = None,
 ) -> list[Order]:
     stmt = (
         select(Order)
         .where(Order.billing_status == BILLING_PENDING)
 
         .where(Order.status != "OPENING")
-        .order_by(Order.created_at.desc(), Order.id.desc())
+    )
+    if operator:
+        stmt = stmt.where(Order.operator == operator)
+    stmt = (
+        stmt.order_by(Order.created_at.desc(), Order.id.desc())
         .limit(max(1, min(int(limit or 200), 500)))
     )
     if q and q.strip():
@@ -778,15 +786,25 @@ def list_pending_orders(
 
 
 def list_documents(
-    session: Session, *, limit: int = 200, status: Optional[str] = None
+    session: Session,
+    *,
+    limit: int = 200,
+    status: Optional[str] = None,
+    operator: Optional[str] = None,
 ) -> list[FiscalDocument]:
-    stmt = (
-        select(FiscalDocument)
-        .order_by(FiscalDocument.id.desc())
-        .limit(max(1, min(int(limit or 200), 500)))
-    )
+    stmt = select(FiscalDocument)
+    if operator:
+        stmt = stmt.where(
+            FiscalDocument.order_id.in_(
+                select(Order.id).where(Order.operator == operator)
+            )
+        )
     if status:
         stmt = stmt.where(FiscalDocument.status == status)
+    stmt = (
+        stmt.order_by(FiscalDocument.id.desc())
+        .limit(max(1, min(int(limit or 200), 500)))
+    )
     return list(session.exec(stmt).all())
 
 
@@ -1114,13 +1132,13 @@ def resolve_manual_invoice(
     return doc
 
 
-def serialize_pending_order(order: Order) -> dict:
+def serialize_pending_order(order: Order, *, include_pii: bool = True) -> dict:
     return {
         "order_id": order.id,
         "order_no": order.order_no,
         "client_id": order.client_id,
         "client_name": order.client_name,
-        "client_rif": order.client_rif,
+        "client_rif": order.client_rif if include_pii else None,
         "created_at": order.created_at.strftime("%Y-%m-%d %H:%M:%S")
         if order.created_at
         else "",
@@ -1145,7 +1163,12 @@ def _response_is_mock(payload: Optional[str]) -> bool:
     return bool(isinstance(loaded, dict) and loaded.get("mock") is True)
 
 
-def serialize_document(doc: FiscalDocument, order: Optional[Order] = None) -> dict:
+def serialize_document(
+    doc: FiscalDocument,
+    order: Optional[Order] = None,
+    *,
+    include_pii: bool = True,
+) -> dict:
     return {
         "id": doc.id,
         "order_id": doc.order_id,
@@ -1154,7 +1177,11 @@ def serialize_document(doc: FiscalDocument, order: Optional[Order] = None) -> di
         "document_type": doc.document_type,
         "status": doc.status,
         "client_name": doc.client_name or (order.client_name if order else None),
-        "client_rif": doc.client_rif or (order.client_rif if order else None),
+        "client_rif": (
+            doc.client_rif or (order.client_rif if order else None)
+            if include_pii
+            else None
+        ),
         "error_code": doc.error_code,
         "error_message": doc.error_message,
         "retryable": doc.retryable,

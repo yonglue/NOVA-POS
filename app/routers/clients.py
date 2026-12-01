@@ -19,7 +19,7 @@ import re
 
 from app.database import get_session
 from app.services.search import search_clauses
-from app.deps import Actor, get_current_actor, RequirePermission 
+from app.deps import Actor, get_current_actor, RequirePermission, RequireAnyPermission
 from app.models import (
     Client,
     ClientPaymentRecord,
@@ -356,7 +356,7 @@ def get_debt_summary(
 def get_client_unpaid_orders(
     client_name: str, 
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view"))
+    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage"))
 ):
     transactions = session.exec(
         select(InventoryTransaction)
@@ -418,7 +418,7 @@ def get_client_statement(
     client_id: int,
     lang: str = "es",
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view"))
+    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage"))
 ):
     """下载客户对账单 PDF"""
     client = session.get(Client, client_id)
@@ -451,7 +451,7 @@ def get_client_statement(
 def get_client_statement_data(
     client_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view")),
+    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage")),
 ):
     """Return a chronological customer debt ledger as JSON."""
     client = session.get(Client, client_id)
@@ -567,7 +567,7 @@ def get_client_aging(
     client_id: int,
     as_of: Optional[str] = None,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view")),
+    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage")),
 ):
     """客户应收账龄；as_of 为委内瑞拉业务截止日，缺省今天。"""
     client = session.get(Client, client_id)
@@ -585,7 +585,7 @@ def get_client_aging(
 def get_client_statement_image(
     client_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view"))
+    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage"))
 ):
     from fastapi.responses import StreamingResponse
     from app.services.client_statement_pdf import generate_client_statement
