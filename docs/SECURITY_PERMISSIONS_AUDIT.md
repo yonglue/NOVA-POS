@@ -1,0 +1,106 @@
+# 账号权限颗粒度审计（2026-11-30）
+
+范围：`frontend/src` 的可见性/门禁、`app/deps.py` 权限模型、`app/routers` 的接口依赖、`frontend/src/utils/staffPermissions.js` 的岗位模板。结论按“能否造成越权、数据泄露、税控合规风险”排序。
+
+## 结论
+
+整体不是“前端裸奔”：后端大多数写接口都有 `RequirePermission`，成本/利润也有序列化裁剪。问题集中在 **少数权限过宽、前后端门禁不一致、税控操作可被非管理员触发**。
+
+| 级别 | 问题 | 位置 | 影响 |
+|---|---|---|---|
+| P0 | 税控页硬编码“MODO MOCK”，实际调用真机开票 | `frontend/src/components/FiscalInvoiceView.vue:27,182,217,388` | 收银员以为在打模拟票，实际生成合法 fiscal 凭证 |
+| P0 | 税控模式只在 UI，后端接受客户端传 `document_kind` | `app/routers/pos.py:331`、`app/schemas.py:145` | 税控开启时仍可提交 `INTERNAL_SALE`，绕过税控开票 |
+| P0 | `users:manage` 可人工回填 FAILED/UNKNOWN fiscal 文档 | `app/routers/fiscal.py:543` | 店长可手工补真实发票号/控制号，覆盖税控异常 |
+| P1 | `pos:access` 可读全部销售流水、客户电话/RIF/地址、逾期应收 | `app/routers/pos.py:530,1815,1954` | 收银员可枚举全店订单和客户资料，不限于本班 |
+| P1 | `pos:refund` 权限实际未使用 | `frontend/src/components/PosView.vue:696`、`app/routers/pos.py:626` | 有/无 `pos:refund` 都能看到退款入口；权限勾选无效 |
+| P1 | 审计日志“查看要 admin、导出只要 users:manage” | `app/routers/audit_logs.py:20`、`app/routers/exports.py:203` | 店长不能看页面，但可直接导出全部审计日志 |
+| P1 | `manager` 模板接近管理员（34/36 权限码，功能上≈35/36） | `frontend/src/utils/staffPermissions.js:25-60` | 店长可管用户、改税控模式、手工补票、发工资 |
+| P2 | 前端从 localStorage 读 role/permissions | `frontend/src/composables/useAuth.js:23-35` | 可改本地 role 解锁 UI；后端多数接口仍拦住，但不是安全边界 |
+| P2 | Sidebar 不展开旧总括权限 | `frontend/src/components/Sidebar.vue:202-230` | 旧账号菜单比后端实际权限少，功能不一致 |
+| P2 | 移动报表权限只算一次，不是 computed | `frontend/src/mobile/MobileReportsView.vue:236-238` | 权限被收回后页面可能继续显示到刷新 |
+
+## P0 详述
+
+### 1. “MODO MOCK”与实际开票不一致
+
+`FiscalInvoiceView` 顶部固定显示 `MODO MOCK`，确认弹窗标题是 `Emitir factura Mock`，提示文字明确写“no se conecta a una máquina fiscal real y no consume numeración SENIAT”。但 `confirmIssue()` 调用的是 `/api/fiscal/orders/{order_id}/invoice`，没有 mock 分支。
+
+只要默认终端是真机，这张“Mock 票”就是真票。入口在 `FiscalCashierView`，任何有 `pos:access` 的收银员都能打开队列，有 `pos:checkout` 就能确认。这是当前最危险的误操作，不是权限颗粒度能补救的。
+
+修复：从后端返回的 default terminal / driver_key 派生 `isMock`，不要硬编码；真机确认弹窗必须显示“REAL / 税控号 / 当前终端”，并把“Emitir factura Mock”改为“Emitir factura fiscal real”。
+
+### 2. 税控模式只是 UI 开关
+
+`settings.fiscal_mode_enabled` 只影响前端 tab 和打印路径；后端 `POST /api/pos/orders` 直接接受 `payload.document_kind`，默认 `INTERNAL_SALE`，没有在 fiscal mode 下强制 `FISCAL_INVOICE`。有 `pos:checkout` 的用户可以构造请求绕过税控。
+
+同时 `settings:manage` 可以：
+- `POST /api/settings` 把 `fiscal_mode_enabled` 设为 false；
+- `POST /api/fiscal/terminals/{id}/default` 把 `MOCK-01` 设回默认（接口注释明确允许）。
+
+店长模板包含 `settings:manage`，所以店长可以关税控、切 Mock。对“所有销售必须合法税控开票”的门店，这是合规漏洞。
+
+修复：税控模式开关、默认终端切换、Mock 回退改为 admin-only 或独立 `fiscal:admin`；`pos/orders` 在 fiscal mode 下强制 fiscal 单据，拒绝 `INTERNAL_SALE`（补开票走独立“内部单”入口，不经过 POS 收款）。
+
+### 3. 手工回填 fiscal 文档权限错位
+
+`POST /api/fiscal/documents/{id}/manual` 的注释写“管理员人工回填”，实际依赖是 `RequirePermission("users:manage")`。店长有 `users:manage`，可以给 FAILED/UNKNOWN 文档写入真实发票号/控制号。
+
+修复：改为 `require_admin`，或新增 `fiscal:manual` 且只授予 owner/admin。
+
+## P1 详述
+
+### 4. `pos:access` 的销售数据范围过宽
+
+`GET /api/pos/orders` 和 `/api/pos/orders/paginated` 都只要求 `pos:access`，查询没有按 `operator` 或当前 shift 过滤：
+- 返回全店订单，不限本收银员；
+- 返回 `client_phone`、`client_rif`、`delivery_address`、`payment_reference`；
+- 返回 `today_stats.sales` 全店今日销售额；
+- `/api/pos/receivables/overdue` 也只要 `pos:access`，返回全店逾期客户。
+
+前端还把 `can-view-sales-history` 硬编码为 `true`。结果是收银员不仅能卖货，还能看全店销售和客户资料。
+
+修复：新增 `sales:history`/`sales:read_all`；默认只返回 `operator=actor.username` 或当前 shift，跨人查询要求 `sales:history`；电话/RIF/地址做字段级裁剪；逾期应收改为 `fiado:pay` 或 `financial:view`。
+
+### 5. `pos:refund` 是死权限
+
+`PosView.vue` 中 `canRefundOrders = hasPermission("pos:access")`，不是 `pos:refund`；后端退款接口也只要求 `pos:access`，真正拦截靠 `assert_refund_redline()` 的管理员密码。因此：
+- 没有 `pos:refund` 的收银员照样看到退款按钮；
+- 有 `pos:refund` 的店长也不能自己授权退款，仍要 admin 密码；
+- 权限矩阵里的“Procesar devoluciones”是空开关。
+
+修复：入口用 `pos:refund`；后端 `RequirePermission("pos:refund")`；如果仍要保持“所有退款必须 admin 密码”，那就删掉这个权限或改成“可发起退款”的明确语义，避免 UI 欺骗。
+
+### 6. 审计日志门禁不一致
+
+`GET /api/audit-logs` 是 `require_admin`，`GET /api/export/audit-logs` 是 `users:manage`，报表中心 `audit` 也是 `users:manage`。店长看不到审计页面，却可以直接导出全量审计 CSV/XLSX/PDF。
+
+修复：统一为 admin；如果确实要让店长看，就把查看接口也改成 `users:manage`，不要一边禁一边放。
+
+### 7. `manager` 模板接近 admin
+
+`ROLE_TEMPLATES.manager` 含 34 个权限码，覆盖 POS、库存、客户、采购、财务、工资、设置、用户、税控配置；只缺 `db:maintenance` 和 `procurement:manage`（后者被 6 个采购叶子权限覆盖），功能上接近 35/36。这意味着“店长”可以：
+- 管理用户、重置员工密码；
+- 改税控模式和默认终端；
+- 手工补 fiscal 票；
+- 导出审计日志；
+- 发工资/批工资；
+- 改公司配置和 BCV 汇率。
+
+如果这是 owner 想要的“店长=全权”，那是产品选择；如果不是，当前颗粒度不够。建议拆成 `store_manager`（日常运营）、`finance_manager`（财务/工资）、`fiscal_admin`（税控）三个角色。
+
+## P2 说明
+
+- **localStorage 角色**：`useAuth.readStoredUser()` 直接信任本地存的 `role/permissions`，`usePermissions` 对 `admin` 直接全放行。改 localStorage 可以解锁 UI，但 token 对应的数据库角色不会变，后端大多数接口仍会 403。不要把它当安全边界；前端只做体验，服务端必须继续以 DB 为准。
+- **Sidebar 旧权限**：`usePermissions` 会展开 `procurement:manage` 等旧总括权限，Sidebar 只看原始数组。旧账号会出现“后端能做、菜单看不到”的不一致。
+- **移动报表**：`canViewFinancial`/`canViewInventory` 是普通常量，权限热刷新后不会重新计算，直到组件重挂载。
+
+## 建议修复顺序
+
+1. 先修 `FiscalInvoiceView` 的 Mock/Real 文案和真机确认，避免误开真票。
+2. 后端强制 fiscal mode 与 `document_kind`，把税控开关/默认终端/Mock 回退收归 admin。
+3. `fiscal/manual` 改 admin-only。
+4. 给销售历史加 `sales:history` 或按 operator/shift 过滤，裁掉客户电话/RIF/地址。
+5. 接通 `pos:refund`，统一审计日志门禁。
+6. 再决定是否拆 manager 角色；这一步影响面最大，最后做。
+
+本轮只做审计，没有改代码。
