@@ -147,7 +147,7 @@
         >
           <div class="w-full p-4 md:p-6 xl:p-8 pb-24 space-y-6">
           <DashboardView
-            v-if="activeTab === 'dashboard'"
+            v-if="activeTab === 'dashboard' && hasPermission('financial:view')"
             :stats="stats"
             :bcvRate="bcvRate"
             @navigate="(tab) => checkAndSwitchTab(tab)"
@@ -170,7 +170,7 @@
           />
           <AuditLogsView
             v-else-if="
-              activeTab === 'audit_logs' && hasPermission('users:manage')
+              activeTab === 'audit_logs' && hasPermission('audit:view')
             "
           />
           <CashRegisterView
@@ -239,7 +239,7 @@
             :bcvRateMeta="bcvRateMeta"
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
-            :can-view-sales-history="true"
+            :can-view-sales-history="canOpenSalesHistory"
             :can-close-cash="canCloseCash"
             @exit-pos="handleExitPos"
             @refresh-clients="fetchClients"
@@ -263,7 +263,7 @@
             :bcvRateMeta="bcvRateMeta"
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
-            :can-view-sales-history="true"
+            :can-view-sales-history="canOpenSalesHistory"
             :can-close-cash="canCloseCash"
             :can-view-cash-close="canAccessCashRegister"
             @switch-sale-mode="switchSaleMode"
@@ -783,10 +783,14 @@ const canAccessCashRegister = computed(
 );
 // 查看 Cierre 与关账拆权：shift:report 只读，shift:manage 才能落账。
 const canCloseCash = computed(() => hasPermission("shift:manage"));
+// 历史入口只要求 pos:access；返回范围由后端按 sales:history_all 收口。
+const canOpenSalesHistory = computed(() => hasPermission("pos:access"));
 
 // 权限被管理员收紧后，当前页面若已无权访问，立即回落到默认允许页。
 const canAccessTab = (tab) => {
   switch (tab) {
+    case "dashboard":
+      return hasPermission("financial:view");
     case "financial":
       return (
         hasPermission("financial:view") &&
@@ -798,7 +802,7 @@ const canAccessTab = (tab) => {
     case "expenses":
       return hasPermission("financial:view");
     case "audit_logs":
-      return hasPermission("users:manage");
+      return hasPermission("audit:view");
     case "cash_register":
       return canAccessCashRegister.value;
     case "parts":

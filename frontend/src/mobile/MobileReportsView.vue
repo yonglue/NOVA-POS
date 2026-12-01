@@ -234,8 +234,8 @@ const labels = localizeReactive({
 
 const { currentLang } = useI18n();
 const { hasPermission } = usePermissions();
-const canViewFinancial = hasPermission("financial:view");
-const canViewInventory = hasPermission("parts:view");
+const canViewFinancial = computed(() => hasPermission("financial:view"));
+const canViewInventory = computed(() => hasPermission("parts:view"));
 
 const isLoading = ref(true);
 const loadError = ref("");
@@ -299,7 +299,7 @@ const loadReport = async () => {
   isLoading.value = true;
   loadError.value = "";
   try {
-    if (!canViewFinancial) {
+    if (!canViewFinancial.value) {
       await loadFallback();
       return;
     }

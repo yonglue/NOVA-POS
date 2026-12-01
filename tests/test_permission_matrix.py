@@ -20,6 +20,9 @@ def test_new_codes_are_registered():
         "fiscal:manage",
         "fiscal:manual",
         "fiscal:internal_sale",
+        "sales:history_all",
+        "clients:pii",
+        "audit:view",
     ):
         assert code in ALL_PERMISSIONS
 
@@ -62,6 +65,12 @@ def test_legacy_umbrella_permissions_keep_working():
 
     legacy_settings = actor(["settings:manage"])
     assert _has_permission(legacy_settings, "settings:rate_manage") is True
+
+
+def test_users_manage_no_longer_implies_audit_view():
+    actor_with_users = actor(["users:manage"])
+    assert _has_permission(actor_with_users, "audit:view") is False
+    assert _has_permission(actor_with_users, "pos:refund") is False
 
 
 def test_settings_manage_no_longer_implies_fiscal_admin():

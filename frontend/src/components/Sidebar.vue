@@ -101,6 +101,7 @@ import { useAuth } from "../composables/useAuth";
 import { usePlugins } from "../composables/usePlugins";
 import { useFiscalMode } from "../composables/useFiscalMode";
 import { getDesktopTabGroups } from "../plugins/registry";
+import { expandLegacyPermissions } from "../utils/staffPermissions";
 
 
 const props = defineProps({
@@ -200,7 +201,9 @@ const groupedMenuItems = computed(() => {
   }
 
   const role = currentUserObj.value?.role || "staff";
-  const userPerms = currentUserObj.value?.permissions || [];
+  const userPerms = expandLegacyPermissions(
+    currentUserObj.value?.permissions || [],
+  );
 
   return groups
     .map((group) => {

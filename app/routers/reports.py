@@ -19,7 +19,13 @@ from sqlalchemy import func
 
 from app.database import get_session
 from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
-from app.deps import Actor, RequirePermission, RequireAnyPermission, get_current_actor
+from app.deps import (
+    Actor,
+    RequirePermission,
+    RequireAnyPermission,
+    get_current_actor,
+    has_permission,
+)
 from app.models import (
     Product,
     Client,
@@ -30,7 +36,7 @@ from app.models import (
     PayrollCost,
     _VENEZUELA_TZ,
 )
-from app.services.data_visibility import sanitize_financial_payload
+from app.services.data_visibility import sanitize_financial_payload, strip_sales
 from app.services.margin import markup_pct
 from app.services.fx import get_effective_rate
 from app.services.profit_summary import compute_profit_summary
@@ -199,7 +205,10 @@ def get_dashboard_stats(
         "orderCount": int(order_count),
         "bcv_rate": bcv,
     }
-    return sanitize_financial_payload(payload, actor)
+    payload = sanitize_financial_payload(payload, actor)
+    if not has_permission(actor, "financial:view"):
+        payload = strip_sales(payload)
+    return payload
 
 
 @router.get("/api/dashboard/collections")
@@ -454,7 +463,7 @@ def get_dashboard_summary(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(RequirePermission("financial:view")),
 ):
     """Dashboard 周期汇总：销售、利润、订单、客单价，并返回上一个等长周期对比。
 
@@ -537,7 +546,7 @@ def get_7day_trend(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(RequirePermission("financial:view")),
 ):
     """销售趋势（含补零处理）。默认近 7 天；Dashboard 可传自定义区间。"""
     today = datetime.now(_VENEZUELA_TZ).replace(

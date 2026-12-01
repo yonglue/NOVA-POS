@@ -200,7 +200,7 @@ def export_quotations_excel(
     ]
     return build_export("quotations", lang_n, fmt, rows, summary)
 
-@router.get("/api/export/audit-logs", dependencies=[Depends(RequirePermission("users:manage"))])
+@router.get("/api/export/audit-logs", dependencies=[Depends(RequirePermission("audit:view"))])
 def export_audit_logs(
     lang: str = Query("es"),
     format: str = Query("csv"),

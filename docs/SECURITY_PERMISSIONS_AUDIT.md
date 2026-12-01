@@ -11,13 +11,13 @@
 | P0 | 税控页硬编码“MODO MOCK”，实际调用真机开票（已修） | `frontend/src/components/FiscalInvoiceView.vue` | 收银员以为在打模拟票，实际生成合法 fiscal 凭证 |
 | P0 | 税控模式只在 UI，后端接受客户端传 `document_kind`（已修：收银员拦截，店长显式例外） | `app/routers/pos.py`、`app/schemas.py:145` | 税控开启时仍可提交 `INTERNAL_SALE`，绕过税控开票 |
 | P0 | `users:manage` 可人工回填 FAILED/UNKNOWN fiscal 文档（已修：改 `fiscal:manual`，店长保留） | `app/routers/fiscal.py` | 手工补真实发票号/控制号，覆盖税控异常 |
-| P1 | `pos:access` 可读全部销售流水、客户电话/RIF/地址、逾期应收 | `app/routers/pos.py:530,1815,1954` | 收银员可枚举全店订单和客户资料，不限于本班 |
-| P1 | `pos:refund` 权限实际未使用 | `frontend/src/components/PosView.vue:696`、`app/routers/pos.py:626` | 有/无 `pos:refund` 都能看到退款入口；权限勾选无效 |
-| P1 | 审计日志“查看要 admin、导出只要 users:manage” | `app/routers/audit_logs.py:20`、`app/routers/exports.py:203` | 店长不能看页面，但可直接导出全部审计日志 |
-| P1 | `manager` 模板接近管理员（37/39 权限码，功能上≈38/39） | `frontend/src/utils/staffPermissions.js` | 店长可管用户、改税控模式、手工补票、发工资 |
+| P1 | `pos:access` 可读全部销售流水、客户电话/RIF/地址、逾期应收（已修：`sales:history_all` / `clients:pii` / 催收权限） | `app/routers/pos.py` | 收银员可枚举全店订单和客户资料，不限于本班 |
+| P1 | `pos:refund` 权限实际未使用（已修：UI 与接口都要求 `pos:refund`） | `frontend/src/components/PosView.vue`、`app/routers/pos.py` | 有/无 `pos:refund` 都能看到退款入口；权限勾选无效 |
+| P1 | 审计日志“查看要 admin、导出只要 users:manage”（已修：统一 `audit:view`） | `app/routers/audit_logs.py`、`app/routers/exports.py`、`app/services/report_center.py` | 店长不能看页面，但可直接导出全部审计日志 |
+| P1 | `manager` 模板接近管理员（40/42，仅缺 `db:maintenance` 与旧总括 `procurement:manage`） | `frontend/src/utils/staffPermissions.js` | 按用户决定保留店长的用户/税控/工资权限，不拆 manager |
 | P2 | 前端从 localStorage 读 role/permissions | `frontend/src/composables/useAuth.js:23-35` | 可改本地 role 解锁 UI；后端多数接口仍拦住，但不是安全边界 |
-| P2 | Sidebar 不展开旧总括权限 | `frontend/src/components/Sidebar.vue:202-230` | 旧账号菜单比后端实际权限少，功能不一致 |
-| P2 | 移动报表权限只算一次，不是 computed | `frontend/src/mobile/MobileReportsView.vue:236-238` | 权限被收回后页面可能继续显示到刷新 |
+| P2 | Sidebar 不展开旧总括权限（已修） | `frontend/src/components/Sidebar.vue` | 旧账号菜单比后端实际权限少，功能不一致 |
+| P2 | 移动报表权限只算一次，不是 computed（已修） | `frontend/src/mobile/MobileReportsView.vue` | 权限被收回后页面可能继续显示到刷新 |
 
 ## 第一刀落地（2026-11-30）
 
@@ -26,6 +26,17 @@
 - **权限码拆分** 新增 `fiscal:manage`（税控模式/终端）、`fiscal:manual`（人工补票）、`fiscal:internal_sale`（税控期内内部单）。manager 模板与已有 manager 账号通过迁移 `c6d7e8f9a0b1` 补齐三项；`settings:manage`/`users:manage` 不再自动附带税控高危能力。
 - **门禁替换** 终端探测/注册/设默认改 `fiscal:manage`；人工补票改 `fiscal:manual`；税控模式开关仍走 `settings:manage` 入口，但字段级要求 `fiscal:manage`。
 - **验证** 后端全量 `544 passed / 4 skipped`；前端 `npm run build` 通过。
+
+## 第二刀落地（2026-11-30）
+
+- **销售历史范围** `GET /api/pos/orders`、`GET /api/pos/orders/paginated` 默认只查 `Order.operator == 当前账号`；只有 `sales:history_all` 才返回全店。分页接口的 `today_stats`（销售额、单量、待收）同步按本人/全店收口，不再给收银员全局营业额。
+- **客户 PII** 历史里的 `client_phone`、`client_rif`、`delivery_address`、`client_ref` 只有 `clients:pii` 才下发；`clients:manage` 自动隐含 `clients:pii`（能编辑客户档案的人本来就看得到）。逾期应收从 `pos:access` 改为 `fiado:pay` / `financial:view` / `sales:history_all` 三者任一。
+- **退款** `POST /api/pos/orders/{id}/refund` 与 `PosView` 退款入口都要求 `pos:refund`；它只代表“可发起”，管理员密码 `assert_refund_redline` 仍是第二道红线。收银员默认无此权限，看不到退款按钮。
+- **审计日志** 查看、导出、报表中心 `audit` 统一为 `audit:view`；manager 模板与迁移回填保留该权限，避免“能导出但看不到页面”的错位。
+- **Dashboard** `dashboard-summary`、`trend-7days` 要求 `financial:view`；`dashboard/stats` 对无财务权限的账号移除营业额/客单价/零售额字段，只保留单量等业务量；Dashboard tab 也按 `financial:view` 显示。
+- **前端门禁** `can-view-sales-history` 改为 computed；`MobileReportsView` 两个权限布尔改为 `computed`；`Sidebar` 使用 `expandLegacyPermissions` 展开旧总括权限。
+- **权限码** 新增 `sales:history_all`、`clients:pii`、`audit:view`；manager 模板 40/42（仅缺 `db:maintenance`、旧总括 `procurement:manage`），accountant 补 `sales:history_all`、`clients:pii`。已有账号由迁移 `e8f9a0b1c2d3` 回填。
+- **验证** 后端全量 **550 passed / 4 skipped**；前端 `npm run build` 通过；`ui:check` 仅保留 `PartLabelModal.vue` 两处历史 `bg-white`。
 
 ## P0 详述
 
@@ -111,4 +122,4 @@
 5. 接通 `pos:refund`，统一审计日志门禁。
 6. 再决定是否拆 manager 角色；这一步影响面最大，最后做。
 
-审计后已执行第一刀：税控页面真假标识、后端 fiscal 强制、税控权限码拆分；P1/P2 尚未改代码。
+审计后已执行第一刀（税控）与第二刀（销售历史/PII/退款/审计/Dashboard）；P2 的前端缓存与移动报表响应式已同步处理。

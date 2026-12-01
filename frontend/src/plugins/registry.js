@@ -51,7 +51,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     plugin: "core",
     titleKey: "groupCore",
     items: [
-      { key: "dashboard", iconName: "LayoutDashboard" },
+      { key: "dashboard", iconName: "LayoutDashboard", requiredPerm: "financial:view" },
       {
         key: "financial",
         iconName: "TrendingUp",
@@ -123,7 +123,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         key: "audit_logs",
         labelKey: "auditLogs",
         iconName: "ShieldAlert",
-        requiredPerm: "users:manage",
+        requiredPerm: "audit:view",
       },
       {
         key: "backup",

@@ -693,7 +693,7 @@ const { t } = useI18n();
 const { hasPermission } = usePermissions();
 const canApproveBelowCost = computed(() => hasPermission("pos:discount"));
 const canHoldOrders = computed(() => hasPermission("pos:hold"));
-const canRefundOrders = computed(() => hasPermission("pos:access"));
+const canRefundOrders = computed(() => hasPermission("pos:refund"));
 
 const tExt = computed(() => {
   return localize({

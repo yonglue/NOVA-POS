@@ -41,6 +41,40 @@ PROFIT_KEYS = {
     "daily_gross_profit_usd",
 }
 
+# 营业额/客单价/应收金额：只给 financial:view。没有权限时连“卖了多少钱”
+# 都不下发，但保留 order_count 这类业务量，避免把 0 当成真实营业额。
+SALES_KEYS = {
+    "todaySalesUSD",
+    "todayNetSalesUSD",
+    "todayCollectedUSD",
+    "todayAvgTicketUSD",
+    "total_sales_usd",
+    "total_sales_bs",
+    "totalSalesUSD",
+    "totalSalesBs",
+    "totalNetSalesUSD",
+    "totalTaxUSD",
+    "totalIgtfUSD",
+    "totalCollectedUSD",
+    "totalRetailUSD",
+    "sales_usd",
+    "sales_bs",
+    "net_sales_usd",
+    "net_sales_bs",
+    "collected_usd",
+    "collected_bs",
+    "avg_ticket_usd",
+    "prev_sales_usd",
+    "prev_net_sales_usd",
+    "prev_collected_usd",
+    "prev_avg_ticket_usd",
+    "sales_delta_pct",
+    "net_sales_delta_pct",
+    "collected_delta_pct",
+    "avg_ticket_delta_pct",
+    "amount",
+}
+
 PO_COST_KEYS = {
     "base_amount_usd",
     "iva_amount_usd",
@@ -76,6 +110,10 @@ def strip_cost(payload: Mapping[str, Any]) -> dict[str, Any]:
 
 def strip_profit(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in payload.items() if key not in PROFIT_KEYS}
+
+
+def strip_sales(payload: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in payload.items() if key not in SALES_KEYS}
 
 
 # 利润接口里同时含成本聚合时，按两个权限分别裁剪。

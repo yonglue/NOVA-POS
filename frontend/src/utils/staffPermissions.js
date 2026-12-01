@@ -47,6 +47,9 @@ export const ROLE_TEMPLATES = Object.freeze({
     "financial:manage",
     "data:cost_view",
     "data:profit_view",
+    "sales:history_all",
+    "clients:pii",
+    "audit:view",
     "shift:report",
     "shift:manage",
     "transactions:history",
@@ -71,6 +74,8 @@ export const ROLE_TEMPLATES = Object.freeze({
     "financial:manage",
     "data:cost_view",
     "data:profit_view",
+    "sales:history_all",
+    "clients:pii",
     "shift:report",
     "transactions:history",
     "payroll:view",
@@ -89,6 +94,7 @@ export const LEGACY_PERMISSION_EXPANSIONS = Object.freeze({
   ],
   "parts:manage": ["parts:stock_adjust"],
   "settings:manage": ["settings:rate_manage"],
+  "clients:manage": ["clients:pii"],
 });
 
 export function expandLegacyPermissions(permissions = []) {

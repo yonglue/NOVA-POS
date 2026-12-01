@@ -535,6 +535,27 @@ def create_pos_order(
         raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
 
 
+def _can_view_all_sales(actor: Actor) -> bool:
+    """全店销售历史权限；没有它只能看本人开的单。"""
+    return has_permission(actor, "sales:history_all")
+
+
+def _can_view_client_pii(actor: Actor) -> bool:
+    """销售历史里的客户电话/RIF/地址等 PII 字段。"""
+    return has_permission(actor, "clients:pii")
+
+
+def _scope_pos_orders(stmt, actor: Actor):
+    if _can_view_all_sales(actor):
+        return stmt
+    return stmt.where(Order.operator == actor.username)
+
+
+def _scope_condition(actor: Actor):
+    """给聚合查询用的 WHERE 条件；None = 全店。"""
+    return None if _can_view_all_sales(actor) else Order.operator == actor.username
+
+
 @router.get("/api/pos/orders")
 def get_pos_orders(
     date: Optional[str] = Query(None, description="可选筛选日期，格式 YYYY-MM-DD"),
@@ -552,6 +573,8 @@ def get_pos_orders(
         .options(selectinload(Order.items))
         .order_by(Order.id.desc())
     )
+    # 没有 sales:history_all 时只返回本人开的单，避免收银员看到全店销售。
+    stmt = _scope_pos_orders(stmt, actor)
     if sales_channel:
         channels = [sales_channel]
         if include_fiscal and sales_channel != "fiscal":
@@ -587,6 +610,7 @@ def get_pos_orders(
     orders = session.exec(stmt).all()
 
     items_by_order = _serialize_order_items(session, orders, actor)
+    can_view_pii = _can_view_client_pii(actor)
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
@@ -615,9 +639,9 @@ def get_pos_orders(
             "client_id": o.client_id,
             "payment_terms_days": o.payment_terms_days,
             "delivery_date": o.delivery_date.isoformat() if o.delivery_date else None,
-            "delivery_address": o.delivery_address,
-            "client_ref": o.client_ref,
-            "client_rif": o.client_rif,
+            "delivery_address": o.delivery_address if can_view_pii else None,
+            "client_ref": o.client_ref if can_view_pii else None,
+            "client_rif": o.client_rif if can_view_pii else None,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "refundedAmountUsd": round(
@@ -640,7 +664,8 @@ def get_pos_orders(
 def refund_pos_order(
     order_id: int,
     payload: Optional[RefundPayload] = None,
-    actor: Actor = Depends(RequirePermission("pos:access")),
+    # 先验证岗位授权；管理员密码仍是第二道红线（assert_refund_redline）。
+    actor: Actor = Depends(RequirePermission("pos:refund")),
     session: Session = Depends(get_session),
 ):
     order = session.get(Order, order_id)
@@ -1602,7 +1627,15 @@ def list_my_shifts(
     if start_date:
         query = query.where(CashRegisterSession.opened_at >= start_date)
     if end_date:
-        query = query.where(CashRegisterSession.opened_at <= f"{end_date} 23:59:59")
+        try:
+            end_exclusive = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        # opened_at 既可能是 "YYYY-MM-DD HH:MM:SS"，也可能是 ISO 的 "T" 分隔；
+        # 用次日零点做开区间比较，避免当天开着的班次被字符串比较漏掉。
+        query = query.where(
+            CashRegisterSession.opened_at < end_exclusive.strftime("%Y-%m-%d 00:00:00")
+        )
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
     records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(limit)).all()
@@ -1868,24 +1901,35 @@ def get_pos_orders_paginated(
         if clauses:
             base = base.where(and_(*clauses))
 
+    # 没有 sales:history_all 时只返回本人开的单，今日聚合也只算本人。
+    base = _scope_pos_orders(base, actor)
+    scope = _scope_condition(actor)
+
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
-    # 全局今日聚合（不受过滤影响，供顶部看板用）
     now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     today_start = now_ve.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_where = [Order.created_at >= today_start]
+    pending_where = [Order.payment_status != "PAID"]
+    unpaid_where = [
+        Order.created_at >= today_start,
+        Order.payment_status != "PAID",
+        Order.status != "REFUNDED",
+    ]
+    if scope is not None:
+        today_where.append(scope)
+        pending_where.append(scope)
+        unpaid_where.append(scope)
+
     today_count, today_sales = session.exec(select(
         func.count(Order.id),
         func.coalesce(func.sum(Order.total_usd), 0.0),
-    ).where(Order.created_at >= today_start)).one()
+    ).where(*today_where)).one()
     pending_count = session.exec(
-        select(func.count(Order.id)).where(Order.payment_status != "PAID")
+        select(func.count(Order.id)).where(*pending_where)
     ).one()
     today_unpaid = session.exec(
-        select(Order.total_usd, Order.paid_amount_usd).where(
-            Order.created_at >= today_start,
-            Order.payment_status != "PAID",
-            Order.status != "REFUNDED",
-        )
+        select(Order.total_usd, Order.paid_amount_usd).where(*unpaid_where)
     ).all()
     today_receivable = round(
         sum(max(0.0, float(total or 0.0) - float(paid or 0.0)) for total, paid in today_unpaid),
@@ -1899,10 +1943,11 @@ def get_pos_orders_paginated(
         .limit(page_size)
     ).all()
 
-    # 批量补 client_phone（一次 IN 查询，不做 N+1）
+    # 批量补 client_phone（一次 IN 查询，不做 N+1）；无 clients:pii 不下发。
+    can_view_pii = _can_view_client_pii(actor)
     client_ids = list({o.client_id for o in orders if o.client_id})
     client_phones: dict[int, Optional[str]] = {}
-    if client_ids:
+    if client_ids and can_view_pii:
         rows = session.exec(
             select(Client.id, Client.phone).where(Client.id.in_(client_ids))
         ).all()
@@ -1917,8 +1962,8 @@ def get_pos_orders_paginated(
             "dbId": o.id,
             "clientId": o.client_id,
             "clientName": o.client_name,
-            "client_phone": client_phones.get(o.client_id) if o.client_id else None,
-            "client_rif": o.client_rif,
+            "client_phone": client_phones.get(o.client_id) if o.client_id and can_view_pii else None,
+            "client_rif": o.client_rif if can_view_pii else None,
             "operator": o.operator,
             "totalBs": o.total_bs,
             "baseAmountUsd": o.base_amount_usd,
@@ -1968,7 +2013,9 @@ def get_pos_orders_paginated(
 def get_overdue_receivables(
     as_of: Optional[str] = Query(None, description="业务截止日 YYYY-MM-DD，缺省今天（委内瑞拉）"),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access")),
+    actor: Actor = Depends(
+        RequireAnyPermission("fiado:pay", "financial:view", "sales:history_all")
+    ),
 ):
     """应收逾期看板：按客户聚合已过期未结清的销售单。"""
     target = business_today()

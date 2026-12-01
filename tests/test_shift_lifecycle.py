@@ -339,7 +339,12 @@ def test_my_shifts_only_current_cashier(client: TestClient, session: Session):
         assert opened.status_code == 200
         own_open_id = opened.json()["shift"]["id"]
 
-        rows = client.get("/api/pos/shifts/mine?start_date=2026-11-01&end_date=2026-11-30").json()
+        from app.services.receivables import business_today
+
+        rows = client.get(
+            "/api/pos/shifts/mine"
+            f"?start_date=2026-11-01&end_date={business_today().strftime('%Y-%m-%d')}"
+        ).json()
         ids = {row["id"] for row in rows}
         assert own_open_id in ids
         assert all(

@@ -64,7 +64,7 @@ SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "suppliers": ("procurement:view",),
     "cash": ("shift:report", "financial:view"),
     "expenses": ("financial:view",),
-    "audit": ("users:manage",),
+    "audit": ("audit:view",),
 }
 
 TITLES = {

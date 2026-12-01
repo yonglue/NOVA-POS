@@ -640,10 +640,11 @@ const permissionGroups = computed(() => {
       permissions: [
         { key: "pos:access", label: localize("Acceder a Detal") },
         { key: "pos:checkout", label: localize("Cobrar y Facturar") },
-        { key: "pos:refund", label: localize("Procesar devoluciones y reembolsos") },
+        { key: "pos:refund", label: localize("Iniciar devoluciones (requiere aprobación admin)") },
         { key: "pos:hold", label: localize("Retener y recuperar pedidos") },
         { key: "pos:discount", label: localize("Aplicar descuentos") },
         { key: "pos:price_override", label: localize("Autorizar cambios de precio") },
+        { key: "sales:history_all", label: localize("Ver historial de ventas de toda la tienda") },
       ],
     },
     {
@@ -661,6 +662,7 @@ const permissionGroups = computed(() => {
         { key: "clients:view", label: localize("Ver clientes") },
         { key: "clients:manage", label: localize("Editar clientes") },
         { key: "fiado:pay", label: localize("Cobrar crédito") },
+        { key: "clients:pii", label: localize("Ver teléfono, RIF y dirección del cliente en ventas") },
       ],
     },
     {
@@ -716,6 +718,7 @@ const permissionGroups = computed(() => {
         { key: "settings:rate_manage", label: localize("Actualizar tasa BCV") },
         { key: "db:maintenance", label: localize("Mantenimiento de base de datos") },
         { key: "users:manage", label: localize("Gestión de usuarios") },
+        { key: "audit:view", label: localize("Ver y exportar auditoría") },
       ],
     },
   ];

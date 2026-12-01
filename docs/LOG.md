@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-11-30（权限第二刀：销售历史范围、客户 PII、退款、审计、Dashboard）
+- **销售历史** `GET /api/pos/orders` 与 `/paginated` 默认按 `order.operator == 当前账号` 过滤；`today_stats` 也按本人/全店收口。新增 `sales:history_all` 才返回全店；新增 `clients:pii` 才下发 `client_phone/client_rif/delivery_address/client_ref`，`clients:manage` 自动隐含 PII。逾期应收从 `pos:access` 改为 `fiado:pay` / `financial:view` / `sales:history_all`。
+- **退款** 前端 `PosView` 退款入口与后端 `POST /api/pos/orders/{id}/refund` 统一要求 `pos:refund`；refund 仍保留管理员密码红线，`pos:refund` 只表示“可发起”。
+- **审计** 查看 `/api/audit-logs`、导出 `/api/export/audit-logs`、报表中心 `audit` 统一为 `audit:view`；manager 由模板与迁移保留，不再出现“能导出不能看”。
+- **Dashboard** `reports/dashboard-summary` 与 `trend-7days` 要求 `financial:view`；`dashboard/stats` 对无财务权限账号剥离营业额字段但保留单量；Dashboard tab 按 `financial:view` 显示。
+- **前端** `can-view-sales-history` 改 computed；移动报表权限改 computed；Sidebar 展开旧总括权限。
+- **迁移** `e8f9a0b1c2d3_add_sales_audit_permissions.py` 给已有 manager 补 `sales:history_all` / `clients:pii` / `audit:view`，给 accountant 补 `sales:history_all` / `clients:pii`。
+- **验证** 后端全量 **550 passed / 4 skipped**；前端 `npm run build` 通过；`ui:check` 仅保留 `PartLabelModal.vue` 两处历史 `bg-white`。
+
 ## 2026-11-30（权限第一刀：税控真假标识、fiscal 强制、权限码拆分）
 - **税控页面** `FiscalInvoiceView` 不再硬编码 `MODO MOCK`：按默认终端 `driver_key` 显示 `MOCK / FISCAL REAL / SIN TERMINAL`；真机必须额外勾选确认，未知终端禁止确认，真机确认框展示终端 code + fiscal serial。
 - **后端强制** `POST /api/pos/orders` 在 `fiscal_mode_enabled=true` 时默认拒绝 `INTERNAL_SALE`；只有显式拥有 `fiscal:internal_sale` 的店长可走内部单，收银员不能靠客户端传 `document_kind` 绕过税控。
