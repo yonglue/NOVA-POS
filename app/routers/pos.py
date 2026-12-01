@@ -1599,9 +1599,22 @@ def list_shifts(
 ):
     query = select(CashRegisterSession).order_by(CashRegisterSession.id.desc())
     if start_date:
-        query = query.where(CashRegisterSession.closed_at >= start_date)
+        try:
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        query = query.where(
+            CashRegisterSession.closed_at >= start_dt.strftime("%Y-%m-%d 00:00:00")
+        )
     if end_date:
-        query = query.where(CashRegisterSession.closed_at <= f"{end_date} 23:59:59")
+        try:
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        query = query.where(
+            CashRegisterSession.closed_at
+            < (end_dt + timedelta(days=1)).strftime("%Y-%m-%d 00:00:00")
+        )
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
     return session.exec(query.limit(500)).all()

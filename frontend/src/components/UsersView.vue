@@ -718,7 +718,6 @@ const permissionGroups = computed(() => {
         { key: "settings:rate_manage", label: localize("Actualizar tasa BCV") },
         { key: "db:maintenance", label: localize("Mantenimiento de base de datos") },
         { key: "users:manage", label: localize("Gestión de usuarios") },
-        { key: "audit:view", label: localize("Ver y exportar auditoría") },
       ],
     },
   ];

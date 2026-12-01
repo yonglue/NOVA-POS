@@ -631,7 +631,7 @@
 </template>
 
 <script setup>
-import { filterBySmartSearch } from "../utils/searchUtils";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils";
 import { pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
@@ -1540,7 +1540,7 @@ const filteredParts = computed(() => {
   return filterBySmartSearch(
     props.partsList,
     deskSearchQuery.value,
-    ["oem", "name", "brand", "cross_references", "barcode"],
+    PRODUCT_SEARCH_FIELDS,
     10,
   );
 });

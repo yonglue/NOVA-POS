@@ -4,7 +4,7 @@
     :class="[
       'fixed md:static inset-y-0 left-0 z-30 bg-surface border-r border-line flex flex-col transition-all duration-300 shrink-0 relative group/sidebar',
       mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
-      isCollapsed ? 'w-[64px]' : 'w-[220px]',
+      isCollapsed ? 'w-[64px]' : 'w-[232px]',
     ]"
   >
     <!-- Logo 区域 -->
@@ -55,7 +55,7 @@
           @click="handleMenuClick(item.key)"
           :class="[
             'w-full flex items-center rounded-xl transition-all font-bold text-sm',
-            isCollapsed ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-2.5',
+            isCollapsed ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-3',
             activeTab === item.key
               ? 'bg-accent text-white shadow-md shadow-accent/20'
               : 'text-secondary hover:bg-surface-raised hover:text-primary'
@@ -209,6 +209,8 @@ const groupedMenuItems = computed(() => {
     .map((group) => {
       const filteredItems = group.items.filter((item) => {
         if (item.plugin && !isPluginEnabled(item.plugin)) return false;
+        // 审计仅超级管理员可见；不能走 permission 通配符把 admin 放进来。
+        if (item.key === "audit_logs" && role !== "super_admin") return false;
         if (
           role === "super_admin" ||
           role === "admin" ||

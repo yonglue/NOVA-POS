@@ -170,7 +170,7 @@
           />
           <AuditLogsView
             v-else-if="
-              activeTab === 'audit_logs' && hasPermission('audit:view')
+              activeTab === 'audit_logs' && canAccessAudit
             "
           />
           <CashRegisterView
@@ -776,6 +776,10 @@ const REPORT_PERMISSIONS = [
 const canAccessReports = computed(() =>
   REPORT_PERMISSIONS.some((permission) => hasPermission(permission)),
 );
+// Auditoría是超级管理员专属入口，不对 admin 及普通账号展示。
+const canAccessAudit = computed(
+  () => currentUserObj.value?.role === "super_admin",
+);
 
 // 代管钱箱也需要进入 Caja；不能要求账号同时拥有只读报表权限。
 const canAccessCashRegister = computed(
@@ -802,7 +806,7 @@ const canAccessTab = (tab) => {
     case "expenses":
       return hasPermission("financial:view");
     case "audit_logs":
-      return hasPermission("audit:view");
+      return canAccessAudit.value;
     case "cash_register":
       return canAccessCashRegister.value;
     case "parts":

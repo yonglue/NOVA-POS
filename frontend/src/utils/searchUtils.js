@@ -10,6 +10,20 @@
  * 旧行为兼容：query 为空返回 1（“不过滤”）；OEM 尾号这类连写串仍可命中。
  */
 
+// 商品搜索统一字段：收银、库存、调价共用核心字段；库存额外保留上下文。
+export const PRODUCT_SEARCH_FIELDS = Object.freeze([
+  "oem",
+  "name",
+  "brand",
+  "cross_references",
+  "barcode",
+]);
+export const PRODUCT_SEARCH_FIELDS_WITH_CONTEXT = Object.freeze([
+  ...PRODUCT_SEARCH_FIELDS,
+  "category",
+  "bin_location",
+]);
+
 const GENERIC_BRANDS = new Set(["general", "generico"]);
 const GENERIC_CATEGORY_PREFIXES = ["sin categor", "未分类", "uncategorized"];
 

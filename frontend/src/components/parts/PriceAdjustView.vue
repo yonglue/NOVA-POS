@@ -199,6 +199,7 @@ import ConfirmDialog from "../ConfirmDialog.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatMoney } from "../../utils/money";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { List, Settings } from "lucide-vue-next";
 import { useNotifications } from "../../composables/useNotifications";
 import { localize, localizeTemplate } from "../../composables/useI18n";
@@ -254,10 +255,12 @@ const handleInput = (index) => {
     return;
   }
   
-  rows.value[index].searchResults = props.partsList.filter(p => 
-    (p.oem && p.oem.toLowerCase().includes(q)) || 
-    (p.name && p.name.toLowerCase().includes(q))
-  ).slice(0, 5);
+  rows.value[index].searchResults = filterBySmartSearch(
+    props.partsList,
+    q,
+    PRODUCT_SEARCH_FIELDS,
+    5,
+  );
 };
 
 const handleFocus = (index) => {

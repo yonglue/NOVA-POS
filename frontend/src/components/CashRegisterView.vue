@@ -429,7 +429,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import BaseTable from "./ui/BaseTable.vue";
@@ -742,7 +742,32 @@ async function performClose(auth = null) {
   }
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isValidDateValue = (value) => {
+  if (!value) return true;
+  if (!DATE_RE.test(value)) return false;
+  return !Number.isNaN(new Date(`${value}T00:00:00`).getTime());
+};
+
+let historyFilterTimer = null;
+watch([historyStartDate, historyEndDate], () => {
+  if (historyFilterTimer) clearTimeout(historyFilterTimer);
+  historyFilterTimer = setTimeout(() => fetchHistory(), 300);
+});
+
 async function fetchHistory() {
+  if (!isValidDateValue(historyStartDate.value) || !isValidDateValue(historyEndDate.value)) {
+    showToast(localize("Formato de fecha inválido"), "error");
+    return;
+  }
+  if (
+    historyStartDate.value &&
+    historyEndDate.value &&
+    historyStartDate.value > historyEndDate.value
+  ) {
+    showToast(localize("La fecha inicial no puede ser mayor que la final"), "error");
+    return;
+  }
   try {
     const params = new URLSearchParams({ status: "CLOSED" });
     if (historyStartDate.value) params.set("start_date", historyStartDate.value);

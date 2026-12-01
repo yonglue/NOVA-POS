@@ -24,9 +24,9 @@ function select(value) {
 }
 
 const SEG_CLASS = {
-  sm: "h-6 px-3 text-[11px]",
-  md: "h-7 px-3.5 text-xs",
-  lg: "h-9 px-4 text-sm",
+  sm: "h-7 px-3 text-xs",
+  md: "h-8 px-4 text-xs",
+  lg: "h-10 px-4 text-sm",
 };
 
 const iconSize = computed(

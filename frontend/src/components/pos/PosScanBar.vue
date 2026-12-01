@@ -102,7 +102,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { ScanBarcode } from "lucide-vue-next";
-import { filterBySmartSearch } from "../../utils/searchUtils";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -144,7 +144,7 @@ const results = computed(() => {
   const matches = filterBySmartSearch(
     props.partsList,
     text,
-    ["oem", "barcode", "cross_references", "name"],
+    PRODUCT_SEARCH_FIELDS,
     8,
   );
   return exact && !matches.some((part) => part.id === exact.id || part.oem === exact.oem)

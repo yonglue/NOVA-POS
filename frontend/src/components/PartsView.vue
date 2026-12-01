@@ -341,7 +341,7 @@ import { useI18n, localize, localizeTemplate, getLanguage } from "../composables
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { compressImage } from "../utils/image";
-import { filterBySmartSearch } from "../utils/searchUtils";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 
 import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
@@ -456,7 +456,7 @@ const categoriesList = computed(() => {
   ];
 });
 
-const SEARCH_FIELDS = ["oem", "name", "brand", "category", "cross_references", "bin_location", "barcode"];
+const SEARCH_FIELDS = PRODUCT_SEARCH_FIELDS_WITH_CONTEXT;
 
 const filteredParts = computed(() => {
   let result = props.partsList || [];
@@ -505,7 +505,7 @@ const selectedLabelParts = computed(() =>
 );
 const openBatchLabelPrinter = () => {
   if (!selectedLabelParts.value.length) return;
-  labelModalRef.value?.open(selectedLabelParts.value, { mode: "a4" });
+  labelModalRef.value?.open(selectedLabelParts.value, { mode: "thermal" });
 };
 const isDirty = ref(false);
 const pendingAction = ref(null);

@@ -253,7 +253,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronDown, Search, Trash2 } from "lucide-vue-next";
 import { formatMoney, formatNumber } from "../../utils/money";
 import { pickPrice } from "../../utils/pricing";
-import { filterBySmartSearch } from "../../utils/searchUtils";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { lineAmountCents } from "../../utils/pos/calc";
 
 const props = defineProps({
@@ -361,7 +361,7 @@ const searchResults = computed(() => {
   const fields =
     activeSearchField.value === "desc"
       ? ["name", "brand", "oem"]
-      : ["oem", "barcode", "cross_references", "name"];
+      : PRODUCT_SEARCH_FIELDS;
   return filterBySmartSearch(props.partsList, activeSearchQuery.value, fields, 12);
 });
 
