@@ -116,7 +116,7 @@ npx playwright test e2e/pos-igtf.spec.js e2e/pos-print-fallback.spec.js
 
 ## 9. 今晚断点（下次从这里继续）
 
-- 当前 HEAD：`5beb5ca`；上一轮 `ea7364c`；更早 `c97022e`。
+- 当前 HEAD：`641848f`；再前 `5beb5ca`、`a222e8a`、`ea7364c`。
 - 本轮已完成：CORS 精确来源校验、备份加密失败删除明文、移动入库行锁与幂等、盘点行锁、恢复快照 `0600`、退款优先原订单 `bcv_rate`。
 - 基线：`578 passed / 4 skipped`；本地后端已重启，`/api/health` 200。
 - 四个产品口径已确认：

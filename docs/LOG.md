@@ -10,7 +10,7 @@
 ## 变更流水（按日期倒序）
 
 ## 2026-12-01（新 Copilot 审计有效项收口）
-- **提交**：`5beb5ca`（`fix: 收口 CORS、明文备份、移动入库并发与退款汇率`）。
+- **提交**：`5beb5ca`（`fix: 收口 CORS、明文备份、移动入库并发与退款汇率`）；`641848f`（`fix: 盘点提交检测并发库存变更`）。
 - **CORS**：`TK_CORS_ORIGINS` 启动期只接受精确 `http(s)://host[:port]`，拒绝 `*`/通配域名/路径/查询/用户信息；配合 `allow_credentials=True` 不再有通配源风险。
 - **备份**：加密失败改为删除明文 zip、sql 和半成品 `.enc`，标记 `last_success=false`，不再静默保留明文备份。
 - **移动入库**：商品行 `with_for_update()`，流水 `balance_after` 与提交后库存一致；新增 `request_id`/`X-Request-Id` 幂等，同键不同 payload 409。
