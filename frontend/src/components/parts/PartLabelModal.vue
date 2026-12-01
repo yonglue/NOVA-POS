@@ -8,10 +8,11 @@ import { formatMoney, formatBs, formatNumber } from "../../utils/money";
 import { isValidEan13 } from "../../utils/barcode";
 import { useInventory } from "../../composables/useInventory";
 
-const LABEL_W_MM = 50;
-const LABEL_H_MM = 30;
-const A4_COLS = 3;
-const A4_ROWS = 8;
+// 价格标签采用竖版 30 × 50 mm；80mm 热敏纸居中打印一张。
+const LABEL_W_MM = 30;
+const LABEL_H_MM = 50;
+const A4_COLS = 6;
+const A4_ROWS = 5;
 const A4_PER_SHEET = A4_COLS * A4_ROWS;
 
 const visible = ref(false);
@@ -190,7 +191,7 @@ const buildPrintDocument = () => {
         .page { width: 80mm; height: ${LABEL_H_MM}mm; display: flex; align-items: center; justify-content: center; page-break-after: always; overflow: hidden; }
         .page:last-child { page-break-after: auto; }
       </style></head><body>
-      ${(flatLabels.value.length ? flatLabels.value : [null]).map((part) => `<div class="page">${part ? labelHtml(part, { barcode: { height: 26, width: 1.1, fontSize: 7 } }) : ""}</div>`).join("")}
+      ${(flatLabels.value.length ? flatLabels.value : [null]).map((part) => `<div class="page">${part ? labelHtml(part, { barcode: { height: 30, width: 1.0, fontSize: 7 } }) : ""}</div>`).join("")}
       </body></html>`;
   }
 
@@ -215,12 +216,12 @@ const buildPrintDocument = () => {
     <style>
       @page { size: A4; margin: 8mm; }
       ${commonCss}
-      .sheet { width: 194mm; height: 281mm; display: grid; grid-template-columns: repeat(${A4_COLS}, ${LABEL_W_MM}mm); grid-template-rows: repeat(${A4_ROWS}, ${LABEL_H_MM}mm); gap: 4mm 5mm; align-content: start; page-break-after: always; }
+      .sheet { width: 194mm; height: 281mm; display: grid; grid-template-columns: repeat(${A4_COLS}, ${LABEL_W_MM}mm); grid-template-rows: repeat(${A4_ROWS}, ${LABEL_H_MM}mm); gap: 3mm 2.8mm; align-content: start; page-break-after: always; }
       .sheet:last-child { page-break-after: auto; }
       .slot { width: ${LABEL_W_MM}mm; height: ${LABEL_H_MM}mm; overflow: hidden; }
       .slot .label { border: 0; }
     </style></head><body>
-    ${pages.map((slots) => `<div class="sheet">${slots.map((part) => `<div class="slot">${part ? labelHtml(part, { barcode: { height: 25, width: 1.05, fontSize: 6.5 } }) : ""}</div>`).join("")}</div>`).join("")}
+    ${pages.map((slots) => `<div class="sheet">${slots.map((part) => `<div class="slot">${part ? labelHtml(part, { barcode: { height: 28, width: 0.95, fontSize: 6.2 } }) : ""}</div>`).join("")}</div>`).join("")}
     </body></html>`;
 };
 
@@ -288,7 +289,7 @@ defineExpose({ open, close });
                 <button type="button" class="rounded-xl border px-3 py-3 text-left transition-colors" :class="mode === 'a4' ? 'border-accent bg-accent/5 text-accent' : 'border-line bg-surface text-secondary hover:border-accent/50'" @click="mode = 'a4'">
                   <FileText :size="18" />
                   <span class="mt-1 block text-xs font-black">A4</span>
-                  <span class="block text-[10px] font-medium opacity-75">{{ $tv("Hoja 3 × 8") }}</span>
+                  <span class="block text-[10px] font-medium opacity-75">{{ $tv("Hoja 6 × 5") }}</span>
                 </button>
               </div>
             </div>
@@ -342,35 +343,35 @@ defineExpose({ open, close });
 
           <main class="min-h-[320px] overflow-auto bg-surface-raised p-4 sm:p-6">
             <div v-if="mode === 'thermal'" class="flex flex-col items-center justify-center gap-4">
-              <div class="rounded-xl bg-surface shadow-md" style="width: 50mm; height: 30mm; padding: 1.7mm; display: flex; flex-direction: column; justify-content: space-between">
-                <div class="line-clamp-2 h-[7.6mm] text-center text-[9px] font-extrabold leading-tight text-primary">{{ parts[0]?.name || "—" }}</div>
+              <div class="rounded-xl bg-surface shadow-md" style="width: 30mm; height: 50mm; padding: 1.5mm; display: flex; flex-direction: column; justify-content: space-between">
+                <div class="line-clamp-3 h-[10.5mm] text-center text-[8px] font-extrabold leading-tight text-primary">{{ parts[0]?.name || "—" }}</div>
                 <div class="flex min-h-0 flex-1 items-center justify-center">
-                  <BarcodeSvg v-if="showBarcode && parts[0]?.barcode" :value="parts[0].barcode" :height="30" :width="1.2" :font-size="7" fallback-format="CODE128" />
+                  <BarcodeSvg v-if="showBarcode && parts[0]?.barcode" :value="parts[0].barcode" :height="30" :width="1.0" :font-size="7" fallback-format="CODE128" />
                 </div>
-                <div class="flex min-h-[6mm] items-end justify-between gap-1">
-                  <span v-if="showOem" class="max-w-[20mm] truncate font-mono text-[7px] text-muted">{{ parts[0]?.oem || parts[0]?.barcode }}</span>
-                  <div class="ml-auto text-right leading-none">
+                <div class="flex min-h-[9mm] flex-col gap-0.5">
+                  <span v-if="showOem" class="truncate font-mono text-[7px] text-muted">{{ parts[0]?.oem || parts[0]?.barcode }}</span>
+                  <div class="text-right leading-none">
                     <span v-if="showPriceType" class="block text-[7px] font-black tracking-wide text-muted">{{ typeLabel }}</span>
                     <span class="block text-[15px] font-black text-primary">{{ displayPrice(parts[0] || {}).primary }}</span>
                     <span v-if="displayPrice(parts[0] || {}).secondary" class="mt-0.5 block text-[9px] font-bold text-secondary">{{ displayPrice(parts[0] || {}).secondary }}</span>
                   </div>
                 </div>
               </div>
-              <p class="text-[11px] font-medium text-muted">{{ $tv("Vista previa de la primera etiqueta") }} · 50 × 30 mm</p>
+              <p class="text-[11px] font-medium text-muted">{{ $tv("Vista previa de la primera etiqueta") }} · 30 × 50 mm</p>
             </div>
 
             <div v-else class="mx-auto max-w-[720px]">
               <div class="rounded-lg bg-white p-[3.8%] shadow-lg" style="aspect-ratio: 210 / 297">
-                <div class="grid h-full w-full grid-cols-3 grid-rows-8 gap-x-[3%] gap-y-[1.5%]">
+                <div class="grid h-full w-full grid-cols-6 grid-rows-5 gap-x-[3%] gap-y-[1.5%]">
                   <div v-for="(part, index) in a4Slots" :key="index" class="flex min-h-0 flex-col justify-between overflow-hidden border border-dashed border-line/80 bg-white p-1.5 text-primary">
                     <template v-if="part">
                       <div v-if="showName" class="line-clamp-2 text-center text-[8px] font-extrabold leading-tight">{{ part.name }}</div>
                       <div class="flex min-h-0 flex-1 items-center justify-center">
                         <BarcodeSvg v-if="showBarcode && part.barcode" :value="part.barcode" :height="14" :width="0.75" :font-size="5" fallback-format="CODE128" />
                       </div>
-                      <div class="flex items-end justify-between gap-1 leading-none">
+                      <div class="flex flex-col gap-0.5 leading-none">
                         <span v-if="showOem" class="truncate font-mono text-[6px] text-muted">{{ part.oem || part.barcode }}</span>
-                        <div class="ml-auto text-right">
+                        <div class="text-right">
                           <span v-if="showPriceType" class="block text-[6px] font-black text-muted">{{ typeLabel }}</span>
                           <span class="block text-[9px] font-black">{{ displayPrice(part).primary }}</span>
                         </div>
@@ -380,7 +381,7 @@ defineExpose({ open, close });
                   </div>
                 </div>
               </div>
-              <p class="mt-2 text-center text-[11px] font-medium text-muted">{{ $tv("Vista previa de la primera hoja") }} · A4 3 × 8</p>
+              <p class="mt-2 text-center text-[11px] font-medium text-muted">{{ $tv("Vista previa de la primera hoja") }} · A4 6 × 5</p>
             </div>
           </main>
         </div>

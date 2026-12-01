@@ -4,7 +4,7 @@
     :class="[
       'fixed md:static inset-y-0 left-0 z-30 bg-surface border-r border-line flex flex-col transition-all duration-300 shrink-0 relative group/sidebar',
       mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
-      isCollapsed ? 'w-[64px]' : 'w-[232px]',
+      isCollapsed ? 'w-[64px]' : 'w-[240px]',
     ]"
   >
     <!-- Logo 区域 -->
@@ -55,7 +55,7 @@
           @click="handleMenuClick(item.key)"
           :class="[
             'w-full flex items-center rounded-xl transition-all font-bold text-sm',
-            isCollapsed ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-3',
+            isCollapsed ? 'justify-center px-0 py-3' : 'gap-3 px-3 py-2.5',
             activeTab === item.key
               ? 'bg-accent text-white shadow-md shadow-accent/20'
               : 'text-secondary hover:bg-surface-raised hover:text-primary'
