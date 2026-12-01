@@ -28,3 +28,30 @@ def test_invoice_profile_only_for_pos_or_pii(client, session):
 
     _act_as(Actor(username="manager", role="manager", permissions=["clients:pii"]))
     assert client.get(f"/api/clients/{target.id}/invoice-profile").status_code == 200
+
+
+def test_client_lookup_contact_for_pos_but_not_view_only(client, session):
+    target = Client(
+        name="Cliente Duplicado",
+        phone="0414-1234567",
+        address="Calle 1",
+        rif_or_cedula="J-12345678",
+    )
+    session.add(target)
+    session.commit()
+    session.refresh(target)
+
+    _act_as(Actor(username="cashier", role="cashier", permissions=["pos:access"]))
+    for query in ("Cliente Duplicado", "0414-1234567", "J-12345678"):
+        res = client.get("/api/clients/lookup", params={"q": query})
+        assert res.status_code == 200
+        row = next(item for item in res.json()["items"] if item["id"] == target.id)
+        assert row["phone"] == "0414-1234567"
+        assert row["rif_or_cedula"] == "J-12345678"
+
+    _act_as(Actor(username="viewer", role="staff", permissions=["clients:view"]))
+    res = client.get("/api/clients/lookup", params={"q": "J-12345678"})
+    assert res.status_code == 200
+    row = next(item for item in res.json()["items"] if item["id"] == target.id)
+    assert "phone" not in row
+    assert "rif_or_cedula" not in row

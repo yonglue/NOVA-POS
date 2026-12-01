@@ -57,9 +57,13 @@ def _client_payload(client: Client, actor: Actor) -> dict:
     return data
 
 
-def _client_lookup_payload(client: Client) -> dict:
-    """搜索/选客用的最小身份资料；不返回电话、地址、RIF。"""
-    return {
+def _client_lookup_payload(client: Client, actor: Actor) -> dict:
+    """搜索/选客用的最小身份资料。
+
+    收银（pos:access）要区分同名客户，返回电话和 RIF；只有 clients:view
+    的账号仍只拿到基础资料，避免把选客接口当成批量 PII 导出。
+    """
+    data = {
         "id": client.id,
         "client_code": client.client_code,
         "name": client.name,
@@ -70,6 +74,10 @@ def _client_lookup_payload(client: Client) -> dict:
         "debt": client.debt,
         "is_special_taxpayer": client.is_special_taxpayer,
     }
+    if has_permission(actor, "pos:access") or has_permission(actor, "clients:pii"):
+        data["phone"] = client.phone or ""
+        data["rif_or_cedula"] = client.rif_or_cedula or ""
+    return data
 
 
 def _idempotent_repayment_response(session: Session, request_id: Optional[str]):
@@ -240,7 +248,7 @@ def lookup_clients(
         .order_by(Client.name.asc(), Client.id.asc())
         .limit(max(1, min(int(limit or 30), 100)))
     ).all()
-    return {"items": [_client_lookup_payload(client) for client in clients]}
+    return {"items": [_client_lookup_payload(client, actor) for client in clients]}
 
 
 @router.get("/api/clients/{client_id}/invoice-profile")

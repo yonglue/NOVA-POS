@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（POS 选客恢复电话/RIF）
+- **选客接口**：`/api/clients/lookup` 对 `pos:access` 或 `clients:pii` 返回电话与 RIF；只有 `clients:view` 的账号仍只拿到基础资料，避免选客接口变成批量 PII 导出。
+- **前端**：`PosClientPicker` 已有电话/RIF 展示位，本次只补后端字段，无需改前端。
+- **验证**：新增 cashier 按姓名/电话/RIF 搜索并拿到联系方式、`clients:view` 仍被裁剪的测试；后端全量 **595 passed / 4 skipped**。
+
 ## 2026-12-01（Dashboard 已收口径与开票资料收口）
 - **已收统一口径**：新增 `app/services/order_money.py`；`collected` 改为订单实际已付（`paid_amount_usd`，兼容 `paid_at_sale_usd` 和迁移前无实付字段的 `PAID` 老单）。Dashboard 的 `Cobrado`、报表中心 summary/daily、Finanzas 的 `total_collected_usd` 全部同口径，赊账未收部分不再算已收。
 - **客单价**：改为净销售额 / 订单数，不再用含税且可能未到账的金额计算。
