@@ -32,15 +32,22 @@ PERMISSION_IMPLICATIONS = {
 }
 
 
-def has_permission(actor: "Actor", required_permission: str) -> bool:
-    if actor.role in ("super_admin", "admin") or "*" in actor.permissions:
+def has_permission_set(role: str, permissions: list[str] | None, required_permission: str) -> bool:
+    permissions = permissions or []
+    if role in ("super_admin", "admin") or "*" in permissions:
         return True
-    if required_permission in actor.permissions:
+    if required_permission in permissions:
         return True
     return any(
         required_permission in implied
         for umbrella, implied in PERMISSION_IMPLICATIONS.items()
-        if umbrella in actor.permissions
+        if umbrella in permissions
+    )
+
+
+def has_permission(actor: "Actor", required_permission: str) -> bool:
+    return has_permission_set(
+        actor.role, getattr(actor, "permissions", None), required_permission
     )
 
 

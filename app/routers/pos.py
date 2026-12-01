@@ -17,6 +17,12 @@ from sqlalchemy import and_, func, cast, Numeric, Float, or_
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key,
+    payload_fingerprint,
+    replay_or_conflict,
+)
 from app.services.search import order_search_clauses
 from app.deps import Actor, RequireAnyPermission, RequirePermission, has_permission
 from app.models import (
@@ -134,7 +140,11 @@ def _serialize_order_items(
             })
     return serialized
 
-def _idempotent_response(session: Session, request_id: Optional[str]):
+def _idempotent_response(
+    session: Session,
+    request_id: Optional[str],
+    fingerprint: Optional[str] = None,
+):
     if not request_id:
         return None
     existing = session.exec(
@@ -142,6 +152,15 @@ def _idempotent_response(session: Session, request_id: Optional[str]):
     ).first()
     if not existing:
         return None
+    stored_fingerprint = getattr(existing, "request_fingerprint", None)
+    if fingerprint and stored_fingerprint and stored_fingerprint != fingerprint:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "IDEMPOTENCY_CONFLICT",
+                "message": "请求号已被使用，且购物车/金额与首次提交不同",
+            },
+        )
     return {
         "status": "success",
         "order_no": existing.order_no,
@@ -170,7 +189,8 @@ def create_pos_order(
     session: Session = Depends(get_session),
 ):
     request_id = (payload.request_id or "").strip() or None
-    cached = _idempotent_response(session, request_id)
+    request_fingerprint = payload_fingerprint(payload) if request_id else None
+    cached = _idempotent_response(session, request_id, request_fingerprint)
     if cached is not None:
         return cached
 
@@ -383,6 +403,7 @@ def create_pos_order(
             client_name=client_name,
             client_id=client.id if client else None,
             request_id=request_id,
+            request_fingerprint=request_fingerprint,
             operator=actor.username,
             gross_amount_usd=float(total_gross),
             discount_amount_usd=float(total_discount),
@@ -526,7 +547,7 @@ def create_pos_order(
 
     except IntegrityError:
         session.rollback()
-        cached = _idempotent_response(session, request_id)
+        cached = _idempotent_response(session, request_id, request_fingerprint)
         if cached is not None:
             return cached
         raise HTTPException(status_code=409, detail=t("ORDER_CREATE_CONFLICT"))
@@ -672,6 +693,16 @@ def refund_pos_order(
     actor: Actor = Depends(RequirePermission("pos:refund")),
     session: Session = Depends(get_session),
 ):
+    req_id = ((payload.request_id if payload else None) or "").strip() or None
+    idem_key = operation_key("pos_refund", req_id)
+    idem_payload = {
+        "order_id": order_id,
+        **(payload.model_dump(exclude={"request_id"}, mode="json") if payload else {}),
+    }
+    replayed = replay_or_conflict(session, idem_key, "pos_refund", idem_payload)
+    if replayed is not None:
+        return replayed
+
     order = session.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
@@ -722,7 +753,19 @@ def refund_pos_order(
             refund_items=refund_items,
         )
 
-        session.commit()
+        result = {
+            "status": "success",
+            "message": f"Pedido {order_no} devuelto y stock revertido exitosamente",
+            "refund_amount_usd": refund_record.refund_amount_usd,
+            "order_status": order.status,
+            "refund_status": "FULL" if order.status == "REFUNDED" else "PARTIAL",
+        }
+        result, replayed = commit_idempotent(
+            session, idem_key, "pos_refund", idem_payload, result
+        )
+        if replayed:
+            return result
+
         log_action(
             session,
             actor.username,
@@ -739,13 +782,7 @@ def refund_pos_order(
                 f"Devolución de alto valor autorizada, N°: {order_no}, autorizado por: {refund_approver}",
             )
 
-        return {
-            "status": "success",
-            "message": f"Pedido {order_no} devuelto y stock revertido exitosamente",
-            "refund_amount_usd": refund_record.refund_amount_usd,
-            "order_status": order.status,
-            "refund_status": "FULL" if order.status == "REFUNDED" else "PARTIAL",
-        }
+        return result
         
     except HTTPException:
         session.rollback()

@@ -1263,6 +1263,8 @@ const wholesaleViewRef = ref(null);
 const shiftPendingFloat = ref(false);
 
 const pendingRequestId = ref(null);
+const pendingRequestIdSignature = ref(null);
+const refundRequestId = ref(null);
 const makeRequestId = () => {
   try {
     return crypto.randomUUID();
@@ -2175,6 +2177,7 @@ const confirmReturnOrder = (order) => {
   refundMethod.value = defaultRefundMethod(source);
   refundReference.value = "";
   refundApprovalError.value = "";
+  refundRequestId.value = makeRequestId();
   refundApprovalVisible.value = true;
 };
 
@@ -2216,9 +2219,11 @@ const processReturnOrder = async (approvalPin = null) => {
   refundLoading.value = true;
   refundApprovalError.value = "";
   try {
+    if (!refundRequestId.value) refundRequestId.value = makeRequestId();
     const res = await apiFetch(`/api/pos/orders/${dbId}/refund`, {
       method: "POST",
       body: JSON.stringify({
+        request_id: refundRequestId.value,
         ...(approvalPin ? { approval_pin: approvalPin } : {}),
         refund_method: refundMethod.value,
         ...(refundReference.value.trim() ? { refund_reference: refundReference.value.trim() } : {}),
@@ -2240,7 +2245,7 @@ const processReturnOrder = async (approvalPin = null) => {
         refundApprovalError.value = message;
         refundApprovalVisible.value = true;
       } else if (res.status === 409) {
-        showToast(localize("No se puede descargar: el producto ya no existe o la orden ya fue procesada."), "error");
+        showToast(message || localize("No se puede descargar: el producto ya no existe o la orden ya fue procesada."), "error");
       } else {
         showToast(message, "error");
       }
@@ -2248,6 +2253,7 @@ const processReturnOrder = async (approvalPin = null) => {
     }
     refundApprovalVisible.value = false;
     refundApprovalError.value = "";
+    refundRequestId.value = null;
     refundLines.value = [];
     showToast("" + tExt.value.toastReturnSuccess, "success");
     fetchCompletedOrders();
@@ -2332,7 +2338,6 @@ const handleCheckout = async () => {
     !isProcessingCheckout.value
   ) {
     isProcessingCheckout.value = true;
-    if (!pendingRequestId.value) pendingRequestId.value = makeRequestId();
 
     const delay = new Promise((resolve) => setTimeout(resolve, 1400));
     try {
@@ -2492,7 +2497,6 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     const payload = {
       client_name: quoteClientName.value || "Cliente general",
       client_id: quoteClientId.value || null,
-      request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
       sale_mode: props.mode,
       sales_channel: isFiscalCheckout.value ? "fiscal" : props.mode,
@@ -2515,6 +2519,14 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     if (priceReason) {
       payload.price_override_reason = priceReason;
     }
+
+    // 购物车/金额/支付方式变化时换新幂等键；同一失败请求重试复用旧键。
+    const payloadSignature = JSON.stringify(payload);
+    if (!pendingRequestId.value || pendingRequestIdSignature.value !== payloadSignature) {
+      pendingRequestId.value = makeRequestId();
+      pendingRequestIdSignature.value = payloadSignature;
+    }
+    payload.request_id = pendingRequestId.value;
 
     const res = await apiFetch("/api/pos/orders", {
       method: "POST",
@@ -2728,6 +2740,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     priceApprovalError.value = "";
     selectedCartIndex.value = 0;
     pendingRequestId.value = null;
+    pendingRequestIdSignature.value = null;
     checkoutModalVisible.value = false; // 关闭右侧支付面板
     
     emit("generate-quote"); // 刷新系统数据

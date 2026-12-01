@@ -1192,6 +1192,11 @@ const repayForm = ref({
   reference_no: "",
   notes: "",
 });
+const repayRequestId = ref("");
+const makeClientRequestId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `repay-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};
 
 // 切换到编辑态 (加入 store_name)
 const switchToEdit = () => {
@@ -1275,6 +1280,7 @@ const switchToRepay = () => {
     reference_no: "",
     notes: "",
   };
+  repayRequestId.value = makeClientRequestId();
   drawerMode.value = "repay";
 };
 
@@ -1295,6 +1301,7 @@ const submitRepayment = async () => {
 
   isRepaying.value = true;
   try {
+    if (!repayRequestId.value) repayRequestId.value = makeClientRequestId();
     const payload = {
       client_name: currentClient.value.name,
       amount_paid: repayForm.value.amount_paid,
@@ -1302,6 +1309,7 @@ const submitRepayment = async () => {
       payment_method: repayForm.value.payment_method,
       reference_no: repayForm.value.reference_no,
       notes: repayForm.value.notes,
+      request_id: repayRequestId.value || makeClientRequestId(),
     };
 
     const res = await apiFetch("/api/clients/repay", {
@@ -1321,6 +1329,7 @@ const submitRepayment = async () => {
       }
 
       drawerMode.value = "read";
+      repayRequestId.value = "";
       emit("refresh-data");
     } else {
       showToast(

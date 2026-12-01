@@ -1,0 +1,112 @@
+"""写操作幂等辅助。
+
+请求键统一落 `operation_requests`。同一请求键只允许一份 payload：
+- 相同 payload 重试 -> 回放首次结果；
+- 不同 payload -> 409 `IDEMPOTENCY_CONFLICT`，避免把旧结果套到新请求上；
+- 并发先查后插竞态 -> `IntegrityError` 回滚后重新回放。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Any, Optional
+
+from fastapi import HTTPException
+from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session
+
+from app.models import OperationRequest
+
+_IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def operation_key(operation: str, request_id: Optional[str]) -> Optional[str]:
+    """把外部请求号收敛成内部幂等键；空/非法请求号返回 None。"""
+    raw = (request_id or "").strip()
+    if not raw:
+        return None
+    if not _IDEMPOTENCY_RE.fullmatch(raw):
+        raise HTTPException(status_code=400, detail="INVALID_REQUEST_ID")
+    return f"{operation}:{raw}"
+
+
+def payload_fingerprint(payload: BaseModel | dict[str, Any]) -> str:
+    """稳定 payload 指纹；不包含 request_id 本身。"""
+    if isinstance(payload, BaseModel):
+        data = payload.model_dump(exclude={"request_id"}, mode="json")
+    else:
+        data = {k: v for k, v in payload.items() if k != "request_id"}
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def replay_or_conflict(
+    session: Session,
+    key: Optional[str],
+    operation: str,
+    payload: BaseModel | dict[str, Any],
+) -> Optional[dict[str, Any]]:
+    """已有同键记录时回放；payload 不一致直接 409。"""
+    if not key:
+        return None
+    record = session.get(OperationRequest, key)
+    if record is None:
+        return None
+    if record.operation != operation or record.payload_hash != payload_fingerprint(payload):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "IDEMPOTENCY_CONFLICT", "message": "请求号已被使用，且请求内容不同"},
+        )
+    result = json.loads(record.result_json)
+    if isinstance(result, dict):
+        result = {**result, "idempotent": True}
+    return result
+
+
+def _remember(
+    session: Session,
+    key: str,
+    operation: str,
+    payload: BaseModel | dict[str, Any],
+    result: dict[str, Any],
+) -> None:
+    session.add(
+        OperationRequest(
+            key=key,
+            operation=operation,
+            payload_hash=payload_fingerprint(payload),
+            result_json=json.dumps(result, ensure_ascii=False, default=str),
+        )
+    )
+
+
+def commit_idempotent(
+    session: Session,
+    key: Optional[str],
+    operation: str,
+    payload: BaseModel | dict[str, Any],
+    result: dict[str, Any],
+) -> tuple[dict[str, Any], bool]:
+    """写幂等记录并提交。
+
+    返回 `(结果, 是否回放)`。没有请求键时等价于普通 commit。
+    """
+    if not key:
+        session.commit()
+        return result, False
+    _remember(session, key, operation, payload, result)
+    try:
+        session.commit()
+        return result, False
+    except IntegrityError:
+        session.rollback()
+        replayed = replay_or_conflict(session, key, operation, payload)
+        if replayed is not None:
+            return replayed, True
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "IDEMPOTENCY_CONFLICT", "message": "请求号并发冲突，请重试"},
+        )

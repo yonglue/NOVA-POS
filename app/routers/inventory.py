@@ -1,9 +1,6 @@
 """库存管理：批量出入库 / 盘点 / 移动端极速入库。"""
-import hashlib
-import json
 import logging
 import math
-import re
 from uuid import uuid4
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -16,57 +13,20 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.database import get_session
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key as _idempotency_key,
+    replay_or_conflict as _replay_or_conflict,
+)
 from app.services.search import search_clauses
 from app.deps import Actor, RequirePermission
-from app.models import Product, InventoryTransaction, OperationRequest
+from app.models import Product, InventoryTransaction
 from app.services.data_visibility import can_read_cost, serialize_products
 from app.i18n import t
 from app.services.audit import log_action
 
 router = APIRouter(tags=["库存"])
 logger = logging.getLogger(__name__)
-
-_IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-
-
-def _idempotency_key(operation: str, request_id: str | None) -> str | None:
-    value = (request_id or "").strip()
-    if not value:
-        return None
-    if not _IDEMPOTENCY_RE.fullmatch(value):
-        raise HTTPException(status_code=400, detail="request_id 只能包含字母、数字、-、_，最长 64 位")
-    return f"{operation}:{value}"
-
-
-def _payload_hash(payload: BaseModel) -> str:
-    data = payload.model_dump(exclude={"request_id"}, mode="json")
-    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-
-def _replay_or_conflict(session: Session, key: str | None, operation: str, payload: BaseModel) -> dict | None:
-    if key is None:
-        return None
-    record = session.get(OperationRequest, key)
-    if not record:
-        return None
-    if record.operation != operation or record.payload_hash != _payload_hash(payload):
-        raise HTTPException(status_code=409, detail="IDEMPOTENCY_CONFLICT")
-    try:
-        return json.loads(record.result_json)
-    except Exception:
-        raise HTTPException(status_code=409, detail="IDEMPOTENCY_CORRUPTED")
-
-
-def _remember(session: Session, key: str | None, operation: str, payload: BaseModel, result: dict) -> None:
-    if key is None:
-        return
-    session.add(OperationRequest(
-        key=key,
-        operation=operation,
-        payload_hash=_payload_hash(payload),
-        result_json=json.dumps(result, ensure_ascii=False, default=str),
-    ))
 
 
 class BatchMovementItem(BaseModel):
@@ -259,8 +219,14 @@ def create_batch_inventory_movement(
             "direction": payload.direction,
             "processed_count": len(payload.items),
         }
-        _remember(session, idem_key, "batch_movements", payload, result)
-        session.commit()
+        result, replayed = commit_idempotent(
+            session, idem_key, "batch_movements", payload, result
+        )
+        if replayed:
+            return result
+    except HTTPException:
+        session.rollback()
+        raise
     except Exception:
         session.rollback()
         logger.exception("Batch inventory movement failed; transaction rolled back")
@@ -411,8 +377,9 @@ def audit_inventory(
         "unchanged_count": unchanged_count,
         "message": f"Conteo completado: {changed_count} productos ajustados, {unchanged_count} sin diferencia",
     }
-    _remember(session, idem_key, "audit", payload, result)
-    session.commit()
+    result, replayed = commit_idempotent(session, idem_key, "audit", payload, result)
+    if replayed:
+        return result
 
     summary = (
         f"Auditoría de inventario (lote:{batch_no}): "
@@ -523,8 +490,11 @@ def mobile_stock_in(
             "processed_count": processed_count,
             "message": f"{processed_count} productos ingresados exitosamente",
         }
-        _remember(session, idem_key, "mobile_stock_in", payload, result)
-        session.commit()
+        result, replayed = commit_idempotent(
+            session, idem_key, "mobile_stock_in", payload, result
+        )
+        if replayed:
+            return result
 
         for log_detail in audit_logs:
             log_action(

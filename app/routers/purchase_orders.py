@@ -16,6 +16,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key,
+    replay_or_conflict,
+)
 from app.services.search import search_clauses
 from app.deps import Actor, RequirePermission, can_view_supplier_debt, can_view_cost
 from app.models import (
@@ -394,6 +399,16 @@ def receive_purchase_order(
     session: Session = Depends(get_session),
 ):
     """收货：支持整单收货和部分收货；库存/成本/应付只按实收数量入账。"""
+    req_id = ((payload.request_id if payload else None) or "").strip() or None
+    idem_key = operation_key("purchase_receive", req_id)
+    idem_payload = {
+        "po_id": po_id,
+        **(payload.model_dump(exclude={"request_id"}, mode="json") if payload else {}),
+    }
+    replayed = replay_or_conflict(session, idem_key, "purchase_receive", idem_payload)
+    if replayed is not None:
+        return replayed
+
     try:
         # 行锁串行化同一采购单的并发收货，避免两笔请求重复加库存。
         po = session.exec(
@@ -574,9 +589,25 @@ def receive_purchase_order(
             po.payment_status = "UNPAID"
 
         session.add(po)
-        session.commit()
-
         status_label = "completa" if fully_received else "parcial"
+        result = {
+            "status": "success",
+            "po_id": po_id,
+            "po_status": po.status,
+            "received_now_usd": float(received_amount),
+            "received_total_usd": po.received_amount_usd,
+            "message": (
+                "Recepción completa: stock, costo y cuenta por pagar actualizados"
+                if fully_received
+                else "Recepción parcial registrada: stock, costo y cuenta por pagar actualizados según lo recibido"
+            ),
+        }
+        result, replayed = commit_idempotent(
+            session, idem_key, "purchase_receive", idem_payload, result
+        )
+        if replayed:
+            return result
+
         if price_approver:
             log_action(
                 session=session,
@@ -599,18 +630,7 @@ def receive_purchase_order(
             ),
         )
 
-        return {
-            "status": "success",
-            "po_id": po_id,
-            "po_status": po.status,
-            "received_now_usd": float(received_amount),
-            "received_total_usd": po.received_amount_usd,
-            "message": (
-                "Recepción completa: stock, costo y cuenta por pagar actualizados"
-                if fully_received
-                else "Recepción parcial registrada: stock, costo y cuenta por pagar actualizados según lo recibido"
-            ),
-        }
+        return result
 
     except HTTPException:
         session.rollback()

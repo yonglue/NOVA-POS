@@ -64,6 +64,41 @@ def test_client_repayment_request_id_is_separate_from_business_reference(
     assert payments[0].reference_no == "BANK-REF-001"
 
 
+def test_client_repayment_body_request_id_replays_and_rejects_changed_amount(
+    client: TestClient, session: Session
+):
+    client_obj = Client(name="Body 幂等客户", debt=100.0, credit_limit=500.0)
+    session.add(client_obj)
+    session.commit()
+
+    payload = {
+        "client_name": client_obj.name,
+        "amount_paid": 40.0,
+        "currency": "USD",
+        "payment_method": "Cash_USD",
+        "request_id": "repay-body-001",
+    }
+    first = client.post("/api/clients/repay", json=payload)
+    retry = client.post("/api/clients/repay", json=payload)
+    changed = client.post(
+        "/api/clients/repay",
+        json={**payload, "amount_paid": 20.0},
+    )
+
+    assert first.status_code == 200
+    assert retry.status_code == 200
+    assert retry.json()["idempotent"] is True
+    assert changed.status_code == 409
+    assert changed.json()["detail"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    session.expire_all()
+    assert session.get(Client, client_obj.id).debt == 60.0
+    payments = session.exec(
+        select(ClientPaymentRecord).where(ClientPaymentRecord.client_id == client_obj.id)
+    ).all()
+    assert len(payments) == 1
+
+
 def test_client_overpayment_bug(client: TestClient, session: Session):
     """测试超额还款拦截（目前后端存在漏洞，此测试预期会失败）"""
     # 1. 准备客户：只欠 $10

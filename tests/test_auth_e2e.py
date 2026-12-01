@@ -130,6 +130,34 @@ def test_uploaded_pdf_requires_auth(real_auth_client, session, monkeypatch, tmp_
     )
     assert r.status_code == 200
 
+def test_sensitive_pdf_upload_requires_matching_permission(
+    real_auth_client, session, monkeypatch, tmp_path
+):
+    import app.main as main
+
+    (tmp_path / "order_secure.pdf").write_bytes(b"%PDF-1.4 order")
+    (tmp_path / "payslip_9_9.pdf").write_bytes(b"%PDF-1.4 payslip")
+    (tmp_path / "quotation_Q-9.pdf").write_bytes(b"%PDF-1.4 quotation")
+    monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path)
+
+    _make_staff(
+        session,
+        username="upload_staff",
+        pwd="upload_pass_123",
+        perms=["pos:access", "payroll:view"],
+    )
+    tok = _login(real_auth_client, "upload_staff", "upload_pass_123")
+    h = {"Authorization": f"Bearer {tok}"}
+
+    # 有 payroll:view，但没有 sales:history_all / quotations:export。
+    assert real_auth_client.get("/uploads/payslip_9_9.pdf", headers=h).status_code == 200
+    assert real_auth_client.get("/uploads/order_secure.pdf", headers=h).status_code == 403
+    assert real_auth_client.get("/uploads/quotation_Q-9.pdf", headers=h).status_code == 403
+
+    ok = real_auth_client.get("/uploads/payslip_9_9.pdf", headers=h)
+    assert ok.headers["cache-control"].startswith("no-store")
+
+
 def test_api_docs_wiring_matches_config(real_auth_client):
     from app.config import API_DOCS_ENABLED
     from app.main import app

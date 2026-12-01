@@ -184,3 +184,34 @@ def test_partial_receive_then_supplier_payment_fifo(concurrent_client, concurren
         assert abs(po.paid_amount_usd - 40.0) < 0.01
         assert abs(s.get(Supplier, supplier_id).debt_usd) < 0.01
 
+
+def test_partial_receive_request_id_replays_and_rejects_changed_items(
+    concurrent_client, concurrent_engine
+):
+    po_id, supplier_id = _create_po(concurrent_engine)
+
+    payload = {
+        "request_id": "receive-idem-001",
+        "items": [{"oem": "PARTIAL-001", "brand": "GENERAL", "quantity": 4}],
+    }
+    first = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json=payload)
+    retry = concurrent_client.post(f"/api/purchase-orders/{po_id}/receive", json=payload)
+    changed = concurrent_client.post(
+        f"/api/purchase-orders/{po_id}/receive",
+        json={**payload, "items": [{"oem": "PARTIAL-001", "brand": "GENERAL", "quantity": 5}]},
+    )
+
+    assert first.status_code == 200, first.text
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["idempotent"] is True
+    assert changed.status_code == 409, changed.text
+    assert changed.json()["detail"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    with Session(concurrent_engine) as s:
+        po = s.get(PurchaseOrder, po_id)
+        assert po.status == "PARTIALLY_RECEIVED"
+        assert abs(po.received_amount_usd - 40.0) < 0.01
+        product = s.exec(select(Product).where(Product.oem == "PARTIAL-001")).first()
+        assert product.stock == 4
+        assert abs(s.get(Supplier, supplier_id).debt_usd - 40.0) < 0.01
+

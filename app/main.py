@@ -32,7 +32,7 @@ from app.config import (
 )
 from app.database import get_session, init_db
 from app.db_migrate import make_alembic_config, upgrade_to_head
-from app.deps import get_current_actor
+from app.deps import get_current_actor, has_permission
 from app.models import AdminUser, Product
 from app.routers import (
     audit_logs,
@@ -283,6 +283,26 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 # 商品图片需要能被 <img> 直接加载，保持公开；PDF/备份等文档必须带 Bearer token。
 PUBLIC_UPLOAD_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
+# 已知敏感 PDF：光有登录态不够，必须拥有对应业务权限。
+SENSITIVE_UPLOAD_PERMISSIONS = (
+    ("payslip80", ("payroll:view",)),
+    ("payslip", ("payroll:view",)),
+    ("payroll", ("payroll:view",)),
+    ("quotation", ("quotations:export",)),
+    ("order", ("sales:history_all",)),
+    ("cierre_diario", ("shift:report", "shift:manage")),
+    ("cierre_z", ("shift:report", "shift:manage")),
+    ("flujo_z", ("shift:report", "shift:manage")),
+)
+
+
+def _required_upload_permissions(filename: str) -> tuple[str, ...]:
+    stem = Path(filename).stem.lower()
+    for prefix, permissions in SENSITIVE_UPLOAD_PERMISSIONS:
+        if stem == prefix or stem.startswith(f"{prefix}_"):
+            return permissions
+    return ()
+
 
 @app.get("/uploads/{filename}")
 def serve_upload(
@@ -295,7 +315,10 @@ def serve_upload(
         raise HTTPException(status_code=404, detail="Not Found")
     extension = Path(filename).suffix.lower()
     if extension not in PUBLIC_UPLOAD_EXTENSIONS:
-        get_current_actor(authorization=authorization, session=session)
+        actor = get_current_actor(authorization=authorization, session=session)
+        required = _required_upload_permissions(filename)
+        if required and not any(has_permission(actor, permission) for permission in required):
+            raise HTTPException(status_code=403, detail="FORBIDDEN_UPLOAD")
 
     upload_root = Path(UPLOAD_DIR).resolve()
     file_path = (upload_root / filename).resolve()
@@ -303,7 +326,11 @@ def serve_upload(
         raise HTTPException(status_code=404, detail="Not Found")
 
     media_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
-    return FileResponse(file_path, media_type=media_type)
+    response = FileResponse(file_path, media_type=media_type)
+    if extension not in PUBLIC_UPLOAD_EXTENSIONS:
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+    return response
 
 # 路由注册
 app.include_router(parts.router)

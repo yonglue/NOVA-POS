@@ -9,6 +9,17 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（P1 五连与幂等收口）
+- **客户还款**：请求体支持 `request_id`，与 header 共用同一幂等键；同键同 payload 回放，同键不同金额 409 `IDEMPOTENCY_CONFLICT`。前端打开还款表单生成稳定 ID，成功才清空。
+- **部分退款**：退款请求支持 `request_id`，按订单 ID + 退款明细落 `operation_requests`；重复提交回放，同键不同行/数量 409。重复提交不再二次退库存、二次退款。
+- **POS 下单**：`Order` 新增 `request_fingerprint`（迁移 `b7f3c9e1a2d4`）；同 `request_id` 但购物车/金额/支付方式变化返回 409，不再回放旧单。前端按 payload 签名换键，失败重试复用。
+- **上传 PDF 越权**：`/uploads` 对已知 PDF 前缀做权限映射：工资单/工资表 `payroll:view`，报价单 `quotations:export`，订单 `sales:history_all`，Cierre/Z/Flujo `shift:report|shift:manage`；非图片响应加 `no-store`。商品图片仍公开。
+- **客户报表 PII**：保留客户报表入口，但对无 `clients:pii` 的用户裁掉 `phone` 列、行值和电话搜索；导出同样裁剪。`clients:manage` 通过权限蕴含继续可见 PII。
+- **库存幂等并发**：统一 `app/services/idempotency.py`；批量出入库/盘点/移动入库在并发同键 `IntegrityError` 时回滚并回放首次结果，不再 500。
+- **采购部分收货**：收货支持 `request_id`；同键同明细回放，同键不同数量 409；前端打开收货弹窗生成稳定 ID。
+- **验证**：`587 passed / 4 skipped`；前端 `npm run build` 通过；`alembic heads` 单 head `b7f3c9e1a2d4`，本地 PG 已应用；后端重启后 `/api/health` 200。
+- **未在本轮**：第 10-12 项（invoice-profile RIF、setup 反代、离线 IndexedDB、Dashboard 口径）仍未改。
+
 ## 2026-12-01（新 Copilot 审计有效项收口）
 - **提交**：`5beb5ca`（`fix: 收口 CORS、明文备份、移动入库并发与退款汇率`）；`641848f`（`fix: 盘点提交检测并发库存变更`）。
 - **CORS**：`TK_CORS_ORIGINS` 启动期只接受精确 `http(s)://host[:port]`，拒绝 `*`/通配域名/路径/查询/用户信息；配合 `allow_credentials=True` 不再有通配源风险。

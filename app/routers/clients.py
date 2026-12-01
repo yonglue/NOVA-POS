@@ -12,6 +12,11 @@ from app.i18n import t
 from fastapi.responses import StreamingResponse
 import io
 from app.services.client_statement_pdf import generate_client_statement
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key,
+    replay_or_conflict,
+)
 from sqlalchemy import and_, or_, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
@@ -329,11 +334,18 @@ def client_repayment(
     actor: Actor = Depends(RequirePermission("fiado:pay")),
     session: Session = Depends(get_session),
 ):
+    header_req_id = (request.headers.get("X-Request-Id") or "").strip() or None
+    req_id = (payload.request_id or header_req_id or "").strip() or None
+    idem_key = operation_key("client_repayment", req_id)
     try:
-        req_id = (request.headers.get("X-Request-Id") or "").strip() or None
-        cached = _idempotent_repayment_response(session, req_id)
-        if cached is not None:
-            return cached
+        replayed = replay_or_conflict(session, idem_key, "client_repayment", payload)
+        if replayed is not None:
+            return replayed
+        # 兼容旧版本只传 header 的还款记录
+        if header_req_id:
+            cached = _idempotent_repayment_response(session, header_req_id)
+            if cached is not None:
+                return cached
 
         # 1. 获取客户
         client = client_repay_service.resolve_client(session, payload)
@@ -362,14 +374,26 @@ def client_repayment(
             payment_record=payment_record,
         )
 
-        session.commit()
+        session.flush()
         session.refresh(client)
+        result = {
+            "status": "success",
+            "amount_usd_equivalent": float(amount_usd_eq),
+            "remaining_debt": client.debt,
+            "bcv_rate": float(bcv_rate),
+        }
+        result, replayed = commit_idempotent(
+            session, idem_key, "client_repayment", payload, result
+        )
+        if replayed:
+            return result
 
     except IntegrityError:
         session.rollback()
-        cached = _idempotent_repayment_response(session, req_id)
-        if cached is not None:
-            return cached
+        if header_req_id:
+            cached = _idempotent_repayment_response(session, header_req_id)
+            if cached is not None:
+                return cached
         raise HTTPException(status_code=409, detail=t("CLIENT_REPAY_FAILED"))
     except HTTPException:
         session.rollback()
@@ -384,12 +408,7 @@ def client_repayment(
         action="CLIENT_REPAYMENT",
         details=log_details,
     )
-    return {
-        "status": "success",
-        "amount_usd_equivalent": float(amount_usd_eq),
-        "remaining_debt": client.debt,
-        "bcv_rate": float(bcv_rate),
-    }
+    return result
 
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(

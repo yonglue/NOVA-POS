@@ -1472,6 +1472,11 @@ const priceAnomalyRequiresAdmin = ref(false);
 const priceAnomalyError = ref("");
 const priceAnomalyHeader = ref("");
 const isReceiving = ref(false);
+const receiveRequestId = ref("");
+const makeReceiveRequestId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `receive-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+};
 
 const orderItemKey = (oem, brand) =>
   `${String(oem || "").trim().toUpperCase()}::${String(brand || "GENERAL").trim().toUpperCase() || "GENERAL"}`;
@@ -1627,6 +1632,7 @@ const handlePriceAnomalyConfirm = (pin = null) => {
 const openReceiveModal = (order) => {
   if (!canReceiveOrder(order)) return;
   receiveOrderRef.value = order;
+  receiveRequestId.value = makeReceiveRequestId();
   receiveLines.value = parsedItemsFromOrder(order).map((item) => {
     const received = receivedQtyForItem(order, item);
     const pending = Math.max(0, Number(item.quantity || 0) - received);
@@ -1665,6 +1671,7 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
   const order = receiveOrderRef.value;
   isReceiving.value = true;
   try {
+    if (!receiveRequestId.value) receiveRequestId.value = makeReceiveRequestId();
     const payload = {
       items: receiveLines.value
         .filter((line) => Number(line.receive_qty) > 0)
@@ -1675,6 +1682,7 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
         })),
       ...(confirmAnomaly ? { confirm_price_anomaly: true } : {}),
       ...(approvalPin ? { approval_pin: approvalPin } : {}),
+      request_id: receiveRequestId.value || makeReceiveRequestId(),
     };
     const res = await apiFetch(`/api/purchase-orders/${order.id}/receive`, {
       method: "POST",
@@ -1711,6 +1719,7 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
       "success",
     );
     isReceiveModalVisible.value = false;
+    receiveRequestId.value = "";
     await fetchOrders();
     await fetchParts();
     await fetchSuppliers();

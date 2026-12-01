@@ -325,6 +325,8 @@ class Order(SQLModel, table=True):
     client_id: Optional[int] = Field(default=None, foreign_key="client.id", index=True)
     # 幂等键：同一 request_id 只会创建一张订单（SQLite 允许多个 NULL）
     request_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=64)
+    # 首次请求的 payload 指纹；同键不同 payload 不再回放旧单
+    request_fingerprint: Optional[str] = Field(default=None, max_length=64)
     operator: str = Field(max_length=100)
     
     # base/tax 均为折后净额；gross/discount 保留折扣前的对照口径。

@@ -418,3 +418,36 @@ def test_partial_refund_credit_reverses_debt_before_cash(concurrent_client, conc
     with Session(concurrent_engine) as s:
         summary = overdue_summary(s, as_of=date(2026, 12, 31))
         assert abs(summary["total_overdue_usd"] - 40.0) < 0.01, summary
+
+
+def test_refund_request_id_replays_and_rejects_changed_selection(
+    concurrent_client, concurrent_engine
+):
+    from app.models import OrderRefundRecord
+    from sqlmodel import select
+
+    oid, a_id, _b_id, item_a_id = _seed_two_line_order(concurrent_engine)
+    payload = {
+        "request_id": "refund-idem-001",
+        "refund_method": "Cash_USD",
+        "items": [{"order_item_id": item_a_id, "quantity": 1}],
+    }
+    first = concurrent_client.post(f"/api/pos/orders/{oid}/refund", json=payload)
+    retry = concurrent_client.post(f"/api/pos/orders/{oid}/refund", json=payload)
+    changed = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={**payload, "items": [{"order_item_id": item_a_id, "quantity": 2}]},
+    )
+
+    assert first.status_code == 200, first.text
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["idempotent"] is True
+    assert changed.status_code == 409, changed.text
+    assert changed.json()["detail"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    with Session(concurrent_engine) as s:
+        assert s.get(Product, a_id).stock == 11
+        records = s.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
+        ).all()
+        assert len(records) == 1

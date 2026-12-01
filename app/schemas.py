@@ -75,6 +75,8 @@ class ClientPaymentPayload(BaseModel):
     notes: Optional[str] = ""
     target_order_id: Optional[int] = None
     splits: Optional[List[PaymentSplitItem]] = None  # 🌟 接收混合支付明细
+    # 幂等键：前端打开一次还款表单生成一次，重试复用
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 # ──────────────────────────── 采购收货 ────────────────────────────
 class PurchaseItemPayload(BaseModel):
@@ -112,6 +114,8 @@ class ReceivePurchaseOrderRequest(BaseModel):
     # 采购价异常：前端确认后传 true；超过管理员红线时还需 approval_pin。
     confirm_price_anomaly: bool = False
     approval_pin: Optional[str] = Field(default=None, max_length=100)
+    # 幂等键：一次收货表单生成一次，网络重试复用
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 
 # ──────────────────────────── 供应商付款 ────────────────────────────
@@ -180,6 +184,8 @@ class RefundPayload(BaseModel):
     approval_pin: Optional[str] = Field(default=None, max_length=100)
     refund_method: Optional[str] = Field(default=None, max_length=50)
     refund_reference: Optional[str] = Field(default=None, max_length=100)
+    # 幂等键：一次退款确认生成一次，网络重试复用
+    request_id: Optional[str] = Field(default=None, max_length=64)
     # 不传 = 整单剩余全退；传入则按订单行数量部分退。
     items: Optional[List[RefundItemSelection]] = None
 

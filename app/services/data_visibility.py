@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any, Mapping
 
-from app.deps import Actor, can_view_cost, can_view_profit, can_view_supplier_debt
+from app.deps import Actor, can_view_cost, can_view_profit, can_view_supplier_debt, has_permission
 from app.services.margin import markup_pct, gross_profit_usd
 
 COST_KEYS = {
@@ -243,6 +243,11 @@ _PURCHASE_AMOUNT_FIELDS = {
 }
 
 
+def can_view_client_pii(actor: Actor) -> bool:
+    """客户电话/地址/RIF 等 PII；clients:manage 通过权限蕴含视为有权限。"""
+    return has_permission(actor, "clients:pii")
+
+
 def _hidden_report_fields(actor: Actor, section: str) -> set[str]:
     hidden: set[str] = set()
     if not can_read_profit(actor):
@@ -251,6 +256,8 @@ def _hidden_report_fields(actor: Actor, section: str) -> set[str]:
         hidden |= _COST_FIELDS
         if section in ("purchases", "summary"):
             hidden |= _PURCHASE_AMOUNT_FIELDS
+    if section == "clients" and not can_view_client_pii(actor):
+        hidden |= {"phone"}
     if section == "suppliers" and not can_view_supplier_debt(actor):
         hidden |= {"debt_usd", "credit_limit", "over_limit", "payment_terms"}
     return hidden
