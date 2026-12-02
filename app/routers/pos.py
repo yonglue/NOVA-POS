@@ -688,6 +688,31 @@ def get_pos_orders(
     return result
 
 
+def _refund_may_pay_cash(order: Order) -> bool:
+    """未指定退款渠道时，判断原订单是否可能退回现金。
+
+    有支付拆分时以拆分为准；没有拆分的历史单按支付方式保守判断。
+    这直接决定退款是否需要绑定并自动开通当班钱箱。
+    """
+    raw = getattr(order, "payment_splits", None)
+    if raw:
+        try:
+            splits = json.loads(raw)
+        except Exception:
+            splits = None
+        if isinstance(splits, dict):
+            return any(
+                float(splits.get(key) or 0) > 0
+                for key in ("cashUsd", "cashBs")
+            )
+    method = (order.payment_method or "").strip().upper()
+    if not method:
+        return True
+    if "FIADO" in method or "CREDIT" in method or "ABONO" in method:
+        return False
+    return "CASH" in method or "EFECTIVO" in method or "MIXTO" in method
+
+
 @router.post("/api/pos/orders/{order_id}/refund")
 def refund_pos_order(
     order_id: int,
@@ -718,13 +743,27 @@ def refund_pos_order(
         )
 
         # 2. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
-        shift = shifts.get_open_shift(session, actor.username)
         refund_method = (payload.refund_method if payload else None) or None
         refund_reference = (payload.refund_reference if payload else None) or None
         if refund_method:
             refund_method = refund_method.strip()
             if refund_method not in {"Cash_USD", "Cash_BS", "Card_POS", "Pago_Movil"}:
                 raise HTTPException(status_code=400, detail=t("REFUND_METHOD_INVALID"))
+
+        # 现金退款必须落到当班钱箱；上一营业日未关的钱箱不能继续退现金。
+        # 非现金退款原路退回，不动钱箱，也不受旧班次阻塞。
+        cash_refund = refund_method in {"Cash_USD", "Cash_BS"} or (
+            refund_method is None and _refund_may_pay_cash(order)
+        )
+        shift = shifts.get_open_shift(session, actor.username) if cash_refund else None
+        if shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+            raise HTTPException(
+                status_code=409,
+                detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de devolver hoy.",
+            )
+        # 首次现金退款自动开当天班次，避免退款记录没有 shift_id 而在日结时被漏算。
+        if cash_refund and shift is None:
+            shift = shifts.ensure_daily_shift(session, actor.username)
         refund_bcv_rate = None
         if refund_method in {"Cash_BS", "Card_POS", "Pago_Movil"}:
             # 优先用原订单汇率快照；老订单没有快照时才取当前有效汇率。

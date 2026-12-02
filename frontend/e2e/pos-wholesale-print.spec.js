@@ -105,3 +105,57 @@ test('Mayor 确认单只走 A4，历史不出现热敏补打', async ({ page }) 
   await expect(page.locator('[data-testid="pos-preview-thermal-btn"]')).toHaveCount(0)
   await expect(page.locator('[data-testid="pos-reprint-thermal-btn"]')).toHaveCount(0)
 })
+
+test('Mayor 现结：现金全额收款后订单为 PAID 且仍走 MY 单号', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.print = () => {}
+    const originalCreateElement = document.createElement
+    document.createElement = function (tagName) {
+      const el = originalCreateElement.call(this, tagName)
+      if (tagName.toLowerCase() === 'iframe') {
+        el.addEventListener('load', () => {
+          if (el.contentWindow) el.contentWindow.print = () => {}
+        })
+      }
+      return el
+    }
+  })
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+  await page.locator('[data-testid="pos-mode-switch"] button', { hasText: 'MAYOR' }).click()
+  const view = page.locator('[data-testid="pos-wholesale-view"]')
+  await expect(view).toBeVisible({ timeout: 10_000 })
+
+  await view.locator('[data-testid="pos-client-btn"]').click()
+  await page
+    .locator('[data-testid^="pos-client-item-"]')
+    .filter({ hasText: FIXTURE_CLIENT })
+    .first()
+    .click()
+
+  const searchInput = view.locator('[data-testid="pos-scan-input"]')
+  await searchInput.fill(PRODUCT_OEM)
+  await searchInput.press('Enter')
+  await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_OEM)
+
+  await view.locator('button', { hasText: 'Contado' }).click()
+  const popupPromise = page.waitForEvent('popup', { timeout: 15_000 })
+  const orderPromise = page.waitForResponse(
+    (res) => res.url().includes('/api/pos/orders') && res.request().method() === 'POST' && res.status() === 200,
+    { timeout: 15_000 },
+  )
+  await view.locator('[data-testid="pos-open-checkout"]').click()
+  const cashInput = page.locator('[data-testid="pay-cash-usd"]')
+  await expect(cashInput).toBeVisible({ timeout: 10_000 })
+  await expect(page.locator('[data-testid="pos-checkout-btn"]')).toBeEnabled({ timeout: 10_000 })
+  await page.locator('[data-testid="pos-checkout-btn"]').click()
+
+  const [popup, orderRes] = await Promise.all([popupPromise, orderPromise])
+  const order = await orderRes.json()
+  expect(order.sale_mode).toBe('mayor')
+  expect(order.order_no.startsWith('MY-')).toBeTruthy()
+  expect(order.payment_status).toBe('PAID')
+  expect(order.paid_amount_usd).toBe(order.total_usd)
+  expect(order.igtf_amount_usd).toBeGreaterThan(0)
+  await popup.close()
+})

@@ -284,9 +284,9 @@ def compute_period_summary(
             OrderRefundRecord.created_at < end_ve,
         )
         if shift_id is not None:
-            refund_stmt = refund_stmt.where(
-                or_(OrderRefundRecord.shift_id == shift_id, OrderRefundRecord.shift_id.is_(None))
-            )
+            # 只认本班次的退款。未绑定班次的退款不允许再被任一开班窗口
+            # “兜底”计入，否则多收银员/跨日时会重复扣现金或漏计。
+            refund_stmt = refund_stmt.where(OrderRefundRecord.shift_id == shift_id)
         for refund in session.exec(refund_stmt).all():
             total_refund_usd += float(refund.refund_amount_usd or 0)
             order = session.get(Order, refund.order_id)

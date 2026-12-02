@@ -5,12 +5,13 @@ import PosScanBar from './PosScanBar.vue';
 import PosHeader from './PosHeader.vue';
 import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
+import PosPaymentPanel from './PosPaymentPanel.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
 import { pickPrice } from '../../utils/pricing';
-import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
-import { formatMoney } from '../../utils/money';
+import { goodsTotalUsd, baseTotalUsd, taxTotalUsd, paidTotalUsd } from '../../utils/pos/calc';
+import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
 
@@ -54,6 +55,11 @@ const requestExit = () => {
 };
 const handleEsc = (e) => {
   if (e.key !== 'Escape') return;
+  if (checkoutVisible.value) {
+    closeCheckout();
+    e.preventDefault();
+    return;
+  }
   if (clientPickerVisible.value) {
     clientPickerVisible.value = false;
     e.preventDefault();
@@ -350,6 +356,70 @@ const totalUsd = computed(() => goodsTotalUsd(cartItems.value));
 const baseUsd = computed(() => baseTotalUsd(cartItems.value));
 const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 
+/* ───────── 现结 / 挂账 ───────── */
+const paymentMode = ref('credit');
+const checkoutMode = ref('credit');
+const checkoutVisible = ref(false);
+const primaryCurrency = ref('USD');
+const paymentReference = ref('');
+const paymentSplit = ref({ cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 });
+const igtfRate = ref(0.03);
+
+const igtfAmountUsd = computed(() => {
+  const cashUsd = Math.max(0, Number(paymentSplit.value.cashUsd) || 0);
+  const taxable = Math.min(cashUsd, totalUsd.value);
+  return toMoney(taxable * igtfRate.value);
+});
+const maxIgtfUsd = computed(() => toMoney(totalUsd.value * igtfRate.value));
+const totalWithIgtfUsd = computed(() => toMoney(totalUsd.value + igtfAmountUsd.value));
+const totalPaidUsd = computed(() =>
+  paidTotalUsd(paymentSplit.value, Number(props.bcvRate) || 0),
+);
+const balanceRemaining = computed(() =>
+  Math.max(0, Math.round((totalWithIgtfUsd.value - totalPaidUsd.value) * 100) / 100),
+);
+const rateReady = computed(() => Number(props.bcvRate) > 0);
+
+const resetCheckout = () => {
+  paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
+  paymentReference.value = '';
+};
+
+const closeCheckout = () => {
+  if (submitting.value) return;
+  checkoutVisible.value = false;
+  resetCheckout();
+};
+
+const openCashCheckout = () => {
+  if (!client.value) {
+    notify('Seleccione un cliente para el pedido al mayor.');
+    return;
+  }
+  if (!cartItems.value.length) {
+    notify('El pedido está vacío.');
+    return;
+  }
+  paymentMode.value = 'cash';
+  checkoutMode.value = 'cash';
+  resetCheckout();
+  // 现结默认按“商品 + 现金美元 IGTF”一次性收足；只付商品额会留下 IGTF 尾差。
+  paymentSplit.value.cashUsd = toMoney(totalUsd.value * (1 + igtfRate.value));
+  checkoutVisible.value = true;
+};
+
+onMounted(async () => {
+  try {
+    const res = await apiFetch('/api/settings');
+    if (!res.ok) return;
+    const data = await res.json();
+    const rate = Number(data?.igtf_rate);
+    if (Number.isFinite(rate) && rate >= 0 && rate <= 0.2) igtfRate.value = rate;
+  } catch (_) {
+    /* 取不到配置时保留默认 3% */
+  }
+});
+
 /* ───────── 手工改价审批 ───────── */
 const catalogUnitPrice = (item) => {
   if (!item) return 0;
@@ -467,6 +537,11 @@ const printSalesVoucher = async (orderId, printWindow) => {
 
 const submit = () => {
   if (submitting.value) return;
+  if (paymentMode.value === 'cash') {
+    openCashCheckout();
+    return;
+  }
+  checkoutMode.value = 'credit';
   if (!client.value) {
     notify('Seleccione un cliente: el pedido mayorista va a crédito.');
     return;
@@ -497,13 +572,26 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
   submitting.value = true;
   try {
+    const isCash = checkoutMode.value === 'cash';
+    const splits = isCash
+      ? { ...paymentSplit.value }
+      : { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
+    const activeChannels = Object.entries(splits).filter(([, amount]) => Number(amount) > 0);
+    const channelMethods = {
+      cardPos: 'Card_POS',
+      pagoMovil: 'Pago_Movil',
+      cashBs: 'Cash_Bs',
+      cashUsd: 'Cash_USD',
+    };
+    const paymentMethod =
+      activeChannels.length === 1 ? channelMethods[activeChannels[0][0]] : 'Pago_Mixto';
     const payload = {
       client_id: client.value.id,
       client_name: client.value.name,
-      payment_method: 'Pago_Mixto',
+      payment_method: paymentMethod,
       sale_mode: 'mayor',
-      payment_splits: { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 },
-      igtf_amount: 0,
+      payment_splits: splits,
+      igtf_amount: isCash ? igtfAmountUsd.value : 0,
       request_id: `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
       items: cartItems.value.map((r) => ({
         oem: r.oem,
@@ -552,6 +640,9 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
     const saldo = Math.round((Number(data.total_usd || 0) - Number(data.paid_amount_usd || 0)) * 100) / 100;
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
+    checkoutVisible.value = false;
+    resetCheckout();
+    paymentMode.value = 'credit';
     cartItems.value = [];
     selectedIndex.value = -1;
     priceApprovalVisible.value = false;
@@ -625,6 +716,29 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         @adjust-qty="adjustSelectedQty"
       />
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
+        <div class="flex shrink-0 items-center justify-between gap-3 border-b border-line/70 px-3 py-2">
+          <div class="inline-flex rounded-lg border border-line bg-surface-muted p-0.5">
+            <button
+              type="button"
+              class="rounded-md px-3 py-1.5 text-[12px] font-black transition-colors"
+              :class="paymentMode === 'credit' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
+              @click="paymentMode = 'credit'"
+            >
+              {{ $tv('Crédito') }}
+            </button>
+            <button
+              type="button"
+              class="rounded-md px-3 py-1.5 text-[12px] font-black transition-colors"
+              :class="paymentMode === 'cash' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
+              @click="paymentMode = 'cash'"
+            >
+              {{ $tv('Contado') }}
+            </button>
+          </div>
+          <span class="truncate text-[11px] font-bold text-muted">
+            {{ paymentMode === 'cash' ? $tv('Cobre ahora el total del pedido.') : $tv('El pedido completo queda a crédito.') }}
+          </span>
+        </div>
         <PosCartTable
           ref="cartTableRef"
           :cartItems="cartItems"
@@ -649,7 +763,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           :totalTax="taxUsd"
           :totalUsd="totalUsd"
           :hasItems="cartItems.length > 0 && Boolean(client)"
-          :checkoutLabel="submitting ? 'Creando…' : (client ? 'Confirmar pedido a crédito' : 'Seleccione cliente')"
+          :checkoutLabel="submitting ? 'Creando…' : (!client ? 'Seleccione cliente' : (paymentMode === 'cash' ? 'Cobrar al contado' : 'Confirmar pedido a crédito'))"
           checkoutVariant="wholesale"
           :checkoutLoading="submitting"
           shortcutLabel="Ctrl+Enter"
@@ -657,6 +771,40 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         />
       </div>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="checkoutVisible"
+        class="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+        @click.self="closeCheckout"
+      >
+        <div class="max-h-[90vh] w-[95vw] max-w-[1280px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+          <PosPaymentPanel
+            :cartItems="cartItems"
+            :bcvRate="Number(bcvRate) || 0"
+            :rateReady="rateReady"
+            :paymentSplit="paymentSplit"
+            :primaryCurrency="primaryCurrency"
+            :totalBaseUsd="baseUsd"
+            :totalTaxUsd="taxUsd"
+            :igtfAmountUsd="igtfAmountUsd"
+            :maxIgtfUsd="maxIgtfUsd"
+            :totalUsd="totalWithIgtfUsd"
+            :totalPaidUsd="totalPaidUsd"
+            :balanceRemaining="balanceRemaining"
+            :isSubmitting="submitting"
+            :isProcessingCheckout="submitting"
+            :t="t"
+            :paymentReference="paymentReference"
+            :checkoutLabel="'Cobrar y crear pedido'"
+            @update:primaryCurrency="primaryCurrency = $event"
+            @update:reference="paymentReference = $event"
+            @checkout="performSubmit()"
+            @close="closeCheckout"
+          />
+        </div>
+      </div>
+    </Teleport>
 
     <!-- toast -->
     <div

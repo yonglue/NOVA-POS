@@ -9,10 +9,18 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-02（退款班次闭环与批发现结）
+- **现金退款班次**：退款路由现在按退款渠道判断是否动现金。现金退款（显式 `Cash_USD/Cash_BS`，或未指定渠道但原单可能含现金）若遇上一营业日未关的钱箱，返回 409；没有当班钱箱时自动开当天班次并写入 `OrderRefundRecord.shift_id`，不再产生无班次退款。
+- **非现金退款**：`Card_POS`、`Pago_Movil` 原路退回，不要求开班，也不受旧钱箱阻塞，退款记录保持 `shift_id=None`。
+- **班次日结**：`compute_period_summary` 只统计 `OrderRefundRecord.shift_id == 当前班次` 的退款；移除 `shift_id IS NULL` 兜底，避免跨班次、跨收银员重复扣现金或漏算。
+- **批发现结**：`WholesaleOrderView` 增加 `Crédito / Contado` 切换。现结复用 `PosPaymentPanel`，支持 Punto de venta、Pago Móvil、Efectivo Bs/USD 与混合渠道；默认预填“商品额 + 现金美元 IGTF”，提交真实 `payment_splits`、`payment_method` 和 `igtf_amount`。挂账仍全额记应收。
+- **口径不变**：批发仍固定 MAYOR 档价、独立 `MY-` 单号，不新增模块或页面；现结要求一次收清，不做部分现结后余额转挂账。
+- **验证**：退款新增 4 条回归（现金自动开班、旧班次现金退款 409、非现金无需开班、旧班次不阻塞非现金）；后端全量 `615 passed / 4 skipped`；批发 E2E 挂账/现结 `2 passed`；前端 build、`ui:check` 通过。
+
 ## 2026-12-02（批发价格规则与独立单号）
 - **价格规则**：`sale_mode=mayor` 的订单固定取商品 `mayorista_price`（三档价中的 MAYOR 档），为 0 时回退零售价；不再受客户档案类型影响。手工改价的目录价审批同样按批发档比较。
 - **独立单号**：批发单使用 `MY-xxxx-xxxx`，普通 POS 单继续 `TK-xxxx-xxxx`；前端批发页固定按 `Mayorista` 档取价与展示包装价。
-- **收款**：沿用订单接口的现结/挂账能力，批发页保持原有挂账开单表单，不新增独立模块或页面。
+- **收款**：沿用订单接口的挂账能力，批发页当时只支持挂账；同日后续补上现结，见上一条。
 - **验证**：新增批发档价与 `MY-` 单号断言；后端全量 `610 passed / 4 skipped`；前端 build、`ui:check` 通过；批发打印 E2E `1 passed`。
 
 ## 2026-12-02（移动客户账单到期信息）

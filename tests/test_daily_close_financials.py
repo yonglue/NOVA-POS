@@ -299,3 +299,39 @@ def test_refund_record_channel_overrides_original_order_channel(session: Session
     channels = summary["expected_cash_drawer"]
     assert channels["cashUsd"] == 100.0
     assert channels["pagoMovil"] == -3650.0
+
+
+def test_shift_summary_ignores_unbound_refund(session: Session):
+    """未绑定班次的退款不能兜底算进任何开班，否则会重复扣现金。"""
+    from app.models import CashRegisterSession
+    from app.services.shifts import build_shift_summary
+
+    now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    order = _order_at_today_ve(session, "DC-NULL-REF", 100.0, "Cash_USD")
+    session.add(
+        OrderRefundRecord(
+            order_id=order.id,
+            client_id=None,
+            refund_amount_usd=100.0,
+            returned_paid_usd=100.0,
+            reversed_debt_usd=0.0,
+            refund_method="Cash_USD",
+            refund_bcv_rate=36.5,
+            created_by="U",
+            shift_id=None,
+            created_at=now_ve,
+        )
+    )
+    shift = CashRegisterSession(
+        opened_at=(now_ve - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S"),
+        status="OPEN",
+        opened_by="U",
+        operator="U",
+    )
+    session.add(shift)
+    session.commit()
+    session.refresh(shift)
+
+    summary = build_shift_summary(session, shift)
+    assert summary["summary"]["total_refund_usd"] == 0.0
+    assert summary["expected_cash_drawer"]["cashUsd"] == 100.0

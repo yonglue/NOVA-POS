@@ -453,3 +453,143 @@ def test_refund_request_id_replays_and_rejects_changed_selection(
             select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
         ).all()
         assert len(records) == 1
+
+
+def test_cash_refund_auto_opens_and_binds_current_shift(
+    concurrent_client, concurrent_engine
+):
+    """现金退款没有开班时自动开当天班次，并把退款绑定到该班次。"""
+    from sqlmodel import select
+    from app.models import CashRegisterSession, OrderRefundRecord
+
+    oid, _a_id, _b_id, item_a_id = _seed_two_line_order(concurrent_engine)
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={
+            "refund_method": "Cash_USD",
+            "items": [{"order_item_id": item_a_id, "quantity": 1}],
+        },
+    )
+    assert res.status_code == 200, res.text
+
+    with Session(concurrent_engine) as s:
+        shift = s.exec(
+            select(CashRegisterSession).where(
+                CashRegisterSession.operator == "test_bot",
+                CashRegisterSession.status == "OPEN",
+            )
+        ).first()
+        record = s.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
+        ).one()
+        assert shift is not None
+        assert record.shift_id == shift.id
+        assert record.returned_paid_usd == 20.0
+
+
+def test_cash_refund_blocked_by_stale_open_shift(
+    concurrent_client, concurrent_engine
+):
+    """旧营业日钱箱未关时，退款与销售一样被拒绝，不能继续退现金。"""
+    from datetime import datetime, timedelta
+    from sqlmodel import select
+    from app.models import CashRegisterSession, OrderRefundRecord, _VENEZUELA_TZ
+
+    oid, _a_id, _b_id, item_a_id = _seed_two_line_order(concurrent_engine)
+    opened_at = (
+        datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) - timedelta(days=1)
+    ).strftime("%Y-%m-%d %H:%M:%S")
+    with Session(concurrent_engine) as s:
+        s.add(
+            CashRegisterSession(
+                opened_at=opened_at,
+                status="OPEN",
+                opened_by="test_bot",
+                operator="test_bot",
+            )
+        )
+        s.commit()
+
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={
+            "refund_method": "Cash_USD",
+            "items": [{"order_item_id": item_a_id, "quantity": 1}],
+        },
+    )
+    assert res.status_code == 409, res.text
+    assert "caja abierta" in res.json()["detail"]
+
+    with Session(concurrent_engine) as s:
+        assert s.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
+        ).first() is None
+
+
+def test_non_cash_refund_does_not_need_open_shift(
+    concurrent_client, concurrent_engine
+):
+    """卡/Pago Móvil 原路退款不动现金箱，无需开班。"""
+    from sqlmodel import select
+    from app.models import OrderRefundRecord, CashRegisterSession
+
+    oid, _a_id, _b_id, item_a_id = _seed_two_line_order(concurrent_engine)
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={
+            "refund_method": "Pago_Movil",
+            "items": [{"order_item_id": item_a_id, "quantity": 1}],
+        },
+    )
+    assert res.status_code == 200, res.text
+
+    with Session(concurrent_engine) as s:
+        record = s.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
+        ).one()
+        assert record.shift_id is None
+        assert s.exec(
+            select(CashRegisterSession).where(
+                CashRegisterSession.operator == "test_bot",
+                CashRegisterSession.status == "OPEN",
+            )
+        ).first() is None
+
+
+def test_non_cash_refund_allowed_with_stale_open_shift(
+    concurrent_client, concurrent_engine
+):
+    """旧钱箱未关只阻塞现金退款；Pago Móvil 原路退款不动钱箱，仍可办理。"""
+    from datetime import datetime, timedelta
+    from sqlmodel import select
+    from app.models import CashRegisterSession, OrderRefundRecord, _VENEZUELA_TZ
+
+    oid, _a_id, _b_id, item_a_id = _seed_two_line_order(concurrent_engine)
+    opened_at = (
+        datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) - timedelta(days=1)
+    ).strftime("%Y-%m-%d %H:%M:%S")
+    with Session(concurrent_engine) as s:
+        s.add(
+            CashRegisterSession(
+                opened_at=opened_at,
+                status="OPEN",
+                opened_by="test_bot",
+                operator="test_bot",
+            )
+        )
+        s.commit()
+
+    res = concurrent_client.post(
+        f"/api/pos/orders/{oid}/refund",
+        json={
+            "refund_method": "Pago_Movil",
+            "items": [{"order_item_id": item_a_id, "quantity": 1}],
+        },
+    )
+    assert res.status_code == 200, res.text
+
+    with Session(concurrent_engine) as s:
+        record = s.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id == oid)
+        ).one()
+        assert record.shift_id is None
