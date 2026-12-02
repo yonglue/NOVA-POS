@@ -1,0 +1,120 @@
+"""Operational channel split: Facturación, Detal and Mayor."""
+
+from datetime import datetime, timedelta
+
+from fastapi.testclient import TestClient
+from sqlmodel import Session
+
+from app.models import CashRegisterSession, Order, Product, _VENEZUELA_TZ
+from app.services import shifts
+
+
+def _setup(session: Session) -> None:
+    for oem in ("CH-FIS-1", "CH-DET-1", "CH-MAY-1"):
+        session.add(
+            Product(
+                oem=oem,
+                name=f"Producto {oem}",
+                brand="GENERAL",
+                stock=10,
+                price=10.0,
+                cost_price=5.0,
+                tax_rate=0.0,
+            )
+        )
+    session.commit()
+
+
+def _payload(oem: str, *, sale_mode: str = "detal", document_kind: str = "INTERNAL_SALE"):
+    body = {
+        "client_name": "Consumidor final",
+        "document_kind": document_kind,
+        "payment_method": "Cash_USD",
+        "sale_mode": sale_mode,
+        "payment_splits": {"cashUsd": 10},
+        "items": [
+            {
+                "oem": oem,
+                "name": f"Producto {oem}",
+                "brand": "GENERAL",
+                "quantity": 1,
+                "price": 10.0,
+                "unit_code": "base",
+            }
+        ],
+    }
+    if document_kind == "FISCAL_INVOICE":
+        body["client_rif"] = "J-12345678-9"
+    return body
+
+
+def test_channel_is_inferred_and_history_scopes_are_separate(
+    client: TestClient, session: Session
+):
+    _setup(session)
+    fiscal = client.post(
+        "/api/pos/orders",
+        json=_payload("CH-FIS-1", document_kind="FISCAL_INVOICE"),
+    )
+    detal = client.post("/api/pos/orders", json=_payload("CH-DET-1"))
+    mayor = client.post("/api/pos/orders", json=_payload("CH-MAY-1", sale_mode="mayor"))
+    assert fiscal.status_code == 200, fiscal.text
+    assert detal.status_code == 200, detal.text
+    assert mayor.status_code == 200, mayor.text
+
+    fiscal_order = session.get(Order, fiscal.json()["order_id"])
+    detal_order = session.get(Order, detal.json()["order_id"])
+    mayor_order = session.get(Order, mayor.json()["order_id"])
+    assert fiscal_order.sales_channel == "fiscal"
+    assert fiscal_order.sale_mode == "detal"  # pricing/stock semantics stay retail
+    assert detal_order.sales_channel == "detal"
+    assert mayor_order.sales_channel == "mayor"
+
+    fiscal_only = client.get("/api/pos/orders?sales_channel=fiscal")
+    assert fiscal_only.status_code == 200, fiscal_only.text
+    numbers = {row["orderId"] for row in fiscal_only.json()}
+    assert fiscal_order.order_no in numbers
+
+    detal_history = client.get("/api/pos/orders?sales_channel=detal&include_fiscal=true")
+    assert detal_history.status_code == 200, detal_history.text
+    numbers = {row["orderId"] for row in detal_history.json()}
+    assert detal_order.order_no in numbers
+    assert fiscal_order.order_no in numbers
+    assert mayor_order.order_no not in numbers
+
+    mayor_history = client.get("/api/pos/orders?sales_channel=mayor&include_fiscal=true")
+    assert mayor_history.status_code == 200, mayor_history.text
+    numbers = {row["orderId"] for row in mayor_history.json()}
+    assert mayor_order.order_no in numbers
+    assert fiscal_order.order_no in numbers
+    assert detal_order.order_no not in numbers
+
+
+def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Session):
+    _setup(session)
+    for oem, mode, kind in (
+        ("CH-FIS-1", "detal", "FISCAL_INVOICE"),
+        ("CH-DET-1", "detal", "INTERNAL_SALE"),
+        ("CH-MAY-1", "mayor", "INTERNAL_SALE"),
+    ):
+        res = client.post("/api/pos/orders", json=_payload(oem, sale_mode=mode, document_kind=kind))
+        assert res.status_code == 200, res.text
+
+    now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    shift = CashRegisterSession(
+        opened_at=(now - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S"),
+        closed_at=(now + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S"),
+        status="CLOSED",
+        operator="Scope Test",
+        opened_by="Scope Test",
+        closed_by="Scope Test",
+    )
+    session.add(shift)
+    session.commit()
+    session.refresh(shift)
+
+    rows = {row["key"]: row for row in shifts.build_scope_summary(session, shift)}
+    assert rows["fiscal"]["sales_usd"] == 10.0
+    assert rows["detal"]["sales_usd"] == 10.0
+    assert rows["mayor"]["sales_usd"] == 10.0
+    assert rows["total"]["sales_usd"] == 30.0

@@ -1,23 +1,26 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import PosCartTable from './PosCartTable.vue';
+import PosScanBar from './PosScanBar.vue';
 import PosHeader from './PosHeader.vue';
 import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
-import { filterBySmartSearch } from '../../utils/searchUtils';
 import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
+import { localize } from '../../composables/useI18n';
 
 const { hasPermission } = usePermissions();
 const canViewQuotations = computed(() => hasPermission('quotations:export'));
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
+  showHistory: { type: Boolean, default: true },
+  showCashClose: { type: Boolean, default: true },
   clientsList: { type: Array, default: () => [] },
   bcvRate: { type: Number, default: 1 },
   currentUser: { type: Object, default: null },
@@ -35,6 +38,9 @@ const emit = defineEmits([
   'open-overdue',
   'open-quotations',
   'open-help',
+  'switch-sale-mode',
+  'open-shift',
+  'create-client',
 ]);
 
 /* ───────── ESC 退出确认 ───────── */
@@ -129,7 +135,10 @@ const handleGlobalKeys = (e) => {
     return;
   }
 };
-onMounted(() => window.addEventListener('keydown', handleGlobalKeys));
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeys);
+  nextTick(() => scanBarRef.value?.focus?.());
+});
 onBeforeUnmount(() => window.removeEventListener('keydown', handleGlobalKeys));
 
 /* ───────── 本地购物车（与 POS 购物车互不干扰）───────── */
@@ -171,42 +180,52 @@ const handleUpdateCart = (items) => {
 };
 
 /* ───────── 商品搜索（与 POS 一致，仅此一个入口）───────── */
-const productQuery = ref('');
-const productOpen = ref(false);
-const productIndex = ref(0);
 const posTopBarRef = ref(null);
 const cartTableRef = ref(null);
+const scanBarRef = ref(null);
+const lastScan = ref(null);
 
-const focusSearch = () =>
-  nextTick(() => {
-    if (cartTableRef.value?.focusFirstEmptyCode) {
-      cartTableRef.value.focusFirstEmptyCode();
-    } else {
-      posTopBarRef.value?.focusSearch();
-    }
-  });
+const focusSearch = () => nextTick(() => scanBarRef.value?.focus?.());
 
 const handleStockError = (part) => {
-  notify(`Sin stock: ${part?.oem || ''}`);
+  const message = `${localize('Sin stock')}: ${part?.oem || ''}`;
+  lastScan.value = { status: 'error', code: part?.oem || '', message };
+  notify(message);
 };
 
-watch(productQuery, (value) => {
-  if (value.trim()) productOpen.value = true;
-});
+const handleScanNotFound = (code) => {
+  const message = `${localize('Código no encontrado')}: ${code}`;
+  lastScan.value = { status: 'error', code, message };
+  notify(message);
+};
 
-const productResults = computed(() => {
-  if (!productQuery.value.trim()) return [];
-  return filterBySmartSearch(
-    props.partsList,
-    productQuery.value,
-    ['oem', 'name', 'brand', 'cross_references', 'barcode'],
-    8,
+const moveCartSelection = (delta) => {
+  const length = cartItems.value.length;
+  if (!length) return;
+  const current =
+    selectedIndex.value < 0
+      ? (delta > 0 ? 0 : length - 1)
+      : selectedIndex.value;
+  selectedIndex.value = Math.min(
+    length - 1,
+    Math.max(0, current + (selectedIndex.value < 0 ? 0 : delta)),
   );
-});
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(selectedIndex.value));
+};
 
-watch(productResults, () => {
-  productIndex.value = 0;
-});
+const adjustSelectedQty = (delta) => {
+  const index = selectedIndex.value;
+  const item = cartItems.value[index];
+  if (!item) return;
+  cartTableRef.value?.adjustQty(index, delta);
+  lastScan.value = {
+    status: 'ok',
+    code: item.barcode || item.oem || '',
+    name: item.name || '',
+    quantity: Math.max(1, Number(item.quantity || 1) + delta),
+  };
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(index));
+};
 
 const packagingQtyFor = (part) => {
   const boxUnit = Array.isArray(part?.units)
@@ -218,9 +237,12 @@ const packagingQtyFor = (part) => {
   );
 };
 
-const addWholesaleProduct = (part) => {
+const addWholesaleProduct = (part, scanCode = '') => {
   if (Number(part?.stock) <= 0) {
-    notify(`${part.oem}: sin stock`);
+    const message = `${part.oem}: ${localize('sin stock')}`;
+    lastScan.value = { status: 'error', code: part.oem, message };
+    notify(message);
+    nextTick(() => scanBarRef.value?.focus?.());
     return;
   }
 
@@ -270,54 +292,14 @@ const addWholesaleProduct = (part) => {
     selectedIndex.value = cartItems.value.length - 1;
   }
 
-  productQuery.value = '';
-  productOpen.value = false;
-  productIndex.value = 0;
-  nextTick(() => cartTableRef.value?.focusNextEmptyCode?.());
-};
-
-const handleProductKeydown = (e) => {
-  if (!productResults.value.length) {
-    if (e.key === 'Escape') {
-      productQuery.value = '';
-      productOpen.value = false;
-    }
-    if (
-      e.key === 'Tab' &&
-      !e.shiftKey &&
-      !productQuery.value.trim() &&
-      cartItems.value.length
-    ) {
-      e.preventDefault();
-      selectedIndex.value = cartItems.value.length - 1;
-      nextTick(() => cartTableRef.value?.focusLastQty());
-    }
-    if (
-      e.key === 'ArrowDown' &&
-      !productQuery.value.trim() &&
-      cartItems.value.length
-    ) {
-      e.preventDefault();
-      selectedIndex.value = 0;
-      nextTick(() => cartTableRef.value?.focusFirstQty());
-    }
-    return;
-  }
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    productIndex.value = (productIndex.value + 1) % productResults.value.length;
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    productIndex.value =
-      (productIndex.value - 1 + productResults.value.length) %
-      productResults.value.length;
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    const part = productResults.value[productIndex.value] || productResults.value[0];
-    if (part) addWholesaleProduct(part);
-  } else if (e.key === 'Escape') {
-    productOpen.value = false;
-  }
+  const added = cartItems.value[selectedIndex.value];
+  lastScan.value = {
+    status: 'ok',
+    code: scanCode || part.barcode || part.oem || '',
+    name: part.name || '',
+    quantity: added?.quantity || 1,
+  };
+  nextTick(() => scanBarRef.value?.focus?.());
 };
 
 /* ───────── 客户选择（与 Facturación 共用同一选择器）───────── */
@@ -336,6 +318,18 @@ const selectClient = (c) => {
   client.value = c;
   clientPickerVisible.value = false;
 };
+
+// 新建客户由父级统一走 /api/clients，建好后回填并立即选中，避免 Mayor 再手动找。
+const addNewClient = (created) => {
+  if (!created?.id) return;
+  const exists = ownClients.value.some((item) => item.id === created.id);
+  if (!exists) ownClients.value = [created, ...ownClients.value];
+  client.value = created;
+  clientPickerVisible.value = false;
+  showToast(localize("Cliente creado y seleccionado"));
+};
+
+defineExpose({ addNewClient });
 
 const clearClient = () => {
   client.value = null;
@@ -594,12 +588,17 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :overdueCount="overdueCount"
       :hasItems="cartItems.length > 0"
       :showHoldActions="false"
+      :showHistory="showHistory"
+      :showCashClose="showCashClose"
       :showQuotations="canViewQuotations"
       :historyLabel="$tv('Facturas')"
+      :allowModeSwitch="true"
+      @switch-mode="$emit('switch-sale-mode', $event)"
       @open-history="$emit('open-history')"
       @open-overdue="$emit('open-overdue')"
       @open-quotations="$emit('open-quotations')"
       @open-help="$emit('open-help')"
+      @open-shift="$emit('open-shift')"
       @confirm-exit="requestExit"
     />
 
@@ -608,11 +607,23 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :clients="clientsSource"
       :selected-client="client"
       :selected-name="client?.name || ''"
+      :allow-create="true"
+      :create-label="$tv('Crear este cliente')"
       @select="selectClient"
       @clear="clearClient"
+      @create="(name) => emit('create-client', name)"
     />
 
     <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
+      <PosScanBar
+        ref="scanBarRef"
+        :partsList="partsList"
+        :status="lastScan"
+        @add-part="({ part, code }) => addWholesaleProduct(part, code)"
+        @not-found="handleScanNotFound"
+        @move-selection="moveCartSelection"
+        @adjust-qty="adjustSelectedQty"
+      />
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
         <PosCartTable
           ref="cartTableRef"

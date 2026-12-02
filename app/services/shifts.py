@@ -13,7 +13,15 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.models import CashMovement, CashRegisterSession, _VENEZUELA_TZ
+from app.models import (
+    CashMovement,
+    CashRegisterSession,
+    ClientPaymentAllocation,
+    ClientPaymentRecord,
+    Order,
+    OrderRefundRecord,
+    _VENEZUELA_TZ,
+)
 from app.services import fx
 from app.services.shift_summary import compute_period_summary
 
@@ -281,7 +289,14 @@ def build_shift_summary(
     end_ve: Optional[datetime] = None,
 ) -> dict:
     start = parse_ve(shift.opened_at) or parse_ve(shift.closed_at) or now_ve()
-    end = end_ve or parse_ve(shift.closed_at) or now_ve()
+    # 开着的班次不能把 closed_at（历史脏数据/自动默认值）当成截止时间，
+    # 否则当天的销售、收款会全部落在窗口之外，汇总恒为 0。
+    if shift.status == "OPEN":
+        end = end_ve or now_ve()
+    else:
+        end = end_ve or parse_ve(shift.closed_at) or now_ve()
+    if end <= start:
+        end = end_ve or now_ve()
     if end <= start:
         end = start + timedelta(minutes=1)
     rate = float(fx.get_effective_rate().rate)
@@ -312,6 +327,111 @@ def build_shift_summary(
         }
     )
     return summary
+
+
+SCOPE_DEFS = (
+    ("fiscal", "Facturación"),
+    ("detal", "Detal"),
+    ("mayor", "Mayor"),
+)
+
+
+def build_scope_summary(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    end_ve: Optional[datetime] = None,
+) -> list[dict]:
+    """Shared shift, module-level read-only subtotals.
+
+    Facturación only sees fiscal orders. Detal/Mayor cierres stay their own
+    channel; the Total row is the physical drawer that is actually closed.
+    """
+    start = parse_ve(shift.opened_at) or parse_ve(shift.closed_at) or now_ve()
+    if shift.status == "OPEN":
+        end = end_ve or now_ve()
+    else:
+        end = end_ve or parse_ve(shift.closed_at) or now_ve()
+    if end <= start:
+        end = start + timedelta(minutes=1)
+
+    payments = session.exec(
+        select(ClientPaymentRecord).where(
+            ClientPaymentRecord.timestamp >= start + timedelta(hours=4),
+            ClientPaymentRecord.timestamp < end + timedelta(hours=4),
+        )
+    ).all()
+    payment_ids = [p.id for p in payments if p.id is not None]
+    allocations = (
+        session.exec(
+            select(ClientPaymentAllocation).where(
+                ClientPaymentAllocation.payment_id.in_(payment_ids)
+            )
+        ).all()
+        if payment_ids
+        else []
+    )
+    allocation_order_ids = {a.order_id for a in allocations}
+    order_channels = {}
+    if allocation_order_ids:
+        rows = session.exec(
+            select(Order.id, Order.sales_channel, Order.sale_mode).where(
+                Order.id.in_(allocation_order_ids)
+            )
+        ).all()
+        for order_id, channel, sale_mode in rows:
+            order_channels[order_id] = channel or sale_mode or "detal"
+
+    post_sale_by_channel = {key: 0.0 for key, _ in SCOPE_DEFS}
+    for allocation in allocations:
+        channel = order_channels.get(allocation.order_id, "detal")
+        if channel in post_sale_by_channel:
+            post_sale_by_channel[channel] += float(allocation.amount_usd or 0)
+
+    result = []
+    for key, label in (*SCOPE_DEFS, ("total", "Total")):
+        stmt = select(Order).where(
+            Order.created_at >= start,
+            Order.created_at < end,
+            Order.status.notin_(["CANCELLED", "OPENING"]),
+        )
+        if key != "total":
+            stmt = stmt.where(Order.sales_channel == key)
+        orders = session.exec(stmt).all()
+        order_ids = [o.id for o in orders if o.id is not None]
+
+        sales_usd = sum(float(o.total_usd or 0) for o in orders)
+        paid_at_sale_usd = sum(float(getattr(o, "paid_at_sale_usd", 0) or 0) for o in orders)
+        tickets = sum(1 for o in orders if o.status != "REFUNDED")
+
+        refunds_usd = 0.0
+        if order_ids:
+            refunds = session.exec(
+                select(OrderRefundRecord).where(
+                    OrderRefundRecord.created_at >= start,
+                    OrderRefundRecord.created_at < end,
+                    OrderRefundRecord.order_id.in_(order_ids),
+                )
+            ).all()
+            refunds_usd = sum(float(r.refund_amount_usd or 0) for r in refunds)
+
+        if key == "total":
+            post_sale_usd = sum(float(p.amount_usd or 0) for p in payments)
+        else:
+            post_sale_usd = post_sale_by_channel[key]
+        collected_usd = paid_at_sale_usd + post_sale_usd
+        result.append(
+            {
+                "key": key,
+                "label": label,
+                "sales_usd": round(sales_usd, 2),
+                "refunds_usd": round(refunds_usd, 2),
+                "net_sales_usd": round(max(0.0, sales_usd - refunds_usd), 2),
+                "collected_usd": round(collected_usd, 2),
+                "tickets": tickets,
+            }
+        )
+    return result
 
 
 def apply_summary_to_shift(shift: CashRegisterSession, summary: dict) -> None:
@@ -401,13 +521,16 @@ def close_cash_shift(
     actor_name: str,
     actual_cash_usd: float,
     actual_cash_bs: float,
+    actual_card_pos: Optional[float] = None,
+    actual_pago_movil: Optional[float] = None,
     notes: str = "",
     difference_reason: str = "",
 ) -> tuple[CashRegisterSession, dict]:
-    """极简 Cierre：只盘 Efectivo USD / Bs，其他渠道不要求人工重盘。
+    """每日 Cierre：按 POS 的四个收款渠道核对实际到账。
 
-    非现金渠道在记录里按系统金额归档，避免旧的 Cierre Z 报表把它们误报成
-    大额短缺；页面和日汇总会明确说明“仅现金实盘”。
+    Punto de venta / Pago Móvil 平时是系统自动入账，但日结仍要求核对，
+    避免 POS 成交了、银行侧没到账却直接关账。未传电子渠道金额的旧客户端
+    仍按系统金额归档，保持兼容。
     """
     if shift.status != "OPEN":
         raise HTTPException(status_code=409, detail="La caja ya está cerrada")
@@ -419,41 +542,63 @@ def close_cash_shift(
 
     channels = summary["expected_cash_drawer"]
     rate = float(summary["bcv_rate"]) or 1.0
-    expected_usd = float(channels.get("cashUsd", 0) or 0)
-    expected_bs = float(channels.get("cashBs", 0) or 0)
-    actual_usd = float(actual_cash_usd or 0)
-    actual_bs = float(actual_cash_bs or 0)
-    difference_usd = round((actual_usd - expected_usd) + (actual_bs - expected_bs) / rate, 2)
+    expected = {
+        "cashUsd": float(channels.get("cashUsd", 0) or 0),
+        "cashBs": float(channels.get("cashBs", 0) or 0),
+        "cardPos": float(channels.get("cardPos", 0) or 0),
+        "pagoMovil": float(channels.get("pagoMovil", 0) or 0),
+        "transfer": float(channels.get("transfer", 0) or 0),
+        "zelle": float(channels.get("zelle", 0) or 0),
+        "usdt": float(channels.get("usdt", 0) or 0),
+    }
+    actual = {
+        "cashUsd": float(actual_cash_usd or 0),
+        "cashBs": float(actual_cash_bs or 0),
+        "cardPos": expected["cardPos"] if actual_card_pos is None else float(actual_card_pos or 0),
+        "pagoMovil": expected["pagoMovil"] if actual_pago_movil is None else float(actual_pago_movil or 0),
+        "transfer": expected["transfer"],
+        "zelle": expected["zelle"],
+        "usdt": expected["usdt"],
+    }
+    difference_usd = round(
+        (actual["cashUsd"] - expected["cashUsd"])
+        + (actual["cashBs"] - expected["cashBs"]) / rate
+        + (actual["cardPos"] - expected["cardPos"]) / rate
+        + (actual["pagoMovil"] - expected["pagoMovil"]) / rate
+        + (actual["transfer"] - expected["transfer"]) / rate
+        + (actual["zelle"] - expected["zelle"])
+        + (actual["usdt"] - expected["usdt"]),
+        2,
+    )
 
     if abs(difference_usd) > 0.01 and not (difference_reason or "").strip():
         raise HTTPException(
             status_code=400,
-            detail="Hay diferencia de efectivo: indique el motivo antes de cerrar",
+            detail="Hay diferencia en el cierre: indique el motivo antes de cerrar",
         )
 
-    shift.actual_cash_usd = actual_usd
-    shift.actual_cash_bs = actual_bs
-    # 非现金渠道不参与本模式的人工盘点，按系统值归档。
-    shift.actual_card_pos = float(channels.get("cardPos", 0) or 0)
-    shift.actual_pago_movil = float(channels.get("pagoMovil", 0) or 0)
-    shift.actual_transfer_bs = float(channels.get("transfer", 0) or 0)
-    shift.actual_zelle = float(channels.get("zelle", 0) or 0)
-    shift.actual_usdt = float(channels.get("usdt", 0) or 0)
+    shift.actual_cash_usd = actual["cashUsd"]
+    shift.actual_cash_bs = actual["cashBs"]
+    shift.actual_card_pos = actual["cardPos"]
+    shift.actual_pago_movil = actual["pagoMovil"]
+    shift.actual_transfer_bs = actual["transfer"]
+    shift.actual_zelle = actual["zelle"]
+    shift.actual_usdt = actual["usdt"]
     shift.closed_by = actor_name
     shift.authorized_by = ""
     shift.difference_reason = (difference_reason or "").strip()
     shift.opening_float_pending = False
-    shift.notes = (notes or "").strip() or "Cierre de efectivo; canales electrónicos no recontados"
+    shift.notes = (notes or "").strip() or "Cierre diario de caja"
     shift.status = "CLOSED"
     session.add(shift)
     session.flush()
 
     summary["difference_usd"] = difference_usd
     summary["cash_difference"] = {
-        "expected_usd": round(expected_usd, 2),
-        "expected_bs": round(expected_bs, 2),
-        "actual_usd": round(actual_usd, 2),
-        "actual_bs": round(actual_bs, 2),
+        "expected_usd": round(expected["cashUsd"], 2),
+        "expected_bs": round(expected["cashBs"], 2),
+        "actual_usd": round(actual["cashUsd"], 2),
+        "actual_bs": round(actual["cashBs"], 2),
         "difference_usd": difference_usd,
     }
     return shift, summary

@@ -50,7 +50,7 @@ def _invoice_row(session: Session, order: Order, lang: str) -> dict[str, Any]:
     return {
         "date": order.created_at.strftime("%Y-%m-%d"),
         "order_no": order.order_no,
-        "client_name": (order.client_name or "Consumidor final").strip(),
+        "client_name": (order.client_name or "Cliente general").strip(),
         "client_rif": _client_rif(session, order.client_id),
         "doc_type": _doc_label("invoice", lang),
         "base_amount_usd": base,
@@ -79,7 +79,7 @@ def _credit_note_row(
     return {
         "date": refund.created_at.strftime("%Y-%m-%d"),
         "order_no": f"NC-{order.order_no}",
-        "client_name": (order.client_name or "Consumidor final").strip(),
+        "client_name": (order.client_name or "Cliente general").strip(),
         "client_rif": _client_rif(session, order.client_id),
         "doc_type": _doc_label("credit_note", lang),
         "base_amount_usd": neg_base,

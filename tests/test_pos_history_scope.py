@@ -1,0 +1,150 @@
+"""销售历史范围、客户 PII、退款与审计门禁回归。"""
+
+from datetime import datetime
+
+from fastapi.testclient import TestClient
+from sqlmodel import Session
+
+from app.deps import Actor, get_current_actor
+from app.main import app
+from app.models import Client, Order, _VENEZUELA_TZ
+
+
+def _act_as(actor: Actor) -> None:
+    app.dependency_overrides[get_current_actor] = lambda: actor
+
+
+def _order(
+    session: Session,
+    order_no: str,
+    operator: str,
+    client_id: int,
+    total: float,
+    *,
+    client_rif: str | None = None,
+    address: str | None = None,
+    client_ref: str | None = None,
+) -> Order:
+    order = Order(
+        order_no=order_no,
+        client_id=client_id,
+        client_name="Cliente QA",
+        operator=operator,
+        payment_method="Cash_USD",
+        total_usd=total,
+        total_bs=total * 10,
+        bcv_rate=10,
+        base_amount_usd=total,
+        status="COMPLETED",
+        payment_status="PAID",
+        client_rif=client_rif,
+        delivery_address=address,
+        client_ref=client_ref,
+        created_at=datetime.now(_VENEZUELA_TZ).replace(tzinfo=None),
+    )
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+    return order
+
+
+def _seed(session: Session) -> tuple[int, int]:
+    client = Client(name="Cliente QA", phone="0414-000-0000")
+    session.add(client)
+    session.commit()
+    session.refresh(client)
+    own = _order(
+        session,
+        "QA-OWN-1",
+        "cajero1",
+        client.id,
+        10.0,
+        client_rif="V-12345678",
+        address="Av. Principal",
+        client_ref="REF-1",
+    )
+    other = _order(session, "QA-OTHER-1", "cajero2", client.id, 20.0)
+    return own.id, other.id
+
+
+def test_sales_history_is_operator_scoped_and_pii_masked(
+    client: TestClient, session: Session
+):
+    _seed(session)
+    _act_as(Actor("cajero1", "cashier", ["pos:access", "pos:checkout"]))
+
+    response = client.get("/api/pos/orders")
+    assert response.status_code == 200
+    rows = response.json()
+    assert [row["orderId"] for row in rows] == ["QA-OWN-1"]
+    assert rows[0]["client_rif"] is None
+    assert rows[0]["delivery_address"] is None
+    assert rows[0]["client_ref"] is None
+
+    page = client.get("/api/pos/orders/paginated?page=1&page_size=20").json()
+    assert page["total"] == 1
+    assert page["items"][0]["client_phone"] is None
+    assert page["items"][0]["client_rif"] is None
+    assert page["today_stats"]["sales"] == 10.0
+    assert page["today_stats"]["count"] == 1
+
+
+def test_sales_history_all_and_pii_permissions_unlock_rows(
+    client: TestClient, session: Session
+):
+    _seed(session)
+    _act_as(
+        Actor(
+            "gerente",
+            "manager",
+            ["pos:access", "sales:history_all", "clients:pii"],
+        )
+    )
+
+    response = client.get("/api/pos/orders")
+    assert response.status_code == 200
+    rows = response.json()
+    assert {row["orderId"] for row in rows} == {"QA-OWN-1", "QA-OTHER-1"}
+    own = next(row for row in rows if row["orderId"] == "QA-OWN-1")
+    assert own["client_rif"] == "V-12345678"
+    assert own["delivery_address"] == "Av. Principal"
+    assert own["client_ref"] == "REF-1"
+
+    page = client.get("/api/pos/orders/paginated?page=1&page_size=20").json()
+    assert page["total"] == 2
+    assert page["today_stats"]["sales"] == 30.0
+    assert page["items"][0]["client_phone"] == "0414-000-0000"
+
+
+def test_refund_requires_pos_refund_before_order_lookup(
+    client: TestClient, session: Session
+):
+    order_id, _ = _seed(session)
+    _act_as(Actor("cajero1", "cashier", ["pos:access", "pos:checkout"]))
+    assert client.post(f"/api/pos/orders/{order_id}/refund", json={}).status_code == 403
+
+    _act_as(Actor("gerente", "manager", ["pos:access", "pos:refund"]))
+    # 岗位通过后，仍需要管理员密码这一道红线。
+    response = client.post(f"/api/pos/orders/{order_id}/refund", json={})
+    assert response.status_code == 403
+    assert "ADMIN" in response.text or "admin" in response.text.lower()
+
+
+def test_audit_view_and_export_are_super_admin_only(client: TestClient):
+    _act_as(Actor("gerente", "manager", ["users:manage"]))
+    assert client.get("/api/audit-logs").status_code == 403
+    assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 403
+
+    # audit:view 已从前端权限颗粒移除；即使旧账号还带着它，也不能再读审计。
+    _act_as(Actor("gerente", "manager", ["audit:view"]))
+    assert client.get("/api/audit-logs").status_code == 403
+    assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 403
+
+    # 普通 admin 也不行，只有 super_admin 角色放行。
+    _act_as(Actor("admin", "admin", ["*"]))
+    assert client.get("/api/audit-logs").status_code == 403
+    assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 403
+
+    _act_as(Actor("superadmin", "super_admin", ["*"]))
+    assert client.get("/api/audit-logs").status_code == 200
+    assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 200

@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-11-24（新增 BACKLOG、UI/业务核查）
+最后核对：2026-11-30（新增云端只读镜像方案与前端 UI 审计）
 
 ## 阅读顺序
 
@@ -13,6 +13,7 @@
 | 业务用户 / 培训 | `USER_GUIDE.md` |
 | 清库 / 注入数据 | `DATA_TOOLS.md` |
 | 新开对话继续开发 | `NEW_CHAT_PROMPT.md` → `../README.md` |
+| 用 Copilot 做全量审计 | `COPILOT_FULL_AUDIT.md` |
 
 ## 文档索引
 
@@ -21,6 +22,13 @@
 | `../README.md` | 技术栈、环境依赖、本地启动、常用命令 |
 | `HANDBOOK.md` | 改代码不搞坏的红线、当前踩坑、迁移原则 |
 | `ARCHITECTURE.md` | 分层、数据模型、时区、迁移、授权、打印、POS/赊账/搜索口径 |
+| `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像：服务器、同步、只读隔离、认证审计与实施顺序 |
+| `FISCAL_CONTRACT.md` | 税控机接入契约：终端、税控单据、状态机、幂等、驱动接口与分期；附录 A 为双打印机（热敏 + 税控）并存契约 |
+| `FISCAL_PROTOCOLS.md` | HKA80 协议基线、帧/状态解析、多品牌手册矩阵与真机验收顺序 |
+| `FISCAL_PNP_PROTOCOL.md` | PNP V5.4 官方协议基座（帧、状态位、错误码、9 个命令），RIGAZSA 的参考标准 |
+| `FISCAL_CUSTOMER_INTAKE.md` | 税控接入前必填的客户与机器信息表（新机/旧机判定、号段、测试授权、红线） |
+| `FISCAL_RIGAZSA.md` | RIGAZSA FD-TA55A DLL 骨架、探测脚本、税码参考与真机上线顺序；§10 为 DLL 静态确认的串口参数、BCC 与命令表 |
+| `FISCAL_UNDERSTANDING.md` | 税控机版本判定（三种 HKA80）、三层模型、HKA 与 RIGAZSA 串口差异、四条开发约束 |
 | `FRONTEND_GUIDELINES.md` | Token、组件、金额、日期、国际化、金额/日期筛选与弹层交互 |
 | `USER_GUIDE.md` | 开单、库存、采购、客户、交班、报表、移动端操作 |
 | `DATA_TOOLS.md` | `status`、`clear`、`seed` 的命令、规模与安全边界 |
@@ -28,11 +36,13 @@
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `LOG.md` | 版本与变更流水（只追加） |
 | `BACKLOG.md` | 4.11.1 Windows 交付后待办、优先级与验收口径 |
+| `ui-audit-2026-11-30.md` | 2026-11-30 前端 UI 审计：768–1023 桌面壳、标题折行、Tab 溢出、移动端滚动/日期/键盘 |
 | `ui-audit-2026-11-24.md` | 报表重复性、全站日期选择、Cotizaciones/Nóminas 布局核查结论 |
 | `PROJECT_HANDOFF_2026-11-20.md` | 2026-11-20 Windows 交付/License 专项交接（历史快照） |
 | `NEW_CHAT_PROMPT.md` | 新对话启动提示词 |
 | `API.md` | 接口分组、鉴权与 OpenAPI 入口 |
 | `TECH_BRIEF_FOR_GEMINI.md` | 给外部 AI 的短版技术架构、业务规则与改代码约束 |
+| `COPILOT_FULL_AUDIT.md` | 给 VS Code Copilot 的全量审计手册、主提示词、模块提示词与验收清单 |
 | `samples/iva-2026-10-11/` | 独立验收库的 IVA/台账演示导出；不写入正式账套 |
 
 ## 单一事实源
@@ -46,6 +56,7 @@
 - 数据清空 / 注入 → `DATA_TOOLS.md`
 - 版本 / 变更 → `LOG.md`
 - 接口 → 运行后的 `/docs`、`/openapi.json`；分组说明见 `API.md`
+- 税控机协议口径 → `FISCAL_RIGAZSA.md` §9/§10、`FISCAL_PROTOCOLS.md`；跨品牌判断标准 → `FISCAL_UNDERSTANDING.md`
 - 定价规则实现 → `frontend/src/utils/pricing.js`，口径说明见 `ARCHITECTURE.md`
 
 ## 当前 UI 命名约定（重要）

@@ -1,18 +1,23 @@
-from uuid import uuid4
 """库存管理：批量出入库 / 盘点 / 移动端极速入库。"""
-import json
+import logging
 import math
+from uuid import uuid4
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, Form, File, UploadFile, Header
 from pydantic import BaseModel
 from sqlalchemy import func
-from sqlmodel import Session, select, update
+from sqlmodel import Session, select
 
 from app.database import get_session
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key as _idempotency_key,
+    replay_or_conflict as _replay_or_conflict,
+)
 from app.services.search import search_clauses
 from app.deps import Actor, RequirePermission
 from app.models import Product, InventoryTransaction
@@ -21,6 +26,8 @@ from app.i18n import t
 from app.services.audit import log_action
 
 router = APIRouter(tags=["库存"])
+logger = logging.getLogger(__name__)
+
 
 class BatchMovementItem(BaseModel):
     part_id: int
@@ -34,6 +41,7 @@ class BatchMovementPayload(BaseModel):
     reason: str
     reference: Optional[str] = ""
     authorized_by: Optional[str] = ""
+    request_id: Optional[str] = ""
     items: List[BatchMovementItem]
 
 
@@ -111,6 +119,7 @@ def create_batch_inventory_movement(
     payload: BatchMovementPayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
+    x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
 ):
     if payload.direction not in ("IN", "OUT"):
         raise HTTPException(status_code=400, detail="direction must be IN or OUT")
@@ -118,6 +127,10 @@ def create_batch_inventory_movement(
         raise HTTPException(status_code=400, detail="reason is required")
     if not payload.items:
         raise HTTPException(status_code=400, detail="items must not be empty")
+    idem_key = _idempotency_key("batch_movements", payload.request_id or x_request_id)
+    replayed = _replay_or_conflict(session, idem_key, "batch_movements", payload)
+    if replayed is not None:
+        return replayed
 
     for item in payload.items:
         if item.quantity <= 0:
@@ -200,23 +213,32 @@ def create_batch_inventory_movement(
                 )
             )
 
-        session.commit()
+        result = {
+            "status": "success",
+            "batch_no": batch_no,
+            "direction": payload.direction,
+            "processed_count": len(payload.items),
+        }
+        result, replayed = commit_idempotent(
+            session, idem_key, "batch_movements", payload, result
+        )
+        if replayed:
+            return result
+    except HTTPException:
+        session.rollback()
+        raise
     except Exception:
         session.rollback()
         logger.exception("Batch inventory movement failed; transaction rolled back")
         raise
 
-    return {
-        "status": "success",
-        "batch_no": batch_no,
-        "direction": payload.direction,
-        "processed_count": len(payload.items),
-    }
+    return result
 
 
 # ==================== 🌟 库存盘点接口 ====================
 class AuditItemPayload(BaseModel):
     part_id: int
+    expected_stock: int
     actual_stock: int
     reason: Optional[str] = ""
 
@@ -224,16 +246,22 @@ class AuditPayload(BaseModel):
     items: List[AuditItemPayload]
     reason: Optional[str] = ""
     note: Optional[str] = ""
+    request_id: Optional[str] = ""
 
 @router.post("/api/inventory/audit")
 def audit_inventory(
     payload: AuditPayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
+    x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
 ):
     """批次盘点：先全量校验，再一次性调整库存并写汇总/逐项审计日志。"""
     if not payload.items:
         raise HTTPException(status_code=400, detail="El conteo no contiene productos.")
+    idem_key = _idempotency_key("audit", payload.request_id or x_request_id)
+    replayed = _replay_or_conflict(session, idem_key, "audit", payload)
+    if replayed is not None:
+        return replayed
 
     batch_no = (
         f"AUDIT-{datetime.now(ZoneInfo('America/Caracas')).strftime('%Y%m%d%H%M%S')}"
@@ -245,9 +273,8 @@ def audit_inventory(
 
     # 先校验全部行，避免执行到一半才发现重复 ID / 负库存 / 商品不存在。
     seen_ids: set[int] = set()
-    parts_by_id: dict[int, Product] = {}
     for item in payload.items:
-        if item.actual_stock < 0:
+        if item.expected_stock < 0 or item.actual_stock < 0:
             raise HTTPException(
                 status_code=400,
                 detail=t("PART_AUDIT_QTY_NEGATIVE", part_id=item.part_id),
@@ -259,13 +286,49 @@ def audit_inventory(
             )
         seen_ids.add(item.part_id)
 
-        part = session.get(Product, item.part_id)
-        if not part or not part.is_active:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Producto no encontrado: {item.part_id}",
-            )
-        parts_by_id[item.part_id] = part
+    # 与 POS 出库/采购收货/移动入库串行：先锁行，再读取最新库存。
+    parts = session.exec(
+        select(Product)
+        .where(Product.id.in_(seen_ids), Product.is_active == True)
+        .with_for_update()
+    ).all()
+    parts_by_id = {part.id: part for part in parts}
+    missing_ids = seen_ids - set(parts_by_id)
+    if missing_ids:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Producto no encontrado: {sorted(missing_ids)[0]}",
+        )
+
+    # 盘点值不能直接盖掉盘点期间发生的 POS/采购/入库变更。
+    # expected_stock 是用户开始盘点时看到的系统库存；与锁内读到的当前库存不一致即拒绝整批。
+    conflicts = []
+    for item in payload.items:
+        part = parts_by_id[item.part_id]
+        if part.stock != item.expected_stock:
+            conflicts.append({
+                "part_id": part.id,
+                "oem": part.oem,
+                "name": part.name,
+                "expected_stock": item.expected_stock,
+                "current_stock": part.stock,
+            })
+    if conflicts:
+        names = "；".join(
+            f"{c['oem']} {c['expected_stock']}→{c['current_stock']}"
+            for c in conflicts[:5]
+        )
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "AUDIT_STOCK_CONFLICT",
+                "message": (
+                    "El stock cambió durante el conteo; vuelva a contar los productos marcados. "
+                    f"{names}"
+                ),
+                "conflicts": conflicts,
+            },
+        )
 
     changed_count = 0
     unchanged_count = 0
@@ -293,6 +356,7 @@ def audit_inventory(
             unit_price=part.cost_price or 0.0,
             total_amount=abs(diff) * (part.cost_price or 0.0),
             customer_or_supplier=f"Ajuste de inventario|{batch_no}|{operator}",
+            batch_no=batch_no,
             operator=operator,
             timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
@@ -305,7 +369,17 @@ def audit_inventory(
             f"stock anterior:{old_stock} -> real:{item.actual_stock}, motivo:{item_reason}"
         )
 
-    session.commit()
+    result = {
+        "status": "success",
+        "batch_no": batch_no,
+        "counted_count": len(payload.items),
+        "changed_count": changed_count,
+        "unchanged_count": unchanged_count,
+        "message": f"Conteo completado: {changed_count} productos ajustados, {unchanged_count} sin diferencia",
+    }
+    result, replayed = commit_idempotent(session, idem_key, "audit", payload, result)
+    if replayed:
+        return result
 
     summary = (
         f"Auditoría de inventario (lote:{batch_no}): "
@@ -331,14 +405,7 @@ def audit_inventory(
             details=log_detail,
         )
 
-    return {
-        "status": "success",
-        "batch_no": batch_no,
-        "counted_count": len(payload.items),
-        "changed_count": changed_count,
-        "unchanged_count": unchanged_count,
-        "message": f"Conteo completado: {changed_count} productos ajustados, {unchanged_count} sin diferencia",
-    }
+    return result
 
 
 
@@ -349,16 +416,22 @@ class StockInItem(BaseModel):
 
 class StockInPayload(BaseModel):
     items: List[StockInItem]
+    request_id: Optional[str] = ""
 
 @router.post("/api/inventory/stock-in")
 def mobile_stock_in(
     payload: StockInPayload,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
+    x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
 ):
     """移动端连续扫码极速入库（不挂供应商应付，按档案成本记账）"""
     if not payload.items:
         raise HTTPException(status_code=400, detail=t("PART_STOCKIN_EMPTY"))
+    idem_key = _idempotency_key("mobile_stock_in", payload.request_id or x_request_id)
+    replayed = _replay_or_conflict(session, idem_key, "mobile_stock_in", payload)
+    if replayed is not None:
+        return replayed
 
     batch_no = f"MOBILE-IN-{datetime.now(ZoneInfo('America/Caracas')).strftime('%Y%m%d%H%M%S')}"
     operator = actor.username
@@ -366,35 +439,38 @@ def mobile_stock_in(
     processed_count = 0
 
     try:
+        part_ids = {item.part_id for item in payload.items if item.quantity > 0}
+        parts = session.exec(
+            select(Product).where(Product.id.in_(part_ids)).with_for_update()
+        ).all()
+        parts_by_id = {part.id: part for part in parts}
+        missing_ids = part_ids - set(parts_by_id)
+        if missing_ids:
+            raise HTTPException(
+                status_code=404,
+                detail=t("PART_STOCKIN_NOT_FOUND", part_id=sorted(missing_ids)[0]),
+            )
+
         for item in payload.items:
             if item.quantity <= 0:
                 continue
 
-            part = session.get(Product, item.part_id)
-            if not part:
-                raise HTTPException(status_code=404, detail=t("PART_STOCKIN_NOT_FOUND", part_id=item.part_id))
-
+            part = parts_by_id[item.part_id]
             old_stock = part.stock
-            
-            changed = session.exec(
-                update(Product)
-                .where(Product.id == part.id)
-                .values(stock=Product.stock + item.quantity)
-                .execution_options(synchronize_session=False)
-            )
-            if changed.rowcount != 1:
-                raise HTTPException(status_code=409, detail=t("PART_UPDATE_CONFLICT", name=part.name))
+            # 行锁内直接改 ORM 对象：流水余额与同一事务提交后的库存完全一致。
+            part.stock += item.quantity
+            session.add(part)
 
             unit_cost = part.cost_price or 0.0
             total_amount = item.quantity * unit_cost
-            
+
             tx = InventoryTransaction(
                 part_id=part.id,
                 part_oem=part.oem,
                 part_name=part.name,
                 type="PURCHASE_RECEIVE",
                 quantity=item.quantity,
-                balance_after=part.stock + item.quantity,
+                balance_after=part.stock,
                 unit_price=unit_cost,
                 total_amount=total_amount,
                 customer_or_supplier=f"Ingreso rápido móvil|{batch_no}|{operator}",
@@ -403,12 +479,22 @@ def mobile_stock_in(
             )
             session.add(tx)
             processed_count += 1
-            
+
             audit_logs.append(
                 f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(OEM:{part.oem}) stock anterior:{old_stock} -> +{item.quantity}"
             )
 
-        session.commit()
+        result = {
+            "status": "success",
+            "batch_no": batch_no,
+            "processed_count": processed_count,
+            "message": f"{processed_count} productos ingresados exitosamente",
+        }
+        result, replayed = commit_idempotent(
+            session, idem_key, "mobile_stock_in", payload, result
+        )
+        if replayed:
+            return result
 
         for log_detail in audit_logs:
             log_action(
@@ -419,7 +505,7 @@ def mobile_stock_in(
                 details=log_detail
             )
 
-        return {"status": "success", "message": f"{processed_count} productos ingresados exitosamente"}
+        return result
 
     except HTTPException:
         session.rollback()

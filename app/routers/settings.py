@@ -6,10 +6,11 @@ from pydantic import BaseModel
 from sqlmodel import Session, text
 
 from app.database import get_session, engine
-from app.deps import Actor, get_current_actor, RequirePermission
+from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.services.audit import log_action
 from app.services.config_service import get_system_settings
 from app.services import fx
+from app.config import IGTF_RATE
 from app.models import SystemSettings
 
 router = APIRouter(tags=["系统设置"])
@@ -26,6 +27,7 @@ class SystemSettingsPayload(BaseModel):
     refund_approval_ratio_pct: Optional[float] = None
     purchase_price_alert_pct: Optional[float] = None
     purchase_price_admin_pct: Optional[float] = None
+    fiscal_mode_enabled: Optional[bool] = None
 
 class BcvRatePayload(BaseModel):
     rate: float
@@ -49,7 +51,9 @@ def get_settings(
         "refund_approval_amount_usd": settings.refund_approval_amount_usd,
         "refund_approval_ratio_pct": settings.refund_approval_ratio_pct,
         "purchase_price_alert_pct": settings.purchase_price_alert_pct,
-        "purchase_price_admin_pct": settings.purchase_price_admin_pct
+        "purchase_price_admin_pct": settings.purchase_price_admin_pct,
+        "fiscal_mode_enabled": bool(settings.fiscal_mode_enabled),
+        "igtf_rate": IGTF_RATE,
     }
 
 @router.post("/api/settings")
@@ -74,6 +78,15 @@ def update_settings(
         settings.purchase_price_alert_pct = max(0.0, min(1000.0, float(payload.purchase_price_alert_pct)))
     if payload.purchase_price_admin_pct is not None:
         settings.purchase_price_admin_pct = max(0.0, min(1000.0, float(payload.purchase_price_admin_pct)))
+    if payload.fiscal_mode_enabled is not None:
+        # 税控模式属于独立的高危配置，不能只靠 settings:manage 顺带拿到。
+        # 店长保留该能力，但必须显式拥有 fiscal:manage。
+        if not has_permission(actor, "fiscal:manage"):
+            raise HTTPException(
+                status_code=403,
+                detail="Se requiere permiso fiscal:manage para cambiar el modo fiscal.",
+            )
+        settings.fiscal_mode_enabled = bool(payload.fiscal_mode_enabled)
     session.add(settings)
     session.commit()
 
@@ -83,8 +96,14 @@ def update_settings(
 
 @router.get("/api/settings/bcv-rate")
 def get_bcv_rate(session: Session = Depends(get_session)):
-    settings = get_system_settings(session)
-    return {"rate": settings.bcv_rate}
+    # 这里返回的是服务端实际用于计价的权威快照，而不是数据库裸值。
+    snapshot = fx.get_effective_rate()
+    return {
+        "rate": float(snapshot.rate),
+        "source": snapshot.source,
+        "updated_at": snapshot.updated_at.isoformat() if snapshot.updated_at else None,
+        "stale": bool(snapshot.stale),
+    }
 
 @router.post("/api/settings/bcv-rate")
 def update_bcv_rate(
@@ -93,15 +112,50 @@ def update_bcv_rate(
     actor: Actor = Depends(RequirePermission("settings:rate_manage"))
 ):
     settings = get_system_settings(session)
-    settings.bcv_rate = round(payload.rate, 2)
+    settings.bcv_rate = round(payload.rate, 4)
+    settings.bcv_rate_mode = "manual"
+    settings.bcv_rate_source = "manual_override"
+    settings.bcv_rate_updated_at = fx.now_ve()
     session.add(settings)
     session.commit()
     # 汇率立即生效，不能等 fx 的 5 分钟 TTL
     fx.invalidate_rate_cache()
-    
+
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
                details=f"Actualización manual de tasa: {settings.bcv_rate}")
-    return {"status": "success", "rate": settings.bcv_rate}
+    return {
+        "status": "success",
+        "rate": settings.bcv_rate,
+        "source": "manual_override",
+        "updated_at": settings.bcv_rate_updated_at.isoformat() if settings.bcv_rate_updated_at else None,
+        "stale": False,
+    }
+
+
+@router.post("/api/settings/bcv-rate/auto")
+def use_auto_bcv_rate(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:rate_manage"))
+):
+    """从应急手工汇率切回官方自动模式，并立即抓一次。"""
+    settings = get_system_settings(session)
+    settings.bcv_rate_mode = "auto"
+    settings.bcv_rate_source = "auto"
+    settings.bcv_rate_updated_at = None
+    session.add(settings)
+    session.commit()
+    fx.invalidate_rate_cache()
+
+    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
+               details="Modo de tasa cambiado a automático (BCV oficial)")
+    snapshot = fx.get_effective_rate(force_refresh=True)
+    return {
+        "status": "success",
+        "rate": float(snapshot.rate),
+        "source": snapshot.source,
+        "updated_at": snapshot.updated_at.isoformat() if snapshot.updated_at else None,
+        "stale": bool(snapshot.stale),
+    }
 
 @router.post("/api/settings/cleanup")
 def cleanup_database(

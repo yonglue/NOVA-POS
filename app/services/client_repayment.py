@@ -7,7 +7,7 @@ import json
 from typing import Tuple, Optional
 from sqlalchemy import func, cast, Numeric, Float
 from sqlmodel import Session, select, update
-from app.models import Client, Order, ClientPaymentRecord, ClientPaymentAllocation
+from app.models import Client, Order, ClientPaymentRecord, ClientPaymentAllocation, OrderRefundRecord
 from app.services.aging import utc_to_ve_date
 from app.schemas import ClientPaymentPayload
 from app.i18n import t
@@ -110,6 +110,16 @@ def allocate_payment_to_orders(
             .order_by(Order.due_date.asc(), Order.id.asc())
         ).all()
 
+    refund_debt = {}
+    order_ids = [o.id for o in unpaid_orders]
+    if order_ids:
+        for record in session.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
+        ).all():
+            refund_debt[record.order_id] = refund_debt.get(record.order_id, 0.0) + float(
+                record.reversed_debt_usd or 0
+            )
+
     # 分配金额
     for o in unpaid_orders:
         if remaining_pay <= Decimal("0.00"): 
@@ -117,18 +127,19 @@ def allocate_payment_to_orders(
         
         o_total = Decimal(str(o.total_usd))
         o_paid = Decimal(str(o.paid_amount_usd))
-        unpaid_amt = o_total - o_paid
-        
-        if unpaid_amt <= Decimal("0.00"): 
+        refunded_debt = Decimal(str(refund_debt.get(o.id, 0.0)))
+        unpaid_amt = o_total - o_paid - refunded_debt
+
+        if unpaid_amt <= Decimal("0.00"):
             continue
-        
+
         pay_for_this = min(remaining_pay, unpaid_amt)
         o.paid_amount_usd = float(o_paid + pay_for_this)
         # paid_at_sale_usd remains the immutable amount collected at checkout.
-        
-        if Decimal(str(o.paid_amount_usd)) >= o_total - Decimal("0.01"):
+
+        if o_paid + pay_for_this + refunded_debt >= o_total - Decimal("0.01"):
             o.payment_status = "PAID"
-            o.paid_amount_usd = o.total_usd
+            o.paid_amount_usd = float(o_total - refunded_debt)
         else:
             o.payment_status = "PARTIAL"
             

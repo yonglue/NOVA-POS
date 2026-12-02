@@ -24,25 +24,25 @@
         <div class="grid grid-cols-3 gap-2">
           <div v-if="hasPermission('data:cost_view')" class="col-span-3 flex items-center justify-between gap-4 rounded-xl bg-gradient-to-br from-success to-success/80 px-4 py-3 text-white shadow-sm">
             <div class="min-w-0">
-              <p class="text-[9px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
-              <p class="mt-0.5 text-[9px] text-white/75">{{ labels.inventoryValueHint }}</p>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
+              <p class="mt-0.5 text-[10px] text-white/75">{{ labels.inventoryValueHint }}</p>
             </div>
             <p class="shrink-0 font-mono text-[clamp(20px,6vw,26px)] font-black leading-none tabular-nums">{{ formatMoney(inventoryStats.value) }}</p>
           </div>
           <div class="min-w-0 rounded-xl border border-line bg-surface p-3 shadow-xs">
-            <p class="text-[9px] font-bold uppercase tracking-wider text-muted">{{ labels.totalSkus }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.totalSkus }}</p>
             <p class="mt-1 font-mono text-2xl font-black tabular-nums text-primary">{{ inventoryStats.total }}</p>
-            <p class="mt-0.5 text-[9px] text-muted">{{ labels.productsCount }}</p>
+            <p class="mt-0.5 text-[10px] text-muted">{{ labels.productsCount }}</p>
           </div>
           <button type="button" @click="setStockFilter('low')" class="min-w-0 rounded-xl border border-warning/30 bg-warning/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
-            <p class="text-[9px] font-bold uppercase tracking-wider text-warning">{{ labels.lowStockFilter }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-warning">{{ labels.lowStockFilter }}</p>
             <p class="mt-1 font-mono text-2xl font-black tabular-nums text-warning">{{ inventoryStats.lowStock }}</p>
-            <p class="mt-0.5 text-[9px] text-muted">{{ labels.alerts }}</p>
+            <p class="mt-0.5 text-[10px] text-muted">{{ labels.alerts }}</p>
           </button>
           <button type="button" @click="setStockFilter('out')" class="min-w-0 rounded-xl border border-danger/30 bg-danger/5 p-3 text-left shadow-xs active:scale-95 transition-transform">
-            <p class="text-[9px] font-bold uppercase tracking-wider text-danger">{{ labels.outOfStock }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-danger">{{ labels.outOfStock }}</p>
             <p class="mt-1 font-mono text-2xl font-black tabular-nums text-danger">{{ inventoryStats.outOfStock }}</p>
-            <p class="mt-0.5 text-[9px] text-muted">{{ labels.needRestock }}</p>
+            <p class="mt-0.5 text-[10px] text-muted">{{ labels.needRestock }}</p>
           </button>
         </div>
 
@@ -128,22 +128,22 @@
             </div>
             <div class="text-right shrink-0">
               <div class="bg-surface-raised border border-line/50 px-3 py-1.5 rounded-xl inline-block">
-                <p class="text-[9px] font-bold text-muted uppercase">{{ labels.stock }}</p>
+                <p class="text-[10px] font-bold text-muted uppercase">{{ labels.stock }}</p>
                 <p class="text-xl font-black font-mono leading-none mt-0.5" :class="getStockClass(part.stock)">{{ part.stock }}</p>
               </div>
             </div>
           </div>
           <div class="grid grid-cols-3 gap-2 border-t border-line/60 pt-3 mt-auto">
             <div>
-              <p class="text-[9px] text-muted font-bold uppercase">{{ labels.regular }}</p>
+              <p class="text-[10px] text-muted font-bold uppercase">{{ labels.regular }}</p>
               <p class="text-sm font-black font-mono text-primary mt-0.5">{{ formatMoney(part.price) }}</p>
             </div>
             <div>
-              <p class="text-[9px] text-muted font-bold uppercase">{{ labels.taller }}</p>
+              <p class="text-[10px] text-muted font-bold uppercase">{{ labels.taller }}</p>
               <p class="text-sm font-black font-mono text-info mt-0.5" :class="{'opacity-40': !part.taller_price}">{{ formatMoney(part.taller_price || part.price) }}</p>
             </div>
             <div>
-              <p class="text-[9px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
+              <p class="text-[10px] text-muted font-bold uppercase">{{ labels.mayor }}</p>
               <p class="text-sm font-black font-mono text-success mt-0.5" :class="{'opacity-40': !part.mayorista_price}">{{ formatMoney(part.mayorista_price || part.price) }}</p>
             </div>
           </div>
@@ -210,14 +210,14 @@
                 <span class="font-bold text-primary">{{ labels.taller }}</span>
                 <span class="text-right">
                   <span class="font-mono font-bold" :class="selectedPart.taller_price > 0 ? 'text-info' : 'text-muted'">{{ formatMoney(selectedPart.taller_price || selectedPart.price) }}</span>
-                  <span v-if="!selectedPart.taller_price" class="block text-[9px] text-muted">{{ labels.usesList }}</span>
+                  <span v-if="!selectedPart.taller_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
                 </span>
               </div>
               <div class="p-3 flex justify-between text-xs">
                 <span class="font-bold text-primary">{{ labels.mayor }}</span>
                 <span class="text-right">
                   <span class="font-mono font-bold" :class="selectedPart.mayorista_price > 0 ? 'text-success' : 'text-muted'">{{ formatMoney(selectedPart.mayorista_price || selectedPart.price) }}</span>
-                  <span v-if="!selectedPart.mayorista_price" class="block text-[9px] text-muted">{{ labels.usesList }}</span>
+                  <span v-if="!selectedPart.mayorista_price" class="block text-[10px] text-muted">{{ labels.usesList }}</span>
                 </span>
               </div>
             </div>

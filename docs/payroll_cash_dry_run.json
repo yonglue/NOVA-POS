@@ -1,0 +1,149 @@
+{
+  "database": "tos_payroll_dryrun_cash_20261129",
+  "period_id": 1,
+  "period": "2026-11-01 → 2026-11-21",
+  "employees": 5,
+  "payment_mode": "CASH_ONLY",
+  "total_net_ves": 9545.71,
+  "total_net_usd": 56.0,
+  "total_payroll_usd": 151.46,
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "建期",
+      "ok": true,
+      "detail": "5 名员工，期间 #1"
+    },
+    {
+      "name": "审批与成本过账",
+      "ok": true,
+      "detail": "status=APPROVED, cost_status=POSTED, cost_total_usd=172.97"
+    },
+    {
+      "name": "期间净额",
+      "ok": true,
+      "detail": "VES 9545.71 · USD 56.00 · 折合 USD 151.46"
+    },
+    {
+      "name": "工资条 DEMO-001",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm"
+    },
+    {
+      "name": "工资条 DEMO-002",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm"
+    },
+    {
+      "name": "工资条 DEMO-003",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm"
+    },
+    {
+      "name": "工资条 DEMO-004",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm"
+    },
+    {
+      "name": "工资条 DEMO-005",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm"
+    },
+    {
+      "name": "发放审计",
+      "ok": true,
+      "detail": "A4 5 条，80mm 5 条"
+    },
+    {
+      "name": "开箱",
+      "ok": true,
+      "detail": "班次 #1，期初 Bs 9545.71 / USD 56.00"
+    },
+    {
+      "name": "全员现金付清",
+      "ok": true,
+      "detail": "status=PAID，付款流水 7 条"
+    },
+    {
+      "name": "班次工资现金",
+      "ok": true,
+      "detail": "班次统计工资 151.45 USD，工资表折合 151.46 USD"
+    },
+    {
+      "name": "钱箱应付余额",
+      "ok": true,
+      "detail": "现金 USD 0.00 · Bs 0.00（期初刚好覆盖工资）"
+    },
+    {
+      "name": "关箱",
+      "ok": true,
+      "detail": "班次 #1 CLOSED，差异 0.00 USD"
+    },
+    {
+      "name": "审计落库",
+      "ok": true,
+      "detail": "bank_export 0（现金不发银行文件），payslip_issue 10，payment 流水 7"
+    },
+    {
+      "name": "付款全部现金",
+      "ok": true,
+      "detail": "全部 ACTIVE 流水 affects_cash=True，归属同一班次"
+    }
+  ],
+  "payslips": [
+    {
+      "code": "DEMO-001",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_cash_dry_run_2026-11-29/a4_DEMO-001.pdf",
+      "a4_sha256": "e0a2690c12b192d9b173a326e72863a54acada9bd3985358d05e2fe6c138b72c",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_cash_dry_run_2026-11-29/80mm_DEMO-001.pdf",
+      "80mm_sha256": "28c2f09bd42c97544244a68ad03adc2fefe38b4c3adcd140d71aa5892f0479e6"
+    },
+    {
+      "code": "DEMO-002",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_cash_dry_run_2026-11-29/a4_DEMO-002.pdf",
+      "a4_sha256": "15bca92fcaf979996dfb22a8762af47ae177829ac6c908ee62f935a97caa1947",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_cash_dry_run_2026-11-29/80mm_DEMO-002.pdf",
+      "80mm_sha256": "cf7c7a55e9862e323e56aa2ad27cbe13c9215cf037d31d3aca78fc53c05a091a"
+    },
+    {
+      "code": "DEMO-003",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_cash_dry_run_2026-11-29/a4_DEMO-003.pdf",
+      "a4_sha256": "3ca4d67cf9e6201e3ce83807b953caf026048a8e35e67ef5755d308cc90325b4",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_cash_dry_run_2026-11-29/80mm_DEMO-003.pdf",
+      "80mm_sha256": "357f01715e506fbdc383d549baf6bc44fa99bc3d1d453a4b643c516aae4cd51c"
+    },
+    {
+      "code": "DEMO-004",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_cash_dry_run_2026-11-29/a4_DEMO-004.pdf",
+      "a4_sha256": "c0e8f4ae1e708a7c1ac4cf2fdc553af2d6daee95b075d40c9f233a5425a138c6",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_cash_dry_run_2026-11-29/80mm_DEMO-004.pdf",
+      "80mm_sha256": "4227a81c0d0ea86fa5f99c4b630d429137d194e81ad93bfe53e0c345b4103108"
+    },
+    {
+      "code": "DEMO-005",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_cash_dry_run_2026-11-29/a4_DEMO-005.pdf",
+      "a4_sha256": "1205b75db254b64d8fc27a2c3002140168c96a0d4a6c91ae72e69f128e5c58d1",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_cash_dry_run_2026-11-29/80mm_DEMO-005.pdf",
+      "80mm_sha256": "2572a43566bf8eef9f9515f9c86495121c797d25ff34b96a24047c02feaa3e55"
+    }
+  ],
+  "shift_id": 1,
+  "artifacts": {
+    "dir": "/tmp/payroll_cash_dry_run_2026-11-29"
+  }
+}

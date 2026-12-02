@@ -1,6 +1,7 @@
 """POS 收银：下单（扣库存 + 落订单）/ 历史订单 / 退货回滚 / 云端挂单。"""
 
 import logging
+import re
 logger = logging.getLogger(__name__)
 
 from datetime import datetime, timedelta
@@ -16,6 +17,12 @@ from sqlalchemy import and_, func, cast, Numeric, Float, or_
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key,
+    payload_fingerprint,
+    replay_or_conflict,
+)
 from app.services.search import order_search_clauses
 from app.deps import Actor, RequireAnyPermission, RequirePermission, has_permission
 from app.models import (
@@ -23,6 +30,8 @@ from app.models import (
     CashMovement,
     CashRegisterSession,
     Client,
+    AdminUser,
+    Employee,
     HeldOrder,
     InventoryTransaction,
     Order,
@@ -47,7 +56,14 @@ import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
 from app.services.audit import log_action
+from app.services.config_service import get_system_settings
+from app.security import verify_password
 from app.services.data_visibility import can_read_cost
+from app.fiscal.constants import (
+    BILLING_NOT_REQUIRED,
+    BILLING_PENDING,
+    DOCUMENT_KIND_FISCAL,
+)
 import json
 import os
 
@@ -81,6 +97,10 @@ def _serialize_order_items(
     serialized = {}
     for order in orders:
         serialized[order.id] = []
+        base_total = sum(
+            max(0.0, float(row.base_subtotal_usd or row.subtotal_usd or 0))
+            for row in order.items
+        ) or sum(max(0.0, float(row.subtotal_usd or 0)) for row in order.items)
         for item in order.items:
             part = parts_by_id.get(item.part_id)
             unit_code = (item.unit_code or "").strip().casefold()
@@ -91,7 +111,13 @@ def _serialize_order_items(
                 and unit_code == packaging_unit.strip().casefold()
                 and unit_code != base_unit.strip().casefold()
             )
+            line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
+            igtf_share = (
+                float(order.igtf_amount_usd or 0) * line_base / base_total
+                if base_total > 0 else 0.0
+            )
             serialized[order.id].append({
+                "item_id": item.id,
                 "oem": item.oem,
                 "name": item.name,
                 "quantity": item.quantity,
@@ -99,11 +125,26 @@ def _serialize_order_items(
                 "unit_code": item.unit_code,
                 "unit_label": packaging_unit if is_packaging else base_unit,
                 "price": item.price_usd,
+                "subtotal_usd": item.subtotal_usd,
+                "refundable_amount_usd": (
+                    line_base
+                    + max(0.0, float(item.tax_subtotal_usd or 0))
+                    + igtf_share
+                    - float(item.refunded_amount_usd or 0)
+                ),
+                "refunded_quantity": item.refunded_quantity or 0,
+                "refundable_quantity": max(
+                    0, int(item.quantity or 0) - int(item.refunded_quantity or 0)
+                ),
                 **({"cost_price": item.cost_price_usd} if can_read_cost(actor) else {}),
             })
     return serialized
 
-def _idempotent_response(session: Session, request_id: Optional[str]):
+def _idempotent_response(
+    session: Session,
+    request_id: Optional[str],
+    fingerprint: Optional[str] = None,
+):
     if not request_id:
         return None
     existing = session.exec(
@@ -111,6 +152,15 @@ def _idempotent_response(session: Session, request_id: Optional[str]):
     ).first()
     if not existing:
         return None
+    stored_fingerprint = getattr(existing, "request_fingerprint", None)
+    if fingerprint and stored_fingerprint and stored_fingerprint != fingerprint:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "IDEMPOTENCY_CONFLICT",
+                "message": "请求号已被使用，且购物车/金额与首次提交不同",
+            },
+        )
     return {
         "status": "success",
         "order_no": existing.order_no,
@@ -126,6 +176,8 @@ def _idempotent_response(session: Session, request_id: Optional[str]):
         "change_usd": existing.change_usd,
         "payment_status": existing.payment_status,
         "sale_mode": existing.sale_mode,
+        "document_kind": existing.document_kind,
+        "billing_status": existing.billing_status,
         "due_date": existing.due_date.strftime("%Y-%m-%d") if existing.due_date else None,
     }
 
@@ -137,9 +189,26 @@ def create_pos_order(
     session: Session = Depends(get_session),
 ):
     request_id = (payload.request_id or "").strip() or None
-    cached = _idempotent_response(session, request_id)
+    request_fingerprint = payload_fingerprint(payload) if request_id else None
+    cached = _idempotent_response(session, request_id, request_fingerprint)
     if cached is not None:
         return cached
+
+    # 税控模式开启时，POS 收款只允许税控正单；内部销售/自用单必须走独立入口，
+    # 不能靠客户端传 document_kind 绕过税控开票。
+    system_settings = get_system_settings(session)
+    if (
+        bool(getattr(system_settings, "fiscal_mode_enabled", False))
+        and payload.document_kind != DOCUMENT_KIND_FISCAL
+        and not has_permission(actor, "fiscal:internal_sale")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Modo fiscal activo: el POS solo puede emitir facturas fiscales. "
+                "Use el flujo de recibo interno fuera del POS."
+            ),
+        )
 
     try:
         # 1. 查客户
@@ -191,16 +260,21 @@ def create_pos_order(
             )
         )
 
-        # 4. 计算总额并校验 IGTF
-        goods_total, igtf_amount = pos_checkout.validate_totals(total_base, total_tax, payload.igtf_amount)
+        # 4. 计算总额；IGTF 由服务端按外币现金部分重算，客户端值只做一致性校验。
+        goods_total = pos_checkout.money(total_base + total_tax)
+        igtf_amount = pos_checkout.validate_igtf(
+            payload.igtf_amount,
+            pos_checkout.calculate_igtf(goods_total, payload.payment_method, payload.payment_splits),
+        )
         total_usd = pos_checkout.money(goods_total + igtf_amount)
 
         is_legacy_debt_payment = pos_checkout.is_debt_payment(payload.payment_method)
 
         # 5. 汇率校验与计算 Bs 总额
-        d_bcv_rate = fx.get_effective_rate().rate
-        if d_bcv_rate <= 0:
-            raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
+        rate_snapshot = fx.get_effective_rate()
+        d_bcv_rate = rate_snapshot.rate
+        if d_bcv_rate <= 0 or getattr(rate_snapshot, "stale", False):
+            raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
         total_bs = pos_checkout.money(total_usd * d_bcv_rate)
 
         # 旧版 Fiado 请求即使携带默认支付拆分也必须按零实收处理。
@@ -293,11 +367,43 @@ def create_pos_order(
             except ValueError:
                 delivery_day = None
 
+        # 单据性质：内部销售单默认不要求开票；客户明确要补开正单才进队列。
+        # 正单入口当前也先落 PENDING，等 Mock/真机驱动回传发票号后再闭环。
+        document_kind = payload.document_kind
+        billing_status = (
+            BILLING_PENDING
+            if payload.invoice_requested or document_kind == DOCUMENT_KIND_FISCAL
+            else BILLING_NOT_REQUIRED
+        )
+
+        # 税控正单必须带客户 RIF；已有客户档案时优先用档案里的 RIF，
+        # 避免前端漏传或旧客户端把 RIF 塞进 client_ref。
+        client_rif = (payload.client_rif or "").strip()
+        if not client_rif and client is not None:
+            client_rif = (client.rif_or_cedula or "").strip()
+        if document_kind == DOCUMENT_KIND_FISCAL:
+            if client is not None and not client_rif:
+                raise HTTPException(
+                    status_code=400,
+                    detail="La factura fiscal requiere RIF del cliente.",
+                )
+            if client_rif and not re.match(r"^[JGVEPjgvep]-?\d{8,9}(-\d)?$", client_rif):
+                raise HTTPException(
+                    status_code=400,
+                    detail="RIF inválido para factura fiscal.",
+                )
+
+        sales_channel = (
+            "fiscal"
+            if document_kind == DOCUMENT_KIND_FISCAL
+            else (payload.sales_channel or sale_mode)
+        )
         new_order = Order(
             order_no=order_no,
             client_name=client_name,
             client_id=client.id if client else None,
             request_id=request_id,
+            request_fingerprint=request_fingerprint,
             operator=actor.username,
             gross_amount_usd=float(total_gross),
             discount_amount_usd=float(total_discount),
@@ -313,6 +419,9 @@ def create_pos_order(
             bcv_rate=float(d_bcv_rate),
             payment_method=payload.payment_method,
             sale_mode=sale_mode,
+            sales_channel=sales_channel,
+            document_kind=document_kind,
+            billing_status=billing_status,
             payment_reference=payload.payment_reference,
             # 落库的是扣掉找零后的净渠道金额，报表按渠道汇总不会虚增现金
             payment_splits=(
@@ -330,6 +439,7 @@ def create_pos_order(
             delivery_date=delivery_day,
             delivery_address=(payload.delivery_address or "").strip() or None,
             client_ref=(payload.client_ref or "").strip() or None,
+            client_rif=client_rif or None,
             shift_id=shift.id,
         )
         session.add(new_order)
@@ -421,12 +531,15 @@ def create_pos_order(
             "change_usd": float(change_usd),
             "payment_status": payment_status,
             "sale_mode": sale_mode,
+            "document_kind": document_kind,
+            "billing_status": billing_status,
             "due_date": due_date.strftime("%Y-%m-%d") if due_date else None,
             "payment_terms": int(terms_days) if terms_days else 0,
             "client_debt_after": float(client_debt_after or 0),
             "delivery_date": delivery_day.isoformat() if delivery_day else None,
             "delivery_address": (payload.delivery_address or "").strip() or None,
             "client_ref": (payload.client_ref or "").strip() or None,
+            "client_rif": client_rif or None,
             "shift_id": shift.id,
             "shift_opened_automatically": bool(shift.opened_automatically),
             "shift_opening_float_pending": bool(shift.opening_float_pending),
@@ -434,7 +547,7 @@ def create_pos_order(
 
     except IntegrityError:
         session.rollback()
-        cached = _idempotent_response(session, request_id)
+        cached = _idempotent_response(session, request_id, request_fingerprint)
         if cached is not None:
             return cached
         raise HTTPException(status_code=409, detail=t("ORDER_CREATE_CONFLICT"))
@@ -447,11 +560,34 @@ def create_pos_order(
         raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
 
 
+def _can_view_all_sales(actor: Actor) -> bool:
+    """全店销售历史权限；没有它只能看本人开的单。"""
+    return has_permission(actor, "sales:history_all")
+
+
+def _can_view_client_pii(actor: Actor) -> bool:
+    """销售历史里的客户电话/RIF/地址等 PII 字段。"""
+    return has_permission(actor, "clients:pii")
+
+
+def _scope_pos_orders(stmt, actor: Actor):
+    if _can_view_all_sales(actor):
+        return stmt
+    return stmt.where(Order.operator == actor.username)
+
+
+def _scope_condition(actor: Actor):
+    """给聚合查询用的 WHERE 条件；None = 全店。"""
+    return None if _can_view_all_sales(actor) else Order.operator == actor.username
+
+
 @router.get("/api/pos/orders")
 def get_pos_orders(
     date: Optional[str] = Query(None, description="可选筛选日期，格式 YYYY-MM-DD"),
     q: Optional[str] = Query(None, description="搜索单号或客户名"),
     sale_mode: Optional[str] = None,
+    sales_channel: Optional[str] = None,
+    include_fiscal: bool = False,
     limit: int = Query(200, description="返回条数限制"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access"))
@@ -462,7 +598,15 @@ def get_pos_orders(
         .options(selectinload(Order.items))
         .order_by(Order.id.desc())
     )
-    if sale_mode:
+    # 没有 sales:history_all 时只返回本人开的单，避免收银员看到全店销售。
+    stmt = _scope_pos_orders(stmt, actor)
+    if sales_channel:
+        channels = [sales_channel]
+        if include_fiscal and sales_channel != "fiscal":
+            channels.append("fiscal")
+        stmt = stmt.where(Order.sales_channel.in_(channels))
+    elif sale_mode:
+        # 兼容旧客户端；新前端统一按 sales_channel 过滤。
         stmt = stmt.where(Order.sale_mode == sale_mode)
     
     # 统一搜索：单号 / 客户名 / 明细商品（词序无关、去重音、忽略横杠）
@@ -491,6 +635,7 @@ def get_pos_orders(
     orders = session.exec(stmt).all()
 
     items_by_order = _serialize_order_items(session, orders, actor)
+    can_view_pii = _can_view_client_pii(actor)
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
@@ -506,6 +651,9 @@ def get_pos_orders(
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "sale_mode": o.sale_mode,
+            "sales_channel": o.sales_channel,
+            "document_kind": o.document_kind,
+            "billing_status": o.billing_status,
             "paymentReference": o.payment_reference,
             "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,
@@ -516,10 +664,19 @@ def get_pos_orders(
             "client_id": o.client_id,
             "payment_terms_days": o.payment_terms_days,
             "delivery_date": o.delivery_date.isoformat() if o.delivery_date else None,
-            "delivery_address": o.delivery_address,
-            "client_ref": o.client_ref,
+            "delivery_address": o.delivery_address if can_view_pii else None,
+            "client_ref": o.client_ref if can_view_pii else None,
+            "client_rif": o.client_rif if can_view_pii else None,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
+            "refundedAmountUsd": round(
+                sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
+            ),
+            "refund_status": (
+                "FULL" if o.status == "REFUNDED"
+                else "PARTIAL" if any(float(item.refunded_amount_usd or 0) > 0 for item in o.items)
+                else None
+            ),
             "time": time_str,
             "created_at": time_str,
             "operator": o.operator,
@@ -532,28 +689,90 @@ def get_pos_orders(
 def refund_pos_order(
     order_id: int,
     payload: Optional[RefundPayload] = None,
+    # 先验证岗位授权；管理员密码仍是第二道红线（assert_refund_redline）。
     actor: Actor = Depends(RequirePermission("pos:refund")),
     session: Session = Depends(get_session),
 ):
+    req_id = ((payload.request_id if payload else None) or "").strip() or None
+    idem_key = operation_key("pos_refund", req_id)
+    idem_payload = {
+        "order_id": order_id,
+        **(payload.model_dump(exclude={"request_id"}, mode="json") if payload else {}),
+    }
+    replayed = replay_or_conflict(session, idem_key, "pos_refund", idem_payload)
+    if replayed is not None:
+        return replayed
+
     order = session.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
     order_no = order.order_no
 
     try:
-        # 1. 高额退款授权：管理员本人放行；店长超过阈值必须输入管理员密码。
+        # 1. 退款授权：管理员本人放行；其他岗位一律需要管理员密码。
         refund_approver = pos_checkout.assert_refund_redline(
             session, order, actor, payload.approval_pin if payload else None
         )
 
         # 2. 恢复库存、标记退款并处理账务，所有变更在同一事务提交
         shift = shifts.get_open_shift(session, actor.username)
-        pos_checkout.process_refund_transactions(
-            session, order, actor.username, shift_id=shift.id if shift else None
+        refund_method = (payload.refund_method if payload else None) or None
+        refund_reference = (payload.refund_reference if payload else None) or None
+        if refund_method:
+            refund_method = refund_method.strip()
+            if refund_method not in {"Cash_USD", "Cash_BS", "Card_POS", "Pago_Movil"}:
+                raise HTTPException(status_code=400, detail=t("REFUND_METHOD_INVALID"))
+        refund_bcv_rate = None
+        if refund_method in {"Cash_BS", "Card_POS", "Pago_Movil"}:
+            # 优先用原订单汇率快照；老订单没有快照时才取当前有效汇率。
+            # 当前汇率不可用或已陈旧时必须拒绝，不能悄悄按另一个汇率退款。
+            order_rate = float(order.bcv_rate or 0.0)
+            if order_rate > 0:
+                refund_bcv_rate = order_rate
+            else:
+                rate_snapshot = fx.get_effective_rate()
+                if rate_snapshot.rate <= 0 or rate_snapshot.stale:
+                    raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
+                refund_bcv_rate = float(rate_snapshot.rate)
+        refund_items = None
+        if payload and payload.items is not None:
+            if not payload.items:
+                raise HTTPException(status_code=400, detail=t("REFUND_NOTHING_SELECTED"))
+            refund_items = [
+                (row.order_item_id, int(row.quantity)) for row in payload.items
+            ]
+
+        refund_record = pos_checkout.process_refund_transactions(
+            session,
+            order,
+            actor.username,
+            shift_id=shift.id if shift else None,
+            refund_method=refund_method,
+            refund_reference=refund_reference,
+            refund_bcv_rate=refund_bcv_rate,
+            refund_items=refund_items,
         )
 
-        session.commit()
-        log_action(session, actor.username, actor.role, "POS_REFUND", f"Ejecutar devolución POS, N°: {order_no}")
+        result = {
+            "status": "success",
+            "message": f"Pedido {order_no} devuelto y stock revertido exitosamente",
+            "refund_amount_usd": refund_record.refund_amount_usd,
+            "order_status": order.status,
+            "refund_status": "FULL" if order.status == "REFUNDED" else "PARTIAL",
+        }
+        result, replayed = commit_idempotent(
+            session, idem_key, "pos_refund", idem_payload, result
+        )
+        if replayed:
+            return result
+
+        log_action(
+            session,
+            actor.username,
+            actor.role,
+            "POS_REFUND",
+            f"Ejecutar devolución POS, N°: {order_no}, monto: ${refund_record.refund_amount_usd:.2f}",
+        )
         if refund_approver:
             log_action(
                 session,
@@ -563,7 +782,7 @@ def refund_pos_order(
                 f"Devolución de alto valor autorizada, N°: {order_no}, autorizado por: {refund_approver}",
             )
 
-        return {"status": "success", "message": f"Pedido {order_no} devuelto y stock revertido exitosamente"}
+        return result
         
     except HTTPException:
         session.rollback()
@@ -612,7 +831,7 @@ def create_held_order(
 
     held = HeldOrder(
         hold_no=f"HOLD-{now.strftime('%Y%m%d-%H%M%S%f')}",
-        client_name=payload.client_name.strip() or "Consumidor final",
+        client_name=payload.client_name.strip() or "Cliente general",
         payment_method=payload.payment_method,
         sale_mode=payload.sale_mode,
         items_json=json.dumps(items_payload, ensure_ascii=False),
@@ -780,8 +999,33 @@ def _daily_cash_payload(
     closed = shift.status == "CLOSED"
     actual_usd = round(float(shift.actual_cash_usd or 0), 2) if closed else None
     actual_bs = round(float(shift.actual_cash_bs or 0), 2) if closed else None
+    channel_defs = (
+        ("cashUsd", "USD", "actual_cash_usd"),
+        ("cashBs", "Bs", "actual_cash_bs"),
+        ("cardPos", "Bs", "actual_card_pos"),
+        ("pagoMovil", "Bs", "actual_pago_movil"),
+        ("transfer", "Bs", "actual_transfer_bs"),
+        ("zelle", "USD", "actual_zelle"),
+        ("usdt", "USD", "actual_usdt"),
+    )
+    channel_payload = {}
+    for key, currency, actual_attr in channel_defs:
+        expected = round(float(channels.get(key, 0) or 0), 2)
+        actual = round(float(getattr(shift, actual_attr, 0) or 0), 2) if closed else None
+        channel_payload[key] = {
+            "expected": expected,
+            "actual": actual,
+            "currency": currency,
+        }
     difference = (
-        round((actual_usd - expected_usd) + (actual_bs - expected_bs) / rate, 2)
+        round(
+            sum(
+                (channel["actual"] - channel["expected"])
+                / (rate if channel["currency"] == "Bs" else 1)
+                for channel in channel_payload.values()
+            ),
+            2,
+        )
         if closed
         else None
     )
@@ -799,6 +1043,7 @@ def _daily_cash_payload(
             "difference_usd": difference,
             "bcv_rate": round(rate, 4),
         },
+        "channels": channel_payload,
         "day": {
             "retail_sales_usd": round(float(totals.get("total_retail_sales_usd", 0) or 0), 2),
             "wholesale_sales_usd": round(float(totals.get("total_wholesale_sales_usd", 0) or 0), 2),
@@ -809,6 +1054,7 @@ def _daily_cash_payload(
             "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),
             "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
         },
+        "scope_summary": shifts.build_scope_summary(session, shift, end_ve=end_ve),
         "closed": closed,
         "stale": stale,
         "created": created,
@@ -818,7 +1064,7 @@ def _daily_cash_payload(
 @router.get("/api/pos/cash-close")
 def get_daily_cash_close(
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """当前营业日的唯一钱箱。
 
@@ -859,13 +1105,45 @@ def get_daily_cash_close(
     return _daily_cash_payload(session, record, stale=stale, created=created)
 
 
+def _authorize_shift_close(session: Session, mode: str, secret: str) -> str:
+    """用管理员密码或员工条码换取一次 shift:manage 授权，返回授权人。"""
+    value = (secret or "").strip()
+    if not value:
+        raise HTTPException(status_code=403, detail="Cierre requiere contraseña o código de empleado")
+
+    if mode == "barcode":
+        employee = session.exec(
+            select(Employee).where(Employee.employee_code == value, Employee.status == "ACTIVE")
+        ).first()
+        staff = session.get(StaffUser, employee.user_id) if employee and employee.user_id else None
+        if staff:
+            approver = Actor(username=staff.username, role=staff.role, permissions=staff.permissions)
+            if has_permission(approver, "shift:manage"):
+                return employee.full_name or f"{employee.employee_code} ({staff.username})"
+        raise HTTPException(status_code=403, detail="Código de empleado inválido o sin permiso de cierre")
+
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(value, admin.password_hash):
+            return admin.username
+    for staff in session.exec(select(StaffUser)).all():
+        approver = Actor(username=staff.username, role=staff.role, permissions=staff.permissions)
+        if has_permission(approver, "shift:manage") and verify_password(value, staff.password_hash):
+            return staff.username
+    raise HTTPException(status_code=403, detail="Contraseña inválida o sin permiso de cierre")
+
+
 @router.post("/api/pos/cash-close/close")
 def close_daily_cash(
     payload: DailyCashClosePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
     """日终关账：只核对 Efectivo USD / Bs，保存后锁定当天钱箱。"""
+    approver = None
+    if not has_permission(actor, "shift:manage"):
+        approver = _authorize_shift_close(
+            session, (payload.auth_mode or "").strip().lower(), payload.authorization
+        )
     shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         raise HTTPException(status_code=404, detail="No hay una caja abierta")
@@ -875,6 +1153,8 @@ def close_daily_cash(
         actor_name=actor.username,
         actual_cash_usd=float(payload.actual_cash_usd),
         actual_cash_bs=float(payload.actual_cash_bs),
+        actual_card_pos=None if payload.actual_card_pos is None else float(payload.actual_card_pos),
+        actual_pago_movil=None if payload.actual_pago_movil is None else float(payload.actual_pago_movil),
         notes=payload.notes,
         difference_reason=payload.difference_reason,
     )
@@ -889,7 +1169,9 @@ def close_daily_cash(
         f"+ Bs {float(summary['cash_difference']['expected_bs']):.2f}, "
         f"real ${float(summary['cash_difference']['actual_usd']):.2f} "
         f"+ Bs {float(summary['cash_difference']['actual_bs']):.2f}, "
-        f"diferencia ${float(summary['difference_usd']):.2f}",
+        f"diferencia ${float(summary['difference_usd']):.2f}, "
+        f"motivo: {payload.difference_reason or '-'}"
+        + (f", autorizado por {approver}" if approver else ""),
     )
     return _daily_cash_payload(session, shift)
 
@@ -1366,9 +1648,22 @@ def list_shifts(
 ):
     query = select(CashRegisterSession).order_by(CashRegisterSession.id.desc())
     if start_date:
-        query = query.where(CashRegisterSession.closed_at >= start_date)
+        try:
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        query = query.where(
+            CashRegisterSession.closed_at >= start_dt.strftime("%Y-%m-%d 00:00:00")
+        )
     if end_date:
-        query = query.where(CashRegisterSession.closed_at <= f"{end_date} 23:59:59")
+        try:
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        query = query.where(
+            CashRegisterSession.closed_at
+            < (end_dt + timedelta(days=1)).strftime("%Y-%m-%d 00:00:00")
+        )
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
     return session.exec(query.limit(500)).all()
@@ -1394,13 +1689,33 @@ def list_my_shifts(
     if start_date:
         query = query.where(CashRegisterSession.opened_at >= start_date)
     if end_date:
-        query = query.where(CashRegisterSession.opened_at <= f"{end_date} 23:59:59")
+        try:
+            end_exclusive = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
+        # opened_at 既可能是 "YYYY-MM-DD HH:MM:SS"，也可能是 ISO 的 "T" 分隔；
+        # 用次日零点做开区间比较，避免当天开着的班次被字符串比较漏掉。
+        query = query.where(
+            CashRegisterSession.opened_at < end_exclusive.strftime("%Y-%m-%d 00:00:00")
+        )
     if status:
         query = query.where(CashRegisterSession.status == status.upper())
     records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(limit)).all()
     rows = []
     for record in records:
         system_total, actual_total, difference = _shift_totals(record)
+        # 开着的班次还没写 total_revenue_usd，列表不能一直显示 $0.00；
+        # 直接按该班次订单合计算，与点开后的流水合计对齐。
+        revenue = float(record.total_revenue_usd or 0)
+        if record.status == "OPEN":
+            revenue = float(
+                session.exec(
+                    select(func.coalesce(func.sum(Order.total_usd), 0))
+                    .where(Order.shift_id == record.id)
+                    .where(Order.status != "OPENING")
+                ).one()
+                or 0
+            )
         rows.append(
             {
                 "id": record.id,
@@ -1414,7 +1729,7 @@ def list_my_shifts(
                 "opening_float_bs": round(float(record.opening_float_bs or 0), 2),
                 "opened_automatically": bool(record.opened_automatically),
                 "opening_float_pending": bool(record.opening_float_pending),
-                "total_revenue_usd": round(float(record.total_revenue_usd or 0), 2),
+                "total_revenue_usd": round(revenue, 2),
                 "system_total_usd": system_total,
                 "actual_total_usd": actual_total if record.status == "CLOSED" else None,
                 "difference_usd": difference if record.status == "CLOSED" else None,
@@ -1648,24 +1963,35 @@ def get_pos_orders_paginated(
         if clauses:
             base = base.where(and_(*clauses))
 
+    # 没有 sales:history_all 时只返回本人开的单，今日聚合也只算本人。
+    base = _scope_pos_orders(base, actor)
+    scope = _scope_condition(actor)
+
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
-    # 全局今日聚合（不受过滤影响，供顶部看板用）
     now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     today_start = now_ve.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_where = [Order.created_at >= today_start]
+    pending_where = [Order.payment_status != "PAID"]
+    unpaid_where = [
+        Order.created_at >= today_start,
+        Order.payment_status != "PAID",
+        Order.status != "REFUNDED",
+    ]
+    if scope is not None:
+        today_where.append(scope)
+        pending_where.append(scope)
+        unpaid_where.append(scope)
+
     today_count, today_sales = session.exec(select(
         func.count(Order.id),
         func.coalesce(func.sum(Order.total_usd), 0.0),
-    ).where(Order.created_at >= today_start)).one()
+    ).where(*today_where)).one()
     pending_count = session.exec(
-        select(func.count(Order.id)).where(Order.payment_status != "PAID")
+        select(func.count(Order.id)).where(*pending_where)
     ).one()
     today_unpaid = session.exec(
-        select(Order.total_usd, Order.paid_amount_usd).where(
-            Order.created_at >= today_start,
-            Order.payment_status != "PAID",
-            Order.status != "REFUNDED",
-        )
+        select(Order.total_usd, Order.paid_amount_usd).where(*unpaid_where)
     ).all()
     today_receivable = round(
         sum(max(0.0, float(total or 0.0) - float(paid or 0.0)) for total, paid in today_unpaid),
@@ -1679,10 +2005,11 @@ def get_pos_orders_paginated(
         .limit(page_size)
     ).all()
 
-    # 批量补 client_phone（一次 IN 查询，不做 N+1）
+    # 批量补 client_phone（一次 IN 查询，不做 N+1）；无 clients:pii 不下发。
+    can_view_pii = _can_view_client_pii(actor)
     client_ids = list({o.client_id for o in orders if o.client_id})
     client_phones: dict[int, Optional[str]] = {}
-    if client_ids:
+    if client_ids and can_view_pii:
         rows = session.exec(
             select(Client.id, Client.phone).where(Client.id.in_(client_ids))
         ).all()
@@ -1697,7 +2024,8 @@ def get_pos_orders_paginated(
             "dbId": o.id,
             "clientId": o.client_id,
             "clientName": o.client_name,
-            "client_phone": client_phones.get(o.client_id) if o.client_id else None,
+            "client_phone": client_phones.get(o.client_id) if o.client_id and can_view_pii else None,
+            "client_rif": o.client_rif if can_view_pii else None,
             "operator": o.operator,
             "totalBs": o.total_bs,
             "baseAmountUsd": o.base_amount_usd,
@@ -1706,6 +2034,9 @@ def get_pos_orders_paginated(
             "totalUsd": o.total_usd,
             "paymentMethod": o.payment_method,
             "sale_mode": o.sale_mode,
+            "sales_channel": o.sales_channel,
+            "document_kind": o.document_kind,
+            "billing_status": o.billing_status,
             "paymentReference": o.payment_reference,
             "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
             "bcvRate": o.bcv_rate,
@@ -1714,6 +2045,14 @@ def get_pos_orders_paginated(
             "paid_amount_usd": o.paid_amount_usd,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
+            "refundedAmountUsd": round(
+                sum(float(item.refunded_amount_usd or 0) for item in o.items), 2
+            ),
+            "refund_status": (
+                "FULL" if o.status == "REFUNDED"
+                else "PARTIAL" if any(float(item.refunded_amount_usd or 0) > 0 for item in o.items)
+                else None
+            ),
             "time": time_str,
             "created_at": time_str,
             "operator": o.operator,
@@ -1736,7 +2075,9 @@ def get_pos_orders_paginated(
 def get_overdue_receivables(
     as_of: Optional[str] = Query(None, description="业务截止日 YYYY-MM-DD，缺省今天（委内瑞拉）"),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("pos:access")),
+    actor: Actor = Depends(
+        RequireAnyPermission("fiado:pay", "financial:view", "sales:history_all")
+    ),
 ):
     """应收逾期看板：按客户聚合已过期未结清的销售单。"""
     target = business_today()

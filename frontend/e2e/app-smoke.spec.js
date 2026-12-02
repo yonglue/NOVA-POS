@@ -132,9 +132,13 @@ test('Nómina 建期弹窗可勾选员工', async ({ page }) => {
   for (const id of seeded) {
     await expect(page.locator(`[data-testid="payroll-select-${id}"]`)).toBeVisible()
   }
-  await expect(page.getByText('2 / 2 seleccionados', { exact: true })).toBeVisible()
+  const counter = page.getByText(/^\d+ \/ \d+ seleccionados$/)
+  await expect(counter).toBeVisible()
+  const before = (await counter.textContent()).match(/(\d+) \/ (\d+)/)
+  expect(Number(before[1])).toBe(Number(before[2]))
+  expect(Number(before[2])).toBeGreaterThanOrEqual(2)
   await page.locator(`[data-testid="payroll-select-${seeded[0]}"] input[type="checkbox"]`).uncheck()
-  await expect(page.getByText('1 / 2 seleccionados', { exact: true })).toBeVisible()
+  await expect(counter).toHaveText(`${Number(before[1]) - 1} / ${before[2]} seleccionados`)
   await page.getByRole('button', { name: /Cancelar|Cancel/i }).last().click()
 
   await page.locator('[data-testid="payroll-tab-profiles"]').click()

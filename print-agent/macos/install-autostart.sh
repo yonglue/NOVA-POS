@@ -3,7 +3,15 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-NODE_BIN="${NODE_BIN:-$(command -v node || true)}"
+NODE_BIN="${NODE_BIN:-}"
+if [ -z "$NODE_BIN" ] || [ ! -x "$NODE_BIN" ]; then
+  for candidate in /usr/local/bin/node /opt/homebrew/bin/node "$(command -v node || true)"; do
+    case "$candidate" in
+      *"/Application Support/Doubao/"*) continue ;;
+    esac
+    if [ -x "$candidate" ]; then NODE_BIN="$candidate"; break; fi
+  done
+fi
 LABEL="com.tos.printagent"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
@@ -40,7 +48,15 @@ plutil -lint "$PLIST" >/dev/null
 "$ROOT/macos/stop-agent.sh" --quiet || true
 
 launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+sleep 1
+for _ in 1 2 3; do
+  if launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; then break; fi
+  sleep 1
+done
+if ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+  echo "No se pudo cargar el LaunchAgent. Revise: $PLIST" >&2
+  exit 1
+fi
 launchctl kickstart -k "gui/$(id -u)/$LABEL"
 
 echo "OK: LaunchAgent instalado ($PLIST)"

@@ -114,7 +114,11 @@ def test_override_requires_discount_permission(concurrent_client, concurrent_eng
     cid = _create_client(concurrent_engine, name="Cliente Sin Permiso", percent=10.0)
 
     def _limited_actor():
-        return Actor(username="cashier", role="cashier", permissions=["pos:checkout"])
+        return Actor(
+            username="cashier",
+            role="cashier",
+            permissions=["pos:checkout", "fiscal:internal_sale"],
+        )
 
     app.dependency_overrides[get_current_actor] = _limited_actor
     try:

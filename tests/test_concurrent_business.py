@@ -153,3 +153,38 @@ def test_concurrent_refund_single_winner(concurrent_engine, concurrent_client):
         final_status = s.get(Order, oid).status
     assert final_stock == 11, f"库存={final_stock}，期望 11（抢占失效会变 13）"
     assert final_status == "REFUNDED", f"status={final_status}"
+
+
+def test_concurrent_same_request_id_batch_movement_applies_once(
+    concurrent_engine, concurrent_client
+):
+    with Session(concurrent_engine) as s:
+        part = Product(
+            oem="CONC-IDEM",
+            name="并发幂等件",
+            brand="GENERAL",
+            stock=0,
+            price=10.0,
+            tax_rate=0.0,
+        )
+        s.add(part)
+        s.commit()
+        pid = part.id
+
+    body = {
+        "direction": "IN",
+        "reason": "MANUAL_RECEIPT",
+        "request_id": "batch-concurrent-001",
+        "items": [{"part_id": pid, "quantity": 3, "unit_price": 10.0}],
+    }
+
+    def call():
+        r = concurrent_client.post("/api/inventory/batch-movements", json=body)
+        return ("OK", r.status_code)
+
+    results = run_concurrently(call, n=5)
+    codes = [r[1] for r in results if r]
+    assert codes.count(200) == 5, f"codes={codes}"
+
+    with Session(concurrent_engine) as s:
+        assert s.get(Product, pid).stock == 3

@@ -48,7 +48,7 @@ test('POS 搜索框扫码枪输入 EAN-13 自动加购', async ({ page }) => {
   await page.locator('[data-testid="nav-pos"]').click()
 
   // 1. 在搜索框输入 barcode（模拟扫码枪）
-  const searchInput = page.locator('[data-testid="pos-search-input"]')
+  const searchInput = page.locator('[data-testid="pos-scan-input"]')
   await searchInput.fill(FIXTURE_BARCODE)
   await searchInput.press('Enter')
 

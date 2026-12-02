@@ -51,7 +51,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     plugin: "core",
     titleKey: "groupCore",
     items: [
-      { key: "dashboard", iconName: "LayoutDashboard" },
+      { key: "dashboard", iconName: "LayoutDashboard", requiredPerm: "financial:view" },
       {
         key: "financial",
         iconName: "TrendingUp",
@@ -103,8 +103,8 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     plugin: "core",
     titleKey: "groupSales",
     items: [
-      { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // Detal 零售
-      { key: "pos_mayor", iconName: "Truck", requiredPerm: "pos:access" }, // Mayor 批发
+      { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // Detal / Mayor 共用入口
+      { key: "fiscal", labelKey: "fiscal", iconName: "Receipt", requiredPerm: "pos:access" }, // 正单入口（税控模式开启时显示）
       { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
       { key: "quotations", iconName: "FileText", requiredPerm: "quotations:export" },
       {
@@ -123,7 +123,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         key: "audit_logs",
         labelKey: "auditLogs",
         iconName: "ShieldAlert",
-        requiredPerm: "users:manage",
+        requiredPerm: "audit:view",
       },
       {
         key: "backup",

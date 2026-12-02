@@ -4,11 +4,13 @@
     :visible="visible"
     :title="tExt.title"
     size="standard"
-    body-class="p-0"
+    panel-class="!h-[720px] !w-[95vw] !max-w-[1280px] !max-h-[90vh]"
+    body-class="p-0 overflow-hidden"
     data-testid="pos-history-modal"
     @update:visible="$emit('update:visible', $event)"
     @close="$emit('close')"
   >
+    <div class="flex h-full min-h-0 flex-col">
       <!-- 工具栏 (搜索与日期) -->
       <div
         data-testid="pos-history-modal"
@@ -29,6 +31,8 @@
             v-model:start-date="startDate"
             v-model:end-date="endDate"
           />
+          <button type="button" class="h-9 rounded-lg border border-line bg-surface px-3 text-xs font-bold text-secondary transition-colors hover:border-accent hover:text-accent" @click="setDateToday">{{ $tv("Hoy") }}</button>
+          <button type="button" class="h-9 rounded-lg border border-line bg-surface px-3 text-xs font-bold text-secondary transition-colors hover:border-accent hover:text-accent" @click="setDateAll">{{ $tv("Todo") }}</button>
         </div>
       </div>
 
@@ -38,9 +42,38 @@
       >
         <AppSegmented v-model="statusFilter" :items="statusSegments" size="lg" />
       </div>
+
+      <!-- 汇总：用四个信息块展示，扫一眼就能判断当天经营情况 -->
+      <div
+        class="grid shrink-0 grid-cols-2 gap-3 border-b border-line/60 bg-surface/40 px-6 py-3 xl:grid-cols-4"
+        data-testid="pos-history-summary"
+      >
+        <div class="rounded-xl border border-line bg-surface p-3">
+          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Ventas netas") }}</p>
+          <p class="mt-1 font-mono text-xl font-black text-success">{{ formatMoney(orderSummary.netAmount) }}</p>
+          <p class="mt-0.5 text-[10px] font-bold text-muted">{{ orderSummary.total }} {{ $tv("pedidos") }}</p>
+        </div>
+        <div class="rounded-xl border border-line bg-surface p-3">
+          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Ticket promedio") }}</p>
+          <p class="mt-1 font-mono text-xl font-black text-primary">{{ formatMoney(orderSummary.averageTicket) }}</p>
+          <p class="mt-0.5 text-[10px] font-bold text-muted">{{ orderSummary.units }} {{ $tv("unidades") }}</p>
+        </div>
+        <div class="rounded-xl border border-line bg-surface p-3">
+          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Devuelto") }}</p>
+          <p class="mt-1 font-mono text-xl font-black" :class="orderSummary.refundedAmount > 0 ? 'text-warning' : 'text-muted'">{{ formatMoney(orderSummary.refundedAmount) }}</p>
+          <p class="mt-0.5 text-[10px] font-bold text-muted">{{ orderSummary.refundedCount }} {{ $tv("devoluciones") }}</p>
+        </div>
+        <div class="rounded-xl border border-line bg-surface p-3">
+          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ fiscalModeEnabled ? $tv("Facturación") : $tv("Estado") }}</p>
+          <p class="mt-1 text-sm font-black" :class="fiscalModeEnabled ? 'text-accent' : 'text-primary'">
+            {{ fiscalModeEnabled ? `${orderSummary.fiscal} / ${orderSummary.internal}` : $tv("Historial activo") }}
+          </p>
+          <p class="mt-0.5 text-[10px] font-bold text-muted">{{ fiscalModeEnabled ? $tv("Fiscales / internas") : $tv("Consulta y reimpresión") }}</p>
+        </div>
+      </div>
       <!-- 列表区 -->
       <div
-        class="p-6 bg-surface/20 space-y-3"
+        class="min-h-0 flex-1 overflow-y-auto p-6 bg-surface/20 space-y-3"
       >
         <div
           v-for="order in filteredOrders"
@@ -70,7 +103,19 @@
                 {{ payBadge(order).label }}
               </span>
               <span class="text-sm font-bold text-primary truncate">
-                {{ order.clientName }}
+                {{ ["Cliente general", "Cliente General", "Consumidor final"].includes(order.clientName) ? $tv("Cliente general") : order.clientName }}
+              </span>
+              <span
+                v-if="fiscalModeEnabled && order.billing_status === 'PENDING'"
+                class="rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning"
+              >
+                {{ $tv("Factura pendiente") }}
+              </span>
+              <span
+                v-else-if="fiscalModeEnabled && order.billing_status === 'INVOICED_LATER'"
+                class="rounded border border-success/40 bg-success/10 px-2 py-0.5 text-[10px] font-black text-success"
+              >
+                {{ $tv("Factura emitida") }}
               </span>
               <span
                 v-if="order.status === 'REFUNDED'"
@@ -93,7 +138,7 @@
               <span>{{ $tv("Abonado") }}: <span class="font-bold text-secondary">{{ formatMoney(order.paid_amount_usd || 0) }}</span></span>
               <span class="w-1 h-1 rounded-full bg-line-strong"></span>
               <span>
-                {{ $tv("Saldo") }}: <span class="font-bold text-warning">{{ formatMoney((order.totalUsd || 0) - (order.paid_amount_usd || 0)) }}</span>
+                {{ $tv("Saldo") }}: <span class="font-bold text-warning">{{ formatMoney(Math.max(0, (order.totalUsd || 0) - (order.paid_amount_usd || 0) - refundedAmount(order))) }}</span>
               </span>
               <span class="w-1 h-1 rounded-full bg-line-strong"></span>
               <span>
@@ -101,13 +146,18 @@
               </span>
             </div>
             
-            <div class="text-xs text-secondary truncate w-full pr-4" :title="order.items.map(i => `${i.name} (x${i.quantity})`).join(' · ')">
-              {{ order.items?.map((item) => `${item.name} (${item.quantity} ${item.unit_label || ""})`).join(" · ") || "Sin detalles" }}
+            <div class="flex min-w-0 items-center gap-2 text-xs text-secondary">
+              <span class="shrink-0 rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-black text-muted">
+                {{ order.items?.length || 0 }} {{ $tv("líneas") }} · {{ orderItemUnits(order) }} {{ $tv("uds.") }}
+              </span>
+              <span class="min-w-0 truncate" :title="order.items.map(i => `${i.name} (x${i.quantity})`).join(' · ')">
+                {{ order.items?.map((item) => `${item.name} (x${item.quantity})`).join(" · ") || $tv("Sin detalles") }}
+              </span>
             </div>
           </div>
 
           <!-- 右侧：金额与操作 -->
-          <div class="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-3 shrink-0 md:w-[280px]">
+          <div class="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-3 shrink-0 md:w-[360px]">
             <div class="flex flex-col items-start md:items-end">
               <div
                 :class="[
@@ -115,71 +165,74 @@
                   order.status === 'REFUNDED' ? 'text-muted line-through' : 'text-success'
                 ]"
               >
-                {{ formatMoney(order.totalUsd) }}
+                {{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order)) }}
+              </div>
+              <div v-if="refundedAmount(order) > 0" class="text-[11px] font-mono text-muted">
+                <span v-if="order.status !== 'REFUNDED'">{{ $tv("Bruto") }} {{ formatMoney(order.totalUsd) }} · </span>
+                {{ $tv("Devuelto") }} <span class="font-bold text-warning">{{ formatMoney(refundedAmount(order)) }}</span>
               </div>
               <div class="text-[10px] text-muted font-bold uppercase">
                 {{ getPaymentMethodLabel(order.paymentMethod) }}
               </div>
             </div>
             
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center justify-end gap-2">
               <template v-if="isWholesale">
                 <AppButton
                   variant="secondary"
-                  size="sm"
-                  icon-only
+                  size="lg"
                   data-testid="pos-preview-a4-btn"
                   :icon="FileText"
-                  :tooltip="$tv('Ver A4')"
                   @click.stop="$emit('preview', order)"
-                />
+                >
+                  {{ $tv("Ver A4") }}
+                </AppButton>
                 <AppButton
                   variant="secondary"
-                  size="sm"
-                  icon-only
+                  size="lg"
                   data-testid="pos-reprint-a4-btn"
                   :icon="Printer"
-                  :tooltip="$tv('Imprimir A4')"
                   @click.stop="$emit('reprint', order)"
-                />
+                >
+                  {{ $tv("Imprimir A4") }}
+                </AppButton>
               </template>
               <template v-else>
                 <AppButton
                   variant="secondary"
-                  size="sm"
-                  icon-only
+                  size="lg"
                   data-testid="pos-preview-thermal-btn"
                   :icon="Eye"
-                  :tooltip="$tv('Ver ticket 80mm')"
                   @click.stop="$emit('thermal-preview', order)"
-                />
+                >
+                  {{ $tv("Ver ticket") }}
+                </AppButton>
                 <AppButton
                   variant="secondary"
-                  size="sm"
-                  icon-only
+                  size="lg"
                   data-testid="pos-reprint-thermal-btn"
                   :icon="Receipt"
-                  :tooltip="$tv('Reimprimir ticket 80mm')"
                   @click.stop="$emit('thermal', order)"
-                />
+                >
+                  {{ $tv("Reimprimir") }}
+                </AppButton>
               </template>
               <AppButton
                 v-if="canRefund && order.status !== 'REFUNDED'"
-                variant="ghost"
-                size="sm"
-                icon-only
-                class="text-danger hover:bg-danger/10"
+                variant="danger-soft"
+                size="lg"
                 write-action
                 :icon="Undo2"
-                :tooltip="$tv('Devolver al inventario')"
-                @click.stop="$emit('return', order.dbId)"
-              />
+                @click.stop="$emit('return', order)"
+              >
+                {{ $tv("Devolver") }}
+              </AppButton>
               <span
                 v-else-if="order.status === 'REFUNDED'"
-                class="p-2 bg-surface-muted text-muted rounded-lg border border-line cursor-not-allowed"
+                class="inline-flex h-10 items-center gap-2 rounded-md border border-line bg-surface-muted px-3 text-xs font-bold text-muted"
                 :title="$tv('Ya descargado')"
               >
-                <CheckCircle2 :size="16" />
+                <CheckCircle2 :size="16" /> {{ $tv("Devuelto") }}
               </span>
             </div>
           </div>
@@ -195,6 +248,7 @@
           :description="tExt.emptyHint"
         />
       </div>
+    </div>
 
       <template #footer-meta>
         <span class="text-xs text-muted font-bold"
@@ -233,6 +287,7 @@ const props = defineProps({
   orders: Array,
   canRefund: { type: Boolean, default: true },
   mode: { type: String, default: "detal" },
+  fiscalModeEnabled: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview"]);
 
@@ -242,7 +297,7 @@ const { t } = useI18n();
 
 const tExt = computed(() => {
   return localize({
-    title: "Historial de facturas",
+    title: props.fiscalModeEnabled ? "Historial de facturas" : "Historial de ventas",
     searchPlaceholder: "Buscar por N° de factura o cliente…",
     todayBtn: "Hoy",
     allBtn: "Todo el Historial",
@@ -296,9 +351,17 @@ const setDateAll = () => {
   endDate.value = "";
 };
 
+const refundedAmount = (order) =>
+  Math.max(0, Number(order.refundedAmountUsd ?? order.refunded_amount_usd ?? 0));
+const netOrderTotal = (order) =>
+  Math.max(0, Number(order.totalUsd || order.total_usd || 0) - refundedAmount(order));
+
 /** 付款状态徽章：现结/部分/全赊/逾期，全站统一四色。 */
 const payBadge = (order) => {
   if (order.status === "REFUNDED") return null;
+  if (order.refund_status === "PARTIAL") {
+    return { label: localize("Parcialmente devuelto"), cls: "bg-warning/15 text-warning border-warning/40" };
+  }
   const status = String(order.payment_status || "").toUpperCase();
   const due = order.due_date || "";
   const owed = Number(order.totalUsd || order.total_usd || 0) -
@@ -318,6 +381,39 @@ const daysBetween = (fromDate, toDate) => {
   const b = new Date(`${toDate}T12:00:00`);
   return Math.round((b - a) / 86400000);
 };
+
+const isFiscalOrder = (order) =>
+  order.document_kind === "FISCAL_INVOICE" ||
+  order.document_kind === "FISCAL" ||
+  ["INVOICED", "INVOICED_LATER"].includes(order.billing_status);
+
+const orderItemUnits = (order) =>
+  (order.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+
+const orderSummary = computed(() => {
+  const rows = filteredOrders.value;
+  const activeRows = rows.filter((order) => order.status !== "REFUNDED");
+  const fiscalRows = rows.filter(isFiscalOrder);
+  const refundedRows = rows.filter((order) => order.status === "REFUNDED");
+  const fiscalAmount = fiscalRows
+    .filter((order) => order.status !== "REFUNDED")
+    .reduce((sum, order) => sum + netOrderTotal(order), 0);
+  const netAmount = activeRows.reduce((sum, order) => sum + netOrderTotal(order), 0);
+  const refundedTotal = rows.reduce((sum, order) => sum + refundedAmount(order), 0);
+  const units = activeRows.reduce((sum, order) => sum + orderItemUnits(order), 0);
+  return {
+    total: rows.length,
+    active: activeRows.length,
+    fiscal: fiscalRows.length,
+    internal: rows.length - fiscalRows.length,
+    fiscalAmount,
+    netAmount,
+    refundedAmount: refundedTotal,
+    refundedCount: refundedRows.length,
+    units,
+    averageTicket: activeRows.length ? netAmount / activeRows.length : 0,
+  };
+});
 
 const filteredOrders = computed(() => {
   let result = props.orders || [];

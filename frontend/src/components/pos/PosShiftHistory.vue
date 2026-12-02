@@ -28,23 +28,32 @@
         :columns="columns"
         :data="rows"
         row-key="id"
-        min-width="min-w-[820px]"
+        min-width="min-w-[1000px]"
         :empty-text="$tv('No hay turnos en este período')"
         :is-row-active="isRowActive"
         @row-click="openFlow"
       >
+        <template #cell-operator="{ row }">
+          <span class="text-sm font-semibold text-primary">{{ row.operator || row.opened_by || "—" }}</span>
+        </template>
         <template #cell-status="{ row }">
           <StatusBadge :type="row.opening_float_pending ? 'warning' : row.status === 'OPEN' ? 'success' : 'gray'">
             {{ row.opening_float_pending ? $tv("Fondo pendiente") : row.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
           </StatusBadge>
         </template>
+        <template #cell-opened_at="{ row }">
+          <span class="font-mono text-xs tabular-nums text-secondary">{{ shortDate(row.opened_at) }}</span>
+        </template>
+        <template #cell-closed_at="{ row }">
+          <span class="font-mono text-xs tabular-nums text-secondary">{{ row.status === "OPEN" ? "—" : shortDate(row.closed_at) }}</span>
+        </template>
         <template #cell-total_revenue_usd="{ row }">
-          <span class="font-mono tabular-nums">{{ formatMoney(row.total_revenue_usd) }}</span>
+          <span class="font-mono tabular-nums font-semibold">{{ formatMoney(row.total_revenue_usd) }}</span>
         </template>
         <template #cell-difference_usd="{ row }">
           <span
             v-if="row.difference_usd !== null && row.difference_usd !== undefined"
-            class="font-mono tabular-nums"
+            class="font-mono tabular-nums font-semibold"
             :class="Number(row.difference_usd) < 0 ? 'text-danger' : Number(row.difference_usd) > 0 ? 'text-success' : 'text-muted'"
           >
             {{ formatMoney(row.difference_usd) }}
@@ -59,68 +68,96 @@
       </BaseTable>
     </div>
 
-    <div v-if="selectedId" class="rounded-lg border border-line bg-surface-raised/40 p-3">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div v-if="selectedId" ref="detailRef" class="rounded-xl border border-line bg-surface-raised/40 p-4">
+      <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p class="text-sm font-bold text-primary">
-            {{ $tv("Turno") }} #{{ selectedId }} · {{ selectedRow?.opening_float_pending ? $tv("Fondo pendiente") : selectedRow?.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
-          </p>
-          <p class="mt-0.5 text-[11px] text-muted">
-            {{ selectedRow?.opened_at || "—" }} → {{ selectedRow?.closed_at || "—" }}
-          </p>
+          <div class="flex items-center gap-2">
+            <p class="text-base font-black text-primary">{{ $tv("Turno") }} #{{ selectedId }}</p>
+            <StatusBadge :type="selectedRow?.opening_float_pending ? 'warning' : selectedRow?.status === 'OPEN' ? 'success' : 'gray'">
+              {{ selectedRow?.opening_float_pending ? $tv("Fondo pendiente") : selectedRow?.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
+            </StatusBadge>
+          </div>
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-muted">
+            <span>{{ $tv("Cajero") }}: <b class="font-semibold text-primary">{{ selectedCashier }}</b></span>
+            <span>{{ $tv("Apertura") }}: {{ shortDate(selectedRow?.opened_at) }}</span>
+            <span>{{ $tv("Cierre") }}: {{ selectedRow?.status === "OPEN" ? "—" : shortDate(selectedRow?.closed_at) }}</span>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <AppButton variant="secondary" size="sm" :icon="Printer" :loading="printing" @click="printFlow(selectedId)">
-            {{ $tv("Imprimir flujo") }}
-          </AppButton>
-          <AppButton variant="ghost" size="sm" @click="selectedId = null">{{ $tv("Ocultar flujo") }}</AppButton>
+
+        <div class="flex items-center gap-4">
+          <div class="text-right">
+            <p class="text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Tasa BCV") }}</p>
+            <p class="mt-0.5 font-mono text-sm font-bold text-primary">{{ flow ? formatNumber(flow.rate, 4) : "—" }}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <AppButton variant="secondary" size="sm" :icon="Printer" :loading="printing" @click="printFlow(selectedId)">
+              {{ $tv("Imprimir flujo") }}
+            </AppButton>
+            <AppButton variant="ghost" size="sm" @click="selectedId = null">{{ $tv("Ocultar flujo") }}</AppButton>
+          </div>
         </div>
       </div>
 
       <div v-if="flowLoading" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
-      <div v-else-if="flowError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+      <div v-else-if="flowError" class="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
         {{ flowError }}
       </div>
       <template v-else-if="flow">
-        <div class="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
-          <div v-for="item in totalCards" :key="item.key" class="rounded-lg border border-line/70 bg-surface px-3 py-2">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ item.label }}</p>
-            <p class="mt-1 font-mono text-sm font-bold text-primary">{{ item.value }}</p>
+        <div class="mt-4">
+          <p class="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Resumen del turno") }}</p>
+          <div class="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+            <div v-for="item in totalCards" :key="item.key" class="rounded-lg border border-line bg-surface px-4 py-2.5">
+              <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">{{ item.label }}</p>
+              <p class="mt-1 font-mono text-base font-bold text-primary">{{ item.value }}</p>
+            </div>
           </div>
         </div>
 
-        <div class="mt-3 overflow-hidden rounded-lg border border-line bg-surface">
-          <BaseTable
-            embedded
-            :columns="flowColumns"
-            :data="flowRows"
-            row-key="__row"
-            min-width="min-w-[760px]"
-            :empty-text="$tv('No hay movimientos en este turno')"
-          >
-            <template #cell-usd="{ row }">
-              <span class="font-mono tabular-nums" :class="Number(row.usd) < 0 ? 'text-danger' : ''">
-                {{ formatMoney(row.usd) }}
-              </span>
-            </template>
-            <template #cell-bs="{ row }">
-              <span class="font-mono tabular-nums" :class="Number(row.bs) < 0 ? 'text-danger' : ''">
-                {{ formatBsAmount(row.bs) }}
-              </span>
-            </template>
-          </BaseTable>
+        <div class="mt-4">
+          <div class="mb-2 flex items-center justify-between">
+            <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Movimientos") }}</p>
+            <p class="text-[11px] text-muted">{{ flowRows.length }} {{ $tv("registros") }}</p>
+          </div>
+          <div class="overflow-hidden rounded-lg border border-line bg-surface">
+            <BaseTable
+              embedded
+              :columns="flowColumns"
+              :data="flowRows"
+              row-key="__row"
+              min-width="min-w-[860px]"
+              :empty-text="$tv('No hay movimientos en este turno')"
+            >
+              <template #cell-type_label="{ row }">
+                <span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="typeTone(row.type)">
+                  {{ row.type_label }}
+                </span>
+              </template>
+              <template #cell-detail="{ row }">
+                <div class="min-w-0">
+                  <p class="truncate text-xs font-semibold text-primary">{{ row.detail_main }}</p>
+                  <p v-if="row.detail_extra" class="truncate text-[11px] text-muted">{{ row.detail_extra }}</p>
+                </div>
+              </template>
+              <template #cell-usd="{ row }">
+                <span class="font-mono tabular-nums font-semibold" :class="Number(row.usd) < 0 ? 'text-danger' : ''">
+                  {{ formatMoney(row.usd) }}
+                </span>
+              </template>
+              <template #cell-bs="{ row }">
+                <span class="font-mono tabular-nums font-semibold" :class="Number(row.bs) < 0 ? 'text-danger' : ''">
+                  {{ formatBsAmount(row.bs) }}
+                </span>
+              </template>
+            </BaseTable>
+          </div>
         </div>
-
-        <p class="mt-2 text-right text-[11px] text-muted">
-          {{ $tv("Tasa BCV") }}: <span class="font-mono font-bold text-primary">{{ formatNumber(flow.rate) }}</span>
-        </p>
       </template>
     </div>
   </section>
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { Printer } from "lucide-vue-next";
 import BaseTable from "../ui/BaseTable.vue";
 import BaseDateRange from "../ui/BaseDateRange.vue";
@@ -147,6 +184,7 @@ const flow = ref(null);
 const flowLoading = ref(false);
 const flowError = ref("");
 const printing = ref(false);
+const detailRef = ref(null);
 
 function todayIso() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
@@ -161,6 +199,13 @@ function setToday() {
   endDate.value = todayIso();
   loadHistory();
 }
+function shortDate(value) {
+  if (!value) return "—";
+  const [datePart, timePart = ""] = String(value).split(" ");
+  const parts = datePart.split("-");
+  if (parts.length !== 3) return value;
+  return `${parts[2]}/${parts[1]}/${parts[0].slice(2)} ${timePart.slice(0, 5)}`.trim();
+}
 
 const rows = computed(() =>
   rowsRaw.value.map((row) => ({
@@ -172,9 +217,10 @@ const columns = computed(() => {
   void currentLang.value;
   return [
     { key: "id", label: localize("Turno"), kind: "code" },
+    { key: "operator", label: localize("Cajero"), kind: "text" },
     { key: "status", label: localize("Estado"), kind: "text" },
-    { key: "opened_at", label: localize("Apertura"), kind: "date" },
-    { key: "closed_at", label: localize("Cierre"), kind: "date" },
+    { key: "opened_at", label: localize("Apertura"), kind: "text" },
+    { key: "closed_at", label: localize("Cierre"), kind: "text" },
     { key: "total_revenue_usd", label: localize("Ventas (USD)"), kind: "money", align: "right" },
     { key: "difference_usd", label: localize("Diferencia"), kind: "money", align: "right" },
     { key: "flow", label: "", kind: "text", align: "right" },
@@ -182,6 +228,9 @@ const columns = computed(() => {
 });
 
 const isRowActive = (row) => String(row?.id ?? "") === String(selectedId.value ?? "");
+const selectedCashier = computed(
+  () => selectedRow.value?.operator || selectedRow.value?.opened_by || selectedRow.value?.closed_by || "—",
+);
 const totalCards = computed(() => {
   const totals = flow.value?.totals || {};
   return [
@@ -191,15 +240,19 @@ const totalCards = computed(() => {
     { key: "refunds", label: localize("Devoluciones"), value: formatMoney(totals.refunds_usd) },
     { key: "cash_in", label: localize("Entradas de efectivo"), value: formatMoney(totals.cash_in_usd) },
     { key: "cash_out", label: localize("Salidas de efectivo"), value: formatMoney(totals.cash_out_usd) },
-    { key: "rate", label: localize("Tasa BCV"), value: formatNumber(flow.value?.rate) },
   ];
 });
 const flowRows = computed(() =>
-  (flow.value?.rows || []).map((row, index) => ({
-    ...row,
-    __row: `${row.sort}-${index}`,
-    type_label: typeLabel(row.type),
-  })),
+  (flow.value?.rows || []).map((row, index) => {
+    const parts = detailParts(row.detail);
+    return {
+      ...row,
+      __row: `${row.sort}-${index}`,
+      type_label: typeLabel(row.type),
+      detail_main: parts.main,
+      detail_extra: parts.extra,
+    };
+  }),
 );
 const flowColumns = computed(() => {
   void currentLang.value;
@@ -207,7 +260,7 @@ const flowColumns = computed(() => {
     { key: "time", label: localize("Hora"), kind: "text" },
     { key: "type_label", label: localize("Tipo"), kind: "text" },
     { key: "reference", label: localize("Referencia"), kind: "code" },
-    { key: "detail", label: localize("Detalle del movimiento"), kind: "text" },
+    { key: "detail", label: localize("Concepto"), kind: "text" },
     { key: "usd", label: "USD", kind: "money", align: "right" },
     { key: "bs", label: "Bs", kind: "money", align: "right" },
   ];
@@ -223,6 +276,27 @@ const TYPE_KEYS = {
 };
 function typeLabel(type) {
   return localize(TYPE_KEYS[type] || type);
+}
+function typeTone(type) {
+  return {
+    VENTA: "bg-success/10 text-success",
+    DEVOLUCION: "bg-danger/10 text-danger",
+    COBRO: "bg-accent/10 text-accent",
+    GASTO: "bg-warning/10 text-warning",
+    ENTRADA: "bg-accent/10 text-accent",
+    SALIDA: "bg-danger/10 text-danger",
+    APERTURA: "bg-surface-raised text-muted",
+  }[type] || "bg-surface-raised text-muted";
+}
+function detailParts(value) {
+  const normalized = String(value || "")
+    .replace(/Consumidor final|Cliente General/gi, "Cliente general")
+    .trim();
+  const [main, ...rest] = normalized.split(" · ");
+  return {
+    main: main || "—",
+    extra: rest.join(" · "),
+  };
 }
 
 async function loadHistory() {
@@ -267,6 +341,8 @@ async function openFlow(row) {
     flowError.value = e.message || "No se pudo cargar el flujo";
   } finally {
     flowLoading.value = false;
+    await nextTick();
+    detailRef.value?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 }
 

@@ -26,15 +26,15 @@
         </div>
         <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.ordersToday }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.ordersToday }}</p>
             <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ todayStats.count }}</p>
           </div>
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.avgTicket }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.avgTicket }}</p>
             <p class="mt-0.5 font-mono text-lg font-black text-white/90">{{ formatMoney(averageTicket) }}</p>
           </div>
           <div>
-            <p class="text-[9px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.receivable }}</p>
             <p class="mt-0.5 font-mono text-lg font-black" :class="todayStats.receivable ? 'text-warning' : 'text-white/90'">{{ formatMoney(todayStats.receivable || 0) }}</p>
           </div>
         </div>
@@ -125,7 +125,7 @@
                 <h3 class="font-bold text-sm text-primary truncate">{{ order.clientName || labels.generalClient }}</h3>
                 <div class="flex items-center gap-2 mt-0.5">
                   <p class="text-[10px] text-muted font-mono">{{ order.time }}</p>
-                  <span class="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
+                  <span class="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase" :class="{
                       'bg-success/10 text-success': (order.payment_status || order.paymentStatus) === 'PAID',
                       'bg-danger/10 text-danger': (order.payment_status || order.paymentStatus) === 'UNPAID',
                       'bg-warning/10 text-warning': (order.payment_status || order.paymentStatus) === 'PARTIAL',
@@ -135,9 +135,12 @@
                 </div>
               </div>
               <div class="text-right shrink-0">
-                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ formatMoney(order.totalUsd, { withSymbol: false }) }}</p>
+                <p class="font-black text-base font-mono tabular-nums" :class="order.status === 'REFUNDED' ? 'text-danger line-through opacity-60' : 'text-accent'">${{ formatMoney(order.status === 'REFUNDED' ? order.totalUsd : netOrderTotal(order), { withSymbol: false }) }}</p>
+                <p v-if="refundedAmount(order) > 0" class="text-[10px] text-warning font-bold mt-0.5">
+                  {{ $tv("Devuelto") }}: ${{ formatMoney(refundedAmount(order), { withSymbol: false }) }}
+                </p>
                 <p v-if="(order.payment_status || order.paymentStatus) !== 'PAID'" class="text-[10px] text-danger font-bold mt-0.5">
-                  {{ labels.owed }}: ${{ formatMoney(order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0), { withSymbol: false }) }}
+                  {{ labels.owed }}: ${{ formatMoney(Math.max(0, order.totalUsd - (order.paid_amount_usd || order.paidAmountUsd || 0) - refundedAmount(order)), { withSymbol: false }) }}
                 </p>
                 <span class="text-[10px] text-muted mt-1 inline-block">{{ order.paymentMethod }}</span>
               </div>
@@ -219,7 +222,7 @@
                     <tr v-for="item in selectedOrder.items" :key="item.oem" class="border-b border-line text-xs">
                       <td class=" pr-2">
                         <p class="font-bold text-primary">{{ item.name }}</p>
-                        <p class="text-[9px] text-muted font-mono">{{ item.oem }}</p>
+                        <p class="text-[10px] text-muted font-mono">{{ item.oem }}</p>
                       </td>
                       <td class=" text-center text-secondary">{{ item.quantity }}</td>
                       <td class=" text-right font-bold text-primary">{{ formatMoney(item.amount ?? item.price * item.quantity) }}</td>
@@ -230,13 +233,15 @@
               <div class="border-t border-line-strong pt-2 text-xs space-y-1">
                 <div class="flex justify-between text-secondary"><span>{{ $tv("Base") }}:</span> <span>{{ formatMoney(selectedOrder.baseAmountUsd) }}</span></div>
                 <div class="flex justify-between text-secondary" v-if="selectedOrder.taxAmountUsd > 0"><span>{{ $tv("IVA") }}:</span> <span>{{ formatMoney(selectedOrder.taxAmountUsd) }}</span></div>
-                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
+                <div v-if="refundedAmount(selectedOrder) > 0" class="flex justify-between text-muted"><span>{{ $tv("Bruto") }}:</span> <span>{{ formatMoney(selectedOrder.totalUsd) }}</span></div>
+                <div class="flex justify-between font-black text-base mt-2 pt-2 border-t border-line-strong"><span>{{ $tv("Total USD:") }}</span> <span>{{ formatMoney(netOrderTotal(selectedOrder)) }}</span></div>
+                <div v-if="refundedAmount(selectedOrder) > 0" class="flex justify-between font-bold text-warning"><span>{{ $tv("Devuelto") }}:</span> <span>-{{ formatMoney(refundedAmount(selectedOrder)) }}</span></div>
                 <div class="flex justify-between text-muted"><span>{{ $tv("Total Bs:") }}</span> <span>{{ formatBsAmount(totalBs) }}</span></div>
 
                 <div class="flex justify-between font-bold mt-2 text-success"><span>{{ $tv("Pagado") }}:</span> <span>{{ formatMoney(selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) }}</span></div>
                 <div class="flex justify-between font-bold text-danger" v-if="(selectedOrder.payment_status || selectedOrder.paymentStatus) !== 'PAID'">
                   <span>{{ $tv("Deuda pendiente:") }}</span>
-                  <span>{{ formatMoney(selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0)) }}</span>
+                  <span>{{ formatMoney(Math.max(0, selectedOrder.totalUsd - (selectedOrder.paid_amount_usd || selectedOrder.paidAmountUsd || 0) - refundedAmount(selectedOrder))) }}</span>
                 </div>
               </div>
               <!-- 底部附加信息，填满视觉空白 -->
@@ -256,7 +261,7 @@
               </div>
 
               <div class="mt-6 text-center text-[10px] text-muted font-bold"> {{ $tv('¡Gracias por su compra!') }} </div>
-              <div class="mt-1 text-center text-[8px] text-muted">
+              <div class="mt-1 text-center text-[10px] text-muted">
                 {{ $tv('Generado por TOS ERP') }}
               </div>
             </div>
@@ -293,6 +298,7 @@ import BaseDateRange from "../components/ui/BaseDateRange.vue";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
+import { veAddDays, veDateKey, veMonthStart } from "../utils/veDate";
 
 const { showToast } = useNotifications();
 const { lang } = useI18n();
@@ -303,7 +309,7 @@ const labels = localizeReactive({
   avgTicket: "Ticket prom.", receivable: "Por cobrar",
   searchPlaceholder: "Buscar pedido o cliente...", tabAll: "Todos", tabUnpaid: "Por Cobrar", tabPartial: "Parcial", tabPaid: "Pagados",
   period: "Período", presetToday: "Hoy", presetYesterday: "Ayer", preset7Days: "7 días", presetMonth: "Este mes", presetAll: "Todos",
-  from: "Desde", to: "Hasta", empty: "No se encontraron ventas", generalClient: "Consumidor final",
+  from: "Desde", to: "Hasta", empty: "No se encontraron ventas", generalClient: "Cliente general",
   owed: "Debe", items: "artículos", detailTitle: "Detalle de la Venta", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
@@ -327,10 +333,19 @@ const receiptRef = ref(null);
 const company = ref({ name: "TOS ERP", rif: "", address: "", phone: "", email: "" });
 const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.rif}` : "", company.value.address].filter(Boolean).join(" · "));
 const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
+const refundedAmount = (order) =>
+  Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
+const netOrderTotal = (order) =>
+  Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - refundedAmount(order));
+
 const totalBs = computed(() => {
   const o = selectedOrder.value;
   if (!o) return 0;
-  return Number(o.totalBs ?? o.total_bs ?? 0) || Number(o.totalUsd) * Number(o.bcvRate || 0);
+  const net = netOrderTotal(o);
+  const explicit = Number(o.totalBs ?? o.total_bs ?? 0);
+  const gross = Number(o.totalUsd || 0);
+  if (explicit > 0 && gross > 0) return explicit * net / gross;
+  return net * Number(o.bcvRate || o.bcv_rate || 0);
 });
 const isDownloading = ref(false);
 const isDownloadingPdf = ref(false);
@@ -343,28 +358,18 @@ const translatePaymentStatus = (status) => {
 };
 
 // ====== 分页加载 ======
-const dateKey = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
 const presetRange = (key) => {
-  const today = new Date();
-  if (key === "today") return { start: dateKey(today), end: dateKey(today) };
+  const today = veDateKey();
+  if (key === "today") return { start: today, end: today };
   if (key === "yesterday") {
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    return { start: dateKey(yesterday), end: dateKey(yesterday) };
+    const yesterday = veAddDays(today, -1);
+    return { start: yesterday, end: yesterday };
   }
   if (key === "7d") {
-    const start = new Date(today);
-    start.setDate(start.getDate() - 6);
-    return { start: dateKey(start), end: dateKey(today) };
+    return { start: veAddDays(today, -6), end: today };
   }
   if (key === "month") {
-    const start = new Date(today.getFullYear(), today.getMonth(), 1);
-    return { start: dateKey(start), end: dateKey(today) };
+    return { start: veMonthStart(today), end: today };
   }
   return { start: "", end: "" };
 };

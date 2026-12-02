@@ -31,7 +31,8 @@ def _num(value) -> float:
 def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
     """返回 {rows, totals, rate}。金额同时给出 USD 与 Bs，退款/开支为负数。"""
     rate = float(getattr(shift, "bcv_rate_snapshot", 0) or 0)
-    if rate <= 0:
+    # 营业中的班次必须跟当前有效汇率走，避免开班时旧快照把当日流水按错误汇率折算。
+    if rate <= 0 or getattr(shift, "status", "") == "OPEN":
         rate = float(fx.get_effective_rate().rate)
 
     rows = []
@@ -48,6 +49,7 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
                 "type": "APERTURA",
                 "reference": f"Turno #{shift.id}",
                 "detail": "Fondo inicial",
+                "operator": shift.operator,
                 "usd": _num(shift.opening_float_usd),
                 "bs": _num(shift.opening_float_bs),
             }
@@ -60,13 +62,17 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
     ).all()
     for order in orders:
         time_text, sort_key = _display(order.created_at)
+        client_name = (order.client_name or "").strip()
+        if client_name.casefold() in {"consumidor final", "cliente general"}:
+            client_name = "Cliente general"
         rows.append(
             {
                 "time": time_text,
                 "sort": sort_key,
                 "type": "VENTA",
                 "reference": order.order_no,
-                "detail": f"{order.client_name or 'Consumidor final'} · {order.payment_method or '-'}",
+                "detail": f"{client_name or 'Cliente general'} · {order.payment_method or '-'}",
+                "operator": order.operator or shift.operator,
                 "usd": _num(order.total_usd),
                 "bs": _num(order.total_bs),
             }
@@ -86,6 +92,7 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
                 "type": "DEVOLUCION",
                 "reference": getattr(order, "order_no", f"#{refund.order_id}"),
                 "detail": "Reembolso al cliente",
+                "operator": getattr(order, "operator", "") or shift.operator,
                 "usd": -_num(refund.returned_paid_usd),
                 "bs": -_num(refund.returned_paid_usd) * order_rate,
             }
@@ -105,6 +112,7 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
                 "type": "COBRO",
                 "reference": payment.client_name or "",
                 "detail": f"{payment.payment_method or '-'} · {original_amount:,.2f} {original_currency}",
+                "operator": shift.operator,
                 "usd": _num(payment.amount_usd),
                 "bs": original_amount if original_currency in ("BS", "VES") else 0,
             }
@@ -125,6 +133,7 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
                 "type": "GASTO",
                 "reference": expense.category or "",
                 "detail": expense.description or expense.category or "",
+                "operator": expense.created_by or shift.operator,
                 "usd": -amount if is_usd else -amount / expense_rate,
                 "bs": 0 if is_usd else -amount,
             }
@@ -145,6 +154,7 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
                 "type": "ENTRADA" if sign > 0 else "SALIDA",
                 "reference": movement.reference or movement.created_by or "",
                 "detail": movement.notes or "Movimiento de efectivo",
+                "operator": movement.created_by or shift.operator,
                 "usd": 0 if is_bs else sign * amount,
                 "bs": sign * amount if is_bs else 0,
             }

@@ -90,6 +90,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": 'IGTF 金额不能为负数',
         "en": 'IGTF amount cannot be negative',
     },
+    'IGTF_MISMATCH': {
+        "es": 'IGTF no coincide con el cálculo del servidor: esperado {expected} USD',
+        "zh": 'IGTF 与服务端计算不一致：应为 {expected} USD',
+        "en": 'IGTF does not match server calculation: expected USD {expected}',
+    },
     'IGTF_EXCEEDED': {
         "es": 'El monto IGTF excede el máximo (hasta ${max_igtf:.2f})',
         "zh": 'IGTF 金额超过上限（最多 ${max_igtf:.2f}）',
@@ -154,6 +159,36 @@ MESSAGES: dict[str, dict[str, str]] = {
         "es": 'El perfil del cliente ya no existe, reembolso cancelado',
         "zh": '客户档案已不存在，退款已取消',
         "en": 'Client profile no longer exists, refund cancelled',
+    },
+    'REFUND_METHOD_INVALID': {
+        "es": 'Método de reembolso no válido',
+        "zh": '退款渠道无效',
+        "en": 'Invalid refund method',
+    },
+    'REFUND_ITEM_INVALID': {
+        "es": 'La línea seleccionada no pertenece a este pedido',
+        "zh": '所选退货行不属于该订单',
+        "en": 'Selected refund line does not belong to this order',
+    },
+    'REFUND_ITEM_DUPLICATED': {
+        "es": 'La misma línea fue seleccionada dos veces',
+        "zh": '同一退货行被重复选择',
+        "en": 'The same refund line was selected twice',
+    },
+    'REFUND_QTY_INVALID': {
+        "es": 'La cantidad a devolver debe ser mayor que cero',
+        "zh": '退货数量必须大于零',
+        "en": 'Refund quantity must be greater than zero',
+    },
+    'REFUND_QTY_EXCEEDED': {
+        "es": 'La cantidad de {name} supera lo pendiente ({remaining})',
+        "zh": '{name} 的退货数量超过剩余可退数量（{remaining}）',
+        "en": 'Refund quantity for {name} exceeds remaining ({remaining})',
+    },
+    'REFUND_NOTHING_SELECTED': {
+        "es": 'Seleccione al menos una línea o cantidad para devolver',
+        "zh": '请至少选择一行或一个退货数量',
+        "en": 'Select at least one line or quantity to refund',
     },
     'HELD_ORDER_EMPTY': {
         "es": 'El pedido en espera no puede estar vacío',
@@ -279,6 +314,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "es": 'Código [{oem}] tiene múltiples marcas, no se puede determinar qué fila revertir; separe el archivo de producto',
         "zh": '编码 [{oem}] 有多个品牌，无法确定回滚行；请拆分商品档案',
         "en": 'Code [{oem}] has multiple brands, cannot determine which row to rollback; split product file',
+    },
+    'TX_ROLLBACK_INSUFFICIENT_STOCK': {
+        "es": 'No se puede eliminar esta entrada: stock actual ${stock}, movimiento ${qty}. El stock quedaría negativo.',
+        "zh": '无法删除该入库流水：当前库存 ${stock}，流水数量 ${qty}，删除后库存会变负。',
+        "en": 'Cannot delete this inbound movement: current stock ${stock}, movement ${qty}; stock would go negative.',
     },
     'SUPPLIER_NAME_EXISTS': {
         "es": 'El nombre del proveedor ya existe',
@@ -726,9 +766,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Purchase price exceeds the allowed range. Administrator password required.',
     },
     'POS_REFUND_REQUIRES_ADMIN': {
-        "es": 'Devolución de ${amount} supera el límite de ${threshold}. Se requiere contraseña de administrador.',
-        "zh": '退款金额 ${amount} 超过 ${threshold} 的授权线，需要管理员密码。',
-        "en": 'Refund ${amount} exceeds the ${threshold} approval threshold. Administrator password required.',
+        "es": 'Toda devolución requiere la contraseña de un administrador.',
+        "zh": '所有退单都需要管理员密码授权。',
+        "en": 'Every refund requires an administrator password.',
     },
     'POS_BELOW_COST_REQUIRES_APPROVAL': {
         "es": 'Hay productos vendidos por debajo del costo. Se requiere autorización de un gerente o administrador.',

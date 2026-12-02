@@ -29,6 +29,8 @@ class LoginPayload(BaseModel):
 
 class ResetPasswordPayload(BaseModel):
     security_pin: str
+    username: Optional[str] = None
+    new_password: Optional[str] = None
 
 
 class CreateStaffPayload(BaseModel):
@@ -73,6 +75,8 @@ class ClientPaymentPayload(BaseModel):
     notes: Optional[str] = ""
     target_order_id: Optional[int] = None
     splits: Optional[List[PaymentSplitItem]] = None  # 🌟 接收混合支付明细
+    # 幂等键：前端打开一次还款表单生成一次，重试复用
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 # ──────────────────────────── 采购收货 ────────────────────────────
 class PurchaseItemPayload(BaseModel):
@@ -110,6 +114,8 @@ class ReceivePurchaseOrderRequest(BaseModel):
     # 采购价异常：前端确认后传 true；超过管理员红线时还需 approval_pin。
     confirm_price_anomaly: bool = False
     approval_pin: Optional[str] = Field(default=None, max_length=100)
+    # 幂等键：一次收货表单生成一次，网络重试复用
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 
 # ──────────────────────────── 供应商付款 ────────────────────────────
@@ -139,6 +145,12 @@ class POSOrderCreatePayload(BaseModel):
     payment_method: str = "Cash_USD"
     # Detal = 零售现结；Mayor = 批发，可赊账/账期。默认 Detal，防止老客户端绕过门禁。
     sale_mode: Literal["detal", "mayor"] = "detal"
+    # 归属台账：不传时按 document_kind/sale_mode 推导；税控正单强制 fiscal。
+    sales_channel: Optional[Literal["detal", "mayor", "fiscal"]] = None
+    # 单据性质：内部销售单（默认）或税控正单。第一刀只落语义，不接真机协议。
+    document_kind: Literal["INTERNAL_SALE", "FISCAL_INVOICE"] = "INTERNAL_SALE"
+    # 内部销售时客户要求“以后补开正单”，进待开票队列。
+    invoice_requested: bool = False
     payment_reference: Optional[str] = ""
     payment_splits: Optional[dict] = None  # 各渠道实收金额；未提供时兼容旧客户端的全额实收
     # 前端算好 IGTF 传过来，后端只做上限校验，不再写死 3%
@@ -158,12 +170,24 @@ class POSOrderCreatePayload(BaseModel):
     delivery_date: Optional[str] = Field(default=None, max_length=20)   # YYYY-MM-DD
     delivery_address: Optional[str] = Field(default=None, max_length=300)
     client_ref: Optional[str] = Field(default=None, max_length=100)     # 客户订单号/PO
+    client_rif: Optional[str] = Field(default=None, max_length=50)      # 税控正单客户 RIF
     items: List[POSItemPayload]
 
 
+class RefundItemSelection(BaseModel):
+    order_item_id: int
+    quantity: int = Field(gt=0)
+
+
 class RefundPayload(BaseModel):
-    # 高额退款时，店长必须输入管理员密码；管理员本人操作可留空。
+    # 非管理员退款必须输入管理员密码；管理员本人操作可留空。
     approval_pin: Optional[str] = Field(default=None, max_length=100)
+    refund_method: Optional[str] = Field(default=None, max_length=50)
+    refund_reference: Optional[str] = Field(default=None, max_length=100)
+    # 幂等键：一次退款确认生成一次，网络重试复用
+    request_id: Optional[str] = Field(default=None, max_length=64)
+    # 不传 = 整单剩余全退；传入则按订单行数量部分退。
+    items: Optional[List[RefundItemSelection]] = None
 
 
 class HeldOrderCreatePayload(BaseModel):
@@ -172,6 +196,7 @@ class HeldOrderCreatePayload(BaseModel):
     client_name: str = "Cliente General"
     payment_method: str = "Cash_USD"
     sale_mode: Literal["detal", "mayor"] = "detal"
+    sales_channel: Optional[Literal["detal", "mayor", "fiscal"]] = None
     items: List[POSItemPayload] = Field(min_length=1)
 
 
@@ -259,12 +284,17 @@ class ShiftClosePayload(BaseModel):
 
 
 class DailyCashClosePayload(BaseModel):
-    """极简每日关账：只盘钱箱里的美元和玻利瓦尔现金。"""
+    """每日关账：盘点 POS 的四个收款渠道（电子渠道也按实际到账核对）。"""
 
     actual_cash_usd: NonNegativeMoney = Decimal("0.00")
     actual_cash_bs: NonNegativeMoney = Decimal("0.00")
+    actual_card_pos: Optional[NonNegativeMoney] = None
+    actual_pago_movil: Optional[NonNegativeMoney] = None
     difference_reason: str = ""
     notes: str = ""
+    # 无 shift:manage 权限时，用管理员密码或员工条码授权关账。
+    authorization: str = ""
+    auth_mode: str = ""
 
 
 class CashRegisterCreatePayload(BaseModel):

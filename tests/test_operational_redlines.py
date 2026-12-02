@@ -37,8 +37,15 @@ def test_high_value_refund_requires_admin_password(session: Session):
     assert assert_refund_redline(session, _order(150.0), _manager(), "AdminPass1!") == "qa_admin"
 
 
-def test_small_refund_does_not_require_admin(session: Session):
-    assert assert_refund_redline(session, _order(50.0), _manager(), None) is None
+def test_small_refund_also_requires_admin_password(session: Session):
+    session.add(AdminUser(username="qa_admin", password_hash=hash_password("AdminPass1!"), role="super_admin"))
+    session.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        assert_refund_redline(session, _order(50.0), _manager(), None)
+    assert exc.value.status_code == 403
+
+    assert assert_refund_redline(session, _order(50.0), _manager(), "AdminPass1!") == "qa_admin"
 
 
 def test_admin_can_refund_high_value_without_second_password(session: Session):

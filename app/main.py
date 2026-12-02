@@ -32,13 +32,14 @@ from app.config import (
 )
 from app.database import get_session, init_db
 from app.db_migrate import make_alembic_config, upgrade_to_head
-from app.deps import get_current_actor
+from app.deps import get_current_actor, has_permission
 from app.models import AdminUser, Product
 from app.routers import (
     audit_logs,
     auth,
     clients,
     exports,
+    fiscal,
     parts,
     pos,
     purchase_orders,
@@ -52,7 +53,7 @@ from app.routers import (
     license as license_router,
 )
 from app.security import hash_password, verify_password
-from app.startup_checks import config_warnings, report
+from app.startup_checks import config_advisories, config_warnings, report
 from app.services import license_state
 from app.routers import employees
 from app.routers import expenses
@@ -106,6 +107,7 @@ def bootstrap() -> None:
     print(f"🎯 数据库: {database.engine.url.render_as_string(hide_password=True)}")
 
     warnings = config_warnings()
+    advisories = config_advisories()
     weak_admin_pwd = ""
 
     with Session(database.engine) as session:
@@ -148,7 +150,7 @@ def bootstrap() -> None:
                 )
 
     cleanup_old_backups(retention_days=30)
-    report(warnings)
+    report(warnings, advisories)
 
 
 @asynccontextmanager
@@ -240,6 +242,7 @@ READ_ONLY_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 READ_ONLY_ALLOWLIST = {
     "/api/auth/login",
     "/api/auth/password",
+    "/api/auth/reset-admin",  # 忘记密码是恢复入口，只读期也必须可用
     "/api/license/activate",
     "/api/backup/trigger",  # 备份是数据安全动作，不算业务写入
 }
@@ -280,6 +283,26 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 # 商品图片需要能被 <img> 直接加载，保持公开；PDF/备份等文档必须带 Bearer token。
 PUBLIC_UPLOAD_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
+# 已知敏感 PDF：光有登录态不够，必须拥有对应业务权限。
+SENSITIVE_UPLOAD_PERMISSIONS = (
+    ("payslip80", ("payroll:view",)),
+    ("payslip", ("payroll:view",)),
+    ("payroll", ("payroll:view",)),
+    ("quotation", ("quotations:export",)),
+    ("order", ("sales:history_all",)),
+    ("cierre_diario", ("shift:report", "shift:manage")),
+    ("cierre_z", ("shift:report", "shift:manage")),
+    ("flujo_z", ("shift:report", "shift:manage")),
+)
+
+
+def _required_upload_permissions(filename: str) -> tuple[str, ...]:
+    stem = Path(filename).stem.lower()
+    for prefix, permissions in SENSITIVE_UPLOAD_PERMISSIONS:
+        if stem == prefix or stem.startswith(f"{prefix}_"):
+            return permissions
+    return ()
+
 
 @app.get("/uploads/{filename}")
 def serve_upload(
@@ -292,7 +315,10 @@ def serve_upload(
         raise HTTPException(status_code=404, detail="Not Found")
     extension = Path(filename).suffix.lower()
     if extension not in PUBLIC_UPLOAD_EXTENSIONS:
-        get_current_actor(authorization=authorization, session=session)
+        actor = get_current_actor(authorization=authorization, session=session)
+        required = _required_upload_permissions(filename)
+        if required and not any(has_permission(actor, permission) for permission in required):
+            raise HTTPException(status_code=403, detail="FORBIDDEN_UPLOAD")
 
     upload_root = Path(UPLOAD_DIR).resolve()
     file_path = (upload_root / filename).resolve()
@@ -300,7 +326,11 @@ def serve_upload(
         raise HTTPException(status_code=404, detail="Not Found")
 
     media_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
-    return FileResponse(file_path, media_type=media_type)
+    response = FileResponse(file_path, media_type=media_type)
+    if extension not in PUBLIC_UPLOAD_EXTENSIONS:
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+    return response
 
 # 路由注册
 app.include_router(parts.router)
@@ -319,6 +349,7 @@ app.include_router(auth.router)
 app.include_router(audit_logs.router)
 app.include_router(purchase_orders.router)
 app.include_router(pos.router)
+app.include_router(fiscal.router)
 app.include_router(settings.router)
 app.include_router(employees.router)
 app.include_router(expenses.router)
@@ -353,12 +384,12 @@ async def catch_exceptions_middleware(request: Request, call_next):
             headers["Access-Control-Allow-Credentials"] = "true"
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"detail": str(e)},
+            content={"detail": t("INTERNAL_ERROR"), "code": "INTERNAL_ERROR"},
             headers=headers,
         )
 
 # ====== 🌟 Phase 2.1 语言上下文中间件 ======
-from app.i18n import normalize_lang, set_lang, reset_lang
+from app.i18n import normalize_lang, set_lang, reset_lang, t
 
 @app.middleware("http")
 async def language_context_middleware(request: Request, call_next):

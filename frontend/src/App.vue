@@ -34,7 +34,7 @@
           v-if="!isPosTab"
           class="h-16 bg-surface/30 backdrop-blur-md border-b border-line/20 px-4 md:px-6 xl:px-8 flex items-center justify-between shrink-0 z-40 transition-all"
         >
-          <div class="flex items-center space-x-4">
+          <div class="flex min-w-0 flex-1 items-center gap-4">
             <button
               @click="mobileMenuOpen = !mobileMenuOpen"
               class="md:hidden p-2 text-secondary hover:bg-accent/10 dark:bg-accent/20 rounded-xl transition-colors cursor-pointer"
@@ -55,29 +55,29 @@
               </svg>
             </button>
             <!-- 🚨 全局页面动态标题 -->
-            <div class="flex flex-col justify-center">
-              <h1 class="erp-page-title">
+            <div class="flex min-w-0 flex-col justify-center">
+              <h1 class="erp-page-title truncate">
                 {{ currentPageMeta.title }}
               </h1>
             </div>
           </div>
 
           <!-- 右上角模块与图标 -->
-          <div class="flex items-center gap-2 h-full">
+          <div class="flex shrink-0 items-center gap-2.5 h-full">
             <!-- 1. BCV 汇率：银行图标 + 数值 -->
             <div
-              class="hidden sm:flex h-8 items-center gap-2 rounded-lg border border-line/70 bg-surface px-2 shadow-2xs"
+              class="hidden xl:flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-sm"
               :title="$tv('Tasa BCV')"
             >
-              <span class="flex h-5 w-5 items-center justify-center rounded-md bg-accent/10 text-accent">
-                <Landmark :size="13" :stroke-width="2" />
+              <span class="flex h-6 w-6 items-center justify-center rounded-md bg-accent/10 text-accent">
+                <Landmark :size="15" :stroke-width="2" />
               </span>
-              <span class="text-[9px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
-              <span class="font-mono text-[12px] font-bold text-primary">{{ formattedBcvRate }}</span>
-              <span class="text-[8px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
+              <span class="text-[10px] font-bold uppercase tracking-[0.1em] text-muted">BCV</span>
+              <span class="font-mono text-[13px] font-bold text-primary">{{ formattedBcvRate }}</span>
+              <span class="text-[9px] font-bold uppercase tracking-[0.08em] text-muted">Bs/USD</span>
             </div>
 
-            <div class="h-4 w-px bg-line/50"></div>
+            <div class="hidden xl:block h-6 w-px bg-line/60"></div>
 
             <div class="flex items-center gap-2">
               <!-- 2. 语言切换 -->
@@ -86,13 +86,15 @@
               <ThemeSwitcher />
             </div>
 
-            <div class="h-4 w-px bg-line/50"></div>
+            <div class="hidden sm:block h-6 w-px bg-line/60"></div>
 
             <!-- 4. 用户头像与名称 -->
-            <div class="flex items-center gap-2">
+            <div
+              class="hidden min-[1180px]:flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-2 shadow-sm cursor-default"
+              :title="$tv('Nombre de usuario')"
+            >
               <div
-                class="relative flex items-center justify-center w-8 h-8 rounded-full bg-accent text-white font-semibold text-[11px] uppercase ring-1 ring-line/40 cursor-default"
-                :title="$tv('Nombre de usuario')"
+                class="relative flex items-center justify-center w-7 h-7 rounded-md bg-accent text-white font-black text-[11px] uppercase shrink-0"
               >
                 {{
                   currentUserObj?.username
@@ -103,9 +105,14 @@
                   class="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 bg-success ring-2 ring-surface rounded-full"
                 ></span>
               </div>
-              <span class="hidden sm:inline text-xs font-semibold text-primary cursor-default">{{
-                currentUserObj?.username
-              }}</span>
+              <div class="min-w-0 leading-tight">
+                <span class="block max-w-[110px] truncate text-[9px] font-extrabold uppercase tracking-wider text-muted">
+                  {{ currentRoleLabel }}
+                </span>
+                <span class="mt-0.5 block max-w-[110px] truncate text-xs font-bold text-primary">
+                  {{ currentUserObj?.username }}
+                </span>
+              </div>
             </div>
 
             <!-- 5. 退出登录按钮 -->
@@ -113,6 +120,7 @@
               variant="danger"
               size="sm"
               icon-only
+              class="!h-10 !w-10"
               :icon="LogOut"
               :tooltip="$tv('Cerrar Sesión')"
               @click="handleLogout"
@@ -139,7 +147,7 @@
         >
           <div class="w-full p-4 md:p-6 xl:p-8 pb-24 space-y-6">
           <DashboardView
-            v-if="activeTab === 'dashboard'"
+            v-if="activeTab === 'dashboard' && hasPermission('financial:view')"
             :stats="stats"
             :bcvRate="bcvRate"
             @navigate="(tab) => checkAndSwitchTab(tab)"
@@ -162,13 +170,14 @@
           />
           <AuditLogsView
             v-else-if="
-              activeTab === 'audit_logs' && hasPermission('users:manage')
+              activeTab === 'audit_logs' && canAccessAudit
             "
           />
           <CashRegisterView
             v-else-if="
               activeTab === 'cash_register' && canAccessCashRegister
             "
+            :can-close-cash="canCloseCash"
           />
 
           <ProductInventoryView
@@ -222,6 +231,26 @@
 
           
 
+          <FiscalCashierView
+            v-else-if="activeTab === 'fiscal' && canAccessTab('fiscal')"
+            :partsList="partsList"
+            :clientsList="clientsList"
+            :bcvRate="bcvRate"
+            :bcvRateMeta="bcvRateMeta"
+            :currentDateTime="currentDateTime"
+            :currentUser="currentUserObj"
+            :can-view-sales-history="canOpenSalesHistory"
+            :can-close-cash="canCloseCash"
+            @exit-pos="handleExitPos"
+            @refresh-clients="fetchClients"
+            @refresh="
+              fetchTransactions();
+              fetchParts();
+              fetchDashboardStats();
+              fetchClients();
+            "
+          />
+
           <PosView
             v-else-if="isPosTab && hasPermission('pos:access')"
             :mode="activeTab === 'pos_mayor' ? 'mayor' : 'detal'"
@@ -231,8 +260,13 @@
             :quoteClientId="quoteClientId"
             :quoteClientName="quoteClientName"
             :bcvRate="bcvRate"
+            :bcvRateMeta="bcvRateMeta"
             :currentDateTime="currentDateTime"
             :currentUser="currentUserObj"
+            :can-view-sales-history="canOpenSalesHistory"
+            :can-close-cash="canCloseCash"
+            :can-view-cash-close="canAccessCashRegister"
+            @switch-sale-mode="switchSaleMode"
             @add-to-cart="addToCart"
             @generate-quote="
               fetchTransactions();
@@ -244,6 +278,7 @@
             @clear-cart="cartItems = []"
             @refresh-clients="fetchClients"
           />
+
 
           <PayrollView
             v-else-if="activeTab === 'payroll' && hasPermission('payroll:view')"
@@ -507,15 +542,24 @@ const pageTitles = {
   parts: { title: 'Inventario' },
   procurement: { title: 'Compras' },
   clients: { title: 'Clientes' },
-  pos: { title: 'Detal' },
+  pos: { title: 'Ventas' },
   pos_mayor: { title: 'Mayor' },
+  fiscal: { title: 'Facturación' },
   cash_register: { title: 'Cierre de Caja' },
   audit_logs: { title: 'Auditoría' },
   backup: { title: 'Sistema' },
   payroll: { title: 'Nómina' },
   quotations: { title: 'Cotizaciones' }
 }
-const currentPageMeta = computed(() => localize(pageTitles[activeTab.value] || { title: 'TOS ERP' }));
+const currentPageMeta = computed(() => {
+  if (activeTab.value === "fiscal") {
+    return localize({ title: "Facturación" });
+  }
+  if ((activeTab.value === "pos" || activeTab.value === "pos_mayor") && fiscalModeEnabled.value) {
+    return localize({ title: "Presupuestos" });
+  }
+  return localize(pageTitles[activeTab.value] || { title: "TOS ERP" });
+});
 
 import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
@@ -536,12 +580,13 @@ import {
   watch,
 } from "vue";
 import { useTheme } from "./composables/useTheme";
+import { isMobileLayout } from "./utils/layout";
 
 useTheme();
 
-const isMobile = ref(window.innerWidth < 768);
+const isMobile = ref(isMobileLayout());
 const updateIsMobile = () => {
-  isMobile.value = window.innerWidth < 768;
+  isMobile.value = isMobileLayout();
 };
 onMounted(() => window.addEventListener("resize", updateIsMobile));
 onUnmounted(() => window.removeEventListener("resize", updateIsMobile));
@@ -587,6 +632,9 @@ const ClientsView = defineAsyncComponent(
   () => import("./components/ClientsView.vue"),
 );
 const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
+const FiscalCashierView = defineAsyncComponent(
+  () => import("./components/FiscalCashierView.vue"),
+);
 const BackupView = defineAsyncComponent(
   () => import("./components/BackupView.vue"),
 );
@@ -612,9 +660,10 @@ import { usePartActions } from "./composables/usePartActions";
 import { useClientActions } from "./composables/useClientActions";
 import { useAuth } from "./composables/useAuth";
 import { usePermissions } from "./composables/usePermissions";
+import { useFiscalMode } from "./composables/useFiscalMode";
 import { useNotifications } from "./composables/useNotifications";
 const { toastMessage, toastType , showToast} = useNotifications();
-import { useInventory } from "./composables/useInventory";
+import { useInventory, resetInventoryCaches } from "./composables/useInventory";
 import { usePosCart } from "./composables/usePosCart";
 import { useClock } from "./composables/useClock";
 import { useGallery } from "./composables/useGallery";
@@ -637,6 +686,7 @@ const targetQuote = ref(null);
 
 const {
   bcvRate,
+  bcvRateMeta,
   partsList,
   clientsList,
   transactionsList,
@@ -653,7 +703,21 @@ const {
   refreshAll,
 } = useInventory();
 
-const formattedBcvRate = computed(() => formatNumber(bcvRate.value || 0, 2));
+const formattedBcvRate = computed(() => formatNumber(bcvRate.value || 0, 4));
+
+const currentRoleLabel = computed(() => {
+  const role = currentUserObj?.role;
+  const labels = {
+    super_admin: localize("Superadministrador"),
+    admin: localize("Administrador"),
+    manager: localize("Manager"),
+    cashier: localize("Cashier"),
+    warehouse: localize("Warehouse"),
+    accountant: localize("Contador"),
+    staff: localize("Staff"),
+  };
+  return labels[role] || role || localize("Staff");
+});
 
 const {
   cartItems,
@@ -689,10 +753,15 @@ const {
 } = useAuth();
 
 const { hasPermission, getDefaultAllowedTab } = usePermissions();
+const { fiscalModeEnabled, loadFiscalMode } = useFiscalMode();
 
 const { isPluginEnabled } = usePlugins();
 const activeTab = ref(getDefaultAllowedTab());
 const isPosTab = computed(() => activeTab.value === "pos" || activeTab.value === "pos_mayor");
+const switchSaleMode = (mode) => {
+  if (mode === "mayor") activeTab.value = "pos_mayor";
+  else if (mode === "detal") activeTab.value = "pos";
+};
 const backupInitialTab = ref("");
 const payrollInitialTab = ref("");
 
@@ -707,15 +776,25 @@ const REPORT_PERMISSIONS = [
 const canAccessReports = computed(() =>
   REPORT_PERMISSIONS.some((permission) => hasPermission(permission)),
 );
+// Auditoría是超级管理员专属入口，不对 admin 及普通账号展示。
+const canAccessAudit = computed(
+  () => currentUserObj.value?.role === "super_admin",
+);
 
 // 代管钱箱也需要进入 Caja；不能要求账号同时拥有只读报表权限。
 const canAccessCashRegister = computed(
   () => hasPermission("shift:report") || hasPermission("shift:manage"),
 );
+// 查看 Cierre 与关账拆权：shift:report 只读，shift:manage 才能落账。
+const canCloseCash = computed(() => hasPermission("shift:manage"));
+// 历史入口只要求 pos:access；返回范围由后端按 sales:history_all 收口。
+const canOpenSalesHistory = computed(() => hasPermission("pos:access"));
 
 // 权限被管理员收紧后，当前页面若已无权访问，立即回落到默认允许页。
 const canAccessTab = (tab) => {
   switch (tab) {
+    case "dashboard":
+      return hasPermission("financial:view");
     case "financial":
       return (
         hasPermission("financial:view") &&
@@ -727,7 +806,7 @@ const canAccessTab = (tab) => {
     case "expenses":
       return hasPermission("financial:view");
     case "audit_logs":
-      return hasPermission("users:manage");
+      return canAccessAudit.value;
     case "cash_register":
       return canAccessCashRegister.value;
     case "parts":
@@ -741,6 +820,8 @@ const canAccessTab = (tab) => {
     case "pos":
     case "pos_mayor":
       return hasPermission("pos:access");
+    case "fiscal":
+      return fiscalModeEnabled.value && hasPermission("pos:access");
     case "quotations":
       return hasPermission("quotations:export");
     case "payroll":
@@ -1001,12 +1082,27 @@ const confirmDeleteQuotation = async () => {
 
 watch(isLoggedIn, (newVal) => {
   if (newVal) {
+    loadFiscalMode();
     activeTab.value = getDefaultAllowedTab();
     refreshAll();
   } else {
     activeTab.value = "dashboard";
   }
 });
+
+watch(fiscalModeEnabled, (enabled) => {
+  if (!enabled && activeTab.value === "fiscal") {
+    activeTab.value = "pos";
+  }
+});
+
+watch(
+  () => currentUserObj.value?.username,
+  (newName, oldName) => {
+    // 账号变化（退出或换号）时清空内存列表；IndexedDB 由 db.js 按账号隔离。
+    if (oldName && newName !== oldName) resetInventoryCaches();
+  },
+);
 
 watch(
   currentUserObj,
@@ -1073,6 +1169,7 @@ onMounted(async () => {
   window.addEventListener("keydown", handleGlobalKeydown);
   if (!isLoggedIn.value) return;
   if (await validateSession()) {
+    await loadFiscalMode();
     refreshAll();
   }
 });

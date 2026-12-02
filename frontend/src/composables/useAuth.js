@@ -55,6 +55,8 @@ const loginError = ref("");
 const resetMessage = ref("");
 const resetModalVisible = ref(false);
 const resetPinInput = ref("");
+const resetUsername = ref("admin");
+const resetNewPassword = ref("");
 const isSubmittingReset = ref(false);
 
 const SESSION_REFRESH_MS = 60_000;
@@ -216,6 +218,8 @@ export function useAuth() {
     loginError.value = "";
     resetMessage.value = "";
     resetPinInput.value = "";
+    resetUsername.value = "admin";
+    resetNewPassword.value = "";
     resetModalVisible.value = true;
   };
 
@@ -232,7 +236,11 @@ export function useAuth() {
     try {
       const res = await apiFetch("/api/auth/reset-admin", {
         method: "POST",
-        body: JSON.stringify({ security_pin: resetPinInput.value }),
+        body: JSON.stringify({
+          security_pin: resetPinInput.value,
+          username: resetUsername.value.trim() || "admin",
+          ...(resetNewPassword.value ? { new_password: resetNewPassword.value } : {}),
+        }),
       });
       if (res.ok) {
         resetMessage.value = translate("resetSuccess");
@@ -266,6 +274,8 @@ export function useAuth() {
     resetMessage,
     resetModalVisible,
     resetPinInput,
+    resetUsername,
+    resetNewPassword,
     isSubmittingReset,
     handleLogin,
     handleLogout,

@@ -19,6 +19,7 @@ from app.models import (
     PayrollPeriod,
 )
 from app.services.margin import markup_pct
+from app.services.order_money import order_collected_expr
 from app.services.payroll_dedupe import legacy_expense_covered, posted_cost_ranges
 
 
@@ -26,6 +27,8 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
     """按委内瑞拉业务日区间计算唯一口径的利润汇总。
 
     - revenue_net：订单 base_amount_usd（不含 IVA / IGTF）
+    - collected：订单实际已收（paid_amount_usd，老单按实收/PAID 回退）
+    - avg_ticket：revenue_net / 订单数，不把未收到的赊账算作客单实收
     - gross_profit：revenue_net - 销货成本
     - operating_expenses：非工资类日常支出
     - payroll：已入账工资成本 + 未被工资期间覆盖的历史工资支出
@@ -41,7 +44,7 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
             func.coalesce(func.sum(Order.base_amount_usd), 0.0),
             func.coalesce(func.sum(Order.tax_amount_usd), 0.0),
             func.coalesce(func.sum(Order.igtf_amount_usd), 0.0),
-            func.coalesce(func.sum(Order.total_usd), 0.0),
+            func.coalesce(func.sum(order_collected_expr()), 0.0),
         )
         .where(Order.status == "COMPLETED")
         .where(Order.created_at >= start_dt, Order.created_at < end_dt)
@@ -155,5 +158,5 @@ def compute_profit_summary(session: Session, start: date, end: date) -> dict:
         "cost_missing_count": cost_missing_count,
         "cost_coverage_pct": cost_coverage_pct,
         "orders": order_count,
-        "avg_ticket": round(collected / order_count, 2) if order_count else 0.0,
+        "avg_ticket": round(revenue_net / order_count, 2) if order_count else 0.0,
     }

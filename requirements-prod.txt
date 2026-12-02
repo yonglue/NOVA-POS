@@ -35,6 +35,9 @@ bcrypt==4.0.1
 # --- PostgreSQL 驱动 ---
 psycopg[binary]
 
+# --- 税控机串口 / USB 虚拟串口 ---
+pyserial==3.5
+
 # --- Windows 桌面窗口 (launcher.py 必需) ---
 pywebview==5.4
 pythonnet==3.0.5

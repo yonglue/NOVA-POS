@@ -11,7 +11,7 @@
       <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->
       <div
         ref="scrollContainer"
-        class="absolute inset-0 overflow-y-auto overscroll-y-contain pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
+        class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)]"
       >
         <!-- 页面容器必须是单根元素；子页面可能含 Teleport 多根节点，因此加一层壳 -->
         <div v-if="currentView" :key="activeTab" class="min-h-full">

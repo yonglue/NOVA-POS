@@ -165,8 +165,24 @@ def _perform_backup_locked():
             local_file = enc_path
             encrypted = True
         except Exception as crypto_err:
-            print(f"⚠️ 备份加密失败，保留未加密包: {crypto_err}")
-            local_file = zip_path
+            # 加密失败时绝不能把含 database.sql + uploads 的明文 zip 留在磁盘。
+            # 删除所有中间产物，并把本次备份明确标为失败；不提供“静默降级明文”开关。
+            for leftover in (zip_path, enc_path, sql_path):
+                try:
+                    if os.path.exists(leftover):
+                        os.remove(leftover)
+                except OSError:
+                    pass
+            msg = f"备份加密失败，已删除明文备份: {crypto_err}"
+            _set_state(
+                running=False,
+                last_run=datetime.now().isoformat(timespec="seconds"),
+                last_success=False,
+                last_file=None,
+                last_error=msg[:400],
+            )
+            print(f"❌ {msg}")
+            return False
         try:
             os.chmod(local_file, 0o600)
         except OSError:
@@ -176,7 +192,7 @@ def _perform_backup_locked():
         _set_state(
             running=False, last_run=datetime.now().isoformat(timespec="seconds"),
             last_success=True, last_file=zip_name,
-            last_error=None if encrypted else "加密失败，已保留未加密备份",
+            last_error=None,
         )
         print(f"✅ PostgreSQL 备份成功: {zip_name} (encrypted={encrypted})")
         return True

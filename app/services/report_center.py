@@ -34,6 +34,7 @@ from app.models import (
 from app.services.profit_summary import compute_profit_summary
 from app.services.report_filters import apply_row_filters
 from app.services.tax_books import collect_purchases_book, collect_sales_book, collect_vat_summary
+from app.deps import has_permission_set
 
 
 REPORT_SECTIONS = (
@@ -64,7 +65,7 @@ SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "suppliers": ("procurement:view",),
     "cash": ("shift:report", "financial:view"),
     "expenses": ("financial:view",),
-    "audit": ("users:manage",),
+    "audit": ("audit:view",),
 }
 
 TITLES = {
@@ -84,6 +85,9 @@ TITLES = {
 
 
 def actor_allowed(role: str, permissions: list[str], section: str) -> bool:
+    # Auditoría 是唯一例外：只看角色，不看 audit:view，也不让普通 admin 旁路。
+    if section == "audit":
+        return role == "super_admin"
     if role in ("super_admin", "admin") or "*" in (permissions or []):
         return True
     return any(permission in (permissions or []) for permission in SECTION_PERMISSIONS[section])
@@ -467,6 +471,7 @@ def collect_section(
     filters = filters or {}
     actor_permissions = actor_permissions or []
     is_admin = actor_role in ("super_admin", "admin") or "*" in actor_permissions
+    can_see_client_pii = has_permission_set(actor_role, actor_permissions, "clients:pii")
     if section != "summary" and not is_admin:
         perms = SECTION_PERMISSIONS[section]
         if not any(permission in actor_permissions for permission in perms):
@@ -790,7 +795,10 @@ def collect_section(
                 "payment_terms": int(client.payment_terms or 0),
                 "over_limit": bool(limit > 0 and debt > limit),
             }
-            if _search_match([row["client_code"], row["name"], row["phone"]], q):
+            search_values = [row["client_code"], row["name"]]
+            if can_see_client_pii:
+                search_values.append(row["phone"])
+            if _search_match(search_values, q):
                 rows.append(row)
 
     elif section == "suppliers":

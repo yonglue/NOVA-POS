@@ -33,12 +33,23 @@ def get_license_path() -> Path:
 
 
 def get_public_key_path() -> Path:
+    """当前签发公钥路径。保留此函数以兼容旧调用方。"""
+    paths = get_public_key_paths()
+    if not paths:
+        raise LicenseError("公钥文件缺失：keys/license_public.pem")
+    return paths[0]
+
+
+def get_public_key_paths() -> list[Path]:
+    """返回需要尝试的公钥路径：当前公钥优先，其次兼容旧版公钥。"""
     if getattr(sys, "frozen", False):
         meipass = getattr(sys, "_MEIPASS", None)
         if not meipass:
             raise LicenseError("打包环境缺少 _MEIPASS，无法定位公钥")
-        return Path(meipass) / "keys" / "license_public.pem"
-    return Path(__file__).resolve().parents[2] / "keys" / "license_public.pem"
+        root = Path(meipass) / "keys"
+    else:
+        root = Path(__file__).resolve().parents[2] / "keys"
+    return [p for p in (root / "license_public.pem", root / "license_public_legacy.pem") if p.exists()]
 
 
 def _canonical(payload: dict) -> bytes:
@@ -46,30 +57,38 @@ def _canonical(payload: dict) -> bytes:
                       ensure_ascii=False).encode("utf-8")
 
 
-def _load_public_key():
-    path = get_public_key_path()
-    if not path.exists():
-        raise LicenseError(f"公钥文件缺失：{path}")
-    try:
-        return serialization.load_pem_public_key(path.read_bytes())
-    except Exception as e:
-        raise LicenseError(f"公钥解析失败：{e}") from e
+def _load_public_keys() -> list:
+    paths = get_public_key_paths()
+    if not paths:
+        raise LicenseError("公钥文件缺失：keys/license_public.pem")
+    keys = []
+    for path in paths:
+        try:
+            keys.append(serialization.load_pem_public_key(path.read_bytes()))
+        except Exception as e:
+            raise LicenseError(f"公钥解析失败（{path}）：{e}") from e
+    return keys
 
 
-def _verify_signature(payload: dict, sig_b64: str, pub_key) -> None:
+def _verify_signature(payload: dict, sig_b64: str, pub_keys: list) -> None:
     try:
         sig = base64.b64decode(sig_b64, validate=True)
     except Exception as e:
         raise LicenseError(f"签名 base64 解码失败：{e}") from e
-    try:
-        pub_key.verify(
-            sig, _canonical(payload),
-            padding.PSS(mgf=padding.MGF1(hashes.SHA256()),
-                        salt_length=padding.PSS.MAX_LENGTH),
-            hashes.SHA256(),
-        )
-    except InvalidSignature as e:
-        raise LicenseError("License 签名无效（可能被篡改，或非本产品签发）") from e
+    signed = _canonical(payload)
+    last_error = None
+    for pub_key in pub_keys:
+        try:
+            pub_key.verify(
+                sig, signed,
+                padding.PSS(mgf=padding.MGF1(hashes.SHA256()),
+                            salt_length=padding.PSS.MAX_LENGTH),
+                hashes.SHA256(),
+            )
+            return
+        except InvalidSignature as e:
+            last_error = e
+    raise LicenseError("License 签名无效（可能被篡改，或非本产品签发）") from last_error
 
 
 def _expiry_time(payload: dict) -> datetime:
@@ -110,8 +129,8 @@ def inspect_license_document(doc: dict) -> tuple[dict, bool]:
     if not isinstance(payload, dict) or not isinstance(signature, str):
         raise LicenseError("License 字段类型非法")
 
-    pub = _load_public_key()
-    _verify_signature(payload, signature, pub)
+    pub_keys = _load_public_keys()
+    _verify_signature(payload, signature, pub_keys)
 
     # 验签通过后才信任 payload 内容
     _check_license_id(payload)

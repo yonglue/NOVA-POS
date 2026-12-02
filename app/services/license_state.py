@@ -196,19 +196,6 @@ def activate_document(doc: dict) -> dict:
     return status()
 
 
-def activate_document(doc: dict) -> dict:
-    """校验并原子写入 license.json，然后刷新运行态。"""
-    payload, _expired = inspect_license_document(doc)
-    path = get_license_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
-    refresh_from_file()
-    logger.info("License 已激活：customer=%s edition=%s", payload.get("customer"), payload.get("edition"))
-    return status()
-
-
 __all__ = [
     "enforcement_enabled", "initialize", "refresh_from_file", "is_read_only",
     "is_trial", "status", "activate_document",

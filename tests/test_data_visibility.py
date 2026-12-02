@@ -55,7 +55,10 @@ def test_dashboard_staff_has_no_profit_or_inventory_cost(
     assert "todayProfitUSD" not in data
     assert "total_inventory_usd" not in data
     assert "totalAssetUSD" not in data
-    assert data["todaySalesUSD"] == 20
+    # 没有 financial:view 时连营业额都不下发，而不是返回 0 假装有数据。
+    assert "todaySalesUSD" not in data
+    assert "todayCollectedUSD" not in data
+    assert data["todayOrderCount"] == 1
 
 
 def test_supplier_debt_masked_for_warehouse(client: TestClient, session: Session):
@@ -158,7 +161,7 @@ def test_pos_order_items_cost_masked_for_cashier(client: TestClient, session: Se
     )
     session.commit()
 
-    _act_as(Actor(username="cashier", role="cashier", permissions=["pos:access"]))
+    _act_as(Actor(username="u", role="cashier", permissions=["pos:access"]))
     response = client.get("/api/pos/orders")
     assert response.status_code == 200
     item = response.json()[0]["items"][0]
@@ -168,7 +171,7 @@ def test_pos_order_items_cost_masked_for_cashier(client: TestClient, session: Se
         Actor(
             username="manager",
             role="manager",
-            permissions=["pos:access", "data:cost_view"],
+            permissions=["pos:access", "data:cost_view", "sales:history_all"],
         )
     )
     item = client.get("/api/pos/orders").json()[0]["items"][0]
@@ -242,10 +245,22 @@ def test_part_update_without_cost_permission_keeps_original(
 
 
 def test_sensitive_api_has_no_store(client: TestClient, session: Session):
-    _act_as(Actor(username="manager", role="manager", permissions=["data:profit_view"]))
+    _act_as(
+        Actor(
+            username="manager",
+            role="manager",
+            permissions=["financial:view", "data:profit_view"],
+        )
+    )
     response = client.get("/api/reports/dashboard-summary")
     assert response.status_code == 200
     assert "no-store" in response.headers.get("cache-control", "")
+
+
+def test_dashboard_summary_requires_financial_view(client: TestClient):
+    _act_as(Actor(username="staff", role="staff", permissions=["data:profit_view"]))
+    assert client.get("/api/reports/dashboard-summary").status_code == 403
+    assert client.get("/api/reports/trend-7days").status_code == 403
 
 
 def test_report_center_hides_cost_and_profit(client: TestClient, session: Session):

@@ -31,6 +31,9 @@ class EmployeePayload(BaseModel):
     position: Optional[str] = None
     department: Optional[str] = None
     hire_date: Optional[str] = None
+    termination_date: Optional[str] = None
+    contract_type: Optional[str] = None
+    ivss_registered: Optional[bool] = None
     address: Optional[str] = None
     emergency_contact_name: Optional[str] = None
     emergency_contact_phone: Optional[str] = None
@@ -72,6 +75,14 @@ def _payload_values(payload: EmployeePayload) -> dict:
     hire_date = _text(payload.hire_date, 10, "Fecha de ingreso")
     if hire_date and not DATE_RE.match(hire_date):
         raise HTTPException(status_code=400, detail="Formato de fecha de ingreso inválido (YYYY-MM-DD)")
+    termination_date = _text(payload.termination_date, 10, "Fecha de egreso")
+    if termination_date and not DATE_RE.match(termination_date):
+        raise HTTPException(status_code=400, detail="Formato de fecha de egreso inválido (YYYY-MM-DD)")
+    if hire_date and termination_date and termination_date < hire_date:
+        raise HTTPException(status_code=400, detail="La fecha de egreso no puede ser anterior al ingreso")
+    contract_type = (payload.contract_type or "").strip().upper() or None
+    if contract_type and contract_type not in {"INDEFINITE", "FIXED", "OTHER"}:
+        raise HTTPException(status_code=400, detail="Tipo de contrato inválido")
     return {
         "employee_code": code or None,
         "full_name": full_name,
@@ -81,6 +92,9 @@ def _payload_values(payload: EmployeePayload) -> dict:
         "position": _text(payload.position, 80, "Cargo"),
         "department": _text(payload.department, 80, "Departamento"),
         "hire_date": hire_date,
+        "termination_date": termination_date,
+        "contract_type": contract_type,
+        "ivss_registered": (bool(payload.ivss_registered) if payload.ivss_registered is not None else None),
         "address": _text(payload.address, 2000, "Dirección"),
         "emergency_contact_name": _text(payload.emergency_contact_name, 120, "Contacto de emergencia"),
         "emergency_contact_phone": _text(payload.emergency_contact_phone, 40, "Teléfono de emergencia"),
@@ -148,6 +162,9 @@ def _serialize(employee: Employee, staff: Optional[StaffUser]) -> dict:
         "position": employee.position,
         "department": employee.department,
         "hire_date": employee.hire_date,
+        "termination_date": employee.termination_date,
+        "contract_type": employee.contract_type,
+        "ivss_registered": bool(employee.ivss_registered),
         "address": employee.address,
         "emergency_contact_name": employee.emergency_contact_name,
         "emergency_contact_phone": employee.emergency_contact_phone,
@@ -185,6 +202,8 @@ def create_employee(
     actor: Actor = Depends(RequirePermission("payroll:manage")),
 ):
     values = _payload_values(payload)
+    if values.get("ivss_registered") is None:
+        values["ivss_registered"] = False
     code = values.pop("employee_code") or next_employee_code(session)
     duplicate = session.exec(select(Employee.id).where(Employee.employee_code == code)).first()
     if duplicate:
@@ -243,6 +262,8 @@ def update_employee(
         _adopt_staff_profile(values, session.get(StaffUser, values["user_id"]))
 
     for field, value in values.items():
+        if field == "ivss_registered" and value is None:
+            continue
         setattr(employee, field, value)
     employee.updated_by = actor.username
     employee.updated_at = _now()

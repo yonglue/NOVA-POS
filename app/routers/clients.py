@@ -7,11 +7,16 @@ from typing import Optional
 """客户档案：列表 / 新增 / 还款 / 未结清订单查询。"""
 
 from decimal import Decimal, ROUND_HALF_UP
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from app.i18n import t
 from fastapi.responses import StreamingResponse
 import io
 from app.services.client_statement_pdf import generate_client_statement
+from app.services.idempotency import (
+    commit_idempotent,
+    operation_key,
+    replay_or_conflict,
+)
 from sqlalchemy import and_, or_, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
@@ -19,7 +24,7 @@ import re
 
 from app.database import get_session
 from app.services.search import search_clauses
-from app.deps import Actor, get_current_actor, RequirePermission 
+from app.deps import Actor, get_current_actor, RequirePermission, RequireAnyPermission, has_permission
 from app.models import (
     Client,
     ClientPaymentRecord,
@@ -37,6 +42,42 @@ from app.services.aging import get_client_aging as get_client_aging_as_of, parse
 import app.services.fx as fx
 
 router = APIRouter(tags=["客户"])
+
+CLIENT_PII_FIELDS = ("phone", "address", "rif_or_cedula", "notes")
+
+
+def _client_payload(client: Client, actor: Actor) -> dict:
+    """clients:view 只返回基础档案；clients:pii 才返回电话/地址/RIF/备注。"""
+    data = client.model_dump()
+    if not has_permission(actor, "clients:pii"):
+        for field in CLIENT_PII_FIELDS:
+            data[field] = ""
+    # 搜索索引串里含电话/RIF，不应随档案一起下发。
+    data["search_words"] = None
+    return data
+
+
+def _client_lookup_payload(client: Client, actor: Actor) -> dict:
+    """搜索/选客用的最小身份资料。
+
+    收银（pos:access）要区分同名客户，返回电话和 RIF；只有 clients:view
+    的账号仍只拿到基础资料，避免把选客接口当成批量 PII 导出。
+    """
+    data = {
+        "id": client.id,
+        "client_code": client.client_code,
+        "name": client.name,
+        "store_name": client.store_name,
+        "client_type": client.client_type,
+        "discount_percent": client.discount_percent,
+        "payment_terms": client.payment_terms,
+        "debt": client.debt,
+        "is_special_taxpayer": client.is_special_taxpayer,
+    }
+    if has_permission(actor, "pos:access") or has_permission(actor, "clients:pii"):
+        data["phone"] = client.phone or ""
+        data["rif_or_cedula"] = client.rif_or_cedula or ""
+    return data
 
 
 def _idempotent_repayment_response(session: Session, request_id: Optional[str]):
@@ -61,7 +102,8 @@ def get_clients(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("clients:view"))
 ):
-    return session.exec(select(Client).order_by(Client.id.desc())).all()
+    clients = session.exec(select(Client).order_by(Client.id.desc())).all()
+    return [_client_payload(client, actor) for client in clients]
 
 @router.post("/api/clients")
 def create_client(
@@ -172,7 +214,7 @@ def get_clients_paginated(
 
     items = []
     for client in clients:
-        item = client.model_dump()
+        item = _client_payload(client, actor)
         last_payment = last_payment_by_id.get(client.id) or last_payment_by_name.get(client.name)
         item["last_payment_date"] = (
             last_payment.strftime("%Y-%m-%d") if last_payment else None
@@ -186,6 +228,53 @@ def get_clients_paginated(
         "debt_client_count": debt_client_count
     }
 
+@router.get("/api/clients/lookup")
+def lookup_clients(
+    q: str = "",
+    limit: int = 30,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("clients:view", "pos:access")),
+):
+    """按名称/编号/电话/RIF 搜索客户，但只返回选客所需的最小字段。"""
+    needle = (q or "").strip()
+    if not needle:
+        return {"items": []}
+    clauses = search_clauses(Client, needle)
+    if not clauses:
+        return {"items": []}
+    clients = session.exec(
+        select(Client)
+        .where(and_(*clauses))
+        .order_by(Client.name.asc(), Client.id.asc())
+        .limit(max(1, min(int(limit or 30), 100)))
+    ).all()
+    return {"items": [_client_lookup_payload(client, actor) for client in clients]}
+
+
+@router.get("/api/clients/{client_id}/invoice-profile")
+def get_client_invoice_profile(
+    client_id: int,
+    response: Response,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:access", "clients:pii")),
+):
+    """POS 开票用的单客户最小资料：只给名称和 RIF，不返回电话/地址。
+
+    仅收银（pos:access）或有 PII 权限的账号可读；只有 clients:view 不能靠
+    遍历 client_id 批量拿 RIF。响应不缓存，避免开票资料留在共享代理缓存里。
+    """
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+    response.headers["Cache-Control"] = "no-store, private"
+    return {
+        "id": client.id,
+        "name": client.name,
+        "store_name": client.store_name,
+        "rif_or_cedula": client.rif_or_cedula or "",
+    }
+
+
 @router.get("/api/clients/{client_id}")
 def get_client(
     client_id: int,
@@ -195,8 +284,7 @@ def get_client(
     client = session.get(Client, client_id)
     if not client:
         raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
-    client_data = client.model_dump()
-    return client_data
+    return _client_payload(client, actor)
 
 @router.put("/api/clients/{client_id}")
 def update_client(
@@ -260,11 +348,18 @@ def client_repayment(
     actor: Actor = Depends(RequirePermission("fiado:pay")),
     session: Session = Depends(get_session),
 ):
+    header_req_id = (request.headers.get("X-Request-Id") or "").strip() or None
+    req_id = (payload.request_id or header_req_id or "").strip() or None
+    idem_key = operation_key("client_repayment", req_id)
     try:
-        req_id = (request.headers.get("X-Request-Id") or "").strip() or None
-        cached = _idempotent_repayment_response(session, req_id)
-        if cached is not None:
-            return cached
+        replayed = replay_or_conflict(session, idem_key, "client_repayment", payload)
+        if replayed is not None:
+            return replayed
+        # 兼容旧版本只传 header 的还款记录
+        if header_req_id:
+            cached = _idempotent_repayment_response(session, header_req_id)
+            if cached is not None:
+                return cached
 
         # 1. 获取客户
         client = client_repay_service.resolve_client(session, payload)
@@ -293,14 +388,26 @@ def client_repayment(
             payment_record=payment_record,
         )
 
-        session.commit()
+        session.flush()
         session.refresh(client)
+        result = {
+            "status": "success",
+            "amount_usd_equivalent": float(amount_usd_eq),
+            "remaining_debt": client.debt,
+            "bcv_rate": float(bcv_rate),
+        }
+        result, replayed = commit_idempotent(
+            session, idem_key, "client_repayment", payload, result
+        )
+        if replayed:
+            return result
 
     except IntegrityError:
         session.rollback()
-        cached = _idempotent_repayment_response(session, req_id)
-        if cached is not None:
-            return cached
+        if header_req_id:
+            cached = _idempotent_repayment_response(session, header_req_id)
+            if cached is not None:
+                return cached
         raise HTTPException(status_code=409, detail=t("CLIENT_REPAY_FAILED"))
     except HTTPException:
         session.rollback()
@@ -315,12 +422,7 @@ def client_repayment(
         action="CLIENT_REPAYMENT",
         details=log_details,
     )
-    return {
-        "status": "success",
-        "amount_usd_equivalent": float(amount_usd_eq),
-        "remaining_debt": client.debt,
-        "bcv_rate": float(bcv_rate),
-    }
+    return result
 
 @router.get("/api/clients/analytics/debt-summary")
 def get_debt_summary(
@@ -356,7 +458,7 @@ def get_debt_summary(
 def get_client_unpaid_orders(
     client_name: str, 
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view"))
+    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage"))
 ):
     transactions = session.exec(
         select(InventoryTransaction)
@@ -418,7 +520,7 @@ def get_client_statement(
     client_id: int,
     lang: str = "es",
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view"))
+    actor: Actor = Depends(RequirePermission("clients:pii"))
 ):
     """下载客户对账单 PDF"""
     client = session.get(Client, client_id)
@@ -451,7 +553,7 @@ def get_client_statement(
 def get_client_statement_data(
     client_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view")),
+    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage")),
 ):
     """Return a chronological customer debt ledger as JSON."""
     client = session.get(Client, client_id)
@@ -567,7 +669,7 @@ def get_client_aging(
     client_id: int,
     as_of: Optional[str] = None,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view")),
+    actor: Actor = Depends(RequireAnyPermission("sales:history_all", "financial:view", "clients:manage")),
 ):
     """客户应收账龄；as_of 为委内瑞拉业务截止日，缺省今天。"""
     client = session.get(Client, client_id)
@@ -585,7 +687,7 @@ def get_client_aging(
 def get_client_statement_image(
     client_id: int,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequirePermission("clients:view"))
+    actor: Actor = Depends(RequirePermission("clients:pii"))
 ):
     from fastapi.responses import StreamingResponse
     from app.services.client_statement_pdf import generate_client_statement

@@ -1,5 +1,5 @@
 // 每次发版修改这里的版本号
-const CACHE_VERSION = 'v1.3.5';
+const CACHE_VERSION = 'v1.3.6';
 const STATIC_CACHE_NAME = `tos-erp-static-${CACHE_VERSION}`;
 const LEGACY_API_CACHE_PREFIX = 'tos-erp-api-';
 
@@ -40,7 +40,25 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // 🌟 2. 静态资源：Stale-While-Revalidate (返回缓存的同时后台更新)
+  // 页面导航优先走网络，避免旧 index.html 一直引用已删除的旧 assets。
+  // 断网时再回退到缓存，保留离线打开能力。
+  const acceptsHtml = (e.request.headers.get('accept') || '').includes('text/html');
+  if (e.request.mode === 'navigate' || acceptsHtml) {
+    e.respondWith(
+      fetch(e.request)
+        .then((networkResponse) => {
+          if (networkResponse.ok) {
+            const copy = networkResponse.clone();
+            caches.open(STATIC_CACHE_NAME).then((cache) => cache.put(e.request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(e.request).then((cached) => cached || Response.error())),
+    );
+    return;
+  }
+
+  // 🌟 2. 其他静态资源：Stale-While-Revalidate (返回缓存的同时后台更新)
   e.respondWith(
     caches.open(STATIC_CACHE_NAME).then((cache) => {
       return cache.match(e.request).then((cachedResponse) => {

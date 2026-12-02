@@ -17,7 +17,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 from app.database import get_session
-from app.deps import Actor, RequirePermission, get_current_actor, require_admin, can_view_cost, can_view_profit
+from app.deps import Actor, RequirePermission, get_current_actor, require_admin, require_super_admin, can_view_cost, can_view_profit
 from app.models import AuditLog, Product, Client, InventoryTransaction, QuotationRecord
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.financial_export import build_financial_export
@@ -200,7 +200,7 @@ def export_quotations_excel(
     ]
     return build_export("quotations", lang_n, fmt, rows, summary)
 
-@router.get("/api/export/audit-logs", dependencies=[Depends(RequirePermission("users:manage"))])
+@router.get("/api/export/audit-logs", dependencies=[Depends(require_super_admin)])
 def export_audit_logs(
     lang: str = Query("es"),
     format: str = Query("csv"),
@@ -359,7 +359,7 @@ def export_low_stock(
         )
     return build_export(entity, lang_n, fmt, rows, summary)
 
-@router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:view"))])
+@router.get("/api/export/clients", dependencies=[Depends(RequirePermission("clients:pii"))])
 def export_clients_csv(
     lang: str = Query("es"),
     format: str = Query("csv"),

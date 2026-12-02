@@ -18,6 +18,7 @@ from app.services.report_center import (
     collect_section,
 )
 from app.services.data_visibility import can_read_cost, sanitize_report_payload
+from app.services.order_money import order_collected_expr
 from app.services.report_analysis import collect_analysis, get_catalog, list_report_operators
 from app.services.report_drill import get_product_movements
 from app.services.report_filters import build_filter_dict, get_filter_definitions
@@ -88,7 +89,7 @@ def get_financial_daily(
             func.date(Order.created_at),
             func.count(Order.id),
             func.coalesce(func.sum(Order.base_amount_usd), 0.0),
-            func.coalesce(func.sum(Order.total_usd), 0.0),
+            func.coalesce(func.sum(order_collected_expr()), 0.0),
         )
         .where(Order.status == "COMPLETED")
         .where(Order.created_at >= start, Order.created_at < end_exclusive)
@@ -119,7 +120,7 @@ def get_financial_daily(
         select(
             Order.payment_method,
             func.count(Order.id),
-            func.coalesce(func.sum(Order.total_usd), 0.0),
+            func.coalesce(func.sum(order_collected_expr()), 0.0),
         )
         .where(Order.status == "COMPLETED")
         .where(Order.created_at >= start, Order.created_at < end_exclusive)

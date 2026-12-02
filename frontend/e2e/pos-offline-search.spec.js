@@ -72,7 +72,7 @@ test.describe('POS 离线缓存', () => {
 
     // 5. 🌟 终极 Hack：绕过所有 DOM 事件，直接通过 Vue 实例加购
     await page.evaluate(() => {
-      const input = document.querySelector('[data-testid="pos-search-input"]')
+      const input = document.querySelector('[data-testid="pos-scan-input"]')
       if (!input) return
       
       let vueEl = input.__vueParentComponent

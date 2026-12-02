@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.models import AuditLog
-from app.deps import Actor, require_admin # 🌟 引入权限依赖
+from app.deps import Actor, require_super_admin
 
 router = APIRouter(tags=["审计"])
 
@@ -17,7 +17,7 @@ def get_audit_logs(
     limit: int = Query(100, ge=1, le=500, description="每页数量"),
     start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
     end_date: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD（含当天）"),
-    actor: Actor = Depends(require_admin), # 🌟 加上门禁，仅管理员可看
+    actor: Actor = Depends(require_super_admin),
     session: Session = Depends(get_session)
 ):
     query = select(AuditLog)

@@ -17,6 +17,12 @@ def test_new_codes_are_registered():
         "procurement:suppliers",
         "parts:stock_adjust",
         "settings:rate_manage",
+        "fiscal:manage",
+        "fiscal:manual",
+        "fiscal:internal_sale",
+        "sales:history_all",
+        "clients:pii",
+        "audit:view",
     ):
         assert code in ALL_PERMISSIONS
 
@@ -59,6 +65,22 @@ def test_legacy_umbrella_permissions_keep_working():
 
     legacy_settings = actor(["settings:manage"])
     assert _has_permission(legacy_settings, "settings:rate_manage") is True
+
+
+def test_users_manage_no_longer_implies_audit_view():
+    actor_with_users = actor(["users:manage"])
+    assert _has_permission(actor_with_users, "audit:view") is False
+    assert _has_permission(actor_with_users, "pos:refund") is False
+
+
+def test_settings_manage_no_longer_implies_fiscal_admin():
+    settings_only = actor(["settings:manage"])
+    assert _has_permission(settings_only, "fiscal:manage") is False
+    assert _has_permission(settings_only, "fiscal:manual") is False
+
+    manager = actor(["settings:manage", "users:manage", "fiscal:manage", "fiscal:manual"], role="manager")
+    assert _has_permission(manager, "fiscal:manage") is True
+    assert _has_permission(manager, "fiscal:manual") is True
 
 
 def test_admin_and_super_admin_bypass():

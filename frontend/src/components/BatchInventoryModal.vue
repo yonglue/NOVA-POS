@@ -386,6 +386,16 @@ const handlePriceKeydown = (e, index) => {
   }
 };
 
+const submissionId = ref("");
+const ensureSubmissionId = () => {
+  if (!submissionId.value) {
+    submissionId.value = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+  return submissionId.value;
+};
+
 // 提交流程
 const submit = async () => {
   if (!canSubmit.value) return;
@@ -401,6 +411,7 @@ const submit = async () => {
   try {
     const response = await apiFetch("/api/inventory/batch-movements", {
       method: "POST",
+      requestId: ensureSubmissionId(),
       body: JSON.stringify({
         direction: props.direction,
         reason: reason.value,
@@ -414,6 +425,7 @@ const submit = async () => {
       return;
     }
     const result = await response.json();
+    submissionId.value = "";
     showToast(`${localize("Movimiento de inventario guardado.")} ${result.batch_no || ""}`, "success");
     emit("submitted", result);
     emit("close");

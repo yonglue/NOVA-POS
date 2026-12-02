@@ -1,18 +1,12 @@
 <template>
   <div class="w-full min-w-0 space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <AppSegmented
-        :model-value="activeTab"
-        :items="cashTabs"
-        size="md"
-        :aria-label="$tv('Cierre de caja tabs')"
-        @update:model-value="(value) => (activeTab = value)"
-      />
-      <p v-if="current" class="text-xs text-muted">
-        {{ $tv("Tasa BCV") }}:
-        <span class="font-mono font-bold text-primary">{{ formatNumber(current.cash?.bcv_rate || 0, 2) }}</span>
-      </p>
-    </div>
+    <AppSegmented
+      :model-value="activeTab"
+      :items="cashTabs"
+      size="md"
+      :aria-label="$tv('Cierre de caja tabs')"
+      @update:model-value="(value) => (activeTab = value)"
+    />
 
     <div v-if="activeTab === 'close'" class="space-y-6">
       <div v-if="loading" class="rounded-xl border border-line bg-surface p-10 text-center text-sm text-muted">
@@ -21,209 +15,309 @@
 
       <div
         v-else-if="current"
-        class="grid grid-cols-1 gap-6 items-start xl:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]"
+        class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
       >
-        <section class="rounded-xl border border-line bg-surface p-6 shadow-sm">
-          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
-            <div>
-              <p
-                class="text-[11px] font-bold uppercase tracking-wide"
-                :class="isClosed ? 'text-success' : 'text-accent'"
-              >
-                {{ isClosed ? $tv("Caja cerrada") : $tv("Caja del día") }}
-                <span class="text-muted">#{{ current.shift.id }}</span>
+        <section class="min-w-0 rounded-xl border border-line bg-surface shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-line px-4 py-4 md:px-5">
+            <div class="min-w-0">
+              <p class="text-[11px] font-bold uppercase tracking-wide" :class="isClosed ? 'text-success' : 'text-accent'">
+                {{ isClosed ? $tv("Cierre") : $tv("Caja") }}
+                <span class="text-muted">#{{ shift.id }}</span>
               </p>
-              <h2 class="mt-1 text-xl font-black text-primary">
-                {{ isClosed ? $tv("Cierre guardado") : $tv("Cuente el efectivo al final del día") }}
-              </h2>
               <p class="mt-1 text-xs text-muted">
-                {{ $tv("Apertura") }}: {{ current.shift.opened_at || "-" }}
-                <span v-if="isClosed"> · {{ $tv("Cierre") }}: {{ current.shift.closed_at || "-" }}</span>
+                {{ $tv("Apertura") }}: {{ formatDateTime(shift.opened_at) }}
+                <span v-if="isClosed"> · {{ $tv("Cierre") }}: {{ formatDateTime(shift.closed_at) }}</span>
               </p>
             </div>
+
             <span
-              class="rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-wide"
-              :class="isClosed ? 'bg-success/10 text-success' : 'bg-accent/10 text-accent'"
+              class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide"
+              :class="statusPill.class"
             >
-              {{ isClosed ? $tv("Cerrada") : $tv("Abierta") }}
+              <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+              {{ statusPill.text }}
             </span>
           </div>
 
-          <div
-            v-if="current.stale && !isClosed"
-            class="mt-4 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-warning"
-          >
-            {{ $tv("Esta caja viene de un día anterior sin cerrar. Ciérrela antes de continuar con el nuevo día.") }}
-          </div>
-
-          <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div class="rounded-lg border border-line bg-surface-raised p-4">
-              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv("Efectivo esperado USD") }}</p>
-              <p class="mt-1 font-mono text-2xl font-black text-primary">{{ formatMoney(cash.expected_usd) }}</p>
+          <div class="grid grid-cols-2 gap-x-5 gap-y-4 border-b border-line px-4 py-4 md:grid-cols-3 md:px-5">
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Cajero") }}</p>
+              <p class="mt-0.5 truncate text-[13px] font-bold text-primary">{{ cashierName }}</p>
             </div>
-            <div class="rounded-lg border border-line bg-surface-raised p-4">
-              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv("Efectivo esperado Bs") }}</p>
-              <p class="mt-1 font-mono text-2xl font-black text-primary">Bs {{ formatNumber(cash.expected_bs, 2) }}</p>
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Tasa BCV") }}</p>
+              <p class="mt-0.5 font-mono text-[13px] font-bold text-primary">{{ formatNumber(rate, 4) }}</p>
             </div>
-            <div class="rounded-lg border border-line bg-surface-raised p-4">
-              <p class="text-[10px] font-bold uppercase text-muted">{{ $tv("Diferencia USD") }}</p>
-              <p class="mt-1 font-mono text-2xl font-black" :class="diffClass">
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Diferencia total USD") }}</p>
+              <p class="mt-0.5 font-mono text-[13px] font-extrabold" :class="diffTone(diff)">
                 {{ diff === null ? "—" : signedMoney(diff) }}
               </p>
             </div>
           </div>
 
-          <div class="mt-5 rounded-lg border border-line p-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p class="text-xs font-bold uppercase text-muted">{{ $tv("Fondo inicial") }}</p>
-                <p class="mt-1 font-mono text-sm text-secondary">
-                  {{ formatMoney(current.shift.opening_float_usd) }} + Bs {{ formatNumber(current.shift.opening_float_bs, 2) }}
-                </p>
+          <div
+            v-if="current.stale && !isClosed"
+            class="border-b border-warning/30 bg-warning/10 px-4 py-3 text-[13px] text-warning md:px-5"
+          >
+            {{ $tv("Esta caja viene de un día anterior sin cerrar. Ciérrela antes de continuar con el nuevo día.") }}
+          </div>
+
+          <div class="border-b border-line px-4 py-4 md:px-5">
+            <div class="mb-3 flex items-center justify-between gap-3">
+              <h2 class="text-[15px] font-black text-primary">{{ $tv("Resumen por módulo") }}</h2>
+              <span class="text-[11px] font-bold text-muted">{{ $tv("Solo lectura") }}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <div
+                v-for="scope in scopeSummary"
+                :key="scope.key"
+                class="rounded-xl border px-3.5 py-3"
+                :class="scope.key === 'total' ? 'border-accent/30 bg-accent/5' : 'border-line bg-surface-muted'"
+              >
+                <div class="flex items-baseline justify-between gap-2">
+                  <span class="truncate text-[13px] font-extrabold" :class="scope.key === 'total' ? 'text-accent' : 'text-primary'">
+                    {{ $tv(scope.label) }}
+                  </span>
+                  <span class="shrink-0 text-[11px] font-bold text-muted">{{ scope.tickets }} {{ $tv("fact.") }}</span>
+                </div>
+                <p class="mt-1 font-mono text-[19px] font-black text-primary">{{ formatMoney(scope.net_sales_usd) }}</p>
+                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-muted">
+                  <span>{{ $tv("Cobrado") }} <span class="font-mono text-secondary">{{ formatMoney(scope.collected_usd) }}</span></span>
+                  <span v-if="scope.refunds_usd > 0">{{ $tv("Devuelto") }} <span class="font-mono text-danger">{{ formatMoney(scope.refunds_usd) }}</span></span>
+                </div>
               </div>
-              <p class="max-w-md text-[11px] leading-relaxed text-muted">
-                {{ $tv("Se arrastra automáticamente el efectivo que quedó en la última caja cerrada. Si no hay historial, inicia en 0.") }}
+            </div>
+            <p class="mt-2.5 text-xs leading-5 text-muted">
+              {{ $tv("Los módulos son subtotales de la misma caja. El conteo y el cierre se hacen una sola vez en Total.") }}
+            </p>
+          </div>
+
+          <div class="px-4 pb-4 pt-4 md:px-5 md:pb-5">
+            <h2 class="mb-3 text-[15px] font-black text-primary">{{ $tv("Formas de pago · arqueo") }}</h2>
+
+            <div class="overflow-hidden rounded-xl border border-line">
+              <div
+                class="hidden grid-cols-[minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.85fr)] gap-3 border-b border-line bg-surface-muted px-4 py-2 text-[11px] font-extrabold uppercase tracking-wide text-muted md:grid"
+              >
+                <span>{{ $tv("Canal") }}</span>
+                <span class="text-right">{{ $tv("Esperado") }}</span>
+                <span class="text-right">{{ $tv("Contado") }}</span>
+                <span class="text-right">{{ $tv("Diferencia") }}</span>
+              </div>
+
+              <div
+                v-for="row in channelRows"
+                :key="row.key"
+                class="grid grid-cols-1 gap-3 border-b border-line px-3 py-3.5 last:border-b-0 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.85fr)] md:items-center md:gap-3 md:px-4"
+              >
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" :class="row.iconTone">
+                    <component :is="row.icon" :size="15" :stroke-width="1.8" />
+                  </span>
+                  <span class="truncate text-sm font-bold text-primary">{{ row.label }}</span>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 md:justify-end md:text-right">
+                  <span class="text-[11px] font-bold uppercase text-muted md:hidden">{{ $tv("Esperado") }}</span>
+                  <span class="whitespace-nowrap font-mono text-[13px] font-semibold text-secondary">{{ row.expectedText }}</span>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 md:justify-end">
+                  <span class="text-[11px] font-bold uppercase text-muted md:hidden">{{ $tv("Contado") }}</span>
+                  <div
+                    v-if="!isClosed"
+                    class="flex h-10 w-[220px] max-w-[64%] items-center rounded-lg border border-line-strong bg-surface pl-2.5 transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/10 md:w-full md:max-w-none"
+                  >
+                    <span class="shrink-0 text-[11px] font-bold text-muted">
+                      {{ row.currency === "USD" ? "$" : "Bs" }}
+                    </span>
+                    <input
+                      v-model="actuals[row.key]"
+                      class="cash-input h-full w-full min-w-0 border-0 rounded-none bg-transparent px-2 text-right font-mono text-sm font-bold text-primary shadow-none outline-none focus:border-0 focus:shadow-none focus:outline-none"
+                      type="number"
+                      inputmode="decimal"
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      :aria-label="channelInputLabel(row)"
+                      :data-testid="channelTestId(row.key)"
+                    />
+                  </div>
+                  <div v-else class="whitespace-nowrap font-mono text-[13px] font-bold text-primary md:text-right">
+                    {{ row.actualText }}
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 md:justify-end">
+                  <span class="text-[11px] font-bold uppercase text-muted md:hidden">{{ $tv("Diferencia") }}</span>
+                  <span class="whitespace-nowrap font-mono text-sm font-extrabold" :class="diffTone(row.diff)">
+                    {{ row.diffText }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="!isClosed" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <BaseLabel>
+                  {{ $tv("Motivo de diferencia") }}
+                  <span v-if="needsReason" class="text-warning">*</span>
+                </BaseLabel>
+                <textarea
+                  v-model="differenceReason"
+                  class="min-h-[76px] w-full resize-y rounded-lg border bg-surface px-3 py-2 text-[13px] leading-relaxed text-primary outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/10"
+                  :class="needsReason ? 'border-warning/60' : 'border-line-strong'"
+                  :placeholder="$tv('Describe la diferencia')"
+                  data-testid="daily-cash-difference-reason"
+                ></textarea>
+              </div>
+              <div>
+                <BaseLabel>{{ $tv("Observaciones") }}</BaseLabel>
+                <textarea
+                  v-model="note"
+                  class="min-h-[76px] w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[13px] leading-relaxed text-primary outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/10"
+                  :placeholder="$tv('Observaciones adicionales')"
+                  data-testid="daily-cash-notes"
+                ></textarea>
+              </div>
+            </div>
+
+            <div v-else class="mt-4 grid grid-cols-1 gap-4 rounded-lg border border-line bg-surface-raised px-4 py-3 md:grid-cols-2">
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Motivo de diferencia") }}</p>
+                <p class="mt-1 text-sm text-primary">{{ shift.difference_reason || $tv("Sin diferencia") }}</p>
+              </div>
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Observaciones") }}</p>
+                <p class="mt-1 text-sm text-primary">{{ shift.notes || "—" }}</p>
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="z-20 flex flex-col gap-3 rounded-b-xl border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:flex-row md:items-center md:justify-between md:px-5 xl:sticky xl:bottom-0"
+          >
+            <p class="text-sm font-bold" :class="actionState.tone">{{ actionState.text }}</p>
+            <div class="flex items-center justify-end gap-2">
+              <template v-if="!isClosed">
+                <AppButton variant="secondary" :disabled="closing || !props.canCloseCash" @click="resetCount">
+                  {{ $tv("Restablecer") }}
+                </AppButton>
+                <AppButton
+                  variant="primary"
+                  write-action
+                  :loading="closing"
+                  :disabled="!canClose"
+                  data-testid="daily-cash-close-btn"
+                  @click="closeCash"
+                >
+                  {{ closing ? $tv("Guardando...") : (canCloseCash ? $tv("Cerrar caja y guardar") : $tv("Cerrar con autorización")) }}
+                </AppButton>
+              </template>
+              <AppButton v-else variant="secondary" :icon="FileText" @click="openPdf(shift.id)">
+                {{ $tv("Ver PDF del cierre") }}
+              </AppButton>
+            </div>
+          </div>
+        </section>
+
+        <aside class="min-w-0 space-y-4">
+          <section class="rounded-xl border border-line bg-surface shadow-sm xl:sticky xl:top-4">
+            <div class="border-b border-line px-4 py-3">
+              <h2 class="text-[15px] font-black text-primary">{{ $tv("Resumen del cierre") }}</h2>
+            </div>
+
+            <div class="space-y-2.5 px-4 py-3">
+              <div class="flex items-baseline justify-between gap-3 text-xs">
+                <span class="text-muted">{{ $tv("Esperado en Bs") }}</span>
+                <span class="font-mono font-bold text-secondary">{{ formatBsAmount(closeSummary.expectedBs) }}</span>
+              </div>
+              <div class="flex items-baseline justify-between gap-3 text-xs">
+                <span class="text-muted">{{ $tv("Contado en Bs") }}</span>
+                <span class="font-mono font-bold text-secondary">{{ moneyOrDash(closeSummary.countedBs, "Bs") }}</span>
+              </div>
+              <div class="flex items-baseline justify-between gap-3 text-xs">
+                <span class="text-muted">{{ $tv("Diferencia en Bs") }}</span>
+                <span class="font-mono font-bold" :class="diffTone(closeSummary.diffBs)">
+                  {{ signedChannel(closeSummary.diffBs, "Bs") }}
+                </span>
+              </div>
+              <div class="flex items-baseline justify-between gap-3 text-xs">
+                <span class="text-muted">{{ $tv("Esperado en USD") }}</span>
+                <span class="font-mono font-bold text-secondary">{{ formatMoney(closeSummary.expectedUsd) }}</span>
+              </div>
+              <div class="flex items-baseline justify-between gap-3 text-xs">
+                <span class="text-muted">{{ $tv("Contado en USD") }}</span>
+                <span class="font-mono font-bold text-secondary">{{ moneyOrDash(closeSummary.countedUsd, "USD") }}</span>
+              </div>
+              <div class="flex items-baseline justify-between gap-3 text-xs">
+                <span class="text-muted">{{ $tv("Diferencia en USD") }}</span>
+                <span class="font-mono font-bold" :class="diffTone(closeSummary.diffUsd)">
+                  {{ signedChannel(closeSummary.diffUsd, "USD") }}
+                </span>
+              </div>
+            </div>
+
+            <div class="border-t border-line px-4 py-4">
+              <p class="text-[11px] font-extrabold uppercase tracking-wide text-muted">{{ $tv("Diferencia total USD") }}</p>
+              <p class="mt-1 font-mono text-[26px] font-black tracking-tight" :class="totalTone">
+                {{ diff === null ? "—" : signedMoney(diff) }}
               </p>
             </div>
-          </div>
+          </section>
 
-          <div v-if="!isClosed" class="mt-5 space-y-4">
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <BaseLabel>{{ $tv("Efectivo real USD") }}</BaseLabel>
-                <BaseInput
-                  v-model.number="actualUsd"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  class="!h-12 text-right font-mono text-lg"
-                  data-testid="daily-cash-actual-usd"
-                />
+          <details class="group rounded-xl border border-line bg-surface shadow-sm">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+              <span class="text-sm font-bold text-primary">{{ $tv("Resumen del día") }}</span>
+              <span class="flex items-center gap-2">
+                <span class="font-mono text-sm font-black text-primary">{{ formatMoney(day.total_sales_usd) }}</span>
+                <ChevronDown :size="14" class="text-muted transition-transform group-open:rotate-180" />
+              </span>
+            </summary>
+
+            <div class="space-y-2 border-t border-line px-4 py-3">
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="text-secondary">{{ $tv("Ventas retail") }}</span>
+                <span class="font-mono font-bold text-primary">{{ formatMoney(day.retail_sales_usd) }}</span>
               </div>
-              <div>
-                <BaseLabel>{{ $tv("Efectivo real Bs") }}</BaseLabel>
-                <BaseInput
-                  v-model.number="actualBs"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  class="!h-12 text-right font-mono text-lg"
-                  data-testid="daily-cash-actual-bs"
-                />
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="text-secondary">{{ $tv("Ventas mayor") }}</span>
+                <span class="font-mono font-bold text-primary">{{ formatMoney(day.wholesale_sales_usd) }}</span>
               </div>
-            </div>
-
-            <div>
-              <BaseLabel>{{ $tv("Nota / motivo de diferencia") }}</BaseLabel>
-              <BaseInput
-                v-model="differenceReason"
-                :placeholder="$tv('Obligatorio si hay faltante o sobrante')"
-                :class="needsReason ? 'border-danger' : ''"
-                data-testid="daily-cash-difference-reason"
-              />
-            </div>
-
-            <div>
-              <BaseLabel>{{ $tv("Observaciones") }}</BaseLabel>
-              <BaseInput
-                v-model="note"
-                :placeholder="$tv('Opcional: novedades del día, cambio de turno, etc.')"
-                data-testid="daily-cash-notes"
-              />
-            </div>
-
-            <AppButton
-              variant="primary"
-              size="lg"
-              block
-              write-action
-              :loading="closing"
-              :disabled="!canClose"
-              data-testid="daily-cash-close-btn"
-              @click="closeCash"
-            >
-              {{ closing ? $tv("Guardando...") : $tv("Cerrar caja y guardar") }}
-            </AppButton>
-            <p class="text-[11px] text-muted text-center">
-              {{ $tv("Solo se compara el efectivo USD/Bs. Tarjetas, transferencias y crédito se controlan fuera de la caja.") }}
-            </p>
-          </div>
-
-          <div v-else class="mt-5 space-y-4">
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div class="rounded-lg border border-line bg-surface-raised p-4">
-                <p class="text-[10px] font-bold uppercase text-muted">{{ $tv("Efectivo real USD") }}</p>
-                <p class="mt-1 font-mono text-xl font-black text-primary">{{ formatMoney(cash.actual_usd) }}</p>
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="text-secondary">{{ $tv("Ventas a crédito del día") }}</span>
+                <span class="font-mono font-bold text-warning">{{ formatMoney(day.wholesale_credit_usd) }}</span>
               </div>
-              <div class="rounded-lg border border-line bg-surface-raised p-4">
-                <p class="text-[10px] font-bold uppercase text-muted">{{ $tv("Efectivo real Bs") }}</p>
-                <p class="mt-1 font-mono text-xl font-black text-primary">Bs {{ formatNumber(cash.actual_bs, 2) }}</p>
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="text-secondary">{{ $tv("Cobros de crédito") }}</span>
+                <span class="font-mono font-bold text-success">{{ formatMoney(day.collections_usd) }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="text-secondary">{{ $tv("Cuentas por cobrar") }}</span>
+                <span class="font-mono font-bold text-primary">{{ formatMoney(day.receivables_usd) }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="text-secondary">{{ $tv("Gastos") }}</span>
+                <span class="font-mono font-bold text-danger">-{{ formatMoney(day.expenses_usd) }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="text-secondary">{{ $tv("Devoluciones") }}</span>
+                <span class="font-mono font-bold text-danger">-{{ formatMoney(day.refunds_usd) }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="text-secondary">{{ $tv("Fondo inicial") }}</span>
+                <span class="font-mono font-bold text-primary">
+                  {{ formatMoney(shift.opening_float_usd) }} + {{ formatBsAmount(shift.opening_float_bs) }}
+                </span>
+              </div>
+              <div class="flex items-center justify-between gap-3 border-t border-line pt-2.5 text-sm">
+                <span class="font-bold text-primary">{{ $tv("Ventas totales") }}</span>
+                <span class="font-mono font-black text-primary">{{ formatMoney(day.total_sales_usd) }}</span>
               </div>
             </div>
-            <div class="rounded-lg border border-line bg-surface-raised p-4 space-y-2">
-              <p class="text-xs font-bold uppercase text-muted">{{ $tv("Notas del cierre") }}</p>
-              <p class="text-sm text-primary">{{ current.shift.difference_reason || $tv("Sin diferencia") }}</p>
-              <p v-if="current.shift.notes" class="text-xs text-muted">{{ current.shift.notes }}</p>
-            </div>
-            <AppButton variant="secondary" size="lg" block :icon="FileText" @click="openPdf(current.shift.id)">
-              {{ $tv("Ver PDF del cierre") }}
-            </AppButton>
-            <p class="text-[11px] text-muted text-center">
-              {{ $tv("La caja queda bloqueada. El próximo día se abre sola al entrar al POS o a Cierre de caja.") }}
-            </p>
-          </div>
-        </section>
-
-        <section class="rounded-xl border border-line bg-surface p-6 shadow-sm">
-          <div class="border-b border-line pb-4">
-            <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Resumen del día") }}</p>
-            <h3 class="mt-1 text-lg font-black text-primary">{{ $tv("Ventas, cobros y cartera") }}</h3>
-          </div>
-
-          <div class="mt-4 space-y-3">
-            <div class="flex items-center justify-between gap-3 text-sm">
-              <span class="text-secondary">{{ $tv("Ventas retail") }}</span>
-              <span class="font-mono font-bold text-primary">{{ formatMoney(day.retail_sales_usd) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 text-sm">
-              <span class="text-secondary">{{ $tv("Ventas mayor") }}</span>
-              <span class="font-mono font-bold text-primary">{{ formatMoney(day.wholesale_sales_usd) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 text-sm">
-              <span class="text-secondary">{{ $tv("Ventas a crédito del día") }}</span>
-              <span class="font-mono font-bold text-warning">{{ formatMoney(day.wholesale_credit_usd) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 text-sm">
-              <span class="text-secondary">{{ $tv("Cobros de crédito") }}</span>
-              <span class="font-mono font-bold text-success">{{ formatMoney(day.collections_usd) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 text-sm">
-              <span class="text-secondary">{{ $tv("Cuentas por cobrar") }}</span>
-              <span class="font-mono font-bold text-primary">{{ formatMoney(day.receivables_usd) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 text-sm">
-              <span class="text-secondary">{{ $tv("Gastos") }}</span>
-              <span class="font-mono font-bold text-danger">-{{ formatMoney(day.expenses_usd) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 text-sm">
-              <span class="text-secondary">{{ $tv("Devoluciones") }}</span>
-              <span class="font-mono font-bold text-danger">-{{ formatMoney(day.refunds_usd) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 border-t border-line pt-3 mt-1">
-              <span class="font-bold text-primary">{{ $tv("Ventas totales") }}</span>
-              <span class="font-mono text-lg font-black text-primary">{{ formatMoney(day.total_sales_usd) }}</span>
-            </div>
-          </div>
-
-          <div class="mt-5 rounded-lg border border-line bg-surface-raised p-4">
-            <p class="text-xs font-bold text-primary">{{ $tv("Ventas a crédito no entran a la caja") }}</p>
-            <p class="mt-1 text-[11px] leading-relaxed text-muted">
-              {{ $tv("La venta mayor fiada aumenta la cartera, no el efectivo. Solo entra a la caja cuando el cliente paga y elige efectivo.") }}
-            </p>
-          </div>
-        </section>
+          </details>
+        </aside>
       </div>
 
       <div v-else class="rounded-xl border border-dashed border-line bg-surface p-10 text-center text-sm text-muted">
@@ -234,7 +328,7 @@
     <div v-if="activeTab === 'history'" class="rounded-xl border border-line bg-surface p-6 shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h3 class="text-lg font-black text-primary">{{ $tv("Historial de cierres") }}</h3>
+          <h3 class="erp-card-title">{{ $tv("Historial de cierres") }}</h3>
           <p class="mt-1 text-xs text-muted">{{ $tv("Cada fila es un día cerrado; el PDF queda archivado.") }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -290,6 +384,41 @@
       </div>
     </div>
 
+    <Teleport to="body">
+      <div
+        v-if="authOpen"
+        class="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+        @click.self="cancelAuth"
+      >
+        <div class="w-full max-w-[520px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+          <div class="border-b border-line px-6 py-4">
+            <h3 class="text-lg font-black text-primary">{{ $tv("Autorización de cierre") }}</h3>
+            <p class="mt-1 text-sm font-semibold text-secondary">
+              {{ $tv("Ingrese la contraseña de administrador o escanee el código del empleado.") }}
+            </p>
+          </div>
+          <div class="space-y-4 px-6 py-5">
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Contraseña de administrador") }}</span>
+              <input ref="authPasswordRef" v-model="authPassword" type="password" autocomplete="off" class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-base font-semibold outline-none focus:border-accent" @keydown.enter.prevent="submitAuth" />
+            </label>
+            <div class="flex items-center gap-3 text-[11px] font-black uppercase tracking-wide text-muted">
+              <span class="h-px flex-1 bg-line"></span>{{ $tv("o") }}<span class="h-px flex-1 bg-line"></span>
+            </div>
+            <label class="block">
+              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Código / barra del empleado") }}</span>
+              <input v-model="authBarcode" autocomplete="off" class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 font-mono text-base font-bold outline-none focus:border-accent" @keydown.enter.prevent="submitAuth" />
+            </label>
+            <p v-if="authError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ authError }}</p>
+          </div>
+          <div class="flex justify-end gap-3 border-t border-line px-6 py-4">
+            <AppButton variant="secondary" size="lg" :disabled="closing" @click="cancelAuth">{{ $tv("Cancelar") }}</AppButton>
+            <AppButton variant="primary" size="lg" :loading="closing" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <PdfPreviewModal
       v-model:visible="pdfVisible"
       :src="pdfUrl"
@@ -300,50 +429,203 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
-import BaseInput from "./ui/BaseInput.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
-import { ClipboardList, FileText, Search } from "lucide-vue-next";
-import { formatMoney, formatNumber } from "../utils/money";
+import {
+  Banknote,
+  ChevronDown,
+  ClipboardList,
+  CreditCard,
+  DollarSign,
+  FileText,
+  Search,
+  Smartphone,
+} from "lucide-vue-next";
+import { formatBsAmount, formatMoney, formatNumber } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { localize } from "../composables/useI18n";
 
 const { showToast } = useNotifications();
 
+const props = defineProps({
+  canCloseCash: { type: Boolean, default: true },
+});
+
 const activeTab = ref("close");
 const current = ref(null);
 const loading = ref(false);
 const closing = ref(false);
-const actualUsd = ref(null);
-const actualBs = ref(null);
 const differenceReason = ref("");
 const note = ref("");
+const authOpen = ref(false);
+const authPassword = ref("");
+const authBarcode = ref("");
+const authError = ref("");
+const authPasswordRef = ref(null);
 
-const cash = computed(() => current.value?.cash || {});
+const CHANNEL_DEFS = [
+  { key: "cardPos", label: "Punto de venta", currency: "Bs", icon: CreditCard, iconTone: "bg-accent/10 text-accent" },
+  { key: "pagoMovil", label: "Pago Móvil", currency: "Bs", icon: Smartphone, iconTone: "bg-success/10 text-success" },
+  { key: "cashBs", label: "Efectivo Bs", currency: "Bs", icon: Banknote, iconTone: "bg-warning/10 text-warning" },
+  { key: "cashUsd", label: "Efectivo USD", currency: "USD", icon: DollarSign, iconTone: "bg-surface-muted text-secondary" },
+];
+
+const actuals = ref(Object.fromEntries(CHANNEL_DEFS.map((channel) => [channel.key, null])));
+
+const shift = computed(() => current.value?.shift || {});
 const day = computed(() => current.value?.day || {});
+const cash = computed(() => current.value?.cash || {});
+const channels = computed(() => current.value?.channels || {});
 const isClosed = computed(() => Boolean(current.value?.closed));
+const rate = computed(() => Number(cash.value.bcv_rate || 0) || 1);
+const cashierName = computed(
+  () => shift.value.operator || shift.value.opened_by || shift.value.closed_by || "—",
+);
+
+const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+const isBlank = (value) => value === null || value === undefined || value === "";
+const toActual = (value) => {
+  if (isBlank(value)) return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return null;
+  return round2(number);
+};
+const formatChannel = (value, currency) =>
+  currency === "USD" ? formatMoney(value) : formatBsAmount(value);
+const moneyOrDash = (value, currency) =>
+  value === null || value === undefined ? "—" : formatChannel(value, currency);
+const signedChannel = (value, currency) => {
+  if (value === null || value === undefined || Math.abs(value) < 0.005) return "—";
+  return `${value > 0 ? "+" : "−"} ${formatChannel(Math.abs(value), currency)}`;
+};
+const signedMoney = (value) => {
+  if (value === null || value === undefined) return "—";
+  if (Math.abs(value) < 0.005) return formatMoney(0);
+  return `${value > 0 ? "+" : "−"} ${formatMoney(Math.abs(value))}`;
+};
+
+const scopeSummary = computed(() =>
+  (current.value?.scope_summary || []).map((scope) => ({
+    ...scope,
+    net_sales_usd: Number(scope.net_sales_usd || 0),
+    collected_usd: Number(scope.collected_usd || 0),
+    refunds_usd: Number(scope.refunds_usd || 0),
+  })),
+);
+const channelRows = computed(() =>
+  CHANNEL_DEFS.map((def) => {
+    const payload = channels.value?.[def.key] || {};
+    const expected = round2(payload.expected ?? 0);
+    const rawActual = isClosed.value ? payload.actual : actuals.value[def.key];
+    const actual = toActual(rawActual);
+    const diff = actual === null ? null : round2(actual - expected);
+    return {
+      ...def,
+      label: localize(def.label),
+      expected,
+      actual,
+      diff,
+      expectedText: formatChannel(expected, def.currency),
+      actualText: formatChannel(actual ?? 0, def.currency),
+      diffText: signedChannel(diff, def.currency),
+    };
+  }),
+);
+
+const allCounted = computed(() => channelRows.value.every((channel) => channel.actual !== null));
 const diff = computed(() => {
   if (isClosed.value) return Number(cash.value.difference_usd ?? 0);
-  if (actualUsd.value === null || actualUsd.value === "" || actualBs.value === null || actualBs.value === "") return null;
-  const rate = Number(cash.value.bcv_rate || 0) || 1;
+  if (!allCounted.value) return null;
   return round2(
-    (Number(actualUsd.value) || 0) - Number(cash.value.expected_usd || 0)
-      + ((Number(actualBs.value) || 0) - Number(cash.value.expected_bs || 0)) / rate,
+    channelRows.value.reduce(
+      (total, channel) =>
+        total + (channel.diff || 0) / (channel.currency === "Bs" ? rate.value : 1),
+      0,
+    ),
   );
 });
-const diffClass = computed(() =>
-  diff.value === null ? "text-muted" : Math.abs(diff.value) < 0.01 ? "text-success" : "text-danger",
-);
-const needsReason = computed(() => diff.value !== null && Math.abs(diff.value) > 0.01 && !differenceReason.value.trim());
+const hasDiff = computed(() => diff.value !== null && Math.abs(diff.value) >= 0.01);
+
+const diffTone = (value) => {
+  if (value === null || value === undefined || Math.abs(value) < 0.005) return "text-muted";
+  return value < 0 ? "text-danger" : "text-warning";
+};
+const totalTone = computed(() => {
+  if (diff.value === null) return "text-muted";
+  if (Math.abs(diff.value) < 0.01) return "text-success";
+  return diff.value < 0 ? "text-danger" : "text-warning";
+});
+
+const closeSummary = computed(() => {
+  const bsRows = channelRows.value.filter((channel) => channel.currency === "Bs");
+  const usdRow = channelRows.value.find((channel) => channel.key === "cashUsd");
+  const bsComplete = bsRows.every((channel) => channel.actual !== null);
+  const expectedBs = round2(bsRows.reduce((total, channel) => total + channel.expected, 0));
+  const countedBs = bsComplete
+    ? round2(bsRows.reduce((total, channel) => total + (channel.actual || 0), 0))
+    : null;
+  const diffBs = bsComplete
+    ? round2(bsRows.reduce((total, channel) => total + (channel.diff || 0), 0))
+    : null;
+  return {
+    expectedBs,
+    countedBs,
+    diffBs,
+    expectedUsd: round2(usdRow?.expected ?? 0),
+    countedUsd: usdRow?.actual ?? null,
+    diffUsd: usdRow?.diff ?? null,
+  };
+});
+
+const statusPill = computed(() => {
+  if (isClosed.value) return { text: localize("Cerrada"), class: "border-success/20 bg-success/10 text-success" };
+  if (diff.value === null) return { text: localize("Caja abierta"), class: "border-accent/20 bg-accent/10 text-accent" };
+  if (hasDiff.value) return { text: localize("Con diferencia"), class: "border-warning/25 bg-warning/10 text-warning" };
+  return { text: localize("Cuadrado"), class: "border-success/20 bg-success/10 text-success" };
+});
+
+const actionState = computed(() => {
+  if (isClosed.value) return { text: localize("Cierre guardado"), tone: "text-success" };
+  if (!props.canCloseCash) return { text: localize("Cierre requiere autorización de administrador"), tone: "text-warning" };
+  if (diff.value === null) return { text: localize("Complete el contado de los 4 canales"), tone: "text-warning" };
+  if (hasDiff.value && !differenceReason.value.trim()) {
+    return { text: localize("Falta el motivo de la diferencia"), tone: "text-warning" };
+  }
+  if (hasDiff.value) return { text: localize("Listo para cerrar"), tone: "text-success" };
+  return { text: localize("Caja cuadrada"), tone: "text-success" };
+});
+
+const needsReason = computed(() => hasDiff.value && !differenceReason.value.trim());
 const canClose = computed(
-  () => current.value && !isClosed.value && diff.value !== null && !needsReason.value && !closing.value,
+  () =>
+    Boolean(current.value) &&
+    !isClosed.value &&
+    diff.value !== null &&
+    !needsReason.value &&
+    !closing.value,
 );
+
+function formatDateTime(value) {
+  if (!value) return "-";
+  const [date, time] = String(value).split(" ");
+  return time ? `${date} · ${time.slice(0, 5)}` : date;
+}
+
+function channelTestId(key) {
+  if (key === "cashUsd") return "daily-cash-actual-usd";
+  if (key === "cashBs") return "daily-cash-actual-bs";
+  return `daily-cash-actual-${key}`;
+}
+
+function channelInputLabel(row) {
+  return `${row.label} · ${localize("Contado")}`;
+}
 
 const cashTabs = computed(() => [
   { value: "close", label: localize("Caja del día") },
@@ -368,14 +650,19 @@ const pdfUrl = ref("");
 const pdfTitle = ref("");
 const pdfName = ref("");
 
-const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
-const signedMoney = (value) => `${Number(value) > 0 ? "+" : ""}${formatMoney(value)}`;
-
 function resetCount() {
-  actualUsd.value = null;
-  actualBs.value = null;
+  actuals.value = Object.fromEntries(CHANNEL_DEFS.map((channel) => [channel.key, null]));
   differenceReason.value = "";
   note.value = "";
+}
+
+function syncClosedCounts() {
+  const saved = {};
+  for (const def of CHANNEL_DEFS) {
+    saved[def.key] = Number(channels.value?.[def.key]?.actual || 0);
+  }
+  actuals.value = saved;
+  differenceReason.value = shift.value.difference_reason || "";
 }
 
 async function fetchCurrent() {
@@ -385,11 +672,7 @@ async function fetchCurrent() {
     if (!res.ok) throw new Error(await readApiError(res));
     current.value = await res.json();
     resetCount();
-    if (current.value?.closed) {
-      actualUsd.value = Number(current.value.cash?.actual_usd || 0);
-      actualBs.value = Number(current.value.cash?.actual_bs || 0);
-      differenceReason.value = current.value.shift?.difference_reason || "";
-    }
+    if (current.value?.closed) syncClosedCounts();
   } catch (e) {
     current.value = null;
     showToast(e.message || "No se pudo cargar la caja del día", "error");
@@ -398,32 +681,93 @@ async function fetchCurrent() {
   }
 }
 
+function cancelAuth() {
+  if (closing.value) return;
+  authOpen.value = false;
+  authError.value = "";
+  authPassword.value = "";
+  authBarcode.value = "";
+}
+
+async function submitAuth() {
+  const password = authPassword.value.trim();
+  const barcode = authBarcode.value.trim();
+  if (!password && !barcode) {
+    authError.value = localize("Ingrese contraseña o código de empleado");
+    return;
+  }
+  await performClose({ auth_mode: barcode ? "barcode" : "password", authorization: barcode || password });
+}
+
 async function closeCash() {
   if (!canClose.value) return;
+  if (!props.canCloseCash) {
+    authOpen.value = true;
+    authError.value = "";
+    authPassword.value = "";
+    authBarcode.value = "";
+    nextTick(() => authPasswordRef.value?.focus?.());
+    return;
+  }
+  await performClose();
+}
+
+async function performClose(auth = null) {
   closing.value = true;
   try {
     const res = await apiFetch("/api/pos/cash-close/close", {
       method: "POST",
       body: JSON.stringify({
-        actual_cash_usd: Number(actualUsd.value) || 0,
-        actual_cash_bs: Number(actualBs.value) || 0,
-        difference_reason: Math.abs(diff.value) > 0.01 ? differenceReason.value.trim() : "",
+        actual_cash_usd: Number(actuals.value.cashUsd) || 0,
+        actual_cash_bs: Number(actuals.value.cashBs) || 0,
+        actual_card_pos: Number(actuals.value.cardPos) || 0,
+        actual_pago_movil: Number(actuals.value.pagoMovil) || 0,
+        difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
         notes: note.value.trim(),
+        ...(auth ? auth : {}),
       }),
     });
     if (!res.ok) throw new Error(await readApiError(res));
     current.value = await res.json();
+    authOpen.value = false;
+    authError.value = "";
     showToast(localize("Cierre de caja guardado"), "success");
     await fetchHistory();
     if (current.value?.shift?.id) openPdf(current.value.shift.id);
   } catch (e) {
-    showToast(e.message || "No se pudo cerrar la caja", "error");
+    if (auth) authError.value = e.message;
+    else showToast(e.message || "No se pudo cerrar la caja", "error");
   } finally {
     closing.value = false;
   }
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isValidDateValue = (value) => {
+  if (!value) return true;
+  if (!DATE_RE.test(value)) return false;
+  return !Number.isNaN(new Date(`${value}T00:00:00`).getTime());
+};
+
+let historyFilterTimer = null;
+watch([historyStartDate, historyEndDate], () => {
+  if (historyFilterTimer) clearTimeout(historyFilterTimer);
+  historyFilterTimer = setTimeout(() => fetchHistory(), 300);
+});
+
 async function fetchHistory() {
+  if (!isValidDateValue(historyStartDate.value) || !isValidDateValue(historyEndDate.value)) {
+    showToast(localize("Formato de fecha inválido"), "error");
+    return;
+  }
+  if (
+    historyStartDate.value &&
+    historyEndDate.value &&
+    historyStartDate.value > historyEndDate.value
+  ) {
+    showToast(localize("La fecha inicial no puede ser mayor que la final"), "error");
+    return;
+  }
   try {
     const params = new URLSearchParams({ status: "CLOSED" });
     if (historyStartDate.value) params.set("start_date", historyStartDate.value);
@@ -438,10 +782,10 @@ async function fetchHistory() {
 }
 
 function historyDiff(record) {
-  const rate = Number(record.bcv_rate_snapshot || 0) || 1;
+  const recordRate = Number(record.bcv_rate_snapshot || 0) || 1;
   return round2(
     Number(record.actual_cash_usd || 0) - Number(record.system_cash_usd || 0)
-      + (Number(record.actual_cash_bs || 0) - Number(record.system_cash_bs || 0)) / rate,
+      + (Number(record.actual_cash_bs || 0) - Number(record.system_cash_bs || 0)) / recordRate,
   );
 }
 
@@ -468,3 +812,14 @@ onMounted(() => {
   fetchHistory();
 });
 </script>
+
+<style scoped>
+.cash-input::-webkit-outer-spin-button,
+.cash-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.cash-input {
+  -moz-appearance: textfield;
+}
+</style>

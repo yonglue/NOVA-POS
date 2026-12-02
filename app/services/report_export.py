@@ -35,8 +35,17 @@ from app.services.report_analysis import (
     TITLES_BY_REPORT,
     collect_analysis,
 )
+from app.deps import Actor
+from app.services.data_visibility import sanitize_report_payload
 
 LANG_TAG = {"es": "ES", "zh": "ZH", "en": "EN"}
+
+
+def _sanitize_export_section(
+    data: dict, section: str, role: str, permissions: Optional[list[str]]
+) -> dict:
+    actor = Actor(username="report_export", role=role, permissions=list(permissions or []))
+    return sanitize_report_payload(data, actor, section)
 
 SUMMARY_LABELS = {
     "revenue_net": {"es": "Ingresos netos", "zh": "净营收", "en": "Net Revenue", "kind": "money"},
@@ -497,6 +506,7 @@ def build_multi_report_export(
                 actor_permissions=permissions,
                 actor_role=role,
             )
+            data = _sanitize_export_section(data, section, role, permissions)
             count = len(data.get("rows") or [])
             if section == "summary":
                 count = sum(
@@ -608,6 +618,7 @@ def build_report_export(
                 actor_permissions=permissions,
                 actor_role=role,
             )
+            data = _sanitize_export_section(data, current, role, permissions)
             _write_data_sheet(wb, data, lang)
         stream = io.BytesIO()
         wb.save(stream)
@@ -692,6 +703,7 @@ def build_report_export(
         actor_permissions=permissions,
         actor_role=role,
     )
+    data = _sanitize_export_section(data, section, role, permissions)
 
     if fmt == "pdf":
         if section not in PDF_SECTION_METRICS:

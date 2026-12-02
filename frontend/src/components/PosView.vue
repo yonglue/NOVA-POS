@@ -55,24 +55,26 @@
       <h2
         class="text-white text-2xl font-black mt-8 tracking-widest drop-shadow-lg"
       >
-        {{ tExt.checkoutSuccessTitle }}
+        {{ checkoutSuccessLabel }}
       </h2>
     </div>
 
-    <!-- 右上角提示条 -->
-    <transition name="fade">
-      <div
-        v-if="toastMessage"
-        :class="
-          toastType === 'success'
-            ? 'bg-success/90 border-success'
-            : 'bg-danger/90 border-danger'
-        "
-        class="fixed top-2 right-4 z-[100] text-white px-4 py-3 rounded-xl shadow-xl backdrop-blur-md border flex items-center gap-2 text-sm font-bold animate-bounce"
-      >
-        <span>{{ toastMessage }}</span>
-      </div>
-    </transition>
+    <!-- 右上角提示条：Teleport 到 body，避免被历史/预览弹窗遮罩盖住 -->
+    <Teleport to="body">
+      <transition name="fade">
+        <div
+          v-if="toastMessage"
+          :class="
+            toastType === 'success'
+              ? 'bg-success/90 border-success'
+              : 'bg-danger/90 border-danger'
+          "
+          class="fixed top-2 right-4 z-[300] text-white px-4 py-3 rounded-xl shadow-xl backdrop-blur-md border flex items-center gap-2 text-sm font-bold animate-bounce"
+        >
+          <span>{{ toastMessage }}</span>
+        </div>
+      </transition>
+    </Teleport>
 
     <template v-if="!isMayor">
     <!-- 顶部状态栏 -->
@@ -87,16 +89,23 @@
       :isConnected="isConnected"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
-      :historyLabel="$tv('Facturas')"
+      :historyLabel="historyLabel"
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
       :showOverdue="false"
       :hasItems="cartItems.length > 0"
-      :showHoldActions="canHoldOrders"
+      :showHoldActions="canHoldOrders && !isFiscalCheckout"
+      :showHistory="canViewSalesHistory"
+      :showCashClose="canViewCashClose"
       :shiftPendingFloat="shiftPendingFloat"
       :showQuotations="false"
+      :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
+      :allowModeSwitch="!isFiscalCheckout"
+      :showFiscalQueue="isFiscalCheckout"
+      @switch-mode="$emit('switch-sale-mode', $event)"
       @hold-order="holdCurrentOrder"
       @open-history="openHistoryModal"
+      @open-fiscal-queue="$emit('open-fiscal-queue')"
       @open-overdue="openOverdueModal"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
@@ -104,8 +113,17 @@
       @checkout="openCheckoutPanel"
     />
 
-    <!-- 中间主工作区：全宽表格 + 底部合计条，Detal / Mayor 共用同一套交互 -->
+    <!-- 中间主工作区：独立扫码条 + 全宽表格 + 底部合计条 -->
     <div class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
+      <PosScanBar
+        ref="scanBarRef"
+        :partsList="partsList"
+        :status="lastScan"
+        @add-part="handleScanBarAdd"
+        @not-found="handleScanNotFound"
+        @move-selection="moveCartSelection"
+        @adjust-qty="adjustSelectedQty"
+      />
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
         <PosCartTable
           ref="cartTableRef"
@@ -120,21 +138,23 @@
           @stock-error="handleStockError"
           @request-search="focusSearch"
           @request-checkout="openCheckoutPanel"
-          @duplicate-error="(name) => showToast(localizeTemplate('El producto {name} ya está en el carrito', { name }), 'error')"
+          @line-added="handleLineAdded"
+          @duplicate-error="handleDuplicateError"
+          @scan-not-found="handleScanNotFound"
         />
         <PosGridFooter
           mode="detal"
           :item="selectedCartItem"
           :itemCount="cartItems.length"
           :totalUnits="cartUnitCount"
-          priceLabel="Precio al detal"
+          :priceLabel="footerPriceLabel"
           :totalBase="totalBaseUsd"
           :totalTax="totalTaxUsd"
           :discountPercent="effectiveDiscountPercent"
           :discountAmountUsd="discountAmountUsd"
           :totalUsd="totalUsd"
           :hasItems="cartItems.length > 0"
-          checkoutLabel="Cobrar y facturar"
+          :checkoutLabel="footerCheckoutLabel"
           checkoutVariant="success"
           shortcutLabel="F9"
           @checkout="openCheckoutPanel"
@@ -142,21 +162,26 @@
       </div>
     </div>
 
-    <!-- 支付抽屉：不再挤占表格宽度，从右侧覆盖打开 -->
+    <!-- 收款弹窗：居中、双栏，1111×843 下不出现内部滚动 -->
     <Teleport to="body">
       <div
         v-if="checkoutModalVisible"
-        class="fixed inset-0 z-[90] flex justify-end bg-black/30 backdrop-blur-[1px]"
+        class="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
         @click.self="closeCheckoutPanel"
       >
         <div
-          class="h-full w-full max-w-[440px] overflow-hidden border-l border-line bg-surface shadow-2xl animate-in slide-in-from-right-2"
+          ref="checkoutDialogRef"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cobrar"
+          class="max-h-[90vh] w-[95vw] max-w-[1280px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl animate-in fade-in zoom-in-95 duration-150"
           @keydown="handlePaymentPanelKeydown"
         >
           <PosPaymentPanel
             ref="paymentPanelRef"
             :cartItems="cartItems"
             :bcvRate="bcvRate"
+            :rateReady="rateReady"
             :paymentSplit="paymentSplit"
             :primaryCurrency="primaryCurrency"
             :totalBaseUsd="totalBaseUsd"
@@ -174,8 +199,10 @@
             :isProcessingCheckout="isProcessingCheckout"
             :t="t"
             :paymentReference="paymentReference"
+            :checkoutLabel="checkoutButtonLabel"
+            :fiscalCheckout="isFiscalCheckout"
+            :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
             @update:primaryCurrency="primaryCurrency = $event"
-            @update:igtfAmountUsd="setIgtfAmount"
             @checkout="confirmAndPrint"
             @update:reference="paymentReference = $event"
             @update:discountPercent="setDiscountPercent"
@@ -194,6 +221,7 @@
       :orders="completedOrders"
       :canRefund="canRefundOrders"
       :mode="historyPrintMode"
+      :fiscalModeEnabled="isFiscalMode"
       @close="historyModalVisible = false"
       @preview="printA4Pdf"
       @reprint="printA4Pdf"
@@ -248,6 +276,7 @@
       allow-create
       :create-label="tExt.createThisClient"
       :not-found-label="tExt.clientNotFound"
+      :search-clients="searchClientsForPicker"
       @select="selectClient"
       @clear="clearClient"
       @create="prepareCreateClient"
@@ -442,30 +471,97 @@
     </BaseModal>
 
   </div>
-  <!-- 退货警告弹窗 (使用统一组件) -->
-  <ConfirmDialog
-    :visible="returnConfirmVisible"
-    :title="$tv('Confirmar descarga de inventario')"
-    :message="$tv('¿Está seguro de procesar la descarga de inventario?\nEl stock se revertirá y el reembolso se registrará como gasto.')"
-    :cancel-text="$tv('Cancelar')"
-    :confirm-text="$tv('Confirmar')"
-    is-danger
-    @cancel="returnConfirmVisible = false"
-    @confirm="processReturnOrder"
-  />
-
-  <!-- 高额退款授权弹窗：仅管理员密码可通过 -->
+  <!-- 退款授权弹窗：选择实际出款渠道；非管理员必须管理员密码 -->
   <ApprovalPasswordModal
     :visible="refundApprovalVisible"
-    :title="$tv('Devolución de alto valor')"
-    :message="refundApprovalError || $tv('Esta devolución supera el límite configurado. Ingrese la contraseña de administrador para continuar.')"
+    :title="$tv('Autorización de devolución')"
+    :message="refundApprovalError || $tv('Toda devolución requiere la contraseña de administrador para continuar.')"
+    :require-password="!canRefundWithoutPin"
     :confirm-text="$tv('Autorizar devolución')"
     :cancel-text="$tv('Cancelar')"
     :loading="refundLoading"
     :error="refundApprovalError"
+    size="md"
+    :confirm-disabled="refundLines.length > 0 && refundSelectedCount === 0"
     @cancel="closeRefundApproval"
     @confirm="processReturnOrder"
-  />
+  >
+    <div class="space-y-3">
+      <div v-if="refundLines.length" class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Productos a devolver') }}</span>
+          <button
+            type="button"
+            class="text-xs font-bold text-accent hover:underline"
+            @click="toggleAllRefundLines"
+          >
+            {{ allRefundLinesSelected ? $tv('Deseleccionar todo') : $tv('Seleccionar todo') }}
+          </button>
+        </div>
+        <div class="space-y-2 rounded-xl border border-line bg-surface-raised/60 p-2">
+          <div
+            v-for="line in refundLines"
+            :key="line.itemId"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-surface px-2.5 py-2"
+          >
+            <label class="flex min-w-0 items-start gap-2">
+              <input
+                v-model="line.selected"
+                data-testid="refund-line-select"
+                type="checkbox"
+                class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+              />
+              <span class="min-w-0">
+                <span class="block truncate text-sm font-semibold text-primary">{{ line.name }}</span>
+                <span class="block text-[11px] text-muted">
+                  {{ line.unitLabel }} · {{ $tv('Disponible') }} {{ line.maxQty }}
+                </span>
+              </span>
+            </label>
+            <div class="flex items-center gap-1.5">
+              <input
+                v-model.number="line.qty"
+                data-testid="refund-line-qty"
+                type="number"
+                min="1"
+                :max="line.maxQty"
+                :disabled="!line.selected"
+                class="w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent disabled:opacity-50"
+                @input="normalizeRefundLine(line)"
+              />
+              <span class="w-10 text-[11px] font-semibold text-muted">/ {{ line.maxQty }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center justify-between rounded-xl border border-line bg-surface-raised px-4 py-2.5">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Monto a reembolsar') }}</span>
+        <span data-testid="refund-total" class="font-mono text-sm font-black text-danger">{{ formatMoney(refundOrderTotal) }}</span>
+      </div>
+      <label class="block space-y-1.5">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Forma de reembolso') }}</span>
+        <select
+          v-model="refundMethod"
+          data-testid="refund-method"
+          class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 text-sm font-semibold text-primary outline-none focus:border-accent"
+        >
+          <option value="Cash_USD">{{ $tv('Efectivo USD') }}</option>
+          <option value="Cash_BS">{{ $tv('Efectivo Bs') }}</option>
+          <option value="Card_POS">{{ $tv('Tarjeta / Punto') }}</option>
+          <option value="Pago_Movil">{{ $tv('Pago Móvil') }}</option>
+        </select>
+      </label>
+      <label v-if="refundNeedsReference" class="block space-y-1.5">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-muted">{{ $tv('Referencia de la devolución') }}</span>
+        <input
+          v-model="refundReference"
+          data-testid="refund-reference"
+          class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 text-sm font-semibold text-primary outline-none focus:border-accent"
+          :placeholder="$tv('Opcional: número de referencia')"
+        />
+      </label>
+    </div>
+  </ApprovalPasswordModal>
 
   <!-- 低于成本价授权弹窗：店长可直接确认，收银员必须输入店长/管理员密码 -->
   <ApprovalPasswordModal
@@ -484,7 +580,6 @@
   <!-- 手工改价授权弹窗：整单所有手工价一次确认 -->
   <PosPriceApprovalModal
     :visible="priceApprovalVisible"
-    :items="priceApprovalItems"
     :loading="isSubmitting"
     :error="priceApprovalError"
     @cancel="closePriceApproval"
@@ -504,6 +599,7 @@
 
     <PosShiftModal
       v-model:visible="shiftReportModalVisible"
+      :can-close-cash="canCloseCash"
       @toast="({ message, type }) => showToast(message, type)"
       @shift-changed="refreshShiftStatus"
     />
@@ -511,6 +607,7 @@
     <!-- 批发开单（赊账 + 送货单） -->
     <WholesaleOrderView
       v-if="isMayor"
+      ref="wholesaleViewRef"
       :partsList="partsList"
       :clientsList="localClientsList"
       :bcvRate="bcvRate"
@@ -521,16 +618,19 @@
       :overdueCount="overdueSummary.clients_count || 0"
       :heldOrders="heldOrders"
       @close="executeExitPos"
+      @switch-sale-mode="$emit('switch-sale-mode', $event)"
       @refresh="refreshAfterWholesale"
       @open-history="openHistoryModal"
       @open-overdue="openOverdueModal"
       @open-quotations="openQuotationHistoryModal"
       @open-help="helpModalVisible = true"
+      @open-shift="openShiftReportModal"
+      @create-client="(name) => prepareCreateClient(name, 'Mayorista')"
     />
 </template>
 
 <script setup>
-import { filterBySmartSearch } from "../utils/searchUtils";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils";
 import { pickPrice } from "../utils/pricing";
 import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import AppButton from "./ui/AppButton.vue";
@@ -576,7 +676,9 @@ import { apiFetch, formatApiError, readApiError } from "../utils/api";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { localeDateTime } from "../utils/date";
+import { playScanFeedback } from "../utils/scanFeedback";
 import PosCartTable from "./pos/PosCartTable.vue";
+import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
@@ -679,9 +781,14 @@ const props = defineProps({
   cartItems: Array,
   quoteClientId: { type: [Number, String], default: null },
   quoteClientName: { type: String, default: "" },
-  bcvRate: Number,
+  bcvRate: { type: Number, default: 0 },
+  bcvRateMeta: { type: Object, default: () => ({}) },
   currentDateTime: String,
   currentUser: Object,
+  fiscalCheckout: { type: Boolean, default: false },
+  canViewSalesHistory: { type: Boolean, default: true },
+  canCloseCash: { type: Boolean, default: true },
+  canViewCashClose: { type: Boolean, default: true },
 });
 
 const emit = defineEmits([
@@ -690,6 +797,8 @@ const emit = defineEmits([
   "exit-pos",
   "clear-cart",
   "refresh-clients",
+  "switch-sale-mode",
+  "open-fiscal-queue",
 ]);
 
 const deskSearchQuery = ref("");
@@ -698,10 +807,15 @@ const quoteClientId = ref(null);
 const quoteClientRif = ref("");
 const paymentReference = ref("");
 const searchInputRef = ref(null);
+const scanBuffer = ref("");
+let scanLastKeyAt = 0;
+let scanBufferTimer = null;
+const lastScan = ref(null);
 const posTopBarRef = ref(null);
 const selectedIndex = ref(0);
 const selectedCartIndex = ref(0);
 const cartTableRef = ref(null);
+const scanBarRef = ref(null);
 const selectedCartItem = computed(() => props.cartItems?.[selectedCartIndex.value] || null);
 const cartUnitCount = computed(() =>
   (props.cartItems || []).reduce(
@@ -780,6 +894,9 @@ const paymentSplit = ref({
   cashBs: 0,
   cashUsd: 0,
 });
+const checkoutModalVisible = ref(false);
+const checkoutDialogRef = ref(null);
+const lastFocusBeforeCheckout = ref(null);
 
 const localClientsList = ref([]);
 const selectedClientDetails = computed(() => {
@@ -843,18 +960,29 @@ const totalBaseUsd = computed(() =>
 const totalTaxUsd = computed(() =>
   calcTaxTotal(goodsTotalUsd.value, totalBaseUsd.value),
 );
-const igtfAmountUsd = ref(0);
-const maxIgtfUsd = computed(
-  () => Math.floor((goodsTotalUsd.value * 0.03 + Number.EPSILON) * 100) / 100,
-);
-const setIgtfAmount = (value) => {
-  const parsed = Number(value);
-  const safe = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
-  igtfAmountUsd.value = toMoney(Math.min(safe, maxIgtfUsd.value));
-};
-watch(maxIgtfUsd, (limit) => {
-  if (igtfAmountUsd.value > limit) igtfAmountUsd.value = limit;
+const systemConfig = ref({
+  company_name: "TOSTIYK (TK) - VENEZUELA",
+  rif: "J-00000000-0",
+  address: "Valencia, Carabobo",
 });
+
+const igtfAmountUsd = ref(0);
+const igtfRate = computed(() => {
+  const rate = Number(systemConfig.value?.igtf_rate);
+  return Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : 0.03;
+});
+const autoIgtfUsd = computed(() => {
+  const cashUsd = Number(paymentSplit.value?.cashUsd) || 0;
+  const taxable = Math.min(Math.max(0, cashUsd), goodsTotalUsd.value);
+  return toMoney(taxable * igtfRate.value);
+});
+watch(
+  [goodsTotalUsd, () => paymentSplit.value?.cashUsd, igtfRate],
+  () => {
+    igtfAmountUsd.value = autoIgtfUsd.value;
+  },
+  { immediate: true },
+);
 const totalUsd = computed(() => {
   const totalCents =
     Math.round(goodsTotalUsd.value * 100) +
@@ -863,6 +991,9 @@ const totalUsd = computed(() => {
 });
 const totalPaidUsd = computed(() =>
   calcPaidTotal(paymentSplit.value, props.bcvRate),
+);
+const rateReady = computed(
+  () => Number(props.bcvRate) > 0 && props.bcvRateMeta?.stale !== true,
 );
 const balanceRemaining = computed(() =>
   calcBalance(totalUsd.value, totalPaidUsd.value),
@@ -943,7 +1074,8 @@ const handlePaymentKeydown = (e, channelKey) => {
 
   if (e.key === " " || e.key === "=") {
     e.preventDefault();
-    const rate = props.bcvRate || 1;
+    const rate = Number(props.bcvRate) || 0;
+    if (rate <= 0) return;
     let otherPaidInUsd = 0;
     for (const k in paymentSplit.value) {
       if (k !== channelKey) {
@@ -1003,22 +1135,83 @@ const focusPaymentChannel = (channel) => {
   }
 };
 
+const blankPaymentSplit = () => ({
+  cardPos: 0,
+  pagoMovil: 0,
+  cashBs: 0,
+  cashUsd: 0,
+});
+
+const allPaymentSplitsZero = computed(() =>
+  ["cardPos", "pagoMovil", "cashBs", "cashUsd"].every(
+    (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
+  ),
+);
+
+const onlyCardSplitHasValue = computed(
+  () =>
+    Math.round((Number(paymentSplit.value.cardPos) || 0) * 100) !== 0 &&
+    ["pagoMovil", "cashBs", "cashUsd"].every(
+      (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
+    ),
+);
+
+/** 默认刷卡金额 = 含 IGTF 的应收总额（不是商品小计） */
+const applyDefaultCardSplit = () => {
+  const rate = Number(props.bcvRate) || 0;
+  const total = Number(totalUsd.value) || 0;
+  if (rate > 0 && total > 0) {
+    paymentSplit.value = {
+      ...blankPaymentSplit(),
+      cardPos: toMoney(total * rate),
+    };
+  } else {
+    paymentSplit.value = blankPaymentSplit();
+  }
+};
+
 watch(
-  goodsTotalUsd,
-  (newVal) => {
-    const rate = props.bcvRate || 1;
-    if (newVal > 0) {
-      paymentSplit.value = {
-        cardPos: toMoney(newVal * rate),
-        pagoMovil: 0,
-        cashBs: 0,
-        cashUsd: 0,
-      };
-    } else {
-      paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
+  totalUsd,
+  (newVal, oldVal) => {
+    const rate = Number(props.bcvRate) || 0;
+    const oldTotal = Number(oldVal) || 0;
+    const newTotal = Number(newVal) || 0;
+    if (checkoutModalVisible.value) {
+      // 面板已打开：只有“刷卡金额仍等于旧应收”的初始状态才跟随 IGTF/折扣更新；
+      // 收银员一旦手工改过刷卡金额或拆了渠道，就不覆盖。
+      const cardPos = Number(paymentSplit.value.cardPos) || 0;
+      const untouchedDefault =
+        onlyCardSplitHasValue.value &&
+        Math.abs(cardPos - oldTotal * rate) <= 0.02;
+      if (untouchedDefault && rate > 0 && newTotal > 0) {
+        paymentSplit.value.cardPos = toMoney(newTotal * rate);
+      }
+      return;
     }
+    applyDefaultCardSplit();
   },
   { immediate: true },
+);
+
+// 汇率在后台自动更新时，未动过的“默认刷卡”也跟着换，避免用旧价开单。
+watch(
+  () => props.bcvRate,
+  (newRate, oldRate) => {
+    if (checkoutModalVisible.value) return;
+    const rate = Number(newRate) || 0;
+    const previousRate = Number(oldRate) || 0;
+    const total = Number(totalUsd.value) || 0;
+    const cardPos = Number(paymentSplit.value.cardPos) || 0;
+    if (
+      onlyCardSplitHasValue.value &&
+      total > 0 &&
+      rate > 0 &&
+      previousRate > 0 &&
+      Math.abs(cardPos - total * previousRate) <= 0.02
+    ) {
+      paymentSplit.value.cardPos = toMoney(total * rate);
+    }
+  },
 );
 
 watch(
@@ -1031,12 +1224,6 @@ watch(
     }
   },
 );
-
-const systemConfig = ref({
-  company_name: "TOSTIYK (TK) - VENEZUELA",
-  rif: "J-00000000-0",
-  address: "Valencia, Carabobo",
-});
 
 const fetchSystemSettings = async () => {
   try {
@@ -1072,9 +1259,12 @@ const completedOrders = ref([]);
 const historyModalVisible = ref(false);
 const quotationHistoryModalVisible = ref(false);
 const shiftReportModalVisible = ref(false);
+const wholesaleViewRef = ref(null);
 const shiftPendingFloat = ref(false);
 
 const pendingRequestId = ref(null);
+const pendingRequestIdSignature = ref(null);
+const refundRequestId = ref(null);
 const makeRequestId = () => {
   try {
     return crypto.randomUUID();
@@ -1094,9 +1284,10 @@ const showToast = (msg, type = "error") => {
   toastMessage.value = msg;
   toastType.value = type;
   if (toastTimer) clearTimeout(toastTimer);
+  resetScanBuffer();
   toastTimer = setTimeout(() => {
     toastMessage.value = "";
-  }, 1500);
+  }, 3000);
 };
 
 const {
@@ -1111,6 +1302,20 @@ const {
 
 
 const clientModalVisible = ref(false);
+
+const searchClientsForPicker = async (query) => {
+  try {
+    const res = await apiFetch(
+      `/api/clients/lookup?q=${encodeURIComponent(query)}&limit=50`,
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.items || [];
+  } catch (e) {
+    console.error("搜索客户失败", e);
+    return [];
+  }
+};
 
 const openClientSearchModal = async () => {
   // 立即用 props 兜底打开弹窗，避免网络阻塞 UI
@@ -1128,7 +1333,7 @@ const openClientSearchModal = async () => {
 
 const selectClient = (client) => {
   if (!client) {
-    quoteClientName.value = "Consumidor final";
+    quoteClientName.value = "Cliente general";
     quoteClientId.value = null;
     quoteClientRif.value = "";
   } else {
@@ -1138,6 +1343,31 @@ const selectClient = (client) => {
   }
   clientModalVisible.value = false;
 };
+
+// clients:view 不再返回 RIF；POS 只按当前选中的客户拉取开票最小资料。
+let invoiceProfileRequest = 0;
+const loadInvoiceProfile = async (clientId) => {
+  if (!clientId) return;
+  const requestId = ++invoiceProfileRequest;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}/invoice-profile`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (requestId === invoiceProfileRequest && String(quoteClientId.value) === String(clientId)) {
+      quoteClientRif.value = data.rif_or_cedula || "";
+    }
+  } catch (e) {
+    console.error("拉取客户开票资料失败", e);
+  }
+};
+
+watch(
+  () => quoteClientId.value,
+  (clientId) => {
+    if (clientId) loadInvoiceProfile(clientId);
+  },
+  { immediate: true },
+);
 
 // 移除了原本会覆盖用户当前选择的 watch（props 仅作初始化兜底）
 // POS 页面以收银员当前选择为准
@@ -1220,7 +1450,7 @@ const formatRifNumber = (e) => {
   newClientForm.value.rif_number = val;
 };
 
-const prepareCreateClient = (nameToCreate) => {
+const prepareCreateClient = (nameToCreate, clientType = "Regular") => {
   newClientForm.value = {
     name: nameToCreate || "",
     client_code: "",
@@ -1231,7 +1461,7 @@ const prepareCreateClient = (nameToCreate) => {
     address: "",
     credit_limit: 500,
     payment_terms: 30,
-    client_type: "Regular",
+    client_type: clientType,
     notes: "",
     is_special_taxpayer: false,
   };
@@ -1293,6 +1523,7 @@ const saveNewClient = async () => {
       quoteClientName.value = data.name;
       quoteClientId.value = data.id ?? null;
       quoteClientRif.value = data.rif_or_cedula || data.rif || "";
+      if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(data);
       clientModalVisible.value = false;
       showToast("" + tExt.value.toastClientCreated, "success");
       emit("refresh-clients");
@@ -1315,10 +1546,66 @@ const filteredParts = computed(() => {
   return filterBySmartSearch(
     props.partsList,
     deskSearchQuery.value,
-    ["oem", "name", "brand", "cross_references", "barcode"],
+    PRODUCT_SEARCH_FIELDS,
     10,
   );
 });
+
+const normalizeScanCode = (value) =>
+  String(value || "").trim().toUpperCase();
+
+// Local exact-match index. A scan never waits for the network: all barcode/OEM
+// keys are resolved against the catalog already loaded by the POS.
+const barcodeIndex = computed(() => {
+  const index = new Map();
+  for (const part of props.partsList || []) {
+    const keys = [part?.barcode, part?.oem];
+    for (const key of keys) {
+      const normalized = normalizeScanCode(key);
+      if (normalized && !index.has(normalized)) index.set(normalized, part);
+    }
+  }
+  return index;
+});
+
+const findPartByScan = (code) => barcodeIndex.value.get(normalizeScanCode(code)) || null;
+
+const showScanSuccess = (part, code, quantity) => {
+  lastScan.value = {
+    status: "ok",
+    code: normalizeScanCode(code || part?.barcode || part?.oem),
+    name: part?.name || "",
+    quantity: Math.max(1, Number(quantity) || 1),
+  };
+  playScanFeedback("ok");
+};
+
+const showScanError = (code, message) => {
+  lastScan.value = {
+    status: "error",
+    code: normalizeScanCode(code),
+    message: message || localize("Código no encontrado"),
+  };
+  playScanFeedback("error");
+};
+
+const handleLineAdded = ({ part, code, quantity } = {}) => {
+  if (!part) return;
+  showScanSuccess(part, code || part.barcode || part.oem, quantity);
+};
+
+const handleScanNotFound = (code) => {
+  const message = `${localize("Código no encontrado")}: ${normalizeScanCode(code)}`;
+  showScanError(code, message);
+  showToast(message, "error");
+};
+
+const handleDuplicateError = (name) => {
+  const message = localizeTemplate("El producto {name} ya está en el carrito", { name });
+  lastScan.value = { status: "error", code: String(name || ""), message };
+  playScanFeedback("duplicate");
+  showToast(message, "error");
+};
 
 const packagingQtyFor = (part) => {
   const boxUnit = Array.isArray(part?.units)
@@ -1349,8 +1636,9 @@ const displayUnitLabel = (item) => {
   return base;
 };
 
-const selectAndAddToCart = (part) => {
+const selectAndAddToCart = (part, options = {}) => {
   if (part.stock <= 0) {
+    showScanError(part.oem, tExt.value.toastStockError);
     showToast(`${tExt.value.toastStockError}: ${part.oem}`, "error");
     return;
   }
@@ -1401,11 +1689,46 @@ const selectAndAddToCart = (part) => {
   deskSearchQuery.value = "";
   selectedIndex.value = 0;
   selectedCartIndex.value = existingIndex >= 0 ? existingIndex : props.cartItems.length - 1;
-  // 扫码/搜索加购后，光标直接落到下一张空白行，下一枪不会打进数量框。
-  nextTick(() => cartTableRef.value?.focusNextEmptyCode?.());
+  const addedItem = props.cartItems[selectedCartIndex.value];
+  showScanSuccess(part, options.scanCode || part.barcode || part.oem, addedItem?.quantity || 1);
+  // 扫码/搜索加购后，焦点固定回独立扫码条，下一枪不会打进数量框。
+  nextTick(() => scanBarRef.value?.focus?.());
+};
+
+const handleScanBarAdd = ({ part, code } = {}) => {
+  if (part) selectAndAddToCart(part, { scanCode: code });
+};
+
+const moveCartSelection = (delta) => {
+  const length = props.cartItems.length;
+  if (!length) return;
+  const current =
+    selectedCartIndex.value < 0
+      ? (delta > 0 ? 0 : length - 1)
+      : selectedCartIndex.value;
+  selectedCartIndex.value = Math.min(
+    length - 1,
+    Math.max(0, current + (selectedCartIndex.value < 0 ? 0 : delta)),
+  );
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(selectedCartIndex.value));
+};
+
+const adjustSelectedQty = (delta) => {
+  const index = selectedCartIndex.value;
+  const item = props.cartItems[index];
+  if (!item) return;
+  cartTableRef.value?.adjustQty(index, delta);
+  lastScan.value = {
+    status: "ok",
+    code: item.barcode || item.oem || "",
+    name: item.name || "",
+    quantity: Math.max(1, Number(item.quantity || 1) + delta),
+  };
+  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(index));
 };
 
 const handleStockError = (part) => {
+  showScanError(part?.oem || "", tExt.value.toastStockError);
   showToast(`${tExt.value.toastStockError}: ${part?.oem || ""}`, "error");
 };
 
@@ -1501,13 +1824,7 @@ const handleSearchKeydown = (e) => {
 };
 
 const focusSearch = () => {
-  nextTick(() => {
-    if (cartTableRef.value?.focusFirstEmptyCode) {
-      cartTableRef.value.focusFirstEmptyCode();
-    } else {
-      posTopBarRef.value?.focusSearch();
-    }
-  });
+  nextTick(() => scanBarRef.value?.focus?.());
 };
 const deleteLastItem = () => {
   if (props.cartItems.length > 0) props.cartItems.pop();
@@ -1522,7 +1839,7 @@ const holdCurrentOrder = async () => {
     const res = await apiFetch("/api/held-orders", {
       method: "POST",
       body: JSON.stringify({
-        client_name: selectedClientDetails.value?.name || "Consumidor final",
+        client_name: selectedClientDetails.value?.name || "Cliente general",
         payment_method: "Pago_Mixto",
         sale_mode: props.mode,
         items: props.cartItems,
@@ -1570,7 +1887,7 @@ const executeRecallOrder = (order) => {
     const matchedClient = props.clientsList?.find(
       (c) => c.name === order.client_name,
     );
-    quoteClientName.value = order.client_name || "Consumidor final";
+    quoteClientName.value = order.client_name || "Cliente general";
     quoteClientId.value = matchedClient?.id ?? null;
     apiFetch(`/api/held-orders/${order.id}`, { method: "DELETE" }).then(() =>
       fetchHeldOrders(),
@@ -1602,8 +1919,12 @@ const deleteHeldOrder = async (id) => {
 };
 
 const fetchCompletedOrders = async () => {
+  if (!props.canViewSalesHistory) return;
   try {
-    const res = await apiFetch(`/api/pos/orders?sale_mode=${props.mode}&limit=200`);
+    const channel = isFiscalCheckout.value ? "fiscal" : props.mode;
+    const params = new URLSearchParams({ sales_channel: channel, limit: "200" });
+    if (channel !== "fiscal") params.set("include_fiscal", "true");
+    const res = await apiFetch(`/api/pos/orders?${params.toString()}`);
     if (!res.ok) return;
     const ordersData = await res.json();
     completedOrders.value = ordersData;
@@ -1614,7 +1935,37 @@ const fetchCompletedOrders = async () => {
 };
 
 const openHistoryModal = async () => {
+  if (!props.canViewSalesHistory) {
+    showToast(localize("Historial de ventas requiere permiso"), "error");
+    return;
+  }
   await fetchCompletedOrders();
+  // 历史小票补打要带税控发票号/控制号；只映射真正 ISSUED/MANUAL_ENTERED 的凭证。
+  try {
+    const res = await apiFetch("/api/fiscal/documents?limit=500");
+    if (res.ok) {
+      const data = await res.json();
+      const byOrder = new Map(
+        (data.items || [])
+          .filter((doc) => doc.order_id && ["ISSUED", "MANUAL_ENTERED"].includes(doc.status))
+          .map((doc) => [doc.order_id, doc]),
+      );
+      completedOrders.value = completedOrders.value.map((order) => {
+        const doc = byOrder.get(order.dbId);
+        return doc
+          ? {
+              ...order,
+              fiscal_invoice_no: doc.fiscal_invoice_no,
+              fiscal_control_no: doc.fiscal_control_no,
+              fiscal_serial: doc.fiscal_serial,
+              client_rif: doc.client_rif || order.client_rif,
+            }
+          : order;
+      });
+    }
+  } catch {
+    /* 税控服务不可用时仍允许查看普通历史 */
+  }
   historyModalVisible.value = true;
 };
 
@@ -1644,6 +1995,34 @@ const fetchOverdue = async () => {
 
 // 入口由 App 的 activeTab 决定；PosView 只负责按模式渲染，不再在内部切换
 const isMayor = computed(() => props.mode === "mayor");
+const isFiscalCheckout = computed(() => Boolean(props.fiscalCheckout));
+const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabled));
+const checkoutButtonLabel = computed(() => localize("Cobrar"));
+const checkoutSuccessLabel = computed(() =>
+  isFiscalCheckout.value
+    ? localize("Factura fiscal emitida")
+    : isFiscalMode.value
+      ? localize("Venta registrada")
+      : tExt.value.checkoutSuccessTitle,
+);
+const checkoutSuccessToast = computed(() =>
+  isFiscalCheckout.value
+    ? localize("Factura fiscal N°")
+    : isFiscalMode.value
+      ? localize("Venta registrada N°")
+      : tExt.value.toastCheckoutSuccess,
+);
+const historyLabel = computed(() =>
+  isFiscalCheckout.value
+    ? localize("Facturas fiscales")
+    : isFiscalMode.value
+      ? localize("Historias")
+      : localize("Facturas"),
+);
+const footerCheckoutLabel = computed(() => localize("Cobrar"));
+const footerPriceLabel = computed(() =>
+  isFiscalCheckout.value ? localize("Precio fiscal") : localize("Precio al detal"),
+);
 const wholesaleVisible = computed(() => isMayor.value);
 const historyPrintMode = computed(() =>
   wholesaleVisible.value ? "wholesale" : "detal",
@@ -1754,9 +2133,68 @@ const refreshShiftStatus = async () => {
     shiftPendingFloat.value = false;
   }
 };
-const confirmReturnOrder = (dbId) => {
-  pendingReturnId.value = dbId;
-  returnConfirmVisible.value = true;
+const defaultRefundMethod = (order = {}) => {
+  const method = String(order.paymentMethod || "").toUpperCase();
+  const splits = order.paymentSplits || {};
+  const splitKeys = Object.keys(splits).filter((key) => Number(splits[key] || 0) > 0);
+  if (splitKeys.length === 1) {
+    const key = splitKeys[0].toLowerCase();
+    if (key === "cashbs") return "Cash_BS";
+    if (key === "cardpos") return "Card_POS";
+    if (key === "pagomovil") return "Pago_Movil";
+    if (key === "cascusd") return "Cash_USD";
+  }
+  // 挂账/赊账退款若没有明确后续回款渠道，默认现金 USD，避免误扣电子渠道。
+  if (method.includes("FIADO") || method.includes("CREDIT") || method.includes("ABONO")) {
+    return "Cash_USD";
+  }
+  if (method.includes("CASH_BS") || method.includes("EFECTIVO_BS")) return "Cash_BS";
+  if (method.includes("CARD") || method.includes("POS")) return "Card_POS";
+  if (method.includes("PAGO_MOVIL") || method.includes("PAGO MOVIL")) return "Pago_Movil";
+  return "Cash_USD";
+};
+
+const confirmReturnOrder = (order) => {
+  const orderData = order && typeof order === "object" ? order : null;
+  pendingReturnId.value = orderData?.dbId ?? order;
+  if (!pendingReturnId.value) return;
+  const source = orderData || completedOrders.value.find((item) => item.dbId === pendingReturnId.value) || {};
+  refundLines.value = (source.items || [])
+    .map((item) => {
+      const maxQty = Math.max(0, Number(item.refundable_quantity ?? item.quantity ?? 0));
+      const refundable = Number(item.refundable_amount_usd ?? 0);
+      return {
+        itemId: item.item_id ?? item.id,
+        name: item.name,
+        unitLabel: item.unit_label || "",
+        maxQty,
+        qty: maxQty,
+        selected: maxQty > 0,
+        unitAmount: maxQty > 0 ? refundable / maxQty : 0,
+      };
+    })
+    .filter((line) => line.itemId && line.maxQty > 0);
+  refundMethod.value = defaultRefundMethod(source);
+  refundReference.value = "";
+  refundApprovalError.value = "";
+  refundRequestId.value = makeRequestId();
+  refundApprovalVisible.value = true;
+};
+
+const normalizeRefundLine = (line) => {
+  const max = Math.max(1, Number(line.maxQty) || 1);
+  let qty = Math.round(Number(line.qty) || 0);
+  if (qty < 1) qty = 1;
+  if (qty > max) qty = max;
+  line.qty = qty;
+};
+
+const toggleAllRefundLines = () => {
+  const next = !allRefundLinesSelected.value;
+  refundLines.value.forEach((line) => {
+    line.selected = next;
+    if (next && (!line.qty || line.qty < 1)) line.qty = line.maxQty;
+  });
 };
 
 const closeRefundApproval = () => {
@@ -1769,33 +2207,54 @@ const processReturnOrder = async (approvalPin = null) => {
   const dbId = pendingReturnId.value;
   if (!dbId) return;
 
+  const selectedLines = refundLines.value.filter(
+    (line) => line.selected && Number(line.qty) > 0,
+  );
+  if (refundLines.value.length > 0 && selectedLines.length === 0) {
+    refundApprovalError.value = localize("Seleccione al menos una línea o cantidad para devolver.");
+    refundApprovalVisible.value = true;
+    return;
+  }
+
   refundLoading.value = true;
   refundApprovalError.value = "";
   try {
+    if (!refundRequestId.value) refundRequestId.value = makeRequestId();
     const res = await apiFetch(`/api/pos/orders/${dbId}/refund`, {
       method: "POST",
-      ...(approvalPin
-        ? { body: JSON.stringify({ approval_pin: approvalPin }) }
-        : {}),
+      body: JSON.stringify({
+        request_id: refundRequestId.value,
+        ...(approvalPin ? { approval_pin: approvalPin } : {}),
+        refund_method: refundMethod.value,
+        ...(refundReference.value.trim() ? { refund_reference: refundReference.value.trim() } : {}),
+        ...(refundLines.value.length > 0
+          ? {
+              items: selectedLines.map((line) => ({
+                order_item_id: line.itemId,
+                quantity: Math.round(Number(line.qty)),
+              })),
+            }
+          : {}),
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       const message = formatApiError(err, res.status);
-      // 403 是后端的高额退款管理员授权线，不是普通失败。
+      // 403 是退款管理员授权线，不是普通失败。
       if (res.status === 403) {
-        returnConfirmVisible.value = false;
         refundApprovalError.value = message;
         refundApprovalVisible.value = true;
       } else if (res.status === 409) {
-        showToast(localize("No se puede descargar: el producto ya no existe o la orden ya fue procesada."), "error");
+        showToast(message || localize("No se puede descargar: el producto ya no existe o la orden ya fue procesada."), "error");
       } else {
         showToast(message, "error");
       }
       return; // 失败时保留弹窗，不关闭
     }
-    returnConfirmVisible.value = false;
     refundApprovalVisible.value = false;
     refundApprovalError.value = "";
+    refundRequestId.value = null;
+    refundLines.value = [];
     showToast("" + tExt.value.toastReturnSuccess, "success");
     fetchCompletedOrders();
   } catch (e) {
@@ -1810,12 +2269,27 @@ const openCheckoutPanel = () => {
     showToast(localize("El carrito está vacío. Agregue productos para cobrar."), "error");
     return;
   }
+  if (!rateReady.value) {
+    showToast(
+      localize("La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar."),
+      "error",
+    );
+    return;
+  }
+  lastFocusBeforeCheckout.value =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (allPaymentSplitsZero.value) applyDefaultCardSplit();
   checkoutModalVisible.value = true;
 };
 
 const closeCheckoutPanel = () => {
   if (isProcessingCheckout.value || isSubmitting.value) return;
   checkoutModalVisible.value = false;
+  const target = lastFocusBeforeCheckout.value;
+  lastFocusBeforeCheckout.value = null;
+  if (target && typeof target.focus === "function") {
+    requestAnimationFrame(() => target.focus());
+  }
 };
 
 
@@ -1828,8 +2302,27 @@ const executeExitPos = () => {
 };
 
 const handleCheckout = async () => {
-  // 超收现在合法（现金找零），只拦截负数/非法金额
+  // 超收现在合法（现金找零），但卡/移动支付不能覆盖找零
   if (props.cartItems.length === 0 || hasInvalidPaymentAmounts.value) {
+    return;
+  }
+  if (!rateReady.value) {
+    showToast(
+      localize("La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar."),
+      "error",
+    );
+    return;
+  }
+  const rate = Number(props.bcvRate) || 0;
+  const changeUsd = Math.max(0, Math.round((totalPaidUsd.value - totalUsd.value) * 100) / 100);
+  const cashCoverUsd =
+    (Number(paymentSplit.value.cashUsd) || 0) +
+    (rate > 0 ? (Number(paymentSplit.value.cashBs) || 0) / rate : 0);
+  if (changeUsd > cashCoverUsd + 0.009) {
+    showToast(
+      localize("El vuelto solo puede salir de efectivo (USD o Bs)."),
+      "error",
+    );
     return;
   }
   if (amountOwedUsd.value > 0.009) {
@@ -1845,7 +2338,6 @@ const handleCheckout = async () => {
     !isProcessingCheckout.value
   ) {
     isProcessingCheckout.value = true;
-    if (!pendingRequestId.value) pendingRequestId.value = makeRequestId();
 
     const delay = new Promise((resolve) => setTimeout(resolve, 1400));
     try {
@@ -1860,7 +2352,6 @@ const handleCheckout = async () => {
 };
 
 const isSubmitting = ref(false)
-const checkoutModalVisible = ref(false);
 const isProcessingCheckout = ref(false);
 const printData = ref(null);
 const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
@@ -1868,11 +2359,28 @@ const belowCostApprovalError = ref("");
 const priceApprovalVisible = ref(false);
 const priceApprovalError = ref("");
 const priceApprovalItems = ref([]);
-const returnConfirmVisible = ref(false); // 新增：退货确认弹窗
 const pendingReturnId = ref(null);
 const refundApprovalVisible = ref(false);
 const refundApprovalError = ref("");
 const refundLoading = ref(false);
+const refundMethod = ref("Cash_USD");
+const refundReference = ref("");
+const refundLines = ref([]);
+const refundSelectedCount = computed(
+  () => refundLines.value.filter((line) => line.selected && Number(line.qty) > 0).length,
+);
+const allRefundLinesSelected = computed(
+  () => refundLines.value.length > 0 && refundSelectedCount.value === refundLines.value.length,
+);
+const refundOrderTotal = computed(() =>
+  refundLines.value
+    .filter((line) => line.selected && Number(line.qty) > 0)
+    .reduce((sum, line) => sum + Number(line.unitAmount || 0) * Number(line.qty || 0), 0),
+);
+const canRefundWithoutPin = computed(() =>
+  ["admin", "super_admin"].includes(String(props.currentUser?.role || "").toLowerCase()),
+);
+const refundNeedsReference = computed(() => ["Card_POS", "Pago_Movil"].includes(refundMethod.value));
 
 const closeBelowCostModal = () => {
   if (isSubmitting.value) return;
@@ -1956,6 +2464,18 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     };
   });
 
+  if (isFiscalCheckout.value) {
+    const rif = (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim();
+    if (quoteClientId.value && !rif) {
+      showToast(localize("La factura fiscal requiere RIF del cliente."), "error");
+      return;
+    }
+    if (rif && !/^[JGVEP]-?\d{8,9}(-\d)?$/i.test(rif)) {
+      showToast(localize("RIF inválido para factura fiscal."), "error");
+      return;
+    }
+  }
+
   isSubmitting.value = true;
 
   try {
@@ -1975,11 +2495,14 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         : channelMethods[activeChannels[0][0]];
 
     const payload = {
-      client_name: quoteClientName.value || "Consumidor final",
+      client_name: quoteClientName.value || "Cliente general",
       client_id: quoteClientId.value || null,
-      request_id: pendingRequestId.value || makeRequestId(),
       payment_method: dominantMethod,
       sale_mode: props.mode,
+      sales_channel: isFiscalCheckout.value ? "fiscal" : props.mode,
+      document_kind: isFiscalCheckout.value ? "FISCAL_INVOICE" : "INTERNAL_SALE",
+      client_rif:
+        (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim() || null,
       payment_reference: paymentReference.value,
       payment_splits: { ...split },
       igtf_amount: toMoney(igtfAmountUsd.value),
@@ -1997,10 +2520,19 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       payload.price_override_reason = priceReason;
     }
 
+    // 购物车/金额/支付方式变化时换新幂等键；同一失败请求重试复用旧键。
+    const payloadSignature = JSON.stringify(payload);
+    if (!pendingRequestId.value || pendingRequestIdSignature.value !== payloadSignature) {
+      pendingRequestId.value = makeRequestId();
+      pendingRequestIdSignature.value = payloadSignature;
+    }
+    payload.request_id = pendingRequestId.value;
+
     const res = await apiFetch("/api/pos/orders", {
       method: "POST",
       body: JSON.stringify(payload),
-      offline: { queueOnFail: true },
+      // 税控正单不能离线排队：没有机器回传就不能算已开票。
+      ...(isFiscalCheckout.value ? {} : { offline: { queueOnFail: true } }),
     });
 
     if (res.status === 202) {
@@ -2010,7 +2542,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       props.cartItems.splice(0, props.cartItems.length);
       emit("clear-cart");
       igtfAmountUsd.value = 0;
-      paymentReference.value = "";
+        paymentReference.value = "";
       quoteClientName.value = "";
       quoteClientId.value = null;
       quoteClientRif.value = "";
@@ -2022,7 +2554,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       checkoutSuccessVisible.value = true;
       setTimeout(() => {
         checkoutSuccessVisible.value = false;
-      }, 1500);
+      }, 900);
       showToast(`${offlineMsg} ${offlineData.order_no || ""}`, "success");
       return;
     }
@@ -2066,19 +2598,60 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
 
     const data = await res.json();
 
+    // 正单收银台：订单落库后立即请求税控机开票。Mock 成功才写发票号/控制号；
+    // 失败/超时保留订单为 PENDING，交给 Facturación 重试或人工回填。
+    let fiscalDoc = null;
+    let fiscalIssueFailed = false;
+    let fiscalIssueError = "";
+    if (isFiscalCheckout.value) {
+      const invoiceRes = await apiFetch(`/api/fiscal/orders/${data.order_id}/invoice`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "POS fiscal checkout" }),
+      });
+      const invoiceBody = await invoiceRes.json().catch(() => ({}));
+      if (invoiceRes.ok) {
+        fiscalDoc = invoiceBody.document || null;
+      } else {
+        fiscalIssueFailed = true;
+        const detail = invoiceBody?.detail;
+        fiscalIssueError =
+          (detail && typeof detail === "object" && detail.message) ||
+          (typeof detail === "string" ? detail : "") ||
+          localize("No se pudo emitir la factura fiscal. Revise Facturación.");
+      }
+    }
+
+    const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || props.bcvRate || 0);
     printData.value = {
       company_name: systemConfig.value?.company_name || "TOSTIYK (TK)",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
-      order_no: data.order_no,
+      order_no: fiscalDoc?.fiscal_invoice_no || data.order_no,
+      document_kind: fiscalDoc ? "FISCAL_INVOICE" : data.document_kind || "INTERNAL_SALE",
+      document_title:
+        fiscalDoc
+          ? localize("FACTURA")
+          : data.document_kind === "FISCAL_INVOICE"
+            ? localize("FACTURA")
+            : isFiscalMode.value
+              ? localize("RECIBO INTERNO")
+              : "",
+      non_fiscal: Boolean(
+        !fiscalDoc &&
+          isFiscalMode.value &&
+          (data.document_kind || "INTERNAL_SALE") === "INTERNAL_SALE"
+      ),
+      fiscal_invoice_no: fiscalDoc?.fiscal_invoice_no || "",
+      fiscal_control_no: fiscalDoc?.fiscal_control_no || "",
+      fiscal_serial: fiscalDoc?.fiscal_serial || "",
       date: localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
-      client_name: quoteClientName.value || "Consumidor final",
-      client_rif: quoteClientRif.value || "",
+      client_name: fiscalDoc?.client_name || quoteClientName.value || "Cliente general",
+      client_rif: fiscalDoc?.client_rif || data.client_rif || quoteClientRif.value || "",
       cashier: props.currentUser?.username || "Admin",
       // 一律使用后端返回的权威汇率/总额/找零，避免前端汇率与服务端缓存汇率不一致
-      exchange_rate: Number(data.bcv_rate ?? props.bcvRate ?? 0),
+      exchange_rate: Number(fiscalDoc?.bcv_rate ?? data.bcv_rate ?? props.bcvRate ?? 0),
       change: Number(data.change_usd || 0),
       // 赊账三件套：到期日 / 账期 / 挂账后的累计欠款
       due_date: data.due_date || "",
@@ -2106,30 +2679,49 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       client_discount_percent: Number(
         data.client_discount_percent ?? effectiveDiscountPercent.value,
       ),
-      base_usd: Number(data.base_amount_usd ?? totalBaseUsd.value),
-      tax_usd: Number(data.tax_amount_usd ?? totalTaxUsd.value),
-      igtf_amount_usd: Number(data.igtf_amount_usd ?? igtfAmountUsd.value),
-      total_usd: Number(data.total_usd ?? totalUsd.value),
+      base_usd: Number(
+        fiscalDoc?.base_total_bs != null
+          ? Number(fiscalDoc.base_total_bs) / fiscalRate
+          : (data.base_amount_usd ?? totalBaseUsd.value),
+      ),
+      tax_usd: Number(
+        fiscalDoc?.tax_total_bs != null
+          ? Number(fiscalDoc.tax_total_bs) / fiscalRate
+          : (data.tax_amount_usd ?? totalTaxUsd.value),
+      ),
+      igtf_amount_usd: Number(
+        fiscalDoc?.igtf_total_bs != null
+          ? Number(fiscalDoc.igtf_total_bs) / fiscalRate
+          : (data.igtf_amount_usd ?? igtfAmountUsd.value),
+      ),
+      total_usd: Number(fiscalDoc?.total_usd_reference ?? data.total_usd ?? totalUsd.value),
       total_bs: Number(
-        data.total_bs ?? totalUsd.value * (props.bcvRate || 0),
+        fiscalDoc?.total_bs ?? data.total_bs ?? totalUsd.value * (props.bcvRate || 0),
       ),
       payment: { ...paymentSplit.value },
       reference: paymentReference.value,
     };
 
-    checkoutSuccessVisible.value = true;
-    setTimeout(() => {
-      checkoutSuccessVisible.value = false;
-    }, 1500);
+    if (!fiscalIssueFailed) {
+      checkoutSuccessVisible.value = true;
+      setTimeout(() => {
+        checkoutSuccessVisible.value = false;
+      }, 900);
+    }
     refreshShiftStatus();
 
     const changeUsd = Number(data.change_usd || 0);
-    showToast(
-      changeUsd > 0
-        ? `${tExt.value.toastCheckoutSuccess} ${data.order_no} · ${localize("Vuelto")}: ${formatMoney(changeUsd)}`
-        : `${tExt.value.toastCheckoutSuccess} ${data.order_no}`,
-      "success",
-    );
+    const documentNo = fiscalDoc?.fiscal_invoice_no || data.order_no;
+    if (fiscalIssueFailed) {
+      showToast(fiscalIssueError, "error");
+    } else {
+      showToast(
+        changeUsd > 0
+          ? `${checkoutSuccessToast.value} ${documentNo} · ${localize("Vuelto")}: ${formatMoney(changeUsd)}`
+          : `${checkoutSuccessToast.value} ${documentNo}`,
+        "success",
+      );
+    }
 
     // ============ 核心：结账成功后的终极清空逻辑 ============
     props.cartItems.splice(0, props.cartItems.length); // 清空表格数据
@@ -2139,7 +2731,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
     igtfAmountUsd.value = 0;
     paymentReference.value = "";
-    quoteClientName.value = "Consumidor final";
+    quoteClientName.value = "Cliente general";
     quoteClientId.value = null;
     quoteClientRif.value = "";
     discountOverride.value = null;
@@ -2148,13 +2740,16 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     priceApprovalError.value = "";
     selectedCartIndex.value = 0;
     pendingRequestId.value = null;
+    pendingRequestIdSignature.value = null;
     checkoutModalVisible.value = false; // 关闭右侧支付面板
     
     emit("generate-quote"); // 刷新系统数据
 
-    autoPrintReceipt(printData.value).catch((err) => {
-      console.warn("打印失败（不影响订单完成）:", err);
-    });
+    if (!fiscalIssueFailed) {
+      autoPrintReceipt(printData.value).catch((err) => {
+        console.warn("打印失败（不影响订单完成）:", err);
+      });
+    }
 
     const pendingQid = localStorage.getItem("pending_quotation_id");
     if (pendingQid && data.order_id) {
@@ -2173,8 +2768,91 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   } finally {
     setTimeout(() => {
       isSubmitting.value = false;
-    }, 1000);
+    }, 300);
   }
+};
+
+const resetScanBuffer = () => {
+  scanBuffer.value = "";
+  scanLastKeyAt = 0;
+  if (scanBufferTimer) {
+    clearTimeout(scanBufferTimer);
+    scanBufferTimer = null;
+  }
+};
+
+const hasBlockingPosModal = () =>
+  Boolean(
+    checkoutModalVisible.value ||
+      historyModalVisible.value ||
+      shiftReportModalVisible.value ||
+      helpModalVisible.value ||
+      clientModalVisible.value ||
+      newClientModalVisible.value ||
+      recallModalVisible.value ||
+      recallConfirmVisible.value ||
+      refundApprovalVisible.value ||
+      belowCostModalVisible.value ||
+      priceApprovalVisible.value ||
+      exitConfirmVisible.value ||
+      checkoutSuccessVisible.value ||
+      isProcessingCheckout.value,
+  );
+
+/**
+ * Keyboard-wedge scanner capture when focus is NOT in a text field.
+ * The empty cart row remains the primary scan target; this listener only
+ * rescues scans fired while focus sits on a button/blank area, so a cashier
+ * never has to click back into the code column.
+ */
+const handleScannerKeydown = (e) => {
+  if (isMayor.value || e.defaultPrevented || e.isComposing) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (hasBlockingPosModal()) {
+    resetScanBuffer();
+    return;
+  }
+  const target = e.target;
+  const tag = String(target?.tagName || "").toUpperCase();
+  if (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target?.isContentEditable
+  ) {
+    resetScanBuffer();
+    return;
+  }
+
+  if (e.key.length === 1) {
+    if (!/^[0-9A-Za-z._-]$/.test(e.key)) return;
+    const now = Date.now();
+    if (now - scanLastKeyAt > 200) scanBuffer.value = "";
+    scanLastKeyAt = now;
+    scanBuffer.value = `${scanBuffer.value}${e.key}`.slice(0, 64);
+    e.preventDefault();
+    e.stopPropagation();
+    if (scanBufferTimer) clearTimeout(scanBufferTimer);
+    scanBufferTimer = setTimeout(resetScanBuffer, 350);
+    return;
+  }
+
+  if (e.key !== "Enter" || !scanBuffer.value) return;
+  const code = scanBuffer.value;
+  resetScanBuffer();
+  // Short buffers are ordinary keyboard activity, not a barcode.
+  if (code.length < 4) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+  const part = findPartByScan(code);
+  if (!part) {
+    const message = `${localize("Código no encontrado")}: ${code}`;
+    showScanError(code, message);
+    showToast(message, "error");
+    return;
+  }
+  selectAndAddToCart(part, { scanCode: code });
 };
 
 const handleGlobalKeydown = (e) => {
@@ -2204,8 +2882,8 @@ const handleGlobalKeydown = (e) => {
     } else if (recallConfirmVisible.value) {
       cancelRecallOrder();
       handled = true;
-    } else if (returnConfirmVisible.value) {
-      returnConfirmVisible.value = false;
+    } else if (refundApprovalVisible.value) {
+      closeRefundApproval();
       handled = true;
     } else if (exitConfirmVisible.value) {
       exitConfirmVisible.value = false;
@@ -2227,7 +2905,7 @@ const handleGlobalKeydown = (e) => {
       newClientModalVisible.value = false;
       handled = true;
     } else if (checkoutModalVisible.value) {
-      checkoutModalVisible.value = false;
+      closeCheckoutPanel();
       handled = true;
     } else if (deskSearchQuery.value.trim()) {
       deskSearchQuery.value = "";
@@ -2314,6 +2992,7 @@ const handleGlobalKeydown = (e) => {
 
   if (e.key === "F6") {
     e.preventDefault();
+    if (!props.canViewSalesHistory) return;
     openHistoryModal();
     return;
   }
@@ -2382,17 +3061,12 @@ const handleGlobalKeydown = (e) => {
 };
 
 onMounted(() => {
+  window.addEventListener("keydown", handleScannerKeydown, true);
   window.addEventListener("keydown", handleGlobalKeydown);
   document.addEventListener("erp:modal-closed", markModalClosed);
   document.addEventListener("keydown", captureEscState, true);
 
-  nextTick(() => {
-    if (cartTableRef.value?.focusFirstEmptyCode) {
-      cartTableRef.value.focusFirstEmptyCode();
-    } else {
-      focusSearch();
-    }
-  });
+  nextTick(() => scanBarRef.value?.focus?.());
   fetchCompletedOrders();
   fetchSystemSettings();
   fetchHeldOrders();
@@ -2409,6 +3083,7 @@ watch(isMayor, (mayor) => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener("keydown", handleScannerKeydown, true);
   window.removeEventListener("keydown", handleGlobalKeydown);
   document.removeEventListener("erp:modal-closed", markModalClosed);
   document.removeEventListener("keydown", captureEscState, true);

@@ -49,33 +49,52 @@ def config_warnings() -> list[str]:
             "新建库或调用 reset-admin 后会使用该密码 → 请设置 TK_ADMIN_PASSWORD。"
         )
 
-    if JWT_SECRET_SOURCE.startswith("新生成") or JWT_SECRET_SOURCE.startswith("本地密钥文件"):
-        warnings.append(
-            f"访问令牌密钥来自 {JWT_SECRET_SOURCE} —— 当前实例自身是安全的，"
-            "但多实例部署需共享同一个 TK_JWT_SECRET，否则令牌互相不认。"
-        )
-
     return warnings
 
 
-def report(warnings: list[str]) -> None:
-    """打印自检结果；严格模式下有告警就直接拒绝启动。"""
-    if not warnings:
+def config_advisories() -> list[str]:
+    """不构成启动阻断的部署提示。
+
+    JWT 本地密钥/新生成密钥对**单实例**是安全的；只有多实例共享同一数据库、
+    却各自生成不同密钥时才出问题。把它混进“弱默认凭据”会让严格模式误伤正常
+    部署，因此只提示、不阻断。多实例部署仍应显式配置 TK_JWT_SECRET。
+    """
+    advisories: list[str] = []
+    if JWT_SECRET_SOURCE.startswith("新生成") or JWT_SECRET_SOURCE.startswith("本地密钥文件"):
+        advisories.append(
+            f"访问令牌密钥来自 {JWT_SECRET_SOURCE} —— 当前实例自身是安全的；"
+            "若未来做多实例/负载均衡，必须共享同一个 TK_JWT_SECRET，否则令牌互相不认。"
+        )
+    return advisories
+
+
+def report(warnings: list[str], advisories: list[str] | None = None) -> None:
+    """打印自检结果；严格模式只对**弱默认凭据**拒绝启动，部署提示不阻断。"""
+    advisories = advisories or []
+    if not warnings and not advisories:
         print("🔒 安全自检通过：未检测到弱默认凭据。")
         return
 
-    print()
-    print(_BANNER)
-    print("⚠️  安全自检发现 %d 项需要处理：" % len(warnings))
-    for i, w in enumerate(warnings, 1):
-        print(f"  {i}. {w}")
-    print()
-    print("  参考：cp .env.example .env 后填入强随机值；")
-    print("       改管理员密码：.venv/bin/python scripts/set_admin_password.py")
-    print(_BANNER)
-    print()
+    if warnings:
+        print()
+        print(_BANNER)
+        print("⚠️  安全自检发现 %d 项需要处理：" % len(warnings))
+        for i, w in enumerate(warnings, 1):
+            print(f"  {i}. {w}")
+        print()
+        print("  参考：cp .env.example .env 后填入强随机值；")
+        print("       改管理员密码：.venv/bin/python scripts/set_admin_password.py")
+        print(_BANNER)
+        print()
 
-    if STRICT_SECURITY:
+    if advisories:
+        print()
+        print("ℹ️  部署提示（不影响单实例启动）：")
+        for i, a in enumerate(advisories, 1):
+            print(f"  {i}. {a}")
+        print()
+
+    if STRICT_SECURITY and warnings:
         raise RuntimeError(
             "TK_STRICT_SECURITY=1 且存在弱默认凭据，已拒绝启动。"
             "请先处理上述告警，或关闭严格模式。"

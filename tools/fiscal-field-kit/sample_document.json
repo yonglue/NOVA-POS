@@ -1,0 +1,32 @@
+{
+  "_warning": "0.01 Bs 最小测试单。tax_rate 0001 只是占位，现场必须按机器税率表替换；付款分类 T 是现金假设，必须核对 PNP 的 T/D/P/I/C。",
+  "client_name": "CONSUMIDOR FINAL",
+  "client_rif": "V-00000000-0",
+  "machine_serial": "",
+  "refund_invoice_no": "",
+  "kind": "N",
+  "texts": [
+    "PRUEBA TOS"
+  ],
+  "items": [
+    {
+      "description": "PRUEBA TOS",
+      "quantity": "1",
+      "unit_price": "0.01",
+      "tax_rate": "0001",
+      "modifier": "M"
+    }
+  ],
+  "payments": [
+    {
+      "description": "EFECTIVO",
+      "amount": "0.01",
+      "type": "T",
+      "code": "0000"
+    }
+  ],
+  "foreign_amount": null,
+  "igtf": {
+    "enabled": false
+  }
+}

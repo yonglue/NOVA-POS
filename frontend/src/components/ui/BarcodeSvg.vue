@@ -13,6 +13,7 @@ const props = defineProps({
   width: { type: Number, default: 1.4 },
   fontSize: { type: Number, default: 12 },
   displayValue: { type: Boolean, default: true },
+  fallbackFormat: { type: String, default: "" },
 });
 
 const svgContainer = ref(null);
@@ -20,13 +21,16 @@ const svgContainer = ref(null);
 function render() {
   if (!svgContainer.value) return;
   svgContainer.value.innerHTML = "";
-  if (!isValidEan13(props.value)) return;
+  if (!isValidEan13(props.value) && !props.fallbackFormat) return;
+  const format = isValidEan13(props.value) ? "EAN13" : props.fallbackFormat;
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.style.maxWidth = "100%";
+  svg.style.height = "auto";
   svgContainer.value.appendChild(svg);
   try {
     JsBarcode(svg, props.value, {
-      format: "EAN13",
+      format,
       height: props.height,
       width: props.width,
       fontSize: props.fontSize,
@@ -39,7 +43,7 @@ function render() {
 }
 
 watch(
-  () => [props.value, props.height, props.width],
+  () => [props.value, props.height, props.width, props.fallbackFormat],
   () => nextTick(render),
 );
 onMounted(() => nextTick(render));

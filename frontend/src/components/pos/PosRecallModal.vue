@@ -67,7 +67,7 @@ watch(
             <div class="flex items-center gap-2 text-sm font-bold text-primary">
               <span class="font-mono font-black text-accent">{{ order.hold_no }}</span>
               <span class="truncate text-secondary">
-                {{ order.client_name === 'Cliente General' ? $tv('Consumidor final') : (order.client_name || $tv('Consumidor final')) }}
+                {{ order.client_name === 'Cliente General' ? $tv('Cliente general') : (order.client_name || $tv('Cliente general')) }}
               </span>
             </div>
             <div class="font-mono text-xs text-muted">

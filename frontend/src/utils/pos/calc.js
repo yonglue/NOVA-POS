@@ -51,7 +51,12 @@ export function taxTotalUsd(goodsTotal, baseTotal) {
 
 /** 已付合计（USD） */
 export function paidTotalUsd(split, rate) {
-  const r = rate || 1;
+  const r = Number(rate) || 0;
+  // 汇率不可用时不能拿 1 冒充；只保留美元现金，玻利瓦尔渠道视为 0，
+  // 前端会同时用 rateReady 拦住结账。
+  if (r <= 0) {
+    return Math.round((Number(split.cashUsd) || 0) * 100) / 100;
+  }
   // 与后端一致：先把所有渠道折算成 USD 求和，最后只舍入一次，
   // 避免每个渠道先舍入造成 1+1+1 Bs @ rate=3 得到 0.99 而不是 1.00。
   const totalUsd =

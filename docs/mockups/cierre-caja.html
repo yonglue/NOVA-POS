@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cierre de caja · referencia de diseño</title>
+<style>
+  :root {
+    --bg: #f4f7fb;
+    --surface: #ffffff;
+    --surface-soft: #f8fafc;
+    --surface-muted: #f1f5f9;
+    --line: #e2e8f0;
+    --line-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-2: #334155;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-strong: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --success: #059669;
+    --success-soft: #ecfdf5;
+    --warning: #d97706;
+    --warning-soft: #fffbeb;
+    --danger: #dc2626;
+    --danger-soft: #fef2f2;
+    --radius: 14px;
+    --shadow: 0 12px 32px rgba(15, 23, 42, .07);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; min-height: 100%; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(circle at 8% 0%, rgba(37, 99, 235, .10), transparent 28rem),
+      radial-gradient(circle at 92% 12%, rgba(14, 165, 233, .07), transparent 30rem),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, textarea { font: inherit; }
+  button { cursor: pointer; }
+
+  /* ===== 顶部导航 ===== */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    padding: 0 28px;
+    background: rgba(255, 255, 255, .84);
+    border-bottom: 1px solid rgba(226, 232, 240, .9);
+    backdrop-filter: blur(14px);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 auto;
+  }
+
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #2563eb, #1e40af);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: -.04em;
+    box-shadow: 0 6px 14px rgba(37, 99, 235, .24);
+  }
+
+  .brand-name {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: .14em;
+    color: var(--text);
+  }
+
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+
+  .nav a {
+    flex: 0 0 auto;
+    padding: 8px 11px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 650;
+    text-decoration: none;
+  }
+
+  .nav a.active {
+    color: var(--accent-strong);
+    background: var(--accent-soft);
+  }
+
+  .top-meta {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 0 0 auto;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .top-meta .date { white-space: nowrap; }
+
+  .avatar {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, .08);
+  }
+
+  /* ===== 页面 ===== */
+  .page {
+    width: min(1240px, calc(100% - 48px));
+    margin: 0 auto;
+    padding: 30px 0 74px;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 22px;
+  }
+
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 8px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .breadcrumb span:last-child { color: var(--text-2); }
+
+  .title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .title {
+    margin: 0;
+    font-size: clamp(26px, 3vw, 38px);
+    font-weight: 850;
+    letter-spacing: -.035em;
+    line-height: 1.05;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .status-pill.open { color: var(--accent-strong); background: var(--accent-soft); border-color: rgba(37, 99, 235, .22); }
+  .status-pill.balanced { color: var(--success); background: var(--success-soft); border-color: rgba(5, 150, 105, .22); }
+  .status-pill.diff { color: var(--warning); background: var(--warning-soft); border-color: rgba(217, 119, 6, .26); }
+
+  .pulse {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .13);
+  }
+
+  .subtitle {
+    margin: 8px 0 0;
+    max-width: 700px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .page-actions { display: flex; gap: 8px; }
+
+  .btn {
+    height: 38px;
+    padding: 0 15px;
+    border-radius: 9px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    white-space: nowrap;
+    transition: background .15s ease, border-color .15s ease, transform .12s ease;
+  }
+
+  .btn:hover:not(:disabled) { background: var(--surface-soft); border-color: #94a3b8; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+
+  .btn-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 5px 12px rgba(37, 99, 235, .18);
+  }
+
+  .btn-primary:hover:not(:disabled) { background: var(--accent-strong); border-color: var(--accent-strong); }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+    box-shadow: none;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 322px;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  /* ===== 主卡片 ===== */
+  .card-head {
+    padding: 20px 22px 0;
+  }
+
+  .tabs {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    width: fit-content;
+    max-width: 100%;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--surface-soft);
+  }
+
+  .tab {
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 750;
+    white-space: nowrap;
+  }
+
+  .tab.active { background: var(--accent); color: #fff; }
+
+  .session {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin: 18px 22px 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    background: linear-gradient(120deg, #f8fbff, #f8fafc);
+  }
+
+  .session-title { display: flex; flex-direction: column; gap: 3px; min-width: 180px; }
+  .session-title strong { font-size: 13px; font-weight: 800; }
+  .session-title span { color: var(--muted); font-size: 10px; }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 1;
+    gap: 10px;
+    min-width: 250px;
+  }
+
+  .meta-k {
+    display: block;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+
+  .meta-v {
+    display: block;
+    margin-top: 3px;
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .rate {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 27px;
+    padding: 0 9px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--text-2);
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .rate small { color: var(--muted); font-size: 8px; font-weight: 800; letter-spacing: .08em; }
+
+  /* ===== 对账区 ===== */
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 22px 22px 12px;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 850;
+    letter-spacing: -.01em;
+  }
+
+  .section-head p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.45;
+  }
+
+  .recon {
+    margin: 0 22px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .recon-head,
+  .recon-row {
+    display: grid;
+    grid-template-columns: minmax(170px, 1.1fr) minmax(120px, .8fr) minmax(160px, 1fr) minmax(110px, .7fr);
+    align-items: center;
+    gap: 12px;
+  }
+
+  .recon-head {
+    min-height: 34px;
+    padding: 0 15px;
+    background: var(--surface-muted);
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+
+  .recon-head span:nth-child(n+2) { text-align: right; }
+
+  .recon-row {
+    min-height: 74px;
+    padding: 11px 15px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .recon-row:last-child { border-bottom: 0; }
+
+  .channel {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .channel-icon {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--surface-muted);
+    color: var(--text-2);
+  }
+
+  .channel-icon.blue { background: var(--accent-soft); color: var(--accent-strong); }
+  .channel-icon.green { background: var(--success-soft); color: var(--success); }
+  .channel-icon.amber { background: var(--warning-soft); color: var(--warning); }
+  .channel-icon.dark { background: #f1f5f9; color: #334155; }
+
+  .channel-text { min-width: 0; }
+  .channel-name { display: block; font-size: 12px; font-weight: 800; color: var(--text); }
+  .channel-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 9px; }
+
+  .expected {
+    text-align: right;
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .expected small { display: block; margin-top: 2px; color: var(--muted); font-size: 9px; font-weight: 500; }
+
+  .money-input {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding-left: 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+
+  .money-input:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .10);
+  }
+
+  .money-input span {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    flex: 0 0 auto;
+  }
+
+  .money-input input {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding: 0 9px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: right;
+    font-size: 12px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .money-input input::-webkit-outer-spin-button,
+  .money-input input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .money-input input[type=number] { -moz-appearance: textfield; }
+
+  .diff {
+    text-align: right;
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .diff.zero { color: var(--muted); font-weight: 600; }
+  .diff.neg { color: var(--danger); }
+  .diff.pos { color: var(--warning); }
+
+  .diff small { display: block; margin-top: 2px; font-size: 8px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; }
+
+  /* ===== 备注 ===== */
+  .notes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding: 18px 22px 22px;
+  }
+
+  .field { min-width: 0; }
+
+  .field-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    color: var(--text-2);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .field-label .hint {
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .field-label .required { color: var(--warning); font-size: 12px; line-height: 1; }
+
+  textarea {
+    width: 100%;
+    min-height: 68px;
+    resize: vertical;
+    padding: 10px 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 1.5;
+    outline: 0;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+
+  textarea::placeholder { color: #94a3b8; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, .10); }
+
+  /* ===== 底部操作栏 ===== */
+  .actionbar {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 16px;
+    padding: 14px 22px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .92);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 -8px 30px rgba(15, 23, 42, .05);
+  }
+
+  .action-copy { min-width: 0; }
+  .action-title { display: block; color: var(--text); font-size: 13px; font-weight: 800; }
+  .action-hint { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+  .action-hint.warn { color: var(--warning); }
+  .action-hint.ok { color: var(--success); }
+
+  .action-buttons { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+  /* ===== 右侧汇总 ===== */
+  .summary {
+    position: sticky;
+    top: 86px;
+    padding: 18px;
+  }
+
+  .summary-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .summary-top h2 { margin: 0; font-size: 13px; font-weight: 850; }
+  .summary-top p { margin: 3px 0 0; color: var(--muted); font-size: 9px; }
+
+  .summary-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--warning-soft);
+    color: var(--warning);
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .summary-badge.ok { background: var(--success-soft); color: var(--success); }
+
+  .summary-list { padding: 14px 0 0; }
+
+  .summary-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .summary-row strong {
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .summary-total {
+    margin-top: 10px;
+    padding-top: 13px;
+    border-top: 1px solid var(--line);
+  }
+
+  .summary-total .k {
+    display: block;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .summary-total .v {
+    display: block;
+    margin-top: 4px;
+    color: var(--warning);
+    font-size: 24px;
+    font-weight: 850;
+    letter-spacing: -.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .summary-total .v.ok { color: var(--success); }
+
+  .summary-total .sub {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.45;
+  }
+
+  .summary-note {
+    margin-top: 14px;
+    padding: 10px 11px;
+    border-radius: 8px;
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 1.55;
+  }
+
+  .summary-note strong { color: var(--text-2); }
+
+  /* ===== 响应式 ===== */
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; }
+    .summary { position: static; }
+  }
+
+  @media (max-width: 860px) {
+    .topbar { padding: 0 16px; gap: 14px; }
+    .nav { display: none; }
+    .top-meta .date { display: none; }
+    .page { width: calc(100% - 30px); padding-top: 20px; }
+    .page-head { align-items: flex-start; flex-direction: column; }
+  }
+
+  @media (max-width: 760px) {
+    .session { align-items: flex-start; }
+    .meta-grid { grid-template-columns: 1fr 1fr; min-width: 0; width: 100%; }
+    .recon-head { display: none; }
+    .recon-row {
+      grid-template-columns: 1fr;
+      gap: 10px;
+      padding: 14px;
+    }
+    .recon-row .expected,
+    .recon-row .money-input,
+    .recon-row .diff {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+    }
+    .recon-row .expected::before,
+    .recon-row .money-input::before,
+    .recon-row .diff::before {
+      content: attr(data-label);
+      flex: 0 0 auto;
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .07em;
+      text-transform: uppercase;
+    }
+    .money-input { width: min(220px, 66%); }
+    .expected small { display: none; }
+    .diff small { display: none; }
+    .recon-row .diff { font-size: 13px; }
+    .notes { grid-template-columns: 1fr; }
+    .actionbar { flex-direction: column; align-items: stretch; }
+    .action-buttons { justify-content: flex-end; }
+  }
+
+  @media (max-width: 520px) {
+    .title { font-size: 28px; }
+    .page-actions { width: 100%; }
+    .page-actions .btn { flex: 1; }
+    .card-head, .section-head, .notes { padding-left: 15px; padding-right: 15px; }
+    .session { margin-left: 15px; margin-right: 15px; }
+    .recon { margin-left: 15px; margin-right: 15px; }
+    .summary { padding: 15px; }
+    .actionbar { padding-left: 15px; padding-right: 15px; }
+    .action-buttons .btn-primary { flex: 1; }
+  }
+
+  /* Demo 小提示 */
+  .demo-note {
+    margin: 14px 0 0;
+    color: #94a3b8;
+    font-size: 9px;
+    text-align: center;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 26px;
+    z-index: 60;
+    transform: translate(-50%, 16px);
+    opacity: 0;
+    pointer-events: none;
+    padding: 10px 15px;
+    border-radius: 9px;
+    background: #0f172a;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 650;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, .24);
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* 字号基线：按全局 ERP 尺度上调 */
+  .nav a { font-size: 12px; }
+  .breadcrumb { font-size: 12px; }
+  .status-pill { font-size: 11px; }
+  .btn { font-size: 13px; }
+  .tab { font-size: 12px; }
+  .session-title strong { font-size: 15px; }
+  .session-title span { font-size: 12px; }
+  .meta-k { font-size: 11px; }
+  .meta-v { font-size: 13px; }
+  .section-head h2 { font-size: 16px; }
+  .recon-head { font-size: 11px; }
+  .channel-name { font-size: 14px; }
+  .expected { font-size: 13px; }
+  .money-input span { font-size: 11px; }
+  .money-input input { font-size: 14px; }
+  .diff { font-size: 14px; }
+  .field-label { font-size: 11px; }
+  .field-label .required { font-size: 13px; }
+  textarea { font-size: 13px; }
+  .action-title { font-size: 14px; }
+  .summary-top h2 { font-size: 15px; }
+  .summary-row { font-size: 12px; }
+  .summary-row strong { font-size: 13px; }
+  .summary-total .k { font-size: 11px; }
+  .summary-total .v { font-size: 26px; }
+  .recon-row .expected::before,
+  .recon-row .money-input::before,
+  .recon-row .diff::before { font-size: 11px; }
+
+  /* Focus visibility */
+  .btn:focus-visible, .tab:focus-visible, textarea:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, .25);
+    outline-offset: 2px;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand" aria-label="TOS ERP">
+    <span class="brand-mark">T</span>
+    <span class="brand-name">TOS</span>
+  </div>
+
+  <nav class="nav" aria-label="Navegación principal">
+    <a href="#">Resumen</a>
+    <a href="#">Ventas</a>
+    <a href="#">Inventario</a>
+    <a href="#">Clientes</a>
+    <a class="active" href="#" aria-current="page">Caja</a>
+    <a href="#">Reportes</a>
+  </nav>
+
+  <div class="top-meta">
+    <span class="date">Lunes, 30 nov 2026 · Caracas</span>
+    <span class="avatar" title="admin">A</span>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="breadcrumb"><span>TOS</span><span>/</span><span>Caja</span><span>/</span><span>Cierre de caja</span></div>
+      <div class="title-row">
+        <h1 class="title">Cierre de caja</h1>
+        <span id="headerStatus" class="status-pill diff"><span class="pulse"></span><span id="headerStatusText">Con diferencia</span></span>
+      </div>
+    </div>
+
+    <div class="page-actions">
+      <button class="btn" type="button" id="historyBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
+        <span>Historial</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <section class="card" aria-labelledby="closeTitle">
+      <div class="card-head">
+        <div class="tabs" role="tablist" aria-label="Vista de caja">
+          <button class="tab active" type="button" role="tab" aria-selected="true">Caja del día</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" id="historyTab">Historial</button>
+        </div>
+      </div>
+
+      <div class="session">
+        <div class="session-title">
+          <strong id="closeTitle">Caja abierta #2</strong>
+          <span>Apertura: 30 nov 2026 · 00:41</span>
+        </div>
+
+        <div class="meta-grid">
+          <div>
+            <span class="meta-k">Cajero</span>
+            <span class="meta-v">admin</span>
+          </div>
+          <div>
+            <span class="meta-k">Tasa BCV</span>
+            <span class="meta-v" style="font-variant-numeric: tabular-nums">928,5454</span>
+          </div>
+          <div>
+            <span class="meta-k">Diferencia total USD</span>
+            <span class="meta-v" id="sessionDiff" style="color: var(--warning)">+ $ 10,45</span>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="section-head">
+        <div>
+          <h2>Formas de pago · arqueo</h2>
+        </div>
+      </div>
+
+      <div class="recon" role="table" aria-label="Conciliación por forma de pago">
+        <div class="recon-head" role="row">
+          <span role="columnheader">Canal</span>
+          <span role="columnheader">Esperado</span>
+          <span role="columnheader">Contado</span>
+          <span role="columnheader">Diferencia</span>
+        </div>
+
+        <div class="recon-row" role="row">
+          <div class="channel" role="cell">
+            <span class="channel-icon blue" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h4"/><path d="M15 14h2"/></svg>
+            </span>
+            <span class="channel-text">
+              <span class="channel-name">Punto de venta</span>
+            </span>
+          </div>
+          <div class="expected" data-label="Esperado" role="cell">Bs 48.284,36</div>
+          <label class="money-input" data-label="Contado">
+            <span>Bs</span>
+            <input type="number" step="0.01" min="0" value="48200.00" data-row="pos" aria-label="Contado punto de venta en bolívares" />
+          </label>
+          <div class="diff neg" data-label="Diferencia" data-diff="pos" role="cell">− Bs 84,36</div>
+        </div>
+
+        <div class="recon-row" role="row">
+          <div class="channel" role="cell">
+            <span class="channel-icon green" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M10 18.5h4"/><path d="M9 6h6"/></svg>
+            </span>
+            <span class="channel-text">
+              <span class="channel-name">Pago Móvil</span>
+            </span>
+          </div>
+          <div class="expected" data-label="Esperado" role="cell">Bs 0,00</div>
+          <label class="money-input" data-label="Contado">
+            <span>Bs</span>
+            <input type="number" step="0.01" min="0" value="0.00" data-row="movil" aria-label="Contado pago móvil en bolívares" />
+          </label>
+          <div class="diff zero" data-label="Diferencia" data-diff="movil" role="cell">—</div>
+        </div>
+
+        <div class="recon-row" role="row">
+          <div class="channel" role="cell">
+            <span class="channel-icon amber" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
+            </span>
+            <span class="channel-text">
+              <span class="channel-name">Efectivo Bs</span>
+            </span>
+          </div>
+          <div class="expected" data-label="Esperado" role="cell">Bs 0,00</div>
+          <label class="money-input" data-label="Contado">
+            <span>Bs</span>
+            <input type="number" step="0.01" min="0" value="500.00" data-row="cashBs" aria-label="Contado efectivo en bolívares" />
+          </label>
+          <div class="diff pos" data-label="Diferencia" data-diff="cashBs" role="cell">+ Bs 500,00</div>
+        </div>
+
+        <div class="recon-row" role="row">
+          <div class="channel" role="cell">
+            <span class="channel-icon dark" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v18"/><path d="M16.5 7.5c0-2-2-3-4.5-3s-4.5 1-4.5 3 2 3 4.5 3 4.5 1 4.5 3-2 3-4.5 3-4.5-1-4.5-3"/></svg>
+            </span>
+            <span class="channel-text">
+              <span class="channel-name">Efectivo USD</span>
+            </span>
+          </div>
+          <div class="expected" data-label="Esperado" role="cell">$ 0,00</div>
+          <label class="money-input" data-label="Contado">
+            <span>$</span>
+            <input type="number" step="0.01" min="0" value="10.00" data-row="cashUsd" aria-label="Contado efectivo en dólares" />
+          </label>
+          <div class="diff pos" data-label="Diferencia" data-diff="cashUsd" role="cell">+ $ 10,00</div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="field">
+          <label class="field-label" for="diffNote">
+            <span>Motivo de diferencia</span>
+            <span class="required" id="noteRequired" aria-label="Obligatorio">*</span>
+          </label>
+          <textarea id="diffNote" placeholder="Describe la diferencia…"></textarea>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="observations">
+            <span>Observaciones</span>
+          </label>
+          <textarea id="observations" placeholder="Observaciones adicionales…"></textarea>
+        </div>
+      </div>
+
+      <div class="actionbar">
+        <div class="action-copy">
+          <span class="action-title" id="actionTitle">Falta el motivo de la diferencia</span>
+        </div>
+
+        <div class="action-buttons">
+          <button class="btn" type="button" id="resetBtn">Restablecer</button>
+          <button class="btn btn-primary" type="button" id="saveBtn" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg>
+            <span>Cerrar caja y guardar</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="card summary" aria-labelledby="summaryTitle">
+      <div class="summary-top">
+        <div>
+          <h2 id="summaryTitle">Resumen del cierre</h2>
+        </div>
+      </div>
+
+      <div class="summary-list">
+        <div class="summary-row"><span>Esperado en Bs</span><strong id="sumExpectedBs">Bs 48.284,36</strong></div>
+        <div class="summary-row"><span>Contado en Bs</span><strong id="sumCountedBs">Bs 48.700,00</strong></div>
+        <div class="summary-row"><span>Diferencia en Bs</span><strong id="sumDiffBs" style="color: var(--warning)">+ Bs 415,64</strong></div>
+        <div class="summary-row"><span>Contado en USD</span><strong id="sumCountedUsd">$ 10,00</strong></div>
+        <div class="summary-row"><span>Diferencia en USD</span><strong id="sumDiffUsd" style="color: var(--warning)">+ $ 10,00</strong></div>
+      </div>
+
+      <div class="summary-total">
+        <span class="k">Diferencia total USD</span>
+        <span class="v" id="sumTotalUsd">+ $ 10,45</span>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  // ====== 示例数据：金额使用数字，展示时按 es-VE 格式化 ======
+  const BCV = 928.5454;
+  const rows = {
+    pos: { expected: 48284.36, currency: "Bs" },
+    movil: { expected: 0, currency: "Bs" },
+    cashBs: { expected: 0, currency: "Bs" },
+    cashUsd: { expected: 0, currency: "USD" }
+  };
+
+  const fmt = new Intl.NumberFormat("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+
+  const fmtUsd = new Intl.NumberFormat("es-VE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+
+  function money(value, currency = "Bs") {
+    const prefix = currency === "USD" ? "$ " : "Bs ";
+    return prefix + fmt.format(Math.abs(value));
+  }
+
+  function signed(value, currency = "Bs") {
+    if (Math.abs(value) < 0.005) return "—";
+    const prefix = currency === "USD" ? "$ " : "Bs ";
+    return (value > 0 ? "+ " : "− ") + prefix + fmt.format(Math.abs(value));
+  }
+
+  const inputs = Array.from(document.querySelectorAll("input[data-row]"));
+  const note = document.getElementById("diffNote");
+  const saveBtn = document.getElementById("saveBtn");
+  const actionTitle = document.getElementById("actionTitle");
+  const headerStatus = document.getElementById("headerStatus");
+  const headerStatusText = document.getElementById("headerStatusText");
+  const sessionDiff = document.getElementById("sessionDiff");
+
+  function readCounted() {
+    const values = {};
+    inputs.forEach((input) => {
+      const n = Number.parseFloat(input.value);
+      values[input.dataset.row] = Number.isFinite(n) && n >= 0 ? n : 0;
+    });
+    return values;
+  }
+
+  function render() {
+    const counted = readCounted();
+    const expectedBs = rows.pos.expected + rows.movil.expected + rows.cashBs.expected;
+    const countedBs = counted.pos + counted.movil + counted.cashBs;
+    const diffBs = countedBs - expectedBs;
+    const countedUsd = counted.cashUsd;
+    const diffUsd = countedUsd - rows.cashUsd.expected;
+    const totalDiffUsd = diffBs / BCV + diffUsd;
+    const hasDiff = Math.abs(totalDiffUsd) >= 0.01;
+
+    // 每行差额
+    [
+      ["pos", counted.pos, rows.pos.expected, "Bs"],
+      ["movil", counted.movil, rows.movil.expected, "Bs"],
+      ["cashBs", counted.cashBs, rows.cashBs.expected, "Bs"],
+      ["cashUsd", counted.cashUsd, rows.cashUsd.expected, "USD"]
+    ].forEach(([key, countedValue, expectedValue, currency]) => {
+      const diff = countedValue - expectedValue;
+      const el = document.querySelector(`[data-diff="${key}"]`);
+      if (!el) return;
+      const zero = Math.abs(diff) < 0.005;
+      el.className = "diff " + (zero ? "zero" : diff < 0 ? "neg" : "pos");
+      el.textContent = zero ? "—" : signed(diff, currency);
+    });
+
+    // 右侧汇总
+    document.getElementById("sumExpectedBs").textContent = money(expectedBs);
+    document.getElementById("sumCountedBs").textContent = money(countedBs);
+    document.getElementById("sumDiffBs").textContent = signed(diffBs);
+    document.getElementById("sumCountedUsd").textContent = money(countedUsd, "USD");
+    document.getElementById("sumDiffUsd").textContent = signed(diffUsd, "USD");
+
+    const sumDiffBs = document.getElementById("sumDiffBs");
+    sumDiffBs.style.color = Math.abs(diffBs) < 0.005 ? "var(--muted)" : diffBs < 0 ? "var(--danger)" : "var(--warning)";
+
+    const sumDiffUsd = document.getElementById("sumDiffUsd");
+    sumDiffUsd.style.color = Math.abs(diffUsd) < 0.005 ? "var(--muted)" : diffUsd < 0 ? "var(--danger)" : "var(--warning)";
+
+    const totalEl = document.getElementById("sumTotalUsd");
+    totalEl.textContent = signed(totalDiffUsd, "USD");
+    totalEl.className = "v" + (hasDiff ? "" : " ok");
+    totalEl.style.color = hasDiff ? (totalDiffUsd < 0 ? "var(--danger)" : "var(--warning)") : "var(--success)";
+    sessionDiff.textContent = signed(totalDiffUsd, "USD");
+    sessionDiff.style.color = hasDiff ? (totalDiffUsd < 0 ? "var(--danger)" : "var(--warning)") : "var(--success)";
+
+    // 状态
+    headerStatus.className = "status-pill " + (hasDiff ? "diff" : "balanced");
+    headerStatusText.textContent = hasDiff ? "Con diferencia" : "Cuadrado";
+
+    // 备注与按钮
+    const noteReady = note.value.trim().length > 0;
+    const canSave = !hasDiff || noteReady;
+    saveBtn.disabled = !canSave;
+
+    const requiredMark = document.getElementById("noteRequired");
+    requiredMark.style.display = hasDiff ? "inline" : "none";
+
+    if (hasDiff && !noteReady) {
+      actionTitle.textContent = "Falta el motivo de la diferencia";
+      actionTitle.style.color = "var(--warning)";
+    } else if (hasDiff && noteReady) {
+      actionTitle.textContent = "Listo para cerrar";
+      actionTitle.style.color = "var(--success)";
+    } else {
+      actionTitle.textContent = "Caja cuadrada";
+      actionTitle.style.color = "var(--success)";
+    }
+  }
+
+  inputs.forEach((input) => input.addEventListener("input", render));
+  note.addEventListener("input", render);
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    document.querySelector('input[data-row="pos"]').value = "48200.00";
+    document.querySelector('input[data-row="movil"]').value = "0.00";
+    document.querySelector('input[data-row="cashBs"]').value = "500.00";
+    document.querySelector('input[data-row="cashUsd"]').value = "10.00";
+    note.value = "";
+    document.getElementById("observations").value = "";
+    render();
+  });
+
+  const toast = document.getElementById("toast");
+  let toastTimer = null;
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
+  }
+
+  saveBtn.addEventListener("click", () => {
+    if (saveBtn.disabled) return;
+    showToast("Demo: aquí se guardaría el cierre de caja.");
+  });
+
+  document.getElementById("historyBtn").addEventListener("click", () => {
+    showToast("Vista de historial no incluida en esta referencia.");
+  });
+
+  document.getElementById("historyTab").addEventListener("click", () => {
+    showToast("Vista de historial no incluida en esta referencia.");
+  });
+
+  render();
+</script>
+
+</body>
+</html>

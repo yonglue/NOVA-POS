@@ -1,0 +1,157 @@
+{
+  "database": "tos_payroll_dryrun_20261129",
+  "period_id": 1,
+  "period": "2026-11-01 → 2026-11-21",
+  "employees": 5,
+  "total_net_ves": 9545.71,
+  "total_net_usd": 56.0,
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "建期",
+      "ok": true,
+      "detail": "5 名员工，期间 #1"
+    },
+    {
+      "name": "审批与成本过账",
+      "ok": true,
+      "detail": "status=APPROVED, cost_status=POSTED, cost_total_usd=172.97"
+    },
+    {
+      "name": "期间净额",
+      "ok": true,
+      "detail": "VES 9545.71 · USD 56.00"
+    },
+    {
+      "name": "工资条 DEMO-001",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm，A4副本 1，80mm副本 1"
+    },
+    {
+      "name": "工资条 DEMO-002",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm，A4副本 1，80mm副本 1"
+    },
+    {
+      "name": "工资条 DEMO-003",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm，A4副本 1，80mm副本 1"
+    },
+    {
+      "name": "工资条 DEMO-004",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm，A4副本 1，80mm副本 1"
+    },
+    {
+      "name": "工资条 DEMO-005",
+      "ok": true,
+      "detail": "A4 1 页，80mm 80.00mm，A4副本 1，80mm副本 1"
+    },
+    {
+      "name": "发放审计",
+      "ok": true,
+      "detail": "A4 5 条，80mm 5 条"
+    },
+    {
+      "name": "银行 TXT VES",
+      "ok": true,
+      "detail": "5 笔，合计 9545.71，SHA 2ad7796a9bb3"
+    },
+    {
+      "name": "银行 TXT USD",
+      "ok": true,
+      "detail": "2 笔，合计 56.00，SHA f7fbde9b0a7f"
+    },
+    {
+      "name": "部分付款",
+      "ok": true,
+      "detail": "DEMO-001 已付 Bs 25.00，状态 PARTIAL"
+    },
+    {
+      "name": "部分付款反转",
+      "ok": true,
+      "detail": "流水 #1 REVERSED，余额回到 Bs 0.00"
+    },
+    {
+      "name": "全员付清",
+      "ok": true,
+      "detail": "status=PAID，已付 VES 9545.71，净额 VES 9545.71"
+    },
+    {
+      "name": "付清后反转退回 APPROVED",
+      "ok": true,
+      "detail": "期间 APPROVED，DEMO-001 UNPAID"
+    },
+    {
+      "name": "补付后重新 PAID",
+      "ok": true,
+      "detail": "status=PAID，已付 VES 9545.71"
+    },
+    {
+      "name": "审计落库",
+      "ok": true,
+      "detail": "bank_export 2，payslip_issue 10，payment 流水 9"
+    },
+    {
+      "name": "流水状态",
+      "ok": true,
+      "detail": "2 条 DRYRUN 反转流水，其余 ACTIVE"
+    }
+  ],
+  "payslips": [
+    {
+      "code": "DEMO-001",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_dry_run_2026-11-29/a4_DEMO-001.pdf",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_dry_run_2026-11-29/80mm_DEMO-001.pdf",
+      "a4_copy": "1",
+      "80mm_copy": "1"
+    },
+    {
+      "code": "DEMO-002",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_dry_run_2026-11-29/a4_DEMO-002.pdf",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_dry_run_2026-11-29/80mm_DEMO-002.pdf",
+      "a4_copy": "1",
+      "80mm_copy": "1"
+    },
+    {
+      "code": "DEMO-003",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_dry_run_2026-11-29/a4_DEMO-003.pdf",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_dry_run_2026-11-29/80mm_DEMO-003.pdf",
+      "a4_copy": "1",
+      "80mm_copy": "1"
+    },
+    {
+      "code": "DEMO-004",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_dry_run_2026-11-29/a4_DEMO-004.pdf",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_dry_run_2026-11-29/80mm_DEMO-004.pdf",
+      "a4_copy": "1",
+      "80mm_copy": "1"
+    },
+    {
+      "code": "DEMO-005",
+      "a4_pages": 1,
+      "a4_path": "/tmp/payroll_dry_run_2026-11-29/a4_DEMO-005.pdf",
+      "80mm_pages": 1,
+      "80mm_width_mm": 80.0,
+      "80mm_path": "/tmp/payroll_dry_run_2026-11-29/80mm_DEMO-005.pdf",
+      "a4_copy": "1",
+      "80mm_copy": "1"
+    }
+  ],
+  "artifacts": {
+    "ves_txt": "/tmp/payroll_dry_run_2026-11-29/nomina_2026-11-01_2026-11-21_ves.txt",
+    "usd_txt": "/tmp/payroll_dry_run_2026-11-29/nomina_2026-11-01_2026-11-21_usd.txt"
+  }
+}

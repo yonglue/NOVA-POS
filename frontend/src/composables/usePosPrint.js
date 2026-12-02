@@ -44,32 +44,50 @@ export function usePosPrint(showToast, systemConfig) {
     };
 
     // 优先走本地代理：ESC/POS 静默直打，不弹系统打印框。
-    if (isConnected.value) {
-      try {
-        // 直接透传完整小票数据，代理与浏览器预览共用同一套字段，避免两边漂移。
-        await printReceipt({ ...payload, lang: "es" });
-        console.log("WebSocket 打印成功");
-        return;
-      } catch (err) {
-        // 代理掉线/打印机缺纸时不能悄悄吞掉，提示后降级浏览器打印。
-        console.warn("WebSocket 打印失败:", err.message);
-        showToast(localize("Impresora local falló, usando impresión del navegador"), "error");
-      }
+    // 不先看 isConnected：页面刚加载时还没连过代理，必须先让 printReceipt 尝试连接。
+    try {
+      // 直接透传完整小票数据，代理与浏览器预览共用同一套字段，避免两边漂移。
+      await printReceipt({ ...payload, lang: "es" });
+      return;
+    } catch (err) {
+      // 代理掉线/打印机缺纸时不能悄悄吞掉，提示后降级浏览器打印。
+      console.warn("WebSocket 打印失败:", err.message);
+      showToast(localize("Impresora local falló, usando impresión del navegador"), "error");
     }
 
     printHtml(renderThermalHtml(payload));
   };
 
+  const fiscalDocMeta = (order = {}) => {
+    const kind = order.document_kind || order.documentKind || "INTERNAL_SALE";
+    const title =
+      kind === "FISCAL_INVOICE"
+        ? "FACTURA"
+        : systemConfig.value?.fiscal_mode_enabled
+          ? "RECIBO INTERNO"
+          : "";
+    return {
+      document_kind: kind,
+      document_title: title,
+      non_fiscal: Boolean(
+        systemConfig.value?.fiscal_mode_enabled && kind === "INTERNAL_SALE",
+      ),
+    };
+  };
+
   const previewOrderTicket = (order) => {
     const html = renderThermalHtml({
+      ...fiscalDocMeta(order),
       company_name: systemConfig.value?.company_name || "TOS ERP",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
-      order_no: order.orderId || order.order_no || "-",
+      order_no: order.fiscal_invoice_no || order.orderId || order.order_no || "-",
+      fiscal_control_no: order.fiscal_control_no || "",
+      fiscal_serial: order.fiscal_serial || "",
       date: order.date || localeDateTime(new Date()),
       print_time: localeDateTime(new Date()),
-      client_name: order.clientName || order.client_name || "Consumidor final",
+      client_name: order.clientName || order.client_name || "Cliente general",
       client_rif: order.client_rif || "",
       cashier: order.operator || "Admin",
       exchange_rate: systemConfig.value?.bcv_rate || 0,
@@ -103,15 +121,19 @@ export function usePosPrint(showToast, systemConfig) {
   /** 历史订单补打：走同一 80mm 渲染器，并打上 COPIA 标记。 */
   const reprintOrderTicket = (order) => {
     const receiptData = {
+      ...fiscalDocMeta(order),
       company_name: systemConfig.value?.company_name || "TOS ERP",
       rif: systemConfig.value?.rif || "",
       address: systemConfig.value?.address || "",
       phone: systemConfig.value?.phone || "",
-      order_no: order.orderId || order.order_no || "-",
+      order_no: order.fiscal_invoice_no || order.orderId || order.order_no || "-",
+      fiscal_control_no: order.fiscal_control_no || "",
+      fiscal_serial: order.fiscal_serial || "",
       date: order.time || order.created_at || order.date || "",
       print_time: localeDateTime(new Date()),
-      copy_label: "COPIA / REIMPRESIÓN",
-      client_name: order.clientName || order.client_name || "Consumidor final",
+      copy_label: "COPIA / REIMPRESION",
+      client_name: order.clientName || order.client_name || "Cliente general",
+      client_rif: order.client_rif || "",
       cashier: order.operator || order.cashier || "Admin",
       exchange_rate: order.bcvRate || systemConfig.value?.bcv_rate || 0,
       items: order.items || [],

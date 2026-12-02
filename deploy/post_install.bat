@@ -21,6 +21,9 @@ if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 if not exist "%INSTALL_DIR%\logs" mkdir "%INSTALL_DIR%\logs"
 if not exist "%INSTALL_DIR%\deploy" mkdir "%INSTALL_DIR%\deploy"
 
+set "LOG_FILE=%INSTALL_DIR%\logs\post_install.log"
+>> "%LOG_FILE%" echo [INFO] %DATE% %TIME% post_install start
+
 echo [INFO] Generating random secrets...
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 24;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "DB_PWD=%%P"
 for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create();$b=New-Object byte[] 48;$r.GetBytes($b);[Convert]::ToBase64String($b).Replace('/','_').Replace('+','-')"') do set "JWT_SECRET=%%P"
@@ -28,11 +31,30 @@ for /f "delims=" %%P in ('powershell -NoProfile -Command "$r=[Security.Cryptogra
 
 REM Use a pgpass file to avoid PGPASSWORD quoting issues.
 set "PGPASS_FILE=%TEMP%\tos_pgpass_%RANDOM%.conf"
-echo localhost:5432:*:postgres:%PG_PASS%> "!PGPASS_FILE!"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_DIR%\deploy\write_pgpass.ps1"
+if errorlevel 1 (
+    echo [ERROR] Could not create the PostgreSQL password file.
+    >> "%LOG_FILE%" echo [ERROR] Could not create the PostgreSQL password file.
+    exit /b 1
+)
 set "PGPASSFILE=!PGPASS_FILE!"
 
 echo [INFO] Writing .env (must exist before --init-db so app.config reads the same DB URL)...
 set "ENV_FILE=%INSTALL_DIR%\.env"
+
+REM ---------- Preserve existing install before rotating DB credentials ----------
+if exist "%ENV_FILE%" (
+    for /f "delims=" %%T in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "STAMP=%%T"
+    set "BACKUP_DIR=%INSTALL_DIR%\backups\pre-upgrade-!STAMP!"
+    if not exist "%INSTALL_DIR%\backups" mkdir "%INSTALL_DIR%\backups"
+    if not exist "!BACKUP_DIR!" mkdir "!BACKUP_DIR!"
+    copy /y "%ENV_FILE%" "!BACKUP_DIR!\.env" >nul 2>&1
+    if exist "%INSTALL_DIR%\license.json" copy /y "%INSTALL_DIR%\license.json" "!BACKUP_DIR!\license.json" >nul 2>&1
+    if exist "%INSTALL_DIR%\.backup_key" copy /y "%INSTALL_DIR%\.backup_key" "!BACKUP_DIR!\.backup_key" >nul 2>&1
+    icacls "!BACKUP_DIR!" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+    >> "%LOG_FILE%" echo [INFO] Pre-upgrade backup: !BACKUP_DIR!
+)
+
 > "%ENV_FILE%" echo TK_DATABASE_URL=postgresql+psycopg://tos_erp:!DB_PWD!@localhost:5432/tos_erp
 >> "%ENV_FILE%" echo TK_JWT_SECRET=!JWT_SECRET!
 >> "%ENV_FILE%" echo TK_MASTER_PIN=!MASTER_PIN!
@@ -56,6 +78,11 @@ set "PG_SUPER_PASS=%PG_PASS%"
 start /wait "" "%INSTALL_DIR%\TOSERP.exe" --init-db
 if errorlevel 1 (
     echo [ERROR] Failed to initialize PG database.
+    >> "%LOG_FILE%" echo [ERROR] Failed to initialize PG database.
+    if exist "%INSTALL_DIR%\logs\init_db.log" (
+        >> "%LOG_FILE%" echo ----- init_db.log -----
+        type "%INSTALL_DIR%\logs\init_db.log" >> "%LOG_FILE%" 2>nul
+    )
     if defined PGPASS_FILE del /q "!PGPASS_FILE!" >nul 2>&1
     exit /b 1
 )
@@ -68,7 +95,12 @@ call "%CRED_FILE%"
 if errorlevel 1 (
     echo [ERROR] tos_erp cannot connect to the database after --init-db.
     echo         .env and PostgreSQL role password are out of sync.
-    pause
+    >> "%LOG_FILE%" echo [ERROR] tos_erp cannot connect after --init-db.
+    if exist "%INSTALL_DIR%\logs\init_db.log" (
+        >> "%LOG_FILE%" echo ----- init_db.log -----
+        type "%INSTALL_DIR%\logs\init_db.log" >> "%LOG_FILE%" 2>nul
+    )
+    if defined PGPASS_FILE del /q "!PGPASS_FILE!" >nul 2>&1
     exit /b 1
 )
 set "PGPASSWORD="
@@ -119,7 +151,10 @@ set "SVC_STATUS="
 for /f "delims=" %%s in ('powershell -NoProfile -Command "(Get-Service -Name '%SERVICE_NAME%' -ErrorAction SilentlyContinue).Status"') do set "SVC_STATUS=%%s"
 if /i not "!SVC_STATUS!"=="Running" (
     echo [WARN] Service installed but NOT RUNNING yet.
+    >> "%LOG_FILE%" echo [WARN] Service installed but NOT RUNNING yet.
 ) else (
     echo [OK] Service is RUNNING
+    >> "%LOG_FILE%" echo [OK] Service is RUNNING
 )
+>> "%LOG_FILE%" echo [INFO] %DATE% %TIME% post_install done
 exit /b 0

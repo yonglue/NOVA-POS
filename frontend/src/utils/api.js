@@ -1,4 +1,5 @@
 import { t } from "../composables/useI18n";
+import { isMobileLayout } from "./layout";
 // src/utils/api.js
 //
 // 统一请求层：
@@ -33,7 +34,7 @@ const usePersistentAuthStorage = () => {
   const mobileUserAgent =
     /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent);
   const coarsePointer = window.matchMedia?.("(pointer: coarse)").matches;
-  return mobileUserAgent || (coarsePointer && window.innerWidth < 768);
+  return mobileUserAgent || (coarsePointer && isMobileLayout());
 };
 
 const persistentAuth = usePersistentAuthStorage();
@@ -218,6 +219,7 @@ export const apiFetch = async (url, options = {}) => {
   };
 
   // 新增：自动生成并注入 X-Request-Id（防重复提交幂等）
+  if (options.requestId) headers["X-Request-Id"] = options.requestId;
   if (!headers["X-Request-Id"]) {
     headers["X-Request-Id"] =
       typeof crypto !== "undefined" && crypto.randomUUID

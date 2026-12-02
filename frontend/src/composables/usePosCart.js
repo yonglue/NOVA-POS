@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import { toMoney } from "../utils/money";
 
 const cartItems = ref([]);
-const quoteClientName = ref("Consumidor final");
+const quoteClientName = ref("Cliente general");
 const quoteClientId = ref(null);
 const paymentReference = ref("");
 
@@ -64,7 +64,7 @@ export function usePosCart() {
   const clearCart = () => {
     cartItems.value = [];
     paymentRecords.value = []; // 清空购物车时连带清空支付流水
-    quoteClientName.value = "Consumidor final";
+    quoteClientName.value = "Cliente general";
     quoteClientId.value = null;
     paymentReference.value = "";
   };

@@ -117,9 +117,29 @@ def _apply_order_channels(channels: dict[str, float], order, sign: int, fallback
     add_to_channel(channels, order.payment_method, sign * paid_usd, sign * paid_usd * rate, fallback_rate)
 
 
-def _apply_refund_channels(channels: dict[str, float], order, refund_paid_usd: float, fallback_rate: float) -> None:
-    """只按真正退给客户的金额扣渠道，未付欠款部分不掏现金箱。"""
+def _apply_refund_channels(
+    channels: dict[str, float],
+    order,
+    refund_paid_usd: float,
+    fallback_rate: float,
+    refund_method: str | None = None,
+    refund_bcv_rate: float | None = None,
+) -> None:
+    """只按真正退给客户的金额扣渠道，未付欠款部分不掏现金箱。
+
+    新版退款记录携带实际出款渠道；旧记录没有该字段时才回退到原订单渠道。
+    """
     if refund_paid_usd <= 0:
+        return
+    if refund_method:
+        rate = float(refund_bcv_rate or order.bcv_rate or 0) or fallback_rate
+        add_to_channel(
+            channels,
+            refund_method,
+            -refund_paid_usd,
+            -refund_paid_usd * rate,
+            fallback_rate,
+        )
         return
     splits = _split_amounts(order)
     if splits:
@@ -272,7 +292,12 @@ def compute_period_summary(
             order = session.get(Order, refund.order_id)
             if order is not None:
                 _apply_refund_channels(
-                    channels, order, float(refund.returned_paid_usd or 0), fallback_rate
+                    channels,
+                    order,
+                    float(refund.returned_paid_usd or 0),
+                    fallback_rate,
+                    refund_method=getattr(refund, "refund_method", None),
+                    refund_bcv_rate=getattr(refund, "refund_bcv_rate", None),
                 )
     else:
         refund_stmt = select(Order).where(

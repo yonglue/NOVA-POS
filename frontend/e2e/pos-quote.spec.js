@@ -34,7 +34,7 @@ test.describe('POS 核心业务与打印闭环', () => {
 
   test('快速收银：加购并成功结账，验证打印内容', async ({ page }) => {
     await page.locator('[data-testid="nav-pos"]').click()
-    const searchInput = page.locator('[data-testid="pos-search-input"]')
+    const searchInput = page.locator('[data-testid="pos-scan-input"]')
     
     // 加购
     await searchInput.fill('TK-12345')
@@ -88,7 +88,7 @@ test.describe('POS 核心业务与打印闭环', () => {
 
   test('历史补打：预览订单并验证弹窗内容', async ({ page }) => {
     await page.locator('[data-testid="nav-pos"]').click()
-    const searchInput = page.locator('[data-testid="pos-search-input"]')
+    const searchInput = page.locator('[data-testid="pos-scan-input"]')
     
     await searchInput.fill('TK-12345')
     await searchInput.press('Enter')
@@ -144,7 +144,7 @@ test.describe('POS 核心业务与打印闭环', () => {
           ),
         { timeout: 10_000 },
       )
-      .toContain('TOTAL USD')
+      .toContain('TOTAL BS')
     await previewModal.evaluate((el) => {
       const root = el.closest('.erp-modal-content')
       root?.querySelector('header button')?.click()

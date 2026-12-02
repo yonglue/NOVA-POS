@@ -94,11 +94,39 @@ const setSalesMode = (mode) => {
   }
 };
 
-// 成本加成（只读展示）：(售价 - 成本) / 成本；成本未录入时显示 —
+// 成本加成：输入百分比即刻按成本反算售价；售价/成本变动时回写百分比。
 const marginValue = computed(() =>
   markupPct(props.part?.price, props.part?.cost_price),
 );
-const marginDisplay = computed(() => formatMarkupPct(marginValue.value));
+const marginPctInput = ref(null);
+const marginFocused = ref(false);
+const roundPrice = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
+const syncMarginInput = () => {
+  const value = markupPct(props.part?.price, props.part?.cost_price);
+  marginPctInput.value = value == null ? null : Number(value.toFixed(1));
+};
+
+watch(
+  [() => props.part?.price, () => props.part?.cost_price],
+  () => {
+    if (!marginFocused.value) syncMarginInput();
+  },
+  { immediate: true },
+);
+
+const applyMarginToPrice = () => {
+  const cost = Number(props.part?.cost_price) || 0;
+  const pct = Number(marginPctInput.value);
+  if (cost <= 0 || marginPctInput.value === "" || !Number.isFinite(pct)) return;
+  props.part.price = roundPrice(cost * (1 + pct / 100));
+};
+
+const onMarginFocus = () => { marginFocused.value = true; };
+const onMarginBlur = () => {
+  marginFocused.value = false;
+  syncMarginInput();
+};
 
 // 多级价低于成本提示：只提示已填写的价格层，0 视为未设置
 const belowCostTiers = computed(() => {
@@ -324,15 +352,24 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           :label="t.inventory.colPriceUsd"
         />
         <div v-if="showCost && showProfit">
-          <BaseLabel>{{ $tv('Margen s/ costo (Markup)') }}</BaseLabel>
-          <div
-            data-testid="part-margin-display"
-            class="h-[var(--erp-control-height)] flex items-center px-3 rounded-md border border-line bg-surface-muted text-sm font-bold tabular-nums"
-            :class="marginValue == null ? 'text-muted' : marginValue < 0 ? 'text-danger' : 'text-primary'"
-          >
-            {{ marginDisplay }}
+          <BaseLabel>{{ $tv('Margen s/ costo (%)') }}</BaseLabel>
+          <div class="relative">
+            <input
+              v-model.number="marginPctInput"
+              data-testid="part-input-margin"
+              type="number"
+              step="0.1"
+              :disabled="!Number(part.cost_price)"
+              :placeholder="formatMarkupPct(marginValue)"
+              class="erp-input h-[var(--erp-control-height)] w-full pr-7 text-right font-mono text-sm font-bold tabular-nums disabled:opacity-50"
+              :class="marginValue == null ? 'text-muted' : marginValue < 0 ? 'text-danger' : 'text-primary'"
+              @input="applyMarginToPrice"
+              @focus="onMarginFocus"
+              @blur="onMarginBlur"
+            />
+            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted">%</span>
           </div>
-          <p class="text-[11px] text-muted mt-1">{{ $tv('Margen s/ costo: (Precio − Costo) / Costo.') }}</p>
+          <p class="text-[11px] text-muted mt-1">{{ $tv('输入百分比后，按成本自动计算售价。') }}</p>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">

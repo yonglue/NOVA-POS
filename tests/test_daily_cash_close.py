@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.models import CashRegisterSession, Order, _VENEZUELA_TZ
+from app.deps import Actor, get_current_actor
+from app.main import app
 
 
 def _order(**kw):
@@ -152,3 +154,27 @@ def test_previous_open_cash_is_returned_as_stale_not_reopened(client: TestClient
     assert data["stale"] is True
     assert data["created"] is False
     assert data["closed"] is False
+
+
+def test_cash_close_requires_supervisor_permission(client: TestClient, session: Session):
+    """收银员不能打开 Cierre；查看与关账都需要 shift:report/manage。"""
+    app.dependency_overrides[get_current_actor] = lambda: Actor(
+        username="cashier_bot",
+        role="cashier",
+        permissions=["pos:access", "pos:checkout"],
+    )
+    opened = client.get("/api/pos/cash-close")
+    assert opened.status_code == 403, opened.text
+
+    res = client.post(
+        "/api/pos/cash-close/close",
+        json={
+            "actual_cash_usd": 0,
+            "actual_cash_bs": 0,
+            "actual_card_pos": 0,
+            "actual_pago_movil": 0,
+            "difference_reason": "",
+            "notes": "",
+        },
+    )
+    assert res.status_code == 403, res.text

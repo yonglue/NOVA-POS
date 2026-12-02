@@ -230,3 +230,58 @@ def test_pos_partial_credit_returns_due_date_and_debt_after(client: TestClient, 
     session.expire_all()
     updated = session.get(Client, client_obj.id)
     assert round(updated.debt, 2) == 12.0
+
+
+def test_pos_request_id_replays_same_cart_and_rejects_changed_cart(
+    client: TestClient, session: Session
+):
+    part = Product(
+        oem="TEST-POS-IDEM",
+        name="幂等测试件",
+        brand="GENERAL",
+        stock=10,
+        price=10.0,
+        cost_price=5.0,
+        tax_rate=0.0,
+    )
+    session.add(part)
+    session.commit()
+
+    payload = {
+        "client_name": "Cliente General",
+        "bcv_rate": 40.0,
+        "payment_method": "Cash_USD",
+        "sale_mode": "mayor",
+        "request_id": "pos-order-idem-001",
+        "items": [
+            {
+                "oem": "TEST-POS-IDEM",
+                "name": "幂等测试件",
+                "brand": "GENERAL",
+                "quantity": 1,
+                "price": 10.0,
+            }
+        ],
+    }
+    first = client.post("/api/pos/orders", json=payload)
+    retry = client.post("/api/pos/orders", json=payload)
+    changed = client.post(
+        "/api/pos/orders",
+        json={
+            **payload,
+            "items": [{**payload["items"][0], "quantity": 2}],
+        },
+    )
+
+    assert first.status_code == 200, first.text
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["idempotent"] is True
+    assert changed.status_code == 409, changed.text
+    assert changed.json()["detail"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    session.expire_all()
+    orders = session.exec(
+        select(Order).where(Order.request_id == "pos-order-idem-001")
+    ).all()
+    assert len(orders) == 1
+    assert session.get(Product, part.id).stock == 9

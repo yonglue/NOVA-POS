@@ -11,6 +11,12 @@ reach the user's USB printer queue.
 packaging/build-windows-portable.sh
 ```
 
+On a Windows build machine, use the PowerShell equivalent:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\packaging\build-print-agent.ps1
+```
+
 Result:
 
 - `dist/win/tos-print-agent-win64/` — folder with `agent.js`, `windows/`,
@@ -19,6 +25,15 @@ Result:
 
 The bundle embeds Node, so the shop PC does not need Node installed. Dependencies
 are pure JS (`ws`, `iconv-lite`); no native rebuild is required.
+
+## Main TOS ERP installer integration
+
+`deploy/TOSERP.iss` includes the payload as an optional, default-checked
+`printagent` task. `deploy/build_setup.bat` calls
+`packaging/build-print-agent.ps1` automatically before ISCC. The main installer
+copies `print-agent` to `{app}\print-agent`, then runs
+`windows/install-autostart.ps1 -StartNow` as the original user to create a
+Startup shortcut in that user's profile. No Windows service is installed.
 
 ## Windows installer skeleton
 

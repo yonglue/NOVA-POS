@@ -1,12 +1,13 @@
 """登录、管理员重置、员工账号管理。"""
 
 import hmac
+import ipaddress
 import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.i18n import t
-from sqlmodel import select,  Session, select
+from sqlmodel import Session, select
 
 from app.config import (
     DEFAULT_ADMIN_PASSWORD,
@@ -81,6 +82,33 @@ def _client_ip(request: Request) -> str:
         if forwarded:
             return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
+
+
+def _is_loopback_host(host: str) -> bool:
+    value = (host or "").strip()
+    if value == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(value).is_loopback
+    except ValueError:
+        return False
+
+
+def _is_local_setup_request(request: Request) -> bool:
+    """首次初始化只允许真正从本机发起。
+
+    反向代理会把远端请求的 ``request.client.host`` 变成 127.0.0.1；必须同时看
+    原始 X-Forwarded-For，否则任何外网用户都能在未初始化时抢占超级管理员。
+    直连时伪造 XFF 也会因为真实连接地址不是回环而被拒绝。
+    """
+    connection_host = request.client.host if request.client else ""
+    if not _is_loopback_host(connection_host):
+        return False
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        original_host = forwarded.split(",")[0].strip()
+        return _is_loopback_host(original_host)
+    return True
 
 
 def _reject_if_locked(limiter, key: str) -> None:
@@ -167,18 +195,25 @@ def reset_admin_password(
 
     reset_pin_limiter.reset(rate_key)
 
-    user = session.exec(select(AdminUser).where(AdminUser.username == DEFAULT_ADMIN_USERNAME)).first()
-    default_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
+    # 允许只重置指定管理员（例如 superadmin），不传时保持旧行为重置默认 admin。
+    target_username = (payload.username or DEFAULT_ADMIN_USERNAME).strip() or DEFAULT_ADMIN_USERNAME
+    next_password = payload.new_password or DEFAULT_ADMIN_PASSWORD
+    if len(next_password) < 8:
+        raise HTTPException(status_code=400, detail=t("PASSWORD_TOO_SHORT"))
+
+    user = session.exec(select(AdminUser).where(AdminUser.username == target_username)).first()
     if user:
-        user.password_hash = default_hash
+        user.password_hash = hash_password(next_password)
         user.token_version = (getattr(user, "token_version", 0) or 0) + 1
         session.add(user)
-    else:
+    elif target_username == DEFAULT_ADMIN_USERNAME:
         session.add(AdminUser(
             username=DEFAULT_ADMIN_USERNAME,
-            password_hash=default_hash,
+            password_hash=hash_password(next_password),
             role="super_admin",
         ))
+    else:
+        raise HTTPException(status_code=404, detail=t("USER_NOT_FOUND"))
     session.commit()
     return {"status": "success", "message": "Contraseña restablecida correctamente"}
 
@@ -403,8 +438,7 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
     from app.models import AdminUser
     from app.security import hash_password
 
-    client_host = request.client.host if request.client else ""
-    if client_host not in ("127.0.0.1", "::1", "localhost"):
+    if not _is_local_setup_request(request):
         raise HTTPException(
             status_code=403,
             detail="La inicialización solo está permitida desde el equipo local.",

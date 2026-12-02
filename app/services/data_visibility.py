@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any, Mapping
 
-from app.deps import Actor, can_view_cost, can_view_profit, can_view_supplier_debt
+from app.deps import Actor, can_view_cost, can_view_profit, can_view_supplier_debt, has_permission
 from app.services.margin import markup_pct, gross_profit_usd
 
 COST_KEYS = {
@@ -39,6 +39,40 @@ PROFIT_KEYS = {
     "prev_profit_usd",
     "profit_delta_pct",
     "daily_gross_profit_usd",
+}
+
+# 营业额/客单价/应收金额：只给 financial:view。没有权限时连“卖了多少钱”
+# 都不下发，但保留 order_count 这类业务量，避免把 0 当成真实营业额。
+SALES_KEYS = {
+    "todaySalesUSD",
+    "todayNetSalesUSD",
+    "todayCollectedUSD",
+    "todayAvgTicketUSD",
+    "total_sales_usd",
+    "total_sales_bs",
+    "totalSalesUSD",
+    "totalSalesBs",
+    "totalNetSalesUSD",
+    "totalTaxUSD",
+    "totalIgtfUSD",
+    "totalCollectedUSD",
+    "totalRetailUSD",
+    "sales_usd",
+    "sales_bs",
+    "net_sales_usd",
+    "net_sales_bs",
+    "collected_usd",
+    "collected_bs",
+    "avg_ticket_usd",
+    "prev_sales_usd",
+    "prev_net_sales_usd",
+    "prev_collected_usd",
+    "prev_avg_ticket_usd",
+    "sales_delta_pct",
+    "net_sales_delta_pct",
+    "collected_delta_pct",
+    "avg_ticket_delta_pct",
+    "amount",
 }
 
 PO_COST_KEYS = {
@@ -76,6 +110,10 @@ def strip_cost(payload: Mapping[str, Any]) -> dict[str, Any]:
 
 def strip_profit(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in payload.items() if key not in PROFIT_KEYS}
+
+
+def strip_sales(payload: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in payload.items() if key not in SALES_KEYS}
 
 
 # 利润接口里同时含成本聚合时，按两个权限分别裁剪。
@@ -205,6 +243,11 @@ _PURCHASE_AMOUNT_FIELDS = {
 }
 
 
+def can_view_client_pii(actor: Actor) -> bool:
+    """客户电话/地址/RIF 等 PII；clients:manage 通过权限蕴含视为有权限。"""
+    return has_permission(actor, "clients:pii")
+
+
 def _hidden_report_fields(actor: Actor, section: str) -> set[str]:
     hidden: set[str] = set()
     if not can_read_profit(actor):
@@ -213,6 +256,8 @@ def _hidden_report_fields(actor: Actor, section: str) -> set[str]:
         hidden |= _COST_FIELDS
         if section in ("purchases", "summary"):
             hidden |= _PURCHASE_AMOUNT_FIELDS
+    if section == "clients" and not can_view_client_pii(actor):
+        hidden |= {"phone"}
     if section == "suppliers" and not can_view_supplier_debt(actor):
         hidden |= {"debt_usd", "credit_limit", "over_limit", "payment_terms"}
     return hidden

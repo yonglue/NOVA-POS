@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RIGAZSA FD-TA55A 税控正单机 · 简要说明</title>
+<style>
+  :root{
+    --ink:#172033;
+    --muted:#667085;
+    --line:#e4e7ec;
+    --bg:#f5f6f8;
+    --card:#ffffff;
+    --accent:#0f766e;
+    --warn:#b45309;
+    --danger:#b42318;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{
+    width:min(920px, calc(100% - 32px));
+    margin:32px auto;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:40px 48px 32px;
+    box-shadow:0 10px 32px rgba(16,24,40,.06);
+  }
+  header{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px}
+  h1{font-size:24px;line-height:1.35;margin:0 0 8px;letter-spacing:-.01em}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--muted);font-size:12.5px}
+  .badge{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-weight:700;font-size:11.5px;letter-spacing:.02em}
+  .badge.ok{background:#ecfdf5;color:#067647;border:1px solid #abefc6}
+  .badge.warn{background:#fffaeb;color:#b54708;border:1px solid #fedf89}
+  h2{font-size:15px;margin:28px 0 10px;letter-spacing:.01em;display:flex;align-items:center;gap:8px}
+  h2::before{content:"";width:3px;height:16px;border-radius:2px;background:var(--accent);display:inline-block}
+  p{margin:0 0 10px}
+  ul{margin:0;padding-left:20px}
+  li{margin:5px 0}
+  .lead{
+    background:#f0fdfa;
+    border:1px solid #ccfbf1;
+    border-left:4px solid var(--accent);
+    border-radius:10px;
+    padding:14px 16px;
+    font-size:14.5px;
+  }
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .box{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fcfcfd}
+  .box h3{font-size:13px;margin:0 0 8px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+  .box ul{padding-left:18px}
+  .box li{font-size:13.5px}
+  .kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:13.5px}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0;font-weight:600}
+  code{background:#f2f4f7;border:1px solid #eaecf0;border-radius:5px;padding:1px 6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+  .callout{border-radius:10px;padding:12px 16px;font-size:13.5px;margin:12px 0}
+  .callout.warn{background:#fffaeb;border:1px solid #fedf89;color:#7a2e0e}
+  .callout.danger{background:#fef3f2;border:1px solid #fecdca;color:#912018}
+  .steps{counter-reset:step;display:grid;gap:8px}
+  .step{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+  .step::before{counter-increment:step;content:counter(step);width:24px;height:24px;border-radius:50%;background:#ecfdf5;color:#067647;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:1px solid #abefc6;margin-top:2px}
+  footer{margin-top:30px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+  .print-btn{
+    position:fixed;right:24px;top:24px;border:1px solid var(--line);background:#fff;color:var(--ink);
+    border-radius:8px;padding:8px 12px;font-size:12.5px;font-weight:700;cursor:pointer;
+    box-shadow:0 4px 14px rgba(16,24,40,.08);
+  }
+  .print-btn:hover{background:#f9fafb}
+  @media (max-width:760px){
+    .page{padding:26px 22px;margin:16px auto;border-radius:12px}
+    .grid{grid-template-columns:1fr}
+    .kv{grid-template-columns:1fr;gap:2px}
+    .print-btn{display:none}
+  }
+  @media print{
+    @page{size:A4;margin:14mm}
+    body{background:#fff}
+    .page{width:100%;margin:0;padding:0;border:0;box-shadow:none}
+    .print-btn{display:none}
+    h2{break-after:avoid}
+    .box,.callout,.lead{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<button class="print-btn" onclick="window.print()">打印 / 存 PDF</button>
+<main class="page">
+  <header>
+    <h1>RIGAZSA FD-TA55A 税控正单机 · 简要说明</h1>
+    <div class="meta">
+      <span>更新：2026-11-29</span>
+      <span class="badge ok">离线资料就绪</span>
+      <span class="badge warn">实机未验证</span>
+    </div>
+  </header>
+
+  <div class="lead">
+    这是一台 SENIAT 授权的税控正单机，不是普通小票打印机。目前只完成离线准备；开票、作废、X/Z 报表都必须等真机接上后再验证。
+  </div>
+
+  <h2>机器身份</h2>
+  <dl class="kv">
+    <dt>品牌 / 制造</dt><dd>RIGAZSA / NetSoft Technology, C.A.</dd>
+    <dt>型号</dt><dd>FD-TA55A</dd>
+    <dt>类型</dt><dd>REGISTRO FISCAL，SENIAT 授权数据捕获与传输设备</dd>
+    <dt>当前 Windows</dt><dd>队列 <code>IMP1</code>、驱动 <code>XP-80C</code>、端口 <code>USB002</code> 是普通 ESC/POS 小票机，不是这台税控机。</dd>
+    <dt>端口提醒</dt><dd>列表里的 <code>COM4</code> 不能认定为税控口；必须等真机接上后用设备管理器确认。</dd>
+  </dl>
+
+  <h2>现在做到哪一步</h2>
+  <ul>
+    <li>已从 NetSoft 官方 App 还原出串口协议：<code>9600 / 8N1</code>，自定义 <code>STX + seq + payload + ETX + BCC</code> 帧，状态查询 <code>4D 1C 4E</code>。</li>
+    <li>代码已有只读探测和状态解析；开票接口明确未实现，不会误开单。</li>
+    <li>厂商 DLL 只作备用，不随安装包下发；<code>servicio.exe</code> 未知用途，未运行。</li>
+  </ul>
+
+  <h2>到货前</h2>
+  <div class="grid">
+    <div class="box">
+      <h3>只做这三件</h3>
+      <ul>
+        <li>装 CH34x 或 CP210x 驱动</li>
+        <li>确认 pyserial 能列出 COM 口</li>
+        <li>不预设 COM 号，不写死端口</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>不要做</h3>
+      <ul>
+        <li>不运行 <code>servicio.exe</code></li>
+        <li>不拿 XP-80C 驱动开税控单</li>
+        <li>不把厂商 DLL 提交公开仓库</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>到货后</h2>
+  <div class="steps">
+    <div class="step">选非营业时间，确认没有未关发票，关机后再接线。</div>
+    <div class="step">设备管理器记下实际 COM 号；只读查询状态，不打印。</div>
+    <div class="step">协议和状态帧对上后，再和客户约定一笔测试单。</div>
+    <div class="step">测试单会产生真实 fiscal 记录，不能当普通小票删除；当天按流程做 Z 报表。</div>
+    <div class="step">最后再验证作废 / 贷项、重印、断电恢复。</div>
+  </div>
+
+  <div class="callout danger">
+    <strong>带电拔插、未关发票断电、在正式客户机上试作废或 Z 报表，都可能留下不可逆的税控记录。</strong>
+  </div>
+
+  <h2>待实机确认</h2>
+  <ul>
+    <li>实际接口：USB 虚拟串口，还是网络 / 原生串口。</li>
+    <li>状态帧、错误码和“发票未关 / 需要 Z”等状态位。</li>
+    <li>关单响应里的发票号、控制号、机器序列。</li>
+    <li>作废 / 贷项流程，X/Z 报表，以及 IGTF 在税控机里的行为。</li>
+  </ul>
+
+  <footer>
+    详细协议见 <code>docs/FISCAL_RIGAZSA.md</code>。本页只作现场速查，不替代实机验收。
+  </footer>
+</main>
+</body>
+</html>

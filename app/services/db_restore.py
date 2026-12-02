@@ -27,6 +27,8 @@ _STATE = {
     "started_at": None,
     "finished_at": None,
     "success": None,
+    "partial": False,
+    "uploads_ok": True,
     "message": "",
     "source": "",
 }
@@ -216,12 +218,12 @@ def restore_database(sql_filepath):
     parsed = _parse_db_url(DATABASE_URL)
     if not parsed:
         _log("DATABASE_URL 解析失败")
-        return False, list(_LOG)
+        return False, list(_LOG), {"partial": False, "uploads_ok": True}
     db_name = parsed[4]
 
     if not os.path.exists(sql_filepath):
         _log(f"源文件不存在: {sql_filepath}")
-        return False, list(_LOG)
+        return False, list(_LOG), {"partial": False, "uploads_ok": True}
 
     original_path = sql_filepath
     temp_dir = None
@@ -250,7 +252,7 @@ def restore_database(sql_filepath):
     except Exception as e:
         _log(f"读取备份失败: {e}")
         cleanup()
-        return False, list(_LOG)
+        return False, list(_LOG), {"partial": False, "uploads_ok": True}
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     snapshot_path = os.path.join(BACKUP_DIR, f"pre_restore_{ts}_{db_name}.sql")
@@ -259,7 +261,12 @@ def restore_database(sql_filepath):
     if not ok:
         _log(f"前置快照失败，取消恢复: {msg}")
         cleanup()
-        return False, list(_LOG)
+        return False, list(_LOG), {"partial": False, "uploads_ok": True}
+    try:
+        os.chmod(snapshot_path, 0o600)
+        _log("前置快照权限已收紧为 0600")
+    except OSError as exc:
+        _log(f"警告：无法收紧前置快照权限（Windows 或无 POSIX 权限）: {exc}")
     _log("前置快照完成")
 
     clean_file = os.path.join(
@@ -272,20 +279,22 @@ def restore_database(sql_filepath):
     except Exception as e:
         _log(f"清理 SQL 失败: {e}")
         cleanup(clean_file)
-        return False, list(_LOG)
+        return False, list(_LOG), {"partial": False, "uploads_ok": True}
 
     _log("执行恢复")
     ok, msg = _apply_sql(clean_file, parsed)
     if ok:
         _log("数据库恢复成功")
+        uploads_ok = True
         if uploads_src:
             up_ok, up_msg = _replace_uploads(uploads_src)
             _log(up_msg)
             if not up_ok:
-                _log("警告：数据库已恢复，但 uploads 替换失败")
+                uploads_ok = False
+                _log("警告：数据库已恢复，但 uploads 替换失败——恢复结果为部分成功")
         _dispose_engine()
         cleanup(clean_file)
-        return True, list(_LOG)
+        return True, list(_LOG), {"partial": not uploads_ok, "uploads_ok": uploads_ok}
 
     _log(f"导入失败: {msg}")
     _log(f"尝试用前置快照回滚: {os.path.basename(snapshot_path)}")
@@ -298,7 +307,7 @@ def restore_database(sql_filepath):
 
     _dispose_engine()
     cleanup(clean_file)
-    return False, list(_LOG)
+    return False, list(_LOG), {"partial": False, "uploads_ok": True}
 
 
 def start_restore_async(sql_filepath, source_label=""):
@@ -317,11 +326,13 @@ def start_restore_async(sql_filepath, source_label=""):
 
     def runner():
         try:
-            ok, logs = restore_database(sql_filepath)
+            ok, logs, meta = restore_database(sql_filepath)
             _STATE.update({
                 "running": False,
                 "finished_at": datetime.now().isoformat(timespec="seconds"),
                 "success": ok,
+                "partial": bool(meta.get("partial")) if ok else False,
+                "uploads_ok": bool(meta.get("uploads_ok", True)),
                 "message": "\n".join(logs[-30:]),
             })
         except Exception as e:
@@ -329,6 +340,8 @@ def start_restore_async(sql_filepath, source_label=""):
                 "running": False,
                 "finished_at": datetime.now().isoformat(timespec="seconds"),
                 "success": False,
+                "partial": False,
+                "uploads_ok": False,
                 "message": f"异常: {e}",
             })
         finally:
@@ -338,7 +351,7 @@ def start_restore_async(sql_filepath, source_label=""):
         threading.Thread(target=runner, daemon=True, name="db-restore").start()
     except Exception:
         with _STATE_LOCK:
-            _STATE.update({"running": False, "success": False, "message": "恢复线程启动失败"})
+            _STATE.update({"running": False, "success": False, "partial": False, "uploads_ok": False, "message": "恢复线程启动失败"})
         _RESTORE_LOCK.release()
         raise
     return True

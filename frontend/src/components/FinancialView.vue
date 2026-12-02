@@ -123,7 +123,7 @@
           <span
             class="text-xs bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent border px-3 py-1 rounded-xl font-mono font-bold shadow-2xs"
           >
-            BCV: {{ bcvRate }}
+            BCV: {{ formatNumber(bcvRate, 4) }}
           </span>
         </div>
         <div v-if="hasPaymentData" ref="pieChartRef" class="w-full h-72"></div>
@@ -378,7 +378,7 @@ const getPaymentMethodLabel = (methodCode, lang = getLanguage()) => {
   return methodCode;
 };
 
-const bcvRate = ref(36.5);
+const bcvRate = ref(0);
 const analyticsFallback = ref({
   total_revenue_usd: 0,
   total_cost_usd: 0,
@@ -493,7 +493,7 @@ const fetchFinancialData = async () => {
     const rateRes = await apiFetch("/api/settings/bcv-rate");
     if (rateRes.ok) {
       const rateData = await rateRes.json();
-      bcvRate.value = rateData.rate || 36.5;
+      bcvRate.value = rateData.rate || 0;
     }
 
     const dailyRes = await apiFetch(

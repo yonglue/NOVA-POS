@@ -15,18 +15,22 @@ const props = defineProps({
   allowCreate: { type: Boolean, default: false },
   createLabel: { type: String, default: "Crear este cliente" },
   notFoundLabel: { type: String, default: "" },
+  searchClients: { type: Function, default: null },
 });
 const emit = defineEmits(["update:visible", "select", "clear", "create"]);
 
 const query = ref("");
 const selectedIndex = ref(0);
 const inputRef = ref(null);
+const remoteResults = ref([]);
+let remoteSearchTimer = null;
+let remoteSearchSeq = 0;
 
 const selectedLabel = computed(
   () => props.selectedClient?.store_name || props.selectedClient?.name || props.selectedName || "",
 );
 const hasSelection = computed(
- () => Boolean(selectedLabel.value && selectedLabel.value !== "Consumidor final"),
+ () => Boolean(selectedLabel.value && selectedLabel.value !== "Cliente general" && selectedLabel.value !== "Consumidor final"),
 );
 
 const rifOf = (c) => c?.rif_or_cedula || c?.rif || "";
@@ -37,6 +41,7 @@ watch(
     if (!visible) return;
     query.value = hasSelection.value ? selectedLabel.value : "";
     selectedIndex.value = 0;
+    remoteResults.value = [];
     nextTick(() => {
       inputRef.value?.focus();
       inputRef.value?.select?.();
@@ -44,16 +49,16 @@ watch(
   },
 );
 
-const filteredClients = computed(() =>
-  query.value.trim()
-    ? filterByFuzzySearch(
-        props.clients,
-        query.value,
-        ["name", "store_name", "phone", "rif", "rif_or_cedula", "client_code", "address"],
-        300,
-      )
-    : props.clients,
-);
+const filteredClients = computed(() => {
+  if (!query.value.trim()) return props.clients;
+  if (props.searchClients) return remoteResults.value;
+  return filterByFuzzySearch(
+    props.clients,
+    query.value,
+    ["name", "store_name", "phone", "rif", "rif_or_cedula", "client_code", "address"],
+    300,
+  );
+});
 
 const close = () => emit("update:visible", false);
 
@@ -98,14 +103,29 @@ const handleKeydown = (e) => {
     e.preventDefault();
     if (list.length) {
       choose(list[selectedIndex.value] || list[0]);
-    } else if (props.allowCreate && query.value.trim()) {
+    } else if (props.allowCreate) {
       requestCreate();
     }
   }
 };
 
-watch(query, () => {
+watch(query, (value) => {
   selectedIndex.value = 0;
+  if (!props.searchClients) return;
+  if (remoteSearchTimer) clearTimeout(remoteSearchTimer);
+  if (!value.trim()) {
+    remoteResults.value = [];
+    return;
+  }
+  const seq = ++remoteSearchSeq;
+  remoteSearchTimer = setTimeout(async () => {
+    try {
+      const rows = await props.searchClients(value.trim());
+      if (seq === remoteSearchSeq) remoteResults.value = rows || [];
+    } catch (e) {
+      if (seq === remoteSearchSeq) remoteResults.value = [];
+    }
+  }, 250);
 });
 </script>
 
@@ -113,7 +133,7 @@ watch(query, () => {
   <BaseModal
     :visible="visible"
     size="xl"
-    panel-class="max-w-5xl"
+    panel-class="!h-[589px] !w-[94vw] !max-w-[1180px] !max-h-[88vh]"
     body-class="p-0"
     :title="$tv('Seleccionar cliente')"
     @update:visible="$emit('update:visible', $event)"
@@ -127,7 +147,7 @@ watch(query, () => {
       </div>
     </template>
 
-    <div class="flex min-h-0 flex-col">
+    <div class="flex h-full min-h-0 flex-col">
       <div class="shrink-0 space-y-3 border-b border-line px-5 py-4">
         <div class="relative">
           <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
@@ -137,7 +157,7 @@ watch(query, () => {
             ref="inputRef"
             v-model="query"
             type="text"
-            :placeholder="$tv('Buscar por nombre, teléfono o RIF…')"
+            :placeholder="$tv('Buscar por nombre, código o tienda…')"
             class="h-12 w-full rounded-xl border border-line bg-surface pl-11 pr-4 text-sm font-bold text-primary shadow-sm outline-none transition-all placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
             @keydown="handleKeydown"
           />
@@ -150,7 +170,7 @@ watch(query, () => {
             class="bg-success/10 text-success ring-1 ring-success/25 hover:bg-success/15"
             @click="chooseWalkIn"
           >
-            {{ $tv("Consumidor final") }}
+            {{ $tv("Cliente general") }}
           </AppButton>
 
           <div v-if="hasSelection" class="flex items-center gap-2 text-sm">
@@ -172,7 +192,7 @@ watch(query, () => {
         </div>
       </div>
 
-      <div class="max-h-[56vh] flex-1 space-y-3 overflow-y-auto px-6 py-4">
+      <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
         <div
           v-for="(c, idx) in filteredClients"
           :key="c.id"
@@ -243,29 +263,29 @@ watch(query, () => {
           <span v-if="query.trim()">{{ notFoundLabel || $tv("No encontramos ese cliente. Puede crearlo ahora.") }}</span>
           <div v-else class="text-center">
             <p class="text-primary">{{ $tv("No hay clientes registrados") }}</p>
-            <p class="mt-1 text-xs font-medium text-muted">{{ $tv("Elija consumidor final o cree un cliente nuevo.") }}</p>
+            <p class="mt-1 text-xs font-medium text-muted">{{ $tv("Elija cliente general o cree un cliente nuevo.") }}</p>
           </div>
           <AppButton
-            v-if="allowCreate && query.trim()"
+            v-if="allowCreate"
             variant="primary"
             size="md"
             :icon="Plus"
             @click="requestCreate"
           >
-            {{ createLabel }} (Enter)
+            {{ query.trim() ? `${createLabel} (Enter)` : $tv("Crear cliente nuevo") }}
           </AppButton>
         </div>
       </div>
     </div>
 
     <template #footer>
-      <div class="flex items-center justify-between">
+      <div class="flex w-full items-center justify-between gap-6">
         <span class="font-mono text-xs font-bold text-secondary">
           {{ $tv("Encontrados:") }}
           <strong class="text-primary">{{ filteredClients.length }}</strong>
         </span>
-        <AppButton variant="secondary" size="md" @click="close">
-          {{ $tv("Cancelar") }} (Esc)
+        <AppButton variant="secondary" size="md" title="Esc" @click="close">
+          {{ $tv("Cancelar") }}
         </AppButton>
       </div>
     </template>

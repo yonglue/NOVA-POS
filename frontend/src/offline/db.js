@@ -5,24 +5,97 @@
  * - 不引第三方库（dexie 等），纯原生 API，减少依赖。
  * - 三个 store：
  *   * pending_orders: 离线开单队列（key: local_id）
- *   * cached_parts:  商品缓存（key: oem）
+ *   * cached_parts:  商品缓存（key: id）
  *   * meta:          杂项（key-value，key: key）
+ * - 按登录账号隔离数据库：不同账号使用不同 DB 名，避免 A 的离线单在 B 登录后
+ *   被 flush，或 B 看到 A 的商品缓存。账号切换时自动关闭旧连接。
  * - 单例连接：openDB() 首次打开后缓存 promise，避免重复 open。
  * - 所有写操作在独立事务里执行，失败向上抛。
  */
+import { API_BASE, authStorage, AUTH_CURRENT_USER_KEY } from "../utils/api";
 
-export const DB_NAME = "tostiyk_offline";
+// 旧版本全局库名。升级后不再使用，首次打开离线库时自动删除。
+export const LEGACY_DB_NAME = "tostiyk_offline";
+export const DB_NAME = LEGACY_DB_NAME;
+export const DB_NAME_PREFIX = "tos_erp_offline_v1";
 export const DB_VERSION = 2; // v2: cached_parts keyPath 从 'oem' 改为 'id'（修复同 OEM 多品牌覆盖）
 export const STORE_ORDERS = "pending_orders";
 export const STORE_PARTS = "cached_parts";
 export const STORE_META = "meta";
 
 let _dbPromise = null;
+let _dbKey = null;
+let _legacyPurgeStarted = false;
+
+/** 删除旧版全局库；数据可清空，避免旧队列/缓存长期残留。 */
+export function purgeLegacyDB() {
+  if (typeof indexedDB === "undefined") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.deleteDatabase(LEGACY_DB_NAME);
+      req.onsuccess = () => resolve(true);
+      req.onerror = () => resolve(false);
+      // 其他标签页仍连着旧库：请求会保留，等旧连接关闭后继续删除。
+      req.onblocked = () => resolve(false);
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+function _purgeLegacyOnce() {
+  if (_legacyPurgeStarted) return;
+  _legacyPurgeStarted = true;
+  void purgeLegacyDB();
+}
+
+function _hashScope(value) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * 当前账号的离线作用域：源站 + API 基址 + 用户名。
+ * 用户名来自登录后写入的 current_user，不依赖全局 token；角色权限变化不换库，
+ * 避免同一账号升级角色后看不到自己的离线单。
+ */
+export function getOfflineScope() {
+  let username = "";
+  try {
+    const raw = authStorage?.getItem?.(AUTH_CURRENT_USER_KEY);
+    if (raw) {
+      const user = JSON.parse(raw);
+      username = String(user?.username || "").trim();
+    }
+  } catch (e) {}
+  const origin =
+    typeof window !== "undefined" && window.location
+      ? window.location.origin
+      : "no-origin";
+  return `${origin}|${API_BASE}|${username}`;
+}
+
+export function getOfflineDBName() {
+  return `${DB_NAME_PREFIX}_${_hashScope(getOfflineScope())}`;
+}
 
 export function openDB() {
+  _purgeLegacyOnce();
+  const dbName = getOfflineDBName();
+  if (_dbKey !== dbName) {
+    const previous = _dbPromise;
+    _dbPromise = null;
+    _dbKey = dbName;
+    // 旧连接异步关闭；新账号使用独立库名，不会互相阻塞。
+    if (previous) previous.then((db) => db.close()).catch(() => {});
+  }
   if (_dbPromise) return _dbPromise;
   _dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(dbName, DB_VERSION);
     req.onupgradeneeded = (evt) => {
       const db = evt.target.result;
       if (!db.objectStoreNames.contains(STORE_ORDERS)) {
@@ -41,8 +114,20 @@ export function openDB() {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error("IndexedDB blocked"));
+    req.onerror = () => {
+      if (_dbKey === dbName) {
+        _dbPromise = null;
+        _dbKey = null;
+      }
+      reject(req.error);
+    };
+    req.onblocked = () => {
+      if (_dbKey === dbName) {
+        _dbPromise = null;
+        _dbKey = null;
+      }
+      reject(new Error("IndexedDB blocked"));
+    };
   });
   return _dbPromise;
 }
@@ -132,8 +217,12 @@ export async function clearAll() {
 
 export async function closeDB() {
   if (_dbPromise) {
-    const db = await _dbPromise;
-    db.close();
+    const current = _dbPromise;
     _dbPromise = null;
+    _dbKey = null;
+    try {
+      const db = await current;
+      db.close();
+    } catch (e) {}
   }
 }

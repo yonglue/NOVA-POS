@@ -122,7 +122,7 @@ export function useTxActions({ activeTab }) {
     });
 
     // 3. 带上客户名字和 ID
-    if (data.client_name && data.client_name !== "Consumidor final") {
+    if (data.client_name && !["Cliente general", "Consumidor final"].includes(data.client_name)) {
       quoteClientName.value = data.client_name;
       quoteClientId.value = data.client_id || null;
     } else {

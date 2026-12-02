@@ -1,0 +1,1202 @@
+"""税控服务层：Mock 与真实驱动共用同一套 FiscalDocument 状态机。"""
+
+import json
+from dataclasses import asdict
+from datetime import datetime
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from typing import Any, Optional
+
+from sqlmodel import Session, select
+
+from app.fiscal.constants import (
+    BILLING_INVOICED,
+    BILLING_INVOICED_LATER,
+    BILLING_NOT_REQUIRED,
+    BILLING_PENDING,
+    DOCUMENT_KIND_INTERNAL,
+    DRIVER_MOCK,
+    FISCAL_DOC_INVOICE,
+    FISCAL_STATUS_DRAFT,
+    FISCAL_STATUS_FAILED,
+    FISCAL_STATUS_ISSUED,
+    FISCAL_STATUS_MANUAL_ENTERED,
+    FISCAL_STATUS_SENDING,
+    FISCAL_STATUS_UNKNOWN,
+    TERMINAL_STATUS_OFFLINE,
+    TERMINAL_STATUS_READY,
+)
+from app.fiscal.drivers.base import (
+    FiscalConnectionError,
+    FiscalDriverError,
+    FiscalNotImplementedError,
+    FiscalProtocolError,
+    FiscalTimeoutError,
+)
+from app.fiscal.drivers.factory import build_driver
+from app.fiscal.drivers.registry import get_driver_capabilities
+from app.fiscal.models import (
+    FiscalDocument,
+    FiscalDocumentLine,
+    FiscalEvent,
+    FiscalTerminal,
+)
+from app.models import Client, Order, OrderItem
+from app.utils.timezone import VENEZUELA_TZ
+
+
+class FiscalDomainError(Exception):
+    """可被路由层转成 HTTP 错误的税控业务异常。"""
+
+    def __init__(self, code: str, message: str, status_code: int = 400):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+
+
+def _now_ve() -> datetime:
+    return datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
+
+
+def _dec(value) -> Decimal:
+    if value is None:
+        return Decimal("0.00")
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _dec4(value) -> Decimal:
+    if value is None:
+        return Decimal("0.0000")
+    return Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+def _next_mock_sequence(terminal: FiscalTerminal) -> int:
+    last = (terminal.last_invoice_no or "").strip()
+    if last.startswith("MOCK-"):
+        tail = last.rsplit("-", 1)[-1]
+        if tail.isdigit():
+            return int(tail) + 1
+    return 1
+
+
+def get_or_create_mock_terminal(session: Session) -> FiscalTerminal:
+    terminal = session.exec(
+        select(FiscalTerminal).where(FiscalTerminal.code == "MOCK-01")
+    ).first()
+    if terminal:
+        return terminal
+    terminal = FiscalTerminal(
+        code="MOCK-01",
+        name="Terminal fiscal Mock",
+        driver_key=DRIVER_MOCK,
+        brand="TOS",
+        model="MOCK",
+        fiscal_serial="MOCK-SERIAL-0001",
+        connection_type="mock",
+        connection_config=json.dumps({"mode": "mock"}, ensure_ascii=False),
+        capabilities=json.dumps(
+            {"invoice": True, "credit_note": False, "x": False, "z": False},
+            ensure_ascii=False,
+        ),
+        status=TERMINAL_STATUS_READY,
+        last_status_at=_now_ve(),
+        enabled=True,
+        is_default=True,
+    )
+    session.add(terminal)
+    session.flush()
+    return terminal
+
+
+def terminal_config(terminal: FiscalTerminal) -> dict[str, Any]:
+    try:
+        loaded = json.loads(terminal.connection_config or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def set_default_terminal(session: Session, terminal: FiscalTerminal) -> FiscalTerminal:
+    """把某个终端设为唯一默认；Mock 也可以被恢复为默认。"""
+    if not terminal.enabled:
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_DISABLED",
+            f"Terminal fiscal '{terminal.code}' está deshabilitado.",
+            409,
+        )
+    for other in session.exec(select(FiscalTerminal)).all():
+        if other.id != terminal.id and other.is_default:
+            other.is_default = False
+            session.add(other)
+    terminal.is_default = True
+    terminal.updated_at = _now_ve()
+    session.add(terminal)
+    session.flush()
+    return terminal
+
+
+def get_terminal(session: Session, terminal_id: Optional[int] = None) -> FiscalTerminal:
+    if terminal_id is not None:
+        terminal = session.get(FiscalTerminal, terminal_id)
+        if not terminal:
+            raise FiscalDomainError(
+                "FISCAL_TERMINAL_NOT_FOUND",
+                f"Terminal fiscal {terminal_id} no encontrado.",
+                404,
+            )
+        if not terminal.enabled:
+            raise FiscalDomainError(
+                "FISCAL_TERMINAL_DISABLED",
+                f"Terminal fiscal '{terminal.code}' está deshabilitado.",
+                409,
+            )
+        return terminal
+
+    terminal = session.exec(
+        select(FiscalTerminal)
+        .where(FiscalTerminal.enabled == True)  # noqa: E712
+        .where(FiscalTerminal.is_default == True)  # noqa: E712
+        .order_by(FiscalTerminal.id.asc())
+    ).first()
+    if terminal:
+        return terminal
+    return get_or_create_mock_terminal(session)
+
+
+def upsert_terminal(
+    session: Session,
+    *,
+    code: str,
+    name: str,
+    driver_key: str,
+    port: Optional[str] = None,
+    fiscal_serial: Optional[str] = None,
+    cashier_secret: Optional[str] = None,
+    payment_methods: Optional[dict[str, str]] = None,
+    allow_z: bool = False,
+    is_default: bool = True,
+    enabled: bool = True,
+) -> FiscalTerminal:
+    """创建/更新终端配置；真实驱动只从 connection_config 取连接参数。"""
+    code = (code or "").strip()
+    if not code:
+        raise FiscalDomainError("FISCAL_TERMINAL_CODE_REQUIRED", "El código del terminal es obligatorio.")
+    if driver_key == DRIVER_MOCK:
+        raise FiscalDomainError(
+            "FISCAL_MOCK_TERMINAL_RESERVED",
+            "El terminal Mock se crea automáticamente; registre un driver real.",
+        )
+    if not (port or "").strip():
+        raise FiscalDomainError(
+            "FISCAL_PORT_NOT_CONFIGURED",
+            "El terminal real requiere connection_config.port.",
+            400,
+        )
+    try:
+        capabilities = asdict(get_driver_capabilities(driver_key))
+    except Exception as exc:
+        raise FiscalDomainError("UNSUPPORTED_FISCAL_DRIVER", str(exc), 400) from exc
+
+    terminal = session.exec(
+        select(FiscalTerminal).where(FiscalTerminal.code == code)
+    ).first()
+    if terminal and terminal.driver_key == DRIVER_MOCK:
+        raise FiscalDomainError(
+            "FISCAL_TERMINAL_CODE_RESERVED",
+            "MOCK-01 está reservado para el terminal simulado.",
+            409,
+        )
+    if terminal is None:
+        terminal = FiscalTerminal(code=code, name=name, driver_key=driver_key)
+        session.add(terminal)
+
+    existing_config = terminal_config(terminal)
+    config: dict[str, Any] = {
+        "port": (port or "").strip(),
+        "cashier_secret": (
+            cashier_secret
+            if cashier_secret is not None
+            else str(existing_config.get("cashier_secret") or "")
+        ),
+        "allow_z": bool(allow_z),
+        "payment_methods": (
+            payment_methods
+            if payment_methods is not None
+            else existing_config.get("payment_methods") or {}
+        ),
+    }
+    terminal.name = name.strip() or code
+    terminal.driver_key = driver_key
+    terminal.fiscal_serial = (fiscal_serial or "").strip() or None
+    terminal.connection_type = str(capabilities.get("connection_type") or "serial")
+    terminal.connection_config = json.dumps(config, ensure_ascii=False)
+    terminal.capabilities = json.dumps(capabilities, ensure_ascii=False, default=str)
+    terminal.enabled = bool(enabled)
+    terminal.is_default = bool(is_default)
+    terminal.updated_at = _now_ve()
+    if terminal.status == "DISABLED":
+        terminal.status = TERMINAL_STATUS_READY
+    session.add(terminal)
+
+    session.flush()
+    if terminal.id is None:
+        raise FiscalDomainError("FISCAL_TERMINAL_ID_MISSING", "No se pudo crear el terminal.", 500)
+    if is_default:
+        for other in session.exec(
+            select(FiscalTerminal).where(FiscalTerminal.id != terminal.id)
+        ).all():
+            if other.is_default:
+                other.is_default = False
+                session.add(other)
+    session.flush()
+    return terminal
+
+
+def _order_invoice_lines(order: Order, session: Session) -> tuple[list[FiscalDocumentLine], dict[str, Decimal]]:
+    """把订单明细换算成税控行；unit_price_bs 为不含 IVA 的单价。"""
+    rate = Decimal(str(order.bcv_rate or 0))
+    items = list(
+        session.exec(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    )
+    base_total = Decimal("0.00")
+    tax_total = Decimal("0.00")
+    exempt_total = Decimal("0.00")
+    lines: list[FiscalDocumentLine] = []
+    for idx, item in enumerate(items, start=1):
+        quantity = Decimal(str(item.quantity or 0))
+        base_bs = _dec((item.base_subtotal_usd or 0) * float(rate))
+        tax_bs = _dec((item.tax_subtotal_usd or 0) * float(rate))
+        unit_price_bs = (
+            _dec(base_bs / quantity) if quantity > 0 else _dec(item.price_usd or 0)
+        )
+        tax_rate = _dec4(item.tax_rate or 0)
+        is_exempt = tax_rate <= 0
+        lines.append(
+            FiscalDocumentLine(
+                document_id=0,
+                line_no=idx,
+                order_item_id=item.id,
+                part_id=item.part_id,
+                description=item.name,
+                quantity=quantity,
+                unit_price_bs=unit_price_bs,
+                discount_bs=_dec(0),
+                tax_code="EXEMPT" if is_exempt else "IVA",
+                tax_rate=tax_rate,
+                base_bs=base_bs,
+                tax_bs=tax_bs,
+                igtf_bs=_dec(0),
+                total_bs=base_bs + tax_bs,
+                is_exempt=is_exempt,
+                source_line_id=item.id,
+            )
+        )
+        base_total += base_bs
+        tax_total += tax_bs
+        if is_exempt:
+            exempt_total += base_bs
+    return lines, {
+        "base_total": base_total,
+        "tax_total": tax_total,
+        "exempt_total": exempt_total,
+    }
+
+
+_DEFAULT_PAYMENT_CODES = {
+    "cash": "01",
+    "cash_usd": "01",
+    "cash_bs": "01",
+    "card": "02",
+    "card_pos": "02",
+    "pago_movil": "03",
+    "transfer": "04",
+}
+
+
+def _payment_bucket(value: str | None) -> str:
+    text = (value or "").strip().lower()
+    if "pago" in text or "movil" in text or "móvil" in text:
+        return "pago_movil"
+    if "card" in text or "tarjeta" in text or "punto" in text or "pos" in text:
+        return "card"
+    if "transfer" in text:
+        return "transfer"
+    if "usd" in text or "dolar" in text or "dólar" in text:
+        return "cash_usd"
+    if "bs" in text:
+        return "cash_bs"
+    return "cash"
+
+
+def _payment_code(terminal: FiscalTerminal, bucket: str) -> str:
+    try:
+        config = json.loads(terminal.connection_config or "{}")
+    except (TypeError, ValueError):
+        config = {}
+    methods = config.get("payment_methods") if isinstance(config, dict) else None
+    if isinstance(methods, dict):
+        if bucket in methods and str(methods[bucket]).strip():
+            return str(methods[bucket]).strip()
+        if bucket == "cash_bs" and str(methods.get("cash", "")).strip():
+            return str(methods["cash"]).strip()
+        if bucket == "cash_usd" and str(methods.get("cash", "")).strip():
+            return str(methods["cash"]).strip()
+        if bucket == "card_pos" and str(methods.get("card", "")).strip():
+            return str(methods["card"]).strip()
+    return _DEFAULT_PAYMENT_CODES.get(bucket, "01")
+
+
+def _payment_entries(order: Order, terminal: FiscalTerminal, total_bs: Decimal) -> list[dict[str, Any]]:
+    """把 POS 的混合支付快照换算成 HKA 的 [method_code, amount_bs]。"""
+    rate = Decimal(str(order.bcv_rate or 0))
+    splits: dict[str, Any] = {}
+    if order.payment_splits:
+        try:
+            loaded = json.loads(order.payment_splits)
+            if isinstance(loaded, dict):
+                splits = loaded
+        except (TypeError, ValueError):
+            splits = {}
+
+    entries: list[dict[str, Any]] = []
+    if splits:
+        buckets: list[tuple[str, Decimal]] = []
+        try:
+            cash_usd = Decimal(str(splits.get("cashUsd", 0) or 0))
+            cash_bs = Decimal(str(splits.get("cashBs", 0) or 0))
+            card_bs = Decimal(str(splits.get("cardPos", 0) or 0))
+            pago_bs = Decimal(str(splits.get("pagoMovil", 0) or 0))
+        except (InvalidOperation, TypeError, ValueError):
+            cash_usd = cash_bs = card_bs = pago_bs = Decimal("0.00")
+        if cash_usd > 0:
+            buckets.append(("cash_usd", _dec(cash_usd * rate)))
+        if cash_bs > 0:
+            buckets.append(("cash_bs", _dec(cash_bs)))
+        if card_bs > 0:
+            buckets.append(("card", _dec(card_bs)))
+        if pago_bs > 0:
+            buckets.append(("pago_movil", _dec(pago_bs)))
+        for bucket, amount in buckets:
+            if amount > 0:
+                entries.append(
+                    {
+                        "method_code": _payment_code(terminal, bucket),
+                        "amount_bs": str(amount),
+                    }
+                )
+
+    if not entries:
+        bucket = _payment_bucket(order.payment_method)
+        entries = [
+            {
+                "method_code": _payment_code(terminal, bucket),
+                "amount_bs": str(_dec(total_bs)),
+            }
+        ]
+
+    # 混合支付的四舍五入差额放到最后一笔，避免 HKA 校验 payments 合计失败。
+    paid = sum((Decimal(entry["amount_bs"]) for entry in entries), Decimal("0.00"))
+    difference = _dec(total_bs) - _dec(paid)
+    if difference != 0:
+        entries[-1]["amount_bs"] = str(_dec(Decimal(entries[-1]["amount_bs"]) + difference))
+    if Decimal(entries[-1]["amount_bs"]) <= 0:
+        raise FiscalDomainError(
+            "FISCAL_PAYMENT_INVALID",
+            "La suma de pagos no cubre el total de la factura.",
+            409,
+        )
+    return entries
+
+
+def build_hka_invoice_payload(
+    session: Session,
+    order: Order,
+    lines: list[FiscalDocumentLine],
+    terminal: FiscalTerminal,
+) -> dict[str, Any]:
+    """构造 HKA80 标准单据，不触碰串口，便于单测。"""
+    if not (order.client_rif or "").strip():
+        raise FiscalDomainError(
+            "FISCAL_CLIENT_RIF_REQUIRED",
+            "La factura fiscal requiere RIF del cliente.",
+            400,
+        )
+    total_bs = _dec(order.total_bs)
+    igtf_bs = _dec((order.igtf_amount_usd or 0) * float(order.bcv_rate or 0))
+    if igtf_bs != 0:
+        raise FiscalDomainError(
+            "FISCAL_IGTF_NOT_SUPPORTED",
+            "HKA80: IGTF aún no está implementado en la secuencia de factura; "
+            "no se envía una factura con total distinto al ticket.",
+            409,
+        )
+
+    client = session.get(Client, order.client_id) if order.client_id else None
+    client_address = (order.delivery_address or (client.address if client else "") or "").strip()
+    tax_lines = []
+    for line in lines:
+        raw_rate = Decimal(str(line.tax_rate or 0))
+        tax_percent = raw_rate * 100 if raw_rate <= 1 else raw_rate
+        tax_lines.append(
+            {
+                "description": line.description,
+                "quantity": str(line.quantity),
+                "unit_price_bs": str(_dec(line.unit_price_bs)),
+                "tax_rate": str(tax_percent.quantize(Decimal("0.01"))),
+                "base_bs": str(_dec(line.base_bs)),
+                "tax_bs": str(_dec(line.tax_bs)),
+            }
+        )
+    return {
+        "order_id": order.id,
+        "order_no": order.order_no,
+        "client_rif": order.client_rif.strip(),
+        "client_name": order.client_name,
+        "client_address": client_address,
+        "currency": "VES",
+        "bcv_rate": str(Decimal(str(order.bcv_rate or 0))),
+        "lines": tax_lines,
+        "payments": _payment_entries(order, terminal, total_bs),
+        "total_bs": str(total_bs),
+        "discount_total_bs": "0.00",
+    }
+
+
+def _classify_driver_error(exc: FiscalDriverError) -> tuple[str, str, bool]:
+    """把驱动异常映射为 FiscalDocument 状态。
+
+    只有“确定没有发出去”的失败才允许重试；NAK、超时、S1 未确认都可能
+    已经产生纸质单据，因此一律进入 UNKNOWN，等待人工核对。
+    """
+    if isinstance(exc, FiscalTimeoutError):
+        return FISCAL_STATUS_UNKNOWN, "TIMEOUT_UNKNOWN", False
+    if isinstance(exc, FiscalProtocolError):
+        return FISCAL_STATUS_UNKNOWN, exc.code or "MACHINE_REJECTED", False
+    if isinstance(exc, FiscalConnectionError):
+        return FISCAL_STATUS_FAILED, exc.code or "CONNECTION", True
+    if isinstance(exc, FiscalNotImplementedError):
+        return FISCAL_STATUS_FAILED, exc.code or "NOT_IMPLEMENTED", False
+    if exc.code in {"NOT_READY", "FISCAL_TRANSACTION_OPEN", "FISCAL_PORT_NOT_CONFIGURED", "INVALID_TERMINAL_CONFIG"}:
+        return FISCAL_STATUS_FAILED, exc.code, True
+    return FISCAL_STATUS_UNKNOWN, exc.code or "DRIVER_ERROR", False
+
+
+def issue_order_invoice(
+    session: Session,
+    order: Order,
+    *,
+    actor: str,
+    terminal_id: Optional[int] = None,
+    reason: Optional[str] = None,
+    outcome: str = "success",
+) -> FiscalDocument:
+    """统一入口：Mock 走旧实现；真实终端走 driver + 同一 FiscalDocument 状态机。"""
+    terminal = get_terminal(session, terminal_id)
+    if terminal.driver_key == DRIVER_MOCK:
+        return issue_mock_invoice(
+            session,
+            order,
+            actor=actor,
+            reason=reason,
+            outcome=outcome,
+        )
+    if outcome != "success":
+        raise FiscalDomainError(
+            "REAL_DRIVER_OUTCOME_FORBIDDEN",
+            "El resultado simulado solo aplica al terminal Mock.",
+            400,
+        )
+    return issue_real_invoice(session, order, terminal=terminal, actor=actor, reason=reason)
+
+
+def issue_real_invoice(
+    session: Session,
+    order: Order,
+    *,
+    terminal: FiscalTerminal,
+    actor: str,
+    reason: Optional[str] = None,
+) -> FiscalDocument:
+    """真实驱动开票：先落 SENDING 审计，再发命令，结果按契约落库。"""
+    if order.status in {"CANCELLED", "REFUNDED"}:
+        raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
+    if order.billing_status in {BILLING_INVOICED, BILLING_INVOICED_LATER}:
+        raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+
+    existing = session.exec(
+        select(FiscalDocument).where(
+            FiscalDocument.order_id == order.id,
+            FiscalDocument.document_type == FISCAL_DOC_INVOICE,
+            FiscalDocument.status != "VOIDED",
+        )
+    ).first()
+    if existing and existing.status == FISCAL_STATUS_ISSUED:
+        raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+    if existing and existing.status == FISCAL_STATUS_UNKNOWN:
+        raise FiscalDomainError(
+            "FISCAL_UNKNOWN_RECONCILIATION",
+            "La factura quedó en UNKNOWN; confirme en la máquina o registre el número real antes de reintentar.",
+            409,
+        )
+    if existing and existing.status not in {FISCAL_STATUS_FAILED, FISCAL_STATUS_DRAFT}:
+        raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+
+    lines, totals = _order_invoice_lines(order, session)
+    if not lines:
+        raise FiscalDomainError("FISCAL_ORDER_EMPTY", "La orden no tiene líneas para facturar.", 409)
+    payload = build_hka_invoice_payload(session, order, lines, terminal)
+    rate = Decimal(str(order.bcv_rate or 0))
+    total_bs = _dec(order.total_bs)
+    igtf_total_bs = _dec((order.igtf_amount_usd or 0) * float(rate))
+    discount_total_bs = _dec((order.discount_amount_usd or 0) * float(rate))
+
+    if existing:
+        doc = existing
+        doc.attempt_count = int(doc.attempt_count or 0) + 1
+    else:
+        doc = FiscalDocument(
+            terminal_id=terminal.id,
+            order_id=order.id,
+            document_type=FISCAL_DOC_INVOICE,
+            status=FISCAL_STATUS_SENDING,
+            idempotency_key=f"{terminal.driver_key}:{terminal.code}:{order.id}:invoice",
+            currency="VES",
+            bcv_rate=rate,
+            attempt_count=1,
+        )
+        session.add(doc)
+
+    doc.terminal_id = terminal.id
+    doc.status = FISCAL_STATUS_SENDING
+    doc.error_code = None
+    doc.error_message = None
+    doc.retryable = False
+    doc.fiscal_invoice_no = None
+    doc.fiscal_control_no = None
+    doc.fiscal_issued_at = None
+    doc.manual_entered_by = None
+    doc.manual_reason = None
+    doc.client_name = order.client_name
+    doc.client_rif = order.client_rif
+    doc.base_total_bs = totals["base_total"]
+    doc.tax_total_bs = totals["tax_total"]
+    doc.igtf_total_bs = igtf_total_bs
+    doc.exempt_total_bs = totals["exempt_total"]
+    doc.discount_total_bs = discount_total_bs
+    doc.total_bs = total_bs
+    doc.total_usd_reference = _dec(order.total_usd)
+    doc.request_payload = json.dumps(payload, ensure_ascii=False, default=str)
+    session.add(doc)
+    session.flush()
+
+    for old_line in session.exec(
+        select(FiscalDocumentLine).where(FiscalDocumentLine.document_id == doc.id)
+    ).all():
+        session.delete(old_line)
+    session.flush()
+    for line in lines:
+        line.document_id = doc.id
+        session.add(line)
+    session.flush()
+
+    # 必须在发命令前提交 SENDING，否则进程崩溃会丢掉“可能已出票”的审计。
+    session.commit()
+    session.refresh(doc)
+
+    driver = None
+    try:
+        driver = build_driver(terminal)
+        result = driver.issue_invoice(payload)
+    except FiscalDriverError as exc:
+        status, error_code, retryable = _classify_driver_error(exc)
+        doc.status = status
+        doc.error_code = error_code
+        doc.error_message = reason or exc.message
+        doc.retryable = retryable
+        doc.response_payload = json.dumps(
+            {"driver": terminal.driver_key, "error_code": error_code, "error": exc.message},
+            ensure_ascii=False,
+        )
+        terminal.status = TERMINAL_STATUS_OFFLINE if status == FISCAL_STATUS_FAILED else terminal.status
+        terminal.last_status_at = _now_ve()
+        session.add(doc)
+        session.add(terminal)
+        session.add(
+            FiscalEvent(
+                terminal_id=terminal.id,
+                document_id=doc.id,
+                order_id=order.id,
+                event_type=f"{terminal.driver_key.upper()}_INVOICE_{status}",
+                payload=doc.response_payload,
+                actor=actor,
+            )
+        )
+        session.commit()
+        return doc
+    except ValueError as exc:
+        doc.status = FISCAL_STATUS_FAILED
+        doc.error_code = "INVALID_INVOICE_PAYLOAD"
+        doc.error_message = reason or str(exc)
+        doc.retryable = True
+        doc.response_payload = json.dumps(
+            {"driver": terminal.driver_key, "error_code": doc.error_code, "error": str(exc)},
+            ensure_ascii=False,
+        )
+        session.add(doc)
+        session.add(
+            FiscalEvent(
+                terminal_id=terminal.id,
+                document_id=doc.id,
+                order_id=order.id,
+                event_type=f"{terminal.driver_key.upper()}_INVOICE_FAILED",
+                payload=doc.response_payload,
+                actor=actor,
+            )
+        )
+        session.commit()
+        return doc
+    except Exception as exc:
+        # 未预期异常发生在串口写入之后，不能假设没有出票。
+        doc.status = FISCAL_STATUS_UNKNOWN
+        doc.error_code = "UNEXPECTED_DRIVER_ERROR"
+        doc.error_message = reason or f"{type(exc).__name__}: {exc}"
+        doc.retryable = False
+        doc.response_payload = json.dumps(
+            {"driver": terminal.driver_key, "error_code": doc.error_code, "error": doc.error_message},
+            ensure_ascii=False,
+        )
+        session.add(doc)
+        session.add(
+            FiscalEvent(
+                terminal_id=terminal.id,
+                document_id=doc.id,
+                order_id=order.id,
+                event_type=f"{terminal.driver_key.upper()}_INVOICE_UNKNOWN",
+                payload=doc.response_payload,
+                actor=actor,
+            )
+        )
+        session.commit()
+        return doc
+    finally:
+        try:
+            driver.close()
+        except Exception:
+            pass
+
+    if not result.success or not result.invoice_no:
+        doc.status = FISCAL_STATUS_UNKNOWN
+        doc.error_code = result.error_code or "INVOICE_NOT_CONFIRMED"
+        doc.error_message = reason or result.error_message or "El driver no devolvió número de factura."
+        doc.retryable = False
+        doc.response_payload = json.dumps(
+            {
+                "driver": terminal.driver_key,
+                "error_code": doc.error_code,
+                "error": doc.error_message,
+            },
+            ensure_ascii=False,
+        )
+        session.add(doc)
+        session.add(
+            FiscalEvent(
+                terminal_id=terminal.id,
+                document_id=doc.id,
+                order_id=order.id,
+                event_type=f"{terminal.driver_key.upper()}_INVOICE_UNKNOWN",
+                payload=doc.response_payload,
+                actor=actor,
+            )
+        )
+        session.commit()
+        return doc
+
+    issued_at = result.issued_at or _now_ve()
+    doc.status = FISCAL_STATUS_ISSUED
+    doc.fiscal_invoice_no = result.invoice_no
+    doc.fiscal_control_no = result.control_no
+    doc.fiscal_serial = result.fiscal_serial or terminal.fiscal_serial
+    doc.fiscal_issued_at = issued_at
+    doc.error_code = None
+    doc.error_message = None
+    doc.retryable = False
+    doc.response_payload = json.dumps(
+        {
+            "driver": terminal.driver_key,
+            "invoice_no": result.invoice_no,
+            "control_no": result.control_no,
+            "issued_at": issued_at.isoformat(),
+            "total_bs": str(result.total_bs) if result.total_bs is not None else None,
+            "warnings": list(result.capability_warnings),
+            "mock": False,
+        },
+        ensure_ascii=False,
+    )
+    terminal.last_invoice_no = result.invoice_no or terminal.last_invoice_no
+    terminal.status = TERMINAL_STATUS_READY
+    terminal.last_status_at = _now_ve()
+    order.billing_status = (
+        BILLING_INVOICED_LATER
+        if order.document_kind == DOCUMENT_KIND_INTERNAL
+        else BILLING_INVOICED
+    )
+    session.add(doc)
+    session.add(terminal)
+    session.add(order)
+    session.add(
+        FiscalEvent(
+            terminal_id=terminal.id,
+            document_id=doc.id,
+            order_id=order.id,
+            event_type=f"{terminal.driver_key.upper()}_INVOICE_ISSUED",
+            payload=doc.response_payload,
+            actor=actor,
+        )
+    )
+    session.commit()
+    return doc
+
+
+def list_pending_orders(
+    session: Session,
+    *,
+    q: Optional[str] = None,
+    limit: int = 200,
+    operator: Optional[str] = None,
+) -> list[Order]:
+    stmt = (
+        select(Order)
+        .where(Order.billing_status == BILLING_PENDING)
+
+        .where(Order.status != "OPENING")
+    )
+    if operator:
+        stmt = stmt.where(Order.operator == operator)
+    stmt = (
+        stmt.order_by(Order.created_at.desc(), Order.id.desc())
+        .limit(max(1, min(int(limit or 200), 500)))
+    )
+    if q and q.strip():
+        needle = f"%{q.strip()}%"
+        stmt = stmt.where(
+            (Order.order_no.ilike(needle)) | (Order.client_name.ilike(needle))
+        )
+    # 不强制 selectinload：调用方按需自己加载明细，避免服务层耦合查询策略
+    return list(session.exec(stmt).all())
+
+
+def list_documents(
+    session: Session,
+    *,
+    limit: int = 200,
+    status: Optional[str] = None,
+    operator: Optional[str] = None,
+) -> list[FiscalDocument]:
+    stmt = select(FiscalDocument)
+    if operator:
+        stmt = stmt.where(
+            FiscalDocument.order_id.in_(
+                select(Order.id).where(Order.operator == operator)
+            )
+        )
+    if status:
+        stmt = stmt.where(FiscalDocument.status == status)
+    stmt = (
+        stmt.order_by(FiscalDocument.id.desc())
+        .limit(max(1, min(int(limit or 200), 500)))
+    )
+    return list(session.exec(stmt).all())
+
+
+def request_invoice(session: Session, order: Order) -> Order:
+    """把内部销售单标记为“待补开正单”，不改单据性质、不重复扣库存。"""
+    if order.status in {"CANCELLED", "REFUNDED"}:
+        raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
+    if order.billing_status == BILLING_INVOICED:
+        raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+    if order.billing_status == BILLING_INVOICED_LATER:
+        raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya fue facturada después.", 409)
+    order.billing_status = BILLING_PENDING
+    session.add(order)
+    session.flush()
+    return order
+
+
+def issue_mock_invoice(
+    session: Session,
+    order: Order,
+    *,
+    actor: str,
+    reason: Optional[str] = None,
+    outcome: str = "success",
+) -> FiscalDocument:
+    """用 Mock 驱动给一张销售单开正单或补开正单。
+
+    约束：同一个 order 只允许一张有效 INVOICE；不生成第二张订单、不再扣库存、
+    不再计收入，只在 fiscal_document 上新增/更新税控凭证。
+
+    outcome:
+    - success: 正常出票，回传 Mock 发票号/控制号
+    - failed: 模拟驱动失败，订单保持 PENDING，可重试
+    - timeout: 模拟超时，进入 UNKNOWN，禁止自动重发，必须人工核对/回填
+    """
+    if outcome not in {"success", "failed", "timeout"}:
+        raise FiscalDomainError("INVALID_MOCK_OUTCOME", "Resultado Mock inválido.", 400)
+    if order.status in {"CANCELLED", "REFUNDED"}:
+        raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
+    if order.billing_status in {BILLING_INVOICED, BILLING_INVOICED_LATER}:
+        raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+
+    existing = session.exec(
+        select(FiscalDocument).where(
+            FiscalDocument.order_id == order.id,
+            FiscalDocument.document_type == FISCAL_DOC_INVOICE,
+            FiscalDocument.status != "VOIDED",
+        )
+    ).first()
+    if existing and existing.status == FISCAL_STATUS_ISSUED:
+        raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+    if existing and existing.status == FISCAL_STATUS_UNKNOWN:
+        raise FiscalDomainError(
+            "FISCAL_UNKNOWN_RECONCILIATION",
+            "La factura quedó en UNKNOWN; confirme en la máquina o registre el número real antes de reintentar.",
+            409,
+        )
+    if existing and existing.status not in {FISCAL_STATUS_FAILED, FISCAL_STATUS_DRAFT}:
+        raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+
+    terminal = get_or_create_mock_terminal(session)
+    rate = Decimal(str(order.bcv_rate or 0))
+    items = list(
+        session.exec(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    )
+
+    base_total = Decimal("0.00")
+    tax_total = Decimal("0.00")
+    exempt_total = Decimal("0.00")
+    lines: list[FiscalDocumentLine] = []
+    for idx, item in enumerate(items, start=1):
+        base_bs = _dec((item.base_subtotal_usd or 0) * float(rate))
+        tax_bs = _dec((item.tax_subtotal_usd or 0) * float(rate))
+        unit_price_bs = _dec((item.price_usd or 0) * float(rate))
+        tax_rate = _dec4(item.tax_rate or 0)
+        is_exempt = tax_rate <= 0
+        lines.append(
+            FiscalDocumentLine(
+                document_id=0,  # flush 后回填
+                line_no=idx,
+                order_item_id=item.id,
+                part_id=item.part_id,
+                description=item.name,
+                quantity=Decimal(str(item.quantity or 0)),
+                unit_price_bs=unit_price_bs,
+                discount_bs=_dec(0),
+                tax_code="EXEMPT" if is_exempt else "IVA",
+                tax_rate=tax_rate,
+                base_bs=base_bs,
+                tax_bs=tax_bs,
+                igtf_bs=_dec(0),
+                total_bs=base_bs + tax_bs,
+                is_exempt=is_exempt,
+                source_line_id=item.id,
+            )
+        )
+        base_total += base_bs
+        tax_total += tax_bs
+        if is_exempt:
+            exempt_total += base_bs
+
+    total_bs = _dec(order.total_bs)
+    igtf_total_bs = _dec((order.igtf_amount_usd or 0) * float(rate))
+    discount_total_bs = _dec((order.discount_amount_usd or 0) * float(rate))
+    issued_at = _now_ve() if outcome == "success" else None
+    invoice_no = control_no = None
+    if outcome == "success":
+        seq = _next_mock_sequence(terminal)
+        invoice_no = f"MOCK-{seq:08d}"
+        control_no = f"MOCK-CTRL-{seq:08d}"
+
+    if existing:
+        doc = existing
+        doc.attempt_count = int(doc.attempt_count or 0) + 1
+        doc.status = FISCAL_STATUS_DRAFT
+        doc.error_code = None
+        doc.error_message = None
+        doc.retryable = False
+        doc.fiscal_issued_at = None
+        doc.fiscal_invoice_no = None
+        doc.fiscal_control_no = None
+        doc.manual_entered_by = None
+        doc.manual_reason = None
+        session.add(doc)
+    else:
+        doc = FiscalDocument(
+            terminal_id=terminal.id,
+            order_id=order.id,
+            document_type=FISCAL_DOC_INVOICE,
+            status=FISCAL_STATUS_DRAFT,
+            idempotency_key=f"mock:{terminal.code}:{order.id}:invoice",
+            currency="VES",
+            bcv_rate=rate,
+            attempt_count=1,
+        )
+        session.add(doc)
+        session.flush()
+
+    # 重试时先清掉上一轮行，保持一行一税控行。
+    if existing:
+        for old_line in session.exec(
+            select(FiscalDocumentLine).where(FiscalDocumentLine.document_id == doc.id)
+        ).all():
+            session.delete(old_line)
+        session.flush()
+
+    doc.terminal_id = terminal.id
+    doc.status = (
+        FISCAL_STATUS_ISSUED
+        if outcome == "success"
+        else FISCAL_STATUS_FAILED
+        if outcome == "failed"
+        else FISCAL_STATUS_UNKNOWN
+    )
+    doc.fiscal_invoice_no = invoice_no
+    doc.fiscal_control_no = control_no
+    doc.fiscal_serial = terminal.fiscal_serial
+    doc.fiscal_issued_at = issued_at
+    doc.client_name = order.client_name
+    doc.client_rif = order.client_rif
+    doc.base_total_bs = base_total
+    doc.tax_total_bs = tax_total
+    doc.igtf_total_bs = igtf_total_bs
+    doc.exempt_total_bs = exempt_total
+    doc.discount_total_bs = discount_total_bs
+    doc.total_bs = total_bs
+    doc.total_usd_reference = _dec(order.total_usd)
+    doc.request_payload = json.dumps(
+        {
+            "order_id": order.id,
+            "order_no": order.order_no,
+            "document_kind": order.document_kind,
+            "billing_status": order.billing_status,
+            "bcv_rate": str(rate),
+            "total_bs": str(total_bs),
+            "client_name": order.client_name,
+            "client_rif": order.client_rif,
+            "outcome": outcome,
+            "lines": [
+                {
+                    "line_no": line.line_no,
+                    "description": line.description,
+                    "quantity": str(line.quantity),
+                    "base_bs": str(line.base_bs),
+                    "tax_bs": str(line.tax_bs),
+                }
+                for line in lines
+            ],
+        },
+        ensure_ascii=False,
+    )
+    if outcome == "failed":
+        doc.error_code = "MOCK_DRIVER_FAILED"
+        doc.error_message = reason or "Fallo simulado del driver Mock."
+        doc.retryable = True
+    elif outcome == "timeout":
+        doc.error_code = "MOCK_DRIVER_TIMEOUT"
+        doc.error_message = reason or "Timeout simulado: verifique la máquina antes de reintentar."
+        doc.retryable = False
+    else:
+        doc.error_code = None
+        doc.error_message = None
+        doc.retryable = False
+    doc.response_payload = json.dumps(
+        {
+            "driver": DRIVER_MOCK,
+            "invoice_no": invoice_no,
+            "control_no": control_no,
+            "issued_at": issued_at.isoformat() if issued_at else None,
+            "outcome": outcome,
+            "mock": True,
+            "client_name": doc.client_name,
+            "client_rif": doc.client_rif,
+        },
+        ensure_ascii=False,
+    )
+    session.add(doc)
+    session.flush()
+
+    for line in lines:
+        line.document_id = doc.id
+        session.add(line)
+    session.flush()
+
+    if outcome == "success":
+        terminal.last_invoice_no = invoice_no
+        terminal.status = TERMINAL_STATUS_READY
+        order.billing_status = (
+            BILLING_INVOICED_LATER
+            if order.document_kind == DOCUMENT_KIND_INTERNAL
+            else BILLING_INVOICED
+        )
+        session.add(order)
+        event_type = "MOCK_INVOICE_ISSUED"
+    elif outcome == "failed":
+        terminal.last_status_at = _now_ve()
+        session.add(terminal)
+        event_type = "MOCK_INVOICE_FAILED"
+    else:
+        terminal.last_status_at = _now_ve()
+        session.add(terminal)
+        event_type = "MOCK_INVOICE_UNKNOWN"
+    terminal.last_status_at = _now_ve()
+    session.add(terminal)
+
+    session.add(
+        FiscalEvent(
+            terminal_id=terminal.id,
+            document_id=doc.id,
+            order_id=order.id,
+            event_type=event_type,
+            payload=doc.response_payload,
+            actor=actor,
+        )
+    )
+    session.flush()
+    return doc
+
+
+def resolve_manual_invoice(
+    session: Session,
+    doc: FiscalDocument,
+    *,
+    invoice_no: str,
+    control_no: str,
+    issued_at: datetime | None,
+    actor: str,
+    reason: Optional[str] = None,
+) -> FiscalDocument:
+    """把 FAILED/UNKNOWN 的税控单据人工回填为真实外部号码。"""
+    if doc.status not in {FISCAL_STATUS_FAILED, FISCAL_STATUS_UNKNOWN}:
+        raise FiscalDomainError("FISCAL_DOC_NOT_RESOLVABLE", "Solo se pueden resolver facturas FAILED o UNKNOWN.", 409)
+    invoice_no = (invoice_no or "").strip()
+    control_no = (control_no or "").strip()
+    if not invoice_no or not control_no:
+        raise FiscalDomainError("FISCAL_MANUAL_NUMBERS_REQUIRED", "Número de factura y control son obligatorios.", 400)
+    duplicate = session.exec(
+        select(FiscalDocument).where(
+            FiscalDocument.fiscal_invoice_no == invoice_no,
+            FiscalDocument.id != doc.id,
+            FiscalDocument.status != "VOIDED",
+        )
+    ).first()
+    if duplicate:
+        raise FiscalDomainError("FISCAL_DUPLICATE_INVOICE_NO", "Ese número de factura ya está registrado.", 409)
+
+    doc.status = FISCAL_STATUS_MANUAL_ENTERED
+    doc.fiscal_invoice_no = invoice_no
+    doc.fiscal_control_no = control_no
+    doc.fiscal_issued_at = issued_at or _now_ve()
+    doc.error_code = None
+    doc.error_message = None
+    doc.retryable = False
+    doc.manual_entered_by = actor
+    doc.manual_reason = reason
+    session.add(doc)
+
+    order = session.get(Order, doc.order_id) if doc.order_id else None
+    if order:
+        order.billing_status = (
+            BILLING_INVOICED_LATER
+            if order.document_kind == DOCUMENT_KIND_INTERNAL
+            else BILLING_INVOICED
+        )
+        session.add(order)
+    session.add(
+        FiscalEvent(
+            terminal_id=doc.terminal_id,
+            document_id=doc.id,
+            order_id=doc.order_id,
+            event_type="FISCAL_MANUAL_ENTERED",
+            payload=json.dumps(
+                {
+                    "invoice_no": invoice_no,
+                    "control_no": control_no,
+                    "issued_at": doc.fiscal_issued_at.isoformat(),
+                    "reason": reason,
+                },
+                ensure_ascii=False,
+            ),
+            actor=actor,
+        )
+    )
+    session.flush()
+    return doc
+
+
+def serialize_pending_order(order: Order, *, include_pii: bool = True) -> dict:
+    return {
+        "order_id": order.id,
+        "order_no": order.order_no,
+        "client_id": order.client_id,
+        "client_name": order.client_name,
+        "client_rif": order.client_rif if include_pii else None,
+        "created_at": order.created_at.strftime("%Y-%m-%d %H:%M:%S")
+        if order.created_at
+        else "",
+        "sale_mode": order.sale_mode,
+        "document_kind": order.document_kind,
+        "billing_status": order.billing_status,
+        "total_usd": float(order.total_usd or 0),
+        "total_bs": float(order.total_bs or 0),
+        "bcv_rate": float(order.bcv_rate or 0),
+        "payment_status": order.payment_status,
+        "operator": order.operator,
+    }
+
+
+def _response_is_mock(payload: Optional[str]) -> bool:
+    if not payload:
+        return False
+    try:
+        loaded = json.loads(payload)
+    except (TypeError, ValueError):
+        return False
+    return bool(isinstance(loaded, dict) and loaded.get("mock") is True)
+
+
+def serialize_document(
+    doc: FiscalDocument,
+    order: Optional[Order] = None,
+    *,
+    include_pii: bool = True,
+) -> dict:
+    return {
+        "id": doc.id,
+        "order_id": doc.order_id,
+        "order_no": order.order_no if order else None,
+        "client_name": order.client_name if order else None,
+        "document_type": doc.document_type,
+        "status": doc.status,
+        "client_name": doc.client_name or (order.client_name if order else None),
+        "client_rif": (
+            doc.client_rif or (order.client_rif if order else None)
+            if include_pii
+            else None
+        ),
+        "error_code": doc.error_code,
+        "error_message": doc.error_message,
+        "retryable": doc.retryable,
+        "attempt_count": doc.attempt_count,
+        "fiscal_invoice_no": doc.fiscal_invoice_no,
+        "fiscal_control_no": doc.fiscal_control_no,
+        "fiscal_issued_at": doc.fiscal_issued_at.strftime("%Y-%m-%d %H:%M:%S")
+        if doc.fiscal_issued_at
+        else "",
+        "base_total_bs": float(doc.base_total_bs or 0),
+        "tax_total_bs": float(doc.tax_total_bs or 0),
+        "igtf_total_bs": float(doc.igtf_total_bs or 0),
+        "total_bs": float(doc.total_bs or 0),
+        "total_usd_reference": float(doc.total_usd_reference or 0),
+        "bcv_rate": float(doc.bcv_rate or 0),
+        "print_count": doc.print_count,
+        "mock": _response_is_mock(doc.response_payload),
+    }

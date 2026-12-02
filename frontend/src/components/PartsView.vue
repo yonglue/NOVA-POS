@@ -44,6 +44,16 @@
       <div class="flex items-center gap-2 shrink-0">
         <AppButton
           v-if="selectedIds.length > 0"
+          variant="secondary"
+          size="md"
+          :icon="Tag"
+          @click="openBatchLabelPrinter"
+        >
+          {{ $tv("Etiquetas") }} ({{ selectedIds.length }})
+        </AppButton>
+
+        <AppButton
+          v-if="selectedIds.length > 0"
           variant="danger-soft"
           size="md"
           write-action
@@ -81,6 +91,7 @@
         :data="paginatedParts"
         min-width="min-w-[1000px]"
         selectable
+        sticky-first-column
         row-key="id"
         :row-attrs="partRowAttrs"
         :empty-text="tExt.emptyParts"
@@ -330,7 +341,7 @@ import { useI18n, localize, localizeTemplate, getLanguage } from "../composables
 import { useNotifications } from "../composables/useNotifications";
 import { apiUrl, apiFetch, readApiError } from "../utils/api";
 import { compressImage } from "../utils/image";
-import { filterBySmartSearch } from "../utils/searchUtils";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 
 import PartLabelModal from "./parts/PartLabelModal.vue";
 import PartReadView from "./parts/PartReadView.vue";
@@ -348,7 +359,7 @@ import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
 
 // 图标
-import { Plus, Trash2, PackageX, Printer, DollarSign, Download } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Printer, DollarSign, Download, Tag } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -445,7 +456,7 @@ const categoriesList = computed(() => {
   ];
 });
 
-const SEARCH_FIELDS = ["oem", "name", "brand", "category", "cross_references", "bin_location", "barcode"];
+const SEARCH_FIELDS = PRODUCT_SEARCH_FIELDS_WITH_CONTEXT;
 
 const filteredParts = computed(() => {
   let result = props.partsList || [];
@@ -488,7 +499,14 @@ watch([() => props.searchQuery, () => props.selectedBrand, selectedCategory], ()
 const detailDrawerVisible = ref(false);
 const drawerMode = ref("read");
 const labelModalRef = ref(null);
-const openLabelPrinter = (part) => labelModalRef.value?.open(part);
+const openLabelPrinter = (part, options = {}) => labelModalRef.value?.open(part, options);
+const selectedLabelParts = computed(() =>
+  filteredParts.value.filter((part) => selectedIds.value.includes(part.id)),
+);
+const openBatchLabelPrinter = () => {
+  if (!selectedLabelParts.value.length) return;
+  labelModalRef.value?.open(selectedLabelParts.value, { mode: "thermal" });
+};
 const isDirty = ref(false);
 const pendingAction = ref(null);
 const unsavedModalVisible = ref(false);

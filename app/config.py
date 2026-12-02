@@ -2,6 +2,7 @@ import sys
 import os
 import secrets
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # 判断是否为 PyInstaller 打包后的运行环境
 if getattr(sys, 'frozen', False):
@@ -78,15 +79,49 @@ BCV_API_TIMEOUT: int = 2
 # 生成报价单后回传给前端的下载地址前缀
 PUBLIC_BASE_URL: str = os.getenv("TK_PUBLIC_BASE_URL", "").strip()
 
+def validate_cors_origins(origins: list[str]) -> list[str]:
+    """只接受精确 http(s) 来源；拒绝通配符、路径、查询和用户信息。
+
+    main.py 固定使用 allow_credentials=True；此时 ``*`` 不是“方便”，而是
+    让任意站点带凭据跨域的风险配置，必须在启动阶段拒绝。
+    """
+    validated: list[str] = []
+    for raw in origins:
+        origin = raw.strip().rstrip("/")
+        if not origin:
+            continue
+        if origin == "*" or "*" in origin:
+            raise ValueError("TK_CORS_ORIGINS 不允许通配符 '*'；请填写精确前端来源")
+        parsed = urlsplit(origin)
+        try:
+            host = parsed.hostname
+            parsed.port  # 触发非法端口校验
+        except ValueError as exc:
+            raise ValueError(f"TK_CORS_ORIGINS 来源端口非法: {origin}") from exc
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not host
+            or parsed.username
+            or parsed.password
+            or parsed.path not in {"", "/"}
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError(f"TK_CORS_ORIGINS 来源不合法（只允许 http(s)://host[:port]）: {origin}")
+        if origin not in validated:
+            validated.append(origin)
+    return validated
+
+
 # 允许跨站访问的前端来源（逗号分隔）
 # 单独配置以避免 allow_origins=["*"] 与 allow_credentials=True 共存的非法/不安全组合
-CORS_ORIGINS: list[str] = [
+CORS_ORIGINS: list[str] = validate_cors_origins([
     origin.strip()
     for origin in os.getenv(
         "TK_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     ).split(",")
     if origin.strip()
-]
+])
 
 # ─────────────────────── 安全凭据 ───────────────────────
 # 🛡️ 安全加固：废弃所有硬编码弱默认值。如果未显式配置环境变量，系统将自动生成随机高熵密钥。
@@ -104,6 +139,12 @@ ADMIN_PASSWORD_IS_EXPLICIT: bool = "TK_ADMIN_PASSWORD" in os.environ
 MASTER_PIN_IS_EXPLICIT: bool = "TK_MASTER_PIN" in os.environ
 
 # 严格模式：检测到仍在使用弱默认值就拒绝启动（公网部署建议开启）
+# IGTF：委内瑞拉对以 divisa 支付的交易征收 3%。税率可能随 Gaceta 调整，
+# 因此用部署配置而不是写死在代码里；只允许 0–20%，避免误配成 300%。
+IGTF_RATE: float = float(os.getenv("TK_IGTF_RATE", "0.03"))
+if not 0.0 <= IGTF_RATE <= 0.20:
+    raise ValueError("TK_IGTF_RATE 必须在 0.00–0.20 之间（0.03 = 3%）")
+
 STRICT_SECURITY: bool = os.getenv("TK_STRICT_SECURITY", "").strip().lower() in (
     "1", "true", "yes", "on",
 )

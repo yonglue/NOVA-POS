@@ -18,6 +18,7 @@ from app.models import (
     Order,
     OrderItem,
     OrderRefundRecord,
+    OrderRefundLine,
     StaffUser,
 )
 from app.security import verify_password
@@ -321,36 +322,20 @@ def assert_refund_redline(
     actor,
     approval_pin: Optional[str],
 ) -> Optional[str]:
-    """高额退款红线。
+    """退款授权红线。
 
-    当前退款为全单退款，退款比例恒为 100%，所以实际以金额阈值为主；
-    比例阈值保留给未来部分退款，避免把“小额外全退”也升级给管理员。
-    管理员本人可直接操作；店长/其他退款岗位超过阈值必须输入管理员密码。
+    当前退款为全单退款；所有非管理员退款都必须输入管理员密码，
+    管理员本人可直接操作。这样收银员/店长都无法单独完成退单。
     """
-    from app.services.config_service import get_system_settings
-
-    settings = get_system_settings(session)
-    amount = money(order.total_usd)
-    total = money(order.total_usd)
-    ratio_pct = (amount / total * Decimal("100")) if total > 0 else Decimal("100")
-
-    amount_threshold = Decimal(str(getattr(settings, "refund_approval_amount_usd", 100.0) or 0.0))
-    ratio_threshold = Decimal(str(getattr(settings, "refund_approval_ratio_pct", 30.0) or 0.0))
-
     if getattr(actor, "role", "") in {"admin", "super_admin"}:
         return None
-    if amount <= amount_threshold or ratio_pct < ratio_threshold:
-        return None
 
+    # 所有退款都必须由管理员密码放行，收银员/店长不能单独退单。
     approver = _find_admin_approver(session, approval_pin)
     if not approver:
         raise HTTPException(
             status_code=403,
-            detail=t(
-                "POS_REFUND_REQUIRES_ADMIN",
-                amount=f"{amount:.2f}",
-                threshold=f"{amount_threshold:.2f}",
-            ),
+            detail=t("POS_REFUND_REQUIRES_ADMIN"),
         )
     return approver
 
@@ -549,6 +534,42 @@ def prepare_order_items(
     )
 
 
+def calculate_igtf(goods_total: Decimal, payment_method: str, payment_splits: Optional[dict], rate: Optional[Decimal] = None) -> Decimal:
+    """按“实际以 divisa 现金支付的部分”计算 IGTF；这是服务端唯一权威口径。
+
+    规则：
+    - 只对 Cash_USD（外币现金）计税；Bs 现金/卡/移动支付不计。
+    - 税基不超过商品净额+IVA；找零不重复计税。
+    - 无支付拆分时，Cash_USD 视为全额现金支付；其他方式视为 0。
+    """
+    from app.config import IGTF_RATE as configured_rate
+
+    effective = Decimal(str(configured_rate if rate is None else rate))
+    if effective <= 0:
+        return Decimal("0.00")
+    goods = money(goods_total)
+    if payment_splits is None:
+        cash_usd = goods if "cash_usd" in (payment_method or "").lower().replace("-", "_") else Decimal("0.00")
+    else:
+        try:
+            cash_usd = Decimal(str(payment_splits.get("cashUsd", 0)))
+        except (InvalidOperation, TypeError, ValueError):
+            cash_usd = Decimal("0.00")
+    if not cash_usd.is_finite() or cash_usd <= 0:
+        return Decimal("0.00")
+    taxable = min(cash_usd, goods)
+    return money(taxable * effective)
+
+
+def validate_igtf(declared: Decimal, expected: Decimal) -> Decimal:
+    """客户端可传值用于展示，但必须与服务端重算一致，避免任意改税。"""
+    declared_money = money(declared)
+    expected_money = money(expected)
+    if abs(declared_money - expected_money) > Decimal("0.01"):
+        raise HTTPException(status_code=400, detail=t("IGTF_MISMATCH", expected=expected_money))
+    return expected_money
+
+
 def validate_totals(total_base: Decimal, total_tax: Decimal, igtf_amount: Decimal):
     """校验总价与 IGTF"""
     goods_total = money(total_base + total_tax)
@@ -643,67 +664,132 @@ def validate_and_sum_payment_splits(
 
 
 def process_refund_transactions(
-    session: Session, order: Order, created_by: str, shift_id: int | None = None
+    session: Session,
+    order: Order,
+    created_by: str,
+    shift_id: int | None = None,
+    refund_method: str | None = None,
+    refund_reference: str | None = None,
+    refund_bcv_rate: float | None = None,
+    refund_items: Optional[List[tuple[int, int]]] = None,
 ) -> OrderRefundRecord:
-    """回滚库存与客户账款，并记录全单退款。调用方负责提交事务。"""
-    for item in order.items:
-        part = session.get(Product, item.part_id) if item.part_id else None
-        if part is not None and part.oem != item.oem:
-            part = None
-        if part is None:
-            candidates = session.exec(select(Product).where(Product.oem == item.oem)).all()
-            if len(candidates) != 1:
-                raise HTTPException(status_code=409, detail=t("REFUND_ITEM_AMBIGUOUS", oem=item.oem))
-            part = candidates[0]
+    """按行/数量回滚库存与账款；不传 refund_items 时退回整单剩余。
 
-        refund_base_qty = item.base_quantity if item.base_quantity and item.base_quantity > 0 else item.quantity
-        restored = session.exec(
-            update(Product)
-            .where(Product.id == part.id)
-            .values(stock=Product.stock + refund_base_qty)
-        )
-        if restored.rowcount != 1:
-            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
-
-        current_part = session.get(Product, part.id)
-        balance = current_part.stock if current_part else 0
-        is_packaging = (item.unit_code or "").strip().casefold() in {
-            "box",
-            "packaging",
-            (part.packaging_unit or "").strip().casefold(),
-        }
-        unit_label = part.packaging_unit if is_packaging else part.base_unit
-        
-        session.add(InventoryTransaction(
-            part_id=part.id,
-            part_oem=part.oem,
-            part_name=item.name,
-            type="REFUND",
-            quantity=refund_base_qty,
-            balance_after=balance,
-            unit_price=item.price_usd * item.quantity / refund_base_qty,
-            total_amount=item.subtotal_usd,
-            customer_or_supplier=f"退货回滚-{order.client_name}",
-            operator=created_by,
-            reason=f"POS refund: {item.quantity} {unit_label}",
-        ))
-
-    claimed = session.exec(
-        update(Order)
-        .where(Order.id == order.id, Order.status != "REFUNDED")
-        .values(status="REFUNDED")
-    )
-    if claimed.rowcount == 0:
+    调用方负责提交事务。一张订单可以多次部分退款，累计金额与数量都落在
+    OrderItem 快照和 order_refund_lines 中，重复提交会被剩余数量拦住。
+    """
+    locked = session.exec(
+        select(Order).where(Order.id == order.id).with_for_update()
+    ).first()
+    if locked is None:
+        raise HTTPException(status_code=404, detail=t("ORDER_NOT_FOUND"))
+    order = locked
+    if order.status == "REFUNDED":
         raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
 
+    prior_refunds = session.exec(
+        select(OrderRefundRecord).where(OrderRefundRecord.order_id == order.id)
+    ).all()
+    prior_refunded = money(sum(float(r.refund_amount_usd or 0) for r in prior_refunds))
+    prior_paid_returned = money(sum(float(r.returned_paid_usd or 0) for r in prior_refunds))
+
     total = money(order.total_usd)
-    paid_at_sale = min(total, max(Decimal("0.00"), money(order.paid_at_sale_usd)))
-    paid_to_date = min(total, max(Decimal("0.00"), money(order.paid_amount_usd)))
-    subsequent_repayments = max(
-        Decimal("0.00"), paid_to_date - paid_at_sale
+    remaining_total = max(Decimal("0.00"), money(total - prior_refunded))
+    if remaining_total <= Decimal("0.00"):
+        raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
+
+    items = list(order.items)
+    selected: dict[int, tuple[OrderItem, int]] = {}
+    if refund_items is None:
+        for item in items:
+            remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
+            if remaining_qty > 0:
+                selected[item.id] = (item, remaining_qty)
+    else:
+        seen = set()
+        for item_id, qty in refund_items:
+            if item_id in seen:
+                raise HTTPException(status_code=400, detail=t("REFUND_ITEM_DUPLICATED"))
+            seen.add(item_id)
+            item = next((row for row in items if row.id == item_id), None)
+            if item is None:
+                raise HTTPException(status_code=400, detail=t("REFUND_ITEM_INVALID"))
+            remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
+            if qty <= 0:
+                raise HTTPException(status_code=400, detail=t("REFUND_QTY_INVALID"))
+            if qty > remaining_qty:
+                raise HTTPException(
+                    status_code=409,
+                    detail=t("REFUND_QTY_EXCEEDED", name=item.name, remaining=remaining_qty),
+                )
+            selected[item_id] = (item, qty)
+
+    if not selected:
+        raise HTTPException(status_code=400, detail=t("REFUND_NOTHING_SELECTED"))
+
+    all_remaining = all(
+        qty == (int(item.quantity or 0) - int(item.refunded_quantity or 0))
+        for item, qty in selected.values()
+    ) and all(
+        (int(item.quantity or 0) - int(item.refunded_quantity or 0)) <= 0
+        or item.id in selected
+        for item in items
     )
-    returned_paid = min(total, paid_at_sale + subsequent_repayments)
-    reversed_debt = max(Decimal("0.00"), total - returned_paid)
+
+    # 行金额按“折后净额 + 税 + 按占比分摊的 IGTF”计算，避免部分退货漏退税/IGTF。
+    total_base = sum(
+        max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
+        for item in items
+    )
+    if total_base <= 0:
+        total_base = sum(max(0.0, float(item.subtotal_usd or 0)) for item in items)
+    igtf_total = max(0.0, float(order.igtf_amount_usd or 0))
+
+    line_plan: list[tuple[OrderItem, int, float, Decimal, float]] = []
+    for item, qty in selected.values():
+        line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
+        igtf_share = igtf_total * (line_base / total_base) if total_base > 0 else 0.0
+        line_refundable = (
+            line_base
+            + max(0.0, float(item.tax_subtotal_usd or 0))
+            + igtf_share
+        )
+        line_remaining = max(0.0, line_refundable - float(item.refunded_amount_usd or 0))
+        remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
+        if all_remaining or qty == remaining_qty:
+            amount = money(line_remaining)
+        else:
+            amount = money(line_remaining * qty / remaining_qty) if remaining_qty > 0 else Decimal("0.00")
+        line_plan.append((item, qty, max(0.0, line_remaining), amount, 0.0))
+
+    refund_amount = remaining_total if all_remaining else money(
+        sum(float(plan[3]) for plan in line_plan)
+    )
+    if refund_amount <= Decimal("0.00"):
+        raise HTTPException(status_code=400, detail=t("REFUND_NOTHING_SELECTED"))
+    if refund_amount > remaining_total:
+        refund_amount = remaining_total
+
+    # 行金额若因分摊/历史舍入超过头金额，按比例压回；再补分币差。
+    plan_amounts = [plan[3] for plan in line_plan]
+    plan_sum = sum(plan_amounts)
+    if plan_sum > refund_amount and plan_sum > 0:
+        ratio = float(refund_amount) / float(plan_sum)
+        scaled = []
+        for plan in line_plan:
+            scaled.append((plan[0], plan[1], plan[2], money(plan[3] * ratio), plan[4]))
+        line_plan = scaled
+        plan_amounts = [plan[3] for plan in line_plan]
+    diff = money(refund_amount - sum(plan_amounts))
+    if diff and line_plan:
+        last = line_plan[-1]
+        line_plan[-1] = (last[0], last[1], last[2], money(last[3] + diff), last[4])
+
+    paid_to_date = min(total, max(Decimal("0.00"), money(order.paid_amount_usd)))
+    remaining_paid = max(Decimal("0.00"), money(paid_to_date - prior_paid_returned))
+    remaining_debt = max(Decimal("0.00"), money(remaining_total - remaining_paid))
+    reversed_debt = min(refund_amount, remaining_debt)
+    returned_paid = money(refund_amount - reversed_debt)
 
     client = None
     if order.client_id is not None:
@@ -730,14 +816,103 @@ def process_refund_transactions(
         if debt_reversal.rowcount != 1:
             raise HTTPException(status_code=409, detail=t("REFUND_CLIENT_MISSING"))
 
+    for plan_index, (item, qty, _line_remaining, amount, _base) in enumerate(line_plan):
+        part = session.get(Product, item.part_id) if item.part_id else None
+        if part is not None and part.oem != item.oem:
+            part = None
+        if part is None:
+            candidates = session.exec(select(Product).where(Product.oem == item.oem)).all()
+            if len(candidates) != 1:
+                raise HTTPException(status_code=409, detail=t("REFUND_ITEM_AMBIGUOUS", oem=item.oem))
+            part = candidates[0]
+
+        ordered_base = float(item.base_quantity if item.base_quantity and item.base_quantity > 0 else item.quantity)
+        already_base = float(item.refunded_base_quantity or 0)
+        remaining_base = max(0.0, ordered_base - already_base)
+        remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
+        if qty == remaining_qty:
+            refund_base_qty = remaining_base
+        else:
+            refund_base_qty = min(remaining_base, ordered_base * qty / max(1, int(item.quantity or 0)))
+        if refund_base_qty <= 0:
+            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
+
+        restored = session.exec(
+            update(Product)
+            .where(Product.id == part.id)
+            .values(stock=Product.stock + refund_base_qty)
+        )
+        if restored.rowcount != 1:
+            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", oem=item.oem))
+
+        current_part = session.get(Product, part.id)
+        balance = current_part.stock if current_part else 0
+        is_packaging = (item.unit_code or "").strip().casefold() in {
+            "box",
+            "packaging",
+            (part.packaging_unit or "").strip().casefold(),
+        }
+        unit_label = part.packaging_unit if is_packaging else part.base_unit
+        line_net = float(item.subtotal_usd or 0) * qty / max(1, int(item.quantity or 0))
+        unit_price = line_net / refund_base_qty if refund_base_qty else 0
+
+        session.add(InventoryTransaction(
+            part_id=part.id,
+            part_oem=part.oem,
+            part_name=item.name,
+            type="REFUND",
+            quantity=refund_base_qty,
+            balance_after=balance,
+            unit_price=unit_price,
+            total_amount=line_net,
+            customer_or_supplier=f"退货回滚-{order.client_name}",
+            operator=created_by,
+            reason=f"POS refund: {qty} {unit_label}",
+        ))
+
+        item.refunded_quantity = int(item.refunded_quantity or 0) + qty
+        item.refunded_base_quantity = already_base + refund_base_qty
+        item.refunded_amount_usd = float(money(float(item.refunded_amount_usd or 0) + float(amount)))
+        session.add(item)
+        last_plan = line_plan[plan_index]
+        line_plan[plan_index] = (last_plan[0], last_plan[1], last_plan[2], last_plan[3], refund_base_qty)
+
     refund_record = OrderRefundRecord(
         order_id=order.id,
         client_id=client.id if client else None,
-        refund_amount_usd=float(total),
+        refund_amount_usd=float(refund_amount),
         returned_paid_usd=float(returned_paid),
         reversed_debt_usd=float(reversed_debt),
+        refund_method=refund_method,
+        refund_reference=refund_reference,
+        refund_bcv_rate=refund_bcv_rate,
         created_by=created_by,
         shift_id=shift_id,
     )
     session.add(refund_record)
+    session.flush()
+
+    for item, qty, _line_remaining, amount, base_qty in line_plan:
+        session.add(OrderRefundLine(
+            refund_id=refund_record.id,
+            order_item_id=item.id,
+            oem=item.oem,
+            name=item.name,
+            quantity=qty,
+            base_quantity=float(base_qty),
+            amount_usd=float(amount),
+        ))
+
+    remaining_after = money(remaining_total - refund_amount)
+    # 部分退款仍保留 COMPLETED，避免现有报表/应收把整单当成已关闭；
+    # 剩余为零才置 REFUNDED，历史消费者不需要认识新状态。
+    new_status = "REFUNDED" if remaining_after <= Decimal("0.00") else "COMPLETED"
+    claimed = session.exec(
+        update(Order)
+        .where(Order.id == order.id, Order.status != "REFUNDED")
+        .values(status=new_status)
+    )
+    if claimed.rowcount == 0:
+        raise HTTPException(status_code=400, detail=t("ORDER_ALREADY_REFUNDED"))
+    order.status = new_status
     return refund_record

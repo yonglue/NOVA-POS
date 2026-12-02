@@ -1,11 +1,12 @@
 <!-- src/components/pos/PosPaymentPanel.vue -->
 <script setup>
-import { computed, ref, onMounted, nextTick } from "vue";
+import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import {
   Banknote,
   CreditCard,
   Smartphone,
   Wallet,
+  X,
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
@@ -13,7 +14,8 @@ import { formatMoney, formatNumber, toMoney } from "../../utils/money";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
-  bcvRate: { type: Number, default: 1 },
+  bcvRate: { type: Number, default: 0 },
+  rateReady: { type: Boolean, default: true },
   paymentSplit: { type: Object, required: true },
   primaryCurrency: { type: String, default: "USD" },
   totalBaseUsd: { type: Number, required: true },
@@ -31,10 +33,12 @@ const props = defineProps({
   isProcessingCheckout: { type: Boolean, default: false },
   t: { type: Object, required: true },
   paymentReference: { type: String, default: "" },
+  checkoutLabel: { type: String, default: "" },
+  fiscalCheckout: { type: Boolean, default: false },
+  clientRif: { type: String, default: "" },
 });
 const emit = defineEmits([
   "update:primaryCurrency",
-  "update:igtfAmountUsd",
   "checkout",
   "update:reference",
   "update:discountPercent",
@@ -48,7 +52,18 @@ const paidCents = computed(() =>
   Math.round((Number(props.totalPaidUsd) || 0) * 100),
 );
 const owedUsd = computed(() => Math.max(0, totalCents.value - paidCents.value) / 100);
+const changeUsd = computed(() => Math.max(0, paidCents.value - totalCents.value) / 100);
+const cashCoverUsd = computed(() => {
+  const rate = Number(props.bcvRate) || 0;
+  const cashUsd = Number(props.paymentSplit.cashUsd) || 0;
+  const cashBsUsd = rate > 0 ? (Number(props.paymentSplit.cashBs) || 0) / rate : 0;
+  return cashUsd + cashBsUsd;
+});
+const overpayCovered = computed(() => changeUsd.value <= cashCoverUsd.value + 0.009);
 const isFullyPaid = computed(() => totalCents.value > 0 && owedUsd.value <= 0.009);
+const effectiveRateReady = computed(
+  () => props.rateReady && Number(props.bcvRate) > 0,
+);
 const discountIsOverride = computed(
   () => Math.abs(Number(props.discountPercent) - Number(props.clientDiscountPercent)) > 0.001,
 );
@@ -61,8 +76,45 @@ const canCheckout = computed(
     props.cartItems.length > 0 &&
     totalCents.value > 0 &&
     isFullyPaid.value &&
+    overpayCovered.value &&
+    effectiveRateReady.value &&
     !props.isSubmitting &&
     !props.isProcessingCheckout,
+);
+
+// 金额位数会随币种/汇率变化，超长时逐级缩小字号，避免穿出左栏。
+const totalAmountText = computed(() =>
+  formatMoney(
+    props.primaryCurrency === "USD" ? props.totalUsd : props.totalUsd * (Number(props.bcvRate) || 0),
+    { withSymbol: false },
+  ),
+);
+const totalAmountRef = ref(null);
+const totalAmountStyle = ref({});
+let totalAmountFrame = 0;
+let totalAmountObserver = null;
+
+const fitTotalAmount = () => {
+  if (totalAmountFrame) cancelAnimationFrame(totalAmountFrame);
+  totalAmountFrame = requestAnimationFrame(() => {
+    const el = totalAmountRef.value;
+    if (!el) return;
+    el.style.fontSize = "";
+    const baseSize = Number.parseFloat(window.getComputedStyle(el).fontSize) || 48;
+    let size = baseSize;
+    const available = el.clientWidth;
+    if (available > 0) {
+      while (size > 18 && el.scrollWidth > available + 1) {
+        size -= 2;
+        el.style.fontSize = `${size}px`;
+      }
+    }
+    totalAmountStyle.value = { fontSize: `${size}px` };
+  });
+};
+
+watch([totalAmountText, () => props.totalUsd, () => props.bcvRate], () =>
+  nextTick(fitTotalAmount),
 );
 
 const cardPosInputRef = ref(null);
@@ -70,11 +122,24 @@ const pagoMovilInputRef = ref(null);
 const cashBsInputRef = ref(null);
 const cashUsdInputRef = ref(null);
 const referenceInputRef = ref(null);
+const cardEdited = ref(false);
 
 onMounted(() => {
   nextTick(() => {
-    cardPosInputRef.value?.focus();
+    // Supermarket default is cash; card/transfer stay one Alt+number away.
+    cashUsdInputRef.value?.focus();
+    fitTotalAmount();
+    if (totalAmountRef.value && typeof ResizeObserver !== "undefined") {
+      totalAmountObserver = new ResizeObserver(() => fitTotalAmount());
+      totalAmountObserver.observe(totalAmountRef.value);
+    }
   });
+});
+
+onBeforeUnmount(() => {
+  if (totalAmountFrame) cancelAnimationFrame(totalAmountFrame);
+  totalAmountObserver?.disconnect();
+  totalAmountObserver = null;
 });
 
 defineExpose({
@@ -105,29 +170,85 @@ const handleCheckout = () => {
 };
 
 const fillRemaining = (channel, isBs) => {
-  let amount = owedUsd.value;
-  if (isBs) amount = amount * props.bcvRate;
-  props.paymentSplit[channel] = toMoney(Math.max(0, amount));
+  let amount =
+    channel !== "cardPos" && cardIsPlaceholder.value
+      ? Number(props.totalUsd) || 0
+      : owedUsd.value;
+  if (isBs) {
+    if (!Number(props.bcvRate)) return;
+    amount = amount * props.bcvRate;
+  }
+  const value = toMoney(Math.max(0, amount));
+  if (channel === "cardPos") {
+    updateCardAmount(value);
+  } else {
+    updatePaymentAmount(channel, value);
+  }
+};
+
+const onlyDefaultCardSplit = computed(() => {
+  const card = Number(props.paymentSplit.cardPos) || 0;
+  return (
+    card > 0 &&
+    ["pagoMovil", "cashBs", "cashUsd"].every(
+      (key) => Math.round((Number(props.paymentSplit[key]) || 0) * 100) === 0,
+    )
+  );
+});
+
+const updatePaymentAmount = (channel, value) => {
+  // The card field starts prefilled with the whole total as a legacy default.
+  // Any manual cash / Pago Móvil entry means the operator chose another channel,
+  // so drop that placeholder instead of charging both.
+  if (cardIsPlaceholder.value && channel !== "cardPos") {
+    props.paymentSplit.cardPos = 0;
+  }
+  props.paymentSplit[channel] = value;
+};
+
+const cardIsPlaceholder = computed(
+  () => onlyDefaultCardSplit.value && !cardEdited.value,
+);
+
+const updateCardAmount = (value) => {
+  cardEdited.value = true;
+  props.paymentSplit.cardPos = value;
+};
+
+const handlePaymentEnter = () => {
+  if (canCheckout.value) handleCheckout();
 };
 
 const money = (usd, opts = {}) =>
   props.primaryCurrency === "USD"
     ? formatMoney(usd, opts)
-    : `Bs ${formatMoney(Number(usd) * (props.bcvRate || 1), { withSymbol: false })}`;
+    : `Bs ${formatMoney(Number(usd) * (Number(props.bcvRate) || 0), { withSymbol: false })}`;
+
+const totalBaseBs = computed(() => Number(props.totalBaseUsd || 0) * (Number(props.bcvRate) || 0));
+const totalTaxBs = computed(() => Number(props.totalTaxUsd || 0) * (Number(props.bcvRate) || 0));
+const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.bcvRate) || 0));
 </script>
 
 <template>
-  <div class="flex h-full w-full flex-col overflow-hidden bg-surface">
-    <!-- 顶部总额 + 显示币种 -->
-    <div class="shrink-0 border-b border-line/70 px-4 pb-3 pt-3">
-      <div class="mb-2 flex items-center justify-between gap-3">
-        <div class="inline-flex h-7 shrink-0 items-center rounded-md px-1.5 text-[10px] font-black uppercase tracking-wider text-muted">
+  <div class="flex max-h-[88vh] w-full flex-col overflow-hidden bg-surface">
+    <!-- 顶部标题 + 币种切换 + 关闭 -->
+    <div class="flex shrink-0 items-center justify-between gap-3 border-b border-line/70 px-6 py-4">
+      <div class="flex min-w-0 items-center gap-2">
+        <span class="text-[11px] font-black uppercase tracking-[0.16em] text-muted">
           {{ $tv("Cobrar") }}
-        </div>
-        <div class="grid w-[132px] shrink-0 grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5">
+        </span>
+        <span
+          v-if="!effectiveRateReady"
+          class="rounded-md bg-danger/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-danger"
+        >
+          {{ $tv("Tasa BCV") }}
+        </span>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        <div class="grid w-[168px] grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5">
           <button
             type="button"
-            class="flex h-8 items-center justify-center rounded-md px-1 text-[11px] font-black transition-colors"
+            class="flex h-10 items-center justify-center rounded-md px-1 text-[13px] font-black transition-colors"
             :class="primaryCurrency === 'USD' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
             :title="$tv('Ver montos en dólares')"
             @click="setCurrency('USD')"
@@ -136,7 +257,7 @@ const money = (usd, opts = {}) =>
           </button>
           <button
             type="button"
-            class="flex h-8 items-center justify-center rounded-md px-1 text-[11px] font-black transition-colors"
+            class="flex h-10 items-center justify-center rounded-md px-1 text-[13px] font-black transition-colors"
             :class="primaryCurrency === 'BS' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
             :title="$tv('Ver montos en bolívares')"
             @click="setCurrency('BS')"
@@ -144,226 +265,272 @@ const money = (usd, opts = {}) =>
             Bs
           </button>
         </div>
-      </div>
-
-      <div
-        v-if="Number(discountPercent) > 0 || canEditDiscount"
-        class="mb-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface-raised px-3 py-1.5"
-      >
-        <div class="min-w-0">
-          <div class="text-[10px] font-black uppercase tracking-[0.12em] text-muted">
-            {{ $tv("Descuento cliente") }}
-          </div>
-          <div v-if="Number(discountAmountUsd) > 0" class="font-mono text-[11px] font-bold text-accent">
-            - $ {{ formatMoney(discountAmountUsd, { withSymbol: false }) }}
-          </div>
-          <div v-else class="text-[10px] font-semibold text-muted">
-            {{ $tv("Sin descuento") }}
-          </div>
-        </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-          <template v-if="canEditDiscount">
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              :value="formatNumber(Number(discountPercent), 2)"
-              class="h-8 w-[64px] rounded-md border border-line bg-surface px-2 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent"
-              :title="$tv('Descuento temporal para esta venta')"
-              @change="$emit('update:discountPercent', $event.target.value)"
-              @keydown.enter.prevent
-            />
-            <span class="text-xs font-bold text-muted">%</span>
-            <button
-              v-if="discountIsOverride"
-              type="button"
-              class="h-8 rounded-md border border-line px-2 text-[10px] font-bold text-muted hover:text-primary"
-              :title="$tv('Volver al descuento del cliente')"
-              @click="$emit('reset-discount')"
-            >
-              {{ $tv("Restaurar") }}
-            </button>
-          </template>
-          <span v-else class="font-mono text-sm font-black text-primary">
-            {{ formatNumber(Number(discountPercent), 2) }}%
-          </span>
-        </div>
-      </div>
-
-      <div class="min-w-0">
-        <div class="mb-1 text-[10px] font-black uppercase tracking-[0.16em] text-muted">
-          {{ $tv("Total a cobrar") }}
-        </div>
-        <div class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
-          {{ primaryCurrency === "USD" ? "USD" : "Bs" }}
-        </div>
-        <div
-          class="whitespace-nowrap font-black leading-none tracking-tighter text-primary"
-          :class="primaryCurrency === 'BS' ? 'text-3xl' : 'text-5xl'"
+        <button
+          type="button"
+          class="flex h-10 w-10 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
+          :title="$tv('Cerrar')"
+          @click="$emit('close')"
         >
-          {{ formatMoney(primaryCurrency === "USD" ? totalUsd : totalUsd * (bcvRate || 1), { withSymbol: false }) }}
-        </div>
-        <div class="mt-1 whitespace-nowrap font-mono text-[11px] font-bold text-muted">
-          {{ primaryCurrency === "USD"
-            ? `Bs ${formatMoney(totalUsd * (bcvRate || 1), { withSymbol: false })}`
-            : `$ ${formatMoney(totalUsd, { withSymbol: false })}` }}
-        </div>
-      </div>
-
-      <div class="mt-3 grid grid-cols-[minmax(0,1fr)_104px] items-center gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2">
-        <div class="min-w-0">
-          <div class="text-[10px] font-black uppercase tracking-[0.14em] text-muted">
-            {{ $tv("IGTF (USD)") }}
-          </div>
-          <div class="mt-0.5 font-mono text-[10px] font-bold text-muted">
-            {{ $tv("Máx. 3%") }}: $ {{ formatMoney(maxIgtfUsd, { withSymbol: false }) }}
-          </div>
-        </div>
-        <div class="flex items-baseline justify-end gap-1">
-          <span class="text-[11px] font-bold text-muted">$</span>
-          <PosMoneyInput
-            :model-value="igtfAmountUsd"
-            :step="0.5"
-            data-testid="pos-igtf-input"
-            @update:model-value="$emit('update:igtfAmountUsd', $event)"
-          />
-        </div>
-      </div>
-
-      <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-muted">
-        <div
-          class="h-full rounded-full transition-all duration-300"
-          :class="isFullyPaid ? 'bg-success' : 'bg-accent'"
-          :style="{ width: `${paymentProgress}%` }"
-        ></div>
-      </div>
-      <div class="mt-2 flex items-center justify-between gap-3 text-[11px]">
-        <span class="font-bold uppercase tracking-wider text-muted">{{ $tv("Recibido") }}</span>
-        <span class="whitespace-nowrap font-mono font-black" :class="isFullyPaid ? 'text-success' : 'text-primary'">
-          {{ money(totalPaidUsd) }}
-        </span>
+          <X :size="17" />
+        </button>
       </div>
     </div>
 
-    <!-- 支付方式 -->
-    <div class="flex-1 overflow-y-auto p-4">
-      <div class="mb-3 flex items-center justify-between px-1">
-        <h3 class="text-[11px] font-black uppercase tracking-[0.16em] text-muted">
-          {{ $tv("Formas de pago") }}
-        </h3>
-        <span class="font-mono text-[10px] font-bold text-muted">Alt + 1…4</span>
-      </div>
-
-      <div class="flex flex-col">
-        <!-- Card POS -->
+    <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] max-[900px]:grid-cols-1">
+      <!-- 左栏：总额、折扣、IGTF、进度、Falta/Vuelto -->
+      <section class="flex min-h-0 flex-col gap-4 overflow-y-auto border-r border-line/60 px-6 py-5 max-[900px]:border-r-0 max-[900px]:border-b">
         <div
-          class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-2.5 transition-all hover:bg-surface-raised"
-          @click="$emit('focus-channel', 'cardPos')"
+          v-if="!effectiveRateReady"
+          class="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] font-bold leading-snug text-danger"
         >
-          <div class="grid grid-cols-[minmax(0,1fr)_96px] items-center gap-2">
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><CreditCard :size="15" /></span>
-              <span class="truncate text-[12px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCardPos }}</span>
-            </div>
-            <div class="flex items-baseline justify-end gap-1">
-              <span class="text-[11px] font-bold text-muted">Bs</span>
-              <PosMoneyInput class="flex-1" ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="paymentSplit.cardPos = $event" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" />
-            </div>
-          </div>
-          <div class="pl-9 font-mono text-[10px] text-muted">
-            ≈ {{ primaryCurrency === "USD" ? formatMoney(paymentSplit.cardPos / (bcvRate || 1)) : `Bs ${formatMoney(paymentSplit.cardPos, { withSymbol: false })}` }}
-          </div>
+          {{ $tv("La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar.") }}
         </div>
 
-        <!-- Pago Móvil -->
         <div
-          class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-2.5 transition-all hover:bg-surface-raised"
-          @click="$emit('focus-channel', 'pagoMovil')"
+          v-if="Number(discountPercent) > 0 || canEditDiscount"
+          class="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-raised px-4 py-2"
         >
-          <div class="grid grid-cols-[minmax(0,1fr)_96px] items-center gap-2">
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Smartphone :size="15" /></span>
-              <span class="truncate text-[12px] font-bold text-primary group-hover:text-accent">{{ t.pos.payPagoMovil }}</span>
-            </div>
-            <div class="flex items-baseline justify-end gap-1">
-              <span class="text-[11px] font-bold text-muted">Bs</span>
-              <PosMoneyInput class="flex-1" ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="paymentSplit.pagoMovil = $event" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" />
-            </div>
-          </div>
-          <div class="pl-9 font-mono text-[10px] text-muted">
-            ≈ {{ primaryCurrency === "USD" ? formatMoney(paymentSplit.pagoMovil / (bcvRate || 1)) : `Bs ${formatMoney(paymentSplit.pagoMovil, { withSymbol: false })}` }}
+          <span class="text-xs font-black uppercase tracking-[0.12em] text-muted">
+            {{ $tv("Descuento") }}
+          </span>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <template v-if="canEditDiscount">
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                :value="formatNumber(Number(discountPercent), 2)"
+                class="h-9 w-[72px] rounded-md border border-line bg-surface px-2 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent"
+                :title="$tv('Descuento temporal para esta venta')"
+                @change="$emit('update:discountPercent', $event.target.value)"
+                @keydown.enter.prevent
+              />
+              <span class="text-sm font-bold text-muted">%</span>
+              <button
+                v-if="discountIsOverride"
+                type="button"
+                class="h-9 rounded-md border border-line px-2 text-[11px] font-bold text-muted hover:text-primary"
+                :title="$tv('Volver al descuento del cliente')"
+                @click="$emit('reset-discount')"
+              >
+                {{ $tv("Restaurar") }}
+              </button>
+            </template>
+            <span v-else class="font-mono text-base font-black text-primary">
+              {{ formatNumber(Number(discountPercent), 2) }}%
+            </span>
           </div>
         </div>
 
-        <!-- Efectivo Bs -->
+        <div class="min-w-0">
+          <div class="mb-1 flex items-end justify-between gap-2">
+            <span class="text-xs font-black uppercase tracking-[0.16em] text-muted">
+              {{ $tv("Total a cobrar") }}
+            </span>
+            <span class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+              {{ primaryCurrency === "USD" ? "USD" : "Bs" }}
+            </span>
+          </div>
+          <div
+            ref="totalAmountRef"
+            :style="totalAmountStyle"
+            class="flex min-h-[92px] max-w-full items-center overflow-hidden whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl xl:text-8xl"
+          >
+            {{ totalAmountText }}
+          </div>
+          <div class="mt-2 max-w-full truncate whitespace-nowrap font-mono text-xs font-bold text-muted">
+            {{ primaryCurrency === "USD"
+              ? `Bs ${formatMoney(totalUsd * (Number(bcvRate) || 0), { withSymbol: false })}`
+              : `$ ${formatMoney(totalUsd, { withSymbol: false })}` }}
+          </div>
+        </div>
+
         <div
-          class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-2.5 transition-all hover:bg-surface-raised"
-          @click="$emit('focus-channel', 'cashBs')"
+          v-if="fiscalCheckout"
+          class="space-y-1 rounded-lg border border-success/25 bg-success/5 px-3 py-2 font-mono text-[10px] font-bold"
         >
-          <div class="grid grid-cols-[minmax(0,1fr)_96px] items-center gap-2">
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Wallet :size="15" /></span>
-              <span class="truncate text-[12px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCashBs }}</span>
-            </div>
-            <div class="flex items-baseline justify-end gap-1">
-              <span class="text-[11px] font-bold text-muted">Bs</span>
-              <PosMoneyInput class="flex-1" ref="cashBsInputRef" data-channel="cashBs" :model-value="paymentSplit.cashBs" @update:model-value="paymentSplit.cashBs = $event" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" />
-            </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted">{{ $tv("RIF") }}</span>
+            <span class="truncate text-primary">{{ clientRif || $tv("Cliente general") }}</span>
           </div>
-          <div class="pl-9 font-mono text-[10px] text-muted">
-            ≈ {{ primaryCurrency === "USD" ? formatMoney(paymentSplit.cashBs / (bcvRate || 1)) : `Bs ${formatMoney(paymentSplit.cashBs, { withSymbol: false })}` }}
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted">{{ $tv("Base imponible") }}</span>
+            <span class="text-primary">Bs {{ formatMoney(totalBaseBs, { withSymbol: false }) }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted">{{ $tv("IVA") }}</span>
+            <span class="text-primary">Bs {{ formatMoney(totalTaxBs, { withSymbol: false }) }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted">{{ $tv("IGTF") }}</span>
+            <span class="text-primary">Bs {{ formatMoney(igtfBs, { withSymbol: false }) }}</span>
           </div>
         </div>
 
-        <!-- Efectivo USD -->
+        <div class="grid grid-cols-[minmax(0,1fr)_150px] items-center gap-2 rounded-lg border border-line bg-surface-raised px-4 py-3">
+          <div class="min-w-0">
+            <div class="text-xs font-black uppercase tracking-[0.14em] text-muted">
+              {{ $tv("IGTF (USD)") }}
+            </div>
+          </div>
+          <div class="flex items-baseline justify-end gap-1">
+            <span class="text-[11px] font-bold text-muted">$</span>
+            <span
+              class="font-mono font-black text-2xl text-primary"
+              data-testid="pos-igtf-input"
+            >{{ formatMoney(igtfAmountUsd, { withSymbol: false }) }}</span>
+          </div>
+        </div>
+
+        <div class="h-2 overflow-hidden rounded-full bg-surface-muted">
+          <div
+            class="h-full rounded-full transition-all duration-300"
+            :class="isFullyPaid ? 'bg-success' : 'bg-accent'"
+            :style="{ width: `${paymentProgress}%` }"
+          ></div>
+        </div>
+        <div class="flex items-center justify-between gap-3 text-xs">
+          <span class="font-bold uppercase tracking-wider text-muted">{{ $tv("Recibido") }}</span>
+          <span class="whitespace-nowrap font-mono font-black" :class="isFullyPaid ? 'text-success' : 'text-primary'">
+            {{ money(totalPaidUsd) }}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div class="rounded-lg border border-line bg-surface-raised px-4 py-3">
+            <div class="text-[10px] font-black uppercase tracking-[0.14em] text-muted">
+              {{ $tv("Falta") }}
+            </div>
+            <div class="mt-1 font-mono text-xl font-black" :class="owedUsd > 0 ? 'text-danger' : 'text-success'">
+              {{ money(owedUsd) }}
+            </div>
+          </div>
+          <div class="rounded-lg border border-line bg-surface-raised px-4 py-3">
+            <div class="text-[10px] font-black uppercase tracking-[0.14em] text-muted">
+              {{ $tv("Vuelto") }}
+            </div>
+            <div class="mt-1 font-mono text-xl font-black" :class="changeUsd > 0 ? 'text-success' : 'text-muted'">
+              {{ money(changeUsd) }}
+            </div>
+          </div>
+        </div>
         <div
-          class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-2.5 transition-all hover:bg-success/5"
-          @click="$emit('focus-channel', 'cashUsd')"
+          v-if="changeUsd > 0 && !overpayCovered"
+          class="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[10px] font-bold leading-snug text-danger"
         >
-          <div class="grid grid-cols-[minmax(0,1fr)_96px] items-center gap-2">
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-success/10 text-success"><Banknote :size="15" /></span>
-              <span class="truncate text-[12px] font-bold text-success">{{ t.pos.payCashUsd }}</span>
-            </div>
-            <div class="flex items-baseline justify-end gap-1">
-              <span class="text-[11px] font-bold text-success">$</span>
-              <PosMoneyInput class="flex-1" ref="cashUsdInputRef" data-testid="pay-cash-usd" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="paymentSplit.cashUsd = $event" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" />
-            </div>
-          </div>
-          <div class="pl-9 font-mono text-[10px] text-success">
-            ≈ {{ primaryCurrency === "USD" ? formatMoney(paymentSplit.cashUsd) : `Bs ${formatMoney(paymentSplit.cashUsd * (bcvRate || 1), { withSymbol: false })}` }}
-          </div>
+          {{ $tv("El vuelto solo puede salir de efectivo (USD o Bs).") }}
+        </div>
+      </section>
+
+      <!-- 右栏：付款渠道、参考号 -->
+      <section class="flex min-h-0 flex-col overflow-y-auto px-6 py-4">
+        <div class="mb-2 flex items-center justify-between px-1">
+          <h3 class="text-xs font-black uppercase tracking-[0.16em] text-muted">
+            {{ $tv("Formas de pago") }}
+          </h3>
+          <span class="font-mono text-[11px] font-bold text-muted">Alt + 1…4</span>
         </div>
 
-        <!-- 参考号 -->
-        <div class="mt-2 -mx-3 flex items-center justify-between px-3 py-3 transition-all">
-          <span class="w-1/3 shrink-0 text-xs font-bold text-muted">{{ t.pos.refLabel }}:</span>
-          <input
-            ref="referenceInputRef"
-            :value="paymentReference"
-            @input="$emit('update:reference', $event.target.value)"
-            type="text"
-            :placeholder="t.pos.refPlaceholder"
-            class="w-2/3 border-b border-line bg-transparent pb-1 text-right text-sm font-bold text-primary outline-none transition-colors placeholder:text-muted focus:border-accent"
-          />
+        <div class="flex flex-col">
+          <!-- Card POS -->
+          <div
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+            @click="$emit('focus-channel', 'cardPos')"
+          >
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><CreditCard :size="17" /></span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCardPos }}</span>
+              </div>
+              <div class="flex items-baseline justify-end gap-1">
+                <span class="text-xs font-bold text-muted">Bs</span>
+                <PosMoneyInput class="flex-1" ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="updateCardAmount($event)" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" @enter="handlePaymentEnter" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Pago Móvil -->
+          <div
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+            @click="$emit('focus-channel', 'pagoMovil')"
+          >
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Smartphone :size="17" /></span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payPagoMovil }}</span>
+              </div>
+              <div class="flex items-baseline justify-end gap-1">
+                <span class="text-xs font-bold text-muted">Bs</span>
+                <PosMoneyInput class="flex-1" ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="updatePaymentAmount('pagoMovil', $event)" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" @enter="handlePaymentEnter" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Efectivo Bs -->
+          <div
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+            @click="$emit('focus-channel', 'cashBs')"
+          >
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Wallet :size="17" /></span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCashBs }}</span>
+              </div>
+              <div class="flex items-baseline justify-end gap-1">
+                <span class="text-xs font-bold text-muted">Bs</span>
+                <PosMoneyInput class="flex-1" ref="cashBsInputRef" data-channel="cashBs" :model-value="paymentSplit.cashBs" @update:model-value="updatePaymentAmount('cashBs', $event)" :step="10" @space="fillRemaining('cashBs', true)" @up="focusChannel('pagoMovil')" @down="focusChannel('cashUsd')" @enter="handlePaymentEnter" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Efectivo USD -->
+          <div
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-success/5"
+            @click="$emit('focus-channel', 'cashUsd')"
+          >
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-success/10 text-success"><Banknote :size="17" /></span>
+                <span class="truncate text-[15px] font-bold text-success">{{ t.pos.payCashUsd }}</span>
+              </div>
+              <div class="flex items-baseline justify-end gap-1">
+                <span class="text-xs font-bold text-success">$</span>
+                <PosMoneyInput class="flex-1" ref="cashUsdInputRef" data-testid="pay-cash-usd" data-channel="cashUsd" :model-value="paymentSplit.cashUsd" @update:model-value="updatePaymentAmount('cashUsd', $event)" :step="0.5" @space="fillRemaining('cashUsd', false)" @up="focusChannel('cashBs')" @down="focusChannel('cardPos')" @enter="handlePaymentEnter" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 参考号 -->
+          <div class="mt-2 -mx-3 flex items-center justify-between px-3 py-3">
+            <span class="w-1/3 shrink-0 text-sm font-bold text-muted">{{ t.pos.refLabel }}:</span>
+            <input
+              ref="referenceInputRef"
+              :value="paymentReference"
+              @input="$emit('update:reference', $event.target.value)"
+              type="text"
+              :placeholder="t.pos.refPlaceholder"
+              class="w-2/3 border-b border-line bg-transparent pb-1.5 text-right text-base font-bold text-primary outline-none transition-colors placeholder:text-muted focus:border-accent"
+            />
+          </div>
+
         </div>
-      </div>
+      </section>
     </div>
 
     <!-- 底部确认 -->
-    <div class="shrink-0 border-t border-line bg-surface-raised px-4 py-4">
+    <div class="shrink-0 border-t border-line bg-surface-raised px-6 py-4">
       <AppButton
         data-testid="pos-checkout-btn"
         variant="success"
-        size="lg"
+        size="xl"
         write-action
         block
         :loading="isProcessingCheckout"
         :disabled="!canCheckout"
         @click="handleCheckout"
       >
-        {{ isProcessingCheckout ? $tv("Procesando...") : $tv("Cobrar y facturar") }}
+        {{ isProcessingCheckout ? $tv("Procesando...") : $tv(checkoutLabel || "Cobrar") }}
       </AppButton>
     </div>
   </div>

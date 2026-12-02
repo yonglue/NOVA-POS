@@ -74,7 +74,7 @@ test('编辑配件：只读成本加成 + 保存生效', async ({ page }) => {
   await page.locator('[data-testid="part-input-price"]').press('Tab')
   await page.waitForTimeout(300)
 
-  await expect(page.locator('[data-testid="part-margin-display"]')).toHaveText('42.9%')
+  await expect(page.locator('[data-testid="part-input-margin"]')).toHaveValue('42.9')
 
   // 5) 保存
   await page.locator('[data-testid="part-save-btn"]').click()

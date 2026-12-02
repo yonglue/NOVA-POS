@@ -24,7 +24,7 @@ async function addAndCheckout(page) {
   
   // 1. 先保证有网状态下加购（利用缓存的商品数据）
   // 直接通过页面 API 注入或点击搜索
-  const searchInput = page.locator('[data-testid="pos-search-input"]')
+  const searchInput = page.locator('[data-testid="pos-scan-input"]')
   await searchInput.fill('TK-12345')
   await searchInput.press('Enter')
   

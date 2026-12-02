@@ -178,7 +178,13 @@
 | PUT | `/api/payroll/periods/{id}` | `payroll:approve` | `DRAFT→APPROVED` 审批并按权责发生制过账 `PayrollCost`；`APPROVED→DRAFT` 重开需 `reason` 且无付款，当前成本置 `REVERSED`；`PAID` 由逐人付款自动完成 |
 | PUT | `/api/payroll/periods/{id}/items` | `payroll:manage` | 仅 `DRAFT` 可批量写明细，一次 commit；`gross = base + bono`，`neto = gross − 法定扣款 − manual_deductions`，成本含雇主缴费 |
 | POST | `/api/payroll/periods/{id}/items/{item_id}/payment` | `payroll:pay` | 登记付款，可传 `amount`、`payment_method`、`bcv_rate`、`shift_id`、`reference`；支持部分付款，现金必须绑定本人 OPEN 班次 |
-| GET | `/api/payroll/periods/{id}/pdf` | `payroll:view` | A4 工资单，含审批人、合计、付款状态；`uploads/payroll_{id}.pdf` |
+| POST | `/api/payroll/periods/{id}/items/{item_id}/payments/{payment_id}/reverse` | `payroll:pay` | 反转单笔工资付款，`reason` 必填；只允许 `ACTIVE` 流水；按剩余 `ACTIVE` 流水重算余额，付清状态失效时期间从 `PAID` 退回 `APPROVED`；现金付款反转后自动退出班次汇总 |
+| GET | `/api/payroll/periods/{id}/items/{item_id}/payslip` | `payroll:view` | 单员工 A4 工资条，一页上下两份（ORIGINAL 员工 / COPIA 公司）；组件超过 14 条时原件/副本各一页且不截断；每次下载写发放审计并返回 `X-Payslip-Copy / X-Payslip-SHA256` |
+| GET | `/api/payroll/periods/{id}/items/{item_id}/payslip80` | `payroll:view` | 单员工 80mm 窄版工资条，纸张高度随组件数自适应、不截断；返回 `X-Payslip-Template: 80MM_V1`，同样写发放审计 |
+| GET | `/api/payroll/periods/{id}/items/{item_id}/payslip/issues` | `payroll:view` | 工资条发放/补打历史：副本号、时间、单号、操作员、PDF SHA256；可传 `template=A4_2UP_V2\|80MM_V1` 只看某一版式 |
+| GET | `/api/payroll/periods/{id}/bank-txt?currency=VES\|USD` | `payroll:view` | 银行付款 TXT（通用分号格式）；仅 `APPROVED/PAID` 期间；只含转账类且有银行账号的员工，现金/缺资料计入 `OMITIDOS`；返回 `X-Bank-Txt-SHA256 / Count / Skipped / Total`，并写 `payroll_bank_export` 审计 |
+| GET | `/api/payroll/periods/{id}/bank-exports` | `payroll:view` | 银行 TXT 导出历史：币种、文件名、笔数、合计、SHA256、操作员、时间 |
+| GET | `/api/payroll/periods/{id}/pdf` | `payroll:view` | A4 工资台账（全员），含审批人、合计、付款状态；`uploads/payroll_{id}.pdf` |
 
 口径：员工主数据 `Employee` 与登录账号解耦，`Employee.user_id` 只是可选登录关联；没有系统账号的员工同样可以建档、建期、审批、付款和出工资单。
 

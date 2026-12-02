@@ -131,11 +131,12 @@ input[type=number]::-webkit-outer-spin-button {
 <script setup>
 import { localize, localizeTemplate } from "../composables/useI18n";
 import { ref, computed, onMounted, nextTick } from "vue";
-import { apiFetch, readApiError } from "../utils/api"; 
+import { apiFetch, formatApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
 
 const { showToast } = useNotifications();
+const submissionId = ref("");
 const emit = defineEmits(["refresh-data"]);
 
 const MAX_ROWS = 12;
@@ -229,23 +230,43 @@ const submitAudit = async () => {
     .filter(r => r.part && r.actual_qty !== null && r.actual_qty !== '' && Number(r.actual_qty) >= 0)
     .map(r => ({
       part_id: r.part.id,
+      expected_stock: Number(r.part.stock),
       actual_stock: Number(r.actual_qty),
       reason: r.reason || ""
     }));
 
+  if (!submissionId.value) {
+    submissionId.value = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
   try {
     const res = await apiFetch("/api/inventory/audit", {
       method: "POST",
-      body: JSON.stringify({ items: payload })
+      requestId: submissionId.value,
+      body: JSON.stringify({ items: payload, request_id: submissionId.value })
     });
     if (res.ok) {
+      submissionId.value = "";
       showToast(localize("Inventario ajustado correctamente"), "success");
       rows.value = initRows(); // 提交成功后清空表格
       activeRowIndex.value = 0;
       nextTick(() => oemRefs.value[0]?.focus());
       emit("refresh-data");
     } else {
-      showToast(await readApiError(res), "error");
+      const errorPayload = await res.json().catch(() => null);
+      const detail = errorPayload?.detail;
+      if (res.status === 409 && detail?.code === "AUDIT_STOCK_CONFLICT") {
+        // 把行内系统库存更新到最新值，用户能看到冲突后重新确认再提交。
+        for (const conflict of detail.conflicts || []) {
+          const row = rows.value.find((item) => item.part?.id === conflict.part_id);
+          if (row?.part) row.part.stock = conflict.current_stock;
+        }
+        submissionId.value = "";
+        showToast(detail.message || localize("El stock cambió durante el conteo"), "error");
+      } else {
+        showToast(formatApiError(errorPayload, res.status), "error");
+      }
     }
   } catch (e) {
     showToast(localize("Error de red"), "error");

@@ -153,7 +153,7 @@
 </template>
 
 <script setup>
-import { filterBySmartSearch } from "../utils/searchUtils";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS_WITH_CONTEXT } from "../utils/searchUtils";
 import { formatMoney } from "../utils/money";
 import { useI18n } from "../composables/useI18n";
 
@@ -179,7 +179,7 @@ const filteredParts = computed(() =>
   filterBySmartSearch(
     props.partsList,
     searchQuery.value,
-    ["oem", "name", "brand", "category", "cross_references", "barcode"],
+    PRODUCT_SEARCH_FIELDS_WITH_CONTEXT,
     5,
   ),
 );

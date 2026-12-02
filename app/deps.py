@@ -27,18 +27,27 @@ PERMISSION_IMPLICATIONS = {
     },
     "parts:manage": {"parts:stock_adjust"},
     "settings:manage": {"settings:rate_manage"},
+    # 能编辑客户档案的人本来就能看到电话/RIF/地址，历史里不应反而被遮住。
+    "clients:manage": {"clients:pii"},
 }
 
 
-def has_permission(actor: "Actor", required_permission: str) -> bool:
-    if actor.role in ("super_admin", "admin") or "*" in actor.permissions:
+def has_permission_set(role: str, permissions: list[str] | None, required_permission: str) -> bool:
+    permissions = permissions or []
+    if role in ("super_admin", "admin") or "*" in permissions:
         return True
-    if required_permission in actor.permissions:
+    if required_permission in permissions:
         return True
     return any(
         required_permission in implied
         for umbrella, implied in PERMISSION_IMPLICATIONS.items()
-        if umbrella in actor.permissions
+        if umbrella in permissions
+    )
+
+
+def has_permission(actor: "Actor", required_permission: str) -> bool:
+    return has_permission_set(
+        actor.role, getattr(actor, "permissions", None), required_permission
     )
 
 
@@ -127,6 +136,13 @@ def get_current_actor(
 def require_admin(actor: Actor = Depends(get_current_actor)) -> Actor:
     """要求管理员及以上角色，否则 403。"""
     if actor.role not in ("super_admin", "admin"):
+        raise HTTPException(status_code=403, detail=t("AUTH_FORBIDDEN"))
+    return actor
+
+
+def require_super_admin(actor: Actor = Depends(get_current_actor)) -> Actor:
+    """仅超级管理员可访问；普通 admin 也不行，用于审计日志等敏感入口。"""
+    if actor.role != "super_admin":
         raise HTTPException(status_code=403, detail=t("AUTH_FORBIDDEN"))
     return actor
 

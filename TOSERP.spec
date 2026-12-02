@@ -7,6 +7,7 @@ datas_list = [
     ('alembic', 'alembic'),
     ('alembic.ini', '.'),
     ('keys/license_public.pem', 'keys'),
+    ('keys/license_public_legacy.pem', 'keys'),
 ]
 # 不打包 .env：安装器会为每台客户机生成独立数据库密码/JWT/管理员密码。
 

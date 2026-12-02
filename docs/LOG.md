@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-27
+最后核对：2026-11-30
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,343 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-01（POS 选客恢复电话/RIF）
+- **选客接口**：`/api/clients/lookup` 对 `pos:access` 或 `clients:pii` 返回电话与 RIF；只有 `clients:view` 的账号仍只拿到基础资料，避免选客接口变成批量 PII 导出。
+- **前端**：`PosClientPicker` 已有电话/RIF 展示位，本次只补后端字段，无需改前端。
+- **验证**：新增 cashier 按姓名/电话/RIF 搜索并拿到联系方式、`clients:view` 仍被裁剪的测试；后端全量 **595 passed / 4 skipped**。
+
+## 2026-12-01（Dashboard 已收口径与开票资料收口）
+- **已收统一口径**：新增 `app/services/order_money.py`；`collected` 改为订单实际已付（`paid_amount_usd`，兼容 `paid_at_sale_usd` 和迁移前无实付字段的 `PAID` 老单）。Dashboard 的 `Cobrado`、报表中心 summary/daily、Finanzas 的 `total_collected_usd` 全部同口径，赊账未收部分不再算已收。
+- **客单价**：改为净销售额 / 订单数，不再用含税且可能未到账的金额计算。
+- **今日指标**：`/api/dashboard/stats` 的 `todaySalesUSD` 保留含税销售额，`todayCollectedUSD` 改为实际已收；`todayAvgTicketUSD` 按净销售额计算。
+- **开票资料**：`invoice-profile` 改为仅 `pos:access` 或 `clients:pii` 可读，只有 `clients:view` 不能遍历 client_id 批量取 RIF；响应加 `Cache-Control: no-store, private`，只返回单客户最小字段。
+- **验证**：后端全量 **594 passed / 4 skipped**；新增赊账已收、老 PAID 单回退、开票资料权限测试。
+
+## 2026-12-01（删除入库流水与 setup 反代收口）
+- **删除入库流水**：库存小于流水数量时不再 clamp 到 0 后删除流水，改为 409 `TX_ROLLBACK_INSUFFICIENT_STOCK`，保留流水和原库存，避免账实静默不符。
+- **setup 本机判断**：首次初始化同时校验真实连接地址与 `X-Forwarded-For` 起始地址；反向代理后的外网请求即使连接地址显示 127.0.0.1 也会被拒绝，防止未初始化实例被远程抢占超级管理员。
+- **验证**：新增 `tests/test_inventory_and_setup_guard.py`；后端全量 **591 passed / 4 skipped**。
+
+## 2026-12-01（离线 IndexedDB 跨账号隔离）
+- **数据库隔离**：`frontend/src/offline/db.js` 按 `源站 + API 基址 + 用户名` 生成独立 IndexedDB 名；不同账号的 `pending_orders`、`cached_parts`、`meta` 完全分开，账号切换自动关闭旧连接。
+- **flush 防串号**：`useOfflineQueue` 在读取队列、发送请求、删除队列入队单前都校验当前账号作用域；切号立即中止本轮同步，保留原账号的离线单，不用新账号 token 发送旧队列。
+- **缓存防串号**：`useInventory` 的商品缓存读写与内存列表在账号切换后会校验/清空，避免下一位登录者看到上一位的数据。
+- **旧库清理**：首次打开离线库时自动删除旧全局库 `tostiyk_offline`；业务数据允许清空，不保留旧队列/商品缓存。
+- **验证**：前端 `npm run build` 通过；`offline-queue.spec.js` 6 passed，新增 A/B 账号隔离与旧库清理用例。
+
+## 2026-12-01（P1 五连与幂等收口）
+- **客户还款**：请求体支持 `request_id`，与 header 共用同一幂等键；同键同 payload 回放，同键不同金额 409 `IDEMPOTENCY_CONFLICT`。前端打开还款表单生成稳定 ID，成功才清空。
+- **部分退款**：退款请求支持 `request_id`，按订单 ID + 退款明细落 `operation_requests`；重复提交回放，同键不同行/数量 409。重复提交不再二次退库存、二次退款。
+- **POS 下单**：`Order` 新增 `request_fingerprint`（迁移 `b7f3c9e1a2d4`）；同 `request_id` 但购物车/金额/支付方式变化返回 409，不再回放旧单。前端按 payload 签名换键，失败重试复用。
+- **上传 PDF 越权**：`/uploads` 对已知 PDF 前缀做权限映射：工资单/工资表 `payroll:view`，报价单 `quotations:export`，订单 `sales:history_all`，Cierre/Z/Flujo `shift:report|shift:manage`；非图片响应加 `no-store`。商品图片仍公开。
+- **客户报表 PII**：保留客户报表入口，但对无 `clients:pii` 的用户裁掉 `phone` 列、行值和电话搜索；导出同样裁剪。`clients:manage` 通过权限蕴含继续可见 PII。
+- **库存幂等并发**：统一 `app/services/idempotency.py`；批量出入库/盘点/移动入库在并发同键 `IntegrityError` 时回滚并回放首次结果，不再 500。
+- **采购部分收货**：收货支持 `request_id`；同键同明细回放，同键不同数量 409；前端打开收货弹窗生成稳定 ID。
+- **验证**：`587 passed / 4 skipped`；前端 `npm run build` 通过；`alembic heads` 单 head `b7f3c9e1a2d4`，本地 PG 已应用；后端重启后 `/api/health` 200。
+- **未在本轮**：第 10-12 项（invoice-profile RIF、setup 反代、离线 IndexedDB、Dashboard 口径）仍未改。
+
+## 2026-12-01（新 Copilot 审计有效项收口）
+- **提交**：`5beb5ca`（`fix: 收口 CORS、明文备份、移动入库并发与退款汇率`）；`641848f`（`fix: 盘点提交检测并发库存变更`）。
+- **CORS**：`TK_CORS_ORIGINS` 启动期只接受精确 `http(s)://host[:port]`，拒绝 `*`/通配域名/路径/查询/用户信息；配合 `allow_credentials=True` 不再有通配源风险。
+- **备份**：加密失败改为删除明文 zip、sql 和半成品 `.enc`，标记 `last_success=false`，不再静默保留明文备份。
+- **移动入库**：商品行 `with_for_update()`，流水 `balance_after` 与提交后库存一致；新增 `request_id`/`X-Request-Id` 幂等，同键不同 payload 409。
+- **盘点**：提交带 `expected_stock`；锁行后逐项比对，盘点期间库存被 POS/采购/入库改动则整批 409 `AUDIT_STOCK_CONFLICT`，返回最新库存并让前端重新确认，不再直接覆盖。
+- **恢复快照**：前置快照生成后 `chmod 0600`，无 POSIX 权限时记录告警但不阻断。
+- **退款汇率**：优先原订单 `bcv_rate`，老订单无快照才取当前汇率；当前汇率不可用/陈旧时拒绝退款。
+- **验证**：`580 passed / 4 skipped`；新增 CORS、移动入库、备份加密失败、盘点库存冲突回归；本地后端重启后 `/api/health` 200。
+- **口径确认**：盘点=1B 冲突检测；CORS=2A 精确来源；退款=3B 仅 Bs/卡/Pago 原快照；备份=4A 永不留明文。
+
+## 2026-12-01（Copilot 审计第二轮收口）
+- **IGTF**：`TK_IGTF_RATE` 默认 3%；服务端只按 `cashUsd`（外币现金）部分重算，客户端 `igtf_amount` 只做一致性校验；前端改为只读自动计算，设置接口返回 `igtf_rate`。当前口径下 Bs/卡/移动支付不计，若银行卡实际扣美元需另行定义。
+- **严格模式**：`config_warnings()` 只返回弱 PIN/弱管理员密码等启动阻断项；JWT 本地/新生成密钥改为 `config_advisories()` 部署提示，严格模式不再因此拒绝启动；多实例仍要求显式 `TK_JWT_SECRET`。
+- **幂等**：新增 `operation_requests` 表与迁移 `9c1d2e3f4a5b`；盘点/批量出入库接受 `request_id` 或 `X-Request-Id`，同键同请求回放，同键不同请求 409；前端提交带稳定 ID。
+- **备份恢复**：数据库成功但 uploads 替换失败时返回 `success=true, partial=true, uploads_ok=false`，前端提示“部分成功”，不再报完整成功。
+- **打印降级**：新增 `frontend/e2e/pos-print-fallback.spec.js`，mock WebSocket 离线并验证 iframe 浏览器打印被调用；`pos-igtf` E2E 改为自动计算。
+- **验证**：`567 passed / 4 skipped`；前端 build 通过；`alembic heads` 单 head；本地 PG 已应用迁移，`/api/health` 200。
+
+## 2026-12-01（Copilot 审计复核修复）
+- **审计报表**：`report_center.actor_allowed()` 对 `section=="audit"` 只认 `super_admin`；普通 admin 不再能通过 `/api/reports/center/audit` 或 `section=all` 导出审计工作表。
+- **客户对账单 PII**：`/api/clients/{id}/statement` 与 `/statement-image` 改为要求 `clients:pii`；普通收银/财务无 PII 时 403。`statement-data` 仍可用，但已验证不含电话/RIF/地址。
+- **异常响应**：全局 500 与采购收货 500 不再回传 `str(e)`，只返回 `INTERNAL_ERROR`，细节进服务端日志。
+- **License**：删除重复的 `activate_document` 定义，恢复“激活正式 License 后作废试用”的逻辑。
+- **只读恢复**：License 到期只读期允许 `/api/auth/reset-admin`，避免账号与 License 双重锁死。
+- **打印调试**：移除 `usePosPrint` 的成功 `console.log`。
+- **验证**：`558 passed / 4 skipped`；前端 build 通过。
+
+## 2026-12-01（收款自适应、标签预设、superadmin 审计门禁）
+- **收款面板** `PosPaymentPanel` 的 `Total a cobrar` 按容器宽度逐级缩字号（ResizeObserver + 实测溢出），切换 USD/Bs 仍自适应；`Cobrar` 按钮改用新增的 `AppButton size="xl"`（48px 高、字号更大）。
+- **价格标签** `PartLabelModal` 支持竖版 `30×50 / 40×60 / 50×70` 三种预设，默认 `40×60`；80mm 热敏单张居中，A4 按预设自动排格（6×5 / 4×4 / 3×3）；条码 SVG 限制最大宽度，无条码时名称居中铺满标签。
+- **账号与审计** 创建 `superadmin` 管理员；本机 `admin` 角色降为 `admin`。`/api/audit-logs` 与 `/api/export/audit-logs` 改为 `require_super_admin`，普通 admin 和旧 `audit:view` 全部 403；前端 Auditoría 继续只按 `super_admin` 显示。
+- **忘记密码** `/api/auth/reset-admin` 新增可选 `username` / `new_password`，可在登录页指定管理员账号并用安全 PIN 重置；默认仍重置 `admin`。
+- **文档** 新增 `docs/COPILOT_FULL_AUDIT.md`（VS Code Copilot 全量审计手册）。
+- **验证** 后端回归、前端 build 与审计/重置专项测试通过。
+
+## 2026-12-01（权限第三刀：税控队列/文档、报价单下载、客户账本）
+- **税控** `/api/fiscal/pending-invoices`、`/api/fiscal/documents` 默认按 `Order.operator` 收口；`sales:history_all` / `fiscal:manage` 才看全店；无 `clients:pii` 时 `client_rif` 置空。补开票、待开票申请、文档重试都校验订单归属；串口探测改 `fiscal:manage`。
+- **报价单** `/api/quotations/download/{id}`、`/api/quotation/pdf/download`、`/api/quotation/image/download` 按订单/报价单 operator 校验；`sales:history_all` / `quotations:export` 才跨人。删除无单号时返回最新 PDF 的兜底；`mark-converted` 校验归属。
+- **客户账本** 客户对账单、账龄、未结清订单查询要求 `sales:history_all` / `financial:view` / `clients:manage`；客户导出要求 `clients:pii`；前端隐藏无权限入口并停止自动拉账龄。
+- **客户档案字段级脱敏** `GET /api/clients`、`/paginated`、`/{id}` 无 `clients:pii` 时电话/地址/RIF/备注置空，`search_words` 不下发；新增 `/api/clients/{id}/invoice-profile` 只给 POS 开票最小资料，前端选中客户后按需拉 RIF。
+- **脱敏后搜索** 新增 `/api/clients/lookup`：按名称/编号/店铺/电话/RIF 匹配，只回选客最小字段；客户列表与 POS 选客无 PII 时改走服务端搜索，保持按电话/RIF 找人便利。
+- **验证** 后端全量 **555 passed / 4 skipped**；前端 `npm run build` 通过；新增 `tests/test_fiscal_quotation_scope.py`。
+
+## 2026-11-30（权限第二刀：销售历史范围、客户 PII、退款、审计、Dashboard）
+- **销售历史** `GET /api/pos/orders` 与 `/paginated` 默认按 `order.operator == 当前账号` 过滤；`today_stats` 也按本人/全店收口。新增 `sales:history_all` 才返回全店；新增 `clients:pii` 才下发 `client_phone/client_rif/delivery_address/client_ref`，`clients:manage` 自动隐含 PII。逾期应收从 `pos:access` 改为 `fiado:pay` / `financial:view` / `sales:history_all`。
+- **退款** 前端 `PosView` 退款入口与后端 `POST /api/pos/orders/{id}/refund` 统一要求 `pos:refund`；refund 仍保留管理员密码红线，`pos:refund` 只表示“可发起”。
+- **审计** 查看 `/api/audit-logs`、导出 `/api/export/audit-logs`、报表中心 `audit` 统一为 `audit:view`；manager 由模板与迁移保留，不再出现“能导出不能看”。
+- **Dashboard** `reports/dashboard-summary` 与 `trend-7days` 要求 `financial:view`；`dashboard/stats` 对无财务权限账号剥离营业额字段但保留单量；Dashboard tab 按 `financial:view` 显示。
+- **前端** `can-view-sales-history` 改 computed；移动报表权限改 computed；Sidebar 展开旧总括权限。
+- **迁移** `e8f9a0b1c2d3_add_sales_audit_permissions.py` 给已有 manager 补 `sales:history_all` / `clients:pii` / `audit:view`，给 accountant 补 `sales:history_all` / `clients:pii`。
+- **验证** 后端全量 **550 passed / 4 skipped**；前端 `npm run build` 通过；`ui:check` 仅保留 `PartLabelModal.vue` 两处历史 `bg-white`。
+
+## 2026-11-30（权限第一刀：税控真假标识、fiscal 强制、权限码拆分）
+- **税控页面** `FiscalInvoiceView` 不再硬编码 `MODO MOCK`：按默认终端 `driver_key` 显示 `MOCK / FISCAL REAL / SIN TERMINAL`；真机必须额外勾选确认，未知终端禁止确认，真机确认框展示终端 code + fiscal serial。
+- **后端强制** `POST /api/pos/orders` 在 `fiscal_mode_enabled=true` 时默认拒绝 `INTERNAL_SALE`；只有显式拥有 `fiscal:internal_sale` 的店长可走内部单，收银员不能靠客户端传 `document_kind` 绕过税控。
+- **权限拆分** 新增 `fiscal:manage`（税控模式/终端探测/注册/设默认）、`fiscal:manual`（人工回填 FAILED/UNKNOWN）、`fiscal:internal_sale`（税控期内内部单）。`settings:manage` 不再自动附带税控配置，`users:manage` 不再自动附带人工补票；manager 模板保留三项，已有 manager 账号由迁移 `c6d7e8f9a0b1` 补齐。
+- **验证** 后端全量 **544 passed / 4 skipped**；前端 `npm run build` 通过。
+
+## 2026-11-30（FISCAL 资料：Aclas PP9 / PP9+ / PP9MX 型号分叉）
+- **关键纠正** Aclas 不是单一协议族。`PP9 / PP9+` 在委内瑞拉税控渠道属于 **The Factory HKA 家族**，Galac 兼容表把它们与 `HKA80`、`Bixolon 812`、`Dascom 1140` 并列；安装资料要求 Aclas/Bixolon 机型加载 `fpctrl.dll` + `tfhkaif.dll`。此前“Aclas 走自己私有协议、不能碰 HKA”的判断作废。
+- **PP9+ 规格** 80mm、150mm/s、203dpi、2000 个 Z、2GB 审计内存、16Mbit 工作内存、30 收银员、24 支付方式、3 税率 + 免税 + 感知税 + IGTF；USB Type-B、RJ11 RS232、RJ11 钱箱，集成 WiFi，蓝牙经外置 Dongle，13.8V 2.5A。SENIAT 依据 `SNAT/2018/0141`。
+- **PP9MX 分叉** 官方手册确认它是普通 80mm 热敏机：ESC/POS、RS232 + USB、8Mbit Flash、4KB 缓冲、钱箱口，**没有税控内存，不能开合法发票**。铭牌如果是 PP9MX，税控路线直接不成立。
+- **待确认** 新机铭牌具体是 `PP9`、`PP9+` 还是 `PP9MX`；PP9+ 的支付方式编号、flags 和固件版本仍需按 HKA V8.3 机型表核对。The Factory 新机型公开要求 flags `21=30、50=01、63=01`。
+- **文档** 已写入 `docs/FISCAL_PROTOCOLS.md` §3.8 和品牌矩阵；本轮不写代码、不接真机。
+
+## 2026-11-30（FISCAL 资料：HKA V8.3、SRP-350 双铭牌机、HKA 集成 DLL）
+- **新机识别** 照片确认同一机体两张铭牌：原厂 `BIXOLON SRP-350plusCOG`（S/N `HKMV8KA13030459`）与 The Factory HKA 税控铭牌（Modelo `SRP-350`，税控序列号 `8008032001`，SENIAT 注册号 `Z1B8032001`）。税控身份以 HKA 铭牌为准，不能拿原厂 S/N 当税控序列。
+- **接口** HKA SRP-350 手册确认 PC 通信是 RJ11 6P RS232，不是以太网；背面三口为 PC RS232 / Display RS232 / 钱箱。普通 RJ45 网线不可用，需要 RJ11→DB9 母串口线 + USB 转 RS232。串口参数 9600 / 8 / 偶校验 / 1，RTS/CTS。
+- **协议基线** 找到并采用《The Factory HKA Manual de Protocolos y Comandos V8.3（Venezuela，2017-03）》作为主基线；V8.3 明确支持 `HKA-80`、`SRP-350`、`SRP-812`、`HKA-112`，含 S1/S2/S2E/S21/S22/S23/S3/S4/S5/S8E/S8P/SV 与发票/贷项/借记/非税文档命令。HKA80 与 SRP-350 支付方式编号不同，不能互相套用。
+- **集成资料** 上传包补齐 `tfhkaif.dll`、`tfhkaif_rs232.dll`、`autoFI.exe`；`tfhkaif_rs232` 是串口版本，导出 `OpenPort/ClosePort/GetFpProperty/SetFpProperty/CheckDrawer`。`BemaFI32` 是 Bematech/Yanco，`WINFIS32` 是另一协议家族，`upgrade.rar` 的 `vmax3fpi` 是 VMAX 路径，均不作为 HKA 主驱动。`xFIinf.inf` 上传内容无效。
+- **文档** 以上细节已写入 `docs/FISCAL_PROTOCOLS.md`：新机身份、接口/线序、V8.3 基线、机型差异、DLL 清单、接机只读顺序。
+- **边界** 本轮只做资料收口，不写代码、不接真机。HKA80 仍受 `FUNCIONALIDAD LIMITADA` 限制；新机尚未做只读探测，不能宣称已可合法开票。
+
+## 2026-11-30（价格标签：80 mm + A4 双输出）
+- **标签模型** `PartLabelModal` 从「50×30 mm 固定零售价」重写为统一样板：支持 `Detal / Mayor / Especial` 三档价格、`USD / Bs / USD+Bs`、每商品份数、名称/条码/OEM/价格类型开关；`Mayor`、`Especial` 未配置时仍回退 `price`，不伪造价格。
+- **两种排版** `80 mm` 用单张 `80×30 mm` 页面、标签居中；`A4` 用 `3×8 / 50×30 mm` 标签纸，支持起始格留空、多页和批量。两者使用独立 HTML/`@page`，不复用全站打印 CSS。
+- **批量入口** `PartsView` 多选工具栏新增 `Etiquetas (n)`，直接进入 A4 批量；单商品详情 `Etiqueta` 默认进入 80 mm 单张。`BarcodeSvg` 新增 `fallbackFormat`，EAN13 不合法时标签可用 CODE128，不影响其他调用点。
+- **打印闭环** 标签改为独立 iframe 打印，不再依赖 `window.print()` 和全局 `visibility:hidden`，规避空白打印；80 mm 与 A4 分别固定页面尺寸。打印预览与真实输出同源。
+- **验证** 前端 `npm run build` 通过；Playwright 实测单商品 80 mm/A4 预览、两商品批量 A4、起始格和份数汇总；将打印 HTML 渲染为 PDF 复核：80 mm 页面 80×30 mm、A4 为 595×842 pt，标签按 50×30 mm 定位。提交 `9f63213`。
+- **边界** A4 当前固定 `3×8 / 50×30 mm`；其他标签纸规格需再做模板参数。80 mm 真机打印仍需现场确认驱动自定义纸张、左右偏移和标签间距，今天未做物理出纸验收。
+
+## 2026-11-30（POS/设置：关账权限、小票口径、汇率保存与多语言收口）
+- **Cierre 权限** 收银员可打开 Cierre，但关账需管理员密码或具备 `shift:manage` 的员工条码；后端 `POST /api/pos/cash-close/close` 从仅 `shift:manage` 改为 `shift:report || shift:manage`，无 `shift:manage` 时强制校验授权方式并写审计授权人。
+- **界面放大** POS 收款弹窗 `max-w` 1180→1280、总额字号提升到 `7xl`、金额输入到 `2xl`；POS 内 Cierre 同步放大；历史订单操作改为带文字的大按钮，移除“申请税票”入口。
+- **小票 Bs-only** 浏览器小票与 Print Agent 的 ESC/POS 小票删除 `TOTAL USD`，商品单价/行金额、Subtotal、IVA、TOTAL、Abonado、Saldo、Deuda、Vuelto 全部按 Bs；美元现金先按 BCV 折 Bs。
+- **打印反馈** POS 成功提示 1500ms→3000ms，结账遮罩 1500ms→900ms，`isSubmitting` 重置 1000ms→300ms；补打提示改 `Teleport` + `z-[300]`，不再被历史/预览弹窗遮挡；补打标签乱码 `ó` 改为 ASCII `COPIA / REIMPRESION`。
+- **汇率 500 修复** `SystemSettings.bcv_rate_updated_at` 由 SQLModel 的 `UTCDateTime` 改为显式 `DateTime`，与数据库 `timestamp without time zone` 对齐；`POST /api/settings/bcv-rate {"rate":950}` 由 500 恢复 200，`GET` 返回 `rate=950.0 / source=manual_override / stale=false`，无需迁移。
+- **设置页与首页** 系统设置税率/打印机/安全/版本改宽幅双栏，新增当前汇率、来源、更新时间、生效说明及打印机诊断/指南；首页右上角 BCV、语言、主题、账户、退出统一 40px 圆角控件并显示角色+用户名。
+- **输入框与多语言** `Formas de pago · arqueo` 去掉 wrapper + 全局 `input` 造成的双边框；补充三语词条并做静态审计，`$tv()`/`localize()` 字面量缺失为 0；中文菜单 `presupuestos` 改“报价平台”、`fiscal` 改“销售平台”。
+- **历史与模式** 销售/发票历史弹窗放大到 1280×720，新增净销售额、平均客单、退货金额/退货数、开票结构、商品行/件数，新增 `Hoy / Todo` 快捷筛选；`fiscal_mode_enabled=true` 时普通 POS 的 Detal/Mayor 切换改为仅 `!isFiscalCheckout` 隐藏，提交 `5e96107`。
+- **验证** 前端 build 通过；浏览器实测 Cierre 授权、单边框、放大收款面板、历史汇总、中文菜单、汇率保存 toast；后端 `curl` 验证汇率保存/读取。主提交 `141e48a`，模式修复 `5e96107`。
+- **边界** 未重跑后端全量测试与 Playwright E2E；汇率后续 UI 曾显示 980，以当前 DB/接口为准。
+
+## 2026-11-30（FISCAL HKA80：真机只读验收与开票限制）
+- **硬件** FISCAT HKA80（序列号 `1907022986`）经 USB 识别为 `GD32-CDC_ACM`，Mac 原生串口可读；`S1` 扩展状态解析通过。
+- **只读验收** TOS 终端探测成功，读取到机器状态、税控模式、注册号、最后发票号 `00031886`；X 报告可正常打印和读取。未发送开票命令，未打 Z。
+- **开票限制** 该退役机对开票/收银员/训练模式命令返回 `NAK`，X 报告显示 `FUNCIONALIDAD LIMITADA`；因此真实开票链路仍未验收。机器同时存在长期未上传 SENIAT 记录（报告显示 672/681 天），WiFi/上传未打通。
+- **业务口径** `FiscalService` 已接入 HKA80 驱动（S1/X），真实开票按 `SENDING → ISSUED / FAILED / UNKNOWN` 状态机；Mock 仍为默认终端。贷记单、作废、补打和 Z 尚未实现或未验证，不能作为营业级税控使用。
+- **文档** 协议细节、帧结构、状态位和真机限制已同步到 `docs/FISCAL_PROTOCOLS.md`；本条只记录今天的验收进度，不重复协议内容。
+- **待办** 新机器重复配置前先补“真机开票硬开关”，避免界面写死 MOCK 时误发真实税票；再按“探测 → 登记 → 测试出票 → SENIAT → 退货/作废/补打”顺序验收。
+
+## 2026-11-30（POS：收银验收修复）
+- **收款** 修复默认刷卡占位金额与手工现金叠加：用户在现金 USD、现金 Bs、Pago Móvil 或按 `Espacio` 补全金额时，若刷卡金额仍是开场占位值且未被手工改过，自动清零，避免“刷卡全额 + 现金找零”的重复收款；用户手工改过刷卡金额后按真实混合支付保留，不误清。`Espacio` 补全按销售总额计算，不使用被占位刷卡抵消后的 0 应收。
+- **清理** 移除 `WholesaleOrderView` 已不再使用的旧商品搜索状态和处理函数。
+- **前端门禁** 修正 `PayrollParametersView` 两处百分比/倍数手写 `toFixed(2)`，`npm run ui:check` 全绿。
+- **验证** 前端 build 通过；后端全量 **530 passed / 4 skipped**。隔离库验证：Fiscal 现金 $20 收款 `cashUsd=20, cardPos=0, change=0`；Detal 两行商品扫码、`↑` 选行、`+` 改数量后现金 $60 收款正确；快捷 `$25` 清空刷卡占位并显示找零 $5；手工刷卡 Bs 9285.45 + 现金 $10 的混合支付保留两个渠道，合计应收 $20。
+- **待决** 实测 `/api/quotations` 只返回 `QuotationRecord`，POS/Facturación 税控单不会出现在 Presupuestos（Cotizaciones）列表；这与“Facturación 单要出现在 Presupuestos、Presupuestos 单不能出现在 Facturación”的业务口径不一致，需确认“Presupuestos”指 Cotizaciones 模块还是 Detal/Mayor 经营视图后再改。
+
+## 2026-11-30（POS：独立扫码条 + 键盘选行）
+- **扫码入口** 新增三页共用的 `PosScanBar`：Detal、Facturación（复用 `PosView`）、Mayor（`WholesaleOrderView`）都在购物车上方使用同一条独立扫码框，不再每行一个条码输入；扫码框常驻焦点，下一次扫码不会落进数量框。
+- **购物车** `PosCartTable` 去掉自动追加的空白扫码行，只显示已加购商品；清空行/清空整车直接删行，不再留空白。选中行改为左侧强调条 + 11% 主色底，并自动滚入可视区。
+- **键盘** 扫码框为空时，`↑↓` 选中已扫码商品（不循环、首尾夹紧），`+/-` 直接改选中行数量，扫码框内容保持为空；框内有内容时 `↑↓` 走搜索结果、`Enter` 加购，不影响手工搜索。搜索加购、同码累加、未知码报错仍保留。
+- **边界** 数量框内仍按原生键盘编辑；`Ctrl/Cmd/Alt + +/-` 不拦截，避免影响浏览器缩放等系统快捷键。
+- **验证** 前端 build 通过；隔离库 Playwright 验证 Detal、Facturación、Mayor 三页：初始无空白扫码行、扫码后焦点回扫码框、同码累加、`↑` 选中上一行、`+` 将选中行数量 1→2、`-` 回到 1、未知码红色报错、F9 从扫码框直接打开收款并聚焦现金。
+
+## 2026-11-30（POS：超市高频扫码收银）
+- **扫码输入** 保留购物车空行条码框为主入口；新增全局键盘楔形捕获，焦点停在按钮/空白区时也能完成扫码，扫码枪不再要求收银员先点回输入框。焦点在数量、价格、描述等可编辑框时不拦截，避免破坏手工输入；弹窗打开或结算提交中不捕获。
+- **本地索引** 用 `partsList` 建条码/OEM 精确索引，扫码不上网络；同 SKU 连续扫码继续合并数量，不新增行。未知条码直接显示“Código no encontrado”，不进入描述框。
+- **反馈** 购物车上方新增 36px 扫码反馈条：成功显示最近条码、商品名和累加数量，失败显示红色原因；配套 WebAudio 短提示音（成功/失败/重复），无音频设备时静默，不阻塞扫码。扫码加购、库存不足、重复商品和未找到条码统一走同一套反馈。
+- **快速收款** 收款面板打开后默认聚焦 `Efectivo USD`；新增 `Exacto / 常用面额` 快捷条，按应收总额给出 5 个现金面额，点击即填入现金并清零旧的默认刷卡占位金额，随后自动聚焦现金输入。金额输入框支持 `Enter` 在已收足时直接提交收款，仍保留 `Ctrl+Enter`。
+- **验证** 前端 build 通过；隔离库 Playwright 验证：空行扫码加购、焦点在 DETAL 按钮时全局扫码仍可加购、同码二次扫码数量变 2、未知码显示红色错误、F9 打开后默认现金 USD、快捷面额 $25 填入并显示找零 $5、按 Enter 提交显示“Venta registrada”。后端全量 **530 passed / 4 skipped**。
+- **边界** 本轮不做称重条码/电子秤、离线扫码队列和连续扫码并发队列；混合支付中存在刷卡/Pago Móvil 时快捷现金条按剩余应收计算，不再用销售总额。
+
+## 2026-11-30（POS：Facturación 台账隔离）
+- **数据** `Order` 新增 `sales_channel`（`detal / mayor / fiscal`），与 `sale_mode` 解耦：税控单继续保持零售价格与库存口径，但历史/Cierre 可按操作台归属；迁移 `b5a6c7d8e9f0`，回填历史 `FISCAL_INVOICE → fiscal`、`sale_mode=mayor → mayor`，其余 `detal`。
+- **写入** 税控正单强制 `sales_channel=fiscal`；Detal/Mayor 按入口写自己的渠道，不传时由 `document_kind / sale_mode` 推导。
+- **历史** Facturación 只查 `fiscal`；Detal 与 Mayor 历史分别查自己的渠道并显式带 `fiscal`，所以两处都能看到税控单。桌面历史沿用原有列表样式，不新增另一套组件。
+- **Cierre** 只有一套共享钱箱、一次实际关账。新增只读 `Facturación / Detal / Mayor / Total` 四个小计：前三者各看自己的销售、已收和退款，`Total` 汇总全部；实盘录入和“Cerrar caja”仍只在 `Total` 执行，避免与共享钱箱实盘冲突。
+- **验证** 新增 `tests/test_sales_channel.py`：税控单写 `fiscal` 而 `sale_mode` 保持 `detal`；Facturación 历史不含 Detal/Mayor；Detal/Mayor 历史都包含 fiscal；Cierre 三个模块小计不重叠、`Total` 等于三者之和。后端全量 **530 passed / 4 skipped**；前端 build 通过；隔离库 Playwright 验证 Facturación 历史仅 1 张税控单、Cierre 显示 `Facturación $20 / Detal $0 / Mayor $0 / Total $20`。
+- **边界** 没有独立钱箱；因此 Facturación 不做独立实盘/独立关账。内部单后补开税控正单不改写 `sales_channel`，仍按原销售入口归属，避免历史重分类。
+
+## 2026-11-30（POS：历史列表显示退款净额）
+- **展示** 桌面销售历史和移动端销售列表的订单主金额改为“原单金额 - 累计已退金额”；部分退款同时显示 `Bruto` 原额和 `Devuelto` 已退金额，避免列表继续用毛额造成误解。
+- **配套** 欠款/余额同步扣除累计退款欠款；桌面历史顶部 `Facturado` 按净额汇总；移动端详情显示 `Bruto / Total USD / Devuelto` 三段，`Total Bs` 按净额比例折算。
+- **验证** 前端 build 通过；隔离库 Playwright 在 1280px 桌面历史与 390px 移动销售列表均验证：原单 $100、已退 $60 时主金额显示 $40，并显示 `Devuelto $60.00`。
+
+## 2026-11-30（POS：部分退货按行/数量闭环）
+- **数据** `OrderItem` 增加 `refunded_quantity / refunded_base_quantity / refunded_amount_usd` 累计已退；新增 `OrderRefundLine` 记录每次退款的行、数量、base 数量和金额；`OrderRefundRecord.order_id` 由唯一索引改为普通索引，支持一单多次退款；迁移 `e0f1a2b3c4d5`。
+- **接口** 退款请求新增可选 `items: [{order_item_id, quantity}]`；不传仍按整单剩余全退，兼容旧客户端。返回增加 `refund_amount_usd / order_status / refund_status`（`FULL` / `PARTIAL`）。
+- **金额与欠款** 行金额按“折后净额 + 税 + 按行净额分摊的 IGTF”计算；部分数量按行剩余比例折算，最后一行补齐分币差。欠款优先冲减，只有超出欠款的部分才记为实际退现，Cierre 只扣真正退出去的钱。
+- **状态** 部分退款订单保持 `COMPLETED`，剩余金额归零才置 `REFUNDED`；应收逾期、账龄、客户回款核销均按累计退款欠款扣减，历史弹窗用 `refund_status=PARTIAL` 显示“Parcialmente devuelto”，不引入新订单状态。
+- **前端** 退款弹窗增加退货商品行：复选框、可退数量、数量输入、行金额、全选/取消全选、实时退款总额；没有选中行时禁用确认。
+- **验证** 新增两段式部分退款、部分退款赊账欠款优先、逾期应收扣减测试；后端全量 **528 passed / 4 skipped**；前端 build 通过；隔离库 `e0f1a2b3c4d5` 用 Playwright 实际提交两次部分退款，剩余归零后订单 `REFUNDED`、三条退款记录合计原单金额；历史弹窗显示部分退货徽章。
+- **边界** 部分退款订单的销售报表仍按原单毛额计入，退款通过退款记录/Cierre/应收单独体现；“按原支付比例退现金”未采用，当前统一为欠款优先冲减。
+
+## 2026-11-30（POS：退款实际渠道闭环）
+- **新增** `OrderRefundRecord.refund_method / refund_reference / refund_bcv_rate`，Alembic `f9a0b1c2d3e4`；旧记录为空时仍按原订单渠道兜底。
+- **行为** 退款弹窗选择实际出款渠道（现金 USD / 现金 Bs / 刷卡 / Pago Móvil），非管理员仍需管理员密码；Cierre 按实际渠道扣钱箱，不再把赊账退款一律记到 `cashUsd`。
+- **验证** 后端全量 526 passed / 4 skipped；前端 build 通过；隔离库 UI 验证收银员可见历史、退款弹窗含渠道与管理员密码。
+- **边界** 仍是整单退款；部分退货、挂单库存预占、电子支付收单对账与外部回款账本同步未在本轮处理。
+
+## 2026-11-29（Nómina：章节收尾）
+- **状态** 定为 `DEV COMPLETE — PROD PENDING`：开发阶段功能闭环并冻结，不再新增工资功能；生产发薪/申报未签收。
+- **收尾依据** 转账试跑 18/18 PASS、全现金试跑 16/16 PASS、后端全量 524 passed / 4 skipped、前端 build 通过、Alembic HEAD `d3e4f5a6b7c8`。
+- **边界** 公司 IVSS/LOPCYMAT/ISLR 口径、真实员工 cutover、银行模板（仅转账需要）、物理打印/签收仍未覆盖；这些转入“生产接入”章节。
+- **收尾说明** 新增 `docs/payroll_chapter_close.md`，记录已收尾范围、生产门槛、冻结规则和下一章节入口。
+
+## 2026-11-29（Nómina：全现金发薪试跑）
+- **场景** 开发阶段无真实员工数据，按最接近委内瑞拉门店现金发薪的合成基线跑：5 名员工、2026-11-01→21、BCV 100、全部 `CASH_BS / CASH_USD`，不使用银行 TXT。
+- **链路** 建期 → 审批/成本过账 → A4/80mm 工资条 → 开箱（期初现金刚好覆盖工资）→ 逐人现金付款 → 全员 `PAID` → 班次工资汇总 → 钱箱应付余额 0 → 关箱差异 0。
+- **结果** 16/16 PASS：净额 VES 9,545.71、USD 56.00（折合 USD 151.46）；A4/80mm 各 5 份；发放审计 10 条；银行导出 0 条；付款流水 7 条，全部 `affects_cash=True` 且归属同一班次。
+- **产物** 报告 `docs/payroll_cash_dry_run.md` + JSON `docs/payroll_cash_dry_run.json`；样张在 `/tmp/payroll_cash_dry_run_2026-11-29/`；隔离库 `tos_payroll_dryrun_cash_20261129`。
+- **边界** 仍是合成员工和假设口径：IVSS 风险 II 9%、LOPCYMAT 默认 0、ISLR 不代扣、Cestacicket/美元奖金按非工资；不是生产申报数据。
+
+## 2026-11-29（Nómina：隔离 PostgreSQL 生产前试跑）
+- **新增** `scripts/payroll_dry_run.py`：只允许库名含 `dryrun` 的 PostgreSQL 库运行；默认拒绝已有员工，`--reset` 才清空 dryrun 库；不碰开发/生产库。
+- **链路** 5 名 DEMO 员工 → 建期 2026-11-01→21 → 审批/成本过账 → 每人 A4 + 80mm 工资条 → VES/USD 银行 TXT → 部分付款 → 反转 → 全员付清 → 反转退回 APPROVED → 补付重新 PAID。
+- **结果** 18/18 检查通过：净额 VES 9,545.71、USD 56.00；VES TXT 5 笔合计 9,545.71；USD TXT 2 笔合计 56.00；A4/80mm 各 5 份工资条、80mm 宽度 80.00mm；发放审计 10 条、银行导出审计 2 条、付款流水 9 条（2 条反转）。
+- **产物** 报告 `docs/payroll_dry_run.md` + JSON `docs/payroll_dry_run.json`；样张与 TXT 在 `/tmp/payroll_dry_run_2026-11-29/`；隔离库 `tos_payroll_dryrun_20261129`。
+- **边界** 仍是 DEMO 合成员工，不是真实申报数据；真实银行模板、公司 IVSS/LOPCYMAT/ISLR 口径、真实员工 cutover 和物理打印机未覆盖。
+
+## 2026-11-29（Nómina：80mm 工资条 + 银行付款 TXT）
+- **新增** `build_payroll_slip_80mm_pdf()`：80mm 窄版单份工资条，页面高度随组件数自适应；`ASIGNACIONES / DEDUCCIONES / NETO A PAGAR` 分行打印，双币分别显示 `Bs` 与 `$`；组件过多时增高纸张，不截断；不计算 ISLR，LOPCYMAT 仅在配置费率时计入。
+- **新增 API** `GET /api/payroll/periods/{period_id}/items/{item_id}/payslip80`：返回 `recibo80_{工号}_{period_start}.pdf`，`X-Payslip-Template: 80MM_V1`；复用 `payroll_payslip_issue` 记录发放副本号、操作员和 SHA256。
+- **新增银行 TXT** `app/services/payroll_bank.py`：通用分号格式 `TOSERP;NOMINA_VE;V1`，含公司、期间、币种、笔数、合计、`OMITIDOS`、固定列头和逐笔 `DETALLE`；金额来自 `net_ves / net_usd`，只导出 `payment_method` 为转账类且银行账号非空的员工，现金员工自动跳过并计入 `OMITIDOS`。
+- **新增 API** `GET /api/payroll/periods/{period_id}/bank-txt?currency=VES|USD`：仅允许 `APPROVED / PAID` 期间；返回 `X-Bank-Txt-SHA256 / Count / Skipped / Total`。新增 `PayrollBankExport` 审计表（迁移 `d3e4f5a6b7c8`），记录币种、文件名、笔数、合计、操作员和时间；新增 `GET /bank-exports` 查询历史。
+- **前端** 期间工具栏增加 `TXT Bs`、有美元净额时显示 `TXT USD`；员工姓名下增加 `Recibo 80mm`；下载 toast 显示笔数，跳过无银行资料时显示 `omitidos` 警告。
+- **验证** 新增 `tests/test_payroll_80mm_bank.py` 9 项（80mm 宽度/内容/审计、外币净额、20 条组件不截断、VES 合计对平、USD 仅美元行、缺银行资料拒绝、草稿期拒绝、非法币种拒绝、A4/80mm 副本号相互独立）；隔离 SQLite Playwright 实际点击下载 `recibo80_DEMO-001_2026-11-01.pdf` 与 `nomina_2026-11-01_2026-11-21_ves.txt`，再下载美元 `nomina_2026-10-01_2026-10-21_usd.txt`；TXT 的 `TOTAL` 与 `DETALLE` 求和一致。全量 **524 passed / 4 skipped**，前端 build 通过；Alembic HEAD `d3e4f5a6b7c8`，迁移总数 68。
+- **边界** 当前 TXT 是通用格式，不是某一家银行的固定宽度/校验位格式；正式接入银行前需按目标银行模板替换 renderer，账号校验位和批次头尾仍需银行确认。
+
+## 2026-11-29（Nómina：全量情景模拟，不依赖公司档案）
+- **引擎新增可选情景参数** `PayrollParameters.pension_min_base_ves` 与 `lopcymat_employer_rate`，默认均为 `0`，不改变现有工资结果；只有显式传入或 `LOPCYMAT_ENABLED` 开启时才影响成本。
+- **LOPCYMAT** 进入 `PayrollResult.lopcymat_employer_ves` 与 `employer_cost_ves`；`payroll_bridge.py` 在费率大于 0 时写 `LOPCYMAT_PAT` 组件和明细。默认未启用，工资条仍标注“未计算”。
+- **养老金最低基数** 用 `max(工资+非工资奖金, pension_min_base_ves × monthly_factor)`；默认 0 时与旧结果完全一致。快照新增 `pension_base_raw_ves / pension_floor_ves / lopcymat_base_ves`。
+- **参数装配** `build_engine_parameters()` 支持 `PENSION_MIN_BASE_VES` 与 `LOPCYMAT_ENABLED`（后者开启后才读取 `LOPCYMAT_REFERENCE_RATE`），不新增迁移、不改变种子条数。
+- **合成矩阵** 新增 `scripts/simulate_payroll_ve.py`，跑 4 个企业画像（Riesgo II/IV/V、Riesgo V + 240 USD 养老金 piso）× 5 类员工 × 2 个期间，共 **40 个情景**；输出 `docs/payroll_ve_simulation.md`。
+- **ISLR** 仅按 Tarifa 1 做年化压力估算，写入报告并明确标注“不含 AR-I、不是正式代扣”；未进入生产默认。
+- **验证** 新增 `tests/test_payroll_ve_scenarios.py` 8 项（9/10/11% IVSS、LOPCYMAT、养老金 piso、工资/非工资奖金差异、参数装配开关、建期写 LOPCYMAT 组件/明细）；矩阵断言全部通过；后端全量 **515 passed / 4 skipped**，前端 build 通过。
+
+## 2026-11-29（Nómina：工资条发放审计 + 多组件不截断）
+- **新增迁移** `b0c1d2e3f4a5`：新建 `payroll_payslip_issue`，记录每次工资条下载的 `period_id / item_id / employee_id / employee_code / doc_no / copy_no / issued_at / issued_by / pdf_sha256 / template_version`；Alembic HEAD 推进到 `b0c1d2e3f4a5`，迁移总数 67。
+- **发放/补打审计** `GET /items/{item_id}/payslip` 每次下载写一条 issue，返回 `X-Payslip-Copy / X-Payslip-Doc-No / X-Payslip-SHA256`；同员工重复下载依次为副本 1、2、3…，SHA256 用于核对交付文件。
+- **新增查询** `GET /api/payroll/periods/{id}/items/{item_id}/payslip/issues`，按副本号倒序返回发放历史。
+- **不截断** 工资条组件 14 条以内仍是一页上下两份；超过 14 条自动改为原件、副本各一页（2 页），全部组件按行高自适应打印，不再 `entries[:14]` 静默丢项。
+- **前端** `Recibo A4` 移到员工姓名下方避免 1280 宽横向滚动藏按钮；新增 `Recibos` 发放历史弹窗（副本号/时间/单号/操作员/SHA256 前 12 位），下载 toast 显示 `#副本号`。
+- **验证** `tests/test_payroll_payslip.py` 增至 5 项（A4 两份、未知员工、多组件 2 页不截断、外币折算、发放审计副本号/SHA）；隔离 SQLite Playwright 实际点击 `Recibo A4` 成功下载 `recibo_DEMO-001_2026-11-01.pdf`，再打开 `Recibos` 看到副本 #1、操作员 admin、SHA `9357db4ae244…`。全量 **507 passed / 4 skipped**，前端 build 通过。
+
+## 2026-11-29（Nómina：A4 工资条一式两份）
+- **新增** `build_payroll_slip_pdf()`：单员工 A4 一页，纵向上下两份相同 `RECIBO DE PAGO`，中间虚线 `LÍNEA DE CORTE`；上份 `ORIGINAL — TRABAJADOR`，下份 `COPIA — EMPRESA`。
+- **内容** 公司名/RIF/地址、单号 `REC-{period_id}-{item_id}`、员工姓名与工号、期间、签发时间、收入/扣款 5 列（Concepto / Asig. Bs / Asig. USD / Ded. Bs / Ded. USD）、双币合计、NETO、雇主缴费提示、付款状态与方式、员工/公司签字线、ISLR/LOPCYMAT 未计算提示、操作员与 BCV。
+- **新增 API** `GET /api/payroll/periods/{period_id}/items/{item_id}/payslip`，返回 `recibo_{工号}_{period_start}.pdf`；期间级 `/periods/{id}/pdf` 仍是全员工资台账，二者不混用。
+- **前端** Pago 列增加 `Recibo A4` 按钮，逐人下载；已付/部分付款/未付行都可生成。
+- **修复** 非工资外币奖金在不足月期间按 `monthly_factor` 折算后，组件 `amount_ves` 之前仍取月额，导致工资条外币收入、USD 净额与养老金基数看起来不一致；现统一用期间折算额，`amount_original` 保留月额。新增断言 `DEMO-009` 21 天期间 `BONO_EXTRANJERO` 组件 135.48 USD / 13,548.00 Bs。
+- **验证** 新增 `tests/test_payroll_payslip.py` 3 项（A4 PDF/一页/文件名、未知员工 404、不足月外币奖金折算一致性）；实际渲染 Ana 单币与 Daniela 双币工资条，两份不重叠、裁切线居中、净额与合计可对平。
+
+## 2026-11-29（Nómina P3：工资期逐人付款反转）
+- **新增迁移** `a9b0c1d2e3f4`：`payroll_payment` 增加 `reversed_at / reversed_by / reversal_reason`，状态新增 `REVERSED`；Alembic HEAD 推进到 `a9b0c1d2e3f4`。
+- **新增 API** `POST /api/payroll/periods/{id}/items/{item_id}/payments/{payment_id}/reverse`：原因必填；只允许本人员工下 `ACTIVE` 流水；同一流水不可重复反转；付款流水保留审计信息，不删除。
+- **余额重算** 不再做减法，而是按全部 `ACTIVE` 流水重算 `paid_ves / paid_usd / paid_amount`；VE 双币分别求和，避免混合汇率或跨币种把历史付款冲错；无有效流水时清空 `paid_at / paid_by / payment_reference`。
+- **期间回退** 任意一笔反转后若不再全员付清，`PAID` 自动退回 `APPROVED` 并清空 `paid_at`，可继续补付；全员仍付清时保持 `PAID`。
+- **现金口径** 工资付款创建时**不写** `CashMovement`，班次与日结直接按 `PayrollPayment.status == ACTIVE` 统计；因此反转只把流水置 `REVERSED`，自动退出班次现金渠道和日结，不额外补 `CASH_IN`，避免与既有汇总重复计数。
+- **前端** Pago 列增加 `Pagos` 入口、付款流水弹窗（日期/金额/方式/参考/状态/原因）、`Reversar` 原因弹窗；已付行也能查看历史，部分付款行保留 `Registrar pago`。
+- **验证** 新增 `tests/test_payroll_payment_reversal.py` 3 项（部分付款反转与补付、现金付款反转退出班次汇总、VE 双币 USD 付款反转）；隔离 SQLite 实际 UI 走通“Pagos → Reversar → 原因 → 确认 → Pendiente / Saldo 恢复”。后端全量 **502 passed / 4 skipped**，前端 build 通过。
+- **仍未做** 已 APPLIED/PARTIAL 预支的反向冲回、80mm 工资条、银行 TXT、ISLR/LOPCYMAT。
+
+## 2026-11-29（Nómina P3 收口：预支作废 + 现金冲回）
+- **新增迁移** `f8a9b0c1d2e3`：`payroll_advance` 增加 `voided_at / voided_by / void_reason`，Alembic HEAD 推进到 `f8a9b0c1d2e3`；序列化补三个审计字段。
+- **新增 API** `POST /api/payroll/advances/{id}/void`：必须填原因；已作废不可重复；`deducted_amount > 0` 一律拒绝，避免作废已被工资期抵扣的预支；只允许未抵扣的 `OPEN` 预支。
+- **现金冲回** 现金预支作废要求当前用户有打开班次，校验 `shift_id` 归属，并写 `CashMovement(CASH_IN)`，参考号 `REV ANTICIPO <工号> #<id>`；转账预支只改状态，不动现金箱。
+- **前端** Anticipos 表格增加行级 `Anular`、作废原因弹窗和现金提示；状态筛选增加 `Anulados`，作废后在“Todos”可见状态、原因和审计人。
+- **验证** `tests/test_payroll_advances.py` 追加 3 项（手工预支作废/重复拦截、已抵扣拒绝、现金预支写 `CASH_IN`），文件 8 项通过；隔离 SQLite 实际 UI 走通“Anular → 原因 → 确认 → 状态 VOID”。后端全量 **499 passed / 4 skipped**，前端 build 通过。
+- **取代** 上一版 P3 条目中的“未做：预支作废与现金冲回”。
+- **仍未做** 已 APPLIED/PARTIAL 预支的反向冲回（需同时反写 `PayrollItem` / `PayrollAdvanceApplication`）、工资期逐人付款流水作废、80mm 工资条、银行 TXT、ISLR/LOPCYMAT。
+
+## 2026-11-29（Nómina P3：离职结算付款 / 作废）
+- **新增** `PayrollSettlementPayment` 与迁移 `c5d6e7f8a9b0`、`d6e7f8a9b0c1`：离职结算支持 VES/USD 分次付款、BCV 折算、付款方式、参考号、现金班次；新增 `paid_ves/paid_usd/paid_equiv_ves`、`paid_at/paid_by`、`void_reason/voided_by/voided_at`。
+- **新增 API** `GET/POST /api/payroll/settlements/{id}/payments`、`POST /api/payroll/settlements/{id}/payment`、`POST /api/payroll/settlements/{id}/void`：只允许已确认结算付款；USD 付款保留 6 位小数；现金付款必须开箱并写 `CashMovement(CASH_OUT)`；未付清保持 `CONFIRMED`，付清转 `PAID`；有付款流水的结算禁止直接作废。
+- **前端** Liquidación 页面增加 `Pagar` / `Pagos` / `Anular`：付款弹窗显示总额/已付/余额，支持 VES/USD、转账/现金/Zelle/USDT；付款流水可逐笔查看并填写原因反查；列表演示已付与余额，表格在 1280 宽下不再横向溢出。
+- **付款反转** 新增 `POST /api/payroll/settlements/{id}/payments/{payment_id}/reverse` 与迁移 `e7f8a9b0c1d2`：只允许反转 ACTIVE 流水；VES/USD 分别冲回，`paid_equiv_ves` 按每条流水的实付等值重算，付清转回 `CONFIRMED`；现金反转要求开箱并写 `CashMovement(CASH_IN)`；同一流水不可重复反转。
+- **验证** P2/P3 结算测试共 11 项（分期付款、USD BCV 折算、现金出款、草稿确认、未付作废、已付禁止作废、部分反转、USD 全额反转、现金反转）；实际隔离 UI 走通“新建→确认→付款→查看 Pagos→Reversar→余额恢复”；后端全量 **496 passed / 4 skipped**，前端 build 通过。
+- **未做** 离职付款退款出账规则、预支作废与现金冲回、80mm 工资条、银行 TXT、ISLR/LOPCYMAT。
+
+## 2026-11-29（Nómina P2：prestaciones 台账 + 离职结算）
+- **新增** `PayrollBenefitLedger` / `PayrollSettlement` 与迁移 `b4c5d6e7f8a9`：prestaciones 按员工+季度唯一，记录 15 天 integral daily、金额和 `ACCRUED/PAID/CANCELLED`；离职结算保存完整的假期、bono、utilidades、prestaciones 台账/法定比较、预支和其他扣减，状态 `DRAFT/CONFIRMED/PAID/VOID`，并落 `calculation_snapshot_json`。
+- **新增** `app/services/payroll_benefits.py`：年度福利参考额（vacaciones/bono/utilidades 用 salario normal diario）、季度 15 天 prestaciones 计提（integral daily）、离职 preview/save（prestaciones 取台账与 30 天/年孰高，扣未结预支，USD 预支按 BCV 折算），参数一律从当前 ACTIVE 版本装配。
+- **新增 API** `GET /api/payroll/benefits`、`GET /api/payroll/benefits/ledger`、`POST /api/payroll/benefits/prestaciones`、`GET /api/payroll/settlements`、`POST /api/payroll/settlements/preview`、`POST /api/payroll/settlements`、`POST /api/payroll/settlements/{id}/confirm`。
+- **前端** 新增 “Prestaciones” 与 “Liquidación” 两个 tab：福利汇总/季度计提、离职预览/保存/确认；明确提示不计算 ISLR、LOPCYMAT、不当解雇赔偿和利息。
+- **验证** 新增 `tests/test_payroll_benefits.py` 4 项（normal daily 口径、季度幂等、台账 vs 法定孰高+预支扣减、草稿保存/列表/确认）；后端全量 **489 passed / 4 skipped**，前端 build 通过。
+- **未做** 离职付款/作废、结算冲回台账、vacaciones fraccionadas 单独口径、遣散费/通知期、利息、ISLR/LOPCYMAT。
+
+## 2026-11-29（Nómina P1：预支/POS 借支 + 现金出款 + 工资期抵扣）
+- **新增** `PayrollAdvance` / `PayrollAdvanceApplication` 与迁移 `a3b4c5d6e7f8`：预支按原币登记，记录 BCV 双币折算、已抵扣、状态 `OPEN/PARTIAL/APPLIED`、来源 `MANUAL/POS_CASH`、付款方式、班次与 `affects_cash`；每次工资期抵扣写独立 application 流水。
+- **新增** `GET/POST /api/payroll/advances`：列表支持 `status=OPEN`（含 PARTIAL）与员工过滤；创建支持 VES/USD，USD 必须能取得 BCV；`CASH_USD/CASH_BS` 强制要求当前打开班次，并写 `CashMovement(CASH_OUT)`，银行/转账不动现金箱。
+- **工资期抵扣** `app/services/payroll_advances.py`：只扣同币种 `net_ves` / `net_usd`，不改毛额、法定扣款基数和雇主成本；逐笔写 `ANTICIPO_{id}` component、`ANTICIPO` detail 和 application；支持跨期分次扣完。
+- **接口/序列化**：建期时调用 `apply_advances_to_item()`；`PayrollItem` 输出 `advance_deduction_ves/usd`；前端新增 “Anticipos” tab、台账/汇总/新建弹窗和工资明细预支提示。
+- **A4 工资单**：`build_payroll_pdf()` 对 `VE_LEGAL` 改用 9 列版式（Base/Bono/Ded./Anticipo/Neto Bs/Neto USD/Costo Bs/Pago），合计区增加 Anticipos Bs/USD 与 BCV 行；备注明确“不计算 ISLR/LOPCYMAT”，并说明预支不改变 IVSS/RPE/FAOV 基数。
+- **验证**：新增 5 项预支集成测试（VES 抵扣、USD 抵扣、超额跨期 PARTIAL、现金出款/无班次拒绝、PDF 双币/预支/未税提示）；后端全量 **485 passed / 4 skipped**，前端 build 通过。
+- **未做**：预支作废与现金冲回、每期抵扣上限/最低净额、跨币种抵扣、80mm 工资条与银行 TXT。
+
+## 2026-11-29（税控：PNP 协议基座 + 现场工具箱 + 客户信息表）
+- **新增** `docs/FISCAL_PNP_PROTOCOL.md`：DESARROLLOS PNP《Protocolo de Comunicación Fiscal V5.4》压缩基座（帧、`0x12` 续传、状态位与独立状态码 `00–14`、9 个命令字段、`0x40` 九字段、错误码摘录、Z 规则、与 RIGAZSA 的 5 个冲突点）；明确标注“PNP 标准答案，非 RIGAZSA 官方手册，`[待验]` 不作为事实”。
+- **修正** `docs/FISCAL_RIGAZSA.md` §10：§10.4 `0x40` 改为“被退发票号 + 客户名/RIF/机器序列 + 日期/时间 + 类型”、`0x45` 补 PNP 的 `A/B/T/U`；§10.5 整表重写（第 3 槽 = 被退发票号，5/7/9 = 客户名/RIF/机器序列，11/13 = 日期/时间，16/17 未用）；§10.6 改为 IGTF 双路径并存（官方 `0x45` `B`/`U` + 外币金额 vs DLL `0x44` 分类 `I`）；§10.7 改为序号 `0x1F` vs `0x20`、日期 `AAMMDD`、`0x44` 无手册、`0x45` 是否支持 `B/U`。
+- **修正** `docs/FISCAL_UNDERSTANDING.md`：HKA80 串口定为 `9600 8E1`（来源官方 Python SDK `Tfhka.py`），§5 待验清单去掉 parity；关系一节补 PNP 文档。
+- **新增** `docs/FISCAL_CONTRACT.md` 附录 A“双打印机契约”：热敏（spooler/ESC-POS/单向）与税控（独占 COM/帧协议/有状态）并存，八条硬约束（税控机不得注册为打印机、法定重打只能由机器出、关单前纸面不得出现 fiscal 号、纸上有字≠发票成立、通道隔离与超时、不用从机打印口、端口不写死、缺纸归属）、纸面文案表、四条验收。
+- **新增** `docs/FISCAL_CUSTOMER_INTAKE.md`：阶段 0 客户/机器信息表（客户与主体、机器身份、历史锚点、授权号段、测试授权、运营窗口、现场条件、内部登记）+ 判定表与五条红线。
+- **新增** `tools/fiscal-field-kit/`（独立目录，不依赖业务代码）：`rigazsa_frames.py`（组帧/拆帧/状态位）、`fiscal_probe.py`（只读诊断：列端口+芯片推断、状态查询、自定义只读 payload、hexdump、JSONL 日志）、`fiscal_try.py`（可配置单张试打，默认 dry-run，`--send` 需手输确认，预检不过即拒，超时即停不重发）、`fiscal_try_config.json`（序号起点/占位/日期格式/金额格式/税率码/关单修饰符全部可调）、`sample_document.json`（0.01 Bs 最小单）、`README.md`（现场三步、判定表、试打纪律、参数表）。
+- **验证**：三脚本编译通过；`ports` 正常；状态帧 `02 20 4D 1C 4E 03 30 30 44 43` 与文档测试向量一致；dry-run 生成开单/商品/付款/关单四帧且 BCC 正确；打不开端口与无响应两条错误路径均给出可读提示。
+- **未做**：未接真机，`issue_invoice` 仍未实现；`STRICT/DEGRADED/SHADOW`、人工回填页、贷项、X/Z 未落地。
+
+## 2026-11-29（税控文档：认知备忘 + DLL 静态分析）
+- **新增** `docs/FISCAL_UNDERSTANDING.md`：三种 HKA80 版本判定（FISCAT Venezuela V02 / Panamá V1.01 / 商用 ESC/POS）、物理层-帧层-语义层三层模型、四条开发约束；更正原文“必须启用 rtscts”，该条只适用 HKA80，RIGAZSA 相反。
+- **`docs/FISCAL_RIGAZSA.md` 增 §10**：对 `dll.zip` 内两份 x86 构建做只读反汇编（2021/41 导出、2022 IGTF/43 导出，哈希与 §2 记录不同）；确认 `9600 8N1`、无流控、BCC 为 STX..ETX 加法求和 `%04X`、分隔符 `0x1C`、日期 6 位/时间 4 位、`0x40` 17 字段布局、IGTF 为 `0x44` + 硬编码 "IGTF" + 分类 `0x49`；`PFabrefiscal` 只传单号 + 1 串，日期时间由机器侧补。
+- **`docs/README.md`**：索引新增 `FISCAL_UNDERSTANDING.md`，`FISCAL_RIGAZSA.md` 行补 §10 说明，“单一事实源”补税控协议口径指向。
+- **未做**：未加载执行任何 DLL，未接真机；三个业务串次序、日期格式、应答字段、序号回绕仍待实测。
+
+## 2026-11-29（RIGAZSA FD-TA55A 离线准备）
+- **驱动骨架**：新增 `app/fiscal/drivers/rigazsa_dll.py`，按现有 `FiscalDriver` 契约实现 `probe()` / `get_status()` / `close()`，只调用 `PFabrepuerto`、`PFestatus`、`PFcierrapuerto`；开票/作废/X/Z 明确抛 `FiscalNotImplementedError`。
+- **Mock 与探测**：新增 `rigazsa_mock.py` 和 `scripts/rigazsa_probe.py`，无真机时可跑契约测试，有真机时只读探测 COM 口，不打印、不开票。
+- **注册表**：`rigazsa_dll` 已注册，`implemented_operations` 只有 `probe/get_status`；现有 `hka80` 行为不变。
+- **文档**：新增 `docs/FISCAL_RIGAZSA.md`，记录 DLL 哈希、44 个 `PF*` 导出、税码参考、`COM3` 端口约定和真机验收顺序；`docs/README.md` 增加索引。
+- **测试**：`tests/test_fiscal_rigazsa.py` 覆盖端口归一化、状态成功/失败、打开失败、重复关闭、未实现边界和注册表；fiscal 相关 29 个测试通过。
+- **未做**：没有真实 RIGAZSA 机器；`PFabrefiscal/PFrenglon/PFtotal/PFpagoMonto/PFCierraNF` 参数顺序未确认；DLL 未进仓库，放在本地 `vendor/rigazsa/` 并由 `.gitignore` 排除。
+- **NetSoft-App 逆向补充**：解出 `Netsoft-App-Distribuidor-x64 1.2.2` / `x86-Portable-Cliente 1.2.0` 的 Electron `app.asar`，确认厂商实际走 **serialport 9600 8N1 + `\\.\COMx`**，不调用 DLL；还原帧格式 `STX+seq+payload+ETX+4位ASCII BCC`、状态查询 `4D 1C 4E`、开单 `0x40/0x41/0x42/0x44/0x45` 和数值补零规则。新增 `rigazsa_serial.py` 只读驱动与 9 个协议测试；合计 37 个 fiscal 测试通过。
+## 2026-11-29（Windows 交付四项：print-agent / PG 预检 / 安装卡死 / 升级保留）
+- **P0-01 print-agent 内置**：新增 `packaging/build-print-agent.ps1`，下载 `node.exe`、复制 `agent.js` / `ws` / `iconv-lite`，产出 `dist\win\tos-print-agent-win64`；`deploy\build_setup.bat` 自动构建；`TOSERP.iss` 增加默认勾选的 `printagent` 任务，安装到 `{app}\print-agent`，以原用户身份执行 `windows\install-autostart.ps1 -StartNow`，写当前用户 Startup。客户机不再需要 Node。
+- **P0-02 PostgreSQL 密码预检**：`TOSERP.iss` 在密码向导 `NextButtonClick` 对已有 PostgreSQL 调 `psql -w` 实测，使用临时 `.pgpass` 避免引号问题；失败弹明确错误并停在向导，不进入文件复制。
+- **P1-01 隐藏安装卡死**：`deploy\post_install.bat` 删除两处 `pause`；DB 初始化 / `tos_erp` 连接失败时写 `logs\post_install.log`，并追加 `init_db.log` 尾部，立即 `exit /b 1`。
+- **P2-04 升级保留**：写新 `.env` 前自动备份旧 `.env` / `license.json` / `.backup_key` 到 `backups\pre-upgrade-YYYYMMDD-HHMMSS\` 并收紧 ACL；新增 `deploy\verify_upgrade.ps1` 的 Before/After 验收（行数、admin 登录、License、`.backup_key`、备份 `.env` 哈希）。
+- **文档**：`docs/deploy-guide.md` 增加 print-agent、覆盖升级、验收清单；`docs/BACKLOG.md` 四项补实现说明。
+- **2026-11-29 Windows 实测**：在 `WIN-JJAIQEL6UI9` 用 x64 便携 Python 3.12.16 构建 `dist\TOSERP\TOSERP.exe`（PyInstaller `Windows-64bit-intel`，115MB）与 `TOSERP_Setup_4.11.1.exe`（417,614,096 字节，SHA256 `9CE42D9A7FB85D6DBE93880732A1ECD5DDAD514A3B6AF5B1137FE077788B32B5`，未签名）。全新安装：PG 16.10 静默安装、`post_install` done、admin 登录成功、print-agent 用内置 `node.exe` 监听 8899、Startup 快捷方式生成。覆盖升级：`verify_upgrade.ps1 -Phase After` 通过，数据/License/`.backup_key`/admin 登录保留。错误 PG 密码：停在向导，`psql exit 2`，不复制文件。
+- **2026-11-29 实测补修**：`b866a32` 在 `PrepareToInstall` 先停服务/杀进程/停打印代理，解决升级替换 `TOSERP.exe` 时 `DeleteFile failed; code 5`；`63449d7` 在 PG 预检批处理清空 `PGPASSWORD`，避免环境变量绕过 `.pgpass`。
+
+## 2026-11-29（Windows 第 9/10 项：卸载验收 + 4.5.0→4.11.1 升级）
+
+- **最终包重建**：包含 `dc7b6fe` 的 `TOSERP_Setup_4.11.1.exe` 重打完成，417,619,099 字节，SHA256 `509813736163C374ED89A00CC26CBB9222CB5CD8800FA7DB3175AEA86C8367B5`；`TOSERP.exe` 内含当前与 legacy 两把 License 公钥。
+- **卸载验收**：在独立目录 `C:\TOS-ERP-UninstallTest` 走 Inno 卸载。服务、`TOSERP.exe`、print-agent、Startup 快捷方式、`TOS-ERP-Backup` 计划任务、防火墙规则 `TOS-ERP-8000` 全部清除，8000 端口关闭；PostgreSQL 服务与 `tos_erp` 数据保留。卸载目录只留下 `.env`、`.backup_key`、`.license_trial`、`backups`、`logs`、`deploy\db_credentials.bat`、`print-agent\agent.log` 等数据文件。
+- **4.5.0 真实升级**：用真实 `TOSERP_Setup_4.5.0.exe`（SHA256 `8411DC7D...`）装到 `C:\TOS-ERP-UpgradeTest`，旧版 API 写入 2 个客户、1 个商品（库存 10）、2 张订单；再用最终 4.11.1 覆盖升级。
+- **升级缺陷 1**：4.5.0 内置公钥与当前公钥不同，直接放当前 License 会报“签名无效”。修复 `dc7b6fe` 让 `app/license/verifier.py` 依次尝试 `license_public.pem` 与 `license_public_legacy.pem`，`TOSERP.spec` 把两把公钥都打进包。当前 License 路径已实测；旧签名分支因仓库没有旧私钥，未做真实旧 License 运行验证。
+- **升级缺陷 2**：覆盖升级只覆盖文件、不清理旧 `_internal`，4.5.0 的旧 numpy 会让 4.11.1 启动报 `module 'numpy' has no attribute 'short'`。修复 `dc7b6fe` 在 `deploy/TOSERP.iss` 增加 `[InstallDelete]`，升级复制前删除 `_internal`、`assets`、`scripts`、`deploy`、`print-agent`、`TOSERP.exe`，保留 `.env`、`license.json`、`.backup_key`、`logs`、`backups`、`uploads`。
+- **最终升级实测**：新包覆盖后服务 Running、8000 监听、`post_install done`；`_internal` 在 12:38 被重新创建（旧目录已删除），`_internal\keys\license_public_legacy.pem` 哈希 `43A4923C...` 正确；商品库存 10→8、2 张订单、2 个客户全部保留；`/api/license/status` 仍为 `IMPORTACION HIL 88 C.A`、full、365 天、trial false；`/api/system/version` 返回 4.11.1。
+- **主环境恢复**：测试库 `tos_erp` 删除，`tos_erp_main_20261129_v2` 改回 `tos_erp`；最终 4.11.1 重装到 `C:\TOS-ERP`，重新下发正式 License。恢复后主库 `client=1 orders=0 adminuser=1`，服务路径 `C:\TOS-ERP\deploy\nssm.exe`，License 正确。
+- **备份**：升级测试前主库 `C:\tos-erp\backups\main-before-upgrade-v2.dump`；4.5.0 测试库 `C:\tos-erp\backups\upgrade-test-4.5.0.dump`。
+- **未做**：代码签名；原生 x64 Win10/11 干净机；POS-80 真机出纸；旧签名 License 的真实运行验证。
+
+## 2026-11-29（HKA80 协议基线 + 多品牌驱动骨架）
+- **协议文档**：新增 `docs/FISCAL_PROTOCOLS.md`，记录 FISCAT HKA80 税控用户手册要点、The Factory HKA Rev 3.6 的串口/帧/LRC/状态命令、多品牌公开手册矩阵和真机验收顺序；`docs/README.md` 索引同步。
+- **驱动骨架**：新增 `app/fiscal/drivers/`，落地品牌无关的 `FiscalDriver` / `DriverCapabilities` / `TerminalStatus` / `FiscalResult` 契约；`frame.py` 支持 `STX + DATA + ETX + LRC` 帧、坏 LRC 和超时；`transport.py` 提供 `SerialTransport`（默认 `9600, 8, E, 1`，pyserial 延迟导入）；`hka80.py` 提供 `Hka80Codec` 与 `Hka80Driver`，只实现 `probe()` / `get_status()`，开票/贷项/作废/X/Z 明确未实现。
+- **依赖**：`requirements-prod.txt` 增加 `pyserial==3.5`，本地 venv 已安装。
+- **测试**：新增 `tests/test_fiscal_protocol.py` 11 个测试通过，覆盖 LRC、帧往返、前置噪声、坏 LRC、`ENQ` 状态请求、ST1 状态位、`probe()`、未实现边界、串口默认参数和驱动注册表。
+- **未做**：未改 `FiscalService` 的 Mock 开票路径；未凭 Rev 3.6 直接发开票命令；HKA112 / Dascom 1125 只作结构参考，不套 HKA80。
 
 ## 2026-11-27（统一字号字重 + 表格/列表减重）
 - **排版 token**：`style.css` 新增页面标题 20px/800、区块标题 17px/700、卡片标题 15px/600、KPI 24px/800、标签 11px/500、说明 11px/400；新增 `.erp-page-title` / `.erp-section-title` / `.erp-card-title` / `.erp-label` / `.erp-caption` / `.erp-kpi`，全站不再混用 9/10/11/12/13/18/20/26px 与 900 字重。

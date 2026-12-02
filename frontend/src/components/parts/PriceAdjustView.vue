@@ -27,6 +27,7 @@
               <th class=" px-4 w-56">{{ $tv('Código') }}</th>
               <th class=" px-4">{{ $tv('Producto') }}</th>
               <th class=" px-4 text-right w-32">{{ $tv('Precio de lista actual') }}</th>
+              <th class=" px-4 text-right w-28">{{ $tv('% Ajuste') }}</th>
               <th class=" px-4 text-right w-40 text-accent">{{ $tv('Nuevo precio de lista') }}</th>
             </tr>
           </thead>
@@ -74,7 +75,22 @@
                 <span v-if="row.part">${{ formatMoney(row.part.price, { withSymbol: false }) }}</span>
                 <span v-else>-</span>
               </td>
-              
+
+              <td class=" px-2">
+                <div class="relative">
+                  <input
+                    v-model.number="row.percent"
+                    type="number"
+                    step="0.1"
+                    placeholder="0"
+                    :disabled="!row.part"
+                    class="w-full h-8 bg-transparent border-none outline-none focus:ring-0 text-right text-sm font-mono font-bold text-accent placeholder-muted placeholder:font-normal disabled:opacity-40"
+                    @input="applyRowPercent(row)"
+                  />
+                  <span class="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">%</span>
+                </div>
+              </td>
+
               <td class=" px-2">
                 <input
                   :ref="el => setPriceRef(el, index)"
@@ -183,6 +199,7 @@ import ConfirmDialog from "../ConfirmDialog.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatMoney } from "../../utils/money";
+import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { List, Settings } from "lucide-vue-next";
 import { useNotifications } from "../../composables/useNotifications";
 import { localize, localizeTemplate } from "../../composables/useI18n";
@@ -209,7 +226,7 @@ const activeDropdownIndex = ref(-1);
 const initRows = () => {
   const arr = [];
   for (let i = 0; i < MAX_ROWS; i++) {
-    arr.push({ oemQuery: "", part: null, newPrice: null, searchResults: [], highlightedIndex: 0 });
+    arr.push({ oemQuery: "", part: null, newPrice: null, percent: null, searchResults: [], highlightedIndex: 0 });
   }
   return arr;
 };
@@ -221,6 +238,13 @@ const priceRefs = ref([]);
 const setOemRef = (el, index) => { if (el) oemRefs.value[index] = el; };
 const setPriceRef = (el, index) => { if (el) priceRefs.value[index] = el; };
 
+const applyRowPercent = (row) => {
+  if (!row.part || row.percent === "" || row.percent === null) return;
+  const pct = Number(row.percent);
+  if (!Number.isFinite(pct)) return;
+  row.newPrice = Math.round((Number(row.part.price) || 0) * (1 + pct / 100) * 100) / 100;
+};
+
 const handleInput = (index) => {
   activeDropdownIndex.value = index;
   rows.value[index].highlightedIndex = 0;
@@ -231,10 +255,12 @@ const handleInput = (index) => {
     return;
   }
   
-  rows.value[index].searchResults = props.partsList.filter(p => 
-    (p.oem && p.oem.toLowerCase().includes(q)) || 
-    (p.name && p.name.toLowerCase().includes(q))
-  ).slice(0, 5);
+  rows.value[index].searchResults = filterBySmartSearch(
+    props.partsList,
+    q,
+    PRODUCT_SEARCH_FIELDS,
+    5,
+  );
 };
 
 const handleFocus = (index) => {
@@ -249,6 +275,8 @@ const selectPart = (index, part) => {
   }
   rows.value[index].part = part;
   rows.value[index].oemQuery = part.oem;
+  rows.value[index].percent = null;
+  rows.value[index].newPrice = null;
   rows.value[index].searchResults = [];
   activeDropdownIndex.value = -1;
   
