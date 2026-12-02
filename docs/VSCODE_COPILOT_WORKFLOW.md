@@ -116,7 +116,7 @@ npx playwright test e2e/pos-igtf.spec.js e2e/pos-print-fallback.spec.js
 
 ## 9. 当前断点（2026-12-01，下次从这里继续）
 
-- 当前 `main`：`89b892a`；PR #17 已合入，merge commit `f67b7a2`。
+- 当前 `main`：`ddd3c09`；PR #17 已合入，merge commit `f67b7a2`。
 - 基线：后端 `595 passed / 4 skipped`；前端 `npm run build` 通过；主 E2E `41 passed`；报表 E2E `7 passed`；`main` CI 三项全绿。
 - 本轮已完成：Copilot 审计有效项、POS 选客电话/RIF、客户 PII 与开票资料、离线 IndexedDB 隔离、Dashboard 已收口径、审计日志仅 `superadmin`、Caja 简化与 E2E 对齐。
 - 已确认口径：
@@ -128,3 +128,4 @@ npx playwright test e2e/pos-igtf.spec.js e2e/pos-print-fallback.spec.js
   6. 审计日志：仅 `superadmin` 可见，其他角色前后端都隐藏。
 - 未完成：物理打印/标签/扫码枪/Windows 安装包现场验收；HKA80 真票与 SENIAT 联调。
 - 补充审计顺序：`10.6 数据层/迁移/并发` → `10.5 前端 UI/交互` → 税控/打印。不要重跑全量审计；先读 `docs/COPILOT_FULL_AUDIT.md` 第 7.1 节和 `docs/LOG.md` 最新条目。
+- 补充审计静态结果已出：`docs/AUDIT_10_5_10_6_FINDINGS.md`。结论是没有阻断级问题，但有 2 个 P1 并发风险（工资付款、客户回款核销）和 1 个 P1 税控标识风险（Mock 小票仍打印 FACTURA）。下一轮按该文件“建议修复顺序”先修复，不要重新全量审计。

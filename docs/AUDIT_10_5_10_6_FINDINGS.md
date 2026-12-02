@@ -1,0 +1,127 @@
+# TOS ERP 补充审计结果：10.6 / 10.5 / 税控打印
+
+- 日期：2026-12-01
+- 基线：`main` `ddd3c09`；后端 `595 passed / 4 skipped`；前端 build 通过；主 E2E `41 passed`；报表 E2E `7 passed`
+- 范围：只做静态审计，不改代码、不改迁移
+- 结论：没有发现阻断上线的数据损坏级问题；发现 **2 个 P1 并发风险、1 个 P1 税控标识风险**，其余为 P2/P3 和现场验收项。
+
+---
+
+## 10.6 数据库、迁移、并发
+
+### P1-1 工资付款并发可超付
+
+`app/routers/payroll.py:2458` 用 `session.get(PayrollItem, item_id)` 读取应发/已发，`2470` 计算 `remaining`，`2490` 校验金额，随后直接写 `PayrollPayment` 并累加已发。全程没有 `with_for_update()`，也没有 `request_id` 幂等键或付款流水唯一约束。
+
+两个并发请求同时读到相同 `paid` 时，都会通过 `amount <= remaining` 校验，最终同一员工可能被付两次。`PayrollPayment` 模型也没有防止重复付款的唯一键。
+
+**建议**：付款前对 `PayrollItem` 加行锁，或改为带 `paid + amount <= net` 条件的原子 UPDATE；同时给付款接口加 `request_id` 幂等。修复前不要把工资付款开放给多人同时操作。
+
+### P1-2 客户回款 FIFO 核销无行锁
+
+`app/routers/clients.py:365` 解析客户，`383` 原子扣减客户总欠款，`386` 再调用 `allocate_payment_to_orders()`。总欠款扣减是原子的，但 `app/services/client_repayment.py:88/105` 读取待核销订单后直接在 Python 里累加 `paid_amount_usd`，没有对订单行加锁。
+
+带不同 `request_id` 的两笔并发回款，可能都按旧 `paid_amount_usd` 计算订单未付额，导致同一订单被重复核销、另一订单少核销；客户总欠款看起来正确，但订单级分配已经错位。
+
+**建议**：核销前对涉及的订单 `with_for_update()`，或在订单上做条件更新；并把回款接口统一要求 `request_id`。
+
+### P2-1 审计日志与业务提交不同事务
+
+`app/services/audit.py:16` 的 `log_action()` 自己 `session.commit()`，异常只打印并 `rollback()`，不抛出。库存盘点、POS 退款、客户回款、采购收货等都是在业务 `commit_idempotent()` 成功后才写审计日志。
+
+结果：高风险业务可能已经成功，但审计日志因数据库/磁盘异常丢失，且接口仍返回成功。属于合规与可追溯性风险。
+
+**建议**：明确选择一种口径：
+1. 接受 best-effort，但增加审计失败告警和补偿队列；
+2. 改为同事务写审计，审计失败则业务回滚（更严格，但要处理现有调用点）。
+
+### P2-2 金额字段普遍使用 Float
+
+`app/models.py` 的订单、订单行、客户欠款、供应商应付、工资等金额字段基本是 `float`。当前计价层大量使用 `Decimal` 并按 2 位/4 位舍入，短期不会出明显偏差，但数据库层没有定点小数约束，长期对账、导出、跨币种折算仍有精度风险。
+
+**建议**：新表和新字段优先用 `Numeric(18, 4)`；老表迁移成本高，可先保证所有写入都经过统一 money 函数，并加对账脚本。
+
+### P2-3 工资期重叠校验没有数据库唯一约束
+
+`app/routers/payroll.py:2133` 先查日期重叠再创建，`PayrollPeriod` 没有 `(period_start, period_end, period_type)` 唯一约束。两个并发创建请求都可能通过查询，生成重叠期间。
+
+**建议**：加数据库级唯一/排他约束，或在创建时对关键行加锁；当前单机单管理员使用概率低，但不应只靠应用层。
+
+### P3 其他
+
+- `app/services/idempotency.py:28` 的 key 是 `operation:request_id`，字段上限 96；当前 operation 最长约 16 字符，安全；如果未来 operation 名接近 48 字符，64 字符 request_id 会超长。
+- `alembic/versions/b6d4e2f1a9c3_add_search_words_to_products.py` 在迁移里 import 运行时 `app.utils.search_text`，历史迁移会随应用代码变化，不利于长期可重放。
+- SQLite 外键默认关闭（`TK_SQLITE_FK=0`），仅影响开发和测试；生产要求 PostgreSQL 时不受影响。
+
+### 迁移结论
+
+- 75 个 revision，单 head `b7f3c9e1a2d4`。
+- 存在 merge revision `9c1d2e3f4a5b`，合并 `e8f9a0b1c2d3` 与 `f9a0b1c2d3e4`。
+- 75 个迁移全部有 `downgrade()`；未发现缺失 `down_revision`；未发现 `nullable=False` 且无 `server_default` 的 `add_column`。
+- 未发现需要立即回滚的迁移结构问题。
+
+---
+
+## 10.5 前端 UI 与交互
+
+### P1-3 POS 正单使用 Mock 税控时，小票仍打印为 FACTURA
+
+`app/fiscal/service.py:163` 在没有默认终端时自动创建/返回 `MOCK-01`；`app/models.py:681` 的 `fiscal_mode_enabled` 默认是 `true`。也就是说新库默认就是税控模式，且自动落到 Mock 终端。
+
+`frontend/src/components/PosView.vue:2632` 只要拿到 `fiscalDoc` 就把标题设为 `FACTURA`，`2640` 的 `non_fiscal` 只在没有 `fiscalDoc` 时为真。`app/fiscal/service.py:1201` 明明已经返回 `mock` 标记，但 POS 打印数据没有使用它。
+
+结果：Mock 发票号 `MOCK-00000001` 会被打印成一张没有“MOCK / 不作正式发票”标识的 FACTURA。`FiscalInvoiceView` 有 `MODO MOCK` 提示，但收银小票没有。
+
+**建议**：打印数据加 `is_mock: fiscalDoc?.mock === true`；`usePosPrint` / `receipt.js` 在 mock 时强制加 `MOCK · NO VÁLIDO COMO FACTURA`；最好同时把新库默认 `fiscal_mode_enabled` 改为 `false`，由管理员显式开启。
+
+### P2-1 标签 A4 排格
+
+已核对三套预设的 A4 网格：
+- 30×50：6 列 × 5 行，宽 `6*30 + 5*2.8 = 194mm`，正好等于 A4 可用宽度；
+- 40×60：4 × 4，宽 178mm；
+- 50×70：3 × 3，宽 162mm。
+
+高度均在 281mm 内，没有越界。80mm 热敏是 `@page size: 80mm 标签高`，依赖浏览器/驱动接受自定义纸张高度，必须现场打印确认，不能只看 Chrome 预览。
+
+### P3 UI 一致性
+
+- `npm run ui:check` 仅剩 `PartLabelModal.vue` 2 处写死 `bg-white`，属于标签纸底色，可保留。
+- 原生 `<table>` 9 个文件、原生 `<button>` 124 处，属于组件迁移债，不是本轮 bug。
+- `App.vue` 的 `canAccessReports` 把 `users:manage` 也算作报表入口；只有用户管理权限的账号会看到 Reports 菜单，但多数报表接口仍要求 `financial:view`/`clients:view`，会进入空页或 403。建议把 `users:manage` 从报表入口条件移除，或补一个真正的用户报表。
+
+### 截图验收点
+
+1. `superadmin` 侧栏有 Auditoría；`admin` 侧栏无 Auditoría；直接请求审计接口 403。
+2. `shift:report` 账号能进 Cierre，但关账按钮必须要求管理员密码/员工条码。
+3. POS 大额 USD/Bs 不穿出左栏，Cobrar 按钮尺寸不塌。
+4. 标签 30×50 / 40×60 / 50×70 预览与 A4 排格；无条码时名称垂直居中。
+5. 80mm 热敏单张居中、不被裁切；这是物理验收项。
+
+---
+
+## 税控 / 打印补充审计
+
+### 已验证
+
+- HKA80 驱动支持 `probe / get_status / issue_invoice / report_x`；`report_z` 默认禁用，必须显式 `allow_z=True`，避免误关 fiscal 日。
+- 真实终端开票会先读状态，检查 `ready` 与 `fiscal_transaction`；超时/未知状态进入 `UNKNOWN`，不做自动重发。
+- POS 打印优先走本地 print-agent；失败提示后降级浏览器打印。
+- print-agent 只监听 `127.0.0.1:8899`，不对外网开放。
+
+### 风险
+
+1. **Mock 小票标识缺失**：见 P1-3，是税控与打印交叉的最高优先级。
+2. **新库默认税控模式 + 自动 Mock 终端**：如果没有真实税控机，系统会默认用 Mock 出“发票”。必须显式提示，不能把 Mock 当正式发票。
+3. **HKA80 仅验证 S1/X，SENIAT 未联调**：真票、Z 报告、SENIAT 上传仍未完成，属于现场/外部联调项。
+4. **print-agent 无鉴权**：仅本机监听，风险有限；如果未来改成局域网共享，必须加 token。
+5. **代理连接超时 2.5 秒**：未安装代理时每单会先等 2.5 秒再降级浏览器打印，收银体验会变慢；可缓存“已知离线”状态，减少重复等待。
+
+---
+
+## 建议修复顺序
+
+1. **P1-3 Mock 小票标识**（税控合规，改动最小）
+2. **P1-1 工资付款并发**（真金白银，优先加锁/幂等）
+3. **P1-2 客户回款核销并发**（订单级账实一致）
+4. **P2-1 审计日志口径**（决定 best-effort 还是同事务）
+5. 其余 P2/P3 和现场验收

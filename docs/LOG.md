@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（10.5/10.6/税控打印补充审计静态结果）
+- **结论**：无阻断级问题；2 个 P1 并发风险、1 个 P1 税控标识风险。
+- **P1 工资付款**：`payroll.py` 读 `PayrollItem` 后无行锁、无幂等，两个并发付款可重复通过余额校验。
+- **P1 客户回款**：总欠款原子扣减，但 FIFO 核销读订单后无行锁，不同 `request_id` 并发回款可能错位核销。
+- **P1 Mock 小票**：`fiscal_mode_enabled` 默认 true，无真实终端时自动落到 `MOCK-01`；POS 小票仍打印 `FACTURA`，后端已返回 `mock` 但前端打印数据未使用。
+- **其他**：审计日志 best-effort、金额字段 Float、工资期无唯一约束、报表入口含 `users:manage`、标签 A4 排格已核对不越界。
+- **迁移**：75 revision，单 head `b7f3c9e1a2d4`，全部有 `downgrade()`，未发现缺失 down_revision。
+- **文档**：新增 `docs/AUDIT_10_5_10_6_FINDINGS.md`；`COPILOT_FULL_AUDIT.md` 与 `VSCODE_COPILOT_WORKFLOW.md` 断点同步到 `ddd3c09`。
+
 ## 2026-12-01（PR #17 合并与 main 基线）
 - **合并**：PR #17 `feat/cloud-mirror` 已合入 `main`，merge commit `f67b7a2`；GitHub Actions 的 Backend、Frontend、Playwright 三项在合并前全部通过。
 - **main 基线**：后端 `595 passed / 4 skipped`；前端 `npm run build` 通过；主 E2E `41 passed`；报表 E2E `7 passed`。
