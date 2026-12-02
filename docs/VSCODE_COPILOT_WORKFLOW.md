@@ -116,7 +116,7 @@ npx playwright test e2e/pos-igtf.spec.js e2e/pos-print-fallback.spec.js
 
 ## 9. 当前断点（2026-12-01，下次从这里继续）
 
-- 当前 `main`：`b8a35e7`；PR #17 已合入，merge commit `f67b7a2`。
+- 代码基线：`b8a35e7`；审计文档同步 `38e4b37`；PR #17 已合入，merge commit `f67b7a2`。
 - 基线：后端 `595 passed / 4 skipped`；前端 `npm run build` 通过；主 E2E `41 passed`；报表 E2E `7 passed`；`main` CI 三项全绿。P1 修复后后端全量 `596 passed / 4 skipped`，前端 build 通过。
 - 本轮已完成：Copilot 审计有效项、POS 选客电话/RIF、客户 PII 与开票资料、离线 IndexedDB 隔离、Dashboard 已收口径、审计日志仅 `superadmin`、Caja 简化与 E2E 对齐。
 - 已确认口径：
