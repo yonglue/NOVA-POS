@@ -213,8 +213,7 @@ def create_transaction(
     )
     
     session.add(new_tx)
-    session.commit()
-    session.refresh(new_tx)
+    session.flush()
 
     log_action(
         session=session,
@@ -227,9 +226,7 @@ def create_transaction(
             f"(tipo: {new_tx.type}, cantidad: {new_tx.quantity})"
         ),
     )
-
-    # log_action 内部会 commit，导致 new_tx 过期；不 refresh 的话
-    # response_model 会把一个空对象序列化成 {}（前端拿不到任何字段）。
+    session.commit()
     session.refresh(new_tx)
     return new_tx
 
@@ -292,7 +289,6 @@ def delete_transaction(
             new_stock = old_stock - tx.quantity
 
     session.delete(tx)
-    session.commit()
 
     if part:
         log_action(
@@ -305,5 +301,5 @@ def delete_transaction(
                 f"stock anterior: {old_stock} -> stock nuevo: {new_stock}"
             ),
         )
-
+    session.commit()
     return {"status": "success", "message": "Transaction deleted and stock rolled back."}

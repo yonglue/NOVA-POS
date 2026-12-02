@@ -88,10 +88,10 @@ def update_settings(
             )
         settings.fiscal_mode_enabled = bool(payload.fiscal_mode_enabled)
     session.add(settings)
-    session.commit()
 
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_SETTINGS",
                details=f"Actualizar configuración de empresa: {settings.company_name}")
+    session.commit()
     return {"status": "success", "message": "Configuración de la empresa guardada"}
 
 @router.get("/api/settings/bcv-rate")
@@ -117,12 +117,12 @@ def update_bcv_rate(
     settings.bcv_rate_source = "manual_override"
     settings.bcv_rate_updated_at = fx.now_ve()
     session.add(settings)
+    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
+               details=f"Actualización manual de tasa: {settings.bcv_rate}")
     session.commit()
     # 汇率立即生效，不能等 fx 的 5 分钟 TTL
     fx.invalidate_rate_cache()
 
-    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
-               details=f"Actualización manual de tasa: {settings.bcv_rate}")
     return {
         "status": "success",
         "rate": settings.bcv_rate,
@@ -143,11 +143,11 @@ def use_auto_bcv_rate(
     settings.bcv_rate_source = "auto"
     settings.bcv_rate_updated_at = None
     session.add(settings)
+    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
+               details="Modo de tasa cambiado a automático (BCV oficial)")
     session.commit()
     fx.invalidate_rate_cache()
 
-    log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
-               details="Modo de tasa cambiado a automático (BCV oficial)")
     snapshot = fx.get_effective_rate(force_refresh=True)
     return {
         "status": "success",
@@ -167,6 +167,7 @@ def cleanup_database(
             conn.execute(text("VACUUM;"))
         log_action(session=session, username=actor.username, role=actor.role, action="DB_CLEANUP",
                    details="Ejecutando VACUUM y limpieza de fragmentación")
+        session.commit()
         return {"status": "success", "message": "Limpieza de base de datos exitosa"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=t("SETTINGS_CLEANUP_FAILED", error=str(e)))

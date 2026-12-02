@@ -286,22 +286,15 @@ def create_staff(
         },
     )
     session.add(new_staff)
+    session.flush()
+    ensure_employee_for_user(session, new_staff)
+    log_action(
+        session=session, username=actor.username, role=getattr(actor, "role", "user"),
+        action="CREATE_STAFF",
+        details=f"Nuevo empleado creado: {payload.username}, rol: {payload.role}",
+    )
     session.commit()
     session.refresh(new_staff)
-    try:
-        ensure_employee_for_user(session, new_staff)
-        session.commit()
-    except Exception:
-        session.rollback()
-
-    try:
-        log_action(
-            session=session, username=actor.username, role=getattr(actor, "role", "user"),
-            action="CREATE_STAFF",
-            details=f"Nuevo empleado creado: {payload.username}, rol: {payload.role}",
-        )
-    except Exception:
-        pass
     return {"status": "success", "message": "Empleado creado correctamente"}
 
 
@@ -330,13 +323,12 @@ def delete_staff(
         employee.updated_by = actor.username
         session.add(employee)
     session.delete(staff)
-    session.commit()
-    
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="DELETE_STAFF",
         details=f"Empleado eliminado: {username} (ID: {staff_id})",
     )
+    session.commit()
     return {"status": "success", "message": "Empleado eliminado correctamente"}
 
 
@@ -381,13 +373,12 @@ def update_staff(
         staff.token_version = (getattr(staff, "token_version", 0) or 0) + 1
 
     session.add(staff)
-    session.commit()
-    
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="UPDATE_STAFF",
         details=f"Empleado modificado: {staff.username} (ID: {staff_id})",
     )
+    session.commit()
     return {"status": "success", "message": "Empleado actualizado correctamente"}
 
 

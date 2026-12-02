@@ -116,4 +116,5 @@ def export_reportes(
         action="EXPORT_REPORTS",
         details=f"Exportó reporte {reports or section}{('/' + report) if report and not reports else ''} ({fmt.upper()}, lang={lang}, {start_date}~{end_date})",
     )
+    session.commit()
     return response

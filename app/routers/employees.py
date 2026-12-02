@@ -222,19 +222,15 @@ def create_employee(
     )
     session.add(employee)
     _sync_staff_profile(session, employee)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="CREATE_EMPLOYEE",
+        details=f"{employee.employee_code} · {employee.full_name} · {employee.status}",
+    )
     session.commit()
     session.refresh(employee)
-
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="CREATE_EMPLOYEE",
-            details=f"{employee.employee_code} · {employee.full_name} · {employee.status}",
-        )
-    except Exception:
-        pass
     return _serialize(employee, _staff_for(session, employee))
 
 
@@ -269,19 +265,15 @@ def update_employee(
     employee.updated_at = _now()
     session.add(employee)
     _sync_staff_profile(session, employee)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="UPDATE_EMPLOYEE",
+        details=f"{employee.employee_code} · {employee.full_name} · {employee.status}",
+    )
     session.commit()
     session.refresh(employee)
-
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="UPDATE_EMPLOYEE",
-            details=f"{employee.employee_code} · {employee.full_name} · {employee.status}",
-        )
-    except Exception:
-        pass
     return _serialize(employee, _staff_for(session, employee))
 
 
@@ -311,15 +303,12 @@ def delete_employee(
 
     code = employee.employee_code
     session.delete(employee)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="DELETE_EMPLOYEE",
+        details=f"{code}",
+    )
     session.commit()
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="DELETE_EMPLOYEE",
-            details=f"{code}",
-        )
-    except Exception:
-        pass
     return {"status": "success"}

@@ -377,10 +377,6 @@ def audit_inventory(
         "unchanged_count": unchanged_count,
         "message": f"Conteo completado: {changed_count} productos ajustados, {unchanged_count} sin diferencia",
     }
-    result, replayed = commit_idempotent(session, idem_key, "audit", payload, result)
-    if replayed:
-        return result
-
     summary = (
         f"Auditoría de inventario (lote:{batch_no}): "
         f"{len(payload.items)} contados, {changed_count} ajustados, "
@@ -395,7 +391,6 @@ def audit_inventory(
         action="STOCK_AUDIT",
         details=summary,
     )
-
     for log_detail in audit_logs:
         log_action(
             session=session,
@@ -404,6 +399,9 @@ def audit_inventory(
             action="UPDATE_STOCK",
             details=log_detail,
         )
+    result, replayed = commit_idempotent(session, idem_key, "audit", payload, result)
+    if replayed:
+        return result
 
     return result
 
@@ -490,12 +488,6 @@ def mobile_stock_in(
             "processed_count": processed_count,
             "message": f"{processed_count} productos ingresados exitosamente",
         }
-        result, replayed = commit_idempotent(
-            session, idem_key, "mobile_stock_in", payload, result
-        )
-        if replayed:
-            return result
-
         for log_detail in audit_logs:
             log_action(
                 session=session,
@@ -504,6 +496,11 @@ def mobile_stock_in(
                 action="STOCK_IN",
                 details=log_detail
             )
+        result, replayed = commit_idempotent(
+            session, idem_key, "mobile_stock_in", payload, result
+        )
+        if replayed:
+            return result
 
         return result
 

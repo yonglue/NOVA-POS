@@ -239,6 +239,13 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
                     reason="Carga inicial",
                 )
             )
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="CREATE_PART",
+            details=f"Producto agregado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
+        )
         session.commit()
     except IntegrityError as e:
         session.rollback()
@@ -255,14 +262,6 @@ def _create_part_impl(payload: PartCreate, image_paths: List[str], actor: Actor,
                 status_code=400,
                 detail=t("PART_SAVE_FAILED"),
             )
-
-    log_action(
-        session=session,
-        username=actor.username,
-        role=actor.role,
-        action="CREATE_PART",
-        details=f"Producto agregado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: ${cost_price})",
-    )
 
     session.refresh(new_part)
     return {"status": "success", "message": "Part created successfully", "id": new_part.id}
@@ -360,6 +359,13 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
 
     session.add(part)
     try:
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="UPDATE_PART",
+            details=f"Producto actualizado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
+        )
         session.commit()
     except IntegrityError as e:
         session.rollback()
@@ -376,14 +382,6 @@ def _update_part_impl(part_id: int, payload: PartUpdate, new_image_paths, actor:
                 status_code=400,
                 detail=t("PART_UPDATE_FAILED"),
             )
-
-    log_action(
-        session=session,
-        username=actor.username,
-        role=actor.role,
-        action="UPDATE_PART",
-        details=f"Producto actualizado: {name} (Código: {oem}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
-    )
 
     return {"status": "success", "message": "Part updated successfully"}
 
@@ -464,7 +462,6 @@ def delete_part(
     if has_inventory_history or has_order_history:
         part.is_active = False
         session.add(part)
-        session.commit()
         log_action(
             session=session,
             username=actor.username,
@@ -472,6 +469,7 @@ def delete_part(
             action="ARCHIVE_PART",
             details=f"Producto archivado por historial: {part_name} (ID: {part_id})",
         )
+        session.commit()
         return {
             "status": "archived",
             "message": "商品已有历史记录，已归档隐藏",
@@ -479,6 +477,13 @@ def delete_part(
 
     try:
         session.delete(part)
+        log_action(
+            session=session,
+            username=actor.username,
+            role=actor.role,
+            action="DELETE_PART",
+            details=f"Producto eliminado: {part_name} (ID: {part_id})",
+        )
         session.commit()
     except IntegrityError:
         # 兜底：仍有未列出的外键引用时，退回归档，避免 500
@@ -488,7 +493,6 @@ def delete_part(
             raise HTTPException(status_code=404, detail=t("PART_NOT_FOUND"))
         part.is_active = False
         session.add(part)
-        session.commit()
         log_action(
             session=session,
             username=actor.username,
@@ -496,18 +500,11 @@ def delete_part(
             action="ARCHIVE_PART",
             details=f"Producto archivado por FK: {part_name} (ID: {part_id})",
         )
+        session.commit()
         return {
             "status": "archived",
             "message": "商品已有历史记录，已归档隐藏",
         }
-
-    log_action(
-        session=session,
-        username=actor.username,
-        role=actor.role,
-        action="DELETE_PART",
-        details=f"Producto eliminado: {part_name} (ID: {part_id})",
-    )
 
     return {"status": "deleted", "message": "商品已彻底删除"}
 
@@ -664,20 +661,14 @@ def update_batch_price(
         details=json.dumps(details_arr)
     )
     session.add(log)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="BATCH_PRICE_UPDATE",
+        details=f"Ajuste masivo de precios: {len(details_arr)} productos actualizados (Tipo: {payload.type}, Valor: {payload.value})"
+    )
     session.commit()
-
-    # 修复Bug: 补充全局审计日志，让顶部 Historial 能查到
-    try:
-        from app.services.audit import log_action
-        log_action(
-            session=session,
-            username=actor.username,
-            role=actor.role,
-            action="BATCH_PRICE_UPDATE",
-            details=f"Ajuste masivo de precios: {len(details_arr)} productos actualizados (Tipo: {payload.type}, Valor: {payload.value})"
-        )
-    except Exception as e:
-        print(f"Failed to write global audit log: {e}")
 
     return {"status": "success", "updated": len(details_arr)}
 

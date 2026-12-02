@@ -127,12 +127,9 @@ def create_client(
         client.rif_or_cedula = rif_clean
 
     session.add(client)
-    session.commit()
+    session.flush()
     session.refresh(client)
-    
-    # 修复事务过期 Bug：必须在 log_action 之前 dump，否则 log_action 的 commit 会让对象失效
     client_data = client.model_dump()
-    
     log_action(
         session=session,
         username=actor.username,
@@ -140,7 +137,7 @@ def create_client(
         action="CREATE_CLIENT",
         details=f"Nuevo cliente: {client.name} (RIF: {client.rif_or_cedula})",
     )
-    
+    session.commit()
     return client_data
 
 
@@ -325,11 +322,9 @@ def update_client(
     
     # 注意：debt（欠款）不能直接让前端随意修改，所以这里不要更新 debt 字段
 
-    # 5. 保存并记录日志
+    # 5. 保存并记录日志（同事务：审计失败则整个更新回滚）
     session.add(db_client)
-    session.commit()
-    session.refresh(db_client)
-    
+    session.flush()
     log_action(
         session=session, 
         username=actor.username, 
@@ -337,7 +332,8 @@ def update_client(
         action="UPDATE_CLIENT",
         details=f"Cliente actualizado: {db_client.name} (ID: {db_client.id})",
     )
-    
+    session.commit()
+    session.refresh(db_client)
     return db_client
 
 
@@ -396,6 +392,11 @@ def client_repayment(
             "remaining_debt": client.debt,
             "bcv_rate": float(bcv_rate),
         }
+        log_action(
+            session=session, username=actor.username, role=actor.role,
+            action="CLIENT_REPAYMENT",
+            details=log_details,
+        )
         result, replayed = commit_idempotent(
             session, idem_key, "client_repayment", payload, result
         )
@@ -417,11 +418,6 @@ def client_repayment(
         logger.exception(f"❌ 客户还款发生严重异常: {e}")
         raise HTTPException(status_code=500, detail=t("PAYMENT_INTERNAL_ERROR"))
 
-    log_action(
-        session=session, username=actor.username, role=actor.role,
-        action="CLIENT_REPAYMENT",
-        details=log_details,
-    )
     return result
 
 @router.get("/api/clients/analytics/debt-summary")
@@ -505,7 +501,6 @@ def delete_client(
         session.delete(payment)
     session.flush()
     session.delete(client)
-    session.commit()
     log_action(
         session=session,
         username=actor.username,
@@ -513,6 +508,7 @@ def delete_client(
         action="DELETE_CLIENT",
         details=f"Perfil de cliente eliminado: {client_name} (ID: {client_id})",
     )
+    session.commit()
     return {"status": "success", "message": f"客户 {client_name} 已成功删除"}
 
 @router.get("/api/clients/{client_id}/statement")

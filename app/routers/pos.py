@@ -469,7 +469,6 @@ def create_pos_order(
                 raise HTTPException(status_code=400, detail=t("CREDIT_LIMIT_EXCEEDED"))
 
         order_id = new_order.id
-        session.commit()
 
         log_action(
             session, actor.username, actor.role, "POS_ORDER",
@@ -502,6 +501,8 @@ def create_pos_order(
                 f"autorizado por: {manual_price_approver}, "
                 f"motivo: {manual_price_reason or '-'}, líneas: {price_lines}",
             )
+
+        session.commit()
 
         # 赊账信息：到期日、账期与挂账后的客户累计欠款（小票/前端要显示）
         client_debt_after = None
@@ -760,12 +761,6 @@ def refund_pos_order(
             "order_status": order.status,
             "refund_status": "FULL" if order.status == "REFUNDED" else "PARTIAL",
         }
-        result, replayed = commit_idempotent(
-            session, idem_key, "pos_refund", idem_payload, result
-        )
-        if replayed:
-            return result
-
         log_action(
             session,
             actor.username,
@@ -781,6 +776,11 @@ def refund_pos_order(
                 "POS_REFUND_HIGH_VALUE_APPROVED",
                 f"Devolución de alto valor autorizada, N°: {order_no}, autorizado por: {refund_approver}",
             )
+        result, replayed = commit_idempotent(
+            session, idem_key, "pos_refund", idem_payload, result
+        )
+        if replayed:
+            return result
 
         return result
         
@@ -1090,8 +1090,6 @@ def get_daily_cash_close(
             record = existing
         else:
             record = shifts.ensure_daily_shift(session, actor.username)
-            session.commit()
-            session.refresh(record)
             created = True
             log_action(
                 session,
@@ -1101,6 +1099,8 @@ def get_daily_cash_close(
                 f"Caja diaria #{record.id} abierta automáticamente; "
                 f"fondo ${float(record.opening_float_usd):.2f} / Bs {float(record.opening_float_bs):.2f}",
             )
+            session.commit()
+            session.refresh(record)
     stale = (record.opened_at or "")[:10] != day
     return _daily_cash_payload(session, record, stale=stale, created=created)
 
@@ -1158,8 +1158,6 @@ def close_daily_cash(
         notes=payload.notes,
         difference_reason=payload.difference_reason,
     )
-    session.commit()
-    session.refresh(shift)
     log_action(
         session,
         actor.username,
@@ -1173,6 +1171,8 @@ def close_daily_cash(
         f"motivo: {payload.difference_reason or '-'}"
         + (f", autorizado por {approver}" if approver else ""),
     )
+    session.commit()
+    session.refresh(shift)
     return _daily_cash_payload(session, shift)
 
 
@@ -1247,8 +1247,6 @@ def open_shift(
         opening_float_bs=float(payload.opening_float_bs),
         notes=payload.notes,
     )
-    session.commit()
-    session.refresh(shift)
     if created:
         log_action(
             session,
@@ -1257,6 +1255,8 @@ def open_shift(
             "SHIFT_OPEN",
             f"Apertura de caja #{shift.id}, fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
         )
+    session.commit()
+    session.refresh(shift)
     return _shift_payload(session, shift)
 
 
@@ -1310,8 +1310,6 @@ def proxy_open_shift(
             status_code=409,
             detail=f"El cajero ya tiene una caja abierta (#{shift.id})",
         )
-    session.commit()
-    session.refresh(shift)
     log_action(
         session,
         actor.username,
@@ -1320,6 +1318,8 @@ def proxy_open_shift(
         f"Apertura de caja #{shift.id} para {target}, fondo ${float(shift.opening_float_usd):.2f} / "
         f"Bs {float(shift.opening_float_bs):.2f}; ejecutado por {actor.username}",
     )
+    session.commit()
+    session.refresh(shift)
     return _shift_payload(session, shift)
 
 
@@ -1339,8 +1339,6 @@ def set_shift_opening_float(
         float(payload.opening_float_bs) if payload.opening_float_bs is not None else None,
         payload.notes,
     )
-    session.commit()
-    session.refresh(shift)
     log_action(
         session,
         actor.username,
@@ -1348,6 +1346,8 @@ def set_shift_opening_float(
         "SHIFT_OPENING_FLOAT",
         f"Caja #{shift.id}: fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
     )
+    session.commit()
+    session.refresh(shift)
     return _shift_payload(session, shift)
 
 
@@ -1382,8 +1382,6 @@ def create_shift_movement(
         notes=payload.notes,
         created_by=actor.username,
     )
-    session.commit()
-    session.refresh(movement)
     log_action(
         session,
         actor.username,
@@ -1391,6 +1389,8 @@ def create_shift_movement(
         "SHIFT_CASH_MOVEMENT",
         f"Caja #{shift.id}: {movement.movement_type} {float(movement.amount):.2f} {movement.currency}",
     )
+    session.commit()
+    session.refresh(movement)
     return movement
 
 
@@ -1414,8 +1414,6 @@ def close_current_shift(
         authorized_by=payload.authorized_by,
         difference_reason=payload.difference_reason,
     )
-    session.commit()
-    session.refresh(shift)
     log_action(
         session,
         actor.username,
@@ -1424,6 +1422,8 @@ def close_current_shift(
         f"Cierre de caja #{shift.id}, sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
         f"real ${_actual_total_usd(actuals, summary['bcv_rate']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}",
     )
+    session.commit()
+    session.refresh(shift)
     return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
 
 
@@ -1481,8 +1481,6 @@ def proxy_set_shift_opening_float(
         float(payload.opening_float_bs) if payload.opening_float_bs is not None else None,
         payload.notes,
     )
-    session.commit()
-    session.refresh(shift)
     log_action(
         session,
         actor.username,
@@ -1491,6 +1489,8 @@ def proxy_set_shift_opening_float(
         f"Caja #{shift.id} de {owner}: fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}; "
         f"ejecutado por {actor.username}",
     )
+    session.commit()
+    session.refresh(shift)
     return _shift_payload(session, shift)
 
 
@@ -1515,8 +1515,6 @@ def proxy_create_shift_movement(
         notes=payload.notes,
         created_by=actor.username,
     )
-    session.commit()
-    session.refresh(movement)
     log_action(
         session,
         actor.username,
@@ -1525,6 +1523,8 @@ def proxy_create_shift_movement(
         f"Caja #{shift.id} de {owner}: {movement.movement_type} {float(movement.amount):.2f} {movement.currency}; "
         f"ejecutado por {actor.username}",
     )
+    session.commit()
+    session.refresh(movement)
     return movement
 
 
@@ -1549,8 +1549,6 @@ def proxy_close_shift(
         authorized_by=payload.authorized_by,
         difference_reason=payload.difference_reason,
     )
-    session.commit()
-    session.refresh(shift)
     log_action(
         session,
         actor.username,
@@ -1560,6 +1558,8 @@ def proxy_close_shift(
         f"real ${_actual_total_usd(actuals, summary['bcv_rate']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}; "
         f"ejecutado por {actor.username}",
     )
+    session.commit()
+    session.refresh(shift)
     return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
 
 
@@ -1619,6 +1619,7 @@ def create_day_close(
         f"real ${payload['actual_total_usd']:.2f}, diferencia ${payload['difference_usd']:.2f}; "
         f"archivo {os.path.basename(pdf_path)}",
     )
+    session.commit()
     return {**payload, "pdf_ready": True}
 
 
@@ -1790,9 +1791,6 @@ def create_shift_handover(
         notes=payload.notes,
     )
     session.add(session_record)
-    session.commit()
-    session.refresh(session_record)
-
     log_action(
         session,
         actor.username,
@@ -1801,6 +1799,8 @@ def create_shift_handover(
         f"Cierre de caja archivado, efectivo real: ${float(payload.actual_cash_usd):.2f}, "
         f"ventas totales: ${float(payload.system_total_usd):.2f}",
     )
+    session.commit()
+    session.refresh(session_record)
 
     return {
         "status": "success",

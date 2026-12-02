@@ -115,7 +115,6 @@ def delete_quotation(
         raise HTTPException(status_code=404, detail=t("QUOTE_NOT_FOUND"))
     details = f"Quotation deleted (ID:{quotation_id}): {record.quotation_no} - {record.client_name}"
     session.delete(record)
-    session.commit()
     log_action(
         session=session,
         username=actor.username,
@@ -123,6 +122,7 @@ def delete_quotation(
         action="DELETE_QUOTATION",
         details=details,
     )
+    session.commit()
     return {"status": "success"}
 
 
@@ -219,7 +219,6 @@ def generate_and_save_quotation(
         items_json=json.dumps(items_snapshot, ensure_ascii=False, default=float),
     )
     session.add(record)
-    session.commit()
     log_action(
         session=session,
         username=actor.username,
@@ -227,6 +226,7 @@ def generate_and_save_quotation(
         action="CREATE_QUOTATION",
         details=f"Quotation created: {quotation_no} - {client_name} - USD {total_usd:.2f}",
     )
+    session.commit()
 
     pdf_path = os.path.join(UPLOAD_DIR, f"quotation_{quotation_no}.pdf")
 
@@ -485,7 +485,6 @@ def mark_quotation_converted(
     quote.converted_order_id = int(order_id)
     quote.converted_at = datetime.now(timezone.utc).replace(tzinfo=None)
     session.add(quote)
-    session.commit()
     log_action(
         session=session,
         username=actor.username,
@@ -493,6 +492,7 @@ def mark_quotation_converted(
         action="UPDATE_QUOTATION",
         details=f"Quotation converted to order (ID:{quotation_id}, order ID:{order_id})",
     )
+    session.commit()
     return {"status": "success", "quotation_id": quotation_id, "order_id": order_id}
 
 @router.get("/api/quotation/image/download")

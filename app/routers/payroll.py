@@ -1059,8 +1059,7 @@ def upsert_profile(
     profile.updated_by = actor.username
     profile.updated_at = _now()
     session.add(profile)
-    session.commit()
-    session.refresh(profile)
+    session.flush()
 
     if effective_from:
         version = session.exec(
@@ -1088,21 +1087,18 @@ def upsert_profile(
         version.vacation_days = profile.vacation_days
         version.vacation_bonus_days = profile.vacation_bonus_days
         session.add(version)
-        session.commit()
 
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="UPSERT_PAYROLL_PROFILE",
-            details=(
-                f"Perfil salarial {employee.employee_code} ({employee.full_name}): "
-                f"{salary_type} {currency} {base_salary:.2f} · {pay_frequency} · activo={profile.is_active}"
-            ),
-        )
-    except Exception:
-        pass
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="UPSERT_PAYROLL_PROFILE",
+        details=(
+            f"Perfil salarial {employee.employee_code} ({employee.full_name}): "
+            f"{salary_type} {currency} {base_salary:.2f} · {pay_frequency} · activo={profile.is_active}"
+        ),
+    )
+    session.commit()
 
     return _serialize_profile(employee, profile, staff)
 
@@ -1245,18 +1241,15 @@ def create_parameter(
         raise HTTPException(status_code=400, detail="Ya existe una versión de este parámetro con la misma vigencia")
     parameter = PayrollParameter(**values, created_by=actor.username, created_at=_now(), updated_at=_now())
     session.add(parameter)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="CREATE_PAYROLL_PARAMETER",
+        details=f"{parameter.code} {parameter.effective_from} v{parameter.version} = {parameter.value}",
+    )
     session.commit()
     session.refresh(parameter)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="CREATE_PAYROLL_PARAMETER",
-            details=f"{parameter.code} {parameter.effective_from} v{parameter.version} = {parameter.value}",
-        )
-    except Exception:
-        pass
     return _serialize_parameter(parameter)
 
 
@@ -1289,18 +1282,15 @@ def activate_parameter(
     parameter.approved_by = actor.username
     parameter.updated_at = _now()
     session.add(parameter)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="ACTIVATE_PAYROLL_PARAMETER",
+        details=f"{parameter.code} {parameter.effective_from} v{parameter.version}",
+    )
     session.commit()
     session.refresh(parameter)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="ACTIVATE_PAYROLL_PARAMETER",
-            details=f"{parameter.code} {parameter.effective_from} v{parameter.version}",
-        )
-    except Exception:
-        pass
     return _serialize_parameter(parameter)
 
 
@@ -1331,18 +1321,15 @@ def create_concept(
         raise HTTPException(status_code=400, detail="Ya existe un concepto con este código")
     concept = PayrollConcept(**values, updated_by=actor.username)
     session.add(concept)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="CREATE_PAYROLL_CONCEPT",
+        details=f"{concept.code} · {concept.kind} · {concept.calculation} {concept.value}",
+    )
     session.commit()
     session.refresh(concept)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="CREATE_PAYROLL_CONCEPT",
-            details=f"{concept.code} · {concept.kind} · {concept.calculation} {concept.value}",
-        )
-    except Exception:
-        pass
     return _serialize_concept(concept)
 
 
@@ -1370,18 +1357,15 @@ def update_concept(
     concept.updated_by = actor.username
     concept.updated_at = _now()
     session.add(concept)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="UPDATE_PAYROLL_CONCEPT",
+        details=f"{concept.code} · activo={concept.is_active}",
+    )
     session.commit()
     session.refresh(concept)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="UPDATE_PAYROLL_CONCEPT",
-            details=f"{concept.code} · activo={concept.is_active}",
-        )
-    except Exception:
-        pass
     return _serialize_concept(concept)
 
 
@@ -1402,18 +1386,16 @@ def delete_concept(
             status_code=400,
             detail="El concepto ya está usado en un período; desactívalo en lugar de eliminarlo",
         )
+    concept_code = concept.code
     session.delete(concept)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="DELETE_PAYROLL_CONCEPT",
+        details=concept_code,
+    )
     session.commit()
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="DELETE_PAYROLL_CONCEPT",
-            details=concept.code,
-        )
-    except Exception:
-        pass
     return {"status": "success"}
 
 
@@ -1532,22 +1514,18 @@ def create_advance(
         session.add(advance)
         session.add(movement)
 
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="CREATE_PAYROLL_ADVANCE",
+        details=(
+            f"Anticipo #{advance.id} · {employee.employee_code} · "
+            f"{currency} {amount:.2f} · {payment_method} · caja={advance.shift_id or '-'}"
+        ),
+    )
     session.commit()
     session.refresh(advance)
-
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="CREATE_PAYROLL_ADVANCE",
-            details=(
-                f"Anticipo #{advance.id} · {employee.employee_code} · "
-                f"{currency} {amount:.2f} · {payment_method} · caja={advance.shift_id or '-'}"
-            ),
-        )
-    except Exception:
-        pass
 
     return serialize_advance(advance)
 
@@ -1607,18 +1585,15 @@ def void_advance(
     advance.void_reason = reason
     advance.updated_at = _now()
     session.add(advance)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="VOID_PAYROLL_ADVANCE",
+        details=f"Anticipo #{advance.id} · {advance.employee_code} · {advance.currency} {float(advance.amount or 0):.2f} · {reason}",
+    )
     session.commit()
     session.refresh(advance)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="VOID_PAYROLL_ADVANCE",
-            details=f"Anticipo #{advance.id} · {advance.employee_code} · {advance.currency} {float(advance.amount or 0):.2f} · {reason}",
-        )
-    except Exception:
-        pass
     return serialize_advance(advance)
 
 
@@ -1753,18 +1728,15 @@ def create_settlement(
         raise HTTPException(status_code=400, detail=str(exc))
     row = save_settlement(session, employee=employee, data=calc, actor=actor.username, notes=_text(payload.notes, 2000))
     session.add(row)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="CREATE_PAYROLL_SETTLEMENT",
+        details=f"Liquidación #{row.id} · {employee.employee_code} · Bs {row.total_ves:.2f}",
+    )
     session.commit()
     session.refresh(row)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="CREATE_PAYROLL_SETTLEMENT",
-            details=f"Liquidación #{row.id} · {employee.employee_code} · Bs {row.total_ves:.2f}",
-        )
-    except Exception:
-        pass
     return serialize_settlement(row)
 
 
@@ -1934,22 +1906,19 @@ def register_settlement_payment(
         )
         session.add(movement)
 
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="PAY_PAYROLL_SETTLEMENT",
+        details=(
+            f"Liquidación #{row.id} · {row.employee_code} · {currency} {amount:.2f} · "
+            f"{payment_method} · estado={row.status}"
+        ),
+    )
     session.commit()
     session.refresh(row)
     session.refresh(payment)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="PAY_PAYROLL_SETTLEMENT",
-            details=(
-                f"Liquidación #{row.id} · {row.employee_code} · {currency} {amount:.2f} · "
-                f"{payment_method} · estado={row.status}"
-            ),
-        )
-    except Exception:
-        pass
     return {
         "settlement": serialize_settlement(row),
         "payment": _serialize_settlement_payment(payment),
@@ -2026,19 +1995,16 @@ def reverse_settlement_payment(
         row.paid_by = None
     row.updated_at = _now()
     session.add(row)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="REVERSE_PAYROLL_SETTLEMENT_PAYMENT",
+        details=f"Liquidación #{row.id} · pago #{payment.id} · {payment.currency} {float(payment.amount or 0):.2f} · {reason}",
+    )
     session.commit()
     session.refresh(row)
     session.refresh(payment)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="REVERSE_PAYROLL_SETTLEMENT_PAYMENT",
-            details=f"Liquidación #{row.id} · pago #{payment.id} · {payment.currency} {float(payment.amount or 0):.2f} · {reason}",
-        )
-    except Exception:
-        pass
     return {
         "settlement": serialize_settlement(row),
         "payment": _serialize_settlement_payment(payment),
@@ -2072,18 +2038,15 @@ def void_settlement(
     row.voided_at = _now()
     row.updated_at = _now()
     session.add(row)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="VOID_PAYROLL_SETTLEMENT",
+        details=f"Liquidación #{row.id} · {row.employee_code} · {reason}",
+    )
     session.commit()
     session.refresh(row)
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="VOID_PAYROLL_SETTLEMENT",
-            details=f"Liquidación #{row.id} · {row.employee_code} · {reason}",
-        )
-    except Exception:
-        pass
     return serialize_settlement(row)
 
 
@@ -2149,8 +2112,6 @@ def create_period(
             profile, payload.period_start, payload.period_end
         ):
             applicable.append(profile)
-    if applicable:
-        session.commit()
 
     selected_ids: Optional[set[int]] = None
     if payload.employee_ids is not None:
@@ -2166,7 +2127,6 @@ def create_period(
                     status_code=400,
                     detail="Hay empleados seleccionados sin perfil activo/vigente para este período",
                 )
-        session.commit()
 
     if selected_ids is not None:
         if not selected_ids:
@@ -2260,21 +2220,17 @@ def create_period(
                 raise HTTPException(status_code=400, detail=str(exc))
         else:
             _recalculate_item(session, item, concept_snapshot)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="CREATE_PAYROLL_PERIOD",
+        details=(
+            f"Nómina #{period.id}: {period.period_start} → {period.period_end} · "
+            f"{len(applicable)} perfil(es)"
+        ),
+    )
     session.commit()
-
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="CREATE_PAYROLL_PERIOD",
-            details=(
-                f"Nómina #{period.id}: {period.period_start} → {period.period_end} · "
-                f"{len(applicable)} perfil(es)"
-            ),
-        )
-    except Exception:
-        pass
 
     return _period_summary(session, period)
 
@@ -2359,18 +2315,14 @@ def update_period_status(
         )
 
     session.add(period)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action=action,
+        details=detail,
+    )
     session.commit()
-
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action=action,
-            details=detail,
-        )
-    except Exception:
-        pass
 
     return _period_summary(session, period)
 
@@ -2427,18 +2379,14 @@ def update_period_items(
             )
         session.add(item)
 
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="UPDATE_PAYROLL_ITEMS",
+        details=f"Nómina #{period.id}: {len(payload.items)} empleado(s) actualizados",
+    )
     session.commit()
-
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="UPDATE_PAYROLL_ITEMS",
-            details=f"Nómina #{period.id}: {len(payload.items)} empleado(s) actualizados",
-        )
-    except Exception:
-        pass
 
     return _period_summary(session, period)
 
@@ -2616,27 +2564,23 @@ def register_item_payment(
             "affects_cash": payment.affects_cash,
         },
     }
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="PAY_PAYROLL_ITEM",
+        details=(
+            f"Nómina #{period.id} · @{item.staff_username}: "
+            f"{payment_currency} {amount:.2f} · {payment_method} · "
+            f"saldo={max(net - (paid + amount), 0):.2f} · ref={payment.reference or '-'}"
+        ),
+    )
     result, replayed = commit_idempotent(
         session, idem_key, "payroll_payment", idem_payload, result
     )
     if replayed:
         return result
     session.refresh(payment)
-
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="PAY_PAYROLL_ITEM",
-            details=(
-                f"Nómina #{period.id} · @{item.staff_username}: "
-                f"{payment_currency} {amount:.2f} · {payment_method} · "
-                f"saldo={max(net - (paid + amount), 0):.2f} · ref={payment.reference or '-'}"
-            ),
-        )
-    except Exception:
-        pass
 
     return result
 
@@ -2726,24 +2670,20 @@ def reverse_item_payment(
         period.paid_at = None
     session.add(period)
 
+    log_action(
+        session=session,
+        username=actor.username,
+        role=getattr(actor, "role", "user"),
+        action="REVERSE_PAYROLL_PAYMENT",
+        details=(
+            f"Nómina #{period.id} · @{item.staff_username} · pago #{payment.id} · "
+            f"{payment.currency} {float(payment.amount or 0):.2f} · {reason}"
+        ),
+    )
     session.commit()
     session.refresh(payment)
     session.refresh(item)
     session.refresh(period)
-
-    try:
-        log_action(
-            session=session,
-            username=actor.username,
-            role=getattr(actor, "role", "user"),
-            action="REVERSE_PAYROLL_PAYMENT",
-            details=(
-                f"Nómina #{period.id} · @{item.staff_username} · pago #{payment.id} · "
-                f"{payment.currency} {float(payment.amount or 0):.2f} · {reason}"
-            ),
-        )
-    except Exception:
-        pass
 
     return {
         "period": _period_summary(session, period),

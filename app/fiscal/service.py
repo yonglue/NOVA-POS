@@ -34,6 +34,8 @@ from app.fiscal.drivers.base import (
 )
 from app.fiscal.drivers.factory import build_driver
 from app.fiscal.drivers.registry import get_driver_capabilities
+from app.services.audit import log_action
+
 from app.fiscal.models import (
     FiscalDocument,
     FiscalDocumentLine,
@@ -486,9 +488,11 @@ def issue_order_invoice(
     order: Order,
     *,
     actor: str,
+    actor_role: str = "system",
     terminal_id: Optional[int] = None,
     reason: Optional[str] = None,
     outcome: str = "success",
+    audit_action: Optional[str] = None,
 ) -> FiscalDocument:
     """统一入口：Mock 走旧实现；真实终端走 driver + 同一 FiscalDocument 状态机。"""
     terminal = get_terminal(session, terminal_id)
@@ -506,7 +510,15 @@ def issue_order_invoice(
             "El resultado simulado solo aplica al terminal Mock.",
             400,
         )
-    return issue_real_invoice(session, order, terminal=terminal, actor=actor, reason=reason)
+    return issue_real_invoice(
+        session,
+        order,
+        terminal=terminal,
+        actor=actor,
+        actor_role=actor_role,
+        reason=reason,
+        audit_action=audit_action,
+    )
 
 
 def issue_real_invoice(
@@ -515,7 +527,9 @@ def issue_real_invoice(
     *,
     terminal: FiscalTerminal,
     actor: str,
+    actor_role: str = "system",
     reason: Optional[str] = None,
+    audit_action: Optional[str] = None,
 ) -> FiscalDocument:
     """真实驱动开票：先落 SENDING 审计，再发命令，结果按契约落库。"""
     if order.status in {"CANCELLED", "REFUNDED"}:
@@ -603,6 +617,21 @@ def issue_real_invoice(
     session.commit()
     session.refresh(doc)
 
+    def _audit_invoice() -> None:
+        action = audit_action or {
+            FISCAL_STATUS_ISSUED: "FISCAL_INVOICE_ISSUED",
+            FISCAL_STATUS_FAILED: "FISCAL_INVOICE_FAILED",
+            FISCAL_STATUS_UNKNOWN: "FISCAL_INVOICE_UNKNOWN",
+        }.get(doc.status, "FISCAL_INVOICE_ATTEMPTED")
+        suffix = f" · {doc.fiscal_invoice_no}" if doc.fiscal_invoice_no else ""
+        log_action(
+            session,
+            actor,
+            actor_role,
+            action,
+            f"{doc.status} para {order.order_no}{suffix}",
+        )
+
     driver = None
     try:
         driver = build_driver(terminal)
@@ -631,6 +660,7 @@ def issue_real_invoice(
                 actor=actor,
             )
         )
+        _audit_invoice()
         session.commit()
         return doc
     except ValueError as exc:
@@ -653,6 +683,7 @@ def issue_real_invoice(
                 actor=actor,
             )
         )
+        _audit_invoice()
         session.commit()
         return doc
     except Exception as exc:
@@ -676,6 +707,7 @@ def issue_real_invoice(
                 actor=actor,
             )
         )
+        _audit_invoice()
         session.commit()
         return doc
     finally:
@@ -708,6 +740,7 @@ def issue_real_invoice(
                 actor=actor,
             )
         )
+        _audit_invoice()
         session.commit()
         return doc
 
@@ -753,6 +786,7 @@ def issue_real_invoice(
             actor=actor,
         )
     )
+    _audit_invoice()
     session.commit()
     return doc
 

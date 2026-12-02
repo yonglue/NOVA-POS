@@ -276,13 +276,13 @@ def pay_supplier(
         })
         session.add(po)
 
-    session.commit()
-
     rate_desc = f", tasa {rate_snapshot.rate} ({rate_snapshot.source})" if rate_snapshot else ""
     log_action(
         session, actor.username, actor.role, "SUPPLIER_PAYMENT",
         f"Pago a proveedor {sup.name}: ${amount_usd:.2f} USD (moneda original {payload.amount_paid} {payload.currency}{rate_desc})",
     )
+    session.commit()
+
     remaining_debt_after = round(float(current_debt) - float(amount_usd), 2)
     return {
         "status": "success",
@@ -356,10 +356,6 @@ def create_purchase_order(
         bcv_rate=float(getattr(read_system_settings(session), "bcv_rate", 0) or 0) or None,
     )
     session.add(po)
-    session.commit()
-    session.refresh(po)
-    po_id = po.id
-
     log_action(
         session=session,
         username=actor.username,
@@ -367,6 +363,9 @@ def create_purchase_order(
         action="CREATE_PURCHASE_ORDER",
         details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, base: ${base_amount_usd:.2f}, IVA: ${iva_amount_usd:.2f}, IGTF: ${igtf_amount_usd:.2f}, total: ${total_amount_usd:.2f}, llegada estimada: {payload.expected_date or 'N/A'}",
     )
+    session.commit()
+    session.refresh(po)
+    po_id = po.id
 
     return {"status": "success", "po_id": po_id, "po_no": po_no, "message": "Orden de compra creada (pendiente de recepción)"}
 
@@ -385,9 +384,9 @@ def cancel_purchase_order(
     
     po.status = "CANCELLED"
     session.add(po)
+    log_action(session, actor.username, actor.role, "CANCEL_PURCHASE_ORDER", f"Anular orden de compra: {po.po_no}")
     session.commit()
     
-    log_action(session, actor.username, actor.role, "CANCEL_PURCHASE_ORDER", f"Anular orden de compra: {po.po_no}")
     return {"status": "success", "message": "Orden de compra anulada"}
 
 
@@ -602,12 +601,6 @@ def receive_purchase_order(
                 else "Recepción parcial registrada: stock, costo y cuenta por pagar actualizados según lo recibido"
             ),
         }
-        result, replayed = commit_idempotent(
-            session, idem_key, "purchase_receive", idem_payload, result
-        )
-        if replayed:
-            return result
-
         if price_approver:
             log_action(
                 session=session,
@@ -629,6 +622,11 @@ def receive_purchase_order(
                 f"acumulado: ${po.received_amount_usd:.2f}, estado: {po.status}"
             ),
         )
+        result, replayed = commit_idempotent(
+            session, idem_key, "purchase_receive", idem_payload, result
+        )
+        if replayed:
+            return result
 
         return result
 

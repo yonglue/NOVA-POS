@@ -27,6 +27,7 @@ def trigger_manual_backup(
             session=session, username=actor.username, role=actor.role,
             action="BACKUP_CREATE", details="Ejecutó un respaldo manual completo (base + imágenes)",
         )
+        session.commit()
         return {"status": "success", "message": "Backup manual exitoso"}
     raise HTTPException(status_code=500, detail=t("BACKUP_CREATE_FAILED"))
 
@@ -96,6 +97,7 @@ async def upload_restore_backup(
         action="BACKUP_RESTORE_UPLOAD",
         details=f"Inició restauración desde archivo: {file.filename}",
     )
+    session.commit()
 
     if not start_restore_async(temp_filepath, source_label=file.filename):
         try:
@@ -131,6 +133,7 @@ def restore_backup(
         action="BACKUP_RESTORE",
         details=f"Inició restauración desde respaldo: {filename}",
     )
+    session.commit()
 
     if not start_restore_async(temp_copy, source_label=filename):
         try:

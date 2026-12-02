@@ -105,6 +105,7 @@ def export_financial_report(
         action="EXPORT_FINANCIAL",
         details=f"Exportó informe de ganancias ({format.upper()}, lang={normalize_lang(lang)}, {start_date}~{end_date})",
     )
+    session.commit()
     return response
 
 
@@ -170,6 +171,7 @@ def export_transactions_excel(
         action="EXPORT_TRANSACTIONS",
         details=f"Exportó {len(rows)} movimientos ({fmt.upper()}, lang={lang_n})",
     )
+    session.commit()
     labels = summary_labels("transactions", lang_n)
     summary = [(labels["rows"], "0", len(rows))]
     return build_export("transactions", lang_n, fmt, rows, summary)
@@ -216,6 +218,7 @@ def export_audit_logs(
         action="EXPORT_AUDIT_LOGS",
         details=f"Exportó el registro de auditoría ({fmt.upper()}, lang={lang_n})",
     )
+    session.commit()
     logs = session.exec(select(AuditLog).order_by(AuditLog.id.desc())).all()
     rows = [
         {
@@ -267,6 +270,7 @@ def export_parts_csv(
         action="EXPORT_PARTS",
         details=f"Exportó {len(rows)} productos ({fmt.upper()}, lang={lang_n}, archived={include_archived})",
     )
+    session.commit()
     labels = summary_labels("parts", lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
@@ -347,6 +351,7 @@ def export_low_stock(
             f"({fmt.upper()}, lang={lang_n}, cost={show_cost})"
         ),
     )
+    session.commit()
     labels = summary_labels(entity, lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
@@ -386,6 +391,7 @@ def export_clients_csv(
         action="EXPORT_CLIENTS",
         details=f"Exportó {len(rows)} clientes ({fmt.upper()}, lang={lang_n})",
     )
+    session.commit()
     labels = summary_labels("clients", lang_n)
     summary = [
         (labels["rows"], "0", len(rows)),
@@ -678,18 +684,17 @@ async def import_parts_csv(
             "total": created_count + updated_count + skipped_count,
         }
 
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status_code=409, detail=t("EXPORT_DUPLICATE_PAIR"))
-
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="IMPORT_PARTS",
         details=(f"Importó {created_count} nuevos, {updated_count} actualizados, "
                  f"{stock_adjusted_count} ajustes de stock (update_stock={update_stock})"),
     )
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=t("EXPORT_DUPLICATE_PAIR"))
 
     return {
         "status": "success_with_errors" if errors else "success",

@@ -278,6 +278,13 @@ def make_fiscal_terminal_default(
     try:
         terminal = get_terminal(session, terminal_id)
         set_default_terminal(session, terminal)
+        log_action(
+            session,
+            actor.username,
+            actor.role,
+            "FISCAL_TERMINAL_DEFAULT_SET",
+            f"{terminal.code} / {terminal.driver_key}",
+        )
         session.commit()
         session.refresh(terminal)
     except FiscalDomainError as exc:
@@ -286,13 +293,6 @@ def make_fiscal_terminal_default(
             status_code=exc.status_code,
             detail={"code": exc.code, "message": exc.message},
         )
-    log_action(
-        session,
-        actor.username,
-        actor.role,
-        "FISCAL_TERMINAL_DEFAULT_SET",
-        f"{terminal.code} / {terminal.driver_key}",
-    )
     return {
         "status": "success",
         "terminal": {
@@ -325,6 +325,13 @@ def configure_fiscal_terminal(
             is_default=payload.is_default,
             enabled=payload.enabled,
         )
+        log_action(
+            session,
+            actor.username,
+            actor.role,
+            "FISCAL_TERMINAL_CONFIGURED",
+            f"{terminal.code} / {terminal.driver_key} / default={terminal.is_default}",
+        )
         session.commit()
         session.refresh(terminal)
     except FiscalDomainError as exc:
@@ -333,13 +340,6 @@ def configure_fiscal_terminal(
             status_code=exc.status_code,
             detail={"code": exc.code, "message": exc.message},
         )
-    log_action(
-        session,
-        actor.username,
-        actor.role,
-        "FISCAL_TERMINAL_CONFIGURED",
-        f"{terminal.code} / {terminal.driver_key} / default={terminal.is_default}",
-    )
     return {
         "status": "success",
         "terminal": {
@@ -385,7 +385,6 @@ def probe_fiscal_terminal(
     if status.last_invoice_no:
         terminal.last_invoice_no = status.last_invoice_no
     session.add(terminal)
-    session.commit()
     log_action(
         session,
         actor.username,
@@ -393,6 +392,7 @@ def probe_fiscal_terminal(
         "FISCAL_TERMINAL_PROBED",
         f"{terminal.code} / ready={status.ready} / mode={status.mode}",
     )
+    session.commit()
     return {
         "status": "success",
         "terminal_id": terminal.id,
@@ -421,6 +421,13 @@ def request_order_invoice(
     _assert_order_in_fiscal_scope(order, actor)
     try:
         request_invoice(session, order)
+        log_action(
+            session,
+            actor.username,
+            actor.role,
+            "FISCAL_INVOICE_REQUESTED",
+            f"Solicitud de factura fiscal para {order.order_no}",
+        )
         session.commit()
     except FiscalDomainError as exc:
         session.rollback()
@@ -428,13 +435,6 @@ def request_order_invoice(
             status_code=exc.status_code,
             detail={"code": exc.code, "message": exc.message},
         )
-    log_action(
-        session,
-        actor.username,
-        actor.role,
-        "FISCAL_INVOICE_REQUESTED",
-        f"Solicitud de factura fiscal para {order.order_no}",
-    )
     return {"status": "success", "order_no": order.order_no, "billing_status": order.billing_status}
 
 
@@ -455,10 +455,27 @@ def issue_order_invoice(
             session,
             order,
             actor=actor.username,
+            actor_role=actor.role,
             terminal_id=(payload.terminal_id if payload else None),
             reason=(payload.reason if payload else None),
             outcome=(payload.outcome if payload else "success"),
         )
+        terminal = session.get(FiscalTerminal, doc.terminal_id) if doc.terminal_id else None
+        # 真实驱动在 service 内部连税控事件一起提交；Mock 在这里随业务同事务提交。
+        if terminal and terminal.driver_key == "mock":
+            action = {
+                "ISSUED": "FISCAL_INVOICE_ISSUED",
+                "FAILED": "FISCAL_INVOICE_FAILED",
+                "UNKNOWN": "FISCAL_INVOICE_UNKNOWN",
+            }.get(doc.status, "FISCAL_INVOICE_ATTEMPTED")
+            log_action(
+                session,
+                actor.username,
+                actor.role,
+                action,
+                f"{doc.status} para {order.order_no}"
+                + (f" · {doc.fiscal_invoice_no}" if doc.fiscal_invoice_no else ""),
+            )
         session.commit()
         session.refresh(doc)
     except FiscalDomainError as exc:
@@ -469,19 +486,6 @@ def issue_order_invoice(
         )
 
     order = session.get(Order, order_id)
-    action = {
-        "ISSUED": "FISCAL_INVOICE_ISSUED",
-        "FAILED": "FISCAL_INVOICE_FAILED",
-        "UNKNOWN": "FISCAL_INVOICE_UNKNOWN",
-    }.get(doc.status, "FISCAL_INVOICE_ATTEMPTED")
-    log_action(
-        session,
-        actor.username,
-        actor.role,
-        action,
-        f"{doc.status} para {order.order_no if order else order_id}"
-        + (f" · {doc.fiscal_invoice_no}" if doc.fiscal_invoice_no else ""),
-    )
     terminal = session.get(FiscalTerminal, doc.terminal_id) if doc.terminal_id else None
     body = {
         "status": "success" if doc.status == "ISSUED" else doc.status.lower(),
@@ -545,10 +549,21 @@ def retry_fiscal_document(
             session,
             order,
             actor=actor.username,
+            actor_role=actor.role,
             terminal_id=doc.terminal_id,
             reason=(payload.reason if payload else None),
             outcome="success",
+            audit_action="FISCAL_INVOICE_RETRIED",
         )
+        terminal = session.get(FiscalTerminal, doc.terminal_id) if doc.terminal_id else None
+        if terminal and terminal.driver_key == "mock":
+            log_action(
+                session,
+                actor.username,
+                actor.role,
+                "FISCAL_INVOICE_RETRIED",
+                f"Reintento {doc.fiscal_invoice_no} para {order.order_no}",
+            )
         session.commit()
         session.refresh(doc)
     except FiscalDomainError as exc:
@@ -558,13 +573,6 @@ def retry_fiscal_document(
             detail={"code": exc.code, "message": exc.message},
         )
     order = session.get(Order, order.id)
-    log_action(
-        session,
-        actor.username,
-        actor.role,
-        "FISCAL_INVOICE_RETRIED",
-        f"Reintento {doc.fiscal_invoice_no} para {order.order_no if order else order.id}",
-    )
     terminal = session.get(FiscalTerminal, doc.terminal_id) if doc.terminal_id else None
     return {
         "status": "success",
@@ -606,6 +614,14 @@ def manually_resolve_fiscal_document(
             actor=actor.username,
             reason=payload.reason,
         )
+        order = session.get(Order, doc.order_id) if doc.order_id else None
+        log_action(
+            session,
+            actor.username,
+            actor.role,
+            "FISCAL_MANUAL_ENTERED",
+            f"Factura manual {doc.fiscal_invoice_no} para {order.order_no if order else doc.order_id}",
+        )
         session.commit()
         session.refresh(doc)
     except FiscalDomainError as exc:
@@ -615,13 +631,6 @@ def manually_resolve_fiscal_document(
             detail={"code": exc.code, "message": exc.message},
         )
     order = session.get(Order, doc.order_id) if doc.order_id else None
-    log_action(
-        session,
-        actor.username,
-        actor.role,
-        "FISCAL_MANUAL_ENTERED",
-        f"Factura manual {doc.fiscal_invoice_no} para {order.order_no if order else doc.order_id}",
-    )
     return {
         "status": "success",
         "document": serialize_document(

@@ -436,21 +436,20 @@ async def import_clients(
             for client, amount, opening_date, terms in new_with_opening:
                 session.add(build_client_opening_order(client, amount, opening_date, terms, rate, actor.username))
             if created or updated:
+                log_action(
+                    session=session,
+                    username=actor.username,
+                    role=actor.role,
+                    action="IMPORT_CLIENTS",
+                    details=(
+                        f"Importación de clientes: creados={created}, actualizados={updated}, "
+                        f"omitidos={skipped}, documentos_iniciales={opening_count}, errores={len(errors)}"
+                    ),
+                )
                 session.commit()
         except IntegrityError as exc:
             session.rollback()
             raise HTTPException(status_code=409, detail=f"No se pudo guardar: {exc}")
-        if created or updated:
-            log_action(
-                session=session,
-                username=actor.username,
-                role=actor.role,
-                action="IMPORT_CLIENTS",
-                details=(
-                    f"Importación de clientes: creados={created}, actualizados={updated}, "
-                    f"omitidos={skipped}, documentos_iniciales={opening_count}, errores={len(errors)}"
-                ),
-            )
 
     return _result(dry_run, len(rows), created, updated, skipped, opening_count, errors, preview)
 
@@ -591,20 +590,19 @@ async def import_suppliers(
             for supplier, amount, opening_date, terms in new_with_opening:
                 session.add(build_supplier_opening_po(supplier, amount, opening_date, terms))
             if created or updated:
+                log_action(
+                    session=session,
+                    username=actor.username,
+                    role=actor.role,
+                    action="IMPORT_SUPPLIERS",
+                    details=(
+                        f"Importación de proveedores: creados={created}, actualizados={updated}, "
+                        f"omitidos={skipped}, documentos_iniciales={opening_count}, errores={len(errors)}"
+                    ),
+                )
                 session.commit()
         except IntegrityError as exc:
             session.rollback()
             raise HTTPException(status_code=409, detail=f"No se pudo guardar: {exc}")
-        if created or updated:
-            log_action(
-                session=session,
-                username=actor.username,
-                role=actor.role,
-                action="IMPORT_SUPPLIERS",
-                details=(
-                    f"Importación de proveedores: creados={created}, actualizados={updated}, "
-                    f"omitidos={skipped}, documentos_iniciales={opening_count}, errores={len(errors)}"
-                ),
-            )
 
     return _result(dry_run, len(rows), created, updated, skipped, opening_count, errors, preview)

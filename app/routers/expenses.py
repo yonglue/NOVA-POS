@@ -101,8 +101,6 @@ def create_expense(
         shift_id=shift.id if shift else None,
     )
     session.add(new_expense)
-    session.commit()
-    session.refresh(new_expense)
 
     log_action(
         session=session,
@@ -111,6 +109,8 @@ def create_expense(
         action="CREATE_EXPENSE",
         details=f"Nuevo gasto: {payload.category} - {payload.amount} {payload.currency} ({payload.description})"
     )
+    session.commit()
+    session.refresh(new_expense)
 
     return {"status": "success", "data": new_expense}
 
@@ -135,7 +135,6 @@ def update_expense(
         expense.is_payroll_legacy = False
     
     session.add(expense)
-    session.commit()
 
     log_action(
         session=session,
@@ -144,6 +143,7 @@ def update_expense(
         action="UPDATE_EXPENSE",
         details=f"Gasto actualizado (ID:{expense_id}): {payload.category} - {payload.amount}"
     )
+    session.commit()
 
     return {"status": "success", "data": expense}
 
@@ -160,7 +160,6 @@ def delete_expense(
         raise HTTPException(status_code=404, detail=t("EXPENSE_NOT_FOUND"))
 
     session.delete(expense)
-    session.commit()
 
     log_action(
         session=session,
@@ -169,5 +168,6 @@ def delete_expense(
         action="DELETE_EXPENSE",
         details=f"Gasto eliminado (ID:{expense_id}): {expense.category} - {expense.amount}"
     )
+    session.commit()
 
     return {"status": "success"}

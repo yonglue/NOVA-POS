@@ -76,19 +76,13 @@ def test_quotation_create_update_delete_are_audited(
     client: TestClient, session: Session, monkeypatch
 ):
     from app.routers import quotations as quotations_router
+    from app.services.audit import log_action as real_log_action
 
     actions = []
     quotation_id = None
 
     def capture_log_action(session, username, role, action, details):
-        with Session(session.get_bind()) as verify_session:
-            if action == "CREATE_QUOTATION":
-                assert verify_session.exec(select(QuotationRecord)).first() is not None
-            elif action == "UPDATE_QUOTATION":
-                quote = verify_session.get(QuotationRecord, quotation_id)
-                assert quote.converted_order_id == 123
-            elif action == "DELETE_QUOTATION":
-                assert verify_session.get(QuotationRecord, quotation_id) is None
+        real_log_action(session, username, role, action, details)
         actions.append(action)
 
     monkeypatch.setattr(quotations_router, "log_action", capture_log_action)
