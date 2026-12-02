@@ -28,15 +28,22 @@
 
 ## 二、下一个包要新增/修改的功能
 
-### 4. 软件内「Emitir Z」（P0）
+### 4. 软件内「Emitir Z」+ X/Z 中心（P0）
 - **现场约束**：PP9 Plus 面板只有 **1 个按钮（Feed）+ 2 个 LED**，无屏幕无菜单，**机器侧无法出 Z**；目前只能靠串口命令手工发。
-- **做法**：
-  - 新增 `POST /api/fiscal/terminals/{id}/report-z`
-  - 服务端强制 `allow_z`（终端配置项，默认 `false`）+ 权限 `fiscal:manage`
-  - 前端按钮：二次确认弹窗 + 管理员密码；文案明确「Z 会锁死当日、不可逆」
-  - 打印成功后在 FiscalDocument / 审计日志留痕（Z 计数、时间、操作人）
-- **涉及**：`app/routers/fiscal.py`、`app/fiscal/drivers/pp9.py`（`report_z` 已有）、`frontend/src/components/BackupView.vue`（Terminal Fiscal 页）
-- **验证**：先 X 后 Z；Z 后 Z 计数 +1，当日不可再开票。
+- **入口位置**：`Facturación` 开票弹窗内新增 **Cierre 页签**（与 Pendientes / Facturas emitidas 并列）。
+- **该页签内容**：
+  - 终端状态（就绪 / 模式）
+  - **Reporte X**：点按钮 → 弹管理员密码 → 出 X 票。X 只读，不锁日
+  - **Cierre Z**：点按钮 → 二次确认（文案写明「Z 会锁死当日、不可逆、消耗 SENIAT 日结」）→ 弹管理员密码 → 出 Z 票
+  - 下方列出最近 X 打印记录与 Z 流水（时间、操作人、授权人、Z 编号）
+- **服务端**：
+  - `POST /api/fiscal/terminals/{id}/report-x`：已有，补 `admin_password` 校验 + 写流水
+  - `POST /api/fiscal/terminals/{id}/report-z`：新增；强制 `allow_z`（终端配置，默认 `false`）+ 权限 `fiscal:manage` + 管理员密码
+  - `GET /api/fiscal/report-events`：返回 X/Z 流水，可按类型、日期过滤
+  - 新表 `fiscal_report_events`（kind X/Z、terminal_id、z_count、operator、authorized_by、created_at）
+- **权限口径（已与用户确认）**：收银员**能看见**按钮，但必须**弹窗输入管理员密码**才能打印。不采用"按钮隐藏"方案。
+- **涉及**：`app/models.py`、`app/routers/fiscal.py`、`app/fiscal/drivers/pp9.py`（`report_z` 已有）、新迁移、`frontend/src/components/FiscalInvoiceView.vue`
+- **验证**：先 X 后 Z；Z 后 Z 计数 +1，当日不可再开票；X/Z 都写入流水；未输密码或密码错误时拒绝且不出票。
 
 ### 5. 发票尾部走纸 3~5 行（P1）
 - **现场约束**：PP9 官方规格为 **手动切纸器**（"Cortador de papel manual"），无自动切刀，软件无法切纸。
@@ -62,24 +69,54 @@
 
 ---
 
-## 三、现场配置类（非代码）
+## 三、Facturación 界面与显示口径（本轮新增需求）
 
-### 8. 税控机未注册
+### 8. 清理 Facturación 里的技术性/内部字样（P0）
+- **问题**：开票台顶部显示 `FISCAL REAL · HKA80-01` 这类字样。机器是 ACLAS PP9 税控正单机，出现驱动型号、内部终端代码、以及 `FISCAL REAL` / `MOCK` 这种"真假对立"表述都不合适。
+- **已定位的具体位置**：
+  - `frontend/src/components/FiscalInvoiceView.vue:74` —— `{{ $tv("FISCAL REAL") }} · {{ defaultTerminal?.code }}`，直接拼出 `fiscal real hka80-01`
+  - `frontend/src/components/BackupView.vue:1105-1106、1150-1151` —— 终端默认 `code: "HKA80-01"`、`name: "FISCAT HKA80"`（新建终端时就带进去，随后泄漏到开票台）
+  - `frontend/src/components/BackupView.vue:342` —— 驱动下拉里的 `FISCAT HKA80`
+  - `phrasebook.js` 中 `FISCAL REAL` / `MODO MOCK` / `factura fiscal real` 等条目
+- **改写规则**：
+  - 开票台**不显示**驱动名、型号、内部代码；需要标识就写中性文案，例如 `TERMINAL FISCAL` + 就绪状态
+  - 去掉 `REAL` / `MOCK` 这类对立词，改为 `Listo` / `Sin terminal` 这类状态表达
+  - 默认终端代码改 `PP9-01`、名称改 `ACLAS PP9 Plus`
+- **注意**：这是法律凭证相关界面，改文案**不动任何票据字段、不动号段逻辑**；只改屏幕显示。
+- **验收**：Facturación 页面内不出现 `hka80`、`HKA80`、`FISCAT`、`FISCAL REAL`、`MOCK` 等字样（用页面全文检索确认）。
+
+### 9. Cierre de Caja 增加税控流水区（P1）
+- **位置**：现有 **Cierre de Caja** 页面（用户在主页/关账处查看），不是开票弹窗。
+- **内容**：X 打印记录 + **全部 Z 流水**（时间、操作人、授权人、Z 编号、终端）
+- **用途**：这条流水就是「什么时候打过 X、历史上出过哪些 Z」的台账，按时间倒序，可筛选日期。
+- **与第 4 条关系**：第 4 条在开票弹窗里给的是「打印入口 + 最近记录」，这里是完整台账。
+- **涉及**：`frontend/src/components/CashRegisterView.vue`、`GET /api/fiscal/report-events`
+
+### 10. 金额默认显示 Bs（P1）
+- **范围（已确认）**：**仅 Facturación 与税控相关界面/单据**，其余模块（库存、采购、工资、报表中心）保持现状。
+- **做法**：开票台、Cierre 页签、税控相关确认弹窗里，金额主显示 `Bs`，美元作为次要小字；合计、找零、IGTF 同样以 Bs 为主。
+- **验收**：Facturación 全流程看不到"美元优先"的金额展示。
+
+---
+
+## 四、现场配置类（非代码）
+
+### 11. 税控机未注册
 - PP9 的 RIF 与注册号都是 `?`，属出厂未初始化；驱动（`Pp9Identity.registered`）明确把含 `?` 判为未注册。
 - **动作**：Aclas 技师写入 RIF / 公司名 / 地址 / 电话并完成 SENIAT 登记，再切 `fiscal` 模式。
 - 之前所有票据均为 TRAINING（纸面 `PRUEBA`），不构成合法凭证。
 
-### 9. print-agent 自启范围
+### 12. print-agent 自启范围
 - 快捷方式在 `%APPDATA%\...\Startup`（仅 `USUARIO` 账号）。
 - **动作**：若客户会切换 Windows 账号，改到「所有用户」启动项或做成服务。
 
-### 10. license
+### 13. license
 - 正式 `license.json` 尚未签发，当前为 30 天试用。
 - **动作**：`C:\TOS-ERP\scripts\get_machine_id.ps1` 取机器码 → `scripts/make_license.py` 签发。
 
 ---
 
-## 四、现场已确认的结论（避免下次重复排查）
+## 五、现场已确认的结论（避免下次重复排查）
 
 - 打印链路：前端 `ws://127.0.0.1:8899` → `print-agent` → `winspool` RAW 直通 → `PrinterPOS-80`（`Generic / Text Only` 驱动即可）。
 - 代理没起时前端会降级到浏览器 `window.print()`，弹系统打印框并提示「impresora local falló」。看到这句先查 8899 是否在监听。
