@@ -345,7 +345,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
             min="0"
             step="1"
             :label="t.inventory.colStock"
-            :hint="$tv('Se registra como carga inicial (IN).')"
+            :hint="$tv('Se registra como carga inicial (IN), en unidades de venta.')"
           />
           <template v-else>
             <BaseLabel>{{ t.inventory.colStock }}</BaseLabel>

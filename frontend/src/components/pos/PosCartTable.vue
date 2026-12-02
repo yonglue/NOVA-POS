@@ -397,7 +397,8 @@ const packagingUnitLabel = (row) => {
 const boxUnitCode = (row) => fmcgUnit(row, false)?.code || "box";
 
 const hasPackagingUnit = (row) =>
-  Boolean(row?.packaging_unit && row.packaging_unit !== "↑") ||
+  (Number(row?.packaging_qty) > 1 &&
+    Boolean(row?.packaging_unit && row.packaging_unit !== "↑")) ||
   (Array.isArray(row?.units) && row.units.some((unit) => !unit.is_base));
 
 const packagingQtyFor = (part) => {
