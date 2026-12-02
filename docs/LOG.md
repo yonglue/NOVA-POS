@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-11-30
+最后核对：2026-12-01
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,12 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-01（PR #17 合并与 main 基线）
+- **合并**：PR #17 `feat/cloud-mirror` 已合入 `main`，merge commit `f67b7a2`；GitHub Actions 的 Backend、Frontend、Playwright 三项在合并前全部通过。
+- **main 基线**：后端 `595 passed / 4 skipped`；前端 `npm run build` 通过；主 E2E `41 passed`；报表 E2E `7 passed`。
+- **待现场验收**：物理打印机、80mm/A4/标签三尺寸、扫码枪、Windows 安装包；不能以浏览器预览代替。
+- **待确认口径**：IGTF 是否覆盖银行卡美元扣款；部署环境的 `admin` / `superadmin` 角色是否同步；老客户端不传 `request_id` 时的幂等覆盖。
 
 ## 2026-12-01（POS 选客恢复电话/RIF）
 - **选客接口**：`/api/clients/lookup` 对 `pos:access` 或 `clients:pii` 返回电话与 RIF；只有 `clients:view` 的账号仍只拿到基础资料，避免选客接口变成批量 PII 导出。
