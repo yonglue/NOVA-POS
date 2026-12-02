@@ -1333,6 +1333,39 @@ const openClientSearchModal = async () => {
   }
 };
 
+const repriceCartForClient = (clientType) => {
+  (props.cartItems || []).forEach((item) => {
+    const part = props.partsList?.find(
+      (candidate) =>
+        candidate.oem === item.oem &&
+        (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
+    );
+    if (!part) return;
+    const basePrice = pickPrice(part, clientType);
+    const packagingQty = packagingQtyFor(part);
+    item.base_price = basePrice;
+    item.packaging_qty = packagingQty;
+    item.packaging_price = basePrice * packagingQty;
+    item.price =
+      (item.unit_code || "base") === "base" ? basePrice : item.packaging_price;
+  });
+};
+
+const upsertLocalClient = (client) => {
+  if (!client?.id) return;
+  const existingIndex = localClientsList.value.findIndex(
+    (c) => String(c.id) === String(client.id),
+  );
+  if (existingIndex >= 0) {
+    localClientsList.value.splice(existingIndex, 1, {
+      ...localClientsList.value[existingIndex],
+      ...client,
+    });
+  } else {
+    localClientsList.value = [...localClientsList.value, client];
+  }
+};
+
 const selectClient = (client) => {
   if (!client) {
     quoteClientName.value = "Cliente general";
@@ -1343,6 +1376,7 @@ const selectClient = (client) => {
     quoteClientId.value = client?.id ?? null;
     quoteClientRif.value = client?.rif_or_cedula || client?.rif || "";
   }
+  repriceCartForClient(client?.client_type || "Regular");
   clientModalVisible.value = false;
 };
 
@@ -1522,9 +1556,11 @@ const saveNewClient = async () => {
     if (res.ok) {
       const data = await res.json();
       newClientModalVisible.value = false;
+      upsertLocalClient(data);
       quoteClientName.value = data.name;
       quoteClientId.value = data.id ?? null;
       quoteClientRif.value = data.rif_or_cedula || data.rif || "";
+      repriceCartForClient(data.client_type || "Regular");
       if (isMayor.value) wholesaleViewRef.value?.addNewClient?.(data);
       clientModalVisible.value = false;
       showToast("" + tExt.value.toastClientCreated, "success");

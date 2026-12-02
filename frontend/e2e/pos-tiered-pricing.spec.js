@@ -83,3 +83,56 @@ test('Mayorista 客户加购自动走 mayorista_price（$60 而非 $100）', asy
   await expect(firstRow).toContainText(/\$\s*60\.00/)
   await expect(firstRow).not.toContainText(/\$\s*100\.00/)
 })
+
+test('POS 新建 Mayorista 客户后立即按 mayorista_price 计价', async ({ page }) => {
+  const clientName = `E2E NUEVO MAY ${Date.now()}`
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+
+  await page.locator('[data-testid="pos-client-btn"]').click()
+  const clientSearch = page.locator('input[placeholder*="Buscar"]')
+  await clientSearch.fill(clientName)
+  await clientSearch.press('Enter')
+
+  await expect(page.getByRole('heading', { name: 'Crear cliente' })).toBeVisible()
+  const typeSelect = page.locator('select').filter({
+    has: page.locator('option[value="Mayorista"]'),
+  })
+  await typeSelect.selectOption('Mayorista')
+  await page.locator('button').filter({ hasText: /Guardar|保存|Save/ }).last().click()
+
+  await expect(page.locator('[data-testid="pos-client-btn"]')).toContainText(clientName)
+
+  const searchInput = page.locator('[data-testid="pos-scan-input"]')
+  await searchInput.fill(FIXTURE_OEM)
+  await page.waitForTimeout(800)
+  const firstResult = page.locator('[data-testid="pos-scan-results"] button').first()
+  if (await firstResult.count()) await firstResult.click()
+  else await searchInput.press('Enter')
+
+  const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()
+  await expect(firstRow).toContainText(FIXTURE_OEM)
+  await expect(firstRow).toContainText(/\$\s*60\.00/)
+  await expect(firstRow).not.toContainText(/\$\s*100\.00/)
+})
+
+test('POS 加购后再换 Mayorista 客户，购物车按新档价重算', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+
+  const searchInput = page.locator('[data-testid="pos-scan-input"]')
+  await searchInput.fill(FIXTURE_OEM)
+  await page.waitForTimeout(800)
+  const firstResult = page.locator('[data-testid="pos-scan-results"] button').first()
+  if (await firstResult.count()) await firstResult.click()
+  else await searchInput.press('Enter')
+
+  const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()
+  await expect(firstRow).toContainText(/\$\s*100\.00/)
+
+  await page.locator('[data-testid="pos-client-btn"]').click()
+  await page.locator('[data-testid^="pos-client-item-"]').filter({ hasText: FIXTURE_CLIENT }).first().click()
+  await expect(page.locator('[data-testid="pos-client-btn"]')).toContainText(FIXTURE_CLIENT)
+  await expect(firstRow).toContainText(/\$\s*60\.00/)
+  await expect(firstRow).not.toContainText(/\$\s*100\.00/)
+})
