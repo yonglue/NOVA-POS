@@ -9,12 +9,18 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（审计日志全量同事务）
+- **口径**：用户确认审计日志采用“全量同事务”，不是仅高风险同事务，也不再保留 best-effort。`log_action()` 现在只 `session.add(AuditLog(...))` + `session.flush()`，不自行 commit、不吞异常；审计失败会让业务事务一并回滚。
+- **调用点**：92 个 `log_action` 调用点全部迁移。库存盘点、POS 退款、工资付款/结算、采购收货、客户回款等 `commit_idempotent()` 路径的审计前移到提交之前；同键冲突回滚时审计也回滚。纯外部副作用接口（备份/恢复、报告导出）采用“写审计 + 显式 commit”后再执行外部动作或返回文件。
+- **税控**：真实开票在发命令前先提交 SENDING 现场，最终结果审计与最终状态同事务提交；Mock 开票审计仍在路由提交前写入。
+- **验证**：新增 `tests/test_audit_transactional.py`，模拟审计存储异常，确认业务写入回滚；后端全量 `597 passed / 4 skipped`。主 E2E / 报表 E2E 本轮未重跑。
+
 ## 2026-12-01（审计 P1 三项修复）
 - **Mock 小票**：POS 打印数据带 `is_mock`；`receipt.js` Mock 时输出 `MOCK · NO VÁLIDO COMO FACTURA`，非税单仍输出 `NO VÁLIDO COMO FACTURA`；历史补打/预览同样带标识；`print-agent` ESC/POS 增加 `*** MOCK - NO VALIDO COMO FACTURA ***`，单据标题改用 `document_title`。
 - **工资付款并发**：`register_item_payment` 先做 `request_id` 幂等回放，再对 `PayrollItem` 加 `with_for_update()` 行锁，拿到锁后二次检查幂等；结果通过 `commit_idempotent()` 提交。前端付款弹窗生成稳定 `request_id`。未带 `request_id` 的老客户端仍兼容，但顺序重试仍可能重复付款。
 - **客户回款核销**：`allocate_payment_to_orders()` 按 `Order.id` 升序锁定该客户全部未付清订单，再按到期日重排 FIFO；`target_order_id` 只从已锁列表取，且必须属于当前客户，顺带修复旧实现可能拿其他客户订单定向核销的隐患。
 - **验证**：工资/客户相关 5 文件 `30 passed`；后端全量 `596 passed / 4 skipped`；前端 `npm run build` 通过，构建产物包含 Mock 文案。主 E2E 与报表 E2E 本轮未跑，E2E 独立后端启动后管理员登录校验未通过，未在真实库上强行运行。
-- **待决定**：审计日志仍是 best-effort（`app/services/audit.py` 自己 commit、异常吞掉）；本轮未改，下一步单独决定是否改为同事务。
+- **审计日志**：当时仍为 best-effort；随后已按“全量同事务”单独改造，见上方 2026-12-01 审计日志全量同事务条目。
 
 ## 2026-12-01（10.5/10.6/税控打印补充审计静态结果）
 - **结论**：无阻断级问题；2 个 P1 并发风险、1 个 P1 税控标识风险。

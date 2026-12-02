@@ -128,4 +128,4 @@ npx playwright test e2e/pos-igtf.spec.js e2e/pos-print-fallback.spec.js
   6. 审计日志：仅 `superadmin` 可见，其他角色前后端都隐藏。
 - 未完成：物理打印/标签/扫码枪/Windows 安装包现场验收；HKA80 真票与 SENIAT 联调。
 - 补充审计顺序：`10.6 数据层/迁移/并发` → `10.5 前端 UI/交互` → 税控/打印。不要重跑全量审计；先读 `docs/COPILOT_FULL_AUDIT.md` 第 7.1 节和 `docs/LOG.md` 最新条目。
-- 补充审计静态结果已出：`docs/AUDIT_10_5_10_6_FINDINGS.md`。三个 P1 已修复：Mock 小票标识、工资付款行锁+`request_id` 幂等、客户回款订单行锁；后端全量 `596 passed / 4 skipped`。审计日志事务口径仍待决定；主 E2E/报表 E2E 本轮未重跑。下一步先决定审计日志口径，不要重新全量审计。
+- 补充审计静态结果已出：`docs/AUDIT_10_5_10_6_FINDINGS.md`。三个 P1 已修复：Mock 小票标识、工资付款行锁+`request_id` 幂等、客户回款订单行锁。P2-1 审计日志已按“全量同事务”完成，提交 `45bff33`；92 个调用点迁移，审计失败业务回滚，新增回滚回归测试；后端全量 `597 passed / 4 skipped`。主 E2E/报表 E2E 本轮未重跑。不要再重新全量审计。
