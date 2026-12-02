@@ -477,7 +477,7 @@ const translations = {
       tax16: "16% General",
       tax8: "8% Reducido",
       tax0: "0% Exento",
-      costPrice: "Costo ($)",
+      costPrice: "Costo",
       profit: "Ganancia ($)",
       profitMargin: "Margen (%)",
       noImage: "Sin foto",

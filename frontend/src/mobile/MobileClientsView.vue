@@ -145,7 +145,7 @@
             <div class="min-w-0 flex-1 pt-0.5">
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="truncate font-mono text-lg font-bold text-primary">{{ selectedClient.client_code || 'S/N' }}</h1>
-                <span class="max-w-[120px] truncate rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold text-secondary">{{ selectedClient.client_type || labels.regularClient }}</span>
+                <span class="max-w-[120px] truncate rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold text-secondary">{{ selectedClient.client_type === 'Mayorista' ? 'Mayorista' : labels.regularClient }}</span>
               </div>
               <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ selectedClient.name }}</p>
               <p class="mt-0.5 truncate text-[11px] text-muted">{{ selectedClient.store_name || labels.noStore }}</p>
@@ -339,7 +339,7 @@ const labels = localizeReactive({
   noClients: "No hay clientes registrados.",
   detailTitle: "Detalles del cliente",
   noStore: "Sin tienda",
-  regularClient: "Regular",
+  regularClient: "Normal",
   currentDebt: "Deuda actual",
   creditLimit: "Límite de crédito",
   clientData: "Datos del Cliente",

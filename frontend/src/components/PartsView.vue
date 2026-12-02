@@ -228,7 +228,9 @@
     <BaseModal
       :visible="detailDrawerVisible"
       :title="drawerMode === 'read' ? 'Detalles del Producto' : drawerMode === 'create' ? $tv('Nuevo Producto') : 'Editar Producto'"
-      size="xl"
+      size="2xl"
+      body-class="p-4 sm:p-5"
+      panel-class="max-h-[96vh]"
       @close="closeDrawer"
     >
       <!-- 弹窗顶部操作栏 (仅详情模式显示) -->

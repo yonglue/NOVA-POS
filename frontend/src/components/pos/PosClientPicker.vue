@@ -26,6 +26,9 @@ const remoteResults = ref([]);
 let remoteSearchTimer = null;
 let remoteSearchSeq = 0;
 
+const typeLabel = (type) =>
+  type === "Mayorista" ? "Mayorista" : "Normal";
+
 const selectedLabel = computed(
   () => props.selectedClient?.store_name || props.selectedClient?.name || props.selectedName || "",
 );
@@ -223,7 +226,7 @@ watch(query, (value) => {
           <div class="flex min-w-0 flex-1 flex-col border-l border-line/50 pl-6">
             <div class="mb-1 flex flex-wrap gap-1.5">
               <span class="rounded bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-secondary">
-                {{ c.client_type || "Regular" }}
+                {{ typeLabel(c.client_type) }}
               </span>
               <span
                 v-if="c.is_special_taxpayer"

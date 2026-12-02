@@ -7,8 +7,8 @@
     <div
       class="bg-surface p-4 md:p-6 rounded-xl border border-line/80 shadow-xs flex flex-wrap items-center justify-between gap-4"
     >
-      <!-- 左侧：搜索框 -->
-      <div class="flex items-center gap-3 w-full md:w-auto">
+      <!-- 左侧：搜索框 + 客户类型区分 -->
+      <div class="flex flex-wrap items-center gap-3 w-full md:w-auto">
         <div class="w-full md:w-72">
           <BaseSearchInput
             data-testid="search-clients"
@@ -17,7 +17,14 @@
             :placeholder="tExt.searchPlaceholder"
           />
         </div>
-
+        <AppSegmented
+          v-model="clientTypeFilter"
+          :items="[
+            { value: 'ALL', label: $tv('Todos') },
+            { value: 'Regular', label: tExt.regular },
+            { value: 'Mayorista', label: tExt.mayorista },
+          ]"
+        />
       </div>
 
       <!-- 右侧：操作按钮组 -->
@@ -123,15 +130,25 @@
         @sort="({ key, order }) => { sortKey = key; sortOrder = order; }"
         :isRowActive="(c) => detailDrawerVisible && currentClient?.id === c.id"
         @row-click="openDetailDrawer"
-        minWidth="min-w-[900px]"
+        minWidth="min-w-full table-fixed"
       >
         <template #cell-client_code="{ row: c }">
           {{ c.client_code || '-' }}
         </template>
         
         <template #cell-name="{ row: c }">
-          <div class="font-bold text-primary truncate" :title="c.store_name || c.name">
-            {{ c.store_name || c.name }}
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="font-bold text-primary truncate" :title="c.store_name || c.name">
+              {{ c.store_name || c.name }}
+            </div>
+            <span
+              class="shrink-0 inline-flex rounded px-1.5 py-0.5 text-[10px] font-bold"
+              :class="c.client_type === 'Mayorista'
+                ? 'bg-wholesale-soft text-wholesale'
+                : 'bg-surface-muted text-secondary'"
+            >
+              {{ getClientTypeLabel(c.client_type) }}
+            </span>
           </div>
           <div v-if="c.store_name" class="text-xs text-muted truncate mt-0.5" :title="c.name">
             {{ c.name }}
@@ -144,9 +161,7 @@
               'inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium',
               c.client_type === 'Mayorista'
                 ? 'bg-wholesale-soft text-wholesale'
-                : c.client_type === 'Especial' || c.client_type === 'Taller'
-                  ? 'bg-warning/5 text-warning'
-                  : 'bg-surface-muted text-secondary',
+                : 'bg-surface-muted text-secondary',
             ]"
           >
             {{ getClientTypeLabel(c.client_type) }}
@@ -402,9 +417,7 @@
                   'whitespace-nowrap inline-flex px-2 py-0.5 rounded-sm text-[11px] font-semibold',
                   currentClient?.client_type === 'Mayorista'
                     ? 'bg-purple-500/10 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400'
-                    : currentClient?.client_type === 'Especial' || currentClient?.client_type === 'Taller'
-                      ? 'bg-warning/10  text-warning '
-                      : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
+                    : 'bg-accent/10 dark:bg-accent/20 text-accent dark:text-accent',
                 ]"
               >
                 {{ getClientTypeLabel(currentClient?.client_type) }}
@@ -534,7 +547,6 @@
             :options="[
               { label: tExt.regular, value: 'Regular' },
               { label: tExt.mayorista, value: 'Mayorista' },
-              { label: tExt.especial, value: 'Especial' },
             ]"
           />
         </div>
@@ -671,7 +683,7 @@
     <!-- 新增客户：与新增商品统一为居中弹窗 -->
     <BaseModal
       :visible="createModalVisible"
-      :title="$tv('Nuevo Cliente')"
+      :title="drawerMode === 'create' ? $tv('Nuevo Cliente') : $tv('Editar Cliente')"
       size="xl"
       body-class="p-0"
       @close="requestCloseCreate"
@@ -735,7 +747,6 @@
               :options="[
                 { label: tExt.regular, value: 'Regular' },
                 { label: tExt.mayorista, value: 'Mayorista' },
-                { label: tExt.especial, value: 'Especial' },
               ]"
             />
           </div>
@@ -754,7 +765,7 @@
             :loading="isSavingEdit"
             @click="saveClient"
           >
-            {{ $tv('Crear Cliente') }}
+            {{ drawerMode === 'create' ? $tv('Crear Cliente') : tExt.saveChanges }}
           </AppButton>
         </div>
       </template>
@@ -904,7 +915,7 @@ const tExt = computed(() => {
     referenceNo: "Nro. Referencia",
     confirmRepay: "Confirmar Cobro",
     optional: "Opcional",
-    regular: "Regular",
+    regular: "Normal",
     especial: "Especial",
     mayorista: "Mayorista",
     toastInvalidAmount: "Ingrese un monto válido",
@@ -949,7 +960,6 @@ const paymentMethods = computed(() => {
 
 const getClientTypeLabel = (type) => {
   if (type === "Mayorista") return tExt.value.mayorista;
-  if (type === "Especial" || type === "Taller") return tExt.value.especial;
   return tExt.value.regular;
 };
 
@@ -994,15 +1004,25 @@ const remoteClients = ref([]);
 let remoteSearchTimer = null;
 let remoteSearchSeq = 0;
 
+const clientTypeFilter = ref("ALL");
+const byClientType = (list) => {
+  if (clientTypeFilter.value === "ALL") return list;
+  if (clientTypeFilter.value === "Mayorista") {
+    return list.filter((c) => c.client_type === "Mayorista");
+  }
+  return list.filter((c) => c.client_type !== "Mayorista");
+};
 const filteredClients = computed(() => {
   const query = props.clientSearchQuery?.trim();
-  if (!query) return props.clientsList || [];
+  if (!query) return byClientType(props.clientsList || []);
   // 无 clients:pii 时，电话/RIF 已脱敏；改为服务端最小资料搜索，仍可按电话/RIF 找人。
-  if (!canViewClientPii.value) return remoteClients.value;
-  return filterByFuzzySearch(
-    props.clientsList || [],
-    query,
-    ["name", "store_name", "rif_or_cedula", "phone", "client_code", "address"],
+  if (!canViewClientPii.value) return byClientType(remoteClients.value);
+  return byClientType(
+    filterByFuzzySearch(
+      props.clientsList || [],
+      query,
+      ["name", "store_name", "rif_or_cedula", "phone", "client_code", "address"],
+    ),
   );
 });
 
@@ -1039,16 +1059,13 @@ const sortedClients = computed(() => {
 
 
 const clientColumns = computed(() => [
-  { key: 'client_code', label: proxy.$tv('Código'), headerClass: 'px-3 w-24', cellClass: 'px-3 font-mono text-xs text-secondary truncate', sortable: true },
-  { key: 'name', label: proxy.$tv('Cliente / Tienda'), headerClass: 'px-3 w-[20%]', cellClass: 'px-3', sortable: true },
-  { key: 'client_type', label: proxy.$tv('Tipo'), headerClass: 'px-3 w-24', cellClass: 'px-3 whitespace-nowrap', sortable: true },
-  { key: 'phone', label: proxy.$tv('Teléfono'), headerClass: 'px-3 w-32', cellClass: 'px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
-  { key: 'address', label: proxy.$tv('Dirección'), headerClass: 'px-3 w-[22%]', cellClass: 'px-3 text-xs text-secondary truncate whitespace-nowrap' },
-  { key: 'rif', label: 'RIF', headerClass: 'px-3 w-24', cellClass: 'px-3 font-mono text-xs text-secondary whitespace-nowrap truncate' },
-  { key: 'discount_percent', label: proxy.$tv('Descuento'), headerClass: 'px-3 w-20 text-center', cellClass: 'px-3 text-center whitespace-nowrap', sortable: true, align: 'center' },
-  { key: 'payment_terms', label: proxy.$tv('Plazo'), headerClass: 'px-3 w-20 text-center', cellClass: 'px-3 text-center whitespace-nowrap', sortable: true, align: 'center' },
-  { key: 'debt', label: proxy.$tv('Deuda'), headerClass: 'px-3 w-24 text-right', cellClass: 'px-3 text-right whitespace-nowrap', sortable: true, align: 'right' },
-  { key: 'action', label: proxy.$tv('Acción'), headerClass: 'px-3 w-24 text-center', cellClass: 'px-3 text-center whitespace-nowrap', align: 'center' },
+  { key: 'client_code', label: proxy.$tv('Código'), headerClass: 'px-3 w-[10%]', cellClass: 'px-3 font-mono text-xs text-secondary truncate', sortable: true },
+  { key: 'name', label: proxy.$tv('Cliente'), headerClass: 'px-3 w-[20%]', cellClass: 'px-3', sortable: true },
+  { key: 'address', label: proxy.$tv('Dirección'), headerClass: 'px-3 w-[28%]', cellClass: 'px-3 text-xs text-secondary truncate', sortable: true },
+  { key: 'rif', label: 'RIF', headerClass: 'px-3 w-[13%]', cellClass: 'px-3 font-mono text-xs text-secondary truncate' },
+  { key: 'phone', label: proxy.$tv('Teléfono'), headerClass: 'px-3 w-[13%]', cellClass: 'px-3 font-mono text-xs text-secondary truncate' },
+  { key: 'debt', label: proxy.$tv('Deuda'), headerClass: 'px-3 w-[8%] text-right', cellClass: 'px-3 text-right whitespace-nowrap', sortable: true, align: 'right' },
+  { key: 'action', label: proxy.$tv('Acción'), headerClass: 'px-3 w-[8%] text-center', cellClass: 'px-3 text-center whitespace-nowrap', align: 'center' },
 ])
 
 const paginatedClients = computed(() => {
@@ -1067,6 +1084,11 @@ const handleJumpPage = () => {
 };
 
 // 监听搜索变化，重置页码
+
+watch(clientTypeFilter, () => {
+  currentPage.value = 1;
+  jumpPageInput.value = 1;
+});
 
 watch(
   () => props.clientSearchQuery,
@@ -1202,18 +1224,24 @@ const makeClientRequestId = () => {
 const switchToEdit = () => {
   if (!currentClient.value) return;
   editForm.value = {
+    client_code: currentClient.value.client_code || "",
     name: currentClient.value.name || "",
     store_name: currentClient.value.store_name || "",
-    client_type: currentClient.value.client_type || "Regular",
+    client_type:
+      currentClient.value.client_type === "Mayorista" ? "Mayorista" : "Regular",
     phone: currentClient.value.phone || "",
     address: currentClient.value.address || "",
-    credit_limit: currentClient.value.credit_limit || 500.0,
+    credit_limit: currentClient.value.credit_limit ?? 500.0,
     discount_percent: currentClient.value.discount_percent || 0,
     payment_terms: currentClient.value.payment_terms || 30,
     rif_or_cedula: currentClient.value.rif_or_cedula || "",
     notes: currentClient.value.notes || "",
+    is_special_taxpayer: Boolean(currentClient.value.is_special_taxpayer),
   };
+  isDirty.value = false;
   drawerMode.value = "edit";
+  detailDrawerVisible.value = false;
+  createModalVisible.value = true;
 };
 
 // 保存编辑
@@ -1225,7 +1253,7 @@ const saveClient = async () => {
 
   isSavingEdit.value = true;
   try {
-    const isCreate = createModalVisible.value;
+    const isCreate = drawerMode.value === "create";
     const url = isCreate ? "/api/clients" : `/api/clients/${currentClient.value.id}`;
     const method = isCreate ? "POST" : "PUT";
     
@@ -1248,7 +1276,9 @@ const saveClient = async () => {
       } else {
         currentClient.value = { ...updated };
         showToast(tExt.value.updateSuccess);
+        createModalVisible.value = false;
         drawerMode.value = "read";
+        detailDrawerVisible.value = true;
         emit("refresh-data");
       }
     } else {
@@ -1442,10 +1472,15 @@ const cancelEditOrCreate = () => {
 };
 
 const forceCloseCreate = () => {
+  const wasEdit = drawerMode.value === "edit";
   createModalVisible.value = false;
   drawerMode.value = "read";
-  currentClient.value = null;
   isDirty.value = false;
+  if (wasEdit && currentClient.value?.id) {
+    detailDrawerVisible.value = true;
+  } else {
+    currentClient.value = null;
+  }
 };
 
 const requestCloseCreate = () => {

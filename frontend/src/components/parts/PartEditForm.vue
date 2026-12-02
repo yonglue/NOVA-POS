@@ -151,7 +151,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
 </script>
 
 <template>
-  <div class="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+  <div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
 
     <!-- 识别信息 -->
     <section class="xl:col-span-7">
@@ -182,12 +182,6 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <BaseSelect v-model="part.category" :options="categoryOptions" />
         </div>
 
-        <BaseInput
-          v-model="part.cross_references"
-          class="col-span-2"
-          label="Nota"
-          :placeholder="$tv('Nota interna (opcional)')"
-        />
       </div>
     </section>
 
@@ -200,13 +194,13 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <span class="text-[11px] font-bold text-muted tabular-nums">{{ totalImages }}/{{ maxImages }}</span>
       </div>
 
-      <div class="rounded-xl border border-line bg-surface-raised p-3 flex flex-wrap items-center gap-4">
-        <div class="flex flex-wrap gap-2.5">
+      <div class="rounded-xl border border-line bg-surface-raised p-3 flex flex-col items-stretch gap-2">
+        <div class="flex flex-nowrap gap-2">
           <!-- 已有图片 -->
           <div
             v-for="(img, idx) in existingImages"
             :key="'old-' + idx"
-            class="relative w-[80px] h-[80px] rounded-lg overflow-hidden border border-line bg-surface-muted group"
+            class="relative w-[72px] h-[72px] rounded-lg overflow-hidden border border-line bg-surface-muted group"
           >
             <img :src="apiUrl(img)" :alt="$tv('Imagen') + ' ' + (idx + 1)" class="w-full h-full object-cover" />
             <button
@@ -223,7 +217,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <div
             v-for="(src, idx) in newPreviews"
             :key="'new-' + idx"
-            class="relative w-[80px] h-[80px] rounded-lg overflow-hidden border border-accent/50 bg-surface-muted"
+            class="relative w-[72px] h-[72px] rounded-lg overflow-hidden border border-accent/50 bg-surface-muted"
           >
             <img :src="src" :alt="$tv('Nueva imagen') + ' ' + (idx + 1)" class="w-full h-full object-cover" />
             <button
@@ -241,7 +235,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           <label
             v-for="i in emptySlots"
             :key="'empty-' + i"
-            class="w-[80px] h-[80px] rounded-lg border border-dashed border-line hover:border-accent hover:bg-accent/5 hover:text-accent text-muted/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
+            class="w-[72px] h-[72px] rounded-lg border border-dashed border-line hover:border-accent hover:bg-accent/5 hover:text-accent text-muted/60 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors"
           >
             <ImagePlus :size="16" />
             <span v-if="i === 1" class="text-[10px] font-bold">{{ $tv('Añadir') }}</span>
@@ -255,7 +249,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           </label>
         </div>
 
-        <p class="text-[11px] text-muted leading-relaxed max-w-[260px]">
+        <p class="text-[11px] text-muted leading-relaxed max-w-none">
           {{ $tv('Hasta 5 por producto · JPG / PNG / WEBP.') }}<br />
           {{ $tv('Se optimizan a 1600px antes de subir.') }}
         </p>
@@ -277,14 +271,14 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           data-testid="part-input-cost"
           type="number"
           :allow-calc="true"
-          :label="t.inventory.costPrice"
+          label="Costo"
         />
         <BaseInput
           v-model.number="part.price"
           data-testid="part-input-price"
           type="number"
           :allow-calc="true"
-          label="Precio ($) regular"
+          label="Precio regular"
         />
         <div v-if="showCost && showProfit">
           <BaseLabel>{{ $tv('Margen s/ costo (%)') }}</BaseLabel>
@@ -312,13 +306,13 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           v-model.number="part.mayorista_price"
           type="number"
           :allow-calc="true"
-          label="Precio Mayorista 1($)"
+          label="Precio Mayorista 1"
         />
         <BaseInput
           v-model.number="part.taller_price"
           type="number"
           :allow-calc="true"
-          label="Precio Mayorista 2($)"
+          label="Precio Mayorista 2"
         />
       </div>
       <p v-if="belowCostTiers.length" class="text-[11px] text-danger mt-2">
@@ -384,7 +378,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
 
       <div class="grid grid-cols-3 gap-x-4 gap-y-3">
         <div class="col-span-3 rounded-lg border border-line bg-surface-muted px-3 py-2 text-[11px] leading-relaxed text-muted">
-          {{ $tv('El inventario siempre se cuenta en la Unidad de venta. El Empaque solo la agrupa: si 1 Caja = 12 Unidades, vender 1 Caja descuenta 12 Unidades y cobra 12 × el precio regular. No hay un precio separado por caja.') }}
+          {{ $tv('El inventario se cuenta en la Unidad de venta. El Empaque solo agrupa unidades; no tiene precio propio.') }}
         </div>
         <div class="col-span-3">
           <BaseLabel>{{ $tv('¿Cómo vendes este producto?') }}</BaseLabel>
@@ -410,7 +404,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
         <div>
           <BaseLabel>{{ $tv('Unidad de venta') }}</BaseLabel>
           <BaseSelect v-model="part.base_unit" :options="unitOptions" />
-          <p class="text-[11px] text-muted mt-1">{{ $tv('La unidad mínima que se descuenta del inventario (Unidad, Litro, Metro…).') }}</p>
+          <p class="text-[11px] text-muted mt-1">{{ $tv('Unidad mínima que descuenta inventario.') }}</p>
         </div>
         <div v-if="salesMode === 'pack'">
           <BaseLabel>{{ $tv('Empaque') }}</BaseLabel>

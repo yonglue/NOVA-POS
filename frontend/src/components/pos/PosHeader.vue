@@ -336,7 +336,7 @@ defineEmits([
               {{ selectedClientDetails.rif_or_cedula }}
             </span>
             <span v-if="selectedClientDetails?.client_type" class="truncate">
-              {{ selectedClientDetails.client_type }}
+              {{ selectedClientDetails.client_type === 'Mayorista' ? 'Mayorista' : 'Normal' }}
             </span>
             <span v-if="!quoteClientName" class="truncate">
               {{ mode === 'pos' ? $tv('Cliente opcional') : $tv('Obligatorio para crédito') }} · F3

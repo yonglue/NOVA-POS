@@ -404,7 +404,6 @@
         >
           <option value="Regular">{{ tExt.clientTypeRegular }}</option>
           <option value="Mayorista">{{ tExt.clientTypeMayorista }}</option>
-          <option value="Especial">{{ tExt.clientTypeEspecial }}</option>
         </select>
       </div>
       <label for="specialTax" class="flex items-center gap-2.5 py-1 cursor-pointer select-none">
@@ -740,7 +739,7 @@ const tExt = computed(() => {
     typeToSearch: "Escriba para buscar…",
     createClientTitle: "Crear cliente",
     newClientBtn: "Nuevo cliente",
-    clientTypeRegular: "Detal",
+    clientTypeRegular: "Normal",
     clientTypeMayorista: "Mayorista",
     clientTypeEspecial: "Especial",
     isSpecialTaxpayer: "Contribuyente Especial (Retención IVA)",
