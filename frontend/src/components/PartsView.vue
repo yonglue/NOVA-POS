@@ -514,7 +514,7 @@ let initFlag = false;
 
 const defaultPart = {
   id: null, oem: "", name: "", brand: "", category: "",
-  stock: 0, price: 0, cost_price: 0, mayorista_price: 0,
+  stock: 0, price: 0, cost_price: 0, mayorista_price: 0, taller_price: 0,
   barcode: "", tax_rate: 0.16, bin_location: "", cross_references: "",
   image_url: "", base_unit: "Unidad", packaging_unit: "Caja", packaging_qty: 1
 };
@@ -784,6 +784,7 @@ const savePart = async () => {
       price: String(editingPart.value.price ?? 0.0),
       cost_price: String(editingPart.value.cost_price ?? 0.0),
       mayorista_price: String(editingPart.value.mayorista_price ?? 0.0),
+      taller_price: String(editingPart.value.taller_price ?? 0.0),
       base_unit: String(editingPart.value.base_unit || "Unidad").trim(),
       packaging_unit: String(editingPart.value.packaging_unit || "Caja").trim(),
       packaging_qty: Number(editingPart.value.packaging_qty ?? 1),
@@ -795,6 +796,7 @@ const savePart = async () => {
     if (!isCreate) {
       if (editingPart.value.cost_price == null) delete payload.cost_price;
       if (editingPart.value.mayorista_price == null) delete payload.mayorista_price;
+      if (editingPart.value.taller_price == null) delete payload.taller_price;
     }
 
     const res = await apiFetch(url, { method, body: JSON.stringify(payload) });

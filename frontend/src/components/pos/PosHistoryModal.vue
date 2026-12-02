@@ -54,7 +54,7 @@
           <p class="mt-0.5 text-[10px] font-bold text-muted">{{ orderSummary.total }} {{ $tv("pedidos") }}</p>
         </div>
         <div class="rounded-xl border border-line bg-surface p-3">
-          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Ticket promedio") }}</p>
+          <p class="text-[10px] font-black uppercase tracking-wider text-muted">Ticket promedio</p>
           <p class="mt-1 font-mono text-xl font-black text-primary">{{ formatMoney(orderSummary.averageTicket) }}</p>
           <p class="mt-0.5 text-[10px] font-bold text-muted">{{ orderSummary.units }} {{ $tv("unidades") }}</p>
         </div>
@@ -121,7 +121,7 @@
                 v-if="order.status === 'REFUNDED'"
                 class="px-2 py-0.5 bg-danger/15 text-danger text-[10px] font-black rounded border border-danger"
               >
-                {{ $tv("Descargado") }}
+                Devolución
               </span>
             </div>
             
@@ -278,8 +278,8 @@ import ConfirmDialog from "../ConfirmDialog.vue";
 
 const statusSegments = computed(() => [
   { value: "ALL", label: localize("Todo") },
-  { value: "COMPLETED", label: localize("Ventas Normales") },
-  { value: "REFUNDED", label: localize("Devuelta al inventario") },
+  { value: "COMPLETED", label: "Venta" },
+  { value: "REFUNDED", label: "Devolución" },
 ]);
 
 const props = defineProps({

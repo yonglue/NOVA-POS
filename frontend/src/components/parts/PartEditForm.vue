@@ -6,7 +6,6 @@ import { markupPct, formatMarkupPct } from "../../utils/margin";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
 import BaseLabel from "../ui/BaseLabel.vue";
-import CrossReferencesInput from "./CrossReferencesInput.vue";
 import { ImagePlus, X, Tag, Boxes, DollarSign, Warehouse } from "lucide-vue-next";
 import { apiUrl } from "../../utils/api";
 
@@ -137,7 +136,7 @@ const belowCostTiers = computed(() => {
     tiers.push("Mayorista");
   }
   if (Number(props.part?.taller_price) > 0 && Number(props.part.taller_price) < cost) {
-    tiers.push("Especial");
+    tiers.push("Mayorista 2");
   }
   return tiers;
 });
@@ -152,9 +151,48 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+
+    <!-- 识别信息 -->
+    <section class="xl:col-span-7">
+      <div class="flex items-center gap-3 mb-2.5">
+        <Tag :size="14" class="text-muted shrink-0" />
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Identificación') }}</span>
+        <span class="h-px flex-1 bg-line"></span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-x-4 gap-y-3">
+        <BaseInput
+          v-model="part.oem"
+          data-testid="part-input-oem"
+          label="Código de barras *"
+          :placeholder="$tv('Escanee o escriba el código...')"
+          :error="fieldErrors.oem"
+        />
+        <BaseInput
+          v-model="part.name"
+          label="Descripción *"
+          :placeholder="$tv('Nombre del producto...')"
+          :error="fieldErrors.name"
+        />
+        <BaseInput v-model="part.brand" label="Marca" />
+
+        <div>
+          <BaseLabel>Departamento</BaseLabel>
+          <BaseSelect v-model="part.category" :options="categoryOptions" />
+        </div>
+
+        <BaseInput
+          v-model="part.cross_references"
+          class="col-span-2"
+          label="Nota"
+          :placeholder="$tv('Nota interna (opcional)')"
+        />
+      </div>
+    </section>
+
     <!-- 图片：整行横排，5 个固定格子（空位也占位，交代上限） -->
-    <section>
+    <section class="xl:col-span-5">
       <div class="flex items-center gap-3 mb-2.5">
         <ImagePlus :size="14" class="text-muted shrink-0" />
         <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Imágenes') }}</span>
@@ -224,111 +262,8 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
       </div>
     </section>
 
-    <!-- 识别信息 -->
-    <section>
-      <div class="flex items-center gap-3 mb-2.5">
-        <Tag :size="14" class="text-muted shrink-0" />
-        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Identificación') }}</span>
-        <span class="h-px flex-1 bg-line"></span>
-      </div>
-
-      <div class="grid grid-cols-3 gap-x-4 gap-y-3">
-        <BaseInput
-          v-model="part.oem"
-          data-testid="part-input-oem"
-          :label="t.inventory.colOem + ' *'"
-          :placeholder="$tv('Ingrese código...')"
-          :error="fieldErrors.oem"
-        />
-        <BaseInput
-          v-model="part.name"
-          :label="t.inventory.colName + ' *'"
-          :placeholder="$tv('Ingrese nombre...')"
-          :error="fieldErrors.name"
-        />
-        <BaseInput v-model="part.brand" :label="t.inventory.colBrand" />
-
-        <div>
-          <BaseLabel>{{ t.inventory.colCategory }}</BaseLabel>
-          <BaseSelect v-model="part.category" :options="categoryOptions" />
-        </div>
-
-        <div class="col-span-2">
-          <CrossReferencesInput
-            v-model="part.cross_references"
-            :label="$tv('Referencias cruzadas')"
-            :placeholder="$tv('Escriba un código y presione Enter')"
-            :hint="$tv('Códigos equivalentes de este producto: número alterno, código de proveedor, código anterior. Enter para añadir.')"
-          />
-        </div>
-      </div>
-    </section>
-
-    <!-- 包装与单位 -->
-    <section>
-      <div class="flex items-center gap-3 mb-2.5">
-        <Boxes :size="14" class="text-muted shrink-0" />
-        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Empaque y unidades') }}</span>
-        <span class="h-px flex-1 bg-line"></span>
-      </div>
-
-      <div class="grid grid-cols-3 gap-x-4 gap-y-3">
-        <div class="col-span-3">
-          <BaseLabel>{{ $tv('¿Cómo vendes este producto?') }}</BaseLabel>
-          <div class="flex flex-wrap gap-2 mt-1">
-            <button
-              type="button"
-              class="px-3 py-1.5 rounded-md text-xs font-bold border transition-colors"
-              :class="salesMode === 'unit' ? 'border-accent text-accent bg-accent/10' : 'border-line text-muted hover:text-primary'"
-              @click="setSalesMode('unit')"
-            >
-              {{ $tv('Solo por unidad de venta') }}
-            </button>
-            <button
-              type="button"
-              class="px-3 py-1.5 rounded-md text-xs font-bold border transition-colors"
-              :class="salesMode === 'pack' ? 'border-accent text-accent bg-accent/10' : 'border-line text-muted hover:text-primary'"
-              @click="setSalesMode('pack')"
-            >
-              {{ $tv('También por empaque') }}
-            </button>
-          </div>
-        </div>
-        <div>
-          <BaseLabel>{{ $tv('Unidad de venta') }}</BaseLabel>
-          <BaseSelect v-model="part.base_unit" :options="unitOptions" />
-          <p class="text-[11px] text-muted mt-1">{{ $tv('La unidad mínima en la que vendes (Unidad, Litro, Metro…).') }}</p>
-        </div>
-        <div v-if="salesMode === 'pack'">
-          <BaseLabel>{{ $tv('Empaque') }}</BaseLabel>
-          <BaseSelect v-model="part.packaging_unit" :options="packagingUnitOptions" />
-          <p class="text-[11px] text-muted mt-1">{{ $tv('Cómo llega el producto (Caja, Paquete…).') }}</p>
-        </div>
-        <BaseInput
-          v-if="salesMode === 'pack'"
-          v-model.number="part.packaging_qty"
-          type="number"
-          min="2"
-          step="1"
-          :label="$tv('Unidades por empaque')"
-        />
-        <p
-          v-if="salesMode === 'pack' && part.packaging_unit && part.base_unit"
-          class="col-span-3 -mt-1 text-[11px] font-bold"
-          :class="Number(part.packaging_qty) > 1 ? 'text-accent' : 'text-danger'"
-        >
-          <template v-if="Number(part.packaging_qty) > 1">
-            1 {{ part.packaging_unit }} = {{ part.packaging_qty }} {{ part.base_unit }} — puedes vender {{ part.base_unit }} suelta o {{ part.packaging_unit }} completa.
-          </template>
-          <template v-else>
-            {{ $tv('Debe ser 2 o más para tener empaque.') }}
-          </template>
-        </p>
-      </div>
-    </section>
-
     <!-- 价格 -->
-    <section>
+    <section class="xl:col-span-7">
       <div class="flex items-center gap-3 mb-2.5">
         <DollarSign :size="14" class="text-muted shrink-0" />
         <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Precios') }}</span>
@@ -349,7 +284,7 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           data-testid="part-input-price"
           type="number"
           :allow-calc="true"
-          :label="t.inventory.colPriceUsd"
+          label="Precio ($) regular"
         />
         <div v-if="showCost && showProfit">
           <BaseLabel>{{ $tv('Margen s/ costo (%)') }}</BaseLabel>
@@ -377,13 +312,13 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           v-model.number="part.mayorista_price"
           type="number"
           :allow-calc="true"
-          :label="$tv('Precio Mayorista ($)')"
+          label="Precio Mayorista 1($)"
         />
         <BaseInput
           v-model.number="part.taller_price"
           type="number"
           :allow-calc="true"
-          :label="$tv('Precio Especial ($)')"
+          label="Precio Mayorista 2($)"
         />
       </div>
       <p v-if="belowCostTiers.length" class="text-[11px] text-danger mt-2">
@@ -393,14 +328,14 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
     </section>
 
     <!-- 库存与税 -->
-    <section>
+    <section class="xl:col-span-5">
       <div class="flex items-center gap-3 mb-2.5">
         <Warehouse :size="14" class="text-muted shrink-0" />
         <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Inventario') }}</span>
         <span class="h-px flex-1 bg-line"></span>
       </div>
 
-      <div class="grid grid-cols-3 gap-x-4 gap-y-3">
+      <div class="grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
           <BaseInput
             v-if="!part.id"
@@ -425,15 +360,83 @@ const emptySlots = computed(() => Math.max(0, props.maxImages - totalImages.valu
           :label="t.inventory.colBin"
           :placeholder="'Ej. A-01'"
         />
-        <BaseSelect
-          v-model.number="part.tax_rate"
-          :label="$tv('Tasa de IVA')"
-          :options="[
-            { label: tExt.taxRateStd, value: 0.16 },
-            { label: tExt.taxRateReduced, value: 0.08 },
-            { label: tExt.taxRateExempt, value: 0 },
-          ]"
+        <div class="col-span-2">
+          <BaseSelect
+            v-model.number="part.tax_rate"
+            :label="$tv('Tasa de IVA')"
+            :options="[
+              { label: tExt.taxRateStd, value: 0.16 },
+              { label: tExt.taxRateReduced, value: 0.08 },
+              { label: tExt.taxRateExempt, value: 0 },
+            ]"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- 包装与单位 -->
+    <section class="xl:col-span-12">
+      <div class="flex items-center gap-3 mb-2.5">
+        <Boxes :size="14" class="text-muted shrink-0" />
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-muted">{{ $tv('Empaque y unidades') }}</span>
+        <span class="h-px flex-1 bg-line"></span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-x-4 gap-y-3">
+        <div class="col-span-3 rounded-lg border border-line bg-surface-muted px-3 py-2 text-[11px] leading-relaxed text-muted">
+          {{ $tv('El inventario siempre se cuenta en la Unidad de venta. El Empaque solo la agrupa: si 1 Caja = 12 Unidades, vender 1 Caja descuenta 12 Unidades y cobra 12 × el precio regular. No hay un precio separado por caja.') }}
+        </div>
+        <div class="col-span-3">
+          <BaseLabel>{{ $tv('¿Cómo vendes este producto?') }}</BaseLabel>
+          <div class="flex flex-wrap gap-2 mt-1">
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-md text-xs font-bold border transition-colors"
+              :class="salesMode === 'unit' ? 'border-accent text-accent bg-accent/10' : 'border-line text-muted hover:text-primary'"
+              @click="setSalesMode('unit')"
+            >
+              {{ $tv('Solo por unidad de venta') }}
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-md text-xs font-bold border transition-colors"
+              :class="salesMode === 'pack' ? 'border-accent text-accent bg-accent/10' : 'border-line text-muted hover:text-primary'"
+              @click="setSalesMode('pack')"
+            >
+              {{ $tv('También por empaque') }}
+            </button>
+          </div>
+        </div>
+        <div>
+          <BaseLabel>{{ $tv('Unidad de venta') }}</BaseLabel>
+          <BaseSelect v-model="part.base_unit" :options="unitOptions" />
+          <p class="text-[11px] text-muted mt-1">{{ $tv('La unidad mínima que se descuenta del inventario (Unidad, Litro, Metro…).') }}</p>
+        </div>
+        <div v-if="salesMode === 'pack'">
+          <BaseLabel>{{ $tv('Empaque') }}</BaseLabel>
+          <BaseSelect v-model="part.packaging_unit" :options="packagingUnitOptions" />
+          <p class="text-[11px] text-muted mt-1">{{ $tv('El bulto que agrupa varias unidades de venta (Caja, Paquete…).') }}</p>
+        </div>
+        <BaseInput
+          v-if="salesMode === 'pack'"
+          v-model.number="part.packaging_qty"
+          type="number"
+          min="2"
+          step="1"
+          :label="$tv('Unidades por empaque')"
         />
+        <p
+          v-if="salesMode === 'pack' && part.packaging_unit && part.base_unit"
+          class="col-span-3 -mt-1 text-[11px] font-bold"
+          :class="Number(part.packaging_qty) > 1 ? 'text-accent' : 'text-danger'"
+        >
+          <template v-if="Number(part.packaging_qty) > 1">
+            1 {{ part.packaging_unit }} = {{ part.packaging_qty }} {{ part.base_unit }}. El inventario y el precio se manejan por {{ part.base_unit }}; al vender un {{ part.packaging_unit }} se descuentan {{ part.packaging_qty }} {{ part.base_unit }} y se cobran {{ part.packaging_qty }} × precio regular.
+          </template>
+          <template v-else>
+            {{ $tv('Debe ser 2 o más para tener empaque.') }}
+          </template>
+        </p>
       </div>
     </section>
   </div>
