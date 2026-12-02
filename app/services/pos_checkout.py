@@ -64,9 +64,18 @@ def resolve_discount_percent(actor, client, override=None) -> Decimal:
     return normalize_discount_percent(getattr(client, "discount_percent", 0) if client else 0)
 
 
-def pick_catalog_price(part: Product, client_type: Optional[str]) -> Decimal:
-    """与前端 pickPrice 同口径：类型价 <= 0 时回退零售价。"""
+def pick_catalog_price(
+    part: Product, client_type: Optional[str], sale_mode: Optional[str] = None
+) -> Decimal:
+    """与前端 pickPrice 同口径：类型价 <= 0 时回退零售价。
+
+    批发开单（sale_mode=mayor）固定取商品 MAYOR 档价，不再看客户类型；
+    其他模式继续按客户类型取三档价。
+    """
     retail = Decimal(str(getattr(part, "price", 0) or 0))
+    if (sale_mode or "").strip().lower() == "mayor":
+        value = Decimal(str(getattr(part, "mayorista_price", 0) or 0))
+        return value if value > 0 else retail
     tier = (client_type or "Regular").strip()
     if tier in {"Especial", "Taller"}:
         value = Decimal(str(getattr(part, "taller_price", 0) or 0))
@@ -78,10 +87,14 @@ def pick_catalog_price(part: Product, client_type: Optional[str]) -> Decimal:
 
 
 def resolve_catalog_unit_price(
-    session: Session, part: Product, item, client_type: Optional[str]
+    session: Session,
+    part: Product,
+    item,
+    client_type: Optional[str],
+    sale_mode: Optional[str] = None,
 ) -> Decimal:
     """返回当前销售单位的目录价（包装价 = 基础单价 × 换算数量）。"""
-    base_price = pick_catalog_price(part, client_type)
+    base_price = pick_catalog_price(part, client_type, sale_mode)
     quantity = Decimal(str(item.quantity))
     if quantity <= 0:
         raise HTTPException(status_code=400, detail=t("ITEM_QTY_POSITIVE", oem=item.oem))
@@ -96,12 +109,15 @@ def collect_manual_price_overrides(
     items: List,
     client_type: Optional[str],
     tolerance: Decimal = Decimal("0.01"),
+    sale_mode: Optional[str] = None,
 ) -> List[dict]:
     """列出提交价与目录价不一致的行，供服务端拦截和前端审批弹窗展示。"""
     overrides: List[dict] = []
     for item in items:
         part = resolve_part(session, item.oem, item.brand)
-        catalog_price = resolve_catalog_unit_price(session, part, item, client_type)
+        catalog_price = resolve_catalog_unit_price(
+            session, part, item, client_type, sale_mode
+        )
         submitted_price = Decimal(str(item.price))
         if abs(submitted_price - catalog_price) <= tolerance:
             continue
@@ -125,9 +141,12 @@ def assert_manual_price_approval(
     client_type: Optional[str],
     approval_pin: Optional[str],
     reason: Optional[str] = None,
+    sale_mode: Optional[str] = None,
 ) -> Tuple[Optional[str], Optional[str], List[dict]]:
     """任何手工改价都必须由拥有 pos:price_override 的管理员密码确认。"""
-    overrides = collect_manual_price_overrides(session, items, client_type)
+    overrides = collect_manual_price_overrides(
+        session, items, client_type, sale_mode=sale_mode
+    )
     if not overrides:
         return None, None, []
 
@@ -390,6 +409,7 @@ def prepare_order_items(
     operator: Optional[str] = None,
     discount_percent=None,
     client_type: Optional[str] = None,
+    sale_mode: Optional[str] = None,
     price_approver: Optional[str] = None,
     price_override_reason: Optional[str] = None,
 ) -> Tuple[Decimal, Decimal, Decimal, Decimal, List[dict]]:
@@ -432,7 +452,9 @@ def prepare_order_items(
         d_price = Decimal(str(item.price))
         if d_price <= 0:
             raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", oem=item.oem))
-        catalog_price = resolve_catalog_unit_price(session, part, item, client_type)
+        catalog_price = resolve_catalog_unit_price(
+            session, part, item, client_type, sale_mode
+        )
         is_price_override = abs(d_price - catalog_price) > Decimal("0.01")
         if is_price_override and not price_approver:
             raise HTTPException(

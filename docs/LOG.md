@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-02（批发价格规则与独立单号）
+- **价格规则**：`sale_mode=mayor` 的订单固定取商品 `mayorista_price`（三档价中的 MAYOR 档），为 0 时回退零售价；不再受客户档案类型影响。手工改价的目录价审批同样按批发档比较。
+- **独立单号**：批发单使用 `MY-xxxx-xxxx`，普通 POS 单继续 `TK-xxxx-xxxx`；前端批发页固定按 `Mayorista` 档取价与展示包装价。
+- **收款**：沿用订单接口的现结/挂账能力，批发页保持原有挂账开单表单，不新增独立模块或页面。
+- **验证**：新增批发档价与 `MY-` 单号断言；后端全量 `610 passed / 4 skipped`；前端 build、`ui:check` 通过；批发打印 E2E `1 passed`。
+
 ## 2026-12-02（移动客户账单到期信息）
 - **客户账龄**：`GET /api/clients/{id}/aging` 增加逐单明细 `orders`、`unpaid_order_count`、`nearest_due_date`、`nearest_due_amount`、`max_overdue_days`；桌面端忽略新增字段，不受影响。
 - **订单分页**：`GET /api/pos/orders/paginated` 支持 `client_id`，客户账单返回该客户全部单据（不再只限当前收银员本人开单）；每单增加 `unpaid_usd`、`due_date`、`overdue_days`。

@@ -7,9 +7,10 @@ import uuid
 def _random_digits(k=4) -> str:
     return ''.join(random.choices(string.digits, k=k))
 
-def make_order_no() -> str:
-    """生成 POS 收银订单号 (TK-xxxx-xxxx)"""
-    return f"TK-{_random_digits(4)}-{_random_digits(4)}"
+def make_order_no(sale_mode: str | None = None) -> str:
+    """生成 POS 订单号；批发（mayor）使用独立 MY 前缀。"""
+    prefix = "MY" if (sale_mode or "").strip().lower() == "mayor" else "TK"
+    return f"{prefix}-{_random_digits(4)}-{_random_digits(4)}"
 
 def make_po_no() -> str:
     """生成采购订单号 (PO-YYYYMMDD-XXXX)"""

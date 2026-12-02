@@ -233,6 +233,7 @@ def create_pos_order(
                 client_type,
                 payload.price_override_pin,
                 payload.price_override_reason,
+                payload.sale_mode,
             )
         )
 
@@ -255,6 +256,7 @@ def create_pos_order(
                 actor.username,
                 discount_percent=discount_percent,
                 client_type=client_type,
+                sale_mode=payload.sale_mode,
                 price_approver=manual_price_approver,
                 price_override_reason=manual_price_reason,
             )
@@ -344,7 +346,7 @@ def create_pos_order(
             )
         auto_opening = open_shift is None
         shift = shifts.ensure_daily_shift(session, actor.username)
-        order_no = make_order_no()
+        order_no = make_order_no(payload.sale_mode)
         if collected_usd == 0:
             payment_status = "UNPAID"
         elif debt_amount > 0:

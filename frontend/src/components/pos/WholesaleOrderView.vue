@@ -264,7 +264,7 @@ const addWholesaleProduct = (part, scanCode = '') => {
         : Math.max(1, Number(existing.packaging_qty) || 1);
     existing.base_quantity = existing.quantity * unitsPerLine;
     selectedIndex.value = existingIndex;
-  } else {    const basePrice = pickPrice(part, client.value?.client_type || 'Mayorista');
+  } else {    const basePrice = pickPrice(part, 'Mayorista');
     const packagingQty = packagingQtyFor(part);
     cartItems.value.push({
       id: part.id,
@@ -629,7 +629,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           ref="cartTableRef"
           :cartItems="cartItems"
           :partsList="partsList"
-          :clientType="client?.client_type || 'Mayorista'"
+          :clientType="'Mayorista'"
           :selectedCartIndex="selectedIndex"
           :showDiscount="true"
           @update-cart="handleUpdateCart"

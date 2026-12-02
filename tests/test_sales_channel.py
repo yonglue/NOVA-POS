@@ -25,20 +25,27 @@ def _setup(session: Session) -> None:
     session.commit()
 
 
-def _payload(oem: str, *, sale_mode: str = "detal", document_kind: str = "INTERNAL_SALE"):
+def _payload(
+    oem: str,
+    *,
+    sale_mode: str = "detal",
+    document_kind: str = "INTERNAL_SALE",
+    price: float = 10.0,
+    cash_usd: float = 10.0,
+):
     body = {
         "client_name": "Consumidor final",
         "document_kind": document_kind,
         "payment_method": "Cash_USD",
         "sale_mode": sale_mode,
-        "payment_splits": {"cashUsd": 10},
+        "payment_splits": {"cashUsd": cash_usd},
         "items": [
             {
                 "oem": oem,
                 "name": f"Producto {oem}",
                 "brand": "GENERAL",
                 "quantity": 1,
-                "price": 10.0,
+                "price": price,
                 "unit_code": "base",
             }
         ],
@@ -118,3 +125,36 @@ def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Sess
     assert rows["detal"]["sales_usd"] == 10.0
     assert rows["mayor"]["sales_usd"] == 10.0
     assert rows["total"]["sales_usd"] == 30.0
+
+
+def test_wholesale_uses_mayor_price_and_independent_number(
+    client: TestClient, session: Session
+):
+    session.add(
+        Product(
+            oem="CH-MAY-PRICE",
+            name="Producto Mayor Precio",
+            brand="GENERAL",
+            stock=10,
+            price=10.0,
+            mayorista_price=8.0,
+            cost_price=5.0,
+            tax_rate=0.0,
+        )
+    )
+    session.commit()
+    res = client.post(
+        "/api/pos/orders",
+        json=_payload(
+            "CH-MAY-PRICE",
+            sale_mode="mayor",
+            price=8.0,
+            cash_usd=8.0,
+        ),
+    )
+    assert res.status_code == 200, res.text
+    order = session.get(Order, res.json()["order_id"])
+    assert order.order_no.startswith("MY-")
+    assert order.total_usd == 8.0
+    assert order.paid_amount_usd == 8.0
+    assert order.payment_status == "PAID"
