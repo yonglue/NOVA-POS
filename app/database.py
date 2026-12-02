@@ -1,6 +1,7 @@
 """数据库接入层：全项目唯一的 engine / Session / 依赖注入。"""
 
 from sqlalchemy import event
+from sqlalchemy import Float
 
 
 from typing import Iterator
@@ -8,6 +9,7 @@ from app.config import DATABASE_URL, AUTO_CREATE_TABLES
 
 from sqlmodel import Session, SQLModel, create_engine
 from app.config import DATABASE_URL, SQLITE_ENFORCE_FK
+from app.services.money import is_money_column, quantize_money
 
 # 全项目唯一引擎。SQLite 默认禁止跨线程复用连接，FastAPI 的线程池需要放开该限制。
 engine = create_engine(
@@ -26,6 +28,28 @@ if engine.dialect.name == "sqlite" and SQLITE_ENFORCE_FK:
         cursor.close()
 
 SessionLocal = Session
+
+
+@event.listens_for(Session, "before_flush")
+def _quantize_money_fields(session, flush_context, instances):
+    """Float 金额列入库前统一到 4 位小数，避免长期累计二进制尾差。"""
+    seen: set[int] = set()
+    for obj in list(session.new) + list(session.dirty):
+        if id(obj) in seen:
+            continue
+        seen.add(id(obj))
+        table = getattr(obj, "__table__", None)
+        if table is None:
+            continue
+        for column in table.columns:
+            if not isinstance(column.type, Float):
+                continue
+            if not is_money_column(column.name):
+                continue
+            value = getattr(obj, column.name, None)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                continue
+            setattr(obj, column.name, quantize_money(value))
 
 
 def get_session() -> Iterator[Session]:

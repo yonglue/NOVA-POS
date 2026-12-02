@@ -790,6 +790,14 @@ class PayrollProfileVersion(SQLModel, table=True):
 
 class PayrollPeriod(SQLModel, table=True):
     __tablename__ = "payroll_period"
+    __table_args__ = (
+        UniqueConstraint(
+            "period_start",
+            "period_end",
+            "period_type",
+            name="uq_payroll_period_range_type",
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     period_start: str = Field(index=True, max_length=10)   # YYYY-MM-DD（VE 业务日）

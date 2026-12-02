@@ -771,7 +771,6 @@ const REPORT_PERMISSIONS = [
   "parts:view",
   "clients:view",
   "shift:report",
-  "users:manage",
 ];
 const canAccessReports = computed(() =>
   REPORT_PERMISSIONS.some((permission) => hasPermission(permission)),

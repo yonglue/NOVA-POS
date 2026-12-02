@@ -157,9 +157,9 @@ API_DOCS_ENABLED: bool = os.getenv(
 
 # 是否允许 SQLModel.metadata.create_all() 在启动时兜底建表。
 # 默认 True（保持现状）；设为 0 后由 Alembic 独立管理表结构。
-# SQLite 是否强制外键约束。默认关闭：历史代码里有「删商品/删客户」的路径，
-# 一旦开启，被引用过的行会删除失败。确认过业务行为后再设 TK_SQLITE_FK=1。
-SQLITE_ENFORCE_FK: bool = os.getenv("TK_SQLITE_FK", "0").strip().lower() in (
+# SQLite 是否强制外键约束。默认开启；需要临时绕过约束时显式设 TK_SQLITE_FK=0。
+# 删除路径应先删子表再删主档，否则会被外键拒绝。
+SQLITE_ENFORCE_FK: bool = os.getenv("TK_SQLITE_FK", "1").strip().lower() in (
     "1", "true", "yes", "on",
 )
 

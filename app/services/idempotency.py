@@ -21,6 +21,7 @@ from sqlmodel import Session
 from app.models import OperationRequest
 
 _IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_KEY_MAX_LENGTH = 96
 
 
 def operation_key(operation: str, request_id: Optional[str]) -> Optional[str]:
@@ -30,7 +31,14 @@ def operation_key(operation: str, request_id: Optional[str]) -> Optional[str]:
         return None
     if not _IDEMPOTENCY_RE.fullmatch(raw):
         raise HTTPException(status_code=400, detail="INVALID_REQUEST_ID")
-    return f"{operation}:{raw}"
+    key = f"{operation}:{raw}"
+    if len(key) <= _KEY_MAX_LENGTH:
+        return key
+    # operation 最长 48、request_id 最长 64，直接拼接会超过 key 的 96 上限。
+    # 保留可读前缀，尾部用完整输入的摘要，保证同输入稳定、不同输入不碰撞。
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    prefix = operation[: _KEY_MAX_LENGTH - len(digest) - 1]
+    return f"{prefix}:{digest}"
 
 
 def payload_fingerprint(payload: BaseModel | dict[str, Any]) -> str:
