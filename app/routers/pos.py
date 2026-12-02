@@ -1923,6 +1923,7 @@ def get_pos_orders_paginated(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     sale_mode: Optional[str] = None,
+    client_id: Optional[int] = Query(None, description="客户账单：只返回该客户全部单据"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
 ):
@@ -1963,8 +1964,11 @@ def get_pos_orders_paginated(
         if clauses:
             base = base.where(and_(*clauses))
 
-    # 没有 sales:history_all 时只返回本人开的单，今日聚合也只算本人。
-    base = _scope_pos_orders(base, actor)
+    # 没有 sales:history_all 时只返回本人开的单；客户账单例外，需展示该客户全部单据。
+    if client_id is not None:
+        base = base.where(Order.client_id == client_id)
+    else:
+        base = _scope_pos_orders(base, actor)
     scope = _scope_condition(actor)
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
@@ -2016,9 +2020,19 @@ def get_pos_orders_paginated(
         client_phones = {cid: phone for cid, phone in rows}
 
     items_by_order = _serialize_order_items(session, orders, actor)
+    today_ve = business_today()
     result = []
     for o in orders:
         time_str = o.created_at.strftime("%Y-%m-%d %H:%M:%S") if o.created_at else ""
+        unpaid_usd = round(
+            max(0.0, float(o.total_usd or 0.0) - float(o.paid_amount_usd or 0.0)), 2
+        )
+        due_date_str = o.due_date.strftime("%Y-%m-%d") if o.due_date else None
+        overdue_days = (
+            max(0, (today_ve - o.due_date.date()).days)
+            if o.due_date and unpaid_usd > 0.009
+            else 0
+        )
         result.append({
             "orderId": o.order_no,
             "dbId": o.id,
@@ -2043,6 +2057,9 @@ def get_pos_orders_paginated(
             "status": o.status,
             "payment_status": o.payment_status,
             "paid_amount_usd": o.paid_amount_usd,
+            "unpaid_usd": unpaid_usd,
+            "due_date": due_date_str,
+            "overdue_days": overdue_days,
             "change_usd": o.change_usd,
             "total_usd": o.total_usd,
             "refundedAmountUsd": round(

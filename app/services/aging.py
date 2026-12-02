@@ -196,7 +196,18 @@ def get_client_aging(session: Session, client_id: int, as_of: date) -> dict:
             "overdue_60_plus": 0.0,
             "total_overdue": 0.0,
             "total_unpaid": 0.0,
+            "orders": [],
+            "unpaid_order_count": 0,
+            "nearest_due_date": None,
+            "max_overdue_days": 0,
         }
+    orders = [row_detail for row_detail in data["details"] if row_detail.get("client_id") == client_id]
+    dated = [order for order in orders if order.get("due_date") not in (None, "N/A")]
+    nearest_due_date = min((order["due_date"] for order in dated), default=None)
+    nearest_due_amount = round(
+        sum(order["unpaid"] for order in dated if order["due_date"] == nearest_due_date),
+        2,
+    ) if nearest_due_date else 0.0
     return {
         "as_of": as_of.isoformat(),
         "current": row["current"],
@@ -205,6 +216,14 @@ def get_client_aging(session: Session, client_id: int, as_of: date) -> dict:
         "overdue_60_plus": row["overdue_60_plus"],
         "total_overdue": round(row["overdue_1_30"] + row["overdue_31_60"] + row["overdue_60_plus"], 2),
         "total_unpaid": row["total_debt"],
+        "orders": sorted(
+            orders,
+            key=lambda order: (order.get("due_date") not in (None, "N/A"), order.get("due_date") or ""),
+        ),
+        "unpaid_order_count": len(orders),
+        "nearest_due_date": nearest_due_date,
+        "nearest_due_amount": nearest_due_amount,
+        "max_overdue_days": max((int(order.get("overdue_days") or 0) for order in orders), default=0),
     }
 
 

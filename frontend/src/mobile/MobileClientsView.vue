@@ -198,6 +198,28 @@
               </div>
             </div>
 
+            <div
+              v-if="currentAging && currentAging.unpaid_order_count > 0"
+              class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3"
+            >
+              <div class="min-w-0">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.nearestDue }}</p>
+                <p class="mt-0.5 font-mono text-sm font-black" :class="currentAging.nearest_due_date ? 'text-primary' : 'text-muted'">
+                  {{ currentAging.nearest_due_date || labels.noDueDate }}
+                </p>
+                <p v-if="Number(currentAging.nearest_due_amount || 0) > 0" class="mt-0.5 font-mono text-[10px] text-muted">
+                  {{ formatMoney(currentAging.nearest_due_amount) }}
+                </p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.overdueStatus }}</p>
+                <p v-if="Number(currentAging.max_overdue_days || 0) > 0" class="mt-0.5 font-mono text-sm font-black text-danger">
+                  {{ currentAging.max_overdue_days }} {{ labels.overdueDays }}
+                </p>
+                <p v-else class="mt-0.5 text-xs font-bold text-success">{{ labels.upToDate }}</p>
+              </div>
+            </div>
+
             <div class="space-y-2">
               <div class="mb-1 flex items-center justify-between">
                 <h3 class="ml-1 text-[11px] font-bold uppercase tracking-wider text-muted">{{ labels.orderHistory }}</h3>
@@ -224,10 +246,19 @@
                     <span class="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase" :class="statusClass(order.payment_status)">{{ translatePaymentStatus(order.payment_status) }}</span>
                   </div>
                   <p class="mt-1 font-mono text-[10px] text-muted">{{ (order.time || '').substring(0, 10) }} · {{ order.paymentMethod || '—' }}</p>
+                  <p
+                    v-if="order.due_date"
+                    class="mt-0.5 font-mono text-[10px]"
+                    :class="Number(order.overdue_days || 0) > 0 ? 'text-danger font-bold' : 'text-muted'"
+                  >
+                    {{ labels.dueDate }}: {{ order.due_date }}
+                    <span v-if="Number(order.overdue_days || 0) > 0"> · {{ order.overdue_days }} {{ labels.overdueDays }}</span>
+                  </p>
                 </div>
                 <div class="shrink-0 text-right">
                   <p class="font-mono text-sm font-black tabular-nums text-primary">{{ formatMoney(order.totalUsd) }}</p>
                   <p v-if="Number(order.paid_amount_usd || 0) > 0" class="text-[10px] text-muted">{{ labels.paid }}: {{ formatMoney(order.paid_amount_usd) }}</p>
+                  <p v-if="Number(order.unpaid_usd || 0) > 0" class="text-[10px] font-bold text-danger">{{ labels.balance }}: {{ formatMoney(order.unpaid_usd) }}</p>
                 </div>
               </div>
             </div>
@@ -321,10 +352,17 @@ const labels = localizeReactive({
   aging1_30: "1-30 Días",
   aging31_60: "31-60 Días",
   aging60Plus: "60+ Días",
-  orderHistory: "Historial de Pedidos",
+  orderHistory: "Historial de facturas",
+  nearestDue: "Vencimiento más próximo",
+  noDueDate: "Sin fecha de vencimiento",
+  overdueStatus: "Estado de vencimiento",
+  overdueDays: "días vencido(s)",
+  upToDate: "Al día",
+  dueDate: "Vence",
   viewPayments: "Ver Pagos",
   noOrders: "Sin pedidos registrados.",
   paid: "Pagado",
+  balance: "Saldo",
   paymentHistory: "Historial de Pagos",
   noPayments: "Sin pagos registrados."
 });
@@ -443,7 +481,7 @@ const openDetail = async (client) => {
       if (res.ok) currentAging.value = await res.json();
     })(),
     (async () => {
-      const res = await apiFetch(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=50`);
+      const res = await apiFetch(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=100`);
       if (res.ok) clientOrders.value = (await res.json()).items || [];
     })(),
     (async () => {

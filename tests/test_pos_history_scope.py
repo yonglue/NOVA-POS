@@ -1,6 +1,6 @@
 """销售历史范围、客户 PII、退款与审计门禁回归。"""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlmodel import Session
@@ -24,6 +24,9 @@ def _order(
     client_rif: str | None = None,
     address: str | None = None,
     client_ref: str | None = None,
+    payment_status: str = "PAID",
+    paid_amount: float = 0.0,
+    due_date: datetime | None = None,
 ) -> Order:
     order = Order(
         order_no=order_no,
@@ -36,7 +39,9 @@ def _order(
         bcv_rate=10,
         base_amount_usd=total,
         status="COMPLETED",
-        payment_status="PAID",
+        payment_status=payment_status,
+        paid_amount_usd=paid_amount,
+        due_date=due_date,
         client_rif=client_rif,
         delivery_address=address,
         client_ref=client_ref,
@@ -148,3 +153,37 @@ def test_audit_view_and_export_are_super_admin_only(client: TestClient):
     _act_as(Actor("superadmin", "super_admin", ["*"]))
     assert client.get("/api/audit-logs").status_code == 200
     assert client.get("/api/export/audit-logs?format=csv&lang=es").status_code == 200
+
+
+def test_sales_history_exposes_due_date_and_overdue_days(
+    client: TestClient, session: Session
+):
+    customer = Client(name="Cliente Vencido")
+    session.add(customer)
+    session.commit()
+    session.refresh(customer)
+    due = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) - timedelta(days=1)
+    _order(
+        session,
+        "QA-DUE-1",
+        "cajero1",
+        customer.id,
+        50.0,
+        payment_status="PARTIAL",
+        paid_amount=20.0,
+        due_date=due,
+    )
+    other_customer = Client(name="Otro Cliente")
+    session.add(other_customer)
+    session.commit()
+    session.refresh(other_customer)
+    _order(session, "QA-OTHER-CLIENT", "cajero2", other_customer.id, 15.0)
+    _act_as(Actor("cajero1", "cashier", ["pos:access"]))
+    page = client.get(
+        f"/api/pos/orders/paginated?client_id={customer.id}&page=1&page_size=20"
+    ).json()
+    assert page["total"] == 1
+    row = next(item for item in page["items"] if item["orderId"] == "QA-DUE-1")
+    assert row["due_date"] == due.strftime("%Y-%m-%d")
+    assert row["unpaid_usd"] == 30.0
+    assert row["overdue_days"] >= 1

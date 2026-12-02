@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-02（移动客户账单到期信息）
+- **客户账龄**：`GET /api/clients/{id}/aging` 增加逐单明细 `orders`、`unpaid_order_count`、`nearest_due_date`、`nearest_due_amount`、`max_overdue_days`；桌面端忽略新增字段，不受影响。
+- **订单分页**：`GET /api/pos/orders/paginated` 支持 `client_id`，客户账单返回该客户全部单据（不再只限当前收银员本人开单）；每单增加 `unpaid_usd`、`due_date`、`overdue_days`。
+- **移动端**：客户详情新增「Vencimiento más próximo」与最大逾期天数；逐单显示到期日、未付余额，逾期单据标红并显示逾期天数。
+- **验证**：后端全量 `609 passed / 4 skipped`；前端 build、`ui:check` 通过；移动客户 E2E `1 passed`。
+
 ## 2026-12-02（供应商付款流水与核销）
 - **后端**：`SupplierPaymentRecord` 增加凭证 URL/名称、分配模式、汇率备注、`request_id` 唯一索引；迁移 `f4a5b6c7d8e9`，head 更新为 `f4a5b6c7d8e9`。
 - **接口**：新增 `POST /api/suppliers/payment-attachment`（PDF/图片，≤10MB）、`GET /api/suppliers/{id}/open-purchase-orders`（到期日升序）、`GET /api/suppliers/{id}/payments`（供应商汇总、按付款方式统计、逐采购单核销明细）；重写 `POST /api/suppliers/{id}/pay`，凭证必传、默认按到期日自动核销、可切手动选单，美元/USDT 汇率为 1，Bs 默认 BCV、CNY 必须手填汇率。

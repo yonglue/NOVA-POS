@@ -13,7 +13,7 @@ from app.models import (
     SupplierPaymentAllocation,
     SupplierPaymentRecord,
 )
-from app.services.aging import get_ap_aging, get_ar_aging
+from app.services.aging import get_ap_aging, get_ar_aging, get_client_aging
 from app.services.client_repayment import allocate_payment_to_orders
 
 
@@ -238,3 +238,14 @@ def test_supplier_aging_report_api_uses_as_of(client, session):
     assert rows[0]["as_of"] == "2026-02-28"
     assert rows[0]["total_debt"] == 50
     assert rows[0]["overdue_1_30"] == 50
+
+
+def test_client_aging_exposes_order_due_dates(session):
+    client, order = _client_order(session)
+    aging = get_client_aging(session, client.id, date(2026, 2, 5))
+    assert aging["unpaid_order_count"] == 1
+    assert aging["orders"][0]["order_no"] == order.order_no
+    assert aging["orders"][0]["unpaid"] == 100
+    assert aging["nearest_due_date"] == "2026-02-01"
+    assert aging["nearest_due_amount"] == 100
+    assert aging["max_overdue_days"] == 4
