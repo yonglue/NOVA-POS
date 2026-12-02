@@ -38,7 +38,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/pos/orders` | 创建销售/赊账订单；`request_id` 幂等；`igtf_amount` 为手工录入的销售 IGTF，上限 3%。任何行提交价偏离服务端目录价（容差 0.01）时须带 `price_override_pin`，由拥有 `pos:price_override` 的账号密码确认，否则 403 `PRICE_APPROVAL_REQUIRED`；`price_override_reason` 可选，最长 300 字 |
+| POST | `/api/pos/orders` | 创建销售/赊账订单；`request_id` 幂等；`igtf_amount` 仅在 `document_kind=FISCAL_INVOICE` 时有效；服务端按现金美元部分重算 3%，内部销售/送货单必须为 0，否则 400。任何行提交价偏离服务端目录价（容差 0.01）时须带 `price_override_pin`，由拥有 `pos:price_override` 的账号密码确认，否则 403 `PRICE_APPROVAL_REQUIRED`；`price_override_reason` 可选，最长 300 字 |
 | GET | `/api/pos/orders` | 销售历史；支持日期/客户/状态/搜索 |
 | GET | `/api/pos/orders/paginated` | POS 历史分页 |
 | POST | `/api/pos/orders/{id}/refund` | 退货退款 |

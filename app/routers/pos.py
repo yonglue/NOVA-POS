@@ -262,12 +262,19 @@ def create_pos_order(
             )
         )
 
-        # 4. 计算总额；IGTF 由服务端按外币现金部分重算，客户端值只做一致性校验。
+        # 4. 计算总额；IGTF 仅适用于税控财政发票，内部销售/送货单不计。
+        # IGTF 仍由服务端按外币现金部分重算，客户端值只做一致性校验。
         goods_total = pos_checkout.money(total_base + total_tax)
-        igtf_amount = pos_checkout.validate_igtf(
-            payload.igtf_amount,
-            pos_checkout.calculate_igtf(goods_total, payload.payment_method, payload.payment_splits),
+        expected_igtf = (
+            pos_checkout.calculate_igtf(
+                goods_total,
+                payload.payment_method,
+                payload.payment_splits,
+            )
+            if payload.document_kind == DOCUMENT_KIND_FISCAL
+            else Decimal("0.00")
         )
+        igtf_amount = pos_checkout.validate_igtf(payload.igtf_amount, expected_igtf)
         total_usd = pos_checkout.money(goods_total + igtf_amount)
 
         is_legacy_debt_payment = pos_checkout.is_debt_payment(payload.payment_method)

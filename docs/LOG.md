@@ -9,13 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
-## 2026-12-02（退款班次闭环与批发现结）
+## 2026-12-02（退款班次闭环与 IGTF 财政口径）
 - **现金退款班次**：退款路由现在按退款渠道判断是否动现金。现金退款（显式 `Cash_USD/Cash_BS`，或未指定渠道但原单可能含现金）若遇上一营业日未关的钱箱，返回 409；没有当班钱箱时自动开当天班次并写入 `OrderRefundRecord.shift_id`，不再产生无班次退款。
 - **非现金退款**：`Card_POS`、`Pago_Movil` 原路退回，不要求开班，也不受旧钱箱阻塞，退款记录保持 `shift_id=None`。
 - **班次日结**：`compute_period_summary` 只统计 `OrderRefundRecord.shift_id == 当前班次` 的退款；移除 `shift_id IS NULL` 兜底，避免跨班次、跨收银员重复扣现金或漏算。
-- **批发现结**：`WholesaleOrderView` 增加 `Crédito / Contado` 切换。现结复用 `PosPaymentPanel`，支持 Punto de venta、Pago Móvil、Efectivo Bs/USD 与混合渠道；默认预填“商品额 + 现金美元 IGTF”，提交真实 `payment_splits`、`payment_method` 和 `igtf_amount`。挂账仍全额记应收。
-- **口径不变**：批发仍固定 MAYOR 档价、独立 `MY-` 单号，不新增模块或页面；现结要求一次收清，不做部分现结后余额转挂账。
-- **验证**：退款新增 4 条回归（现金自动开班、旧班次现金退款 409、非现金无需开班、旧班次不阻塞非现金）；后端全量 `615 passed / 4 skipped`；批发 E2E 挂账/现结 `2 passed`；前端 build、`ui:check` 通过。
+- **批发收款**：撤销 `Crédito / Contado` 切换与批发现结收款弹窗，批发页恢复只做挂账；仍固定 MAYOR 档价和 `MY-` 单号，不新增模块或页面。
+- **IGTF 口径**：只有 `document_kind=FISCAL_INVOICE`（Facturación 财政发票）对现金美元部分计征 3%；内部销售、送货单、批发挂账一律为 0，客户端硬塞非零 IGTF 会被 400 拒绝。前端普通 POS 隐藏 IGTF 行。
+- **验证**：退款新增 4 条回归；IGTF 新增内部单零税与财政单 3% 两条接口回归；后端全量 `616 passed / 4 skipped`；批发 E2E `1 passed`；POS 内部销售 IGTF E2E `1 passed`；前端 build、`ui:check` 通过。
 
 ## 2026-12-02（批发价格规则与独立单号）
 - **价格规则**：`sale_mode=mayor` 的订单固定取商品 `mayorista_price`（三档价中的 MAYOR 档），为 0 时回退零售价；不再受客户档案类型影响。手工改价的目录价审批同样按批发档比较。

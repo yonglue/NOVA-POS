@@ -368,7 +368,10 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           </div>
         </div>
 
-        <div class="grid grid-cols-[minmax(0,1fr)_150px] items-center gap-2 rounded-lg border border-line bg-surface-raised px-4 py-3">
+        <div
+          v-if="fiscalCheckout"
+          class="grid grid-cols-[minmax(0,1fr)_150px] items-center gap-2 rounded-lg border border-line bg-surface-raised px-4 py-3"
+        >
           <div class="min-w-0">
             <div class="text-xs font-black uppercase tracking-[0.14em] text-muted">
               {{ $tv("IGTF (USD)") }}

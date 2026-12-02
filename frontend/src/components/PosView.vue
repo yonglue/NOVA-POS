@@ -972,12 +972,14 @@ const igtfRate = computed(() => {
   return Number.isFinite(rate) && rate >= 0 && rate <= 0.2 ? rate : 0.03;
 });
 const autoIgtfUsd = computed(() => {
+  // IGTF 只在税控财政发票（Facturación）计征；内部销售/送货单为 0。
+  if (!props.fiscalCheckout) return 0;
   const cashUsd = Number(paymentSplit.value?.cashUsd) || 0;
   const taxable = Math.min(Math.max(0, cashUsd), goodsTotalUsd.value);
   return toMoney(taxable * igtfRate.value);
 });
 watch(
-  [goodsTotalUsd, () => paymentSplit.value?.cashUsd, igtfRate],
+  [goodsTotalUsd, () => paymentSplit.value?.cashUsd, igtfRate, () => props.fiscalCheckout],
   () => {
     igtfAmountUsd.value = autoIgtfUsd.value;
   },

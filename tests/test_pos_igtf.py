@@ -37,13 +37,9 @@ def test_igtf_client_value_must_match_server_calculation():
     assert pos_checkout.validate_igtf(Decimal("3.00"), Decimal("3.00")) == Decimal("3.00")
 
 
-def test_pos_order_rejects_client_modified_igtf(
-    client, session, monkeypatch
-):
-    import app.config as config
+def _seed_igtf_product(session):
     from app.models import Product
 
-    monkeypatch.setattr(config, "IGTF_RATE", 0.03)
     part = Product(
         oem="IGTF-API-1",
         name="Producto IGTF",
@@ -56,10 +52,13 @@ def test_pos_order_rejects_client_modified_igtf(
     session.add(part)
     session.commit()
 
-    base = {
+
+def _igtf_payload(**overrides):
+    payload = {
         "client_name": "Consumidor final",
         "payment_method": "Cash_USD",
         "sale_mode": "detal",
+        "document_kind": "INTERNAL_SALE",
         "payment_splits": {"cashUsd": 103},
         "items": [{
             "oem": "IGTF-API-1",
@@ -70,11 +69,40 @@ def test_pos_order_rejects_client_modified_igtf(
             "unit_code": "base",
         }],
     }
-    res = client.post("/api/pos/orders", json={**base, "igtf_amount": 0})
+    payload.update(overrides)
+    return payload
+
+
+def test_internal_sale_never_charges_igtf(client, session):
+    """内部销售/送货单不进入 IGTF；客户端硬塞 IGTF 也要被拒绝。"""
+    _seed_igtf_product(session)
+
+    res = client.post(
+        "/api/pos/orders", json=_igtf_payload(igtf_amount=0)
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["igtf_amount_usd"] == 0.0
+    assert data["total_usd"] == 100.0
+
+    res = client.post(
+        "/api/pos/orders", json=_igtf_payload(igtf_amount=3)
+    )
     assert res.status_code == 400, res.text
     assert "IGTF" in res.text
 
-    res = client.post("/api/pos/orders", json={**base, "igtf_amount": 3})
+
+def test_fiscal_invoice_charges_igtf(client, session, monkeypatch):
+    """只有税控财政发票对现金美元计征 3% IGTF。"""
+    import app.config as config
+
+    monkeypatch.setattr(config, "IGTF_RATE", 0.03)
+    _seed_igtf_product(session)
+
+    res = client.post(
+        "/api/pos/orders",
+        json=_igtf_payload(document_kind="FISCAL_INVOICE", igtf_amount=3),
+    )
     assert res.status_code == 200, res.text
     data = res.json()
     assert data["igtf_amount_usd"] == 3.0

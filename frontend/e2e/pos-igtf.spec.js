@@ -14,7 +14,7 @@ async function login(page) {
   await expect(page.locator('nav')).toBeVisible()
 }
 
-test('POS 销售 IGTF：按外币现金自动计算并提交后端', async ({ page }) => {
+test('POS 内部销售：不计 IGTF，现金按货款全额提交', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
 
@@ -25,13 +25,13 @@ test('POS 销售 IGTF：按外币现金自动计算并提交后端', async ({ pa
   await page.waitForTimeout(1500)
 
   await page.locator('[data-testid="pos-open-checkout"]').click()
-  await expect(page.locator('[data-testid="pos-igtf-input"]')).toBeVisible()
+  // 内部销售不是财政发票，IGTF 行不显示，金额为 0。
+  await expect(page.locator('[data-testid="pos-igtf-input"]')).toHaveCount(0)
 
-  // 货款 77.00，外币现金支付 → 服务端/前端同口径按 3% 自动算 2.31，不允许手改。
+  // 货款 77.00，现金美元实收 77.00，无 IGTF。
   await page.locator('input[data-channel="cardPos"]').fill('0')
-  await page.locator('[data-testid="pay-cash-usd"]').fill('79.31')
+  await page.locator('[data-testid="pay-cash-usd"]').fill('77.00')
   await page.locator('[data-testid="pay-cash-usd"]').press('Tab')
-  await expect(page.locator('[data-testid="pos-igtf-input"]')).toHaveText(/2\.31/)
 
   const requestPromise = page.waitForRequest(
     (req) => req.url().includes('/api/pos/orders') && req.method() === 'POST',
@@ -43,11 +43,11 @@ test('POS 销售 IGTF：按外币现金自动计算并提交后端', async ({ pa
 
   const request = await requestPromise
   const body = request.postDataJSON()
-  expect(body.igtf_amount).toBe(2.31)
+  expect(body.igtf_amount).toBe(0)
 
   const response = await responsePromise
   expect(response.status()).toBe(200)
   const data = await response.json()
-  expect(data.igtf_amount_usd).toBe(2.31)
-  expect(data.total_usd).toBe(79.31)
+  expect(data.igtf_amount_usd).toBe(0)
+  expect(data.total_usd).toBe(77.0)
 })
