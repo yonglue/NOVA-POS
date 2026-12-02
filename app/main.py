@@ -420,7 +420,12 @@ if os.path.exists(os.path.join(frontend_dist, "assets")):
         if os.path.exists(file_path) and os.path.isfile(file_path):
             return FileResponse(file_path)
             
-        return FileResponse(os.path.join(frontend_dist, "index.html"))
+        return FileResponse(
+            os.path.join(frontend_dist, "index.html"),
+            # 升级后 index.html 必须重新拉取，否则浏览器会继续用缓存里的旧入口，
+            # 指向已经被 InstallDelete 清掉的旧 hash 资源，页面直接白屏或跑旧版本。
+            headers={"Cache-Control": "no-store, must-revalidate"},
+        )
 
 
 import uvicorn

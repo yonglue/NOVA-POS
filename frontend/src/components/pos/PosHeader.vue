@@ -59,7 +59,7 @@ defineProps({
   showCashClose: { type: Boolean, default: true },
   shiftPendingFloat: { type: Boolean, default: false },
   allowModeSwitch: { type: Boolean, default: false },
-  showFiscalQueue: { type: Boolean, default: false },
+  fiscalPendingCount: { type: Number, default: 0 },
 });
 
 defineEmits([
@@ -68,7 +68,6 @@ defineEmits([
   "hold-order",
   "open-recall",
   "open-history",
-  "open-fiscal-queue",
   "open-overdue",
   "open-quotations",
   "open-shift",
@@ -223,30 +222,23 @@ defineEmits([
         >{{ heldOrders.length > 9 ? '9+' : heldOrders.length }}</span>
       </div>
 
-      <AppButton
-        v-if="showFiscalQueue"
-        variant="secondary"
-        size="sm"
-        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
-        :icon="Receipt"
-        :tooltip="$tv('Facturas fiscales y colas')"
-        @click="$emit('open-fiscal-queue')"
-      >
-        {{ $tv("Facturas") }}
-      </AppButton>
-
-      <AppButton
-        v-if="showHistory"
-        variant="secondary"
-        size="sm"
-        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
-        :icon="History"
-        :tooltip="(historyLabel ? $tv('Historial de facturas') : $tv('Historial de ventas')) + ' (F6)'"
-        data-testid="pos-history-btn"
-        @click="$emit('open-history')"
-      >
-        {{ historyLabel || t.pos.salesHistory }}
-      </AppButton>
+      <div v-if="showHistory" class="relative">
+        <AppButton
+          variant="secondary"
+          size="sm"
+          class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          :icon="History"
+          :tooltip="mode === 'fiscal' ? $tv('Facturas pendientes y emitidas') : (historyLabel ? $tv('Historial de facturas') : $tv('Historial de ventas')) + ' (F6)'"
+          data-testid="pos-history-btn"
+          @click="$emit('open-history')"
+        >
+          {{ historyLabel || t.pos.salesHistory }}
+        </AppButton>
+        <span
+          v-if="fiscalPendingCount > 0"
+          class="pointer-events-none absolute -right-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
+        >{{ fiscalPendingCount > 9 ? '9+' : fiscalPendingCount }}</span>
+      </div>
 
       <div v-if="showOverdue" class="relative">
         <AppButton

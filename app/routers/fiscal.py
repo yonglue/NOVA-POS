@@ -61,6 +61,8 @@ class FiscalInvoicePayload(BaseModel):
 
 class FiscalProbePayload(BaseModel):
     port: str = Field(min_length=1, max_length=200)
+    driver_key: Literal["hka80", "pp9"] = "hka80"
+    mode: Optional[Literal["training", "fiscal"]] = None
     cashier_secret: Optional[str] = Field(default=None, max_length=20)
     fiscal_serial: Optional[str] = Field(default=None, max_length=80)
 
@@ -68,14 +70,33 @@ class FiscalProbePayload(BaseModel):
 class FiscalTerminalPayload(BaseModel):
     code: str = Field(min_length=1, max_length=40)
     name: str = Field(min_length=1, max_length=120)
-    driver_key: Literal["hka80", "rigazsa_serial", "rigazsa_dll"]
+    driver_key: Literal["hka80", "pp9", "rigazsa_serial", "rigazsa_dll"]
     port: Optional[str] = Field(default=None, max_length=200)
     fiscal_serial: Optional[str] = Field(default=None, max_length=80)
     cashier_secret: Optional[str] = Field(default=None, max_length=20)
     payment_methods: Optional[dict[str, str]] = None
     allow_z: bool = False
+    mode: Optional[Literal["training", "fiscal"]] = None
     is_default: bool = True
     enabled: bool = True
+
+
+class FiscalPaymentMethodItem(BaseModel):
+    code: str = Field(min_length=1, max_length=2)
+    name: str = Field(min_length=1, max_length=14)
+
+
+class FiscalPaymentMethodsPayload(BaseModel):
+    methods: list[FiscalPaymentMethodItem] = Field(default_factory=list, max_length=19)
+    print_report: bool = True
+
+
+class FiscalReprintPayload(BaseModel):
+    """重打：给编号就打那一份，不给就打审计内存里最后一份。"""
+
+    doc_type: Literal["F", "Z", "C", "D", "X", "T", "N"] = "F"
+    number: Optional[str] = Field(default=None, max_length=20)
+    end_number: Optional[str] = Field(default=None, max_length=20)
 
 
 class FiscalManualResolvePayload(BaseModel):
@@ -167,7 +188,9 @@ def get_fiscal_terminals(
                 else "",
                 "port": terminal_config(t).get("port", ""),
                 "payment_methods": terminal_config(t).get("payment_methods", {}),
+                "payment_method_names": terminal_config(t).get("payment_method_names", {}),
                 "allow_z": bool(terminal_config(t).get("allow_z", False)),
+                "mode": terminal_config(t).get("mode", "training"),
                 "capabilities": json.loads(t.capabilities or "{}"),
             }
             for t in terminals
@@ -185,7 +208,7 @@ def probe_fiscal_port(
     terminal = FiscalTerminal(
         code="PROBE-TEMP",
         name="Probe temporal",
-        driver_key="hka80",
+        driver_key=payload.driver_key,
         connection_type="serial",
         fiscal_serial=payload.fiscal_serial,
         connection_config=json.dumps(
@@ -193,6 +216,7 @@ def probe_fiscal_port(
                 "port": payload.port.strip(),
                 "cashier_secret": payload.cashier_secret or "",
                 "allow_z": False,
+                "mode": payload.mode or "training",
             },
             ensure_ascii=False,
         ),
@@ -228,7 +252,7 @@ def probe_fiscal_port(
         "identity": {
             "last_invoice_no": identity.last_invoice_no,
             "last_nonfiscal_no": identity.last_nonfiscal_no,
-            "last_z_no": identity.last_z_no,
+            "z_count": identity.z_count,
             "rif": identity.rif,
             "machine_registration": identity.machine_registration,
             "printer_date": identity.printer_date,
@@ -322,6 +346,7 @@ def configure_fiscal_terminal(
             cashier_secret=payload.cashier_secret,
             payment_methods=payload.payment_methods,
             allow_z=payload.allow_z,
+            mode=payload.mode,
             is_default=payload.is_default,
             enabled=payload.enabled,
         )
@@ -405,6 +430,208 @@ def probe_fiscal_terminal(
         "machine_registration": status.machine_registration,
         "error_code": status.error_code,
         "error_message": status.error_message,
+    }
+
+
+@router.post("/api/fiscal/terminals/{terminal_id}/payment-methods")
+def program_fiscal_payment_methods(
+    terminal_id: int,
+    payload: FiscalPaymentMethodsPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """把支付方式名称写进机器（PE 命令），写完可打印编程报告核对。"""
+    try:
+        terminal = get_terminal(session, terminal_id)
+        if terminal.driver_key != "pp9":
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "PAYMENT_METHODS_UNSUPPORTED",
+                    "message": "La programación de medios de pago solo está implementada para PP9.",
+                },
+            )
+        if not payload.methods and not payload.print_report:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "NOTHING_TO_DO",
+                    "message": "No hay medios de pago ni reporte solicitado.",
+                },
+            )
+        driver = build_driver(terminal)
+        try:
+            results = []
+            if payload.methods:
+                results = driver.program_payment_methods(
+                    [{"code": item.code, "name": item.name} for item in payload.methods]
+                )
+            report_error = ""
+            if payload.print_report:
+                try:
+                    driver.print_programming_report()
+                except FiscalDriverError as exc:
+                    report_error = exc.message
+        finally:
+            driver.close()
+    except FiscalDomainError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    except FiscalDriverError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail={"code": exc.code, "message": exc.message},
+        )
+
+    methods = {item.code.zfill(2): item.name.upper() for item in payload.methods}
+    config = terminal_config(terminal)
+    config["payment_method_names"] = methods
+    terminal.connection_config = json.dumps(config, ensure_ascii=False)
+    terminal.updated_at = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
+    session.add(terminal)
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "FISCAL_PAYMENT_METHODS_PROGRAMMED",
+        f"{terminal.code} / " + ", ".join(f"{code}={name}" for code, name in methods.items()),
+    )
+    session.commit()
+    return {
+        "status": "success",
+        "terminal_id": terminal.id,
+        "methods": results,
+        "report_error": report_error,
+    }
+
+
+@router.post("/api/fiscal/terminals/{terminal_id}/report-x")
+def print_fiscal_x_report(
+    terminal_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """打 X 报表：只读累计，不关账、不重置计数，随时可以打。"""
+    try:
+        terminal = get_terminal(session, terminal_id)
+        if terminal.driver_key != "pp9":
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "X_REPORT_UNSUPPORTED",
+                    "message": "El reporte X solo está implementado para PP9.",
+                },
+            )
+        driver = build_driver(terminal)
+        try:
+            result = driver.report_x()
+            wait = getattr(driver, "wait_until_ready", None)
+            if callable(wait):
+                wait(60)
+        finally:
+            driver.close()
+    except FiscalDomainError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    except FiscalDriverError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail={"code": exc.code, "message": exc.message},
+        )
+
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "FISCAL_X_REPORT_PRINTED",
+        f"{terminal.code}",
+    )
+    session.commit()
+    return {
+        "status": "success",
+        "terminal_id": terminal.id,
+        "warnings": list(result.capability_warnings),
+    }
+
+
+@router.post("/api/fiscal/terminals/{terminal_id}/reprint")
+def reprint_fiscal_document(
+    terminal_id: int,
+    payload: FiscalReprintPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("fiscal:manage")),
+):
+    """重打审计内存里的单据（缺纸、卡纸、打印错位时用）。
+
+    不传编号 = 重打最后一份（``RU`` + 14 个 0）；传编号 = ``R`` + 类型 + 起止各 7 位。
+    重打只出纸，不动任何计数器，所以不会产生新的票号。
+    """
+    try:
+        terminal = get_terminal(session, terminal_id)
+        if terminal.driver_key != "pp9":
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "REPRINT_UNSUPPORTED",
+                    "message": "La reimpresión solo está implementada para PP9.",
+                },
+            )
+        driver = build_driver(terminal)
+        try:
+            if payload.number:
+                result = driver.reprint_document(
+                    payload.doc_type, payload.number, payload.end_number
+                )
+            elif payload.doc_type == "F":
+                # 不给编号就是"重打最后一份发票"；用 S1 的票号，别用 RU 打错单据。
+                number = driver.last_number_of("F")
+                result = driver.reprint_document("F", number, None)
+            else:
+                number = driver.last_number_of(payload.doc_type)
+                result = driver.reprint_document(payload.doc_type, number, None)
+        finally:
+            driver.close()
+    except FiscalDomainError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    except FiscalDriverError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "REPRINT_INVALID", "message": str(exc)},
+        )
+
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "FISCAL_DOCUMENT_REPRINTED",
+        f"{terminal.code} / {payload.doc_type} / {payload.number or 'último'}",
+    )
+    session.commit()
+    return {
+        "status": "success",
+        "terminal_id": terminal.id,
+        "doc_type": payload.doc_type,
+        "number": payload.number,
+        "warnings": list(result.capability_warnings),
     }
 
 

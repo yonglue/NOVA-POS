@@ -5,6 +5,7 @@ import { X } from "lucide-vue-next";
 import PosView from "./PosView.vue";
 import FiscalInvoiceView from "./FiscalInvoiceView.vue";
 import { useNotifications } from "../composables/useNotifications";
+import { apiFetch } from "../utils/api";
 
 defineProps({
   partsList: Array,
@@ -23,6 +24,22 @@ const { showToast } = useNotifications();
 // 正单收银台使用独立购物车，避免与 Presupuestos 的购物车串单。
 const cartItems = ref([]);
 const queueVisible = ref(false);
+const queueTab = ref("pending");
+
+// 唯一入口：有待开票就落在「Pendientes」，一张都不欠就直接看「Facturas emitidas」。
+const openFiscalQueue = async () => {
+  queueTab.value = "pending";
+  try {
+    const res = await apiFetch("/api/fiscal/pending-invoices?limit=1");
+    if (res.ok) {
+      const data = await res.json();
+      if (!(data.total > 0)) queueTab.value = "issued";
+    }
+  } catch (e) {
+    // 取不到就按 pending 打开，页面里再判一次
+  }
+  queueVisible.value = true;
+};
 </script>
 
 <template>
@@ -39,7 +56,7 @@ const queueVisible = ref(false);
     :can-view-sales-history="canViewSalesHistory"
     :can-close-cash="canCloseCash"
     @clear-cart="cartItems = []"
-    @open-fiscal-queue="queueVisible = true"
+    @open-fiscal-queue="openFiscalQueue"
     @exit-pos="$emit('exit-pos')"
     @refresh-clients="$emit('refresh-clients')"
     @generate-quote="$emit('refresh')"
@@ -61,7 +78,7 @@ const queueVisible = ref(false);
             <X :size="18" />
           </button>
         </div>
-        <FiscalInvoiceView @toast="({ message, type }) => showToast(message, type)" />
+        <FiscalInvoiceView :default-tab="queueTab" @toast="({ message, type }) => showToast(message, type)" />
       </div>
     </div>
   </Teleport>

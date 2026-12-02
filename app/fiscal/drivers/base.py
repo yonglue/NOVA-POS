@@ -103,6 +103,9 @@ class FiscalResult:
     error_code: str | None = None
     error_message: str | None = None
     retryable: bool = False
+    # True 表示这张单据出自机器的 Entrenamiento（训练）模式：号码和纸面都是真的，
+    # 但不构成税务凭证，业务层必须记 TEST 而不能记 ISSUED。
+    is_training: bool = False
     capability_warnings: tuple[str, ...] = ()
 
 

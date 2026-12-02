@@ -24,6 +24,12 @@ from app.fiscal.drivers.frame import (
     read_frame,
 )
 from app.fiscal.drivers.hka80 import HKA80_SERIAL_DEFAULTS, Hka80Codec, Hka80Driver
+from app.fiscal.drivers.pp9 import (
+    PP9_SERIAL_DEFAULTS,
+    Pp9Codec,
+    Pp9Driver,
+    Pp9Identity,
+)
 from app.fiscal.drivers.rigazsa_dll import RigazsaDllDriver, normalize_port
 from app.fiscal.drivers.rigazsa_mock import RigazsaMockDll
 from app.fiscal.drivers.rigazsa_serial import RigazsaSerialDriver
@@ -53,6 +59,10 @@ __all__ = [
     "HKA80_SERIAL_DEFAULTS",
     "Hka80Codec",
     "Hka80Driver",
+    "PP9_SERIAL_DEFAULTS",
+    "Pp9Codec",
+    "Pp9Driver",
+    "Pp9Identity",
     "RigazsaDllDriver",
     "RigazsaMockDll",
     "RigazsaSerialDriver",

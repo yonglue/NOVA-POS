@@ -101,10 +101,10 @@
       :showQuotations="false"
       :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
       :allowModeSwitch="!isFiscalCheckout"
-      :showFiscalQueue="isFiscalCheckout"
+      :fiscalPendingCount="fiscalPendingCount"
       @switch-mode="$emit('switch-sale-mode', $event)"
       @hold-order="holdCurrentOrder"
-      @open-history="openHistoryModal"
+      @open-history="handleHistoryClick"
       @open-fiscal-queue="$emit('open-fiscal-queue')"
       @open-overdue="openOverdueModal"
       @open-shift="openShiftReportModal"
@@ -619,7 +619,7 @@
       @close="executeExitPos"
       @switch-sale-mode="$emit('switch-sale-mode', $event)"
       @refresh="refreshAfterWholesale"
-      @open-history="openHistoryModal"
+      @open-history="handleHistoryClick"
       @open-overdue="openOverdueModal"
       @open-quotations="openQuotationHistoryModal"
       @open-help="helpModalVisible = true"
@@ -1971,6 +1971,29 @@ const fetchCompletedOrders = async () => {
   }
 };
 
+const fiscalPendingCount = ref(0);
+const fetchFiscalPendingCount = async () => {
+  if (!isFiscalCheckout.value) return;
+  try {
+    const res = await apiFetch("/api/fiscal/pending-invoices?limit=1");
+    if (res.ok) {
+      const data = await res.json();
+      fiscalPendingCount.value = data.total || 0;
+    }
+  } catch (e) {
+    // 徽标只是提示，取不到就保持原值
+  }
+};
+
+// 税控收银下「Facturas」统一进开票台（含待开票与已开票两个 tab），不再另开历史弹窗。
+const handleHistoryClick = async () => {
+  if (isFiscalCheckout.value) {
+    emit("open-fiscal-queue");
+    return;
+  }
+  await openHistoryModal();
+};
+
 const openHistoryModal = async () => {
   if (!props.canViewSalesHistory) {
     showToast(localize("Historial de ventas requiere permiso"), "error");
@@ -2051,7 +2074,7 @@ const checkoutSuccessToast = computed(() =>
 );
 const historyLabel = computed(() =>
   isFiscalCheckout.value
-    ? localize("Facturas fiscales")
+    ? localize("Facturas")
     : isFiscalMode.value
       ? localize("Historias")
       : localize("Facturas"),
@@ -2668,7 +2691,9 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       document_kind: fiscalDoc ? "FISCAL_INVOICE" : data.document_kind || "INTERNAL_SALE",
       document_title:
         fiscalDoc
-          ? localize("FACTURA")
+          ? fiscalDoc.status === "TEST_ISSUED"
+            ? localize("FACTURA DE PRUEBA")
+            : localize("FACTURA")
           : data.document_kind === "FISCAL_INVOICE"
             ? localize("FACTURA")
             : isFiscalMode.value
@@ -2681,6 +2706,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
       ),
       // Mock 税控只用于演练；小票必须明确标注，不能看起来像真发票。
       is_mock: Boolean(fiscalDoc?.mock),
+      is_test: fiscalDoc?.status === "TEST_ISSUED",
       fiscal_invoice_no: fiscalDoc?.fiscal_invoice_no || "",
       fiscal_control_no: fiscalDoc?.fiscal_control_no || "",
       fiscal_serial: fiscalDoc?.fiscal_serial || "",
@@ -2784,7 +2810,9 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     
     emit("generate-quote"); // 刷新系统数据
 
-    if (!fiscalIssueFailed) {
+    // 税控开票：法律凭证由税务机自己打印，热敏机不再重复出一张。
+    // 只有非税控交易（内部单、报价转单）才走本地热敏代理。
+    if (!fiscalIssueFailed && !fiscalDoc) {
       autoPrintReceipt(printData.value).catch((err) => {
         console.warn("打印失败（不影响订单完成）:", err);
       });
@@ -3101,6 +3129,7 @@ const handleGlobalKeydown = (e) => {
 
 onMounted(() => {
   window.addEventListener("keydown", handleScannerKeydown, true);
+  window.addEventListener("erp:fiscal-pending-changed", fetchFiscalPendingCount);
   window.addEventListener("keydown", handleGlobalKeydown);
   document.addEventListener("erp:modal-closed", markModalClosed);
   document.addEventListener("keydown", captureEscState, true);
@@ -3109,6 +3138,7 @@ onMounted(() => {
   fetchCompletedOrders();
   fetchSystemSettings();
   fetchHeldOrders();
+  fetchFiscalPendingCount();
   refreshShiftStatus();
   if (isMayor.value) fetchOverdue();
 });
@@ -3123,6 +3153,7 @@ watch(isMayor, (mayor) => {
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleScannerKeydown, true);
+  window.removeEventListener("erp:fiscal-pending-changed", fetchFiscalPendingCount);
   window.removeEventListener("keydown", handleGlobalKeydown);
   document.removeEventListener("erp:modal-closed", markModalClosed);
   document.removeEventListener("keydown", captureEscState, true);

@@ -324,11 +324,44 @@
             <Usb :size="20" />
           </div>
           <div class="min-w-0">
-            <h3 class="font-bold text-primary text-base">{{ $tv("Terminal Fiscal") }} · FISCAT HKA80</h3>
+            <h3 class="font-bold text-primary text-base">{{ $tv("Terminal Fiscal") }} · {{ fiscalDriverLabel }}</h3>
             <p class="text-xs text-muted mt-0.5">
               {{ $tv("Solo lectura de estado e identidad. No imprime, no abre Z y no transmite al SENIAT.") }}
             </p>
           </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Modelo de máquina") }}</label>
+            <select
+              v-model="fiscalForm.driver_key"
+              class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary outline-none focus:border-accent"
+            >
+              <option value="pp9">ACLAS PP9 Plus</option>
+              <option value="hka80">FISCAT HKA80</option>
+            </select>
+          </div>
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Modo de operación") }}</label>
+            <select
+              v-model="fiscalForm.mode"
+              class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary outline-none focus:border-accent"
+            >
+              <option value="training">{{ $tv("Entrenamiento (no fiscal)") }}</option>
+              <option value="fiscal">{{ $tv("Fiscal (facturación real)") }}</option>
+            </select>
+            <p class="text-[11px] text-muted leading-relaxed">
+              {{ $tv("En Entrenamiento las facturas quedan marcadas como TEST y no cuentan como crédito fiscal.") }}
+            </p>
+          </div>
+        </div>
+
+        <div v-if="fiscalForm.mode === 'training'" class="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3">
+          <AlertTriangle :size="16" class="mt-0.5 shrink-0 text-warning" />
+          <p class="text-[11px] leading-relaxed text-warning">
+            {{ $tv("Modo Entrenamiento: las facturas salen con marca NO FISCAL y TOS las registra como TEST.") }}
+          </p>
         </div>
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -455,23 +488,133 @@
               <p class="mt-1 text-[11px] text-muted">{{ $tv("Es el código CAJERO dentro de la máquina fiscal, no la contraseña de TOS ERP.") }}</p>
             </div>
             <div class="md:col-span-2">
-              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Códigos de pago de la máquina") }}</label>
-              <div class="grid grid-cols-3 gap-2">
+              <div class="flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <span class="mb-1 block text-[10px] font-bold text-muted uppercase">{{ $tv("Efectivo") }}</span>
-                  <input v-model.trim="fiscalForm.payment_cash" type="text" inputmode="numeric" maxlength="2" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm outline-none focus:border-accent" />
+                  <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Medios de pago de la máquina") }}</label>
+                  <p class="text-[11px] text-muted">{{ $tv("Se graban en la impresora y salen con ese nombre en la factura, X y Z.") }}</p>
                 </div>
-                <div>
-                  <span class="mb-1 block text-[10px] font-bold text-muted uppercase">{{ $tv("Tarjeta") }}</span>
-                  <input v-model.trim="fiscalForm.payment_card" type="text" inputmode="numeric" maxlength="2" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm outline-none focus:border-accent" />
-                </div>
-                <div>
-                  <span class="mb-1 block text-[10px] font-bold text-muted uppercase">{{ $tv("Pago Móvil") }}</span>
-                  <input v-model.trim="fiscalForm.payment_pago" type="text" inputmode="numeric" maxlength="2" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 font-mono text-sm outline-none focus:border-accent" />
+                <div class="flex flex-wrap gap-2">
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    :icon="Printer"
+                    :loading="isProgrammingMethods"
+                    :disabled="!fiscalTerminalForForm"
+                    @click="programFiscalMethods"
+                  >
+                    {{ $tv("Grabar en la máquina") }}
+                  </AppButton>
+                  <AppButton
+                    variant="ghost"
+                    size="sm"
+                    :icon="FileText"
+                    :loading="isPrintingProgramReport"
+                    :disabled="!fiscalTerminalForForm"
+                    @click="printFiscalProgramReport"
+                  >
+                    {{ $tv("Reporte D") }}
+                  </AppButton>
                 </div>
               </div>
+
+              <div class="mt-2 space-y-1.5">
+                <div
+                  v-for="method in fiscalForm.methods"
+                  :key="method.key"
+                  class="grid grid-cols-[1fr_4.5rem_1fr] items-center gap-2"
+                >
+                  <span class="truncate text-[11px] font-bold text-muted">{{ $tv(method.label) }}</span>
+                  <input
+                    v-model.trim="method.code"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="2"
+                    class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 text-center font-mono text-xs outline-none focus:border-accent"
+                  />
+                  <input
+                    v-model.trim="method.name"
+                    type="text"
+                    maxlength="14"
+                    class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs uppercase outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
+              <p class="mt-2 text-[11px] text-muted leading-relaxed">
+                {{ $tv("Los medios 20–24 están reservados para IGTF. Nombres de 14 caracteres como máximo.") }}
+              </p>
+            </div>
+
+            <div class="md:col-span-2 rounded-xl border border-line bg-surface px-4 py-4">
+              <div class="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Reimpresión de documentos") }}</label>
+                  <p class="text-[11px] text-muted">{{ $tv("Para cuando faltó papel o el ticket salió mal. No genera número nuevo.") }}</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    :icon="TrendingUp"
+                    :loading="isPrintingXReport"
+                    :disabled="!fiscalTerminalForForm"
+                    @click="printFiscalXReport"
+                  >
+                    {{ $tv("Reporte X") }}
+                  </AppButton>
+                  <AppButton
+                    variant="secondary"
+                    size="sm"
+                    :icon="Printer"
+                    :loading="isReprintingLast"
+                    :disabled="!fiscalTerminalForForm"
+                    @click="reprintFiscalLast"
+                  >
+                    {{ $tv("Reimprimir el último") }}
+                  </AppButton>
+                  <AppButton
+                    variant="ghost"
+                    size="sm"
+                    :icon="FileText"
+                    :loading="isReprintingNumber"
+                    :disabled="!fiscalTerminalForForm || !fiscalReprintNumber.trim()"
+                    @click="reprintFiscalNumber"
+                  >
+                    {{ $tv("Por número") }}
+                  </AppButton>
+                </div>
+              </div>
+
+              <div class="mt-3 grid grid-cols-[7.5rem_1fr_1fr] items-center gap-2">
+                <select
+                  v-model="fiscalReprintType"
+                  class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 text-xs outline-none focus:border-accent"
+                >
+                  <option value="F">{{ $tv("Factura") }}</option>
+                  <option value="Z">{{ $tv("Reporte Z") }}</option>
+                </select>
+                <input
+                  v-model.trim="fiscalReprintNumber"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="7"
+                  :placeholder="$tv('Número inicial')"
+                  class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs outline-none focus:border-accent"
+                />
+                <input
+                  v-model.trim="fiscalReprintEnd"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="7"
+                  :placeholder="$tv('Hasta (opcional)')"
+                  class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs outline-none focus:border-accent"
+                />
+              </div>
+              <p class="mt-2 text-[11px] text-muted leading-relaxed">
+                {{ $tv("El último se resuelve por el tipo elegido: factura por el número de S1, Z por el contador de cierres. Nunca reimprime «lo que sea».") }}
+              </p>
             </div>
           </div>
+
 
           <label class="flex items-start gap-2 text-xs text-secondary cursor-pointer">
             <input v-model="fiscalForm.is_default" type="checkbox" class="mt-0.5 accent-accent" />
@@ -802,7 +945,8 @@ import {
   Database, Building2, TrendingUp, ShieldCheck, Eraser, FileSpreadsheet,
   UploadCloud,
   Eye, Save, Loader2, KeyRound, Rocket, AlertTriangle, Download,
-  Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown
+  Printer, Laptop, RefreshCw, RotateCcw, Usb, CheckCircle2, XCircle, ChevronDown,
+  FileText
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
@@ -935,37 +1079,82 @@ const fiscalProbeError = ref("");
 const isLoadingFiscalPorts = ref(false);
 const isProbingFiscal = ref(false);
 const isSavingFiscal = ref(false);
+const isProgrammingMethods = ref(false);
+const isPrintingProgramReport = ref(false);
+const isReprintingLast = ref(false);
+const isReprintingNumber = ref(false);
+const isPrintingXReport = ref(false);
+const fiscalReprintType = ref("F");
+const fiscalReprintNumber = ref("");
+const fiscalReprintEnd = ref("");
 const isSettingFiscalDefault = ref(false);
 const showFiscalAdvanced = ref(false);
+// 支付方式草稿：编号 + 票面名称，保存后随终端一起落库，可一键写进打印机。
+const createFiscalMethods = () => [
+  { key: "cash_bs", label: "Efectivo Bs", code: "01", name: "EFECTIVO BS" },
+  { key: "card", label: "Tarjeta débito", code: "02", name: "TARJETA DEBITO" },
+  { key: "card_credit", label: "Tarjeta crédito", code: "03", name: "TARJETA CRED" },
+  { key: "pago_movil", label: "Pago Móvil", code: "04", name: "PAGO MOVIL" },
+  { key: "transfer", label: "Transferencia", code: "06", name: "TRANSFERENCIA" },
+  { key: "credit", label: "Crédito", code: "07", name: "CREDITO" },
+  { key: "cash_usd", label: "Efectivo USD", code: "20", name: "EFECTIVO USD" },
+  { key: "transfer_usd", label: "Transferencia USD", code: "21", name: "TRANSF USD" },
+];
+
 const fiscalForm = ref({
   code: "HKA80-01",
   name: "FISCAT HKA80",
+  driver_key: "pp9",
+  mode: "training",
   port: "",
   fiscal_serial: "Z7C7022986",
   cashier_secret: "",
-  payment_cash: "01",
-  payment_card: "02",
-  payment_pago: "03",
+  methods: createFiscalMethods(),
   is_default: true,
 });
-const fiscalProbeOk = computed(() =>
-  Boolean(fiscalProbe.value?.ready && fiscalProbe.value?.fiscal_mode),
+const fiscalProbeOk = computed(() => {
+  const probe = fiscalProbe.value;
+  if (!probe?.ready) return false;
+  // 训练模式的机器 fiscal_mode=false，但连接是好的，允许保存。
+  return Boolean(probe.fiscal_mode || probe.mode === "TRAINING");
+});
+
+const fiscalDriverLabel = computed(() =>
+  fiscalForm.value.driver_key === "pp9" ? "ACLAS PP9 Plus" : "FISCAT HKA80",
 );
 
 const fiscalTerminalPort = (terminal) => terminal?.port || "";
-const fiscalPayment = (terminal, key, fallback) =>
-  terminal?.payment_methods?.[key] || fallback;
+
+// 终端里存的是 {bucket: code} 和 {code: name}，这里还原成表格草稿。
+const fiscalMethodsFromTerminal = (terminal) => {
+  const codes = terminal?.payment_methods || {};
+  const names = terminal?.payment_method_names || {};
+  return createFiscalMethods().map((method) => {
+    const code = codes[method.key] || method.code;
+    return {
+      ...method,
+      code: String(code).padStart(2, "0"),
+      name: names[String(code).padStart(2, "0")] || method.name,
+    };
+  });
+};
+
+const fiscalTerminalForForm = computed(() =>
+  fiscalTerminals.value.find(
+    (terminal) => terminal.code === fiscalForm.value.code.trim(),
+  ),
+);
 
 const fillFiscalForm = (terminal, preserveProbe = false) => {
   fiscalForm.value = {
     code: terminal.code || "HKA80-01",
     name: terminal.name || "FISCAT HKA80",
+    driver_key: terminal.driver_key === "hka80" ? "hka80" : "pp9",
+    mode: terminal.mode === "fiscal" ? "fiscal" : "training",
     port: fiscalTerminalPort(terminal),
     fiscal_serial: terminal.fiscal_serial || "",
     cashier_secret: "",
-    payment_cash: fiscalPayment(terminal, "cash", "01"),
-    payment_card: fiscalPayment(terminal, "card", "02"),
-    payment_pago: fiscalPayment(terminal, "pago_movil", "03"),
+    methods: fiscalMethodsFromTerminal(terminal),
     is_default: Boolean(terminal.is_default),
   };
   if (!preserveProbe) {
@@ -1012,9 +1201,10 @@ const loadFiscalTerminals = async ({ preserveProbe = false } = {}) => {
     }
     const data = await res.json();
     fiscalTerminals.value = data.items || [];
-    const real = fiscalTerminals.value.find(
-      (terminal) => terminal.driver_key === "hka80",
-    );
+    const real =
+      fiscalTerminals.value.find((terminal) => terminal.is_default) ||
+      fiscalTerminals.value.find((terminal) => terminal.driver_key === "pp9") ||
+      fiscalTerminals.value.find((terminal) => terminal.driver_key === "hka80");
     if (real) fillFiscalForm(real, preserveProbe);
   } catch (e) {
     showToast(localize("Error de red"), "error");
@@ -1038,6 +1228,8 @@ const probeFiscal = async () => {
       method: "POST",
       body: JSON.stringify({
         port: fiscalForm.value.port,
+        driver_key: fiscalForm.value.driver_key,
+        mode: fiscalForm.value.mode,
         cashier_secret: fiscalForm.value.cashier_secret || null,
         fiscal_serial: fiscalForm.value.fiscal_serial || null,
       }),
@@ -1066,16 +1258,17 @@ const saveFiscalTerminal = async () => {
   try {
     const payload = {
       code: fiscalForm.value.code.trim(),
-      name: fiscalForm.value.name.trim() || "FISCAT HKA80",
-      driver_key: "hka80",
+      name: fiscalForm.value.name.trim() || fiscalDriverLabel.value,
+      driver_key: fiscalForm.value.driver_key,
+      mode: fiscalForm.value.mode,
       connection_type: "serial",
       port: fiscalForm.value.port.trim(),
       fiscal_serial: fiscalForm.value.fiscal_serial.trim(),
-      payment_methods: {
-        cash: fiscalForm.value.payment_cash.trim() || "01",
-        card: fiscalForm.value.payment_card.trim() || "02",
-        pago_movil: fiscalForm.value.payment_pago.trim() || "03",
-      },
+      payment_methods: Object.fromEntries(
+        fiscalForm.value.methods
+          .filter((method) => method.code.trim())
+          .map((method) => [method.key, method.code.trim().padStart(2, "0")]),
+      ),
       is_default: Boolean(fiscalForm.value.is_default),
     };
     if (fiscalForm.value.cashier_secret) {
@@ -1097,6 +1290,133 @@ const saveFiscalTerminal = async () => {
     isSavingFiscal.value = false;
   }
 };
+
+const fiscalMethodsPayload = () =>
+  fiscalForm.value.methods
+    .filter((method) => method.code.trim() && method.name.trim())
+    .map((method) => ({
+      code: method.code.trim().padStart(2, "0"),
+      name: method.name.trim().toUpperCase().slice(0, 14),
+    }));
+
+const programFiscalMethods = async () => {
+  const terminal = fiscalTerminalForForm.value;
+  if (!terminal) {
+    return showToast(localize("Guarde el terminal antes de grabar los medios de pago"), "error");
+  }
+  const methods = fiscalMethodsPayload();
+  if (!methods.length) {
+    return showToast(localize("No hay medios de pago para grabar"), "error");
+  }
+  isProgrammingMethods.value = true;
+  try {
+    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/payment-methods`, {
+      method: "POST",
+      body: JSON.stringify({ methods, print_report: true }),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    const data = await res.json();
+    await loadFiscalTerminals({ preserveProbe: true });
+    showToast(
+      localizeTemplate("Medios de pago grabados: {count}", { count: methods.length }),
+      "success",
+    );
+    if (data?.report_error) {
+      showToast(data.report_error, "warning");
+    }
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isProgrammingMethods.value = false;
+  }
+};
+
+const printFiscalProgramReport = async () => {
+  const terminal = fiscalTerminalForForm.value;
+  if (!terminal) {
+    return showToast(localize("Guarde el terminal antes de imprimir el reporte"), "error");
+  }
+  isPrintingProgramReport.value = true;
+  try {
+    // 打印编程报告不需要改名称，发送一条同名覆盖即可触发报告。
+    const methods = fiscalMethodsPayload();
+    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/payment-methods`, {
+      method: "POST",
+      body: JSON.stringify({ methods: methods.length ? methods : [], print_report: true }),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    showToast(localize("Reporte de programación enviado"), "success");
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isPrintingProgramReport.value = false;
+  }
+};
+
+const printFiscalXReport = async () => {
+  const terminal = fiscalTerminalForForm.value;
+  if (!terminal) {
+    return showToast(localize("Guarde el terminal antes de imprimir el reporte"), "error");
+  }
+  isPrintingXReport.value = true;
+  try {
+    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/report-x`, {
+      method: "POST",
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    showToast(localize("Reporte X enviado. No cierra el día."), "success");
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    isPrintingXReport.value = false;
+  }
+};
+
+const reprintFiscal = async ({ withNumber }) => {
+  const terminal = fiscalTerminalForForm.value;
+  if (!terminal) {
+    return showToast(localize("Guarde el terminal antes de reimprimir"), "error");
+  }
+  const body = { doc_type: fiscalReprintType.value };
+  if (withNumber) {
+    const number = fiscalReprintNumber.value.trim();
+    const end = fiscalReprintEnd.value.trim();
+    if (!number) {
+      return showToast(localize("Indique el número a reimprimir"), "error");
+    }
+    body.number = number;
+    if (end) body.end_number = end;
+  }
+  const flag = withNumber ? isReprintingNumber : isReprintingLast;
+  flag.value = true;
+  try {
+    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/reprint`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      showToast(await readApiError(res), "error");
+      return;
+    }
+    showToast(localize("Reimpresión enviada a la máquina"), "success");
+  } catch (e) {
+    showToast(localize("Error de red"), "error");
+  } finally {
+    flag.value = false;
+  }
+};
+
+const reprintFiscalLast = () => reprintFiscal({ withNumber: false });
+const reprintFiscalNumber = () => reprintFiscal({ withNumber: true });
 
 const makeFiscalDefault = async (terminal) => {
   if (!terminal || terminal.is_default) return;
@@ -1133,9 +1453,9 @@ const restoreMockTerminal = async () => {
     (terminal) => terminal.driver_key === "mock" || terminal.code === "MOCK-01",
   );
   if (currentMock?.is_default) {
-    const real = fiscalTerminals.value.find(
-      (terminal) => terminal.driver_key === "hka80",
-    );
+    const real =
+      fiscalTerminals.value.find((terminal) => terminal.driver_key === "pp9") ||
+      fiscalTerminals.value.find((terminal) => terminal.driver_key === "hka80");
     if (real) fillFiscalForm(real);
   }
 };

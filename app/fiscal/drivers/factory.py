@@ -5,11 +5,13 @@ from typing import Any
 
 from app.fiscal.constants import (
     DRIVER_HKA80,
+    DRIVER_PP9,
     DRIVER_RIGAZSA_DLL,
     DRIVER_RIGAZSA_SERIAL,
 )
 from app.fiscal.drivers.base import FiscalDriver, FiscalDriverError
 from app.fiscal.drivers.hka80 import HKA80_SERIAL_DEFAULTS, Hka80Driver
+from app.fiscal.drivers.pp9 import PP9_SERIAL_DEFAULTS, Pp9Driver
 from app.fiscal.drivers.rigazsa_dll import RigazsaDllDriver
 from app.fiscal.drivers.rigazsa_serial import RigazsaSerialDriver
 from app.fiscal.drivers.transport import SerialTransport
@@ -69,6 +71,21 @@ def build_driver(terminal: FiscalTerminal) -> FiscalDriver:
             cashier_secret=str(config.get("cashier_secret") or ""),
             fiscal_serial=terminal.fiscal_serial,
             allow_z=bool(config.get("allow_z", False)),
+        )
+
+    if driver_key == DRIVER_PP9:
+        serial_options = {
+            key: config[key]
+            for key in ("baudrate", "bytesize", "parity", "stopbits")
+            if key in config
+        }
+        defaults = {**PP9_SERIAL_DEFAULTS, **serial_options}
+        return Pp9Driver(
+            _serial_transport(terminal, {**config, **defaults}),
+            mode=str(config.get("mode") or "training"),
+            fiscal_serial=terminal.fiscal_serial,
+            allow_z=bool(config.get("allow_z", False)),
+            settle_seconds=float(config.get("settle_seconds", 0.8)),
         )
 
     if driver_key == DRIVER_RIGAZSA_SERIAL:

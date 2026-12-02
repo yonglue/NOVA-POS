@@ -20,6 +20,7 @@ from app.fiscal.constants import (
     FISCAL_STATUS_FAILED,
     FISCAL_STATUS_ISSUED,
     FISCAL_STATUS_MANUAL_ENTERED,
+    FISCAL_STATUS_TEST_ISSUED,
     FISCAL_STATUS_SENDING,
     FISCAL_STATUS_UNKNOWN,
     TERMINAL_STATUS_OFFLINE,
@@ -176,6 +177,7 @@ def upsert_terminal(
     cashier_secret: Optional[str] = None,
     payment_methods: Optional[dict[str, str]] = None,
     allow_z: bool = False,
+    mode: Optional[str] = None,
     is_default: bool = True,
     enabled: bool = True,
 ) -> FiscalTerminal:
@@ -213,6 +215,11 @@ def upsert_terminal(
         session.add(terminal)
 
     existing_config = terminal_config(terminal)
+    resolved_mode = (mode or str(existing_config.get("mode") or "")).strip().lower()
+    if not resolved_mode:
+        # 只有 PP9 这类分训练/正式模式的机型需要显式声明；默认训练，宁可多问一次，
+        # 也不要在没确认注册状态的情况下把票当正式票打出去。
+        resolved_mode = "training"
     config: dict[str, Any] = {
         "port": (port or "").strip(),
         "cashier_secret": (
@@ -221,11 +228,14 @@ def upsert_terminal(
             else str(existing_config.get("cashier_secret") or "")
         ),
         "allow_z": bool(allow_z),
+        "mode": resolved_mode,
         "payment_methods": (
             payment_methods
             if payment_methods is not None
             else existing_config.get("payment_methods") or {}
         ),
+        # 写进机器的名称快照，保存终端时不能被抹掉。
+        "payment_method_names": existing_config.get("payment_method_names") or {},
     }
     terminal.name = name.strip() or code
     terminal.driver_key = driver_key
@@ -304,14 +314,17 @@ def _order_invoice_lines(order: Order, session: Session) -> tuple[list[FiscalDoc
     }
 
 
+# 美元收款必须落在 20–24：只有这些槽位机器才会算 IGTF（3%）。
+# 参见 The Factory HKA 技术支持确认 + 同型号票面样张。
 _DEFAULT_PAYMENT_CODES = {
     "cash": "01",
-    "cash_usd": "01",
+    "cash_usd": "20",
     "cash_bs": "01",
     "card": "02",
     "card_pos": "02",
     "pago_movil": "03",
     "transfer": "04",
+    "transfer_usd": "21",
 }
 
 
@@ -322,6 +335,8 @@ def _payment_bucket(value: str | None) -> str:
     if "card" in text or "tarjeta" in text or "punto" in text or "pos" in text:
         return "card"
     if "transfer" in text:
+        if "usd" in text or "dolar" in text or "dólar" in text or "divisa" in text:
+            return "transfer_usd"
         return "transfer"
     if "usd" in text or "dolar" in text or "dólar" in text:
         return "cash_usd"
@@ -340,8 +355,6 @@ def _payment_code(terminal: FiscalTerminal, bucket: str) -> str:
         if bucket in methods and str(methods[bucket]).strip():
             return str(methods[bucket]).strip()
         if bucket == "cash_bs" and str(methods.get("cash", "")).strip():
-            return str(methods["cash"]).strip()
-        if bucket == "cash_usd" and str(methods.get("cash", "")).strip():
             return str(methods["cash"]).strip()
         if bucket == "card_pos" and str(methods.get("card", "")).strip():
             return str(methods["card"]).strip()
@@ -399,6 +412,13 @@ def _payment_entries(order: Order, terminal: FiscalTerminal, total_bs: Decimal) 
     # 混合支付的四舍五入差额放到最后一笔，避免 HKA 校验 payments 合计失败。
     paid = sum((Decimal(entry["amount_bs"]) for entry in entries), Decimal("0.00"))
     difference = _dec(total_bs) - _dec(paid)
+    if abs(difference) > Decimal("0.05"):
+        # 只吸收分位四舍五入；差得多说明 POS 拆分和订单总额不同源，不能静默放过。
+        raise FiscalDomainError(
+            "FISCAL_PAYMENT_MISMATCH",
+            f"La suma de pagos ({paid}) no coincide con el total ({total_bs}).",
+            409,
+        )
     if difference != 0:
         entries[-1]["amount_bs"] = str(_dec(Decimal(entries[-1]["amount_bs"]) + difference))
     if Decimal(entries[-1]["amount_bs"]) <= 0:
@@ -424,14 +444,8 @@ def build_hka_invoice_payload(
             400,
         )
     total_bs = _dec(order.total_bs)
+    # IGTF 由机器按外币收款（20–24）自算 3%；服务层只校验客户身份与 Flag。
     igtf_bs = _dec((order.igtf_amount_usd or 0) * float(order.bcv_rate or 0))
-    if igtf_bs != 0:
-        raise FiscalDomainError(
-            "FISCAL_IGTF_NOT_SUPPORTED",
-            "HKA80: IGTF aún no está implementado en la secuencia de factura; "
-            "no se envía una factura con total distinto al ticket.",
-            409,
-        )
 
     client = session.get(Client, order.client_id) if order.client_id else None
     client_address = (order.delivery_address or (client.address if client else "") or "").strip()
@@ -478,7 +492,15 @@ def _classify_driver_error(exc: FiscalDriverError) -> tuple[str, str, bool]:
         return FISCAL_STATUS_FAILED, exc.code or "CONNECTION", True
     if isinstance(exc, FiscalNotImplementedError):
         return FISCAL_STATUS_FAILED, exc.code or "NOT_IMPLEMENTED", False
-    if exc.code in {"NOT_READY", "FISCAL_TRANSACTION_OPEN", "FISCAL_PORT_NOT_CONFIGURED", "INVALID_TERMINAL_CONFIG"}:
+    if exc.code in {
+        "NOT_READY",
+        "FISCAL_TRANSACTION_OPEN",
+        "FISCAL_PORT_NOT_CONFIGURED",
+        "INVALID_TERMINAL_CONFIG",
+        # 模式不符时一条命令都没发出去，重试是安全的。
+        "MODE_MISMATCH_TRAINING",
+        "MODE_MISMATCH_FISCAL",
+    }:
         return FISCAL_STATUS_FAILED, exc.code, True
     return FISCAL_STATUS_UNKNOWN, exc.code or "DRIVER_ERROR", False
 
@@ -552,6 +574,9 @@ def issue_real_invoice(
             "La factura quedó en UNKNOWN; confirme en la máquina o registre el número real antes de reintentar.",
             409,
         )
+    if existing and existing.status == FISCAL_STATUS_TEST_ISSUED:
+        # 训练票留在历史里；正式票另起一张单据，不能覆盖测试票的号码与时间。
+        existing = None
     if existing and existing.status not in {FISCAL_STATUS_FAILED, FISCAL_STATUS_DRAFT}:
         raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
 
@@ -568,12 +593,22 @@ def issue_real_invoice(
         doc = existing
         doc.attempt_count = int(doc.attempt_count or 0) + 1
     else:
+        # 同一订单可能先有一张训练票再开正式票；幂等键必须唯一，所以带上已有张数。
+        prior_docs = session.exec(
+            select(FiscalDocument).where(
+                FiscalDocument.order_id == order.id,
+                FiscalDocument.document_type == FISCAL_DOC_INVOICE,
+            )
+        ).all()
+        key_suffix = "" if not prior_docs else f":{len(prior_docs) + 1}"
         doc = FiscalDocument(
             terminal_id=terminal.id,
             order_id=order.id,
             document_type=FISCAL_DOC_INVOICE,
             status=FISCAL_STATUS_SENDING,
-            idempotency_key=f"{terminal.driver_key}:{terminal.code}:{order.id}:invoice",
+            idempotency_key=(
+                f"{terminal.driver_key}:{terminal.code}:{order.id}:invoice{key_suffix}"
+            ),
             currency="VES",
             bcv_rate=rate,
             attempt_count=1,
@@ -620,6 +655,7 @@ def issue_real_invoice(
     def _audit_invoice() -> None:
         action = audit_action or {
             FISCAL_STATUS_ISSUED: "FISCAL_INVOICE_ISSUED",
+            FISCAL_STATUS_TEST_ISSUED: "FISCAL_INVOICE_TEST",
             FISCAL_STATUS_FAILED: "FISCAL_INVOICE_FAILED",
             FISCAL_STATUS_UNKNOWN: "FISCAL_INVOICE_UNKNOWN",
         }.get(doc.status, "FISCAL_INVOICE_ATTEMPTED")
@@ -633,8 +669,24 @@ def issue_real_invoice(
         )
 
     driver = None
+    restore_flag: Optional[str] = None
     try:
         driver = build_driver(terminal)
+        if igtf_total_bs != 0:
+            # IGTF 只对 SENIAT 特殊纳税人开征；客户档案没勾就不能出这张票。
+            client = session.get(Client, order.client_id) if order.client_id else None
+            if not (client and client.is_special_taxpayer):
+                raise FiscalDomainError(
+                    "FISCAL_IGTF_REQUIRES_SPECIAL_TAXPAYER",
+                    "La factura lleva IGTF pero el cliente no está marcado como "
+                    "contribuyente especial.",
+                    409,
+                )
+            if hasattr(driver, "program_flag"):
+                current = driver.read_flags().get("50")
+                if current != "01":
+                    driver.program_flag(50, "01")
+                    restore_flag = current or "00"
         result = driver.issue_invoice(payload)
     except FiscalDriverError as exc:
         status, error_code, retryable = _classify_driver_error(exc)
@@ -711,6 +763,34 @@ def issue_real_invoice(
         session.commit()
         return doc
     finally:
+        if driver is not None and restore_flag is not None:
+            # 单据刚关单时机器仍在出纸，直接写 flag 会被拒（机器报告"有单据打开"），
+            # 那样 Flag 50 就永久停在 01。先等回待机，写完回读确认。
+            try:
+                if hasattr(driver, "wait_until_ready"):
+                    driver.wait_until_ready(30.0)
+                driver.program_flag(50, restore_flag)
+                if hasattr(driver, "read_flags"):
+                    current = driver.read_flags().get("50")
+                    if current != restore_flag:
+                        log_action(
+                            session,
+                            username="sistema",
+                            role="system",
+                            action="fiscal.igtf.flag_restore_failed",
+                            details=json.dumps(
+                                {
+                                    "terminal_id": terminal.id,
+                                    "order_id": order.id,
+                                    "expected": restore_flag,
+                                    "actual": current,
+                                },
+                                ensure_ascii=False,
+                            ),
+                        )
+                        session.commit()
+            except Exception:
+                pass
         try:
             driver.close()
         except Exception:
@@ -745,7 +825,8 @@ def issue_real_invoice(
         return doc
 
     issued_at = result.issued_at or _now_ve()
-    doc.status = FISCAL_STATUS_ISSUED
+    is_training = bool(getattr(result, "is_training", False))
+    doc.status = FISCAL_STATUS_TEST_ISSUED if is_training else FISCAL_STATUS_ISSUED
     doc.fiscal_invoice_no = result.invoice_no
     doc.fiscal_control_no = result.control_no
     doc.fiscal_serial = result.fiscal_serial or terminal.fiscal_serial
@@ -760,6 +841,7 @@ def issue_real_invoice(
             "control_no": result.control_no,
             "issued_at": issued_at.isoformat(),
             "total_bs": str(result.total_bs) if result.total_bs is not None else None,
+            "training": is_training,
             "warnings": list(result.capability_warnings),
             "mock": False,
         },
@@ -768,11 +850,14 @@ def issue_real_invoice(
     terminal.last_invoice_no = result.invoice_no or terminal.last_invoice_no
     terminal.status = TERMINAL_STATUS_READY
     terminal.last_status_at = _now_ve()
-    order.billing_status = (
-        BILLING_INVOICED_LATER
-        if order.document_kind == DOCUMENT_KIND_INTERNAL
-        else BILLING_INVOICED
-    )
+    if not is_training:
+        # 训练票不是税务凭证：订单的 billing_status 必须留在 PENDING，
+        # 否则这张订单再也不会出现在待开票队列里。
+        order.billing_status = (
+            BILLING_INVOICED_LATER
+            if order.document_kind == DOCUMENT_KIND_INTERNAL
+            else BILLING_INVOICED
+        )
     session.add(doc)
     session.add(terminal)
     session.add(order)
@@ -781,7 +866,7 @@ def issue_real_invoice(
             terminal_id=terminal.id,
             document_id=doc.id,
             order_id=order.id,
-            event_type=f"{terminal.driver_key.upper()}_INVOICE_ISSUED",
+            event_type=f"{terminal.driver_key.upper()}_INVOICE_{doc.status}",
             payload=doc.response_payload,
             actor=actor,
         )

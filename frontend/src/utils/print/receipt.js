@@ -104,6 +104,7 @@ export function buildReceiptModel(data = {}) {
       title: data.document_title || "",
       nonFiscal: Boolean(data.non_fiscal),
       isMock: Boolean(data.is_mock || data.mock),
+      isTest: Boolean(data.is_test),
       kind: data.document_kind || "",
       date: data.date || "",
       printedAt: data.print_time || "",
@@ -178,9 +179,11 @@ export function renderThermalHtml(data = {}) {
   const hasDebt = totals.debt > 0.01;
   const fiscalWarning = doc.isMock
     ? "MOCK · NO VÁLIDO COMO FACTURA"
-    : doc.nonFiscal
-      ? "NO VÁLIDO COMO FACTURA"
-      : "";
+    : doc.isTest
+      ? "PRUEBA · NO VÁLIDO COMO FACTURA"
+      : doc.nonFiscal
+        ? "NO VÁLIDO COMO FACTURA"
+        : "";
 
   return `<!DOCTYPE html>
 <html>

@@ -42,9 +42,11 @@ if (-not (Test-Path "frontend\dist\index.html")) {
 }
 
 # 3. 清理旧产物
-Write-Host "[3/4] 清理旧 build/dist..." -ForegroundColor Yellow
+# 只清 PyInstaller 的产物：dist\win（print-agent 载荷）和 dist\.cache（node 缓存）
+# 必须保留，否则 build_setup.bat 要重新下载 node，断网现场直接卡死。
+Write-Host "[3/4] 清理旧 build\ 与 dist\TOSERP..." -ForegroundColor Yellow
 if (Test-Path "build") { Remove-Item "build" -Recurse -Force }
-if (Test-Path "dist") { Remove-Item "dist" -Recurse -Force }
+if (Test-Path "dist\TOSERP") { Remove-Item "dist\TOSERP" -Recurse -Force }
 
 # 4. PyInstaller（onedir）
 Write-Host "[4/4] 打包 TOSERP..." -ForegroundColor Yellow

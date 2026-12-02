@@ -16,6 +16,29 @@
       </AppButton>
     </div>
 
+    <div
+      v-if="showPrintHelp"
+      class="rounded-xl border border-line/80 bg-surface-raised px-4 py-3"
+    >
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-xs font-black text-primary">{{ $tv("Cómo imprimir la factura") }}</p>
+          <ol class="mt-1.5 space-y-1 text-[11px] leading-relaxed text-muted">
+            <li>1. {{ $tv("El pedido entra aquí cuando se cobra en Facturación (o queda pendiente si la máquina falló).") }}</li>
+            <li>2. {{ $tv("Pulse «Emitir factura» en la fila del pedido y confirme: la impresora saca el ticket y el número vuelve a TOS.") }}</li>
+            <li>3. {{ $tv("Si faltó papel o salió mal, no re-emita: vaya a Configuración del terminal → Reimpresión y reimprima ese número.") }}</li>
+          </ol>
+        </div>
+        <button
+          type="button"
+          class="shrink-0 text-[11px] font-bold text-muted hover:text-primary"
+          @click="showPrintHelp = false"
+        >
+          {{ $tv("Ocultar") }}
+        </button>
+      </div>
+    </div>
+
     <div class="rounded-xl border border-line/80 bg-surface shadow-xs">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div class="w-64">
@@ -105,6 +128,7 @@
           <div class="flex items-center gap-2">
             <span class="font-mono font-black text-primary">{{ row.fiscal_invoice_no || "-" }}</span>
             <span v-if="row.mock" class="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-black text-accent">MOCK</span>
+            <span v-if="row.status === 'TEST_ISSUED'" class="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-black text-warning">TEST</span>
           </div>
         </template>
         <template #cell-fiscal_control_no="{ row }">
@@ -120,8 +144,11 @@
           <span class="font-mono font-bold text-primary">Bs {{ formatMoney(row.total_bs) }}</span>
         </template>
         <template #cell-status="{ row }">
-          <span class="rounded-md bg-success/10 px-2 py-0.5 text-[11px] font-black text-success">
-            {{ row.status }}
+          <span
+            class="rounded-md px-2 py-0.5 text-[11px] font-black"
+            :class="row.status === 'TEST_ISSUED' ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'"
+          >
+            {{ row.status === "TEST_ISSUED" ? "TEST" : row.status }}
           </span>
         </template>
       </BaseTable>
@@ -284,11 +311,15 @@ import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import { usePermissions } from "../composables/usePermissions";
 
+const props = defineProps({
+  defaultTab: { type: String, default: "pending" },
+});
 const emit = defineEmits(["toast"]);
 const { hasPermission } = usePermissions();
 
-const activeTab = ref("pending");
+const activeTab = ref(props.defaultTab === "issued" ? "issued" : "pending");
 const loading = ref(false);
+const showPrintHelp = ref(true);
 const query = ref("");
 const pending = ref([]);
 const documents = ref([]);
@@ -316,7 +347,12 @@ const isMockTerminal = computed(() => terminalStatus.value === "mock");
 const canManualFiscal = computed(() => hasPermission("fiscal:manual"));
 
 const issuedDocuments = computed(() =>
-  documents.value.filter((doc) => doc.status === "ISSUED" || doc.status === "MANUAL_ENTERED"),
+  documents.value.filter(
+    (doc) =>
+      doc.status === "ISSUED" ||
+      doc.status === "MANUAL_ENTERED" ||
+      doc.status === "TEST_ISSUED",
+  ),
 );
 const issueDocuments = computed(() =>
   documents.value.filter((doc) => doc.status === "FAILED" || doc.status === "UNKNOWN"),
@@ -353,6 +389,11 @@ const issueColumns = [
 
 const toast = (message, type = "success") => emit("toast", { message, type });
 
+let autoTabDone = false;
+const notifyPendingChanged = () => {
+  window.dispatchEvent(new CustomEvent("erp:fiscal-pending-changed"));
+};
+
 const loadPending = async () => {
   try {
     const res = await apiFetch(
@@ -361,6 +402,11 @@ const loadPending = async () => {
     if (res.ok) {
       const data = await res.json();
       pending.value = data.items || [];
+      // 打开时若一张都不欠，直接落到「已开票」，别让店员对着空列表。
+      if (!query.value && !pending.value.length && activeTab.value === "pending" && !autoTabDone) {
+        activeTab.value = "issued";
+      }
+      autoTabDone = true;
     }
   } catch (e) {
     toast(e.message || "Error de red", "error");
@@ -425,6 +471,7 @@ const retryDocument = async (row) => {
       );
     }
     toast(`Factura emitida: ${data.document?.fiscal_invoice_no || ""}`, "success");
+    notifyPendingChanged();
     await loadAll();
   } catch (e) {
     toast(e.message || "No se pudo reintentar", "error");
@@ -450,6 +497,7 @@ const submitManual = async () => {
     }
     manualVisible.value = false;
     toast(`Factura registrada: ${data.document?.fiscal_invoice_no || ""}`, "success");
+    notifyPendingChanged();
     await loadAll();
   } catch (e) {
     toast(e.message || "No se pudo registrar", "error");
@@ -486,11 +534,13 @@ const confirmIssue = async () => {
     confirmVisible.value = false;
     toast(`Factura emitida: ${data.document?.fiscal_invoice_no || ""}`, "success");
     selected.value = null;
+    notifyPendingChanged();
     await loadAll();
   } catch (e) {
     toast(e.message || "No se pudo emitir la factura", "error");
     confirmVisible.value = false;
     selected.value = null;
+    notifyPendingChanged();
     await loadAll();
   } finally {
     issuingId.value = null;
