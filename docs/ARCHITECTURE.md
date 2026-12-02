@@ -1,6 +1,6 @@
 # ARCHITECTURE — 为什么这么设计
 
-最后核对：2026-11-23（对照 `app/`、`frontend/src/`、`alembic/versions/`）
+最后核对：2026-12-02（对照 `app/`、`frontend/src/`、`alembic/versions/`）
 
 ## 分层
 
@@ -127,7 +127,7 @@ POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金�
 
 - 侧边栏 / 首页入口：`Facturación`
 - POS 页面标题：`Detal`（`App.vue::pageTitles.pos` 与 `useI18n.pos.title`）
-- POS 批发按钮：`Mayor`；客户类型显示 `Regular` / `Mayorista` / `Especial`（纯别名括号已于 2026-11-23 移除）
+- POS 批发按钮：`Mayor`；客户类型显示 `Normal` / `Mayorista`（`Normal` 内部值为 `Regular`）
 - 退出：`Salir de Detal`；批发退出：`¿Salir de Mayor?`
 - 日期组件：`frontend/src/components/ui/BaseDateRange.vue`
   - 面板 `panelZ` 默认 `1000`，高于 `DialogShell` 的遮罩 `z-[200]` / 面板 `z-[201]`
@@ -137,9 +137,10 @@ POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金�
 
 ## 客户分类与定价
 
-- 客户类型 UI 三档：`Regular`（零售）/ `Mayorista`（批发）/ `Especial`（特殊）
-- 历史 `Taller` 不在 UI 新增，但前后端兼容：定价分支保留，展示统一按 `Especial`
-- 价格：`Regular → price`；`Mayorista → mayorista_price`（0 回退零售价）；`Especial/Taller → taller_price`（0 回退零售价）
+- 客户类型 UI 两档：`Regular`（显示 `Normal`，零售）/ `Mayorista`（批发）；新建/编辑只提供这两项
+- 历史 `Especial` / `Taller` 仅后端兼容，不在 UI 新增；客户列表、POS 头和客户选择器统一显示 `Normal`
+- 价格：`Regular → price`；`Mayorista → mayorista_price`（0 回退零售价）；历史 `Especial/Taller → taller_price`（0 回退零售价）
+- `taller_price` 可见文案为 `Precio Mayorista 2`，仅保留历史客户/数据兼容；当前没有新建客户类型映射到该档
 - `taller_price`、`oem` 是历史字段名，不改；只在可见文案使用通用词
 
 ## FMCG 钱包：已下线，数据保留

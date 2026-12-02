@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-02（商品表单与客户 UI 收口）
+- **商品表单**：`06f6b02` 将可见字段改为 `Código de barras / Descripción / Marca / Departamento / Nota`（`Nota` 随后在 `1f34d79` 移除），价格改为 `Precio regular / Precio Mayorista 1 / Precio Mayorista 2`，弹窗改 12 栅格；`e2c404a` 仅在 `packaging_qty > 1` 时 POS 显示包装单位。
+- **POS 客户价档**：`632566e` 新建客户后立即 upsert 到本地客户列表；选择/新建客户后按 `client_type` 重算购物车行价，修复新建或中途切换 Mayorista 客户仍按零售价。
+- **客户 UI**：`1f34d79` 客户编辑从右侧抽屉改为居中 `BaseModal`，补回编辑时丢失的 `client_code`，`saveClient` 改由 `drawerMode` 判断创建/编辑；客户列表按 `Código / Cliente / Dirección / RIF / Teléfono` 展示并使用百分比自适应列宽，顶部按 `Todos / Normal / Mayorista` 区分。
+- **客户类型**：新建/编辑只保留 `Regular`（显示 `Normal`）/ `Mayorista`；历史 `Especial/Taller` 仅后端兼容，列表、POS 头和客户选择器统一显示 `Normal`，不再出现 `Taller`。
+- **商品弹窗**：移除 `Nota`；`Costo`、`Precio regular`、`Precio Mayorista 1/2` 去掉 `$`；弹窗加宽到 `2xl`、高度 96vh、图片 72px 单行、包装说明压缩，1440×900 实测内容区 `scrollHeight=clientHeight` 无滚动。
+- **验证**：前端 build、`ui:check` 通过；客户还款、移动客户、商品编辑、POS 三档价共 6 条 E2E 通过；客户类型筛选与 1280×800 自适应列表实测通过。
+
 ## 2026-12-02（退款班次闭环与 IGTF 财政口径）
 - **现金退款班次**：退款路由现在按退款渠道判断是否动现金。现金退款（显式 `Cash_USD/Cash_BS`，或未指定渠道但原单可能含现金）若遇上一营业日未关的钱箱，返回 409；没有当班钱箱时自动开当天班次并写入 `OrderRefundRecord.shift_id`，不再产生无班次退款。
 - **非现金退款**：`Card_POS`、`Pago_Movil` 原路退回，不要求开班，也不受旧钱箱阻塞，退款记录保持 `shift_id=None`。

@@ -1,6 +1,6 @@
 # HANDBOOK — 改代码前必读
 
-最后核对：2026-11-23
+最后核对：2026-12-02
 
 ## 数据一致性（PG/SQLite 通用）
 
@@ -69,7 +69,7 @@ if claimed.rowcount == 0:
 - 侧边栏 / 首页入口保持 `Facturación`
 - POS 页面标题、退出按钮用 `Detal` / `Salir de Detal`
 - POS 批发按钮用 `Mayor`
-- 客户类型和定价内部值仍是 `Regular / Mayorista / Especial`；**不要**把 `Mayorista` 改成 `Mayor`
+- 客户类型 UI 只提供 `Regular`（显示 `Normal`）/ `Mayorista`；内部值 `Regular / Mayorista` 不要改，`Especial/Taller` 仅历史兼容；**不要**把 `Mayorista` 改成 `Mayor`
 - `taller_price`、`oem` 是历史字段名，不改
 
 只改用户可见文案时，先确认它是否被后端匹配、权限码、路由或客户数据依赖。

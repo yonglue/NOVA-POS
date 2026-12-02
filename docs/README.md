@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-11-30（新增云端只读镜像方案与前端 UI 审计）
+最后核对：2026-12-02（客户类型二分、客户编辑弹窗与商品表单收口）
 
 ## 阅读顺序
 
@@ -64,7 +64,7 @@
 - 侧边栏 / 首页入口：`Facturación`
 - 进入 POS 后的页面标题：`Detal`
 - POS 顶部批发入口按钮：`Mayor`
-- 客户类型内部值仍是 `Regular / Mayorista / Especial`；`Mayorista` 是数据和定价依赖的合法值，不要改成 `Mayor`
+- 客户类型可见值：`Normal`（内部 `Regular`）/ `Mayorista`；`Especial/Taller` 仅历史后端兼容，新建/编辑 UI 不再出现；`Mayorista` 是数据和定价依赖的合法值，不要改成 `Mayor`
 - 退出文案：`Salir de Detal`；批发退出：`¿Salir de Mayor?`
 - 侧边栏系统入口：`Sistema`（原 `Respaldos`）。页签：`Empresa` / `Tasas BCV` / `Usuarios` / `Respaldos` / `Exportación` / `Hardware` / `Seguridad` / `Versión`（页签按权限过滤）。
 - 用户账号管理是 `Sistema → Usuarios` 页签（原 `Personal`）。内部 key 仍是 `staff`、权限码仍是 `users:manage`、接口仍是 `/api/staff`，只改可见文案与页面结构。

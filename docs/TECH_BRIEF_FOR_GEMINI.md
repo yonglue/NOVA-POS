@@ -76,8 +76,8 @@ Vue 3 SPA
 
 ### 客户与价格
 
-- 客户类型内部值：`Regular`、`Mayorista`、`Especial`；历史 `Taller` 仅兼容，UI 不再新增，展示按 `Especial`。
-- 目录价：`Regular → price`；`Mayorista → mayorista_price`；`Especial/Taller → taller_price`；类型价 ≤ 0 时回退零售价。
+- 客户类型 UI/内部值：`Regular`（显示 `Normal`）、`Mayorista`；历史 `Especial/Taller` 仅后端兼容，UI 不再新增，展示统一按 `Normal`。
+- 目录价：`Regular → price`；`Mayorista → mayorista_price`；历史 `Especial/Taller → taller_price`（`Precio Mayorista 2`，仅历史/数据兼容）；类型价 ≤ 0 时回退零售价。
 - 服务端目录价是唯一真相，包装单位按 `base_price × base_qty / quantity` 换算。
 - 手工改价：提交价偏离目录价超过 `0.01` 时，必须带管理员/授权店长密码，权限为 `pos:price_override`，否则 403 `PRICE_APPROVAL_REQUIRED`。
 - 手工改价在成本红线之前校验；低于成本仍走原 `pos:discount` 授权。

@@ -1,6 +1,6 @@
 # USER GUIDE — 日常使用手册
 
-最后核对：2026-11-21（对照 `frontend/src/App.vue`、`plugins/registry.js`、`components/` 与 `useI18n.js`）
+最后核对：2026-12-02（对照 `frontend/src/App.vue`、`plugins/registry.js`、`components/` 与 `useI18n.js`）
 
 > 界面默认是西班牙语。本手册用中文说明，括号里是界面上的西语按钮/菜单名。
 > 这份是**业务用户手册**；清库、注入演示数据请看 `DATA_TOOLS.md`。
@@ -215,12 +215,12 @@ POS 收款面板用于现结。需要挂账时：
 点 **“Nuevo Cliente”**，重点填：
 
 - 客户名称（必填）、门店名
-- 类型：`Regular` 零售 / `Mayorista` 批发 / `Especial` 特殊
+- 类型：`Normal`（内部 `Regular`，零售）/ `Mayorista`（批发）
 - 电话、地址、RIF/证件
 - 信用额度（`Límite de Crédito`）
 - 账期天数（`Plazo`）
 
-批发/特殊类型会使用对应的批发价/特殊价。
+批发类型使用批发价；历史 `Especial/Taller` 客户仅保留后端兼容，新建/编辑不再提供该选项。
 
 ### 8.2 收欠款
 

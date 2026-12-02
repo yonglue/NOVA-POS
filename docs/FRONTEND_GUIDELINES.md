@@ -1,6 +1,6 @@
 # 前端规范
 
-最后核对：2026-11-23（对照 `frontend/src/`）
+最后核对：2026-12-02（对照 `frontend/src/`）
 
 ## 1. 技术栈与目录
 
@@ -100,9 +100,9 @@
 | POS 退出按钮 | `Salir de Detal` |
 | POS 批发按钮 | `Mayor` |
 | 批发退出确认 | `¿Salir de Mayor?` |
-| 客户类型显示 | `Regular` / `Mayorista` / `Especial` |
+| 客户类型显示 | `Normal`（内部 `Regular`）/ `Mayorista` |
 
-内部值不要改：`Regular`、`Mayorista`、`Especial`、`Taller` 是后端定价/客户数据依赖。`taller_price`、`oem` 是历史字段名。
+内部值不要改：`Regular`、`Mayorista` 是后端定价/客户数据依赖；`Especial/Taller` 仅历史兼容，不要在 UI 新增。`taller_price`、`oem` 是历史字段名。
 
 ## 6. 表格与分页
 
