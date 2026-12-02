@@ -114,14 +114,17 @@ npx playwright test e2e/pos-igtf.spec.js e2e/pos-print-fallback.spec.js
 - 不要在 Agent 模式下一次批准跨多个模块的大补丁；
 - 不要让“测试通过”替代现场硬件验收。
 
-## 9. 今晚断点（下次从这里继续）
+## 9. 当前断点（2026-12-01，下次从这里继续）
 
-- 当前 HEAD：`641848f`；再前 `5beb5ca`、`a222e8a`、`ea7364c`。
-- 本轮已完成：CORS 精确来源校验、备份加密失败删除明文、移动入库行锁与幂等、盘点行锁、恢复快照 `0600`、退款优先原订单 `bcv_rate`。
-- 基线：`578 passed / 4 skipped`；本地后端已重启，`/api/health` 200。
-- 四个产品口径已确认：
-  1. 盘点：1B，检测盘点期间的库存变更，冲突整批 409，要求重盘；
-  2. CORS：2A，只允许精确来源；
-  3. 退款：3B，仅 Bs/卡/Pago 强制原订单快照，老订单无快照用当前但拒绝 stale；
-  4. 备份：4A，加密失败永远失败并删除明文。
-- 不要重新跑全量审计；先读 `docs/COPILOT_FULL_AUDIT.md` 第 7.1 节和 `docs/LOG.md` 最新条目。
+- 当前 `main`：`89b892a`；PR #17 已合入，merge commit `f67b7a2`。
+- 基线：后端 `595 passed / 4 skipped`；前端 `npm run build` 通过；主 E2E `41 passed`；报表 E2E `7 passed`；`main` CI 三项全绿。
+- 本轮已完成：Copilot 审计有效项、POS 选客电话/RIF、客户 PII 与开票资料、离线 IndexedDB 隔离、Dashboard 已收口径、审计日志仅 `superadmin`、Caja 简化与 E2E 对齐。
+- 已确认口径：
+  1. 盘点：检测盘点期间的库存变更，冲突整批 409，要求重盘；
+  2. CORS：只允许精确来源；
+  3. 退款：Bs/卡/Pago 优先原订单 `bcv_rate` 快照，老订单无快照取当前但拒绝 stale；
+  4. 备份：加密失败永远失败并删除明文；
+  5. IGTF：只对 `cashUsd` 计 3%，银行卡/BS/移动支付不计；
+  6. 审计日志：仅 `superadmin` 可见，其他角色前后端都隐藏。
+- 未完成：物理打印/标签/扫码枪/Windows 安装包现场验收；HKA80 真票与 SENIAT 联调。
+- 补充审计顺序：`10.6 数据层/迁移/并发` → `10.5 前端 UI/交互` → 税控/打印。不要重跑全量审计；先读 `docs/COPILOT_FULL_AUDIT.md` 第 7.1 节和 `docs/LOG.md` 最新条目。

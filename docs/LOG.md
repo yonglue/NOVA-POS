@@ -13,7 +13,9 @@
 - **合并**：PR #17 `feat/cloud-mirror` 已合入 `main`，merge commit `f67b7a2`；GitHub Actions 的 Backend、Frontend、Playwright 三项在合并前全部通过。
 - **main 基线**：后端 `595 passed / 4 skipped`；前端 `npm run build` 通过；主 E2E `41 passed`；报表 E2E `7 passed`。
 - **待现场验收**：物理打印机、80mm/A4/标签三尺寸、扫码枪、Windows 安装包；不能以浏览器预览代替。
-- **待确认口径**：IGTF 是否覆盖银行卡美元扣款；部署环境的 `admin` / `superadmin` 角色是否同步；老客户端不传 `request_id` 时的幂等覆盖。
+- **口径确认**：IGTF 只对现金美元计 3%，一般银行卡不付美元；审计日志仅 `superadmin` 可见，其他角色前后端都隐藏；当前无客户部署，暂不需要多环境角色同步。
+- **兼容策略**：老客户端不传 `request_id` 时先保持兼容，待客户端统一升级后再强制幂等键。
+- **文档同步**：`docs/VSCODE_COPILOT_WORKFLOW.md` 第 9 节与 `docs/COPILOT_FULL_AUDIT.md` 第 7.1/12/13 节已更新到 PR #17 合并后的实际状态。
 
 ## 2026-12-01（POS 选客恢复电话/RIF）
 - **选客接口**：`/api/clients/lookup` 对 `pos:access` 或 `clients:pii` 返回电话与 RIF；只有 `clients:view` 的账号仍只拿到基础资料，避免选客接口变成批量 PII 导出。
