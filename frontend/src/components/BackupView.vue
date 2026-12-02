@@ -1071,7 +1071,7 @@ const isCheckingUpdates = ref(false);
 const isCheckingPrinter = ref(false);
 const isTestingPrint = ref(false);
 
-// Terminal fiscal HKA80
+// Terminal fiscal
 const fiscalPorts = ref([]);
 const fiscalTerminals = ref([]);
 const fiscalProbe = ref(null);
@@ -1102,12 +1102,12 @@ const createFiscalMethods = () => [
 ];
 
 const fiscalForm = ref({
-  code: "HKA80-01",
-  name: "FISCAT HKA80",
+  code: "01",
+  name: "Caja 1",
   driver_key: "pp9",
   mode: "training",
   port: "",
-  fiscal_serial: "Z7C7022986",
+  fiscal_serial: "",
   cashier_secret: "",
   methods: createFiscalMethods(),
   is_default: true,
@@ -1147,8 +1147,8 @@ const fiscalTerminalForForm = computed(() =>
 
 const fillFiscalForm = (terminal, preserveProbe = false) => {
   fiscalForm.value = {
-    code: terminal.code || "HKA80-01",
-    name: terminal.name || "FISCAT HKA80",
+    code: terminal.code || "01",
+    name: terminal.name || "Caja 1",
     driver_key: terminal.driver_key === "hka80" ? "hka80" : "pp9",
     mode: terminal.mode === "fiscal" ? "fiscal" : "training",
     port: fiscalTerminalPort(terminal),

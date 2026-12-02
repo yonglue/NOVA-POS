@@ -64,14 +64,14 @@
             class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-1 text-warning"
           >
             <Receipt :size="14" />
-            {{ $tv("MODO MOCK") }}
+            {{ $tv("MODO PRUEBA") }}
           </span>
           <span
             v-else
-            class="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2 py-1 text-danger"
+            class="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-1 text-success"
           >
             <Receipt :size="14" />
-            {{ $tv("FISCAL REAL") }} · {{ defaultTerminal?.code }}
+            {{ $tv("TERMINAL LISTO") }}
           </span>
           <span>{{ pending.length }} {{ $tv("pendientes") }}</span>
         </div>
@@ -99,9 +99,6 @@
         <template #cell-total_bs="{ row }">
           <span class="font-mono font-bold text-primary">Bs {{ formatMoney(row.total_bs) }}</span>
         </template>
-        <template #cell-total_usd="{ row }">
-          <span class="font-mono text-secondary">$ {{ formatMoney(row.total_usd) }}</span>
-        </template>
         <template #cell-actions="{ row }">
           <AppButton
             variant="success"
@@ -127,7 +124,7 @@
         <template #cell-fiscal_invoice_no="{ row }">
           <div class="flex items-center gap-2">
             <span class="font-mono font-black text-primary">{{ row.fiscal_invoice_no || "-" }}</span>
-            <span v-if="row.mock" class="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-black text-accent">MOCK</span>
+            <span v-if="row.mock" class="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-black text-accent">{{ $tv("PRUEBA") }}</span>
             <span v-if="row.status === 'TEST_ISSUED'" class="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-black text-warning">TEST</span>
           </div>
         </template>
@@ -205,12 +202,12 @@
 
     <BaseModal
       v-model:visible="manualVisible"
-      :title="$tv('Registrar factura real')"
+      :title="$tv('Registrar número de factura')"
       size="sm"
     >
       <div v-if="manualTarget" class="space-y-3">
         <p class="text-xs text-secondary">
-          {{ $tv("Solo registre números que existan realmente en la máquina fiscal.") }}
+          {{ $tv("Solo registre números que existan en la máquina fiscal.") }}
         </p>
         <input v-model="manualForm.invoice_no" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" :placeholder="$tv('N° de factura')" />
         <input v-model="manualForm.control_no" class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent" :placeholder="$tv('N° de control')" />
@@ -223,7 +220,7 @@
             {{ $tv("Cancelar") }}
           </AppButton>
           <AppButton variant="success" size="md" :loading="manualSaving" @click="submitManual">
-            {{ $tv("Guardar número real") }}
+            {{ $tv("Guardar número") }}
           </AppButton>
         </div>
       </template>
@@ -231,7 +228,7 @@
 
     <BaseModal
       v-model:visible="confirmVisible"
-      :title="isMockTerminal ? $tv('Emitir factura Mock') : $tv('Emitir factura fiscal REAL')"
+      :title="isMockTerminal ? $tv('Emitir factura de prueba') : $tv('Emitir factura fiscal')"
       size="sm"
     >
       <div v-if="selected" class="space-y-3">
@@ -239,7 +236,7 @@
           {{
             isMockTerminal
               ? $tv("Se generará una factura simulada para el pedido")
-              : $tv("Se emitirá una factura fiscal real para el pedido")
+              : $tv("Se emitirá la factura fiscal del pedido")
           }}
           <strong class="font-mono text-primary">{{ selected.order_no }}</strong>.
         </p>
@@ -252,28 +249,22 @@
             <span class="text-muted">{{ $tv("Total") }}</span>
             <span class="font-mono font-bold text-primary">Bs {{ formatMoney(selected.total_bs) }}</span>
           </div>
-          <div v-if="!isMockTerminal" class="mt-1 flex justify-between gap-3">
-            <span class="text-muted">{{ $tv("Terminal") }}</span>
-            <span class="text-right font-mono font-bold text-danger">
-              {{ defaultTerminal?.code }} · {{ defaultTerminal?.fiscal_serial || $tv("sin serial") }}
-            </span>
-          </div>
         </div>
         <p v-if="isMockTerminal" class="text-xs text-warning">
-          {{ $tv("Modo de prueba: no se conecta a una máquina fiscal real y no consume numeración SENIAT.") }}
+          {{ $tv("Modo de prueba: no consume numeración SENIAT.") }}
         </p>
         <p v-else-if="terminalStatus === 'real'" class="text-xs text-danger">
-          {{ $tv("Esta operación consume numeración SENIAT y genera un documento fiscal real. Verifique el terminal y el RIF del cliente.") }}
+          {{ $tv("Esta operación consume numeración SENIAT. Verifique el RIF del cliente.") }}
         </p>
         <p v-else class="text-xs text-danger">
-          {{ $tv("No hay terminal fiscal configurado. No se puede emitir una factura real.") }}
+          {{ $tv("No hay terminal fiscal configurado.") }}
         </p>
         <label
           v-if="terminalStatus === 'real'"
           class="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-3 text-xs text-danger"
         >
           <input v-model="realConfirmed" type="checkbox" class="mt-0.5 h-4 w-4" />
-          <span>{{ $tv("Confirmo que este terminal es real y que se consumirá numeración fiscal.") }}</span>
+          <span>{{ $tv("Confirmo que se consumirá numeración fiscal.") }}</span>
         </label>
       </div>
       <template #footer>
@@ -291,7 +282,7 @@
             write-action
             @click="confirmIssue"
           >
-            {{ isMockTerminal ? $tv("Confirmar factura Mock") : $tv("Confirmar factura fiscal real") }}
+            {{ isMockTerminal ? $tv("Confirmar factura de prueba") : $tv("Confirmar factura fiscal") }}
           </AppButton>
         </div>
       </template>
@@ -364,7 +355,6 @@ const pendingColumns = [
   { key: "client_name", label: "Cliente" },
   { key: "sale_mode", label: "Modo", align: "center" },
   { key: "total_bs", label: "Total Bs", align: "right" },
-  { key: "total_usd", label: "Ref. USD", align: "right" },
   { key: "actions", label: "", align: "right", cellClass: "px-4 w-44" },
 ];
 
@@ -387,7 +377,12 @@ const issueColumns = [
   { key: "actions", label: "", align: "right", cellClass: "px-4 w-56" },
 ];
 
-const toast = (message, type = "success") => emit("toast", { message, type });
+// 税控界面不暴露设备型号/驱动名：后端驱动报错里带的型号统一换成中性说法。
+const BRAND_PATTERN = /\b(?:ACLAS|PP9(?:\s*(?:Plus|Lite))?|HKA80(?:-\d+)?|FISCAT(?:\s*HKA80)?)\b/gi;
+const sanitizeBrand = (text) => String(text ?? "").replace(BRAND_PATTERN, "terminal fiscal");
+
+const toast = (message, type = "success") =>
+  emit("toast", { message: sanitizeBrand(message), type });
 
 let autoTabDone = false;
 const notifyPendingChanged = () => {
