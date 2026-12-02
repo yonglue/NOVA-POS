@@ -103,6 +103,7 @@ export function buildReceiptModel(data = {}) {
             : "Pedido:"),
       title: data.document_title || "",
       nonFiscal: Boolean(data.non_fiscal),
+      isMock: Boolean(data.is_mock || data.mock),
       kind: data.document_kind || "",
       date: data.date || "",
       printedAt: data.print_time || "",
@@ -175,6 +176,11 @@ export function renderThermalHtml(data = {}) {
   const model = data.items && data.totals ? data : buildReceiptModel(data);
   const { company, doc, client, items, totals, payments } = model;
   const hasDebt = totals.debt > 0.01;
+  const fiscalWarning = doc.isMock
+    ? "MOCK · NO VÁLIDO COMO FACTURA"
+    : doc.nonFiscal
+      ? "NO VÁLIDO COMO FACTURA"
+      : "";
 
   return `<!DOCTYPE html>
 <html>
@@ -219,7 +225,7 @@ export function renderThermalHtml(data = {}) {
 
   ${doc.copyLabel ? `<div class="copy center">${esc(doc.copyLabel)}</div>` : ""}
   ${doc.title ? `<div class="doc-title center">${esc(doc.title)}</div>` : ""}
-  ${doc.nonFiscal ? `<div class="nofiscal center">${esc("NO VÁLIDO COMO FACTURA")}</div>` : ""}
+  ${fiscalWarning ? `<div class="nofiscal center">${esc(fiscalWarning)}</div>` : ""}
 
   <div class="divider"></div>
 

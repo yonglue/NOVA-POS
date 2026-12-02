@@ -82,33 +82,23 @@ def allocate_payment_to_orders(
 ) -> None:
     """FIFO 与 定向核销：将金额分配到未付清的订单上，并写入核销明细账。"""
     remaining_pay = amount_usd_eq
-    
-    # 如果前端指定了 target_order_id，优先把它排在队伍最前面
+
+    # 固定按订单 ID 顺序加锁，避免不同 target_order_id 的并发回款互相死锁；
+    # 拿到锁后再按到期日重排为 FIFO。
+    unpaid_orders = session.exec(
+        select(Order)
+        .where(Order.client_id == client.id)
+        .where(Order.payment_status != "PAID")
+        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
+        .order_by(Order.id.asc())
+        .with_for_update()
+    ).all()
+
     if target_order_id:
-        target_order = session.get(Order, target_order_id)
-        other_orders = session.exec(
-            select(Order)
-            .where(Order.client_id == client.id)
-            .where(Order.payment_status != "PAID")
-            .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
-            .where(Order.id != target_order_id)
-            .order_by(Order.due_date.asc(), Order.id.asc())
-        ).all()
-        
-        if (target_order
-                and target_order.payment_status != "PAID"
-                and target_order.status not in ("REFUNDED", "CANCELLED")):
-            unpaid_orders = [target_order] + other_orders
-        else:
-            unpaid_orders = other_orders
-    else:
-        unpaid_orders = session.exec(
-            select(Order)
-            .where(Order.client_id == client.id)
-            .where(Order.payment_status != "PAID")
-            .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
-            .order_by(Order.due_date.asc(), Order.id.asc())
-        ).all()
+        target_order = next((o for o in unpaid_orders if o.id == target_order_id), None)
+        others = [o for o in unpaid_orders if o.id != target_order_id]
+        others.sort(key=lambda o: (o.due_date is None, o.due_date or "", o.id))
+        unpaid_orders = ([target_order] if target_order else []) + others
 
     refund_debt = {}
     order_ids = [o.id for o in unpaid_orders]

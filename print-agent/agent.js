@@ -168,7 +168,9 @@ function renderReceipt(data) {
   if (data.phone || data.companyPhone) s += center(`TEL: ${data.phone || data.companyPhone}`);
   s += divider("=");
 
-  s += line(`Factura:  ${data.order_no || "-"}`);
+  const isMock = Boolean(data.is_mock || data.mock);
+  if (isMock) s += center("*** MOCK - NO VALIDO COMO FACTURA ***");
+  s += line(`${data.document_title || "Factura"}: ${data.order_no || "-"}`);
   s += line(`Fecha:    ${data.date || "-"}`);
   s += line(`Cliente:  ${data.client_name || "Consumidor final"}`);
   s += line(`CI/RIF:   ${data.client_rif || "-"}`);

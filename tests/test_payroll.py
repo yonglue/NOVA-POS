@@ -497,6 +497,44 @@ def test_partial_payments_and_cash_requires_open_shift(client, session):
     assert session.exec(select(func.count(Expense.id))).one() == 0
 
 
+def test_payroll_payment_request_id_is_idempotent(client, session):
+    _seed_staff(session, ("ana",))
+    _use(["payroll:view", "payroll:manage", "payroll:approve", "payroll:pay"])
+    _configure(client, _staff_id(session, "ana"), base_salary=100, payment_method="Transferencia")
+    period = _create_period(client).json()
+    url = f"/api/payroll/periods/{period['id']}"
+    assert client.put(url, json={"status": "APPROVED"}).status_code == 200
+    item = client.get(url).json()["items"][0]
+
+    payload = {
+        "amount": 40,
+        "payment_method": "Transferencia",
+        "reference": "TRF-IDEMPOTENT",
+        "request_id": "payroll-payment-001",
+    }
+    first = client.post(f"{url}/items/{item['id']}/payment", json=payload)
+    assert first.status_code == 200, first.text
+    assert first.json()["item"]["paid_amount"] == 40
+    assert first.json()["item"]["payment_status"] == "PARTIAL"
+
+    replay = client.post(f"{url}/items/{item['id']}/payment", json=payload)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["idempotent"] is True
+    assert replay.json()["item"]["paid_amount"] == 40
+    assert len(replay.json()["item"]["payments"]) == 1
+
+    conflict = client.post(
+        f"{url}/items/{item['id']}/payment",
+        json={**payload, "amount": 50},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    payments = session.exec(select(PayrollPayment).where(PayrollPayment.period_id == period["id"])).all()
+    assert len(payments) == 1
+    assert payments[0].amount == 40
+
+
 def test_cash_payroll_payment_reduces_shift_channels(client, session):
     _seed_staff(session, ("ana",))
     _use([

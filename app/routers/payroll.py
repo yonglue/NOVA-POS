@@ -47,6 +47,7 @@ from app.services import shifts
 from app.services.audit import log_action
 from app.services.employees import ensure_employee_for_user
 from app.services.config_service import read_system_settings
+from app.services.idempotency import commit_idempotent, operation_key, replay_or_conflict
 from app.services.doc_pdf import (
     build_payroll_pdf,
     build_payroll_slip_80mm_pdf,
@@ -213,6 +214,7 @@ class PaymentPayload(BaseModel):
     payment_method: Optional[str] = None
     bcv_rate: Optional[float] = None
     shift_id: Optional[int] = None
+    request_id: Optional[str] = None
 
 
 class ConceptPayload(BaseModel):
@@ -2449,15 +2451,36 @@ def register_item_payment(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("payroll:pay")),
 ):
+    req_id = (payload.request_id or "").strip() or None
+    idem_key = operation_key("payroll_payment", req_id)
+    idem_payload = {
+        "period_id": period_id,
+        "item_id": item_id,
+        **payload.model_dump(exclude={"request_id"}, mode="json"),
+    }
+    replayed = replay_or_conflict(session, idem_key, "payroll_payment", idem_payload)
+    if replayed is not None:
+        return replayed
+
     period = session.get(PayrollPeriod, period_id)
     if not period:
         raise HTTPException(status_code=404, detail="Período no encontrado")
     if period.status != "APPROVED":
         raise HTTPException(status_code=400, detail="Solo se registran pagos en un período aprobado")
 
-    item = session.get(PayrollItem, item_id)
-    if not item or item.period_id != period_id:
+    # 行锁串行化同一工资项的并发付款/重试；没有它，两笔请求会同时通过余额校验。
+    item = session.exec(
+        select(PayrollItem)
+        .where(PayrollItem.id == item_id, PayrollItem.period_id == period_id)
+        .with_for_update()
+    ).first()
+    if not item:
         raise HTTPException(status_code=404, detail="Empleado no encontrado en este período")
+
+    # 并发同 request_id：等锁期间首笔可能已经提交，拿到锁后必须再查一次幂等记录。
+    replayed = replay_or_conflict(session, idem_key, "payroll_payment", idem_payload)
+    if replayed is not None:
+        return replayed
     legal = period.calculation_mode == "VE_LEGAL"
     if legal:
         payment_currency = _validate_currency(payload.currency or "VES")
@@ -2577,7 +2600,27 @@ def register_item_payment(
         period.paid_at = _now()
         session.add(period)
 
-    session.commit()
+    session.flush()
+    result = {
+        "period": _period_summary(session, period),
+        "item": _serialize_item_full(session, item),
+        "payment": {
+            "id": payment.id,
+            "amount": payment.amount,
+            "currency": payment.currency,
+            "amount_usd": payment.amount_usd,
+            "payment_method": payment.payment_method,
+            "reference": payment.reference,
+            "paid_at": payment.paid_at,
+            "shift_id": payment.shift_id,
+            "affects_cash": payment.affects_cash,
+        },
+    }
+    result, replayed = commit_idempotent(
+        session, idem_key, "payroll_payment", idem_payload, result
+    )
+    if replayed:
+        return result
     session.refresh(payment)
 
     try:
@@ -2595,21 +2638,7 @@ def register_item_payment(
     except Exception:
         pass
 
-    return {
-        "period": _period_summary(session, period),
-        "item": _serialize_item_full(session, item),
-        "payment": {
-            "id": payment.id,
-            "amount": payment.amount,
-            "currency": payment.currency,
-            "amount_usd": payment.amount_usd,
-            "payment_method": payment.payment_method,
-            "reference": payment.reference,
-            "paid_at": payment.paid_at,
-            "shift_id": payment.shift_id,
-            "affects_cash": payment.affects_cash,
-        },
-    }
+    return result
 
 
 def _recompute_item_payment_state(session: Session, period: PayrollPeriod, item: PayrollItem) -> None:

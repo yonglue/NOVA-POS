@@ -72,6 +72,7 @@ export function usePosPrint(showToast, systemConfig) {
       non_fiscal: Boolean(
         systemConfig.value?.fiscal_mode_enabled && kind === "INTERNAL_SALE",
       ),
+      is_mock: Boolean(order.is_mock || order.mock),
     };
   };
 

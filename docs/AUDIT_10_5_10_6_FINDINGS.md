@@ -2,34 +2,39 @@
 
 - 日期：2026-12-01
 - 基线：`main` `ddd3c09`；后端 `595 passed / 4 skipped`；前端 build 通过；主 E2E `41 passed`；报表 E2E `7 passed`
-- 范围：只做静态审计，不改代码、不改迁移
-- 结论：没有发现阻断上线的数据损坏级问题；发现 **2 个 P1 并发风险、1 个 P1 税控标识风险**，其余为 P2/P3 和现场验收项。
+- 范围：初始为静态审计；P1-1/P1-2/P1-3 已在本轮修复，未新增迁移
+- 修复状态（2026-12-01）：P1-1、P1-2、P1-3 已修复并回归；P2-1 待单独决定口径
+- 结论：没有发现阻断上线的数据损坏级问题；发现 **3 个 P1 风险**，均已在本次修复；其余为 P2/P3 和现场验收项。
 
 ---
 
 ## 10.6 数据库、迁移、并发
 
-### P1-1 工资付款并发可超付
+### P1-1 工资付款并发可超付（已修复）
 
 `app/routers/payroll.py:2458` 用 `session.get(PayrollItem, item_id)` 读取应发/已发，`2470` 计算 `remaining`，`2490` 校验金额，随后直接写 `PayrollPayment` 并累加已发。全程没有 `with_for_update()`，也没有 `request_id` 幂等键或付款流水唯一约束。
 
 两个并发请求同时读到相同 `paid` 时，都会通过 `amount <= remaining` 校验，最终同一员工可能被付两次。`PayrollPayment` 模型也没有防止重复付款的唯一键。
 
-**建议**：付款前对 `PayrollItem` 加行锁，或改为带 `paid + amount <= net` 条件的原子 UPDATE；同时给付款接口加 `request_id` 幂等。修复前不要把工资付款开放给多人同时操作。
+**修复**：`register_item_payment` 先做 `request_id` 幂等回放，再对 `PayrollItem` 加 `with_for_update()` 行锁，拿到锁后二次检查幂等记录；付款结果通过 `commit_idempotent()` 提交。前端打开付款弹窗时生成 `request_id`，提交时一并发送。未带 `request_id` 的老客户端仍兼容，但顺序重试仍可能重复付款，需后续升级客户端。
 
-### P1-2 客户回款 FIFO 核销无行锁
+**验证**：新增 `test_payroll_payment_request_id_is_idempotent`；同键二次提交回放且只生成 1 条付款，同键不同金额返回 409 `IDEMPOTENCY_CONFLICT`。工资/客户相关 5 个测试文件 `30 passed`，后端全量 `596 passed / 4 skipped`。
+
+### P1-2 客户回款 FIFO 核销无行锁（已修复）
 
 `app/routers/clients.py:365` 解析客户，`383` 原子扣减客户总欠款，`386` 再调用 `allocate_payment_to_orders()`。总欠款扣减是原子的，但 `app/services/client_repayment.py:88/105` 读取待核销订单后直接在 Python 里累加 `paid_amount_usd`，没有对订单行加锁。
 
 带不同 `request_id` 的两笔并发回款，可能都按旧 `paid_amount_usd` 计算订单未付额，导致同一订单被重复核销、另一订单少核销；客户总欠款看起来正确，但订单级分配已经错位。
 
-**建议**：核销前对涉及的订单 `with_for_update()`，或在订单上做条件更新；并把回款接口统一要求 `request_id`。
+**修复**：`allocate_payment_to_orders()` 改为按 `Order.id` 升序一次性 `with_for_update()` 锁住该客户全部未付清订单，再按到期日重排 FIFO；`target_order_id` 只从已加锁列表里取，且必须属于当前客户。这样既串行化同一客户的核销，也避免不同 target 顺序造成死锁。
 
-### P2-1 审计日志与业务提交不同事务
+**验证**：客户还款/退款/客户逻辑相关测试全部通过；后端全量 `596 passed / 4 skipped`。
+
+### P2-1 审计日志与业务提交不同事务（待决定）
 
 `app/services/audit.py:16` 的 `log_action()` 自己 `session.commit()`，异常只打印并 `rollback()`，不抛出。库存盘点、POS 退款、客户回款、采购收货等都是在业务 `commit_idempotent()` 成功后才写审计日志。
 
-结果：高风险业务可能已经成功，但审计日志因数据库/磁盘异常丢失，且接口仍返回成功。属于合规与可追溯性风险。
+结果：高风险业务可能已经成功，但审计日志因数据库/磁盘异常丢失，且接口仍返回成功。属于合规与可追溯性风险。本轮 P1 修复没有改变这个口径，仍待单独决定。
 
 **建议**：明确选择一种口径：
 1. 接受 best-effort，但增加审计失败告警和补偿队列；
@@ -64,7 +69,7 @@
 
 ## 10.5 前端 UI 与交互
 
-### P1-3 POS 正单使用 Mock 税控时，小票仍打印为 FACTURA
+### P1-3 POS 正单使用 Mock 税控时，小票仍打印为 FACTURA（已修复）
 
 `app/fiscal/service.py:163` 在没有默认终端时自动创建/返回 `MOCK-01`；`app/models.py:681` 的 `fiscal_mode_enabled` 默认是 `true`。也就是说新库默认就是税控模式，且自动落到 Mock 终端。
 
@@ -72,7 +77,9 @@
 
 结果：Mock 发票号 `MOCK-00000001` 会被打印成一张没有“MOCK / 不作正式发票”标识的 FACTURA。`FiscalInvoiceView` 有 `MODO MOCK` 提示，但收银小票没有。
 
-**建议**：打印数据加 `is_mock: fiscalDoc?.mock === true`；`usePosPrint` / `receipt.js` 在 mock 时强制加 `MOCK · NO VÁLIDO COMO FACTURA`；最好同时把新库默认 `fiscal_mode_enabled` 改为 `false`，由管理员显式开启。
+**修复**：POS 打印数据带 `is_mock`，`receipt.js` 在 Mock 时输出 `MOCK · NO VÁLIDO COMO FACTURA`，非税单仍输出 `NO VÁLIDO COMO FACTURA`；`usePosPrint` 的历史补打/预览也带 `is_mock`；`print-agent` 的 ESC/POS 在 Mock 时加 `*** MOCK - NO VALIDO COMO FACTURA ***`，并把固定 `Factura:` 改为 `document_title`。前端 build 通过，构建产物已包含 Mock 文案。
+
+**后续可选**：把新库默认 `fiscal_mode_enabled` 改为 `false`，由管理员显式开启；这会改变新装机的默认收银模式，本轮未动，等现场确认后再做。
 
 ### P2-1 标签 A4 排格
 
@@ -120,8 +127,8 @@
 
 ## 建议修复顺序
 
-1. **P1-3 Mock 小票标识**（税控合规，改动最小）
-2. **P1-1 工资付款并发**（真金白银，优先加锁/幂等）
-3. **P1-2 客户回款核销并发**（订单级账实一致）
-4. **P2-1 审计日志口径**（决定 best-effort 还是同事务）
+1. **P1-3 Mock 小票标识**（已修复）
+2. **P1-1 工资付款并发**（已修复）
+3. **P1-2 客户回款核销并发**（已修复）
+4. **P2-1 审计日志口径**（待决定：best-effort 还是同事务）
 5. 其余 P2/P3 和现场验收

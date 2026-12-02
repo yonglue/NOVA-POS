@@ -2642,6 +2642,8 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
           isFiscalMode.value &&
           (data.document_kind || "INTERNAL_SALE") === "INTERNAL_SALE"
       ),
+      // Mock 税控只用于演练；小票必须明确标注，不能看起来像真发票。
+      is_mock: Boolean(fiscalDoc?.mock),
       fiscal_invoice_no: fiscalDoc?.fiscal_invoice_no || "",
       fiscal_control_no: fiscalDoc?.fiscal_control_no || "",
       fiscal_serial: fiscalDoc?.fiscal_serial || "",

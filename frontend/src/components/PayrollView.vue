@@ -846,6 +846,7 @@ const paymentAmount = ref(0);
 const paymentCurrency = ref("VES");
 const paymentMethod = ref("");
 const paymentBusy = ref(false);
+const paymentRequestId = ref("");
 const historyVisible = ref(false);
 const historyRow = ref(null);
 const payslipHistoryVisible = ref(false);
@@ -1327,9 +1328,14 @@ const onPaymentCurrencyChange = () => {
     normalizePaymentMethod(paymentMethod.value, paymentCurrency.value) ||
     paymentOptionsFor(paymentRow.value, paymentCurrency.value)[0].value;
 };
+const makePaymentRequestId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `payroll-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+};
 const openPayment = (row) => {
   paymentRow.value = row;
   paymentReference.value = "";
+  paymentRequestId.value = makePaymentRequestId();
   if (isLegalPeriod.value) {
     paymentCurrency.value = remainingOf(row, "VES") > 0 ? "VES" : "USD";
   } else {
@@ -1367,6 +1373,7 @@ const submitPayment = async () => {
           amount: Number(paymentAmount.value) || 0,
           currency: isLegalPeriod.value ? paymentCurrency.value : null,
           payment_method: paymentMethod.value.trim() || null,
+          request_id: paymentRequestId.value,
         }),
       },
     );
