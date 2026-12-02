@@ -78,12 +78,13 @@
   - `frontend/src/components/BackupView.vue:1105-1106、1150-1151` —— 终端默认 `code: "HKA80-01"`、`name: "FISCAT HKA80"`（新建终端时就带进去，随后泄漏到开票台）
   - `frontend/src/components/BackupView.vue:342` —— 驱动下拉里的 `FISCAT HKA80`
   - `phrasebook.js` 中 `FISCAL REAL` / `MODO MOCK` / `factura fiscal real` 等条目
-- **改写规则**：
-  - 开票台**不显示**驱动名、型号、内部代码；需要标识就写中性文案，例如 `TERMINAL FISCAL` + 就绪状态
-  - 去掉 `REAL` / `MOCK` 这类对立词，改为 `Listo` / `Sin terminal` 这类状态表达
-  - 默认终端代码改 `PP9-01`、名称改 `ACLAS PP9 Plus`
+- **改写规则（已确认：一律不显示机器名称）**：
+  - 开票台**不显示任何机器名称、型号、驱动名、终端代码**，`ACLAS`、`PP9`、`HKA80`、`FISCAT` 一律不出现
+  - 只保留中性状态：`Listo` / `Sin terminal` / `Verificar`，不带任何标识符
+  - 去掉 `REAL` / `MOCK` 这类对立词
+  - 终端默认代码/名称仅作为后台内部字段存在，界面上不渲染
 - **注意**：这是法律凭证相关界面，改文案**不动任何票据字段、不动号段逻辑**；只改屏幕显示。
-- **验收**：Facturación 页面内不出现 `hka80`、`HKA80`、`FISCAT`、`FISCAL REAL`、`MOCK` 等字样（用页面全文检索确认）。
+- **验收**：Facturación 页面全文检索，`hka80`、`HKA80`、`FISCAT`、`ACLAS`、`PP9`、`FISCAL REAL`、`MOCK` 全部为零命中。
 
 ### 9. Cierre de Caja 增加税控流水区（P1）
 - **位置**：现有 **Cierre de Caja** 页面（用户在主页/关账处查看），不是开票弹窗。
