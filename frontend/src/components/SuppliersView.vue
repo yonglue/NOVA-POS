@@ -1097,7 +1097,7 @@ const switchToPay = () => {
     amount_paid: currentSupplier.value?.debt_usd || 0,
     payment_method: "Cash_USD",
     reference_no: "",
-    exchange_rate: Number(bcvRate.value) || 0,
+    exchange_rate: 0,
     exchange_rate_note: "",
     allocation_mode: "AUTO",
     attachment_url: "",
