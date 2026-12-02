@@ -2,8 +2,8 @@
 
 - 日期：2026-12-01
 - 基线：`main` `ddd3c09`；后端 `595 passed / 4 skipped`；前端 build 通过；主 E2E `41 passed`；报表 E2E `7 passed`
-- 范围：初始为静态审计；P1-1/P1-2/P1-3 已在本轮修复，未新增迁移
-- 修复状态（2026-12-01）：P1-1、P1-2、P1-3 已修复并回归；P2-1 已按“全量同事务”口径完成改造
+- 最新回归（2026-12-01）：后端 `601 passed / 4 skipped`；前端 build、`ui:check` 通过；主 E2E `41 passed`、报表 E2E `7 passed`（使用独立 SQLite 后端 + 独立前端端口）
+- 范围：初始为静态审计；P1-1/P1-2/P1-3、P2-1、P2-3、P3 已修复并回归；P2-2 按“统一写入口径 + 对账脚本”完成缓解
 - 结论：没有发现阻断上线的数据损坏级问题；发现 **3 个 P1 风险**，均已在本次修复；P2-1 已收口，其余为 P2/P3 和现场验收项。
 
 ---
@@ -40,27 +40,30 @@
 
 **残余边界**：真实税控开票在发命令前先提交 SENDING 状态，避免进程崩溃丢失“可能已出票”的现场；最终结果审计仍与最终状态同事务提交。少数无业务 DB 写入的导出接口采用“写审计 + 显式 commit”。
 
-### P2-2 金额字段普遍使用 Float
+### P2-2 金额字段普遍使用 Float（已缓解）
 
 `app/models.py` 的订单、订单行、客户欠款、供应商应付、工资等金额字段基本是 `float`。当前计价层大量使用 `Decimal` 并按 2 位/4 位舍入，短期不会出明显偏差，但数据库层没有定点小数约束，长期对账、导出、跨币种折算仍有精度风险。
 
-**建议**：新表和新字段优先用 `Numeric(18, 4)`；老表迁移成本高，可先保证所有写入都经过统一 money 函数，并加对账脚本。
+**已做**：新增 `app/services/money.py`，在 ORM `before_flush` 阶段把所有非比率/非数量的 Float 金额列统一到 4 位小数（`ROUND_HALF_UP`），覆盖所有新增与修改写入；新增 `scripts/audit_money_precision.py` 扫描存量尾差，并校验订单、订单行、采购单、工资单的核心勾稽关系。当前业务库扫描结果 `OK`。
 
-### P2-3 工资期重叠校验没有数据库唯一约束
+**残余**：历史金额列仍是数据库 `Float`，尚未逐列迁移到 `Numeric(18, 4)`；新表/新字段继续要求 `Numeric`。全表迁移需单独评估锁表、回滚与导出兼容。
+
+### P2-3 工资期重叠校验没有数据库唯一约束（已修复）
 
 `app/routers/payroll.py:2133` 先查日期重叠再创建，`PayrollPeriod` 没有 `(period_start, period_end, period_type)` 唯一约束。两个并发创建请求都可能通过查询，生成重叠期间。
 
-**建议**：加数据库级唯一/排他约束，或在创建时对关键行加锁；当前单机单管理员使用概率低，但不应只靠应用层。
+**修复**：`PayrollPeriod` 增加 `uq_payroll_period_range_type` 唯一约束，迁移 `d2e3f4a5b6c7` 同步落库；应用层日期重叠校验保留，数据库作为最终防线。新增回归测试确认重复期间提交触发 `IntegrityError`。
 
-### P3 其他
+### P3 其他（已修复）
 
-- `app/services/idempotency.py:28` 的 key 是 `operation:request_id`，字段上限 96；当前 operation 最长约 16 字符，安全；如果未来 operation 名接近 48 字符，64 字符 request_id 会超长。
-- `alembic/versions/b6d4e2f1a9c3_add_search_words_to_products.py` 在迁移里 import 运行时 `app.utils.search_text`，历史迁移会随应用代码变化，不利于长期可重放。
-- SQLite 外键默认关闭（`TK_SQLITE_FK=0`），仅影响开发和测试；生产要求 PostgreSQL 时不受影响。
+- `operation_key` 超过 96 字符时保留 operation 前缀并追加完整输入 SHA-256 摘要，既不溢出 `OperationRequest.key`，也保持同输入稳定、不同输入不碰撞。
+- `b6d4e2f1a9c3` 迁移改为自带归一化函数，不再 import 运行时 `app.utils.search_text`；已有库无需重跑。
+- SQLite 外键默认改为开启（`TK_SQLITE_FK` 默认 `1`）。新增迁移 `e3f4a5b6c7d8` 修复历史遗留的 `inventorytransaction` / `order_items` 仍指向 `autopart` 的外键；历史迁移本身保留旧引用，避免降级链断裂。
+- `App.vue` 的报表入口已移除 `users:manage`，只有用户管理权限的账号不再看到 Reports 菜单。
 
 ### 迁移结论
 
-- 75 个 revision，单 head `b7f3c9e1a2d4`。
+- 77 个 revision，单 head `e3f4a5b6c7d8`。
 - 存在 merge revision `9c1d2e3f4a5b`，合并 `e8f9a0b1c2d3` 与 `f9a0b1c2d3e4`。
 - 75 个迁移全部有 `downgrade()`；未发现缺失 `down_revision`；未发现 `nullable=False` 且无 `server_default` 的 `add_column`。
 - 未发现需要立即回滚的迁移结构问题。
@@ -94,7 +97,7 @@
 
 - `npm run ui:check` 仅剩 `PartLabelModal.vue` 2 处写死 `bg-white`，属于标签纸底色，可保留。
 - 原生 `<table>` 9 个文件、原生 `<button>` 124 处，属于组件迁移债，不是本轮 bug。
-- `App.vue` 的 `canAccessReports` 把 `users:manage` 也算作报表入口；只有用户管理权限的账号会看到 Reports 菜单，但多数报表接口仍要求 `financial:view`/`clients:view`，会进入空页或 403。建议把 `users:manage` 从报表入口条件移除，或补一个真正的用户报表。
+- `App.vue` 的 `canAccessReports` 曾把 `users:manage` 也算作报表入口；已从 `REPORT_PERMISSIONS` 移除，只有用户管理权限的账号不再看到 Reports 菜单。
 
 ### 截图验收点
 

@@ -9,11 +9,19 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-01（审计 P2/P3 收口）
+- **金额口径**：新增 `app/services/money.py`，ORM `before_flush` 把所有非比率/非数量的 Float 金额列统一 4 位小数（`ROUND_HALF_UP`）；新增 `scripts/audit_money_precision.py`，扫描存量尾差并校验订单、订单行、采购单、工资单勾稽关系，当前业务库 `OK`。历史列仍是 Float，全表迁移 `Numeric` 留作独立迁移。
+- **工资期**：`PayrollPeriod` 增加 `(period_start, period_end, period_type)` 唯一约束，迁移 `d2e3f4a5b6c7`；重复期间提交触发 `IntegrityError` 回归通过。
+- **报表入口**：`REPORT_PERMISSIONS` 移除 `users:manage`，只持有用户管理权限的账号不再看到 Reports 菜单。
+- **P3**：`operation_key` 超长时用完整输入 SHA-256 摘要收敛到 96 字符内；`b6d4e2f1a9c3` 迁移改为自带归一化函数；SQLite 外键默认开启，新增 `e3f4a5b6c7d8` 修复历史 `autopart` 外键指向，保留可降级性。
+- **E2E**：新增 `frontend/playwright.main-local.config.js`，用独立 SQLite 后端 8011 + 前端 5176 跑主 E2E；主 E2E `41 passed`，报表 E2E `7 passed`。
+- **验证**：后端全量 `601 passed / 4 skipped`；前端 build、`ui:check` 通过；77 个迁移，单 head `e3f4a5b6c7d8`。
+
 ## 2026-12-01（审计日志全量同事务）
 - **口径**：用户确认审计日志采用“全量同事务”，不是仅高风险同事务，也不再保留 best-effort。`log_action()` 现在只 `session.add(AuditLog(...))` + `session.flush()`，不自行 commit、不吞异常；审计失败会让业务事务一并回滚。
 - **调用点**：92 个 `log_action` 调用点全部迁移。库存盘点、POS 退款、工资付款/结算、采购收货、客户回款等 `commit_idempotent()` 路径的审计前移到提交之前；同键冲突回滚时审计也回滚。纯外部副作用接口（备份/恢复、报告导出）采用“写审计 + 显式 commit”后再执行外部动作或返回文件。
 - **税控**：真实开票在发命令前先提交 SENDING 现场，最终结果审计与最终状态同事务提交；Mock 开票审计仍在路由提交前写入。
-- **验证**：新增 `tests/test_audit_transactional.py`，模拟审计存储异常，确认业务写入回滚；后端全量 `597 passed / 4 skipped`。主 E2E / 报表 E2E 本轮未重跑。
+- **验证**：新增 `tests/test_audit_transactional.py`，模拟审计存储异常，确认业务写入回滚；后端全量 `597 passed / 4 skipped`。主 E2E / 报表 E2E 随后已重跑，见上方“审计 P2/P3 收口”。
 
 ## 2026-12-01（审计 P1 三项修复）
 - **Mock 小票**：POS 打印数据带 `is_mock`；`receipt.js` Mock 时输出 `MOCK · NO VÁLIDO COMO FACTURA`，非税单仍输出 `NO VÁLIDO COMO FACTURA`；历史补打/预览同样带标识；`print-agent` ESC/POS 增加 `*** MOCK - NO VALIDO COMO FACTURA ***`，单据标题改用 `document_title`。
