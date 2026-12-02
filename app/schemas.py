@@ -119,13 +119,24 @@ class ReceivePurchaseOrderRequest(BaseModel):
 
 
 # ──────────────────────────── 供应商付款 ────────────────────────────
+class SupplierPaymentAllocationInput(BaseModel):
+    purchase_order_id: int = Field(gt=0)
+    amount_usd: NonNegativeMoney
+
+
 class SupplierPaymentPayload(BaseModel):
     amount_paid: MoneyType
     currency: str = "USD"
     exchange_rate: Optional[PositiveRate] = None
+    exchange_rate_note: Optional[str] = ""
     payment_method: str = "Cash_USD"
     reference_no: Optional[str] = ""
     notes: Optional[str] = ""
+    allocation_mode: str = "AUTO"  # AUTO / MANUAL
+    allocations: List[SupplierPaymentAllocationInput] = Field(default_factory=list)
+    attachment_url: str
+    attachment_name: Optional[str] = ""
+    request_id: Optional[str] = None
 
 
 # ──────────────────────────── POS 收银 ────────────────────────────

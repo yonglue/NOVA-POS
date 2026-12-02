@@ -139,6 +139,7 @@ def test_partial_receive_then_supplier_payment_fifo(concurrent_client, concurren
             "currency": "USD",
             "payment_method": "CASH_USD",
             "reference_no": "PAY-PARTIAL",
+            "attachment_url": "/uploads/test.pdf",
         },
     )
     assert paid.status_code == 200, paid.text
@@ -173,6 +174,7 @@ def test_partial_receive_then_supplier_payment_fifo(concurrent_client, concurren
             "currency": "USD",
             "payment_method": "CASH_USD",
             "reference_no": "PAY-FINAL",
+            "attachment_url": "/uploads/test.pdf",
         },
     )
     assert final_payment.status_code == 200, final_payment.text

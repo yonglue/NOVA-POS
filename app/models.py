@@ -632,6 +632,11 @@ class SupplierPaymentRecord(SQLModel, table=True):
     payment_method: str
     reference_no: Optional[str] = Field(default="")
     notes: Optional[str] = Field(default="")
+    attachment_url: Optional[str] = Field(default=None, max_length=500)
+    attachment_name: Optional[str] = Field(default=None, max_length=255)
+    allocation_mode: str = Field(default="AUTO", max_length=10)
+    exchange_rate_note: Optional[str] = Field(default=None, max_length=255)
+    request_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=64)
     created_at: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     )

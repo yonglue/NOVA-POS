@@ -207,6 +207,7 @@ def test_supplier_payment_reduces_debt_and_allocates(client, session):
         "amount_paid": 200.0,
         "currency": "USD",
         "payment_method": "Cash_USD",
+        "attachment_url": "/uploads/test.pdf",
     })
     assert res.status_code == 200, res.text
 
@@ -240,6 +241,7 @@ def test_supplier_payment_exceeding_debt_rejected(client, session):
     res = client.post(f"/api/suppliers/{sid}/pay", json={
         "amount_paid": 100.0,
         "currency": "USD",
+        "attachment_url": "/uploads/test.pdf",
     })
     assert res.status_code == 400, res.text
 

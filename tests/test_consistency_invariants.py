@@ -174,6 +174,7 @@ def test_supplier_debt_equals_received_unpaid_pos(concurrent_client, concurrent_
     r = concurrent_client.post(f"/api/suppliers/{sid}/pay", json={
         "amount_paid": 200, "currency": "USD",
         "exchange_rate": 900.0, "payment_method": "CASH_USD",
+        "attachment_url": "/uploads/test.pdf",
     })
     assert r.status_code in (200, 201), r.text
 

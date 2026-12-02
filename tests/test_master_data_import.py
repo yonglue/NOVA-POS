@@ -187,6 +187,7 @@ def test_opening_supplier_balance_can_be_paid_fifo(client: TestClient, session: 
         "amount_paid": 100.0,
         "currency": "USD",
         "payment_method": "Cash_USD",
+        "attachment_url": "/uploads/test.pdf",
     })
     assert res.status_code == 200, res.text
     session.expire_all()
@@ -288,6 +289,7 @@ def test_delete_supplier_after_opening_document_is_paid(client: TestClient, sess
     supplier = session.exec(select(Supplier).where(Supplier.name == "Proveedor Uno")).first()
     resp = client.post(f"/api/suppliers/{supplier.id}/pay", json={
         "amount_paid": 250.75, "currency": "USD", "payment_method": "Cash_USD",
+        "attachment_url": "/uploads/test.pdf",
     })
     assert resp.status_code == 200, resp.text
     assert client.delete(f"/api/suppliers/{supplier.id}").status_code == 200

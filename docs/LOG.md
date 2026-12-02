@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-01
+最后核对：2026-12-02
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,12 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-02（供应商付款流水与核销）
+- **后端**：`SupplierPaymentRecord` 增加凭证 URL/名称、分配模式、汇率备注、`request_id` 唯一索引；迁移 `f4a5b6c7d8e9`，head 更新为 `f4a5b6c7d8e9`。
+- **接口**：新增 `POST /api/suppliers/payment-attachment`（PDF/图片，≤10MB）、`GET /api/suppliers/{id}/open-purchase-orders`（到期日升序）、`GET /api/suppliers/{id}/payments`（供应商汇总、按付款方式统计、逐采购单核销明细）；重写 `POST /api/suppliers/{id}/pay`，凭证必传、默认按到期日自动核销、可切手动选单，美元/USDT 汇率为 1，Bs 默认 BCV、CNY 必须手填汇率。
+- **前端**：`SuppliersView` 付款表单增加凭证上传、自动/手动分配、未付采购单勾选与金额、USDT/CNY、汇率与备注；供应商详情增加付款汇总、按方式统计与最近付款核销记录。
+- **验证**：后端全量 `607 passed / 4 skipped`；迁移测试 `5 passed / 1 skipped`；前端 build、`ui:check` 通过；本地业务库已升级到 `f4a5b6c7d8e9`。
 
 ## 2026-12-01（审计 P2/P3 收口）
 - **金额口径**：新增 `app/services/money.py`，ORM `before_flush` 把所有非比率/非数量的 Float 金额列统一 4 位小数（`ROUND_HALF_UP`）；新增 `scripts/audit_money_precision.py`，扫描存量尾差并校验订单、订单行、采购单、工资单勾稽关系，当前业务库 `OK`。历史列仍是 Float，全表迁移 `Numeric` 留作独立迁移。

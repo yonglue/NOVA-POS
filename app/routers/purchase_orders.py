@@ -5,10 +5,13 @@ import io
 """采购订单：创建 / 收货入库（联动库存、成本、应付账款、流水）/ 列表。"""
 
 import json
+import os
 from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from app.config import UPLOAD_DIR
 from app.i18n import t
 from pydantic import BaseModel
 from sqlalchemy import and_, func, cast, Numeric, Float
@@ -177,6 +180,137 @@ def delete_supplier(
 
 
 # ──────────────────────────── 供应商付款 ────────────────────────────
+@router.post("/api/suppliers/payment-attachment")
+async def upload_supplier_payment_attachment(
+    file: UploadFile = File(...),
+    actor: Actor = Depends(RequirePermission("procurement:pay")),
+):
+    """付款凭证上传；付款保存时必须带返回的 URL。"""
+    allowed = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in allowed:
+        raise HTTPException(status_code=400, detail=t("PART_FILE_UNSUPPORTED", filename=file.filename))
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    stored_name = f"supplier_payment_{uuid4().hex}{ext}"
+    path = UPLOAD_DIR / stored_name
+    size = 0
+    with open(path, "wb") as buffer:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > 10 * 1024 * 1024:
+                buffer.close()
+                path.unlink(missing_ok=True)
+                raise HTTPException(status_code=400, detail="El comprobante supera 10MB")
+            buffer.write(chunk)
+    if size == 0:
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="El comprobante está vacío")
+    return {
+        "url": f"/uploads/{stored_name}",
+        "name": file.filename or stored_name,
+    }
+
+
+@router.get("/api/suppliers/{supplier_id}/open-purchase-orders")
+def get_supplier_open_purchase_orders(
+    supplier_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("procurement:pay")),
+):
+    """付款分配用：该供应商所有未付清采购单，按到期日升序。"""
+    orders = session.exec(
+        select(PurchaseOrder)
+        .where(
+            PurchaseOrder.supplier_id == supplier_id,
+            PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]),
+            PurchaseOrder.payment_status.in_(["UNPAID", "PARTIAL"]),
+        )
+        .order_by(func.coalesce(PurchaseOrder.due_date, PurchaseOrder.created_at).asc())
+    ).all()
+    rows = []
+    for po in orders:
+        payable = round(float(po.payable_amount_usd or 0.0), 2)
+        unpaid = round(payable - float(po.paid_amount_usd or 0.0), 2)
+        if unpaid <= 0:
+            continue
+        rows.append({
+            "id": po.id,
+            "po_no": po.po_no,
+            "supplier_invoice_no": po.supplier_invoice_no,
+            "due_date": po.due_date.isoformat() if po.due_date else None,
+            "payable_usd": payable,
+            "paid_usd": round(float(po.paid_amount_usd or 0.0), 2),
+            "unpaid_usd": unpaid,
+            "payment_status": po.payment_status,
+        })
+    return rows
+
+
+@router.get("/api/suppliers/{supplier_id}/payments")
+def get_supplier_payment_history(
+    supplier_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("procurement:pay")),
+):
+    """供应商汇总、按付款方式统计、每笔付款与采购单核销明细。"""
+    sup = session.get(Supplier, supplier_id)
+    if not sup:
+        raise HTTPException(status_code=404, detail=t("SUPPLIER_NOT_FOUND"))
+    payments = session.exec(
+        select(SupplierPaymentRecord)
+        .where(SupplierPaymentRecord.supplier_id == supplier_id)
+        .order_by(SupplierPaymentRecord.created_at.desc(), SupplierPaymentRecord.id.desc())
+    ).all()
+    allocation_rows = session.exec(
+        select(SupplierPaymentAllocation, PurchaseOrder.po_no)
+        .join(PurchaseOrder, PurchaseOrder.id == SupplierPaymentAllocation.purchase_order_id)
+        .where(SupplierPaymentAllocation.payment_id.in_([p.id for p in payments]))
+    ).all() if payments else []
+    by_payment: dict[int, list[dict]] = {}
+    for allocation, po_no in allocation_rows:
+        by_payment.setdefault(allocation.payment_id, []).append({
+            "po_no": po_no,
+            "amount_usd": round(float(allocation.amount_usd or 0.0), 2),
+            "allocation_type": allocation.allocation_type,
+        })
+    method_totals: dict[tuple[str, str], dict] = {}
+    for payment in payments:
+        key = (payment.payment_method, payment.currency)
+        row = method_totals.setdefault(
+            key,
+            {"payment_method": payment.payment_method, "currency": payment.currency, "count": 0, "amount_usd": 0.0},
+        )
+        row["count"] += 1
+        row["amount_usd"] = round(row["amount_usd"] + float(payment.amount_usd or 0.0), 2)
+    return {
+        "summary": {
+            "supplier_id": sup.id,
+            "supplier_name": sup.name,
+            "debt_usd": round(float(sup.debt_usd or 0.0), 2),
+            "paid_total_usd": round(sum(float(p.amount_usd or 0.0) for p in payments), 2),
+            "payment_count": len(payments),
+        },
+        "method_totals": sorted(method_totals.values(), key=lambda x: x["payment_method"]),
+        "payments": [
+            {
+                "id": p.id,
+                "created_at": p.created_at.isoformat() if p.created_at else None,
+                "payment_method": p.payment_method,
+                "currency": p.currency,
+                "original_amount": float(p.original_amount or 0.0),
+                "exchange_rate": float(p.exchange_rate or 1.0),
+                "amount_usd": float(p.amount_usd or 0.0),
+                "reference_no": p.reference_no,
+                "allocation_mode": p.allocation_mode,
+                "attachment_url": p.attachment_url,
+                "attachment_name": p.attachment_name,
+                "allocations": by_payment.get(p.id, []),
+            }
+            for p in payments
+        ],
+    }
+
+
 @router.post("/api/suppliers/{supplier_id}/pay")
 def pay_supplier(
     supplier_id: int,
@@ -184,24 +318,158 @@ def pay_supplier(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("procurement:pay")),
 ):
-    sup = session.get(Supplier, supplier_id)
+    """供应商付款：默认按到期日自动核销，可切手动；凭证必传。"""
+    attachment_url = (payload.attachment_url or "").strip()
+    if not attachment_url:
+        raise HTTPException(status_code=400, detail="El comprobante de pago es obligatorio")
+    if not attachment_url.startswith("/uploads/"):
+        raise HTTPException(status_code=400, detail="Comprobante inválido")
+
+    request_id = (payload.request_id or "").strip() or None
+    if request_id and (len(request_id) > 64 or not request_id.replace("-", "").replace("_", "").isalnum()):
+        raise HTTPException(status_code=400, detail="INVALID_REQUEST_ID")
+    if request_id:
+        existing = session.exec(
+            select(SupplierPaymentRecord).where(
+                SupplierPaymentRecord.request_id == request_id
+            )
+        ).first()
+        if existing:
+            existing_allocations = session.exec(
+                select(SupplierPaymentAllocation, PurchaseOrder)
+                .join(PurchaseOrder, PurchaseOrder.id == SupplierPaymentAllocation.purchase_order_id)
+                .where(SupplierPaymentAllocation.payment_id == existing.id)
+            ).all()
+            return {
+                "status": "success",
+                "message": "Pago ya registrado",
+                "idempotent": True,
+                "payment_id": existing.id,
+                "amount_usd": float(existing.amount_usd or 0.0),
+                "allocation_mode": existing.allocation_mode,
+                "allocations": [
+                    {
+                        "po_no": po.po_no,
+                        "amount": round(float(allocation.amount_usd or 0.0), 2),
+                        "status": po.payment_status,
+                    }
+                    for allocation, po in existing_allocations
+                ],
+                "remaining_debt": round(float(session.get(Supplier, supplier_id).debt_usd or 0.0), 2),
+            }
+
+    sup = session.exec(
+        select(Supplier).where(Supplier.id == supplier_id).with_for_update()
+    ).first()
     if not sup:
         raise HTTPException(status_code=404, detail=t("SUPPLIER_NOT_FOUND"))
 
-    # 🌟 强制使用服务端权威汇率折算，忽略前端传入的 exchange_rate
-    try:
-        amount_usd, rate_snapshot = to_usd(payload.amount_paid, payload.currency)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))  # ✅ fx.py 已三语化，str(exc) 自动跟随当前语言
+    currency = (payload.currency or "USD").strip().upper()
+    original_amount = Decimal(str(payload.amount_paid))
+    rate_snapshot = None
+    effective_rate: Optional[Decimal] = Decimal(str(payload.exchange_rate)) if payload.exchange_rate else None
+
+    if currency == "CNY":
+        if effective_rate is None or effective_rate <= 0:
+            raise HTTPException(status_code=400, detail="La tasa CNY/USD es obligatoria")
+        amount_usd = (original_amount / effective_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    elif effective_rate is not None and currency in {"BS", "VES"}:
+        amount_usd = (original_amount / effective_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    else:
+        try:
+            amount_usd, rate_snapshot = to_usd(original_amount, currency)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        effective_rate = Decimal(str(rate_snapshot.rate)) if rate_snapshot else Decimal("1")
 
     if amount_usd <= 0:
         raise HTTPException(status_code=400, detail=t("PO_PAYMENT_POSITIVE"))
 
     current_debt = Decimal(str(sup.debt_usd or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if amount_usd > current_debt:
-        raise HTTPException(status_code=400, detail=t("PO_PAYMENT_EXCEEDED", amount=f"{amount_usd:.2f}", debt=f"{current_debt:.2f}"))
+        raise HTTPException(
+            status_code=400,
+            detail=t("PO_PAYMENT_EXCEEDED", amount=f"{amount_usd:.2f}", debt=f"{current_debt:.2f}"),
+        )
 
-    # 原子扣减应付账款，防并发冲突
+    mode = (payload.allocation_mode or "AUTO").strip().upper()
+    if mode not in {"AUTO", "MANUAL"}:
+        raise HTTPException(status_code=400, detail="allocation_mode must be AUTO or MANUAL")
+    manual = payload.allocations or []
+    if mode == "MANUAL" and not manual:
+        raise HTTPException(status_code=400, detail="Seleccione al menos una orden de compra")
+
+    record = SupplierPaymentRecord(
+        supplier_id=sup.id,
+        supplier_name=sup.name,
+        amount_usd=float(amount_usd),
+        currency=currency,
+        original_amount=float(original_amount),
+        exchange_rate=float(effective_rate or 1),
+        payment_method=payload.payment_method,
+        reference_no=payload.reference_no,
+        notes=payload.notes,
+        attachment_url=attachment_url,
+        attachment_name=payload.attachment_name,
+        allocation_mode=mode,
+        exchange_rate_note=payload.exchange_rate_note,
+        request_id=request_id,
+    )
+    session.add(record)
+    session.flush()
+
+    target_ids = [item.purchase_order_id for item in manual]
+    if mode == "MANUAL":
+        po_rows = session.exec(
+            select(PurchaseOrder)
+            .where(
+                PurchaseOrder.supplier_id == sup.id,
+                PurchaseOrder.id.in_(target_ids),
+                PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]),
+                PurchaseOrder.payment_status.in_(["UNPAID", "PARTIAL"]),
+            )
+            .with_for_update()
+        ).all()
+        by_id = {po.id: po for po in po_rows}
+        if len(target_ids) != len(set(target_ids)) or len(by_id) != len(set(target_ids)):
+            raise HTTPException(status_code=400, detail="Orden de compra inválida o ya pagada")
+        for item in manual:
+            if float(item.amount_usd) <= 0:
+                raise HTTPException(status_code=400, detail="El monto de asignación debe ser mayor a 0")
+            po = by_id[item.purchase_order_id]
+            unpaid = round(float(po.payable_amount_usd or 0.0) - float(po.paid_amount_usd or 0.0), 2)
+            if round(float(item.amount_usd), 2) > unpaid:
+                raise HTTPException(status_code=400, detail="El monto asignado supera el saldo de la orden")
+        manual_amount = round(sum(Decimal(str(x.amount_usd)) for x in manual), 2)
+        if manual_amount != Decimal(str(amount_usd)).quantize(Decimal("0.01")):
+            raise HTTPException(status_code=400, detail="La suma manual debe igualar el monto pagado")
+        allocation_plan = [(by_id[x.purchase_order_id], Decimal(str(x.amount_usd))) for x in manual]
+    else:
+        po_rows = session.exec(
+            select(PurchaseOrder)
+            .where(
+                PurchaseOrder.supplier_id == sup.id,
+                PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]),
+                PurchaseOrder.payment_status.in_(["UNPAID", "PARTIAL"]),
+            )
+            .order_by(
+                func.coalesce(PurchaseOrder.due_date, PurchaseOrder.created_at).asc(),
+                PurchaseOrder.id.asc(),
+            )
+            .with_for_update()
+        ).all()
+        allocation_plan = []
+        remaining = Decimal(str(amount_usd))
+        for po in po_rows:
+            payable = Decimal(str(po.payable_amount_usd or 0)).quantize(Decimal("0.01"))
+            unpaid = payable - Decimal(str(po.paid_amount_usd or 0)).quantize(Decimal("0.01"))
+            if unpaid <= 0 or remaining <= 0:
+                continue
+            take = min(remaining, unpaid).quantize(Decimal("0.01"))
+            allocation_plan.append((po, take))
+            remaining -= take
+
+    # 应付总额原子扣减，防并发超付。
     paid = session.exec(
         update(Supplier)
         .where(
@@ -209,7 +477,13 @@ def pay_supplier(
             func.coalesce(Supplier.debt_usd, 0.0) >= float(amount_usd),
         )
         .values(
-            debt_usd=cast(func.round(cast(func.coalesce(Supplier.debt_usd, 0.0) - float(amount_usd), Numeric), 2), Float)
+            debt_usd=cast(
+                func.round(
+                    cast(func.coalesce(Supplier.debt_usd, 0.0) - float(amount_usd), Numeric),
+                    2,
+                ),
+                Float,
+            )
         )
         .execution_options(synchronize_session=False)
     )
@@ -217,79 +491,49 @@ def pay_supplier(
         session.rollback()
         raise HTTPException(status_code=409, detail=t("PO_PAYMENT_CONFLICT"))
 
-    record = SupplierPaymentRecord(
-        supplier_id=sup.id,
-        supplier_name=sup.name,
-        amount_usd=float(amount_usd),
-        currency=payload.currency.strip().upper(),
-        original_amount=float(payload.amount_paid),
-        exchange_rate=float(rate_snapshot.rate) if rate_snapshot else 1.0,
-        payment_method=payload.payment_method,
-        reference_no=payload.reference_no,
-        notes=payload.notes,
-    )
-    session.add(record)
-    session.flush()  # 先拿到 payment id，再写核销明细
-
-    # 🌟 新增：FIFO 核销未结清采购单
     allocations = []
-    remaining_to_allocate = float(amount_usd)
-    unpaid_pos = session.exec(
-        select(PurchaseOrder)
-        .where(
-            PurchaseOrder.supplier_id == sup.id,
-            PurchaseOrder.status.in_(["RECEIVED", "PARTIALLY_RECEIVED", "OPENING"]),
-            PurchaseOrder.payment_status.in_(["UNPAID", "PARTIAL"])
-        )
-        .order_by(PurchaseOrder.created_at.asc())
-    ).all()
-
-    for po in unpaid_pos:
-        if remaining_to_allocate <= 0:
-            break
-        
-        po_payable = round(float(po.payable_amount_usd or 0.0), 2)
-        po_unpaid = round(po_payable - float(po.paid_amount_usd or 0.0), 2)
-        if po_unpaid <= 0:
-            continue
-
+    for po, allocated in allocation_plan:
+        payable = round(float(po.payable_amount_usd or 0.0), 2)
         before_paid = float(po.paid_amount_usd or 0.0)
-        allocated = round(min(float(remaining_to_allocate), po_unpaid), 2)
-        po.paid_amount_usd = round(before_paid + allocated, 2)
-        po.payment_status = "PAID" if po.paid_amount_usd >= po_payable - 0.009 else "PARTIAL"
-        remaining_to_allocate = round(float(remaining_to_allocate) - allocated, 2)
-        
-        allocation_amount = round(po.paid_amount_usd - before_paid, 2)
+        po.paid_amount_usd = round(before_paid + float(allocated), 2)
+        po.payment_status = "PAID" if po.paid_amount_usd >= payable - 0.009 else "PARTIAL"
         session.add(SupplierPaymentAllocation(
             payment_id=record.id,
             purchase_order_id=po.id,
-            amount_usd=allocation_amount,
+            amount_usd=float(allocated),
             effective_date=utc_to_ve_date(record.created_at),
-            allocation_type="FIFO",
+            allocation_type="MANUAL" if mode == "MANUAL" else "FIFO",
             reconstructed=False,
         ))
         allocations.append({
             "po_no": po.po_no,
-            "amount": allocation_amount,
+            "amount": float(allocated),
             "status": po.payment_status,
-            "unpaid_remaining": round(po_payable - po.paid_amount_usd, 2),
+            "unpaid_remaining": round(payable - po.paid_amount_usd, 2),
         })
         session.add(po)
 
-    rate_desc = f", tasa {rate_snapshot.rate} ({rate_snapshot.source})" if rate_snapshot else ""
+    rate_desc = (
+        f", tasa {effective_rate} ({rate_snapshot.source})"
+        if rate_snapshot
+        else (f", tasa manual {effective_rate}" if currency in {"CNY", "BS", "VES"} else "")
+    )
     log_action(
         session, actor.username, actor.role, "SUPPLIER_PAYMENT",
-        f"Pago a proveedor {sup.name}: ${amount_usd:.2f} USD (moneda original {payload.amount_paid} {payload.currency}{rate_desc})",
+        f"Pago a proveedor {sup.name}: ${amount_usd:.2f} USD "
+        f"(moneda original {payload.amount_paid} {currency}{rate_desc}, "
+        f"modo {mode}, comprobante {attachment_url})",
     )
     session.commit()
 
-    remaining_debt_after = round(float(current_debt) - float(amount_usd), 2)
     return {
         "status": "success",
         "message": "Pago registrado con éxito",
+        "payment_id": record.id,
         "amount_usd": float(amount_usd),
+        "allocation_mode": mode,
         "allocations": allocations,
-        "remaining_debt": remaining_debt_after,
+        "remaining_debt": round(float(current_debt) - float(amount_usd), 2),
     }
 
 

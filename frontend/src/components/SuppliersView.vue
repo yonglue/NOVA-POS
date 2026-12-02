@@ -236,6 +236,55 @@
               <p class="text-primary">{{ currentSupplier?.address || "-" }}</p>
             </div>
           </div>
+
+          <div v-if="paymentHistory" class="space-y-3 pt-4 border-t border-line/70">
+            <div class="flex items-center justify-between">
+              <div class="text-[11px] font-semibold text-muted uppercase">
+                {{ tExt.paymentSummary }}
+              </div>
+              <div class="text-sm font-bold text-primary">
+                {{ tExt.paidTotal }}: {{ formatMoney(paymentHistory.summary.paid_total_usd) }}
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <span
+                v-for="row in paymentHistory.method_totals"
+                :key="`${row.payment_method}-${row.currency}`"
+                class="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-bold text-secondary"
+              >{{ row.payment_method }} · {{ formatMoney(row.amount_usd) }}</span>
+            </div>
+            <div
+              v-for="payment in paymentHistory.payments.slice(0, 5)"
+              :key="payment.id"
+              class="rounded-xl border border-line/70 p-3 space-y-2"
+            >
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <div class="font-bold text-primary">
+                  {{ payment.payment_method }} · {{ formatMoney(payment.amount_usd) }}
+                </div>
+                <a
+                  v-if="payment.attachment_url"
+                  :href="payment.attachment_url"
+                  target="_blank"
+                  class="text-accent underline"
+                >{{ tExt.proofView }}</a>
+              </div>
+              <div class="text-[11px] text-muted">
+                {{ payment.created_at?.slice(0, 16).replace("T", " ") }} ·
+                {{ payment.allocation_mode }}
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="allocation in payment.allocations"
+                  :key="allocation.po_no"
+                  class="rounded-md bg-accent/10 px-2 py-0.5 text-[11px] font-mono text-accent"
+                >{{ allocation.po_no }} · {{ formatMoney(allocation.amount_usd) }}</span>
+              </div>
+            </div>
+            <div v-if="paymentHistory.payments.length === 0" class="text-xs text-muted">
+              {{ tExt.noPayments }}
+            </div>
+          </div>
         </div>
 
         <!-- 新增/编辑态 -->
@@ -271,39 +320,136 @@
 
         <!-- 付款态 -->
         <div v-else-if="drawerMode === 'pay'" class="space-y-4">
-          <div
-            class="bg-danger/10 p-3 rounded-xl border border-danger"
-          >
-            <div class="text-xs text-danger font-bold">
-              {{ tExt.colDebt }}:
-            </div>
+          <div class="bg-danger/10 p-3 rounded-xl border border-danger">
+            <div class="text-xs text-danger font-bold">{{ tExt.colDebt }}:</div>
             <div class="text-lg font-black text-danger font-mono">
               {{ formatMoney(currentSupplier?.debt_usd) }}
             </div>
           </div>
-          <BaseInput
-            v-model.number="payForm.amount_paid"
-            type="number"
-            step="0.01"
-            :label="tExt.amountPaid + ' *'"
-          />
 
           <div class="grid grid-cols-2 gap-3">
+            <BaseInput
+              v-model.number="payForm.amount_paid"
+              type="number"
+              step="0.01"
+              :label="tExt.amountPaid + ' *'"
+            />
             <BaseSelect
               v-model="payForm.payment_method"
               :label="tExt.payMethod"
-              :options="[
-                { label: tExt.pmCashUsd, value: 'Cash_USD' },
-                { label: tExt.pmCashBs, value: 'Cash_BS' },
-                { label: tExt.pmTransfer, value: 'Bank_Transfer' },
-                { label: 'Zelle', value: 'Zelle' },
-              ]"
+              :options="paymentMethodOptions"
+            />
+          </div>
+
+          <div v-if="payCurrency === 'CNY' || payCurrency === 'BS'" class="grid grid-cols-2 gap-3">
+            <BaseInput
+              v-model.number="payForm.exchange_rate"
+              type="number"
+              step="0.0001"
+              :label="payCurrency === 'CNY' ? tExt.rateCny : tExt.rateBs"
             />
             <BaseInput
-              v-model="payForm.reference_no"
-              :label="tExt.referenceNo"
+              v-model="payForm.exchange_rate_note"
+              :label="tExt.rateNote"
               :placeholder="tExt.optional"
             />
+          </div>
+
+          <BaseInput
+            v-model="payForm.reference_no"
+            :label="tExt.referenceNo"
+            :placeholder="tExt.optional"
+          />
+
+          <div class="space-y-2">
+            <div class="text-[11px] font-semibold text-muted uppercase">
+              {{ tExt.proofLabel }} *
+            </div>
+            <input
+              ref="proofInput"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.webp"
+              class="hidden"
+              @change="uploadProof"
+            />
+            <div class="flex items-center gap-2">
+              <AppButton
+                variant="secondary"
+                size="sm"
+                :loading="proofUploading"
+                @click="proofInput?.click()"
+              >{{ payForm.attachment_url ? tExt.proofReplace : tExt.proofUpload }}</AppButton>
+              <a
+                v-if="payForm.attachment_url"
+                :href="payForm.attachment_url"
+                target="_blank"
+                class="text-xs text-accent underline truncate"
+              >{{ payForm.attachment_name }}</a>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-[11px] font-semibold text-muted uppercase">
+              {{ tExt.allocationLabel }}
+            </div>
+            <div class="flex gap-2">
+              <AppButton
+                :variant="payForm.allocation_mode === 'AUTO' ? 'primary' : 'secondary'"
+                size="sm"
+                @click="setAllocationMode('AUTO')"
+              >{{ tExt.allocAuto }}</AppButton>
+              <AppButton
+                :variant="payForm.allocation_mode === 'MANUAL' ? 'primary' : 'secondary'"
+                size="sm"
+                @click="setAllocationMode('MANUAL')"
+              >{{ tExt.allocManual }}</AppButton>
+            </div>
+
+            <div v-if="payForm.allocation_mode === 'AUTO'" class="space-y-2">
+              <div
+                v-for="po in openOrders"
+                :key="po.id"
+                class="flex items-center justify-between rounded-lg border border-line/70 px-3 py-2 text-xs"
+              >
+                <div class="min-w-0">
+                  <div class="font-bold text-primary">{{ po.po_no }}</div>
+                  <div class="text-muted">
+                    {{ tExt.dueDate }}: {{ po.due_date || "-" }}
+                  </div>
+                </div>
+                <div class="font-mono font-bold text-danger">
+                  {{ formatMoney(po.unpaid_usd) }}
+                </div>
+              </div>
+              <div v-if="openOrders.length === 0" class="text-xs text-muted">
+                {{ tExt.noOpenOrders }}
+              </div>
+            </div>
+
+            <div v-else class="space-y-2">
+              <div
+                v-for="po in openOrders"
+                :key="po.id"
+                class="grid grid-cols-[1fr_120px] items-center gap-3 rounded-lg border border-line/70 px-3 py-2"
+              >
+                <div class="min-w-0">
+                  <div class="font-bold text-primary text-xs">{{ po.po_no }}</div>
+                  <div class="text-muted text-[11px]">
+                    {{ tExt.dueDate }}: {{ po.due_date || "-" }} · {{ tExt.unpaid }}:
+                    {{ formatMoney(po.unpaid_usd) }}
+                  </div>
+                </div>
+                <BaseInput
+                  v-model.number="manualAllocations[po.id]"
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                />
+              </div>
+              <div class="text-xs text-muted">
+                {{ tExt.manualHint }} {{ formatMoney(manualAllocatedTotal) }}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -499,7 +645,35 @@ const tExt = computed(() => {
     confirmPay: "Confirmar Pago",
     pmCashUsd: "Efectivo USD",
     pmCashBs: "Efectivo Bs.",
-    pmTransfer: "Transferencia",
+    pmTransfer: "Transferencia BS",
+    pmZelle: "Zelle",
+    pmUsdt: "USDT",
+    pmCny: "RMB / CNY",
+    rateBs: "Tasa Bs/USD",
+    rateCny: "Tasa CNY/USD",
+    rateNote: "Nota de tasa",
+    proofLabel: "Comprobante de pago",
+    proofUpload: "Subir comprobante",
+    proofReplace: "Cambiar comprobante",
+    proofView: "Ver comprobante",
+    allocationLabel: "Asignación a órdenes",
+    allocAuto: "Automático por vencimiento",
+    allocManual: "Manual",
+    dueDate: "Vencimiento",
+    unpaid: "Saldo",
+    noOpenOrders: "No hay órdenes pendientes; el pago quedará como saldo a favor.",
+    manualHint: "Total asignado:",
+    paymentSummary: "Resumen de pagos",
+    paidTotal: "Pagado total",
+    noPayments: "Sin pagos registrados.",
+    proofRequired: "Debe subir el comprobante de pago",
+    proofTooLarge: "El comprobante supera 10MB",
+    proofUploaded: "Comprobante cargado",
+    proofUploadFailed: "Error al subir el comprobante",
+    manualMismatch: "La suma manual debe igualar el monto a pagar en USD",
+    manualOver: "El monto asignado supera el saldo de la orden",
+    rateRequired: "La tasa CNY/USD es obligatoria",
+    openOrdersFailed: "No se pudieron cargar las órdenes pendientes",
     phName: "Ej: Distribuidora CA",
     phContact: "Ej: Juan",
     phPhone: "Ej: +58 412...",
@@ -639,7 +813,41 @@ const payForm = ref({
   amount_paid: 0,
   payment_method: "Cash_USD",
   reference_no: "",
+  exchange_rate: 0,
+  exchange_rate_note: "",
+  allocation_mode: "AUTO",
+  attachment_url: "",
+  attachment_name: "",
+  request_id: "",
 });
+const openOrders = ref([]);
+const manualAllocations = ref({});
+const proofInput = ref(null);
+const proofUploading = ref(false);
+const paymentHistory = ref(null);
+
+const paymentMethods = computed(() => [
+  { label: tExt.value.pmCashUsd, value: "Cash_USD", currency: "USD" },
+  { label: tExt.value.pmCashBs, value: "Cash_BS", currency: "BS" },
+  { label: tExt.value.pmTransfer, value: "Bank_Transfer", currency: "BS" },
+  { label: tExt.value.pmZelle, value: "Zelle", currency: "USD" },
+  { label: tExt.value.pmUsdt, value: "USDT", currency: "USDT" },
+  { label: tExt.value.pmCny, value: "CNY", currency: "CNY" },
+]);
+const paymentMethodOptions = computed(() =>
+  paymentMethods.value.map(({ label, value }) => ({ label, value })),
+);
+const payCurrency = computed(
+  () =>
+    paymentMethods.value.find((row) => row.value === payForm.value.payment_method)
+      ?.currency || "USD",
+);
+const manualAllocatedTotal = computed(() =>
+  Object.values(manualAllocations.value).reduce(
+    (sum, value) => sum + (Number(value) || 0),
+    0,
+  ),
+);
 
 const isSingleDeleteVisible = ref(false);
 const deleteTarget = ref(null);
@@ -857,14 +1065,94 @@ const downloadStatement = async (supplier) => {
   }
 };
 
+const loadOpenOrders = async () => {
+  if (!currentSupplier.value?.id) return;
+  openOrders.value = [];
+  try {
+    const res = await apiFetch(
+      `/api/suppliers/${currentSupplier.value.id}/open-purchase-orders`,
+    );
+    if (res.ok) openOrders.value = await res.json();
+    else showToast(`${tExt.value.openOrdersFailed}: ${await readApiError(res)}`);
+  } catch (e) {
+    showToast(tExt.value.openOrdersFailed);
+  }
+};
+
+const loadPaymentHistory = async () => {
+  if (!currentSupplier.value?.id) return;
+  paymentHistory.value = null;
+  try {
+    const res = await apiFetch(
+      `/api/suppliers/${currentSupplier.value.id}/payments`,
+    );
+    if (res.ok) paymentHistory.value = await res.json();
+  } catch (e) {
+    console.error(e);
+  }
+};
+
 const switchToPay = () => {
   payForm.value = {
     amount_paid: currentSupplier.value?.debt_usd || 0,
     payment_method: "Cash_USD",
     reference_no: "",
+    exchange_rate: Number(bcvRate.value) || 0,
+    exchange_rate_note: "",
+    allocation_mode: "AUTO",
+    attachment_url: "",
+    attachment_name: "",
+    request_id:
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : Date.now().toString(36),
   };
+  manualAllocations.value = {};
   drawerMode.value = "pay";
+  loadOpenOrders();
 };
+
+const setAllocationMode = (mode) => {
+  payForm.value.allocation_mode = mode;
+  if (mode === "MANUAL") {
+    manualAllocations.value = Object.fromEntries(
+      openOrders.value.map((po) => [po.id, 0]),
+    );
+  }
+};
+
+const uploadProof = async (event) => {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) {
+    showToast(tExt.value.proofTooLarge || "El comprobante supera 10MB");
+    event.target.value = "";
+    return;
+  }
+  proofUploading.value = true;
+  try {
+    const body = new FormData();
+    body.append("file", file);
+    const res = await apiFetch("/api/suppliers/payment-attachment", {
+      method: "POST",
+      body,
+    });
+    if (res.ok) {
+      const data = await res.json();
+      payForm.value.attachment_url = data.url;
+      payForm.value.attachment_name = data.name;
+      showToast(tExt.value.proofUploaded || "Comprobante cargado");
+    } else {
+      showToast(`${tExt.value.proofUploadFailed || "Error al subir"}: ${await readApiError(res)}`);
+    }
+  } catch (e) {
+    showToast(tExt.value.toastNetworkError);
+  } finally {
+    proofUploading.value = false;
+    if (event?.target) event.target.value = "";
+  }
+};
+
 const switchToRead = () => {
   drawerMode.value = "read";
 };
@@ -884,27 +1172,72 @@ const confirmBatchDelete = async () => {
   else showToast("" + tExt.value.toastDeleted);
 };
 
+const payAmountUsd = computed(() => {
+  const amount = Number(payForm.value.amount_paid) || 0;
+  if (payCurrency.value === "USD" || payCurrency.value === "USDT") return amount;
+  const rate =
+    Number(payForm.value.exchange_rate) ||
+    (payCurrency.value === "BS" ? Number(bcvRate.value) || 0 : 0);
+  if (rate <= 0) return 0;
+  return Math.round((amount / rate) * 100) / 100;
+});
+
 const submitPay = async () => {
   if (payForm.value.amount_paid <= 0)
     return showToast(tExt.value.toastInvalidAmount);
+  if (!payForm.value.attachment_url)
+    return showToast(tExt.value.proofRequired);
+  if (payCurrency.value === "CNY" && !(Number(payForm.value.exchange_rate) > 0))
+    return showToast(tExt.value.rateRequired || "La tasa CNY/USD es obligatoria");
+
+  let allocations = [];
+  if (payForm.value.allocation_mode === "MANUAL") {
+    allocations = openOrders.value
+      .map((po) => ({
+        purchase_order_id: po.id,
+        amount_usd: Number(manualAllocations.value[po.id]) || 0,
+      }))
+      .filter((row) => row.amount_usd > 0);
+    if (allocations.length === 0)
+      return showToast(tExt.value.manualMismatch);
+    const over = allocations.find((row) => {
+      const po = openOrders.value.find((item) => item.id === row.purchase_order_id);
+      return po && row.amount_usd > Number(po.unpaid_usd) + 0.001;
+    });
+    if (over)
+      return showToast(tExt.value.manualOver || "El monto asignado supera el saldo de la orden");
+    if (Math.abs(manualAllocatedTotal.value - payAmountUsd.value) > 0.005)
+      return showToast(tExt.value.manualMismatch);
+  }
+
   isSubmittingPay.value = true;
   try {
+    const payload = {
+      amount_paid: payForm.value.amount_paid,
+      currency: payCurrency.value,
+      payment_method: payForm.value.payment_method,
+      reference_no: payForm.value.reference_no,
+      exchange_rate_note: payForm.value.exchange_rate_note,
+      allocation_mode: payForm.value.allocation_mode,
+      attachment_url: payForm.value.attachment_url,
+      attachment_name: payForm.value.attachment_name,
+      request_id: payForm.value.request_id,
+    };
+    if (payCurrency.value === "BS" || payCurrency.value === "CNY") {
+      payload.exchange_rate = Number(payForm.value.exchange_rate) || 0;
+    }
+    if (payForm.value.allocation_mode === "MANUAL") {
+      payload.allocations = allocations;
+    }
     const res = await apiFetch(
       `/api/suppliers/${currentSupplier.value.id}/pay`,
       {
         method: "POST",
-        body: JSON.stringify({
-          amount_paid: payForm.value.amount_paid,
-          currency: payForm.value.payment_method === "Cash_BS" ? "BS" : "USD",
-          exchange_rate: bcvRate.value,
-          payment_method: payForm.value.payment_method,
-          reference_no: payForm.value.reference_no,
-        }),
+        body: JSON.stringify(payload),
       },
     );
     if (res.ok) {
       const data = await res.json();
-      // 详细核销反馈 Modal（大额付款需重点确认）
       paySuccessData.value = data;
       paySuccessSupplier.value = currentSupplier.value;
       paySuccessVisible.value = true;
@@ -912,6 +1245,7 @@ const submitPay = async () => {
         currentSupplier.value.debt_usd = data.remaining_debt || 0;
       drawerMode.value = "read";
       fetchSuppliers();
+      loadPaymentHistory();
     } else if (res.status !== 403) {
       showToast(`${tExt.value.toastPayFailed}: ${await readApiError(res)}`);
     }
@@ -940,7 +1274,9 @@ const openDetailDrawer = (sup, force = false) => {
   if (sup) {
     currentSupplier.value = { ...sup };
     drawerMode.value = "read";
+    loadPaymentHistory();
   } else {
+    paymentHistory.value = null;
     currentSupplier.value = {};
     formData.value = { name: "", contact_person: "", phone: "", rif_or_cedula: "", address: "" };
     drawerMode.value = "edit";
