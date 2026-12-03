@@ -12,7 +12,6 @@ import {
   AlertTriangle,
   Store,
   Truck,
-  PauseCircle,
   ListRestart,
   Lock,
   User,
@@ -48,7 +47,6 @@ defineProps({
   bcvRate: { type: Number, default: 0 },
   overdueCount: { type: Number, default: 0 },
   showOverdue: { type: Boolean, default: true },
-  hasItems: { type: Boolean, default: false },
   mode: { type: String, default: "pos" },
   contextTitle: { type: String, default: "" },
   contextSubtitle: { type: String, default: "" },
@@ -65,7 +63,6 @@ defineProps({
 defineEmits([
   "switch-mode",
   "open-client-modal",
-  "hold-order",
   "open-recall",
   "open-history",
   "open-overdue",
@@ -196,24 +193,8 @@ defineEmits([
           variant="secondary"
           size="sm"
           class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
-          :icon="PauseCircle"
-          :tooltip="$tv('Pausar venta') + ' (F8)'"
-          :disabled="!hasItems"
-          data-testid="pos-hold-btn"
-          @click="$emit('hold-order')"
-        >
-          {{ t.pos.keyHold }}
-        </AppButton>
-        <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F8</span>
-      </div>
-
-      <div v-if="showHoldActions" class="relative">
-        <AppButton
-          variant="secondary"
-          size="sm"
-          class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
           :icon="ListRestart"
-          :tooltip="$tv('Ventas en espera') + ' (F8)'"
+          :tooltip="$tv('Ventas pendientes') + ' (F8)'"
           data-testid="pos-recall-btn"
           @click="$emit('open-recall')"
         >

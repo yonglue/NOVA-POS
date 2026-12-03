@@ -217,7 +217,7 @@ const translations = {
     },
     pos: {
       title: "开单",
-      holdPool: "挂单",
+      holdPool: "待处理",
       salesHistory: "交易记录",
       overdue: "逾期应收",
       quote: "报价单",
@@ -501,7 +501,7 @@ const translations = {
     },
     pos: {
       title: "Detal",
-      holdPool: "En espera",
+      holdPool: "Pendientes",
       salesHistory: "Historial",
       overdue: "Vencidas",
       quote: "Cotizaciones",
@@ -785,7 +785,7 @@ const translations = {
     },
     pos: {
       title: "Billing",
-      holdPool: "On hold",
+      holdPool: "Pending",
       salesHistory: "History",
       overdue: "Overdue",
       quote: "Quotations",

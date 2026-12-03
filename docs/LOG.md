@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（POS 去掉 Pausar 按钮，挂单池改名 Pendientes）
+- **移除 Pausar**：顶栏 `pos-hold-btn` 及 `hold-order` 事件、`PauseCircle` 图标、`hasItems` prop 一并清理。挂单动作仍由 `F8` 完成（有货挂单、空车开池），`/api/held-orders` 数据链路未动，故不影响任何既有挂单数据。
+- **改名**：挂单池按钮 `En espera` → `Pendientes`；弹窗标题 `Ventas pendientes`、空态 `No hay ventas pendientes`、搜索空态同步；挂单成功提示改为「Puede recuperarla en Pendientes」；替换确认语改为「se cargará la venta pendiente」。
+- **修一个连带 bug**：批量删除 `:hasItems` 时把 `PosGridFooter` 的同名绑定一起删掉，导致结账按钮变灰；已补回仅 footer 的绑定。
+- **测试**：`pos-shortcuts` 16 条、`pos-quote` 2 条、构建与 `ui:check` 通过（挂单池用例文案改为 `Ventas pendientes`）。
+
 ## 2026-12-03（Facturación 税费报表卡文案统一）
 - **X 卡**：标题改「Reporte X · Lectura」，说明改「Imprime el acumulado del día sin cerrar nada. Se puede repetir las veces que haga falta.」，按钮 `Imprimir Reporte X` 大小写统一。
 - **Z 卡**：标题改「Reporte Z · Cierre del día」，说明补「Requiere PIN y no se puede deshacer」，按钮由 `Cerrar con Reporte Z` 改为 `Imprimir y cerrar el día`，与弹层按钮一致。

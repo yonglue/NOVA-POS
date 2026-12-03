@@ -93,7 +93,6 @@
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
       :showOverdue="true"
-      :hasItems="cartItems.length > 0"
       :showHoldActions="canHoldOrders && !isFiscalCheckout"
       :showHistory="canViewSalesHistory"
       :showCashClose="canViewCashClose"
@@ -103,7 +102,6 @@
       :allowModeSwitch="!isFiscalCheckout"
       :fiscalPendingCount="fiscalPendingCount"
       @switch-mode="requestSwitchSaleMode"
-      @hold-order="holdCurrentOrder"
       @open-history="handleHistoryClick"
       @open-fiscal-queue="$emit('open-fiscal-queue')"
       @open-overdue="openOverdueModal"
@@ -156,7 +154,7 @@
           :totalUsd="totalUsd"
           :bcvRate="bcvRate"
           :hasItems="cartItems.length > 0"
-          :checkoutLabel="footerCheckoutLabel"
+              :checkoutLabel="footerCheckoutLabel"
           checkoutVariant="success"
           shortcutLabel="F9"
           @checkout="openCheckoutPanel"
@@ -253,7 +251,7 @@
       :visible="recallConfirmVisible"
       icon="⚠"
       :title="$tv('¿Reemplazar la venta actual?')"
-      :message="$tv('La venta en curso se perderá y se cargará la venta en espera.')"
+      :message="$tv('La venta en curso se perderá y se cargará la venta pendiente.')"
       :confirm-text="$tv('Sí, recuperar')"
       :cancel-text="$tv('Cancelar')"
       @cancel="cancelRecallOrder"
@@ -729,12 +727,12 @@ const tExt = computed(() => {
     cartSubtotal: "Subtotal ($ / Bs.)",
     cartAction: localize("Acción"),
     cartEmpty: "Agregue productos escaneando o presionando [/]",
-    recallTitle: "Ventas en espera",
+    recallTitle: "Ventas pendientes",
     recallBtn: "Recuperar",
     recallVoid: "Descartar",
     recallTime: "Hora:",
-    recallEmpty: "No hay ventas en espera",
-    recallNoMatch: "No hay ventas en espera con esa búsqueda",
+    recallEmpty: "No hay ventas pendientes",
+    recallNoMatch: "No hay ventas pendientes con esa búsqueda",
     recallSearch: "Buscar N° o cliente…",
     recallFound: "ventas",
     shiftTitle: "Cierre de Caja y Resumen",
@@ -770,7 +768,7 @@ const tExt = computed(() => {
     exitTitle: "¿Salir de Detal?",
     exitMsg: "Si sale ahora, la venta en curso se perderá.",
     toastStockError: "No hay stock suficiente.",
-    toastHoldSuccess: "Venta pausada. Puede recuperarla en En espera.",
+    toastHoldSuccess: "Venta pausada. Puede recuperarla en Pendientes.",
     toastHoldEmpty: "Agregue productos antes de pausar la venta.",
     toastRecallSuccess: "Venta recuperada.",
     toastRecallError: "No se pudo recuperar la venta.",

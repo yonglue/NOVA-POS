@@ -129,7 +129,7 @@ test('F8 空车必开挂单池窗口（含空态）', async ({ page }) => {
   await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
   await page.waitForTimeout(300)
   await page.keyboard.press('F8')
-  await expect(page.getByText(/Ventas en espera/).first()).toBeVisible()
+  await expect(page.getByText(/Ventas pendientes/).first()).toBeVisible()
 })
 
 test('快捷键提示常驻可见，不依赖鼠标悬停', async ({ page }) => {
