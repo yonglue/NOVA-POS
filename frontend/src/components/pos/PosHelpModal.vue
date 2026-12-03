@@ -52,6 +52,7 @@ const props = defineProps({
   // 税控开票页不切模式、不挂单，对应两行不给看，免得照着按没反应
   showModeSwitch: { type: Boolean, default: true },
   showHold: { type: Boolean, default: true },
+  showQuickCash: { type: Boolean, default: true },
 });
 defineEmits(["close"]);
 
@@ -102,6 +103,7 @@ const visibleItems = (items) =>
     if (item.overdueOnly && !props.showOverdue) return false;
     if (item.modeSwitchOnly && !props.showModeSwitch) return false;
     if (item.holdOnly && !props.showHold) return false;
+    if (item.quickCashOnly && !props.showQuickCash) return false;
     return true;
   });
 
@@ -121,7 +123,7 @@ const groups = computed(() => [
     items: visibleItems([
       { label: tExt.value.hold, keys: "F8", holdOnly: true },
       { label: tExt.value.charge, keys: "F9" },
-      { label: tExt.value.quickCash, keys: "F12" },
+      { label: tExt.value.quickCash, keys: "F12", quickCashOnly: true },
       { label: tExt.value.drawer, keys: "F11" },
       { label: tExt.value.reprint, keys: "F10" },
       { label: tExt.value.history, keys: "F6" },

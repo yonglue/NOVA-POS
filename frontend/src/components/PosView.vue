@@ -268,6 +268,7 @@
       :showOverdue="wholesaleVisible"
       :showModeSwitch="!isFiscalCheckout"
       :showHold="!isFiscalCheckout"
+      :showQuickCash="!isFiscalCheckout"
       @close="helpModalVisible = false"
     />
 
@@ -3277,6 +3278,8 @@ const handleGlobalKeydown = (e) => {
   // F12：现金快结。只处理「刚好收齐」：全额现金美元，不出找零，直接出票。
   if (e.key === "F12") {
     e.preventDefault();
+    // 税控开票不走一键快结，避免误出一张税控发票
+    if (isFiscalCheckout.value) return;
     if (!props.cartItems.length || isSubmitting.value || isProcessingCheckout.value) {
       return;
     }

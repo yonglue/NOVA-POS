@@ -180,6 +180,24 @@ test('F6 在 Facturación 打开开票队列，Esc 可关', async ({ page }) => 
   await expect(page.getByText('Pendientes de facturar')).toHaveCount(0)
 })
 
+test('Facturación 里 F12 不触发快结', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-fiscal"]').click()
+  const scan = page.locator('[data-testid="pos-scan-input"]')
+  await scan.waitFor()
+  await scan.fill('TK-12345')
+  await scan.press('Enter')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toBeVisible()
+
+  await page.locator('[data-testid="cart-table"]').click()
+  await page.keyboard.press('F12')
+  await page.waitForTimeout(500)
+  // 没有弹收款面板，也没有结账成功遮罩，购物车还在
+  await expect(page.locator('[data-testid="pos-open-checkout"]')).toBeVisible()
+  await expect(page.getByText('Facturado con éxito')).toHaveCount(0)
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toBeVisible()
+})
+
 test('Facturación 里 Ctrl+M 与 F8 静默，帮助面板不列这两项', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-fiscal"]').click()
@@ -204,5 +222,6 @@ test('Facturación 里 Ctrl+M 与 F8 静默，帮助面板不列这两项', asyn
   const help = page.getByRole('dialog')
   await expect(page.getByText('Ctrl + M')).toHaveCount(0)
   await expect(page.getByText('Pausar / recuperar venta')).toHaveCount(0)
+  await expect(page.getByText('Cobro rápido en efectivo')).toHaveCount(0)
   await expect(page.getByText('Historial de ventas')).toBeVisible()
 })
