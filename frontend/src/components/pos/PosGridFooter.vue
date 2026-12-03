@@ -207,7 +207,7 @@ const props = defineProps({
   discountAmountUsd: { type: Number, default: 0 },
   totalUsd: { type: Number, default: 0 },
   hasItems: { type: Boolean, default: false },
-  checkoutLabel: { type: String, default: "Cobrar" },
+  checkoutLabel: { type: String, default: "Facturar" },
   checkoutVariant: { type: String, default: "success" },
   checkoutLoading: { type: Boolean, default: false },
   showCheckoutShortcut: { type: Boolean, default: true },

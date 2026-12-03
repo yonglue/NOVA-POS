@@ -173,7 +173,7 @@
           ref="checkoutDialogRef"
           role="dialog"
           aria-modal="true"
-          aria-label="Cobrar"
+          aria-label="Facturar"
           class="max-h-[90vh] w-[95vw] max-w-[1280px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl animate-in fade-in zoom-in-95 duration-150"
           @keydown="handlePaymentPanelKeydown"
         >
@@ -2057,7 +2057,7 @@ const fetchOverdue = async () => {
 const isMayor = computed(() => props.mode === "mayor");
 const isFiscalCheckout = computed(() => Boolean(props.fiscalCheckout));
 const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabled));
-const checkoutButtonLabel = computed(() => localize("Cobrar"));
+const checkoutButtonLabel = computed(() => localize("Facturar"));
 const checkoutSuccessLabel = computed(() =>
   isFiscalCheckout.value
     ? localize("Factura fiscal emitida")
@@ -2079,7 +2079,7 @@ const historyLabel = computed(() =>
       ? localize("Historias")
       : localize("Facturas"),
 );
-const footerCheckoutLabel = computed(() => localize("Cobrar"));
+const footerCheckoutLabel = computed(() => localize("Facturar"));
 const footerPriceLabel = computed(() =>
   isFiscalCheckout.value ? localize("Precio fiscal") : localize("Precio al detal"),
 );

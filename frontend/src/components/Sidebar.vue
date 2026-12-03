@@ -181,6 +181,7 @@ const groupedMenuItems = computed(() => {
       if (item.requiredPermsAll)
         mapped.requiredPermsAll = item.requiredPermsAll;
       if (item.highlight) mapped.highlight = item.highlight;
+      if (item.backOffice) mapped.backOffice = item.backOffice;
       return mapped;
     }),
   }));
@@ -205,10 +206,29 @@ const groupedMenuItems = computed(() => {
     currentUserObj.value?.permissions || [],
   );
 
+  // 收银员只能看到收银台：有 pos:access、却没有任何后台口径的人，
+  // 一律不显示 Inventario / Clientes / Reportes 这些后台入口。
+  const BACK_OFFICE_PERMS = [
+    "financial:view",
+    "settings:manage",
+    "users:manage",
+    "procurement:view",
+    "parts:manage",
+    "payroll:view",
+    "audit:view",
+  ];
+  const isPosOnlyOperator =
+    role !== "super_admin" &&
+    role !== "admin" &&
+    !userPerms.includes("*") &&
+    userPerms.includes("pos:access") &&
+    !BACK_OFFICE_PERMS.some((permission) => userPerms.includes(permission));
+
   return groups
     .map((group) => {
       const filteredItems = group.items.filter((item) => {
         if (item.plugin && !isPluginEnabled(item.plugin)) return false;
+        if (item.backOffice && isPosOnlyOperator) return false;
         // 审计仅超级管理员可见；不能走 permission 通配符把 admin 放进来。
         if (item.key === "audit_logs" && role !== "super_admin") return false;
         if (

@@ -5,10 +5,9 @@
       <AppSegmented
         v-model="activeTab"
         :items="[
-          { value: 'pending', label: $tv('Pendientes de factura') },
+          { value: 'pending', label: $tv('Pendientes de facturar') },
           { value: 'issued', label: $tv('Facturas emitidas') },
-          { value: 'issues', label: $tv('Incidencias') },
-          { value: 'reports', label: $tv('Cierre') },
+          { value: 'reports', label: $tv('Reporte') },
         ]"
         size="md"
       />
@@ -101,17 +100,54 @@
         <template #cell-total_bs="{ row }">
           <span class="font-mono font-bold text-primary">Bs {{ formatMoney(row.total_bs) }}</span>
         </template>
+        <template #cell-fiscal_status="{ row }">
+          <div class="space-y-0.5">
+            <span
+              class="inline-block rounded-md px-2 py-0.5 text-[11px] font-black"
+              :class="statusClass(row.fiscal_status)"
+            >
+              {{ statusLabel(row.fiscal_status) }}
+            </span>
+            <p v-if="row.fiscal_status !== 'READY'" class="max-w-[240px] text-[10px] leading-snug text-danger">
+              {{ row.fiscal_error_message || row.fiscal_error_code || "-" }}
+            </p>
+            <p v-if="row.fiscal_last_attempt_at" class="text-[10px] text-muted">
+              {{ formatReportTime(row.fiscal_last_attempt_at) }}
+            </p>
+          </div>
+        </template>
         <template #cell-actions="{ row }">
-          <AppButton
-            variant="success"
-            size="xs"
-            :icon="Receipt"
-            write-action
-            :loading="issuingId === row.order_id"
-            @click.stop="openConfirm(row)"
-          >
-            {{ $tv("Emitir factura") }}
-          </AppButton>
+          <div class="flex items-center justify-end gap-2">
+            <AppButton
+              v-if="row.fiscal_status === 'READY'"
+              variant="success"
+              size="xs"
+              :icon="Receipt"
+              write-action
+              :loading="issuingId === row.order_id"
+              @click.stop="openConfirm(row)"
+            >
+              {{ $tv("Facturar") }}
+            </AppButton>
+            <AppButton
+              v-if="row.fiscal_status === 'FAILED'"
+              variant="success"
+              size="xs"
+              :loading="retryingId === row.fiscal_document_id"
+              @click.stop="retryPending(row)"
+            >
+              {{ $tv("Reintentar") }}
+            </AppButton>
+            <AppButton
+              v-if="row.fiscal_status !== 'READY' && canManualFiscal"
+              variant="secondary"
+              size="xs"
+              :loading="manualSaving"
+              @click.stop="openManual({ id: row.fiscal_document_id })"
+            >
+              {{ $tv("Registrar número") }}
+            </AppButton>
+          </div>
         </template>
       </BaseTable>
 
@@ -152,54 +188,6 @@
         </template>
       </BaseTable>
 
-      <BaseTable
-        v-else-if="activeTab === 'issues'"
-        :columns="issueColumns"
-        :data="issueDocuments"
-        row-key="id"
-        :empty-text="$tv('No hay facturas FAILED ni UNKNOWN')"
-        min-width="min-w-[1080px]"
-      >
-        <template #cell-status="{ row }">
-          <span
-            class="rounded-md px-2 py-0.5 text-[11px] font-black"
-            :class="row.status === 'UNKNOWN' ? 'bg-warning/10 text-warning' : 'bg-danger/10 text-danger'"
-          >
-            {{ row.status }}
-          </span>
-        </template>
-        <template #cell-order_no="{ row }">
-          <span class="font-mono text-xs text-secondary">{{ row.order_no || "-" }}</span>
-        </template>
-        <template #cell-client_name="{ row }">
-          <span class="font-semibold text-primary">{{ row.client_name || "-" }}</span>
-        </template>
-        <template #cell-error_code="{ row }">
-          <span class="font-mono text-[11px] text-danger">{{ row.error_code || "-" }}</span>
-        </template>
-        <template #cell-actions="{ row }">
-          <div class="flex justify-end gap-2">
-            <AppButton
-              v-if="row.status === 'FAILED'"
-              variant="success"
-              size="xs"
-              :loading="retryingId === row.id"
-              @click.stop="retryDocument(row)"
-            >
-              {{ $tv("Reintentar") }}
-            </AppButton>
-            <AppButton
-              v-if="canManualFiscal"
-              variant="secondary"
-              size="xs"
-              :loading="manualSaving"
-              @click.stop="openManual(row)"
-            >
-              {{ $tv("Registrar número") }}
-            </AppButton>
-          </div>
-        </template>
-      </BaseTable>
 
       <!-- Cierre fiscal: Reporte X (lectura) y Reporte Z (cierre del día) -->
       <div v-else class="space-y-4 px-4 py-4">
@@ -426,6 +414,7 @@ import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import { apiFetch } from "../utils/api";
 import { formatMoney } from "../utils/money";
+import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 
 const props = defineProps({
@@ -548,18 +537,28 @@ const issuedDocuments = computed(() =>
       doc.status === "TEST_ISSUED",
   ),
 );
-const issueDocuments = computed(() =>
-  documents.value.filter((doc) => doc.status === "FAILED" || doc.status === "UNKNOWN"),
-);
-
 const pendingColumns = [
   { key: "order_no", label: "Pedido" },
   { key: "created_at", label: "Fecha" },
   { key: "client_name", label: "Cliente" },
   { key: "sale_mode", label: "Modo", align: "center" },
   { key: "total_bs", label: "Total Bs", align: "right" },
-  { key: "actions", label: "", align: "right", cellClass: "px-4 w-44" },
+  { key: "fiscal_status", label: "Estado" },
+  { key: "actions", label: "", align: "right", cellClass: "px-4 w-56" },
 ];
+
+// 一个列表看完所有未出票的单：待开票 / 打印失败 / 离线待补。
+const statusLabel = (status) => {
+  if (status === "FAILED") return localize("Error al imprimir");
+  if (status === "UNKNOWN") return localize("Pendiente sin confirmar");
+  return localize("Pendiente de facturar");
+};
+
+const statusClass = (status) => {
+  if (status === "FAILED") return "bg-danger/10 text-danger";
+  if (status === "UNKNOWN") return "bg-warning/10 text-warning";
+  return "bg-surface-raised text-secondary";
+};
 
 const issuedColumns = [
   { key: "fiscal_invoice_no", label: "Factura" },
@@ -569,15 +568,6 @@ const issuedColumns = [
   { key: "fiscal_issued_at", label: "Emitida" },
   { key: "total_bs", label: "Total Bs", align: "right" },
   { key: "status", label: "Estado", align: "center" },
-];
-
-const issueColumns = [
-  { key: "status", label: "Estado", align: "center" },
-  { key: "order_no", label: "Pedido" },
-  { key: "client_name", label: "Cliente" },
-  { key: "fiscal_invoice_no", label: "Factura" },
-  { key: "error_code", label: "Error" },
-  { key: "actions", label: "", align: "right", cellClass: "px-4 w-56" },
 ];
 
 // 税控界面不暴露设备型号/驱动名：后端驱动报错里带的型号统一换成中性说法。
@@ -653,6 +643,11 @@ const openManual = (row) => {
   manualTarget.value = row;
   manualForm.value = { invoice_no: "", control_no: "", issued_at: "", reason: "" };
   manualVisible.value = true;
+};
+
+const retryPending = async (row) => {
+  if (!row.fiscal_document_id) return;
+  await retryDocument({ id: row.fiscal_document_id });
 };
 
 const retryDocument = async (row) => {

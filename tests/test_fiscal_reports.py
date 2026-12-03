@@ -6,11 +6,12 @@ Z 必须管理员密码、X 对管理员放行、流水接口在没有任何记�
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.deps import Actor, get_current_actor
+from app.fiscal.models import FiscalDocument, FiscalTerminal
 from app.main import app
-from app.models import AdminUser
+from app.models import AdminUser, Order, Product
 from app.security import hash_password
 
 
@@ -79,3 +80,80 @@ def test_report_events_empty(client: TestClient):
 def test_report_payload_type_is_validated(client: TestClient):
     res = client.post("/api/fiscal/reports/print", json={"report_type": "Q"})
     assert res.status_code == 422
+
+
+def _pending_order(client: TestClient, session: Session) -> int:
+    session.add(
+        Product(
+            oem="QUEUE-1",
+            name="Café molido 500g",
+            brand="GENERAL",
+            stock=10,
+            price=10.0,
+            tax_rate=0.16,
+            cost_price=5.0,
+        )
+    )
+    session.commit()
+    payload = {
+        "client_name": "Cliente cola",
+        "document_kind": "FISCAL_INVOICE",
+        "client_rif": "J-12345678-9",
+        "payment_method": "Cash_USD",
+        "sale_mode": "detal",
+        "payment_splits": {"cashUsd": 10},
+        "igtf_amount": 0,
+        "items": [
+            {
+                "oem": "QUEUE-1",
+                "name": "Café molido 500g",
+                "brand": "GENERAL",
+                "quantity": 1,
+                "price": 10.0,
+                "unit_code": "base",
+            }
+        ],
+    }
+    res = client.post("/api/pos/orders", json=payload)
+    assert res.status_code == 200, res.text
+    return res.json()["order_id"]
+
+
+def test_pending_row_is_ready_when_never_printed(client: TestClient, session: Session):
+    _pending_order(client, session)
+    res = client.get("/api/fiscal/pending-invoices")
+    assert res.status_code == 200
+    items = res.json()["items"]
+    assert len(items) == 1
+    assert items[0]["fiscal_status"] == "READY"
+
+
+def test_pending_row_carries_last_failure(client: TestClient, session: Session):
+    order_id = _pending_order(client, session)
+    terminal = FiscalTerminal(code="FIS-01", name="Caja 1", driver_key="mock", is_default=True)
+    session.add(terminal)
+    session.commit()
+    session.refresh(terminal)
+    session.add(
+        FiscalDocument(
+            terminal_id=terminal.id,
+            order_id=order_id,
+            document_type="INVOICE",
+            status="FAILED",
+            idempotency_key=f"test-{order_id}",
+            error_code="PAPER_OUT",
+            error_message="Sin papel en la impresora fiscal.",
+            retryable=True,
+            attempt_count=2,
+        )
+    )
+    session.commit()
+
+    res = client.get("/api/fiscal/pending-invoices")
+    item = res.json()["items"][0]
+    # 一张票只留一次状态：失败原因和时间都要带出来，才分得清缺纸还是断线。
+    assert item["fiscal_status"] == "FAILED"
+    assert item["fiscal_error_code"] == "PAPER_OUT"
+    assert "Sin papel" in item["fiscal_error_message"]
+    assert item["fiscal_last_attempt_at"]
+    assert session.get(Order, order_id).billing_status == "PENDING"

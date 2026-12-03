@@ -71,6 +71,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
       {
         key: "reports",
         iconName: "BarChart3",
+        backOffice: true,
         requiredPermsAny: [
           "financial:view",
           "procurement:view",
@@ -90,6 +91,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
         key: "parts",
         labelKey: "parts",
         iconName: "Package",
+        backOffice: true,
         requiredPermsAny: ["parts:view", "transactions:history"],
       },
       {
@@ -105,7 +107,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
     items: [
       { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // Detal / Mayor 共用入口
       { key: "fiscal", labelKey: "fiscal", iconName: "Receipt", requiredPerm: "pos:access" }, // 正单入口（税控模式开启时显示）
-      { key: "clients", iconName: "Users", requiredPerm: "clients:view" },
+      { key: "clients", iconName: "Users", requiredPerm: "clients:view", backOffice: true },
       { key: "quotations", iconName: "FileText", requiredPerm: "quotations:export" },
       {
         key: "cash_register",

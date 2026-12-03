@@ -649,7 +649,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           :totalTax="taxUsd"
           :totalUsd="totalUsd"
           :hasItems="cartItems.length > 0 && Boolean(client)"
-          :checkoutLabel="submitting ? 'Creando…' : (client ? 'Confirmar pedido a crédito' : 'Seleccione cliente')"
+          :checkoutLabel="submitting ? 'Creando…' : (client ? 'Facturar' : 'Seleccione cliente')"
           checkoutVariant="wholesale"
           :checkoutLoading="submitting"
           shortcutLabel="Ctrl+Enter"

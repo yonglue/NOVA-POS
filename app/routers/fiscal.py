@@ -117,13 +117,36 @@ def get_pending_invoices(
     operator = _fiscal_scope_operator(actor)
     include_pii = _can_view_fiscal_pii(actor)
     orders = list_pending_orders(session, q=q, limit=limit, operator=operator)
-    return {
-        "items": [
-            serialize_pending_order(order, include_pii=include_pii)
-            for order in orders
-        ],
-        "total": len(orders),
-    }
+    # 每张待开票单带上最近一次失败：页面一个列表就能区分「还没打」和「打失败」。
+    problems: dict[int, FiscalDocument] = {}
+    order_ids = [order.id for order in orders if order.id]
+    if order_ids:
+        docs = session.exec(
+            select(FiscalDocument)
+            .where(FiscalDocument.order_id.in_(order_ids))
+            .where(FiscalDocument.status.in_(["FAILED", "UNKNOWN"]))
+            .order_by(FiscalDocument.id.desc())
+        ).all()
+        for doc in docs:
+            if doc.order_id and doc.order_id not in problems:
+                problems[doc.order_id] = doc
+    items = []
+    for order in orders:
+        item = serialize_pending_order(order, include_pii=include_pii)
+        doc = problems.get(order.id)
+        if doc:
+            item["fiscal_status"] = doc.status
+            item["fiscal_document_id"] = doc.id
+            item["fiscal_error_code"] = doc.error_code
+            item["fiscal_error_message"] = doc.error_message
+            item["fiscal_attempts"] = doc.attempt_count
+            item["fiscal_last_attempt_at"] = (
+                doc.updated_at.strftime("%Y-%m-%d %H:%M:%S") if doc.updated_at else None
+            )
+        else:
+            item["fiscal_status"] = "READY"
+        items.append(item)
+    return {"items": items, "total": len(items)}
 
 
 @router.get("/api/fiscal/documents")

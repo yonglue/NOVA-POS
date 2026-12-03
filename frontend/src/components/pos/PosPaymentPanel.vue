@@ -235,7 +235,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
     <div class="flex shrink-0 items-center justify-between gap-3 border-b border-line/70 px-6 py-4">
       <div class="flex min-w-0 items-center gap-2">
         <span class="text-[11px] font-black uppercase tracking-[0.16em] text-muted">
-          {{ $tv("Cobrar") }}
+          {{ $tv("Facturar") }}
         </span>
         <span
           v-if="!effectiveRateReady"
@@ -533,7 +533,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         :disabled="!canCheckout"
         @click="handleCheckout"
       >
-        {{ isProcessingCheckout ? $tv("Procesando...") : $tv(checkoutLabel || "Cobrar") }}
+        {{ isProcessingCheckout ? $tv("Procesando...") : $tv(checkoutLabel || "Facturar") }}
       </AppButton>
     </div>
   </div>
