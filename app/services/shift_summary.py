@@ -195,12 +195,18 @@ def _apply_repayment_channels(
                 if amount <= 0:
                     continue
                 m = method.upper()
-                is_bs = (
-                    "BS" in m
-                    or "VES" in m
-                    or "PAGO_MOVIL" in m
-                    or "TRANSFER" in m
-                ) and "USD" not in m and "USDT" not in m
+                declared = str(item.get("currency") or "").upper()
+                if declared in ("BS", "VES"):
+                    is_bs = True
+                elif declared in ("USD", "USDT"):
+                    is_bs = False
+                else:
+                    is_bs = (
+                        "BS" in m
+                        or "VES" in m
+                        or "PAGO_MOVIL" in m
+                        or "TRANSFER" in m
+                    ) and "USD" not in m and "USDT" not in m
                 add_to_channel(
                     channels,
                     method,
@@ -336,10 +342,8 @@ def compute_period_summary(
             )
     repayments = session.exec(repayment_stmt).all()
     total_repaid_usd = 0.0
-    total_fx_diff_bs = 0.0
     for record in repayments:
         total_repaid_usd += float(record.amount_usd or 0)
-        total_fx_diff_bs += float(getattr(record, "fx_diff_bs", 0) or 0)
         _apply_repayment_channels(channels, record, fallback_rate)
 
     # 4. 日常开支
@@ -475,8 +479,6 @@ def compute_period_summary(
             "total_wholesale_credit_usd": round(total_wholesale_credit_usd, 2),
             "total_refund_usd": round(total_refund_usd, 2),
             "total_repaid_usd": round(total_repaid_usd, 2),
-            # 回款汇率差（Bs）：正=按今日汇率相对订单原汇率多收，负=少收。
-            "total_fx_diff_bs": round(total_fx_diff_bs, 2),
             "total_expenses_usd": round(total_expenses_usd, 2),
             "total_payroll_usd": round(total_payroll_usd, 2),
             "net_cash_flow_usd": round(net_revenue, 2),

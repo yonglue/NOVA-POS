@@ -205,13 +205,13 @@ def test_client_repay_prefers_client_id_over_name(concurrent_client, concurrent_
         assert abs(second_db.debt - 5.0) < 0.01
 
 
-def test_repayment_binds_shift_operator_and_records_fx_diff(
+def test_repayment_binds_shift_and_operator(
     concurrent_client, concurrent_engine, monkeypatch
 ):
-    """还款必须绑当班钱箱与经手人，并按订单原汇率记下汇率差。
+    """还款必须绑当班钱箱与经手人；不再按订单原汇率记 fx_diff 虚数。
 
-    订单成交在 rate=100，还款时 rate=120：客户按今日汇率付 Bs，
-    相对订单原汇率多收了 20 Bs/美元；该差额要落在 fx_diff_bs 上。
+    订单成交在 rate=100，还款时 rate=120。欠款只认美元，还款日汇率仅用于把
+    收到的 Bs 折成美元，不再单独记一笔「汇率差 Bs」。
     """
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
@@ -263,8 +263,7 @@ def test_repayment_binds_shift_operator_and_records_fx_diff(
         assert record.shift_id is not None
         assert record.operator
         assert record.operator != ""
-        # (120 - 100) * 10 = 200 Bs
-        assert abs(float(record.fx_diff_bs) - 200.0) < 0.01
+        assert not hasattr(record, "fx_diff_bs")
 
         paid_order = session.get(Order, order_id)
         assert paid_order.payment_status == "PAID"

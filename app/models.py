@@ -187,9 +187,6 @@ class ClientPaymentRecord(SQLModel, table=True):
     # 收款经手人：日结只把这笔算给本人，避免同门店两人同时开班时重复计入。
     operator: str = Field(default="", max_length=100, index=True)
     bcv_rate: float = Field(default=0.0)
-    # 汇率差（Bs）：客户按还款日汇率付 Bs 时，相对订单原汇率折算出的差额。
-    # 正数=按今日汇率多收了 Bs（对店有利），负数=少收。仅记账，不改欠款余额。
-    fx_diff_bs: float = Field(default=0.0)
     original_currency: str = Field(default="USD", max_length=10)
     original_amount: float = Field(default=0.0)
     payment_splits: Optional[str] = Field(default=None, sa_column=Column(Text))
@@ -690,6 +687,31 @@ class SystemSettings(SQLModel, table=True):
     # 税控功能总开关。关闭时保持旧菜单/旧行为，开启后才出现 Presupuestos / Facturación。
     fiscal_mode_enabled: bool = Field(
         default=True, sa_column_kwargs={"server_default": "true"}
+    )
+
+
+class DailyExchangeRate(SQLModel, table=True):
+    """每日手工汇率（当前用于 paralelo 黑市价）。
+
+    一天一条，记录是谁填的：收款时默认带出当天价，事后能回答「这笔为什么按
+    这个价成交」。BCV 仍走自动抓取，不进这张表。
+    """
+
+    __tablename__ = "daily_exchange_rate"
+    __table_args__ = (
+        UniqueConstraint("rate_date", "kind", name="uq_daily_exchange_rate_date_kind"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    rate_date: str = Field(index=True, max_length=10)  # 委内瑞拉业务日 YYYY-MM-DD
+    kind: str = Field(default="paralelo", max_length=16)
+    rate: float
+    operator: str = Field(default="", max_length=64)
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
+    )
+    updated_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None)
     )
 
 

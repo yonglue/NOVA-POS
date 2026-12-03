@@ -1149,8 +1149,6 @@ def _daily_cash_payload(
             "wholesale_sales_usd": round(float(totals.get("total_wholesale_sales_usd", 0) or 0), 2),
             "wholesale_credit_usd": round(float(totals.get("total_wholesale_credit_usd", 0) or 0), 2),
             "collections_usd": round(float(totals.get("total_repaid_usd", 0) or 0), 2),
-            # 回款汇率差（Bs）：正=相对订单原汇率多收，负=少收；只披露，不进美元流水。
-            "fx_diff_bs": round(float(totals.get("total_fx_diff_bs", 0) or 0), 2),
             "receivables_usd": round(float(receivable or 0), 2),
             "expenses_usd": round(float(totals.get("total_expenses_usd", 0) or 0), 2),
             "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),

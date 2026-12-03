@@ -210,10 +210,13 @@
       :can-manage="hasPermission('clients:manage')"
       :can-pay="hasPermission('fiado:pay')"
       :can-view-ledger="canViewClientLedger"
+      :open-orders="openOrders"
+      :open-orders-loading="openOrdersLoading"
       @close="detailVisible = false"
       @edit="openEditForm"
       @delete="onDeleteFromDetail"
       @repay="openRepay"
+      @repay-order="openRepayForOrder"
       @statement="openStatementFor"
       @whatsapp="sendWhatsApp"
       @update:aging-as-of="agingAsOf = $event"
@@ -235,6 +238,9 @@
       :client="currentClient"
       :bcv-rate="bcvRate"
       :bcv-rate-meta="bcvRateMeta"
+      :paralelo-rate="paraleloRate"
+      :paralelo-meta="paraleloMeta"
+      :target-order="targetOrder"
       :submitting="isRepaying"
       @close="repayVisible = false"
       @submit="submitRepayment"
@@ -340,7 +346,7 @@ const emit = defineEmits([
 const { t } = useI18n();
 const { proxy } = getCurrentInstance();
 const { showToast } = useNotifications();
-const { bcvRate, bcvRateMeta } = useInventory();
+const { bcvRate, bcvRateMeta, paraleloRate, paraleloMeta, fetchBcvRate, fetchParaleloRate } = useInventory();
 const { hasPermission } = usePermissions();
 
 const canViewClientLedger = computed(
@@ -572,11 +578,32 @@ const fetchAging = async (clientId) => {
 /* ==================== 详情 ==================== */
 const detailVisible = ref(false);
 const currentClient = ref(null);
+// 未付单据：收款时可从某一张单发起，带出它的开票汇率并定向核销。
+const openOrders = ref([]);
+const openOrdersLoading = ref(false);
+
+const fetchOpenOrders = async (clientId) => {
+  openOrders.value = [];
+  openOrdersLoading.value = true;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}/open-orders`);
+    if (res.ok) {
+      const data = await res.json();
+      openOrders.value = Array.isArray(data?.orders) ? data.orders : [];
+    }
+  } catch (e) {
+    console.error("获取未付单据失败", e);
+  } finally {
+    openOrdersLoading.value = false;
+  }
+};
 
 const openDetail = (client) => {
   currentClient.value = { ...client };
   detailVisible.value = true;
   currentAging.value = null;
+  openOrders.value = [];
+  if (client?.id) fetchOpenOrders(client.id);
   if (canViewClientLedger.value && client?.id) fetchAging(client.id);
 };
 
@@ -656,11 +683,29 @@ const saveClient = async (form) => {
 /* ==================== 收款 ==================== */
 const repayVisible = ref(false);
 const isRepaying = ref(false);
+// 从哪张欠单发起收款；null 表示按客户整笔收（默认今日 BCV）。
+const targetOrder = ref(null);
+
+// 收款前刷新汇率：paralelo 是当天手填的，页面开着不动也要拿到最新值。
+const refreshRates = () => {
+  fetchBcvRate();
+  fetchParaleloRate();
+};
 
 const openRepay = (client) => {
   currentClient.value = { ...client };
+  targetOrder.value = null;
   detailVisible.value = false;
   repayVisible.value = true;
+  refreshRates();
+};
+
+const openRepayForOrder = (order) => {
+  if (!order) return;
+  targetOrder.value = { ...order };
+  detailVisible.value = false;
+  repayVisible.value = true;
+  refreshRates();
 };
 
 const submitRepayment = async (payload) => {
@@ -686,6 +731,7 @@ const submitRepayment = async (payload) => {
     );
     if (currentClient.value) currentClient.value.debt = data.remaining_debt;
     repayVisible.value = false;
+    targetOrder.value = null;
     emit("refresh-data");
   } catch (e) {
     console.error(e);

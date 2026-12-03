@@ -38,7 +38,7 @@ from app.schemas import ClientPaymentPayload
 from app.services.audit import log_action
 import app.services.client_repayment as client_repay_service
 import app.services.shifts as shifts
-from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
+from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of, utc_to_ve_date
 import app.services.fx as fx
 from app.services.receivables import business_today
 
@@ -497,6 +497,68 @@ def get_client_unpaid_orders(
     ).all()
 
     return {"transactions": transactions, "payments": payments}
+
+
+@router.get("/api/clients/{client_id}/open-orders")
+def get_client_open_orders(
+    client_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(
+        RequireAnyPermission("fiado:pay", "sales:history_all", "financial:view", "clients:manage")
+    ),
+):
+    """客户未付清单据。
+
+    收款面板按单收款时，用它带出该单开票时的汇率（Order.bcv_rate），
+    让经手人一眼看到「当时按多少开的票」，而不是自己回忆。
+    """
+    client = session.get(Client, client_id)
+    if not client:
+        raise HTTPException(status_code=404, detail=t("CLIENT_NOT_FOUND"))
+
+    orders = session.exec(
+        select(Order)
+        .where(Order.client_id == client_id)
+        .where(Order.payment_status != "PAID")
+        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
+        .order_by(Order.id.asc())
+    ).all()
+
+    refunded_debt = {}
+    order_ids = [o.id for o in orders]
+    if order_ids:
+        for record in session.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
+        ).all():
+            refunded_debt[record.order_id] = refunded_debt.get(record.order_id, 0.0) + float(
+                record.reversed_debt_usd or 0
+            )
+
+    items = []
+    for order in orders:
+        unpaid = (
+            float(order.total_usd or 0)
+            - float(order.paid_amount_usd or 0)
+            - refunded_debt.get(order.id, 0.0)
+        )
+        if unpaid <= 0.005:
+            continue
+        order_date = utc_to_ve_date(order.created_at)
+        items.append(
+            {
+                "id": order.id,
+                "order_no": order.order_no,
+                "date": order_date.isoformat() if order_date else None,
+                "due_date": order.due_date.isoformat() if order.due_date else None,
+                "total_usd": round(float(order.total_usd or 0), 2),
+                "unpaid_usd": round(unpaid, 2),
+                "bcv_rate": round(float(order.bcv_rate or 0), 4),
+            }
+        )
+
+    # 与 FIFO 核销同口径：到期日早的排前面，没到期日的放最后。
+    items.sort(key=lambda item: (item["due_date"] is None, item["due_date"] or "", item["id"]))
+    return {"client_id": client_id, "orders": items}
 
 @router.delete("/api/clients/{client_id}")
 def delete_client(

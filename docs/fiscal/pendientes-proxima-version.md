@@ -246,7 +246,7 @@
 
 迁移 `c1a2b3d4e5f7_client_payment_operator_fx`：加 `operator` / `fx_diff_bs` 两列 + 索引，并回填历史无班次回款（时间点只有一个未关班次时绑定）。
 
-测试新增：`test_pos_money_rules.py`（找零先扣 Bs、付款方式推导）、`test_repayment_binds_shift_and_keeps_fx_diff_zero`（班次、经手人、rate 100 成交 / rate 120 收款，付 1,000 Bs 正好清 $10，汇率差 0）。
+测试新增：`test_pos_money_rules.py`（找零先扣 Bs、付款方式推导）、`test_repayment_binds_shift_and_operator`（班次、经手人；rate 100 成交 / rate 120 收款，付 1,000 Bs 正好清 $10，不再记汇率差）。
 
 **记账本位币口径（已定）**：账只以美元记，欠款就是「欠 $X」。客户还 Bs 时按**收款当时**的汇率折美元冲账，还多少 Bs 抵多少美元由那个汇率决定。不采用「按赊账日票面汇率锁死 Bs」——那样汇率一跌店里就贴钱。
 
@@ -277,7 +277,7 @@
 - `ClientPaymentPayload.bcv_rate` 新增，还款接口手输优先，未填才回落当日 BCV 并保留过期门禁。
 - 还款面板加「Tasa aplicada (Bs / USD)」输入，默认带出今日 BCV，可改；改汇率后自动重算「还清全部欠款需付多少 Bs」；右側显示 `BCV hoy` 作参考。
 - 还款流水落 `ClientPaymentRecord.bcv_rate` + `operator`，对账单「Historial de Pagos」新增 `Tasa` 列。
-- Cierre 的「Diferencia de tasa (Bs)」行撤掉，`fx_diff_bs` 字段保留但不再对外展示。
+- Cierre 的「Diferencia de tasa (Bs)」行撤掉；`fx_diff_bs` 字段已于第十一节整列删除。
 - 测试：`test_manual_rate_overrides_daily_rate_on_repayment`（今日 120、手输 100，收 1,000 Bs 正好清 $10）。
 
 ## 十、Clientes 页面重构（2026-12-02）
@@ -292,3 +292,33 @@
 - 搜索框回到工具条左上角（与 Inventario / Reportes 一致），类型筛选紧随其后。
 - `ClientsView.vue` 1723 → 786 行（拆出三个弹窗共 546 行）；对外 props/emits 不变，App.vue 无需改动。
 - 未保存确认改为表单弹窗上报 dirty，父层弹 ConfirmDialog。
+
+## 十一、paralelo 手填、按单收款与混合支付（2026-12-02）
+
+第九节留下的两个边角（同一客户混价、混合支付顺序）在这里收口。
+
+**口径（已定）**
+
+1. paralelo（黑市价）不接外部报价，**由人每天填一次**：一天一条，含数值、日期与填写人。
+2. 权限：管理员/店长可填，收银员只读。收款面板只认当天价，不是当天就置灰标 `Sin tasa`，不拿旧价收今天的钱。
+3. 同一客户既有 BCV 单又有黑市单：**拆成两笔收**。一笔收款只有一个成交价，按单定向核销；不做「一笔多汇率」引擎。
+4. 混合支付（一部分 USD、一部分 Bs）：沿用 POS 收款行的心智，收款面板可加多行，每行「方法 + 金额」，币种由方法决定；提交走 `splits`，整单只舍入一次。
+
+**后端**
+
+- 新表 `daily_exchange_rate`：`rate_date` + `kind` 唯一（一天一条），字段 `rate`、`operator`、`created_at`、`updated_at`；迁移 `b9c8d7e6f5a4`。
+- `GET /api/settings/paralelo-rate` 返回今日值与 `is_today`（今天没填时回退最近一条并标 false）；`POST` 同日 upsert，需 `settings:rate_manage`，写审计 `UPDATE_PARALELO`。
+- `GET /api/clients/{id}/open-orders`：未付单据清单（单号、开票日、到期日、未付额、开票汇率），按到期日排序，与 FIFO 核销同口径。
+- `PaymentSplitItem` 增加 `currency`：Bs 行传 `BS`、美元行传 `USD`，不再靠方法名猜币种；日结渠道分摊同步按 `currency` 判断（`CARD_POS` 这类方法名不再被误判成美元）。
+- `fx_diff_bs` 整列删除：字段、核销时的计算、班次汇总、POS 日结返回、测试一并移除。它把 USD 现金部分也按汇率差算了一遍，是只写不读的虚数。
+
+**前端**
+
+- 收款弹窗三档快捷值并排：`Tasa de la venta`（从某张未付单发起时出现并默认选中）、`BCV hoy`、`Paralelo hoy`；点一下即写入本轮汇率，仍可手改。
+- 客户详情新增「Facturas pendientes」：每张未付单显示单号、开票日期、开票价、未付额与「Cobrar」；从这里收款默认金额带该单未付额，并带 `target_order_id` 定向核销。
+- 「Pago mixto」切换：多行「方法 + 金额」，折合美元实时显示在行尾，合计进「Equivalente USD」与「Saldo después del cobro」。
+- 设置页「Tasas」新增 paralelo 卡片：显示今日值、填写人、是否当天；有权限才可改。
+- 打开收款面板时主动刷新 BCV 与 paralelo，页面挂着不动也能拿到当天最新价。
+
+**测试**：`test_paralelo_and_mixed.py`（同日只一条、隔日标非今日、非法值拒绝、未付单据带开票价、混合支付按币种折算）；全量 **694 passed / 4 skipped**。
+

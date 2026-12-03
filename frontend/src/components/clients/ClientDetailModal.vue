@@ -56,6 +56,46 @@
         </div>
       </div>
 
+      <!-- 未付单据：按单收款时带出这张单的开票汇率 -->
+      <div v-if="canPay" class="overflow-hidden rounded-xl border border-line bg-surface">
+        <div class="flex items-center justify-between border-b border-line bg-surface-raised px-4 py-2.5">
+          <h4 class="text-xs font-bold text-primary">{{ $tv('Facturas pendientes') }}</h4>
+          <span class="text-[11px] font-semibold text-muted">{{ openOrders.length }}</span>
+        </div>
+        <div v-if="openOrdersLoading" class="px-4 py-6 text-center text-xs text-muted">
+          {{ $tv('Cargando...') }}
+        </div>
+        <div v-else-if="!openOrders.length" class="px-4 py-6 text-center text-xs text-muted">
+          {{ $tv('Sin facturas pendientes') }}
+        </div>
+        <ul v-else class="divide-y divide-line">
+          <li
+            v-for="order in openOrders"
+            :key="order.id"
+            class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+          >
+            <div class="min-w-0">
+              <p class="truncate font-mono text-xs font-bold text-primary">{{ order.order_no }}</p>
+              <p class="mt-0.5 text-[11px] text-muted">
+                {{ order.date || '-' }} · {{ $tv('Tasa de la venta') }} {{ formatRate(order.bcv_rate) }}
+              </p>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="font-mono text-sm font-bold tabular-nums text-danger">
+                {{ formatMoney(order.unpaid_usd) }}
+              </span>
+              <AppButton
+                variant="secondary"
+                size="sm"
+                write-action
+                data-testid="btn-repay-order"
+                @click="$emit('repay-order', order)"
+              >{{ $tv('Cobrar') }}</AppButton>
+            </div>
+          </li>
+        </ul>
+      </div>
+
       <!-- 资料 -->
       <div class="grid grid-cols-2 gap-4 text-sm">
         <div>
@@ -171,12 +211,15 @@ defineProps({
   canManage: Boolean,
   canPay: Boolean,
   canViewLedger: Boolean,
+  openOrders: { type: Array, default: () => [] },
+  openOrdersLoading: Boolean,
 });
 defineEmits([
   "close",
   "edit",
   "delete",
   "repay",
+  "repay-order",
   "statement",
   "whatsapp",
   "refresh-aging",
@@ -184,4 +227,9 @@ defineEmits([
 ]);
 
 const { t } = useI18n();
+
+const formatRate = (value) => {
+  const n = Number(value) || 0;
+  return n ? n.toFixed(4) : "0.0000";
+};
 </script>

@@ -3,15 +3,16 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from app.i18n import t
 from pydantic import BaseModel
-from sqlmodel import Session, text
+from sqlmodel import Session, text, select
 
 from app.database import get_session, engine
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission
 from app.services.audit import log_action
 from app.services.config_service import get_system_settings
+from app.services.receivables import business_today
 from app.services import fx
 from app.config import IGTF_RATE
-from app.models import SystemSettings
+from app.models import SystemSettings, DailyExchangeRate
 
 router = APIRouter(tags=["系统设置"])
 
@@ -30,6 +31,10 @@ class SystemSettingsPayload(BaseModel):
     fiscal_mode_enabled: Optional[bool] = None
 
 class BcvRatePayload(BaseModel):
+    rate: float
+
+
+class ParaleloRatePayload(BaseModel):
     rate: float
 
 @router.get("/api/settings")
@@ -156,6 +161,83 @@ def use_auto_bcv_rate(
         "updated_at": snapshot.updated_at.isoformat() if snapshot.updated_at else None,
         "stale": bool(snapshot.stale),
     }
+
+PARALELO_KIND = "paralelo"
+
+
+def _paralelo_for_today(session: Session):
+    return session.exec(
+        select(DailyExchangeRate).where(
+            DailyExchangeRate.kind == PARALELO_KIND,
+            DailyExchangeRate.rate_date == business_today().strftime("%Y-%m-%d"),
+        )
+    ).first()
+
+
+@router.get("/api/settings/paralelo-rate")
+def get_paralelo_rate(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """今日 paralelo（黑市）价，供收款面板做快捷值。
+
+    今天没填就返回最近一条并标 is_today=False，前端据此置灰，避免拿旧价收今天的钱。
+    """
+    today = business_today().strftime("%Y-%m-%d")
+    row = _paralelo_for_today(session)
+    latest = row or session.exec(
+        select(DailyExchangeRate)
+        .where(DailyExchangeRate.kind == PARALELO_KIND)
+        .order_by(DailyExchangeRate.rate_date.desc())
+    ).first()
+    return {
+        "rate": float(latest.rate) if latest else 0.0,
+        "date": latest.rate_date if latest else None,
+        "operator": latest.operator if latest else "",
+        "is_today": bool(row),
+        "today": today,
+    }
+
+
+@router.post("/api/settings/paralelo-rate")
+def update_paralelo_rate(
+    payload: ParaleloRatePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("settings:rate_manage")),
+):
+    """录入今日 paralelo 价：一天一条，留下填写人。"""
+    if not (0 < payload.rate <= 1_000_000_000):
+        raise HTTPException(status_code=400, detail="La tasa indicada es inválida.")
+    today = business_today().strftime("%Y-%m-%d")
+    row = _paralelo_for_today(session)
+    if row is None:
+        row = DailyExchangeRate(
+            rate_date=today,
+            kind=PARALELO_KIND,
+            rate=round(payload.rate, 4),
+            operator=actor.username,
+        )
+    else:
+        row.rate = round(payload.rate, 4)
+        row.operator = actor.username
+        row.updated_at = fx.now_ve()
+    session.add(row)
+    log_action(
+        session=session,
+        username=actor.username,
+        role=actor.role,
+        action="UPDATE_PARALELO",
+        details=f"Tasa paralelo {today}: {row.rate}",
+    )
+    session.commit()
+    return {
+        "status": "success",
+        "rate": row.rate,
+        "date": today,
+        "operator": row.operator,
+        "is_today": True,
+    }
+
 
 @router.post("/api/settings/cleanup")
 def cleanup_database(

@@ -42,7 +42,14 @@ def calculate_amount_usd_eq(payload: ClientPaymentPayload, bcv_rate: Decimal) ->
             if split.amount is None or split.amount <= 0:
                 continue
             d_amt = Decimal(str(split.amount))
-            if split.method.upper() in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"]:
+            declared = str(split.currency or "").upper()
+            if declared in ("BS", "VES"):
+                is_bs = True
+            elif declared in ("USD", "USDT"):
+                is_bs = False
+            else:
+                is_bs = split.method.upper() in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"]
+            if is_bs:
                 total += d_amt / d_bcv_rate
             else:
                 total += d_amt
@@ -143,18 +150,6 @@ def allocate_payment_to_orders(
         session.add(o)
 
         if payment_record is not None:
-            # 汇率差：客户按还款日汇率付 Bs 冲这张单，相对订单原汇率多收/少收的 Bs。
-            # 只记账，不改欠款余额（余额本来就以 USD 为准）。
-            pay_rate = Decimal(str(payment_record.bcv_rate or 0))
-            order_rate = Decimal(str(o.bcv_rate or 0))
-            if pay_rate > 0 and order_rate > 0:
-                payment_record.fx_diff_bs = float(
-                    (
-                        Decimal(str(payment_record.fx_diff_bs or 0))
-                        + (pay_rate - order_rate) * pay_for_this
-                    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                )
-                session.add(payment_record)
             session.add(ClientPaymentAllocation(
                 payment_id=payment_record.id,
                 order_id=o.id,
@@ -182,7 +177,11 @@ def build_payment_record_and_log(
         log_details = f"Pago mixto del cliente {client.name}: {detail_str} (equivalente a ${amount_usd_eq:.2f} USD)"
         payment_splits = json.dumps(
             [
-                {"method": s.method, "amount": float(s.amount)}
+                {
+                    "method": s.method,
+                    "amount": float(s.amount),
+                    "currency": (s.currency or "").upper() or None,
+                }
                 for s in payload.splits
                 if s.amount is not None and s.amount > 0
             ],

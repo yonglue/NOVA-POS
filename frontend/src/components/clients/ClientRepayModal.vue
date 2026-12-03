@@ -1,5 +1,5 @@
 <!-- src/components/clients/ClientRepayModal.vue -->
-<!-- 客户收款：欠款按美元记账，收 Bs 时由经手人填这一笔实际用的汇率。 -->
+<!-- 客户收款：欠款按美元记账，收 Bs 时由经手人确认这一笔实际用的汇率。 -->
 <template>
   <BaseModal
     :visible="visible"
@@ -22,7 +22,7 @@
               {{ formatMoney(client?.debt) }}
             </span>
             <span class="text-xs font-medium tabular-nums text-muted">
-              (≈ {{ formatBsAmount((client?.debt || 0) * Number(bcvRate || 0)) }})
+              (≈ {{ formatBsAmount((client?.debt || 0) * Number(form.bcv_rate || 0)) }})
             </span>
           </div>
         </div>
@@ -36,8 +36,29 @@
         </div>
       </div>
 
-      <!-- 金额与汇率 -->
-      <div class="grid gap-3 sm:grid-cols-2">
+      <!-- 收款方式切换 -->
+      <div class="flex items-center justify-between gap-3">
+        <span
+          v-if="targetOrder"
+          class="truncate rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent"
+        >
+          {{ targetOrder.order_no }} · {{ $tv('saldo') }} {{ formatMoney(targetOrder.unpaid_usd) }}
+        </span>
+        <span v-else class="text-xs font-semibold text-secondary">
+          {{ form.mode === 'mixed' ? $tv('Pago mixto') : $tv('Cobro') }}
+        </span>
+        <AppButton
+          variant="ghost"
+          size="sm"
+          data-testid="btn-toggle-mixed"
+          @click="toggleMixed"
+        >
+          {{ form.mode === 'mixed' ? $tv('Pago único') : $tv('Pago mixto') }}
+        </AppButton>
+      </div>
+
+      <!-- 单笔：金额 + 币种 + 汇率 -->
+      <div v-if="form.mode === 'single'" class="grid gap-3 sm:grid-cols-2">
         <div class="min-w-0">
           <div class="mb-1.5 flex h-8 items-center justify-between gap-2">
             <span class="text-xs font-semibold text-secondary">{{ $tv('Monto a Cobrar') }}</span>
@@ -58,7 +79,7 @@
           />
         </div>
 
-        <div v-if="form.currency === 'BS'" class="min-w-0">
+        <div class="min-w-0">
           <div class="mb-1.5 flex h-8 items-center">
             <span class="text-xs font-semibold text-secondary">{{ $tv('Tasa aplicada (Bs / USD)') }}</span>
           </div>
@@ -75,10 +96,107 @@
         </div>
       </div>
 
+      <!-- 混合支付：POS 同口径的收款行，每行方法 + 金额，币种由方法决定 -->
+      <div v-else class="space-y-2">
+        <div class="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_2rem] items-center gap-2">
+          <span class="text-[11px] font-semibold text-muted">{{ $tv('Método de Pago') }}</span>
+          <span class="text-[11px] font-semibold text-muted">{{ $tv('Monto') }}</span>
+          <span></span>
+        </div>
+        <div
+          v-for="(row, index) in form.rows"
+          :key="row.key"
+          class="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_2rem] items-center gap-2"
+        >
+          <BaseSelect v-model="row.method" :options="mixedMethods" />
+          <div class="flex min-w-0 items-center gap-2">
+            <BaseInput
+              v-model.number="row.amount"
+              type="number"
+              step="0.01"
+              min="0"
+              :data-testid="`input-repay-split-${index}`"
+              class="flex-1 font-mono !text-base font-bold tabular-nums"
+            />
+            <span class="w-20 shrink-0 whitespace-nowrap text-right font-mono text-[11px] font-semibold tabular-nums text-muted">
+              {{ splitHint(row) }}
+            </span>
+          </div>
+          <button
+            type="button"
+            class="flex h-10 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-30"
+            :disabled="form.rows.length === 1"
+            :title="$tv('Quitar')"
+            @click="removeRow(index)"
+          >
+            <X :size="15" />
+          </button>
+        </div>
+        <button
+          type="button"
+          class="w-full rounded-lg border border-dashed border-line py-2 text-xs font-bold text-muted transition-colors hover:border-accent hover:text-accent"
+          data-testid="btn-add-split"
+          @click="addRow"
+        >
+          + {{ $tv('Agregar forma de pago') }}
+        </button>
+
+        <div class="max-w-xs">
+          <div class="mb-1.5 text-xs font-semibold text-secondary">
+            {{ $tv('Tasa aplicada (Bs / USD)') }}
+          </div>
+          <BaseInput
+            v-model.number="form.bcv_rate"
+            type="number"
+            step="0.01"
+            min="0"
+            data-testid="input-repay-rate"
+            class="font-mono !text-lg font-bold tabular-nums"
+            :hint="`${$tv('BCV hoy')} ${formatRate(bcvRate)}`"
+          />
+        </div>
+      </div>
+
+      <!-- 汇率快捷值：开票价 / BCV / paralelo，点一下即用 -->
+      <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
+        <div class="grid gap-2 sm:grid-cols-3">
+          <button
+            v-for="option in rateOptions"
+            :key="option.key"
+            type="button"
+            class="flex flex-col items-start rounded-md border px-3 py-2 text-left transition-colors"
+            :class="rateChipClass(option)"
+            :disabled="option.disabled"
+            :title="option.hint"
+            :data-testid="`chip-rate-${option.key}`"
+            @click="applyRate(option.value)"
+          >
+            <span class="text-[10px] font-semibold uppercase tracking-wide">
+              {{ option.label }}
+            </span>
+            <span class="font-mono text-base font-bold leading-tight tabular-nums">
+              {{ option.value > 0 ? formatRate(option.value) : $tv('Sin tasa') }}
+            </span>
+            <span v-if="option.meta" class="mt-0.5 text-[10px] font-medium opacity-80">
+              {{ option.meta }}
+            </span>
+          </button>
+        </div>
+      </div>
+
       <!-- 收付信息 -->
-      <div class="grid gap-3 sm:grid-cols-3">
-        <BaseSelect v-model="form.payment_method" :label="$tv('Método de Pago')" :options="paymentMethods" />
-        <BaseInput v-model="form.reference_no" :label="$tv('Nro. Referencia')" :placeholder="$tv('Opcional')" />
+      <div class="grid gap-3" :class="form.mode === 'single' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
+        <BaseSelect
+          v-if="form.mode === 'single'"
+          v-model="form.payment_method"
+          :label="$tv('Método de Pago')"
+          :options="paymentMethods"
+        />
+        <BaseInput
+          v-model="form.reference_no"
+          :label="$tv('Nro. Referencia')"
+          :placeholder="$tv('Opcional')"
+        />
         <BaseInput v-model="form.notes" :label="$tv('Notas')" :placeholder="$tv('Opcional')" />
       </div>
 
@@ -112,6 +230,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
+import { X } from "lucide-vue-next";
 import { useI18n, localize } from "../../composables/useI18n";
 import { formatMoney, formatBsAmount } from "../../utils/money";
 import { useNotifications } from "../../composables/useNotifications";
@@ -126,6 +245,11 @@ const props = defineProps({
   client: Object,
   bcvRate: { type: [Number, String], default: 0 },
   bcvRateMeta: Object,
+  // paralelo（黑市价）：管理员/店长每日手填，收银员只读。is_today=false 时置灰。
+  paraleloRate: { type: [Number, String], default: 0 },
+  paraleloMeta: { type: Object, default: () => ({}) },
+  // 从某张欠单发起收款时带进来：默认用该单开票汇率，并定向核销。
+  targetOrder: { type: Object, default: null },
   submitting: Boolean,
 });
 const emit = defineEmits(["close", "submit"]);
@@ -153,42 +277,177 @@ const paymentMethods = computed(() => [
   { value: "Zelle", label: "Zelle" },
 ]);
 
+// 混合支付的每一行：方法与 POS 渠道同名，日结才能按渠道入箱。
+const mixedMethods = computed(() => [
+  { value: "CASH_BS", label: localize("Efectivo Bs.") },
+  { value: "CASH_USD", label: localize("Efectivo USD") },
+  { value: "PAGO_MOVIL", label: localize("Pago Móvil") },
+  { value: "CARD_POS", label: localize("Punto de Venta") },
+  { value: "TRANSFER_BS", label: localize("Transferencia Bs.") },
+  { value: "ZELLE", label: "Zelle" },
+]);
+const BS_METHODS = ["CASH_BS", "PAGO_MOVIL", "CARD_POS", "TRANSFER_BS"];
+const isBsMethod = (method) => BS_METHODS.includes(String(method || "").toUpperCase());
+
+let rowSeq = 0;
+const newRow = (method, amount = 0) => ({
+  key: `row-${rowSeq++}`,
+  method,
+  amount,
+});
+
 const form = ref({
+  mode: "single",
   amount_paid: 0,
   currency: "BS",
   payment_method: "Cash_BS",
   reference_no: "",
   notes: "",
   bcv_rate: 0,
+  rows: [],
 });
 
+const rateOf = (value) => Number(value) || 0;
+
+/** 打开时定默认值：按单来就带该单开票价，否则今天 BCV。 */
 watch(
   () => props.visible,
   (open) => {
     if (!open) return;
-    const rate = Number(props.bcvRate) || 0;
+    const bcv = rateOf(props.bcvRate);
+    const orderRate = rateOf(props.targetOrder?.bcv_rate);
+    const rate = orderRate > 0 ? orderRate : bcv;
     const debt = Number(props.client?.debt) || 0;
-    const useBs = rate > 0 && props.bcvRateMeta?.stale !== true;
+    const orderUnpaid = Number(props.targetOrder?.unpaid_usd) || 0;
+    const baseUsd = orderUnpaid > 0 ? orderUnpaid : debt;
+    const useBs = rate > 0 && (orderRate > 0 || props.bcvRateMeta?.stale !== true);
     form.value = {
-      amount_paid: useBs ? Math.round(debt * rate * 100) / 100 : debt,
+      mode: "single",
+      amount_paid: useBs ? Math.round(baseUsd * rate * 100) / 100 : baseUsd,
       currency: useBs ? "BS" : "USD",
       payment_method: useBs ? "Cash_BS" : "Cash_USD",
       reference_no: "",
       notes: "",
       bcv_rate: rate,
+      rows: [newRow("CASH_BS", useBs ? Math.round(baseUsd * rate * 100) / 100 : 0)],
     };
   },
   { immediate: true },
 );
 
+const rateOptions = computed(() => {
+  const options = [];
+  const orderRate = rateOf(props.targetOrder?.bcv_rate);
+  if (orderRate > 0) {
+    options.push({
+      key: "order",
+      label: localize("Tasa de la venta"),
+      value: orderRate,
+      hint: localize("Tasa con la que se abrió esta factura."),
+      meta: props.targetOrder?.order_no || "",
+      disabled: false,
+    });
+  }
+  options.push({
+    key: "bcv",
+    label: localize("BCV hoy"),
+    value: rateOf(props.bcvRate),
+    hint: localize("Tasa oficial del día."),
+    meta: props.bcvRateMeta?.stale ? localize("Desactualizada") : "",
+    disabled: false,
+  });
+  const paralelo = rateOf(props.paraleloRate);
+  const paraleloToday = props.paraleloMeta?.is_today === true;
+  options.push({
+    key: "paralelo",
+    label: localize("Paralelo hoy"),
+    value: paralelo,
+    hint: paraleloToday
+      ? localize("Precio paralelo registrado hoy.")
+      : localize("Sin precio paralelo de hoy."),
+    meta: paraleloToday
+      ? [props.paraleloMeta?.operator, props.paraleloMeta?.date].filter(Boolean).join(" · ")
+      : localize("Sin tasa"),
+    disabled: !paraleloToday || paralelo <= 0,
+  });
+  return options;
+});
+
+const rateChipClass = (option) => {
+  if (option.disabled) {
+    return "border-line bg-surface text-muted opacity-60 cursor-not-allowed";
+  }
+  const active = Math.abs(rateOf(form.value.bcv_rate) - rateOf(option.value)) < 0.00005;
+  return active
+    ? "border-accent bg-accent-soft text-accent"
+    : "border-line bg-surface text-primary hover:border-accent/50";
+};
+
+const applyRate = (value) => {
+  const rate = rateOf(value);
+  if (rate <= 0) return;
+  form.value.bcv_rate = rate;
+  // 单笔模式按新汇率重算应付 Bs；混合模式每行金额是实收，只换折算率。
+  if (form.value.mode === "single") onRateChange();
+};
+
 const preview = computed(() => {
-  const amount = Number(form.value.amount_paid) || 0;
-  const isUsd = form.value.currency === "USD";
-  const rate = Number(form.value.bcv_rate) || 0;
-  const usd = isUsd ? amount : rate > 0 ? amount / rate : 0;
+  const rate = rateOf(form.value.bcv_rate);
+  let usd = 0;
+  if (form.value.mode === "mixed") {
+    usd = form.value.rows.reduce((sum, row) => {
+      const amount = Number(row.amount) || 0;
+      if (amount <= 0) return sum;
+      return sum + (isBsMethod(row.method) ? (rate > 0 ? amount / rate : 0) : amount);
+    }, 0);
+    usd = Math.round(usd * 100) / 100;
+  } else {
+    const amount = Number(form.value.amount_paid) || 0;
+    const isUsd = form.value.currency === "USD";
+    usd = isUsd ? amount : rate > 0 ? amount / rate : 0;
+  }
   const debt = Number(props.client?.debt) || 0;
   return { usd, remaining: Math.max(0, Math.round((debt - usd) * 100) / 100) };
 });
+
+const splitHint = (row) => {
+  const amount = Number(row.amount) || 0;
+  const rate = rateOf(form.value.bcv_rate);
+  if (amount <= 0) return "";
+  // 只给 Bs 行标折合美元：收银员要判断这一行抵掉多少欠款。
+  // 美元行再加一个 Bs 折算只会把行尾挤爆，没有决策价值。
+  if (!isBsMethod(row.method)) return "";
+  return rate > 0 ? `≈ ${formatMoney(amount / rate)}` : localize("Indique la tasa");
+};
+
+const toggleMixed = () => {
+  const rate = rateOf(form.value.bcv_rate);
+  let baseUsd = preview.value.usd;
+  if (form.value.mode === "single") {
+    const amount = Number(form.value.amount_paid) || 0;
+    baseUsd = form.value.currency === "USD" ? amount : rate > 0 ? amount / rate : 0;
+  }
+  if (form.value.mode === "single") {
+    // 切到混合：起一行 Bs 现金，金额带当前这笔的等值 Bs。
+    form.value.rows = [newRow("CASH_BS", rate > 0 ? Math.round(baseUsd * rate * 100) / 100 : 0)];
+    form.value.mode = "mixed";
+  } else {
+    // 切回单笔：把混合合计折成美元，省得重填。
+    form.value.mode = "single";
+    form.value.currency = "USD";
+    form.value.amount_paid = Math.round(baseUsd * 100) / 100;
+    form.value.payment_method = "Cash_USD";
+  }
+};
+
+const addRow = () => {
+  form.value.rows.push(newRow("CASH_USD", 0));
+};
+
+const removeRow = (index) => {
+  if (form.value.rows.length === 1) return;
+  form.value.rows.splice(index, 1);
+};
 
 const setCurrency = (currency) => {
   if (!currency || form.value.currency === currency) return;
@@ -207,32 +466,61 @@ const setCurrency = (currency) => {
   }
 };
 
-/** 手改汇率后，按新汇率重算「还清全部欠款需付多少 Bs」。 */
+/** 手改汇率后，单笔 Bs 金额按新汇率重算；USD 金额不动。 */
 const onRateChange = () => {
-  if (form.value.currency !== "BS") return;
+  if (form.value.mode !== "single" || form.value.currency !== "BS") return;
   const rate = Number(form.value.bcv_rate) || 0;
+  if (rate <= 0) return;
   const debt = Number(props.client?.debt) || 0;
-  if (rate > 0) form.value.amount_paid = Math.round(debt * rate * 100) / 100;
+  const orderUnpaid = Number(props.targetOrder?.unpaid_usd) || 0;
+  const baseUsd = orderUnpaid > 0 ? orderUnpaid : debt;
+  form.value.amount_paid = Math.round(baseUsd * rate * 100) / 100;
 };
 
 const submit = () => {
-  if (form.value.amount_paid <= 0) {
-    showToast(localize("Ingrese un monto válido"));
-    return;
-  }
-  if (form.value.currency === "BS" && !(Number(form.value.bcv_rate) > 0)) {
-    showToast(localize("Indique la tasa aplicada para cobrar en bolívares."));
-    return;
-  }
-  emit("submit", {
+  const rate = Number(form.value.bcv_rate) || 0;
+  const payload = {
     client_id: props.client?.id || null,
     client_name: props.client?.name,
-    amount_paid: form.value.amount_paid,
-    currency: form.value.currency,
-    payment_method: form.value.payment_method,
     reference_no: form.value.reference_no,
     notes: form.value.notes,
-    bcv_rate: Number(form.value.bcv_rate) || null,
-  });
+    bcv_rate: rate || null,
+  };
+  if (props.targetOrder?.id) payload.target_order_id = props.targetOrder.id;
+
+  if (form.value.mode === "mixed") {
+    const splits = form.value.rows
+      .filter((row) => Number(row.amount) > 0)
+      .map((row) => ({
+        method: row.method,
+        amount: Number(row.amount),
+        currency: isBsMethod(row.method) ? "BS" : "USD",
+      }));
+    if (!splits.length) {
+      showToast(localize("Ingrese un monto válido"));
+      return;
+    }
+    if (splits.some((split) => split.currency === "BS") && !(rate > 0)) {
+      showToast(localize("Indique la tasa aplicada para cobrar en bolívares."));
+      return;
+    }
+    payload.splits = splits;
+    payload.payment_method = "Pago_Mixto";
+    payload.currency = "USD";
+  } else {
+    if (form.value.amount_paid <= 0) {
+      showToast(localize("Ingrese un monto válido"));
+      return;
+    }
+    if (form.value.currency === "BS" && !(rate > 0)) {
+      showToast(localize("Indique la tasa aplicada para cobrar en bolívares."));
+      return;
+    }
+    payload.amount_paid = form.value.amount_paid;
+    payload.currency = form.value.currency;
+    payload.payment_method = form.value.payment_method;
+  }
+
+  emit("submit", payload);
 };
 </script>

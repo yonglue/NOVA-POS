@@ -157,6 +157,41 @@
               </div>
             </div>
 
+            <!-- Paralelo：每日手填一条，收款面板的第三个快捷值 -->
+            <div class="rounded-xl border border-line bg-surface-raised p-5">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Tasa Paralelo (hoy)") }}</p>
+                <span class="rounded-md px-2 py-1 text-[10px] font-black uppercase" :class="paraleloToday ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'">
+                  {{ paraleloToday ? $tv("Hoy") : $tv("Sin tasa hoy") }}
+                </span>
+              </div>
+              <p class="mt-1 font-mono text-3xl font-black text-primary">{{ formattedParalelo }}</p>
+              <p class="text-xs font-bold text-muted">Bs / USD</p>
+              <p v-if="paraleloMeta.operator" class="mt-2 text-[11px] font-bold text-muted">
+                {{ paraleloMeta.operator }} · {{ paraleloMeta.date }}
+              </p>
+              <div class="mt-3 flex items-center gap-2">
+                <input
+                  v-model.number="paraleloInput"
+                  type="number"
+                  step="0.0001"
+                  :disabled="!canManageRate"
+                  class="h-10 w-full rounded-lg border border-line bg-surface px-3 font-mono text-base font-bold text-primary outline-none transition-colors focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                <AppButton
+                  v-if="canManageRate"
+                  variant="primary"
+                  size="sm"
+                  write-action
+                  :loading="isSavingParalelo"
+                  @click="saveParalelo"
+                >{{ $tv("Guardar") }}</AppButton>
+              </div>
+              <p class="mt-2 text-[11px] leading-relaxed text-muted">
+                {{ $tv("Precio de mercado paralelo. Se usa como referencia al cobrar en Bs.") }}
+              </p>
+            </div>
+
             <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
               <p class="font-bold text-primary">{{ $tv("Cómo se aplica") }}</p>
               <ul class="mt-2 space-y-2">
@@ -977,7 +1012,7 @@ const emit = defineEmits([
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
-const { bcvRate, bcvRateMeta, updateBcvRate, fetchBcvRate } = useInventory();
+const { bcvRate, bcvRateMeta, paraleloRate, paraleloMeta, updateBcvRate, updateParaleloRate, fetchBcvRate, fetchParaleloRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { setFiscalMode } = useFiscalMode();
 const { isConnected: printAgentConnected, checkConnection, printReceipt } = usePrintAgent();
@@ -1022,7 +1057,11 @@ const backupTabItems = computed(() =>
 
 const rateInput = ref(0);
 const isFetchingRate = ref(false);
+const paraleloInput = ref(0);
+const isSavingParalelo = ref(false);
 const formattedRate = computed(() => formatNumber(Number(bcvRate.value) || 0, 4));
+const formattedParalelo = computed(() => formatNumber(Number(paraleloRate.value) || 0, 4));
+const paraleloToday = computed(() => paraleloMeta.value?.is_today === true);
 const rateMeta = computed(() => bcvRateMeta.value || { source: "", stale: true });
 const rateUpdatedLabel = computed(() => {
   const raw = rateMeta.value.updated_at;
@@ -1744,9 +1783,11 @@ const tExt = computed(() => {
 });
 
 watch(bcvRate, (newVal) => { rateInput.value = newVal || 0; }, { immediate: true });
+watch(paraleloRate, (newVal) => { paraleloInput.value = newVal || 0; }, { immediate: true });
 
 watch(activeTab, (tab) => {
   if (tab === "fiscal_terminal") loadFiscalSetup();
+  if (tab === "tasas") fetchParaleloRate();
 });
 
 const fetchSettings = async () => {
@@ -1772,6 +1813,19 @@ const saveRate = async () => {
   const ok = await updateBcvRate(val);
   if (ok) showToast(tExt.value.toastRateSaved, "success");
   else showToast(tExt.value.toastRateFail, "error");
+};
+
+const saveParalelo = async () => {
+  const val = parseFloat(paraleloInput.value);
+  if (isNaN(val) || val <= 0) return showToast(tExt.value.toastRateInvalid, "error");
+  isSavingParalelo.value = true;
+  try {
+    const ok = await updateParaleloRate(val);
+    if (ok) showToast(localize("Tasa paralelo actualizada"), "success");
+    else showToast(tExt.value.toastRateFail, "error");
+  } finally {
+    isSavingParalelo.value = false;
+  }
 };
 
 const autoFetchRate = async () => {
@@ -1817,6 +1871,7 @@ onMounted(() => {
   activeTab.value = initial;
   if (requested) emit("initial-tab-consumed");
   if (canSettings) fetchSettings();
+  if (canRate) fetchParaleloRate();
   if (canDb) {
     fetchBackups();
     fetchBackupStatus();

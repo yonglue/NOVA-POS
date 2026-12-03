@@ -63,6 +63,9 @@ class CreateQuotationRequest(BaseModel):
 class PaymentSplitItem(BaseModel):
     method: str
     amount: MoneyType
+    # 这一行收到的币种：Bs 行传 BS、美元行传 USD。
+    # 不传时按 method 名字猜（兼容旧客户端）。
+    currency: Optional[str] = None
     reference_no: Optional[str] = ""
 
 class ClientPaymentPayload(BaseModel):
