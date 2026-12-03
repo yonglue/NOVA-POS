@@ -44,6 +44,10 @@ test('客户还款后欠款正确扣减', async ({ page, request }) => {
   const amountInput = page.getByTestId('input-repay-amount')
   await expect(amountInput).toBeVisible()
 
+  // 默认币种是 Bs（按当日汇率折算），本用例验证美元收款，先切到 USD。
+  await page.getByRole('tab', { name: 'USD', exact: false }).click()
+  await page.waitForTimeout(200)
+
   // 填入金额
   await amountInput.fill('40')
   await amountInput.dispatchEvent('input')

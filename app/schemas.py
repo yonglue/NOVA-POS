@@ -77,7 +77,7 @@ class ClientPaymentPayload(BaseModel):
     splits: Optional[List[PaymentSplitItem]] = None  # 🌟 接收混合支付明细
     # 还款汇率（手输）：收银员按这笔业务的实际成交价填（BCV 或黑市价）。
     # 填了就以它把收到的 Bs 折成美元冲欠款；不填才回落当日 BCV 并做新鲜度校验。
-    bcv_rate: Optional[MoneyType] = None
+    bcv_rate: Optional[float] = None
     # 幂等键：前端打开一次还款表单生成一次，重试复用
     request_id: Optional[str] = Field(default=None, max_length=64)
 
