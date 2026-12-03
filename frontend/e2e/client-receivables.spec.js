@@ -15,6 +15,43 @@ async function login(page) {
   await expect(page.locator('nav')).toBeVisible()
 }
 
+test('客户选择数量跟随勾选状态并在切换页签后清空', async ({ page, request }) => {
+  await login(page)
+  const token = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'))
+  const headers = { Authorization: `Bearer ${token}` }
+  const marker = `T7_SELECTION_${Date.now()}`
+  for (let i = 0; i < 5; i++) {
+    const response = await request.post(`${API_BASE}/api/clients`, {
+      headers,
+      data: { name: `${marker}_${i}`, debt: 0 },
+    })
+    expect(response.ok()).toBeTruthy()
+  }
+
+  await page.locator('[data-testid="nav-clients"]').click()
+  await expect(page.locator('tbody')).toBeVisible({ timeout: 10000 })
+  await page.locator('[data-testid="search-clients"]').fill(marker)
+  const rowCheckboxes = page.locator('tbody input[type="checkbox"]')
+  await expect(rowCheckboxes).toHaveCount(5)
+  for (let i = 0; i < 5; i++) await rowCheckboxes.nth(i).check()
+
+  const batchDelete = page.getByRole('button', { name: /Eliminar Lote/ })
+  await expect(batchDelete).toContainText('(5)')
+  await rowCheckboxes.nth(3).uncheck()
+  await rowCheckboxes.nth(4).uncheck()
+  await expect(batchDelete).toContainText('(3)')
+
+  await page.getByRole('tab', { name: 'Saldos' }).click()
+  await page.getByRole('tab', { name: 'Clientes' }).click()
+  await expect(batchDelete).toHaveCount(0)
+
+  await page.locator('thead input[type="checkbox"]').check()
+  await batchDelete.click()
+  const dialog = page.getByRole('dialog').filter({ hasText: '5 clientes seleccionados' })
+  await dialog.getByRole('button', { name: 'Eliminar', exact: true }).click()
+  await expect(batchDelete).toHaveCount(0)
+})
+
 test('客户还款后欠款正确扣减', async ({ page, request }) => {
   await login(page)
   const token = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'))

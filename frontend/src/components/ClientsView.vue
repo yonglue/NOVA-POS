@@ -389,6 +389,9 @@ const sectionItems = computed(() => [
   { value: "movements", label: localize("Cobros") },
 ]);
 const activeSection = ref("clients");
+watch(activeSection, () => {
+  selectedIds.value = [];
+});
 const switchSection = (value) => {
   activeSection.value = value;
   currentPage.value = 1;
