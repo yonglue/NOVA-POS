@@ -279,3 +279,13 @@
 - 还款流水落 `ClientPaymentRecord.bcv_rate` + `operator`，对账单「Historial de Pagos」新增 `Tasa` 列。
 - Cierre 的「Diferencia de tasa (Bs)」行撤掉，`fx_diff_bs` 字段保留但不再对外展示。
 - 测试：`test_manual_rate_overrides_daily_rate_on_repayment`（今日 120、手输 100，收 1,000 Bs 正好清 $10）。
+
+## 十、Clientes 页面重构（2026-12-02）
+
+从「一个抽屉装四种模式」改为「一级页签 + 独立弹窗」，与 Reports / Inventarios 对齐。
+
+- 页签：`Clientes`（档案）、`Cobros`（只显示欠款客户，按欠款倒序）、`Cartera`（账龄汇总 + 逾期明细）。
+- 抽屉拆成三个弹窗：`ClientDetailModal`（只读详情 + 账龄）、`ClientFormModal`（新建/编辑）、`ClientRepayModal`（收款，含手输汇率）。
+- 详情里不再切编辑/收款模式：关掉详情再开对应弹窗，避免状态耦合。
+- `ClientsView.vue` 1723 → 855 行（拆出三个弹窗共 546 行）；对外 props/emits 不变，App.vue 无需改动。
+- 未保存确认改为表单弹窗上报 dirty，父层弹 ConfirmDialog。
