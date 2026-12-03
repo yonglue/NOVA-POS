@@ -218,12 +218,17 @@
 
 1. **找零固定先扣 USD 现金**：`pos_checkout._normalize_splits_after_change` 先 `cashUsd` 后 `cashBs`。实际店里常用 Bs 给美元单找零 → 日结 USD/Bs 分渠道出现互补偏差（合计金额正确）。需决定"按实际找零币种扣"还是保留现口径。
 2. **还款不绑班次**：未开班时 `shift_id=NULL`，日结按时间窗兜底（`shift_summary` 的 `or_(shift_id==..., is_(None))`），两个收银员同时开班会重复计入。
-3. **部分收款的挂账单开不了税控正单**：`fiscal/service.py::_payment_entries` 差额 > 0.05 抛 `FISCAL_PAYMENT_MISMATCH 409`。若现场"赊销也要开 factura"，需补 crédito 付款分录。
-4. **全额赊销单开票付款方式失真**：splits 全 0 时回落 `payment_method`，`Pago_Mixto` 被映射成 `pago_movil`，发票记成"移动支付"。
+3. **~~部分收款的挂账单开不了税控正单~~（已定口径，按设计保留）**：业务决定为 **A 口径——税控模式下不许赊销开税控正单，必须全额收清才可开票**。挂账单只出内部单、进待开票队列；客户还清后 `paid_amount_usd` 被核销更新，再从 Facturación 补开正单。因此 `_payment_entries` 的差额拦截属于正确行为，**不补 crédito 付款分录**（补了等于票一开就由店里垫 IVA）。本轮已把这条口径落到代码：
+   - `fiscal/service.py::_assert_fully_paid`：真实驱动与 Mock 两条开票路径都先校验 `paid_amount_usd + 0.01 >= total_usd`，否则 409 `FISCAL_CREDIT_NOT_ALLOWED`（带西语欠款金额提示）。
+   - `routers/pos.py::create_pos_order`：税控模式 + `FISCAL_INVOICE` + 未付余额 > 0.009 → 400 `FISCAL_CREDIT_NOT_ALLOWED`，提示改用内部单收款。避免"下单成功、开票才失败"留下 PENDING 单。
+   - 待开票列表新增 `paid_amount_usd` / `balance_usd`，`FiscalInvoiceView` 加「Saldo」列（欠款红字），未收清时 `Facturar` 按钮禁用并给提示。
+   - 测试：`test_fiscal_semantics.py::test_credit_sale_cannot_be_invoiced`（挂账 409 → 还清后补开成功）。
+   - **残留风险（业务已知）**：A 口径下赊销单只能事后补开，SENIAT 要求交易时开票，被查时需能解释"内部收据 + 收清后补开"的流程。
+4. **~~全额赊销单开票付款方式失真~~（已被第 3 条关掉）**：全额赊销现在开不出票（`_assert_fully_paid` 直接 409），不会再出现"发票记成移动支付"的失真。
 5. **Mayor 单 `payment_method` 恒为 `Pago_Mixto`**：纯现金/纯 Bs/纯赊销都记 Mixto，按支付方式的统计失真（Cierre 用渠道拆分不受影响）。
 6. **税控开票在收款之后**：PP9 超时/掉线时"钱已收、库存已扣、订单 PAID、无发票"，且 `/invoice` 请求无超时。需加超时与"已收款未开票"提示。
 7. IGTF 计税基依赖客户端 `payment_splits`（`payment_method` 与拆分不匹配不校验）；detal ≤0.009 残差会生成 1 分挂账；还款 splits 全 0 可写 0 美元记录；`PosMoneyInput` 对 `1,5` 这类逗号输入会变 NaN；部分退款 IGTF 按税基占比分摊。
 
 ### 状态
-- 全量 **682 passed, 4 skipped**；`npm run build` 通过。
-- **安装包未重打**；A–G 需随下一次出包才到客户机。
+- 全量 **683 passed, 4 skipped**；`npm run build` 通过。
+- **安装包未重打**；A–G 与赊销口径（A）需随下一次出包才到客户机。

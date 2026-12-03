@@ -73,6 +73,27 @@ def _dec4(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
+def _assert_fully_paid(order) -> None:
+    """业务口径：赊销不允许开税控正单，必须收齐后再补开。
+
+    委内瑞拉发票一开，IVA 的纳税义务就落在税控机累计里，钱没到账等于店里
+    先垫税。所以只有实收覆盖总额才放行；挂账部分留在内部单/待开票队列，
+    客户还清后 paid_amount_usd 会被核销更新，此时再补开即可。
+    """
+    total = _dec(order.total_usd)
+    paid = _dec(getattr(order, "paid_amount_usd", 0))
+    if paid + Decimal("0.01") < total:
+        unpaid = _dec(total - paid)
+        raise FiscalDomainError(
+            "FISCAL_CREDIT_NOT_ALLOWED",
+            (
+                "No se puede facturar una venta a crédito. "
+                f"Saldo pendiente: ${unpaid}. Cobre el saldo y luego emita la factura."
+            ),
+            409,
+        )
+
+
 def _next_mock_sequence(terminal: FiscalTerminal) -> int:
     last = (terminal.last_invoice_no or "").strip()
     if last.startswith("MOCK-"):
@@ -558,6 +579,7 @@ def issue_real_invoice(
         raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
     if order.billing_status in {BILLING_INVOICED, BILLING_INVOICED_LATER}:
         raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+    _assert_fully_paid(order)
 
     existing = session.exec(
         select(FiscalDocument).where(
@@ -965,6 +987,7 @@ def issue_mock_invoice(
         raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
     if order.billing_status in {BILLING_INVOICED, BILLING_INVOICED_LATER}:
         raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
+    _assert_fully_paid(order)
 
     existing = session.exec(
         select(FiscalDocument).where(
@@ -1268,6 +1291,11 @@ def serialize_pending_order(order: Order, *, include_pii: bool = True) -> dict:
         "total_bs": float(order.total_bs or 0),
         "bcv_rate": float(order.bcv_rate or 0),
         "payment_status": order.payment_status,
+        # 赊销不许开税控正单：页面据此标出「saldo pendiente」并拦在点按钮之前。
+        "paid_amount_usd": float(order.paid_amount_usd or 0),
+        "balance_usd": float(
+            max(0.0, round(float(order.total_usd or 0) - float(order.paid_amount_usd or 0), 2))
+        ),
         "operator": order.operator,
     }
 

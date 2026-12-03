@@ -346,3 +346,63 @@ def test_fiscal_order_requires_client_or_walkin_flag(client: TestClient, session
         f"/api/fiscal/orders/{order_id}/invoice", json={"consumidor_final": True}
     )
     assert flagged.status_code == 200, flagged.text
+
+
+def test_credit_sale_cannot_be_invoiced(client: TestClient, session: Session):
+    """业务口径 A：税控模式下赊销不许开正单，必须收齐后才可补开。
+
+    挂账单先进内部单/待开票队列；余额未清时开票被 409 拦截，
+    客户还清后 paid_amount_usd 由核销更新，此时补开成功。
+    """
+    _setup(session)
+    buyer = Client(
+        name="Cliente credito",
+        rif_or_cedula="J-12345678-9",
+        credit_limit=1000.0,
+        payment_terms=30,
+    )
+    session.add(buyer)
+    session.commit()
+    session.refresh(buyer)
+
+    body = _payload(invoice_requested=True)
+    body.update(
+        {
+            "client_id": buyer.id,
+            "client_name": buyer.name,
+            "consumidor_final": False,
+            "sale_mode": "mayor",
+            "payment_splits": {"cashUsd": 4},
+            "payment_terms_days": 30,
+        }
+    )
+    created = client.post("/api/pos/orders", json=body)
+    assert created.status_code == 200, created.text
+    order_id = created.json()["order_id"]
+
+    blocked = client.post(
+        f"/api/fiscal/orders/{order_id}/invoice", json={"consumidor_final": False}
+    )
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["detail"]["code"] == "FISCAL_CREDIT_NOT_ALLOWED"
+
+    session.expire_all()
+    assert session.get(Order, order_id).billing_status == "PENDING"
+
+    repaid = client.post(
+        "/api/clients/repay",
+        json={
+            "client_id": buyer.id,
+            "client_name": buyer.name,
+            "amount_paid": 6,
+            "currency": "USD",
+            "payment_method": "Cash_USD",
+        },
+    )
+    assert repaid.status_code == 200, repaid.text
+
+    issued = client.post(
+        f"/api/fiscal/orders/{order_id}/invoice", json={"consumidor_final": False}
+    )
+    assert issued.status_code == 200, issued.text
+    assert issued.json()["document"]["fiscal_invoice_no"].startswith("MOCK-")

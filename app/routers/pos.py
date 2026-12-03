@@ -337,6 +337,20 @@ def create_pos_order(
                 status_code=400,
                 detail=t("POS_DETAL_PAYMENT_REQUIRED"),
             )
+        # 业务口径：税控正单必须全额收清。挂账部分留在内部单/待开票队列，
+        # 客户还清后再补开；否则钱没到账票已开，IVA 等于店里先垫。
+        if payload.document_kind == DOCUMENT_KIND_FISCAL and debt_amount > Decimal("0.009"):
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "FISCAL_CREDIT_NOT_ALLOWED",
+                    "message": (
+                        "Modo fiscal: la factura exige cobro total. "
+                        "Para venta a crédito use un recibo interno y facture "
+                        "cuando el saldo esté cobrado."
+                    ),
+                },
+            )
         if sale_mode == "mayor" and debt_amount > Decimal("0.009"):
             if client is None:
                 raise HTTPException(

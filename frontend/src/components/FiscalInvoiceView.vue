@@ -100,6 +100,16 @@
         <template #cell-total_bs="{ row }">
           <span class="font-mono font-bold text-primary">Bs {{ formatMoney(row.total_bs) }}</span>
         </template>
+        <template #cell-balance_usd="{ row }">
+          <span
+            v-if="row.balance_usd > 0"
+            class="font-mono font-bold text-danger"
+            :title="$tv('Venta a crédito: cobre el saldo antes de facturar')"
+          >
+            $ {{ formatMoney(row.balance_usd) }}
+          </span>
+          <span v-else class="font-mono text-muted">$ 0.00</span>
+        </template>
         <template #cell-fiscal_status="{ row }">
           <div class="space-y-0.5">
             <span
@@ -124,7 +134,9 @@
               size="xs"
               :icon="Receipt"
               write-action
+              :disabled="row.balance_usd > 0"
               :loading="issuingId === row.order_id"
+              :title="row.balance_usd > 0 ? $tv('Venta a crédito: cobre el saldo antes de facturar') : ''"
               @click.stop="openConfirm(row)"
             >
               {{ $tv("Facturar") }}
@@ -552,6 +564,7 @@ const pendingColumns = [
   { key: "client_name", label: "Cliente" },
   { key: "sale_mode", label: "Modo", align: "center" },
   { key: "total_bs", label: "Total Bs", align: "right" },
+  { key: "balance_usd", label: "Saldo", align: "right" },
   { key: "fiscal_status", label: "Estado" },
   { key: "actions", label: "", align: "right", cellClass: "px-4 w-56" },
 ];
@@ -717,6 +730,14 @@ const needsConsumidor = computed(() =>
 const consumidorConfirmed = ref(false);
 
 const openConfirm = (row) => {
+  // 赊销未收清不能开税控正单：这里兜一层，避免队列/快捷键绕过按钮的禁用。
+  if ((row?.balance_usd ?? 0) > 0) {
+    toast(
+      localize("Venta a crédito: cobre el saldo pendiente antes de facturar."),
+      "error",
+    );
+    return;
+  }
   selected.value = row;
   realConfirmed.value = false;
   consumidorConfirmed.value = false;
