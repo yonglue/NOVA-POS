@@ -147,6 +147,13 @@
                           {{ fmtOriginal(row) }}
                         </span>
                       </p>
+                      <p v-if="row.change_usd > 0" class="mt-1 text-accent">
+                        {{ $tv('Vuelto') }}:
+                        <span class="font-mono">−{{ fmt(row.change_usd) }}</span>
+                        <span class="text-muted">
+                          ({{ row.change_method === 'CASH_BS' ? $tv('Efectivo Bs.') : $tv('Efectivo $') }})
+                        </span>
+                      </p>
                     </div>
                     <div v-if="row.type === 'ORDER_REFUND'" class="text-secondary">
                       {{ $tv('Devuelto en efectivo') }}:

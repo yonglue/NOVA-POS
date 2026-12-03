@@ -68,6 +68,12 @@ class PaymentSplitItem(BaseModel):
     currency: Optional[str] = None
     reference_no: Optional[str] = ""
 
+class PaymentAllocationItem(BaseModel):
+    """手改的核销行：这笔钱具体冲哪张单、冲多少美元。"""
+    order_id: int
+    amount_usd: MoneyType
+
+
 class ClientPaymentPayload(BaseModel):
     client_id: Optional[int] = None
     client_name: str
@@ -81,6 +87,11 @@ class ClientPaymentPayload(BaseModel):
     # 还款汇率（手输）：收银员按这笔业务的实际成交价填（BCV 或黑市价）。
     # 填了就以它把收到的 Bs 折成美元冲欠款；不填才回落当日 BCV 并做新鲜度校验。
     bcv_rate: Optional[float] = None
+    # 手改核销：不传就按 FIFO 自动分配；传了就严格按这张表冲，剩下的是找零。
+    allocations: Optional[List[PaymentAllocationItem]] = None
+    # 多收部分当场退现的币种（CASH_USD / CASH_BS）。有找零就必须指定，
+    # 否则这笔现金在抽屉里无主，日结对不上。
+    change_method: Optional[str] = None
     # 幂等键：前端打开一次还款表单生成一次，重试复用
     request_id: Optional[str] = Field(default=None, max_length=64)
 

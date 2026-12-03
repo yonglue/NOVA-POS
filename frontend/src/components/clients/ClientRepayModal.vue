@@ -157,6 +157,79 @@
         </div>
       </div>
 
+      <!-- 冲抵预览：这笔钱落到哪几张单上，默认 FIFO，可逐行手改 -->
+      <div class="overflow-hidden rounded-lg border border-line">
+        <div class="flex items-center justify-between gap-2 border-b border-line bg-surface-raised px-3 py-2">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">
+            {{ $tv('Aplicación a facturas') }}
+          </span>
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-[11px] font-semibold tabular-nums text-muted">
+              {{ formatMoney(allocTotal) }} / {{ formatMoney(receivableUsd) }}
+            </span>
+            <button
+              v-if="allocRows.length"
+              type="button"
+              class="rounded-md border border-line px-2 py-0.5 text-[10px] font-bold text-muted transition-colors hover:border-accent hover:text-accent"
+              @click="autoAllocate"
+            >FIFO</button>
+          </div>
+        </div>
+        <div v-if="openOrdersLoading && !allocRows.length" class="px-3 py-3 text-xs text-muted">
+          {{ $tv('Cargando') }}…
+        </div>
+        <div v-else-if="!allocRows.length" class="px-3 py-3 text-xs text-muted">
+          {{ $tv('Sin facturas pendientes: el cobro se aplica al saldo del cliente.') }}
+        </div>
+        <ul v-else class="max-h-52 divide-y divide-line overflow-y-auto">
+          <li
+            v-for="(row, index) in allocRows"
+            :key="row.order_id"
+            class="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-2 px-3 py-1.5"
+          >
+            <div class="min-w-0">
+              <p class="truncate font-mono text-xs font-semibold text-primary">{{ row.order_no }}</p>
+              <p class="truncate text-[10px] tabular-nums text-muted">
+                {{ $tv('Saldo') }} {{ formatMoney(row.unpaid_usd) }}
+                <span v-if="row.due_date"> · {{ row.due_date }}</span>
+              </p>
+            </div>
+            <BaseInput
+              v-model.number="row.amount"
+              type="number"
+              step="0.01"
+              min="0"
+              :max="row.unpaid_usd"
+              :data-testid="`input-alloc-${index}`"
+              class="font-mono !text-sm font-bold tabular-nums"
+              @change="clampRow(row)"
+            />
+          </li>
+        </ul>
+      </div>
+
+      <!-- 多收当场退现：这笔钱不进欠款，从钱箱原样退给客户 -->
+      <div
+        v-if="allocRows.length && changeUsd > 0.005"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2"
+      >
+        <div class="min-w-0">
+          <p class="text-[11px] font-bold text-accent">{{ $tv('Vuelto') }}</p>
+          <p class="font-mono text-sm font-bold tabular-nums text-accent">
+            {{ formatMoney(changeUsd) }}
+            <span v-if="changeMethod === 'CASH_BS'" class="text-[11px] font-medium">
+              ≈ {{ formatBsAmount(changeUsd * rateOf(form.bcv_rate)) }}
+            </span>
+          </p>
+        </div>
+        <AppSegmented
+          :model-value="changeMethod"
+          :items="changeItems"
+          class="shrink-0"
+          @update:model-value="changeMethod = $event"
+        />
+      </div>
+
       <!-- 汇率快捷值：开票价 / BCV / paralelo，点一下即用 -->
       <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
         <div class="grid gap-2 sm:grid-cols-3">
@@ -250,6 +323,9 @@ const props = defineProps({
   paraleloMeta: { type: Object, default: () => ({}) },
   // 从某张欠单发起收款时带进来：默认用该单开票汇率，并定向核销。
   targetOrder: { type: Object, default: null },
+  // 该客户的未付单据：用来做冲抵预览，收银员能看到这笔钱具体冲哪几张单。
+  openOrders: { type: Array, default: () => [] },
+  openOrdersLoading: Boolean,
   submitting: Boolean,
 });
 const emit = defineEmits(["close", "submit"]);
@@ -308,32 +384,6 @@ const form = ref({
 });
 
 const rateOf = (value) => Number(value) || 0;
-
-/** 打开时定默认值：按单来就带该单开票价，否则今天 BCV。 */
-watch(
-  () => props.visible,
-  (open) => {
-    if (!open) return;
-    const bcv = rateOf(props.bcvRate);
-    const orderRate = rateOf(props.targetOrder?.bcv_rate);
-    const rate = orderRate > 0 ? orderRate : bcv;
-    const debt = Number(props.client?.debt) || 0;
-    const orderUnpaid = Number(props.targetOrder?.unpaid_usd) || 0;
-    const baseUsd = orderUnpaid > 0 ? orderUnpaid : debt;
-    const useBs = rate > 0 && (orderRate > 0 || props.bcvRateMeta?.stale !== true);
-    form.value = {
-      mode: "single",
-      amount_paid: useBs ? Math.round(baseUsd * rate * 100) / 100 : baseUsd,
-      currency: useBs ? "BS" : "USD",
-      payment_method: useBs ? "Cash_BS" : "Cash_USD",
-      reference_no: "",
-      notes: "",
-      bcv_rate: rate,
-      rows: [newRow("CASH_BS", useBs ? Math.round(baseUsd * rate * 100) / 100 : 0)],
-    };
-  },
-  { immediate: true },
-);
 
 const rateOptions = computed(() => {
   const options = [];
@@ -407,7 +457,88 @@ const preview = computed(() => {
     usd = isUsd ? amount : rate > 0 ? amount / rate : 0;
   }
   const debt = Number(props.client?.debt) || 0;
-  return { usd, remaining: Math.max(0, Math.round((debt - usd) * 100) / 100) };
+  // 余额只减真正冲掉的部分：多收退回去的钱不进账。
+  // 有单据时看分配表；没单据（期初欠款）才是收到多少冲多少。
+  const applied = allocRows.value.length
+    ? allocRows.value.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
+    : Math.min(usd, debt);
+  return {
+    usd,
+    remaining: Math.max(0, Math.round((debt - applied) * 100) / 100),
+  };
+});
+
+/* ==================== 冲抵预览 ==================== */
+const receivableUsd = computed(
+  () => Math.round((Number(preview.value.usd) || 0) * 100) / 100,
+);
+const allocRows = ref([]);
+const changeMethod = ref("CASH_USD");
+const changeItems = [
+  { value: "CASH_USD", label: "Efectivo $" },
+  { value: "CASH_BS", label: "Efectivo Bs." },
+];
+
+const allocTotal = computed(
+  () => Math.round(allocRows.value.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) * 100) / 100,
+);
+const changeUsd = computed(
+  () => Math.max(0, Math.round((receivableUsd.value - allocTotal.value) * 100) / 100),
+);
+
+/** 按 FIFO 重排：先冲最早到期的单，冲不下的就是找零。 */
+const autoAllocate = () => {
+  let left = receivableUsd.value;
+  for (const row of allocRows.value) {
+    const take = left > 0 ? Math.min(left, row.unpaid_usd) : 0;
+    row.amount = Math.round(take * 100) / 100;
+    left = Math.round((left - row.amount) * 100) / 100;
+  }
+};
+
+/** 手改一行：不能超该单余额，也不能把总额顶过收到的钱。 */
+const clampRow = (row) => {
+  let amount = Math.round((Number(row.amount) || 0) * 100) / 100;
+  amount = Math.max(0, Math.min(amount, row.unpaid_usd));
+  const others = allocRows.value.reduce(
+    (sum, item) => sum + (item === row ? 0 : Number(item.amount) || 0),
+    0,
+  );
+  const maxThis = Math.max(0, Math.round((receivableUsd.value - others) * 100) / 100);
+  row.amount = Math.min(amount, maxThis);
+};
+
+const loadAllocRows = () => {
+  const orders = Array.isArray(props.openOrders) ? props.openOrders : [];
+  const targetId = props.targetOrder?.id;
+  // 从某张单发起收款时，这张单排最前，和按单收款的语义一致。
+  const ordered = [...orders].sort((a, b) => {
+    if (a.id === targetId) return -1;
+    if (b.id === targetId) return 1;
+    return 0;
+  });
+  allocRows.value = ordered.map((order) => ({
+    order_id: order.id,
+    order_no: order.order_no,
+    due_date: (order.due_date || order.date || "").slice(0, 10),
+    unpaid_usd: Math.round((Number(order.unpaid_usd) || 0) * 100) / 100,
+    amount: 0,
+  }));
+  autoAllocate();
+};
+
+// 未付单据是异步拉回来的：到了就重建，不能停在空表。
+watch(
+  () => props.openOrders,
+  () => {
+    if (props.visible) loadAllocRows();
+  },
+);
+
+// 收到多少变了就重排；手改过的会被覆盖，这是刻意的——
+// 金额一改，之前的分配比例已经没有意义了。
+watch(receivableUsd, () => {
+  if (props.visible) autoAllocate();
 });
 
 const splitHint = (row) => {
@@ -477,6 +608,34 @@ const onRateChange = () => {
   form.value.amount_paid = Math.round(baseUsd * rate * 100) / 100;
 };
 
+/** 打开时定默认值：按单来就带该单开票价，否则今天 BCV。 */
+watch(
+  () => props.visible,
+  (open) => {
+    if (!open) return;
+    const bcv = rateOf(props.bcvRate);
+    const orderRate = rateOf(props.targetOrder?.bcv_rate);
+    const rate = orderRate > 0 ? orderRate : bcv;
+    const debt = Number(props.client?.debt) || 0;
+    const orderUnpaid = Number(props.targetOrder?.unpaid_usd) || 0;
+    const baseUsd = orderUnpaid > 0 ? orderUnpaid : debt;
+    const useBs = rate > 0 && (orderRate > 0 || props.bcvRateMeta?.stale !== true);
+    form.value = {
+      mode: "single",
+      amount_paid: useBs ? Math.round(baseUsd * rate * 100) / 100 : baseUsd,
+      currency: useBs ? "BS" : "USD",
+      payment_method: useBs ? "Cash_BS" : "Cash_USD",
+      reference_no: "",
+      notes: "",
+      bcv_rate: rate,
+      rows: [newRow("CASH_BS", useBs ? Math.round(baseUsd * rate * 100) / 100 : 0)],
+    };
+    changeMethod.value = "CASH_USD";
+    loadAllocRows();
+  },
+  { immediate: true },
+);
+
 const submit = () => {
   const rate = Number(form.value.bcv_rate) || 0;
   const payload = {
@@ -487,6 +646,14 @@ const submit = () => {
     bcv_rate: rate || null,
   };
   if (props.targetOrder?.id) payload.target_order_id = props.targetOrder.id;
+
+  // 有未付单据就明确告诉后端「这笔钱冲哪几张」，剩下的才是找零。
+  if (allocRows.value.length) {
+    payload.allocations = allocRows.value
+      .filter((row) => Number(row.amount) > 0)
+      .map((row) => ({ order_id: row.order_id, amount_usd: Number(row.amount) }));
+    if (changeUsd.value > 0.005) payload.change_method = changeMethod.value;
+  }
 
   if (form.value.mode === "mixed") {
     const splits = form.value.rows

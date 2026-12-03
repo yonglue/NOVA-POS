@@ -239,6 +239,8 @@
       :paralelo-rate="paraleloRate"
       :paralelo-meta="paraleloMeta"
       :target-order="targetOrder"
+      :open-orders="openOrders"
+      :open-orders-loading="openOrdersLoading"
       :submitting="isRepaying"
       @close="repayVisible = false"
       @submit="submitRepayment"
@@ -579,8 +581,11 @@ const currentClient = ref(null);
 // 未付单据：收款时可从某一张单发起，带出它的开票汇率并定向核销。
 const openOrders = ref([]);
 const openOrdersLoading = ref(false);
+// 当前 openOrders 属于哪个客户：从列表直接点「Cobrar」时可能还是上一个客户的单。
+const openOrdersClientId = ref(null);
 
 const fetchOpenOrders = async (clientId) => {
+  openOrdersClientId.value = clientId;
   openOrders.value = [];
   openOrdersLoading.value = true;
   try {
@@ -601,6 +606,7 @@ const openDetail = (client) => {
   detailVisible.value = true;
   currentAging.value = null;
   openOrders.value = [];
+  openOrdersClientId.value = null;
   clientStatementData.value = null;
   if (client?.id) {
     fetchOpenOrders(client.id);
@@ -699,6 +705,8 @@ const openRepay = (client) => {
   targetOrder.value = null;
   repayVisible.value = true;
   refreshRates();
+  // 收款弹窗要显示冲抵预览，先确保这个客户的未付单已加载。
+  if (client?.id && openOrdersClientId.value !== client.id) fetchOpenOrders(client.id);
 };
 
 const openRepayForOrder = (order) => {
@@ -706,6 +714,8 @@ const openRepayForOrder = (order) => {
   targetOrder.value = { ...order };
   repayVisible.value = true;
   refreshRates();
+  const clientId = currentClient.value?.id;
+  if (clientId && openOrdersClientId.value !== clientId) fetchOpenOrders(clientId);
 };
 
 const submitRepayment = async (payload) => {

@@ -190,6 +190,10 @@ class ClientPaymentRecord(SQLModel, table=True):
     original_currency: str = Field(default="USD", max_length=10)
     original_amount: float = Field(default=0.0)
     payment_splits: Optional[str] = Field(default=None, sa_column=Column(Text))
+    # 多收当场退现：实收金额里没有冲抵任何单据的那部分，按指定币种从钱箱退给客户。
+    # 约束 amount_usd = Σ核销 + change_usd，否则抽屉和欠款两头都对不上。
+    change_usd: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    change_method: str = Field(default="", max_length=20)
     timestamp: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         index=True,

@@ -27,6 +27,7 @@ from app.database import get_session
 from app.services.search import search_clauses
 from app.deps import Actor, get_current_actor, RequirePermission, RequireAnyPermission, has_permission
 from app.models import (
+    CashMovement,
     Client,
     ClientPaymentRecord,
     ClientPaymentAllocation,
@@ -431,7 +432,9 @@ def list_client_movements(
             "reference": payment.reference_no or f"PAY-{payment.id}",
             "payment_id": payment.id,
             "amount_usd": round(payment.amount_usd, 2),
-            "balance_change_usd": -round(payment.amount_usd, 2),
+            "change_usd": round(float(payment.change_usd or 0), 2),
+            "change_method": payment.change_method or "",
+            "balance_change_usd": -round(payment.amount_usd - float(payment.change_usd or 0), 2),
             "bcv_rate": payment.bcv_rate,
             "original_currency": payment.original_currency,
             "original_amount": payment.original_amount,
@@ -641,6 +644,14 @@ def client_repayment(
         if amount_usd_eq < Decimal("0.01"):
             raise HTTPException(status_code=400, detail=t("REPAYMENT_AMOUNT_POSITIVE"))
 
+        # 手改核销：前端把「这一笔钱冲哪几张单、各冲多少」整表传上来，
+        # 后端只做校验，不再自作主张改顺序。
+        manual_allocs = (
+            [item.model_dump() for item in payload.allocations]
+            if payload.allocations
+            else None
+        )
+
         # Claim the unique request ID before changing debt so concurrent retries
         # cannot both apply the same payment.
         # 还款必须落到当班钱箱：没开班就自动开（与 POS 同口径），否则日结只能
@@ -663,20 +674,78 @@ def client_repayment(
         session.add(payment_record)
         session.flush()
 
-        # 3. 原子扣减欠款
-        client_repay_service.deduct_debt_atomic(session, client, amount_usd_eq)
-
-        # 4. FIFO 核销订单
-        client_repay_service.allocate_payment_to_orders(
+        # 3. 核销订单：FIFO 自动，或按收银员手改的分配表
+        applied_usd = client_repay_service.allocate_payment_to_orders(
             session, client, amount_usd_eq, payload.target_order_id,
             payment_record=payment_record,
+            manual_allocations=manual_allocs,
         )
+
+        # 期初欠款（建账时直接录的 debt，没有对应单据）没有可核销的订单，
+        # 这类还款只能直接冲客户级欠款；只要不超额就不算多收。
+        if (
+            applied_usd <= Decimal("0.00")
+            and manual_allocs is None
+            and amount_usd_eq <= Decimal(str(client.debt))
+        ):
+            applied_usd = amount_usd_eq
+
+        # 4. 没冲掉的部分当场退现：钱进了抽屉又出去，两边都得留痕。
+        change_usd = amount_usd_eq - applied_usd
+        if change_usd < Decimal("0.00"):
+            change_usd = Decimal("0.00")
+        change_method = ""
+        if change_usd > Decimal("0.005"):
+            change_method = (payload.change_method or "").strip().upper()
+            if change_method not in ("CASH_USD", "CASH_BS"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Sobran "
+                        f"${change_usd.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)} "
+                        "sin aplicar a ninguna factura: indique si el vuelto se entrega "
+                        "en efectivo USD o en bolívares."
+                    ),
+                )
+        else:
+            change_usd = Decimal("0.00")
+
+        payment_record.change_usd = float(change_usd)
+        payment_record.change_method = change_method
+        session.add(payment_record)
+
+        if change_usd > Decimal("0.00") and shift is not None:
+            if change_method == "CASH_BS":
+                change_amount = (change_usd * Decimal(str(bcv_rate))).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                change_currency = "BS"
+            else:
+                change_amount = change_usd.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                change_currency = "USD"
+            session.add(CashMovement(
+                shift_id=shift.id,
+                movement_type="CASH_OUT",
+                amount=float(change_amount),
+                currency=change_currency,
+                exchange_rate=float(bcv_rate),
+                reference=f"VUELTO PAGO {payment_record.id}",
+                notes=f"Vuelto a {client.name} por pago con excedente",
+                created_by=actor.username,
+            ))
+
+        # 5. 原子扣减欠款：只扣真正冲掉的金额，找零不算还款
+        if applied_usd > Decimal("0.00"):
+            client_repay_service.deduct_debt_atomic(session, client, applied_usd)
 
         session.flush()
         session.refresh(client)
         result = {
             "status": "success",
             "amount_usd_equivalent": float(amount_usd_eq),
+            "applied_usd": float(applied_usd),
+            "change_usd": float(change_usd),
+            "change_method": change_method,
             "remaining_debt": client.debt,
             "bcv_rate": float(bcv_rate),
         }
@@ -964,13 +1033,16 @@ def get_client_statement_data(
             "type": "CLIENT_REPAYMENT",
             "reference": payment.reference_no or f"PAY-{payment.id}",
             "amount_usd": round(payment.amount_usd, 2),
+            "change_usd": round(float(payment.change_usd or 0), 2),
+            "change_method": payment.change_method or "",
             "payment_method": payment.payment_method,
             "notes": payment.notes,
             # 这笔还款实际使用的汇率（手输 BCV 或黑市价），供对账单核对。
             "bcv_rate": payment.bcv_rate,
             "original_currency": payment.original_currency,
             "original_amount": payment.original_amount,
-            "balance_change_usd": -round(payment.amount_usd, 2),
+            # 找零没有冲欠款：余额只减实收净额。
+            "balance_change_usd": -round(payment.amount_usd - float(payment.change_usd or 0), 2),
             "_sort_timestamp": timestamp,
             "_sort_order": 2,
         })

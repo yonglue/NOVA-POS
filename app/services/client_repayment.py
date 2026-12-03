@@ -92,8 +92,13 @@ def allocate_payment_to_orders(
     amount_usd_eq: Decimal,
     target_order_id: Optional[int],
     payment_record: Optional[ClientPaymentRecord] = None,
-) -> None:
-    """FIFO 与 定向核销：将金额分配到未付清的订单上，并写入核销明细账。"""
+    manual_allocations: Optional[list] = None,
+) -> Decimal:
+    """将金额分配到未付清的订单上，并写入核销明细账。
+
+    manual_allocations 为空时按 FIFO 自动冲；给了就严格按给定行冲，
+    返回实际核销掉的美元合计——超出部分由调用方作为找零退给客户。
+    """
     remaining_pay = amount_usd_eq
 
     # 固定按订单 ID 顺序加锁，避免不同 target_order_id 的并发回款互相死锁；
@@ -123,41 +128,90 @@ def allocate_payment_to_orders(
                 record.reversed_debt_usd or 0
             )
 
-    # 分配金额
-    for o in unpaid_orders:
-        if remaining_pay <= Decimal("0.00"): 
-            break
-        
-        o_total = Decimal(str(o.total_usd))
-        o_paid = Decimal(str(o.paid_amount_usd))
-        refunded_debt = Decimal(str(refund_debt.get(o.id, 0.0)))
-        unpaid_amt = o_total - o_paid - refunded_debt
+    def _unpaid_of(order: Order) -> Decimal:
+        return (
+            Decimal(str(order.total_usd))
+            - Decimal(str(order.paid_amount_usd))
+            - Decimal(str(refund_debt.get(order.id, 0.0)))
+        )
 
-        if unpaid_amt <= Decimal("0.00"):
-            continue
-
-        pay_for_this = min(remaining_pay, unpaid_amt)
-        o.paid_amount_usd = float(o_paid + pay_for_this)
-        # paid_at_sale_usd remains the immutable amount collected at checkout.
-
-        if o_paid + pay_for_this + refunded_debt >= o_total - Decimal("0.01"):
-            o.payment_status = "PAID"
-            o.paid_amount_usd = float(o_total - refunded_debt)
+    def _apply(order: Order, amount: Decimal, allocation_type: str) -> None:
+        o_total = Decimal(str(order.total_usd))
+        o_paid = Decimal(str(order.paid_amount_usd))
+        refunded = Decimal(str(refund_debt.get(order.id, 0.0)))
+        order.paid_amount_usd = float(o_paid + amount)
+        if o_paid + amount + refunded >= o_total - Decimal("0.01"):
+            order.payment_status = "PAID"
+            order.paid_amount_usd = float(o_total - refunded)
         else:
-            o.payment_status = "PARTIAL"
-            
-        remaining_pay -= pay_for_this
-        session.add(o)
-
+            order.payment_status = "PARTIAL"
+        session.add(order)
         if payment_record is not None:
             session.add(ClientPaymentAllocation(
                 payment_id=payment_record.id,
-                order_id=o.id,
-                amount_usd=float(pay_for_this),
+                order_id=order.id,
+                amount_usd=float(amount),
                 effective_date=utc_to_ve_date(payment_record.timestamp),
-                allocation_type="TARGET" if target_order_id == o.id else "FIFO",
+                allocation_type=allocation_type,
                 reconstructed=False,
             ))
+
+    applied = Decimal("0.00")
+
+    # ── 手改核销：收银员指定的行必须原样落账，不做任何自动补位 ──
+    if manual_allocations is not None:
+        by_id = {o.id: o for o in unpaid_orders}
+        seen = set()
+        for item in manual_allocations:
+            order_id = int(item["order_id"])
+            amount = Decimal(str(item["amount_usd"]))
+            if amount <= Decimal("0.00"):
+                continue
+            if order_id in seen:
+                raise HTTPException(
+                    status_code=400,
+                    detail="La misma factura aparece dos veces en las aplicaciones.",
+                )
+            seen.add(order_id)
+            order = by_id.get(order_id)
+            if order is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Solo se puede aplicar a facturas pendientes de este cliente.",
+                )
+            unpaid_amt = _unpaid_of(order)
+            if unpaid_amt <= Decimal("0.00"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"La factura {order.order_no} ya no tiene saldo pendiente.",
+                )
+            if amount - unpaid_amt > Decimal("0.005"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"El monto aplicado a {order.order_no} supera su saldo pendiente.",
+                )
+            _apply(order, amount, "MANUAL")
+            applied += amount
+        if applied - amount_usd_eq > Decimal("0.005"):
+            raise HTTPException(
+                status_code=400,
+                detail="La suma de las aplicaciones supera el monto recibido.",
+            )
+        return applied
+
+    # ── FIFO 自动冲抵 ──
+    for o in unpaid_orders:
+        if remaining_pay <= Decimal("0.00"):
+            break
+        unpaid_amt = _unpaid_of(o)
+        if unpaid_amt <= Decimal("0.00"):
+            continue
+        pay_for_this = min(remaining_pay, unpaid_amt)
+        _apply(o, pay_for_this, "TARGET" if target_order_id == o.id else "FIFO")
+        remaining_pay -= pay_for_this
+        applied += pay_for_this
+
+    return applied
 
 
 def build_payment_record_and_log(
