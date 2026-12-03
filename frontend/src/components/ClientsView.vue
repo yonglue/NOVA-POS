@@ -365,7 +365,6 @@ const tExt = computed(() =>
     mayorista: "Mayorista",
     searchPlaceholder: "Buscar cliente / teléfono...",
     portfolioTitle: "Antigüedad de Cartera",
-    portfolioHint: "Saldos pendientes a la fecha de corte",
     portfolioTotal: "Total Pendiente",
     portfolioCurrent: "Por Vencer",
     portfolio1to30: "1-30 Días",
