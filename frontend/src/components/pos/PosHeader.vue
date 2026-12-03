@@ -306,7 +306,7 @@ defineEmits([
       <button
         type="button"
         data-testid="pos-client-btn"
-        class="group relative flex h-10 w-[200px] min-[1360px]:w-[228px] max-w-[26vw] shrink-0 items-center gap-2 rounded-lg border pl-2.5 pr-7 text-left transition-colors"
+        class="group relative flex h-10 w-auto min-w-[176px] max-w-[240px] min-[1600px]:max-w-[340px] shrink-0 items-center gap-2 rounded-lg border pl-2.5 pr-7 text-left transition-colors"
         :class="
           quoteClientName
             ? 'border-accent/35 bg-accent/5 hover:bg-accent/10'
