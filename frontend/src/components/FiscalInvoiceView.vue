@@ -201,13 +201,13 @@
       </BaseTable>
 
 
-      <!-- Cierre fiscal: Reporte X (lectura) y Reporte Z (cierre del día) -->
+      <!-- Reportes fiscales: X (lectura, no cierra) y Z (cierre del día) -->
       <div v-else class="space-y-4 px-4 py-4">
         <div class="grid gap-3 md:grid-cols-2">
           <div class="rounded-xl border border-line bg-surface-raised p-4">
-            <p class="text-sm font-black text-primary">{{ $tv("Reporte X") }}</p>
+            <p class="text-sm font-black text-primary">{{ $tv("Reporte X · Lectura") }}</p>
             <p class="mt-1 text-xs leading-relaxed text-muted">
-              {{ $tv("Foto de los acumulados del día. No cierra nada y se puede repetir cuantas veces haga falta.") }}
+              {{ $tv("Imprime el acumulado del día sin cerrar nada. Se puede repetir las veces que haga falta.") }}
             </p>
             <AppButton
               class="mt-3 w-full"
@@ -221,9 +221,9 @@
             </AppButton>
           </div>
           <div class="rounded-xl border border-danger/30 bg-danger/5 p-4">
-            <p class="text-sm font-black text-danger">{{ $tv("Reporte Z") }}</p>
+            <p class="text-sm font-black text-danger">{{ $tv("Reporte Z · Cierre del día") }}</p>
             <p class="mt-1 text-xs leading-relaxed text-muted">
-              {{ $tv("Cierra el día fiscal de la máquina y reinicia los acumulados. Se hace una sola vez al día, al final.") }}
+              {{ $tv("Cierra el día fiscal y reinicia los acumulados en la máquina. Requiere PIN y no se puede deshacer: solo una vez al día, al final.") }}
             </p>
             <AppButton
               class="mt-3 w-full"
@@ -233,7 +233,7 @@
               :disabled="!canPrintReports"
               @click="openReport('Z')"
             >
-              {{ $tv("Cerrar con Reporte Z") }}
+              {{ $tv("Imprimir y cerrar el día") }}
             </AppButton>
           </div>
         </div>

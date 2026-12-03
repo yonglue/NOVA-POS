@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（Facturación 税费报表卡文案统一）
+- **X 卡**：标题改「Reporte X · Lectura」，说明改「Imprime el acumulado del día sin cerrar nada. Se puede repetir las veces que haga falta.」，按钮 `Imprimir Reporte X` 大小写统一。
+- **Z 卡**：标题改「Reporte Z · Cierre del día」，说明补「Requiere PIN y no se puede deshacer」，按钮由 `Cerrar con Reporte Z` 改为 `Imprimir y cerrar el día`，与弹层按钮一致。
+- **词条**：`locales/phrasebook.js` 补 4 条中西英词条。
+- **测试**：`pos-shortcuts` 16 条、`pos-quote` 2 条、构建与 `ui:check` 通过。
+
 ## 2026-12-03（移除后台终端的 X 报告按钮）
 - **移除**：Sistema → Terminal fiscal 的「Reporte X」按钮及 `printFiscalXReport`，该项原本错放在「Reimpresión de documentos」重印卡里。
 - **原因**：X 报告统一由 Facturación 页面的 Cierre fiscal 区块出具（走 `/api/fiscal/reports/print`，写报告事件、Z 带编号）；后台那条走终端级 `/report-x`，无事件记录。
