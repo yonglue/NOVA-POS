@@ -9,6 +9,18 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（客户页 UI 对齐 T1–T7）
+- **T1 i18n**：`e3022f6` 客户列表三个行内 tooltip（`Cobrar` / `Estado de cuenta` / `Eliminar`）与 `ClientFormModal` 的 `Tienda` 标签改走 `$tv()`，回收上一轮遗留的硬编码西语。
+- **T2 表格**：`e46fa88` `ClientsView` 去掉 `border-0 shadow-none rounded-none flex-1` 抵消类改 `embedded`，`min-w-full table-fixed` 改 `min-w-[900px]`；`clientColumns` 客户名移到首列（24%）承载 `sticky-first-column`，编码退到第二列，列宽合计 100%。
+- **T3 对账单**：`016c81a` / `167d5ae` `ClientStatementModal` 自写 `fixed z-[100]` + 全局 `keydown` 外壳改 `BaseModal size="3xl"`，Esc 交由 Reka 分层；退款/差额状态色改 `danger` token；补 `DialogTitle` 消除可访问性警告。新增“工作台内对账单按两次 Esc”回归用例。
+- **T4 死文件**：`e2c56da` 删除 `clients/ClientDetailModal.vue`（235 行，零引用，已被 `ClientWorkspace` 取代），同步把 `docs/fiscal/pendientes-proxima-version.md` 中提及它的那一行改为“已并入 ClientWorkspace”。
+- **T5 行操作**：`ea853cd` 收款/对账单/删除三个按钮由 `AppButton ghost icon-only` 换 `ui/ActionButton`，与供应商、商品、费用、采购页一致，权限条件与点击目标不变。
+- **T6 收款渠道**：`4b93844` `ClientRepayModal` 建单一 `CHANNELS`，单笔与混合两个列表同源派生并过 `normalizeChannel()`，出站统一 `CASH_USD / CASH_BS / PAGO_MOVIL / CARD_POS / TRANSFER_BS / ZELLE`；后端与日结未改。
+- **T7 选择态**：`afa3b76` `watch(activeSection)` 清空 `selectedIds`，批量删除按钮显示真实条数；e2e 覆盖勾选 5 → 取消 2 → 显示 3、切页签清零、全选删除后清空。
+- **验证**：`npm run build` 通过；`npm run ui:check` 退出码 1，仅剩既有基线 `PartLabelModal.vue` 的 2 处 `bg-white`；客户相关 Playwright 4 条通过，T3 Escape 用例单独复跑通过；未跑 `pytest`（本轮未动后端）。视觉核对：1024px 横向滚动后首列客户名仍固定、欠款与操作可见，1440px 无溢出。
+- **口径修正**：`<1024px` 全站切 `MobileLayout`，不渲染桌面表格，因此“768px 桌面表格横向滚动”这条验收不适用，不再作为交付条件。
+- **待办**：`ClientStatementModal.vue` 的 `bg-danger/15 text-danger  `、`text-danger ` 等类名尾部有多余空格（`:56`、`:140`、`:213`），下次碰该文件时清理；历史收款记录的 `payment_method` 仍是 `Cash_USD` / `Zelle` 两套旧值，因日结 `add_to_channel()` 先 `.upper()` 再子串匹配、报表也未按 `payment_method` 精确分组，金额无影响；若要做分渠道报表，需先做一次历史归一（后端改动，另开任务）。
+
 ## 2026-12-03（界面西语全量校准与客户页合并）
 - **西语（es-VE）口径**：`phrasebook.js` 392 条句首大小写归一（`Detalle de productos`、`Ganancia bruta`）、16 条 `tuteo` 改 `usted`（`Escanee` / `Indique` / `Suba` / `Complete`），筛选用 `cajero` 而非 `operador`，`conteo` 替代 `contado`；`Superadministrador` 显示改 `Super usuario` 解决顶栏截断。
 - **本地化缺陷**：报表成本加成率与 `pct()` 改走 `formatPercent`（西语 `0,0%`）；报表更新时间、审计时间、收银关账时间改按语言 `toLocale*` 显示，审计时间列拆日期 + 时分两行；收银关账与 POS 班次右栏改裸数字，去掉重复 `Bs.`；`TrendChart` y 轴刻度走 `formatNumber`。

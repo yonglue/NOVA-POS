@@ -117,6 +117,8 @@
 ## 6. 表格与分页
 
 - 统一 `BaseTable`；列定义里 `headerClass` / `cellClass`
+- 嵌在已有一层卡片里的表格用 `embedded`（自动关掉自身边框/圆角/阴影），不要手写 `border-0 shadow-none rounded-none flex-1` 抵消类
+- `sticky-first-column` 固定的是第一列：第一列必须是身份列（客户名 / 商品名 / 供应商名），编码列放第二列；不要靠 `table-fixed` 挤压列宽，用 `min-width="min-w-[900px]"` 让窄屏横向滚动
 - 数字列右对齐、等宽字体、`tabular-nums`
 - 操作列固定在右侧，图标按钮加 `aria-label`
 - 分页请求用 `page` / `page_size` / `q`；不要前端全量过滤大表
@@ -149,6 +151,7 @@
 - 编辑商品：库存只读，调整走“库存变动”/盘点，不直接改 `Product.stock`
 - 负库存、负价格、低于成本价都必须由后端拒绝；前端只做提示
 - 收款四渠道：`cardPos`、`pagoMovil`、`cashBs`、`cashUsd`
+- 渠道字符串（`payment_method` 与 `splits[].method`）只有一套规范值：`CASH_USD` / `CASH_BS` / `PAGO_MOVIL` / `CARD_POS` / `TRANSFER_BS` / `ZELLE`；单笔与混合支付必须同源，经 `ClientRepayModal` 的 `normalizeChannel()` 出站。币种由 `currency` 字段表达，不靠 method 后缀区分
 - 金额变化默认把整单写入 `cardPos`，用户可再拆分
 - 赊账必须有客户；额度/到期日由后端校验和计算
 
