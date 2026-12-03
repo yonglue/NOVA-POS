@@ -809,3 +809,13 @@ html.view-transition-active body {
   cursor: not-allowed !important;
   filter: grayscale(0.15);
 }
+
+/* 收银台（Detal / Mayor / 开票）：压掉大面积纯白，降低屏幕刺眼感。
+   只在其根容器加 .pos-soft，覆盖局部令牌，不影响全站其他页面。 */
+html:not(.dark) .pos-soft {
+  --color-surface: #f1f5fa;
+  --color-surface-raised: #e8eef6;
+  --color-surface-muted: #dde6f1;
+  --color-line: #cfdae7;
+  --color-line-strong: #b0bfd1;
+}

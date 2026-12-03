@@ -116,8 +116,12 @@ defineEmits([
       </div>
       <span
         v-if="allowModeSwitch"
-        class="hidden md:inline-flex h-5 shrink-0 items-center rounded border border-line bg-surface-raised px-1.5 font-mono text-[9px] font-black leading-none text-muted"
-      >Ctrl + M</span>
+        class="hidden md:inline-flex shrink-0 items-center gap-1"
+        :title="$tv('Cambiar de modo (Ctrl+M)')"
+      >
+        <kbd class="pos-keycap inline-flex h-[18px] items-center rounded border border-line bg-surface px-1.5 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">Ctrl</kbd>
+        <kbd class="pos-keycap inline-flex h-[18px] items-center rounded border border-line bg-surface px-1.5 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">M</kbd>
+      </span>
 
       <!-- 旧静态徽标：Facturación 不再显示左上角 FISCAL 标识 -->
       <div
@@ -314,7 +318,7 @@ defineEmits([
             <span class="truncate">
               {{ quoteClientName ? (selectedClientDetails?.store_name || $tv(quoteClientName)) : (mode === 'pos' ? $tv('Cliente general') : $tv('Seleccionar cliente')) }}
             </span>
-            <span class="pos-keycap shrink-0 rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F3</span>
+            <span class="pos-keycap shrink-0 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F3</span>
           </span>
           <span class="mt-0.5 flex items-center gap-1.5 truncate text-[9px] font-bold text-muted">
             <span v-if="selectedClientDetails?.rif_or_cedula" class="truncate font-mono">

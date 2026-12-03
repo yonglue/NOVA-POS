@@ -8,7 +8,7 @@
     body-class="p-0 overflow-hidden"
     @update:visible="$emit('update:visible', $event)"
   >
-    <div class="flex h-full min-h-0 flex-col gap-5 overflow-y-auto p-5">
+    <div ref="listRef" class="flex h-full min-h-0 flex-col gap-5 overflow-y-auto p-5">
       <!-- 汇总 -->
       <div class="grid grid-cols-3 gap-3">
         <div class="rounded-xl border border-line bg-surface-raised p-4">
@@ -41,9 +41,13 @@
 
       <div v-else class="flex flex-col gap-2">
         <div
-          v-for="row in summary.clients"
+          v-for="(row, index) in summary.clients"
           :key="row.client_id || row.client_name"
-          class="rounded-xl border border-danger/30 bg-danger/5 overflow-hidden"
+          :data-active="activeIndex === index"
+          :class="[
+            'rounded-xl border bg-danger/5 overflow-hidden',
+            activeIndex === index ? 'border-danger ring-1 ring-danger/40' : 'border-danger/30',
+          ]"
         >
           <div class="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer" @click="toggle(row)">
             <div class="min-w-0">
@@ -107,6 +111,7 @@
     </div>
 
     <template #footer>
+      <span class="text-[11px] text-muted font-bold mr-auto">{{ $tv("↑↓ elegir · Enter ver facturas") }}</span>
       <AppButton variant="secondary" size="lg" @click="$emit('update:visible', false)">
         {{ $tv("Cerrar") }}
       </AppButton>
@@ -122,6 +127,7 @@ import AppButton from "../ui/AppButton.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import { formatMoney } from "../../utils/money";
 import { localize } from "../../composables/useI18n";
+import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
 const props = defineProps({
   visible: Boolean,
@@ -148,6 +154,14 @@ watch(
     expanded.value = new Set(rows.length && rows[0] ? [rows[0].client_id || rows[0].client_name] : []);
   },
 );
+
+// 与 Pendientes 同口径：↑↓ 选客户、Enter 展开/收起其逾期发票。
+const clientRows = computed(() => props.summary?.clients || []);
+const { activeIndex, listRef } = useListKeyboardNav({
+  isOpen: computed(() => props.visible),
+  rows: clientRows,
+  onEnter: (row) => toggle(row),
+});
 
 const moneyText = (value) => formatMoney(value || 0, { withSymbol: true });
 

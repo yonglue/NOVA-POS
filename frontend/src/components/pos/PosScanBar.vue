@@ -74,6 +74,7 @@
           v-for="(part, index) in results"
           :key="part.id ?? `${part.oem}-${index}`"
           type="button"
+          :data-active="index === activeIndex"
           class="flex w-full items-start justify-between gap-4 border-b border-line/40 px-3 py-2.5 text-left transition-colors last:border-b-0"
           :class="index === activeIndex ? 'bg-accent/10' : 'hover:bg-accent/5'"
           @mousedown.prevent
@@ -162,6 +163,18 @@ watch(results, () => {
   activeIndex.value = 0;
 });
 
+// 方向键移动时把高亮项滚进可视区，否则 8 条结果越界后看不出选中变化
+const scrollActiveIntoView = () => {
+  nextTick(() => {
+    dropdownRef.value
+      ?.querySelector('[data-active="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  });
+};
+watch(activeIndex, () => {
+  if (open.value) scrollActiveIntoView();
+});
+
 const updateDropdownPosition = () => {
   const rect = inputRef.value?.getBoundingClientRect?.();
   if (!rect) return;
@@ -223,10 +236,16 @@ const handleKeydown = (event) => {
       emit("move-selection", event.key === "ArrowUp" ? -1 : 1);
       return;
     }
-    if (!results.value.length) return;
+    if (!results.value.length) {
+      // 有残留字符但无匹配时，别把方向键吞掉，直接翻购物车
+      emit("move-selection", event.key === "ArrowUp" ? -1 : 1);
+      return;
+    }
+    open.value = true;
     const step = event.key === "ArrowDown" ? 1 : -1;
     activeIndex.value =
       (activeIndex.value + step + results.value.length) % results.value.length;
+    scrollActiveIntoView();
     return;
   }
 

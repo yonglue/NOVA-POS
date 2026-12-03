@@ -1,7 +1,7 @@
 <!-- src/components/PosView.vue -->
 <template>
   <div
-    class="fixed inset-0 bg-surface-raised z-40 flex flex-col overflow-hidden text-primary font-sans transition-all"
+    class="pos-soft fixed inset-0 bg-surface-raised z-40 flex flex-col overflow-hidden text-primary font-sans transition-all"
   >
     <!-- 正在出单的进度条遮罩层 -->
     <Teleport to="body">

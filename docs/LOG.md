@@ -9,6 +9,17 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（收银弹窗键盘化、Ctrl+M 键帽对、收银底降白）
+- **弹窗纯键盘**：新增 `useListKeyboardNav`（`imports` 于历史/报价/应收三个弹窗），口径对齐 Pendientes：↑↓ 循环选行并 `scrollIntoView`，Enter 触发主动作，F2 回到搜索框（搜索框内 ↑↓ 也翻列表）。
+  - 销售历史：Enter = Ver recibo / 热敏预览，行高亮 `ring-accent`，底栏显示「Encontrados N · ↑↓ elegir · Enter abrir · F2 buscar」。
+  - Cotizaciones：Enter = 打印当前报价。
+  - Cuentas por cobrar：Enter = 展开/收起该客户的逾期发票。
+- **扫码框上下键修复**：下拉结果高亮随 ↑↓ 滚动，不再越界后看不见；有残留字符但无匹配时，方向键归还购物车选行（原先方向键被吞）。
+- **Ctrl + M 改键帽对**：原来一整块 `Ctrl + M` 文本拆成两个 `kbd` 键帽，和 F1/F6/F8 同款边框+阴影。
+- **F3 提示对齐**：客户按钮里的 F3 由 `bg-surface-raised` 无阴影改为 `bg-surface` + `shadow-sm`，与绝对定位的 F 键帽一致。
+- **收银台降白**：POS 根容器加 `.pos-soft`，局部覆盖 `--color-surface*` / `--color-line*`（仅亮色），大面积白底改浅蓝灰 #f1f5fa、栏底 #e8eef6，弹窗与全站其他页面不受影响。
+- **测试**：`npm run build`、`ui:check` 通过；`pos-shortcuts` + `pos-quote` 23 条全绿；人工截图确认键盘高亮、键帽与底色。
+
 ## 2026-12-03（底栏 USD 副行放大、Facturar 按钮加高）
 - **USD 金额放大**：底栏 `Base Imponible / IVA / TOTAL` 下的美元副行从 11~12px 提到 14px，收银员不用凑近看汇率换算。
 - **按钮加高**：底栏高度 104 → 118px，`Facturar` 按钮随栏拉伸到约 100px，点击面积更大。

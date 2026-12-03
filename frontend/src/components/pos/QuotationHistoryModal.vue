@@ -18,6 +18,7 @@
         <div class="relative flex-1 min-w-[200px]">
           <Search class="absolute left-3.5 top-3 text-muted" :size="16" />
           <input
+            ref="searchInputRef"
             v-model="searchQuery"
             type="text"
             :placeholder="$tv('Buscar N° o cliente…')"
@@ -36,6 +37,7 @@
 
       <!-- 列表 -->
       <div
+        ref="listRef"
         class="flex-1 min-h-0 overflow-y-auto p-5 bg-surface/20 space-y-3 custom-scrollbar"
       >
         <div
@@ -73,9 +75,13 @@
 
         <template v-else>
           <div
-            v-for="q in filteredQuotations"
+            v-for="(q, index) in filteredQuotations"
             :key="q.id || q.quotation_no"
-            class="p-4 rounded-xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs bg-surface/90 border-line/80 hover:bg-surface"
+            :data-active="activeIndex === index"
+            :class="[
+              'p-4 rounded-xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs bg-surface/90 border-line/80 hover:bg-surface',
+              activeIndex === index ? 'border-accent bg-accent/5 ring-1 ring-accent/40' : '',
+            ]"
             data-testid="pos-quotation-row"
           >
           <!-- 左侧：单号 / 客户 / 日期 / 操作员 -->
@@ -153,6 +159,9 @@
         <span class="text-xs text-muted font-bold">
           {{ $tv("Encontrados") }}
           <strong class="text-primary">{{ filteredQuotations.length }}</strong>
+          <span class="hidden sm:inline-flex items-center gap-1 rounded-md border border-line bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-muted">
+            ↑↓ elegir · Enter imprimir · F2 buscar
+          </span>
           {{ filteredQuotations.length === 1 ? $tv("cotización") : $tv("cotizaciones") }}
         </span>
         <AppButton variant="secondary" size="md" :disabled="loading" @click="requestClose">{{ $tv("Cerrar") }}</AppButton>
@@ -175,6 +184,7 @@ import { localize } from "../../composables/useI18n";
 import { localeDateTime } from "../../utils/date";
 import { formatMoney } from "../../utils/money";
 import BaseDateRange from "../ui/BaseDateRange.vue";
+import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -186,6 +196,7 @@ const quotations = ref([]);
 const loading = ref(false);
 const error = ref("");
 const searchQuery = ref("");
+const searchInputRef = ref(null);
 
 const _VE_DATE = { timeZone: "America/Caracas" };
 const _todayVE = () => new Date().toLocaleDateString("en-CA", _VE_DATE);
@@ -249,6 +260,14 @@ const filteredQuotations = computed(() => {
   }
 
   return result;
+});
+
+// 与 Pendientes 同口径：↑↓ 选行、Enter 打印当前报价、F2 回搜索框。
+const { activeIndex, listRef } = useListKeyboardNav({
+  isOpen: computed(() => props.visible),
+  rows: filteredQuotations,
+  onEnter: (row) => emit("print", row),
+  searchRef: searchInputRef,
 });
 
 const requestClose = () => {

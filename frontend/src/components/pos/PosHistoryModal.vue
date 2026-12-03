@@ -19,6 +19,7 @@
         <div class="relative flex-1 min-w-[200px]">
           <Search class="absolute left-3.5 top-3 text-muted" :size="16" />
           <input
+            ref="searchInputRef"
             v-model="searchQuery"
             type="text"
             :placeholder="$tv('Buscar Nro. / Cliente...')"
@@ -45,16 +46,19 @@
 
       <!-- 列表区 -->
       <div
+        ref="listRef"
         class="min-h-0 flex-1 overflow-y-auto p-6 bg-surface/20 space-y-3"
       >
         <div
-          v-for="order in filteredOrders"
+          v-for="(order, index) in filteredOrders"
           :key="order.dbId"
+          :data-active="activeIndex === index"
           :class="[
             'p-4 rounded-xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs',
             order.status === 'REFUNDED'
               ? 'bg-surface-raised/50 border-line opacity-60'
               : 'bg-surface/90 border-line/80 hover:bg-surface',
+            activeIndex === index ? 'border-accent bg-accent/5 ring-1 ring-accent/40' : '',
           ]"
         >
           <!-- 左侧：订单基础信息 -->
@@ -223,11 +227,16 @@
     </div>
 
       <template #footer-meta>
-        <span class="text-xs text-muted font-bold"
-          >{{ $tv("Encontrados") }}
-          <strong class="text-primary">{{ filteredOrders.length }}</strong>
-          {{ $tv("pedidos") }}</span
-        >
+        <span class="flex items-center gap-3 text-xs text-muted font-bold">
+          <span>
+            {{ $tv("Encontrados") }}
+            <strong class="text-primary">{{ filteredOrders.length }}</strong>
+            {{ $tv("pedidos") }}
+          </span>
+          <span class="hidden sm:inline-flex items-center gap-1 rounded-md border border-line bg-surface-raised px-2 py-0.5 text-[10px] font-semibold text-muted">
+            ↑↓ elegir · Enter abrir · F2 buscar
+          </span>
+        </span>
       </template>
 
       <template #footer>
@@ -247,6 +256,7 @@ import AppSegmented from "../ui/AppSegmented.vue";
 import { useI18n, localize } from "../../composables/useI18n";
 import { formatMoney } from "../../utils/money";
 import ConfirmDialog from "../ConfirmDialog.vue";
+import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
 const statusSegments = computed(() => [
   { value: "ALL", label: localize("Todo") },
@@ -307,6 +317,7 @@ const _VE_DATE = { timeZone: "America/Caracas" };
 const _todayVE = () => new Date().toLocaleDateString("en-CA", _VE_DATE);
 const todayStr = _todayVE();
 const searchQuery = ref("");
+const searchInputRef = ref(null);
 
 // 退货确认状态
 
@@ -399,6 +410,19 @@ const filteredOrders = computed(() => {
   }
 
   return result;
+});
+
+// 弹窗键盘口径与 Pendientes 一致：↑↓ 选行、Enter 预览、F2 回搜索框。
+const previewOrder = (order) => {
+  if (!order) return;
+  if (isWholesale.value) emit("preview", order);
+  else emit("thermal-preview", order);
+};
+const { activeIndex, listRef } = useListKeyboardNav({
+  isOpen: computed(() => props.visible),
+  rows: filteredOrders,
+  onEnter: previewOrder,
+  searchRef: searchInputRef,
 });
 
 
