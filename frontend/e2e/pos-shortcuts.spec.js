@@ -43,10 +43,49 @@ test('F8 有货挂单、空车打开挂单池', async ({ page }) => {
   await expect(page.getByRole('dialog').first()).toBeVisible()
 })
 
-test('Detal 顶栏常驻逾期应收按钮（F7）', async ({ page }) => {
+test('F8 的键盘自动重复事件被忽略：不会重复挂单，也不会弹挂单池', async ({ page }) => {
+  await openPosWithOneLine(page)
+  const repeat = () =>
+    page.evaluate(() => {
+      for (let i = 0; i < 3; i += 1) {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'F8', repeat: true, bubbles: true, cancelable: true }),
+        )
+      }
+    })
+  const heldCount = () =>
+    page.evaluate(async () => {
+      const token =
+        localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || ''
+      const res = await fetch('/api/held-orders?sale_mode=detal', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await res.json().catch(() => null)
+      return Array.isArray(data) ? data.length : -1
+    })
+
+  const before = await heldCount()
+
+  // 只收到重复事件（相当于长按但第一次被吞掉）：车不能动，也不能开窗
+  await repeat()
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(1)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await heldCount()).toBe(before)
+
+  // 正常按下成功挂单后，重复事件不应把清空的车再当成「空车取单」
+  await page.keyboard.press('F8')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
+  await repeat()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await heldCount()).toBe(before + 1)
+})
+
+test('Detal 不再有逾期应收入口，F7 不响应', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
-  await expect(page.locator('[data-testid="pos-overdue-btn"]')).toBeVisible()
+  await expect(page.locator('[data-testid="pos-overdue-btn"]')).toHaveCount(0)
+  await page.keyboard.press('F7')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('F12 一键现金结账：刚好收齐、购物车清空', async ({ page }) => {
@@ -135,8 +174,8 @@ test('F8 空车必开挂单池窗口（含空态）', async ({ page }) => {
 test('快捷键提示常驻可见，不依赖鼠标悬停', async ({ page }) => {
   await openPosWithOneLine(page)
   const keycap = (k) => page.locator('.pos-keycap').filter({ hasText: new RegExp(`^${k}$`) })
-  // 外层：挂单/取单 F8、历史 F6、逾期 F7、帮助 F1、客户 F3、单价列头 F4
-  for (const k of ['F8', 'F6', 'F7', 'F1', 'F3', 'F4']) {
+  // 外层：挂单/取单 F8、历史 F6、帮助 F1、客户 F3、单价列头 F4（逾期 F7 只在 Mayor）
+  for (const k of ['F8', 'F6', 'F1', 'F3', 'F4']) {
     await expect(keycap(k).first()).toBeVisible()
   }
   await page.keyboard.press('F9')

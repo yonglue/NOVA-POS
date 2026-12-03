@@ -2966,6 +2966,8 @@ Object.assign(PHRASEBOOK, {
   "Tasa Bs/USD": { zh: "玻利瓦尔汇率", en: "Bs/USD rate" },
   "Tasa CNY/USD": { zh: "人民币汇率", en: "CNY/USD rate" },
   "Venta pausada. Puede recuperarla en Pendientes.": { zh: "已挂起，可在「待处理」里恢复。", en: "Sale parked. You can recover it under Pending.", es: "Venta pausada. Puede recuperarla en Pendientes." },
+  "No se pudo pausar la venta. Intente de nuevo.": { zh: "挂单失败，请重试。", en: "Could not park the sale. Please try again.", es: "No se pudo pausar la venta. Intente de nuevo." },
+  "Agregue productos antes de pausar la venta.": { zh: "请先添加商品再挂单。", en: "Add products before parking the sale.", es: "Agregue productos antes de pausar la venta." },
   "Venta recuperada.": { zh: "已恢复挂起单。", en: "Sale recovered." },
   "ventas": { zh: "笔销售", en: "sales" },
   "Ventas Netas": { zh: "净销售额", en: "Net sales", es: "Ventas netas" },

@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（Detal 下线 Vencidas，修 F8 长按误弹挂单池）
+- **Detal 去掉逾期入口**：`PosView` 的 `PosHeader` 传 `:showOverdue="false"` 并解绑 `@open-overdue`，顶栏不再有 Vencidas 按钮；`F7` 分支从 `handleGlobalKeydown` 删除（原先注释说「Detal 与 Mayor 一致」，实际 Mayor 走 `WholesaleOrderView` 自己的 F7/按钮）。Mayor 的逾期看板与 `PosReceivablesModal` 保留不动。
+- **F8 长按误弹窗**：根因是键盘自动重复——第一次 keydown 已把购物车清空，后续 `repeat` 的 keydown 落到「空车开池」分支，于是挂单成功却弹出 Pendientes 窗口，看起来像没挂上。现在 `handleGlobalKeydown` 对 `F\d+` 的 `e.repeat` 事件直接丢弃。
+- **F8 连按重复挂单**：新增 `isHoldingOrder` 在请求期间挡并发提交（改动前连按两次会向 `/api/held-orders` 发两个 POST，生成两张一样的挂单）。
+- **失败不再静默**：`holdCurrentOrder` 在 `!res.ok` 时弹新词条 `No se pudo pausar la venta. Intente de nuevo.`，`catch` 不再复用「请先添加商品」的文案。
+- **测试**：`e2e/pos-shortcuts.spec.js` 增至 17 条（Detal 逾期按钮 `toHaveCount(0)` + F7 不弹窗；F8 重复事件不挂单不弹窗、正常挂单后只有一条记录）；`pos-quote` 2 条、构建与 `ui:check` 通过。
+
 ## 2026-12-03（POS 去掉 Pausar 按钮，挂单池改名 Pendientes）
 - **移除 Pausar**：顶栏 `pos-hold-btn` 及 `hold-order` 事件、`PauseCircle` 图标、`hasItems` prop 一并清理。挂单动作仍由 `F8` 完成（有货挂单、空车开池），`/api/held-orders` 数据链路未动，故不影响任何既有挂单数据。
 - **改名**：挂单池按钮 `En espera` → `Pendientes`；弹窗标题 `Ventas pendientes`、空态 `No hay ventas pendientes`、搜索空态同步；挂单成功提示改为「Puede recuperarla en Pendientes」；替换确认语改为「se cargará la venta pendiente」。

@@ -92,7 +92,7 @@
       :historyLabel="historyLabel"
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
-      :showOverdue="true"
+      :showOverdue="false"
       :showHoldActions="canHoldOrders && !isFiscalCheckout"
       :showHistory="canViewSalesHistory"
       :showCashClose="canViewCashClose"
@@ -104,7 +104,6 @@
       @switch-mode="requestSwitchSaleMode"
       @open-history="handleHistoryClick"
       @open-fiscal-queue="$emit('open-fiscal-queue')"
-      @open-overdue="openOverdueModal"
       @open-shift="openShiftReportModal"
       @open-help="helpModalVisible = true"
       @confirm-exit="confirmExitPos"
@@ -770,6 +769,7 @@ const tExt = computed(() => {
     toastStockError: "No hay stock suficiente.",
     toastHoldSuccess: "Venta pausada. Puede recuperarla en Pendientes.",
     toastHoldEmpty: "Agregue productos antes de pausar la venta.",
+    toastHoldError: "No se pudo pausar la venta. Intente de nuevo.",
     toastRecallSuccess: "Venta recuperada.",
     toastRecallError: "No se pudo recuperar la venta.",
     toastCheckoutSuccess: "Factura emitida N°",
@@ -1905,11 +1905,17 @@ const deleteLastItem = () => {
   if (props.cartItems.length > 0) props.cartItems.pop();
 };
 
+const isHoldingOrder = ref(false);
+
 const holdCurrentOrder = async () => {
   if (props.cartItems.length === 0) {
     showToast(tExt.value.toastHoldEmpty, "error");
     return;
   }
+  // 长按/连按 F8 时，第一次请求还没回来购物车仍是有货状态，
+  // 这里挡住并发的第二次提交，避免生成两张一模一样的挂单。
+  if (isHoldingOrder.value) return;
+  isHoldingOrder.value = true;
   try {
     const res = await apiFetch("/api/held-orders", {
       method: "POST",
@@ -1927,9 +1933,13 @@ const holdCurrentOrder = async () => {
       quoteClientId.value = null;
       showToast(tExt.value.toastHoldSuccess, "success");
       fetchHeldOrders();
+    } else {
+      showToast(tExt.value.toastHoldError, "error");
     }
   } catch (e) {
-    showToast("" + tExt.value.toastHoldEmpty, "error");
+    showToast(tExt.value.toastHoldError, "error");
+  } finally {
+    isHoldingOrder.value = false;
   }
 };
 
@@ -3021,6 +3031,14 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
+  // 长按功能键会触发系统的自动重复事件：F8 在第一次按下时就已经把购物车清空，
+  // 后面的重复事件会误判成「空车取单」直接弹出挂单池，看起来就像挂单没成功。
+  // 功能键的重复事件一律丢弃，只认第一次按下。
+  if (e.repeat && /^F\d{1,2}$/.test(e.key)) {
+    e.preventDefault();
+    return;
+  }
+
   // Ctrl+M：Detal / Mayor 双向切换，两个模式都要生效，所以放在 isMayor 早退之前。
   if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "m" || e.key === "M")) {
     e.preventDefault();
@@ -3222,12 +3240,8 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
-  // F7：逾期应收。Detal 与 Mayor 一致，都能打开同一张应收看板。
-  if (e.key === "F7") {
-    e.preventDefault();
-    openOverdueModal();
-    return;
-  }
+  // F7 在 Detal 已下线：逾期应收只在 Mayor（WholesaleOrderView）里保留，
+  // 这里不再响应，避免按了没入口的键。
 
   // F8：挂单 / 取单双向键。车里有货就挂起，空车就打开挂单池。
   if (e.key === "F8") {
@@ -3237,7 +3251,7 @@ const handleGlobalKeydown = (e) => {
     if (props.cartItems.length > 0) {
       if (!canHoldOrders.value) return;
       holdCurrentOrder();
-    } else {
+    } else if (!isHoldingOrder.value) {
       openRecallModal();
     }
     return;
