@@ -195,7 +195,7 @@ defineEmits([
           size="sm"
           class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
           :icon="PauseCircle"
-          :tooltip="$tv('Pausar venta') + ' (F4)'"
+          :tooltip="$tv('Pausar venta') + ' (F8)'"
           :disabled="!hasItems"
           data-testid="pos-hold-btn"
           @click="$emit('hold-order')"
@@ -210,7 +210,7 @@ defineEmits([
           size="sm"
           class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
           :icon="ListRestart"
-          :tooltip="$tv('Ventas en espera') + ' (Shift+F4)'"
+          :tooltip="$tv('Ventas en espera') + ' (F8)'"
           data-testid="pos-recall-btn"
           @click="$emit('open-recall')"
         >

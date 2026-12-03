@@ -9,6 +9,17 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（POS 快捷键 F1–F12 重排）
+- **新键位**：`F1` 帮助 / `F2` 商品搜索 / `F3` 客户 / `F4` 改价（聚焦本行单价并全选）/ `F5` 拦刷新 / `F6` 历史 / `F7` 逾期应收（Detal 与 Mayor 同权，顶栏 `Vencidos` 常驻）/ `F8` 挂单-取单双向 / `F9` 收款 / `F10` 重打上一张（查库，跨重启有效）/ `F11` 开钱箱 / `F12` 现金快结（只收刚好，不出找零）。
+- **删除**：`F4` 与 `Shift+F4` 的挂单语义彻底下线，避免与改价撞键。
+- **打印代理**：`print-agent/agent.js` 新增 `drawer` 指令（`1B 70 00 19 FA` 脉冲 + `1B 40` 收尾，走 `spoolRawBuffer`），复用 `print_result` 回执；前端 `usePrintAgent.openDrawer()` 6s 超时，`usePosPrint.openCashDrawer()` 失败提示检查代理。
+- **F12 金额口径**：IGTF 先按系统口径 `toMoney(goods × rate)` 计算，实收固定为 `goods + IGTF`，与 `totalUsd` 分毫不差，不产生 1 分找零。
+- **F7 常驻**：`PosView` 的 `showOverdue` 由 `false` 改 `true`，`fetchOverdue({ silent })` 在 `onMounted` 无条件静默拉取，Detal 收银员无权限时不再弹错。
+- **帮助面板**：`PosHelpModal` 四组全量重排，补 `Cerrar` 词条，修正“删行 `Delete` / 清空 `Alt + Delete`”与实现一致（原写 `Ctrl + Delete`）。
+- **i18n**：新增 8 条三语词条（挂单/取单、重打、钱箱、现金快结、改价、清空、空票、代理失败），`phrasebook` 2882 条、zh/en 缺失 0。
+- **验证**：`npm run build` 通过；`npm run ui:check` 通过；E2E `app-smoke`、`pos-barcode-scan`、`pos-igtf`、`pos-quote` 9 条通过；新增 `e2e/pos-shortcuts.spec.js` 4 条（F4 聚焦单价、F8 双向挂单、Detal 顶栏逾期按钮、F12 一键现金结账）通过。
+- **未验证**：`F10` 重打依赖历史订单与打印代理，仅代码路径；`F11` 物理钱箱需现场验收，打印代理需重启加载新分支。
+
 ## 2026-12-03（客户页 UI 对齐 T1–T7）
 - **T1 i18n**：`e3022f6` 客户列表三个行内 tooltip（`Cobrar` / `Estado de cuenta` / `Eliminar`）与 `ClientFormModal` 的 `Tienda` 标签改走 `$tv()`，回收上一轮遗留的硬编码西语。
 - **T2 表格**：`e46fa88` `ClientsView` 去掉 `border-0 shadow-none rounded-none flex-1` 抵消类改 `embedded`，`min-w-full table-fixed` 改 `min-w-[900px]`；`clientColumns` 客户名移到首列（24%）承载 `sticky-first-column`，编码退到第二列，列宽合计 100%。

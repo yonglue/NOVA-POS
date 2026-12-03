@@ -2,6 +2,15 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Pausar / recuperar venta": { zh: "挂单 / 取单", en: "Hold / recall sale" },
+  "Reimprimir último ticket": { zh: "重打上一张小票", en: "Reprint last ticket" },
+  "Abrir gaveta": { zh: "开钱箱", en: "Open cash drawer" },
+  "Cobro rápido en efectivo": { zh: "现金快速结账", en: "Quick cash checkout" },
+  "Editar precio de la línea": { zh: "修改本行单价", en: "Edit line price" },
+  "Vaciar el carrito completo": { zh: "清空整个购物车", en: "Clear the whole cart" },
+  "No hay tickets para reimprimir": { zh: "没有可重打的小票", en: "No tickets to reprint" },
+  "No se pudo abrir la gaveta. Verifique el agente de impresión.": { zh: "无法打开钱箱，请检查打印代理", en: "Could not open the drawer. Check the print agent." },
+
   "Subir respaldo": { zh: "上传备份", en: "Upload backup" },
   "上传 .zip / .zip.enc（数据库+图片）或 .sql 来替换当前系统": { zh: "上传 .zip / .zip.enc（数据库+图片）或 .sql 来替换当前系统", en: "Upload .zip / .zip.enc (database + images) or .sql to replace the current system" },
   "Incluye base de datos e imágenes (cifrado AES-256)": { zh: "包含数据库与商品图片（AES-256 加密）", en: "Includes database and images (AES-256 encrypted)" },

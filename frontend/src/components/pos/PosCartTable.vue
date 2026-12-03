@@ -1109,6 +1109,13 @@ defineExpose({
     if (target) focusCell(displayRows.value.indexOf(target), "qty");
     else focusFirstEmptyCode();
   },
+  /** 改价：直接把焦点放到指定行的单价格并全选，改完由现有审批流程接管。 */
+  focusPrice: (index = 0) => {
+    const rows = actualRows.value;
+    if (!rows.length) return focusFirstEmptyCode();
+    const clamped = Math.min(Math.max(Number(index) || 0, 0), rows.length - 1);
+    focusCell(displayRows.value.indexOf(rows[clamped]), "price");
+  },
   focusFirstEmptyCode,
   focusNextEmptyCode,
   focusCode,

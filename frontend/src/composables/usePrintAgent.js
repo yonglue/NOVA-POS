@@ -148,12 +148,15 @@ export function usePrintAgent() {
 
   const printReceipt = (orderData) => sendJob("print", orderData);
 
+  /** 开钱箱：让打印代理发 ESC/POS 脉冲，不打印任何内容。 */
+  const openDrawer = () => sendJob("drawer", {}, 6000);
+
   /** 80mm 位图（标签等）静默直打；data: { width_bytes, height, data: base64 } */
   const printBitmap = (bitmap) => sendJob("print_bitmap", bitmap, 15000);
 
   const checkConnection = async () => await ensureConnection();
 
-  return { isConnected, isPrinting, printReceipt, printBitmap, checkConnection };
+  return { isConnected, isPrinting, printReceipt, printBitmap, openDrawer, checkConnection };
 }
 
 export { startPrintAgentMonitor, stopPrintAgentMonitor };

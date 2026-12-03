@@ -92,7 +92,7 @@
       :historyLabel="historyLabel"
       @open-recall="openRecallModal"
       :overdueCount="overdueSummary.clients_count || 0"
-      :showOverdue="false"
+      :showOverdue="true"
       :hasItems="cartItems.length > 0"
       :showHoldActions="canHoldOrders && !isFiscalCheckout"
       :showHistory="canViewSalesHistory"
@@ -1320,6 +1320,7 @@ const {
   printFromPreview,
   previewOrderTicket,
   reprintOrderTicket,
+  openCashDrawer,
 } = usePosPrint(showToast, systemConfig);
 
 
@@ -2063,14 +2064,15 @@ const overdueSummary = ref({
   total_overdue_usd: 0,
 });
 
-const fetchOverdue = async () => {
+const fetchOverdue = async ({ silent = false } = {}) => {
   overdueLoading.value = true;
   try {
     const res = await apiFetch("/api/pos/receivables/overdue");
     if (!res.ok) throw new Error("No se pudo cargar cuentas vencidas");
     overdueSummary.value = await res.json();
   } catch (e) {
-    showToast(e.message || tExt.value.toastCheckoutError, "error");
+    // Detal 也会拉这份数据；权限不足或接口暂时异常时不打扰收银员。
+    if (!silent) showToast(e.message || tExt.value.toastCheckoutError, "error");
   } finally {
     overdueLoading.value = false;
   }
@@ -2121,8 +2123,7 @@ const refreshAfterWholesale = async () => {
 };
 
 const openOverdueModal = () => {
-  // Vencidas 属于 Mayor 应收，Detal 不打开
-  if (!wholesaleVisible.value) return;
+  // Detal 也能 Fiar，逾期看板两个模式共用一份数据
   overdueModalVisible.value = true;
   fetchOverdue();
 };
@@ -3095,11 +3096,15 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
+  // F4：改价。直接跳到当前行单价格并全选，是否放行交给现有改价审批。
   if (e.key === "F4") {
     e.preventDefault();
-    if (!canHoldOrders.value) return;
-    if (e.shiftKey) openRecallModal();
-    else holdCurrentOrder();
+    if (!props.cartItems.length) return;
+    const index = Math.min(
+      Math.max(selectedCartIndex.value, 0),
+      props.cartItems.length - 1,
+    );
+    cartTableRef.value?.focusPrice?.(index);
     return;
   }
 
@@ -3110,17 +3115,81 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
+  // F7：逾期应收。Detal 与 Mayor 一致，都能打开同一张应收看板。
   if (e.key === "F7") {
-    // F7 只在 Mayor 批发视图生效
-    if (!wholesaleVisible.value) return;
     e.preventDefault();
     openOverdueModal();
+    return;
+  }
+
+  // F8：挂单 / 取单双向键。车里有货就挂起，空车就打开挂单池。
+  if (e.key === "F8") {
+    e.preventDefault();
+    if (props.cartItems.length > 0) {
+      if (!canHoldOrders.value) return;
+      holdCurrentOrder();
+    } else {
+      openRecallModal();
+    }
     return;
   }
 
   if (e.key === "F9") {
     e.preventDefault();
     openCheckoutPanel();
+    return;
+  }
+
+  // F10：重打最后一张票。历史没加载过时先拉一次再打。
+  if (e.key === "F10") {
+    e.preventDefault();
+    if (!props.canViewSalesHistory) return;
+    const reprintLast = (list) => {
+      const last = list?.[0];
+      if (!last) {
+        showToast(localize("No hay tickets para reimprimir"), "error");
+        return;
+      }
+      reprintOrderTicket(last);
+    };
+    if (completedOrders.value.length) reprintLast(completedOrders.value);
+    else fetchCompletedOrders().then(() => reprintLast(completedOrders.value));
+    return;
+  }
+
+  // F11：开钱箱。走打印代理的 ESC/POS 脉冲，不打印任何内容。
+  if (e.key === "F11") {
+    e.preventDefault();
+    openCashDrawer();
+    return;
+  }
+
+  // F12：现金快结。只处理「刚好收齐」：全额现金美元，不出找零，直接出票。
+  if (e.key === "F12") {
+    e.preventDefault();
+    if (!props.cartItems.length || isSubmitting.value || isProcessingCheckout.value) {
+      return;
+    }
+    if (!rateReady.value) {
+      showToast(
+        localize("La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar."),
+        "error",
+      );
+      return;
+    }
+    const goods = Number(goodsTotalUsd.value) || 0;
+    if (goods <= 0) return;
+    // 先按系统口径算 IGTF（美元现金部分计征），实收 = 货款 + IGTF，
+    // 保证 totalUsd 与实收分毫不差，不产生找零。
+    const igtfPct = props.fiscalCheckout ? Number(igtfRate.value) || 0 : 0;
+    const igtf = toMoney(goods * igtfPct);
+    igtfAmountUsd.value = igtf;
+    const cashUsd = toMoney(goods + igtf);
+    paymentSplit.value.cardPos = 0;
+    paymentSplit.value.pagoMovil = 0;
+    paymentSplit.value.cashBs = 0;
+    paymentSplit.value.cashUsd = cashUsd;
+    handleCheckout();
     return;
   }
 
@@ -3188,7 +3257,8 @@ onMounted(() => {
   fetchHeldOrders();
   fetchFiscalPendingCount();
   refreshShiftStatus();
-  if (isMayor.value) fetchOverdue();
+  // Detal 也要在顶栏显示逾期角标，进收银台就静默拉一次
+  fetchOverdue({ silent: true });
 });
 
 watch(isMayor, (mayor) => {

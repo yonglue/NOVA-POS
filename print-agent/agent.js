@@ -371,6 +371,17 @@ function handlePrintBitmap(job) {
   return printer;
 }
 
+// ───────────────────────── 开钱箱 ─────────────────────────
+// ESC p 0 25 250：标准 ESC/POS 钱箱脉冲（引脚 2，开 250ms）。
+// 走同一个 raw 通道，Windows 侧由 raw-print.ps1 原样送打印队列。
+function handleOpenDrawer() {
+  const printer = resolvePrinter();
+  if (!printer) throw new Error("No se encontró una impresora POS-80 en el sistema");
+  const pulse = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa, 0x1b, 0x40]);
+  spoolRawBuffer(printer, pulse);
+  return printer;
+}
+
 function handlePrint(data) {
   const printer = resolvePrinter();
   if (!printer) {
@@ -463,6 +474,17 @@ if (process.argv.includes("--print-test")) {
           ws.send(JSON.stringify({ type: "print_result", success: true, printer: used }));
         } catch (err) {
           console.error(`❌ Etiqueta falló: ${err.message}`);
+          ws.send(JSON.stringify({ type: "print_result", success: false, error: err.message }));
+        }
+        return;
+      }
+      if (msg.type === "drawer") {
+        try {
+          const used = handleOpenDrawer();
+          console.log(`✅ gaveta → ${used}`);
+          ws.send(JSON.stringify({ type: "print_result", success: true, printer: used }));
+        } catch (err) {
+          console.error(`❌ Gaveta falló: ${err.message}`);
           ws.send(JSON.stringify({ type: "print_result", success: false, error: err.message }));
         }
         return;

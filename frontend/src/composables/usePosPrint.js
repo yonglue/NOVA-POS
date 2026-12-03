@@ -10,7 +10,7 @@ const isDesktopShell = () =>
   (Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || ""));
 
 export function usePosPrint(showToast, systemConfig) {
-  const { isConnected, printReceipt } = usePrintAgent();
+  const { isConnected, printReceipt, openDrawer } = usePrintAgent();
   const receiptPreviewVisible = ref(false);
   const previewIframe = ref(null);
 
@@ -174,6 +174,21 @@ export function usePosPrint(showToast, systemConfig) {
     autoPrintReceipt(receiptData);
   };
 
+  /** 开钱箱：只发 ESC/POS 脉冲，不打印。失败时给一句提示，不影响继续收银。 */
+  const openCashDrawer = async () => {
+    try {
+      await openDrawer();
+      return true;
+    } catch (err) {
+      console.warn("Abrir gaveta falló:", err.message);
+      showToast(
+        localize("No se pudo abrir la gaveta. Verifique el agente de impresión."),
+        "error",
+      );
+      return false;
+    }
+  };
+
   return {
     isConnected,
     receiptPreviewVisible,
@@ -182,5 +197,6 @@ export function usePosPrint(showToast, systemConfig) {
     previewOrderTicket,
     printFromPreview,
     reprintOrderTicket,
+    openCashDrawer,
   };
 }
