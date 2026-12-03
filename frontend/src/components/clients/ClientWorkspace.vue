@@ -31,6 +31,10 @@
           class="font-mono text-xl font-black leading-tight md:text-2xl"
           :class="debt > 0 ? 'text-danger' : 'text-success'"
         >{{ money(debt) }}</p>
+        <!-- 档案欠款与流水合计对不上时立刻暴露，不要让收银员自己去猜。 -->
+        <p v-if="debtDrift" class="text-[10px] font-bold text-warning">
+          {{ $tv('Difiere del estado de cuenta') }} {{ money(debtDriftAbs) }}
+        </p>
       </div>
     </header>
 
@@ -255,6 +259,13 @@ const rateNf = new Intl.NumberFormat("es-VE", {
 
 const money = (value) => `$${nf.format(Number(value || 0))}`;
 const debt = computed(() => Number(props.client?.debt || 0));
+
+// 档案里的欠款 与 这张流水算出来的余额 的差；不为零说明这笔账有历史遗留。
+const debtDrift = computed(() => {
+  const diff = Number(props.statement?.balance_difference_usd || 0);
+  return Math.abs(diff) >= 0.01 ? diff : 0;
+});
+const debtDriftAbs = computed(() => Math.abs(debtDrift.value));
 
 const typeLabel = (type) =>
   localize({

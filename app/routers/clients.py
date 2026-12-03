@@ -513,6 +513,65 @@ def list_client_movements(
     }
 
 
+@router.get("/api/clients/debt-drift")
+def list_client_debt_drift(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("financial:view")),
+):
+    """档案欠款 vs 未付订单合计：只列出对不上的客户。
+
+    欠款必须是「还欠多少钱」这一件事，不能既有一个手填的 debt、
+    又有一堆没付完的单子各说各的。这里把差异摆到台面上，
+    对不上的笔数被清掉之前，报表不可信。
+    """
+    order_rows = session.exec(
+        select(
+            Order.client_id,
+            func.sum(Order.total_usd - Order.paid_amount_usd),
+        )
+        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
+        .where(Order.client_id.is_not(None))
+        .group_by(Order.client_id)
+    ).all()
+
+    refund_rows = session.exec(
+        select(
+            Order.client_id,
+            func.sum(OrderRefundRecord.reversed_debt_usd),
+        )
+        .join(Order, Order.id == OrderRefundRecord.order_id)
+        .where(Order.client_id.is_not(None))
+        .group_by(Order.client_id)
+    ).all()
+
+    refunds = {cid: float(total or 0) for cid, total in refund_rows}
+    open_by_client = {}
+    for cid, total in order_rows:
+        open_by_client[cid] = float(total or 0) - refunds.get(cid, 0.0)
+
+    items = []
+    for client in session.exec(select(Client)).all():
+        stored = round(float(client.debt or 0), 2)
+        derived = round(open_by_client.get(client.id, 0.0), 2)
+        diff = round(stored - derived, 2)
+        if abs(diff) < 0.01:
+            continue
+        items.append({
+            "client_id": client.id,
+            "client_name": client.name,
+            "stored_debt_usd": stored,
+            "open_orders_usd": derived,
+            "difference_usd": diff,
+        })
+
+    items.sort(key=lambda item: abs(item["difference_usd"]), reverse=True)
+    return {
+        "items": items,
+        "total": len(items),
+        "checked_clients": session.exec(select(func.count(Client.id))).one() or 0,
+    }
+
+
 @router.get("/api/clients/{client_id}/invoice-profile")
 def get_client_invoice_profile(
     client_id: int,

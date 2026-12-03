@@ -2850,6 +2850,7 @@ Object.assign(PHRASEBOOK, {
   "Datos del cliente": { zh: "客户资料", en: "Client details" },
   "Este cliente todavía no tiene cargos ni cobros.": { zh: "这个客户还没有赊账，也没有还款记录。", en: "This client has no charges or payments yet." },
   "Aplicación a facturas": { zh: "冲抵到哪些单据", en: "Applied to invoices" },
+  "Difiere del estado de cuenta": { zh: "与流水差", en: "Differs from statement" },
   "Sin facturas pendientes: el cobro se aplica al saldo del cliente.": { zh: "没有未付单据：这笔钱直接冲客户欠款。", en: "No open invoices: the payment goes straight to the client balance." },
   "Cargando": { zh: "加载中", en: "Loading" },
 });
