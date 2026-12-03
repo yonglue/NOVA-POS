@@ -64,6 +64,11 @@ const connect = ({ reconnect = false } = {}) => {
   };
 };
 
+const reconnectNow = () => {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  connect({ reconnect: false });
+};
+
 const ensureConnection = (timeout = 2500) =>
   new Promise((resolve) => {
     if (isConnected.value) return resolve(true);
@@ -86,19 +91,23 @@ const { t } = useI18n();
 export function usePrintAgent() {
   // 不在页面加载时主动连 127.0.0.1:8899：代理没启动会持续产生红色
   // WebSocket 连接失败记录。改成第一次真正打印时再按需连接。
-  const printReceipt = async (orderData) => {
+  const sendJob = async (type, data, timeout = 10000) => {
     if (!PRINT_ENABLED) {
       return { success: false, disabled: true }; // resolve 避免 unhandled rejection
     }
-    if (!isConnected.value && !(await ensureConnection())) {
-      throw new Error(t.value.common_ext.printAgentOffline);
+    // 掉线后先重连一次，避免每次打印都直接降级到浏览器弹框。
+    if (!isConnected.value) {
+      reconnectNow();
+      if (!(await ensureConnection())) {
+        throw new Error(t.value.common_ext.printAgentOffline);
+      }
     }
     return new Promise((resolve, reject) => {
       if (!isConnected.value) return reject(new Error(t.value.common_ext.printAgentOffline));
       isPrinting.value = true;
       currentResolve = resolve;
       currentReject = reject;
-      ws.send(JSON.stringify({ type: "print", data: orderData }));
+      ws.send(JSON.stringify({ type, data }));
       setTimeout(() => {
         if (isPrinting.value) {
           isPrinting.value = false;
@@ -106,11 +115,16 @@ export function usePrintAgent() {
           currentResolve = null;
           currentReject = null;
         }
-      }, 10000);
+      }, timeout);
     });
   };
 
+  const printReceipt = (orderData) => sendJob("print", orderData);
+
+  /** 80mm 位图（标签等）静默直打；data: { width_bytes, height, data: base64 } */
+  const printBitmap = (bitmap) => sendJob("print_bitmap", bitmap, 15000);
+
   const checkConnection = async () => await ensureConnection();
 
-  return { isConnected, isPrinting, printReceipt, checkConnection };
+  return { isConnected, isPrinting, printReceipt, printBitmap, checkConnection };
 }

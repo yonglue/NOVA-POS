@@ -616,6 +616,7 @@
       :isConnected="isConnected"
       :overdueCount="overdueSummary.clients_count || 0"
       :heldOrders="heldOrders"
+      :systemConfig="systemConfig"
       @close="executeExitPos"
       @switch-sale-mode="$emit('switch-sale-mode', $event)"
       @refresh="refreshAfterWholesale"
@@ -2682,7 +2683,10 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     if (isFiscalCheckout.value) {
       const invoiceRes = await apiFetch(`/api/fiscal/orders/${data.order_id}/invoice`, {
         method: "POST",
-        body: JSON.stringify({ reason: "POS fiscal checkout" }),
+        body: JSON.stringify({
+          reason: "POS fiscal checkout",
+          consumidor_final: !quoteClientId.value && walkInChosen.value,
+        }),
       });
       const invoiceBody = await invoiceRes.json().catch(() => ({}));
       if (invoiceRes.ok) {

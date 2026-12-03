@@ -319,6 +319,58 @@ function sendToPrinter(printerName, payload) {
   throw new Error(`Plataforma ${process.platform} aún no soportada por este agente`);
 }
 
+// ───────────────────────── 位图（标签）直打 ─────────────────────────
+// 前端把 1bpp 位图发过来，这里只加 GS v 0 头，按 RAW 送队列，
+// 避免标签走浏览器打印框。
+function spoolRawBuffer(printerName, buffer) {
+  const tmpFile = path.join(os.tmpdir(), `tos-print-${process.pid}-${Date.now()}.bin`);
+  fs.writeFileSync(tmpFile, buffer);
+  try {
+    if (process.platform === "darwin") {
+      execFileSync("/usr/bin/lp", ["-d", printerName, "-o", "raw", tmpFile], { timeout: 8000 });
+    } else if (process.platform === "win32") {
+      execFileSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          path.join(__dirname, "windows", "raw-print.ps1"),
+          "-PrinterName",
+          printerName,
+          "-FilePath",
+          tmpFile,
+        ],
+        { timeout: 12000, windowsHide: true }
+      );
+    } else {
+      throw new Error(`Plataforma ${process.platform} aún no soportada por este agente`);
+    }
+  } finally {
+    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+  }
+}
+
+function handlePrintBitmap(job) {
+  const printer = resolvePrinter();
+  if (!printer) throw new Error("No se encontró una impresora POS-80 en el sistema");
+  const widthBytes = Math.max(1, Math.min(255, Number(job.width_bytes) || 0));
+  const height = Math.max(1, Number(job.height) || 0);
+  if (!widthBytes || !height) throw new Error("Bitácora de impresión inválida");
+  const raster = Buffer.from(String(job.data || ""), "base64");
+  if (raster.length < widthBytes * height) throw new Error("Bitácora de impresión incompleta");
+  const header = Buffer.from([
+    0x1b, 0x40, // init
+    0x1d, 0x56, 0x30, 0x00, // GS v 0
+    widthBytes & 0xff, (widthBytes >> 8) & 0xff,
+    height & 0xff, (height >> 8) & 0xff,
+  ]);
+  const footer = Buffer.from([0x1b, 0x4a, 0x40, 0x0a, 0x0a, 0x0a, 0x0a]);
+  spoolRawBuffer(printer, Buffer.concat([header, raster.subarray(0, widthBytes * height), footer]));
+  return printer;
+}
+
 function handlePrint(data) {
   const printer = resolvePrinter();
   if (!printer) {
@@ -402,6 +454,17 @@ if (process.argv.includes("--print-test")) {
       }
       if (msg.type === "ping") {
         ws.send(JSON.stringify({ type: "pong" }));
+        return;
+      }
+      if (msg.type === "print_bitmap" && msg.data) {
+        try {
+          const used = handlePrintBitmap(msg.data);
+          console.log(`✅ etiqueta ${msg.data.height}px → ${used}`);
+          ws.send(JSON.stringify({ type: "print_result", success: true, printer: used }));
+        } catch (err) {
+          console.error(`❌ Etiqueta falló: ${err.message}`);
+          ws.send(JSON.stringify({ type: "print_result", success: false, error: err.message }));
+        }
         return;
       }
       if (msg.type !== "print" || !msg.data) return;

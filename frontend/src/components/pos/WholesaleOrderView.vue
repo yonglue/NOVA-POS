@@ -13,8 +13,20 @@ import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
+import { usePosPrint } from '../../composables/usePosPrint';
 
 const { hasPermission } = usePermissions();
+const toastText = ref('');
+const toastKind = ref('success');
+const toastNotify = (message, type = 'success') => {
+  toastText.value = message;
+  toastKind.value = type;
+  clearTimeout(toastTimerRef.value);
+  toastTimerRef.value = setTimeout(() => (toastText.value = ''), 4000);
+};
+const toastTimerRef = ref(null);
+const configRef = computed(() => props.systemConfig || {});
+const { autoPrintReceipt } = usePosPrint(toastNotify, configRef);
 const canViewQuotations = computed(() => hasPermission('quotations:export'));
 
 const props = defineProps({
@@ -29,6 +41,7 @@ const props = defineProps({
   isConnected: { type: Boolean, default: false },
   overdueCount: { type: Number, default: 0 },
   heldOrders: { type: Array, default: () => [] },
+  systemConfig: { type: Object, default: () => ({}) },
 });
 
 const emit = defineEmits([
@@ -350,6 +363,31 @@ const totalUsd = computed(() => goodsTotalUsd(cartItems.value));
 const baseUsd = computed(() => baseTotalUsd(cartItems.value));
 const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 
+/* ───────── 当场收款 ───────── */
+// Mayor 允许当场收款，余额才挂账；没有收款入口时大额单会被信用额度直接挡住。
+const payVisible = ref(false);
+const paySplit = ref({ cashUsd: 0, cashBs: 0, pagoMovil: 0, cardPos: 0 });
+const payRate = computed(() => Number(props.bcvRate) || 1);
+const payTotal = computed(() => Math.round(Number(totalUsd.value || 0) * 100) / 100);
+const paidUsd = computed(() => {
+  const s = paySplit.value;
+  const rate = payRate.value || 1;
+  const bs = (Number(s.cashBs) || 0) + (Number(s.pagoMovil) || 0) + (Number(s.cardPos) || 0);
+  return Math.round(((Number(s.cashUsd) || 0) + bs / rate) * 100) / 100;
+});
+const creditUsd = computed(() => Math.max(0, Math.round((payTotal.value - paidUsd.value) * 100) / 100));
+const payChangeUsd = computed(() => Math.max(0, Math.round((paidUsd.value - payTotal.value) * 100) / 100));
+const cashCoverUsd = computed(() =>
+  Math.round(((Number(paySplit.value.cashUsd) || 0) + (Number(paySplit.value.cashBs) || 0) / payRate.value) * 100) / 100,
+);
+const payValid = computed(() => payChangeUsd.value <= cashCoverUsd.value + 0.009);
+const openPayment = () => {
+  payVisible.value = true;
+};
+const resetPayment = () => {
+  paySplit.value = { cashUsd: 0, cashBs: 0, pagoMovil: 0, cardPos: 0 };
+};
+
 /* ───────── 手工改价审批 ───────── */
 const catalogUnitPrice = (item) => {
   if (!item) return 0;
@@ -394,91 +432,64 @@ const handlePriceApproval = ({ pin, reason }) => {
 
 /* ───────── 提交 ───────── */
 const submitting = ref(false);
-const toast = ref('');
-const toastTimer = ref(null);
+const notify = (msg) => toastNotify(msg, 'error');
 
-const notify = (msg) => {
-  toast.value = msg;
-  clearTimeout(toastTimer.value);
-  toastTimer.value = setTimeout(() => (toast.value = ''), 4000);
-};
-
-const openPrintWindow = () => {
-  const win = window.open('about:blank', '_blank');
-  if (!win) {
-    notify('Habilite las ventanas emergentes para imprimir.');
-    return null;
-  }
-  try {
-    win.document.title = 'Preparando nota de entrega...';
-    win.document.body.textContent = 'Preparando nota de entrega...';
-  } catch (_) {
-    /* about:blank 跨域限制时忽略 */
-  }
-  return win;
-};
-
-const printSalesVoucher = async (orderId, printWindow) => {
-  let pdfObjectUrl = null;
-  try {
-    const res = await apiFetch(`/api/quotations/download/${orderId}?source=order`);
-    if (!res.ok) throw new Error('No se pudo generar la nota de entrega.');
-    if (!(res.headers.get('content-type') || '').includes('pdf'))
-      throw new Error('La nota de entrega no se generó (respuesta no PDF).');
-
-    pdfObjectUrl = URL.createObjectURL(await res.blob());
-    const frame = printWindow.document.createElement('iframe');
-    frame.title = 'Nota de entrega';
-    frame.style.cssText = 'width:100%;height:100%;border:0';
-    printWindow.document.body.style.margin = '0';
-    printWindow.document.body.replaceChildren(frame);
-    frame.addEventListener(
-      'load',
-      () => {
-        window.setTimeout(() => {
-          if (printWindow.closed) {
-            URL.revokeObjectURL(pdfObjectUrl);
-            return;
-          }
-          printWindow.focus();
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-        }, 300);
-      },
-      { once: true },
-    );
-    frame.src = pdfObjectUrl;
-    printWindow.addEventListener(
-      'afterprint',
-      () => {
-        URL.revokeObjectURL(pdfObjectUrl);
-        if (!printWindow.closed) printWindow.close();
-      },
-      { once: true },
-    );
-    window.setTimeout(() => URL.revokeObjectURL(pdfObjectUrl), 60_000);
-  } catch (e) {
-    if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
-    if (printWindow && !printWindow.closed) printWindow.close();
-    // 订单已经创建成功，只是单据没打出来：提示后可从 Facturas 补打
-    notify(e?.message || 'Pedido creado, pero no se pudo imprimir. Reimprima desde Facturas.');
-  }
+const printThermalVoucher = async (data, items, payment) => {
+  const cfg = props.systemConfig || {};
+  const rate = Number(cfg.bcv_rate || props.bcvRate || 0);
+  await autoPrintReceipt({
+    company_name: cfg.company_name || 'TOS ERP',
+    rif: cfg.rif || '',
+    address: cfg.address || '',
+    phone: cfg.phone || '',
+    document_title: 'NOTA DE ENTREGA',
+    order_no: data.order_no || '-',
+    date: props.currentDateTime || new Date().toLocaleString('es-VE'),
+    print_time: new Date().toLocaleString('es-VE'),
+    client_name: data.client_name || client.value?.name || '',
+    client_rif: client.value?.rif_or_cedula || '',
+    cashier: props.currentUser?.username || 'Admin',
+    exchange_rate: rate,
+    items: items.map((r) => ({
+      name: r.name,
+      oem: r.oem || '',
+      quantity: r.quantity,
+      price: Number(r.price) || 0,
+      tax_rate: r.tax_rate ?? 0.16,
+    })),
+    total_usd: Number(data.total_usd || 0),
+    total_bs: Number(data.total_bs || 0),
+    paid_amount_usd: Number(data.paid_amount_usd || 0),
+    due_date: data.due_date || '',
+    payment,
+  });
 };
 
 const submit = () => {
   if (submitting.value) return;
   if (!client.value) {
-    notify('Seleccione un cliente: el pedido mayorista va a crédito.');
+    notify('Seleccione un cliente para facturar al mayor.');
     return;
   }
   if (!cartItems.value.length) {
     notify('El pedido está vacío.');
     return;
   }
-  if (!Number(client.value.payment_terms || 0)) {
-    notify('El cliente no tiene plazo de crédito configurado.');
+  resetPayment();
+  openPayment();
+};
+
+const confirmPayment = () => {
+  if (submitting.value) return;
+  if (!payValid.value) {
+    notify('El vuelto solo puede salir del efectivo.');
     return;
   }
+  if (creditUsd.value > 0 && !Number(client.value?.payment_terms || 0)) {
+    notify('El saldo queda a crédito y el cliente no tiene plazo configurado.');
+    return;
+  }
+  payVisible.value = false;
   if (manualPriceLines.value.length > 0) {
     priceApprovalItems.value = manualPriceLines.value;
     priceApprovalError.value = '';
@@ -491,9 +502,14 @@ const submit = () => {
 const performSubmit = async (approvalPin = null, priceReason = '') => {
   if (submitting.value) return;
 
-  // 先同步打开打印窗口，保住用户手势，避免 await 后被浏览器拦截
-  const printWindow = openPrintWindow();
-  if (!printWindow) return;
+  // 出票交给本地 print-agent（ESC/POS 静默打印），不再打开浏览器打印框。
+  const soldItems = cartItems.value.map((r) => ({ ...r }));
+  const payment = {
+    cashUsd: Number(paySplit.value.cashUsd) || 0,
+    cashBs: Number(paySplit.value.cashBs) || 0,
+    pagoMovil: Number(paySplit.value.pagoMovil) || 0,
+    cardPos: Number(paySplit.value.cardPos) || 0,
+  };
 
   submitting.value = true;
   try {
@@ -502,7 +518,12 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       client_name: client.value.name,
       payment_method: 'Pago_Mixto',
       sale_mode: 'mayor',
-      payment_splits: { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 },
+      payment_splits: {
+        cardPos: Number(paySplit.value.cardPos) || 0,
+        pagoMovil: Number(paySplit.value.pagoMovil) || 0,
+        cashBs: Number(paySplit.value.cashBs) || 0,
+        cashUsd: Number(paySplit.value.cashUsd) || 0,
+      },
       igtf_amount: 0,
       request_id: `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
       items: cartItems.value.map((r) => ({
@@ -533,7 +554,6 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         typeof detail === 'object' &&
         detail.code === 'PRICE_APPROVAL_REQUIRED'
       ) {
-        if (printWindow && !printWindow.closed) printWindow.close();
         priceApprovalItems.value =
           Array.isArray(detail.overrides) && detail.overrides.length
             ? detail.overrides
@@ -554,13 +574,15 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
     cartItems.value = [];
     selectedIndex.value = -1;
+    resetPayment();
     priceApprovalVisible.value = false;
     priceApprovalItems.value = [];
     priceApprovalError.value = '';
     emit('refresh');
-    await printSalesVoucher(data.order_id, printWindow);
+    await printThermalVoucher(data, soldItems, payment).catch((err) => {
+      notify(err?.message || 'Pedido creado, pero no se pudo imprimir.');
+    });
   } catch (err) {
-    if (printWindow && !printWindow.closed) printWindow.close();
     notify(err?.message || 'No se pudo crear el pedido.');
   } finally {
     submitting.value = false;
@@ -658,12 +680,77 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       </div>
     </div>
 
+    <!-- 当场收款：余额自动转成挂账 -->
+    <Teleport to="body">
+      <div
+        v-if="payVisible"
+        class="fixed inset-0 z-[95] flex items-center justify-center bg-black/45 p-4"
+        @click.self="payVisible = false"
+      >
+        <div class="w-full max-w-md rounded-xl border border-line bg-surface shadow-xl">
+          <div class="flex items-center justify-between border-b border-line px-4 py-3">
+            <h3 class="text-sm font-black text-primary">{{ $tv('Cobro del pedido') }}</h3>
+            <button type="button" class="text-muted hover:text-primary" @click="payVisible = false">✕</button>
+          </div>
+          <div class="space-y-3 px-4 py-3">
+            <div class="rounded-lg bg-surface-raised px-3 py-2 text-sm">
+              <div class="flex justify-between"><span class="text-muted">{{ $tv('Total') }}</span><strong>$ {{ formatMoney(payTotal) }}</strong></div>
+              <div class="mt-1 flex justify-between text-xs text-muted"><span>{{ $tv('Tasa') }}</span><span>{{ formatMoney(payRate) }} Bs/USD</span></div>
+            </div>
+            <label class="block text-xs font-bold text-muted">
+              {{ $tv('Efectivo USD') }}
+              <input v-model.number="paySplit.cashUsd" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
+            </label>
+            <label class="block text-xs font-bold text-muted">
+              {{ $tv('Efectivo Bs') }}
+              <input v-model.number="paySplit.cashBs" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
+            </label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-xs font-bold text-muted">
+                {{ $tv('Pago Móvil') }}
+                <input v-model.number="paySplit.pagoMovil" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
+              </label>
+              <label class="block text-xs font-bold text-muted">
+                {{ $tv('Punto de venta') }}
+                <input v-model.number="paySplit.cardPos" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
+              </label>
+            </div>
+            <div class="rounded-lg border border-line px-3 py-2 text-sm">
+              <div class="flex justify-between"><span class="text-muted">{{ $tv('Recibido') }}</span><span class="font-mono">$ {{ formatMoney(paidUsd) }}</span></div>
+              <div class="mt-1 flex justify-between">
+                <span class="text-muted">{{ payChangeUsd > 0 ? $tv('Vuelto') : $tv('Saldo a crédito') }}</span>
+                <strong :class="payChangeUsd > 0 ? 'text-success' : (creditUsd > 0 ? 'text-warning' : 'text-success')">
+                  $ {{ formatMoney(payChangeUsd > 0 ? payChangeUsd : creditUsd) }}
+                </strong>
+              </div>
+              <p v-if="creditUsd > 0" class="mt-1 text-[11px] text-muted">
+                {{ $tv('El saldo queda en la cuenta del cliente según su plazo de crédito.') }}
+              </p>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 border-t border-line px-4 py-3">
+            <button type="button" class="rounded-lg border border-line px-3 py-2 text-sm font-bold text-secondary" @click="payVisible = false">
+              {{ $tv('Cancelar') }}
+            </button>
+            <button
+              type="button"
+              class="rounded-lg bg-accent px-4 py-2 text-sm font-black text-white disabled:opacity-50"
+              :disabled="submitting || !payValid"
+              @click="confirmPayment"
+            >
+              {{ submitting ? $tv('Procesando…') : $tv('Facturar') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- toast -->
     <div
-      v-if="toast"
+      v-if="toastText"
       class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[90] rounded bg-surface border border-line px-3 py-2 text-sm text-primary shadow-lg"
     >
-      {{ toast }}
+      {{ toastText }}
     </div>
 
     <PosPriceApprovalModal

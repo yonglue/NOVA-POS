@@ -911,6 +911,16 @@ const handleCellKeydown = (event, row, col) => {
     return;
   }
 
+  // 数量格直接按 - / + 就加减，别让输入框把减号吃成空值再去校验。
+  if (col === "qty" && (event.key === "-" || event.key === "+")) {
+    event.preventDefault();
+    event.stopPropagation();
+    const step = event.key === "+" ? 1 : -1;
+    row.quantity = Math.max(1, Number(row.quantity || 1) + step);
+    commitRow(row);
+    return;
+  }
+
   if (event.key === "Enter") {
     event.preventDefault();
     event.stopPropagation();

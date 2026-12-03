@@ -5,6 +5,10 @@ import { renderThermalHtml } from "../utils/print/receipt";
 import { usePrintAgent } from "./usePrintAgent";
 import { localize } from "./useI18n";
 
+const isDesktopShell = () =>
+  typeof window !== "undefined" &&
+  (Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || ""));
+
 export function usePosPrint(showToast, systemConfig) {
   const { isConnected, printReceipt } = usePrintAgent();
   const receiptPreviewVisible = ref(false);
@@ -50,8 +54,19 @@ export function usePosPrint(showToast, systemConfig) {
       await printReceipt({ ...payload, lang: "es" });
       return;
     } catch (err) {
-      // 代理掉线/打印机缺纸时不能悄悄吞掉，提示后降级浏览器打印。
       console.warn("WebSocket 打印失败:", err.message);
+      // 桌面安装包（pywebview/WebView2）里再弹浏览器打印框只会多一道无用对话框：
+      // 直接提示代理异常，让收银员修代理或到 Facturas 补打。
+      if (isDesktopShell()) {
+        showToast(
+          localize(
+            "Agente de impresión no disponible. Inicie TOS Print Agent o reimprima desde Facturas.",
+          ),
+          "error",
+        );
+        return;
+      }
+      // 纯浏览器调试环境仍保留降级，方便没装代理时出票。
       showToast(localize("Impresora local falló, usando impresión del navegador"), "error");
     }
 

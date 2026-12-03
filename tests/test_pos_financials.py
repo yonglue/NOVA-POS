@@ -285,3 +285,61 @@ def test_pos_request_id_replays_same_cart_and_rejects_changed_cart(
     ).all()
     assert len(orders) == 1
     assert session.get(Product, part.id).stock == 9
+
+
+def test_pos_mayor_partial_payment_counts_against_credit_limit(
+    client: TestClient, session: Session
+):
+    """Mayor 当场收款后只把余额挂账：收款部分必须抵扣本次欠款并突破额度拦截。"""
+    part = Product(
+        oem="TEST-POS-PARTIAL",
+        name="部分收款件",
+        brand="GENERAL",
+        stock=5,
+        price=10.0,
+        cost_price=5.0,
+        tax_rate=0.0,
+    )
+    session.add(part)
+    client_obj = Client(
+        name="部分收款客户",
+        debt=0.0,
+        credit_limit=15.0,
+        payment_terms=30,
+    )
+    session.add(client_obj)
+    session.commit()
+
+    payload = {
+        "client_id": client_obj.id,
+        "client_name": client_obj.name,
+        "payment_method": "Pago_Mixto",
+        "sale_mode": "mayor",
+        "bcv_rate": 40.0,
+        "payment_splits": {"cashUsd": 10.0, "cashBs": 0, "pagoMovil": 0, "cardPos": 0},
+        "items": [
+            {
+                "oem": "TEST-POS-PARTIAL",
+                "name": "部分收款件",
+                "brand": "GENERAL",
+                "quantity": 2,
+                "price": 10.0,
+            }
+        ],
+    }
+
+    full_credit = dict(payload)
+    full_credit["payment_splits"] = {"cashUsd": 0, "cashBs": 0, "pagoMovil": 0, "cardPos": 0}
+    full_credit["request_id"] = "partial-credit-only"
+    blocked = client.post("/api/pos/orders", json=full_credit)
+    assert blocked.status_code == 400, blocked.text
+
+    payload["request_id"] = "partial-with-cash"
+    res = client.post("/api/pos/orders", json=payload)
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["paid_amount_usd"] == 10.0
+    assert data["payment_status"] == "PARTIAL"
+
+    session.expire_all()
+    assert session.get(Client, client_obj.id).debt == 10.0

@@ -7,6 +7,8 @@ import BarcodeSvg from "../ui/BarcodeSvg.vue";
 import { formatMoney, formatBs, formatNumber } from "../../utils/money";
 import { isValidEan13 } from "../../utils/barcode";
 import { useInventory } from "../../composables/useInventory";
+import { usePrintAgent } from "../../composables/usePrintAgent";
+import { canvasToRasterPayload } from "../../utils/print/thermalBitmap";
 
 // 竖版价格标签预设；80mm 热敏纸每次居中打印一张，A4 按当前预设自动排格。
 const LABEL_PRESETS = [
@@ -83,6 +85,9 @@ const A4_ROWS = computed(() => activeLabelPreset.value.a4Rows);
 const A4_PER_SHEET = computed(() => A4_COLS.value * A4_ROWS.value);
 
 const visible = ref(false);
+const labelError = ref("");
+const labelBusy = ref(false);
+const { printBitmap } = usePrintAgent();
 const parts = ref([]);
 const mode = ref("thermal");
 const priceType = ref("retail");
@@ -299,8 +304,124 @@ const buildPrintDocument = () => {
     </body></html>`;
 };
 
+/** 80mm 标签：画到 canvas 按位图送 print-agent，静默出纸不走浏览器打印框。 */
+const drawLabelCanvas = (part) => {
+  const DPM = 8;
+  const W = 576;
+  const preset = activeLabelPreset.value;
+  const H = Math.max(120, Math.round(preset.h * DPM));
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, W - 3, H - 3);
+
+  const pad = Math.round(preset.padding * DPM);
+  let cursorY = pad + 4;
+
+  if (showName.value) {
+    const size = Math.max(18, Math.round(preset.nameSize * 1.9));
+    ctx.fillStyle = "#000";
+    ctx.font = `800 ${size}px Arial, sans-serif`;
+    ctx.textAlign = "center";
+    const text = String(part?.name || part?.oem || "");
+    const maxWidth = W - pad * 2;
+    const lines = [];
+    let line = "";
+    for (const word of text.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (ctx.measureText(next).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    }
+    if (line) lines.push(line);
+    for (const l of lines.slice(0, preset.nameLines)) {
+      ctx.fillText(l, W / 2, cursorY + size);
+      cursorY += Math.round(size * 1.15);
+    }
+    cursorY += 4;
+  }
+
+  const code = String(part?.barcode || "").trim();
+  if (showBarcode.value && code) {
+    const barcodeCanvas = document.createElement("canvas");
+    try {
+      JsBarcode(barcodeCanvas, code, {
+        format: isValidEan13(code) ? "EAN13" : "CODE128",
+        width: 2,
+        height: Math.max(30, Math.round(preset.barcodeMaxH * 1.6 * DPM * 0.42)),
+        displayValue: true,
+        fontSize: 16,
+        margin: 0,
+        background: "#ffffff",
+        lineColor: "#000000",
+      });
+      const maxW = W - pad * 2;
+      const maxH = Math.max(40, Math.round(preset.barcodeMaxH * DPM * 0.8));
+      const scale = Math.min(1, maxW / barcodeCanvas.width, maxH / barcodeCanvas.height);
+      const dw = Math.round(barcodeCanvas.width * scale);
+      const dh = Math.round(barcodeCanvas.height * scale);
+      ctx.drawImage(barcodeCanvas, Math.round((W - dw) / 2), cursorY, dw, dh);
+      cursorY += dh + 2;
+    } catch {
+      /* 条码内容不合法时只跳条码，不拦整张标签 */
+    }
+  }
+
+  const footY = H - pad - 4;
+  const price = displayPrice(part);
+  const priceSize = Math.max(22, Math.round(preset.priceSize * 2.1));
+  ctx.fillStyle = "#000";
+  ctx.textAlign = "right";
+  ctx.font = `900 ${priceSize}px Arial, sans-serif`;
+  ctx.fillText(price.primary, W - pad, footY);
+  if (price.secondary) {
+    ctx.font = `700 ${Math.max(14, Math.round(priceSize * 0.55))}px Arial, sans-serif`;
+    ctx.fillText(price.secondary, W - pad, footY - priceSize);
+  }
+  if (showOem.value) {
+    ctx.textAlign = "left";
+    ctx.font = `700 ${Math.max(14, Math.round(preset.oemSize * 2))}px "Courier New", monospace`;
+    ctx.fillText(String(part?.oem || part?.barcode || ""), pad, footY);
+  }
+  if (showPriceType.value) {
+    ctx.textAlign = "left";
+    ctx.font = `800 ${Math.max(12, Math.round(preset.typeSize * 2))}px Arial, sans-serif`;
+    ctx.fillText(typeLabel.value, pad, footY - priceSize);
+  }
+  return canvas;
+};
+
+const printThermalLabels = async () => {
+  if (labelBusy.value) return;
+  labelBusy.value = true;
+  labelError.value = "";
+  try {
+    for (const part of flatLabels.value) {
+      if (!part) continue;
+      await printBitmap(canvasToRasterPayload(drawLabelCanvas(part)));
+    }
+  } catch (e) {
+    labelError.value =
+      e?.message || "No se pudo imprimir en la impresora térmica. Revise el agente de impresión.";
+  } finally {
+    labelBusy.value = false;
+  }
+};
+
 const printLabels = () => {
   if (!parts.value.length) return;
+  if (mode.value === "thermal") {
+    printThermalLabels();
+    return;
+  }
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.position = "fixed";
@@ -508,10 +629,11 @@ defineExpose({ open, close });
         </div>
 
         <div class="flex shrink-0 items-center justify-between gap-3 border-t border-line bg-surface-raised/50 px-5 py-3">
-          <p class="hidden text-[11px] font-medium text-muted sm:block">{{ mode === "a4" ? $tv("Revise la hoja antes de imprimir.") : $tv("Revise la etiqueta antes de imprimir.") }}</p>
+          <p v-if="labelError" class="text-[11px] font-bold text-danger">{{ labelError }}</p>
+          <p v-else class="hidden text-[11px] font-medium text-muted sm:block">{{ mode === "a4" ? $tv("Revise la hoja antes de imprimir.") : $tv("Revise la etiqueta antes de imprimir.") }}</p>
           <div class="ml-auto flex gap-2">
             <AppButton variant="ghost" size="md" @click="close">{{ $tv("Cancelar") }}</AppButton>
-            <AppButton variant="primary" size="md" :icon="Printer" :disabled="!parts.length" @click="printLabels">{{ $tv("Imprimir") }} {{ totalPages > 1 ? `(${totalPages})` : "" }}</AppButton>
+            <AppButton variant="primary" size="md" :icon="Printer" :disabled="!parts.length || labelBusy" :loading="labelBusy" @click="printLabels">{{ $tv("Imprimir") }} {{ totalPages > 1 ? `(${totalPages})` : "" }}</AppButton>
           </div>
         </div>
       </div>
