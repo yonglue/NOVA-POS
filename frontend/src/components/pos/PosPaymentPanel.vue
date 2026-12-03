@@ -553,9 +553,9 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
       <AppButton
         data-testid="pos-checkout-btn"
         variant="success"
-        size="lg"
+        size="xl"
         write-action
-        class="shrink-0 min-w-[220px]"
+        class="shrink-0 min-w-[240px]"
         :loading="isProcessingCheckout"
         :disabled="!canCheckout"
         @click="handleCheckout"
