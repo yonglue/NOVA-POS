@@ -12,6 +12,14 @@
         @update:model-value="switchSection"
       />
       <div class="flex flex-wrap items-center gap-2">
+        <BaseDateRange
+          v-model:start-date="agingAsOf"
+          mode="single"
+          size="sm"
+          :clearable="false"
+          test-id="client-aging-as-of"
+          @change="loadPortfolioAging"
+        />
         <AppButton
           v-if="activeSection === 'clients' && selectedIds.length > 0"
           variant="danger-soft"
@@ -48,35 +56,12 @@
       </div>
     </div>
 
-    <!-- 账龄汇总 + 工具条 -->
-    <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
-      <!-- 账龄：与列表同屏，不再单独占一个页签 -->
-      <div
-        class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line/70 bg-surface-raised/40 px-4 py-2.5"
-      >
-        <div class="flex flex-wrap items-end gap-x-6 gap-y-2">
-          <div v-for="m in portfolioMetrics" :key="m.key" class="min-w-0">
-            <div class="text-[10px] font-semibold uppercase tracking-wide" :class="m.labelClass">
-              {{ m.label }}
-            </div>
-            <div class="font-mono text-sm font-bold leading-tight" :class="m.valueClass">
-              {{ formatMoney(m.value) }}
-            </div>
-          </div>
-        </div>
-        <BaseDateRange
-          v-model:start-date="agingAsOf"
-          mode="single"
-          size="sm"
-          :clearable="false"
-          test-id="client-aging-as-of"
-          @change="loadPortfolioAging"
-        />
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-3 p-3 md:p-4">
+    <!-- 工具条：搜索 + 类型（与 Inventario / Reportes 同位置：搜索固定在左上） -->
+    <div
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4"
+    >
       <div class="flex w-full flex-wrap items-center gap-3 md:w-auto">
-        <div class="w-full md:w-72">
+        <div class="w-full md:w-64">
           <BaseSearchInput
             data-testid="search-clients"
             :model-value="clientSearchQuery"
@@ -96,6 +81,22 @@
       <p v-if="activeSection === 'cobros'" class="text-xs font-medium text-muted">
         {{ $tv('Solo clientes con saldo pendiente') }}
       </p>
+    </div>
+
+    <!-- 账龄：横向五张卡片，一眼看清欠款落在哪一档 -->
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div
+        v-for="m in portfolioMetrics"
+        :key="m.key"
+        class="rounded-xl border px-4 py-3 shadow-xs"
+        :class="m.cardClass"
+      >
+        <div class="text-[10px] font-semibold uppercase tracking-wide" :class="m.labelClass">
+          {{ m.label }}
+        </div>
+        <div class="mt-1 font-mono text-xl font-bold leading-tight" :class="m.valueClass">
+          {{ formatMoney(m.value) }}
+        </div>
       </div>
     </div>
 
@@ -533,11 +534,11 @@ const currentAging = ref(null);
 
 /** 账龄汇总：与客户列表同屏显示的一行指标。 */
 const portfolioMetrics = computed(() => [
-  { key: "total", label: tExt.value.portfolioTotal, value: portfolioAging.value.total_debt, labelClass: "text-muted", valueClass: "text-primary" },
-  { key: "current", label: tExt.value.portfolioCurrent, value: portfolioAging.value.current, labelClass: "text-success", valueClass: "text-success" },
-  { key: "d1_30", label: tExt.value.portfolio1to30, value: portfolioAging.value.overdue_1_30, labelClass: "text-warning", valueClass: "text-warning" },
-  { key: "d31_60", label: tExt.value.portfolio31to60, value: portfolioAging.value.overdue_31_60, labelClass: "text-danger", valueClass: "text-danger" },
-  { key: "d60", label: tExt.value.portfolio60plus, value: portfolioAging.value.overdue_60_plus, labelClass: "text-danger", valueClass: "text-danger" },
+  { key: "total", label: tExt.value.portfolioTotal, value: portfolioAging.value.total_debt, cardClass: "border-line/80 bg-surface", labelClass: "text-muted", valueClass: "text-primary" },
+  { key: "current", label: tExt.value.portfolioCurrent, value: portfolioAging.value.current, cardClass: "border-success/25 bg-success/10", labelClass: "text-success", valueClass: "text-success" },
+  { key: "d1_30", label: tExt.value.portfolio1to30, value: portfolioAging.value.overdue_1_30, cardClass: "border-warning/25 bg-warning/10", labelClass: "text-warning", valueClass: "text-warning" },
+  { key: "d31_60", label: tExt.value.portfolio31to60, value: portfolioAging.value.overdue_31_60, cardClass: "border-danger/25 bg-danger/10", labelClass: "text-danger", valueClass: "text-danger" },
+  { key: "d60", label: tExt.value.portfolio60plus, value: portfolioAging.value.overdue_60_plus, cardClass: "border-danger/35 bg-danger/15", labelClass: "text-danger", valueClass: "text-danger" },
 ]);
 
 const loadPortfolioAging = async () => {

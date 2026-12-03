@@ -6,32 +6,40 @@
     :title="$tv('Cobro de Deuda')"
     size="2xl"
     body-class="p-4 sm:p-5"
-    panel-class="max-h-[96vh]"
+    panel-class="max-h-[96vh] min-h-[min(84vh,600px)]"
     @close="$emit('close')"
   >
-    <div class="space-y-3.5">
-      <!-- 欠款 / 折合美元：一行汇总 -->
+    <div class="space-y-4">
+      <!-- 欠款 / 折合美元：欠款做成主视觉 -->
       <div
-        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-xl border border-line bg-surface-raised px-4 py-2.5"
+        class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 rounded-xl border border-line bg-surface-raised px-5 py-4"
       >
-        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Deuda') }}</span>
-          <span class="font-mono text-lg font-bold leading-tight text-danger">
-            {{ formatMoney(client?.debt) }}
-          </span>
-          <span class="text-[11px] font-medium text-muted">
-            (≈ {{ formatBsAmount((client?.debt || 0) * Number(bcvRate || 0)) }})
-          </span>
+        <div class="min-w-0">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">
+            {{ $tv('Deuda') }}
+          </div>
+          <div class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span class="font-mono text-4xl font-extrabold leading-none text-danger">
+              {{ formatMoney(client?.debt) }}
+            </span>
+            <span class="text-xs font-medium text-muted">
+              (≈ {{ formatBsAmount((client?.debt || 0) * Number(bcvRate || 0)) }})
+            </span>
+          </div>
         </div>
-        <div class="flex items-baseline gap-2">
-          <span class="text-[11px] font-semibold uppercase tracking-wide text-accent">{{ $tv('Equivalente USD') }}</span>
-          <span class="font-mono text-lg font-bold leading-tight text-accent">{{ formatMoney(preview.usd) }}</span>
+        <div class="text-right">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-accent">
+            {{ $tv('Equivalente USD') }}
+          </div>
+          <div class="mt-1 font-mono text-2xl font-bold leading-none text-accent">
+            {{ formatMoney(preview.usd) }}
+          </div>
         </div>
       </div>
 
       <!-- 左：金额与汇率；右：收款信息 -->
-      <div class="grid gap-x-6 gap-y-4 lg:grid-cols-2">
-        <div class="space-y-4">
+      <div class="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+        <div class="space-y-5">
           <div>
             <div class="mb-1 flex h-9 items-center gap-3">
               <label class="text-xs font-semibold text-muted">{{ $tv('Monto a Cobrar') }}</label>
@@ -72,24 +80,26 @@
             />
           </div>
 
-          <div
-            class="flex items-center justify-between rounded-xl border border-line bg-surface-raised px-4 py-3"
-          >
-            <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">
-              {{ $tv('Saldo después del cobro') }}
-            </span>
-            <span
-              class="font-mono text-base font-bold"
-              :class="preview.remaining > 0.009 ? 'text-primary' : 'text-success'"
-            >{{ formatMoney(preview.remaining) }}</span>
-          </div>
         </div>
 
-        <div class="space-y-3">
+        <div class="space-y-4">
           <BaseSelect v-model="form.payment_method" :label="$tv('Método de Pago')" :options="paymentMethods" />
           <BaseInput v-model="form.reference_no" :label="$tv('Nro. Referencia')" :placeholder="$tv('Opcional')" />
           <BaseInput v-model="form.notes" :label="$tv('Notas')" :placeholder="$tv('Opcional')" />
         </div>
+      </div>
+
+      <!-- 收款后余额：整行，与顶部欠款呼应 -->
+      <div
+        class="flex items-center justify-between rounded-xl border border-line bg-surface-raised px-5 py-3.5"
+      >
+        <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">
+          {{ $tv('Saldo después del cobro') }}
+        </span>
+        <span
+          class="font-mono text-xl font-bold"
+          :class="preview.remaining > 0.009 ? 'text-primary' : 'text-success'"
+        >{{ formatMoney(preview.remaining) }}</span>
       </div>
     </div>
 
