@@ -176,12 +176,15 @@
           <td class="px-3 text-right">
             <span
               v-if="row.oem"
-              class="font-mono font-bold text-primary text-[13px]"
+              class="block font-mono font-bold text-primary text-[13px] leading-tight"
               :title="props.discountPercent > 0
                 ? `${$tv('Precio lista')}: $${formatMoney(Number(row.price) * Number(row.quantity), { withSymbol: false })} · ${$tv('Descuento')} ${formatNumber(Number(props.discountPercent), 2)}%`
                 : ''"
             >
-              $ {{ formatMoney(lineTotal(row), { withSymbol: false }) }}
+              {{ formatBs(lineTotal(row), props.bcvRate) }}
+              <span class="block text-[10px] font-bold text-muted">
+                $ {{ formatMoney(lineTotal(row), { withSymbol: false }) }}
+              </span>
             </span>
             <span v-else class="font-mono text-sm text-muted/50">–</span>
           </td>
@@ -229,7 +232,7 @@
           </span>
           <span class="shrink-0 text-right">
             <span class="block font-mono text-[11px] font-bold text-primary">
-              {{ formatMoney(listPrice(part)) }}
+              {{ formatBs(listPrice(part), props.bcvRate) }}
               <span v-if="Number(props.discountPercent) > 0" class="ml-1 text-[9px] text-accent">-{{ formatNumber(Number(props.discountPercent), 2) }}%</span>
             </span>
             <span class="block text-[10px] font-semibold mt-0.5" :class="Number(part.stock) > 0 ? 'text-muted' : 'text-danger'">
@@ -251,7 +254,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronDown, Search, Trash2 } from "lucide-vue-next";
-import { formatMoney, formatNumber } from "../../utils/money";
+import { formatBs, formatMoney, formatNumber } from "../../utils/money";
 import { pickPrice } from "../../utils/pricing";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";
 import { lineAmountCents } from "../../utils/pos/calc";
@@ -264,6 +267,8 @@ const props = defineProps({
   selectedCartIndex: { type: Number, default: -1 },
   // 兼容旧调用；新版网格按图去掉折扣列，折扣值仍原样保留在购物车里。
   showDiscount: { type: Boolean, default: false },
+  // 主币种 Bs：行金额默认显示 Bs，USD 只作辅助小字。
+  bcvRate: { type: Number, default: 0 },
 });
 
 const emit = defineEmits([

@@ -651,6 +651,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-surface rounded-xl border border-line/80 overflow-hidden shadow-sm">
         <PosCartTable
           ref="cartTableRef"
+          :bcvRate="payRate"
           :cartItems="cartItems"
           :partsList="partsList"
           :clientType="'Mayorista'"
@@ -672,6 +673,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           :totalBase="baseUsd"
           :totalTax="taxUsd"
           :totalUsd="totalUsd"
+          :bcvRate="payRate"
           :hasItems="cartItems.length > 0 && Boolean(client)"
           :checkoutLabel="submitting ? 'Creando…' : (client ? 'Facturar' : 'Seleccione cliente')"
           checkoutVariant="wholesale"

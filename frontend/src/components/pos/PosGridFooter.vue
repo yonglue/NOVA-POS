@@ -63,7 +63,8 @@
                   : 'border-accent/30 bg-accent/10 text-accent'
               "
             >
-              {{ priceLabel }} {{ formatMoney(item.price || 0) }}
+              {{ priceLabel }} {{ formatBs(item.price || 0, rate) }}
+              <span class="ml-1 font-mono text-[10px] font-bold text-muted">$ {{ formatMoney(item.price || 0) }}</span>
             </span>
             <span
               data-testid="pos-footer-article-count"
@@ -81,23 +82,27 @@
       <div class="hidden shrink-0 items-center gap-8 border-l border-line/80 pl-7 xl:flex">
         <div class="text-right">
           <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("Base Imponible") }}</div>
-          <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ formatMoney(totalBase) }}</div>
+          <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ baseBs }}</div>
+          <div class="font-mono text-[11px] font-bold text-muted">$ {{ formatMoney(totalBase) }}</div>
         </div>
         <div class="text-right">
           <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("IVA") }} 16%</div>
-          <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ formatMoney(totalTax) }}</div>
+          <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ taxBs }}</div>
+          <div class="font-mono text-[11px] font-bold text-muted">$ {{ formatMoney(totalTax) }}</div>
         </div>
         <div v-if="Number(discountAmountUsd) > 0" class="text-right">
           <div class="text-[13px] font-black uppercase tracking-wide text-accent min-[1360px]:text-[14px]">
             {{ $tv("DTO") }} {{ formatNumber(Number(discountPercent), 2) }}%
           </div>
           <div class="mt-1 whitespace-nowrap font-mono text-[22px] font-black text-accent min-[1360px]:text-[24px]">
-            - {{ formatMoney(discountAmountUsd) }}
+            - {{ discountBs }}
           </div>
+          <div class="font-mono text-[11px] font-bold text-muted">- $ {{ formatMoney(discountAmountUsd) }}</div>
         </div>
         <div class="text-right">
           <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("Total") }}</div>
-          <div class="mt-1 whitespace-nowrap font-mono text-[48px] font-black leading-none text-success min-[1360px]:text-[52px]">{{ formatMoney(totalUsd) }}</div>
+          <div class="mt-1 whitespace-nowrap font-mono text-[42px] font-black leading-none text-success min-[1360px]:text-[46px]">{{ totalBs }}</div>
+          <div class="font-mono text-[12px] font-bold text-muted">$ {{ formatMoney(totalUsd) }}</div>
         </div>
       </div>
 
@@ -187,7 +192,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { ChevronLeft, ChevronRight, Package, X, ZoomIn } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
-import { formatMoney, formatNumber } from "../../utils/money";
+import { formatBs, formatMoney, formatNumber } from "../../utils/money";
 import { apiUrl } from "../../utils/api";
 import { parseImages } from "../../utils/image";
 
@@ -206,6 +211,8 @@ const props = defineProps({
   discountPercent: { type: Number, default: 0 },
   discountAmountUsd: { type: Number, default: 0 },
   totalUsd: { type: Number, default: 0 },
+  // 主币种：合计条默认按 Bs 展示，USD 只作辅助小字。
+  bcvRate: { type: Number, default: 0 },
   hasItems: { type: Boolean, default: false },
   checkoutLabel: { type: String, default: "Facturar" },
   checkoutVariant: { type: String, default: "success" },
@@ -215,6 +222,12 @@ const props = defineProps({
 });
 
 defineEmits(["checkout"]);
+
+const rate = computed(() => Number(props.bcvRate) || 0);
+const baseBs = computed(() => formatBs(props.totalBase, rate.value));
+const taxBs = computed(() => formatBs(props.totalTax, rate.value));
+const discountBs = computed(() => formatBs(props.discountAmountUsd, rate.value));
+const totalBs = computed(() => formatBs(props.totalUsd, rate.value));
 
 const selectedImages = computed(() =>
   parseImages(props.item?.image_url)
