@@ -17,7 +17,7 @@
         <div class="grid gap-4 sm:grid-cols-2">
           <BaseInput v-model="form.name" :label="t.clients.colName + ' *'" />
           <BaseInput v-model="form.client_code" :label="$tv('Código Cliente')" />
-          <BaseInput v-model="form.store_name" label="Tienda" />
+          <BaseInput v-model="form.store_name" :label="$tv('Tienda')" />
           <BaseInput v-model="form.rif_or_cedula" :label="t.clients.colRif" />
         </div>
       </section>

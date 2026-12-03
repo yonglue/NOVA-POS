@@ -159,7 +159,7 @@
               icon-only
               class="text-success hover:bg-success/10"
               :icon="Banknote"
-              tooltip="Cobrar"
+              :tooltip="$tv('Cobrar')"
               @click="openRepay(c)"
             />
             <AppButton
@@ -168,7 +168,7 @@
               size="xs"
               icon-only
               :icon="FileText"
-              tooltip="Estado de cuenta"
+              :tooltip="$tv('Estado de cuenta')"
               @click="openStatementFor(c)"
             />
             <AppButton
@@ -178,7 +178,7 @@
               icon-only
               class="text-danger/80 hover:bg-danger/10 hover:text-danger"
               :icon="Trash2"
-              tooltip="Eliminar"
+              :tooltip="$tv('Eliminar')"
               @click="$emit('delete-client', c)"
             />
           </div>
