@@ -12,7 +12,7 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, has_permission
 from app.fiscal.drivers.base import FiscalDriverError
 from app.fiscal.drivers.factory import build_driver
-from app.fiscal.models import FiscalDocument, FiscalTerminal
+from app.fiscal.models import FiscalDocument, FiscalEvent, FiscalTerminal
 from app.fiscal.service import (
     FiscalDomainError,
     get_terminal,
@@ -27,7 +27,8 @@ from app.fiscal.service import (
     terminal_config,
     upsert_terminal,
 )
-from app.models import Order
+from app.models import AdminUser, Order
+from app.security import verify_password
 from app.services.audit import log_action
 from app.utils.timezone import VENEZUELA_TZ
 
@@ -547,6 +548,21 @@ def print_fiscal_x_report(
             detail={"code": exc.code, "message": exc.message},
         )
 
+    session.add(
+        FiscalEvent(
+            terminal_id=terminal.id,
+            event_type=REPORT_EVENT_TYPES["X"],
+            payload=json.dumps(
+                {
+                    "report_type": "X",
+                    "terminal_code": terminal.code,
+                    "warnings": list(result.capability_warnings or ()),
+                },
+                ensure_ascii=False,
+            ),
+            actor=actor.username,
+        )
+    )
     log_action(
         session,
         actor.username,
@@ -560,6 +576,229 @@ def print_fiscal_x_report(
         "terminal_id": terminal.id,
         "warnings": list(result.capability_warnings),
     }
+
+
+REPORT_EVENT_TYPES = {
+    "X": "FISCAL_REPORT_X_PRINTED",
+    "Z": "FISCAL_REPORT_Z_PRINTED",
+}
+
+
+class FiscalReportPrintPayload(BaseModel):
+    """X / Z 报表打印授权：收银员可以点，但必须由管理员密码放行。"""
+
+    report_type: Literal["X", "Z"]
+    approval_pin: Optional[str] = Field(default=None, max_length=120)
+    terminal_id: Optional[int] = Field(default=None, ge=1)
+
+
+def _admin_approver(session: Session, pin: Optional[str]) -> Optional[str]:
+    """只认管理员密码；店长/收银员不能自己授权。"""
+    if not pin or not pin.strip():
+        return None
+    for admin in session.exec(select(AdminUser)).all():
+        if verify_password(pin.strip(), admin.password_hash):
+            return admin.username
+    return None
+
+
+def _default_report_terminal(session: Session, terminal_id: Optional[int]) -> FiscalTerminal:
+    if terminal_id:
+        return get_terminal(session, terminal_id)
+    terminal = session.exec(
+        select(FiscalTerminal).where(FiscalTerminal.enabled == True, FiscalTerminal.is_default == True)  # noqa: E712
+    ).first()
+    if not terminal:
+        terminal = session.exec(
+            select(FiscalTerminal).where(FiscalTerminal.enabled == True)  # noqa: E712
+        ).first()
+    if not terminal:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "TERMINAL_NOT_CONFIGURED",
+                "message": "No hay terminal fiscal configurado.",
+            },
+        )
+    return terminal
+
+
+@router.post("/api/fiscal/reports/print")
+def print_fiscal_report(
+    payload: FiscalReportPrintPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """打 Reporte X / Z；两者都要管理员密码，Z 额外解开发驱动层开关。
+
+    X 只读累计，可反复打；Z 关闭当日税控累计，打印前必须确认。
+    """
+    is_admin = actor.role in {"admin", "super_admin"} or "*" in (actor.permissions or [])
+    # Z 不可逆（关当日累计），管理员本人也要再输一次密码。
+    if payload.report_type == "Z":
+        approver = _admin_approver(session, payload.approval_pin)
+        if not approver:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "ADMIN_PIN_REQUIRED",
+                    "message": "El reporte Z requiere contraseña de administrador.",
+                },
+            )
+    else:
+        # X：管理员或有 fiscal:manage 的人直接打；其他角色要管理员密码。
+        approver = None
+        if is_admin or has_permission(actor, "fiscal:manage"):
+            approver = actor.username
+        else:
+            approver = _admin_approver(session, payload.approval_pin)
+            if not approver:
+                raise HTTPException(
+                    status_code=403,
+                    detail={
+                        "code": "ADMIN_PIN_REQUIRED",
+                        "message": "El reporte X requiere contraseña de administrador.",
+                    },
+                )
+
+    terminal = _default_report_terminal(session, payload.terminal_id)
+    if terminal.driver_key != "pp9":
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "REPORT_UNSUPPORTED",
+                "message": "Este terminal no admite reportes X/Z desde el sistema.",
+            },
+        )
+
+    try:
+        driver = build_driver(terminal)
+        try:
+            if payload.report_type == "Z":
+                if hasattr(driver, "allow_z"):
+                    driver.allow_z = True
+                result = driver.report_z()
+            else:
+                result = driver.report_x()
+            wait = getattr(driver, "wait_until_ready", None)
+            if callable(wait):
+                wait(90 if payload.report_type == "Z" else 60)
+        finally:
+            driver.close()
+    except FiscalDomainError:
+        session.rollback()
+        raise
+    except FiscalDriverError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail={"code": exc.code, "message": exc.message},
+        )
+
+    # 打完回读一次机器审计内存：Z 之后这里就是新的 Z 号；读不到不影响报表已出。
+    z_no = None
+    last_invoice_no = None
+    try:
+        driver = build_driver(terminal)
+        try:
+            identity = driver.read_identity()
+        finally:
+            driver.close()
+        if payload.report_type == "Z" and identity.z_count:
+            z_no = f"{int(identity.z_count):07d}"
+            terminal.last_z_no = z_no
+            terminal.last_z_at = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
+        last_invoice_no = identity.last_invoice_no or None
+        if last_invoice_no:
+            terminal.last_invoice_no = last_invoice_no
+        session.add(terminal)
+    except Exception:  # noqa: BLE001 - 回读失败不影响已出报表
+        session.rollback()
+        terminal = get_terminal(session, terminal.id)
+
+    payload_json = json.dumps(
+        {
+            "report_type": payload.report_type,
+            "terminal_code": terminal.code,
+            "z_no": z_no,
+            "last_invoice_no": last_invoice_no,
+            "warnings": list(result.capability_warnings or ()),
+        },
+        ensure_ascii=False,
+    )
+    session.add(
+        FiscalEvent(
+            terminal_id=terminal.id,
+            event_type=REPORT_EVENT_TYPES[payload.report_type],
+            payload=payload_json,
+            actor=actor.username,
+        )
+    )
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        REPORT_EVENT_TYPES[payload.report_type],
+        f"{terminal.code} / {payload.report_type} / aprobado por {approver}",
+    )
+    session.commit()
+    return {
+        "status": "success",
+        "terminal_id": terminal.id,
+        "report_type": payload.report_type,
+        "z_no": z_no,
+        "last_invoice_no": last_invoice_no,
+        "warnings": list(result.capability_warnings or ()),
+        "approved_by": approver,
+    }
+
+
+@router.get("/api/fiscal/report-events")
+def list_fiscal_report_events(
+    terminal_id: Optional[int] = Query(default=None),
+    report_type: Optional[Literal["X", "Z"]] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:access")),
+):
+    """X / Z 打印流水：谁、什么时候、在哪个终端打的。"""
+    types = (
+        [REPORT_EVENT_TYPES[report_type]]
+        if report_type
+        else list(REPORT_EVENT_TYPES.values())
+    )
+    stmt = select(FiscalEvent).where(FiscalEvent.event_type.in_(types))
+    if terminal_id:
+        stmt = stmt.where(FiscalEvent.terminal_id == terminal_id)
+    events = session.exec(
+        stmt.order_by(FiscalEvent.created_at.desc(), FiscalEvent.id.desc()).limit(limit)
+    ).all()
+
+    terminals = {
+        terminal.id: terminal
+        for terminal in session.exec(select(FiscalTerminal)).all()
+    }
+    rows = []
+    for event in events:
+        try:
+            data = json.loads(event.payload or "{}")
+        except (TypeError, ValueError):
+            data = {}
+        terminal = terminals.get(event.terminal_id)
+        rows.append(
+            {
+                "id": event.id,
+                "report_type": data.get("report_type")
+                or ("Z" if event.event_type == REPORT_EVENT_TYPES["Z"] else "X"),
+                "terminal_id": event.terminal_id,
+                "terminal_code": data.get("terminal_code") or (terminal.code if terminal else None),
+                "z_no": data.get("z_no"),
+                "last_invoice_no": data.get("last_invoice_no"),
+                "printed_at": event.created_at.isoformat() if event.created_at else None,
+                "printed_by": event.actor,
+            }
+        )
+    return {"status": "success", "events": rows}
 
 
 @router.post("/api/fiscal/terminals/{terminal_id}/reprint")

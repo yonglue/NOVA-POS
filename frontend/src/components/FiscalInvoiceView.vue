@@ -8,6 +8,7 @@
           { value: 'pending', label: $tv('Pendientes de factura') },
           { value: 'issued', label: $tv('Facturas emitidas') },
           { value: 'issues', label: $tv('Incidencias') },
+          { value: 'reports', label: $tv('Cierre') },
         ]"
         size="md"
       />
@@ -151,7 +152,7 @@
       </BaseTable>
 
       <BaseTable
-        v-else
+        v-else-if="activeTab === 'issues'"
         :columns="issueColumns"
         :data="issueDocuments"
         row-key="id"
@@ -198,7 +199,131 @@
           </div>
         </template>
       </BaseTable>
+
+      <!-- Cierre fiscal: Reporte X (lectura) y Reporte Z (cierre del día) -->
+      <div v-else class="space-y-4 px-4 py-4">
+        <div class="grid gap-3 md:grid-cols-2">
+          <div class="rounded-xl border border-line bg-surface-raised p-4">
+            <p class="text-sm font-black text-primary">{{ $tv("Reporte X") }}</p>
+            <p class="mt-1 text-xs leading-relaxed text-muted">
+              {{ $tv("Foto de los acumulados del día. No cierra nada y se puede repetir cuantas veces haga falta.") }}
+            </p>
+            <AppButton
+              class="mt-3 w-full"
+              variant="secondary"
+              size="md"
+              :loading="reportBusy === 'X'"
+              :disabled="!canPrintReports"
+              @click="openReport('X')"
+            >
+              {{ $tv("Imprimir Reporte X") }}
+            </AppButton>
+          </div>
+          <div class="rounded-xl border border-danger/30 bg-danger/5 p-4">
+            <p class="text-sm font-black text-danger">{{ $tv("Reporte Z") }}</p>
+            <p class="mt-1 text-xs leading-relaxed text-muted">
+              {{ $tv("Cierra el día fiscal de la máquina y reinicia los acumulados. Se hace una sola vez al día, al final.") }}
+            </p>
+            <AppButton
+              class="mt-3 w-full"
+              variant="danger"
+              size="md"
+              :loading="reportBusy === 'Z'"
+              :disabled="!canPrintReports"
+              @click="openReport('Z')"
+            >
+              {{ $tv("Cerrar con Reporte Z") }}
+            </AppButton>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <p class="text-xs font-black uppercase tracking-wide text-muted">{{ $tv("Últimos reportes") }}</p>
+          <AppButton variant="ghost" size="xs" :loading="loadingReports" @click="loadReportEvents">
+            {{ $tv("Actualizar") }}
+          </AppButton>
+        </div>
+        <BaseTable
+          :columns="reportColumns"
+          :data="reportEvents"
+          row-key="id"
+          :empty-text="$tv('Todavía no se ha impreso ningún reporte')"
+          min-width="min-w-[720px]"
+        >
+          <template #cell-report_type="{ row }">
+            <span
+              class="rounded-md px-2 py-0.5 text-[11px] font-black"
+              :class="row.report_type === 'Z' ? 'bg-danger/10 text-danger' : 'bg-surface text-secondary'"
+            >
+              {{ row.report_type }}
+            </span>
+          </template>
+          <template #cell-printed_at="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ formatReportTime(row.printed_at) }}</span>
+          </template>
+          <template #cell-z_no="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ row.z_no || "-" }}</span>
+          </template>
+          <template #cell-last_invoice_no="{ row }">
+            <span class="font-mono text-xs text-secondary">{{ row.last_invoice_no || "-" }}</span>
+          </template>
+          <template #cell-printed_by="{ row }">
+            <span class="text-xs text-secondary">{{ row.printed_by || "-" }}</span>
+          </template>
+        </BaseTable>
+      </div>
     </div>
+
+    <BaseModal
+      v-model:visible="reportVisible"
+      :title="reportType === 'Z' ? $tv('Cerrar el día fiscal') : $tv('Imprimir Reporte X')"
+      size="sm"
+    >
+      <div class="space-y-3">
+        <p
+          class="rounded-xl border p-3 text-xs leading-relaxed"
+          :class="reportType === 'Z'
+            ? 'border-danger/30 bg-danger/5 text-danger'
+            : 'border-line bg-surface-raised text-secondary'"
+        >
+          {{
+            reportType === 'Z'
+              ? $tv("El Reporte Z cierra los acumulados del día en la máquina. Después de imprimirlo no se puede deshacer; verifique que ya no quedan facturas por emitir hoy.")
+              : $tv("El Reporte X no cierra nada: solo imprime el acumulado actual.")
+          }}
+        </p>
+        <p class="text-xs text-muted">
+          {{ reportType === 'Z'
+            ? $tv("Escriba la contraseña de administrador para autorizar.")
+            : $tv("Administrador: puede dejarlo vacío. Otros usuarios deben escribir la contraseña de administrador.") }}
+        </p>
+        <input
+          v-model="reportPassword"
+          type="password"
+          autocomplete="off"
+          class="w-full rounded-xl border border-line bg-surface-raised px-3 py-2 text-sm outline-none focus:border-accent"
+          :placeholder="$tv('Contraseña de administrador')"
+        />
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <AppButton variant="secondary" size="md" @click="reportVisible = false">
+            {{ $tv("Cancelar") }}
+          </AppButton>
+          <AppButton
+            :variant="reportType === 'Z' ? 'danger' : 'success'"
+            size="md"
+            :icon="Receipt"
+            :loading="Boolean(reportBusy)"
+            :disabled="reportType === 'Z' && !reportPassword.trim()"
+            write-action
+            @click="printReport"
+          >
+            {{ reportType === 'Z' ? $tv("Imprimir y cerrar el día") : $tv("Imprimir Reporte X") }}
+          </AppButton>
+        </div>
+      </template>
+    </BaseModal>
 
     <BaseModal
       v-model:visible="manualVisible"
@@ -291,7 +416,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { Receipt, RefreshCw } from "lucide-vue-next";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
@@ -336,6 +461,83 @@ const terminalStatus = computed(() => {
 });
 const isMockTerminal = computed(() => terminalStatus.value === "mock");
 const canManualFiscal = computed(() => hasPermission("fiscal:manual"));
+const canPrintReports = computed(() => Boolean(defaultTerminal.value) && !isMockTerminal.value);
+
+const reportEvents = ref([]);
+const reportColumns = [
+  { key: "report_type", label: "Tipo", align: "center" },
+  { key: "printed_at", label: "Fecha" },
+  { key: "z_no", label: "Z N°" },
+  { key: "last_invoice_no", label: "Última factura" },
+  { key: "printed_by", label: "Usuario" },
+];
+const reportVisible = ref(false);
+const reportType = ref("X");
+const reportPassword = ref("");
+const reportBusy = ref("");
+const loadingReports = ref(false);
+
+const formatReportTime = (value) => {
+  if (!value) return "-";
+  const raw = String(value).replace("T", " ");
+  const [date, time] = raw.split(" ");
+  return time ? `${date} · ${time.slice(0, 5)}` : date;
+};
+
+const loadReportEvents = async () => {
+  loadingReports.value = true;
+  try {
+    const res = await apiFetch("/api/fiscal/report-events?limit=50");
+    if (res.ok) {
+      const data = await res.json();
+      reportEvents.value = data.events || [];
+    }
+  } catch (e) {
+    toast(e.message || "Error de red", "error");
+  } finally {
+    loadingReports.value = false;
+  }
+};
+
+const openReport = (type) => {
+  reportType.value = type;
+  reportPassword.value = "";
+  reportVisible.value = true;
+};
+
+const printReport = async () => {
+  reportType.value = reportType.value === "Z" ? "Z" : "X";
+  if (reportType.value === "Z" && !reportPassword.value.trim()) return;
+  reportBusy.value = reportType.value;
+  try {
+    const res = await apiFetch("/api/fiscal/reports/print", {
+      method: "POST",
+      body: JSON.stringify({
+        report_type: reportType.value,
+        approval_pin: reportPassword.value.trim() || null,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = data?.detail;
+      throw new Error(
+        (typeof detail === "object" && detail?.message) || data?.message || `${res.status}`,
+      );
+    }
+    reportVisible.value = false;
+    toast(
+      reportType.value === "Z"
+        ? `Reporte Z impreso${data.z_no ? ` · Z ${data.z_no}` : ""}`
+        : "Reporte X impreso",
+      "success",
+    );
+    await loadReportEvents();
+  } catch (e) {
+    toast(e.message || "No se pudo imprimir el reporte", "error");
+  } finally {
+    reportBusy.value = "";
+  }
+};
 
 const issuedDocuments = computed(() =>
   documents.value.filter(
@@ -440,6 +642,7 @@ const loadAll = async () => {
   loading.value = true;
   try {
     await Promise.all([loadPending(), loadDocuments(), loadTerminals()]);
+    if (activeTab.value === "reports") await loadReportEvents();
   } finally {
     loading.value = false;
   }
@@ -543,4 +746,8 @@ const confirmIssue = async () => {
 };
 
 onMounted(loadAll);
+
+watch(activeTab, (tab) => {
+  if (tab === "reports") loadReportEvents();
+});
 </script>
