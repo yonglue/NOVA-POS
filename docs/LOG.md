@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（Mayor 补挂单 / 取单）
+- **Mayor 也有 F8 挂单**：`WholesaleOrderView` 走同一套 `/api/held-orders`，`sale_mode=mayor`；车里有货就挂起并清空（客户一并清掉），空车打开 Pendientes 池。
+- **两个模式各看各的单**：列表都按 `sale_mode` 过滤，Detal 的池子里看不到 Mayor 的单，反之亦然。
+- **顶栏 Pendientes**：`showHoldActions` 由写死 `false` 改为按 `pos:hold` 权限显示，角标接本地拉取的挂单数。
+- **取单**：复用 `PosRecallModal`；车里有货时先弹替换确认，取回后按客户名回填客户、删除原挂单。
+- **防重复**：`isHolding` 挡并发提交，`F\d+` 的 `e.repeat` 事件丢弃（与 Detal 同口径）。
+- **测试**：`pos-shortcuts` 增至 19 条（点 Pendientes 只开列表不挂单；Mayor F8 挂单 + 取回）；`pos-quote` 2 条、构建与 `ui:check` 通过。
+
 ## 2026-12-03（Detal 下线 Vencidas，修 F8 长按误弹挂单池）
 - **Detal 去掉逾期入口**：`PosView` 的 `PosHeader` 传 `:showOverdue="false"` 并解绑 `@open-overdue`，顶栏不再有 Vencidas 按钮；`F7` 分支从 `handleGlobalKeydown` 删除（原先注释说「Detal 与 Mayor 一致」，实际 Mayor 走 `WholesaleOrderView` 自己的 F7/按钮）。Mayor 的逾期看板与 `PosReceivablesModal` 保留不动。
 - **F8 长按误弹窗**：根因是键盘自动重复——第一次 keydown 已把购物车清空，后续 `repeat` 的 keydown 落到「空车开池」分支，于是挂单成功却弹出 Pendientes 窗口，看起来像没挂上。现在 `handleGlobalKeydown` 对 `F\d+` 的 `e.repeat` 事件直接丢弃。

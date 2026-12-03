@@ -5,6 +5,7 @@ import PosScanBar from './PosScanBar.vue';
 import PosHeader from './PosHeader.vue';
 import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
+import PosRecallModal from './PosRecallModal.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
@@ -56,6 +57,123 @@ const emit = defineEmits([
   'create-client',
 ]);
 
+/* ───────── 挂单 / 取单（与 Detal 同一套接口，按 sale_mode=mayor 隔离）───────── */
+const canHoldOrders = computed(() => hasPermission('pos:hold'));
+const holdList = ref([]);
+const recallModalVisible = ref(false);
+const recallConfirmVisible = ref(false);
+const pendingRecall = ref(null);
+const isHolding = ref(false);
+const holdText = computed(() =>
+  localize({
+    recallTitle: 'Ventas pendientes',
+    recallBtn: 'Recuperar',
+    recallVoid: 'Descartar',
+    recallTime: 'Hora:',
+    recallEmpty: 'No hay ventas pendientes',
+    recallNoMatch: 'No hay ventas pendientes con esa búsqueda',
+    recallSearch: 'Buscar N° o cliente…',
+    recallFound: 'ventas',
+    holdSuccess: 'Venta pausada. Puede recuperarla en Pendientes.',
+    holdEmpty: 'Agregue productos antes de pausar la venta.',
+    holdError: 'No se pudo pausar la venta. Intente de nuevo.',
+    recallSuccess: 'Venta recuperada.',
+    recallError: 'No se pudo recuperar la venta.',
+  }),
+);
+
+const fetchHoldList = async () => {
+  if (!canHoldOrders.value) {
+    holdList.value = [];
+    return;
+  }
+  try {
+    const res = await apiFetch('/api/held-orders?sale_mode=mayor');
+    holdList.value = res.ok ? await res.json() : [];
+  } catch (e) {
+    holdList.value = [];
+  }
+};
+
+const holdCurrentOrder = async () => {
+  if (!cartItems.value.length) {
+    toastNotify(holdText.value.holdEmpty, 'error');
+    return;
+  }
+  // 请求未回来前挡掉连按/自动重复，避免同一单被挂两次。
+  if (isHolding.value) return;
+  isHolding.value = true;
+  try {
+    const res = await apiFetch('/api/held-orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        client_name: client.value?.name || 'Cliente general',
+        payment_method: 'Pago_Mixto',
+        sale_mode: 'mayor',
+        items: cartItems.value,
+        total_amount: totalUsd.value,
+      }),
+    });
+    if (res.ok) {
+      cartItems.value.splice(0, cartItems.value.length);
+      selectedIndex.value = -1;
+      client.value = null;
+      toastNotify(holdText.value.holdSuccess);
+      fetchHoldList();
+    } else {
+      toastNotify(holdText.value.holdError, 'error');
+    }
+  } catch (e) {
+    toastNotify(holdText.value.holdError, 'error');
+  } finally {
+    isHolding.value = false;
+  }
+};
+
+const openRecallModal = async () => {
+  await fetchHoldList();
+  recallModalVisible.value = true;
+};
+
+const applyRecall = (order) => {
+  if (!order) return;
+  try {
+    const parsed = JSON.parse(order.items_json || '[]');
+    cartItems.value.splice(0, cartItems.value.length, ...parsed);
+    selectedIndex.value = cartItems.value.length ? 0 : -1;
+    client.value =
+      clientsSource.value.find((c) => c.name === order.client_name) || null;
+    apiFetch(`/api/held-orders/${order.id}`, { method: 'DELETE' }).then(fetchHoldList);
+    recallModalVisible.value = false;
+    recallConfirmVisible.value = false;
+    pendingRecall.value = null;
+    toastNotify(holdText.value.recallSuccess);
+  } catch (e) {
+    toastNotify(holdText.value.recallError, 'error');
+  }
+};
+
+const recallOrder = (order) => {
+  if (cartItems.value.length) {
+    pendingRecall.value = order;
+    recallConfirmVisible.value = true;
+    return;
+  }
+  applyRecall(order);
+};
+
+const cancelRecallOrder = () => {
+  recallConfirmVisible.value = false;
+  pendingRecall.value = null;
+};
+
+const confirmRecallOrder = () => applyRecall(pendingRecall.value);
+
+const deleteHeldOrder = async (id) => {
+  await apiFetch(`/api/held-orders/${id}`, { method: 'DELETE' });
+  fetchHoldList();
+};
+
 /* ───────── ESC 退出确认 ───────── */
 const exitConfirmVisible = ref(false);
 const requestExit = () => {
@@ -91,6 +209,11 @@ const handleEsc = (e) => {
 const handleGlobalKeys = (e) => {
   if (e.key === 'Escape') {
     handleEsc(e);
+    return;
+  }
+  // 长按功能键的系统自动重复会先清空购物车、再当成「空车取单」弹窗，只认第一次按下。
+  if (e.repeat && /^F\d{1,2}$/.test(e.key)) {
+    e.preventDefault();
     return;
   }
   if (document.querySelector('.erp-modal-content, .erp-modal-overlay')) return;
@@ -142,6 +265,18 @@ const handleGlobalKeys = (e) => {
     return;
   }
 
+  // F8：车里有货就挂起，空车打开挂单池（与 Detal 同一套语义）
+  if (e.key === 'F8') {
+    e.preventDefault();
+    if (!canHoldOrders.value) return;
+    if (cartItems.value.length > 0) {
+      holdCurrentOrder();
+    } else {
+      openRecallModal();
+    }
+    return;
+  }
+
   if (e.key === 'F9') {
     e.preventDefault();
     submit();
@@ -150,6 +285,7 @@ const handleGlobalKeys = (e) => {
 };
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeys);
+  fetchHoldList();
   nextTick(() => scanBarRef.value?.focus?.());
 });
 onBeforeUnmount(() => window.removeEventListener('keydown', handleGlobalKeys));
@@ -617,13 +753,12 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       @open-client-modal="openClientPicker"
       :t="t"
       :currentUser="currentUser"
-      :heldOrders="heldOrders"
+      :heldOrders="holdList"
       :isConnected="isConnected"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
       :overdueCount="overdueCount"
-      :hasItems="cartItems.length > 0"
-      :showHoldActions="false"
+      :showHoldActions="canHoldOrders"
       :showHistory="showHistory"
       :showCashClose="showCashClose"
       :showQuotations="canViewQuotations"
@@ -636,6 +771,28 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       @open-help="$emit('open-help')"
       @open-shift="$emit('open-shift')"
       @confirm-exit="requestExit"
+      @open-recall="openRecallModal"
+    />
+
+    <!-- 挂单池（Mayor 与 Detal 各看各的单，按 sale_mode 隔离） -->
+    <PosRecallModal
+      v-model:visible="recallModalVisible"
+      :heldOrders="holdList"
+      :t="t"
+      :tExt="holdText"
+      @recall="recallOrder"
+      @delete="deleteHeldOrder"
+    />
+
+    <ConfirmDialog
+      :visible="recallConfirmVisible"
+      icon="⚠"
+      :title="$tv('¿Reemplazar la venta actual?')"
+      :message="$tv('La venta en curso se perderá y se cargará la venta pendiente.')"
+      :confirm-text="$tv('Sí, recuperar')"
+      :cancel-text="$tv('Cancelar')"
+      @cancel="cancelRecallOrder"
+      @confirm="confirmRecallOrder"
     />
 
     <PosClientPicker

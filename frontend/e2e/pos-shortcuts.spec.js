@@ -80,6 +80,39 @@ test('F8 的键盘自动重复事件被忽略：不会重复挂单，也不会�
   expect(await heldCount()).toBe(before + 1)
 })
 
+test('点 Pendientes 只打开列表，不会挂单', async ({ page }) => {
+  await openPosWithOneLine(page)
+  await page.locator('[data-testid="pos-recall-btn"]').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Ventas pendientes \(\d+\)/ })).toBeVisible()
+  // 车里的货原地不动，说明这个按钮不负责挂单
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(1)
+})
+
+test('Mayor 也能 F8 挂单，并从 Pendientes 取回', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+  await page
+    .locator('[data-testid="pos-mode-switch"]')
+    .getByRole('button', { name: 'Mayor' })
+    .click()
+  await expect(page.locator('[data-testid="pos-wholesale-view"]')).toBeVisible()
+
+  const scan = page.locator('[data-testid="pos-scan-input"]')
+  await scan.fill(FIXTURE_OEM)
+  await scan.press('Enter')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+
+  await page.keyboard.press('F8')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
+  await expect(page.locator('[data-testid="pos-recall-btn"]').locator('..')).toContainText(/[1-9]/)
+
+  await page.locator('[data-testid="pos-recall-btn"]').click()
+  await expect(page.getByRole('heading', { name: /Ventas pendientes \(\d+\)/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Recuperar' }).first().click()
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+})
+
 test('Detal 不再有逾期应收入口，F7 不响应', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
