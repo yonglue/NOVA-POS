@@ -36,44 +36,12 @@
         </div>
 
         <div class="min-w-0 flex-1">
-          <div class="flex min-w-0 items-center gap-2.5">
-            <span class="shrink-0 font-mono text-[13px] font-black uppercase tracking-tight text-accent">
-              {{ item?.oem || "—" }}
-            </span>
-            <span
-              v-if="item"
-              class="shrink-0 rounded-md bg-surface-muted px-2 py-1 font-mono text-[11px] font-bold text-muted"
-            >
-              Stock {{ item.stock ?? 0 }}
-            </span>
-          </div>
-
-          <div class="mt-1 line-clamp-2 text-[18px] font-black leading-[22px] text-primary">
+          <!-- 只保留产品名称：编码/库存/价格/行数/单位都撤掉，避免和右侧合计抢视线 -->
+          <div
+            data-testid="pos-footer-name"
+            class="line-clamp-2 text-[19px] font-black leading-[23px] tracking-tight text-primary"
+          >
             {{ item?.name || $tv("Seleccione una línea") }}
-          </div>
-
-          <div class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] font-bold text-muted">
-            <span
-              v-if="item"
-              data-testid="pos-preview-price-mode"
-              class="rounded-md border px-2 py-0.5 text-[12px] font-black"
-              :class="
-                mode === 'mayor'
-                  ? 'border-wholesale/30 bg-wholesale/10 text-wholesale'
-                  : 'border-accent/30 bg-accent/10 text-accent'
-              "
-            >
-              {{ priceLabel }} {{ formatBs(item.price || 0, rate) }}
-              <span class="ml-1 font-mono text-[10px] font-bold text-muted">{{ formatMoney(item.price || 0) }}</span>
-            </span>
-            <span
-              data-testid="pos-footer-article-count"
-              class="rounded-md border border-line/70 bg-surface-raised px-2 py-0.5 font-mono text-[11px] font-black text-primary"
-            >
-              {{ itemCount }} {{ itemCount === 1 ? $tv("línea") : $tv("líneas") }}
-              <span class="font-bold text-muted"> · {{ totalUnits }} {{ totalUnits === 1 ? $tv("unidad") : $tv("unidades") }}</span>
-            </span>
-            <span v-if="item?.unit_code" class="text-muted">· {{ item.unit_code === "base" ? item.base_unit : item.packaging_unit }}</span>
           </div>
         </div>
       </div>

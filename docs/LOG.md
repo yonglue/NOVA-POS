@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（开单底栏选中商品只留名称）
+- **只显示产品名称**：底栏左侧预览块去掉编码、`Stock N`、`Precio al detalle Bs… / $…`、`N línea · N unidad`、单位名，只留商品名（最多两行、19px）。名称是收银员确认「选中的是哪件」的唯一必要信息，其余和右侧合计、表格重复。
+- **一处改全场景生效**：`PosGridFooter` 同时被 Detal（`PosView`）与 Mayor（`WholesaleOrderView`）复用，含 fiscal 收银，所以所有收款界面的底栏同步收敛。
+- **测试**：`pos-shortcuts` 23 条 + `pos-quote` 2 条、构建与 `ui:check` 通过；截图核对 Detal / Mayor 底栏。
+
 ## 2026-12-03（Mayor 收款底栏去重、散客改「General」、开单按钮自适应高度）
 - **去掉重复金额**：Mayor 收款面板底栏原来又写了一遍 `Total / Recibido / Saldo a crédito`，与左栏完全重复；底栏改为只放 `Cancelar / Facturar`，金额只保留左栏一处。
 - **散客改名 General**：客户选择器的散客快捷项、页头客户名、相关提示语（选客户开票、新建客户）在西班牙语下统一显示「General」；数据侧仍写 `Consumidor final`，报表与 `consumidor_final` 标记不受影响。
