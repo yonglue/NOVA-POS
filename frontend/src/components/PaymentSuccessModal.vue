@@ -27,7 +27,7 @@
           {{ tExt.paidAmount }}
         </div>
         <div class="font-mono font-black text-success text-2xl">
-          $ {{ formatNumber(data?.amount_usd) }}
+          {{ formatMoney(data?.amount_usd) }}
         </div>
       </div>
 
@@ -102,7 +102,7 @@
           {{ tExt.remainingDebt }}
         </div>
         <div class="font-mono font-black text-primary text-xl">
-          $ {{ formatNumber(data.remaining_debt) }}
+          {{ formatMoney(data.remaining_debt) }}
         </div>
       </div>
 

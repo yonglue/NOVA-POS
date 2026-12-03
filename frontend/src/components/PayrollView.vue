@@ -768,6 +768,7 @@
 
 <script setup>
 import BaseTable from "./ui/BaseTable.vue";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
@@ -939,13 +940,8 @@ const costStatusClass = (status) =>
     REVERSED: "bg-danger/10 text-danger border-danger/30",
   })[status] || "bg-surface-raised text-muted border-line";
 
-const money = (value, currency = "USD") => {
-  const symbol = String(currency).toUpperCase() === "VES" ? "Bs " : "$";
-  return `${symbol}${Number(value || 0).toLocaleString("es-VE", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-};
+const money = (value, currency = "USD") =>
+  String(currency).toUpperCase() === "VES" ? formatBsAmount(value) : formatMoney(value);
 
 const legalDeductionsOf = (row) =>
   Math.max(Number(row.deductions || 0) - Number(row.manual_deductions || 0), 0);

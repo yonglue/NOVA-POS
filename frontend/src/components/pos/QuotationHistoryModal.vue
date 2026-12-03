@@ -125,7 +125,7 @@
                 {{ formatMoney(q.total_usd || 0) }}
               </div>
               <div class="text-[10px] text-muted font-mono font-bold">
-                Bs {{ formatMoney(q.total_bs || 0, { withSymbol: false }) }}
+                {{ formatBsAmount(q.total_bs || 0, { withSymbol: false }) }}
               </div>
             </div>
 

@@ -930,7 +930,7 @@ def list_profiles(
     actor: Actor = Depends(RequirePermission("payroll:view")),
 ):
     if bool(period_start) != bool(period_end):
-        raise HTTPException(status_code=400, detail="Indica ambas fechas del período")
+        raise HTTPException(status_code=400, detail="Indique ambas fechas del período")
     if period_start and period_end:
         _validate_dates(period_start, period_end)
 
@@ -1108,11 +1108,11 @@ def _concept_values(payload: ConceptPayload) -> dict:
     if not CODE_RE.match(code):
         raise HTTPException(
             status_code=400,
-            detail="Código inválido: usa 2-40 caracteres A-Z, 0-9 o guion bajo",
+            detail="Código inválido: use 2-40 caracteres A-Z, 0-9 o guion bajo",
         )
     name = _text(payload.name, 120)
     if not name:
-        raise HTTPException(status_code=400, detail="Indica el nombre del concepto")
+        raise HTTPException(status_code=400, detail="Indique el nombre del concepto")
     kind = (payload.kind or "").upper()
     if kind not in CONCEPT_KINDS:
         raise HTTPException(status_code=400, detail="Tipo de concepto inválido")
@@ -1185,7 +1185,7 @@ def _parameter_values(payload: ParameterPayload) -> dict:
         raise HTTPException(status_code=400, detail="Código de parámetro inválido")
     name = _text(payload.name, 120)
     if not name:
-        raise HTTPException(status_code=400, detail="Indica el nombre del parámetro")
+        raise HTTPException(status_code=400, detail="Indique el nombre del parámetro")
     category = (payload.category or "LEGAL").strip().upper()
     if len(category) > 24:
         raise HTTPException(status_code=400, detail="Categoría demasiado larga")
@@ -1196,7 +1196,7 @@ def _parameter_values(payload: ParameterPayload) -> dict:
     value = _money(payload.value, "Valor")
     effective_from = _optional_date(payload.effective_from, "Vigencia desde")
     if not effective_from:
-        raise HTTPException(status_code=400, detail="Indica la vigencia desde")
+        raise HTTPException(status_code=400, detail="Indique la vigencia desde")
     effective_to = _optional_date(payload.effective_to, "Vigencia hasta")
     if effective_to and effective_to < effective_from:
         raise HTTPException(status_code=400, detail="La vigencia inicial no puede ser posterior a la final")
@@ -1428,7 +1428,7 @@ def create_advance(
 ):
     record_id = payload.employee_id or payload.staff_id
     if not record_id:
-        raise HTTPException(status_code=400, detail="Selecciona un empleado")
+        raise HTTPException(status_code=400, detail="Seleccione un empleado")
     employee = _resolve_employee(session, int(record_id))
     if (employee.status or "").upper() != "ACTIVE":
         raise HTTPException(status_code=400, detail="El empleado no está activo")
@@ -1448,7 +1448,7 @@ def create_advance(
         except Exception:
             rate = 0.0
     if currency == "USD" and rate <= 0:
-        raise HTTPException(status_code=400, detail="Indica la tasa BCV para un anticipo en USD")
+        raise HTTPException(status_code=400, detail="Indique la tasa BCV para un anticipo en USD")
     amount_ves = round(amount if currency == "VES" else amount * rate, 2)
     amount_usd = round(amount if currency == "USD" else (amount / rate if rate > 0 else 0), 2)
 
@@ -1456,7 +1456,7 @@ def create_advance(
         _text(payload.payment_method or "TRANSFER", 40), currency
     )
     if not payment_method:
-        raise HTTPException(status_code=400, detail="Indica la forma de pago")
+        raise HTTPException(status_code=400, detail="Indique la forma de pago")
     affects_cash = payment_method in ("CASH_USD", "CASH_BS")
     shift = None
     if affects_cash:
@@ -1549,7 +1549,7 @@ def void_advance(
         )
     reason = _text(payload.reason, 2000)
     if not reason:
-        raise HTTPException(status_code=400, detail="Indica el motivo de anulación")
+        raise HTTPException(status_code=400, detail="Indique el motivo de anulación")
 
     shift = None
     if advance.affects_cash:
@@ -1604,14 +1604,14 @@ def _benefit_today() -> str:
 def _settlement_input(payload: SettlementPayload, session: Session) -> tuple[Employee, dict]:
     record_id = payload.employee_id or payload.staff_id
     if not record_id:
-        raise HTTPException(status_code=400, detail="Selecciona un empleado")
+        raise HTTPException(status_code=400, detail="Seleccione un empleado")
     employee = _resolve_employee(session, int(record_id))
     reason = (payload.reason or "RENUNCIA").strip().upper()
     if reason not in SETTLEMENT_REASONS:
         raise HTTPException(status_code=400, detail="Motivo de liquidación inválido")
     termination_date = _optional_date(payload.termination_date, "Fecha de terminación")
     if not termination_date:
-        raise HTTPException(status_code=400, detail="Indica la fecha de terminación")
+        raise HTTPException(status_code=400, detail="Indique la fecha de terminación")
     try:
         _benefit_date(termination_date, "termination_date")
     except ValueError as exc:
@@ -1670,7 +1670,7 @@ def create_prestaciones(
     period_start = _optional_date(payload.period_start, "Desde")
     period_end = _optional_date(payload.period_end, "Hasta")
     if not period_start or not period_end:
-        raise HTTPException(status_code=400, detail="Indica el trimestre completo")
+        raise HTTPException(status_code=400, detail="Indique el trimestre completo")
     try:
         created = create_prestaciones_quarter(
             session,
@@ -1818,7 +1818,7 @@ def register_settlement_payment(
     if rate <= 0:
         rate = _resolve_bcv_rate(None)
     if currency == "USD" and rate <= 0:
-        raise HTTPException(status_code=400, detail="Indica la tasa BCV para pagar en USD")
+        raise HTTPException(status_code=400, detail="Indique la tasa BCV para pagar en USD")
 
     total = round(float(row.total_ves or 0), 2)
     paid_ves = round(float(row.paid_ves or 0), 2)
@@ -1845,7 +1845,7 @@ def register_settlement_payment(
         _text(payload.payment_method or "TRANSFER", 40), currency
     )
     if not payment_method:
-        raise HTTPException(status_code=400, detail="Indica la forma de pago")
+        raise HTTPException(status_code=400, detail="Indique la forma de pago")
     affects_cash = payment_method in ("CASH_USD", "CASH_BS")
     shift = None
     if affects_cash:
@@ -1943,7 +1943,7 @@ def reverse_settlement_payment(
         raise HTTPException(status_code=400, detail="El pago ya fue reversado")
     reason = _text(payload.reason, 2000)
     if not reason:
-        raise HTTPException(status_code=400, detail="Indica el motivo del reverso")
+        raise HTTPException(status_code=400, detail="Indique el motivo del reverso")
 
     shift = None
     if payment.affects_cash:
@@ -2025,7 +2025,7 @@ def void_settlement(
         raise HTTPException(status_code=400, detail="Una liquidación pagada no se puede anular")
     reason = _text(payload.reason, 2000)
     if not reason:
-        raise HTTPException(status_code=400, detail="Indica el motivo de anulación")
+        raise HTTPException(status_code=400, detail="Indique el motivo de anulación")
     paid = float(row.paid_equiv_ves or 0)
     if paid > 0.01:
         raise HTTPException(
@@ -2059,7 +2059,7 @@ def list_payroll_costs(
 ):
     """财务口径：只返回当前有效的权责发生制工资成本，供 Finanzas 汇总。"""
     if bool(start_date) != bool(end_date):
-        raise HTTPException(status_code=400, detail="Indica ambas fechas")
+        raise HTTPException(status_code=400, detail="Indique ambas fechas")
     if start_date and end_date:
         _validate_dates(start_date, end_date)
     costs = session.exec(
@@ -2130,7 +2130,7 @@ def create_period(
 
     if selected_ids is not None:
         if not selected_ids:
-            raise HTTPException(status_code=400, detail="Selecciona al menos un empleado")
+            raise HTTPException(status_code=400, detail="Seleccione al menos un empleado")
         applicable_ids = {profile.employee_id for profile in applicable}
         invalid_ids = selected_ids - applicable_ids
         if invalid_ids:
@@ -2292,7 +2292,7 @@ def update_period_status(
             )
         reason = (payload.reason or "").strip()
         if not reason:
-            raise HTTPException(status_code=400, detail="Indica el motivo de reapertura")
+            raise HTTPException(status_code=400, detail="Indique el motivo de reapertura")
         period.status = "DRAFT"
         period.reopen_count = int(period.reopen_count or 0) + 1
         period.reopen_reason = reason
@@ -2468,7 +2468,7 @@ def register_item_payment(
         _text(payload.payment_method or item.payment_method, 40), payment_currency
     )
     if not payment_method:
-        raise HTTPException(status_code=400, detail="Indica la forma de pago")
+        raise HTTPException(status_code=400, detail="Indique la forma de pago")
 
     bcv_rate = float(payload.bcv_rate or item.bcv_rate or period.bcv_rate or 0)
     if bcv_rate <= 0:
@@ -2477,7 +2477,7 @@ def register_item_payment(
         except Exception:
             bcv_rate = 0.0
     if payment_currency == "VES" and bcv_rate <= 0:
-        raise HTTPException(status_code=400, detail="Indica la tasa BCV para pagos en bolívares")
+        raise HTTPException(status_code=400, detail="Indique la tasa BCV para pagos en bolívares")
 
     affects_cash = payment_method in ("CASH_USD", "CASH_BS")
     shift = None
@@ -2646,7 +2646,7 @@ def reverse_item_payment(
         raise HTTPException(status_code=400, detail="El pago ya fue reversado")
     reason = _text(payload.reason, 2000)
     if not reason:
-        raise HTTPException(status_code=400, detail="Indica el motivo de reversión")
+        raise HTTPException(status_code=400, detail="Indique el motivo de reversión")
 
     payment.status = "REVERSED"
     payment.reversed_at = _now()
@@ -2849,7 +2849,7 @@ def export_period_bank_txt(
     if data["row_count"] == 0:
         raise HTTPException(
             status_code=400,
-            detail=f"No hay pagos transferibles en {data['currency']} para exportar; revisa banco/cuenta y forma de pago",
+            detail=f"No hay pagos transferibles en {data['currency']} para exportar; revise banco/cuenta y forma de pago",
         )
 
     session.add(

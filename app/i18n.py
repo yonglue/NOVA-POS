@@ -46,7 +46,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Product not found',
     },
     'OEM_AMBIGUOUS_BRAND': {
-        "es": 'Código {oem} tiene múltiples marcas, especifique el brand correcto',
+        "es": 'Código {oem} tiene múltiples marcas, especifique la marca correcta',
         "zh": '编码 {oem} 有多个品牌，请指定正确的品牌',
         "en": 'Code {oem} has multiple brands, please specify the correct brand',
     },
@@ -61,9 +61,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Client not found',
     },
     'DUPLICATE_CLIENT_NAME': {
-        "es": 'Hay varios clientes con el nombre {client_name}, use client_id para cargar',
-        "zh": '有多个名为 {client_name} 的客户，请使用 client_id 加载',
-        "en": 'Multiple clients named {client_name}, use client_id to load',
+        "es": 'Hay varios clientes con el nombre {client_name}. Seleccione el cliente en la lista',
+        "zh": '有多个名为 {client_name} 的客户，请在列表中选择',
+        "en": 'Several clients are named {client_name}. Choose the client from the list',
     },
     'ORDER_EMPTY': {
         "es": 'El pedido no puede estar vacío',
@@ -101,7 +101,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'IGTF amount exceeds maximum (up to ${max_igtf:.2f})',
     },
     'RATE_POSITIVE': {
-        "es": 'El tipo de cambio debe ser mayor que 0',
+        "es": 'La tasa de cambio debe ser mayor que 0',
         "zh": '汇率必须大于 0',
         "en": 'Exchange rate must be greater than 0',
     },
@@ -476,7 +476,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'PDF file not found',
     },
     'QUOTE_MISSING_ORDER_ID': {
-        "es": 'Falta order_id',
+        "es": 'Falta el número del pedido',
         "zh": '缺少 order_id',
         "en": 'Missing order_id',
     },
@@ -626,7 +626,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Database cleanup failed: {error}',
     },
     'FX_RATE_UNAVAILABLE': {
-        "es": 'Tipo de cambio no disponible, no se puede liquidar en bolívares',
+        "es": 'Tasa de cambio no disponible, no se puede liquidar en bolívares',
         "zh": '汇率不可用，无法结算为玻利瓦尔',
         "en": 'Exchange rate unavailable, cannot settle in bolivars',
     },
@@ -746,7 +746,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'System under maintenance. Please wait.',
     },
     'REPAYMENT_AMOUNT_POSITIVE': {
-        "es": 'El monto a pagar debe ser mayor a 0',
+        "es": 'El monto a pagar debe ser mayor que 0',
         "zh": '还款金额必须大于 0',
         "en": 'Payment amount must be greater than 0',
     },
@@ -756,9 +756,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": 'Reconciliation error: total payments (${paid:.2f}) do not match invoice total (${total:.2f})',
     },
     'PURCHASE_PRICE_ANOMALY': {
-        "es": 'Se detectaron {count} precio(s) de compra fuera del rango normal. Confirme para continuar.',
+        "es": 'Hay precios de compra fuera del rango normal ({count}). Confirme para continuar.',
         "zh": '检测到 {count} 条采购价异常，请确认后继续。',
-        "en": 'Detected {count} purchase price anomaly line(s). Confirm to continue.',
+        "en": 'Purchase prices outside the normal range ({count}). Confirm to continue.',
     },
     'PURCHASE_PRICE_REQUIRES_ADMIN': {
         "es": 'Precio de compra fuera del límite permitido. Se requiere contraseña de administrador.',

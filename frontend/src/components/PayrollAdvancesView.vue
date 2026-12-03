@@ -204,6 +204,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
@@ -294,10 +295,8 @@ const cashTotal = computed(() =>
   advances.value.filter((row) => row.affects_cash).reduce((sum, row) => sum + Number(row.amount_usd || 0), 0),
 );
 
-const money = (value, currency = "VES") => {
-  const n = Number(value || 0);
-  return `${currency === "USD" ? "$" : "Bs"} ${n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-};
+const money = (value, currency = "VES") =>
+  currency === "USD" ? formatMoney(value) : formatBsAmount(value);
 const statusLabel = (status) => ({
   OPEN: $tv("Pendiente"),
   PARTIAL: $tv("Parcial"),

@@ -246,7 +246,7 @@
     </div>
 
     <div class="flex items-center justify-end gap-2 text-[11px] text-muted">
-      <span>{{ text.updatedAt }}: {{ updatedAt || '—' }}</span>
+      <span>{{ text.updatedAt }}: {{ stampText }}</span>
     </div>
 
     <PurchaseOrderModal
@@ -312,7 +312,7 @@ import {
   Layers,
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { formatNumber } from "../utils/money";
+import { formatNumber, formatPercent } from "../utils/money";
 import { apiDownload } from "../utils/download";
 import { useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -432,13 +432,13 @@ const TEXT = {
       ar: "Cuentas por cobrar",
       ap: "Cuentas por pagar",
       inventory_cost: "Inventario a costo",
-      low_stock: "Bajo stock",
+      low_stock: "Stock bajo",
     },
     cardSub: {
       revenue_total: "Total facturado",
-      margin: "Margen s/ costo",
+      margin: "Margen sobre costo",
       expenses: "Gastos del período",
-      avg_ticket: "Ticket promedio",
+      avg_ticket: "Venta promedio",
       ar: "Saldo actual de clientes",
       ap: "Saldo actual de proveedores",
       inventory_retail: "Valor a venta",
@@ -690,6 +690,14 @@ const isLoading = ref(false);
 const hasLoaded = ref(false);
 const loadError = ref("");
 const updatedAt = ref("");
+const stampText = computed(() => {
+  const raw = updatedAt.value;
+  if (!raw) return "—";
+  const d = new Date(String(raw).replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return raw;
+  const loc = currentLang.value === "zh" ? "zh-CN" : currentLang.value === "en" ? "en-US" : "es-VE";
+  return d.toLocaleString(loc, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+});
 const data = ref({
   columns: [],
   rows: [],
@@ -1165,7 +1173,7 @@ function formatMoney(value, key = "") {
   }
   if (key === "amount") return formatted;
   if (key === "total_bs" || key.endsWith("_bs")) return `Bs. ${formatted}`;
-  return `$ ${formatted}`;
+  return `$${formatted}`;
 }
 
 function formatText(col, value) {
@@ -1267,7 +1275,7 @@ const summaryCards = computed(() => {
   const sub = text.value.cardSub || {};
   const money = (key, fallback = "—") =>
     s[key] == null ? fallback : formatMoney(Number(s[key]));
-  const pct = (key) => (s[key] == null ? "—" : `${Number(s[key]).toFixed(1)}%`);
+  const pct = (key) => (s[key] == null ? "—" : formatPercent(Number(s[key]), 1));
   return [
     {
       key: "revenue_net",

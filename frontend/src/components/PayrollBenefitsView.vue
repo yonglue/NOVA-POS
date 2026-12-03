@@ -75,7 +75,7 @@
         </template>
         <template #cell-advances="{ row }">
           <p class="font-mono text-xs" :class="row.advances_open_ves + row.advances_open_usd > 0 ? 'text-warning font-bold' : 'text-muted'">{{ money(row.advances_open_ves) }}</p>
-          <p v-if="row.advances_open_usd > 0" class="text-[10px] font-mono text-warning">$ {{ Number(row.advances_open_usd).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</p>
+          <p v-if="row.advances_open_usd > 0" class="text-[10px] font-mono text-warning">{{ formatMoney(row.advances_open_usd) }}</p>
         </template>
       </BaseTable>
     </div>
@@ -102,6 +102,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import { CalendarPlus, HandCoins } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
@@ -135,7 +136,7 @@ function defaultQuarter() {
 
 const money = (value) => {
   const n = Number(value || 0);
-  return `Bs ${n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatBsAmount(n);
 };
 
 const columns = computed(() => [

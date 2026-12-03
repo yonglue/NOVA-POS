@@ -16,7 +16,7 @@
         </div>
 
         <!-- 分类下拉 -->
-        <div class="w-32 shrink-0">
+        <div class="w-52 shrink-0">
           <BaseSelect
             v-model="selectedCategory"
             :options="[
@@ -27,7 +27,7 @@
         </div>
 
         <!-- 品牌下拉 -->
-        <div class="w-32 shrink-0">
+        <div class="w-44 shrink-0">
           <BaseSelect
             :model-value="selectedBrand"
             @update:model-value="$emit('update:selectedBrand', $event)"
@@ -159,7 +159,7 @@
             <span
               class="text-[10px] text-muted font-bold uppercase bg-surface-raised px-1.5 py-0.5 rounded border border-line"
             >
-              {{ normalizeUnit(row.base_unit) }}
+              {{ unitLabel(row.base_unit) }}
             </span>
           </div>
         </template>
@@ -399,6 +399,24 @@ const handleExportConfirm = ({ lang, format, scope }) => {
 };
 
 // 单位防乱码
+const UNIT_LABELS = {
+  Unidad: { zh: "单位", en: "Unit", es: "Unidad" },
+  Caja: { zh: "箱", en: "Box", es: "Caja" },
+  Docena: { zh: "打", en: "Dozen", es: "Docena" },
+  Par: { zh: "对", en: "Pair", es: "Par" },
+  Litro: { zh: "升", en: "Liter", es: "Litro" },
+  Kilo: { zh: "千克", en: "Kilogram", es: "Kilo" },
+  Metro: { zh: "米", en: "Meter", es: "Metro" },
+  Galón: { zh: "加仑", en: "Gallon", es: "Galón" },
+};
+
+const unitLabel = (unit) => {
+  const canonical = normalizeUnit(unit);
+  const labels = UNIT_LABELS[canonical];
+  if (!labels) return canonical;
+  return labels[getLanguage()] || labels.es;
+};
+
 const normalizeUnit = (unit) => {
   if (unit === "个") return "Unidad";
   if (unit === "箱") return "Caja";

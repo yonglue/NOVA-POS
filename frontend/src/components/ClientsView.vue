@@ -11,7 +11,7 @@
         :aria-label="$tv('Secciones de clientes')"
         @update:model-value="switchSection"
       />
-      <div class="flex flex-wrap items-center gap-2">
+      <div v-if="activeSection !== 'movements'" class="flex flex-wrap items-center gap-2">
         <BaseDateRange
           v-model:start-date="agingAsOf"
           mode="single"
@@ -58,6 +58,7 @@
 
     <!-- 工具条：搜索 + 类型（与 Inventario / Reportes 同位置：搜索固定在左上） -->
     <div
+      v-if="activeSection !== 'movements'"
       class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4"
     >
       <div class="flex w-full flex-wrap items-center gap-3 md:w-auto">
@@ -84,7 +85,7 @@
     </div>
 
     <!-- 账龄：横向五张卡片，一眼看清欠款落在哪一档 -->
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+    <div v-if="activeSection !== 'movements'" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
       <div
         v-for="m in portfolioMetrics"
         :key="m.key"
@@ -100,8 +101,9 @@
       </div>
     </div>
 
-    <!-- ==================== Clientes / Cobros 共用表格 ==================== -->
+    <!-- ==================== Clientes / Saldos 共用表格 ==================== -->
     <div
+      v-if="activeSection !== 'movements'"
       class="flex flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs"
     >
       <BaseTable
@@ -199,6 +201,9 @@
         />
       </div>
     </div>
+
+    <!-- ==================== 收款流水（原应收流水页，并入本页第三页签） ==================== -->
+    <ReceivablesView v-if="activeSection === 'movements'" />
 
     <!-- ==================== 弹窗 ==================== -->
     <ClientWorkspace
@@ -322,6 +327,7 @@ import ClientStatementModal from "./ClientStatementModal.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import ReceivablesView from "./ReceivablesView.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { filterByFuzzySearch } from "../utils/searchUtils";
 import { formatMoney } from "../utils/money";
@@ -386,10 +392,11 @@ const tExt = computed(() =>
 );
 
 /* ==================== 页签 ==================== */
-const sectionItems = [
-  { value: "clients", label: "Clientes" },
-  { value: "cobros", label: "Cobros" },
-];
+const sectionItems = computed(() => [
+  { value: "clients", label: localize("Clientes") },
+  { value: "cobros", label: localize("Saldos") },
+  { value: "movements", label: localize("Cobros") },
+]);
 const activeSection = ref("clients");
 const switchSection = (value) => {
   activeSection.value = value;

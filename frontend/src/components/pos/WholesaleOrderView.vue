@@ -713,8 +713,8 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
               <div class="flex items-baseline justify-between">
                 <span class="text-muted">{{ $tv('Total') }}</span>
                 <span class="text-right">
-                  <strong class="font-mono text-base">Bs {{ formatMoney(payTotalBs) }}</strong>
-                  <span class="ml-2 font-mono text-xs text-muted">$ {{ formatMoney(payTotal) }}</span>
+                  <strong class="font-mono text-base">{{ formatBsAmount(payTotalBs) }}</strong>
+                  <span class="ml-2 font-mono text-xs text-muted">{{ formatMoney(payTotal) }}</span>
                 </span>
               </div>
               <div class="mt-1 flex justify-between text-xs text-muted"><span>{{ $tv('Tasa') }}</span><span>{{ formatMoney(payRate) }} Bs/USD</span></div>
@@ -738,12 +738,12 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
               </label>
             </div>
             <div class="rounded-lg border border-line px-3 py-2 text-sm">
-              <div class="flex justify-between"><span class="text-muted">{{ $tv('Recibido') }}</span><span class="font-mono">Bs {{ formatMoney(paidBs) }} <span class="text-xs text-muted">/ $ {{ formatMoney(paidUsd) }}</span></span></div>
+              <div class="flex justify-between"><span class="text-muted">{{ $tv('Recibido') }}</span><span class="font-mono">{{ formatBsAmount(paidBs) }} <span class="text-xs text-muted">/ {{ formatMoney(paidUsd) }}</span></span></div>
               <div class="mt-1 flex justify-between">
                 <span class="text-muted">{{ payChangeUsd > 0 ? $tv('Vuelto') : $tv('Saldo a crédito') }}</span>
                 <strong :class="payChangeUsd > 0 ? 'text-success' : (creditUsd > 0 ? 'text-warning' : 'text-success')">
-                  Bs {{ formatMoney((payChangeUsd > 0 ? payChangeUsd : creditUsd) * payRate) }}
-                  <span class="ml-1 text-xs font-normal text-muted">/ $ {{ formatMoney(payChangeUsd > 0 ? payChangeUsd : creditUsd) }}</span>
+                  {{ formatBsAmount((payChangeUsd > 0 ? payChangeUsd : creditUsd) * payRate) }}
+                  <span class="ml-1 text-xs font-normal text-muted">/ {{ formatMoney(payChangeUsd > 0 ? payChangeUsd : creditUsd) }}</span>
                 </strong>
               </div>
               <p v-if="creditUsd > 0" class="mt-1 text-[11px] text-muted">
@@ -755,18 +755,18 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
             <div class="min-w-0">
               <div class="flex flex-wrap items-baseline gap-x-2">
                 <span class="text-xs font-black uppercase tracking-wide text-muted">{{ $tv('Total') }}</span>
-                <span class="whitespace-nowrap font-mono text-base font-black text-primary">Bs {{ formatMoney(payTotalBs) }}</span>
-                <span class="font-mono text-xs font-bold text-muted">$ {{ formatMoney(payTotal) }}</span>
+                <span class="whitespace-nowrap font-mono text-base font-black text-primary">{{ formatBsAmount(payTotalBs) }}</span>
+                <span class="font-mono text-xs font-bold text-muted">{{ formatMoney(payTotal) }}</span>
               </div>
               <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs font-bold">
                 <span class="text-muted">
-                  {{ $tv('Recibido') }} <span class="font-mono text-primary">Bs {{ formatMoney(paidBs) }}</span>
+                  {{ $tv('Recibido') }} <span class="font-mono text-primary">{{ formatBsAmount(paidBs) }}</span>
                 </span>
                 <span v-if="creditUsd > 0" class="text-warning">
-                  {{ $tv('Saldo a crédito') }} <span class="font-mono">Bs {{ formatMoney(creditUsd * payRate) }}</span>
+                  {{ $tv('Saldo a crédito') }} <span class="font-mono">{{ formatBsAmount(creditUsd * payRate) }}</span>
                 </span>
                 <span v-else-if="payChangeUsd > 0" class="text-success">
-                  {{ $tv('Vuelto') }} <span class="font-mono">Bs {{ formatMoney(payChangeUsd * payRate) }}</span>
+                  {{ $tv('Vuelto') }} <span class="font-mono">{{ formatBsAmount(payChangeUsd * payRate) }}</span>
                 </span>
               </div>
             </div>

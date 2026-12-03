@@ -139,11 +139,10 @@
                     <input
                       v-model="actuals[row.key]"
                       class="cash-input h-full w-full min-w-0 border-0 rounded-none bg-transparent px-2 text-right font-mono text-sm font-bold text-primary shadow-none outline-none focus:border-0 focus:shadow-none focus:outline-none"
-                      type="number"
+                      type="text"
                       inputmode="decimal"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
+                      autocomplete="off"
+                      :placeholder="getLanguage() === 'es' ? '0,00' : '0.00'"
                       :aria-label="channelInputLabel(row)"
                       :data-testid="channelTestId(row.key)"
                     />
@@ -235,30 +234,30 @@
             <div class="space-y-2.5 px-4 py-3">
               <div class="flex items-baseline justify-between gap-3 text-xs">
                 <span class="text-muted">{{ $tv("Esperado en Bs") }}</span>
-                <span class="font-mono font-bold text-secondary">{{ formatBsAmount(closeSummary.expectedBs) }}</span>
+                <span class="font-mono font-bold text-secondary">{{ formatBsAmount(closeSummary.expectedBs, { withSymbol: false }) }}</span>
               </div>
               <div class="flex items-baseline justify-between gap-3 text-xs">
                 <span class="text-muted">{{ $tv("Contado en Bs") }}</span>
-                <span class="font-mono font-bold text-secondary">{{ moneyOrDash(closeSummary.countedBs, "Bs") }}</span>
+                <span class="font-mono font-bold text-secondary">{{ bareOrDash(closeSummary.countedBs, "Bs") }}</span>
               </div>
               <div class="flex items-baseline justify-between gap-3 text-xs">
                 <span class="text-muted">{{ $tv("Diferencia en Bs") }}</span>
                 <span class="font-mono font-bold" :class="diffTone(closeSummary.diffBs)">
-                  {{ signedChannel(closeSummary.diffBs, "Bs") }}
+                  {{ bareSigned(closeSummary.diffBs, "Bs") }}
                 </span>
               </div>
               <div class="flex items-baseline justify-between gap-3 text-xs">
                 <span class="text-muted">{{ $tv("Esperado en USD") }}</span>
-                <span class="font-mono font-bold text-secondary">{{ formatMoney(closeSummary.expectedUsd) }}</span>
+                <span class="font-mono font-bold text-secondary">{{ formatMoney(closeSummary.expectedUsd, { withSymbol: false }) }}</span>
               </div>
               <div class="flex items-baseline justify-between gap-3 text-xs">
                 <span class="text-muted">{{ $tv("Contado en USD") }}</span>
-                <span class="font-mono font-bold text-secondary">{{ moneyOrDash(closeSummary.countedUsd, "USD") }}</span>
+                <span class="font-mono font-bold text-secondary">{{ bareOrDash(closeSummary.countedUsd, "USD") }}</span>
               </div>
               <div class="flex items-baseline justify-between gap-3 text-xs">
                 <span class="text-muted">{{ $tv("Diferencia en USD") }}</span>
                 <span class="font-mono font-bold" :class="diffTone(closeSummary.diffUsd)">
-                  {{ signedChannel(closeSummary.diffUsd, "USD") }}
+                  {{ bareSigned(closeSummary.diffUsd, "USD") }}
                 </span>
               </div>
             </div>
@@ -508,10 +507,10 @@ import {
   Search,
   Smartphone,
 } from "lucide-vue-next";
-import { formatBsAmount, formatMoney, formatNumber } from "../utils/money";
+import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
-import { localize } from "../composables/useI18n";
+import { localize, getLanguage } from "../composables/useI18n";
 
 const { showToast } = useNotifications();
 
@@ -556,12 +555,22 @@ const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const isBlank = (value) => value === null || value === undefined || value === "";
 const toActual = (value) => {
   if (isBlank(value)) return null;
-  const number = Number(value);
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const number = parseMoneyInput(raw);
   if (!Number.isFinite(number) || number < 0) return null;
   return round2(number);
 };
 const formatChannel = (value, currency) =>
   currency === "USD" ? formatMoney(value) : formatBsAmount(value);
+const bareChannel = (value, currency) =>
+  currency === "USD" ? formatMoney(value, { withSymbol: false }) : formatBsAmount(value, { withSymbol: false });
+const bareOrDash = (value, currency) =>
+  value === null || value === undefined ? "—" : bareChannel(value, currency);
+const bareSigned = (value, currency) => {
+  if (value === null || value === undefined || Math.abs(value) < 0.005) return "—";
+  return `${value > 0 ? "+" : "−"} ${bareChannel(Math.abs(value), currency)}`;
+};
 const moneyOrDash = (value, currency) =>
   value === null || value === undefined ? "—" : formatChannel(value, currency);
 const signedChannel = (value, currency) => {
@@ -685,7 +694,15 @@ const canClose = computed(
 function formatDateTime(value) {
   if (!value) return "-";
   const [date, time] = String(value).split(" ");
-  return time ? `${date} · ${time.slice(0, 5)}` : date;
+  const d = new Date(`${date}T${(time || "00:00").slice(0, 8)}`);
+  const shownDate = Number.isNaN(d.getTime())
+    ? date
+    : d.toLocaleDateString(getLanguage() === "zh" ? "zh-CN" : getLanguage() === "en" ? "en-US" : "es-VE", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+  return time ? `${shownDate} · ${time.slice(0, 5)}` : shownDate;
 }
 
 function channelTestId(key) {
@@ -789,10 +806,10 @@ async function performClose(auth = null) {
     const res = await apiFetch("/api/pos/cash-close/close", {
       method: "POST",
       body: JSON.stringify({
-        actual_cash_usd: Number(actuals.value.cashUsd) || 0,
-        actual_cash_bs: Number(actuals.value.cashBs) || 0,
-        actual_card_pos: Number(actuals.value.cardPos) || 0,
-        actual_pago_movil: Number(actuals.value.pagoMovil) || 0,
+        actual_cash_usd: parseMoneyInput(actuals.value.cashUsd),
+        actual_cash_bs: parseMoneyInput(actuals.value.cashBs),
+        actual_card_pos: parseMoneyInput(actuals.value.cardPos),
+        actual_pago_movil: parseMoneyInput(actuals.value.pagoMovil),
         difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
         notes: note.value.trim(),
         ...(auth ? auth : {}),

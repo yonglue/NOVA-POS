@@ -101,7 +101,7 @@ defineEmits([
           @click="$emit('switch-mode', 'detal')"
         >
           <Store :size="13" />
-          DETAL
+          {{ $tv('Detal') }}
         </button>
         <button
           type="button"
@@ -116,7 +116,7 @@ defineEmits([
           @click="$emit('switch-mode', 'mayor')"
         >
           <Truck :size="13" />
-          MAYOR
+          {{ $tv('Mayor') }}
         </button>
       </div>
 
@@ -136,7 +136,7 @@ defineEmits([
         <Truck v-else :size="14" />
         <div class="leading-none">
           <span class="block text-[11px] font-black tracking-[0.08em]">
-            {{ mode === 'pos' ? 'DETAL' : 'MAYOR' }}
+            {{ mode === 'pos' ? $tv('Detal') : $tv('Mayor') }}
           </span>
         </div>
       </div>

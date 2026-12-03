@@ -3,48 +3,106 @@
 //
 // 约定：
 // - 业务计算保留数值，不在计算中间态做字符串格式化
-// - 界面显示统一千分位 + 两位小数，美元符号统一 "$"，本币（Bs）走 formatBs
-// - 金额符号与数字之间有空格（"$ 1,234.56"），与现有界面观感一致
+// - 界面按当前语言本地化：西语走 es-VE（千分位 "."、小数 ","），中英走 en-US
+// - 美元符号 "$" 紧跟数字（"$1.234,56"），玻利瓦尔写 "Bs. 1.234,56"
+// - CSV / 导入导出等机器可读场景一律用 formatPlainNumber()，不受界面语言影响
+
+import { getLanguage } from "../composables/useI18n";
+
+const locale = () =>
+  getLanguage() === "zh" ? "zh-CN" : getLanguage() === "en" ? "en-US" : "es-VE";
 
 /** 数值归一：四舍五入到 2 位，返回 number（用于计算或提交后端） */
+/**
+ * 用户输入金额解析：兼容 1,5 / 1.234,56 / 1,234.56 / 1500
+ * 同时有 "." 和 "," 时最右边的是小数点；只有 "," 且末段不是三位按小数处理。
+ */
+export function parseMoneyInput(raw) {
+  let s = String(raw ?? "").trim().replace(/[^\d.,]/g, "");
+  if (!s) return 0;
+
+  const lastDot = s.lastIndexOf(".");
+  const lastComma = s.lastIndexOf(",");
+
+  if (lastDot > -1 && lastComma > -1) {
+    const decimalSep = lastDot > lastComma ? "." : ",";
+    const thousandSep = decimalSep === "." ? "," : ".";
+    s = s.split(thousandSep).join("");
+    const idx = s.lastIndexOf(decimalSep);
+    s = s.slice(0, idx) + "." + s.slice(idx + 1);
+  } else if (lastComma > -1) {
+    const parts = s.split(",");
+    const last = parts[parts.length - 1];
+    s = parts.length === 2 && last.length !== 3 ? parts.join(".") : parts.join("");
+  } else if (lastDot > -1) {
+    const parts = s.split(".");
+    if (parts.length === 2) {
+      s = parts[1].length === 3 && parts[0].length <= 3 ? parts.join("") : s;
+    } else {
+      s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1];
+    }
+  }
+
+  const n = Number(s);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function toMoney(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0;
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-/** 千分位数字（不含符号），默认 2 位小数 */
+/** 千分位数字（不含符号），按当前界面语言本地化 */
 export function formatNumber(value, decimals = 2) {
   const n = Number(value);
-  if (!Number.isFinite(n)) return (0).toFixed(decimals);
-  return n.toLocaleString("en-US", {
+  if (!Number.isFinite(n)) {
+    return (0).toLocaleString(locale(), {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+  }
+  return n.toLocaleString(locale(), {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
 }
 
 /**
+ * 机器可读数字：固定点小数、可选千分位，不受界面语言影响。
+ * CSV、导入模板等场景使用，避免随语言变成 "1.234,56"。
+ */
+export function formatPlainNumber(value, decimals = 2, { grouping = false } = {}) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return (0).toFixed(decimals);
+  return grouping
+    ? n.toLocaleString("en-US", {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      })
+    : n.toFixed(decimals);
+}
+
+/**
  * 美元金额
  * @param {number} value
  * @param {{ withSymbol?: boolean, decimals?: number }} [options]
- * @returns {string} "$ 1,234.56" / "1,234.56"
+ * @returns {string} "$1.234,56" / "1.234,56"
  */
 export function formatMoney(value, options = {}) {
   const { withSymbol = true, decimals = 2 } = options;
   const body = formatNumber(toMoney(value), decimals);
-  return withSymbol ? `$ ${body}` : body;
+  return withSymbol ? `$${body}` : body;
 }
 
 /**
  * 紧凑美元金额：首页/卡片用，详情仍用 formatMoney 显示完整值。
- * 例：$ 141.7K / $ 68.3M / $ 2.46M
- * @param {number} value
- * @param {{ withSymbol?: boolean }} [options]
+ * 例：$141,7K / $68,3M
  */
 export function formatCompactMoney(value, options = {}) {
   const { withSymbol = true } = options;
   const n = Number(value);
-  if (!Number.isFinite(n)) return withSymbol ? "$ 0.00" : "0.00";
+  if (!Number.isFinite(n)) return withSymbol ? "$0,00" : "0,00";
 
   const abs = Math.abs(n);
   if (abs < 1_000) return formatMoney(n, { withSymbol });
@@ -61,11 +119,11 @@ export function formatCompactMoney(value, options = {}) {
 
   const scaled = abs / divisor;
   const decimals = scaled < 10 ? 2 : 1;
-  const body = `${scaled.toLocaleString("en-US", {
+  const body = `${scaled.toLocaleString(locale(), {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })}${suffix}`;
-  return `${withSymbol ? "$ " : ""}${n < 0 ? "-" : ""}${body}`;
+  return `${withSymbol ? "$" : ""}${n < 0 ? "-" : ""}${body}`;
 }
 
 /**
@@ -83,7 +141,7 @@ export function formatBs(usd, rate, options = {}) {
 /**
  * 已经是玻利瓦尔金额（不再乘汇率）时使用
  * @param {number} amount
- * @returns {string} "Bs. 18,000.00"
+ * @returns {string} "Bs. 18.000,00"
  */
 export function formatBsAmount(amount, options = {}) {
   const { withSymbol = true, decimals = 2 } = options;

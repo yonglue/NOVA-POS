@@ -217,6 +217,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
@@ -299,13 +300,8 @@ const form = ref({
   notes: "",
 });
 
-const money = (value, currency = "USD") => {
-  const symbol = String(currency).toUpperCase() === "VES" ? "Bs " : "$";
-  return `${symbol}${Number(value || 0).toLocaleString("es-VE", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-};
+const money = (value, currency = "USD") =>
+  String(currency).toUpperCase() === "VES" ? formatBsAmount(value) : formatMoney(value);
 
 const initials = (row) => {
   const name = (row.employee_name || row.full_name || row.employee_code || "?").trim();

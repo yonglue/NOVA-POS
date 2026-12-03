@@ -67,11 +67,11 @@ def _payload_values(payload: EmployeePayload) -> dict:
     if code and not CODE_RE.match(code):
         raise HTTPException(
             status_code=400,
-            detail="Código de empleado inválido: usa 2-40 caracteres A-Z, 0-9, guion o guion bajo",
+            detail="Código de empleado inválido: use 2-40 caracteres A-Z, 0-9, guion o guion bajo",
         )
     full_name = _text(payload.full_name, 120, "Nombre")
     if not full_name:
-        raise HTTPException(status_code=400, detail="Indica el nombre del empleado")
+        raise HTTPException(status_code=400, detail="Indique el nombre del empleado")
     hire_date = _text(payload.hire_date, 10, "Fecha de ingreso")
     if hire_date and not DATE_RE.match(hire_date):
         raise HTTPException(status_code=400, detail="Formato de fecha de ingreso inválido (YYYY-MM-DD)")
@@ -298,7 +298,7 @@ def delete_employee(
     if used_profile or used_item or used_payment:
         raise HTTPException(
             status_code=400,
-            detail="El empleado ya tiene nómina o perfil salarial; cámbialo a inactivo en lugar de eliminarlo",
+            detail="El empleado ya tiene nómina o perfil salarial; cámbielo a inactivo en lugar de eliminarlo",
         )
 
     code = employee.employee_code

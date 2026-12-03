@@ -1,10 +1,13 @@
 <template>
   <input
     ref="inputEl"
-    :value="modelValue"
-    @input="$emit('update:modelValue', Number($event.target.value))"
+    :value="draft"
+    @input="onInput"
+    @focus="onFocus"
+    @blur="onBlur"
     type="text"
     inputmode="decimal"
+    autocomplete="off"
     :placeholder="placeholder"
     class="w-full min-w-0 bg-transparent text-right font-mono font-black text-primary outline-none ring-0 border-0 focus:ring-0 focus:outline-none text-2xl p-0 placeholder-muted/50"
     @keydown.space.prevent="$emit('space')"
@@ -15,17 +18,57 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { ref, watch } from "vue";
+import { getLanguage } from "../../composables/useI18n";
+import { parseMoneyInput as parseAmount } from "../../utils/money.js";
 
-defineProps({
+const props = defineProps({
   modelValue: { type: Number, default: 0 },
   step: { type: Number, default: 10 },
   placeholder: { type: String, default: "0.00" },
 });
 
-defineEmits(["update:modelValue", "space", "up", "down", "enter"]);
+const emit = defineEmits(["update:modelValue", "space", "up", "down", "enter"]);
 
 const inputEl = ref(null);
+const draft = ref("");
+const focused = ref(false);
+
+const isSpanish = () => getLanguage() === "es";
+
+/** 显示值：西语千分位 "." + 小数 ","，整数不带小数 */
+function pretty(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  return n.toLocaleString(isSpanish() ? "es-VE" : "en-US", {
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function onInput(event) {
+  draft.value = event.target.value;
+  emit("update:modelValue", parseAmount(draft.value));
+}
+
+function onFocus() {
+  focused.value = true;
+  draft.value = Number(props.modelValue) ? pretty(props.modelValue) : "";
+}
+
+function onBlur() {
+  focused.value = false;
+  draft.value = pretty(props.modelValue);
+}
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (!focused.value) draft.value = pretty(value);
+  },
+  { immediate: true }
+);
+
 defineExpose({
   focus: () => inputEl.value?.focus(),
 });

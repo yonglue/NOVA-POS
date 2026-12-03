@@ -183,7 +183,7 @@
             >
               {{ formatBs(lineTotal(row), props.bcvRate) }}
               <span class="block text-[10px] font-bold text-muted">
-                $ {{ formatMoney(lineTotal(row), { withSymbol: false }) }}
+                {{ formatMoney(lineTotal(row), { withSymbol: false }) }}
               </span>
             </span>
             <span v-else class="font-mono text-sm text-muted/50">–</span>

@@ -14,6 +14,7 @@ echarts.use([
 
 
 import { ref, onMounted, onUnmounted, watch } from "vue";
+import { formatNumber } from "../utils/money";
 
 
 const props = defineProps({
@@ -77,7 +78,11 @@ const renderChart = () => {
       splitLine: {
         lineStyle: { color: lineColor, type: "dashed", opacity: 0.5 },
       },
-      axisLabel: { color: textColor, fontSize: 11, formatter: "${value}" },
+      axisLabel: {
+        color: textColor,
+        fontSize: 11,
+        formatter: (value) => `$${formatNumber(Number(value), Number.isInteger(Number(value)) ? 0 : 1)}`,
+      },
     },
     series: [
       {

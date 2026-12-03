@@ -59,12 +59,12 @@ test('收款按手改的分配冲抵，多收当场退现', async ({ page, reque
   await amount.fill('200')
   await amount.dispatchEvent('input')
   await expect(page.getByText('Vuelto', { exact: true })).toBeVisible()
-  await expect(page.getByText('$ 46.00', { exact: true })).toBeVisible()
+  await expect(page.getByText('$46,00', { exact: true })).toBeVisible()
 
   // 手改：第一张只冲 20 → 合计 97，找零变成 103
   await allocRows.nth(0).fill('20')
   await allocRows.nth(0).dispatchEvent('change')
-  await expect(page.getByText('$ 103.00', { exact: true })).toBeVisible()
+  await expect(page.getByText('$103,00', { exact: true })).toBeVisible()
 
   await page.getByTestId('btn-repay-submit').dispatchEvent('click')
   await expect(page.getByText(/Cobro exitoso/)).toBeVisible({ timeout: 10000 })

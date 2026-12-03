@@ -260,6 +260,7 @@ const props = defineProps({
   canRefund: { type: Boolean, default: true },
   mode: { type: String, default: "detal" },
   fiscalModeEnabled: { type: Boolean, default: false },
+  onlyFiscalDocuments: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "reprint", "return", "preview", "thermal", "thermal-preview"]);
 
@@ -365,8 +366,9 @@ const orderItemUnits = (order) =>
 const filteredOrders = computed(() => {
   let result = props.orders || [];
 
-  // Facturación 的历史只留税控正单，内部单流水不混进来。
-  if (props.fiscalModeEnabled) {
+  // 税控开票台的历史只留税控正单；POS 收银历史（含内部单）仍全部可见，
+  // 否则 Detal 补打热敏票会整屏空列表。
+  if (props.fiscalModeEnabled && props.onlyFiscalDocuments) {
     result = result.filter(isFiscalOrder);
   }
 

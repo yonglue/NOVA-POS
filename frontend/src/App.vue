@@ -563,7 +563,7 @@ const currentPageMeta = computed(() => {
     return localize({ title: "Facturación" });
   }
   if ((activeTab.value === "pos" || activeTab.value === "pos_mayor") && fiscalModeEnabled.value) {
-    return localize({ title: "Presupuestos" });
+    return localize({ title: "Por facturar" });
   }
   return localize(pageTitles[activeTab.value] || { title: "TOS ERP" });
 });
@@ -717,7 +717,7 @@ const {
 const formattedBcvRate = computed(() => formatNumber(bcvRate.value || 0, 4));
 
 const currentRoleLabel = computed(() => {
-  const role = currentUserObj?.role;
+  const role = currentUserObj?.value?.role;
   const labels = {
     super_admin: localize("Superadministrador"),
     admin: localize("Administrador"),

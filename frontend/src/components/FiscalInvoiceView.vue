@@ -98,7 +98,7 @@
           </span>
         </template>
         <template #cell-total_bs="{ row }">
-          <span class="font-mono font-bold text-primary">Bs {{ formatMoney(row.total_bs) }}</span>
+          <span class="font-mono font-bold text-primary">{{ formatBsAmount(row.total_bs) }}</span>
         </template>
         <template #cell-balance_usd="{ row }">
           <span
@@ -106,7 +106,7 @@
             class="font-mono font-bold text-danger"
             :title="$tv('Venta a crédito: cobre el saldo antes de facturar')"
           >
-            $ {{ formatMoney(row.balance_usd) }}
+            {{ formatMoney(row.balance_usd) }}
           </span>
           <span v-else class="font-mono text-muted">$ 0.00</span>
         </template>
@@ -188,7 +188,7 @@
           <span class="font-semibold text-primary">{{ row.client_name || "-" }}</span>
         </template>
         <template #cell-total_bs="{ row }">
-          <span class="font-mono font-bold text-primary">Bs {{ formatMoney(row.total_bs) }}</span>
+          <span class="font-mono font-bold text-primary">{{ formatBsAmount(row.total_bs) }}</span>
         </template>
         <template #cell-status="{ row }">
           <span
@@ -373,7 +373,7 @@
           </div>
           <div class="mt-1 flex justify-between">
             <span class="text-muted">{{ $tv("Total") }}</span>
-            <span class="font-mono font-bold text-primary">Bs {{ formatMoney(selected.total_bs) }}</span>
+            <span class="font-mono font-bold text-primary">{{ formatBsAmount(selected.total_bs) }}</span>
           </div>
         </div>
         <p v-if="isMockTerminal" class="text-xs text-warning">

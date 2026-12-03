@@ -10,7 +10,7 @@ import {
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
-import { formatBs, formatMoney, formatNumber, toMoney } from "../../utils/money";
+import { formatBs, formatMoney, formatNumber, formatPlainNumber, toMoney } from "../../utils/money";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -301,7 +301,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
                 min="0"
                 max="100"
                 step="0.01"
-                :value="formatNumber(Number(discountPercent), 2)"
+                :value="formatPlainNumber(Number(discountPercent), 2)"
                 class="h-9 w-[72px] rounded-md border border-line bg-surface px-2 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent"
                 :title="$tv('Descuento temporal para esta venta')"
                 @change="$emit('update:discountPercent', $event.target.value)"
@@ -357,15 +357,15 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="text-muted">{{ $tv("Base imponible") }}</span>
-            <span class="text-primary">Bs {{ formatMoney(totalBaseBs, { withSymbol: false }) }}</span>
+            <span class="text-primary">{{ formatBsAmount(totalBaseBs, { withSymbol: false }) }}</span>
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="text-muted">{{ $tv("IVA") }}</span>
-            <span class="text-primary">Bs {{ formatMoney(totalTaxBs, { withSymbol: false }) }}</span>
+            <span class="text-primary">{{ formatBsAmount(totalTaxBs, { withSymbol: false }) }}</span>
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="text-muted">{{ $tv("IGTF") }}</span>
-            <span class="text-primary">Bs {{ formatMoney(igtfBs, { withSymbol: false }) }}</span>
+            <span class="text-primary">{{ formatBsAmount(igtfBs, { withSymbol: false }) }}</span>
           </div>
         </div>
 
@@ -531,14 +531,14 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             {{ formatBs(totalUsd, bcvRate) }}
           </span>
           <span class="whitespace-nowrap font-mono text-sm font-bold text-muted">
-            $ {{ formatMoney(totalUsd, { withSymbol: false }) }}
+            {{ formatMoney(totalUsd, { withSymbol: false }) }}
           </span>
         </div>
         <div class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm font-bold">
           <span class="text-muted">
             {{ $tv("Recibido") }}
             <span class="font-mono text-primary">{{ formatBs(totalPaidUsd, bcvRate) }}</span>
-            <span class="font-mono text-[11px] text-muted">/ $ {{ formatMoney(totalPaidUsd, { withSymbol: false }) }}</span>
+            <span class="font-mono text-[11px] text-muted">/ {{ formatMoney(totalPaidUsd, { withSymbol: false }) }}</span>
           </span>
           <span v-if="balanceRemaining > 0" class="text-warning">
             {{ $tv("Falta") }}

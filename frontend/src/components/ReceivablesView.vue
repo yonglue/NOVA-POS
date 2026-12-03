@@ -198,7 +198,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { FileSpreadsheet } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
-import { formatNumber } from "../utils/money";
+import { formatNumber, formatPlainNumber, formatMoney, formatBsAmount } from "../utils/money";
 import { localize, useI18n } from "../composables/useI18n";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
@@ -225,26 +225,17 @@ const operators = ref([]);
 let debounceTimer = null;
 let requestSeq = 0;
 
-const nf = new Intl.NumberFormat("es-VE", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const rateNf = new Intl.NumberFormat("es-VE", {
-  minimumFractionDigits: 4,
-  maximumFractionDigits: 4,
-});
-
-const fmt = (value) => `$${nf.format(Number(value || 0))}`;
+const fmt = (value) => formatMoney(value);
 const fmtSigned = (value) => {
   const num = Number(value || 0);
-  return `${num > 0 ? "+" : num < 0 ? "−" : ""}$${nf.format(Math.abs(num))}`;
+  const sign = num > 0 ? "+" : num < 0 ? "−" : "";
+  return `${sign}${formatMoney(Math.abs(num))}`;
 };
-const fmtRate = (value) => rateNf.format(Number(value || 0));
+const fmtRate = (value) => formatNumber(value, 4);
 const fmtOriginal = (row) => {
   const amount = Number(row.original_amount || 0);
   if (!amount) return "—";
-  const currency = row.original_currency === "BS" ? "Bs. " : "$";
-  return `${currency}${nf.format(amount)}`;
+  return row.original_currency === "BS" ? formatBsAmount(amount) : formatMoney(amount);
 };
 
 const typeLabel = (type) => {
@@ -359,8 +350,8 @@ const exportCsv = () => {
     row.client_name || "",
     typeLabel(row.type),
     row.reference || "",
-    formatNumber(row.balance_change_usd || 0).replace(/,/g, ""),
-    row.bcv_rate ? formatNumber(row.bcv_rate, 4).replace(/,/g, "") : "",
+    formatPlainNumber(row.balance_change_usd || 0),
+    row.bcv_rate ? formatPlainNumber(row.bcv_rate, 4) : "",
     row.method || "",
     row.operator || "",
     row.notes || "",

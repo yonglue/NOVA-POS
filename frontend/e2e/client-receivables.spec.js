@@ -71,5 +71,5 @@ test('客户还款后欠款正确扣减', async ({ page, request }) => {
   await page.waitForTimeout(1000)
 
   const updatedRow = page.locator('tbody tr').filter({ hasText: clientName })
-  await expect(updatedRow).toContainText('$ 60.00', { timeout: 10000 })
+  await expect(updatedRow).toContainText('$60,00', { timeout: 10000 })
 })

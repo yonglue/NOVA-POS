@@ -54,6 +54,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { formatMoney, formatBsAmount, formatNumber } from "../utils/money";
 import BaseTable from "./ui/BaseTable.vue";
 import { Scale } from "lucide-vue-next";
 import { localize } from "../composables/useI18n";
@@ -73,16 +74,10 @@ const columns = computed(() => [
   { key: "legal", label: $tv("Base legal"), width: "w-[280px]" },
 ]);
 
-const money = (value, currency = "VES") => {
-  const n = Number(value || 0);
-  return `${currency === "USD" ? "$" : "Bs"} ${n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-};
+const money = (value, currency = "VES") =>
+  currency === "USD" ? formatMoney(value) : formatBsAmount(value);
 
-const formatLocal = (value, decimals = 2) =>
-  Number(value || 0).toLocaleString("es-VE", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+const formatLocal = (value, decimals = 2) => formatNumber(value, decimals);
 
 const valueLabel = (row) => {
   const value = Number(row.value || 0);

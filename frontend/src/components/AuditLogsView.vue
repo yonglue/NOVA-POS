@@ -15,7 +15,7 @@
           />
         </div>
         <!-- 角色和动作筛选保留 -->
-        <div class="w-36 shrink-0">
+        <div class="w-44 shrink-0">
           <BaseSelect
             v-model="filterRole"
             :options="[
@@ -35,7 +35,7 @@
           test-id="audit-date-range"
           @change="onDateChange"
         />
-        <div class="w-36 shrink-0">
+        <div class="w-44 shrink-0">
           <BaseSelect
             v-model="filterAction"
             :options="[
@@ -96,10 +96,13 @@
             </span>
           </template>
           <template #cell-details="{ row: log }">
-            <span class="text-secondary max-w-xs truncate cursor-help" :title="formatAuditDetails(log.details)">{{ formatAuditDetails(log.details) }}</span>
+            <span class="inline-block align-middle text-secondary max-w-[420px] truncate cursor-help" :title="formatAuditDetails(log.details)">{{ formatAuditDetails(log.details) }}</span>
           </template>
           <template #cell-created_at="{ row: log }">
-            <span class="font-mono text-muted">{{ log.created_at }}</span>
+            <span class="block font-mono text-muted leading-tight">
+              <span class="block">{{ stampText(log.created_at).date }}</span>
+              <span class="block text-[10px] text-muted/70">{{ stampText(log.created_at).time }}</span>
+            </span>
           </template>
         </BaseTable>
       </div>
@@ -178,6 +181,16 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { apiFetch } from "../utils/api";
 
 const { t, currentLang } = useI18n();
+
+const stampText = (raw) => {
+  if (!raw) return { date: "—", time: "" };
+  const d = new Date(String(raw).replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return { date: String(raw), time: "" };
+  const loc = currentLang.value === "zh" ? "zh-CN" : currentLang.value === "en" ? "en-US" : "es-VE";
+  const datePart = d.toLocaleDateString(loc, { day: "2-digit", month: "2-digit", year: "numeric" });
+  const timePart = d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: false });
+  return { date: datePart, time: timePart };
+};
 const logsList = ref([]);
 const loading = ref(false);
 
@@ -271,20 +284,250 @@ const getActionLabel = (code) => {
   if (!code) return "-";
 
   const dict = {
+    ACTIVATE_PAYROLL_PARAMETER: {
+      zh: "启用薪资参数",
+      es: "Activar parámetro de nómina",
+      en: "Activate payroll parameter",
+    },
+    ARCHIVE_PART: {
+      zh: "归档商品",
+      es: "Archivar producto",
+      en: "Archive product",
+    },
+    BACKUP_CREATE: {
+      zh: "创建备份",
+      es: "Crear respaldo",
+      en: "Create backup",
+    },
+    BACKUP_RESTORE: {
+      zh: "恢复备份",
+      es: "Restaurar respaldo",
+      en: "Restore backup",
+    },
+    BACKUP_RESTORE_UPLOAD: {
+      zh: "上传恢复包并还原",
+      es: "Restaurar desde archivo subido",
+      en: "Restore from uploaded file",
+    },
+    BATCH_PRICE_UPDATE: {
+      zh: "批量调价",
+      es: "Actualización masiva de precios",
+      en: "Bulk price update",
+    },
+    CANCEL_PURCHASE_ORDER: {
+      zh: "取消采购单",
+      es: "Anular orden de compra",
+      en: "Cancel PO",
+    },
+    CLIENT_REPAYMENT: {
+      zh: "客户还款销账",
+      es: "Cobro de deuda",
+      en: "Client Repayment",
+    },
+    CREATE_CLIENT: {
+      zh: "新增客户档案",
+      es: "Nuevo cliente",
+      en: "Create Client",
+    },
+    CREATE_EMPLOYEE: {
+      zh: "新增员工",
+      es: "Crear empleado",
+      en: "Create employee",
+    },
+    CREATE_EXPENSE: {
+      zh: "新增费用",
+      es: "Nuevo gasto",
+      en: "Create Expense",
+    },
+    CREATE_PAYROLL_ADVANCE: {
+      zh: "新增预支",
+      es: "Crear anticipo",
+      en: "Create payroll advance",
+    },
+    CREATE_PAYROLL_CONCEPT: {
+      zh: "新增薪资概念",
+      es: "Crear concepto de nómina",
+      en: "Create payroll concept",
+    },
+    CREATE_PAYROLL_PARAMETER: {
+      zh: "新增薪资参数",
+      es: "Crear parámetro de nómina",
+      en: "Create payroll parameter",
+    },
+    CREATE_PAYROLL_PERIOD: {
+      zh: "新建薪资期间",
+      es: "Crear período de nómina",
+      en: "Create payroll period",
+    },
+    CREATE_PAYROLL_SETTLEMENT: {
+      zh: "新建结算",
+      es: "Crear liquidación",
+      en: "Create settlement",
+    },
+    CREATE_PURCHASE_ORDER: {
+      zh: "创建采购单",
+      es: "Nueva orden de compra",
+      en: "Create PO",
+    },
     CREATE_QUOTATION: {
       zh: "创建报价单",
-      es: "Crear Cotización",
+      es: "Crear cotización",
       en: "Create Quotation",
     },
-    UPDATE_QUOTATION: {
-      zh: "更新报价单",
-      es: "Actualizar Cotización",
-      en: "Update Quotation",
+    CREATE_STAFF: {
+      zh: "👨‍💼 新增员工账号",
+      es: "Nuevo empleado",
+      en: "Create Staff",
+    },
+    DB_CLEANUP: {
+      zh: "数据库清理",
+      es: "Limpieza de base de datos",
+      en: "Database Cleanup",
+    },
+    DEBT_COLLECTION: {
+      zh: "客户还款销账",
+      es: "Cobro de deuda",
+      en: "Debt Collection",
+    },
+    DELETE_CLIENT: {
+      zh: "删除客户档案",
+      es: "Eliminar cliente",
+      en: "Delete Client",
+    },
+    DELETE_EMPLOYEE: {
+      zh: "删除员工",
+      es: "Eliminar empleado",
+      en: "Delete employee",
+    },
+    DELETE_EXPENSE: {
+      zh: "删除费用",
+      es: "Eliminar gasto",
+      en: "Delete Expense",
+    },
+    DELETE_PART: {
+      zh: "删除商品",
+      es: "Eliminar producto",
+      en: "Delete Product",
+    },
+    DELETE_PAYROLL_CONCEPT: {
+      zh: "删除薪资概念",
+      es: "Eliminar concepto de nómina",
+      en: "Delete payroll concept",
     },
     DELETE_QUOTATION: {
       zh: "删除报价单",
-      es: "Eliminar Cotización",
+      es: "Eliminar cotización",
       en: "Delete Quotation",
+    },
+    DELETE_STAFF: {
+      zh: "🚫 删除员工账号",
+      es: "Eliminar empleado",
+      en: "Delete Staff",
+    },
+    EXPORT_AUDIT_LOGS: {
+      zh: "导出审计日志",
+      es: "Exportar registros de auditoría",
+      en: "Export Audit Logs",
+    },
+    EXPORT_CLIENTS: {
+      zh: "导出客户",
+      es: "Exportar clientes",
+      en: "Export clients",
+    },
+    EXPORT_FINANCIAL: {
+      zh: "导出财务报表",
+      es: "Exportar informe financiero",
+      en: "Export Financial Report",
+    },
+    EXPORT_LOW_STOCK: {
+      zh: "导出低库存",
+      es: "Exportar stock bajo",
+      en: "Export low stock",
+    },
+    EXPORT_PARTS: {
+      zh: "导出商品",
+      es: "Exportar productos",
+      en: "Export products",
+    },
+    EXPORT_REPORTS: {
+      zh: "导出报表",
+      es: "Exportar reportes",
+      en: "Export reports",
+    },
+    EXPORT_TRANSACTIONS: {
+      zh: "导出流水",
+      es: "Exportar movimientos",
+      en: "Export transactions",
+    },
+    FISCAL_DOCUMENT_REPRINTED: {
+      zh: "补打税控票",
+      es: "Reimpresión de factura fiscal",
+      en: "Fiscal invoice reprinted",
+    },
+    FISCAL_INVOICE_FAILED: {
+      zh: "税控开票失败",
+      es: "Fallo al emitir factura fiscal",
+      en: "Fiscal invoice failed",
+    },
+    FISCAL_INVOICE_ISSUED: {
+      zh: "开具税控发票",
+      es: "Factura fiscal emitida",
+      en: "Fiscal invoice issued",
+    },
+    FISCAL_INVOICE_REQUESTED: {
+      zh: "申请税控发票",
+      es: "Solicitud de factura fiscal",
+      en: "Fiscal invoice requested",
+    },
+    FISCAL_INVOICE_RETRIED: {
+      zh: "税控开票重试",
+      es: "Reintento de factura fiscal",
+      en: "Fiscal invoice retried",
+    },
+    FISCAL_INVOICE_UNKNOWN: {
+      zh: "税控结果未知",
+      es: "Resultado fiscal desconocido",
+      en: "Fiscal invoice unknown",
+    },
+    FISCAL_MANUAL_ENTERED: {
+      zh: "人工回填税控号码",
+      es: "Número fiscal registrado manualmente",
+      en: "Fiscal number manually entered",
+    },
+    IMPORT_CLIENTS: {
+      zh: "导入客户",
+      es: "Importar clientes",
+      en: "Import clients",
+    },
+    IMPORT_PARTS: {
+      zh: "导入商品",
+      es: "Importar productos",
+      en: "Import products",
+    },
+    IMPORT_SUPPLIERS: {
+      zh: "导入供应商",
+      es: "Importar proveedores",
+      en: "Import suppliers",
+    },
+    PAY_PAYROLL_ITEM: {
+      zh: "发放薪资",
+      es: "Pagar nómina del empleado",
+      en: "Pay payroll item",
+    },
+    PAY_PAYROLL_SETTLEMENT: {
+      zh: "发放结算",
+      es: "Pagar liquidación",
+      en: "Pay settlement",
+    },
+    POS_BELOW_COST_APPROVED: {
+      zh: "批准低于成本销售",
+      es: "Aprobar venta bajo costo",
+      en: "Approve sale below cost",
+    },
+    POS_MANUAL_PRICE_APPROVED: {
+      zh: "批准手工改价",
+      es: "Aprobar precio manual",
+      en: "Approve manual price",
     },
     POS_ORDER: {
       zh: "POS 销售",
@@ -296,161 +539,160 @@ const getActionLabel = (code) => {
       es: "Devolución en POS",
       en: "POS Refund",
     },
-    FISCAL_INVOICE_REQUESTED: {
-      zh: "申请税控发票",
-      es: "Solicitud de factura fiscal",
-      en: "Fiscal invoice requested",
+    POS_REFUND_HIGH_VALUE_APPROVED: {
+      zh: "批准大额退款",
+      es: "Aprobar devolución de alto monto",
+      en: "Approve high-value refund",
     },
-    FISCAL_INVOICE_ISSUED: {
-      zh: "开具税控发票",
-      es: "Factura fiscal emitida",
-      en: "Fiscal invoice issued",
+    PURCHASE_PRICE_ANOMALY_APPROVED: {
+      zh: "批准异常采购价",
+      es: "Aprobar precio de compra atípico",
+      en: "Approve abnormal purchase price",
     },
-    FISCAL_INVOICE_FAILED: {
-      zh: "税控开票失败",
-      es: "Fallo al emitir factura fiscal",
-      en: "Fiscal invoice failed",
-    },
-    FISCAL_INVOICE_UNKNOWN: {
-      zh: "税控结果未知",
-      es: "Resultado fiscal desconocido",
-      en: "Fiscal invoice unknown",
-    },
-    FISCAL_INVOICE_RETRIED: {
-      zh: "税控开票重试",
-      es: "Reintento de factura fiscal",
-      en: "Fiscal invoice retried",
-    },
-    FISCAL_MANUAL_ENTERED: {
-      zh: "人工回填税控号码",
-      es: "Número fiscal registrado manualmente",
-      en: "Fiscal number manually entered",
-    },
-    SHIFT_HANDOVER: {
-      zh: "交班结算",
-      es: "Cierre de Caja",
-      en: "Shift Handover",
-    },
-    CLIENT_REPAYMENT: {
-      zh: "客户还款销账",
-      es: "Cobro de Deuda",
-      en: "Client Repayment",
-    },
-    DEBT_COLLECTION: {
-      zh: "客户还款销账",
-      es: "Cobro de Deuda",
-      en: "Debt Collection",
-    },
-    UPDATE_STOCK: {
-      zh: "库存进出变动",
-      es: "Movimiento de Stock",
-      en: "Stock Movement",
-    },
-    STOCK_IN: {
-      zh: "商品入库",
-      es: "Ingreso de Inventario",
-      en: "Stock In",
-    },
-    CREATE_PART: { zh: "新增商品", es: "Nuevo Producto", en: "Create Product" },
-    UPDATE_PART: {
-      zh: "修改商品",
-      es: "Actualizar Producto",
-      en: "Update Product",
-    },
-    DELETE_PART: {
-      zh: "删除商品",
-      es: "Eliminar Producto",
-      en: "Delete Product",
-    },
-    CREATE_CLIENT: {
-      zh: "新增客户档案",
-      es: "Nuevo Cliente",
-      en: "Create Client",
-    },
-    DELETE_CLIENT: {
-      zh: "删除客户档案",
-      es: "Eliminar Cliente",
-      en: "Delete Client",
-    },
-    UPDATE_CLIENT: {
-      zh: "修改客户档案",
-      es: "Editar Cliente",
-      en: "Update Client",
-    },
-    CREATE_STAFF: {
-      zh: "👨‍💼 新增员工账号",
-      es: "Nuevo Empleado",
-      en: "Create Staff",
-    },
-    DELETE_STAFF: {
-      zh: "🚫 删除员工账号",
-      es: "Eliminar Empleado",
-      en: "Delete Staff",
+    PURCHASE_RECEIVE: {
+      zh: "采购收货",
+      es: "Recepción de compra",
+      en: "Purchase receive",
     },
     RECEIVE_PURCHASE_ORDER: {
       zh: "采购收货入库",
       es: "Carga de inventario",
       en: "Receive PO",
     },
-    CREATE_PURCHASE_ORDER: {
-      zh: "创建采购单",
-      es: "Nueva Orden de Compra",
-      en: "Create PO",
+    REVERSE_PAYROLL_PAYMENT: {
+      zh: "冲正薪资发放",
+      es: "Reversar pago de nómina",
+      en: "Reverse payroll payment",
     },
-    CANCEL_PURCHASE_ORDER: {
-      zh: "取消采购单",
-      es: "Anular Orden de Compra",
-      en: "Cancel PO",
+    REVERSE_PAYROLL_SETTLEMENT_PAYMENT: {
+      zh: "冲正结算发放",
+      es: "Reversar pago de liquidación",
+      en: "Reverse settlement payment",
     },
-    CREATE_EXPENSE: {
-      zh: "新增费用",
-      es: "Nuevo Gasto",
-      en: "Create Expense",
+    SHIFT_AUTO_DAILY: {
+      zh: "自动开日班",
+      es: "Apertura automática de caja diaria",
+      en: "Automatic daily shift open",
     },
-    UPDATE_EXPENSE: {
-      zh: "修改费用",
-      es: "Actualizar Gasto",
-      en: "Update Expense",
+    SHIFT_AUTO_OPEN: {
+      zh: "自动开班",
+      es: "Apertura automática de turno",
+      en: "Automatic shift open",
     },
-    DELETE_EXPENSE: {
-      zh: "删除费用",
-      es: "Eliminar Gasto",
-      en: "Delete Expense",
+    SHIFT_CASH_MOVEMENT: {
+      zh: "现金收支",
+      es: "Movimiento de efectivo",
+      en: "Cash movement",
     },
-    UPDATE_STAFF: {
-      zh: "修改员工账号",
-      es: "Actualizar Empleado",
-      en: "Update Staff",
+    SHIFT_CLOSE: {
+      zh: "交班/关账",
+      es: "Cierre de turno",
+      en: "Close shift",
     },
-    UPDATE_SETTINGS: {
-      zh: "更新公司配置",
-      es: "Actualizar Configuración",
-      en: "Update Settings",
+    SHIFT_HANDOVER: {
+      zh: "交班结算",
+      es: "Cierre de caja",
+      en: "Shift Handover",
     },
-    UPDATE_BCV: {
-      zh: "更新汇率",
-      es: "Actualizar Tasa BCV",
-      en: "Update BCV Rate",
+    SHIFT_OPEN: {
+      zh: "开班",
+      es: "Apertura de turno",
+      en: "Open shift",
     },
-    DB_CLEANUP: {
-      zh: "数据库清理",
-      es: "Limpieza de Base de Datos",
-      en: "Database Cleanup",
+    SHIFT_OPENING_FLOAT: {
+      zh: "登记开班备用金",
+      es: "Fondo inicial del turno",
+      en: "Opening float",
+    },
+    STOCK_AUDIT: {
+      zh: "库存盘点",
+      es: "Conteo de inventario",
+      en: "Stock count",
+    },
+    STOCK_IN: {
+      zh: "商品入库",
+      es: "Ingreso de inventario",
+      en: "Stock In",
     },
     SUPPLIER_PAYMENT: {
       zh: "供应商付款",
-      es: "Pago a Proveedor",
+      es: "Pago a proveedor",
       en: "Supplier Payment",
     },
-    EXPORT_AUDIT_LOGS: {
-      zh: "导出审计日志",
-      es: "Exportar Registros de Auditoría",
-      en: "Export Audit Logs",
+    UPDATE_BCV: {
+      zh: "更新汇率",
+      es: "Actualizar tasa BCV",
+      en: "Update BCV Rate",
     },
-    EXPORT_FINANCIAL: {
-      zh: "导出财务报表",
-      es: "Exportar Informe Financiero",
-      en: "Export Financial Report",
+    UPDATE_CLIENT: {
+      zh: "修改客户档案",
+      es: "Editar cliente",
+      en: "Update Client",
+    },
+    UPDATE_EMPLOYEE: {
+      zh: "修改员工",
+      es: "Actualizar empleado",
+      en: "Update employee",
+    },
+    UPDATE_EXPENSE: {
+      zh: "修改费用",
+      es: "Actualizar gasto",
+      en: "Update Expense",
+    },
+    UPDATE_PARALELO: {
+      zh: "更新平行汇率",
+      es: "Actualizar tasa paralela",
+      en: "Update parallel rate",
+    },
+    UPDATE_PART: {
+      zh: "修改商品",
+      es: "Actualizar producto",
+      en: "Update Product",
+    },
+    UPDATE_PAYROLL_CONCEPT: {
+      zh: "修改薪资概念",
+      es: "Actualizar concepto de nómina",
+      en: "Update payroll concept",
+    },
+    UPDATE_PAYROLL_ITEMS: {
+      zh: "修改薪资明细",
+      es: "Actualizar renglones de nómina",
+      en: "Update payroll items",
+    },
+    UPDATE_QUOTATION: {
+      zh: "更新报价单",
+      es: "Actualizar cotización",
+      en: "Update Quotation",
+    },
+    UPDATE_SETTINGS: {
+      zh: "更新公司配置",
+      es: "Actualizar configuración",
+      en: "Update Settings",
+    },
+    UPDATE_STAFF: {
+      zh: "修改员工账号",
+      es: "Actualizar empleado",
+      en: "Update Staff",
+    },
+    UPDATE_STOCK: {
+      zh: "库存进出变动",
+      es: "Movimiento de stock",
+      en: "Stock Movement",
+    },
+    UPSERT_PAYROLL_PROFILE: {
+      zh: "保存薪资档案",
+      es: "Guardar perfil salarial",
+      en: "Save payroll profile",
+    },
+    VOID_PAYROLL_ADVANCE: {
+      zh: "作废预支",
+      es: "Anular anticipo",
+      en: "Void payroll advance",
+    },
+    VOID_PAYROLL_SETTLEMENT: {
+      zh: "作废结算",
+      es: "Anular liquidación",
+      en: "Void settlement",
     },
   };
 
@@ -631,8 +873,8 @@ const logColumns = computed(() => [
   { key: 'username', label: tExt.value.colUser, headerClass: 'px-3', cellClass: 'px-3' },
   { key: 'role', label: tExt.value.colRole, headerClass: 'px-3', cellClass: 'px-3' },
   { key: 'action', label: tExt.value.colAction, headerClass: 'px-3', cellClass: 'px-3' },
-  { key: 'details', label: tExt.value.colDetails, headerClass: 'px-3', cellClass: 'px-3 min-w-[320px] whitespace-nowrap' },
-  { key: 'created_at', label: tExt.value.colTime, headerClass: 'px-3 text-right whitespace-nowrap', cellClass: 'px-3 text-right whitespace-nowrap', align: 'right' },
+  { key: 'details', label: tExt.value.colDetails, headerClass: 'px-3', cellClass: 'px-3 max-w-[260px]' },
+  { key: 'created_at', label: tExt.value.colTime, headerClass: 'px-3 text-right whitespace-nowrap', cellClass: 'px-3 min-w-[104px] text-right whitespace-nowrap', align: 'right' },
 ])
 
 const paginatedLogs = computed(() => {

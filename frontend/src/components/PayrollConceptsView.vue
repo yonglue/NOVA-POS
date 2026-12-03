@@ -152,6 +152,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { formatMoney, formatBsAmount } from "../utils/money";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
@@ -223,10 +224,8 @@ const kindClass = (value) =>
     : "bg-accent-soft text-accent border-accent/30";
 const calcLabel = (value) => (value === "FIXED" ? localize("Monto fijo") : localize("Porcentaje"));
 const baseLabel = (value) => (value === "BASE_SALARY" ? localize("Sueldo base") : localize("Salario bruto"));
-const money = (value, currency = "USD") => {
-  const symbol = String(currency).toUpperCase() === "VES" ? "Bs " : "$";
-  return `${symbol}${Number(value || 0).toLocaleString("es-VE", { minimumFractionDigits: 2 })}`;
-};
+const money = (value, currency = "USD") =>
+  String(currency).toUpperCase() === "VES" ? formatBsAmount(value) : formatMoney(value);
 const valueLabel = (row) =>
   row.calculation === "FIXED" ? money(row.value, row.currency || "USD") : `${Number(row.value || 0)}%`;
 

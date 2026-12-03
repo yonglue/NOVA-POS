@@ -208,6 +208,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
+import { formatNumber, formatBsAmount } from "../utils/money";
 import { FileText, Plus } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseTable from "./ui/BaseTable.vue";
@@ -273,8 +274,8 @@ function emptyForm() {
   };
 }
 
-const amount = (value) => Number(value || 0).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = (value) => `Bs ${amount(value)}`;
+const amount = (value) => formatNumber(value, 2);
+const money = (value) => formatBsAmount(value);
 const reasonLabel = (reason) => ({
   RENUNCIA: $tv("Renuncia"),
   DESPIDO: $tv("Despido"),

@@ -88,7 +88,7 @@
                     <p class="text-[10px] text-muted">
                       {{ typeLabel(tx.type) }}
                       <span v-if="tx.type === 'CLIENT_REPAYMENT' && tx.bcv_rate">
-                        · {{ rateNf.format(Number(tx.bcv_rate)) }}
+                        · {{ rateText(tx.bcv_rate) }}
                       </span>
                       <span v-if="tx.payment_method" class="uppercase"> · {{ localize(tx.payment_method) }}</span>
                     </p>
@@ -169,7 +169,7 @@
                 <div class="min-w-0">
                   <p class="truncate font-mono text-xs font-bold text-primary">{{ order.order_no }}</p>
                   <p class="mt-0.5 text-[11px] text-muted">
-                    {{ order.date || '-' }} · {{ $tv('Tasa de la venta') }} {{ rateNf.format(Number(order.bcv_rate || 0)) }}
+                    {{ order.date || '-' }} · {{ $tv('Tasa de la venta') }} {{ rateText(order.bcv_rate || 0) }}
                   </p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -202,11 +202,11 @@
               </div>
               <div>
                 <dt class="text-[10px] text-muted">{{ $tv('Descuento Cliente') }}</dt>
-                <dd class="mt-0.5 font-bold text-primary">{{ rateNf.format(Number(client.discount_percent || 0)) }} %</dd>
+                <dd class="mt-0.5 font-bold text-primary">{{ rateText(client.discount_percent || 0) }} %</dd>
               </div>
               <div>
                 <dt class="text-[10px] text-muted">{{ $tv('Tasa BCV') }}</dt>
-                <dd class="mt-0.5 font-mono font-bold text-primary">{{ rateNf.format(Number(bcvRate || 0)) }}</dd>
+                <dd class="mt-0.5 font-mono font-bold text-primary">{{ rateText(bcvRate || 0) }}</dd>
               </div>
               <div v-if="client.address" class="col-span-2">
                 <dt class="text-[10px] text-muted">{{ $tv('Dirección') }}</dt>
@@ -228,7 +228,7 @@
 import { computed, ref } from "vue";
 import { ArrowLeft } from "lucide-vue-next";
 import { localize } from "../../composables/useI18n";
-import { formatNumber } from "../../utils/money";
+import { formatNumber, formatMoney } from "../../utils/money";
 import AppButton from "../ui/AppButton.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 
@@ -248,16 +248,8 @@ defineEmits(["back", "repay", "repay-order", "statement", "whatsapp", "edit", "d
 
 const ledgerTab = ref("all");
 
-const nf = new Intl.NumberFormat("es-VE", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const rateNf = new Intl.NumberFormat("es-VE", {
-  minimumFractionDigits: 4,
-  maximumFractionDigits: 4,
-});
-
-const money = (value) => `$${nf.format(Number(value || 0))}`;
+const money = (value) => formatMoney(value);
+const rateText = (value) => formatNumber(value, 4);
 const debt = computed(() => Number(props.client?.debt || 0));
 
 // 档案里的欠款 与 这张流水算出来的余额 的差；不为零说明这笔账有历史遗留。
