@@ -2846,4 +2846,7 @@ Object.assign(PHRASEBOOK, {
   "movimiento": { zh: "条流水", en: "movement" },
   "Todos los métodos": { zh: "全部方式", en: "All methods" },
   "Todos los operadores": { zh: "全部经手人", en: "All operators" },
+  "Abono": { zh: "贷方 / 还款", en: "Payment / credit" },
+  "Datos del cliente": { zh: "客户资料", en: "Client details" },
+  "Este cliente todavía no tiene cargos ni cobros.": { zh: "这个客户还没有赊账，也没有还款记录。", en: "This client has no charges or payments yet." },
 });

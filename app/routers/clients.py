@@ -39,7 +39,7 @@ from app.schemas import ClientPaymentPayload
 from app.services.audit import log_action
 import app.services.client_repayment as client_repay_service
 import app.services.shifts as shifts
-from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of, utc_to_ve_date
+from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
 import app.services.fx as fx
 from app.services.receivables import business_today
 
@@ -804,7 +804,9 @@ def get_client_open_orders(
         )
         if unpaid <= 0.005:
             continue
-        order_date = utc_to_ve_date(order.created_at)
+        # Order.created_at 入库时就是委内瑞拉本地时间，不能再当 UTC 减 4 小时，
+        # 否则凌晨开出的单会显示成前一天。
+        order_date = order.created_at.date() if order.created_at else None
         items.append(
             {
                 "id": order.id,

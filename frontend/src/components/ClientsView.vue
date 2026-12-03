@@ -201,26 +201,24 @@
     </div>
 
     <!-- ==================== 弹窗 ==================== -->
-    <ClientDetailModal
-      :visible="detailVisible"
+    <ClientWorkspace
+      v-if="detailVisible"
       :client="currentClient"
       :aging="currentAging"
-      :aging-as-of="agingAsOf"
       :bcv-rate="bcvRate"
       :can-manage="hasPermission('clients:manage')"
       :can-pay="hasPermission('fiado:pay')"
-      :can-view-ledger="canViewClientLedger"
       :open-orders="openOrders"
       :open-orders-loading="openOrdersLoading"
-      @close="detailVisible = false"
+      :statement="clientStatementData"
+      :statement-loading="statementLoading"
+      @back="detailVisible = false"
       @edit="openEditForm"
       @delete="onDeleteFromDetail"
       @repay="openRepay"
       @repay-order="openRepayForOrder"
       @statement="openStatementFor"
       @whatsapp="sendWhatsApp"
-      @update:aging-as-of="agingAsOf = $event"
-      @refresh-aging="currentClient?.id && fetchAging(currentClient.id)"
     />
 
     <ClientFormModal
@@ -315,7 +313,7 @@ import BasePagination from "./ui/BasePagination.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BulkImportDrawer from "./BulkImportDrawer.vue";
-import ClientDetailModal from "./clients/ClientDetailModal.vue";
+import ClientWorkspace from "./clients/ClientWorkspace.vue";
 import ClientFormModal from "./clients/ClientFormModal.vue";
 import ClientRepayModal from "./clients/ClientRepayModal.vue";
 import ClientStatementModal from "./ClientStatementModal.vue";
@@ -603,7 +601,11 @@ const openDetail = (client) => {
   detailVisible.value = true;
   currentAging.value = null;
   openOrders.value = [];
-  if (client?.id) fetchOpenOrders(client.id);
+  clientStatementData.value = null;
+  if (client?.id) {
+    fetchOpenOrders(client.id);
+    loadStatement(client.id);
+  }
   if (canViewClientLedger.value && client?.id) fetchAging(client.id);
 };
 
@@ -695,7 +697,6 @@ const refreshRates = () => {
 const openRepay = (client) => {
   currentClient.value = { ...client };
   targetOrder.value = null;
-  detailVisible.value = false;
   repayVisible.value = true;
   refreshRates();
 };
@@ -703,7 +704,6 @@ const openRepay = (client) => {
 const openRepayForOrder = (order) => {
   if (!order) return;
   targetOrder.value = { ...order };
-  detailVisible.value = false;
   repayVisible.value = true;
   refreshRates();
 };
@@ -732,6 +732,11 @@ const submitRepayment = async (payload) => {
     if (currentClient.value) currentClient.value.debt = data.remaining_debt;
     repayVisible.value = false;
     targetOrder.value = null;
+    // 工作台开着就地刷新，不要求用户退出去再进来
+    if (detailVisible.value && currentClient.value?.id) {
+      loadStatement(currentClient.value.id);
+      fetchOpenOrders(currentClient.value.id);
+    }
     emit("refresh-data");
   } catch (e) {
     console.error(e);
@@ -746,24 +751,26 @@ const statementModalVisible = ref(false);
 const clientStatementData = ref(null);
 const statementLoading = ref(false);
 
+const loadStatement = async (clientId, { toastOnError = false } = {}) => {
+  statementLoading.value = true;
+  try {
+    const res = await apiFetch(`/api/clients/${clientId}/statement-data`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    clientStatementData.value = await res.json();
+  } catch (e) {
+    console.error(e);
+    if (toastOnError) showToast(tExt.value.historyFetchFailed);
+  } finally {
+    statementLoading.value = false;
+  }
+};
+
 const openStatementFor = (client) => {
   if (!client?.id) return;
   currentClient.value = { ...client };
   statementModalVisible.value = true;
   clientStatementData.value = null;
-  statementLoading.value = true;
-  (async () => {
-    try {
-      const res = await apiFetch(`/api/clients/${client.id}/statement-data`);
-      if (!res.ok) throw new Error(await readApiError(res));
-      clientStatementData.value = await res.json();
-    } catch (e) {
-      console.error(e);
-      showToast(tExt.value.historyFetchFailed);
-    } finally {
-      statementLoading.value = false;
-    }
-  })();
+  loadStatement(client.id, { toastOnError: true });
 };
 
 const downloadStatementPdf = async () => {
