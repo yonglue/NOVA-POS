@@ -69,6 +69,7 @@ const tExt = computed(() =>
     removeLine: "Borrar la línea actual",
     clearCart: "Vaciar el carrito completo",
     client: "Buscar cliente",
+    switchMode: "Cambiar Detal / Mayor",
     hold: "Pausar / recuperar venta",
     history: "Historial de ventas",
     overdue: "Cuentas por cobrar vencidas",
@@ -100,6 +101,7 @@ const groups = computed(() => [
       { label: tExt.value.searchResult, keys: "↑ / ↓" },
       { label: tExt.value.addProduct, keys: "Enter" },
       { label: tExt.value.client, keys: "F3" },
+      { label: tExt.value.switchMode, keys: "Ctrl + M" },
     ],
   },
   {

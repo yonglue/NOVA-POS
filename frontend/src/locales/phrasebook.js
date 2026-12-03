@@ -2,6 +2,12 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Cambiar Detal / Mayor": { zh: "切换零售 / 批发", en: "Switch Retail / Wholesale" },
+  "Cambiar de modo": { zh: "切换销售模式", en: "Change sale mode" },
+  "Cambiar de modo (Ctrl+M)": { zh: "切换销售模式（Ctrl+M）", en: "Change sale mode (Ctrl+M)" },
+  "Vaciar y cambiar": { zh: "清空并切换", en: "Clear and switch" },
+  "¿Vaciar el carrito y cambiar a Mayor? Si desea conservar la venta, pausarla con F8.": { zh: "清空购物车并切换到批发？如需保留这单，先按 F8 挂单。", en: "Clear the cart and switch to Wholesale? To keep this sale, hold it with F8." },
+  "¿Vaciar el carrito y cambiar a Detal? Si desea conservar la venta, pausarla con F8.": { zh: "清空购物车并切换到零售？如需保留这单，先按 F8 挂单。", en: "Clear the cart and switch to Retail? To keep this sale, hold it with F8." },
   "Pausar / recuperar venta": { zh: "挂单 / 取单", en: "Hold / recall sale" },
   "Reimprimir último ticket": { zh: "重打上一张小票", en: "Reprint last ticket" },
   "Abrir gaveta": { zh: "开钱箱", en: "Open cash drawer" },

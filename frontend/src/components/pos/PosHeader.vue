@@ -81,7 +81,7 @@ defineEmits([
     class="h-12 bg-surface border-b border-line px-4 flex items-center justify-between shrink-0 shadow-sm"
   >
     <div class="flex items-center space-x-3">
-      <!-- 销售模式：单入口内切换 Detal / Mayor；购物车有货时禁止切换，避免丢单 -->
+      <!-- 销售模式：单入口内切换 Detal / Mayor；有货时会先询问是否清空（Ctrl+M 同效） -->
       <div
         v-if="allowModeSwitch"
         class="hidden md:flex h-10 shrink-0 items-center rounded-lg border border-line bg-surface p-0.5"
@@ -96,8 +96,7 @@ defineEmits([
               ? 'bg-accent text-white'
               : 'text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
           "
-          :disabled="hasItems && mode !== 'pos'"
-          :title="hasItems && mode !== 'pos' ? $tv('Finaliza o pausa la venta para cambiar de modo') : ''"
+          :title="$tv('Cambiar de modo (Ctrl+M)')"
           @click="$emit('switch-mode', 'detal')"
         >
           <Store :size="13" />
@@ -111,8 +110,7 @@ defineEmits([
               ? 'bg-wholesale text-white'
               : 'text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
           "
-          :disabled="hasItems && mode === 'pos'"
-          :title="hasItems && mode === 'pos' ? $tv('Finaliza o pausa la venta para cambiar de modo') : ''"
+          :title="$tv('Cambiar de modo (Ctrl+M)')"
           @click="$emit('switch-mode', 'mayor')"
         >
           <Truck :size="13" />

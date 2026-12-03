@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（Detal / Mayor 用 Ctrl+M 双向切换）
+- **快捷键**：`Ctrl+M` 双向切换，Detal 与 Mayor 都生效（键处理放在 Mayor 早退之前）。
+- **有货时**：先弹确认框「¿Vaciar el carrito y cambiar a Mayor/Detal? …」，按钮 `Cancelar` / `Vaciar y cambiar`，提示可先 `F8` 挂单保存。确认后只清商品行，**客户与折扣保留**。
+- **空车时**：直接切换，不弹框。
+- **顶栏分段控件**：去掉 `hasItems` 禁用，与快捷键走同一入口；tooltip 标注 `Ctrl+M`。
+- **帮助面板**：加 `Ctrl + M` 一行；新增 5 条三语词条（`Cambiar de modo`、`Cambiar de modo (Ctrl+M)`、`Vaciar y cambiar`、`Cambiar Detal / Mayor`、两条确认句）。
+- **测试**：`e2e/pos-shortcuts.spec.js` 增至 6 条（空车直切、有货确认后清空切换），连同 4 条旧例全过；`pos-quote` 2 条通过；`npm run build` 与 `ui:check` 正常。
+
 ## 2026-12-03（POS 快捷键 F1–F12 重排）
 - **新键位**：`F1` 帮助 / `F2` 商品搜索 / `F3` 客户 / `F4` 改价（聚焦本行单价并全选）/ `F5` 拦刷新 / `F6` 历史 / `F7` 逾期应收（Detal 与 Mayor 同权，顶栏 `Vencidos` 常驻）/ `F8` 挂单-取单双向 / `F9` 收款 / `F10` 重打上一张（查库，跨重启有效）/ `F11` 开钱箱 / `F12` 现金快结（只收刚好，不出找零）。
 - **删除**：`F4` 与 `Shift+F4` 的挂单语义彻底下线，避免与改价撞键。

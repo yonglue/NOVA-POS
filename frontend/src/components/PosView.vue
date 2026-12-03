@@ -102,7 +102,7 @@
       :mode="isFiscalCheckout ? 'fiscal' : 'pos'"
       :allowModeSwitch="!isFiscalCheckout"
       :fiscalPendingCount="fiscalPendingCount"
-      @switch-mode="$emit('switch-sale-mode', $event)"
+      @switch-mode="requestSwitchSaleMode"
       @hold-order="holdCurrentOrder"
       @open-history="handleHistoryClick"
       @open-fiscal-queue="$emit('open-fiscal-queue')"
@@ -438,6 +438,18 @@
       :confirm-text="$tv('Salir de Detal')"
       @cancel="exitConfirmVisible = false"
       @confirm="executeExitPos"
+    />
+
+    <ConfirmDialog
+      :visible="modeSwitchConfirmVisible"
+      icon="⇄"
+      :title="$tv('Cambiar de modo')"
+      :message="modeSwitchConfirmMessage"
+      :cancel-text="$tv('Cancelar')"
+      :confirm-text="$tv('Vaciar y cambiar')"
+      :is-danger="false"
+      @cancel="modeSwitchConfirmVisible = false"
+      @confirm="executeSwitchSaleMode"
     />
 
     <!-- 小票预览弹窗 (iframe) -->
@@ -2392,6 +2404,38 @@ const executeExitPos = () => {
   emit("exit-pos");
 };
 
+// 模式切换（Ctrl+M）：空车直切；车里有货先询问，确认后清空再切，客户保留。
+const modeSwitchConfirmVisible = ref(false);
+const pendingSaleMode = ref(null);
+const modeSwitchConfirmMessage = computed(() =>
+  localize(
+    pendingSaleMode.value === "mayor"
+      ? "¿Vaciar el carrito y cambiar a Mayor? Si desea conservar la venta, pausarla con F8."
+      : "¿Vaciar el carrito y cambiar a Detal? Si desea conservar la venta, pausarla con F8.",
+  ),
+);
+const requestSwitchSaleMode = (target) => {
+  if (!target) return;
+  const alreadyThere = target === "mayor" ? isMayor.value : !isMayor.value;
+  if (alreadyThere) return;
+  if (props.cartItems.length === 0) {
+    emit("switch-sale-mode", target);
+    return;
+  }
+  pendingSaleMode.value = target;
+  modeSwitchConfirmVisible.value = true;
+};
+const executeSwitchSaleMode = () => {
+  const target = pendingSaleMode.value;
+  modeSwitchConfirmVisible.value = false;
+  pendingSaleMode.value = null;
+  if (!target) return;
+  // 只清商品行，客户与折扣保留
+  props.cartItems.splice(0, props.cartItems.length);
+  selectedCartIndex.value = 0;
+  emit("switch-sale-mode", target);
+};
+
 const handleCheckout = async () => {
   // 超收现在合法（现金找零），但卡/移动支付不能覆盖找零
   if (props.cartItems.length === 0 || hasInvalidPaymentAmounts.value) {
@@ -2969,6 +3013,13 @@ const handleScannerKeydown = (e) => {
 };
 
 const handleGlobalKeydown = (e) => {
+  // Ctrl+M：Detal / Mayor 双向切换，两个模式都要生效，所以放在 isMayor 早退之前。
+  if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "m" || e.key === "M")) {
+    e.preventDefault();
+    requestSwitchSaleMode(isMayor.value ? "detal" : "mayor");
+    return;
+  }
+
   // Mayor 由 WholesaleOrderView 自己接管键盘，避免 Detal 的 F2/F3/F9 误触。
   if (isMayor.value) return;
 
