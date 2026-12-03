@@ -75,3 +75,36 @@ test('Ctrl+M 有货时先确认、清空后切换，客户保留', async ({ page
   await page.keyboard.press('Control+m')
   await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
 })
+
+test('收款面板内 F1~F8 只服务面板，外层键位让位', async ({ page }) => {
+  await openPosWithOneLine(page)
+  await page.keyboard.press('F9')
+  await expect(page.getByRole('dialog', { name: 'Facturar' })).toBeVisible()
+
+  // F2 = Pago móvil，F3 = 现金 Bs（不再触发外层的"打开客户"）
+  await page.keyboard.press('F2')
+  await expect(page.locator('input[data-channel="pagoMovil"]')).toBeFocused()
+  await page.keyboard.press('F3')
+  await expect(page.locator('input[data-channel="cashBs"]')).toBeFocused()
+  await page.keyboard.press('F1')
+  await expect(page.locator('input[data-channel="cardPos"]')).toBeFocused()
+  await page.keyboard.press('F4')
+  await expect(page.locator('input[data-channel="cashUsd"]')).toBeFocused()
+
+  // F5 切显示币种（BS → USD → BS）
+  const usdBtn = page.getByRole('button', { name: '$ USD' })
+  await expect(usdBtn).not.toHaveClass(/bg-accent/)
+  await page.keyboard.press('F5')
+  await expect(usdBtn).toHaveClass(/bg-accent/)
+  await page.keyboard.press('F5')
+  await expect(usdBtn).not.toHaveClass(/bg-accent/)
+
+  // F6 跳到折扣框，F8 跳到参考号
+  await page.keyboard.press('F6')
+  await expect(page.locator('[data-testid="pos-discount-input"]')).toBeFocused()
+  await page.keyboard.press('F8')
+  await expect(page.locator('[data-testid="pay-reference"]')).toBeFocused()
+
+  // 面板内 F6/F8 不再触发外层历史/挂单
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+})

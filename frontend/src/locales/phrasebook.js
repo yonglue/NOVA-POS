@@ -2,6 +2,10 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Alternar USD / Bs": { zh: "切换美元 / 玻利瓦尔显示", en: "Toggle USD / Bs display" },
+  "Descuento de la venta": { zh: "本单折扣", en: "Sale discount" },
+  "Restaurar descuento del cliente": { zh: "恢复客户折扣", en: "Restore client discount" },
+  "Número de referencia": { zh: "参考号", en: "Reference number" },
   "Cambiar Detal / Mayor": { zh: "切换零售 / 批发", en: "Switch Retail / Wholesale" },
   "Cambiar de modo": { zh: "切换销售模式", en: "Change sale mode" },
   "Cambiar de modo (Ctrl+M)": { zh: "切换销售模式（Ctrl+M）", en: "Change sale mode (Ctrl+M)" },

@@ -1146,7 +1146,7 @@ const handlePaymentKeydown = (e, channelKey) => {
 };
 
 const focusPaymentChannel = (channel) => {
-  // Alt+1~4 在支付面板未打开时先打开面板，再聚焦对应渠道
+  // F1~F4 在支付面板未打开时先打开面板，再聚焦对应渠道
   if (!checkoutModalVisible.value) {
     checkoutModalVisible.value = true;
     nextTick(() => focusPaymentChannel(channel));
@@ -1158,6 +1158,7 @@ const focusPaymentChannel = (channel) => {
     pagoMovil: 'pagoMovilInputRef',
     cashBs: 'cashBsInputRef',
     cashUsd: 'cashUsdInputRef',
+    reference: 'referenceInputRef',
   };
   const target = paymentPanelRef.value[refMap[channel]];
   if (target) {
@@ -3100,6 +3101,60 @@ const handleGlobalKeydown = (e) => {
     }
   }
 
+  // 收款面板打开时按键作用域隔离：F1~F8 只服务面板，外层快捷键一律让位。
+  if (checkoutModalVisible.value) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (
+        props.cartItems.length > 0 &&
+        !isSubmitting.value &&
+        !isProcessingCheckout.value
+      ) {
+        handleCheckout();
+      }
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      const channelMap = {
+        F1: "cardPos",
+        F2: "pagoMovil",
+        F3: "cashBs",
+        F4: "cashUsd",
+      };
+      if (channelMap[e.key]) {
+        e.preventDefault();
+        e.stopPropagation();
+        focusPaymentChannel(channelMap[e.key]);
+        return;
+      }
+      if (e.key === "F5") {
+        e.preventDefault();
+        e.stopPropagation();
+        paymentPanelRef.value?.toggleCurrency();
+        return;
+      }
+      if (e.key === "F6") {
+        e.preventDefault();
+        e.stopPropagation();
+        paymentPanelRef.value?.focusDiscount();
+        return;
+      }
+      if (e.key === "F7") {
+        e.preventDefault();
+        e.stopPropagation();
+        resetClientDiscount();
+        return;
+      }
+      if (e.key === "F8") {
+        e.preventDefault();
+        e.stopPropagation();
+        focusPaymentChannel("reference");
+        return;
+      }
+    }
+  }
+
   if (e.key === "/" && !isInput) {
     e.preventDefault();
     focusSearch();
@@ -3112,7 +3167,6 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
-  const isPaymentShortcut = e.altKey && ["1", "2", "3", "4"].includes(e.key);
   // 弹窗打开时只响应 ESC，弹窗内的其它按键由弹窗自己处理，
   // 避免在收款/选客户/历史等弹窗里误触后台快捷键。
   if ((hasBlockingPosModal() || anyOverlayOpen()) && e.key !== "Escape") {
@@ -3121,7 +3175,6 @@ const handleGlobalKeydown = (e) => {
   // 在输入框里只放行 ESC、/、F 功能键和 Alt+数字，避免打字时触发系统操作。
   if (
     isInput &&
-    !isPaymentShortcut &&
     e.key !== "Escape" &&
     e.key !== "/" &&
     !/^F\d{1,2}$/.test(e.key)
@@ -3241,13 +3294,6 @@ const handleGlobalKeydown = (e) => {
     paymentSplit.value.cashBs = 0;
     paymentSplit.value.cashUsd = cashUsd;
     handleCheckout();
-    return;
-  }
-
-  if (isPaymentShortcut) {
-    e.preventDefault();
-    const map = { "1": "cardPos", "2": "pagoMovil", "3": "cashBs", "4": "cashUsd" };
-    focusPaymentChannel(map[e.key]);
     return;
   }
 

@@ -122,6 +122,7 @@ const pagoMovilInputRef = ref(null);
 const cashBsInputRef = ref(null);
 const cashUsdInputRef = ref(null);
 const referenceInputRef = ref(null);
+const discountInputRef = ref(null);
 const cardEdited = ref(false);
 
 onMounted(() => {
@@ -143,13 +144,6 @@ onBeforeUnmount(() => {
   totalAmountObserver = null;
 });
 
-defineExpose({
-  cardPosInputRef,
-  pagoMovilInputRef,
-  cashBsInputRef,
-  cashUsdInputRef,
-  referenceInputRef,
-});
 
 const focusChannel = (channel) => {
   const map = {
@@ -165,6 +159,30 @@ const setCurrency = (currency) => {
   if (props.primaryCurrency === currency) return;
   emit("update:primaryCurrency", currency);
 };
+
+// F5：在 USD / Bs 两种显示币种之间来回拨
+const toggleCurrency = () => {
+  setCurrency(props.primaryCurrency === "USD" ? "BS" : "USD");
+};
+
+// F6：跳到本单折扣输入框
+const focusDiscount = () => {
+  const el = discountInputRef.value;
+  if (!el) return;
+  el.focus();
+  if (typeof el.select === "function") el.select();
+};
+
+defineExpose({
+  cardPosInputRef,
+  pagoMovilInputRef,
+  cashBsInputRef,
+  cashUsdInputRef,
+  referenceInputRef,
+  discountInputRef,
+  toggleCurrency,
+  focusDiscount,
+});
 
 const handleCheckout = () => {
   if (canCheckout.value) emit("checkout");
@@ -251,7 +269,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             type="button"
             class="flex h-10 items-center justify-center rounded-md px-1 text-[13px] font-black transition-colors"
             :class="primaryCurrency === 'USD' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
-            :title="$tv('Ver montos en dólares')"
+            :title="$tv('Ver montos en dólares') + ' (F5)'"
             @click="setCurrency('USD')"
           >
             $ USD
@@ -260,7 +278,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             type="button"
             class="flex h-10 items-center justify-center rounded-md px-1 text-[13px] font-black transition-colors"
             :class="primaryCurrency === 'BS' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
-            :title="$tv('Ver montos en bolívares')"
+            :title="$tv('Ver montos en bolívares') + ' (F5)'"
             @click="setCurrency('BS')"
           >
             Bs
@@ -297,13 +315,15 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           <div class="flex shrink-0 items-center gap-1.5">
             <template v-if="canEditDiscount">
               <input
+                ref="discountInputRef"
+                data-testid="pos-discount-input"
                 type="number"
                 min="0"
                 max="100"
                 step="0.01"
                 :value="formatPlainNumber(Number(discountPercent), 2)"
                 class="h-9 w-[72px] rounded-md border border-line bg-surface px-2 text-right font-mono text-base font-bold text-primary outline-none focus:border-accent"
-                :title="$tv('Descuento temporal para esta venta')"
+                :title="$tv('Descuento temporal para esta venta') + ' (F6)'"
                 @change="$emit('update:discountPercent', $event.target.value)"
                 @keydown.enter.prevent
               />
@@ -312,7 +332,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
                 v-if="discountIsOverride"
                 type="button"
                 class="h-9 rounded-md border border-line px-2 text-[11px] font-bold text-muted hover:text-primary"
-                :title="$tv('Volver al descuento del cliente')"
+                :title="$tv('Volver al descuento del cliente') + ' (F7)'"
                 @click="$emit('reset-discount')"
               >
                 {{ $tv("Restaurar") }}
@@ -433,7 +453,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           <h3 class="text-xs font-black uppercase tracking-[0.16em] text-muted">
             {{ $tv("Formas de pago") }}
           </h3>
-          <span class="font-mono text-[11px] font-bold text-muted">Alt + 1…4</span>
+          <span class="font-mono text-[11px] font-bold text-muted">F1…F4</span>
         </div>
 
         <div class="flex flex-col">
@@ -510,6 +530,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             <span class="w-1/3 shrink-0 text-sm font-bold text-muted">{{ t.pos.refLabel }}:</span>
             <input
               ref="referenceInputRef"
+              data-testid="pay-reference"
               :value="paymentReference"
               @input="$emit('update:reference', $event.target.value)"
               type="text"

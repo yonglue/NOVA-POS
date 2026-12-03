@@ -9,6 +9,13 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（收款面板按键改为作用域隔离）
+- **作用域**：收款面板（`checkoutModalVisible`）打开后，外层 POS 快捷键全部让位，只有面板自己的键生效；关闭即恢复。
+- **面板键位**：`F1` Card POS / `F2` Pago móvil / `F3` Efectivo Bs / `F4` Efectivo USD / `F5` 切显示币种（USD↔Bs）/ `F6` 本单折扣 / `F7` 恢复客户折扣 / `F8` 参考号；`Ctrl+Enter` 确认、`Esc` 关闭、`Space` 补差额、`↑/↓` 上下跳。
+- **删除**：`Alt+1~4` 渠道键下线，规避西语键盘 AltGr（AltGr+2 出 `@`、AltGr+3 出 `#`）误触。
+- **实现**：`PosView.handleGlobalKeydown` 面板块置于弹窗早退之前；`PosPaymentPanel` 导出 `toggleCurrency` / `focusDiscount`，折扣框与参考号补 `data-testid`。
+- **测试**：`e2e/pos-shortcuts.spec.js` 增至 7 条（新增面板作用域用例，验证 F1~F4 聚焦、F5 币种、F6 折扣、F8 参考号且外层不触发）；`pos-quote` 2 条、`npm run build`、`ui:check` 均正常。
+
 ## 2026-12-03（Detal / Mayor 用 Ctrl+M 双向切换）
 - **快捷键**：`Ctrl+M` 双向切换，Detal 与 Mayor 都生效（键处理放在 Mayor 早退之前）。
 - **有货时**：先弹确认框「¿Vaciar el carrito y cambiar a Mayor/Detal? …」，按钮 `Cancelar` / `Vaciar y cambiar`，提示可先 `F8` 挂单保存。确认后只清商品行，**客户与折扣保留**。
