@@ -87,41 +87,49 @@ defineEmits([
       >
         <button
           type="button"
-          class="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-black tracking-[0.06em] transition-colors"
+          class="relative flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-black tracking-[0.06em] transition-colors"
           :class="
             mode === 'pos'
               ? 'bg-accent text-white'
               : 'text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
           "
+          :style="mode === 'pos' ? null : 'padding-right: 58px'"
           :title="$tv('Cambiar de modo (Ctrl+M)')"
           @click="$emit('switch-mode', 'detal')"
         >
           <Store :size="13" />
           {{ $tv('Detal') }}
+          <span
+            v-if="mode !== 'pos'"
+            class="pointer-events-none absolute right-1 top-0.5 flex items-center gap-0.5"
+          >
+            <kbd class="pos-keycap inline-flex h-[14px] items-center rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-none text-muted shadow-sm">Ctrl</kbd>
+            <kbd class="pos-keycap inline-flex h-[14px] items-center rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-none text-muted shadow-sm">M</kbd>
+          </span>
         </button>
         <button
           type="button"
-          class="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-black tracking-[0.06em] transition-colors"
+          class="relative flex h-9 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-black tracking-[0.06em] transition-colors"
           :class="
             mode !== 'pos'
               ? 'bg-wholesale text-white'
               : 'text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40'
           "
+          :style="mode === 'pos' ? 'padding-right: 58px' : null"
           :title="$tv('Cambiar de modo (Ctrl+M)')"
           @click="$emit('switch-mode', 'mayor')"
         >
           <Truck :size="13" />
           {{ $tv('Mayor') }}
+          <span
+            v-if="mode === 'pos'"
+            class="pointer-events-none absolute right-1 top-0.5 flex items-center gap-0.5"
+          >
+            <kbd class="pos-keycap inline-flex h-[14px] items-center rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-none text-muted shadow-sm">Ctrl</kbd>
+            <kbd class="pos-keycap inline-flex h-[14px] items-center rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-none text-muted shadow-sm">M</kbd>
+          </span>
         </button>
       </div>
-      <span
-        v-if="allowModeSwitch"
-        class="hidden md:inline-flex shrink-0 items-center gap-1"
-        :title="$tv('Cambiar de modo (Ctrl+M)')"
-      >
-        <kbd class="pos-keycap inline-flex h-[18px] items-center rounded border border-line bg-surface px-1.5 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">Ctrl</kbd>
-        <kbd class="pos-keycap inline-flex h-[18px] items-center rounded border border-line bg-surface px-1.5 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">M</kbd>
-      </span>
 
       <!-- 旧静态徽标：Facturación 不再显示左上角 FISCAL 标识 -->
       <div
@@ -298,7 +306,7 @@ defineEmits([
       <button
         type="button"
         data-testid="pos-client-btn"
-        class="group flex h-10 w-[200px] min-[1360px]:w-[228px] max-w-[26vw] shrink-0 items-center gap-2 rounded-lg border px-2.5 text-left transition-colors"
+        class="group relative flex h-10 w-[200px] min-[1360px]:w-[228px] max-w-[26vw] shrink-0 items-center gap-2 rounded-lg border pl-2.5 pr-7 text-left transition-colors"
         :class="
           quoteClientName
             ? 'border-accent/35 bg-accent/5 hover:bg-accent/10'
@@ -307,6 +315,7 @@ defineEmits([
         :title="quoteClientName ? $tv('Cambiar cliente') : $tv('Seleccionar cliente')"
         @click="$emit('open-client-modal')"
       >
+        <span class="pointer-events-none pos-keycap absolute right-1 top-1 z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F3</span>
         <span
           class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
           :class="quoteClientName ? 'bg-accent/10 text-accent' : 'bg-surface-raised text-muted group-hover:text-accent'"
@@ -318,7 +327,6 @@ defineEmits([
             <span class="truncate">
               {{ quoteClientName ? (selectedClientDetails?.store_name || $tv(quoteClientName)) : (mode === 'pos' ? $tv('Cliente general') : $tv('Seleccionar cliente')) }}
             </span>
-            <span class="pos-keycap shrink-0 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F3</span>
           </span>
           <span class="mt-0.5 flex items-center gap-1.5 truncate text-[9px] font-bold text-muted">
             <span v-if="selectedClientDetails?.rif_or_cedula" class="truncate font-mono">
@@ -328,7 +336,7 @@ defineEmits([
               {{ selectedClientDetails.client_type === 'Mayorista' ? 'Mayorista' : 'Normal' }}
             </span>
             <span v-if="!quoteClientName && mode === 'pos'" class="truncate">
-              {{ $tv('Cliente opcional') }} · F3
+              {{ $tv('Cliente opcional') }}
             </span>
           </span>
         </span>

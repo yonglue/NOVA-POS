@@ -41,12 +41,12 @@
 
       <div v-else class="flex flex-col gap-2">
         <div
-          v-for="(row, index) in summary.clients"
+          v-for="row in summary.clients"
           :key="row.client_id || row.client_name"
-          :data-active="activeIndex === index"
+          :data-active="activeIndex === clientFlatIndex(row)"
           :class="[
             'rounded-xl border bg-danger/5 overflow-hidden',
-            activeIndex === index ? 'border-danger ring-1 ring-danger/40' : 'border-danger/30',
+            activeIndex === clientFlatIndex(row) ? 'border-danger ring-1 ring-danger/40' : 'border-danger/30',
           ]"
         >
           <div class="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer" @click="toggle(row)">
@@ -86,7 +86,11 @@
             <div
               v-for="order in row.orders"
               :key="order.order_id"
-              class="grid grid-cols-12 gap-2 items-center px-4 py-2 text-[11px] border-b border-line/40 last:border-0"
+              :data-active="activeIndex === orderFlatIndex(row, order)"
+              :class="[
+                'grid grid-cols-12 gap-2 items-center px-4 py-2 text-[11px] border-b border-line/40 last:border-0 transition-colors',
+                activeIndex === orderFlatIndex(row, order) ? 'bg-accent/10' : '',
+              ]"
             >
               <span class="col-span-3 font-mono font-bold text-accent">{{ order.order_no }}</span>
               <span class="col-span-2 font-mono text-muted">{{ order.due_date }}</span>
@@ -155,12 +159,36 @@ watch(
   },
 );
 
-// 与 Pendientes 同口径：↑↓ 选客户、Enter 展开/收起其逾期发票。
-const clientRows = computed(() => props.summary?.clients || []);
+// 与 Pendientes 同口径：↑↓ 走「客户 → 展开后的发票」二级列表，Enter 展开/收起。
+const clientKey = (row) => String(row?.client_id ?? row?.client_name ?? "");
+const orderKey = (row, order) => `${clientKey(row)}#${order?.order_id ?? order?.order_no ?? ""}`;
+
+const flatRows = computed(() => {
+  const out = [];
+  for (const row of props.summary?.clients || []) {
+    out.push({ kind: "client", key: clientKey(row), row });
+    if (expanded.value.has(row.client_id || row.client_name)) {
+      for (const order of row.orders || []) {
+        out.push({ kind: "order", key: orderKey(row, order), row, order });
+      }
+    }
+  }
+  return out;
+});
+
+const clientFlatIndex = (row) =>
+  flatRows.value.findIndex((entry) => entry.kind === "client" && entry.key === clientKey(row));
+
+const orderFlatIndex = (row, order) =>
+  flatRows.value.findIndex((entry) => entry.kind === "order" && entry.key === orderKey(row, order));
+
 const { activeIndex, listRef } = useListKeyboardNav({
   isOpen: computed(() => props.visible),
-  rows: clientRows,
-  onEnter: (row) => toggle(row),
+  rows: flatRows,
+  keyOf: (entry) => entry.key,
+  onEnter: (entry) => {
+    if (entry.kind === "client") toggle(entry.row);
+  },
 });
 
 const moneyText = (value) => formatMoney(value || 0, { withSymbol: true });

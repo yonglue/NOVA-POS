@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（应收弹窗二级键盘、F3 与 Ctrl+M 键帽移到角上）
+- **Cuentas por cobrar 二级键盘**：↑↓ 在「客户 → 展开后的逾期发票」之间连续移动，Enter 在客户行展开/收起；展开时焦点留在原客户，不会跳行（`useListKeyboardNav` 新增 `keyOf`）。
+- **F3 提示挪到客户按钮右上角**：去掉客户名后面的行内 F3，改为按钮 `top-1 right-1` 的角标；按钮加 `pr-7` 给角标让位，折角箭头不再被压。
+- **Ctrl + M 跟随模式换位**：键帽对不再挂在开关外面，而是渲染在「要切过去的那个模式」按钮右上角——Detal 模式显示在 Mayor 右上，Mayor 模式显示在 Detal 右上；非激活按钮加右内边距，键帽不压字。
+- **测试**：构建、`ui:check`、`pos-shortcuts` + `pos-quote` 23 条全绿；截图核对 Detal / Mayor 两个方向的键帽位置。
+
 ## 2026-12-03（收银弹窗键盘化、Ctrl+M 键帽对、收银底降白）
 - **弹窗纯键盘**：新增 `useListKeyboardNav`（`imports` 于历史/报价/应收三个弹窗），口径对齐 Pendientes：↑↓ 循环选行并 `scrollIntoView`，Enter 触发主动作，F2 回到搜索框（搜索框内 ↑↓ 也翻列表）。
   - 销售历史：Enter = Ver recibo / 热敏预览，行高亮 `ring-accent`，底栏显示「Encontrados N · ↑↓ elegir · Enter abrir · F2 buscar」。
