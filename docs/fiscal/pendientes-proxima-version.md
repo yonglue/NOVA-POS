@@ -140,3 +140,55 @@
 - 代理没起时前端会降级到浏览器 `window.print()`，弹系统打印框并提示「impresora local falló」。看到这句先查 8899 是否在监听。
 - PP9 绝对不能装成 Windows 打印机，只走串口 COM3。
 - 税控模式下 POS 开内部单需要权限 `fiscal:internal_sale`（Sistema → Usuarios → Fiscal 组），与 `pos:checkout` 是两项。
+
+---
+
+## 六、2026-12-02 深夜追加：现场六项反馈 + 收款界面收敛（已推送 `main`）
+
+以下全部只改仓库源码，客户机未动；**仍待重新出安装包**才会到现场。
+
+| # | 条目 | 提交 |
+| --- | --- | --- |
+| A | 全部收款界面默认 `Bs`（美元改辅助小字） | `1b179a9` → `527b82f` |
+| B | 弹窗打开时其余全局快捷键/扫码失效 | `1b179a9` |
+| C | 新建 Cajero 默认勾选内部单权限 + 密码提示/回车 | `1b179a9` |
+| D | Historial de facturas 删除顶部汇总卡片 | `1b179a9` |
+| E | Cierre de caja / Historial 只显示 Facturación 流水 | `1b179a9` |
+| F | 其它账号登录时的打印机状态 | `1b179a9` |
+| G | 收款底栏：按钮收窄，腾出位置放金额详情 | `6596223` → `c85879b` |
+
+### A. 金额默认 Bs（本轮扩大范围）
+- 用户后续明确：**不只开票台，收银主界面也要默认 Bs**，美元只作复制/辅助小字。
+- 已改：POS 结账面板（默认 `BS`，光标落「现金 Bs」）、主界面底部合计条（Base / IVA / DTO / Total 均为 Bs 大字 + `$` 小字）、购物车行金额、搜索下拉单价、选中商品单价、Mayor「Cobro del pedido」、客户欠款收款抽屉。
+- 未改：支出类（Gastos、薪酬/预支）属付款不是收款；行内单价输入框仍按 USD 录入（内部计价口径是 USD，只改显示层）。
+- **涉及**：`PosPaymentPanel.vue`、`PosView.vue`、`PosGridFooter.vue`、`PosCartTable.vue`、`WholesaleOrderView.vue`、`ClientsView.vue`、`utils/money.js`（`formatBs`）
+
+### B. 弹窗内快捷键隔离
+- 原拦截只认 `.erp-modal-content`，收款面板与自建遮罩（Mayor 收款、成功/退出层）不带该类名，后台 F2/F3/F9 与扫码缓冲仍会触发。
+- 改为认 `.erp-modal-content, .erp-modal-overlay, [data-erp-overlay='1']`，并纳入 `hasBlockingPosModal()`；弹窗内只保留弹窗自身按键与 ESC。
+- **涉及**：`PosView.vue`（`anyOverlayOpen()`）、`WholesaleOrderView.vue`
+
+### C. 新建 usuario（Cajero）
+- `utils/staffPermissions.js` 的 `cashier` 模板加入 `fiscal:internal_sale`，选 Cajero 即自动勾选「Emitir recibos internos en modo fiscal」，右侧权限矩阵同步显示。
+- 密码框与「Confirmar contraseña」都补 hint（最少 8 位、需一致），两框 `@keydown.enter.prevent` 不再误提交。
+- **待确认**：用户提到的「回车换行」若指别的输入框，需现场指明。
+
+### D/E. Facturación 口径
+- `PosHistoryModal.vue`：删除 `pos-history-summary` 四张卡片（Ventas netas / Ticket promedio / Devuelto / Facturación）及 `orderSummary`；税控模式下只列税控正单。
+- `app/services/shifts.py::build_scope_summary`：`fiscal` 增加 `Order.document_kind == "FISCAL_INVOICE"`，税控收银台开出的内部单不再计入 Facturación。
+- `CashRegisterView.vue`：税控模式下只显示「Facturación / Total」两格，隐藏 Detal/Mayor 与日汇总里的零售/批发拆分。
+- **测试**：新增 `tests/test_sales_channel.py::test_cierre_fiscal_scope_skips_internal_receipts`；全量 **678 passed, 4 skipped**。
+
+### F. 打印机状态（结论）
+- 打印代理与 ERP 账号无关，任何账号共用 `ws://127.0.0.1:8899`；真正问题是自启写在 `{userstartup}`（安装时的那个 Windows 用户），**换 Windows 账号代理不启动**。
+- 前端已补：进 POS 即探测一次，之后每 30 s 重探（页面隐藏跳过），登录/换账号后状态灯反映真实连接。
+- 彻底解决仍需把自启改到 `{commonstartup}` 或任务计划——**随安装包处理**，见第四节第 12 条。
+
+### G. 收款底栏收敛
+- 底栏大按钮（Detal `Facturar`、Mayor `Seleccione cliente` / `Facturar`、Facturación 复用同组件）从撑满高度收成 220–240 px 的 LG 按钮；左侧放金额详情：`Total` + Bs 大字 + `$` 小字。
+- `PosGridFooter.vue` 底栏高度 144 px → 104 px；F9 / Ctrl+Enter 角标仍在按钮内。
+- 三处收款弹窗底部同步改为「左侧金额详情 + 右侧收窄按钮」：POS 面板 220 px、Mayor 150 px、客户欠款 170 px。
+
+### 状态
+- 前端 `npm run build` 每次通过；代码已推送 `origin/main`（最新 `c85879b`）。
+- **安装包未重打**（用户此前明确「暂时不重新打」）；本文件六个条目需随下一次 `TOSERP_Setup` 出包。
