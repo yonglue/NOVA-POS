@@ -1,36 +1,32 @@
 <template>
-  <div
-    v-if="visible"
-    class="fixed inset-0 z-[100] flex items-center justify-center erp-modal-overlay p-4"
-    @click.self="emit('update:visible', false)"
+  <BaseModal
+    :visible="visible"
+    size="3xl"
+    body-class="p-0"
+    :title="$tv('Estado de cuenta histórico')"
+    @update:visible="emit('update:visible', $event)"
   >
-    <div
-      class="flex max-h-[90vh] w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
-    >
-      <div
-        class="flex shrink-0 items-center justify-between border-b border-line bg-surface-raised/50 px-6 py-4"
-      >
-        <div>
-          <h3 class="text-base font-extrabold text-primary">
-            {{ $tv("Estado de cuenta histórico") }}
-          </h3>
-          <p class="mt-0.5 text-xs text-muted">
-            {{ client?.store_name || client?.name }} |
-            {{ $tv("RIF / Cédula") }}: {{ client?.rif_or_cedula || "Ninguno" }}
-          </p>
-        </div>
-        <div class="flex items-center gap-2">
-          <AppButton variant="secondary" size="sm" :icon="Download" class="mr-2" @click="emit('download-pdf')">
-            {{ $tv("Descargar PDF") }}
-          </AppButton>
-          <AppButton variant="secondary" size="sm" :icon="Printer" @click="emit('print')">
-            {{ $tv("Imprimir estado") }}
-          </AppButton>
-          <AppButton variant="ghost" size="sm" icon-only :icon="X" :tooltip="$tv('Cerrar')" @click="emit('update:visible', false)" />
-        </div>
+    <template #header>
+      <div class="min-w-0">
+        <h3 class="text-base font-extrabold text-primary">
+          {{ $tv("Estado de cuenta histórico") }}
+        </h3>
+        <p class="mt-0.5 text-xs text-muted">
+          {{ client?.store_name || client?.name }} |
+          {{ $tv("RIF / Cédula") }}: {{ client?.rif_or_cedula || "Ninguno" }}
+        </p>
       </div>
+    </template>
+    <template #header-actions>
+      <AppButton variant="secondary" size="sm" :icon="Download" @click="emit('download-pdf')">
+        {{ $tv("Descargar PDF") }}
+      </AppButton>
+      <AppButton variant="secondary" size="sm" :icon="Printer" @click="emit('print')">
+        {{ $tv("Imprimir estado") }}
+      </AppButton>
+    </template>
 
-      <div id="statement-print-area" class="flex-1 overflow-y-auto p-6">
+    <div id="statement-print-area" class="p-6">
         <div class="mb-5 border-b border-line pb-4 text-center">
           <h2 class="text-xl font-black text-primary">
             {{ $tv("TOS ERP - Estado de Cuenta") }}
@@ -66,7 +62,7 @@
         <div
           v-if="hasBalanceDifference"
           role="alert"
-          class="mb-5 rounded-lg border border-warning bg-warning/15 p-3 text-sm text-warning   "
+          class="mb-5 rounded-lg border border-accent/30 bg-accent/10 p-3 text-sm text-accent"
         >
           <p class="font-bold">{{ $tv("Diferencia de saldo") }}</p>
           <p class="mt-1">
@@ -136,7 +132,7 @@
                 <td class="whitespace-nowrap px-3 text-right font-mono text-success">
                   {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.returned_paid_usd) : "—" }}
                 </td>
-                <td class="whitespace-nowrap px-3 text-right font-mono text-warning">
+                <td class="whitespace-nowrap px-3 text-right font-mono text-accent">
                   {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.reversed_debt_usd) : "—" }}
                 </td>
                 <td
@@ -162,14 +158,14 @@
             </tbody>
           </table>
         </div>
-      </div>
     </div>
-  </div>
+  </BaseModal>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Download, Printer, X } from "lucide-vue-next";
+import { computed, ref, watch } from "vue";
+import { Download, Printer } from "lucide-vue-next";
+import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import { localeDateTime } from "../utils/date";
@@ -215,8 +211,8 @@ const badgeClass = (type) =>
   ({
     ORDER_CHARGE: "bg-danger/15 text-danger  ",
     POS_PAYMENT: "bg-success/15 text-success  ",
-    CLIENT_REPAYMENT: "bg-green-100 text-green-800  ",
-    ORDER_REFUND: "bg-orange-100 text-orange-800 dark:bg-orange-950/50 dark:text-orange-300",
+    CLIENT_REPAYMENT: "bg-success/10 text-success",
+    ORDER_REFUND: "bg-danger/10 text-danger",
   })[type] || "bg-surface-muted text-secondary";
 
 watch(
@@ -226,12 +222,4 @@ watch(
   },
 );
 
-const handleKeydown = (event) => {
-  if (event.key === "Escape" && props.visible) {
-    emit("update:visible", false);
-  }
-};
-
-onMounted(() => window.addEventListener("keydown", handleKeydown));
-onUnmounted(() => window.removeEventListener("keydown", handleKeydown));
 </script>
