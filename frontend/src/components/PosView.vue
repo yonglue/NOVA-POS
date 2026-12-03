@@ -3178,11 +3178,10 @@ const handleGlobalKeydown = (e) => {
   if ((hasBlockingPosModal() || anyOverlayOpen()) && e.key !== "Escape") {
     return;
   }
-  // 在输入框里只放行 ESC、/、F 功能键和 Alt+数字，避免打字时触发系统操作。
+  // 在输入框里只放行 ESC 和 F 功能键，其余按普通字符输入（含 "/"），避免打字被快捷键吞掉。
   if (
     isInput &&
     e.key !== "Escape" &&
-    e.key !== "/" &&
     !/^F\d{1,2}$/.test(e.key)
   ) {
     return;
@@ -3194,7 +3193,7 @@ const handleGlobalKeydown = (e) => {
     return;
   }
 
-  if (e.key === "F2" || e.key === "/") {
+  if (e.key === "F2") {
     e.preventDefault();
     focusSearch();
     return;

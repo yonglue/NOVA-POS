@@ -146,3 +146,13 @@ test('快捷键提示常驻可见，不依赖鼠标悬停', async ({ page }) => 
     await expect(keycap(k).last()).toBeVisible()
   }
 })
+
+test('输入框里按斜杠按普通字符处理，不跳搜索', async ({ page }) => {
+  await openPosWithOneLine(page)
+  const scan = page.locator('[data-testid="pos-scan-input"]')
+  await scan.fill('')
+  await scan.focus()
+  await scan.press('/')
+  await expect(scan).toHaveValue('/')
+  await expect(scan).toBeFocused()
+})
