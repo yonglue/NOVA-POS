@@ -9,6 +9,11 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（底栏 USD 副行放大、Facturar 按钮加高）
+- **USD 金额放大**：底栏 `Base Imponible / IVA / TOTAL` 下的美元副行从 11~12px 提到 14px，收银员不用凑近看汇率换算。
+- **按钮加高**：底栏高度 104 → 118px，`Facturar` 按钮随栏拉伸到约 100px，点击面积更大。
+- **测试**：`pos-shortcuts` 21 条通过，构建与 `ui:check` 无新增问题。
+
 ## 2026-12-03（开单底栏选中商品只留名称）
 - **只显示产品名称**：底栏左侧预览块去掉编码、`Stock N`、`Precio al detalle Bs… / $…`、`N línea · N unidad`、单位名，只留商品名（最多两行、19px）。名称是收银员确认「选中的是哪件」的唯一必要信息，其余和右侧合计、表格重复。
 - **一处改全场景生效**：`PosGridFooter` 同时被 Detal（`PosView`）与 Mayor（`WholesaleOrderView`）复用，含 fiscal 收银，所以所有收款界面的底栏同步收敛。

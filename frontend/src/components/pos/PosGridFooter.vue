@@ -1,6 +1,6 @@
 <template>
   <footer
-    class="shrink-0 h-[104px] flex items-stretch rounded-xl border border-line bg-surface px-4 py-2.5 shadow-sm"
+    class="shrink-0 h-[118px] flex items-stretch rounded-xl border border-line bg-surface px-4 py-2.5 shadow-sm"
     data-testid="pos-grid-footer"
     :data-mode="mode"
   >
@@ -51,12 +51,12 @@
         <div class="text-right">
           <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("Base Imponible") }}</div>
           <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ baseBs }}</div>
-          <div class="font-mono text-[11px] font-bold text-muted">{{ formatMoney(totalBase) }}</div>
+          <div class="font-mono text-[14px] font-bold text-muted">{{ formatMoney(totalBase) }}</div>
         </div>
         <div class="text-right">
           <div class="text-[13px] font-black uppercase tracking-wide text-primary min-[1360px]:text-[14px]">{{ $tv("IVA") }} 16%</div>
           <div class="mt-1 font-mono text-[22px] font-black text-primary min-[1360px]:text-[24px]">{{ taxBs }}</div>
-          <div class="font-mono text-[11px] font-bold text-muted">{{ formatMoney(totalTax) }}</div>
+          <div class="font-mono text-[14px] font-bold text-muted">{{ formatMoney(totalTax) }}</div>
         </div>
         <div v-if="Number(discountAmountUsd) > 0" class="text-right">
           <div class="text-[13px] font-black uppercase tracking-wide text-accent min-[1360px]:text-[14px]">
@@ -65,7 +65,7 @@
           <div class="mt-1 whitespace-nowrap font-mono text-[22px] font-black text-accent min-[1360px]:text-[24px]">
             - {{ discountBs }}
           </div>
-          <div class="font-mono text-[11px] font-bold text-muted">- {{ formatMoney(discountAmountUsd) }}</div>
+          <div class="font-mono text-[14px] font-bold text-muted">- {{ formatMoney(discountAmountUsd) }}</div>
         </div>
       </div>
 
@@ -74,7 +74,7 @@
         <div class="text-right">
           <div class="text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("Total") }}</div>
           <div class="whitespace-nowrap font-mono text-[26px] font-black leading-none text-success min-[1360px]:text-[30px]">{{ totalBs }}</div>
-          <div class="font-mono text-[12px] font-bold text-muted">{{ formatMoney(totalUsd) }}</div>
+          <div class="font-mono text-[14px] font-bold text-muted">{{ formatMoney(totalUsd) }}</div>
         </div>
         <AppButton
           data-testid="pos-open-checkout"
