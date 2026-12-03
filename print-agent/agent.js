@@ -171,6 +171,10 @@ function renderReceipt(data) {
   const isMock = Boolean(data.is_mock || data.mock);
   if (isMock) s += center("*** MOCK - NO VALIDO COMO FACTURA ***");
   if (Boolean(data.is_test)) s += center("*** PRUEBA - NO VALIDO COMO FACTURA ***");
+  // 税控模式下的内部单：不是税务凭证，票面必须写清楚，避免被当成发票使用。
+  if (Boolean(data.non_fiscal || data.nonFiscal)) {
+    s += center("*** RECIBO INTERNO - NO VALIDO COMO FACTURA ***");
+  }
   s += line(`${data.document_title || "Factura"}: ${data.order_no || "-"}`);
   s += line(`Fecha:    ${data.date || "-"}`);
   s += line(`Cliente:  ${data.client_name || "Consumidor final"}`);

@@ -28,6 +28,7 @@
             <li>1. {{ $tv("El pedido entra aquí cuando se cobra en Facturación (o queda pendiente si la máquina falló).") }}</li>
             <li>2. {{ $tv("Pulse «Emitir factura» en la fila del pedido y confirme: la impresora saca el ticket y el número vuelve a TOS.") }}</li>
             <li>3. {{ $tv("Si faltó papel o salió mal, no re-emita: vaya a Configuración del terminal → Reimpresión y reimprima ese número.") }}</li>
+            <li>4. {{ $tv("Al terminar, pulse FEED en la impresora para avanzar el papel antes de cortarlo.") }}</li>
           </ol>
         </div>
         <button
