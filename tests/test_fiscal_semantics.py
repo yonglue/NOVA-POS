@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 
 from app.fiscal.models import FiscalDocument
 from app.deps import Actor, get_current_actor
-from app.models import Client, InventoryTransaction, Order, Product
+from app.models import Client, InventoryTransaction, Order, OrderItem, Product
 
 
 def _setup(session: Session) -> Product:
@@ -406,3 +406,72 @@ def test_credit_sale_cannot_be_invoiced(client: TestClient, session: Session):
     )
     assert issued.status_code == 200, issued.text
     assert issued.json()["document"]["fiscal_invoice_no"].startswith("MOCK-")
+
+
+def test_partial_refund_shrinks_invoice_totals(client: TestClient, session: Session):
+    """部分退款后补开：发票只能开剩下的货，不能按原单全开。
+
+    挂账 2 件 × $5、先收 $4 → 退 1 件（$5，优先冲欠款，欠款剩 $1）→ 再还 $1。
+    净应收 $5、净实收 $5，应放行且发票总额为 5 美元折 Bs。
+    """
+    from app.services import pos_checkout
+
+    part = _setup(session)
+    # 目录价改成 5，避免 2 件 × $5 被当成手工改价要审批。
+    part.price = 5.0
+    part.cost_price = 2.0
+    session.add(part)
+    session.commit()
+    buyer = Client(
+        name="Cliente refund",
+        rif_or_cedula="J-87654321-0",
+        credit_limit=1000.0,
+        payment_terms=30,
+    )
+    session.add(buyer)
+    session.commit()
+    session.refresh(buyer)
+
+    body = _payload(invoice_requested=True)
+    body["items"][0]["quantity"] = 2
+    body["items"][0]["price"] = 5.0
+    body.update(
+        {
+            "client_id": buyer.id,
+            "client_name": buyer.name,
+            "consumidor_final": False,
+            "sale_mode": "mayor",
+            "payment_splits": {"cashUsd": 4},
+            "payment_terms_days": 30,
+        }
+    )
+    created = client.post("/api/pos/orders", json=body)
+    assert created.status_code == 200, created.text
+    order_id = created.json()["order_id"]
+
+    session.expire_all()
+    order = session.get(Order, order_id)
+    item = session.exec(select(OrderItem).where(OrderItem.order_id == order_id)).first()
+    pos_checkout.process_refund_transactions(
+        session, order, created_by="qa", refund_items=[(item.id, 1)], refund_method="Cash_USD"
+    )
+    session.commit()
+
+    repaid = client.post(
+        "/api/clients/repay",
+        json={
+            "client_id": buyer.id,
+            "client_name": buyer.name,
+            "amount_paid": 1,
+            "currency": "USD",
+            "payment_method": "Cash_USD",
+        },
+    )
+    assert repaid.status_code == 200, repaid.text
+
+    issued = client.post(
+        f"/api/fiscal/orders/{order_id}/invoice", json={"consumidor_final": False}
+    )
+    assert issued.status_code == 200, issued.text
+    rate = float(created.json()["bcv_rate"])
+    assert float(issued.json()["document"]["total_bs"]) == round(5.0 * rate, 2)

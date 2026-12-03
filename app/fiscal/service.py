@@ -43,7 +43,7 @@ from app.fiscal.models import (
     FiscalEvent,
     FiscalTerminal,
 )
-from app.models import Client, Order, OrderItem
+from app.models import Client, Order, OrderItem, OrderRefundRecord
 from app.utils.timezone import VENEZUELA_TZ
 
 
@@ -73,15 +73,33 @@ def _dec4(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
-def _assert_fully_paid(order) -> None:
+def _refund_totals(session: Session, order) -> tuple[Decimal, Decimal]:
+    """该订单已发生的退款合计：(退款金额 USD, 已退回给客人的实收 USD)。
+
+    部分退款不会改 order.total_usd / paid_amount_usd，所以开票门禁与发票金额
+    都必须自己减掉这部分，否则挂账单退过货后永远算「没收齐」，或者多开发票。
+    """
+    rows = session.exec(
+        select(OrderRefundRecord).where(OrderRefundRecord.order_id == order.id)
+    ).all()
+    refunded = sum((_dec(r.refund_amount_usd) for r in rows), Decimal("0.00"))
+    returned = sum((_dec(r.returned_paid_usd) for r in rows), Decimal("0.00"))
+    return _dec(refunded), _dec(returned)
+
+
+def _assert_fully_paid(session: Session, order) -> None:
     """业务口径：赊销不允许开税控正单，必须收齐后再补开。
 
     委内瑞拉发票一开，IVA 的纳税义务就落在税控机累计里，钱没到账等于店里
     先垫税。所以只有实收覆盖总额才放行；挂账部分留在内部单/待开票队列，
     客户还清后 paid_amount_usd 会被核销更新，此时再补开即可。
+
+    比较的是「扣除已退款后的净应收」与「扣除已退回实收后的净实收」：
+    挂账单退过一件货、客户再还清余款，必须能开出票，否则这条路是死结。
     """
-    total = _dec(order.total_usd)
-    paid = _dec(getattr(order, "paid_amount_usd", 0))
+    refunded, returned = _refund_totals(session, order)
+    total = _dec(_dec(order.total_usd) - refunded)
+    paid = _dec(_dec(getattr(order, "paid_amount_usd", 0)) - returned)
     if paid + Decimal("0.01") < total:
         unpaid = _dec(total - paid)
         raise FiscalDomainError(
@@ -286,7 +304,11 @@ def upsert_terminal(
 
 
 def _order_invoice_lines(order: Order, session: Session) -> tuple[list[FiscalDocumentLine], dict[str, Decimal]]:
-    """把订单明细换算成税控行；unit_price_bs 为不含 IVA 的单价。"""
+    """把订单明细换算成税控行；unit_price_bs 为不含 IVA 的单价。
+
+    部分退款后开票只能开剩下的货：按行剩余数量比例折 base/tax，
+    整行退完的直接不出发票行，避免多开金额与多计 IVA。
+    """
     rate = Decimal(str(order.bcv_rate or 0))
     items = list(
         session.exec(select(OrderItem).where(OrderItem.order_id == order.id)).all()
@@ -295,19 +317,22 @@ def _order_invoice_lines(order: Order, session: Session) -> tuple[list[FiscalDoc
     tax_total = Decimal("0.00")
     exempt_total = Decimal("0.00")
     lines: list[FiscalDocumentLine] = []
-    for idx, item in enumerate(items, start=1):
-        quantity = Decimal(str(item.quantity or 0))
-        base_bs = _dec((item.base_subtotal_usd or 0) * float(rate))
-        tax_bs = _dec((item.tax_subtotal_usd or 0) * float(rate))
-        unit_price_bs = (
-            _dec(base_bs / quantity) if quantity > 0 else _dec(item.price_usd or 0)
-        )
+    for item in items:
+        ordered_qty = Decimal(str(item.quantity or 0))
+        refunded_qty = Decimal(str(getattr(item, "refunded_quantity", 0) or 0))
+        quantity = ordered_qty - refunded_qty
+        if quantity <= 0 or ordered_qty <= 0:
+            continue
+        ratio = quantity / ordered_qty
+        base_bs = _dec(Decimal(str(item.base_subtotal_usd or 0)) * ratio * rate)
+        tax_bs = _dec(Decimal(str(item.tax_subtotal_usd or 0)) * ratio * rate)
+        unit_price_bs = _dec(base_bs / quantity) if quantity > 0 else _dec(item.price_usd or 0)
         tax_rate = _dec4(item.tax_rate or 0)
         is_exempt = tax_rate <= 0
         lines.append(
             FiscalDocumentLine(
                 document_id=0,
-                line_no=idx,
+                line_no=len(lines) + 1,
                 order_item_id=item.id,
                 part_id=item.part_id,
                 description=item.name,
@@ -464,9 +489,17 @@ def build_hka_invoice_payload(
             "La factura fiscal requiere RIF del cliente.",
             400,
         )
-    total_bs = _dec(order.total_bs)
+    refunded_usd, _returned_usd = _refund_totals(session, order)
+    gross_total_usd = _dec(order.total_usd)
+    net_total_usd = _dec(gross_total_usd - refunded_usd)
+    rate = Decimal(str(order.bcv_rate or 0))
+    total_bs = _dec(net_total_usd * rate)
     # IGTF 由机器按外币收款（20–24）自算 3%；服务层只校验客户身份与 Flag。
-    igtf_bs = _dec((order.igtf_amount_usd or 0) * float(order.bcv_rate or 0))
+    # 部分退款要按剩余占比同步缩，否则发票 IGTF 会按已退部分多收。
+    igtf_usd = Decimal(str(order.igtf_amount_usd or 0))
+    if gross_total_usd > 0 and refunded_usd > 0:
+        igtf_usd = igtf_usd * net_total_usd / gross_total_usd
+    igtf_bs = _dec(igtf_usd * rate)
 
     client = session.get(Client, order.client_id) if order.client_id else None
     client_address = (order.delivery_address or (client.address if client else "") or "").strip()
@@ -579,7 +612,7 @@ def issue_real_invoice(
         raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
     if order.billing_status in {BILLING_INVOICED, BILLING_INVOICED_LATER}:
         raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
-    _assert_fully_paid(order)
+    _assert_fully_paid(session, order)
 
     existing = session.exec(
         select(FiscalDocument).where(
@@ -987,7 +1020,7 @@ def issue_mock_invoice(
         raise FiscalDomainError("ORDER_NOT_INVOICEABLE", "La orden no permite facturación.", 409)
     if order.billing_status in {BILLING_INVOICED, BILLING_INVOICED_LATER}:
         raise FiscalDomainError("ORDER_ALREADY_INVOICED", "La orden ya tiene factura fiscal.", 409)
-    _assert_fully_paid(order)
+    _assert_fully_paid(session, order)
 
     existing = session.exec(
         select(FiscalDocument).where(
@@ -1009,47 +1042,20 @@ def issue_mock_invoice(
 
     terminal = get_or_create_mock_terminal(session)
     rate = Decimal(str(order.bcv_rate or 0))
-    items = list(
-        session.exec(select(OrderItem).where(OrderItem.order_id == order.id)).all()
-    )
+    lines, totals = _order_invoice_lines(order, session)
+    base_total = totals["base_total"]
+    tax_total = totals["tax_total"]
+    exempt_total = totals["exempt_total"]
 
-    base_total = Decimal("0.00")
-    tax_total = Decimal("0.00")
-    exempt_total = Decimal("0.00")
-    lines: list[FiscalDocumentLine] = []
-    for idx, item in enumerate(items, start=1):
-        base_bs = _dec((item.base_subtotal_usd or 0) * float(rate))
-        tax_bs = _dec((item.tax_subtotal_usd or 0) * float(rate))
-        unit_price_bs = _dec((item.price_usd or 0) * float(rate))
-        tax_rate = _dec4(item.tax_rate or 0)
-        is_exempt = tax_rate <= 0
-        lines.append(
-            FiscalDocumentLine(
-                document_id=0,  # flush 后回填
-                line_no=idx,
-                order_item_id=item.id,
-                part_id=item.part_id,
-                description=item.name,
-                quantity=Decimal(str(item.quantity or 0)),
-                unit_price_bs=unit_price_bs,
-                discount_bs=_dec(0),
-                tax_code="EXEMPT" if is_exempt else "IVA",
-                tax_rate=tax_rate,
-                base_bs=base_bs,
-                tax_bs=tax_bs,
-                igtf_bs=_dec(0),
-                total_bs=base_bs + tax_bs,
-                is_exempt=is_exempt,
-                source_line_id=item.id,
-            )
-        )
-        base_total += base_bs
-        tax_total += tax_bs
-        if is_exempt:
-            exempt_total += base_bs
-
-    total_bs = _dec(order.total_bs)
-    igtf_total_bs = _dec((order.igtf_amount_usd or 0) * float(rate))
+    # 与真实驱动同口径：部分退款只开剩下的货，总额与 IGTF 按净额缩。
+    refunded_usd, _returned_usd = _refund_totals(session, order)
+    gross_total_usd = _dec(order.total_usd)
+    net_total_usd = _dec(gross_total_usd - refunded_usd)
+    total_bs = _dec(net_total_usd * rate)
+    igtf_usd = Decimal(str(order.igtf_amount_usd or 0))
+    if gross_total_usd > 0 and refunded_usd > 0:
+        igtf_usd = igtf_usd * net_total_usd / gross_total_usd
+    igtf_total_bs = _dec(igtf_usd * rate)
     discount_total_bs = _dec((order.discount_amount_usd or 0) * float(rate))
     issued_at = _now_ve() if outcome == "success" else None
     invoice_no = control_no = None
