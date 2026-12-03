@@ -264,6 +264,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         </span>
       </div>
       <div class="flex shrink-0 items-center gap-2">
+        <span class="pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F5</span>
         <div class="grid w-[168px] grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5">
           <button
             type="button"
@@ -309,8 +310,8 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           v-if="Number(discountPercent) > 0 || canEditDiscount"
           class="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-raised px-4 py-2"
         >
-          <span class="text-xs font-black uppercase tracking-[0.12em] text-muted">
-            {{ $tv("Descuento") }}
+          <span class="flex items-center text-xs font-black uppercase tracking-[0.12em] text-muted">
+            {{ $tv("Descuento") }}<span class="ml-2 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F6</span>
           </span>
           <div class="flex shrink-0 items-center gap-1.5">
             <template v-if="canEditDiscount">
@@ -335,7 +336,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
                 :title="$tv('Volver al descuento del cliente') + ' (F7)'"
                 @click="$emit('reset-discount')"
               >
-                {{ $tv("Restaurar") }}
+                {{ $tv("Restaurar") }}<span class="ml-1 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F7</span>
               </button>
             </template>
             <span v-else class="font-mono text-base font-black text-primary">
@@ -453,7 +454,6 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           <h3 class="text-xs font-black uppercase tracking-[0.16em] text-muted">
             {{ $tv("Formas de pago") }}
           </h3>
-          <span class="font-mono text-[11px] font-bold text-muted">F1…F4</span>
         </div>
 
         <div class="flex flex-col">
@@ -465,7 +465,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><CreditCard :size="17" /></span>
-                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCardPos }}</span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCardPos }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F1</span>
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
@@ -482,7 +482,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Smartphone :size="17" /></span>
-                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payPagoMovil }}</span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payPagoMovil }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F2</span>
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
@@ -499,7 +499,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Wallet :size="17" /></span>
-                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCashBs }}</span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ t.pos.payCashBs }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F3</span>
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
@@ -516,7 +516,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-success/10 text-success"><Banknote :size="17" /></span>
-                <span class="truncate text-[15px] font-bold text-success">{{ t.pos.payCashUsd }}</span>
+                <span class="truncate text-[15px] font-bold text-success">{{ t.pos.payCashUsd }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F4</span>
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-success">$</span>
@@ -527,7 +527,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
           <!-- 参考号 -->
           <div class="mt-2 -mx-3 flex items-center justify-between px-3 py-3">
-            <span class="w-1/3 shrink-0 text-sm font-bold text-muted">{{ t.pos.refLabel }}:</span>
+            <span class="flex w-1/3 shrink-0 items-center text-sm font-bold text-muted">{{ t.pos.refLabel }}:<span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F8</span></span>
             <input
               ref="referenceInputRef"
               data-testid="pay-reference"

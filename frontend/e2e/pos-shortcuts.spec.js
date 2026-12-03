@@ -131,3 +131,18 @@ test('F8 空车必开挂单池窗口（含空态）', async ({ page }) => {
   await page.keyboard.press('F8')
   await expect(page.getByText(/Ventas en espera/).first()).toBeVisible()
 })
+
+test('快捷键提示常驻可见，不依赖鼠标悬停', async ({ page }) => {
+  await openPosWithOneLine(page)
+  const keycap = (k) => page.locator('.pos-keycap').filter({ hasText: new RegExp(`^${k}$`) })
+  // 外层：挂单/取单 F8、历史 F6、逾期 F7、帮助 F1、客户 F3、单价列头 F4
+  for (const k of ['F8', 'F6', 'F7', 'F1', 'F3', 'F4']) {
+    await expect(keycap(k).first()).toBeVisible()
+  }
+  await page.keyboard.press('F9')
+  await expect(page.locator('[data-testid="pay-reference"]')).toBeVisible()
+  // 面板：渠道 F1~F4、币种 F5、折扣 F6、参考号 F8
+  for (const k of ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F8']) {
+    await expect(keycap(k).last()).toBeVisible()
+  }
+})

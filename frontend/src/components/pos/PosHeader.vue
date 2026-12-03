@@ -117,6 +117,10 @@ defineEmits([
           {{ $tv('Mayor') }}
         </button>
       </div>
+      <span
+        v-if="allowModeSwitch"
+        class="hidden md:inline-flex h-5 shrink-0 items-center rounded border border-line bg-surface-raised px-1.5 font-mono text-[9px] font-black leading-none text-muted"
+      >Ctrl + M</span>
 
       <!-- 旧静态徽标：Facturación 不再显示左上角 FISCAL 标识 -->
       <div
@@ -200,6 +204,7 @@ defineEmits([
         >
           {{ t.pos.keyHold }}
         </AppButton>
+        <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F8</span>
       </div>
 
       <div v-if="showHoldActions" class="relative">
@@ -214,9 +219,10 @@ defineEmits([
         >
           {{ t.pos.holdPool }}
         </AppButton>
+        <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F8</span>
         <span
           v-if="heldOrders.length"
-          class="pointer-events-none absolute -right-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
+          class="pointer-events-none absolute -left-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
         >{{ heldOrders.length > 9 ? '9+' : heldOrders.length }}</span>
       </div>
 
@@ -232,9 +238,10 @@ defineEmits([
         >
           {{ historyLabel || t.pos.salesHistory }}
         </AppButton>
+        <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F6</span>
         <span
           v-if="fiscalPendingCount > 0"
-          class="pointer-events-none absolute -right-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
+          class="pointer-events-none absolute -left-1 -top-1 min-w-[16px] rounded-full bg-warning px-1 text-center text-[9px] font-black leading-4 text-white"
         >{{ fiscalPendingCount > 9 ? '9+' : fiscalPendingCount }}</span>
       </div>
 
@@ -251,9 +258,10 @@ defineEmits([
         >
           {{ t.pos.overdue }}
         </AppButton>
+        <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F7</span>
         <span
           v-if="overdueCount"
-          class="pointer-events-none absolute -right-1 -top-1 min-w-[16px] rounded-full bg-danger px-1 text-center text-[9px] font-black leading-4 text-white"
+          class="pointer-events-none absolute -left-1 -top-1 min-w-[16px] rounded-full bg-danger px-1 text-center text-[9px] font-black leading-4 text-white"
         >{{ overdueCount > 9 ? '9+' : overdueCount }}</span>
       </div>
 
@@ -287,16 +295,19 @@ defineEmits([
         ></span>
       </AppButton>
 
-      <AppButton
-        variant="secondary"
-        size="sm"
-        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
-        :icon="Keyboard"
-        :tooltip="$tv('Atajos de teclado') + ' (F1)'"
-        @click="$emit('open-help')"
-      >
-        {{ t.pos.shortcutGuide }}
-      </AppButton>
+      <div class="relative">
+        <AppButton
+          variant="secondary"
+          size="sm"
+          class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          :icon="Keyboard"
+          :tooltip="$tv('Atajos de teclado') + ' (F1)'"
+          @click="$emit('open-help')"
+        >
+          {{ t.pos.shortcutGuide }}
+        </AppButton>
+        <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-[12px] text-muted shadow-sm">F1</span>
+      </div>
 
       <!-- 客户选择：与退出按钮同一水平线，放在最右侧操作组内 -->
       <button
@@ -318,8 +329,11 @@ defineEmits([
           <User :size="14" />
         </span>
         <span class="min-w-0 flex-1 leading-tight">
-          <span class="block truncate text-[12px] font-black text-primary">
-            {{ quoteClientName ? (selectedClientDetails?.store_name || quoteClientName) : (mode === 'pos' ? $tv('Cliente general') : $tv('Seleccionar cliente')) }}
+          <span class="flex items-center gap-1.5 text-[12px] font-black text-primary">
+            <span class="truncate">
+              {{ quoteClientName ? (selectedClientDetails?.store_name || quoteClientName) : (mode === 'pos' ? $tv('Cliente general') : $tv('Seleccionar cliente')) }}
+            </span>
+            <span class="pos-keycap shrink-0 rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F3</span>
           </span>
           <span class="mt-0.5 flex items-center gap-1.5 truncate text-[9px] font-bold text-muted">
             <span v-if="selectedClientDetails?.rif_or_cedula" class="truncate font-mono">

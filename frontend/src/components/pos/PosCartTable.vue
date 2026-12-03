@@ -22,7 +22,9 @@
           <th class="w-[100px] px-2 text-center">{{ $tv('Stock') }}</th>
           <th class="w-[100px] px-2 text-center">{{ $tv('Cant.') }}</th>
           <th class="w-[200px] px-2 text-center">{{ $tv('Unidad') }}</th>
-          <th class="w-[145px] px-2 text-center">{{ $tv('Precio') }}</th>
+          <th class="w-[145px] px-2 text-center">
+            <span class="inline-flex items-center justify-center gap-1">{{ $tv('Precio') }}<span class="pos-keycap rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F4</span></span>
+          </th>
           <th class="w-[175px] px-3 text-right">{{ $tv('Subtotal') }}</th>
           <th class="w-[48px] px-1 text-center">
             <span class="sr-only">{{ $tv('Acciones') }}</span>
