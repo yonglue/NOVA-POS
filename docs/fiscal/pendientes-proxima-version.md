@@ -284,8 +284,10 @@
 
 从「一个抽屉装四种模式」改为「一级页签 + 独立弹窗」，与 Reports / Inventarios 对齐。
 
-- 页签：`Clientes`（档案）、`Cobros`（只显示欠款客户，按欠款倒序）、`Cartera`（账龄汇总 + 逾期明细）。
+- 页签：`Clientes`（档案）、`Cobros`（只显示欠款客户，按欠款倒序）。原先独立的 `Cartera` 页签与客户列表重复，已合并——账龄五格做成列表卡片顶部的一行指标（含截止日期），逾期客户直接看 `Cobros`。
 - 抽屉拆成三个弹窗：`ClientDetailModal`（只读详情 + 账龄）、`ClientFormModal`（新建/编辑）、`ClientRepayModal`（收款，含手输汇率）。
 - 详情里不再切编辑/收款模式：关掉详情再开对应弹窗，避免状态耦合。
-- `ClientsView.vue` 1723 → 855 行（拆出三个弹窗共 546 行）；对外 props/emits 不变，App.vue 无需改动。
+- 收款弹窗压到一屏：欠款与折合美元并成一行，「金额+币种」与「汇率」同排两列，「Método / Referencia / Notas」三行收尾，1366×768 下不出现滚动条。
+- 手输汇率的「BCV hoy」按原始精度显示（934.2954），不四舍五入成 934.30，避免经手人误判汇率已变。
+- `ClientsView.vue` 1723 → 约 810 行（拆出三个弹窗共 546 行）；对外 props/emits 不变，App.vue 无需改动。
 - 未保存确认改为表单弹窗上报 dirty，父层弹 ConfirmDialog。

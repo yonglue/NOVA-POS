@@ -48,11 +48,33 @@
       </div>
     </div>
 
-    <!-- 工具条：搜索 + 类型 -->
-    <div
-      v-if="activeSection !== 'cartera'"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4"
-    >
+    <!-- 账龄汇总 + 工具条 -->
+    <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+      <!-- 账龄：与列表同屏，不再单独占一个页签 -->
+      <div
+        class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line/70 bg-surface-raised/40 px-4 py-2.5"
+      >
+        <div class="flex flex-wrap items-end gap-x-6 gap-y-2">
+          <div v-for="m in portfolioMetrics" :key="m.key" class="min-w-0">
+            <div class="text-[10px] font-semibold uppercase tracking-wide" :class="m.labelClass">
+              {{ m.label }}
+            </div>
+            <div class="font-mono text-sm font-bold leading-tight" :class="m.valueClass">
+              {{ formatMoney(m.value) }}
+            </div>
+          </div>
+        </div>
+        <BaseDateRange
+          v-model:start-date="agingAsOf"
+          mode="single"
+          size="sm"
+          :clearable="false"
+          test-id="client-aging-as-of"
+          @change="loadPortfolioAging"
+        />
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 p-3 md:p-4">
       <div class="flex w-full flex-wrap items-center gap-3 md:w-auto">
         <div class="w-full md:w-72">
           <BaseSearchInput
@@ -74,11 +96,11 @@
       <p v-if="activeSection === 'cobros'" class="text-xs font-medium text-muted">
         {{ $tv('Solo clientes con saldo pendiente') }}
       </p>
+      </div>
     </div>
 
     <!-- ==================== Clientes / Cobros 共用表格 ==================== -->
     <div
-      v-if="activeSection !== 'cartera'"
       class="flex flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs"
     >
       <BaseTable
@@ -176,90 +198,6 @@
         />
       </div>
     </div>
-
-    <!-- ==================== Cartera ==================== -->
-    <template v-else>
-      <div class="rounded-xl border border-line/80 bg-surface p-4 shadow-xs md:p-5">
-        <div class="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h3 class="erp-card-title">{{ tExt.portfolioTitle }}</h3>
-            <p class="mt-0.5 text-[11px] text-muted">{{ tExt.portfolioHint }}</p>
-          </div>
-          <BaseDateRange
-            v-model:start-date="agingAsOf"
-            mode="single"
-            size="sm"
-            :clearable="false"
-            test-id="client-aging-as-of"
-            @change="loadPortfolioAging"
-          />
-        </div>
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <div class="rounded-lg border border-line bg-surface-raised/60 p-3">
-            <div class="text-[10px] font-medium text-primary">{{ tExt.portfolioTotal }}</div>
-            <div class="mt-1 font-mono text-lg font-bold text-primary">{{ formatMoney(portfolioAging.total_debt) }}</div>
-          </div>
-          <div class="rounded-lg border border-success/20 bg-success/10 p-3">
-            <div class="text-[10px] font-medium text-success">{{ tExt.portfolioCurrent }}</div>
-            <div class="mt-1 font-mono text-lg font-bold text-success">{{ formatMoney(portfolioAging.current) }}</div>
-          </div>
-          <div class="rounded-lg border border-warning/20 bg-warning/10 p-3">
-            <div class="text-[10px] font-medium text-warning">{{ tExt.portfolio1to30 }}</div>
-            <div class="mt-1 font-mono text-lg font-bold text-warning">{{ formatMoney(portfolioAging.overdue_1_30) }}</div>
-          </div>
-          <div class="rounded-lg border border-danger/20 bg-danger/10 p-3">
-            <div class="text-[10px] font-medium text-danger">{{ tExt.portfolio31to60 }}</div>
-            <div class="mt-1 font-mono text-lg font-bold text-danger">{{ formatMoney(portfolioAging.overdue_31_60) }}</div>
-          </div>
-          <div class="rounded-lg border border-danger/30 bg-danger/15 p-3">
-            <div class="text-[10px] font-medium text-danger">{{ tExt.portfolio60plus }}</div>
-            <div class="mt-1 font-mono text-lg font-bold text-danger">{{ formatMoney(portfolioAging.overdue_60_plus) }}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
-        <BaseTable
-          :columns="carteraColumns"
-          :data="overdueClients"
-          row-key="id"
-          :empty-text="$tv('No hay saldos pendientes')"
-          min-width="min-w-full table-fixed"
-          @row-click="openDetail"
-        >
-          <template #cell-name="{ row: c }">
-            <div class="truncate font-bold text-primary">{{ c.store_name || c.name }}</div>
-            <div class="mt-0.5 truncate text-xs text-muted">{{ c.name }}</div>
-          </template>
-          <template #cell-phone="{ row: c }">{{ c.phone || '-' }}</template>
-          <template #cell-debt="{ row: c }">
-            <span class="font-mono text-sm font-bold text-danger">{{ formatMoney(c.debt) }}</span>
-          </template>
-          <template #cell-action="{ row: c }">
-            <div class="flex items-center justify-center gap-2" @click.stop>
-              <AppButton
-                v-if="hasPermission('fiado:pay')"
-                variant="ghost"
-                size="xs"
-                icon-only
-                class="text-success hover:bg-success/10"
-                :icon="Banknote"
-                tooltip="Cobrar"
-                @click="openRepay(c)"
-              />
-              <AppButton
-                variant="ghost"
-                size="xs"
-                icon-only
-                :icon="User"
-                tooltip="Ver"
-                @click="openDetail(c)"
-              />
-            </div>
-          </template>
-        </BaseTable>
-      </div>
-    </template>
 
     <!-- ==================== 弹窗 ==================== -->
     <ClientDetailModal
@@ -362,7 +300,6 @@ import {
   Plus,
   Trash2,
   Upload,
-  User,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
@@ -446,13 +383,11 @@ const tExt = computed(() =>
 const sectionItems = [
   { value: "clients", label: "Clientes" },
   { value: "cobros", label: "Cobros" },
-  { value: "cartera", label: "Cartera" },
 ];
 const activeSection = ref("clients");
 const switchSection = (value) => {
   activeSection.value = value;
   currentPage.value = 1;
-  if (value === "cartera") loadPortfolioAging();
 };
 
 /* ==================== 列表状态 ==================== */
@@ -508,13 +443,6 @@ const sectionClients = computed(() => {
   return base;
 });
 
-/** 账龄页签：所有有欠款的客户，按欠款倒序。 */
-const overdueClients = computed(() =>
-  [...(props.clientsList || [])]
-    .filter((c) => Number(c.debt || 0) > 0.009)
-    .sort((a, b) => Number(b.debt) - Number(a.debt)),
-);
-
 const sortedClients = computed(() => {
   const arr = [...sectionClients.value];
   if (!sortKey.value || !sortOrder.value) return arr;
@@ -557,12 +485,6 @@ const cobroColumns = [
   { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[20%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
 ];
 
-const carteraColumns = [
-  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[45%]", cellClass: "px-3" },
-  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[25%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
-  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[18%] text-right", cellClass: "px-3 text-right whitespace-nowrap" },
-  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[12%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
-];
 
 const getClientTypeLabel = (type) =>
   type === "Mayorista" ? tExt.value.mayorista : tExt.value.regular;
@@ -609,6 +531,15 @@ const portfolioAging = ref({
   overdue_60_plus: 0,
 });
 const currentAging = ref(null);
+
+/** 账龄汇总：与客户列表同屏显示的一行指标。 */
+const portfolioMetrics = computed(() => [
+  { key: "total", label: tExt.value.portfolioTotal, value: portfolioAging.value.total_debt, labelClass: "text-muted", valueClass: "text-primary" },
+  { key: "current", label: tExt.value.portfolioCurrent, value: portfolioAging.value.current, labelClass: "text-success", valueClass: "text-success" },
+  { key: "d1_30", label: tExt.value.portfolio1to30, value: portfolioAging.value.overdue_1_30, labelClass: "text-warning", valueClass: "text-warning" },
+  { key: "d31_60", label: tExt.value.portfolio31to60, value: portfolioAging.value.overdue_31_60, labelClass: "text-danger", valueClass: "text-danger" },
+  { key: "d60", label: tExt.value.portfolio60plus, value: portfolioAging.value.overdue_60_plus, labelClass: "text-danger", valueClass: "text-danger" },
+]);
 
 const loadPortfolioAging = async () => {
   try {

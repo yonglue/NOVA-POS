@@ -5,24 +5,42 @@
     :visible="visible"
     :title="$tv('Cobro de Deuda')"
     size="lg"
+    body-class="p-5"
     @close="$emit('close')"
   >
-    <div class="space-y-5">
-      <!-- 欠款 -->
-      <div class="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-line bg-surface-raised p-3">
-        <span class="text-xs font-semibold uppercase tracking-wide text-muted">{{ $tv('Deuda') }}</span>
-        <span class="font-mono text-lg font-bold text-danger">
-          {{ formatMoney(client?.debt) }}
-          <span class="ml-1 text-[11px] font-medium text-muted">
+    <div class="space-y-3.5">
+      <!-- 欠款 / 折合美元：一行汇总 -->
+      <div
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-xl border border-line bg-surface-raised px-4 py-2.5"
+      >
+        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ $tv('Deuda') }}</span>
+          <span class="font-mono text-lg font-bold leading-tight text-danger">
+            {{ formatMoney(client?.debt) }}
+          </span>
+          <span class="text-[11px] font-medium text-muted">
             (≈ {{ formatBsAmount((client?.debt || 0) * Number(bcvRate || 0)) }})
           </span>
-        </span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-accent">{{ $tv('Equivalente USD') }}</span>
+          <span class="font-mono text-lg font-bold leading-tight text-accent">{{ formatMoney(preview.usd) }}</span>
+        </div>
       </div>
 
-      <!-- 金额 + 币种 -->
-      <div class="flex items-end gap-3">
-        <div class="flex-1">
-          <label class="mb-1 block text-xs font-semibold text-muted">{{ $tv('Monto a Cobrar') }}</label>
+      <!-- 金额 + 币种 / 手输汇率：同一行 -->
+      <div class="grid gap-3" :class="form.currency === 'BS' ? 'sm:grid-cols-2' : 'sm:grid-cols-1'">
+        <div class="min-w-0">
+          <div class="mb-1 flex h-9 items-center justify-between gap-2">
+            <label class="text-xs font-semibold text-muted">{{ $tv('Monto a Cobrar') }}</label>
+            <div class="shrink-0 rounded-lg bg-surface-muted p-0.5">
+              <AppSegmented
+                :model-value="form.currency"
+                :items="currencyItems"
+                @update:model-value="setCurrency"
+              />
+            </div>
+          </div>
           <input
             data-testid="input-repay-amount"
             v-model.number="form.amount_paid"
@@ -32,41 +50,25 @@
             class="w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-lg font-bold font-mono text-primary outline-none transition-colors focus:border-accent focus:ring-0"
           />
         </div>
-        <div class="mb-0.5 flex shrink-0 rounded-xl bg-surface-muted p-1">
-          <AppSegmented
-            :model-value="form.currency"
-            :items="currencyItems"
-            @update:model-value="setCurrency"
-          />
-        </div>
-      </div>
 
-      <!-- 手输汇率 -->
-      <div v-if="form.currency === 'BS'" class="flex items-end gap-3">
-        <div class="flex-1">
-          <label class="mb-1 block text-xs font-semibold text-muted">{{
-            $tv('Tasa aplicada (Bs / USD)')
-          }}</label>
+        <div v-if="form.currency === 'BS'" class="min-w-0">
+          <div class="mb-1 flex h-9 items-center justify-between gap-2">
+            <label class="text-xs font-semibold text-muted">{{ $tv('Tasa aplicada (Bs / USD)') }}</label>
+            <span class="shrink-0 text-[11px] text-muted">
+              {{ $tv('BCV hoy') }}
+              <span class="font-mono">{{ formatRate(bcvRate) }}</span>
+            </span>
+          </div>
           <input
             data-testid="input-repay-rate"
             v-model.number="form.bcv_rate"
             type="number"
             step="0.01"
             min="0"
-            class="w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-base font-bold font-mono text-primary outline-none transition-colors focus:border-accent focus:ring-0"
+            class="w-full rounded-md border border-line-strong bg-surface px-3 py-1.5 text-lg font-bold font-mono text-primary outline-none transition-colors focus:border-accent focus:ring-0"
             @change="onRateChange"
           />
         </div>
-        <div class="mb-1.5 text-[11px] leading-tight text-muted">
-          <div>{{ $tv('BCV hoy') }}</div>
-          <span class="font-mono">{{ formatMoney(Number(bcvRate) || 0, { withSymbol: false }) }}</span>
-        </div>
-      </div>
-
-      <!-- 折合美元 -->
-      <div class="flex items-center justify-between rounded-xl border border-accent bg-accent/10 p-3">
-        <span class="text-xs font-semibold text-accent">{{ $tv('Equivalente USD') }}:</span>
-        <span class="font-mono text-sm font-bold text-accent">{{ formatMoney(preview.usd) }}</span>
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2">
@@ -114,6 +116,12 @@ const emit = defineEmits(["close", "submit"]);
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
+
+/** 汇率保留原始精度，避免 934.2954 被显示成 934.30 让人误判。 */
+const formatRate = (value) => {
+  const n = Number(value) || 0;
+  return n ? n.toFixed(4) : "0.0000";
+};
 
 const currencyItems = [
   { value: "USD", label: "USD ($)" },
