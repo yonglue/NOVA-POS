@@ -1934,10 +1934,8 @@ const holdCurrentOrder = async () => {
 
 const openRecallModal = async () => {
   await fetchHeldOrders();
-  if (heldOrders.value.length === 0) {
-    showToast("" + tExt.value.recallEmpty, "error");
-    return;
-  }
+  // 空池也打开窗口：组件内部有 PackageX 空态，比只弹 toast 更容易理解，
+  // 也避免提示关掉后按 Esc 被当成“退出收银台”。
   recallModalVisible.value = true;
 };
 
@@ -3014,6 +3012,14 @@ const handleScannerKeydown = (e) => {
 };
 
 const handleGlobalKeydown = (e) => {
+  // 绿色对勾遮罩期间，任意键只负责关掉遮罩，不再往下触发任何动作。
+  if (checkoutSuccessVisible.value) {
+    e.preventDefault();
+    e.stopPropagation();
+    checkoutSuccessVisible.value = false;
+    return;
+  }
+
   // Ctrl+M：Detal / Mayor 双向切换，两个模式都要生效，所以放在 isMayor 早退之前。
   if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "m" || e.key === "M")) {
     e.preventDefault();

@@ -108,3 +108,26 @@ test('收款面板内 F1~F8 只服务面板，外层键位让位', async ({ page
   // 面板内 F6/F8 不再触发外层历史/挂单
   await expect(page.getByRole('dialog')).toHaveCount(1)
 })
+
+test('结账成功遮罩：任意键跳过且不误触后台', async ({ page }) => {
+  await openPosWithOneLine(page)
+  await page.keyboard.press('F12')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0, { timeout: 15000 })
+  // 遮罩期内按 F1：只关遮罩，不打开帮助
+  await page.keyboard.press('F1')
+  await expect(page.getByText('Atajos de detal / mayor')).toHaveCount(0)
+  // 等结账流程彻底结束
+  await expect(page.locator('.erp-modal-overlay')).toHaveCount(0, { timeout: 10000 })
+  // 键位恢复正常
+  await page.keyboard.press('F1')
+  await expect(page.getByText('Atajos de detal / mayor').first()).toBeVisible()
+})
+
+test('F8 空车必开挂单池窗口（含空态）', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+  await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.keyboard.press('F8')
+  await expect(page.getByText(/Ventas en espera/).first()).toBeVisible()
+})
