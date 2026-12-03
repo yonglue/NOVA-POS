@@ -101,7 +101,7 @@ const groups = computed(() => [
   {
     title: tExt.value.sale,
     items: [
-      { label: tExt.value.searchFocus, keys: "F2 o /" },
+      { label: tExt.value.searchFocus, keys: "F2" },
       { label: tExt.value.searchResult, keys: "↑ / ↓" },
       { label: tExt.value.addProduct, keys: "Enter" },
       { label: tExt.value.client, keys: "F3" },

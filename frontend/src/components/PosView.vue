@@ -3161,12 +3161,6 @@ const handleGlobalKeydown = (e) => {
     }
   }
 
-  if (e.key === "/" && !isInput) {
-    e.preventDefault();
-    focusSearch();
-    return;
-  }
-
   // F5 是浏览器刷新键，收银台里必须拦住，避免误按丢失当前销售。
   if (e.key === "F5") {
     e.preventDefault();

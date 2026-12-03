@@ -147,12 +147,15 @@ test('快捷键提示常驻可见，不依赖鼠标悬停', async ({ page }) => 
   }
 })
 
-test('输入框里按斜杠按普通字符处理，不跳搜索', async ({ page }) => {
+test('斜杠不再是搜索快捷键，只剩 F2', async ({ page }) => {
   await openPosWithOneLine(page)
   const scan = page.locator('[data-testid="pos-scan-input"]')
+  await page.locator('[data-testid="cart-table"]').click()
+  await page.keyboard.press('/')
+  await expect(scan).not.toBeFocused()
+  await page.keyboard.press('F2')
+  await expect(scan).toBeFocused()
   await scan.fill('')
-  await scan.focus()
   await scan.press('/')
   await expect(scan).toHaveValue('/')
-  await expect(scan).toBeFocused()
 })
