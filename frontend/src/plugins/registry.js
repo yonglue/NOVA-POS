@@ -108,6 +108,7 @@ export const DESKTOP_TAB_GROUPS = Object.freeze([
       { key: "pos", iconName: "Calculator", requiredPerm: "pos:access" }, // Detal / Mayor 共用入口
       { key: "fiscal", labelKey: "fiscal", iconName: "Receipt", requiredPerm: "pos:access" }, // 正单入口（税控模式开启时显示）
       { key: "clients", iconName: "Users", requiredPerm: "clients:view", backOffice: true },
+      { key: "receivables", labelKey: "receivables", iconName: "Wallet", requiredPerm: "clients:view", backOffice: true },
       { key: "quotations", iconName: "FileText", requiredPerm: "quotations:export" },
       {
         key: "cash_register",

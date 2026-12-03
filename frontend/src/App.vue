@@ -223,6 +223,11 @@
             @refresh-data="fetchClients"
           />
 
+          <ReceivablesView
+            v-else-if="activeTab === 'receivables' && hasPermission('clients:view')"
+            @open-client="openClientFromMovements"
+          />
+
           <PurchaseOrdersView
             v-else-if="
               activeTab === 'procurement' && hasPermission('procurement:view')
@@ -543,6 +548,7 @@ const pageTitles = {
   parts: { title: 'Inventario' },
   procurement: { title: 'Compras' },
   clients: { title: 'Clientes' },
+  receivables: { title: 'Cobros' },
   pos: { title: 'Ventas' },
   pos_mayor: { title: 'Mayor' },
   fiscal: { title: 'Facturación' },
@@ -631,6 +637,9 @@ const QuotationListView = defineAsyncComponent(
 
 const ClientsView = defineAsyncComponent(
   () => import("./components/ClientsView.vue"),
+);
+const ReceivablesView = defineAsyncComponent(
+  () => import("./components/ReceivablesView.vue"),
 );
 const PosView = defineAsyncComponent(() => import("./components/PosView.vue"));
 const FiscalCashierView = defineAsyncComponent(
@@ -816,6 +825,8 @@ const canAccessTab = (tab) => {
       );
     case "clients":
       return hasPermission("clients:view");
+    case "receivables":
+      return hasPermission("clients:view");
     case "procurement":
       return hasPermission("procurement:view");
     case "pos":
@@ -968,8 +979,13 @@ const checkAndSwitchTab = (tab) => {
   activeTab.value = tab;
 };
 
-const handlePayrollNavigate = ({ tab, sub } = {}) => {
-  if (!tab) return;
+// 从应收流水跳到客户列表：带上客户名，落地就能看到这个人。
+const openClientFromMovements = ({ name } = {}) => {
+  clientSearchQuery.value = name || "";
+  checkAndSwitchTab("clients");
+};
+
+const handlePayrollNavigate = ({ tab, sub } = {}) => {  if (!tab) return;
   backupInitialTab.value = tab === "backup" ? sub || "" : "";
   payrollInitialTab.value = tab === "payroll" ? sub || "" : "";
   checkAndSwitchTab(tab);
