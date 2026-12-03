@@ -240,15 +240,17 @@
 | 1 | 还款不绑班次，两人同时开班时同一笔重复计入 | 还款自动 `ensure_daily_shift`（跨日未结则 409），记录 `operator`；日结兜底由 `shift_id IS NULL` 改为「NULL 且 operator=本人」，operator 为空的老数据不再计入任何班次（宁可漏算不重复） | `routers/clients.py`、`services/client_repayment.py`、`services/shift_summary.py`、迁移 `c1a2b3d4e5f7` |
 | 2 | 找零固定先扣美元现金，日结 USD/Bs 分渠道互补偏差 | 改为**先扣 Bs 再扣 USD**：店里用 Bs 给美元单找零是常态，美元现金要留住 | `services/pos_checkout.py::_normalize_splits_after_change` |
 | 3 | 付款方式照抄客户端标签，Mayor 恒 `Pago_Mixto` | 新增 `derive_payment_method`，以净拆分为唯一真相：单渠道就是该渠道，多渠道才 Mixto，全 0 保留原值（Fiado） | `services/pos_checkout.py`、`routers/pos.py` 下单落库 |
-| 4 | 欠款 USD 计价、还款按当日汇率折，汇兑差不落账 | `ClientPaymentRecord.fx_diff_bs` 按 `(还款汇率 − 订单汇率) × 冲账金额` 累计；Cierre「Resumen del día」新增「Diferencia de tasa (Bs)」一行，正负着色；只披露，不改欠款余额 | 模型 + 迁移、`client_repayment.py`、`shift_summary.py`、`CashRegisterView.vue` |
+| 4 | 欠款 USD 计价、还款按当日汇率折，汇率一动账面就多收或亏 | **改为按票面汇率收**：欠款锁定订单成交时的 `bcv_rate`（多单按未付 USD 加权平均），Bs 还款一律按该汇率折美元，汇率涨跌不产生多收、不产生亏损。`client_debt_bill_rate(s)` 统一算出票面汇率，客户列表随 `debt_bill_rate` 下发，还款页直接用它换算。`fx_diff_bs` 保留为异常探测器（正常应恒 0），Cierre 那一行相应变成对账哨兵 | `services/client_repayment.py::client_debt_bill_rate(s)`、`routers/clients.py`、`ClientsView.vue`、模型 `fx_diff_bs` |
 | 5 | detal ≤0.009 残差留成 1 分挂账；还款可写 <1 分流水 | 下单把 ≤0.009 的残差并入最大现金渠道、欠款置 0；还款要求 ≥ $0.01 | `routers/pos.py`、`routers/clients.py` |
 | 6 | 部分退款 IGTF 按税基占比分摊，多税率单偏差 | 改按「行商品金额（base+tax）」占比分摊 | `services/pos_checkout.py::process_refund_transactions` |
 
 迁移 `c1a2b3d4e5f7_client_payment_operator_fx`：加 `operator` / `fx_diff_bs` 两列 + 索引，并回填历史无班次回款（时间点只有一个未关班次时绑定）。
 
-测试新增：`test_pos_money_rules.py`（找零先扣 Bs、付款方式推导）、`test_repayment_binds_shift_operator_and_records_fx_diff`（班次、经手人、汇率差 200 Bs）。
+测试新增：`test_pos_money_rules.py`（找零先扣 Bs、付款方式推导）、`test_repayment_binds_shift_and_keeps_fx_diff_zero`（班次、经手人、rate 100 成交 / rate 120 收款，付 1,000 Bs 正好清 $10，汇率差 0）。
 
-**仍需业务确认**：A 口径下赊销只能事后补开；汇率差目前只披露，不冲减损益。
+**记账本位币口径（已定）**：账以美元记，欠款是「$X 或等值 N Bs（成交日汇率）」。客户来还 Bs，永远按成交日那个汇率算，行情涨了他不多付、跌了店里不亏。票面汇率算不出来（老数据无订单）时才回落当日行情。
+
+**仍需业务确认**：A 口径下赊销只能事后补开；客户主动要求「按今天更低的汇率少付」时不放行，是否允许管理员手工覆盖未定；混合支付（USD + Bs）在同一票面汇率下的冲账顺序未定。
 
 ### 状态
 - 全量 **688 passed, 4 skipped**；`npm run build` 通过。

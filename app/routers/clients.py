@@ -104,7 +104,16 @@ def get_clients(
     actor: Actor = Depends(RequirePermission("clients:view"))
 ):
     clients = session.exec(select(Client).order_by(Client.id.desc())).all()
-    return [_client_payload(client, actor) for client in clients]
+    # 欠款按票面汇率（订单成交时的 rate）收 Bs，前端预填要用它而不是今日行情。
+    bill_rates = client_repay_service.client_debt_bill_rates(
+        session, [c.id for c in clients if c.id]
+    )
+    payloads = []
+    for client in clients:
+        data = _client_payload(client, actor)
+        data["debt_bill_rate"] = bill_rates.get(client.id, 0.0)
+        payloads.append(data)
+    return payloads
 
 @router.post("/api/clients")
 def create_client(
@@ -362,12 +371,20 @@ def client_repayment(
         client = client_repay_service.resolve_client(session, payload)
         
         # 2. 计算折合美元总额
-        # 与 POS 收款同口径：汇率不可用或已过期时必须拒绝，不能悄悄按
-        # 另一个汇率记一笔收款（Bs 金额会除零，过期汇率会直接算错账）。
-        rate_snapshot = fx.get_effective_rate()
-        if rate_snapshot.rate <= 0 or getattr(rate_snapshot, "stale", False):
-            raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
-        bcv_rate = rate_snapshot.rate
+        # 记账以美元为准：欠款按「订单票面汇率」收 Bs，而不是今天的行情。
+        # 客户赊 $100 时是 100 Bs/美元，就永远按这张单的 10,000 Bs 收；
+        # 汇率涨跌不该影响他付多少、店里收多少。只有没有欠款单（无法取票面）
+        # 时才回落到当日汇率，并按原来的门禁校验它是否可用/过期。
+        bill_rate = client_repay_service.client_debt_bill_rate(
+            session, client, payload.target_order_id
+        )
+        if bill_rate > 0:
+            bcv_rate = bill_rate
+        else:
+            rate_snapshot = fx.get_effective_rate()
+            if rate_snapshot.rate <= 0 or getattr(rate_snapshot, "stale", False):
+                raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
+            bcv_rate = rate_snapshot.rate
         amount_usd_eq = client_repay_service.calculate_amount_usd_eq(payload, bcv_rate)
         # 低于 1 分的回款只会在流水里留噪音记录，直接拒绝。
         if amount_usd_eq < Decimal("0.01"):

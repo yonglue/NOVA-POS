@@ -205,13 +205,13 @@ def test_client_repay_prefers_client_id_over_name(concurrent_client, concurrent_
         assert abs(second_db.debt - 5.0) < 0.01
 
 
-def test_repayment_binds_shift_operator_and_records_fx_diff(
+def test_repayment_binds_shift_and_keeps_fx_diff_zero(
     concurrent_client, concurrent_engine, monkeypatch
 ):
-    """还款必须绑当班钱箱与经手人，并按订单原汇率记下汇率差。
+    """还款必须绑当班钱箱与经手人；按票面汇率收款，汇率差恒为 0。
 
-    订单成交在 rate=100，还款时 rate=120：客户按今日汇率付 Bs，
-    相对订单原汇率多收了 20 Bs/美元；该差额要落在 fx_diff_bs 上。
+    订单成交在 rate=100、今日 rate=120。客户欠的是「$10 / 1,000 Bs」，
+    不管今天汇率多少，他都只还 1,000 Bs，账上不能冒出 200 Bs 的“汇率收益”。
     """
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
@@ -244,17 +244,19 @@ def test_repayment_binds_shift_operator_and_records_fx_diff(
         session.commit()
         order_id = order.id
 
+    # 客户按票面付 1,000 Bs（$10 × 100），即使今日汇率是 120 也应正好清零。
     res = concurrent_client.post(
         "/api/clients/repay",
         json={
             "client_id": client_id,
             "client_name": "FXDIFF",
-            "amount_paid": 10.0,
-            "currency": "USD",
-            "payment_method": "Cash_USD",
+            "amount_paid": 1000.0,
+            "currency": "BS",
+            "payment_method": "Cash_BS",
         },
     )
     assert res.status_code == 200, res.text
+    assert res.json().get("remaining_debt", -1) == 0, res.text
 
     with Session(concurrent_engine) as session:
         record = session.exec(
@@ -263,8 +265,9 @@ def test_repayment_binds_shift_operator_and_records_fx_diff(
         assert record.shift_id is not None
         assert record.operator
         assert record.operator != ""
-        # (120 - 100) * 10 = 200 Bs
-        assert abs(float(record.fx_diff_bs) - 200.0) < 0.01
+        # 按票面汇率收，不产生汇率差。
+        assert abs(float(record.fx_diff_bs)) < 0.01
+        assert abs(float(record.amount_usd) - 10.0) < 0.01
 
         paid_order = session.get(Order, order_id)
         assert paid_order.payment_status == "PAID"

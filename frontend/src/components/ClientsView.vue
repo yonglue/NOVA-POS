@@ -333,7 +333,7 @@
                 >{{ formatMoney(currentClient?.debt) }}</span
               >
               <span class="text-danger  font-medium text-xs">
-                ({{ formatBsAmount((currentClient?.debt || 0) * bcvRate) }})</span
+                ({{ formatBsAmount((currentClient?.debt || 0) * repayRate) }})</span
               >
             </div>
           </div>
@@ -671,8 +671,12 @@
           </div>
           <div class="mt-0.5 text-xs font-bold text-muted">
             {{ $tv('Deuda') }}
-            <span class="font-mono text-warning">{{ formatBsAmount((currentClient?.debt || 0) * bcvRate) }}</span>
+            <span class="font-mono text-warning">{{ formatBsAmount((currentClient?.debt || 0) * repayRate) }}</span>
             <span class="font-mono text-[11px]"> / $ {{ formatMoney(currentClient?.debt || 0, { withSymbol: false }) }}</span>
+            <span
+              v-if="hasBillRate"
+              class="ml-1 rounded bg-surface-alt px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-muted"
+            >{{ $tv('Tasa de la venta') }}</span>
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -1315,10 +1319,19 @@ const handleStatementClick = (client) => {
   openStatementModal();
 };
 
+/** 还款用的汇率：欠款按订单票面汇率收 Bs，不是今天的行情。
+ *  只有没有欠款单、算不出票面汇率时才回落当前 BCV。 */
+const repayRate = computed(() => {
+  const bill = Number(currentClient.value?.debt_bill_rate) || 0;
+  if (bill > 0) return bill;
+  return Number(bcvRate.value) || 0;
+});
+const hasBillRate = computed(() => Number(currentClient.value?.debt_bill_rate) > 0);
+
 /** 切换还款币种时同步换算金额，避免把 USD 数字原样当成 Bs 收。 */
 const setRepayCurrency = (currency) => {
   if (!currency || repayForm.value.currency === currency) return;
-  const rate = Number(bcvRate.value) || 0;
+  const rate = repayRate.value;
   const amount = Number(repayForm.value.amount_paid) || 0;
   if (rate > 0) {
     repayForm.value.amount_paid =
@@ -1335,9 +1348,10 @@ const setRepayCurrency = (currency) => {
 
 const switchToRepay = () => {
   // 欠款以 USD 记账；默认 Bs 时必须先换算，否则 $100 会被当成 100 Bs 收。
-  const rate = Number(bcvRate.value) || 0;
+  // 换算用订单票面汇率：客户当初按 100 赊的，就按 10,000 Bs 收，行情涨跌与他无关。
+  const rate = repayRate.value;
   const debt = Number(currentClient.value?.debt) || 0;
-  const useBs = rate > 0 && bcvRateMeta.value?.stale !== true;
+  const useBs = rate > 0 && (hasBillRate.value || bcvRateMeta.value?.stale !== true);
   repayForm.value = {
     amount_paid: useBs ? Math.round(debt * rate * 100) / 100 : debt,
     currency: useBs ? "BS" : "USD",
@@ -1361,7 +1375,7 @@ const onDeleteFromDrawer = () => {
 const repayPreview = computed(() => {
   const amount = Number(repayForm.value.amount_paid) || 0;
   const isUsd = repayForm.value.currency === "USD";
-  const rate = Number(bcvRate.value) || 0;
+  const rate = repayRate.value;
   const usd = isUsd ? amount : rate > 0 ? amount / rate : 0;
   const bs = isUsd ? (rate > 0 ? amount * rate : 0) : amount;
   return {
@@ -1376,14 +1390,12 @@ const submitRepayment = async () => {
     showToast(tExt.value.toastInvalidAmount);
     return;
   }
-  // Bs 收款必须有可用汇率，否则服务端会按不可用/过期汇率拒绝。
-  if (
-    repayForm.value.currency === "BS" &&
-    (!(Number(bcvRate.value) > 0) || bcvRateMeta.value?.stale === true)
-  ) {
+  // Bs 收款按票面汇率折算，票面存在时不受今日行情过期影响；
+  // 只有回落当前 BCV 时才要求它可用。
+  if (repayForm.value.currency === "BS" && !(repayRate.value > 0)) {
     showToast(
       localize(
-        "La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar.",
+        "No hay tasa disponible para cobrar en bolívares. Cobre en divisas o revise la configuración.",
       ),
     );
     return;

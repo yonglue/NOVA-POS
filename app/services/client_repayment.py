@@ -61,6 +61,110 @@ def calculate_amount_usd_eq(payload: ClientPaymentPayload, bcv_rate: Decimal) ->
     return amount_usd_eq
 
 
+def client_debt_bill_rate(
+    session: Session, client: Client, target_order_id: Optional[int] = None
+) -> Decimal:
+    """欠款的票面汇率：未付清订单按剩余美元加权的订单汇率。
+
+    记账以美元为准，客户当初按什么汇率买的，就按什么汇率收 Bs。
+    这样汇率怎么涨跌，客户付的 Bs 数和店里收的美元数都不变，
+    既不多收也不亏；而不是拿今天的行情去重算昨天的单。
+    """
+    if target_order_id:
+        target = session.get(Order, target_order_id)
+        if target is not None and target.client_id == client.id:
+            order_rate = Decimal(str(target.bcv_rate or 0))
+            if order_rate > 0:
+                return order_rate
+
+    orders = session.exec(
+        select(Order)
+        .where(Order.client_id == client.id)
+        .where(Order.payment_status != "PAID")
+        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
+        .order_by(Order.id.asc())
+    ).all()
+    if not orders:
+        return Decimal("0.00")
+
+    order_ids = [o.id for o in orders]
+    reversed_debt: dict[int, float] = {}
+    for record in session.exec(
+        select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
+    ).all():
+        reversed_debt[record.order_id] = reversed_debt.get(record.order_id, 0.0) + float(
+            record.reversed_debt_usd or 0
+        )
+
+    total_usd = Decimal("0.00")
+    total_bs = Decimal("0.00")
+    for order in orders:
+        order_rate = Decimal(str(order.bcv_rate or 0))
+        if order_rate <= 0:
+            continue
+        unpaid = (
+            Decimal(str(order.total_usd or 0))
+            - Decimal(str(order.paid_amount_usd or 0))
+            - Decimal(str(reversed_debt.get(order.id, 0.0)))
+        )
+        if unpaid <= 0:
+            continue
+        total_usd += unpaid
+        total_bs += unpaid * order_rate
+
+    if total_usd <= 0:
+        return Decimal("0.00")
+    return (total_bs / total_usd).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+def client_debt_bill_rates(
+    session: Session, client_ids: list[int]
+) -> dict[int, float]:
+    """批量版：每个客户的票面加权汇率，供客户列表一次算完，避免 N+1 查询。"""
+    if not client_ids:
+        return {}
+    orders = session.exec(
+        select(Order)
+        .where(Order.client_id.in_(client_ids))
+        .where(Order.payment_status != "PAID")
+        .where(Order.status.notin_(["REFUNDED", "CANCELLED"]))
+    ).all()
+    if not orders:
+        return {}
+
+    order_ids = [o.id for o in orders if o.id]
+    reversed_debt: dict[int, float] = {}
+    if order_ids:
+        for record in session.exec(
+            select(OrderRefundRecord).where(OrderRefundRecord.order_id.in_(order_ids))
+        ).all():
+            reversed_debt[record.order_id] = reversed_debt.get(record.order_id, 0.0) + float(
+                record.reversed_debt_usd or 0
+            )
+
+    totals: dict[int, list] = {}
+    for order in orders:
+        order_rate = Decimal(str(order.bcv_rate or 0))
+        if order_rate <= 0 or order.client_id is None:
+            continue
+        unpaid = (
+            Decimal(str(order.total_usd or 0))
+            - Decimal(str(order.paid_amount_usd or 0))
+            - Decimal(str(reversed_debt.get(order.id, 0.0)))
+        )
+        if unpaid <= 0:
+            continue
+        bucket = totals.setdefault(order.client_id, [Decimal("0.00"), Decimal("0.00")])
+        bucket[0] += unpaid
+        bucket[1] += unpaid * order_rate
+
+    return {
+        client_id: float((bs / usd).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+        for client_id, (usd, bs) in totals.items()
+        if usd > 0
+    }
+
+
 def deduct_debt_atomic(session: Session, client: Client, amount_usd_eq: Decimal) -> None:
     """数据库层防并发脏写：原子扣减客户欠款"""
     current_debt_dec = Decimal(str(client.debt))
