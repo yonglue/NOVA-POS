@@ -173,7 +173,7 @@ watch(query, (value) => {
             class="bg-success/10 text-success ring-1 ring-success/25 hover:bg-success/15"
             @click="chooseWalkIn"
           >
-            {{ $tv("Cliente general") }}
+            {{ $tv("Consumidor final") }}
           </AppButton>
 
           <div v-if="hasSelection" class="flex items-center gap-2 text-sm">

@@ -52,8 +52,17 @@ def _assert_order_in_fiscal_scope(order: Order, actor: Actor) -> None:
         raise HTTPException(status_code=403, detail="No autorizado para esta orden")
 
 
+GENERIC_CLIENT_NAMES = {"", "cliente general", "consumidor final"}
+
+
+def _is_generic_client(name: Optional[str]) -> bool:
+    return (name or "").strip().lower() in GENERIC_CLIENT_NAMES
+
+
 class FiscalInvoicePayload(BaseModel):
     reason: Optional[str] = Field(default=None, max_length=300)
+    # 没有买家档案时，必须显式确认这单开给散客（Consumidor final）。
+    consumidor_final: bool = False
     # 不传则用默认终端；指定真实终端后 outcome 只能是 success。
     terminal_id: Optional[int] = Field(default=None, ge=1)
     # 仅 Mock 驱动使用：success / failed / timeout，便于演练失败与 UNKNOWN。
@@ -939,6 +948,18 @@ def issue_order_invoice(
     if not order:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
     _assert_order_in_fiscal_scope(order, actor)
+    # 税控正单必须落到具体买家；散客要显式勾选，不能靠默认值悄悄开出去。
+    if _is_generic_client(order.client_name) and not (payload and payload.consumidor_final):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "CLIENT_REQUIRED_FOR_FISCAL",
+                "message": (
+                    "El pedido no tiene cliente. Seleccione un cliente o confirme "
+                    "«Consumidor final» antes de facturar."
+                ),
+            },
+        )
     try:
         doc = issue_invoice_service(
             session,

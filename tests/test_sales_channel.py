@@ -52,6 +52,7 @@ def _payload(
     }
     if document_kind == "FISCAL_INVOICE":
         body["client_rif"] = "J-12345678-9"
+        body["consumidor_final"] = True
     return body
 
 

@@ -374,6 +374,15 @@
           {{ $tv("No hay terminal fiscal configurado.") }}
         </p>
         <label
+          v-if="needsConsumidor"
+          class="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-warning"
+        >
+          <input v-model="consumidorConfirmed" type="checkbox" class="mt-0.5 h-4 w-4" />
+          <span>
+            {{ $tv("Este pedido no tiene cliente registrado: confirmo facturarlo a Consumidor final.") }}
+          </span>
+        </label>
+        <label
           v-if="terminalStatus === 'real'"
           class="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-3 text-xs text-danger"
         >
@@ -392,7 +401,7 @@
             size="md"
             :icon="Receipt"
             :loading="Boolean(issuingId)"
-            :disabled="!isMockTerminal && !realConfirmed"
+            :disabled="(!isMockTerminal && !realConfirmed) || (needsConsumidor && !consumidorConfirmed)"
             write-action
             @click="confirmIssue"
           >
@@ -700,9 +709,17 @@ const submitManual = async () => {
   }
 };
 
+// 没有买家档案的单：必须显式确认为散客，否则不开票。
+const GENERIC_CLIENT_NAMES = new Set(["", "cliente general", "consumidor final"]);
+const needsConsumidor = computed(() =>
+  GENERIC_CLIENT_NAMES.has(String(selected.value?.client_name || "").trim().toLowerCase()),
+);
+const consumidorConfirmed = ref(false);
+
 const openConfirm = (row) => {
   selected.value = row;
   realConfirmed.value = false;
+  consumidorConfirmed.value = false;
   confirmVisible.value = true;
 };
 
@@ -710,11 +727,12 @@ const confirmIssue = async () => {
   if (!selected.value) return;
   if (terminalStatus.value === "loading" || terminalStatus.value === "unknown") return;
   if (terminalStatus.value === "real" && !realConfirmed.value) return;
+  if (needsConsumidor.value && !consumidorConfirmed.value) return;
   issuingId.value = selected.value.order_id;
   try {
     const res = await apiFetch(`/api/fiscal/orders/${selected.value.order_id}/invoice`, {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify({ consumidor_final: consumidorConfirmed.value }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

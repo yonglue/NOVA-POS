@@ -213,6 +213,26 @@ def create_pos_order(
     try:
         # 1. 查客户
         client, client_name = pos_checkout.resolve_client(session, payload)
+        # 税控正单必须有买家：要么选客户，要么显式选择散客（Consumidor final）。
+        if payload.document_kind == DOCUMENT_KIND_FISCAL:
+            generic_name = (client_name or "").strip().lower() in {
+                "",
+                "cliente general",
+                "consumidor final",
+            }
+            if generic_name and not payload.consumidor_final:
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "code": "CLIENT_REQUIRED_FOR_FISCAL",
+                        "message": (
+                            "Seleccione un cliente o marque «Consumidor final» "
+                            "antes de facturar."
+                        ),
+                    },
+                )
+            if payload.consumidor_final and not client:
+                client_name = "Consumidor final"
 
         # 2. 合并购物车
         deduped_items = pos_checkout.merge_cart_items(payload.items)

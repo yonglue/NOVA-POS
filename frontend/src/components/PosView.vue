@@ -802,6 +802,8 @@ const emit = defineEmits([
 
 const deskSearchQuery = ref("");
 const quoteClientName = ref("");
+// 税控正单不允许客户默认兜底：只有User显式点了「Cliente general」才算散客。
+const walkInChosen = ref(false);
 const quoteClientId = ref(null);
 const quoteClientRif = ref("");
 const paymentReference = ref("");
@@ -1366,8 +1368,9 @@ const upsertLocalClient = (client) => {
 };
 
 const selectClient = (client) => {
+  walkInChosen.value = !client;
   if (!client) {
-    quoteClientName.value = "Cliente general";
+    quoteClientName.value = "Consumidor final";
     quoteClientId.value = null;
     quoteClientRif.value = "";
   } else {
@@ -1447,6 +1450,7 @@ const clearClient = () => {
   quoteClientName.value = "";
   quoteClientId.value = null;
   quoteClientRif.value = "";
+  walkInChosen.value = false;
 };
 
 const newClientModalVisible = ref(false);
@@ -2525,6 +2529,14 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   });
 
   if (isFiscalCheckout.value) {
+    // 先要买家：选客户，或者明确按散客开（Consumidor final）。
+    if (!quoteClientId.value && !walkInChosen.value) {
+      showToast(
+        localize("Seleccione un cliente o pulse «Consumidor final» para emitir la factura."),
+        "error",
+      );
+      return;
+    }
     const rif = (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim();
     if (quoteClientId.value && !rif) {
       showToast(localize("La factura fiscal requiere RIF del cliente."), "error");
@@ -2554,9 +2566,13 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         ? "Pago_Mixto"
         : channelMethods[activeChannels[0][0]];
 
+    const isWalkIn = isFiscalCheckout.value && !quoteClientId.value && walkInChosen.value;
     const payload = {
-      client_name: quoteClientName.value || "Cliente general",
+      client_name: isWalkIn
+        ? "Consumidor final"
+        : quoteClientName.value || "Cliente general",
       client_id: quoteClientId.value || null,
+      consumidor_final: isWalkIn,
       payment_method: dominantMethod,
       sale_mode: props.mode,
       sales_channel: isFiscalCheckout.value ? "fiscal" : props.mode,

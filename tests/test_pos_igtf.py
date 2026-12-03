@@ -70,6 +70,8 @@ def _igtf_payload(**overrides):
         }],
     }
     payload.update(overrides)
+    if payload.get("document_kind") == "FISCAL_INVOICE":
+        payload.setdefault("consumidor_final", True)
     return payload
 
 

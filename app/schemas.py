@@ -162,6 +162,8 @@ class POSOrderCreatePayload(BaseModel):
     document_kind: Literal["INTERNAL_SALE", "FISCAL_INVOICE"] = "INTERNAL_SALE"
     # 内部销售时客户要求“以后补开正单”，进待开票队列。
     invoice_requested: bool = False
+    # 税控正单不选客户时必须显式声明是散客（Consumidor final），不允许默认兜底。
+    consumidor_final: bool = False
     payment_reference: Optional[str] = ""
     payment_splits: Optional[dict] = None  # 各渠道实收金额；未提供时兼容旧客户端的全额实收
     # 前端算好 IGTF 传过来，后端只做上限校验，不再写死 3%
