@@ -225,3 +225,15 @@ test('Facturación 里 Ctrl+M 与 F8 静默，帮助面板不列这两项', asyn
   await expect(page.getByText('Cobro rápido en efectivo')).toHaveCount(0)
   await expect(page.getByText('Historial de ventas')).toBeVisible()
 })
+
+test('Sistema 的 Terminal Fiscal 里不再有 Reporte X 入口', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-backup"]').click()
+  await page.locator('button[aria-selected]').filter({ hasText: /Terminal fiscal/i }).first().click()
+  // 重印区在「Opciones avanzadas」折叠里
+  await page.getByText('Opciones avanzadas').first().click()
+  await expect(page.getByText('Reimpresión de documentos')).toBeVisible()
+  // X 报告只剩 Facturación 页面一处，后台终端不再提供
+  await expect(page.getByRole('button', { name: /Reporte X/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Reimprimir el último' })).toBeVisible()
+})

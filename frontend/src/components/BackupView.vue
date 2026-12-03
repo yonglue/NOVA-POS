@@ -589,16 +589,6 @@
                   <AppButton
                     variant="secondary"
                     size="sm"
-                    :icon="TrendingUp"
-                    :loading="isPrintingXReport"
-                    :disabled="!fiscalTerminalForForm"
-                    @click="printFiscalXReport"
-                  >
-                    {{ $tv("Reporte X") }}
-                  </AppButton>
-                  <AppButton
-                    variant="secondary"
-                    size="sm"
                     :icon="Printer"
                     :loading="isReprintingLast"
                     :disabled="!fiscalTerminalForForm"
@@ -1122,7 +1112,6 @@ const isProgrammingMethods = ref(false);
 const isPrintingProgramReport = ref(false);
 const isReprintingLast = ref(false);
 const isReprintingNumber = ref(false);
-const isPrintingXReport = ref(false);
 const fiscalReprintType = ref("F");
 const fiscalReprintNumber = ref("");
 const fiscalReprintEnd = ref("");
@@ -1395,28 +1384,6 @@ const printFiscalProgramReport = async () => {
     showToast(localize("Error de red"), "error");
   } finally {
     isPrintingProgramReport.value = false;
-  }
-};
-
-const printFiscalXReport = async () => {
-  const terminal = fiscalTerminalForForm.value;
-  if (!terminal) {
-    return showToast(localize("Guarde el terminal antes de imprimir el reporte"), "error");
-  }
-  isPrintingXReport.value = true;
-  try {
-    const res = await apiFetch(`/api/fiscal/terminals/${terminal.id}/report-x`, {
-      method: "POST",
-    });
-    if (!res.ok) {
-      showToast(await readApiError(res), "error");
-      return;
-    }
-    showToast(localize("Reporte X enviado. No cierra el día."), "success");
-  } catch (e) {
-    showToast(localize("Error de red"), "error");
-  } finally {
-    isPrintingXReport.value = false;
   }
 };
 

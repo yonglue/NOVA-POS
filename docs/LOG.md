@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（移除后台终端的 X 报告按钮）
+- **移除**：Sistema → Terminal fiscal 的「Reporte X」按钮及 `printFiscalXReport`，该项原本错放在「Reimpresión de documentos」重印卡里。
+- **原因**：X 报告统一由 Facturación 页面的 Cierre fiscal 区块出具（走 `/api/fiscal/reports/print`，写报告事件、Z 带编号）；后台那条走终端级 `/report-x`，无事件记录。
+- **保留**：后端 `/api/fiscal/terminals/{id}/report-x` 未删，装机诊断仍可直接调用；「Probar conexión」不打印，用于验机。
+- **测试**：`e2e/pos-shortcuts.spec.js` 增至 16 条（新增：Terminal fiscal 展开高级选项后无 Reporte X、重印按钮仍在）；`pos-quote` 2 条、构建与 `ui:check` 通过。
+
 ## 2026-12-03（Facturación 移除 F12 快结）
 - **`F12`**：税控开票页停用一键现金快结，防止误出一张税控发票；POS 保持原样。
 - **帮助面板**：税控页同步隐藏「快速现金 F12」一行。
