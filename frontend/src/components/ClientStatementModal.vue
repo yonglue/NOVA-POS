@@ -8,9 +8,9 @@
   >
     <template #header>
       <div class="min-w-0">
-        <h3 class="text-base font-extrabold text-primary">
+        <DialogTitle class="text-base font-extrabold text-primary">
           {{ $tv("Estado de cuenta histórico") }}
-        </h3>
+        </DialogTitle>
         <p class="mt-0.5 text-xs text-muted">
           {{ client?.store_name || client?.name }} |
           {{ $tv("RIF / Cédula") }}: {{ client?.rif_or_cedula || "Ninguno" }}
@@ -165,6 +165,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { Download, Printer } from "lucide-vue-next";
+import { DialogTitle } from "reka-ui";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
