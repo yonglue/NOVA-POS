@@ -7,11 +7,13 @@ import PosGridFooter from './PosGridFooter.vue';
 import PosClientPicker from './PosClientPicker.vue';
 import PosRecallModal from './PosRecallModal.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
+import PosMoneyInput from './PosMoneyInput.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
+import { Banknote, CreditCard, Smartphone, Wallet, X } from 'lucide-vue-next';
 import { apiFetch } from '../../utils/api';
 import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
-import { formatMoney, formatBsAmount } from '../../utils/money';
+import { formatMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
 import { usePosPrint } from '../../composables/usePosPrint';
@@ -527,11 +529,70 @@ const cashCoverUsd = computed(() => {
   ) / 100;
 });
 const payValid = computed(() => payChangeUsd.value <= cashCoverUsd.value + 0.009);
+// 币种切换与参考号：与 Detal 的 PosPaymentPanel 口径一致（只改展示币种，不改记账口径）。
+const payCurrency = ref('BS');
+const payReference = ref('');
+const cardPosRef = ref(null);
+const pagoMovilRef = ref(null);
+const cashBsRef = ref(null);
+const cashUsdRef = ref(null);
+const referenceRef = ref(null);
+const setPayCurrency = (currency) => {
+  if (currency !== 'USD' && currency !== 'BS') return;
+  payCurrency.value = currency;
+};
+const togglePayCurrency = () => setPayCurrency(payCurrency.value === 'USD' ? 'BS' : 'USD');
+const focusPayChannel = (channel) => {
+  const map = {
+    cardPos: cardPosRef,
+    pagoMovil: pagoMovilRef,
+    cashBs: cashBsRef,
+    cashUsd: cashUsdRef,
+  };
+  nextTick(() => map[channel]?.value?.focus());
+};
+// 与 Detal 的 money() 一致：Bs 用 "Bs 1.234,56"，USD 用 "$ 1,234.56"。
+const payMoney = (usd) =>
+  payCurrency.value === 'USD'
+    ? formatMoney(usd)
+    : `Bs ${formatMoney(Number(usd || 0) * payRate.value, { withSymbol: false })}`;
+// 超大字号只放数字，币种由右上角标签标注（Detal 同款）。
+const payAmountText = (usd) =>
+  payCurrency.value === 'USD'
+    ? formatMoney(usd, { withSymbol: false })
+    : formatMoney(Number(usd || 0) * payRate.value, { withSymbol: false });
+const payProgress = computed(() => {
+  if (!(payTotal.value > 0)) return 0;
+  return Math.min(100, Math.round((Math.min(paidUsd.value, payTotal.value) / payTotal.value) * 100));
+});
+const handlePayEnter = () => {
+  if (submitting.value || !payValid.value) return;
+  confirmPayment();
+};
+const handlePayKeydown = (event) => {
+  const keyMap = { F1: 'cardPos', F2: 'pagoMovil', F3: 'cashBs', F4: 'cashUsd' };
+  if (keyMap[event.key]) {
+    event.preventDefault();
+    focusPayChannel(keyMap[event.key]);
+    return;
+  }
+  if (event.key === 'F5') {
+    event.preventDefault();
+    togglePayCurrency();
+    return;
+  }
+  if (event.key === 'F8') {
+    event.preventDefault();
+    nextTick(() => referenceRef.value?.focus());
+  }
+};
 const openPayment = () => {
   payVisible.value = true;
+  nextTick(() => focusPayChannel('cashBs'));
 };
 const resetPayment = () => {
   paySplit.value = { cashUsd: 0, cashBs: 0, pagoMovil: 0, cardPos: 0 };
+  payReference.value = '';
 };
 
 /* ───────── 手工改价审批 ───────── */
@@ -580,7 +641,7 @@ const handlePriceApproval = ({ pin, reason }) => {
 const submitting = ref(false);
 const notify = (msg) => toastNotify(msg, 'error');
 
-const printThermalVoucher = async (data, items, payment) => {
+const printThermalVoucher = async (data, items, payment, reference = '') => {
   const cfg = props.systemConfig || {};
   const rate = Number(cfg.bcv_rate || props.bcvRate || 0);
   await autoPrintReceipt({
@@ -608,6 +669,7 @@ const printThermalVoucher = async (data, items, payment) => {
     paid_amount_usd: Number(data.paid_amount_usd || 0),
     due_date: data.due_date || '',
     payment,
+    reference: reference || '',
   });
 };
 
@@ -654,6 +716,8 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
 
   // 出票交给本地 print-agent（ESC/POS 静默打印），不再打开浏览器打印框。
   const soldItems = cartItems.value.map((r) => ({ ...r }));
+  // resetPayment() 会清空参考号，打印前先留住这一单的参考号。
+  const saleReference = payReference.value || '';
   const payment = {
     cashUsd: Number(paySplit.value.cashUsd) || 0,
     cashBs: Number(paySplit.value.cashBs) || 0,
@@ -675,6 +739,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         cashUsd: Number(paySplit.value.cashUsd) || 0,
       },
       igtf_amount: 0,
+      payment_reference: saleReference || null,
       request_id: `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
       items: cartItems.value.map((r) => ({
         oem: r.oem,
@@ -729,7 +794,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     priceApprovalItems.value = [];
     priceApprovalError.value = '';
     emit('refresh');
-    await printThermalVoucher(data, soldItems, payment).catch((err) => {
+    await printThermalVoucher(data, soldItems, payment, saleReference).catch((err) => {
       notify(err?.message || 'Pedido creado, pero no se pudo imprimir.');
     });
   } catch (err) {
@@ -853,87 +918,267 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       </div>
     </div>
 
-    <!-- 当场收款：余额自动转成挂账 -->
+    <!-- 当场收款：余额自动转成挂账（版式与 Detal 的 PosPaymentPanel 对齐） -->
     <Teleport to="body">
       <div
         v-if="payVisible"
         class="erp-modal-overlay fixed inset-0 z-[95] flex items-center justify-center bg-black/45 p-4"
         @click.self="payVisible = false"
       >
-        <div class="w-full max-w-md rounded-xl border border-line bg-surface shadow-xl">
-          <div class="flex items-center justify-between border-b border-line px-4 py-3">
-            <h3 class="text-sm font-black text-primary">{{ $tv('Cobro del pedido') }}</h3>
-            <button type="button" class="text-muted hover:text-primary" @click="payVisible = false">✕</button>
+        <div
+          class="flex max-h-[88vh] w-full max-w-[1280px] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl"
+          @keydown="handlePayKeydown"
+        >
+          <!-- 顶部标题 + 币种切换 + 关闭 -->
+          <div class="flex shrink-0 items-center justify-between gap-3 border-b border-line/70 px-6 py-4">
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="text-[11px] font-black uppercase tracking-[0.16em] text-muted">
+                {{ $tv('Facturar') }}
+              </span>
+              <span
+                v-if="!(payRate > 0)"
+                class="rounded-md bg-danger/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-danger"
+              >
+                {{ $tv('Tasa BCV') }}
+              </span>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              <span class="pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F5</span>
+              <div class="grid w-[168px] grid-cols-2 gap-0.5 rounded-lg border border-line bg-surface-raised p-0.5">
+                <button
+                  type="button"
+                  class="flex h-10 items-center justify-center rounded-md px-1 text-[13px] font-black transition-colors"
+                  :class="payCurrency === 'USD' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
+                  @click="setPayCurrency('USD')"
+                >
+                  $ USD
+                </button>
+                <button
+                  type="button"
+                  class="flex h-10 items-center justify-center rounded-md px-1 text-[13px] font-black transition-colors"
+                  :class="payCurrency === 'BS' ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-primary'"
+                  @click="setPayCurrency('BS')"
+                >
+                  Bs
+                </button>
+              </div>
+              <button
+                type="button"
+                class="flex h-10 w-10 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
+                @click="payVisible = false"
+              >
+                <X :size="17" />
+              </button>
+            </div>
           </div>
-          <div class="space-y-3 px-4 py-3">
-            <div class="rounded-lg bg-surface-raised px-3 py-2 text-sm">
-              <div class="flex items-baseline justify-between">
-                <span class="text-muted">{{ $tv('Total') }}</span>
-                <span class="text-right">
-                  <strong class="font-mono text-base">{{ formatBsAmount(payTotalBs) }}</strong>
-                  <span class="ml-2 font-mono text-xs text-muted">{{ formatMoney(payTotal) }}</span>
+
+          <div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] max-[900px]:grid-cols-1">
+            <!-- 左栏：总额、进度、Falta / Vuelto -->
+            <section class="flex min-h-0 flex-col gap-4 overflow-y-auto border-r border-line/60 px-6 py-5 max-[900px]:border-r-0 max-[900px]:border-b">
+              <div
+                v-if="!(payRate > 0)"
+                class="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] font-bold leading-snug text-danger"
+              >
+                {{ $tv('La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar.') }}
+              </div>
+
+              <div class="min-w-0">
+                <div class="mb-1 flex items-end justify-between gap-2">
+                  <span class="text-xs font-black uppercase tracking-[0.16em] text-muted">
+                    {{ $tv('Total a cobrar') }}
+                  </span>
+                  <span class="text-[10px] font-black uppercase tracking-[0.18em] text-muted">
+                    {{ payCurrency === 'USD' ? 'USD' : 'Bs' }}
+                  </span>
+                </div>
+                <div class="flex min-h-[92px] max-w-full items-center overflow-hidden whitespace-nowrap text-6xl font-black leading-none tracking-tighter text-primary sm:text-7xl">
+                  {{ payAmountText(payTotal) }}
+                </div>
+                <div class="mt-2 flex max-w-full items-baseline gap-3 truncate whitespace-nowrap font-mono text-xs font-bold text-muted">
+                  <span>{{ payCurrency === 'USD' ? `Bs ${formatMoney(payTotalBs, { withSymbol: false })}` : formatMoney(payTotal) }}</span>
+                  <span class="font-normal">{{ $tv('Tasa') }} {{ formatMoney(payRate) }} Bs/USD</span>
+                </div>
+              </div>
+
+              <div class="h-2 overflow-hidden rounded-full bg-surface-muted">
+                <div
+                  class="h-full rounded-full transition-all duration-300"
+                  :class="payProgress >= 100 ? 'bg-success' : 'bg-accent'"
+                  :style="{ width: `${payProgress}%` }"
+                ></div>
+              </div>
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <span class="font-bold uppercase tracking-wider text-muted">{{ $tv('Recibido') }}</span>
+                <span class="whitespace-nowrap font-mono font-black" :class="payProgress >= 100 ? 'text-success' : 'text-primary'">
+                  {{ payMoney(paidUsd) }}
                 </span>
               </div>
-              <div class="mt-1 flex justify-between text-xs text-muted"><span>{{ $tv('Tasa') }}</span><span>{{ formatMoney(payRate) }} Bs/USD</span></div>
-            </div>
-            <label class="block text-xs font-bold text-muted">
-              {{ $tv('Efectivo Bs') }}
-              <input v-model.number="paySplit.cashBs" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
-            </label>
-            <label class="block text-xs font-bold text-muted">
-              {{ $tv('Efectivo USD') }}
-              <input v-model.number="paySplit.cashUsd" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
-            </label>
-            <div class="grid grid-cols-2 gap-2">
-              <label class="block text-xs font-bold text-muted">
-                {{ $tv('Pago Móvil') }}
-                <input v-model.number="paySplit.pagoMovil" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
-              </label>
-              <label class="block text-xs font-bold text-muted">
-                {{ $tv('Punto de venta') }}
-                <input v-model.number="paySplit.cardPos" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
-              </label>
-            </div>
-            <div class="rounded-lg border border-line px-3 py-2 text-sm">
-              <div class="flex justify-between"><span class="text-muted">{{ $tv('Recibido') }}</span><span class="font-mono">{{ formatBsAmount(paidBs) }} <span class="text-xs text-muted">/ {{ formatMoney(paidUsd) }}</span></span></div>
-              <div class="mt-1 flex justify-between">
-                <span class="text-muted">{{ payChangeUsd > 0 ? $tv('Vuelto') : $tv('Saldo a crédito') }}</span>
-                <strong :class="payChangeUsd > 0 ? 'text-success' : (creditUsd > 0 ? 'text-warning' : 'text-success')">
-                  {{ formatBsAmount((payChangeUsd > 0 ? payChangeUsd : creditUsd) * payRate) }}
-                  <span class="ml-1 text-xs font-normal text-muted">/ {{ formatMoney(payChangeUsd > 0 ? payChangeUsd : creditUsd) }}</span>
-                </strong>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div class="rounded-lg border border-line bg-surface-raised px-4 py-3">
+                  <div class="text-[10px] font-black uppercase tracking-[0.14em] text-muted">
+                    {{ $tv('Saldo a crédito') }}
+                  </div>
+                  <div class="mt-1 font-mono text-xl font-black" :class="creditUsd > 0 ? 'text-warning' : 'text-success'">
+                    {{ payMoney(creditUsd) }}
+                  </div>
+                </div>
+                <div class="rounded-lg border border-line bg-surface-raised px-4 py-3">
+                  <div class="text-[10px] font-black uppercase tracking-[0.14em] text-muted">
+                    {{ $tv('Vuelto') }}
+                  </div>
+                  <div class="mt-1 font-mono text-xl font-black" :class="payChangeUsd > 0 ? 'text-success' : 'text-muted'">
+                    {{ payMoney(payChangeUsd) }}
+                  </div>
+                </div>
               </div>
-              <p v-if="creditUsd > 0" class="mt-1 text-[11px] text-muted">
+              <div
+                v-if="creditUsd > 0"
+                class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-[11px] font-bold leading-snug text-muted"
+              >
                 {{ $tv('El saldo queda en la cuenta del cliente según su plazo de crédito.') }}
-              </p>
-            </div>
-          </div>
-          <div class="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-baseline gap-x-2">
-                <span class="text-xs font-black uppercase tracking-wide text-muted">{{ $tv('Total') }}</span>
-                <span class="whitespace-nowrap font-mono text-base font-black text-primary">{{ formatBsAmount(payTotalBs) }}</span>
-                <span class="font-mono text-xs font-bold text-muted">{{ formatMoney(payTotal) }}</span>
               </div>
-              <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs font-bold">
+              <div
+                v-else-if="payChangeUsd > 0 && !payValid"
+                class="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[10px] font-bold leading-snug text-danger"
+              >
+                {{ $tv('El vuelto solo puede salir del efectivo.') }}
+              </div>
+            </section>
+
+            <!-- 右栏：付款渠道、参考号 -->
+            <section class="flex min-h-0 flex-col overflow-y-auto px-6 py-4">
+              <div class="mb-2 flex items-center justify-between px-1">
+                <h3 class="text-xs font-black uppercase tracking-[0.16em] text-muted">
+                  {{ $tv('Formas de pago') }}
+                </h3>
+              </div>
+
+              <div class="flex flex-col">
+                <!-- Punto de venta -->
+                <div
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+                  @click="focusPayChannel('cardPos')"
+                >
+                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><CreditCard :size="17" /></span>
+                      <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv('Punto de venta') }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F1</span>
+                    </div>
+                    <div class="flex items-baseline justify-end gap-1">
+                      <span class="text-xs font-bold text-muted">Bs</span>
+                      <PosMoneyInput ref="cardPosRef" data-channel="cardPos" class="flex-1" :model-value="paySplit.cardPos" @update:model-value="paySplit.cardPos = $event" :step="10" @up="focusPayChannel('cashUsd')" @down="focusPayChannel('pagoMovil')" @enter="handlePayEnter" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Pago Móvil -->
+                <div
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+                  @click="focusPayChannel('pagoMovil')"
+                >
+                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Smartphone :size="17" /></span>
+                      <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv('Pago Móvil') }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F2</span>
+                    </div>
+                    <div class="flex items-baseline justify-end gap-1">
+                      <span class="text-xs font-bold text-muted">Bs</span>
+                      <PosMoneyInput ref="pagoMovilRef" data-channel="pagoMovil" class="flex-1" :model-value="paySplit.pagoMovil" @update:model-value="paySplit.pagoMovil = $event" :step="10" @up="focusPayChannel('cardPos')" @down="focusPayChannel('cashBs')" @enter="handlePayEnter" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Efectivo Bs -->
+                <div
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+                  @click="focusPayChannel('cashBs')"
+                >
+                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Wallet :size="17" /></span>
+                      <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv('Efectivo Bs') }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F3</span>
+                    </div>
+                    <div class="flex items-baseline justify-end gap-1">
+                      <span class="text-xs font-bold text-muted">Bs</span>
+                      <PosMoneyInput ref="cashBsRef" data-channel="cashBs" class="flex-1" :model-value="paySplit.cashBs" @update:model-value="paySplit.cashBs = $event" :step="10" @up="focusPayChannel('pagoMovil')" @down="focusPayChannel('cashUsd')" @enter="handlePayEnter" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Efectivo USD -->
+                <div
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-success/5"
+                  @click="focusPayChannel('cashUsd')"
+                >
+                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-success/10 text-success"><Banknote :size="17" /></span>
+                      <span class="truncate text-[15px] font-bold text-success">{{ $tv('Efectivo USD') }}</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F4</span>
+                    </div>
+                    <div class="flex items-baseline justify-end gap-1">
+                      <span class="text-xs font-bold text-success">$</span>
+                      <PosMoneyInput ref="cashUsdRef" data-channel="cashUsd" class="flex-1" :model-value="paySplit.cashUsd" @update:model-value="paySplit.cashUsd = $event" :step="0.5" @up="focusPayChannel('cashBs')" @down="focusPayChannel('cardPos')" @enter="handlePayEnter" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 参考号 -->
+                <div class="mt-2 -mx-3 flex items-center justify-between px-3 py-3">
+                  <span class="flex w-1/3 shrink-0 items-center text-sm font-bold text-muted">{{ $tv('Referencia') }}:<span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F8</span></span>
+                  <input
+                    ref="referenceRef"
+                    data-testid="mayor-pay-reference"
+                    v-model="payReference"
+                    type="text"
+                    :placeholder="t.pos.refPlaceholder"
+                    class="w-2/3 border-b border-line bg-transparent pb-1.5 text-right text-base font-bold text-primary outline-none transition-colors placeholder:text-muted focus:border-accent"
+                  />
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- 底部确认 -->
+          <div class="flex shrink-0 items-center justify-between gap-4 border-t border-line bg-surface-raised px-6 py-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span class="text-sm font-black uppercase tracking-wide text-muted">{{ $tv('Total') }}</span>
+                <span class="whitespace-nowrap font-mono text-[19px] font-black leading-none text-primary">
+                  Bs {{ formatMoney(payTotalBs, { withSymbol: false }) }}
+                </span>
+                <span class="whitespace-nowrap font-mono text-sm font-bold text-muted">
+                  {{ formatMoney(payTotal) }}
+                </span>
+              </div>
+              <div class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm font-bold">
                 <span class="text-muted">
-                  {{ $tv('Recibido') }} <span class="font-mono text-primary">{{ formatBsAmount(paidBs) }}</span>
+                  {{ $tv('Recibido') }}
+                  <span class="font-mono text-primary">Bs {{ formatMoney(paidBs, { withSymbol: false }) }}</span>
+                  <span class="font-mono text-[11px] text-muted">/ {{ formatMoney(paidUsd) }}</span>
                 </span>
                 <span v-if="creditUsd > 0" class="text-warning">
-                  {{ $tv('Saldo a crédito') }} <span class="font-mono">{{ formatBsAmount(creditUsd * payRate) }}</span>
+                  {{ $tv('Saldo a crédito') }}
+                  <span class="font-mono">Bs {{ formatMoney(creditUsd * payRate, { withSymbol: false }) }}</span>
                 </span>
                 <span v-else-if="payChangeUsd > 0" class="text-success">
-                  {{ $tv('Vuelto') }} <span class="font-mono">{{ formatBsAmount(payChangeUsd * payRate) }}</span>
+                  {{ $tv('Vuelto') }}
+                  <span class="font-mono">Bs {{ formatMoney(payChangeUsd * payRate, { withSymbol: false }) }}</span>
                 </span>
               </div>
             </div>
             <div class="flex shrink-0 items-center gap-2">
-              <button type="button" class="rounded-lg border border-line px-3 py-2 text-xs font-bold text-secondary" @click="payVisible = false">
+              <button
+                type="button"
+                class="rounded-lg border border-line px-4 py-2.5 text-xs font-bold text-secondary"
+                @click="payVisible = false"
+              >
                 {{ $tv('Cancelar') }}
               </button>
               <button
                 type="button"
-                class="min-w-[150px] rounded-lg bg-accent px-4 py-2 text-sm font-black text-white disabled:opacity-50"
+                data-testid="mayor-checkout-btn"
+                class="min-w-[240px] shrink-0 rounded-lg bg-success px-6 py-3 text-base font-black text-white disabled:opacity-50"
                 :disabled="submitting || !payValid"
                 @click="confirmPayment"
               >

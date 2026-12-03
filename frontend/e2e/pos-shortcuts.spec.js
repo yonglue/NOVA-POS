@@ -133,6 +133,70 @@ test('Mayor 也能 F8 挂单，并从 Pendientes 取回', async ({ page }) => {
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
 })
 
+test('Mayor 收款面板与 Detal 同版式：F1~F4 渠道、F5 币种、F8 参考号', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-pos"]').click()
+  await page
+    .locator('[data-testid="pos-mode-switch"]')
+    .getByRole('button', { name: 'Mayor' })
+    .click()
+  await expect(page.locator('[data-testid="pos-wholesale-view"]')).toBeVisible()
+
+  await page.keyboard.press('F3')
+  await page.locator('[data-testid^="pos-client-item-"]').first().click()
+  const scan = page.locator('[data-testid="pos-scan-input"]')
+  await scan.fill(FIXTURE_OEM)
+  await scan.press('Enter')
+
+  await page.keyboard.press('F9')
+  await expect(page.locator('[data-testid="mayor-checkout-btn"]')).toBeVisible()
+
+  for (const [key, channel] of [
+    ['F1', 'cardPos'],
+    ['F2', 'pagoMovil'],
+    ['F3', 'cashBs'],
+    ['F4', 'cashUsd'],
+  ]) {
+    await page.keyboard.press(key)
+    await expect(page.locator(`input[data-channel="${channel}"]`)).toBeFocused()
+  }
+
+  // F5 切换展示币种（Bs → USD）
+  const usdBtn = page.getByRole('button', { name: '$ USD' })
+  await expect(usdBtn).not.toHaveClass(/bg-accent/)
+  await page.keyboard.press('F5')
+  await expect(usdBtn).toHaveClass(/bg-accent/)
+
+  // F8 跳到参考号，失焦后内容保留
+  await page.keyboard.press('F8')
+  const ref = page.locator('[data-testid="mayor-pay-reference"]')
+  await expect(ref).toBeFocused()
+  await ref.fill('PM-778899')
+  await page.keyboard.press('F1')
+  await expect(ref).toHaveValue('PM-778899')
+
+  // 面板内的功能键不冒到外层（不会弹出挂单池 / 帮助）
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // 全额现金美元结账，参考号必须写进订单
+  await page.keyboard.press('F4')
+  await page.locator('input[data-channel="cashUsd"]').fill('77')
+  await page.locator('[data-testid="mayor-checkout-btn"]').click()
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0, { timeout: 15000 })
+
+  const saved = await page.evaluate(async () => {
+    const token = localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token')
+    const res = await fetch('/api/pos/orders?sale_mode=mayor&limit=20', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const data = await res.json()
+    const rows = Array.isArray(data) ? data : data.orders || data.items || []
+    const row = rows.find((o) => o.payment_reference === 'PM-778899' || o.paymentReference === 'PM-778899')
+    return row ? (row.payment_reference || row.paymentReference) : null
+  })
+  expect(saved).toBe('PM-778899')
+})
+
 test('Detal 不再有逾期应收入口，F7 不响应', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()

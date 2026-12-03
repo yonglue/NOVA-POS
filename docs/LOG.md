@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（Mayor 收款面板按 Detal 版式重做，补币种与参考号）
+- **同一个壳**：`Cobro del pedido` 从原来 4 个输入框的小卡片，改成与 Detal `PosPaymentPanel` 同款两栏布局——顶部标题 + `F5` 币种切换 + 关闭，左栏大号总额/进度/Recibido/Falta·Vuelto 卡片，右栏四个渠道行，底栏左侧金额汇总、右侧大按钮。
+- **视觉对齐、逻辑不动**：仍用 `paySplit / paidUsd / creditUsd / payChangeUsd / payValid` 那套结算，余额照旧挂到客户账上（面板内以「Saldo a crédito」实时显示）；折扣与 IGTF 不在 Mayor 面板出现，只做排版/字号/间距/按钮位置对齐。
+- **快捷键一致**：`F1` Punto de venta、`F2` Pago Móvil、`F3` Efectivo Bs、`F4` Efectivo USD、`F5` 切显示币种、`F8` 跳参考号；面板内的功能键不冒到外层（不会误开帮助/挂单池）。
+- **两个新增控件**：币种切换只改展示口径（`Bs 1.234,56` / `$ 1,234.56`，大数字不带币种前缀，与 Detal 一致）；参考号新增输入框，写入 `payment_reference` 并打进送货单。
+- **修一个连带问题**：`resetPayment()` 在提交成功后先清空参考号，打印前会读不到——改为提交时先留 `saleReference`，打印与落库都用这份快照。
+- **测试**：`pos-shortcuts` 增至 23 条，新增「Mayor 收款面板与 Detal 同版式」：四个渠道键逐个聚焦、`F5` 切币种、`F8` 跳参考号且失焦不丢、全额现金美元结账后回查 `/api/pos/orders` 断言 `payment_reference = PM-778899`；`pos-quote` 2 条、构建与 `ui:check` 通过。
+
 ## 2026-12-03（修 Mayor 收款弹层 formatBsAmount 未定义）
 - **现象**：打开 Mayor 收款弹层整块渲染失败，控制台 `TypeError: _ctx.formatBsAmount is not a function`（`WholesaleOrderView.vue:873`）。
 - **原因**：模板里用了 7 处 `formatBsAmount(...)` 显示 Bs 金额，但组件只 `import { formatMoney }`，函数在渲染期解析不到。由 `bcf4a97`（界面文案按委内瑞拉西语全量校准）引入，一直没被测到，因为用例从未打开过 Mayor 收款层。
