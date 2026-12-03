@@ -17,7 +17,7 @@ const props = defineProps({
   bcvRate: { type: Number, default: 0 },
   rateReady: { type: Boolean, default: true },
   paymentSplit: { type: Object, required: true },
-  primaryCurrency: { type: String, default: "USD" },
+  primaryCurrency: { type: String, default: "BS" },
   totalBaseUsd: { type: Number, required: true },
   totalTaxUsd: { type: Number, required: true },
   igtfAmountUsd: { type: Number, default: 0 },
@@ -127,7 +127,8 @@ const cardEdited = ref(false);
 onMounted(() => {
   nextTick(() => {
     // Supermarket default is cash; card/transfer stay one Alt+number away.
-    cashUsdInputRef.value?.focus();
+    // 主币种是 Bs 时，光标落在现金 Bs 上，收银员不用先切换。
+    (props.primaryCurrency === "BS" ? cashBsInputRef : cashUsdInputRef).value?.focus();
     fitTotalAmount();
     if (totalAmountRef.value && typeof ResizeObserver !== "undefined") {
       totalAmountObserver = new ResizeObserver(() => fitTotalAmount());

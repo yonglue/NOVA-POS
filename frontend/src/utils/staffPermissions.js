@@ -14,6 +14,8 @@ export const ROLE_TEMPLATES = Object.freeze({
     "parts:view",
     "clients:view",
     "fiado:pay",
+    // 税控收银员默认就允许开内部单，现场不必手工再勾。
+    "fiscal:internal_sale",
   ],
   warehouse: [
     "parts:view",

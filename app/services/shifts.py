@@ -397,6 +397,10 @@ def build_scope_summary(
         )
         if key != "total":
             stmt = stmt.where(Order.sales_channel == key)
+        if key == "fiscal":
+            # Facturación 只统计税控正单；在税控收银台卖出的内部单
+            # 虽然也记在 fiscal 渠道，但不属于这里的流水。
+            stmt = stmt.where(Order.document_kind == "FISCAL_INVOICE")
         orders = session.exec(stmt).all()
         order_ids = [o.id for o in orders if o.id is not None]
 

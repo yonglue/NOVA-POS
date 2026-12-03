@@ -43,34 +43,6 @@
         <AppSegmented v-model="statusFilter" :items="statusSegments" size="lg" />
       </div>
 
-      <!-- 汇总：用四个信息块展示，扫一眼就能判断当天经营情况 -->
-      <div
-        class="grid shrink-0 grid-cols-2 gap-3 border-b border-line/60 bg-surface/40 px-6 py-3 xl:grid-cols-4"
-        data-testid="pos-history-summary"
-      >
-        <div class="rounded-xl border border-line bg-surface p-3">
-          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Ventas netas") }}</p>
-          <p class="mt-1 font-mono text-xl font-black text-success">{{ formatMoney(orderSummary.netAmount) }}</p>
-          <p class="mt-0.5 text-[10px] font-bold text-muted">{{ orderSummary.total }} {{ $tv("pedidos") }}</p>
-        </div>
-        <div class="rounded-xl border border-line bg-surface p-3">
-          <p class="text-[10px] font-black uppercase tracking-wider text-muted">Ticket promedio</p>
-          <p class="mt-1 font-mono text-xl font-black text-primary">{{ formatMoney(orderSummary.averageTicket) }}</p>
-          <p class="mt-0.5 text-[10px] font-bold text-muted">{{ orderSummary.units }} {{ $tv("unidades") }}</p>
-        </div>
-        <div class="rounded-xl border border-line bg-surface p-3">
-          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Devuelto") }}</p>
-          <p class="mt-1 font-mono text-xl font-black" :class="orderSummary.refundedAmount > 0 ? 'text-warning' : 'text-muted'">{{ formatMoney(orderSummary.refundedAmount) }}</p>
-          <p class="mt-0.5 text-[10px] font-bold text-muted">{{ orderSummary.refundedCount }} {{ $tv("devoluciones") }}</p>
-        </div>
-        <div class="rounded-xl border border-line bg-surface p-3">
-          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ fiscalModeEnabled ? $tv("Facturación") : $tv("Estado") }}</p>
-          <p class="mt-1 text-sm font-black" :class="fiscalModeEnabled ? 'text-accent' : 'text-primary'">
-            {{ fiscalModeEnabled ? `${orderSummary.fiscal} / ${orderSummary.internal}` : $tv("Historial activo") }}
-          </p>
-          <p class="mt-0.5 text-[10px] font-bold text-muted">{{ fiscalModeEnabled ? $tv("Fiscales / internas") : $tv("Consulta y reimpresión") }}</p>
-        </div>
-      </div>
       <!-- 列表区 -->
       <div
         class="min-h-0 flex-1 overflow-y-auto p-6 bg-surface/20 space-y-3"
@@ -390,33 +362,13 @@ const isFiscalOrder = (order) =>
 const orderItemUnits = (order) =>
   (order.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
 
-const orderSummary = computed(() => {
-  const rows = filteredOrders.value;
-  const activeRows = rows.filter((order) => order.status !== "REFUNDED");
-  const fiscalRows = rows.filter(isFiscalOrder);
-  const refundedRows = rows.filter((order) => order.status === "REFUNDED");
-  const fiscalAmount = fiscalRows
-    .filter((order) => order.status !== "REFUNDED")
-    .reduce((sum, order) => sum + netOrderTotal(order), 0);
-  const netAmount = activeRows.reduce((sum, order) => sum + netOrderTotal(order), 0);
-  const refundedTotal = rows.reduce((sum, order) => sum + refundedAmount(order), 0);
-  const units = activeRows.reduce((sum, order) => sum + orderItemUnits(order), 0);
-  return {
-    total: rows.length,
-    active: activeRows.length,
-    fiscal: fiscalRows.length,
-    internal: rows.length - fiscalRows.length,
-    fiscalAmount,
-    netAmount,
-    refundedAmount: refundedTotal,
-    refundedCount: refundedRows.length,
-    units,
-    averageTicket: activeRows.length ? netAmount / activeRows.length : 0,
-  };
-});
-
 const filteredOrders = computed(() => {
   let result = props.orders || [];
+
+  // Facturación 的历史只留税控正单，内部单流水不混进来。
+  if (props.fiscalModeEnabled) {
+    result = result.filter(isFiscalOrder);
+  }
 
   if (searchQuery.value) {
     const q = searchQuery.value.toUpperCase();

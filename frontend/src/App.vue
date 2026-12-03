@@ -178,6 +178,7 @@
               activeTab === 'cash_register' && canAccessCashRegister
             "
             :can-close-cash="canCloseCash"
+            :fiscal-mode-enabled="fiscalModeEnabled"
           />
 
           <ProductInventoryView

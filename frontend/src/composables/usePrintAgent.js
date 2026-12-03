@@ -87,6 +87,33 @@ const ensureConnection = (timeout = 2500) =>
     ws.addEventListener("error", () => finish(false), { once: true });
   });
 
+// 状态灯用的健康检查：进 POS 就跑一次，之后按间隔重探，
+// 这样换账号登录或代理被重启后，灯不会一直停在灰色。
+let monitorTimer = null;
+let monitorUsers = 0;
+const PROBE_INTERVAL_MS = 30000;
+
+const probeOnce = async () => {
+  if (!PRINT_ENABLED) return;
+  if (document.visibilityState === "hidden") return;
+  if (isConnected.value || isPrinting.value) return;
+  await ensureConnection(2000);
+};
+
+const startPrintAgentMonitor = () => {
+  monitorUsers += 1;
+  if (monitorTimer) return;
+  probeOnce();
+  monitorTimer = setInterval(probeOnce, PROBE_INTERVAL_MS);
+};
+
+const stopPrintAgentMonitor = () => {
+  monitorUsers = Math.max(0, monitorUsers - 1);
+  if (monitorUsers > 0) return;
+  if (monitorTimer) clearInterval(monitorTimer);
+  monitorTimer = null;
+};
+
 const { t } = useI18n();
 export function usePrintAgent() {
   // 不在页面加载时主动连 127.0.0.1:8899：代理没启动会持续产生红色
@@ -128,3 +155,5 @@ export function usePrintAgent() {
 
   return { isConnected, isPrinting, printReceipt, printBitmap, checkConnection };
 }
+
+export { startPrintAgentMonitor, stopPrintAgentMonitor };

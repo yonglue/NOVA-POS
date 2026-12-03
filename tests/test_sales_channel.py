@@ -128,6 +128,41 @@ def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Sess
     assert rows["total"]["sales_usd"] == 30.0
 
 
+def test_cierre_fiscal_scope_skips_internal_receipts(
+    client: TestClient, session: Session
+):
+    """Facturación 的关账只算税控正单；收银台开出的内部单不计入。"""
+    _setup(session)
+    fiscal = client.post(
+        "/api/pos/orders",
+        json=_payload("CH-FIS-1", document_kind="FISCAL_INVOICE"),
+    )
+    assert fiscal.status_code == 200, fiscal.text
+    body = _payload("CH-DET-1")
+    body["sales_channel"] = "fiscal"
+    internal = client.post("/api/pos/orders", json=body)
+    assert internal.status_code == 200, internal.text
+    assert session.get(Order, internal.json()["order_id"]).sales_channel == "fiscal"
+
+    now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    shift = CashRegisterSession(
+        opened_at=(now - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S"),
+        closed_at=(now + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S"),
+        status="CLOSED",
+        operator="Scope Test",
+        opened_by="Scope Test",
+        closed_by="Scope Test",
+    )
+    session.add(shift)
+    session.commit()
+    session.refresh(shift)
+
+    rows = {row["key"]: row for row in shifts.build_scope_summary(session, shift)}
+    assert rows["fiscal"]["sales_usd"] == 10.0
+    assert rows["fiscal"]["tickets"] == 1
+    assert rows["total"]["sales_usd"] == 20.0
+
+
 def test_wholesale_uses_mayor_price_and_independent_number(
     client: TestClient, session: Session
 ):

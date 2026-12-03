@@ -77,7 +77,7 @@ const handleEsc = (e) => {
     e.preventDefault();
     return;
   }
-  if (document.querySelector('.erp-modal-content')) return;
+  if (document.querySelector('.erp-modal-content, .erp-modal-overlay')) return;
   const active = document.activeElement;
   // 搜索框里还有内容时，ESC 先用于清空/收起下拉
   if (
@@ -93,7 +93,7 @@ const handleGlobalKeys = (e) => {
     handleEsc(e);
     return;
   }
-  if (document.querySelector('.erp-modal-content')) return;
+  if (document.querySelector('.erp-modal-content, .erp-modal-overlay')) return;
 
   const active = document.activeElement;
   const isInput =
@@ -369,6 +369,8 @@ const payVisible = ref(false);
 const paySplit = ref({ cashUsd: 0, cashBs: 0, pagoMovil: 0, cardPos: 0 });
 const payRate = computed(() => Number(props.bcvRate) || 1);
 const payTotal = computed(() => Math.round(Number(totalUsd.value || 0) * 100) / 100);
+const payTotalBs = computed(() => Math.round(payTotal.value * payRate.value * 100) / 100);
+const paidBs = computed(() => Math.round(paidUsd.value * payRate.value * 100) / 100);
 const paidUsd = computed(() => {
   const s = paySplit.value;
   const rate = payRate.value || 1;
@@ -684,7 +686,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     <Teleport to="body">
       <div
         v-if="payVisible"
-        class="fixed inset-0 z-[95] flex items-center justify-center bg-black/45 p-4"
+        class="erp-modal-overlay fixed inset-0 z-[95] flex items-center justify-center bg-black/45 p-4"
         @click.self="payVisible = false"
       >
         <div class="w-full max-w-md rounded-xl border border-line bg-surface shadow-xl">
@@ -694,16 +696,22 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
           </div>
           <div class="space-y-3 px-4 py-3">
             <div class="rounded-lg bg-surface-raised px-3 py-2 text-sm">
-              <div class="flex justify-between"><span class="text-muted">{{ $tv('Total') }}</span><strong>$ {{ formatMoney(payTotal) }}</strong></div>
+              <div class="flex items-baseline justify-between">
+                <span class="text-muted">{{ $tv('Total') }}</span>
+                <span class="text-right">
+                  <strong class="font-mono text-base">Bs {{ formatMoney(payTotalBs) }}</strong>
+                  <span class="ml-2 font-mono text-xs text-muted">$ {{ formatMoney(payTotal) }}</span>
+                </span>
+              </div>
               <div class="mt-1 flex justify-between text-xs text-muted"><span>{{ $tv('Tasa') }}</span><span>{{ formatMoney(payRate) }} Bs/USD</span></div>
             </div>
             <label class="block text-xs font-bold text-muted">
-              {{ $tv('Efectivo USD') }}
-              <input v-model.number="paySplit.cashUsd" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
-            </label>
-            <label class="block text-xs font-bold text-muted">
               {{ $tv('Efectivo Bs') }}
               <input v-model.number="paySplit.cashBs" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
+            </label>
+            <label class="block text-xs font-bold text-muted">
+              {{ $tv('Efectivo USD') }}
+              <input v-model.number="paySplit.cashUsd" type="number" min="0" step="0.01" class="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-right font-mono text-sm text-primary" />
             </label>
             <div class="grid grid-cols-2 gap-2">
               <label class="block text-xs font-bold text-muted">
@@ -716,11 +724,12 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
               </label>
             </div>
             <div class="rounded-lg border border-line px-3 py-2 text-sm">
-              <div class="flex justify-between"><span class="text-muted">{{ $tv('Recibido') }}</span><span class="font-mono">$ {{ formatMoney(paidUsd) }}</span></div>
+              <div class="flex justify-between"><span class="text-muted">{{ $tv('Recibido') }}</span><span class="font-mono">Bs {{ formatMoney(paidBs) }} <span class="text-xs text-muted">/ $ {{ formatMoney(paidUsd) }}</span></span></div>
               <div class="mt-1 flex justify-between">
                 <span class="text-muted">{{ payChangeUsd > 0 ? $tv('Vuelto') : $tv('Saldo a crédito') }}</span>
                 <strong :class="payChangeUsd > 0 ? 'text-success' : (creditUsd > 0 ? 'text-warning' : 'text-success')">
-                  $ {{ formatMoney(payChangeUsd > 0 ? payChangeUsd : creditUsd) }}
+                  Bs {{ formatMoney((payChangeUsd > 0 ? payChangeUsd : creditUsd) * payRate) }}
+                  <span class="ml-1 text-xs font-normal text-muted">/ $ {{ formatMoney(payChangeUsd > 0 ? payChangeUsd : creditUsd) }}</span>
                 </strong>
               </div>
               <p v-if="creditUsd > 0" class="mt-1 text-[11px] text-muted">

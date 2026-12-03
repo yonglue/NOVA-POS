@@ -1209,8 +1209,8 @@ const repayCurrencyItems = [
 
 const repayForm = ref({
   amount_paid: 0,
-  currency: "USD",
-  payment_method: "Cash_USD",
+  currency: "BS",
+  payment_method: "Cash_BS",
   reference_no: "",
   notes: "",
 });
@@ -1305,8 +1305,8 @@ const handleStatementClick = (client) => {
 const switchToRepay = () => {
   repayForm.value = {
     amount_paid: currentClient.value?.debt || 0,
-    currency: "USD",
-    payment_method: "Cash_USD",
+    currency: "BS",
+    payment_method: "Cash_BS",
     reference_no: "",
     notes: "",
   };

@@ -89,7 +89,11 @@
               </div>
             </div>
             <p class="mt-2.5 text-xs leading-5 text-muted">
-              {{ $tv("Los módulos son subtotales de la misma caja. El conteo y el cierre se hacen una sola vez en Total.") }}
+              {{
+                fiscalModeEnabled
+                  ? $tv("Facturación muestra solo las facturas fiscales de esta caja; el conteo y el cierre se hacen una sola vez en Total.")
+                  : $tv("Los módulos son subtotales de la misma caja. El conteo y el cierre se hacen una sola vez en Total.")
+              }}
             </p>
           </div>
 
@@ -277,11 +281,11 @@
             </summary>
 
             <div class="space-y-2 border-t border-line px-4 py-3">
-              <div class="flex items-center justify-between gap-3 text-xs">
+              <div v-if="!fiscalModeEnabled" class="flex items-center justify-between gap-3 text-xs">
                 <span class="text-secondary">{{ $tv("Ventas retail") }}</span>
                 <span class="font-mono font-bold text-primary">{{ formatMoney(day.retail_sales_usd) }}</span>
               </div>
-              <div class="flex items-center justify-between gap-3 text-xs">
+              <div v-if="!fiscalModeEnabled" class="flex items-center justify-between gap-3 text-xs">
                 <span class="text-secondary">{{ $tv("Ventas mayor") }}</span>
                 <span class="font-mono font-bold text-primary">{{ formatMoney(day.wholesale_sales_usd) }}</span>
               </div>
@@ -513,6 +517,8 @@ const { showToast } = useNotifications();
 
 const props = defineProps({
   canCloseCash: { type: Boolean, default: true },
+  // 税控模式下这个关账页只反映 Facturación 的流水，其它渠道不并列展示。
+  fiscalModeEnabled: { type: Boolean, default: false },
 });
 
 const activeTab = ref("close");
@@ -569,12 +575,19 @@ const signedMoney = (value) => {
 };
 
 const scopeSummary = computed(() =>
-  (current.value?.scope_summary || []).map((scope) => ({
-    ...scope,
-    net_sales_usd: Number(scope.net_sales_usd || 0),
-    collected_usd: Number(scope.collected_usd || 0),
-    refunds_usd: Number(scope.refunds_usd || 0),
-  })),
+  (current.value?.scope_summary || [])
+    .filter(
+      (scope) =>
+        !props.fiscalModeEnabled ||
+        scope.key === "fiscal" ||
+        scope.key === "total",
+    )
+    .map((scope) => ({
+      ...scope,
+      net_sales_usd: Number(scope.net_sales_usd || 0),
+      collected_usd: Number(scope.collected_usd || 0),
+      refunds_usd: Number(scope.refunds_usd || 0),
+    })),
 );
 const channelRows = computed(() =>
   CHANNEL_DEFS.map((def) => {

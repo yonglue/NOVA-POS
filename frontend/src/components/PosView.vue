@@ -166,7 +166,7 @@
     <Teleport to="body">
       <div
         v-if="checkoutModalVisible"
-        class="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+        class="erp-modal-overlay fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
         @click.self="closeCheckoutPanel"
       >
         <div
@@ -680,6 +680,10 @@ import { playScanFeedback } from "../utils/scanFeedback";
 import PosCartTable from "./pos/PosCartTable.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
+import {
+  startPrintAgentMonitor,
+  stopPrintAgentMonitor,
+} from "../composables/usePrintAgent";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
 import PosPriceApprovalModal from "./pos/PosPriceApprovalModal.vue";
@@ -846,9 +850,18 @@ const markModalClosed = () => {
   lastModalCloseAt = Date.now();
 };
 // 捕获阶段先记下"按下 ESC 的那一刻是否有弹窗"，避免 Radix 先卸载弹窗导致误判
+// 任何自建遮罩弹窗（含收款面板）打开时，全局快捷键都必须让位，
+// 只保留弹窗内部的按键与 ESC 关闭。
+const anyOverlayOpen = () =>
+  Boolean(
+    document.querySelector(
+      ".erp-modal-content, .erp-modal-overlay, [data-erp-overlay='1']",
+    ),
+  );
+
 const captureEscState = (e) => {
   if (e.key === "Escape") {
-    modalOpenAtEsc = !!document.querySelector(".erp-modal-content");
+    modalOpenAtEsc = hasBlockingPosModal() || anyOverlayOpen();
   }
 };
 
@@ -879,7 +892,8 @@ const applyMultiplierQuantity = (index) => {
   itemInputQuantities.value[index] = String(item.quantity);
 };
 
-const primaryCurrency = ref("USD");
+// 收款面板默认用玻利瓦尔展示（委内瑞拉现场主币种）。
+const primaryCurrency = ref("BS");
 const toggleMainCurrency = () => {
   primaryCurrency.value = primaryCurrency.value === "USD" ? "BS" : "USD";
 };
@@ -2998,7 +3012,7 @@ const handleGlobalKeydown = (e) => {
       deskSearchQuery.value = "";
       handled = true;
     } else if (
-      !document.querySelector(".erp-modal-content") &&
+      !anyOverlayOpen() &&
       !modalOpenAtEsc &&
       !wholesaleVisible.value &&
       Date.now() - lastModalCloseAt > 300
@@ -3036,8 +3050,9 @@ const handleGlobalKeydown = (e) => {
   }
 
   const isPaymentShortcut = e.altKey && ["1", "2", "3", "4"].includes(e.key);
-  // 弹窗打开时只响应 ESC，避免在选客户/历史等弹窗里误触其它操作。
-  if (document.querySelector(".erp-modal-content") && e.key !== "Escape") {
+  // 弹窗打开时只响应 ESC，弹窗内的其它按键由弹窗自己处理，
+  // 避免在收款/选客户/历史等弹窗里误触后台快捷键。
+  if ((hasBlockingPosModal() || anyOverlayOpen()) && e.key !== "Escape") {
     return;
   }
   // 在输入框里只放行 ESC、/、F 功能键和 Alt+数字，避免打字时触发系统操作。
@@ -3148,6 +3163,8 @@ const handleGlobalKeydown = (e) => {
 };
 
 onMounted(() => {
+  // 登录进来就探测一次打印代理，换账号后状态灯也能反映真实连接。
+  startPrintAgentMonitor();
   window.addEventListener("keydown", handleScannerKeydown, true);
   window.addEventListener("erp:fiscal-pending-changed", fetchFiscalPendingCount);
   window.addEventListener("keydown", handleGlobalKeydown);
@@ -3172,6 +3189,7 @@ watch(isMayor, (mayor) => {
 });
 
 onUnmounted(() => {
+  stopPrintAgentMonitor();
   window.removeEventListener("keydown", handleScannerKeydown, true);
   window.removeEventListener("erp:fiscal-pending-changed", fetchFiscalPendingCount);
   window.removeEventListener("keydown", handleGlobalKeydown);
