@@ -15,6 +15,12 @@ async function login(page) {
 
 test('收款按手改的分配冲抵，多收当场退现', async ({ page, request }) => {
   await login(page)
+  const repaymentRequests = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/clients/repay')) {
+      repaymentRequests.push(request.postDataJSON())
+    }
+  })
   const token = await page.evaluate(() => sessionStorage.getItem('tostiyk_token'))
   const headers = { Authorization: `Bearer ${token}` }
   const name = `CLIENTE ASIGNACION ${Date.now()}`
@@ -68,6 +74,7 @@ test('收款按手改的分配冲抵，多收当场退现', async ({ page, reque
 
   await page.getByTestId('btn-repay-submit').dispatchEvent('click')
   await expect(page.getByText(/Cobro exitoso/)).toBeVisible({ timeout: 10000 })
+  expect(repaymentRequests[0].payment_method).toBe('CASH_USD')
 
   const statement = await request.get(
     `${API_BASE}/api/clients/${clientId}/statement-data`,
@@ -79,4 +86,15 @@ test('收款按手改的分配冲抵，多收当场退现', async ({ page, reque
   expect(payment).toBeTruthy()
   expect(payment.amount_usd).toBeCloseTo(200, 2)
   expect(payment.balance_change_usd).toBeCloseTo(-97, 2)
+
+  await page.getByTestId('btn-open-repay').first().click()
+  await page.getByTestId('btn-toggle-mixed').click()
+  await page.getByRole('button', { name: 'Efectivo Bs.' }).click()
+  await page.getByRole('option', { name: 'Efectivo USD' }).click()
+  await page.getByTestId('input-repay-split-0').fill('57')
+  await page.getByTestId('btn-repay-submit').click()
+  await expect.poll(() => repaymentRequests.length).toBe(2)
+  expect(repaymentRequests[1].splits[0].method).toBe(
+    repaymentRequests[0].payment_method,
+  )
 })

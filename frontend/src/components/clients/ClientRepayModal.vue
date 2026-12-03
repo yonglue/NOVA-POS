@@ -344,26 +344,42 @@ const currencyItems = [
   { value: "BS", label: "Bs." },
 ];
 
-const paymentMethods = computed(() => [
-  { value: "Cash_USD", label: localize("Efectivo USD") },
-  { value: "Cash_BS", label: localize("Efectivo Bs.") },
-  { value: "Pago_Movil", label: localize("Pago Móvil") },
-  { value: "Card_POS", label: localize("Punto de Venta") },
-  { value: "Bank_Transfer", label: localize("Transferencia") },
-  { value: "Zelle", label: "Zelle" },
-]);
+const CHANNELS = [
+  { value: "CASH_USD", label: "Efectivo USD", currency: "USD" },
+  { value: "CASH_BS", label: "Efectivo Bs.", currency: "BS" },
+  { value: "PAGO_MOVIL", label: "Pago Móvil", currency: "BS" },
+  { value: "CARD_POS", label: "Punto de Venta", currency: "BS" },
+  {
+    value: "TRANSFER_BS",
+    label: "Transferencia Bs.",
+    singleLabel: "Transferencia",
+    currency: "BS",
+  },
+  { value: "ZELLE", label: "Zelle", currency: "USD" },
+];
 
-// 混合支付的每一行：方法与 POS 渠道同名，日结才能按渠道入箱。
-const mixedMethods = computed(() => [
-  { value: "CASH_BS", label: localize("Efectivo Bs.") },
-  { value: "CASH_USD", label: localize("Efectivo USD") },
-  { value: "PAGO_MOVIL", label: localize("Pago Móvil") },
-  { value: "CARD_POS", label: localize("Punto de Venta") },
-  { value: "TRANSFER_BS", label: localize("Transferencia Bs.") },
-  { value: "ZELLE", label: "Zelle" },
-]);
-const BS_METHODS = ["CASH_BS", "PAGO_MOVIL", "CARD_POS", "TRANSFER_BS"];
-const isBsMethod = (method) => BS_METHODS.includes(String(method || "").toUpperCase());
+const normalizeChannel = (method) => {
+  const value = String(method || "").trim().toUpperCase();
+  return value === "BANK_TRANSFER" ? "TRANSFER_BS" : value;
+};
+
+const paymentMethods = computed(() =>
+  CHANNELS.map((channel) => ({
+    value: normalizeChannel(channel.value),
+    label: localize(channel.singleLabel || channel.label),
+  })),
+);
+const mixedMethods = computed(() =>
+  CHANNELS.map((channel) => ({
+    value: normalizeChannel(channel.value),
+    label: localize(channel.label),
+  })),
+);
+const isBsMethod = (method) =>
+  CHANNELS.some(
+    (channel) =>
+      channel.value === normalizeChannel(method) && channel.currency === "BS",
+  );
 
 let rowSeq = 0;
 const newRow = (method, amount = 0) => ({
@@ -376,7 +392,7 @@ const form = ref({
   mode: "single",
   amount_paid: 0,
   currency: "BS",
-  payment_method: "Cash_BS",
+  payment_method: "CASH_BS",
   reference_no: "",
   notes: "",
   bcv_rate: 0,
@@ -567,7 +583,7 @@ const toggleMixed = () => {
     form.value.mode = "single";
     form.value.currency = "USD";
     form.value.amount_paid = Math.round(baseUsd * 100) / 100;
-    form.value.payment_method = "Cash_USD";
+    form.value.payment_method = "CASH_USD";
   }
 };
 
@@ -592,8 +608,8 @@ const setCurrency = (currency) => {
   }
   form.value.currency = currency;
   const method = form.value.payment_method;
-  if (method === "Cash_USD" || method === "Cash_BS") {
-    form.value.payment_method = currency === "BS" ? "Cash_BS" : "Cash_USD";
+  if (method === "CASH_USD" || method === "CASH_BS") {
+    form.value.payment_method = currency === "BS" ? "CASH_BS" : "CASH_USD";
   }
 };
 
@@ -624,7 +640,7 @@ watch(
       mode: "single",
       amount_paid: useBs ? Math.round(baseUsd * rate * 100) / 100 : baseUsd,
       currency: useBs ? "BS" : "USD",
-      payment_method: useBs ? "Cash_BS" : "Cash_USD",
+      payment_method: useBs ? "CASH_BS" : "CASH_USD",
       reference_no: "",
       notes: "",
       bcv_rate: rate,
@@ -659,7 +675,7 @@ const submit = () => {
     const splits = form.value.rows
       .filter((row) => Number(row.amount) > 0)
       .map((row) => ({
-        method: row.method,
+        method: normalizeChannel(row.method),
         amount: Number(row.amount),
         currency: isBsMethod(row.method) ? "BS" : "USD",
       }));
@@ -685,7 +701,7 @@ const submit = () => {
     }
     payload.amount_paid = form.value.amount_paid;
     payload.currency = form.value.currency;
-    payload.payment_method = form.value.payment_method;
+    payload.payment_method = normalizeChannel(form.value.payment_method);
   }
 
   emit("submit", payload);
