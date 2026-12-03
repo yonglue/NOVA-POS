@@ -123,6 +123,7 @@
 | GET | `/api/clients/{id}/statement` | 对账单 PDF |
 | GET | `/api/clients/{id}/statement-data` | 对账单数据 |
 | GET | `/api/clients/{id}/aging` | 客户账龄 |
+| GET | `/api/clients/movements` | 跨客户应收流水（开票赊账 / 下单已付 / 客户还款 / 退货冲欠）；支持客户名、编号、电话、单号、收款号模糊搜索，搜单号会带出冲过该单的还款；支持 `start`/`end`/`method`/`operator`；需 `clients:view` |
 | GET | `/api/finance/aging-summary` | 应收/应付账龄汇总 |
 
 ## 报价

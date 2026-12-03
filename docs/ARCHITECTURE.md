@@ -100,6 +100,14 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 POS 顶部 `Vencidos (N)` → `PosReceivablesModal`：按客户聚合逾期金额、最长逾期天数、最早到期、电话、额度，可展开订单明细并 WhatsApp 催款。
 
+### 收款与翻账
+
+- 客户页（`ClientsView`）三个页签：`Clientes` 档案、`Saldos` 欠款客户 + 账龄、`Cobros` 跨客户收款流水（内嵌 `ReceivablesView`）。侧栏不再单独挂 `Cobros` 入口，旧 `activeTab=receivables` 仍可打开独立页以兼容跳转。
+- 翻账接口 `GET /api/clients/movements`：四类流水——开票赊账、下单已付、客户还款、退货冲欠；按客户 / 单号 / 收款号 / 日期 / 方式 / 经手人筛，搜单号时一并带出冲过该单的还款。
+- 欠款只认 USD；Bs. 收款按收款当场手输汇率折美元并留痕，不用历史汇率回算。
+- 收款弹窗（`ClientRepayModal`）支持分配预览、逐行手改冲哪张单、多收当场退现；还款必须绑定 OPEN 班次。
+- 对账不一致（`client.debt` 与订单派生余额不符）时前端当场暴露，不静默取其一。
+
 ### 赊账状态
 
 一张单只有 `payment_status` 一个真相：`PAID / PARTIAL / UNPAID`；逾期由 `due_date` + 余额推导，不额外落库状态。结账面板固定 `A cobrar / Recibido / A crédito`，挂账时展示客户额度与到期日；有挂账额按钮为 `Confirmar y Fiar`。

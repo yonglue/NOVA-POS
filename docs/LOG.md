@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-02
+最后核对：2026-12-03
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -8,6 +8,21 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-03（界面西语全量校准与客户页合并）
+- **西语（es-VE）口径**：`phrasebook.js` 392 条句首大小写归一（`Detalle de productos`、`Ganancia bruta`）、16 条 `tuteo` 改 `usted`（`Escanee` / `Indique` / `Suba` / `Complete`），筛选用 `cajero` 而非 `operador`，`conteo` 替代 `contado`；`Superadministrador` 显示改 `Super usuario` 解决顶栏截断。
+- **本地化缺陷**：报表成本加成率与 `pct()` 改走 `formatPercent`（西语 `0,0%`）；报表更新时间、审计时间、收银关账时间改按语言 `toLocale*` 显示，审计时间列拆日期 + 时分两行；收银关账与 POS 班次右栏改裸数字，去掉重复 `Bs.`；`TrendChart` y 轴刻度走 `formatNumber`。
+- **金额输入**：`money.js` 抽出 `parseMoneyInput()`（兼容 `1,5` / `1.234,56` / `1,234.56`），POS 收款、POS 班次实点、收银关账实点三处输入改 `type="text"` + 该解析器，占位符随语言显示 `0,00` / `0.00`。
+- **功能修复**：顶栏角色徽标恒显示「员工」（取 ref 未取 `value`）；开税控模式后 POS Detal 历史被「只留税控单」过滤成整屏空白、内部单无法补打，税控过滤改为独立开关 `onlyFiscalDocuments`；库存单位徽标按语言显示（单位/箱/打…），库存分类与品牌筛选下拉加宽避免截断。
+- **审计**：`AuditLogsView` 动作字典 37 → 82 条，补齐班次、薪资、备份、采购、作废/冲红等码值，时间列与筛选宽度修正。
+- **客户页合并**：收款流水并入客户页，三个页签 `Clientes` / `Saldos` / `Cobros`（原欠款页签改名 `Saldos` 消歧），侧栏移除独立 `Cobros` 入口；`Cobros` 数据来自 `GET /api/clients/movements`。
+- **验证**：`npm run build`、`npm run ui:check` 通过；E2E `app-smoke`、`client-receivables`、`client-repay-allocation`、`parts-edit`、`procurement-receive`、`financial-pl`、`pos-barcode-scan`、`pos-igtf`、`pos-quote` 全部通过；中文 13 页 / 西语 14 页截图逐页核对。
+
+## 2026-12-03（AR 收款四步重构）
+- `c0b4b2e` 全局应收流水查询页与 `GET /api/clients/movements`：跨客户查开票赊账 / 下单已付 / 客户还款 / 退货冲欠，支持客户、单号、日期、方式、经手人筛选，搜单号带出冲过该单的还款。
+- `6009a9f` / `a8e29ff` 客户详情改为左右布局 `ClientWorkspace`，对账单与欠款、收款在同一页完成。
+- `af69096` 欠款与流水对不上时当场暴露，不再静默吞差异。
+- 收款弹窗支持分配预览、逐行手改、多收当场退现；还款绑定班次，去掉 `shift_id IS NULL` 兜底。
 
 ## 2026-12-02（商品表单与客户 UI 收口）
 - **商品表单**：`06f6b02` 将可见字段改为 `Código de barras / Descripción / Marca / Departamento / Nota`（`Nota` 随后在 `1f34d79` 移除），价格改为 `Precio regular / Precio Mayorista 1 / Precio Mayorista 2`，弹窗改 12 栅格；`e2c404a` 仅在 `packaging_qty > 1` 时 POS 显示包装单位。

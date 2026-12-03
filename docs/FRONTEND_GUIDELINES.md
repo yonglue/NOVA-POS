@@ -79,7 +79,11 @@
 
 - 显示时区固定 `America/Caracas`；用 `utils/date.js`
 - 传给后端日期始终 `YYYY-MM-DD`
-- 金额用 `utils/money.js`：`toMoney()` / `fmtUsd()` / `fmtBs()`
+- 金额用 `utils/money.js`：显示 `formatMoney()` / `formatBs()` / `formatBsAmount()` / `formatPercent()` / `formatNumber()` / `formatCompactMoney()`；金额输入解析 `parseMoneyInput()`
+- `formatMoney()` 自带 `$`、`formatBs*()` 自带 `Bs.`，模板里不要再拼符号；表格/标签已声明币种时用 `{ withSymbol: false }` 取裸数字（见收银关账、POS 班次右栏）
+- 金额输入框一律 `type="text"` + `inputmode="decimal"` + `parseMoneyInput()`，不用 `type="number"`（委内瑞拉写法 `1.234,56` 在 number 里打不进去，小数分隔符也跟随系统语言）
+- 百分比走 `formatPercent()`，不要手写 `toFixed(1) + "%"`；西语应为 `0,0%`
+- 时间戳显示按语言 `toLocaleDateString` / `toLocaleTimeString`（`es-VE` / `en-US` / `zh-CN`），不要把后端 ISO 串直接渲染
 - 输入允许 `1+2*3`：`BaseInput` 的 `:allow-calc="true"`
 - 前端中间态保留 4 位小数，提交前截断；后端负责最终 2 位
 - 不要用 `parseFloat` 直接算账；不要手写 `toFixed(2)` 散落各页
@@ -90,6 +94,12 @@
 - 新增硬编码西语：必须在 `locales/phrasebook.js` 增加 zh/en 映射
 - 新增文案不要放 `App.vue` 全局字典，除非全站共用
 - 枚举值、权限码、API 过滤词、数据库字段一律不进 i18n
+- 西语口径按**委内瑞拉**（es-VE），不是通用西语或西班牙用法：用 `cajero`（不是 `operador`）、`conteo`（不是 `contado`）、`pedido`（不是 `orden`）、`stock bajo`（不是 `bajo stock`）
+- 人称统一 `usted`（`Escanee`、`Indique`、`Suba`、`Complete`），不要 `tú` 命令式
+- 句首只大写第一个词：`Detalle de productos`、`Ajustes de cantidad`；SQL 码值、缩写、专名保持原样
+- 组件里直接读 raw `t.xxx`（`translations` 原字典）时**不走** `localize()`，源串本身必须写成地道西语
+- `phrasebook.js` 每条都要三语齐（`zh` + `en`，`es` 仅在需要覆盖 key 时写）；只写 `es` 会让中英文回退成西语
+- 用户可见的动作码不要漏出原始值：新增审计动作要在 `AuditLogsView` 的动作字典里补 zh/en/es
 
 ### 5.1 当前 POS 命名
 
@@ -195,3 +205,4 @@ npm run build      # 必须过
 - 2026-10-XX：UI 主干重构、Token 化
 - 2026-11-18：文档和测试收口
 - 2026-11-21：日期弹层层级与关闭行为修复；`Detal` / `Mayor` 显示命名；首页入口恢复 `Facturación`；新增 `data-erp-floating-layer` 约定；新增 9.1 Detal / Mayor 模式辨识规则（共享摘要、模式徽标、价格标签、切模确认）
+- 2026-12-03：客户页合并收款流水为三页签（`Clientes` / `Saldos` / `Cobros`），侧栏移除独立 `Cobros` 入口；§4 改写金额/日期规范（`format*` 系列、`parseMoneyInput`、禁止 `type=number` 收金额）；§5 补 es-VE 用词、`usted` 口径与句首小写规则
