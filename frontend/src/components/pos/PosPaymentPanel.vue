@@ -10,7 +10,7 @@ import {
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
-import { formatMoney, formatNumber, toMoney } from "../../utils/money";
+import { formatBs, formatMoney, formatNumber, toMoney } from "../../utils/money";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -522,14 +522,40 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
       </section>
     </div>
 
-    <!-- 底部确认 -->
-    <div class="shrink-0 border-t border-line bg-surface-raised px-6 py-4">
+    <!-- 底部确认：金额详情占主位，按钮收窄 -->
+    <div class="flex shrink-0 items-center justify-between gap-4 border-t border-line bg-surface-raised px-6 py-3">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span class="text-sm font-black uppercase tracking-wide text-muted">{{ $tv("Total") }}</span>
+          <span class="whitespace-nowrap font-mono text-[19px] font-black leading-none text-primary">
+            {{ formatBs(totalUsd, bcvRate) }}
+          </span>
+          <span class="whitespace-nowrap font-mono text-sm font-bold text-muted">
+            $ {{ formatMoney(totalUsd, { withSymbol: false }) }}
+          </span>
+        </div>
+        <div class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm font-bold">
+          <span class="text-muted">
+            {{ $tv("Recibido") }}
+            <span class="font-mono text-primary">{{ formatBs(totalPaidUsd, bcvRate) }}</span>
+            <span class="font-mono text-[11px] text-muted">/ $ {{ formatMoney(totalPaidUsd, { withSymbol: false }) }}</span>
+          </span>
+          <span v-if="balanceRemaining > 0" class="text-warning">
+            {{ $tv("Falta") }}
+            <span class="font-mono">{{ formatBs(balanceRemaining, bcvRate) }}</span>
+          </span>
+          <span v-else-if="balanceRemaining < 0" class="text-success">
+            {{ $tv("Vuelto") }}
+            <span class="font-mono">{{ formatBs(Math.abs(balanceRemaining), bcvRate) }}</span>
+          </span>
+        </div>
+      </div>
       <AppButton
         data-testid="pos-checkout-btn"
         variant="success"
-        size="xl"
+        size="lg"
         write-action
-        block
+        class="shrink-0 min-w-[220px]"
         :loading="isProcessingCheckout"
         :disabled="!canCheckout"
         @click="handleCheckout"

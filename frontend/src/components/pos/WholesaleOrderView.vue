@@ -739,18 +739,38 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
               </p>
             </div>
           </div>
-          <div class="flex justify-end gap-2 border-t border-line px-4 py-3">
-            <button type="button" class="rounded-lg border border-line px-3 py-2 text-sm font-bold text-secondary" @click="payVisible = false">
-              {{ $tv('Cancelar') }}
-            </button>
-            <button
-              type="button"
-              class="rounded-lg bg-accent px-4 py-2 text-sm font-black text-white disabled:opacity-50"
-              :disabled="submitting || !payValid"
-              @click="confirmPayment"
-            >
-              {{ submitting ? $tv('Procesando…') : $tv('Facturar') }}
-            </button>
+          <div class="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-baseline gap-x-2">
+                <span class="text-xs font-black uppercase tracking-wide text-muted">{{ $tv('Total') }}</span>
+                <span class="whitespace-nowrap font-mono text-base font-black text-primary">Bs {{ formatMoney(payTotalBs) }}</span>
+                <span class="font-mono text-xs font-bold text-muted">$ {{ formatMoney(payTotal) }}</span>
+              </div>
+              <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs font-bold">
+                <span class="text-muted">
+                  {{ $tv('Recibido') }} <span class="font-mono text-primary">Bs {{ formatMoney(paidBs) }}</span>
+                </span>
+                <span v-if="creditUsd > 0" class="text-warning">
+                  {{ $tv('Saldo a crédito') }} <span class="font-mono">Bs {{ formatMoney(creditUsd * payRate) }}</span>
+                </span>
+                <span v-else-if="payChangeUsd > 0" class="text-success">
+                  {{ $tv('Vuelto') }} <span class="font-mono">Bs {{ formatMoney(payChangeUsd * payRate) }}</span>
+                </span>
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              <button type="button" class="rounded-lg border border-line px-3 py-2 text-xs font-bold text-secondary" @click="payVisible = false">
+                {{ $tv('Cancelar') }}
+              </button>
+              <button
+                type="button"
+                class="min-w-[150px] rounded-lg bg-accent px-4 py-2 text-sm font-black text-white disabled:opacity-50"
+                :disabled="submitting || !payValid"
+                @click="confirmPayment"
+              >
+                {{ submitting ? $tv('Procesando…') : $tv('Facturar') }}
+              </button>
+            </div>
           </div>
         </div>
       </div>

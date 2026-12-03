@@ -663,19 +663,36 @@
       <!-- 收款状态底部操作栏 -->
       <div
         v-if="drawerMode === 'repay'"
-        class="absolute bottom-0 inset-x-0 p-4 bg-surface/95 backdrop-blur-md border-t border-line flex items-center justify-end gap-3 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
+        class="absolute bottom-0 inset-x-0 px-4 py-3 bg-surface/95 backdrop-blur-md border-t border-line flex items-center justify-between gap-3 z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
       >
-        <AppButton variant="secondary" size="md" @click="switchToRead">{{ t.common.cancel }}</AppButton>
-        <AppButton
-          variant="primary"
-          size="md"
-          data-testid="btn-repay-submit"
-          write-action
-          :loading="isRepaying"
-          @click="submitRepayment"
-        >
-          {{ tExt.confirmRepay }}
-        </AppButton>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-baseline gap-x-2">
+            <span class="text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv('A cobrar') }}</span>
+            <span class="whitespace-nowrap font-mono text-base font-black text-primary">
+              {{ repayPreview.primary }}
+            </span>
+            <span class="font-mono text-xs font-bold text-muted">{{ repayPreview.secondary }}</span>
+          </div>
+          <div class="mt-0.5 text-xs font-bold text-muted">
+            {{ $tv('Deuda') }}
+            <span class="font-mono text-warning">{{ formatBsAmount((currentClient?.debt || 0) * bcvRate) }}</span>
+            <span class="font-mono text-[11px]"> / $ {{ formatMoney(currentClient?.debt || 0, { withSymbol: false }) }}</span>
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <AppButton variant="secondary" size="sm" @click="switchToRead">{{ t.common.cancel }}</AppButton>
+          <AppButton
+            variant="primary"
+            size="md"
+            class="min-w-[170px]"
+            data-testid="btn-repay-submit"
+            write-action
+            :loading="isRepaying"
+            @click="submitRepayment"
+          >
+            {{ tExt.confirmRepay }}
+          </AppButton>
+        </div>
       </div>
 
     </SideDrawer>
@@ -1322,6 +1339,18 @@ const onDeleteFromDrawer = () => {
   emit("delete-client", currentClient.value);
   closeDrawer();
 };
+
+const repayPreview = computed(() => {
+  const amount = Number(repayForm.value.amount_paid) || 0;
+  const isUsd = repayForm.value.currency === "USD";
+  const rate = Number(bcvRate.value) || 0;
+  const usd = isUsd ? amount : rate > 0 ? amount / rate : 0;
+  const bs = isUsd ? amount * rate : amount;
+  return {
+    primary: formatBsAmount(bs),
+    secondary: `$ ${formatMoney(usd, { withSymbol: false })}`,
+  };
+});
 
 const submitRepayment = async () => {
   if (repayForm.value.amount_paid <= 0) {
