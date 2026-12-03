@@ -4,25 +4,24 @@
   <BaseModal
     :visible="visible"
     :title="$tv('Cobro de Deuda')"
-    size="2xl"
+    size="xl"
     body-class="p-4 sm:p-5"
-    panel-class="max-h-[96vh] min-h-[min(84vh,600px)]"
     @close="$emit('close')"
   >
     <div class="space-y-4">
-      <!-- 欠款 / 折合美元：欠款做成主视觉 -->
+      <!-- 欠款：主视觉，右侧为本次折合美元 -->
       <div
-        class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 rounded-xl border border-line bg-surface-raised px-5 py-4"
+        class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 rounded-xl border border-line bg-surface-raised px-5 py-4"
       >
         <div class="min-w-0">
           <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">
             {{ $tv('Deuda') }}
           </div>
           <div class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span class="font-mono text-4xl font-extrabold leading-none text-danger">
+            <span class="font-mono text-4xl font-extrabold leading-none tabular-nums text-danger">
               {{ formatMoney(client?.debt) }}
             </span>
-            <span class="text-xs font-medium text-muted">
+            <span class="text-xs font-medium tabular-nums text-muted">
               (≈ {{ formatBsAmount((client?.debt || 0) * Number(bcvRate || 0)) }})
             </span>
           </div>
@@ -31,73 +30,65 @@
           <div class="text-[11px] font-semibold uppercase tracking-wide text-accent">
             {{ $tv('Equivalente USD') }}
           </div>
-          <div class="mt-1 font-mono text-2xl font-bold leading-none text-accent">
+          <div class="mt-1 font-mono text-2xl font-bold leading-none tabular-nums text-accent">
             {{ formatMoney(preview.usd) }}
           </div>
         </div>
       </div>
 
-      <!-- 左：金额与汇率；右：收款信息 -->
-      <div class="grid gap-x-8 gap-y-5 lg:grid-cols-2">
-        <div class="space-y-5">
-          <div>
-            <div class="mb-1 flex h-9 items-center gap-3">
-              <label class="text-xs font-semibold text-muted">{{ $tv('Monto a Cobrar') }}</label>
-              <div class="shrink-0 rounded-lg bg-surface-muted p-0.5">
-                <AppSegmented
-                  :model-value="form.currency"
-                  :items="currencyItems"
-                  @update:model-value="setCurrency"
-                />
-              </div>
-            </div>
-            <input
-              data-testid="input-repay-amount"
-              v-model.number="form.amount_paid"
-              type="number"
-              step="0.01"
-              min="0"
-              class="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-lg font-bold font-mono text-primary outline-none transition-colors focus:border-accent focus:ring-0"
+      <!-- 金额与汇率 -->
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="min-w-0">
+          <div class="mb-1.5 flex h-8 items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-secondary">{{ $tv('Monto a Cobrar') }}</span>
+            <AppSegmented
+              :model-value="form.currency"
+              :items="currencyItems"
+              @update:model-value="setCurrency"
             />
           </div>
-
-          <div v-if="form.currency === 'BS'">
-            <div class="mb-1 flex h-9 items-center justify-between gap-2">
-              <label class="text-xs font-semibold text-muted">{{ $tv('Tasa aplicada (Bs / USD)') }}</label>
-              <span class="shrink-0 text-[11px] text-muted">
-                {{ $tv('BCV hoy') }}
-                <span class="font-mono">{{ formatRate(bcvRate) }}</span>
-              </span>
-            </div>
-            <input
-              data-testid="input-repay-rate"
-              v-model.number="form.bcv_rate"
-              type="number"
-              step="0.01"
-              min="0"
-              class="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-lg font-bold font-mono text-primary outline-none transition-colors focus:border-accent focus:ring-0"
-              @change="onRateChange"
-            />
-          </div>
-
+          <BaseInput
+            v-model.number="form.amount_paid"
+            type="number"
+            step="0.01"
+            min="0"
+            data-testid="input-repay-amount"
+            class="font-mono !text-lg font-bold tabular-nums"
+            :hint="`≈ ${formatMoney(preview.usd)}`"
+          />
         </div>
 
-        <div class="space-y-4">
-          <BaseSelect v-model="form.payment_method" :label="$tv('Método de Pago')" :options="paymentMethods" />
-          <BaseInput v-model="form.reference_no" :label="$tv('Nro. Referencia')" :placeholder="$tv('Opcional')" />
-          <BaseInput v-model="form.notes" :label="$tv('Notas')" :placeholder="$tv('Opcional')" />
+        <div v-if="form.currency === 'BS'" class="min-w-0">
+          <div class="mb-1.5 flex h-8 items-center">
+            <span class="text-xs font-semibold text-secondary">{{ $tv('Tasa aplicada (Bs / USD)') }}</span>
+          </div>
+          <BaseInput
+            v-model.number="form.bcv_rate"
+            type="number"
+            step="0.01"
+            min="0"
+            data-testid="input-repay-rate"
+            class="font-mono !text-lg font-bold tabular-nums"
+            :hint="`${$tv('BCV hoy')} ${formatRate(bcvRate)}`"
+            @change="onRateChange"
+          />
         </div>
       </div>
 
-      <!-- 收款后余额：整行，与顶部欠款呼应 -->
-      <div
-        class="flex items-center justify-between rounded-xl border border-line bg-surface-raised px-5 py-3.5"
-      >
+      <!-- 收付信息 -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <BaseSelect v-model="form.payment_method" :label="$tv('Método de Pago')" :options="paymentMethods" />
+        <BaseInput v-model="form.reference_no" :label="$tv('Nro. Referencia')" :placeholder="$tv('Opcional')" />
+        <BaseInput v-model="form.notes" :label="$tv('Notas')" :placeholder="$tv('Opcional')" />
+      </div>
+
+      <!-- 收款后余额 -->
+      <div class="flex items-center justify-between rounded-lg border border-line bg-surface-raised px-4 py-3">
         <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">
           {{ $tv('Saldo después del cobro') }}
         </span>
         <span
-          class="font-mono text-xl font-bold"
+          class="font-mono text-lg font-bold tabular-nums"
           :class="preview.remaining > 0.009 ? 'text-primary' : 'text-success'"
         >{{ formatMoney(preview.remaining) }}</span>
       </div>
