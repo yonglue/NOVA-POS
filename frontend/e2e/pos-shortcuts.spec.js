@@ -126,7 +126,10 @@ test('Mayor 也能 F8 挂单，并从 Pendientes 取回', async ({ page }) => {
 
   await page.locator('[data-testid="pos-recall-btn"]').click()
   await expect(page.getByRole('heading', { name: /Ventas pendientes \(\d+\)/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Recuperar' }).first().click()
+  // Mayor 的池子同样是纯键盘：无搜索框、打开即高亮、Enter 取回
+  await expect(page.getByPlaceholder('Buscar N° o cliente…')).toHaveCount(0)
+  await expect(page.locator('[data-active="true"]')).toHaveCount(1)
+  await page.keyboard.press('Enter')
   await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
 })
 
