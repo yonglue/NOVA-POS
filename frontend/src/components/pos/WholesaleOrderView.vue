@@ -11,7 +11,7 @@ import ConfirmDialog from '../ConfirmDialog.vue';
 import { apiFetch } from '../../utils/api';
 import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
-import { formatMoney } from '../../utils/money';
+import { formatMoney, formatBsAmount } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
 import { usePosPrint } from '../../composables/usePosPrint';

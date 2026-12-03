@@ -9,6 +9,12 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（修 Mayor 收款弹层 formatBsAmount 未定义）
+- **现象**：打开 Mayor 收款弹层整块渲染失败，控制台 `TypeError: _ctx.formatBsAmount is not a function`（`WholesaleOrderView.vue:873`）。
+- **原因**：模板里用了 7 处 `formatBsAmount(...)` 显示 Bs 金额，但组件只 `import { formatMoney }`，函数在渲染期解析不到。由 `bcf4a97`（界面文案按委内瑞拉西语全量校准）引入，一直没被测到，因为用例从未打开过 Mayor 收款层。
+- **修复**：补 `formatBsAmount` 导入。
+- **测试**：临时探针打开 Mayor 收款层，控制台零错误、Bs/USD 双币金额正常；`pos-shortcuts` 20 条 + `pos-quote` 2 条 + `ui:check` 通过。
+
 ## 2026-12-03（挂单池去掉搜索，改纯键盘选单）
 - **去掉搜索框**：池子只装当天现场那几张，搜索属于多余一层，还会抢焦点让键盘更绕；`filterBySmartSearch` 与相关空态一并移除。
 - **键盘选单**：打开即高亮第一张，`↑ / ↓` 移动（自动滚动到可见），`Enter` 取回，`Supr` 丢弃，`Esc` 关闭；鼠标点行只改高亮，双击取回，右侧按钮保持不变。
