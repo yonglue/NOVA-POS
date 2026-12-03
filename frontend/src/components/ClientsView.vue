@@ -107,7 +107,7 @@
       class="flex flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs"
     >
       <BaseTable
-        class="flex-1 rounded-none border-0 shadow-none"
+        embedded
         :columns="activeSection === 'cobros' ? cobroColumns : clientColumns"
         :data="paginatedClients"
         :selectable="activeSection === 'clients'"
@@ -120,14 +120,14 @@
         :sort-order="sortOrder"
         :is-row-active="(c) => detailVisible && currentClient?.id === c.id"
         @row-click="openDetail"
-        min-width="min-w-full table-fixed"
+        min-width="min-w-[900px]"
         @sort="({ key, order }) => { sortKey = key; sortOrder = order; }"
       >
         <template #cell-client_code="{ row: c }">{{ c.client_code || '-' }}</template>
 
         <template #cell-name="{ row: c }">
           <div class="flex min-w-0 items-center gap-2">
-            <div class="truncate font-bold text-primary" :title="c.store_name || c.name">
+            <div class="min-w-0 break-words font-bold text-primary" :title="c.store_name || c.name">
               {{ c.store_name || c.name }}
             </div>
             <span
@@ -135,7 +135,7 @@
               :class="c.client_type === 'Mayorista' ? 'bg-wholesale-soft text-wholesale' : 'bg-surface-muted text-secondary'"
             >{{ getClientTypeLabel(c.client_type) }}</span>
           </div>
-          <div v-if="c.store_name" class="mt-0.5 truncate text-xs text-muted" :title="c.name">
+          <div v-if="c.store_name" class="mt-0.5 break-words text-xs text-muted" :title="c.name">
             {{ c.name }}
           </div>
         </template>
@@ -482,13 +482,13 @@ const paginatedClients = computed(() => {
 });
 
 const clientColumns = [
+  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[24%]", cellClass: "px-3", sortable: true },
   { key: "client_code", label: proxy.$tv("Código"), headerClass: "px-3 w-[8%]", cellClass: "px-3 font-mono text-xs text-secondary truncate", sortable: true },
-  { key: "name", label: proxy.$tv("Cliente"), headerClass: "px-3 w-[20%]", cellClass: "px-3", sortable: true },
-  { key: "address", label: proxy.$tv("Dirección"), headerClass: "px-3 w-[25%]", cellClass: "px-3 text-xs text-secondary truncate", sortable: true },
+  { key: "address", label: proxy.$tv("Dirección"), headerClass: "px-3 w-[22%]", cellClass: "px-3 text-xs text-secondary truncate", sortable: true },
   { key: "rif", label: "RIF", headerClass: "px-3 w-[12%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
-  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[13%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
-  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[13%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
-  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[9%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
+  { key: "phone", label: proxy.$tv("Teléfono"), headerClass: "px-3 w-[12%]", cellClass: "px-3 font-mono text-xs text-secondary truncate" },
+  { key: "debt", label: proxy.$tv("Deuda"), headerClass: "px-3 w-[12%] text-right", cellClass: "px-3 text-right whitespace-nowrap", sortable: true },
+  { key: "action", label: proxy.$tv("Acción"), headerClass: "px-3 w-[10%] text-center", cellClass: "px-3 text-center whitespace-nowrap" },
 ];
 
 const cobroColumns = [
