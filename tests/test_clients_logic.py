@@ -125,3 +125,81 @@ def test_client_repay_target_order_overrides_fifo(concurrent_client, concurrent_
         # 客户欠款正确扣减
         c_db = session.exec(select(Client).where(Client.name == "TARGET")).first()
         assert abs(c_db.debt - 50.0) < 0.01
+
+
+def test_repayment_mixed_splits_round_total_once():
+    """混合支付与 POS 同口径：各渠道精确累加，最后整单只舍入一次。"""
+    from app.schemas import ClientPaymentPayload, PaymentSplitItem
+    from app.services.client_repayment import calculate_amount_usd_eq
+
+    payload = ClientPaymentPayload(
+        client_name="ROUND",
+        splits=[
+            PaymentSplitItem(method="CASH_BS", amount=1.0),
+            PaymentSplitItem(method="CASH_BS", amount=1.0),
+        ],
+    )
+    assert calculate_amount_usd_eq(payload, Decimal("3")) == Decimal("0.67")
+
+
+def test_client_repay_rejects_unavailable_rate(concurrent_client, monkeypatch):
+    """汇率不可用时不能按 0 记账：必须和 POS 一样拒绝。"""
+    monkeypatch.setattr(
+        "app.services.fx.get_effective_rate",
+        lambda: SimpleNamespace(rate=Decimal("0"), stale=True),
+    )
+    concurrent_client.post("/api/clients", json={"name": "RATE0"})
+    res = concurrent_client.post(
+        "/api/clients/repay",
+        json={"client_name": "RATE0", "amount_paid": 10.0, "currency": "USD"},
+    )
+    assert res.status_code == 400, res.text
+
+
+def test_client_repay_rejects_stale_rate(concurrent_client, monkeypatch):
+    """汇率过期（>72h）时拒绝，避免按旧汇率记一笔收款。"""
+    monkeypatch.setattr(
+        "app.services.fx.get_effective_rate",
+        lambda: SimpleNamespace(rate=Decimal("100"), stale=True),
+    )
+    concurrent_client.post("/api/clients", json={"name": "STALE"})
+    res = concurrent_client.post(
+        "/api/clients/repay",
+        json={"client_name": "STALE", "amount_paid": 10.0, "currency": "BS"},
+    )
+    assert res.status_code == 400, res.text
+
+
+def test_client_repay_prefers_client_id_over_name(concurrent_client, concurrent_engine, monkeypatch):
+    """同名客户必须按 ID 核销，不能打到第一条同名记录上。"""
+    monkeypatch.setattr(
+        "app.services.fx.get_effective_rate",
+        lambda: SimpleNamespace(rate=Decimal("100"), stale=False),
+    )
+
+    with Session(concurrent_engine) as session:
+        first = Client(name="DUPLICADO", debt=10.0)
+        second = Client(name="DUPLICADO", debt=10.0)
+        session.add_all([first, second])
+        session.commit()
+        session.refresh(first)
+        session.refresh(second)
+        first_id = first.id
+        second_id = second.id
+
+    res = concurrent_client.post(
+        "/api/clients/repay",
+        json={
+            "client_id": second_id,
+            "client_name": "DUPLICADO",
+            "amount_paid": 5.0,
+            "currency": "USD",
+        },
+    )
+    assert res.status_code == 200, res.text
+
+    with Session(concurrent_engine) as session:
+        first_db = session.get(Client, first_id)
+        second_db = session.get(Client, second_id)
+        assert abs(first_db.debt - 10.0) < 0.01
+        assert abs(second_db.debt - 5.0) < 0.01

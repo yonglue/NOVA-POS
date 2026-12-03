@@ -682,6 +682,7 @@ import { playScanFeedback } from "../utils/scanFeedback";
 import PosCartTable from "./pos/PosCartTable.vue";
 import PosScanBar from "./pos/PosScanBar.vue";
 import { usePosPrint } from "../composables/usePosPrint";
+import { useInventory } from "../composables/useInventory";
 import {
   startPrintAgentMonitor,
   stopPrintAgentMonitor,
@@ -696,6 +697,7 @@ import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
 import PosShiftModal from "./pos/PosShiftModal.vue";
 
 const { t } = useI18n();
+const { fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const canApproveBelowCost = computed(() => hasPermission("pos:discount"));
 const canHoldOrders = computed(() => hasPermission("pos:hold"));
@@ -2345,10 +2347,17 @@ const processReturnOrder = async (approvalPin = null) => {
   }
 };
 
-const openCheckoutPanel = () => {
+const openCheckoutPanel = async () => {
   if (props.cartItems.length === 0) {
     showToast(localize("El carrito está vacío. Agregue productos para cobrar."), "error");
     return;
+  }
+  // 打开收款前先拉一次权威汇率：机器常整天不关，props 里的 rate 可能是昨天的。
+  try {
+    await fetchBcvRate();
+    await nextTick();
+  } catch (e) {
+    // 拉取失败不阻断，沿用现有快照，下面 rateReady 会拦住不可用汇率。
   }
   if (!rateReady.value) {
     showToast(

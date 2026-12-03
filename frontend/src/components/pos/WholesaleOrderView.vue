@@ -367,21 +367,29 @@ const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 // Mayor 允许当场收款，余额才挂账；没有收款入口时大额单会被信用额度直接挡住。
 const payVisible = ref(false);
 const paySplit = ref({ cashUsd: 0, cashBs: 0, pagoMovil: 0, cardPos: 0 });
-const payRate = computed(() => Number(props.bcvRate) || 1);
+const payRate = computed(() => Number(props.bcvRate) || 0);
 const payTotal = computed(() => Math.round(Number(totalUsd.value || 0) * 100) / 100);
 const payTotalBs = computed(() => Math.round(payTotal.value * payRate.value * 100) / 100);
 const paidBs = computed(() => Math.round(paidUsd.value * payRate.value * 100) / 100);
 const paidUsd = computed(() => {
   const s = paySplit.value;
-  const rate = payRate.value || 1;
+  const rate = payRate.value;
   const bs = (Number(s.cashBs) || 0) + (Number(s.pagoMovil) || 0) + (Number(s.cardPos) || 0);
+  // 汇率未就绪时不能拿 1 冒充；Bs 渠道一律视为 0，由支付校验拦住。
+  if (rate <= 0) {
+    return Math.round((Number(s.cashUsd) || 0) * 100) / 100;
+  }
   return Math.round(((Number(s.cashUsd) || 0) + bs / rate) * 100) / 100;
 });
 const creditUsd = computed(() => Math.max(0, Math.round((payTotal.value - paidUsd.value) * 100) / 100));
 const payChangeUsd = computed(() => Math.max(0, Math.round((paidUsd.value - payTotal.value) * 100) / 100));
-const cashCoverUsd = computed(() =>
-  Math.round(((Number(paySplit.value.cashUsd) || 0) + (Number(paySplit.value.cashBs) || 0) / payRate.value) * 100) / 100,
-);
+const cashCoverUsd = computed(() => {
+  const rate = payRate.value;
+  const cashBs = Number(paySplit.value.cashBs) || 0;
+  return Math.round(
+    ((Number(paySplit.value.cashUsd) || 0) + (rate > 0 ? cashBs / rate : 0)) * 100,
+  ) / 100;
+});
 const payValid = computed(() => payChangeUsd.value <= cashCoverUsd.value + 0.009);
 const openPayment = () => {
   payVisible.value = true;
@@ -483,6 +491,10 @@ const submit = () => {
 
 const confirmPayment = () => {
   if (submitting.value) return;
+  if (!(payRate.value > 0)) {
+    notify('La tasa BCV no está disponible. Actualice antes de cobrar.');
+    return;
+  }
   if (!payValid.value) {
     notify('El vuelto solo puede salir del efectivo.');
     return;

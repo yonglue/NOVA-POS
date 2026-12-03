@@ -192,3 +192,38 @@
 ### 状态
 - 前端 `npm run build` 每次通过；代码已推送 `origin/main`（最新 `c85879b`）。
 - **安装包未重打**（用户此前明确「暂时不重新打」）；本文件六个条目需随下一次 `TOSERP_Setup` 出包。
+
+---
+
+## 七、2026-12-02 收款功能专项体检（已推送 `main`）
+
+体检范围：POS 收款（Detal/Mayor/税控 Facturación）、客户欠款还款、退款、日结现金口径。基线 678 passed / 4 skipped、build 通过；体检后用 4 个新测试锁住修复项，现 **682 passed, 4 skipped**。
+
+### 已在本轮修复（A–E）
+
+| # | 问题 | 修复 |
+|---|------|------|
+| A | 客户「收款」抽屉默认币种 Bs，但预填金额是 USD 欠款数字（欠 $100 → 显示 100 Bs，直接确认只还 $2.74） | `ClientsView.vue::switchToRepay` 按当前 rate 换算成 Bs；rate 不可用时回落 USD 币种与 USD 金额 |
+| B | 还款币种切换只改标签、不换算金额（USD 100 切 Bs 就变 100 Bs） | 新增 `setRepayCurrency()`：切换时按 rate 双向换算，并同步 Cash_USD/Cash_BS 方式 |
+| C | 客户还款不校验汇率：rate=0 时 Bs 还款除零 500；stale（>72h）按过期汇率入账 | `app/routers/clients.py` 与 POS 同口径：`rate<=0 || stale` → 400 `FX_RATE_UNAVAILABLE`；`amount_usd_eq<=0` → 400 |
+| D | 还款用 `client_name` 匹配，同名客户会核销到第一条 | `submitRepayment` 传 `client_id`（后端 `resolve_client` 本就优先 ID）；新增同名双客户测试 |
+| E | 还款混合支付逐笔四舍五入，和 POS「整单只舍一次」口径不同，差 1 分留尾差 | `client_repayment.calculate_amount_usd_eq` 改为精确累加后整单 `quantize`；新增 `1.00 Bs + 1.00 Bs @ rate 3 = 0.67` 测试 |
+
+### 顺带收紧（F–G）
+
+- **F. 汇率不再长期用旧值**：`App.vue` 登录后每 10 分钟（页面可见时）拉一次 `/api/settings/bcv-rate`；`PosView.openCheckoutPanel` 打开收款前强制刷新一次。避免收银机整天不重开、BCV 调价后仍按昨天汇率算 Bs 应收。
+- **G. Mayor 收款汇率门禁**：`WholesaleOrderView.payRate` 由 `|| 1` 改为 `|| 0`（原写法会把 Bs 按 1:1 折美元），Bs 渠道在 rate=0 时视为 0，`confirmPayment` 直接拦「tasa BCV no disponible」。
+
+### 已记录、未在本轮改（需业务决策或随包处理）
+
+1. **找零固定先扣 USD 现金**：`pos_checkout._normalize_splits_after_change` 先 `cashUsd` 后 `cashBs`。实际店里常用 Bs 给美元单找零 → 日结 USD/Bs 分渠道出现互补偏差（合计金额正确）。需决定"按实际找零币种扣"还是保留现口径。
+2. **还款不绑班次**：未开班时 `shift_id=NULL`，日结按时间窗兜底（`shift_summary` 的 `or_(shift_id==..., is_(None))`），两个收银员同时开班会重复计入。
+3. **部分收款的挂账单开不了税控正单**：`fiscal/service.py::_payment_entries` 差额 > 0.05 抛 `FISCAL_PAYMENT_MISMATCH 409`。若现场"赊销也要开 factura"，需补 crédito 付款分录。
+4. **全额赊销单开票付款方式失真**：splits 全 0 时回落 `payment_method`，`Pago_Mixto` 被映射成 `pago_movil`，发票记成"移动支付"。
+5. **Mayor 单 `payment_method` 恒为 `Pago_Mixto`**：纯现金/纯 Bs/纯赊销都记 Mixto，按支付方式的统计失真（Cierre 用渠道拆分不受影响）。
+6. **税控开票在收款之后**：PP9 超时/掉线时"钱已收、库存已扣、订单 PAID、无发票"，且 `/invoice` 请求无超时。需加超时与"已收款未开票"提示。
+7. IGTF 计税基依赖客户端 `payment_splits`（`payment_method` 与拆分不匹配不校验）；detal ≤0.009 残差会生成 1 分挂账；还款 splits 全 0 可写 0 美元记录；`PosMoneyInput` 对 `1,5` 这类逗号输入会变 NaN；部分退款 IGTF 按税基占比分摊。
+
+### 状态
+- 全量 **682 passed, 4 skipped**；`npm run build` 通过。
+- **安装包未重打**；A–G 需随下一次出包才到客户机。

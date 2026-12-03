@@ -571,7 +571,7 @@
               <AppSegmented
                 :model-value="repayForm.currency"
                 :items="repayCurrencyItems"
-                @update:model-value="repayForm.currency = $event"
+                @update:model-value="setRepayCurrency($event)"
               />
             </div>
           </div>
@@ -586,11 +586,7 @@
               class="text-sm font-bold text-accent dark:text-accent font-mono"
             >
               {{
-                formatMoney(
-                  repayForm.currency === "USD"
-                    ? repayForm.amount_paid || 0
-                    : (repayForm.amount_paid || 0) / bcvRate,
-                )
+                formatMoney(repayPreview.usd)
               }}
             </span>
           </div>
@@ -913,7 +909,7 @@ const emit = defineEmits([
 const { t } = useI18n();
 const { proxy } = getCurrentInstance();
 const { showToast } = useNotifications();
-const { bcvRate } = useInventory();
+const { bcvRate, bcvRateMeta } = useInventory();
 
 const tExt = computed(() => {
   return localize({
@@ -1319,11 +1315,33 @@ const handleStatementClick = (client) => {
   openStatementModal();
 };
 
+/** 切换还款币种时同步换算金额，避免把 USD 数字原样当成 Bs 收。 */
+const setRepayCurrency = (currency) => {
+  if (!currency || repayForm.value.currency === currency) return;
+  const rate = Number(bcvRate.value) || 0;
+  const amount = Number(repayForm.value.amount_paid) || 0;
+  if (rate > 0) {
+    repayForm.value.amount_paid =
+      currency === "BS"
+        ? Math.round(amount * rate * 100) / 100
+        : Math.round((amount / rate) * 100) / 100;
+  }
+  repayForm.value.currency = currency;
+  const method = repayForm.value.payment_method;
+  if (method === "Cash_USD" || method === "Cash_BS") {
+    repayForm.value.payment_method = currency === "BS" ? "Cash_BS" : "Cash_USD";
+  }
+};
+
 const switchToRepay = () => {
+  // 欠款以 USD 记账；默认 Bs 时必须先换算，否则 $100 会被当成 100 Bs 收。
+  const rate = Number(bcvRate.value) || 0;
+  const debt = Number(currentClient.value?.debt) || 0;
+  const useBs = rate > 0 && bcvRateMeta.value?.stale !== true;
   repayForm.value = {
-    amount_paid: currentClient.value?.debt || 0,
-    currency: "BS",
-    payment_method: "Cash_BS",
+    amount_paid: useBs ? Math.round(debt * rate * 100) / 100 : debt,
+    currency: useBs ? "BS" : "USD",
+    payment_method: useBs ? "Cash_BS" : "Cash_USD",
     reference_no: "",
     notes: "",
   };
@@ -1345,8 +1363,9 @@ const repayPreview = computed(() => {
   const isUsd = repayForm.value.currency === "USD";
   const rate = Number(bcvRate.value) || 0;
   const usd = isUsd ? amount : rate > 0 ? amount / rate : 0;
-  const bs = isUsd ? amount * rate : amount;
+  const bs = isUsd ? (rate > 0 ? amount * rate : 0) : amount;
   return {
+    usd,
     primary: formatBsAmount(bs),
     secondary: `$ ${formatMoney(usd, { withSymbol: false })}`,
   };
@@ -1357,11 +1376,25 @@ const submitRepayment = async () => {
     showToast(tExt.value.toastInvalidAmount);
     return;
   }
+  // Bs 收款必须有可用汇率，否则服务端会按不可用/过期汇率拒绝。
+  if (
+    repayForm.value.currency === "BS" &&
+    (!(Number(bcvRate.value) > 0) || bcvRateMeta.value?.stale === true)
+  ) {
+    showToast(
+      localize(
+        "La tasa BCV no está disponible o está desactualizada. Actualice antes de cobrar.",
+      ),
+    );
+    return;
+  }
 
   isRepaying.value = true;
   try {
     if (!repayRequestId.value) repayRequestId.value = makeClientRequestId();
     const payload = {
+      // 优先用 ID，避免同名客户把钱核销到别人账上。
+      client_id: currentClient.value?.id || null,
       client_name: currentClient.value.name,
       amount_paid: repayForm.value.amount_paid,
       currency: repayForm.value.currency,

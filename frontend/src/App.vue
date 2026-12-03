@@ -701,6 +701,7 @@ const {
   fetchQuotations,
   fetchDashboardStats,
   updateBcvRate,
+  fetchBcvRate,
   refreshAll,
 } = useInventory();
 
@@ -1204,9 +1205,19 @@ onMounted(() => {
   window.addEventListener("keydown", handleGlobalKeydown);
 });
 
+// BCV 每天可能变动，收银机又常常整天不重开。登录后每 10 分钟拉一次
+// 权威汇率，避免界面按昨天的 rate 算 Bs 应收、后端按新 rate 记账。
+let bcvRefreshTimer = 0;
+onMounted(() => {
+  bcvRefreshTimer = window.setInterval(() => {
+    if (document.visibilityState === "visible") fetchBcvRate();
+  }, 10 * 60 * 1000);
+});
+
 onUnmounted(() => {
   document.removeEventListener("mousedown", handleGlobalClick);
   window.removeEventListener("keydown", handleGlobalKeydown);
+  window.clearInterval(bcvRefreshTimer);
 });
 // ====================================================================
 </script>

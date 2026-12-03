@@ -29,18 +29,24 @@ def resolve_client(session: Session, payload: ClientPaymentPayload) -> Client:
 def calculate_amount_usd_eq(payload: ClientPaymentPayload, bcv_rate: Decimal) -> Decimal:
     """根据混合支付明细或单笔金额，计算折合的美元总额"""
     d_bcv_rate = Decimal(str(bcv_rate))
+    if d_bcv_rate <= 0:
+        raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
     amount_usd_eq = Decimal("0.00")
 
     # 1. 混合支付
     if payload.splits and len(payload.splits) > 0:
+        # 与 POS 收款同口径：各渠道先精确累加，最后整单只舍入一次。
+        # 逐笔舍入会在混合 Bs/USD 时和 POS 差 1 分，留下核销尾差。
+        total = Decimal("0.00")
         for split in payload.splits:
             if split.amount is None or split.amount <= 0:
                 continue
             d_amt = Decimal(str(split.amount))
             if split.method.upper() in ["BS", "VES", "PAGO_MOVIL", "TRANSFER_BS", "CASH_BS"]:
-                amount_usd_eq += (d_amt / d_bcv_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                total += d_amt / d_bcv_rate
             else:
-                amount_usd_eq += d_amt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                total += d_amt
+        amount_usd_eq = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     # 2. 兼容旧版单笔支付
     else:
         if payload.amount_paid is None or payload.amount_paid <= 0:

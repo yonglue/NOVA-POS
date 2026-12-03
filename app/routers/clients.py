@@ -361,8 +361,15 @@ def client_repayment(
         client = client_repay_service.resolve_client(session, payload)
         
         # 2. 计算折合美元总额
-        bcv_rate = fx.get_effective_rate().rate
+        # 与 POS 收款同口径：汇率不可用或已过期时必须拒绝，不能悄悄按
+        # 另一个汇率记一笔收款（Bs 金额会除零，过期汇率会直接算错账）。
+        rate_snapshot = fx.get_effective_rate()
+        if rate_snapshot.rate <= 0 or getattr(rate_snapshot, "stale", False):
+            raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
+        bcv_rate = rate_snapshot.rate
         amount_usd_eq = client_repay_service.calculate_amount_usd_eq(payload, bcv_rate)
+        if amount_usd_eq <= 0:
+            raise HTTPException(status_code=400, detail=t("REPAYMENT_AMOUNT_POSITIVE"))
 
         # Claim the unique request ID before changing debt so concurrent retries
         # cannot both apply the same payment.
