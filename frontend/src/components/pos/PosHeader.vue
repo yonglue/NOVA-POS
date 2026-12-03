@@ -312,7 +312,7 @@ defineEmits([
         <span class="min-w-0 flex-1 leading-tight">
           <span class="flex items-center gap-1.5 text-[12px] font-black text-primary">
             <span class="truncate">
-              {{ quoteClientName ? (selectedClientDetails?.store_name || quoteClientName) : (mode === 'pos' ? $tv('Cliente general') : $tv('Seleccionar cliente')) }}
+              {{ quoteClientName ? (selectedClientDetails?.store_name || $tv(quoteClientName)) : (mode === 'pos' ? $tv('Cliente general') : $tv('Seleccionar cliente')) }}
             </span>
             <span class="pos-keycap shrink-0 rounded border border-line bg-surface-raised px-1 font-mono text-[9px] font-black leading-[12px] text-muted">F3</span>
           </span>
@@ -323,8 +323,8 @@ defineEmits([
             <span v-if="selectedClientDetails?.client_type" class="truncate">
               {{ selectedClientDetails.client_type === 'Mayorista' ? 'Mayorista' : 'Normal' }}
             </span>
-            <span v-if="!quoteClientName" class="truncate">
-              {{ mode === 'pos' ? $tv('Cliente opcional') : $tv('Obligatorio para crédito') }} · F3
+            <span v-if="!quoteClientName && mode === 'pos'" class="truncate">
+              {{ $tv('Cliente opcional') }} · F3
             </span>
           </span>
         </span>

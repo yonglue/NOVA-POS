@@ -102,7 +102,7 @@
       </div>
 
       <!-- 收银确认：金额详情占主位，按钮收窄 -->
-      <div class="ml-auto flex shrink-0 items-center gap-4">
+      <div class="ml-auto flex shrink-0 items-stretch gap-4">
         <div class="text-right">
           <div class="text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("Total") }}</div>
           <div class="whitespace-nowrap font-mono text-[26px] font-black leading-none text-success min-[1360px]:text-[30px]">{{ totalBs }}</div>
@@ -112,7 +112,7 @@
           data-testid="pos-open-checkout"
           :variant="checkoutVariant"
           size="lg"
-          class="min-w-[220px] shrink-0 text-[16px] font-black min-[1360px]:min-w-[240px]"
+          class="min-w-[220px] shrink-0 self-stretch !h-auto text-[16px] font-black min-[1360px]:min-w-[240px]"
           :loading="checkoutLoading"
           :disabled="!hasItems || checkoutLoading"
           @click="$emit('checkout')"

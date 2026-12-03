@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（Mayor 收款底栏去重、散客改「General」、开单按钮自适应高度）
+- **去掉重复金额**：Mayor 收款面板底栏原来又写了一遍 `Total / Recibido / Saldo a crédito`，与左栏完全重复；底栏改为只放 `Cancelar / Facturar`，金额只保留左栏一处。
+- **散客改名 General**：客户选择器的散客快捷项、页头客户名、相关提示语（选客户开票、新建客户）在西班牙语下统一显示「General」；数据侧仍写 `Consumidor final`，报表与 `consumidor_final` 标记不受影响。
+- **Mayor 去掉赊账必填提示**：页头不再显示「Obligatorio para crédito · F3」，Detal 仍保留「Cliente opcional · F3」。
+- **开单按钮自适应高度**：购物车底栏、Detal 收款面板、Mayor 收款面板的 `Facturar` 按钮改为随底栏高度拉伸（`self-stretch`，最小 52px），不再固定小高度悬在栏中间。
+- **主页面文案回退**：fiscal 模式下 POS 入口与页面标题从「Por facturar」改回「Presupuestos」（中文「报价单」/ 英文「Quotes」）。
+- **测试**：`pos-shortcuts` 23 条 + `pos-quote` 2 条、构建与 `ui:check` 通过；截图核对四处。
+
 ## 2026-12-03（Mayor 收款面板按 Detal 版式重做，补币种与参考号）
 - **同一个壳**：`Cobro del pedido` 从原来 4 个输入框的小卡片，改成与 Detal `PosPaymentPanel` 同款两栏布局——顶部标题 + `F5` 币种切换 + 关闭，左栏大号总额/进度/Recibido/Falta·Vuelto 卡片，右栏四个渠道行，底栏左侧金额汇总、右侧大按钮。
 - **视觉对齐、逻辑不动**：仍用 `paySplit / paidUsd / creditUsd / payChangeUsd / payValid` 那套结算，余额照旧挂到客户账上（面板内以「Saldo a crédito」实时显示）；折扣与 IGTF 不在 Mayor 面板出现，只做排版/字号/间距/按钮位置对齐。

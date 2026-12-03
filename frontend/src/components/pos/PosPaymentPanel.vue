@@ -576,7 +576,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
         variant="success"
         size="xl"
         write-action
-        class="shrink-0 min-w-[240px]"
+        class="shrink-0 min-w-[240px] self-stretch !h-auto"
         :loading="isProcessingCheckout"
         :disabled="!canCheckout"
         @click="handleCheckout"

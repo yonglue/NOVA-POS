@@ -563,7 +563,7 @@ const currentPageMeta = computed(() => {
     return localize({ title: "Facturación" });
   }
   if ((activeTab.value === "pos" || activeTab.value === "pos_mayor") && fiscalModeEnabled.value) {
-    return localize({ title: "Por facturar" });
+    return localize({ title: "Presupuestos" });
   }
   return localize(pageTitles[activeTab.value] || { title: "TOS ERP" });
 });

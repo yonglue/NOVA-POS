@@ -1139,52 +1139,24 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
             </section>
           </div>
 
-          <!-- 底部确认 -->
-          <div class="flex shrink-0 items-center justify-between gap-4 border-t border-line bg-surface-raised px-6 py-3">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span class="text-sm font-black uppercase tracking-wide text-muted">{{ $tv('Total') }}</span>
-                <span class="whitespace-nowrap font-mono text-[19px] font-black leading-none text-primary">
-                  Bs {{ formatMoney(payTotalBs, { withSymbol: false }) }}
-                </span>
-                <span class="whitespace-nowrap font-mono text-sm font-bold text-muted">
-                  {{ formatMoney(payTotal) }}
-                </span>
-              </div>
-              <div class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm font-bold">
-                <span class="text-muted">
-                  {{ $tv('Recibido') }}
-                  <span class="font-mono text-primary">Bs {{ formatMoney(paidBs, { withSymbol: false }) }}</span>
-                  <span class="font-mono text-[11px] text-muted">/ {{ formatMoney(paidUsd) }}</span>
-                </span>
-                <span v-if="creditUsd > 0" class="text-warning">
-                  {{ $tv('Saldo a crédito') }}
-                  <span class="font-mono">Bs {{ formatMoney(creditUsd * payRate, { withSymbol: false }) }}</span>
-                </span>
-                <span v-else-if="payChangeUsd > 0" class="text-success">
-                  {{ $tv('Vuelto') }}
-                  <span class="font-mono">Bs {{ formatMoney(payChangeUsd * payRate, { withSymbol: false }) }}</span>
-                </span>
-              </div>
-            </div>
-            <div class="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                class="rounded-lg border border-line px-4 py-2.5 text-xs font-bold text-secondary"
-                @click="payVisible = false"
-              >
-                {{ $tv('Cancelar') }}
-              </button>
-              <button
-                type="button"
-                data-testid="mayor-checkout-btn"
-                class="min-w-[240px] shrink-0 rounded-lg bg-success px-6 py-3 text-base font-black text-white disabled:opacity-50"
-                :disabled="submitting || !payValid"
-                @click="confirmPayment"
-              >
-                {{ submitting ? $tv('Procesando…') : $tv('Facturar') }}
-              </button>
-            </div>
+          <!-- 底部确认：金额已在左栏，这里只留操作 -->
+          <div class="flex shrink-0 items-stretch justify-end gap-2 border-t border-line bg-surface-raised px-6 py-3">
+            <button
+              type="button"
+              class="inline-flex min-h-[52px] items-center justify-center rounded-lg border border-line px-5 text-xs font-bold text-secondary"
+              @click="payVisible = false"
+            >
+              {{ $tv('Cancelar') }}
+            </button>
+            <button
+              type="button"
+              data-testid="mayor-checkout-btn"
+              class="inline-flex min-h-[52px] min-w-[240px] shrink-0 items-center justify-center rounded-lg bg-success px-6 text-base font-black text-white disabled:opacity-50"
+              :disabled="submitting || !payValid"
+              @click="confirmPayment"
+            >
+              {{ submitting ? $tv('Procesando…') : $tv('Facturar') }}
+            </button>
           </div>
         </div>
       </div>
