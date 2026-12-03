@@ -80,6 +80,23 @@ test('F8 的键盘自动重复事件被忽略：不会重复挂单，也不会�
   expect(await heldCount()).toBe(before + 1)
 })
 
+test('挂单池纯键盘：↑↓ 选行、Enter 取回', async ({ page }) => {
+  await openPosWithOneLine(page)
+  // 第一下挂单，第二下开池
+  await page.keyboard.press('F8')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0)
+  await page.keyboard.press('F8')
+  await expect(page.getByRole('heading', { name: /Ventas pendientes \(\d+\)/ })).toBeVisible()
+  // 打开即高亮第一张，不能再有搜索框
+  await expect(page.locator('[data-active="true"]')).toHaveCount(1)
+  await expect(page.getByPlaceholder('Buscar N° o cliente…')).toHaveCount(0)
+
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(FIXTURE_OEM)
+})
+
 test('点 Pendientes 只打开列表，不会挂单', async ({ page }) => {
   await openPosWithOneLine(page)
   await page.locator('[data-testid="pos-recall-btn"]').click()
