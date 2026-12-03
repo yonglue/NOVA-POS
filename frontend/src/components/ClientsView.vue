@@ -152,32 +152,24 @@
 
         <template #cell-action="{ row: c }">
           <div class="flex items-center justify-center gap-2" @click.stop>
-            <AppButton
+            <ActionButton
               v-if="hasPermission('fiado:pay')"
-              variant="ghost"
-              size="xs"
-              icon-only
-              class="text-success hover:bg-success/10"
-              :icon="Banknote"
+              icon="Banknote"
+              color="emerald"
               :tooltip="$tv('Cobrar')"
               @click="openRepay(c)"
             />
-            <AppButton
+            <ActionButton
               v-if="canViewClientLedger"
-              variant="ghost"
-              size="xs"
-              icon-only
-              :icon="FileText"
+              icon="FileText"
+              color="blue"
               :tooltip="$tv('Estado de cuenta')"
               @click="openStatementFor(c)"
             />
-            <AppButton
+            <ActionButton
               v-if="hasPermission('clients:manage')"
-              variant="ghost"
-              size="xs"
-              icon-only
-              class="text-danger/80 hover:bg-danger/10 hover:text-danger"
-              :icon="Trash2"
+              icon="Trash2"
+              color="rose"
               :tooltip="$tv('Eliminar')"
               @click="$emit('delete-client', c)"
             />
@@ -306,9 +298,7 @@
 <script setup>
 import { computed, getCurrentInstance, onMounted, ref, toRefs, watch } from "vue";
 import {
-  Banknote,
   FileSpreadsheet,
-  FileText,
   Plus,
   Trash2,
   Upload,
@@ -319,6 +309,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import ActionButton from "./ui/ActionButton.vue";
 import BulkImportDrawer from "./BulkImportDrawer.vue";
 import ClientWorkspace from "./clients/ClientWorkspace.vue";
 import ClientFormModal from "./clients/ClientFormModal.vue";
