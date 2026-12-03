@@ -285,7 +285,7 @@
 从「一个抽屉装四种模式」改为「一级页签 + 独立弹窗」，与 Reports / Inventarios 对齐。
 
 - 页签：`Clientes`（档案）、`Cobros`（只显示欠款客户，按欠款倒序）。原先独立的 `Cartera` 页签与客户列表重复，已合并——账龄做成列表上方的五张横排卡片（总额/未到期/1-30/31-60/60+，按风险着色，数值 text-xl），截止日期移到页签行右侧；逾期客户直接看 `Cobros`。
-- 抽屉拆成三个弹窗：`ClientDetailModal`（只读详情 + 账龄）、`ClientFormModal`（新建/编辑）、`ClientRepayModal`（收款，含手输汇率）。
+- 客户详情已并入 `ClientWorkspace`；新建/编辑使用 `ClientFormModal`，收款使用 `ClientRepayModal`（含手输汇率）。
 - 详情里不再切编辑/收款模式：关掉详情再开对应弹窗，避免状态耦合。
 - 收款弹窗 `size="xl"`（896×518），三段式压到一屏：① 欠款卡（text-4xl 红色 + 折合 Bs，右侧折合美元）；② 金额+币种 / 手输汇率两列，各自用 `BaseInput` 的 `hint` 显示「≈ 美元」「BCV hoy」；③ Método / Referencia / Notas 三列；底部整行「Saldo después del cobro」。1200 / 1600 视口及深色主题下均无滚动条。
 - 手输汇率的「BCV hoy」按原始精度显示（934.2954），不四舍五入成 934.30，避免经手人误判汇率已变。
