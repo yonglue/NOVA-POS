@@ -159,3 +159,50 @@ test('斜杠不再是搜索快捷键，只剩 F2', async ({ page }) => {
   await scan.press('/')
   await expect(scan).toHaveValue('/')
 })
+
+test('F6 在 POS 打开销售历史', async ({ page }) => {
+  await openPosWithOneLine(page)
+  await page.keyboard.press('F6')
+  await expect(page.locator('[data-testid="pos-history-modal"]').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-testid="pos-history-modal"]').first()).toBeHidden()
+})
+
+test('F6 在 Facturación 打开开票队列，Esc 可关', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-fiscal"]').click()
+  await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
+  await page.locator('[data-testid="cart-table"]').click()
+  await page.keyboard.press('F6')
+  await expect(page.getByText('Pendientes de facturar')).toBeVisible()
+  await expect(page.locator('[data-testid="pos-history-modal"]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Pendientes de facturar')).toHaveCount(0)
+})
+
+test('Facturación 里 Ctrl+M 与 F8 静默，帮助面板不列这两项', async ({ page }) => {
+  await login(page)
+  await page.locator('[data-testid="nav-fiscal"]').click()
+  await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
+  // 顶栏本来就没有模式切换与挂单按钮
+  await expect(page.locator('[data-testid="pos-mode-switch"]')).toHaveCount(0)
+  await expect(page.locator('[data-testid="pos-hold-btn"]')).toHaveCount(0)
+
+  await page.locator('[data-testid="cart-table"]').click()
+  // Ctrl+M 不切模式：收银台还在原处
+  await page.keyboard.press('Control+m')
+  await page.waitForTimeout(300)
+  await expect(page.locator('[data-testid="pos-scan-input"]')).toBeVisible()
+
+  // F8 静默：不挂单，也不弹挂单池
+  await page.keyboard.press('F8')
+  await page.waitForTimeout(400)
+  await expect(page.getByText('Ventas en espera')).toHaveCount(0)
+
+  // 帮助面板不再列 Ctrl+M 与挂单
+  await page.keyboard.press('F1')
+  const help = page.getByRole('dialog')
+  await expect(page.getByText('Ctrl + M')).toHaveCount(0)
+  await expect(page.getByText('Pausar / recuperar venta')).toHaveCount(0)
+  await expect(page.getByText('Historial de ventas')).toBeVisible()
+})

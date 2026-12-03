@@ -49,6 +49,9 @@ import { localize } from "../../composables/useI18n";
 const props = defineProps({
   visible: { type: Boolean, default: false },
   showOverdue: { type: Boolean, default: true },
+  // 税控开票页不切模式、不挂单，对应两行不给看，免得照着按没反应
+  showModeSwitch: { type: Boolean, default: true },
+  showHold: { type: Boolean, default: true },
 });
 defineEmits(["close"]);
 
@@ -95,23 +98,28 @@ const tExt = computed(() =>
 );
 
 const visibleItems = (items) =>
-  items.filter((item) => !item.overdueOnly || props.showOverdue);
+  items.filter((item) => {
+    if (item.overdueOnly && !props.showOverdue) return false;
+    if (item.modeSwitchOnly && !props.showModeSwitch) return false;
+    if (item.holdOnly && !props.showHold) return false;
+    return true;
+  });
 
 const groups = computed(() => [
   {
     title: tExt.value.sale,
-    items: [
+    items: visibleItems([
       { label: tExt.value.searchFocus, keys: "F2" },
       { label: tExt.value.searchResult, keys: "↑ / ↓" },
       { label: tExt.value.addProduct, keys: "Enter" },
       { label: tExt.value.client, keys: "F3" },
-      { label: tExt.value.switchMode, keys: "Ctrl + M" },
-    ],
+      { label: tExt.value.switchMode, keys: "Ctrl + M", modeSwitchOnly: true },
+    ]),
   },
   {
     title: tExt.value.cash,
     items: visibleItems([
-      { label: tExt.value.hold, keys: "F8" },
+      { label: tExt.value.hold, keys: "F8", holdOnly: true },
       { label: tExt.value.charge, keys: "F9" },
       { label: tExt.value.quickCash, keys: "F12" },
       { label: tExt.value.drawer, keys: "F11" },

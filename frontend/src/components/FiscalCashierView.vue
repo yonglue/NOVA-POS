@@ -1,6 +1,6 @@
 <!-- src/components/FiscalCashierView.vue -->
 <script setup>
-import { ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { X } from "lucide-vue-next";
 import PosView from "./PosView.vue";
 import FiscalInvoiceView from "./FiscalInvoiceView.vue";
@@ -40,6 +40,17 @@ const openFiscalQueue = async () => {
   }
   queueVisible.value = true;
 };
+
+// 开票队列弹层补 Esc：和 POS 其它弹窗一致，不必去找右上角关闭
+const onEsc = (e) => {
+  if (e.key === "Escape" && queueVisible.value) {
+    e.preventDefault();
+    e.stopPropagation();
+    queueVisible.value = false;
+  }
+};
+onMounted(() => window.addEventListener("keydown", onEsc, true));
+onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
 </script>
 
 <template>

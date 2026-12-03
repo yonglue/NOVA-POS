@@ -266,6 +266,8 @@
     <PosHelpModal
       :visible="helpModalVisible"
       :showOverdue="wholesaleVisible"
+      :showModeSwitch="!isFiscalCheckout"
+      :showHold="!isFiscalCheckout"
       @close="helpModalVisible = false"
     />
 
@@ -3023,6 +3025,8 @@ const handleGlobalKeydown = (e) => {
   // Ctrl+M：Detal / Mayor 双向切换，两个模式都要生效，所以放在 isMayor 早退之前。
   if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "m" || e.key === "M")) {
     e.preventDefault();
+    // 税控开票只有一个口径，不开 Detal / Mayor 切换
+    if (isFiscalCheckout.value) return;
     requestSwitchSaleMode(isMayor.value ? "detal" : "mayor");
     return;
   }
@@ -3213,8 +3217,9 @@ const handleGlobalKeydown = (e) => {
 
   if (e.key === "F6") {
     e.preventDefault();
+    // 与顶栏按钮走同一入口：税控页开票队列，POS 开销售历史
     if (!props.canViewSalesHistory) return;
-    openHistoryModal();
+    handleHistoryClick();
     return;
   }
 
@@ -3228,6 +3233,8 @@ const handleGlobalKeydown = (e) => {
   // F8：挂单 / 取单双向键。车里有货就挂起，空车就打开挂单池。
   if (e.key === "F8") {
     e.preventDefault();
+    // 税控开票不挂单、不取单，按键静默
+    if (isFiscalCheckout.value) return;
     if (props.cartItems.length > 0) {
       if (!canHoldOrders.value) return;
       holdCurrentOrder();
