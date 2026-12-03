@@ -297,6 +297,19 @@
                 <span class="text-secondary">{{ $tv("Cobros de crédito") }}</span>
                 <span class="font-mono font-bold text-success">{{ formatMoney(day.collections_usd) }}</span>
               </div>
+              <div
+                v-if="Math.abs(Number(day.fx_diff_bs || 0)) >= 0.01"
+                class="flex items-center justify-between gap-3 text-xs"
+                :title="$tv('Diferencia entre la tasa del día del pago y la tasa de la venta, en Bs. Solo informativa.')"
+              >
+                <span class="text-secondary">{{ $tv("Diferencia de tasa (Bs)") }}</span>
+                <span
+                  class="font-mono font-bold"
+                  :class="Number(day.fx_diff_bs) >= 0 ? 'text-success' : 'text-danger'"
+                >
+                  {{ formatBsAmount(day.fx_diff_bs) }}
+                </span>
+              </div>
               <div class="flex items-center justify-between gap-3 text-xs">
                 <span class="text-secondary">{{ $tv("Cuentas por cobrar") }}</span>
                 <span class="font-mono font-bold text-primary">{{ formatMoney(day.receivables_usd) }}</span>

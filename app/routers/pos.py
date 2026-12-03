@@ -325,6 +325,20 @@ def create_pos_order(
         tendered_usd = pos_checkout.money(collected_usd + change_usd)
         debt_amount = pos_checkout.money(total_usd - collected_usd)
 
+        # 分币舍入残差（≤0.009）不能留成欠款，否则客户档案里冒出 1 分钱永远清不掉。
+        # 直接并入最大现金渠道，票据、钱箱、收入三者对得上。
+        residual = debt_amount
+        if Decimal("0.00") < residual <= Decimal("0.009"):
+            debt_amount = Decimal("0.00")
+            collected_usd = total_usd
+            if normalized_splits:
+                bs_part = float(normalized_splits.get("cashBs", 0) or 0)
+                usd_part = float(normalized_splits.get("cashUsd", 0) or 0)
+                key = "cashBs" if bs_part >= usd_part else "cashUsd"
+                normalized_splits[key] = float(
+                    pos_checkout.money(Decimal(str(normalized_splits[key] or 0)) + residual)
+                )
+
         # 6. 销售模式门禁：零售 Detal 不允许任何未结清余额；
         #    批发 Mayor 才能挂账，且必须有客户账期，避免绕过前端直接造欠条。
         sale_mode = payload.sale_mode
@@ -460,7 +474,11 @@ def create_pos_order(
             total_usd=float(total_usd),
             total_bs=float(total_bs),
             bcv_rate=float(d_bcv_rate),
-            payment_method=payload.payment_method,
+            # 付款方式按实际净拆分推导，不照抄客户端标签：
+            # Mayor 单原来恒写 Pago_Mixto，纯现金/纯 Bs/纯赊销的统计全都失真。
+            payment_method=pos_checkout.derive_payment_method(
+                normalized_splits, d_bcv_rate, payload.payment_method
+            ),
             sale_mode=sale_mode,
             sales_channel=sales_channel,
             document_kind=document_kind,
@@ -1131,6 +1149,8 @@ def _daily_cash_payload(
             "wholesale_sales_usd": round(float(totals.get("total_wholesale_sales_usd", 0) or 0), 2),
             "wholesale_credit_usd": round(float(totals.get("total_wholesale_credit_usd", 0) or 0), 2),
             "collections_usd": round(float(totals.get("total_repaid_usd", 0) or 0), 2),
+            # 回款汇率差（Bs）：正=相对订单原汇率多收，负=少收；只披露，不进美元流水。
+            "fx_diff_bs": round(float(totals.get("total_fx_diff_bs", 0) or 0), 2),
             "receivables_usd": round(float(receivable or 0), 2),
             "expenses_usd": round(float(totals.get("total_expenses_usd", 0) or 0), 2),
             "refunds_usd": round(float(totals.get("total_refund_usd", 0) or 0), 2),

@@ -143,6 +143,18 @@ def allocate_payment_to_orders(
         session.add(o)
 
         if payment_record is not None:
+            # 汇率差：客户按还款日汇率付 Bs 冲这张单，相对订单原汇率多收/少收的 Bs。
+            # 只记账，不改欠款余额（余额本来就以 USD 为准）。
+            pay_rate = Decimal(str(payment_record.bcv_rate or 0))
+            order_rate = Decimal(str(o.bcv_rate or 0))
+            if pay_rate > 0 and order_rate > 0:
+                payment_record.fx_diff_bs = float(
+                    (
+                        Decimal(str(payment_record.fx_diff_bs or 0))
+                        + (pay_rate - order_rate) * pay_for_this
+                    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                )
+                session.add(payment_record)
             session.add(ClientPaymentAllocation(
                 payment_id=payment_record.id,
                 order_id=o.id,
@@ -159,6 +171,7 @@ def build_payment_record_and_log(
     amount_usd_eq: Decimal,
     bcv_rate: Decimal,
     shift_id: Optional[int] = None,
+    operator: str = "",
 ) -> Tuple[ClientPaymentRecord, str]:
     """生成流水记录对象与审计日志字符串"""
     if payload.splits and len(payload.splits) > 0:
@@ -195,6 +208,7 @@ def build_payment_record_and_log(
         reference_no=record_ref,
         notes=record_notes,
         shift_id=shift_id,
+        operator=operator or "",
         bcv_rate=float(bcv_rate),
         original_currency=original_currency,
         original_amount=original_amount,

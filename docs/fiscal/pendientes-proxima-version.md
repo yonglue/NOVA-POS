@@ -229,8 +229,27 @@
 4. **~~全额赊销单开票付款方式失真~~（已被第 3 条关掉）**：全额赊销现在开不出票（`_assert_fully_paid` 直接 409），不会再出现"发票记成移动支付"的失真。
 5. **Mayor 单 `payment_method` 恒为 `Pago_Mixto`**：纯现金/纯 Bs/纯赊销都记 Mixto，按支付方式的统计失真（Cierre 用渠道拆分不受影响）。
 6. **税控开票在收款之后**：PP9 超时/掉线时"钱已收、库存已扣、订单 PAID、无发票"，且 `/invoice` 请求无超时。需加超时与"已收款未开票"提示。
-7. IGTF 计税基依赖客户端 `payment_splits`（`payment_method` 与拆分不匹配不校验）；detal ≤0.009 残差会生成 1 分挂账；还款 splits 全 0 可写 0 美元记录；`PosMoneyInput` 对 `1,5` 这类逗号输入会变 NaN；部分退款 IGTF 按税基占比分摊。
+7. `PosMoneyInput` 对 `1,5` 这类逗号输入会变 NaN（前端输入层，未改）。
+
+## 八、金额口径全面收口（2026-12-02）
+
+第七节列的六条金额隐患一次改完，全部有测试覆盖。
+
+| # | 问题 | 改法 | 落点 |
+| --- | --- | --- | --- |
+| 1 | 还款不绑班次，两人同时开班时同一笔重复计入 | 还款自动 `ensure_daily_shift`（跨日未结则 409），记录 `operator`；日结兜底由 `shift_id IS NULL` 改为「NULL 且 operator=本人」，operator 为空的老数据不再计入任何班次（宁可漏算不重复） | `routers/clients.py`、`services/client_repayment.py`、`services/shift_summary.py`、迁移 `c1a2b3d4e5f7` |
+| 2 | 找零固定先扣美元现金，日结 USD/Bs 分渠道互补偏差 | 改为**先扣 Bs 再扣 USD**：店里用 Bs 给美元单找零是常态，美元现金要留住 | `services/pos_checkout.py::_normalize_splits_after_change` |
+| 3 | 付款方式照抄客户端标签，Mayor 恒 `Pago_Mixto` | 新增 `derive_payment_method`，以净拆分为唯一真相：单渠道就是该渠道，多渠道才 Mixto，全 0 保留原值（Fiado） | `services/pos_checkout.py`、`routers/pos.py` 下单落库 |
+| 4 | 欠款 USD 计价、还款按当日汇率折，汇兑差不落账 | `ClientPaymentRecord.fx_diff_bs` 按 `(还款汇率 − 订单汇率) × 冲账金额` 累计；Cierre「Resumen del día」新增「Diferencia de tasa (Bs)」一行，正负着色；只披露，不改欠款余额 | 模型 + 迁移、`client_repayment.py`、`shift_summary.py`、`CashRegisterView.vue` |
+| 5 | detal ≤0.009 残差留成 1 分挂账；还款可写 <1 分流水 | 下单把 ≤0.009 的残差并入最大现金渠道、欠款置 0；还款要求 ≥ $0.01 | `routers/pos.py`、`routers/clients.py` |
+| 6 | 部分退款 IGTF 按税基占比分摊，多税率单偏差 | 改按「行商品金额（base+tax）」占比分摊 | `services/pos_checkout.py::process_refund_transactions` |
+
+迁移 `c1a2b3d4e5f7_client_payment_operator_fx`：加 `operator` / `fx_diff_bs` 两列 + 索引，并回填历史无班次回款（时间点只有一个未关班次时绑定）。
+
+测试新增：`test_pos_money_rules.py`（找零先扣 Bs、付款方式推导）、`test_repayment_binds_shift_operator_and_records_fx_diff`（班次、经手人、汇率差 200 Bs）。
+
+**仍需业务确认**：A 口径下赊销只能事后补开；汇率差目前只披露，不冲减损益。
 
 ### 状态
-- 全量 **684 passed, 4 skipped**；`npm run build` 通过。
-- **安装包未重打**；A–G 与赊销口径（A）需随下一次出包才到客户机。
+- 全量 **688 passed, 4 skipped**；`npm run build` 通过。
+- **安装包未重打**；A–G、赊销口径（A）、第八节六项需随下一次出包才到客户机。

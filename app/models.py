@@ -184,7 +184,12 @@ class ClientPaymentRecord(SQLModel, table=True):
     notes: Optional[str] = Field(default="")
     # 回款归属班次 + 原币/汇率快照：日结按原币入箱，不能拿今天汇率回算历史。
     shift_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id", index=True)
+    # 收款经手人：日结只把这笔算给本人，避免同门店两人同时开班时重复计入。
+    operator: str = Field(default="", max_length=100, index=True)
     bcv_rate: float = Field(default=0.0)
+    # 汇率差（Bs）：客户按还款日汇率付 Bs 时，相对订单原汇率折算出的差额。
+    # 正数=按今日汇率多收了 Bs（对店有利），负数=少收。仅记账，不改欠款余额。
+    fx_diff_bs: float = Field(default=0.0)
     original_currency: str = Field(default="USD", max_length=10)
     original_amount: float = Field(default=0.0)
     payment_splits: Optional[str] = Field(default=None, sa_column=Column(Text))

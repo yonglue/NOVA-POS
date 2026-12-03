@@ -15,11 +15,12 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlmodel import Session, select
 
 from app.models import (
     CashMovement,
+    CashRegisterSession,
     ClientPaymentRecord,
     Expense,
     PayrollPayment,
@@ -315,13 +316,30 @@ def compute_period_summary(
         ClientPaymentRecord.timestamp < end_utc,
     )
     if shift_id is not None:
-        repayment_stmt = repayment_stmt.where(
-            or_(ClientPaymentRecord.shift_id == shift_id, ClientPaymentRecord.shift_id.is_(None))
-        )
+        shift_row = session.get(CashRegisterSession, shift_id)
+        shift_operator = (getattr(shift_row, "operator", "") or "").strip()
+        # 历史无班次的回款只算给本人：两个收银员同时开班时，同一笔不能再双算。
+        # operator 为空的老数据无法判断归属，宁可不计入，也不重复进两个班次。
+        if shift_operator:
+            repayment_stmt = repayment_stmt.where(
+                or_(
+                    ClientPaymentRecord.shift_id == shift_id,
+                    and_(
+                        ClientPaymentRecord.shift_id.is_(None),
+                        ClientPaymentRecord.operator == shift_operator,
+                    ),
+                )
+            )
+        else:
+            repayment_stmt = repayment_stmt.where(
+                ClientPaymentRecord.shift_id == shift_id
+            )
     repayments = session.exec(repayment_stmt).all()
     total_repaid_usd = 0.0
+    total_fx_diff_bs = 0.0
     for record in repayments:
         total_repaid_usd += float(record.amount_usd or 0)
+        total_fx_diff_bs += float(getattr(record, "fx_diff_bs", 0) or 0)
         _apply_repayment_channels(channels, record, fallback_rate)
 
     # 4. 日常开支
@@ -457,6 +475,8 @@ def compute_period_summary(
             "total_wholesale_credit_usd": round(total_wholesale_credit_usd, 2),
             "total_refund_usd": round(total_refund_usd, 2),
             "total_repaid_usd": round(total_repaid_usd, 2),
+            # 回款汇率差（Bs）：正=按今日汇率相对订单原汇率多收，负=少收。
+            "total_fx_diff_bs": round(total_fx_diff_bs, 2),
             "total_expenses_usd": round(total_expenses_usd, 2),
             "total_payroll_usd": round(total_payroll_usd, 2),
             "net_cash_flow_usd": round(net_revenue, 2),

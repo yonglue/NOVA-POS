@@ -40,6 +40,7 @@ import app.services.client_repayment as client_repay_service
 import app.services.shifts as shifts
 from app.services.aging import get_client_aging as get_client_aging_as_of, parse_as_of
 import app.services.fx as fx
+from app.services.receivables import business_today
 
 router = APIRouter(tags=["客户"])
 
@@ -368,15 +369,27 @@ def client_repayment(
             raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
         bcv_rate = rate_snapshot.rate
         amount_usd_eq = client_repay_service.calculate_amount_usd_eq(payload, bcv_rate)
-        if amount_usd_eq <= 0:
+        # 低于 1 分的回款只会在流水里留噪音记录，直接拒绝。
+        if amount_usd_eq < Decimal("0.01"):
             raise HTTPException(status_code=400, detail=t("REPAYMENT_AMOUNT_POSITIVE"))
 
         # Claim the unique request ID before changing debt so concurrent retries
         # cannot both apply the same payment.
-        shift = shifts.get_open_shift(session, actor.username)
+        # 还款必须落到当班钱箱：没开班就自动开（与 POS 同口径），否则日结只能
+        # 靠 timestamp 兜底，两个收银员同时开班会把这笔重复计入。
+        shift = shifts.ensure_daily_shift(session, actor.username)
+        if shift is not None and (shift.opened_at or "")[:10] != business_today().strftime("%Y-%m-%d"):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Hay una caja abierta de un día anterior. "
+                    "Realice el cierre de esa caja antes de registrar el pago."
+                ),
+            )
         payment_record, log_details = client_repay_service.build_payment_record_and_log(
             payload, client, amount_usd_eq, bcv_rate,
             shift_id=shift.id if shift else None,
+            operator=actor.username,
         )
         payment_record.request_id = req_id
         session.add(payment_record)

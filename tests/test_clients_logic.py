@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from sqlmodel import Session, select
-from app.models import Client, Order
+from app.models import Client, ClientPaymentRecord, Order
 
 def test_create_client_api(concurrent_client):
     # 1. 合法数据
@@ -203,3 +203,68 @@ def test_client_repay_prefers_client_id_over_name(concurrent_client, concurrent_
         second_db = session.get(Client, second_id)
         assert abs(first_db.debt - 10.0) < 0.01
         assert abs(second_db.debt - 5.0) < 0.01
+
+
+def test_repayment_binds_shift_operator_and_records_fx_diff(
+    concurrent_client, concurrent_engine, monkeypatch
+):
+    """还款必须绑当班钱箱与经手人，并按订单原汇率记下汇率差。
+
+    订单成交在 rate=100，还款时 rate=120：客户按今日汇率付 Bs，
+    相对订单原汇率多收了 20 Bs/美元；该差额要落在 fx_diff_bs 上。
+    """
+    monkeypatch.setattr(
+        "app.services.fx.get_effective_rate",
+        lambda: SimpleNamespace(rate=Decimal("120"), stale=False),
+    )
+
+    with Session(concurrent_engine) as session:
+        client_row = Client(name="FXDIFF", debt=10.0)
+        session.add(client_row)
+        session.commit()
+        session.refresh(client_row)
+        client_id = client_row.id
+
+        # 一张 10 美元、未付清、按 rate=100 成交的挂账单
+        order = Order(
+            order_no="FX-0001",
+            client_id=client_id,
+            client_name="FXDIFF",
+            operator="qa",
+            payment_method="Cash_USD",
+            bcv_rate=100.0,
+            total_usd=10.0,
+            total_bs=1000.0,
+            paid_amount_usd=0.0,
+            paid_at_sale_usd=0.0,
+            payment_status="PENDING",
+            status="COMPLETED",
+        )
+        session.add(order)
+        session.commit()
+        order_id = order.id
+
+    res = concurrent_client.post(
+        "/api/clients/repay",
+        json={
+            "client_id": client_id,
+            "client_name": "FXDIFF",
+            "amount_paid": 10.0,
+            "currency": "USD",
+            "payment_method": "Cash_USD",
+        },
+    )
+    assert res.status_code == 200, res.text
+
+    with Session(concurrent_engine) as session:
+        record = session.exec(
+            select(ClientPaymentRecord).where(ClientPaymentRecord.client_id == client_id)
+        ).one()
+        assert record.shift_id is not None
+        assert record.operator
+        assert record.operator != ""
+        # (120 - 100) * 10 = 200 Bs
+        assert abs(float(record.fx_diff_bs) - 200.0) < 0.01
+
+        paid_order = session.get(Order, order_id)
+        assert paid_order.payment_status == "PAID"

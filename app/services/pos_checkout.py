@@ -619,20 +619,58 @@ def _normalize_splits_after_change(
     if remaining <= 0:
         return net, Decimal("0.00")
 
-    # 先扣现金 USD
-    cash_usd = Decimal(str(net["cashUsd"]))
-    deduct_usd = min(cash_usd, remaining)
-    net["cashUsd"] = float(money(cash_usd - deduct_usd))
-    remaining = money(remaining - deduct_usd)
-
-    # 再扣现金 Bs（客户用 Bs 找零）
-    if remaining > 0:
-        cash_bs = Decimal(str(net["cashBs"]))
+    # 先扣现金 Bs：店里用 Bs 给美元单找零是常态，美元现金要留着。
+    # 顺序反过来（先扣 USD）会让钱箱 USD 虚少、Bs 虚多，日结零钱对不上。
+    cash_bs = Decimal(str(net["cashBs"]))
+    if remaining > 0 and cash_bs > 0:
         deduct_bs = min(cash_bs, money(remaining * bcv_rate))
         net["cashBs"] = float(money(cash_bs - deduct_bs))
         remaining = money(remaining - (deduct_bs / bcv_rate))
 
+    # 再用美元现金补足剩余找零
+    if remaining > 0:
+        cash_usd = Decimal(str(net["cashUsd"]))
+        deduct_usd = min(cash_usd, remaining)
+        net["cashUsd"] = float(money(cash_usd - deduct_usd))
+        remaining = money(remaining - deduct_usd)
+
     return net, remaining
+
+
+def derive_payment_method(
+    payment_splits: Optional[dict], bcv_rate, fallback: str = "Cash_USD"
+) -> str:
+    """按实际拆分推导付款方式，不信客户端标签。
+
+    客户端把 payment_method 固定写成 Pago_Mixto（Mayor）或只写主渠道，
+    会让按付款方式的统计、发票付款分录与实际收的钱对不上。这里以净拆分为准：
+    只有一种渠道有钱就是那种，多渠道才是 Pago_Mixto。
+    """
+    if not payment_splits:
+        return fallback or "Cash_USD"
+    try:
+        rate = Decimal(str(bcv_rate or 0))
+        cash_usd = Decimal(str(payment_splits.get("cashUsd", 0) or 0))
+        cash_bs = Decimal(str(payment_splits.get("cashBs", 0) or 0))
+        card = Decimal(str(payment_splits.get("cardPos", 0) or 0))
+        movil = Decimal(str(payment_splits.get("pagoMovil", 0) or 0))
+    except (InvalidOperation, TypeError, ValueError):
+        return fallback or "Cash_USD"
+    if not all(v.is_finite() and v >= 0 for v in (cash_usd, cash_bs, card, movil)):
+        return fallback or "Cash_USD"
+
+    equivalents = {
+        "Cash_USD": money(cash_usd),
+        "Cash_BS": money(cash_bs / rate) if rate > 0 else Decimal("0.00"),
+        "Card_POS": money(card),
+        "Pago_Movil": money(movil),
+    }
+    active = [name for name, value in equivalents.items() if value > 0]
+    if not active:
+        return fallback or "Cash_USD"
+    if len(active) == 1:
+        return active[0]
+    return "Pago_Mixto"
 
 
 def validate_and_sum_payment_splits(
@@ -759,23 +797,24 @@ def process_refund_transactions(
     )
 
     # 行金额按“折后净额 + 税 + 按占比分摊的 IGTF”计算，避免部分退货漏退税/IGTF。
-    total_base = sum(
+    # IGTF 是按整单外币现金部分征的，分摊按「行商品金额（base+tax）」占比，
+    # 不再按 base 占比：多税率/折扣混合单里两者不成比例，按 base 分会把税退错。
+    total_goods = sum(
         max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
+        + max(0.0, float(item.tax_subtotal_usd or 0))
         for item in items
     )
-    if total_base <= 0:
-        total_base = sum(max(0.0, float(item.subtotal_usd or 0)) for item in items)
+    if total_goods <= 0:
+        total_goods = sum(max(0.0, float(item.subtotal_usd or 0)) for item in items)
     igtf_total = max(0.0, float(order.igtf_amount_usd or 0))
 
     line_plan: list[tuple[OrderItem, int, float, Decimal, float]] = []
     for item, qty in selected.values():
         line_base = max(0.0, float(item.base_subtotal_usd or item.subtotal_usd or 0))
-        igtf_share = igtf_total * (line_base / total_base) if total_base > 0 else 0.0
-        line_refundable = (
-            line_base
-            + max(0.0, float(item.tax_subtotal_usd or 0))
-            + igtf_share
-        )
+        line_tax = max(0.0, float(item.tax_subtotal_usd or 0))
+        line_goods = line_base + line_tax
+        igtf_share = igtf_total * (line_goods / total_goods) if total_goods > 0 else 0.0
+        line_refundable = line_goods + igtf_share
         line_remaining = max(0.0, line_refundable - float(item.refunded_amount_usd or 0))
         remaining_qty = int(item.quantity or 0) - int(item.refunded_quantity or 0)
         if all_remaining or qty == remaining_qty:
