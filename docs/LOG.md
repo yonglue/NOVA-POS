@@ -9,6 +9,14 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-03（税控口径 v5 文档对齐，未改代码）
+- **税控票只在 Facturación 出**：Detal / Mayor 结账一律不出税控票，只打普通 80mm 小票；摘掉 `PosView.vue` 自动调 `/api/fiscal/orders/{id}/invoice` 的计划已定，代码待改。
+- **`billing_status` 默认 `NOT_REQUIRED`**：结账不再自动进待开票队列；`PENDING` 保留但只作人工标记；事后补开走 Facturación 拉单，落 `INVOICED_LATER`。
+- **Detal / Mayor 不计 IGTF**：不保留开关，现存代码只在 `document_kind=FISCAL` 时计 3%，与口径一致。
+- **挂单池两池隔离**：Detal 池（POS / Cobros / Facturación）、Mayor 池（仅批发界面）；全店共享、任意当班收银员可取回改单、须一次结清、作废写审计、Facturación 结款需双权限 + 开盘钱箱。
+- **文档落点**：`FISCAL_CONTRACT.md` 新增 §0（冲突时以 §0 为准），§2.1 / §2.2 / §10 / §17 就地标注；`FISCAL_PROTOCOLS.md` §6.5、`FISCAL_HANDOFF.md` 已定决策同步。
+- `frontend/src/components/FiscalInvoiceView.vue`、`frontend/e2e/tmp-fiscal.spec.js` 的未提交改动不是本次产物，保持原样。
+
 ## 2026-12-03（客户选择按钮宽度自适应）
 - 客户按钮从固定 `w-[200px] / 228px` 改为 `w-auto`：短名字自动收窄，长名字自动撑开；`min-w-[176px]` 保证空态不塌，`max-w-[240px]`（≥1600px 为 340px）防挤压顶栏，超出仍省略号截断。
 - 1440/1536/1600 三档量过 `header.scrollWidth`，均不再溢出；长客户名实测从 176px 自适应到 240/340px。

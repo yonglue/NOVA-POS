@@ -1,7 +1,48 @@
 # FISCAL CONTRACT — 税控机接入契约（草案）
 
-最后核对：2026-11-29（HKA80 协议骨架已落地，真机开票命令仍未验证）
-状态：Draft v4；Mock 正单可运行，HKA80 原始驱动已接入 `FiscalService`（真实开票待机器解锁）
+最后核对：2026-12-03（口径 v5：税控票只在 Facturación 出，Detal / Mayor 不开票）
+状态：Draft v5；Mock 正单可运行，HKA80 原始驱动已接入 `FiscalService`（真实开票待机器解锁）
+
+> **读法**：§0 是 2026-12-03 定稿的口径变更。下文 §2.1、§2.2、§17 里“结账自动开票 / 收银台勾选待开票”的描述是旧方案，与 §0 冲突时一律以 §0 为准；代码尚未按 §0 改造。
+
+## 0. 口径变更（2026-12-03 定稿，取代旧描述）
+
+### 0.1 税控票只在 Facturación 出
+
+- **唯一出票入口 = Facturación**。Detal（零售）与 Mayor（批发）结账一律**不出税控票**，只打普通 80mm 小票。
+- 摘掉 `frontend/src/components/PosView.vue` 里 `isFiscalCheckout` 时自动调 `POST /api/fiscal/orders/{id}/invoice` 的整段逻辑，**不保留“当场开票”开关**。
+- 维护中心保留 X 报告、补打（`/api/fiscal/terminals/{id}/report-x`、`/reprint`）作为运维入口，不算销售出票入口。
+
+### 0.2 结账不再自动进待开票队列
+
+- 所有销售结账后 `Order.billing_status` 默认 `NOT_REQUIRED`。
+- `PENDING` 机制保留，但只作**“人工要求开票”的标记**：在订单详情/后台手工打标，不再由收银台结账流程产生。
+- 事后补开：在 Facturación 按单号拉单、开票，落 `INVOICED_LATER`，`document_kind` 不改写。
+- 正单入口（Facturación）成交直接 `INVOICED`。
+
+### 0.3 Detal / Mayor 不计 IGTF
+
+- 既然这两条路径不出 fiscal 票，IGTF 恒为 `0.00`，**不保留开关**。
+- 现存代码本就只在 `document_kind=FISCAL` 时按外币现金部分计 3%，与本节一致；改造只需保证结账不再产生 FISCAL 单。
+- 提示：SENIAT 的 IGTF 按外币现金收款计征，不看是否开票。系统不计是否需要申报，属会计判断，不是代码问题。
+
+### 0.4 挂单池按模式隔离
+
+| 项 | 口径 |
+|---|---|
+| 池数量 | 两个，按 `sale_mode` 隔离，互不可见 |
+| Detal 池入口 | POS Detal、客户收款页（Cobros）、Facturación |
+| Mayor 池入口 | 只有批发界面（`WholesaleOrderView.vue`） |
+| 共享范围 | 全店共享，不分终端 / 收银员 / 班次 |
+| 取回 | 任意当班收银员可取任意人的挂单；取回即原子占位（ACTIVE → TAKEN），防双收 |
+| 取回后 | 完全可改单（增删商品、改数量），价格与库存重新校验 |
+| 收款 | 必须一次结清，不允许部分收款后继续挂 |
+| 作废 | 任意当班收银员可作废，必须写审计（操作员、时间、单号、金额、明细行数） |
+| 跨班次 | 上一班挂的单下一班可见可取 |
+| Facturación 结款 | 需收银 + 财政双权限，且必须有开着的钱箱 |
+| 结款产物 | `TK-` / `MY-` 单、扣库存、进当前班次、只打普通小票 |
+
+排除项：客户赊账单（批发挂账已进应收）不进挂单池。
 
 ## 1. 目标与边界
 
@@ -72,12 +113,12 @@
 | `Order.billing_status` | `NOT_REQUIRED` / `PENDING` / `INVOICED` / `INVOICED_LATER` | 待开票、已开票、后补开票 |
 | `FiscalDocument` | 0 或 1 张有效发票 | 发票号、控制号只存在这里 |
 
-`billing_status` 规则：
+`billing_status` 规则（按 §0.2 更新）：
 
-- 普通内部销售默认 `NOT_REQUIRED`，不进入待开票队列。
-- 客户明确说“以后要正单”时，收银员标记 `PENDING`，进入 `Pendientes de factura`。
+- 所有结账默认 `NOT_REQUIRED`，不进入待开票队列。
+- `PENDING` 只作“人工要求开票”标记，在订单详情/后台手工打标，收银台结账流程不再产生。
 - 内部单已经补开正单后变为 `INVOICED_LATER`。
-- 正单入口成交直接 `INVOICED`。
+- 正单入口（Facturación）成交直接 `INVOICED`。
 - 不允许把所有内部单默认塞进待开票队列，否则队列会失去意义。
 
 原则：
@@ -91,14 +132,16 @@
 ```text
 内部销售：
 选商品 → 收款 → 扣库存 → 80mm 内部单 → Order(INTERNAL_SALE)
-    └── 需要正单时：订单详情 → FiscalDocument → 税控机 → 发票号
-          └── 不再收款、不再扣库存
+    └── 需要正单时：Facturación 按单号拉单 → FiscalDocument → 税控机 → 发票号
+          └── 不再收款、不再扣库存、不动 document_kind
 
-正单销售：
+正单销售（只在 Facturación 发生）：
 选客户/RIF → 选商品 → 税控终端预检 → 税基/IVA/IGTF 预览 → 收款 → 税控机
     ├── 成功 → Order(FISCAL_INVOICE) + FiscalDocument(ISSUED)
     │           └── 可选 80mm「COPIA NO FISCAL」
     └── 失败 → FAILED / UNKNOWN → 重试 / 待开票 / 管理员回填
+
+Detal / Mayor 结账不含上面的分支：收款 → 扣库存 → 80mm 小票（或 A4 送货单），结束。
 ```
 
 内部单打印规则：
@@ -367,7 +410,7 @@ close() -> void
 入口层 2 个，流程内 5 个，另加 1 个待开票队列。`Facturación` 是同一销售工作区的锁定模式，不是第二套 POS。
 
 1. **Presupuestos**：非正单入口。默认 `INTERNAL_SALE`，走 80mm 内部单；如同时承载报价，内部再分 `Cotización / Venta interna`。
-2. **Facturación**：正单入口。锁定 `FISCAL_INVOICE`，强制客户/RIF、税控终端和税控金额校验。
+2. **Facturación**：正单入口，也是**全场唯一税控出票入口**（§0.1）。锁定 `FISCAL_INVOICE`，强制客户/RIF、税控终端和税控金额校验。
 3. **Sistema → Hardware**：`Impresora Fiscal` 卡片。终端配置、连接状态、测试、X/Z。
 4. **销售结算区**：显示单据性质与税控状态。`内部单 / 正单 / 未配置 / 就绪 / 开票中 / 已开票 / 失败 / 待回填`。
 5. **订单详情/历史**：显示 `INTERNAL_SALE / FISCAL_INVOICE`、税控发票号、控制号、开票日期、重打、复制标记，以及“补开正单”入口。
@@ -523,6 +566,8 @@ close() -> void
 - 内部单补开后只改 `billing_status`，不改 `document_kind`，不生成第二张订单、不重复扣库存/收入。
 
 ## 17. P1B 正单收银台进度（2026-11-28）
+
+> 本节是 2026-11-28 的实现记录，**开票触发方式已被 §0.1 取代**：当时“结账后自动调用 Mock / 真实驱动开票”的做法要在改造中摘掉，改成只在 Facturación 页面内发起。其余条目（RIF 校验、状态机、retry/manual 接口、待开票队列）仍然有效。
 
 已落地：
 

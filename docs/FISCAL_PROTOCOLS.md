@@ -279,13 +279,15 @@ close()
 
 ## 6.5 服务层接入（2026-11-30）
 
+> 2026-12-03 补充：**只有 Facturación 会调到这里**。Detal / Mayor 结账不出税控票、`billing_status` 默认 `NOT_REQUIRED`、IGTF 恒 0，口径见 `FISCAL_CONTRACT.md` §0。下文接口保持可用，只是不再被 POS 结账自动触发。
+
 `FiscalService` 现在按 `FiscalTerminal.driver_key` 分流：
 
 - `mock`：保留原有 `issue_mock_invoice`，用于开发和失败演练。
 - `hka80` / `rigazsa_serial` / `rigazsa_dll`：走 `drivers/factory.py` 构造真实驱动，调用 `driver.issue_invoice()`。
 - 真实开票先把 `FiscalDocument` 落为 `SENDING` 并提交，再发串口命令；成功后回填 `ISSUED`，失败按驱动异常落 `FAILED` / `UNKNOWN`。
 - `MACHINE_NAK`、`TIMEOUT_*`、`INVOICE_NOT_CONFIRMED` 一律进入 `UNKNOWN`，不自动重发；只有 `NOT_READY`、`FISCAL_TRANSACTION_OPEN`、连接类错误才会 `FAILED + retryable`。
-- `HKA80` 的 IGTF 尚未实现；带 IGTF 的订单会以 `FISCAL_IGTF_NOT_SUPPORTED` 拒绝，避免发出与 ERP 总额不一致的票据。
+- `HKA80` 的 IGTF 尚未实现；带 IGTF 的订单会以 `FISCAL_IGTF_NOT_SUPPORTED` 拒绝，避免发出与 ERP 总额不一致的票据。按 `FISCAL_CONTRACT.md` §0.3，Detal / Mayor 已不计 IGTF，这条拒绝只可能在 Facturación 的特定支付组合下触发。
 
 终端配置 API：
 
