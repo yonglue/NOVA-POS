@@ -104,16 +104,7 @@ def get_clients(
     actor: Actor = Depends(RequirePermission("clients:view"))
 ):
     clients = session.exec(select(Client).order_by(Client.id.desc())).all()
-    # 欠款按票面汇率（订单成交时的 rate）收 Bs，前端预填要用它而不是今日行情。
-    bill_rates = client_repay_service.client_debt_bill_rates(
-        session, [c.id for c in clients if c.id]
-    )
-    payloads = []
-    for client in clients:
-        data = _client_payload(client, actor)
-        data["debt_bill_rate"] = bill_rates.get(client.id, 0.0)
-        payloads.append(data)
-    return payloads
+    return [_client_payload(client, actor) for client in clients]
 
 @router.post("/api/clients")
 def create_client(
@@ -371,15 +362,14 @@ def client_repayment(
         client = client_repay_service.resolve_client(session, payload)
         
         # 2. 计算折合美元总额
-        # 记账以美元为准：欠款按「订单票面汇率」收 Bs，而不是今天的行情。
-        # 客户赊 $100 时是 100 Bs/美元，就永远按这张单的 10,000 Bs 收；
-        # 汇率涨跌不该影响他付多少、店里收多少。只有没有欠款单（无法取票面）
-        # 时才回落到当日汇率，并按原来的门禁校验它是否可用/过期。
-        bill_rate = client_repay_service.client_debt_bill_rate(
-            session, client, payload.target_order_id
-        )
-        if bill_rate > 0:
-            bcv_rate = bill_rate
+        # 汇率优先取收银员手输的那一个：委内瑞拉实际收 Bs 的价可能是 BCV，
+        # 也可能是黑市价，只有经手人知道这笔按哪个价成交。
+        # 没填才回落当日 BCV，并沿用「不可用/已过期就拒绝」的门禁。
+        manual_rate = Decimal(str(payload.bcv_rate)) if payload.bcv_rate else Decimal("0")
+        if manual_rate > 0:
+            if manual_rate > Decimal("1000000000"):
+                raise HTTPException(status_code=400, detail="La tasa indicada es inválida.")
+            bcv_rate = manual_rate
         else:
             rate_snapshot = fx.get_effective_rate()
             if rate_snapshot.rate <= 0 or getattr(rate_snapshot, "stale", False):
@@ -651,6 +641,10 @@ def get_client_statement_data(
             "amount_usd": round(payment.amount_usd, 2),
             "payment_method": payment.payment_method,
             "notes": payment.notes,
+            # 这笔还款实际使用的汇率（手输 BCV 或黑市价），供对账单核对。
+            "bcv_rate": payment.bcv_rate,
+            "original_currency": payment.original_currency,
+            "original_amount": payment.original_amount,
             "balance_change_usd": -round(payment.amount_usd, 2),
             "_sort_timestamp": timestamp,
             "_sort_order": 2,

@@ -205,13 +205,13 @@ def test_client_repay_prefers_client_id_over_name(concurrent_client, concurrent_
         assert abs(second_db.debt - 5.0) < 0.01
 
 
-def test_repayment_binds_shift_and_keeps_fx_diff_zero(
+def test_repayment_binds_shift_operator_and_records_fx_diff(
     concurrent_client, concurrent_engine, monkeypatch
 ):
-    """还款必须绑当班钱箱与经手人；按票面汇率收款，汇率差恒为 0。
+    """还款必须绑当班钱箱与经手人，并按订单原汇率记下汇率差。
 
-    订单成交在 rate=100、今日 rate=120。客户欠的是「$10 / 1,000 Bs」，
-    不管今天汇率多少，他都只还 1,000 Bs，账上不能冒出 200 Bs 的“汇率收益”。
+    订单成交在 rate=100，还款时 rate=120：客户按今日汇率付 Bs，
+    相对订单原汇率多收了 20 Bs/美元；该差额要落在 fx_diff_bs 上。
     """
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
@@ -244,19 +244,17 @@ def test_repayment_binds_shift_and_keeps_fx_diff_zero(
         session.commit()
         order_id = order.id
 
-    # 客户按票面付 1,000 Bs（$10 × 100），即使今日汇率是 120 也应正好清零。
     res = concurrent_client.post(
         "/api/clients/repay",
         json={
             "client_id": client_id,
             "client_name": "FXDIFF",
-            "amount_paid": 1000.0,
-            "currency": "BS",
-            "payment_method": "Cash_BS",
+            "amount_paid": 10.0,
+            "currency": "USD",
+            "payment_method": "Cash_USD",
         },
     )
     assert res.status_code == 200, res.text
-    assert res.json().get("remaining_debt", -1) == 0, res.text
 
     with Session(concurrent_engine) as session:
         record = session.exec(
@@ -265,9 +263,52 @@ def test_repayment_binds_shift_and_keeps_fx_diff_zero(
         assert record.shift_id is not None
         assert record.operator
         assert record.operator != ""
-        # 按票面汇率收，不产生汇率差。
-        assert abs(float(record.fx_diff_bs)) < 0.01
-        assert abs(float(record.amount_usd) - 10.0) < 0.01
+        # (120 - 100) * 10 = 200 Bs
+        assert abs(float(record.fx_diff_bs) - 200.0) < 0.01
 
         paid_order = session.get(Order, order_id)
         assert paid_order.payment_status == "PAID"
+
+
+def test_manual_rate_overrides_daily_rate_on_repayment(
+    concurrent_client, concurrent_engine, monkeypatch
+):
+    """还款按手输汇率折美元：今日 120，手输 100 时收 1,000 Bs 正好清 $10。
+
+    BCV 价与黑市价并存，只有经手人知道这一笔按哪个价成交；
+    手输值必须压过当日行情，否则同一笔 Bs 会折错美元。
+    """
+    monkeypatch.setattr(
+        "app.services.fx.get_effective_rate",
+        lambda: SimpleNamespace(rate=Decimal("120"), stale=False),
+    )
+
+    with Session(concurrent_engine) as session:
+        client_row = Client(name="MANUALRATE", debt=10.0)
+        session.add(client_row)
+        session.commit()
+        session.refresh(client_row)
+        client_id = client_row.id
+
+    res = concurrent_client.post(
+        "/api/clients/repay",
+        json={
+            "client_id": client_id,
+            "client_name": "MANUALRATE",
+            "amount_paid": 1000.0,
+            "currency": "BS",
+            "payment_method": "Cash_BS",
+            "bcv_rate": 100.0,
+        },
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    # 按手输 100 折算 = $10，正好清账；若按今日 120 只会抵 $8.33。
+    assert abs(float(body["amount_usd_equivalent"]) - 10.0) < 0.01, body
+    assert abs(float(body["remaining_debt"])) < 0.01, body
+
+    with Session(concurrent_engine) as session:
+        record = session.exec(
+            select(ClientPaymentRecord).where(ClientPaymentRecord.client_id == client_id)
+        ).one()
+        assert abs(float(record.bcv_rate) - 100.0) < 0.001

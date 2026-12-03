@@ -333,7 +333,7 @@
                 >{{ formatMoney(currentClient?.debt) }}</span
               >
               <span class="text-danger  font-medium text-xs">
-                ({{ formatBsAmount((currentClient?.debt || 0) * repayRate) }})</span
+                ({{ formatBsAmount((currentClient?.debt || 0) * bcvRate) }})</span
               >
             </div>
           </div>
@@ -576,6 +576,28 @@
             </div>
           </div>
 
+          <!-- 手输汇率：这笔实际按哪个价收（BCV 或黑市），只有经手人知道 -->
+          <div v-if="repayForm.currency === 'BS'" class="flex items-end gap-3">
+            <div class="flex-1">
+              <label class="block text-xs font-semibold text-muted mb-1">{{
+                $tv('Tasa aplicada (Bs / USD)')
+              }}</label>
+              <input
+                data-testid="input-repay-rate"
+                v-model.number="repayForm.bcv_rate"
+                type="number"
+                step="0.01"
+                min="0"
+                class="w-full bg-surface border border-line-strong rounded-md px-3 py-1.5 text-base font-bold font-mono text-primary outline-none focus:border-accent focus:ring-0 transition-colors"
+                @change="onRepayRateChange"
+              />
+            </div>
+            <div class="mb-1.5 text-[11px] leading-tight text-muted">
+              <div>{{ $tv('BCV hoy') }}</div>
+              <span class="font-mono">{{ formatMoney(Number(bcvRate) || 0, { withSymbol: false }) }}</span>
+            </div>
+          </div>
+
           <div
             class="flex items-center justify-between bg-accent/10 dark:bg-accent/20 p-3 rounded-xl border border-accent"
           >
@@ -671,12 +693,8 @@
           </div>
           <div class="mt-0.5 text-xs font-bold text-muted">
             {{ $tv('Deuda') }}
-            <span class="font-mono text-warning">{{ formatBsAmount((currentClient?.debt || 0) * repayRate) }}</span>
+            <span class="font-mono text-warning">{{ formatBsAmount((currentClient?.debt || 0) * bcvRate) }}</span>
             <span class="font-mono text-[11px]"> / $ {{ formatMoney(currentClient?.debt || 0, { withSymbol: false }) }}</span>
-            <span
-              v-if="hasBillRate"
-              class="ml-1 rounded bg-surface-alt px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-muted"
-            >{{ $tv('Tasa de la venta') }}</span>
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -1230,6 +1248,8 @@ const repayForm = ref({
   payment_method: "Cash_BS",
   reference_no: "",
   notes: "",
+  // 本次还款实际使用的汇率（Bs / USD），默认带出当日 BCV，可手改。
+  bcv_rate: 0,
 });
 const repayRequestId = ref("");
 const makeClientRequestId = () => {
@@ -1319,19 +1339,10 @@ const handleStatementClick = (client) => {
   openStatementModal();
 };
 
-/** 还款用的汇率：欠款按订单票面汇率收 Bs，不是今天的行情。
- *  只有没有欠款单、算不出票面汇率时才回落当前 BCV。 */
-const repayRate = computed(() => {
-  const bill = Number(currentClient.value?.debt_bill_rate) || 0;
-  if (bill > 0) return bill;
-  return Number(bcvRate.value) || 0;
-});
-const hasBillRate = computed(() => Number(currentClient.value?.debt_bill_rate) > 0);
-
 /** 切换还款币种时同步换算金额，避免把 USD 数字原样当成 Bs 收。 */
 const setRepayCurrency = (currency) => {
   if (!currency || repayForm.value.currency === currency) return;
-  const rate = repayRate.value;
+  const rate = Number(repayForm.value.bcv_rate) || Number(bcvRate.value) || 0;
   const amount = Number(repayForm.value.amount_paid) || 0;
   if (rate > 0) {
     repayForm.value.amount_paid =
@@ -1348,19 +1359,29 @@ const setRepayCurrency = (currency) => {
 
 const switchToRepay = () => {
   // 欠款以 USD 记账；默认 Bs 时必须先换算，否则 $100 会被当成 100 Bs 收。
-  // 换算用订单票面汇率：客户当初按 100 赊的，就按 10,000 Bs 收，行情涨跌与他无关。
-  const rate = repayRate.value;
+  const rate = Number(bcvRate.value) || 0;
   const debt = Number(currentClient.value?.debt) || 0;
-  const useBs = rate > 0 && (hasBillRate.value || bcvRateMeta.value?.stale !== true);
+  const useBs = rate > 0 && bcvRateMeta.value?.stale !== true;
   repayForm.value = {
     amount_paid: useBs ? Math.round(debt * rate * 100) / 100 : debt,
     currency: useBs ? "BS" : "USD",
     payment_method: useBs ? "Cash_BS" : "Cash_USD",
     reference_no: "",
     notes: "",
+    bcv_rate: rate,
   };
   repayRequestId.value = makeClientRequestId();
   drawerMode.value = "repay";
+};
+
+/** 手改汇率后，按新汇率重算「还清全部欠款需付多少 Bs」。 */
+const onRepayRateChange = () => {
+  if (repayForm.value.currency !== "BS") return;
+  const rate = Number(repayForm.value.bcv_rate) || 0;
+  const debt = Number(currentClient.value?.debt) || 0;
+  if (rate > 0) {
+    repayForm.value.amount_paid = Math.round(debt * rate * 100) / 100;
+  }
 };
 
 const switchToRead = () => {
@@ -1375,7 +1396,7 @@ const onDeleteFromDrawer = () => {
 const repayPreview = computed(() => {
   const amount = Number(repayForm.value.amount_paid) || 0;
   const isUsd = repayForm.value.currency === "USD";
-  const rate = repayRate.value;
+  const rate = Number(repayForm.value.bcv_rate) || 0;
   const usd = isUsd ? amount : rate > 0 ? amount / rate : 0;
   const bs = isUsd ? (rate > 0 ? amount * rate : 0) : amount;
   return {
@@ -1390,13 +1411,14 @@ const submitRepayment = async () => {
     showToast(tExt.value.toastInvalidAmount);
     return;
   }
-  // Bs 收款按票面汇率折算，票面存在时不受今日行情过期影响；
-  // 只有回落当前 BCV 时才要求它可用。
-  if (repayForm.value.currency === "BS" && !(repayRate.value > 0)) {
+  // Bs 收款必须有汇率：收银员填的就是这笔实际成交价（BCV 或黑市），
+  // 不再要求今日行情新鲜，但必须大于 0。
+  if (
+    repayForm.value.currency === "BS" &&
+    !(Number(repayForm.value.bcv_rate) > 0)
+  ) {
     showToast(
-      localize(
-        "No hay tasa disponible para cobrar en bolívares. Cobre en divisas o revise la configuración.",
-      ),
+      localize("Indique la tasa aplicada para cobrar en bolívares."),
     );
     return;
   }
@@ -1413,6 +1435,7 @@ const submitRepayment = async () => {
       payment_method: repayForm.value.payment_method,
       reference_no: repayForm.value.reference_no,
       notes: repayForm.value.notes,
+      bcv_rate: Number(repayForm.value.bcv_rate) || null,
       request_id: repayRequestId.value || makeClientRequestId(),
     };
 

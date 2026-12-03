@@ -240,7 +240,7 @@
 | 1 | 还款不绑班次，两人同时开班时同一笔重复计入 | 还款自动 `ensure_daily_shift`（跨日未结则 409），记录 `operator`；日结兜底由 `shift_id IS NULL` 改为「NULL 且 operator=本人」，operator 为空的老数据不再计入任何班次（宁可漏算不重复） | `routers/clients.py`、`services/client_repayment.py`、`services/shift_summary.py`、迁移 `c1a2b3d4e5f7` |
 | 2 | 找零固定先扣美元现金，日结 USD/Bs 分渠道互补偏差 | 改为**先扣 Bs 再扣 USD**：店里用 Bs 给美元单找零是常态，美元现金要留住 | `services/pos_checkout.py::_normalize_splits_after_change` |
 | 3 | 付款方式照抄客户端标签，Mayor 恒 `Pago_Mixto` | 新增 `derive_payment_method`，以净拆分为唯一真相：单渠道就是该渠道，多渠道才 Mixto，全 0 保留原值（Fiado） | `services/pos_checkout.py`、`routers/pos.py` 下单落库 |
-| 4 | 欠款 USD 计价、还款按当日汇率折，汇率一动账面就多收或亏 | **改为按票面汇率收**：欠款锁定订单成交时的 `bcv_rate`（多单按未付 USD 加权平均），Bs 还款一律按该汇率折美元，汇率涨跌不产生多收、不产生亏损。`client_debt_bill_rate(s)` 统一算出票面汇率，客户列表随 `debt_bill_rate` 下发，还款页直接用它换算。`fx_diff_bs` 保留为异常探测器（正常应恒 0），Cierre 那一行相应变成对账哨兵 | `services/client_repayment.py::client_debt_bill_rate(s)`、`routers/clients.py`、`ClientsView.vue`、模型 `fx_diff_bs` |
+| 4 | 欠款 USD 计价、还款按当日汇率折，汇率差只在 Cierre 露一行 | **订单只记美元，不固化任何汇率**；还款时在客户后台手输汇率，按该汇率把收到的 Bs 折成美元冲欠款，经手人与汇率值留痕。`fx_diff` 不再作为披露项（美元账天然平），Cierre 那一行撤掉。理由：按赊账日票面把 Bs 锁死，玻利瓦尔贬值时店里倒贴 | `routers/clients.py`、`services/client_repayment.py`、`ClientsView.vue`、`CashRegisterView.vue` |
 | 5 | detal ≤0.009 残差留成 1 分挂账；还款可写 <1 分流水 | 下单把 ≤0.009 的残差并入最大现金渠道、欠款置 0；还款要求 ≥ $0.01 | `routers/pos.py`、`routers/clients.py` |
 | 6 | 部分退款 IGTF 按税基占比分摊，多税率单偏差 | 改按「行商品金额（base+tax）」占比分摊 | `services/pos_checkout.py::process_refund_transactions` |
 
@@ -248,10 +248,34 @@
 
 测试新增：`test_pos_money_rules.py`（找零先扣 Bs、付款方式推导）、`test_repayment_binds_shift_and_keeps_fx_diff_zero`（班次、经手人、rate 100 成交 / rate 120 收款，付 1,000 Bs 正好清 $10，汇率差 0）。
 
-**记账本位币口径（已定）**：账以美元记，欠款是「$X 或等值 N Bs（成交日汇率）」。客户来还 Bs，永远按成交日那个汇率算，行情涨了他不多付、跌了店里不亏。票面汇率算不出来（老数据无订单）时才回落当日行情。
+**记账本位币口径（已定）**：账只以美元记，欠款就是「欠 $X」。客户还 Bs 时按**收款当时**的汇率折美元冲账，还多少 Bs 抵多少美元由那个汇率决定。不采用「按赊账日票面汇率锁死 Bs」——那样汇率一跌店里就贴钱。
 
-**仍需业务确认**：A 口径下赊销只能事后补开；客户主动要求「按今天更低的汇率少付」时不放行，是否允许管理员手工覆盖未定；混合支付（USD + Bs）在同一票面汇率下的冲账顺序未定。
+**仍需业务确认**：A 口径下赊销只能事后补开；混合支付（USD + Bs）的冲账顺序；详见第九节。
 
 ### 状态
-- 全量 **688 passed, 4 skipped**；`npm run build` 通过。
+- 全量 **689 passed, 4 skipped**；`npm run build` 通过。
 - **安装包未重打**；A–G、赊销口径（A）、第八节六项需随下一次出包才到客户机。
+
+## 九、还款汇率口径（2026-12-02 讨论定稿）
+
+起因：第八节第 4 条原先只把汇兑差记进 `fx_diff_bs` 在 Cierre 露一行，用户问「只让汇率差看得见，不能一次性修好吗」。
+
+讨论后的结论，按优先顺序：
+
+1. **账只认美元。** 订单、欠款、小票都以美元为唯一记账单位，Bs 只是付款手段。客户欠的是「$10」，不是「1,000 Bs」。
+2. **还款按收款当时的汇率折美元。** 还 Bs 用当天 Bs 价，还人民币用当天人民币价，还美元 1:1。抵掉多少美元由这个汇率决定。
+3. **不按赊账日汇率锁死 Bs。** 例：赊 $10 @100（等值 1,000 Bs），还款日 120。按票面收 1,000 Bs 只值 $8.33，店亏 $1.67；按当日收 1,200 Bs 才正好清 $10。
+4. **订单不固化汇率。** 不下单时记「汇率类型 + 数值 + 折算 Bs」，避免改价回头污染历史单；订单统一显示美元。
+5. **汇率在还款时手输。** 客户管理后台还款界面加汇率输入，收银员/管理员按这笔业务该用的价填。
+6. **手输汇率必须留痕。** 记录经手人和汇率值。同一笔 1,000 Bs，输 100 抵 $10，输 120 只抵 $8.33，不留痕则对账与纠纷都无法复盘。
+7. **BCV 与黑市双轨（待落地）。** 委内瑞拉同店可能两种价并存（部分商品/客户按 BCV，部分按黑市）。现状系统只有一套 BCV，做不到按单区分。折中方案是只给 Mayor 单加汇率类型，Detal 不动；若最终走手输路线，则此条降级为「还款时按单选择/输入」，不必在订单上打标。
+8. **同一客户混价时的限制。** 若一个客户既有 BCV 价欠单又有黑市价欠单，一笔还款只能整笔用一个汇率，或还款时先选冲哪张单，否则无法逐单折算。
+9. **纸面不出现汇率来源。** 小票与税控发票只印商品、数量、单价、Bs 金额，不出现 paralelo、黑市、汇率类型等字样；这些只在后台订单列表、详情、欠款明细、Cierre 可见。
+
+**落地（2026-12-02）**：`eb058b8` 那套「票面汇率锁死 + fx_diff 哨兵」已回退；按第 4、5、6 条改完：
+
+- `ClientPaymentPayload.bcv_rate` 新增，还款接口手输优先，未填才回落当日 BCV 并保留过期门禁。
+- 还款面板加「Tasa aplicada (Bs / USD)」输入，默认带出今日 BCV，可改；改汇率后自动重算「还清全部欠款需付多少 Bs」；右側显示 `BCV hoy` 作参考。
+- 还款流水落 `ClientPaymentRecord.bcv_rate` + `operator`，对账单「Historial de Pagos」新增 `Tasa` 列。
+- Cierre 的「Diferencia de tasa (Bs)」行撤掉，`fx_diff_bs` 字段保留但不再对外展示。
+- 测试：`test_manual_rate_overrides_daily_rate_on_repayment`（今日 120、手输 100，收 1,000 Bs 正好清 $10）。

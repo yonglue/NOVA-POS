@@ -96,6 +96,7 @@
                 <th class="px-3">{{ $tv("Tipo") }}</th>
                 <th class="px-3">{{ $tv("Nro. Referencia") }}</th>
                 <th class="px-3 text-right">{{ $tv("Monto") }}</th>
+                <th class="px-3 text-right">{{ $tv("Tasa") }}</th>
                 <th class="px-3 text-right">{{ $tv("Efectivo devuelto") }}</th>
                 <th class="px-3 text-right">{{ $tv("Deuda cancelada") }}</th>
                 <th class="px-3 text-right">{{ $tv("Variación del saldo") }}</th>
@@ -125,6 +126,13 @@
                 <td class="whitespace-nowrap px-3 text-right font-mono">
                   {{ formatUsd(tx.amount_usd) }}
                 </td>
+                <td class="whitespace-nowrap px-3 text-right font-mono text-xs text-muted">
+                  {{
+                    tx.type === "CLIENT_REPAYMENT" && Number(tx.bcv_rate) > 0
+                      ? formatMoney(tx.bcv_rate, { withSymbol: false })
+                      : "—"
+                  }}
+                </td>
                 <td class="whitespace-nowrap px-3 text-right font-mono text-success">
                   {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.returned_paid_usd) : "—" }}
                 </td>
@@ -142,12 +150,12 @@
                 </td>
               </tr>
               <tr v-if="loading">
-                <td colspan="8" class="px-3 text-center text-sm text-muted">
+                <td colspan="9" class="px-3 text-center text-sm text-muted">
                   {{ $tv("Cargando estado de cuenta...") }}
                 </td>
               </tr>
               <tr v-else-if="visibleTransactions.length === 0">
-                <td colspan="8" class="px-3 text-center text-sm text-muted">
+                <td colspan="9" class="px-3 text-center text-sm text-muted">
                   {{ $tv("No hay movimientos") }}
                 </td>
               </tr>
