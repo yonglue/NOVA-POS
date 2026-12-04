@@ -215,3 +215,4 @@ npm run build      # 必须过
 - 2026-11-18：文档和测试收口
 - 2026-11-21：日期弹层层级与关闭行为修复；`Detal` / `Mayor` 显示命名；首页入口恢复 `Facturación`；新增 `data-erp-floating-layer` 约定；新增 9.1 Detal / Mayor 模式辨识规则（共享摘要、模式徽标、价格标签、切模确认）
 - 2026-12-03：客户页合并收款流水为三页签（`Clientes` / `Saldos` / `Cobros`），侧栏移除独立 `Cobros` 入口；§4 改写金额/日期规范（`format*` 系列、`parseMoneyInput`、禁止 `type=number` 收金额）；§5 补 es-VE 用词、`usted` 口径与句首小写规则
+- 2026-12-04：状态底色统一为 `bg-{token}/10`；删除 `-soft` 写法并加 `undef-soft-token` 检查规则，`wholesale-soft` 例外；`Terminal fiscal` 页签改为左操作 / 右说明两栏。

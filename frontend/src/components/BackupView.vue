@@ -353,357 +353,398 @@
 
     <!-- ==================== TERMINAL FISCAL ==================== -->
     <div v-if="activeTab === 'fiscal_terminal' && canSettings" class="space-y-6">
-      <div v-if="canSettings" class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
-        <div class="flex items-start gap-3 border-b border-line pb-4">
-          <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-sm">
-            <Usb :size="20" />
-          </div>
-          <div class="min-w-0">
-            <h3 class="font-bold text-primary text-base">{{ $tv("Terminal Fiscal") }} · {{ fiscalDriverLabel }}</h3>
-            <p class="text-xs text-muted mt-0.5">
-              {{ $tv("Solo lectura de estado e identidad. No imprime, no abre Z y no transmite al SENIAT.") }}
-            </p>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div class="space-y-2">
-            <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Modelo de máquina") }}</label>
-            <select
-              v-model="fiscalForm.driver_key"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary outline-none focus:border-accent"
+      <div class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
+        <!-- 左栏：操作 -->
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
+          <div class="flex items-start gap-3 border-b border-line pb-4">
+            <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-sm">
+              <Usb :size="20" />
+            </div>
+            <div class="min-w-0">
+              <h3 class="font-bold text-primary text-base">{{ $tv("Terminal Fiscal") }} · {{ fiscalDriverLabel }}</h3>
+              <p class="text-xs text-muted mt-0.5">
+                {{ $tv("Solo lectura de estado e identidad. No imprime, no abre Z y no transmite al SENIAT.") }}
+              </p>
+            </div>
+            <span
+              class="ml-auto shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider"
+              :class="fiscalProbe ? (fiscalProbeOk ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning') : 'border border-line bg-surface text-muted'"
             >
-              <option value="pp9">ACLAS PP9 Plus</option>
-              <option value="hka80">FISCAT HKA80</option>
-            </select>
+              {{ fiscalProbe ? (fiscalProbeOk ? $tv("Listo") : $tv("Revisar")) : $tv("Sin probar") }}
+            </span>
           </div>
-          <div class="space-y-2">
-            <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Modo de operación") }}</label>
-            <select
-              v-model="fiscalForm.mode"
-              class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary outline-none focus:border-accent"
-            >
-              <option value="training">{{ $tv("Entrenamiento (no fiscal)") }}</option>
-              <option value="fiscal">{{ $tv("Fiscal (facturación real)") }}</option>
-            </select>
-            <p class="text-[11px] text-muted leading-relaxed">
-              {{ $tv("En Entrenamiento las facturas quedan marcadas como TEST y no cuentan como crédito fiscal.") }}
-            </p>
-          </div>
-        </div>
 
-        <div v-if="fiscalForm.mode === 'training'" class="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3">
-          <AlertTriangle :size="16" class="mt-0.5 shrink-0 text-warning" />
-          <p class="text-[11px] leading-relaxed text-warning">
-            {{ $tv("Modo Entrenamiento: las facturas salen con marca NO FISCAL y TOS las registra como TEST.") }}
-          </p>
-        </div>
-
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div class="space-y-2">
-            <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Puerto serial") }}</label>
-            <input
-              v-model.trim="fiscalForm.port"
-              list="fiscal-port-list"
-              type="text"
-              spellcheck="false"
-              :placeholder="$tv('/dev/cu.usbmodem...')"
-              class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm font-mono outline-none focus:border-accent transition-colors"
-            />
-            <datalist id="fiscal-port-list">
-              <option v-for="port in fiscalPorts" :key="port.device" :value="port.device">
-                {{ port.description || port.device }}
-              </option>
-            </datalist>
-            <div class="flex flex-wrap gap-2">
-              <AppButton variant="secondary" size="sm" :icon="RefreshCw" :loading="isLoadingFiscalPorts" @click="loadFiscalPorts">
-                {{ $tv("Actualizar puertos") }}
-              </AppButton>
-              <AppButton
-                variant="primary"
-                size="sm"
-                :icon="Usb"
-                :loading="isProbingFiscal"
-                :disabled="!fiscalForm.port"
-                @click="probeFiscal"
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div class="space-y-2">
+              <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Modelo de máquina") }}</label>
+              <select
+                v-model="fiscalForm.driver_key"
+                class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary outline-none focus:border-accent"
               >
-                {{ $tv("Probar conexión") }}
-              </AppButton>
+                <option value="pp9">ACLAS PP9 Plus</option>
+                <option value="hka80">FISCAT HKA80</option>
+              </select>
             </div>
-            <p class="text-[11px] text-muted leading-relaxed">
-              {{ $tv("Si no aparece el puerto, reconecte el USB y actualice. En macOS use /dev/cu.*, no /dev/tty.*.") }}
+            <div class="space-y-2">
+              <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Modo de operación") }}</label>
+              <select
+                v-model="fiscalForm.mode"
+                class="w-full bg-surface-raised border border-line rounded-xl px-3 py-2.5 text-sm font-bold text-primary outline-none focus:border-accent"
+              >
+                <option value="training">{{ $tv("Entrenamiento (no fiscal)") }}</option>
+                <option value="fiscal">{{ $tv("Fiscal (facturación real)") }}</option>
+              </select>
+              <p class="text-[11px] text-muted leading-relaxed">
+                {{ $tv("En Entrenamiento las facturas quedan marcadas como TEST y no cuentan como crédito fiscal.") }}
+              </p>
+            </div>
+          </div>
+
+          <div v-if="fiscalForm.mode === 'training'" class="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3">
+            <AlertTriangle :size="16" class="mt-0.5 shrink-0 text-warning" />
+            <p class="text-[11px] leading-relaxed text-warning">
+              {{ $tv("Modo Entrenamiento: las facturas salen con marca NO FISCAL y TOS las registra como TEST.") }}
             </p>
           </div>
 
-          <div class="rounded-xl border border-line bg-surface-raised p-4 space-y-3">
-            <div class="flex items-center justify-between gap-3">
-              <p class="text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Estado de conexión") }}</p>
-              <span v-if="fiscalProbe" :class="fiscalProbeOk ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'" class="rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider">
-                {{ fiscalProbeOk ? $tv("Listo") : $tv("Revisar") }}
-              </span>
-              <span v-else class="rounded-lg bg-surface px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-muted">
-                {{ $tv("Sin probar") }}
-              </span>
-            </div>
-            <template v-if="fiscalProbe">
-              <div class="flex items-center gap-2 text-sm">
-                <CheckCircle2 v-if="fiscalProbeOk" :size="16" class="text-success" />
-                <XCircle v-else :size="16" class="text-warning" />
-                <span class="font-bold text-primary">
-                  {{ fiscalProbeOk ? $tv("Máquina fiscal detectada") : $tv("Máquina no lista") }}
-                </span>
-              </div>
-              <div class="grid grid-cols-2 gap-2 text-[11px]">
-                <div class="rounded-lg bg-surface p-2.5 border border-line">
-                  <p class="text-muted">{{ $tv("Modo") }}</p>
-                  <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.mode || "-" }}</p>
-                </div>
-                <div class="rounded-lg bg-surface p-2.5 border border-line">
-                  <p class="text-muted">{{ $tv("Última factura") }}</p>
-                  <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.identity?.last_invoice_no || fiscalProbe.last_invoice_no || "-" }}</p>
-                </div>
-                <div class="rounded-lg bg-surface p-2.5 border border-line">
-                  <p class="text-muted">{{ $tv("RIF") }}</p>
-                  <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.identity?.rif || fiscalProbe.rif || "-" }}</p>
-                </div>
-                <div class="rounded-lg bg-surface p-2.5 border border-line">
-                  <p class="text-muted">{{ $tv("Registro") }}</p>
-                  <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.identity?.machine_registration || fiscalProbe.machine_registration || "-" }}</p>
-                </div>
-              </div>
-              <p v-if="fiscalProbe.identity_error" class="text-[11px] text-warning leading-relaxed">
-                {{ $tv("Estado disponible, pero S1 no respondió:") }} {{ fiscalProbe.identity_error }}
-              </p>
-            </template>
-            <p v-else class="text-xs text-muted leading-relaxed">
-              {{ $tv("Seleccione el puerto y pruebe. No se guarda nada hasta confirmar.") }}
-            </p>
-          </div>
-        </div>
-
-        <div v-if="fiscalProbeError" class="rounded-xl border border-danger/20 bg-danger/10 p-4 text-xs text-danger leading-relaxed">
-          <p class="font-bold">{{ $tv("No se pudo detectar la máquina") }}</p>
-          <p class="mt-1">{{ fiscalProbeError }}</p>
-        </div>
-
-        <div v-if="fiscalProbe && !fiscalProbeOk" class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs text-warning leading-relaxed">
-          <p class="font-bold">{{ $tv("La máquina respondió, pero no está lista para facturar.") }}</p>
-          <p class="mt-1">{{ $tv("Puede guardar el puerto para diagnóstico, pero no se recomienda ponerla como predeterminada.") }}</p>
-        </div>
-
-        <div class="border-t border-line pt-5 space-y-4">
-          <button
-            type="button"
-            class="flex w-full items-center justify-between gap-3 text-left"
-            @click="showFiscalAdvanced = !showFiscalAdvanced"
-          >
-            <div>
-              <p class="text-sm font-black text-primary">{{ $tv("Opciones avanzadas") }}</p>
-              <p class="text-[11px] text-muted mt-0.5">{{ $tv("Solo para instalación o soporte. El cajero no debe modificarlas.") }}</p>
-            </div>
-            <ChevronDown :size="18" class="text-muted transition-transform" :class="showFiscalAdvanced ? 'rotate-180' : ''" />
-          </button>
-
-          <div v-if="showFiscalAdvanced" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Código del terminal") }}</label>
-              <input v-model.trim="fiscalForm.code" type="text" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
-            </div>
-            <div>
-              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Nombre") }}</label>
-              <input v-model.trim="fiscalForm.name" type="text" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent" />
-            </div>
-            <div>
-              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Serial fiscal") }}</label>
-              <input v-model.trim="fiscalForm.fiscal_serial" type="text" placeholder="Z7C7022986" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
-            </div>
-            <div>
-              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Clave de cajero (opcional)") }}</label>
-              <input v-model.trim="fiscalForm.cashier_secret" type="password" autocomplete="off" :placeholder="$tv('No cambiar')" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
-              <p class="mt-1 text-[11px] text-muted">{{ $tv("Es el código CAJERO dentro de la máquina fiscal, no la contraseña de TOS ERP.") }}</p>
-            </div>
-            <div class="md:col-span-2">
-              <div class="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Medios de pago de la máquina") }}</label>
-                  <p class="text-[11px] text-muted">{{ $tv("Se graban en la impresora y salen con ese nombre en la factura, X y Z.") }}</p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                  <AppButton
-                    variant="secondary"
-                    size="sm"
-                    :icon="Printer"
-                    :loading="isProgrammingMethods"
-                    :disabled="!fiscalTerminalForForm"
-                    @click="programFiscalMethods"
-                  >
-                    {{ $tv("Grabar en la máquina") }}
-                  </AppButton>
-                  <AppButton
-                    variant="ghost"
-                    size="sm"
-                    :icon="FileText"
-                    :loading="isPrintingProgramReport"
-                    :disabled="!fiscalTerminalForForm"
-                    @click="printFiscalProgramReport"
-                  >
-                    {{ $tv("Reporte D") }}
-                  </AppButton>
-                </div>
-              </div>
-
-              <div class="mt-2 space-y-1.5">
-                <div
-                  v-for="method in fiscalForm.methods"
-                  :key="method.key"
-                  class="grid grid-cols-[1fr_4.5rem_1fr] items-center gap-2"
-                >
-                  <span class="truncate text-[11px] font-bold text-muted">{{ $tv(method.label) }}</span>
-                  <input
-                    v-model.trim="method.code"
-                    type="text"
-                    inputmode="numeric"
-                    maxlength="2"
-                    class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 text-center font-mono text-xs outline-none focus:border-accent"
-                  />
-                  <input
-                    v-model.trim="method.name"
-                    type="text"
-                    maxlength="14"
-                    class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs uppercase outline-none focus:border-accent"
-                  />
-                </div>
-              </div>
-              <p class="mt-2 text-[11px] text-muted leading-relaxed">
-                {{ $tv("Los medios 20–24 están reservados para IGTF. Nombres de 14 caracteres como máximo.") }}
-              </p>
-            </div>
-
-            <div class="md:col-span-2 rounded-xl border border-line bg-surface px-4 py-4">
-              <div class="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Reimpresión de documentos") }}</label>
-                  <p class="text-[11px] text-muted">{{ $tv("Para cuando faltó papel o el ticket salió mal. No genera número nuevo.") }}</p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                  <AppButton
-                    variant="secondary"
-                    size="sm"
-                    :icon="Printer"
-                    :loading="isReprintingLast"
-                    :disabled="!fiscalTerminalForForm"
-                    @click="reprintFiscalLast"
-                  >
-                    {{ $tv("Reimprimir el último") }}
-                  </AppButton>
-                  <AppButton
-                    variant="ghost"
-                    size="sm"
-                    :icon="FileText"
-                    :loading="isReprintingNumber"
-                    :disabled="!fiscalTerminalForForm || !fiscalReprintNumber.trim()"
-                    @click="reprintFiscalNumber"
-                  >
-                    {{ $tv("Por número") }}
-                  </AppButton>
-                </div>
-              </div>
-
-              <div class="mt-3 grid grid-cols-[7.5rem_1fr_1fr] items-center gap-2">
-                <select
-                  v-model="fiscalReprintType"
-                  class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 text-xs outline-none focus:border-accent"
-                >
-                  <option value="F">{{ $tv("Factura") }}</option>
-                  <option value="Z">{{ $tv("Reporte Z") }}</option>
-                </select>
+          <div class="border-t border-line pt-5">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div class="space-y-2">
+                <label class="block text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Puerto serial") }}</label>
                 <input
-                  v-model.trim="fiscalReprintNumber"
+                  v-model.trim="fiscalForm.port"
+                  list="fiscal-port-list"
                   type="text"
-                  inputmode="numeric"
-                  maxlength="7"
-                  :placeholder="$tv('Número inicial')"
-                  class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs outline-none focus:border-accent"
+                  spellcheck="false"
+                  :placeholder="$tv('/dev/cu.usbmodem...')"
+                  class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm font-mono outline-none focus:border-accent transition-colors"
                 />
-                <input
-                  v-model.trim="fiscalReprintEnd"
-                  type="text"
-                  inputmode="numeric"
-                  maxlength="7"
-                  :placeholder="$tv('Hasta (opcional)')"
-                  class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs outline-none focus:border-accent"
-                />
-              </div>
-              <p class="mt-2 text-[11px] text-muted leading-relaxed">
-                {{ $tv("El último se resuelve por el tipo elegido: factura por el número de S1, Z por el contador de cierres. Nunca reimprime «lo que sea».") }}
-              </p>
-            </div>
-          </div>
-
-
-          <label class="flex items-start gap-2 text-xs text-secondary cursor-pointer">
-            <input v-model="fiscalForm.is_default" type="checkbox" class="mt-0.5 accent-accent" />
-            <span>{{ $tv("Usar este terminal como predeterminado para facturar.") }}</span>
-          </label>
-
-          <div class="flex justify-end">
-            <AppButton
-              variant="primary"
-              size="md"
-              :icon="Save"
-              :loading="isSavingFiscal"
-              :disabled="!fiscalProbeOk"
-              write-action
-              @click="saveFiscalTerminal"
-            >
-              {{ $tv("Guardar terminal") }}
-            </AppButton>
-          </div>
-        </div>
-
-        <div class="border-t border-line pt-5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h4 class="text-sm font-black text-primary">{{ $tv("Terminales registrados") }}</h4>
-              <p class="text-[11px] text-muted mt-0.5">{{ $tv("Puede volver a Mock sin apagar la máquina fiscal.") }}</p>
-            </div>
-            <AppButton variant="secondary" size="sm" :icon="RotateCcw" :loading="isSettingFiscalDefault" @click="restoreMockTerminal">
-              {{ $tv("Restablecer Mock") }}
-            </AppButton>
-          </div>
-
-          <div v-if="fiscalTerminals.length" class="space-y-2">
-            <div
-              v-for="terminal in fiscalTerminals"
-              :key="terminal.id"
-              class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised px-4 py-3"
-            >
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-bold text-primary text-sm">{{ terminal.code }}</span>
-                  <span class="rounded-md bg-surface px-2 py-0.5 text-[10px] font-bold text-muted uppercase">{{ terminal.driver_key }}</span>
-                  <span v-if="terminal.is_default" class="rounded-md bg-success/10 px-2 py-0.5 text-[10px] font-black text-success uppercase">{{ $tv("Predeterminado") }}</span>
-                  <span v-if="!terminal.enabled" class="rounded-md bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning uppercase">{{ $tv("Deshabilitado") }}</span>
+                <datalist id="fiscal-port-list">
+                  <option v-for="port in fiscalPorts" :key="port.device" :value="port.device">
+                    {{ port.description || port.device }}
+                  </option>
+                </datalist>
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <AppButton variant="secondary" size="sm" :icon="RefreshCw" :loading="isLoadingFiscalPorts" @click="loadFiscalPorts">
+                    {{ $tv("Actualizar puertos") }}
+                  </AppButton>
+                  <AppButton
+                    variant="primary"
+                    size="sm"
+                    :icon="Usb"
+                    :loading="isProbingFiscal"
+                    :disabled="!fiscalForm.port"
+                    @click="probeFiscal"
+                  >
+                    {{ $tv("Probar conexión") }}
+                  </AppButton>
                 </div>
-                <p class="mt-1 text-[11px] text-muted break-all">
-                  {{ terminal.name || terminal.code }}
-                  <span v-if="terminal.port"> · {{ terminal.port }}</span>
-                  <span v-if="terminal.last_invoice_no"> · {{ $tv("Última factura") }} {{ terminal.last_invoice_no }}</span>
+                <p class="text-[11px] text-muted leading-relaxed">
+                  {{ $tv("Si no aparece el puerto, reconecte el USB y actualice. En macOS use /dev/cu.*, no /dev/tty.*.") }}
                 </p>
               </div>
+
+              <div class="rounded-xl border border-line bg-surface-raised p-4 space-y-3">
+                <div class="flex items-center justify-between gap-3">
+                  <p class="text-xs font-bold text-muted uppercase tracking-wider">{{ $tv("Estado de conexión") }}</p>
+                  <span v-if="fiscalProbe" :class="fiscalProbeOk ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'" class="rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider">
+                    {{ fiscalProbeOk ? $tv("Listo") : $tv("Revisar") }}
+                  </span>
+                  <span v-else class="rounded-lg bg-surface px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-muted">
+                    {{ $tv("Sin probar") }}
+                  </span>
+                </div>
+                <template v-if="fiscalProbe">
+                  <div class="flex items-center gap-2 text-sm">
+                    <CheckCircle2 v-if="fiscalProbeOk" :size="16" class="text-success" />
+                    <XCircle v-else :size="16" class="text-warning" />
+                    <span class="font-bold text-primary">
+                      {{ fiscalProbeOk ? $tv("Máquina fiscal detectada") : $tv("Máquina no lista") }}
+                    </span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 text-[11px]">
+                    <div class="rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("Modo") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.mode || "-" }}</p>
+                    </div>
+                    <div class="rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("Última factura") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5">{{ fiscalProbe.identity?.last_invoice_no || fiscalProbe.last_invoice_no || "-" }}</p>
+                    </div>
+                    <div class="rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("RIF") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.identity?.rif || fiscalProbe.rif || "-" }}</p>
+                    </div>
+                    <div class="rounded-lg bg-surface p-2.5 border border-line">
+                      <p class="text-muted">{{ $tv("Registro") }}</p>
+                      <p class="font-mono font-bold text-primary mt-0.5 break-all">{{ fiscalProbe.identity?.machine_registration || fiscalProbe.machine_registration || "-" }}</p>
+                    </div>
+                  </div>
+                  <p v-if="fiscalProbe.identity_error" class="text-[11px] text-warning leading-relaxed">
+                    {{ $tv("Estado disponible, pero S1 no respondió:") }} {{ fiscalProbe.identity_error }}
+                  </p>
+                </template>
+                <p v-else class="text-xs text-muted leading-relaxed">
+                  {{ $tv("Seleccione el puerto y pruebe. No se guarda nada hasta confirmar.") }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="fiscalProbeError" class="rounded-xl border border-danger/20 bg-danger/10 p-4 text-xs text-danger leading-relaxed">
+            <p class="font-bold">{{ $tv("No se pudo detectar la máquina") }}</p>
+            <p class="mt-1">{{ fiscalProbeError }}</p>
+          </div>
+
+          <div v-if="fiscalProbe && !fiscalProbeOk" class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs text-warning leading-relaxed">
+            <p class="font-bold">{{ $tv("La máquina respondió, pero no está lista para facturar.") }}</p>
+            <p class="mt-1">{{ $tv("Puede guardar el puerto para diagnóstico, pero no se recomienda ponerla como predeterminada.") }}</p>
+          </div>
+
+          <div class="border-t border-line pt-5 space-y-4">
+            <button
+              type="button"
+              class="flex w-full items-center justify-between gap-3 text-left"
+              @click="showFiscalAdvanced = !showFiscalAdvanced"
+            >
+              <div>
+                <p class="text-sm font-black text-primary">{{ $tv("Opciones avanzadas") }}</p>
+                <p class="text-[11px] text-muted mt-0.5">{{ $tv("Solo para instalación o soporte. El cajero no debe modificarlas.") }}</p>
+              </div>
+              <ChevronDown :size="18" class="text-muted transition-transform" :class="showFiscalAdvanced ? 'rotate-180' : ''" />
+            </button>
+
+            <div v-if="showFiscalAdvanced" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Código del terminal") }}</label>
+                <input v-model.trim="fiscalForm.code" type="text" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+              </div>
+              <div>
+                <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Nombre") }}</label>
+                <input v-model.trim="fiscalForm.name" type="text" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent" />
+              </div>
+              <div>
+                <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Serial fiscal") }}</label>
+                <input v-model.trim="fiscalForm.fiscal_serial" type="text" placeholder="Z7C7022986" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+              </div>
+              <div>
+                <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Clave de cajero (opcional)") }}</label>
+                <input v-model.trim="fiscalForm.cashier_secret" type="password" autocomplete="off" :placeholder="$tv('No cambiar')" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
+                <p class="mt-1 text-[11px] text-muted">{{ $tv("Es el código CAJERO dentro de la máquina fiscal, no la contraseña de TOS ERP.") }}</p>
+              </div>
+              <div class="md:col-span-2">
+                <div class="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Medios de pago de la máquina") }}</label>
+                    <p class="text-[11px] text-muted">{{ $tv("Se graban en la impresora y salen con ese nombre en la factura, X y Z.") }}</p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      :icon="Printer"
+                      :loading="isProgrammingMethods"
+                      :disabled="!fiscalTerminalForForm"
+                      @click="programFiscalMethods"
+                    >
+                      {{ $tv("Grabar en la máquina") }}
+                    </AppButton>
+                    <AppButton
+                      variant="ghost"
+                      size="sm"
+                      :icon="FileText"
+                      :loading="isPrintingProgramReport"
+                      :disabled="!fiscalTerminalForForm"
+                      @click="printFiscalProgramReport"
+                    >
+                      {{ $tv("Reporte D") }}
+                    </AppButton>
+                  </div>
+                </div>
+
+                <div class="mt-2 space-y-1.5">
+                  <div
+                    v-for="method in fiscalForm.methods"
+                    :key="method.key"
+                    class="grid grid-cols-[1fr_4.5rem_1fr] items-center gap-2"
+                  >
+                    <span class="truncate text-[11px] font-bold text-muted">{{ $tv(method.label) }}</span>
+                    <input
+                      v-model.trim="method.code"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="2"
+                      class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 text-center font-mono text-xs outline-none focus:border-accent"
+                    />
+                    <input
+                      v-model.trim="method.name"
+                      type="text"
+                      maxlength="14"
+                      class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs uppercase outline-none focus:border-accent"
+                    />
+                  </div>
+                </div>
+                <p class="mt-2 text-[11px] text-muted leading-relaxed">
+                  {{ $tv("Los medios 20–24 están reservados para IGTF. Nombres de 14 caracteres como máximo.") }}
+                </p>
+              </div>
+
+              <div class="md:col-span-2 rounded-xl border border-line bg-surface px-4 py-4">
+                <div class="flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Reimpresión de documentos") }}</label>
+                    <p class="text-[11px] text-muted">{{ $tv("Para cuando faltó papel o el ticket salió mal. No genera número nuevo.") }}</p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <AppButton
+                      variant="secondary"
+                      size="sm"
+                      :icon="Printer"
+                      :loading="isReprintingLast"
+                      :disabled="!fiscalTerminalForForm"
+                      @click="reprintFiscalLast"
+                    >
+                      {{ $tv("Reimprimir el último") }}
+                    </AppButton>
+                    <AppButton
+                      variant="ghost"
+                      size="sm"
+                      :icon="FileText"
+                      :loading="isReprintingNumber"
+                      :disabled="!fiscalTerminalForForm || !fiscalReprintNumber.trim()"
+                      @click="reprintFiscalNumber"
+                    >
+                      {{ $tv("Por número") }}
+                    </AppButton>
+                  </div>
+                </div>
+
+                <div class="mt-3 grid grid-cols-[7.5rem_1fr_1fr] items-center gap-2">
+                  <select
+                    v-model="fiscalReprintType"
+                    class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 text-xs outline-none focus:border-accent"
+                  >
+                    <option value="F">{{ $tv("Factura") }}</option>
+                    <option value="Z">{{ $tv("Reporte Z") }}</option>
+                  </select>
+                  <input
+                    v-model.trim="fiscalReprintNumber"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="7"
+                    :placeholder="$tv('Número inicial')"
+                    class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs outline-none focus:border-accent"
+                  />
+                  <input
+                    v-model.trim="fiscalReprintEnd"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="7"
+                    :placeholder="$tv('Hasta (opcional)')"
+                    class="w-full rounded-lg border border-line bg-surface-raised px-2 py-1.5 font-mono text-xs outline-none focus:border-accent"
+                  />
+                </div>
+                <p class="mt-2 text-[11px] text-muted leading-relaxed">
+                  {{ $tv("El último se resuelve por el tipo elegido: factura por el número de S1, Z por el contador de cierres. Nunca reimprime «lo que sea».") }}
+                </p>
+              </div>
+            </div>
+
+            <label class="flex items-start gap-2 text-xs text-secondary cursor-pointer">
+              <input v-model="fiscalForm.is_default" type="checkbox" class="mt-0.5 accent-accent" />
+              <span>{{ $tv("Usar este terminal como predeterminado para facturar.") }}</span>
+            </label>
+
+            <div class="flex justify-end">
               <AppButton
-                v-if="!terminal.is_default && terminal.enabled"
-                variant="secondary"
-                size="sm"
-                :loading="isSettingFiscalDefault"
-                @click="makeFiscalDefault(terminal)"
+                variant="primary"
+                size="md"
+                :icon="Save"
+                :loading="isSavingFiscal"
+                :disabled="!fiscalProbeOk"
+                write-action
+                @click="saveFiscalTerminal"
               >
-                {{ $tv("Usar este") }}
+                {{ $tv("Guardar terminal") }}
               </AppButton>
             </div>
           </div>
-          <p v-else class="text-xs text-muted">{{ $tv("Todavía no hay terminales registrados.") }}</p>
         </div>
+
+        <!-- 右栏：说明 -->
+        <div class="space-y-6">
+          <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
+            <h3 class="font-bold text-primary text-base">{{ $tv("Guía rápida") }}</h3>
+            <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
+              <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Conecte la máquina fiscal por USB y enciéndala.") }}</span></li>
+              <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Actualice los puertos y elija el que empieza por /dev/cu.") }}</span></li>
+              <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Pruebe la conexión. Solo con la máquina lista puede guardar.") }}</span></li>
+            </ol>
+          </div>
+
+          <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
+            <h3 class="font-bold text-primary text-base">{{ $tv("Modo de operación") }}</h3>
+            <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
+              <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Fiscal: cada factura es real y se declara al SENIAT.") }}</span></li>
+              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Entrenamiento: sale con marca NO FISCAL y TOS la guarda como TEST.") }}</span></li>
+              <li class="flex gap-2"><span class="text-muted">•</span><span>{{ $tv("Cambiar de modo es decisión del técnico, no del cajero.") }}</span></li>
+            </ul>
+          </div>
+
+          <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
+            <h3 class="font-bold text-primary text-base">{{ $tv("Si no detecta la máquina") }}</h3>
+            <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
+              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Verifique que esté encendida y en modo facturación.") }}</span></li>
+              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Revise el cable USB y vuelva a pulsar Actualizar puertos.") }}</span></li>
+              <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("Cierre el programa del fabricante que tenga el puerto abierto.") }}</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- 终端列表：横跨两栏 -->
+      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 class="text-sm font-black text-primary">{{ $tv("Terminales registrados") }}</h4>
+            <p class="text-[11px] text-muted mt-0.5">{{ $tv("Puede volver a Mock sin apagar la máquina fiscal.") }}</p>
+          </div>
+          <AppButton variant="secondary" size="sm" :icon="RotateCcw" :loading="isSettingFiscalDefault" @click="restoreMockTerminal">
+            {{ $tv("Restablecer Mock") }}
+          </AppButton>
+        </div>
+
+        <div v-if="fiscalTerminals.length" class="grid gap-2 md:grid-cols-2">
+          <div
+            v-for="terminal in fiscalTerminals"
+            :key="terminal.id"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised px-4 py-3"
+          >
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-primary text-sm">{{ terminal.code }}</span>
+                <span class="rounded-md bg-surface px-2 py-0.5 text-[10px] font-bold text-muted uppercase">{{ terminal.driver_key }}</span>
+                <span v-if="terminal.is_default" class="rounded-md bg-success/10 px-2 py-0.5 text-[10px] font-black text-success uppercase">{{ $tv("Predeterminado") }}</span>
+                <span v-if="!terminal.enabled" class="rounded-md bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning uppercase">{{ $tv("Deshabilitado") }}</span>
+              </div>
+              <p class="mt-1 text-[11px] text-muted break-all">
+                {{ terminal.name || terminal.code }}
+                <span v-if="terminal.port"> · {{ terminal.port }}</span>
+                <span v-if="terminal.last_invoice_no"> · {{ $tv("Última factura") }} {{ terminal.last_invoice_no }}</span>
+              </p>
+            </div>
+            <AppButton
+              v-if="!terminal.is_default && terminal.enabled"
+              variant="secondary"
+              size="sm"
+              :loading="isSettingFiscalDefault"
+              @click="makeFiscalDefault(terminal)"
+            >
+              {{ $tv("Usar este") }}
+            </AppButton>
+          </div>
+        </div>
+        <p v-else class="text-xs text-muted">{{ $tv("Todavía no hay terminales registrados.") }}</p>
       </div>
     </div>
 
