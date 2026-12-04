@@ -152,6 +152,53 @@ function resolvePrinter() {
   return null;
 }
 
+// 队列真实状态：lp 接受任务不等于能出纸，offline / disabled 必须提前暴露。
+function readQueueState(name) {
+  if (!name) return { state: "no_printer", ready: false, detail: "" };
+  if (process.platform !== "darwin") {
+    // Windows 由 Winspool 直接报错，这里不假装 ready，也不误判 offline。
+    return { state: "unknown", ready: true, detail: "" };
+  }
+  try {
+    const raw = execFileSync("/usr/bin/lpstat", ["-p", name], {
+      encoding: "utf8",
+      timeout: 5000,
+    }).trim();
+    if (/offline|离线|desconectad|no conectad/i.test(raw))
+      return { state: "offline", ready: false, detail: raw };
+    if (/disabled|禁用|停用|deshabilitad/i.test(raw))
+      return { state: "disabled", ready: false, detail: raw };
+    if (/printing|正在打印|imprimiendo/i.test(raw))
+      return { state: "printing", ready: true, detail: raw };
+    if (/idle|闲置|inactiv/i.test(raw))
+      return { state: "idle", ready: true, detail: raw };
+    return { state: "unknown", ready: false, detail: raw };
+  } catch (err) {
+    return { state: "error", ready: false, detail: err.message };
+  }
+}
+
+function buildAgentStatus() {
+  const name = resolvePrinter();
+  const queue = readQueueState(name);
+  return {
+    printer: name || null,
+    printerState: queue.state,
+    printerReady: queue.ready,
+    detail: queue.detail || "",
+    platform: process.platform,
+    version: "1.0.0",
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+function assertPrinterReady(printer) {
+  const queue = readQueueState(printer);
+  if (!queue.ready) {
+    throw new Error(`Impresora no disponible (${queue.state})`);
+  }
+}
+
 // ───────────────────────── ESC/POS 渲染 ─────────────────────────
 function renderReceipt(data) {
   let s = "";
@@ -355,6 +402,7 @@ function spoolRawBuffer(printerName, buffer) {
 function handlePrintBitmap(job) {
   const printer = resolvePrinter();
   if (!printer) throw new Error("No se encontró una impresora POS-80 en el sistema");
+  assertPrinterReady(printer);
   const widthBytes = Math.max(1, Math.min(255, Number(job.width_bytes) || 0));
   const height = Math.max(1, Number(job.height) || 0);
   if (!widthBytes || !height) throw new Error("Bitácora de impresión inválida");
@@ -377,6 +425,7 @@ function handlePrintBitmap(job) {
 function handleOpenDrawer() {
   const printer = resolvePrinter();
   if (!printer) throw new Error("No se encontró una impresora POS-80 en el sistema");
+  assertPrinterReady(printer);
   const pulse = Buffer.from([0x1b, 0x70, 0x00, 0x19, 0xfa, 0x1b, 0x40]);
   spoolRawBuffer(printer, pulse);
   return printer;
@@ -387,6 +436,7 @@ function handlePrint(data) {
   if (!printer) {
     throw new Error("No se encontró una impresora POS-80 en el sistema");
   }
+  assertPrinterReady(printer);
   sendToPrinter(printer, data);
   return printer;
 }
@@ -447,14 +497,7 @@ if (process.argv.includes("--print-test")) {
   console.log(printer ? `🖨️  打印机: ${printer}` : "⚠️  未找到 POS-80，队列可用后请重启代理");
 
   wss.on("connection", (ws) => {
-    ws.send(
-      JSON.stringify({
-        type: "hello",
-        printer: printer || null,
-        platform: process.platform,
-        version: "1.0.0",
-      })
-    );
+    ws.send(JSON.stringify({ type: "hello", ...buildAgentStatus() }));
 
     ws.on("message", (raw) => {
       let msg;
@@ -465,6 +508,10 @@ if (process.argv.includes("--print-test")) {
       }
       if (msg.type === "ping") {
         ws.send(JSON.stringify({ type: "pong" }));
+        return;
+      }
+      if (msg.type === "status") {
+        ws.send(JSON.stringify({ type: "status", ...buildAgentStatus() }));
         return;
       }
       if (msg.type === "print_bitmap" && msg.data) {

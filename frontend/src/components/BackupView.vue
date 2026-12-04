@@ -720,9 +720,9 @@
           </div>
           <span
             class="ml-auto rounded-lg px-3 py-1.5 text-[11px] font-black uppercase tracking-wider"
-            :class="printAgentConnected ? 'bg-success/10 text-success' : 'bg-surface border border-line text-muted'"
+            :class="printerReady ? 'bg-success/10 text-success' : (printAgentConnected ? 'bg-warning/10 text-warning' : 'bg-surface border border-line text-muted')"
           >
-            {{ printAgentConnected ? "ONLINE" : "OFFLINE" }}
+            {{ printerBadge }}
           </span>
         </div>
 
@@ -751,7 +751,7 @@
         <div class="grid gap-3 sm:grid-cols-3">
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Print Agent</p>
-            <p class="mt-1 font-mono text-sm font-black" :class="printAgentConnected ? 'text-success' : 'text-danger'">{{ printAgentConnected ? "ONLINE" : "OFFLINE" }}</p>
+            <p class="mt-1 font-mono text-sm font-black" :class="printerReady ? 'text-success' : (printAgentConnected ? 'text-warning' : 'text-danger')">{{ printAgentConnected ? (printerReady ? "ONLINE" : "SIN IMPRESORA") : "OFFLINE" }}</p>
           </div>
           <div class="rounded-lg border border-line bg-surface px-4 py-3">
             <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ $tv("Puerto local") }}</p>
@@ -1005,7 +1005,11 @@ const { showToast } = useNotifications();
 const { bcvRate, bcvRateMeta, paraleloRate, paraleloMeta, updateBcvRate, updateParaleloRate, fetchBcvRate, fetchParaleloRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { setFiscalMode } = useFiscalMode();
-const { isConnected: printAgentConnected, checkConnection, printReceipt } = usePrintAgent();
+const { isConnected: printAgentConnected, printerReady, refreshStatus, printReceipt } = usePrintAgent();
+const printerBadge = computed(() => {
+  if (!printAgentConnected.value) return "OFFLINE";
+  return printerReady.value ? "ONLINE" : "SIN IMPRESORA";
+});
 const canManageRate = hasPermission("settings:rate_manage");
 
 const activeTab = ref("");
@@ -1594,9 +1598,11 @@ const executeRestore = async () => {
 const checkPrinterStatus = async () => {
   isCheckingPrinter.value = true;
   try {
-    const ok = await checkConnection();
-    if (ok) {
-      showToast(localizeTemplate("Print Agent conectado: {status}", { status: "OK" }), "success");
+    const status = await refreshStatus();
+    if (status && status.printerReady) {
+      showToast(localizeTemplate("Print Agent conectado: {status}", { status: "OK · " + (status.printer || "") }), "success");
+    } else if (status) {
+      showToast(localizeTemplate("Print Agent conectado, impresora no disponible: {state}", { state: status.printerState || "unknown" }), "error");
     } else {
       showToast(localize("Print Agent no está en ejecución"), "error");
     }

@@ -10,7 +10,7 @@ const isDesktopShell = () =>
   (Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || ""));
 
 export function usePosPrint(showToast, systemConfig) {
-  const { isConnected, printReceipt, openDrawer } = usePrintAgent();
+  const { isConnected, printerReady, printReceipt, openDrawer } = usePrintAgent();
   const receiptPreviewVisible = ref(false);
   const previewIframe = ref(null);
 
@@ -191,6 +191,7 @@ export function usePosPrint(showToast, systemConfig) {
 
   return {
     isConnected,
+    printerReady,
     receiptPreviewVisible,
     previewIframe,
     autoPrintReceipt,

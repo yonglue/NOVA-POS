@@ -43,6 +43,7 @@ defineProps({
   currentUser: { type: Object },
   heldOrders: { type: Array, default: () => [] },
   isConnected: { type: Boolean, default: false },
+  printerReady: { type: Boolean, default: false },
   currentDateTime: { type: String, default: "" },
   bcvRate: { type: Number, default: 0 },
   overdueCount: { type: Number, default: 0 },
@@ -160,12 +161,12 @@ defineEmits([
       <!-- 打印状态指示灯 -->
       <div
         class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface cursor-pointer transition-all"
-        :title="isConnected ? t.pos.printerConnected : t.pos.printerOffline"
-        @click="!isConnected && showToast(t.pos.printerOfflineAlert, 'error')"
+        :title="printerReady ? t.pos.printerConnected : (isConnected ? t.pos.printerNotReady : t.pos.printerOffline)"
+        @click="!printerReady && showToast(isConnected ? t.pos.printerNotReadyAlert : t.pos.printerOfflineAlert, 'error')"
       >
         <svg
           class="w-5 h-5 transition-colors duration-300"
-          :class="isConnected ? 'text-success' : 'text-muted'"
+          :class="printerReady ? 'text-success' : (isConnected ? 'text-warning' : 'text-muted')"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"

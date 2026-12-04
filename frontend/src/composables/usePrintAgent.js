@@ -8,13 +8,39 @@ export const PRINT_ENABLED = true;
 // 全局单例状态
 const isConnected = ref(false);
 const isPrinting = ref(false);
+const agentStatus = ref(null); // 代理最近一次上报的原始状态
+const printerReady = ref(false); // 队列真的能出纸，才为 true
+const printerName = ref(null);
+const printerState = ref("unknown");
+const statusCheckedAt = ref(0);
+const STATUS_TTL_MS = 60000;
 let ws = null;
 let reconnectTimer = null;
 let heartTimer = null;
 let currentResolve = null;
 let currentReject = null;
+let statusWaiters = [];
 
 const WS_URL = "ws://127.0.0.1:8899";
+
+const applyStatus = (msg) => {
+  agentStatus.value = msg;
+  printerName.value = msg.printer || null;
+  printerState.value = msg.printerState || (msg.printer ? "unknown" : "no_printer");
+  printerReady.value = Boolean(msg.printerReady);
+  statusCheckedAt.value = Date.now();
+  const waiters = statusWaiters;
+  statusWaiters = [];
+  waiters.forEach((resolve) => resolve(msg));
+};
+
+const resetStatus = () => {
+  agentStatus.value = null;
+  printerReady.value = false;
+  printerName.value = null;
+  printerState.value = "unknown";
+  statusCheckedAt.value = 0;
+};
 
 const connect = ({ reconnect = false } = {}) => {
   if (!PRINT_ENABLED) return; // 🚫 停用时不连 ws，避免每 5 秒重连噪音
@@ -30,6 +56,8 @@ const connect = ({ reconnect = false } = {}) => {
     isConnected.value = true;
     if (reconnectTimer) clearTimeout(reconnectTimer);
     if (heartTimer) clearInterval(heartTimer);
+    // 握手后主动要一次真实队列状态，不能把 open 当成可打印。
+    ws.send(JSON.stringify({ type: "status" }));
     heartTimer = setInterval(() => {
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "ping" }));
@@ -40,6 +68,10 @@ const connect = ({ reconnect = false } = {}) => {
   ws.onmessage = (event) => {
     try {
       const msg = JSON.parse(event.data);
+      if (msg.type === "hello" || msg.type === "status") {
+        applyStatus(msg);
+        return;
+      }
       if (msg.type === "print_result") {
         isPrinting.value = false;
         if (currentResolve && currentReject) {
@@ -59,6 +91,7 @@ const connect = ({ reconnect = false } = {}) => {
 
   ws.onclose = () => {
     isConnected.value = false;
+    resetStatus();
     if (heartTimer) clearInterval(heartTimer);
     if (reconnect) reconnectTimer = setTimeout(() => connect({ reconnect: true }), 5000);
   };
@@ -87,6 +120,25 @@ const ensureConnection = (timeout = 2500) =>
     ws.addEventListener("error", () => finish(false), { once: true });
   });
 
+// 向代理要一次最新队列状态；超时则返回当前缓存，不清空旧值。
+const requestStatus = (timeout = 1500) =>
+  new Promise((resolve) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return resolve(null);
+    const done = (msg) => {
+      clearTimeout(timer);
+      resolve(msg);
+    };
+    const timer = setTimeout(() => {
+      statusWaiters = statusWaiters.filter((fn) => fn !== done);
+      resolve(agentStatus.value);
+    }, timeout);
+    statusWaiters.push(done);
+    ws.send(JSON.stringify({ type: "status" }));
+  });
+
+const isStatusFresh = () =>
+  Boolean(printerReady.value) && Date.now() - statusCheckedAt.value < STATUS_TTL_MS;
+
 // 状态灯用的健康检查：进 POS 就跑一次，之后按间隔重探，
 // 这样换账号登录或代理被重启后，灯不会一直停在灰色。
 let monitorTimer = null;
@@ -96,8 +148,10 @@ const PROBE_INTERVAL_MS = 30000;
 const probeOnce = async () => {
   if (!PRINT_ENABLED) return;
   if (document.visibilityState === "hidden") return;
-  if (isConnected.value || isPrinting.value) return;
+  if (isConnected.value && isStatusFresh()) return;
+  if (isPrinting.value) return;
   await ensureConnection(2000);
+  if (isConnected.value) await requestStatus(1200);
 };
 
 const startPrintAgentMonitor = () => {
@@ -154,9 +208,38 @@ export function usePrintAgent() {
   /** 80mm 位图（标签等）静默直打；data: { width_bytes, height, data: base64 } */
   const printBitmap = (bitmap) => sendJob("print_bitmap", bitmap, 15000);
 
-  const checkConnection = async () => await ensureConnection();
+  const checkConnection = async () => {
+    const ok = await ensureConnection();
+    if (!ok) {
+      resetStatus();
+      return false;
+    }
+    await requestStatus();
+    return true;
+  };
 
-  return { isConnected, isPrinting, printReceipt, printBitmap, openDrawer, checkConnection };
+  const refreshStatus = async () => {
+    const ok = await ensureConnection(2000);
+    if (!ok) {
+      resetStatus();
+      return null;
+    }
+    return await requestStatus();
+  };
+
+  return {
+    isConnected,
+    isPrinting,
+    agentStatus,
+    printerReady,
+    printerName,
+    printerState,
+    checkConnection,
+    refreshStatus,
+    printReceipt,
+    printBitmap,
+    openDrawer,
+  };
 }
 
 export { startPrintAgentMonitor, stopPrintAgentMonitor };

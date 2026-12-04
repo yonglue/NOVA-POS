@@ -87,6 +87,7 @@
       :currentUser="currentUser"
       :heldOrders="heldOrders"
       :isConnected="isConnected"
+      :printer-ready="printerReady"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
       :historyLabel="historyLabel"
@@ -630,6 +631,7 @@
       :t="t"
       :currentDateTime="currentDateTime"
       :isConnected="isConnected"
+      :printer-ready="printerReady"
       :overdueCount="overdueSummary.clients_count || 0"
       :heldOrders="heldOrders"
       :systemConfig="systemConfig"
@@ -1332,6 +1334,7 @@ const showToast = (msg, type = "error") => {
 
 const {
   isConnected,
+  printerReady,
   receiptPreviewVisible,
   previewIframe,
   autoPrintReceipt,

@@ -2693,6 +2693,7 @@ Object.assign(PHRASEBOOK, {
   "Registrar número": { zh: "登记号码", en: "Record number" },
   "Registrar trimestre": { zh: "登记季度", en: "Record quarter" },
   "Registro": { zh: "登记", en: "Record" },
+  "Print Agent conectado, impresora no disponible: {state}": { zh: "打印代理已连接，但打印机不可用：{state}", en: "Print Agent connected, printer not ready: {state}" },
   "Reinicie el Print Agent si el estado sigue OFFLINE.": { zh: "若状态仍为 OFFLINE，请重启 Print Agent。", en: "Restart Print Agent if it stays OFFLINE." },
   "Renuncia": { zh: "辞职", en: "Resignation" },
   "Respaldo": { zh: "备份", en: "Backup" },

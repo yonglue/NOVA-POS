@@ -39,6 +39,7 @@ const props = defineProps({
   t: { type: Object, required: true },
   currentDateTime: { type: String, default: "" },
   isConnected: { type: Boolean, default: false },
+  printerReady: { type: Boolean, default: false },
   overdueCount: { type: Number, default: 0 },
   heldOrders: { type: Array, default: () => [] },
   systemConfig: { type: Object, default: () => ({}) },
@@ -848,6 +849,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :currentUser="currentUser"
       :heldOrders="holdList"
       :isConnected="isConnected"
+      :printer-ready="printerReady"
       :currentDateTime="currentDateTime"
       :bcvRate="bcvRate"
       :overdueCount="overdueCount"
