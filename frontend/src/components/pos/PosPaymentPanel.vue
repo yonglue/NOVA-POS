@@ -71,6 +71,17 @@ const paymentProgress = computed(() => {
   if (!totalCents.value) return 0;
   return Math.min(100, Math.round((paidCents.value / totalCents.value) * 100));
 });
+// 非现金渠道必须留下可追溯的参考号，现金不强制。
+const needsPaymentReference = computed(() => {
+  const card = Number(props.paymentSplit?.cardPos) || 0;
+  const pagoMovil = Number(props.paymentSplit?.pagoMovil) || 0;
+  return card > 0.009 || pagoMovil > 0.009;
+});
+const missingPaymentReference = computed(
+  () =>
+    needsPaymentReference.value &&
+    !String(props.paymentReference || "").trim(),
+);
 const canCheckout = computed(
   () =>
     props.cartItems.length > 0 &&
@@ -78,6 +89,7 @@ const canCheckout = computed(
     isFullyPaid.value &&
     overpayCovered.value &&
     effectiveRateReady.value &&
+    !missingPaymentReference.value &&
     !props.isSubmitting &&
     !props.isProcessingCheckout,
 );
@@ -189,11 +201,10 @@ const handleCheckout = () => {
 };
 
 const fillRemaining = (channel, isBs) => {
-  let amount =
-    channel !== "cardPos" && cardIsPlaceholder.value
-      ? Number(props.totalUsd) || 0
-      : owedUsd.value;
-  if (isBs) {
+  // 空格是单渠道开关：有金额先清空，再按一次补足剩余应收。
+  const current = Number(props.paymentSplit?.[channel]) || 0;
+  let amount = current > 0.009 ? 0 : owedUsd.value;
+  if (isBs && amount > 0) {
     if (!Number(props.bcvRate)) return;
     amount = amount * props.bcvRate;
   }
@@ -526,17 +537,27 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
           </div>
 
           <!-- 参考号 -->
-          <div class="mt-2 -mx-3 flex items-center justify-between px-3 py-3">
-            <span class="flex w-1/3 shrink-0 items-center text-sm font-bold text-muted">{{ t.pos.refLabel }}:<span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F8</span></span>
-            <input
-              ref="referenceInputRef"
-              data-testid="pay-reference"
-              :value="paymentReference"
-              @input="$emit('update:reference', $event.target.value)"
-              type="text"
-              :placeholder="t.pos.refPlaceholder"
-              class="w-2/3 border-b border-line bg-transparent pb-1.5 text-right text-base font-bold text-primary outline-none transition-colors placeholder:text-muted focus:border-accent"
-            />
+          <div class="mt-2 -mx-3 flex flex-col px-3 py-3">
+            <div class="flex items-center justify-between">
+              <span class="flex w-1/3 shrink-0 items-center text-sm font-bold text-muted">{{ t.pos.refLabel }}:<span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F8</span></span>
+              <input
+                ref="referenceInputRef"
+                data-testid="pay-reference"
+                :value="paymentReference"
+                @input="$emit('update:reference', $event.target.value)"
+                type="text"
+                :placeholder="t.pos.refPlaceholder"
+                class="w-2/3 border-b bg-transparent pb-1.5 text-right text-base font-bold text-primary outline-none transition-colors placeholder:text-muted"
+                :class="missingPaymentReference ? 'border-danger' : 'border-line focus:border-accent'"
+              />
+            </div>
+            <p
+              v-if="missingPaymentReference"
+              data-testid="pay-reference-required"
+              class="mt-1 text-right text-[11px] font-bold text-danger"
+            >
+              {{ $tv("Nro. referencia requerido para pagos no en efectivo") }}
+            </p>
           </div>
 
         </div>
@@ -546,16 +567,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
     <!-- 底部确认：金额详情占主位，按钮收窄 -->
     <div class="flex shrink-0 items-center justify-between gap-4 border-t border-line bg-surface-raised px-6 py-3">
       <div class="min-w-0">
-        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span class="text-sm font-black uppercase tracking-wide text-muted">{{ $tv("Total") }}</span>
-          <span class="whitespace-nowrap font-mono text-[19px] font-black leading-none text-primary">
-            {{ formatBs(totalUsd, bcvRate) }}
-          </span>
-          <span class="whitespace-nowrap font-mono text-sm font-bold text-muted">
-            {{ formatMoney(totalUsd, { withSymbol: false }) }}
-          </span>
-        </div>
-        <div class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm font-bold">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm font-bold">
           <span class="text-muted">
             {{ $tv("Recibido") }}
             <span class="font-mono text-primary">{{ formatBs(totalPaidUsd, bcvRate) }}</span>

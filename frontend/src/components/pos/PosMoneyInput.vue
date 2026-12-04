@@ -64,7 +64,16 @@ function onBlur() {
 watch(
   () => props.modelValue,
   (value) => {
-    if (!focused.value) draft.value = pretty(value);
+    // 父组件程序化改金额（空格清空/填满）时要同步刷新，即使输入框仍聚焦。
+    // 但如果当前草稿解析出来已经等于新值，说明是用户自己刚输入的，不能重排光标。
+    const parsed = parseAmount(draft.value);
+    if (
+      Number.isFinite(parsed) &&
+      Math.abs(parsed - Number(value)) < 0.005
+    ) {
+      return;
+    }
+    draft.value = Number(value) ? pretty(value) : "";
   },
   { immediate: true }
 );

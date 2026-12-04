@@ -347,6 +347,7 @@ export const PHRASEBOOK = {
   "Nro. OEM": { zh: "编码", en: "Code", es: "Código" },
   "Nro. Orden": { zh: "订单号", en: "Order No.", es: "Nro. de orden" },
   "Nro. Referencia": { zh: "参考号", en: "Reference No." },
+  "Nro. referencia requerido para pagos no en efectivo": { zh: "非现金支付必须填写参考号", en: "Reference No. required for non-cash payments" },
   "Nro. de Orden (Ref)": { zh: "订单号（参考）", en: "Order No. (Ref)", es: "Nro. de orden (Ref)" },
   "Nro:": { zh: "编号：", en: "No.:" },
   "Nueva Orden": { zh: "新建订单", en: "New Order", es: "Nueva orden" },

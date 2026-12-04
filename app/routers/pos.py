@@ -323,6 +323,19 @@ def create_pos_order(
                 )
             )
         tendered_usd = pos_checkout.money(collected_usd + change_usd)
+        # 卡/Pago Móvil 必须留下可追溯的参考号；现金不强制。
+        non_cash_received = Decimal(
+            str((normalized_splits or {}).get("cardPos") or 0)
+        ) + Decimal(str((normalized_splits or {}).get("pagoMovil") or 0))
+        if (
+            not is_legacy_debt_payment
+            and non_cash_received > Decimal("0.009")
+            and not str(payload.payment_reference or "").strip()
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=t("PAYMENT_REFERENCE_REQUIRED"),
+            )
         debt_amount = pos_checkout.money(total_usd - collected_usd)
 
         # 分币舍入残差（≤0.009）不能留成欠款，否则客户档案里冒出 1 分钱永远清不掉。
@@ -483,7 +496,7 @@ def create_pos_order(
             sales_channel=sales_channel,
             document_kind=document_kind,
             billing_status=billing_status,
-            payment_reference=payload.payment_reference,
+            payment_reference=(str(payload.payment_reference or "").strip() or None),
             # 落库的是扣掉找零后的净渠道金额，报表按渠道汇总不会虚增现金
             payment_splits=(
                 json.dumps(normalized_splits, ensure_ascii=False)

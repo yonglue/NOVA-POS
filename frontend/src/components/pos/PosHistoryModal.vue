@@ -108,6 +108,13 @@
             </div>
 
             <div
+              v-if="order.paymentReference"
+              class="text-[11px] text-muted font-mono flex items-center gap-2"
+            >
+              <span>{{ $tv("Nro. Referencia") }}: <span class="font-bold text-secondary">{{ order.paymentReference }}</span></span>
+            </div>
+
+            <div
               v-if="order.payment_status && order.payment_status !== 'PAID'"
               class="text-[11px] font-mono flex items-center gap-2 text-muted"
             >

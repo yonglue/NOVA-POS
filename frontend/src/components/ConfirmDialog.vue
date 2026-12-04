@@ -1,11 +1,12 @@
 <!-- src/components/ConfirmDialog.vue -->
 <script setup>
+import { onBeforeUnmount, onMounted } from "vue";
 import { AlertTriangle } from "lucide-vue-next";
 
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 
-defineProps({
+const props = defineProps({
   visible: { type: Boolean, default: false },
   title: { type: String, default: "Confirm" },
   message: { type: String, default: "¿Está seguro?" },
@@ -18,7 +19,21 @@ defineProps({
   // 仅删除/恢复/作废等写操作传 true；退出 POS、普通确认不要传。
   writeAction: { type: Boolean, default: false },
 });
-defineEmits(["cancel", "confirm"]);
+const emit = defineEmits(["cancel", "confirm"]);
+
+// 所有确认框统一支持回车确认；捕获阶段先于 POS 全局快捷键，避免被弹窗守卫吞掉。
+const handleConfirmKeydown = (event) => {
+  if (!props.visible) return;
+  if (event.key !== "Enter" || event.repeat) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit("confirm");
+};
+onMounted(() => document.addEventListener("keydown", handleConfirmKeydown, true));
+onBeforeUnmount(() =>
+  document.removeEventListener("keydown", handleConfirmKeydown, true),
+);
 </script>
 
 <template>
