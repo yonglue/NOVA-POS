@@ -398,10 +398,10 @@
           <template #cell-status="{ row }">
             <span
               class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wide"
-              :class="row.status === 'OPEN' ? 'border-accent/40 bg-accent/10 text-accent' : 'border-success/40 bg-success/10 text-success'"
+              :class="row.status === 'OPEN' ? 'border-accent/40 bg-accent/10 text-accent' : row.status === 'CLOSING' ? 'border-warning/40 bg-warning/10 text-warning' : 'border-success/40 bg-success/10 text-success'"
             >
               <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
-              {{ row.status === "OPEN" ? $tv("En curso") : $tv("Cerrado") }}
+              {{ row.status === "OPEN" ? $tv("En curso") : row.status === "CLOSING" ? $tv("Cerrando…") : $tv("Cerrado") }}
             </span>
           </template>
           <template #cell-operator="{ row }">
@@ -411,7 +411,7 @@
             <span class="font-mono text-secondary">{{ formatMoney(row.system_cash_usd) }}</span>
           </template>
           <template #cell-actual="{ row }">
-            <span class="font-mono font-bold text-primary">{{ row.status === "OPEN" ? "—" : formatMoney(row.actual_cash_usd) }}</span>
+            <span class="font-mono font-bold text-primary">{{ row.status === "CLOSED" ? formatMoney(row.actual_cash_usd) : "—" }}</span>
           </template>
           <template #cell-diff="{ row }">
             <span

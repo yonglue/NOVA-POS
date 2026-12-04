@@ -398,7 +398,8 @@ def create_pos_order(
                 detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
             )
         auto_opening = open_shift is None
-        shift = shifts.ensure_daily_shift(session, actor.username)
+        # 关账会先把班次置 CLOSING；这里复检一次，别把单挂到已关的班次上。
+        shift = shifts.current_shift_for_sale(session, actor.username)
         order_no = make_order_no(payload.sale_mode)
         if collected_usd == 0:
             payment_status = "UNPAID"
@@ -821,7 +822,7 @@ def refund_pos_order(
             )
         # 首次现金退款自动开当天班次，避免退款记录没有 shift_id 而在日结时被漏算。
         if cash_refund and shift is None:
-            shift = shifts.ensure_daily_shift(session, actor.username)
+            shift = shifts.current_shift_for_sale(session, actor.username)
         refund_bcv_rate = None
         if refund_method in {"Cash_BS", "Card_POS", "Pago_Movil"}:
             # 优先用原订单汇率快照；老订单没有快照时才取当前有效汇率。

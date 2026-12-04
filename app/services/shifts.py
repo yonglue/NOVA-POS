@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -195,7 +195,11 @@ def ensure_daily_shift(session: Session, actor_name: str) -> CashRegisterSession
 
     期初现金自动沿用同一收银员上一笔已关账的实际现金；没有历史则从 0 开始。
     这样收银员只需要在日终盘一次现金，不再单独“开班”。
+
+    顺带回收卡死的 CLOSING：上个关账进程被杀时，班次会停在 CLOSING，
+    这里把超过两分钟的退回 OPEN，收银员不会因此开不出钱箱。
     """
+    release_stale_closing(session, actor_name)
     shift = get_open_shift(session, actor_name)
     if shift:
         return shift
@@ -224,6 +228,26 @@ def ensure_daily_shift(session: Session, actor_name: str) -> CashRegisterSession
         if shift:
             return shift
         raise
+
+
+def current_shift_for_sale(session: Session, actor_name: str) -> CashRegisterSession:
+    """结账用的钱箱：必须是一个此刻确实还 OPEN 的班次。
+
+    关账先把班次置 CLOSING 并提交。如果这一单在读到 OPEN 之后、入库之前
+    正好撞上关账，这里按库里的真实状态复检一次，换到新钱箱，避免把单挂到
+    已经关掉的班次上（那种单签账时算不进、事后重算又冒出来）。
+    """
+    shift = ensure_daily_shift(session, actor_name)
+    session.refresh(shift)
+    if shift.status != "OPEN":
+        shift = ensure_daily_shift(session, actor_name)
+        session.refresh(shift)
+    if shift.status != "OPEN":
+        raise HTTPException(
+            status_code=409,
+            detail="La caja se está cerrando. Intente de nuevo en un momento.",
+        )
+    return shift
 
 
 def update_opening_float(
@@ -493,6 +517,74 @@ def apply_summary_to_shift(shift: CashRegisterSession, summary: dict) -> None:
     shift.system_usdt = float(channels["usdt"])
 
 
+CLOSING_STALE_SECONDS = 120
+
+
+def _require_closable(shift: CashRegisterSession) -> None:
+    """只有 OPEN 的班次能关；正在关的给明确提示，不要"已关闭"。"""
+    if shift.status == "CLOSING":
+        raise HTTPException(status_code=409, detail="El turno se está cerrando")
+    if shift.status != "OPEN":
+        raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+
+
+def _claim_closing(session: Session, shift: CashRegisterSession) -> datetime:
+    """两阶段关账第一步：原子占坑。
+
+    用 CAS 把 status 从 OPEN 改成 CLOSING 并立即提交：别的收银会话的
+    get_open_shift 马上看不到这个钱箱，新单不会再挂进来；同时只会有一个
+    关账请求拿到 rowcount=1，另一个 409，不会重复结账。
+    """
+    boundary = close_boundary(now_ve())
+    result = session.exec(
+        update(CashRegisterSession)
+        .where(
+            CashRegisterSession.id == shift.id,
+            CashRegisterSession.status == "OPEN",
+        )
+        .values(status="CLOSING", closed_at=format_ve(boundary))
+    )
+    session.commit()
+    session.refresh(shift)
+    if (result.rowcount or 0) != 1:
+        if shift.status == "CLOSING":
+            raise HTTPException(status_code=409, detail="El turno se está cerrando")
+        raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+    return boundary
+
+
+def _abort_closing(session: Session, shift: CashRegisterSession) -> None:
+    """关账中途失败：退回 OPEN，别把班次卡在 CLOSING。"""
+    session.rollback()
+    session.refresh(shift)
+    shift.status = "OPEN"
+    shift.closed_at = None
+    session.add(shift)
+    session.commit()
+
+
+def release_stale_closing(session: Session, operator: Optional[str] = None) -> int:
+    """回收卡死的 CLOSING（进程被杀/断电留下的），返回修复条数。
+
+    关账只在算完汇总、写完全部字段后才提交，所以卡住的班次一定没有
+    写入过实盘数字，退回 OPEN 是安全的。
+    """
+    query = select(CashRegisterSession).where(CashRegisterSession.status == "CLOSING")
+    if operator:
+        query = query.where(CashRegisterSession.operator == operator)
+    fixed = 0
+    for row in session.exec(query).all():
+        claimed = parse_ve(row.closed_at)
+        if claimed is None or (now_ve() - claimed).total_seconds() >= CLOSING_STALE_SECONDS:
+            row.status = "OPEN"
+            row.closed_at = None
+            session.add(row)
+            fixed += 1
+    if fixed:
+        session.commit()
+    return fixed
+
+
 def close_shift(
     session: Session,
     shift: CashRegisterSession,
@@ -504,50 +596,52 @@ def close_shift(
     difference_reason: str = "",
     operator_name: Optional[str] = None,
 ) -> tuple[CashRegisterSession, dict]:
-    if shift.status != "OPEN":
-        raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+    _require_closable(shift)
     if shift.opening_float_pending:
         raise HTTPException(
             status_code=409,
             detail="Registre el fondo de caja antes de cerrar el turno",
         )
 
-    closed = close_boundary(now_ve())
-    shift.closed_at = format_ve(closed)
-    summary = build_shift_summary(session, shift, end_ve=closed)
-    apply_summary_to_shift(shift, summary)
+    closed = _claim_closing(session, shift)
+    try:
+        summary = build_shift_summary(session, shift, end_ve=closed)
+        apply_summary_to_shift(shift, summary)
 
-    channels = summary["expected_cash_drawer"]
-    rate = float(summary["bcv_rate"]) or 1.0
-    difference_usd = 0.0
-    for key, actual in actuals.items():
-        system = float(channels.get(key, 0) or 0)
-        diff = float(actual or 0) - system
-        difference_usd += diff / rate if key in ("cashBs", "cardPos", "pagoMovil", "transfer") else diff
+        channels = summary["expected_cash_drawer"]
+        rate = float(summary["bcv_rate"]) or 1.0
+        difference_usd = 0.0
+        for key, actual in actuals.items():
+            system = float(channels.get(key, 0) or 0)
+            diff = float(actual or 0) - system
+            difference_usd += diff / rate if key in ("cashBs", "cardPos", "pagoMovil", "transfer") else diff
 
-    if abs(difference_usd) > 0.01 and not (authorized_by or "").strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Hay diferencia de caja: indique quién autoriza o el motivo",
-        )
+        if abs(difference_usd) > 0.01 and not (authorized_by or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Hay diferencia de caja: indique quién autoriza o el motivo",
+            )
 
-    shift.actual_cash_usd = float(actuals.get("cashUsd", 0))
-    shift.actual_cash_bs = float(actuals.get("cashBs", 0))
-    shift.actual_card_pos = float(actuals.get("cardPos", 0))
-    shift.actual_pago_movil = float(actuals.get("pagoMovil", 0))
-    shift.actual_transfer_bs = float(actuals.get("transfer", 0))
-    shift.actual_zelle = float(actuals.get("zelle", 0))
-    shift.actual_usdt = float(actuals.get("usdt", 0))
-    # 代关时钱箱仍归原收银员；operator 不因管理员操作而转移。
-    shift.operator = operator_name or actor_name
-    shift.closed_by = actor_name
-    shift.authorized_by = (authorized_by or "").strip()
-    shift.difference_reason = (difference_reason or "").strip()
-    shift.opening_float_pending = False
-    shift.notes = notes or ""
-    shift.status = "CLOSED"
-    session.add(shift)
-    session.flush()
+        shift.actual_cash_usd = float(actuals.get("cashUsd", 0))
+        shift.actual_cash_bs = float(actuals.get("cashBs", 0))
+        shift.actual_card_pos = float(actuals.get("cardPos", 0))
+        shift.actual_pago_movil = float(actuals.get("pagoMovil", 0))
+        shift.actual_transfer_bs = float(actuals.get("transfer", 0))
+        shift.actual_zelle = float(actuals.get("zelle", 0))
+        shift.actual_usdt = float(actuals.get("usdt", 0))
+        # 代关时钱箱仍归原收银员；operator 不因管理员操作而转移。
+        shift.operator = operator_name or actor_name
+        shift.closed_by = actor_name
+        shift.authorized_by = (authorized_by or "").strip()
+        shift.difference_reason = (difference_reason or "").strip()
+        shift.opening_float_pending = False
+        shift.notes = notes or ""
+        shift.status = "CLOSED"
+        session.add(shift)
+        session.flush()
+    except Exception:
+        _abort_closing(session, shift)
+        raise
 
     summary["difference_usd"] = round(difference_usd, 2)
     return shift, summary
@@ -571,66 +665,68 @@ def close_cash_shift(
     避免 POS 成交了、银行侧没到账却直接关账。未传电子渠道金额的旧客户端
     仍按系统金额归档，保持兼容。
     """
-    if shift.status != "OPEN":
-        raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+    _require_closable(shift)
 
-    closed = close_boundary(now_ve())
-    shift.closed_at = format_ve(closed)
-    summary = build_shift_summary(session, shift, end_ve=closed)
-    apply_summary_to_shift(shift, summary)
+    closed = _claim_closing(session, shift)
+    try:
+        summary = build_shift_summary(session, shift, end_ve=closed)
+        apply_summary_to_shift(shift, summary)
 
-    channels = summary["expected_cash_drawer"]
-    rate = float(summary["bcv_rate"]) or 1.0
-    expected = {
-        "cashUsd": float(channels.get("cashUsd", 0) or 0),
-        "cashBs": float(channels.get("cashBs", 0) or 0),
-        "cardPos": float(channels.get("cardPos", 0) or 0),
-        "pagoMovil": float(channels.get("pagoMovil", 0) or 0),
-        "transfer": float(channels.get("transfer", 0) or 0),
-        "zelle": float(channels.get("zelle", 0) or 0),
-        "usdt": float(channels.get("usdt", 0) or 0),
-    }
-    actual = {
-        "cashUsd": float(actual_cash_usd or 0),
-        "cashBs": float(actual_cash_bs or 0),
-        "cardPos": expected["cardPos"] if actual_card_pos is None else float(actual_card_pos or 0),
-        "pagoMovil": expected["pagoMovil"] if actual_pago_movil is None else float(actual_pago_movil or 0),
-        "transfer": expected["transfer"],
-        "zelle": expected["zelle"],
-        "usdt": expected["usdt"],
-    }
-    difference_usd = round(
-        (actual["cashUsd"] - expected["cashUsd"])
-        + (actual["cashBs"] - expected["cashBs"]) / rate
-        + (actual["cardPos"] - expected["cardPos"]) / rate
-        + (actual["pagoMovil"] - expected["pagoMovil"]) / rate
-        + (actual["transfer"] - expected["transfer"]) / rate
-        + (actual["zelle"] - expected["zelle"])
-        + (actual["usdt"] - expected["usdt"]),
-        2,
-    )
-
-    if abs(difference_usd) > 0.01 and not (difference_reason or "").strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Hay diferencia en el cierre: indique el motivo antes de cerrar",
+        channels = summary["expected_cash_drawer"]
+        rate = float(summary["bcv_rate"]) or 1.0
+        expected = {
+            "cashUsd": float(channels.get("cashUsd", 0) or 0),
+            "cashBs": float(channels.get("cashBs", 0) or 0),
+            "cardPos": float(channels.get("cardPos", 0) or 0),
+            "pagoMovil": float(channels.get("pagoMovil", 0) or 0),
+            "transfer": float(channels.get("transfer", 0) or 0),
+            "zelle": float(channels.get("zelle", 0) or 0),
+            "usdt": float(channels.get("usdt", 0) or 0),
+        }
+        actual = {
+            "cashUsd": float(actual_cash_usd or 0),
+            "cashBs": float(actual_cash_bs or 0),
+            "cardPos": expected["cardPos"] if actual_card_pos is None else float(actual_card_pos or 0),
+            "pagoMovil": expected["pagoMovil"] if actual_pago_movil is None else float(actual_pago_movil or 0),
+            "transfer": expected["transfer"],
+            "zelle": expected["zelle"],
+            "usdt": expected["usdt"],
+        }
+        difference_usd = round(
+            (actual["cashUsd"] - expected["cashUsd"])
+            + (actual["cashBs"] - expected["cashBs"]) / rate
+            + (actual["cardPos"] - expected["cardPos"]) / rate
+            + (actual["pagoMovil"] - expected["pagoMovil"]) / rate
+            + (actual["transfer"] - expected["transfer"]) / rate
+            + (actual["zelle"] - expected["zelle"])
+            + (actual["usdt"] - expected["usdt"]),
+            2,
         )
 
-    shift.actual_cash_usd = actual["cashUsd"]
-    shift.actual_cash_bs = actual["cashBs"]
-    shift.actual_card_pos = actual["cardPos"]
-    shift.actual_pago_movil = actual["pagoMovil"]
-    shift.actual_transfer_bs = actual["transfer"]
-    shift.actual_zelle = actual["zelle"]
-    shift.actual_usdt = actual["usdt"]
-    shift.closed_by = actor_name
-    shift.authorized_by = ""
-    shift.difference_reason = (difference_reason or "").strip()
-    shift.opening_float_pending = False
-    shift.notes = (notes or "").strip() or "Cierre diario de caja"
-    shift.status = "CLOSED"
-    session.add(shift)
-    session.flush()
+        if abs(difference_usd) > 0.01 and not (difference_reason or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Hay diferencia en el cierre: indique el motivo antes de cerrar",
+            )
+
+        shift.actual_cash_usd = actual["cashUsd"]
+        shift.actual_cash_bs = actual["cashBs"]
+        shift.actual_card_pos = actual["cardPos"]
+        shift.actual_pago_movil = actual["pagoMovil"]
+        shift.actual_transfer_bs = actual["transfer"]
+        shift.actual_zelle = actual["zelle"]
+        shift.actual_usdt = actual["usdt"]
+        shift.closed_by = actor_name
+        shift.authorized_by = ""
+        shift.difference_reason = (difference_reason or "").strip()
+        shift.opening_float_pending = False
+        shift.notes = (notes or "").strip() or "Cierre diario de caja"
+        shift.status = "CLOSED"
+        session.add(shift)
+        session.flush()
+    except Exception:
+        _abort_closing(session, shift)
+        raise
 
     summary["difference_usd"] = difference_usd
     summary["cash_difference"] = {

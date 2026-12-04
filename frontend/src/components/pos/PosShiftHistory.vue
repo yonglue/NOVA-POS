@@ -38,7 +38,7 @@
         </template>
         <template #cell-status="{ row }">
           <StatusBadge :type="row.opening_float_pending ? 'warning' : row.status === 'OPEN' ? 'success' : 'gray'">
-            {{ row.opening_float_pending ? $tv("Fondo pendiente") : row.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
+            {{ row.opening_float_pending ? $tv("Fondo pendiente") : row.status === "OPEN" ? $tv("Abierto") : row.status === "CLOSING" ? $tv("Cerrando…") : $tv("Cerrado") }}
           </StatusBadge>
         </template>
         <template #cell-opened_at="{ row }">
@@ -74,7 +74,7 @@
           <div class="flex items-center gap-2">
             <p class="text-base font-black text-primary">{{ $tv("Turno") }} #{{ selectedId }}</p>
             <StatusBadge :type="selectedRow?.opening_float_pending ? 'warning' : selectedRow?.status === 'OPEN' ? 'success' : 'gray'">
-              {{ selectedRow?.opening_float_pending ? $tv("Fondo pendiente") : selectedRow?.status === "OPEN" ? $tv("Abierto") : $tv("Cerrado") }}
+              {{ selectedRow?.opening_float_pending ? $tv("Fondo pendiente") : selectedRow?.status === "OPEN" ? $tv("Abierto") : selectedRow?.status === "CLOSING" ? $tv("Cerrando…") : $tv("Cerrado") }}
             </StatusBadge>
           </div>
           <div class="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-muted">

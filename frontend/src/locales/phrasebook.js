@@ -1938,6 +1938,7 @@ export const PHRASEBOOK = {
   "No hay turnos en este período": { zh: "该时段没有班次", en: "No shifts in this period", es: "No hay turnos en este período" },
   "Abierto": { zh: "进行中", en: "Open", es: "Abierto" },
   "Cerrado": { zh: "已关班", en: "Closed", es: "Cerrado" },
+  "Cerrando…": { zh: "正在关账…", en: "Closing…", es: "Cerrando…" },
   "Ver flujo": { zh: "查看流水", en: "View flow", es: "Ver flujo" },
   "Ocultar flujo": { zh: "收起流水", en: "Hide flow", es: "Ocultar flujo" },
   "Apertura": { zh: "开班时间", en: "Opened", es: "Apertura" },

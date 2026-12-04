@@ -9,6 +9,16 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-04（关账两阶段：先占坑再算账，堵住并发成交）
+
+- **问题**：关账从“读时钟”到“写库”之间成交的单，会被分到正在关闭的班次，却不在这一遍汇总里；签账数字和事后重算仍可能差一张票。
+- **占坑**：`close_shift` / `close_cash_shift` 先做一次 CAS（`UPDATE ... SET status='CLOSING' WHERE id=? AND status='OPEN'`）并提交，同时把 `closed_at` 写成关账边界。别的收银会话 `get_open_shift` 立刻看不到这个钱箱，新单不再挂进来；两个关账请求只有一个能拿到 rowcount=1，另一个 409 `El turno se está cerrando`。
+- **失败退回**：汇总或校验抛错时 `_abort_closing` 把班次退回 `OPEN`、清空 `closed_at`，收银员可以重来，不会卡死。
+- **卡死回收**：进程被杀留下的 `CLOSING`，由 `release_stale_closing` 在 `ensure_daily_shift` 里回收（超过 2 分钟退回 `OPEN`）。因为关账只在算完并写完全部字段后才提交，卡住的班次一定没落过实盘数字。
+- **结账复检**：`current_shift_for_sale` 在入库前按库里真实状态复检，撞上关账就换新钱箱，不再把单挂到已关的班次（POS 结账与现金退款两条路径）。
+- **界面**：`CLOSING` 在钱箱列表与收银历史显示“Cerrando…”，不算已关班；`actual` 列只有 `CLOSED` 才显示数字。
+- **测试**：`tests/test_shift_close_two_phase.py` 覆盖重复关账被拒、失败退回、卡死回收、结账不复用正在关的钱箱；全量 717 passed / 4 skipped。
+
 ## 2026-12-04（关账同秒漏单：改按归属统计，关账边界取整到秒）
 
 - **症状**：关账与一笔销售落在同一秒时，签账金额和事后重算金额不一致，差异恰好等于那张票。根因是 `closed_at` 只存到秒，而 `close_shift` 汇总用带微秒的当前时刻，事后 `_daily_cash_payload` / 班次列表重算时解析的是截断值，`created_at < end_ve` 把同秒的单排除。
