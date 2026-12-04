@@ -156,7 +156,7 @@
         />
         <div
           v-if="isCash"
-          class="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-[11px] text-warning"
+          class="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] text-warning"
         >
           {{ $tv('Esta entrega saldrá de tu caja abierta como CASH_OUT. Si no hay caja abierta, el registro se rechaza.') }}
         </div>
@@ -304,9 +304,9 @@ const statusLabel = (status) => ({
   VOID: $tv("Anulado"),
 })[status] || status;
 const statusClass = (status) => ({
-  OPEN: "bg-warning-soft text-warning border-warning/40",
-  PARTIAL: "bg-accent-soft text-accent border-accent/30",
-  APPLIED: "bg-success-soft text-success border-success/40",
+  OPEN: "bg-warning/10 text-warning border-warning/40",
+  PARTIAL: "bg-accent/10 text-accent border-accent/30",
+  APPLIED: "bg-success/10 text-success border-success/40",
   VOID: "bg-surface-raised text-muted border-line",
 })[status] || "bg-surface-raised text-muted border-line";
 const methodLabel = (method) => ({

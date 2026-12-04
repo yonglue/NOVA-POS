@@ -40,7 +40,7 @@
       <div class="flex items-center justify-between gap-3">
         <span
           v-if="targetOrder"
-          class="truncate rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent"
+          class="truncate rounded-md bg-accent/10 px-2 py-0.5 text-[11px] font-bold text-accent"
         >
           {{ targetOrder.order_no }} · {{ $tv('saldo') }} {{ formatMoney(targetOrder.unpaid_usd) }}
         </span>
@@ -124,7 +124,7 @@
           </div>
           <button
             type="button"
-            class="flex h-10 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-30"
+            class="flex h-10 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-30"
             :disabled="form.rows.length === 1"
             :title="$tv('Quitar')"
             @click="removeRow(index)"
@@ -211,7 +211,7 @@
       <!-- 多收当场退现：这笔钱不进欠款，从钱箱原样退给客户 -->
       <div
         v-if="allocRows.length && changeUsd > 0.005"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2"
       >
         <div class="min-w-0">
           <p class="text-[11px] font-bold text-accent">{{ $tv('Vuelto') }}</p>
@@ -445,7 +445,7 @@ const rateChipClass = (option) => {
   }
   const active = Math.abs(rateOf(form.value.bcv_rate) - rateOf(option.value)) < 0.00005;
   return active
-    ? "border-accent bg-accent-soft text-accent"
+    ? "border-accent bg-accent/10 text-accent"
     : "border-line bg-surface text-primary hover:border-accent/50";
 };
 

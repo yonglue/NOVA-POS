@@ -94,8 +94,8 @@ const statusLabel = (status) => ({
 }[status] || status);
 
 const statusClass = (status) => ({
-  ACTIVE: "bg-success-soft text-success border-success/40",
-  DRAFT: "bg-warning-soft text-warning border-warning/40",
+  ACTIVE: "bg-success/10 text-success border-success/40",
+  DRAFT: "bg-warning/10 text-warning border-warning/40",
   SUPERSEDED: "bg-surface-raised text-muted border-line",
 }[status] || "bg-surface-raised text-muted border-line");
 

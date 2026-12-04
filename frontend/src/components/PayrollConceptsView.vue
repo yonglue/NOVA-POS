@@ -57,7 +57,7 @@
         <template #cell-active="{ row }">
           <span
             class="px-2 py-0.5 rounded-sm text-[11px] font-bold border"
-            :class="row.is_active ? 'bg-success-soft text-success border-success/40' : 'bg-surface-raised text-muted border-line'"
+            :class="row.is_active ? 'bg-success/10 text-success border-success/40' : 'bg-surface-raised text-muted border-line'"
           >{{ row.is_active ? $tv('Activo') : $tv('Inactivo') }}</span>
         </template>
         <template #cell-arrow="{ row }">
@@ -65,7 +65,7 @@
             <button
               v-if="canManage"
               type="button"
-              class="p-1.5 rounded-md text-muted hover:text-accent hover:bg-accent-soft"
+              class="p-1.5 rounded-md text-muted hover:text-accent hover:bg-accent/10"
               @click.stop="openEdit(row)"
             ><Pencil :size="14" /></button>
             <button
@@ -220,8 +220,8 @@ const kindLabel = (value) =>
   value === "EMPLOYER_CONTRIBUTION" ? localize("Aporte patronal") : localize("Deducción al empleado");
 const kindClass = (value) =>
   value === "EMPLOYER_CONTRIBUTION"
-    ? "bg-warning-soft text-warning border-warning/40"
-    : "bg-accent-soft text-accent border-accent/30";
+    ? "bg-warning/10 text-warning border-warning/40"
+    : "bg-accent/10 text-accent border-accent/30";
 const calcLabel = (value) => (value === "FIXED" ? localize("Monto fijo") : localize("Porcentaje"));
 const baseLabel = (value) => (value === "BASE_SALARY" ? localize("Sueldo base") : localize("Salario bruto"));
 const money = (value, currency = "USD") =>

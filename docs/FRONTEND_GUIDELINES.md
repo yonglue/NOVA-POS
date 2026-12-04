@@ -31,13 +31,19 @@
 | 次文字 | `text-secondary` / `text-muted` |
 | 淡文字 | `text-faint` |
 | 边框 | `border-line` / `border-line-strong` |
-| 主色 | `bg-accent` / `text-accent` / `bg-accent-soft` |
-| 危险/成功/警告 | `bg-danger-soft` / `bg-success-soft` / `bg-warning-soft` |
+| 主色 | `bg-accent` / `text-accent` / `bg-accent/10` |
+| 状态底色（危险/成功/警告/主色） | `bg-danger/10` / `bg-success/10` / `bg-warning/10` / `bg-accent/10` |
+
+状态底色的唯一写法是**半透明叠加** `bg-{token}/10`（更弱的底纹用 `/5`）：
+
+- 它直接复用 `--color-{token}`，亮色/暗色主题自动跟随，不需要第二套十六进制。
+- **禁止 `bg-{token}-soft`**：`style.css` 没有定义任何 `-soft` 底色，写了也不会生成 CSS，等于没有底色。`ui-check` 的 `undef-soft-token` 规则会拦。
+- 唯一例外是 `wholesale-soft`：它在 `@theme` 的亮色与暗色两套里都真实定义，可以继续用。
 
 禁止：
 
 - `bg-white`、`text-black`、`bg-gray-*`、`dark:*`
-- 用 `bg-accent/10` 代替 `bg-accent-soft`
+- `bg-accent-soft` / `bg-success-soft` / `bg-warning-soft` / `bg-danger-soft` / `bg-info-soft`（未定义，见上）
 - 在业务组件里新造颜色变量
 
 金额颜色例外：收入 `text-green-600`、支出 `text-red-600`、净利 `text-foreground`。状态色允许半透明叠加，如 `bg-accent text-white`。

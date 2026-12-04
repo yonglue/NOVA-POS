@@ -87,7 +87,7 @@
 
           <template #cell-permissions="{ row: s }">
             <span
-              class="whitespace-nowrap inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-accent/25 bg-accent-soft text-[11px] font-mono font-semibold text-accent"
+              class="whitespace-nowrap inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-accent/25 bg-accent/10 text-[11px] font-mono font-semibold text-accent"
             >
               {{ s.permissions ? s.permissions.length : 0 }} {{ t.staff.permissionCount }}
             </span>
@@ -149,7 +149,7 @@
           <!-- 身份块 -->
           <div class="px-5 py-5 flex items-start gap-3">
             <div
-              class="w-11 h-11 shrink-0 rounded-full bg-accent-soft border border-accent/25 flex items-center justify-center text-base font-black text-accent uppercase"
+              class="w-11 h-11 shrink-0 rounded-full bg-accent/10 border border-accent/25 flex items-center justify-center text-base font-black text-accent uppercase"
             >
               {{ initialOf(selectedStaff.full_name || selectedStaff.username) }}
             </div>
@@ -244,7 +244,7 @@
                   <span
                     v-for="p in g.items"
                     :key="p.key"
-                    class="px-1.5 py-0.5 rounded border border-accent/20 bg-accent-soft text-[10px] font-semibold text-accent"
+                    class="px-1.5 py-0.5 rounded border border-accent/20 bg-accent/10 text-[10px] font-semibold text-accent"
                   >{{ p.label }}</span>
                 </div>
               </div>
@@ -377,7 +377,7 @@
               <button
                 v-if="canManageEmployees"
                 type="button"
-                class="w-full rounded-lg border border-accent/30 bg-accent-soft px-3 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/15"
+                class="w-full rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/15"
                 data-testid="user-open-employee-btn"
                 @click="goToEmployees"
               >{{ $tv('Abrir ficha en Empleados') }}</button>
@@ -408,7 +408,7 @@
                 type="button"
                 class="shrink-0 px-2.5 py-2 rounded-lg border text-[11px] font-bold transition-colors"
                 :class="onlySelected
-                  ? 'border-accent/40 bg-accent-soft text-accent'
+                  ? 'border-accent/40 bg-accent/10 text-accent'
                   : 'border-line bg-surface text-muted hover:text-primary'"
                 @click="onlySelected = !onlySelected"
               >{{ $tv('Solo seleccionados') }}</button>
@@ -829,14 +829,14 @@ const getRoleLabel = (roleVal) => {
 
 const getRoleColorClass = (roleVal) => {
   if (roleVal === "cashier")
-    return "bg-warning-soft text-warning border-warning/40";
+    return "bg-warning/10 text-warning border-warning/40";
   if (roleVal === "warehouse")
-    return "bg-success-soft text-success border-success/40";
+    return "bg-success/10 text-success border-success/40";
   if (roleVal === "manager")
-    return "bg-accent-soft text-accent border-accent/30";
+    return "bg-accent/10 text-accent border-accent/30";
   if (roleVal === "accountant")
     return "bg-surface-raised text-secondary border-line-strong";
-  return "bg-accent-soft text-accent border-accent/20";
+  return "bg-accent/10 text-accent border-accent/20";
 };
 
 const initialOf = (name) =>

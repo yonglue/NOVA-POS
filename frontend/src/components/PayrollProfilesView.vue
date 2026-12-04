@@ -41,7 +41,7 @@
       >
         <template #cell-employee="{ row }">
           <div class="flex items-center gap-2">
-            <div class="w-7 h-7 rounded-full bg-accent-soft border border-accent/20 flex items-center justify-center text-[10px] font-black text-accent">
+            <div class="w-7 h-7 rounded-full bg-accent/10 border border-accent/20 flex items-center justify-center text-[10px] font-black text-accent">
               {{ initials(row) }}
             </div>
             <div class="min-w-0">
@@ -94,7 +94,7 @@
         <template #cell-active="{ row }">
           <span
             class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
-            :class="row.configured && row.is_active ? 'bg-success-soft text-success border-success/40' : 'bg-surface-raised text-muted border-line'"
+            :class="row.configured && row.is_active ? 'bg-success/10 text-success border-success/40' : 'bg-surface-raised text-muted border-line'"
           >
             {{ row.configured && row.is_active ? $tv('Activo') : $tv('Inactivo') }}
           </span>

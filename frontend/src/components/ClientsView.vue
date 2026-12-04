@@ -542,10 +542,10 @@ const currentAging = ref(null);
 /** 账龄汇总：与客户列表同屏显示的一行指标。 */
 const portfolioMetrics = computed(() => [
   { key: "total", label: tExt.value.portfolioTotal, value: portfolioAging.value.total_debt, cardClass: "border-line/80 bg-surface", labelClass: "text-muted", valueClass: "text-primary" },
-  { key: "current", label: tExt.value.portfolioCurrent, value: portfolioAging.value.current, cardClass: "border-success/30 bg-success-soft", labelClass: "text-success", valueClass: "text-success" },
-  { key: "d1_30", label: tExt.value.portfolio1to30, value: portfolioAging.value.overdue_1_30, cardClass: "border-warning/30 bg-warning-soft", labelClass: "text-warning", valueClass: "text-warning" },
-  { key: "d31_60", label: tExt.value.portfolio31to60, value: portfolioAging.value.overdue_31_60, cardClass: "border-danger/30 bg-danger-soft", labelClass: "text-danger", valueClass: "text-danger" },
-  { key: "d60", label: tExt.value.portfolio60plus, value: portfolioAging.value.overdue_60_plus, cardClass: "border-danger/40 bg-danger-soft", labelClass: "text-danger", valueClass: "text-danger" },
+  { key: "current", label: tExt.value.portfolioCurrent, value: portfolioAging.value.current, cardClass: "border-success/30 bg-success/10", labelClass: "text-success", valueClass: "text-success" },
+  { key: "d1_30", label: tExt.value.portfolio1to30, value: portfolioAging.value.overdue_1_30, cardClass: "border-warning/30 bg-warning/10", labelClass: "text-warning", valueClass: "text-warning" },
+  { key: "d31_60", label: tExt.value.portfolio31to60, value: portfolioAging.value.overdue_31_60, cardClass: "border-danger/30 bg-danger/10", labelClass: "text-danger", valueClass: "text-danger" },
+  { key: "d60", label: tExt.value.portfolio60plus, value: portfolioAging.value.overdue_60_plus, cardClass: "border-danger/40 bg-danger/10", labelClass: "text-danger", valueClass: "text-danger" },
 ]);
 
 const loadPortfolioAging = async () => {

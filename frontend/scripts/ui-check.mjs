@@ -30,6 +30,14 @@ const rules = [
     re: /(?<!:)bg-white(?![\/])/g,
   },
   {
+    // style.css 没有定义任何 -soft 底色，写了也生成不出 CSS。
+    // 状态底色一律用 bg-{token}/10；wholesale-soft 是唯一真实定义的例外。
+    // AppButton 的 variant="danger-soft" 不是 CSS 类，这里只匹配 bg- 前缀。
+    id: "undef-soft-token",
+    desc: "未定义的 -soft 底色（应改用 bg-{token}/10）",
+    re: /bg-(?:accent|success|warning|danger|info)-soft\b/g,
+  },
+  {
     // 例外：#25D366 是 WhatsApp 品牌色；dark:bg-[#0b1120] 是登录页刻意加深的底色
     id: "arbitrary-color",
     desc: "任意值颜色（品牌色/登录底已豁免）",

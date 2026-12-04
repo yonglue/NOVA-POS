@@ -39,7 +39,7 @@
       >
         <template #cell-employee="{ row }">
           <div class="flex items-center gap-2">
-            <div class="w-7 h-7 rounded-full bg-accent-soft border border-accent/20 flex items-center justify-center text-[10px] font-black text-accent">
+            <div class="w-7 h-7 rounded-full bg-accent/10 border border-accent/20 flex items-center justify-center text-[10px] font-black text-accent">
               {{ initials(row) }}
             </div>
             <div class="min-w-0">
@@ -57,7 +57,7 @@
           <p class="text-[10px] text-muted truncate max-w-[200px]">{{ row.email || row.id_number || '—' }}</p>
         </template>
         <template #cell-login="{ row }">
-          <span v-if="row.linked_username" class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-accent-soft text-accent border-accent/30">
+          <span v-if="row.linked_username" class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-accent/10 text-accent border-accent/30">
             @{{ row.linked_username }}
           </span>
           <span v-else class="text-[10px] text-muted">{{ $tv('Sin cuenta') }}</span>
@@ -235,9 +235,9 @@ const statusLabel = (value) =>
   statusOptions.find((option) => option.value === value)?.label || value || "—";
 
 const statusClass = (status) => {
-  if (status === "ACTIVE") return "bg-success-soft text-success border-success/40";
-  if (status === "ON_LEAVE") return "bg-warning-soft text-warning border-warning/40";
-  if (status === "TERMINATED") return "bg-danger-soft text-danger border-danger/40";
+  if (status === "ACTIVE") return "bg-success/10 text-success border-success/40";
+  if (status === "ON_LEAVE") return "bg-warning/10 text-warning border-warning/40";
+  if (status === "TERMINATED") return "bg-danger/10 text-danger border-danger/40";
   return "bg-surface-raised text-muted border-line";
 };
 

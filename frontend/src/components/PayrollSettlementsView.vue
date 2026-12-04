@@ -287,13 +287,13 @@ const reasonLabel = (reason) => ({
 const statusLabel = (status) => ({ DRAFT: $tv("Borrador"), CONFIRMED: $tv("Confirmada"), PAID: $tv("Pagada"), VOID: $tv("Anulada") })[status] || status;
 const paymentStatusLabel = (status) => ({ ACTIVE: $tv("Activo"), REVERSED: $tv("Reversado") })[status] || status;
 const paymentStatusClass = (status) => ({
-  ACTIVE: "bg-success-soft text-success border-success/40",
+  ACTIVE: "bg-success/10 text-success border-success/40",
   REVERSED: "bg-surface-raised text-muted border-line",
 })[status] || "bg-surface-raised text-muted border-line";
 const statusClass = (status) => ({
-  DRAFT: "bg-warning-soft text-warning border-warning/40",
-  CONFIRMED: "bg-accent-soft text-accent border-accent/30",
-  PAID: "bg-success-soft text-success border-success/40",
+  DRAFT: "bg-warning/10 text-warning border-warning/40",
+  CONFIRMED: "bg-accent/10 text-accent border-accent/30",
+  PAID: "bg-success/10 text-success border-success/40",
   VOID: "bg-surface-raised text-muted border-line",
 })[status] || "bg-surface-raised text-muted border-line";
 
