@@ -266,6 +266,7 @@
       :showModeSwitch="!isFiscalCheckout"
       :showHold="!isFiscalCheckout"
       :showQuickCash="!isFiscalCheckout"
+      :showCashClose="canViewCashClose"
       @close="helpModalVisible = false"
     />
 
@@ -613,6 +614,7 @@
     <PosShiftModal
       v-model:visible="shiftReportModalVisible"
       :can-close-cash="canCloseCash"
+      :can-manage-shifts="hasPermission('shift:manage')"
       @toast="({ message, type }) => showToast(message, type)"
       @shift-changed="refreshShiftStatus"
     />
@@ -3045,6 +3047,21 @@ const handleGlobalKeydown = (e) => {
     // 税控开票只有一个口径，不开 Detal / Mayor 切换
     if (isFiscalCheckout.value) return;
     requestSwitchSaleMode(isMayor.value ? "detal" : "mayor");
+    return;
+  }
+
+  // Alt+C：Cierre de caja。放在 Mayor 早退之前，Detal / Mayor 共用同一个入口。
+  if (
+    e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.shiftKey &&
+    (e.key === "c" || e.key === "C") &&
+    props.canViewCashClose &&
+    !hasBlockingPosModal()
+  ) {
+    e.preventDefault();
+    openShiftReportModal();
     return;
   }
 

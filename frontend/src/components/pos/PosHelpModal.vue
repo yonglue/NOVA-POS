@@ -53,6 +53,7 @@ const props = defineProps({
   showModeSwitch: { type: Boolean, default: true },
   showHold: { type: Boolean, default: true },
   showQuickCash: { type: Boolean, default: true },
+  showCashClose: { type: Boolean, default: true },
 });
 defineEmits(["close"]);
 
@@ -78,6 +79,7 @@ const tExt = computed(() =>
     history: "Historial de ventas",
     overdue: "Cuentas por cobrar vencidas",
     help: "Ver esta guía",
+    cashClose: "Cierre de caja",
     charge: "Abrir cobro",
     reprint: "Reimprimir último ticket",
     drawer: "Abrir gaveta",
@@ -104,6 +106,7 @@ const visibleItems = (items) =>
     if (item.modeSwitchOnly && !props.showModeSwitch) return false;
     if (item.holdOnly && !props.showHold) return false;
     if (item.quickCashOnly && !props.showQuickCash) return false;
+    if (item.cashCloseOnly && !props.showCashClose) return false;
     return true;
   });
 
@@ -127,6 +130,7 @@ const groups = computed(() => [
       { label: tExt.value.drawer, keys: "F11" },
       { label: tExt.value.reprint, keys: "F10" },
       { label: tExt.value.history, keys: "F6" },
+      { label: tExt.value.cashClose, keys: "Alt + C", cashCloseOnly: true },
       { label: tExt.value.overdue, keys: "F7" },
       { label: tExt.value.help, keys: "F1" },
     ]),

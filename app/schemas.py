@@ -325,6 +325,8 @@ class DailyCashClosePayload(BaseModel):
     # 无 shift:manage 权限时，用管理员密码或员工条码授权关账。
     authorization: str = ""
     auth_mode: str = ""
+    # 管理员代关指定收银员的钱箱；为空时关当前登录人自己的。
+    shift_id: Optional[int] = None
 
 
 class CashRegisterCreatePayload(BaseModel):

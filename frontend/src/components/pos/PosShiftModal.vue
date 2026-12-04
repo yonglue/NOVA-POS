@@ -12,6 +12,26 @@
         <div class="space-y-3">
           <AppSegmented v-model="tab" :items="tabs" size="lg" />
 
+          <div
+            v-if="canManageShifts && tab === 'current'"
+            class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2"
+          >
+            <span class="text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("Cajero / Caja") }}</span>
+            <select
+              v-model.number="selectedShiftId"
+              data-testid="shift-selector"
+              class="h-9 min-w-[240px] flex-1 rounded-lg border border-line bg-surface px-2 text-sm font-bold text-primary outline-none focus:border-accent"
+              @change="changeShift"
+            >
+              <option v-for="shift in openShifts" :key="shift.id" :value="shift.id">
+                #{{ shift.id }} · {{ shift.operator }} · {{ formatDateTime(shift.opened_at) }}
+              </option>
+            </select>
+            <span v-if="openShifts.length === 0" class="text-[11px] font-bold text-muted">
+              {{ $tv("No hay cajas abiertas") }}
+            </span>
+          </div>
+
           <div v-if="errorText" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
             {{ errorText }}
           </div>
@@ -283,7 +303,8 @@
     <Teleport to="body">
       <div
         v-if="authOpen"
-        class="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+        data-erp-floating-layer
+        class="pointer-events-auto fixed inset-0 z-[400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
         @click.self="cancelAuth"
       >
         <div class="w-full max-w-[520px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
@@ -301,6 +322,7 @@
                 v-model="authPassword"
                 type="password"
                 autocomplete="off"
+                data-testid="shift-auth-password"
                 class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-base font-semibold outline-none focus:border-accent"
                 @keydown.enter.prevent="submitAuth"
               />
@@ -321,7 +343,7 @@
           </div>
           <div class="flex justify-end gap-3 border-t border-line px-6 py-4">
             <AppButton variant="secondary" size="lg" :disabled="busy" @click="cancelAuth">{{ $tv("Cancelar") }}</AppButton>
-            <AppButton variant="primary" size="lg" :loading="busy" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
+            <AppButton variant="primary" size="lg" data-testid="shift-auth-submit" :loading="busy" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
           </div>
         </div>
       </div>
@@ -344,11 +366,14 @@ import { getLanguage, localize } from "../../composables/useI18n";
 const props = defineProps({
   visible: { type: Boolean, default: false },
   canCloseCash: { type: Boolean, default: true },
+  canManageShifts: { type: Boolean, default: false },
 });
 const emit = defineEmits(["update:visible", "toast", "shift-changed"]);
 
 const tab = ref("current");
 const current = ref(null);
+const openShifts = ref([]);
+const selectedShiftId = ref(null);
 const loading = ref(false);
 const busy = ref(false);
 const printing = ref(false);
@@ -532,11 +557,28 @@ function resetCount() {
   note.value = "";
 }
 
+async function loadOpenShifts() {
+  if (!props.canManageShifts) return;
+  try {
+    const res = await apiFetch("/api/pos/shifts/open");
+    if (!res.ok) throw new Error(await readApiError(res));
+    const data = await res.json();
+    openShifts.value = data.shifts || [];
+  } catch {
+    openShifts.value = [];
+  }
+}
+
 async function fetchCurrent(reset = false) {
   loading.value = true;
   errorText.value = "";
   try {
-    const res = await apiFetch("/api/pos/cash-close");
+    const params = new URLSearchParams();
+    if (props.canManageShifts && selectedShiftId.value) {
+      params.set("shift_id", String(selectedShiftId.value));
+    }
+    const query = params.toString();
+    const res = await apiFetch(`/api/pos/cash-close${query ? `?${query}` : ""}`);
     if (!res.ok) throw new Error(await readApiError(res));
     current.value = await res.json();
     if (reset) resetCount();
@@ -556,13 +598,25 @@ async function fetchCurrent(reset = false) {
   }
 }
 
+async function changeShift() {
+  await fetchCurrent(true);
+}
+
 watch(
   () => props.visible,
-  (visible) => {
+  async (visible) => {
     if (!visible) return;
     errorText.value = "";
     tab.value = "current";
-    fetchCurrent(true);
+    selectedShiftId.value = null;
+    openShifts.value = [];
+    await fetchCurrent(true);
+    if (props.canManageShifts) {
+      await loadOpenShifts();
+      if (selectedShiftId.value == null && current.value?.shift?.id) {
+        selectedShiftId.value = current.value.shift.id;
+      }
+    }
   },
 );
 
@@ -611,6 +665,9 @@ async function performClose(auth = null) {
         actual_pago_movil: parseMoneyInput(actualCounts.value.pagoMovil),
         difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
         notes: note.value.trim(),
+        ...(props.canManageShifts && selectedShiftId.value
+          ? { shift_id: selectedShiftId.value }
+          : {}),
         ...(auth ? auth : {}),
       }),
     });

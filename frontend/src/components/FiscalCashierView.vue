@@ -16,6 +16,7 @@ defineProps({
   currentUser: Object,
   canViewSalesHistory: { type: Boolean, default: true },
   canCloseCash: { type: Boolean, default: true },
+  canViewCashClose: { type: Boolean, default: true },
 });
 
 defineEmits(["exit-pos", "refresh-clients", "refresh"]);
@@ -66,6 +67,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
     :currentUser="currentUser"
     :can-view-sales-history="canViewSalesHistory"
     :can-close-cash="canCloseCash"
+    :can-view-cash-close="canViewCashClose"
     @clear-cart="cartItems = []"
     @open-fiscal-queue="openFiscalQueue"
     @exit-pos="$emit('exit-pos')"

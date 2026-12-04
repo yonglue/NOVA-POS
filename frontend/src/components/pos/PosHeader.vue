@@ -271,22 +271,24 @@ defineEmits([
         {{ t.pos.quote }}
       </AppButton>
 
-      <AppButton
-        v-if="showCashClose"
-        variant="secondary"
-        size="sm"
-        class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
-        :icon="Lock"
-        :tooltip="shiftPendingFloat ? $tv('Cierre de caja · Fondo pendiente') : $tv('Cierre de caja')"
-        data-testid="pos-shift-btn"
-        @click="$emit('open-shift')"
-      >
-        {{ $tv('Cierre') }}<span
-          v-if="shiftPendingFloat"
-          class="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-danger align-middle"
-          data-testid="pos-shift-pending-dot"
-        ></span>
-      </AppButton>
+      <div v-if="showCashClose" class="relative">
+        <AppButton
+          variant="secondary"
+          size="sm"
+          class="!h-10 !w-[80px] flex-col !gap-0.5 !px-1.5 !text-[11px]"
+          :icon="Lock"
+          :tooltip="(shiftPendingFloat ? $tv('Cierre de caja · Fondo pendiente') : $tv('Cierre de caja')) + ' (Alt+C)'"
+          data-testid="pos-shift-btn"
+          @click="$emit('open-shift')"
+        >
+          {{ $tv('Cierre') }}<span
+            v-if="shiftPendingFloat"
+            class="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-danger align-middle"
+            data-testid="pos-shift-pending-dot"
+          ></span>
+        </AppButton>
+        <span class="pointer-events-none pos-keycap absolute right-[2px] top-[1px] z-10 rounded border border-line bg-surface px-1 font-mono text-[8px] font-black leading-[12px] text-muted shadow-sm">Alt C</span>
+      </div>
 
       <div class="relative">
         <AppButton

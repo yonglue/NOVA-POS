@@ -9,7 +9,7 @@ from typing import Optional
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from app.i18n import t
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -1163,14 +1163,28 @@ def _daily_cash_payload(
 
 @router.get("/api/pos/cash-close")
 def get_daily_cash_close(
+    shift_id: Optional[int] = Query(None),
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage", "pos:checkout")),
 ):
     """当前营业日的唯一钱箱。
 
     当天没有任何 Cierre 记录时自动创建；当天已关账则返回已关账记录，
     不会在同一个营业日再开第二个钱箱。
+
+    shift_id 仅供有 shift:manage 的管理员查看指定收银员的钱箱；
+    收银员只能看自己的，传了也拒绝，避免越权。
     """
+    if shift_id is not None:
+        if not has_permission(actor, "shift:manage"):
+            raise HTTPException(status_code=403, detail="No tiene permiso para ver otra caja")
+        record = session.get(CashRegisterSession, shift_id)
+        if not record:
+            raise HTTPException(status_code=404, detail="Cierre no encontrado")
+        day = business_today().strftime("%Y-%m-%d")
+        stale = (record.opened_at or "")[:10] != day and record.status == "OPEN"
+        return _daily_cash_payload(session, record, stale=stale)
+
     day = business_today().strftime("%Y-%m-%d")
     start_s = f"{day} 00:00:00"
     end_s = f"{(business_today() + timedelta(days=1)).strftime('%Y-%m-%d')} 00:00:00"
@@ -1236,17 +1250,31 @@ def _authorize_shift_close(session: Session, mode: str, secret: str) -> str:
 def close_daily_cash(
     payload: DailyCashClosePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage", "pos:checkout")),
 ):
-    """日终关账：只核对 Efectivo USD / Bs，保存后锁定当天钱箱。"""
+    """日终关账：只核对 Efectivo USD / Bs，保存后锁定当天钱箱。
+
+    管理员可通过 shift_id 代关指定收银员的钱箱；收银员只能关自己的，
+    且在无 shift:manage 时必须提供管理员密码或员工条码授权。
+    """
     approver = None
     if not has_permission(actor, "shift:manage"):
         approver = _authorize_shift_close(
             session, (payload.auth_mode or "").strip().lower(), payload.authorization
         )
-    shift = shifts.get_open_shift(session, actor.username)
+    if payload.shift_id is not None:
+        if not has_permission(actor, "shift:manage"):
+            raise HTTPException(status_code=403, detail="No tiene permiso para cerrar otra caja")
+        shift = session.get(CashRegisterSession, payload.shift_id)
+        if not shift:
+            raise HTTPException(status_code=404, detail="Cierre no encontrado")
+        if shift.status != "OPEN":
+            raise HTTPException(status_code=409, detail="La caja ya está cerrada")
+    else:
+        shift = shifts.get_open_shift(session, actor.username)
     if not shift:
         raise HTTPException(status_code=404, detail="No hay una caja abierta")
+
     shift, summary = shifts.close_cash_shift(
         session,
         shift,
@@ -1996,22 +2024,142 @@ def get_shift_record_pdf(
     return FileResponse(pdf_path, media_type="application/pdf")
 
 
+def _shift_records_query(
+    *,
+    start_date: Optional[str],
+    end_date: Optional[str],
+    status: Optional[str],
+    q: Optional[str],
+):
+    """后台 Cierre 历史/导出的共用过滤条件。"""
+    filters = []
+    # OPEN 记录没有 closed_at，日期筛选按 opened_at 计入，避免选了日期就看不到进行中的钱箱。
+    date_col = func.coalesce(CashRegisterSession.closed_at, CashRegisterSession.opened_at)
+    if start_date:
+        filters.append(date_col >= start_date)
+    if end_date:
+        filters.append(date_col <= f"{end_date} 23:59:59")
+    if status:
+        filters.append(CashRegisterSession.status == status.upper())
+    if q and q.strip():
+        needle = f"%{q.strip()}%"
+        filters.append(
+            or_(
+                CashRegisterSession.operator.ilike(needle),
+                CashRegisterSession.opened_by.ilike(needle),
+                CashRegisterSession.closed_by.ilike(needle),
+                CashRegisterSession.notes.ilike(needle),
+                CashRegisterSession.difference_reason.ilike(needle),
+            )
+        )
+    return select(CashRegisterSession).where(*filters)
+
+
+def _shift_record_diff(record: CashRegisterSession) -> float:
+    record_rate = float(record.bcv_rate_snapshot or 0) or 1.0
+    return round(
+        float(record.actual_cash_usd or 0)
+        - float(record.system_cash_usd or 0)
+        + (float(record.actual_cash_bs or 0) - float(record.system_cash_bs or 0)) / record_rate,
+        2,
+    )
+
+
+def _shift_records_summary(records: list[CashRegisterSession]) -> dict:
+    closed = [r for r in records if r.status == "CLOSED"]
+    return {
+        "count": len(records),
+        "closed_count": len(closed),
+        "expected_usd": round(sum(float(r.system_cash_usd or 0) for r in closed), 2),
+        "actual_usd": round(sum(float(r.actual_cash_usd or 0) for r in closed), 2),
+        "difference_usd": round(sum(_shift_record_diff(r) for r in closed), 2),
+    }
+
+
 @router.get("/api/pos/shift-records")
 def get_shift_records(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
 ):
-    query = select(CashRegisterSession).order_by(CashRegisterSession.id.desc())
-    if start_date:
-        query = query.where(CashRegisterSession.closed_at >= start_date)
-    if end_date:
-        query = query.where(CashRegisterSession.closed_at <= f"{end_date} 23:59:59")
-    if status:
-        query = query.where(CashRegisterSession.status == status.upper())
-    return session.exec(query.limit(500)).all()
+    """后台 Cierre 历史：日期、状态、收银员/备注搜索 + 分页 + 合计。
+
+    未传 status 时返回全部（含进行中的 OPEN），供管理员找到要代关的钱箱。
+    """
+    query = _shift_records_query(
+        start_date=start_date, end_date=end_date, status=status, q=q
+    )
+    records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(5000)).all()
+    total = len(records)
+    start = (page - 1) * page_size
+    return {
+        "items": records[start : start + page_size],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "summary": _shift_records_summary(records),
+    }
+
+
+@router.get("/api/pos/shift-records/export")
+def export_shift_records(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    """按当前筛选导出 Cierre CSV；用分号分隔，Excel 西语环境直接打开。"""
+    import csv
+    import io
+
+    query = _shift_records_query(
+        start_date=start_date, end_date=end_date, status=status, q=q
+    )
+    records = session.exec(query.order_by(CashRegisterSession.id.desc()).limit(5000)).all()
+    buffer = io.StringIO()
+    buffer.write("\ufeff")
+    writer = csv.writer(buffer, delimiter=";")
+    writer.writerow(
+        [
+            "ID",
+            "Estado",
+            "Operador",
+            "Abierto",
+            "Cerrado",
+            "Esperado USD",
+            "Real USD",
+            "Diferencia USD",
+            "Notas",
+        ]
+    )
+    for record in records:
+        writer.writerow(
+            [
+                record.id,
+                record.status,
+                record.operator,
+                record.opened_at or "",
+                record.closed_at or "",
+                f"{float(record.system_cash_usd or 0):.2f}",
+                f"{float(record.actual_cash_usd or 0):.2f}",
+                f"{_shift_record_diff(record):.2f}",
+                record.difference_reason or record.notes or "",
+            ]
+        )
+    filename = f"cierres_{start_date or 'inicio'}_{end_date or 'hoy'}.csv"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
 
 # ══════════════════════════ 移动端流水分页接口 ══════════════════════════
 @router.get("/api/pos/orders/paginated")

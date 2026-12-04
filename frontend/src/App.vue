@@ -247,6 +247,7 @@
             :currentUser="currentUserObj"
             :can-view-sales-history="canOpenSalesHistory"
             :can-close-cash="canCloseCash"
+            :can-view-cash-close="canOpenCashClose"
             @exit-pos="handleExitPos"
             @refresh-clients="fetchClients"
             @refresh="
@@ -271,7 +272,7 @@
             :currentUser="currentUserObj"
             :can-view-sales-history="canOpenSalesHistory"
             :can-close-cash="canCloseCash"
-            :can-view-cash-close="canAccessCashRegister"
+            :can-view-cash-close="canOpenCashClose"
             @switch-sale-mode="switchSaleMode"
             @add-to-cart="addToCart"
             @generate-quote="
@@ -794,6 +795,10 @@ const canAccessAudit = computed(
 // 代管钱箱也需要进入 Caja；不能要求账号同时拥有只读报表权限。
 const canAccessCashRegister = computed(
   () => hasPermission("shift:report") || hasPermission("shift:manage"),
+);
+// 收银台内的 Cierre 弹窗对收银员开放，但只能看/关自己的钱箱；关账仍需管理员授权。
+const canOpenCashClose = computed(
+  () => canAccessCashRegister.value || hasPermission("pos:checkout"),
 );
 // 查看 Cierre 与关账拆权：shift:report 只读，shift:manage 才能落账。
 const canCloseCash = computed(() => hasPermission("shift:manage"));

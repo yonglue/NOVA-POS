@@ -332,13 +332,54 @@
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 class="erp-card-title">{{ $tv("Historial de cierres") }}</h3>
-          <p class="mt-1 text-xs text-muted">{{ $tv("Cada fila es un día cerrado; el PDF queda archivado.") }}</p>
+          <p class="mt-1 text-xs text-muted">{{ $tv("Cada fila es un cierre; puede filtrar por cajero, nota o estado.") }}</p>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="w-[220px] shrink-0">
+            <BaseSearchInput
+              v-model="historyQuery"
+              :placeholder="$tv('Buscar cajero o nota')"
+            />
+          </div>
+          <select
+            v-model="historyStatus"
+            class="h-10 rounded-lg border border-line bg-surface px-3 text-sm font-bold text-primary outline-none focus:border-accent"
+          >
+            <option value="">{{ $tv("Todos") }}</option>
+            <option value="CLOSED">{{ $tv("Cerrados") }}</option>
+            <option value="OPEN">{{ $tv("En curso") }}</option>
+          </select>
           <BaseDateRange v-model:start-date="historyStartDate" v-model:end-date="historyEndDate" />
           <AppButton variant="secondary" size="md" :icon="Search" @click="fetchHistory">
             {{ $tv("Filtrar") }}
           </AppButton>
+          <AppButton variant="secondary" size="md" :icon="Download" @click="exportHistory">
+            CSV
+          </AppButton>
+        </div>
+      </div>
+
+      <div v-if="historySummary" class="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+        <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
+          <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Cierres") }}</p>
+          <p class="font-mono text-lg font-black text-primary">{{ historySummary.closed_count }}</p>
+        </div>
+        <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
+          <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Esperado USD") }}</p>
+          <p class="font-mono text-lg font-black text-primary">{{ formatMoney(historySummary.expected_usd) }}</p>
+        </div>
+        <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
+          <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Real USD") }}</p>
+          <p class="font-mono text-lg font-black text-primary">{{ formatMoney(historySummary.actual_usd) }}</p>
+        </div>
+        <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
+          <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Diferencia") }}</p>
+          <p
+            class="font-mono text-lg font-black"
+            :class="Number(historySummary.difference_usd) < -0.01 ? 'text-danger' : 'text-success'"
+          >
+            {{ Number(historySummary.difference_usd) > 0 ? "+" : "" }}{{ formatMoney(historySummary.difference_usd) }}
+          </p>
         </div>
       </div>
 
@@ -347,12 +388,21 @@
           :columns="historyColumns"
           :data="historyRecords"
           embedded
-          min-width="min-w-[840px]"
+          min-width="min-w-[960px]"
           :empty-text="$tv('No hay cierres registrados')"
           :empty-icon="ClipboardList"
         >
           <template #cell-closed_at="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ row.closed_at || "-" }}</span>
+            <span class="font-mono text-xs text-secondary">{{ (row.status === "OPEN" ? row.opened_at : row.closed_at) || "-" }}</span>
+          </template>
+          <template #cell-status="{ row }">
+            <span
+              class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wide"
+              :class="row.status === 'OPEN' ? 'border-accent/40 bg-accent/10 text-accent' : 'border-success/40 bg-success/10 text-success'"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+              {{ row.status === "OPEN" ? $tv("En curso") : $tv("Cerrado") }}
+            </span>
           </template>
           <template #cell-operator="{ row }">
             <span class="font-bold text-primary">{{ row.operator || row.closed_by || "-" }}</span>
@@ -361,12 +411,17 @@
             <span class="font-mono text-secondary">{{ formatMoney(row.system_cash_usd) }}</span>
           </template>
           <template #cell-actual="{ row }">
-            <span class="font-mono font-bold text-primary">{{ formatMoney(row.actual_cash_usd) }}</span>
+            <span class="font-mono font-bold text-primary">{{ row.status === "OPEN" ? "—" : formatMoney(row.actual_cash_usd) }}</span>
           </template>
           <template #cell-diff="{ row }">
-            <span class="font-mono font-bold" :class="historyDiff(row) < -0.01 ? 'text-danger' : 'text-success'">
+            <span
+              v-if="row.status === 'CLOSED'"
+              class="font-mono font-bold"
+              :class="historyDiff(row) < -0.01 ? 'text-danger' : 'text-success'"
+            >
               {{ historyDiff(row) > 0 ? "+" : "" }}{{ formatMoney(historyDiff(row)) }}
             </span>
+            <span v-else class="text-muted">—</span>
           </template>
           <template #cell-notes="{ row }">
             <span class="block max-w-[20rem] truncate text-xs text-muted" :title="row.notes">
@@ -375,6 +430,7 @@
           </template>
           <template #cell-actions="{ row }">
             <AppButton
+              v-if="row.status === 'CLOSED'"
               variant="secondary"
               size="xs"
               icon-only
@@ -382,8 +438,36 @@
               :tooltip="$tv('Ver PDF del cierre')"
               @click="openPdf(row.id)"
             />
+            <span v-else class="text-[11px] font-bold text-muted">{{ $tv("Pendiente") }}</span>
           </template>
         </BaseTable>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs font-bold text-muted">
+          {{ $tv("Mostrando") }} {{ historyRecords.length }} / {{ historyTotal }}
+        </p>
+        <div class="flex items-center gap-2">
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :icon="ChevronLeft"
+            :disabled="historyPage <= 1"
+            @click="changeHistoryPage(historyPage - 1)"
+          >
+            {{ $tv("Anterior") }}
+          </AppButton>
+          <span class="font-mono text-xs font-bold text-secondary">{{ historyPage }}</span>
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :icon="ChevronRight"
+            :disabled="historyPage * HISTORY_PAGE_SIZE >= historyTotal"
+            @click="changeHistoryPage(historyPage + 1)"
+          >
+            {{ $tv("Siguiente") }}
+          </AppButton>
+        </div>
       </div>
     </div>
 
@@ -494,15 +578,19 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseLabel from "./ui/BaseLabel.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import {
   Banknote,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   CreditCard,
   DollarSign,
+  Download,
   FileText,
   Search,
   Smartphone,
@@ -722,6 +810,7 @@ const cashTabs = computed(() => [
 
 const historyColumns = computed(() => [
   { key: "closed_at", label: localize("Fecha / Hora"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "status", label: localize("Estado"), headerClass: "px-3", cellClass: "px-3" },
   { key: "operator", label: localize("Operador"), headerClass: "px-3", cellClass: "px-3" },
   { key: "expected", label: localize("Esperado USD"), align: "right", headerClass: "px-3", cellClass: "px-3" },
   { key: "actual", label: localize("Real USD"), align: "right", headerClass: "px-3", cellClass: "px-3" },
@@ -730,9 +819,15 @@ const historyColumns = computed(() => [
   { stickyRight: true, key: "actions", label: "", align: "center", headerClass: "px-3 w-16", cellClass: "px-3" },
 ]);
 
+const HISTORY_PAGE_SIZE = 20;
 const historyRecords = ref([]);
 const historyStartDate = ref("");
 const historyEndDate = ref("");
+const historyQuery = ref("");
+const historyStatus = ref("");
+const historyPage = ref(1);
+const historyTotal = ref(0);
+const historySummary = ref(null);
 const pdfVisible = ref(false);
 const pdfUrl = ref("");
 const pdfTitle = ref("");
@@ -838,10 +933,24 @@ const isValidDateValue = (value) => {
 };
 
 let historyFilterTimer = null;
-watch([historyStartDate, historyEndDate], () => {
+watch([historyStartDate, historyEndDate, historyStatus, historyQuery], () => {
+  historyPage.value = 1;
   if (historyFilterTimer) clearTimeout(historyFilterTimer);
   historyFilterTimer = setTimeout(() => fetchHistory(), 300);
 });
+
+function buildHistoryParams(includePage = true) {
+  const params = new URLSearchParams();
+  if (historyStartDate.value) params.set("start_date", historyStartDate.value);
+  if (historyEndDate.value) params.set("end_date", historyEndDate.value);
+  if (historyStatus.value) params.set("status", historyStatus.value);
+  if (historyQuery.value.trim()) params.set("q", historyQuery.value.trim());
+  if (includePage) {
+    params.set("page", String(historyPage.value));
+    params.set("page_size", String(HISTORY_PAGE_SIZE));
+  }
+  return params;
+}
 
 async function fetchHistory() {
   if (!isValidDateValue(historyStartDate.value) || !isValidDateValue(historyEndDate.value)) {
@@ -857,15 +966,38 @@ async function fetchHistory() {
     return;
   }
   try {
-    const params = new URLSearchParams({ status: "CLOSED" });
-    if (historyStartDate.value) params.set("start_date", historyStartDate.value);
-    if (historyEndDate.value) params.set("end_date", historyEndDate.value);
-    const res = await apiFetch(`/api/pos/shift-records?${params.toString()}`);
+    const res = await apiFetch(`/api/pos/shift-records?${buildHistoryParams().toString()}`);
     if (!res.ok) throw new Error(await readApiError(res));
-    historyRecords.value = await res.json();
+    const data = await res.json();
+    historyRecords.value = data.items || [];
+    historyTotal.value = data.total || 0;
+    historySummary.value = data.summary || null;
   } catch (e) {
     historyRecords.value = [];
+    historyTotal.value = 0;
+    historySummary.value = null;
     showToast(e.message || "No se pudo cargar el historial", "error");
+  }
+}
+
+function changeHistoryPage(page) {
+  const maxPage = Math.max(1, Math.ceil(historyTotal.value / HISTORY_PAGE_SIZE));
+  historyPage.value = Math.min(Math.max(1, page), maxPage);
+  fetchHistory();
+}
+
+async function exportHistory() {
+  try {
+    const res = await apiFetch(`/api/pos/shift-records/export?${buildHistoryParams(false).toString()}`);
+    if (!res.ok) throw new Error(await readApiError(res));
+    const blob = await res.blob();
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `cierres_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+  } catch (e) {
+    showToast(e.message || "No se pudo exportar el historial", "error");
   }
 }
 
