@@ -10,11 +10,11 @@
 4. docs/ARCHITECTURE.md（分层、迁移、时区、授权、打印、POS 口径）
 5. docs/FRONTEND_GUIDELINES.md（UI token、POS 模式规则、测试约定）
 6. docs/LOG.md 顶部最新条目（最近改了什么、验收到哪一步）
-7. docs/BACKLOG.md（4.11.1 Windows 交付后待办、优先级与验收口径）
+7. docs/BACKLOG.md（Windows 交付后待办、优先级与验收口径；代码已到 4.11.2）
 
 项目位置：/Users/elias/tos-erp
 当前主分支：main（最新提交以 git log -1 为准）
-当前版本：4.11.1
+当前版本：4.11.2
 迁移：81 个版本，BASE 8d4738dec4d2，HEAD e7f1a2b3c4d5（2026-12-04 核对）
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
@@ -26,16 +26,17 @@
 - 报表中心与 XLSX/CSV/PDF 导出；销售台账 Libro de Ventas、采购台账 Libro de Compras、月度 Resumen IVA。
 - 委内瑞拉税务口径：销售按 IVA 开票；采购 IVA 不可抵扣，计入库存成本和供应商应付；历史采购单不回溯。
 - 移动端 Web、PWA、离线队列、备份/恢复、License 试用与正式授权、本地打印代理。
-- 正式后端 4.11.1、正式页面与 /api/health 已验证；全量后端回归、前端构建、报表 E2E 通过。
+- 正式后端代码 4.11.2、正式页面与 /api/health 已验证；全量后端回归 721 passed、前端构建、主套件 + 报表 E2E 全绿。
+- 班次审计：`GET /api/pos/shifts/{id}/audit` + `Caja → Historial` 盾牌按钮，签账/重算/实盘三方对照与归属异常清单（只读）。
 - 本地开发目录已完成 A 阶段清理：旧 `dist/`、`build/` 已删除，仓库约 784M；`.venv`、`node_modules`、`backups/`、`uploads/` 保留。
-- Windows 4.11.1 安装包已构建并完成干净机验收（PostgreSQL 16 静默安装、NSSM 服务、健康检查、试用与正式 License 激活）；剩余待办见 `docs/BACKLOG.md`。
+- Windows 4.11.1 安装包已构建并完成干净机验收（PostgreSQL 16 静默安装、NSSM 服务、健康检查、试用与正式 License 激活）；代码已到 4.11.2，下一包需重打并复跑升级验收；剩余待办见 `docs/BACKLOG.md`。
 
 业务侧仍待补（不要伪造）：
 - 正式账套当前没有真实采购单和供应商 RIF，Libro de Compras 仍为 0 行；录入时必须使用真实发票号/日期、供应商 RIF、数量、不含税单价、整单 IVA 和实际 IGTF。
 - 采购 IGTF 已支持按供应商发票手工录入，进入采购总额、库存成本、供应商应付、Libro de Compras 和 Resumen IVA；系统不自动套 3%，未确认适用规则前不要改成自动计算。
 - IVSS / FAOV / INCES 法定费率未硬编码；Nómina 可通过 PayrollConcept 配置，但需要客户费率与计算口径。
 - docs/samples/iva-2026-10-11/ 是独立验收库的演示数据，不得写入正式账套。
-- Windows 安装器源码版本已对齐 4.11.1，但 macOS 不能交叉编译 Windows exe；新安装包需在 Windows 上重新构建并做干净机验收。
+- Windows 安装器源码版本已对齐 4.11.2，但 macOS 不能交叉编译 Windows exe；新安装包需在 Windows 上重新构建并做干净机验收。
 
 重要约束：
 - 私钥 keys/license_private.pem 绝不进安装包、绝不提交 GitHub。

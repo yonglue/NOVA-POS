@@ -28,7 +28,7 @@ cd ..
 
 顺序不能反：先 PyInstaller，再 `deploy\build_setup.bat` 打 Inno。只跑 Inno 不会更新后端 exe。
 
-输出：
+输出（示例为当前已发布的 4.11.1 包；代码已在 4.11.2，重打时文件名随 `TOSERP.iss` 版本变化）：
 
 ```text
 dist\TOSERP\TOSERP.exe        # onedir

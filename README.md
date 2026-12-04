@@ -4,11 +4,11 @@
 
 > 文档最后核对：2026-12-04
 >
-> 当前版本：`4.11.1`（`app/__init__.py`，也是 `/api/health` 返回值）
+> 当前版本：`4.11.2`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
 > 当前主分支：`main`
 >
-> 4.11.1 发布 PR：[#9](https://github.com/yonglue/TOS-ERP/pull/9)（merge commit `e92b1d1`）
+> 4.11.1 发布 PR：[#9](https://github.com/yonglue/TOS-ERP/pull/9)（merge commit `e92b1d1`）；4.11.2 为同分支后续修复（打印焦点、关账两阶段、班次审计），未单独开 PR
 
 ## 技术栈
 

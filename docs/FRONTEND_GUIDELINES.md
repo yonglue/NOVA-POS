@@ -188,6 +188,7 @@
 - **纸型按模式锁定**：Detal 收款/历史只允许 80mm；Mayor 收款/历史只允许 A4。`PosHistoryModal` 用 `mode` 切换，不得两种入口同时露出。
 - 关键 testid：`pos-preview-thermal-btn`、`pos-reprint-thermal-btn`、`pos-preview-a4-btn`、`pos-reprint-a4-btn`、`pos-thermal-preview-modal`、`pos-wholesale-view`
 - 不要另起第二套打印代理或后端打印端点调用；统一走 `usePrintAgent` / `usePosPrint`
+- 浏览器打印降级用隐藏 iframe，`contentWindow.focus()` 会抢走 activeElement；打印后必须把焦点还给页面，否则全局快捷键（F1/F2/F3…）全部失效，直到用户点一下页面。改 `usePosPrint.printHtml` 时不要删掉 `restorePageFocus`。
 
 ## 12. 测试与验收
 

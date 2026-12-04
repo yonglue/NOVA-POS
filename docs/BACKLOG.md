@@ -1,6 +1,8 @@
-# BACKLOG — 4.11.1 Windows 交付后待办
+# BACKLOG — Windows 交付后待办
 
-最后更新：2026-12-03
+最后更新：2026-12-04
+
+代码已到 `4.11.2`（含班次审计、两阶段关账、关账同秒口径），Windows 安装包仍是 `4.11.1`；下一包重打时一并复跑升级验收。
 
 本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
 

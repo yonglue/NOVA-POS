@@ -90,6 +90,20 @@ if claimed.rowcount == 0:
 
 `seed` 会清理未与税控记录外键连通的业务行；若存在关联业务行则拒绝执行。配置/身份表和税控记录保留，避免重复跑 `clear`；范围见 `DATA_TOOLS.md`。
 
+## 2026-12-04 新增红线
+
+### 1. 班次汇总只认 `shift_id`，时间窗只兜底历史
+
+`compute_period_summary` / `build_scope_summary` 在班次视图下：销售、退款、回款、开支、工资付款一律按 `shift_id` 归属；时间窗只用于 `shift_id IS NULL` 的老数据（回款还要叠加 `operator` 匹配）。不要为了“看起来更简单”改回纯时间窗——关账时间只存到秒，同秒成交的单会被 `created_at < end` 直接漏掉，差额恰好等于那张票。
+
+### 2. 关账必须先占坑再算账
+
+`close_shift` / `close_cash_shift` 先 CAS 把班次改成 `CLOSING` 并 commit，再汇总；失败走 `_abort_closing` 退回 `OPEN`。任何“先算完再改状态”的写法都会让临界区里的成交单两边不着：既没进这次汇总，也不再属于可售钱箱。卡死回收看 `CLOSING_STALE_SECONDS`（120 秒）。
+
+### 3. 浏览器打印后必须把焦点还给页面
+
+打印降级走隐藏 iframe，`contentWindow.focus()` 会抢走 `activeElement`；`printHtml` 结束后（含 `print()` 抛错）必须调用 `restorePageFocus`。删掉它，收银台所有 F 键都会打进 iframe，页面收不到，只有鼠标点一下才恢复——本地装了打印代理测不出来，CI 才红。
+
 ## 踩坑总表（25 条）
 
 ### A. 通用 12 条
@@ -154,6 +168,7 @@ if claimed.rowcount == 0:
 
 - FastAPI 路由断言用 `app.openapi()["paths"]`
 - Playwright `serviceWorkers: 'block'`
+- 本地跑 E2E 时打印代理（8899）是开着的，碰不到浏览器打印降级；要测这条路径用 `page.routeWebSocket('ws://127.0.0.1:8899', ws => ws.close())`，否则本地全绿、CI 才红
 - 端口错位会让全部用例 `ECONNREFUSED`
 
 ## 迁移原则

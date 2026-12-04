@@ -88,6 +88,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 - macOS 走 `lp -o raw`；Windows 走 `print-agent/windows/raw-print.ps1`（Winspool RAW），不经过驱动重排。
 - 前端开关：`frontend/src/composables/usePrintAgent.js` 的 `PRINT_ENABLED = true`。
 - 打印路径：`usePosPrint` 先走代理静默打印；代理未连接或打印失败时 toast 提示，降级 `window.print()` 浏览器打印，离线也能出票。
+- **焦点必须归还**：`window.print()` 前要先把隐藏 iframe 聚焦，打印后（含 `print()` 抛错）必须把 `activeElement` 还回打印前的元素。否则焦点留在 iframe 里，收银台 F1/F2/F3 等全局快捷键全部打进 iframe、页面收不到，只有鼠标点一下才恢复（4.11.2 修复，E2E `无打印代理时结账后快捷键仍可用` 盯这条）。
 - 自启动脚本：`print-agent/macos/`、`print-agent/windows/`；运行日志 `agent.log`（1 MB 轮转），PID 写 `agent.pid`。
 - Windows 安装器构建时会生成并打包 print-agent payload；安装器提供可选安装任务（默认勾选），安装后使用随包 Node 运行时。源码手动部署仍可作为替代方式。
 - 后端兼容端点 `app/routers/printer.py` + `app/services/printer.py` 保留，但新代码不要依赖它们。

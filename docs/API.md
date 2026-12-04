@@ -1,6 +1,6 @@
 # API — 接口分组与鉴权
 
-最后核对：2026-11-21（对照 `app/main.py` 的 `include_router` 与 `app/routers/`）
+最后核对：2026-12-04（本轮补班次审计接口；其余条目沿用 2026-11-21 的 `include_router` 对照基线）
 
 ## 员工档案（`/api/staff`，`users:manage`）
 
@@ -62,6 +62,7 @@
 | GET | `/api/pos/shifts/mine` | 收银员本人班次历史；按 `operator/opened_by/closed_by` 匹配当前账号，需 `pos:checkout` |
 | GET | `/api/pos/shifts/{id}/summary` | 指定班次理论账；`shift:report` 或 `shift:manage` |
 | GET | `/api/pos/shifts/{id}/flow` | 班次逐笔流水 JSON（后台报表钻取弹窗）；权限同 `flow.pdf` |
+| GET | `/api/pos/shifts/{id}/audit` | 班次只读审计：签账 `system_*` / 重算 / 实盘三列对照，五类单据的归属分布（挂本班、无归属、关账后、其它班次）与检查项；权限同 `flow.pdf`，收银员仅限本人班次 |
 | GET | `/api/pos/shifts/{id}/flow.pdf` | 班次逐笔流水 PDF（销售/退款/回款/开支/现金流动）；`pos:checkout`、`shift:report` 或 `shift:manage`，收银员仅限本人班次 |
 | POST | `/api/pos/shift-handover` | **已废弃**：有 OPEN 班次时返回 409 |
 | GET | `/api/pos/shift-records` | 旧关账历史；支持日期/状态筛选；`shift:report` 或 `shift:manage` |
