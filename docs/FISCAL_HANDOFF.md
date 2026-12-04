@@ -65,7 +65,7 @@ cd tools/fiscal-field-kit
 - 法定重打只能由税控机出；80mm 永远只是 `COPIA`
 - 超时进 `UNKNOWN`，禁止自动重发
 - 现场必须先填 `FISCAL_CUSTOMER_INTAKE.md`，红线任一成立不接线
-- **（2026-12-03）税控票只在 Facturación 出**：Detal / Mayor 结账不开票、不计 IGTF；结账 `billing_status` 默认 `NOT_REQUIRED`，`PENDING` 只作人工标记；POS 自动开票逻辑待摘除。口径见 `FISCAL_CONTRACT.md` §0
+- **（2026-12-03）税控票只在 Facturación 出**：Detal / Mayor 结账不开票、不计 IGTF；结账 `billing_status` 默认 `NOT_REQUIRED`，`PENDING` 只作人工标记；POS 自动开票逻辑待摘除。口径见 `FISCAL_CONTRACT.md` §0。**（2026-12-04 已完成：开票调用移入 `FiscalCashierView`，内部单不再落 `PENDING`，见 `LOG.md` 同日条目）**
 - **（2026-12-03）挂单池按 `sale_mode` 分两池**：Detal 池（POS / Cobros / Facturación）与 Mayor 池（仅批发界面），全店共享、可取回改单、须一次结清、作废写审计
 
 ## 待定的决策

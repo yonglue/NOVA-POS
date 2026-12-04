@@ -49,7 +49,7 @@ Vue 3 SPA
 - `app/schemas.py`：请求体契约。
 - `app/plugins/`：插件注册；当前 FMCG 钱包前端已下线，后端 wallet 路由保留但未挂载。
 - 前端没有 Vue Router；页面切换用 `App.vue` 的 `activeTab`，桌面组件与 `frontend/src/mobile/` 移动视图共用业务 API。
-- 当前 OpenAPI 约 148 个路径，25 个后端 router。
+- 当前 OpenAPI 共 195 个路径，27 个后端 router 文件（2026-12-04 实测）。
 
 ## 4. 核心数据模型
 

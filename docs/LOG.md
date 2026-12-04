@@ -9,6 +9,16 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-04（文档与代码对齐第二轮：审计脚本发现 7 处漂移）
+
+- **HANDBOOK**：红线「`log_action()` 内部 commit」已失效。`app/services/audit.py` 早改为 `session.add` + `flush()`、不 commit，改为“放在业务写之后、commit 之前，审计与业务同生共死”。
+- **TECH_BRIEF_FOR_GEMINI**：OpenAPI 路径/router 数由 148/25 更新为实测 195/27。
+- **CLOUD_MIRROR**：文首加状态「待实施方案，尚未落地」，`DEPLOY_MODE` 与 `/api/capabilities` 均未实现，§6 措辞改为目标设计。
+- **FISCAL_CONTRACT §0.4**：补落地状态——分池与跨班取回已生效；原子占位、作废审计、一次结清三项后端未实现（`HeldOrder` 无状态列，作废直接 delete 且不写审计）。
+- **USER_GUIDE §4**：小票默认走 `print-agent` 静默打印，浏览器打印是降级路径（原文写成“走浏览器打印”）。
+- **FISCAL_HANDOFF**：12-03 的「POS 自动开票待摘除」追加 12-04 已完成标注，不重写原条目。
+- **BACKLOG**：第二个 P2-05（实为 logo 未显示）改为 P3-04；重复的 P2-06 License 项改为 P2-13 并移到 P2 段末，编号恢复单调。
+
 ## 2026-12-04（税控 v5 代码落地：开票只在 Facturación，Detal / Mayor 解绑）
 
 - **前端拆分**：`PosView.vue` 不再直接调 `POST /api/fiscal/orders/{id}/invoice`，改为接收 Facturación 壳层注入的 `requestFiscalInvoice`；缺注入时明确报「No se pudo emitir la factura fiscal」，不静默留在 `PENDING`。

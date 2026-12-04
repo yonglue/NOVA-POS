@@ -49,7 +49,7 @@ if claimed.rowcount == 0:
     raise HTTPException(400, "已退货")
 ```
 
-`log_action()` 内部 commit：禁止放在多步中间，正确位置是数据写完之后。
+`log_action()` 已改为**加入当前事务并 `flush()`**，不自行 commit、不吞异常：调用位置必须是业务写入之后、`commit` 之前，让审计和业务同生共死。审计写不进去就整体回滚。
 
 ## 2026-11-21 新增红线
 
@@ -100,7 +100,7 @@ if claimed.rowcount == 0:
 4. 行号定位 > 字符串匹配
 5. Python 批量改：全部 replace 成功后再 `write_text`
 6. E2E 绿 + build 过 ≠ 界面无瑕疵
-7. `log_action` 禁止多步中间
+7. `log_action` 放在业务写之后、commit 之前（同事务，不自行提交）
 8. 库存/欠款/状态必须原子 UPDATE
 9. CI 长期红是最贵的债
 10. 拆组件先验独立性
