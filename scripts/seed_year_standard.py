@@ -9,7 +9,7 @@ Perfil estándar:
 - Reconstruye únicamente las tablas de negocio.
 
 Uso:
-    .venv/bin/python scripts/seed_year_standard.py --apply
+    .venv/bin/python -m scripts.seed_year_standard --apply
 
 Sin --apply solo muestra el plan y no toca la base.
 """
@@ -33,6 +33,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sqlmodel import Session, select, text
 
 from app.database import engine
+from scripts.db_table_scope import (
+    BUSINESS_TABLES,
+    CONFIG_TABLES,
+    FISCAL_TABLES,
+    assert_seed_safe,
+    clear_model_rows,
+    fiscal_retention_rows,
+)
 from app.models import (
     AdminUser,
     AuditLog,
@@ -167,15 +175,6 @@ PRICE_ADJUSTMENTS = [
     (date(2026, 9, 1), "Neumáticos", 0.07),
     (date(2026, 10, 15), "Accesorios", 0.05),
 ]
-
-BUSINESS_TABLES = [
-    "inventorytransaction", "order_items", "orders", "order_refund_records",
-    "client_payment_allocations", "clientpaymentrecord", "supplier_payment_allocations",
-    "supplierpaymentrecord", "purchase_orders", "expenses", "client", "suppliers", "products",
-    "quotationrecord", "cashregistersession", "held_orders", "auditlog", "price_adjustment_logs",
-    "fmcg_wallet_ledger", "fmcg_wallet", "fmcg_product_price", "fmcg_product_unit",
-]
-
 
 def q2(value) -> float:
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
@@ -1265,10 +1264,10 @@ def seed() -> None:
     counts = daily_order_counts(days)
     planned_orders = sum(counts.values())
     with Session(engine, expire_on_commit=False) as session:
-        print("Limpiando tablas de negocio...")
-        session.exec(text(
-            "TRUNCATE TABLE " + ", ".join(BUSINESS_TABLES) + " RESTART IDENTITY CASCADE;"
-        ))
+        retained_rows = fiscal_retention_rows(session)
+        assert_seed_safe(retained_rows)
+        print("Limpiando filas de negocio no vinculadas a datos fiscales...")
+        clear_model_rows(session, BUSINESS_TABLES, retained_rows)
         session.commit()
 
         ensure_catalogs(session)
@@ -1496,7 +1495,7 @@ def seed() -> None:
         print("Kardex recalculado en orden cronológico.")
 
         print("\nResumen de tablas:")
-        for table in BUSINESS_TABLES + ["categories", "units", "staffuser"]:
+        for table in BUSINESS_TABLES + sorted(CONFIG_TABLES) + sorted(FISCAL_TABLES):
             count = session.exec(text(f'SELECT COUNT(*) FROM "{table}"')).one()[0]
             print(f"  {table}: {count}")
 

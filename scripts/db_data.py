@@ -2,15 +2,15 @@
 """Safe database data operations for TOS ERP.
 
 Usage:
-    .venv/bin/python scripts/db_data.py status
-    .venv/bin/python scripts/db_data.py clear --scope business
-    .venv/bin/python scripts/db_data.py clear --scope business --yes
-    .venv/bin/python scripts/db_data.py clear --scope factory --purge-files
-    .venv/bin/python scripts/db_data.py clear --scope factory --purge-files --yes
+    .venv/bin/python -m scripts.db_data status
+    .venv/bin/python -m scripts.db_data clear --scope business
+    .venv/bin/python -m scripts.db_data clear --scope business --yes
+    .venv/bin/python -m scripts.db_data clear --scope factory --purge-files
+    .venv/bin/python -m scripts.db_data clear --scope factory --purge-files --yes
 
-    .venv/bin/python scripts/db_data.py seed --profile standard
-    .venv/bin/python scripts/db_data.py seed --profile standard --yes
-    .venv/bin/python scripts/db_data.py seed --profile huge --yes
+    .venv/bin/python -m scripts.db_data seed --profile standard
+    .venv/bin/python -m scripts.db_data seed --profile standard --yes
+    .venv/bin/python -m scripts.db_data seed --profile huge --yes
 
 Without --yes every destructive command is a dry-run: it only prints the plan.
 """
@@ -25,25 +25,19 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from sqlalchemy import text
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session
 
-import app.models  # noqa: F401
-import app.plugins.fmcg.models  # noqa: F401
 from app.database import engine
 from app.services.backup import BACKUP_DIR
-
-# These tables are configuration/identity, not business history.
-# "clear --scope business" keeps them so the app remains usable after a reset.
-CONFIG_TABLES = {
-    "adminuser",
-    "staffuser",
-    "system_settings",
-    "categories",
-    "units",
-}
-
-ALL_TABLES = sorted(SQLModel.metadata.tables.keys())
-BUSINESS_TABLES = [name for name in ALL_TABLES if name not in CONFIG_TABLES]
+from scripts.db_table_scope import (
+    BUSINESS_TABLES,
+    CLEARABLE_TABLES,
+    CONFIG_TABLES,
+    FISCAL_TABLES,
+    assert_seed_safe,
+    clear_model_rows,
+    fiscal_retention_rows,
+)
 
 PROFILES = {
     "standard": {
@@ -77,6 +71,20 @@ def _print_counts(session: Session, tables: list[str], title: str) -> None:
         print(f"  {table:<32} {_count(session, table):>10,}")
 
 
+def _print_retained_rows(tables: list[str], retained_rows: dict[str, set[object]]) -> None:
+    retained_counts = {
+        table: len(retained_rows[table])
+        for table in tables
+        if retained_rows.get(table)
+    }
+    if not retained_counts:
+        print("\nNo hay filas de negocio enlazadas a datos fiscales que deban conservarse.")
+        return
+    print("\nSe conservarán filas conectadas por clave foránea a datos fiscales:")
+    for table, count in sorted(retained_counts.items()):
+        print(f"  {table:<32} {count:>10,}")
+
+
 def _delete_files_in(directory: Path, label: str) -> int:
     if not directory.exists():
         return 0
@@ -96,32 +104,29 @@ def clear_data(*, scope: str, yes: bool, purge_files: bool = False) -> bool:
     if purge_files and scope != "factory":
         raise ValueError("--purge-files sólo se permite con --scope factory")
 
-    tables = BUSINESS_TABLES if scope == "business" else ALL_TABLES
+    tables = BUSINESS_TABLES if scope == "business" else CLEARABLE_TABLES
     print(f"Base de datos: {engine.dialect.name}")
     print(f"Alcance: {scope} ({len(tables)} tablas)")
     for table in tables:
         print(f"  - {table}")
-
-    if not yes:
-        with Session(engine) as session:
-            _print_counts(session, tables, "Conteo actual (DRY-RUN, no se modificó nada)")
-        print("\nDRY-RUN: agregue --yes para ejecutar.")
-        return False
-
     with Session(engine) as session:
-        if engine.dialect.name == "postgresql":
-            quoted = ", ".join(_quote(table) for table in tables)
-            session.execute(text(
-                f"TRUNCATE TABLE {quoted} RESTART IDENTITY CASCADE;"
-            ))
-        else:
-            session.execute(text("PRAGMA foreign_keys = OFF"))
-            for table in tables:
-                session.execute(text(f"DELETE FROM {_quote(table)}"))
-            session.execute(text("PRAGMA foreign_keys = ON"))
+        retained_rows = fiscal_retention_rows(session)
+        _print_retained_rows(tables, retained_rows)
+        if not yes:
+            _print_counts(session, tables, "Conteo actual (DRY-RUN, no se modificó nada)")
+            print("\nDRY-RUN: agregue --yes para ejecutar.")
+            return False
+
+        retained_counts = clear_model_rows(session, tables, retained_rows)
         session.commit()
 
-    print(f"\nOK: {len(tables)} tabla(s) vaciadas y secuencias reiniciadas.")
+    print(f"\nOK: {len(tables)} tabla(s) procesadas y secuencias ajustadas.")
+    if retained_counts:
+        total_retained = sum(retained_counts.values())
+        print(
+            f"Se conservaron {total_retained:,} filas enlazadas a datos fiscales "
+            f"en {len(retained_counts)} tablas."
+        )
     if purge_files:
         print("Archivos físicos:")
         _delete_files_in(Path(BACKUP_DIR), "backups")
@@ -166,7 +171,20 @@ def seed_data(
         f"Objetivo: {target_orders:,} ventas / {target_pos:,} compras / "
         f"{target_products * 12:,} SKU / {target_clients:,} clientes"
     )
-    print("Se vaciarán primero las tablas de negocio; se conservan admin/staff/settings/categories/units.")
+    print(
+        "Se limpiarán filas no conectadas a datos fiscales; "
+        "la inyección se rechaza si hay filas de negocio que deban conservarse."
+    )
+
+    with Session(engine) as session:
+        retained_rows = fiscal_retention_rows(session)
+    try:
+        assert_seed_safe(retained_rows)
+    except RuntimeError as exc:
+        if yes:
+            raise
+        print(f"\nSEED BLOQUEADO: {exc}")
+        return False
 
     if not yes:
         print("\nDRY-RUN: no se modificó la base. Agregue --yes para ejecutar.")
@@ -188,6 +206,7 @@ def print_status() -> None:
         print(f"Base de datos: {engine.dialect.name}")
         _print_counts(session, BUSINESS_TABLES, "Datos de negocio")
         _print_counts(session, sorted(CONFIG_TABLES), "Configuración / identidad")
+        _print_counts(session, sorted(FISCAL_TABLES), "Datos fiscales protegidos")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -198,12 +217,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     status = sub.add_parser("status", help="Muestra conteos por tabla.")
 
-    clear = sub.add_parser("clear", help="Vacía datos de negocio o toda la base.")
+    clear = sub.add_parser(
+        "clear",
+        help="Vacía datos de negocio o todas las filas no enlazadas a datos fiscales.",
+    )
     clear.add_argument(
         "--scope",
         choices=("business", "factory"),
         default="business",
-        help="business conserva admin/staff/settings/categories/units; factory vacía las 27 tablas.",
+        help=(
+            "business conserva admin/staff/settings/categories/units; "
+            "se conservan las filas conectadas a datos fiscales."
+        ),
     )
     clear.add_argument(
         "--purge-files",
