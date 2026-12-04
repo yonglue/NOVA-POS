@@ -46,7 +46,8 @@
 - 不要擅自改 License 私钥、机器指纹算法、数据库初始化流程。
 - 不要全局把 Facturación 改成 Detal；入口保留 Facturación，只有 POS 页面用 Detal。
 - 不要重新实现 Detal / Mayor 辨识：先读 docs/FRONTEND_GUIDELINES.md 9.1；共享摘要、模式徽标、价格标签、切模确认已经落地。
-- 税控 v5 是**目标口径**（Detal / Mayor 不出税控票，只在 Facturación 开票）；代码尚未完全落实前，不要按旧行为回写文档，也不要新增“结账自动开票”入口。
+- 税控 v5 已落地：Detal / Mayor 结账不出税控票、也不请求 `/invoice`，开票只在 Facturación；内部单结账不落 `PENDING`，要开票走 `/api/fiscal/orders/{id}/request` 人工打标。不要再新增“结账自动开票”入口，也不要按旧行为回写文档。
+- `fiscal:internal_sale` 是历史权限，已无判定点，不要拿它做结账拦截。
 - 不要把 Mayor 的 wholesale 色改回 warning；两者语义不同。
 - 不要改客户类型内部值 Mayorista；它被后端定价和客户数据依赖。
 - 采购 IVA 不可抵扣是已确认口径，不要再加“采购 IVA 冲减销售 IVA”的抵扣逻辑。
