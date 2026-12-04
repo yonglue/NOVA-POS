@@ -249,13 +249,22 @@ def compute_period_summary(
     start_utc, end_utc = _window_utc(start_ve, end_ve)
 
     # 1. 销售（毛额，含后来退款的单；CANCELLED / OPENING 除外）
+    # 归属优先：挂在班次上的单看 shift_id，不看下边界——关账时间只精确到秒，
+    # 同秒成交的单若也走时间窗，重算时会被漏掉（差异恰好等于那张票）。
+    # 时间窗只兜底 shift_id 为空的历史单。
     sales_stmt = select(Order).where(
-        Order.created_at >= start_ve,
-        Order.created_at < end_ve,
         Order.status.notin_(["CANCELLED", "OPENING"]),
+        Order.created_at < end_ve,
     )
     if shift_id is not None:
-        sales_stmt = sales_stmt.where(or_(Order.shift_id == shift_id, Order.shift_id.is_(None)))
+        sales_stmt = sales_stmt.where(
+            or_(
+                Order.shift_id == shift_id,
+                and_(Order.shift_id.is_(None), Order.created_at >= start_ve),
+            )
+        )
+    else:
+        sales_stmt = sales_stmt.where(Order.created_at >= start_ve)
     sales_orders = session.exec(sales_stmt).all()
 
     total_sales_usd = 0.0
@@ -287,13 +296,15 @@ def compute_period_summary(
     total_refund_usd = 0.0
     if refund_mode == "refund_records":
         refund_stmt = select(OrderRefundRecord).where(
-            OrderRefundRecord.created_at >= start_ve,
             OrderRefundRecord.created_at < end_ve,
         )
         if shift_id is not None:
             # 只认本班次的退款。未绑定班次的退款不允许再被任一开班窗口
             # “兜底”计入，否则多收银员/跨日时会重复扣现金或漏计。
+            # 归属明确就不再卡下边界，同秒关账退款不会掉。
             refund_stmt = refund_stmt.where(OrderRefundRecord.shift_id == shift_id)
+        else:
+            refund_stmt = refund_stmt.where(OrderRefundRecord.created_at >= start_ve)
         for refund in session.exec(refund_stmt).all():
             total_refund_usd += float(refund.refund_amount_usd or 0)
             order = session.get(Order, refund.order_id)
@@ -318,7 +329,6 @@ def compute_period_summary(
 
     # 3. 客户回款
     repayment_stmt = select(ClientPaymentRecord).where(
-        ClientPaymentRecord.timestamp >= start_utc,
         ClientPaymentRecord.timestamp < end_utc,
     )
     if shift_id is not None:
@@ -326,6 +336,7 @@ def compute_period_summary(
         shift_operator = (getattr(shift_row, "operator", "") or "").strip()
         # 历史无班次的回款只算给本人：两个收银员同时开班时，同一笔不能再双算。
         # operator 为空的老数据无法判断归属，宁可不计入，也不重复进两个班次。
+        # 归到本班的回款不看下边界，避免关账那一秒收的钱在重算里消失。
         if shift_operator:
             repayment_stmt = repayment_stmt.where(
                 or_(
@@ -333,6 +344,7 @@ def compute_period_summary(
                     and_(
                         ClientPaymentRecord.shift_id.is_(None),
                         ClientPaymentRecord.operator == shift_operator,
+                        ClientPaymentRecord.timestamp >= start_utc,
                     ),
                 )
             )
@@ -340,6 +352,10 @@ def compute_period_summary(
             repayment_stmt = repayment_stmt.where(
                 ClientPaymentRecord.shift_id == shift_id
             )
+    else:
+        repayment_stmt = repayment_stmt.where(
+            ClientPaymentRecord.timestamp >= start_utc
+        )
     repayments = session.exec(repayment_stmt).all()
     total_repaid_usd = 0.0
     for record in repayments:
@@ -349,13 +365,20 @@ def compute_period_summary(
     # 4. 日常开支
     if expense_window == "created_at":
         expense_stmt = select(Expense).where(
-            Expense.created_at >= start_utc,
             Expense.created_at < end_utc,
         )
         if shift_id is not None:
             expense_stmt = expense_stmt.where(
-                or_(Expense.shift_id == shift_id, Expense.shift_id.is_(None))
+                or_(
+                    Expense.shift_id == shift_id,
+                    and_(
+                        Expense.shift_id.is_(None),
+                        Expense.created_at >= start_utc,
+                    ),
+                )
             )
+        else:
+            expense_stmt = expense_stmt.where(Expense.created_at >= start_utc)
     else:
         start_date = start_ve.strftime("%Y-%m-%d")
         end_date = end_ve.strftime("%Y-%m-%d")
@@ -385,25 +408,28 @@ def compute_period_summary(
 
     # 4b. 工资实际付款：只统计已发生的 PayrollPayment，不读工资成本过账。
     # 成本过账只影响 Finanzas 利润表；现金/银行只在这里影响钱箱和渠道。
+    start_date = start_ve.strftime("%Y-%m-%d")
+    end_date = end_ve.strftime("%Y-%m-%d")
     if expense_window == "created_at":
         payroll_stmt = select(PayrollPayment).where(
-            PayrollPayment.created_at >= start_utc,
             PayrollPayment.created_at < end_utc,
             PayrollPayment.status == "ACTIVE",
         )
     else:
-        start_date = start_ve.strftime("%Y-%m-%d")
-        end_date = end_ve.strftime("%Y-%m-%d")
         payroll_stmt = select(PayrollPayment).where(
-            PayrollPayment.paid_at >= start_date,
             PayrollPayment.paid_at < end_date,
             PayrollPayment.status == "ACTIVE",
         )
     if shift_id is not None:
+        # 工资付款按班次归属，不看时间窗下边界（同秒关账不能漏）。
         payroll_stmt = payroll_stmt.where(
             PayrollPayment.affects_cash == True,
             PayrollPayment.shift_id == shift_id,
         )
+    elif expense_window == "created_at":
+        payroll_stmt = payroll_stmt.where(PayrollPayment.created_at >= start_utc)
+    else:
+        payroll_stmt = payroll_stmt.where(PayrollPayment.paid_at >= start_date)
     payroll_payments = session.exec(payroll_stmt).all()
 
     total_payroll_usd = legacy_payroll_usd

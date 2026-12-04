@@ -9,6 +9,15 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-04（关账同秒漏单：改按归属统计，关账边界取整到秒）
+
+- **症状**：关账与一笔销售落在同一秒时，签账金额和事后重算金额不一致，差异恰好等于那张票。根因是 `closed_at` 只存到秒，而 `close_shift` 汇总用带微秒的当前时刻，事后 `_daily_cash_payload` / 班次列表重算时解析的是截断值，`created_at < end_ve` 把同秒的单排除。
+- **归属优先**：`compute_period_summary` 的销售 / 退款 / 回款 / 开支 / 工资付款，班次视图一律按 `shift_id` 取，不再卡时间窗下边界；时间窗只兜底 `shift_id` 为空的历史数据。`build_scope_summary` 同步改口径，关账分渠道小计与班次汇总不再可能对不上。
+- **边界精确**：`shifts.close_boundary()` 把关账时刻向上取整到整秒，写库与汇总共用同一个值，`parse_ve(closed_at)` 重算必然等于签账那一遍。
+- **测试**：`tests/test_shift_close_same_second.py` 用固定时刻复现同秒场景，断言关账响应与再读一次的 `expected_usd` / `difference_usd` 都一致；`tests/test_sales_channel.py` 两处改为把测试单挂到手工班次，符合新的归属口径。
+- 验证：全量 `pytest tests` → 713 passed / 4 skipped。
+- 仍未覆盖：关账读取时钟到写库之间的并发成交（真临界区），需要串行化关账，已记入 BACKLOG。
+
 ## 2026-12-04（状态底色统一：`bg-{token}/10`，`-soft` 全部清除）
 
 - **问题**：`style.css` 的 `@theme` 里从未定义 `--color-*-soft`，全站 49 处 `bg-accent-soft` / `bg-success-soft` / `bg-warning-soft` / `bg-danger-soft`（10 个文件）构建后**不生成任何 CSS**，等于没有底色；同语义的 `bg-{token}/10` 已有 226 处且正常生效。

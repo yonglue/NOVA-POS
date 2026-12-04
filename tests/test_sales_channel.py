@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.models import CashRegisterSession, Order, Product, _VENEZUELA_TZ
 from app.services import shifts
@@ -121,6 +121,11 @@ def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Sess
     session.commit()
     session.refresh(shift)
 
+    # 关账分渠道按归属统计：把这些单挂到该班次，才属于这个钱箱
+    for order in session.exec(select(Order)).all():
+        order.shift_id = shift.id
+    session.commit()
+
     rows = {row["key"]: row for row in shifts.build_scope_summary(session, shift)}
     assert rows["fiscal"]["sales_usd"] == 10.0
     assert rows["detal"]["sales_usd"] == 10.0
@@ -156,6 +161,11 @@ def test_cierre_fiscal_scope_skips_internal_receipts(
     session.add(shift)
     session.commit()
     session.refresh(shift)
+
+    # 关账分渠道按归属统计：把这些单挂到该班次，才属于这个钱箱
+    for order in session.exec(select(Order)).all():
+        order.shift_id = shift.id
+    session.commit()
 
     rows = {row["key"]: row for row in shifts.build_scope_summary(session, shift)}
     assert rows["fiscal"]["sales_usd"] == 10.0

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -34,6 +35,18 @@ def now_ve() -> datetime:
 
 def format_ve(value: datetime) -> str:
     return value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def close_boundary(value: datetime) -> datetime:
+    """关账截止时刻：向上取整到整秒，落库与汇总共用这一个值。
+
+    `closed_at` 只存到秒。如果签账时用带微秒的当前时刻、事后重算用截断后的
+    `closed_at`，同一秒内成交的单就会在重算里被漏掉，差异恰好等于那张票。
+    取整到下一秒、再用同一个值写库和算账，两次结果才必然一致。
+    """
+    if value.microsecond:
+        return value.replace(microsecond=0) + timedelta(seconds=1)
+    return value
 
 
 def parse_ve(value: Optional[str]) -> Optional[datetime]:
@@ -355,12 +368,25 @@ def build_scope_summary(
     if end <= start:
         end = start + timedelta(minutes=1)
 
-    payments = session.exec(
-        select(ClientPaymentRecord).where(
-            ClientPaymentRecord.timestamp >= start + timedelta(hours=4),
-            ClientPaymentRecord.timestamp < end + timedelta(hours=4),
+    # 回款按归属取：挂在本班的回款不看时间窗下边界，未绑定班次的老数据才用窗口兜底。
+    pay_stmt = select(ClientPaymentRecord).where(
+        ClientPaymentRecord.timestamp < end + timedelta(hours=4),
+    )
+    if shift.id is not None:
+        pay_stmt = pay_stmt.where(
+            or_(
+                ClientPaymentRecord.shift_id == shift.id,
+                and_(
+                    ClientPaymentRecord.shift_id.is_(None),
+                    ClientPaymentRecord.timestamp >= start + timedelta(hours=4),
+                ),
+            )
         )
-    ).all()
+    else:
+        pay_stmt = pay_stmt.where(
+            ClientPaymentRecord.timestamp >= start + timedelta(hours=4)
+        )
+    payments = session.exec(pay_stmt).all()
     payment_ids = [p.id for p in payments if p.id is not None]
     allocations = (
         session.exec(
@@ -391,10 +417,19 @@ def build_scope_summary(
     result = []
     for key, label in (*SCOPE_DEFS, ("total", "Total")):
         stmt = select(Order).where(
-            Order.created_at >= start,
             Order.created_at < end,
             Order.status.notin_(["CANCELLED", "OPENING"]),
         )
+        if shift.id is not None:
+            # 与班次汇总同口径：归属优先，时间窗只兜底未绑定班次的老单。
+            stmt = stmt.where(
+                or_(
+                    Order.shift_id == shift.id,
+                    and_(Order.shift_id.is_(None), Order.created_at >= start),
+                )
+            )
+        else:
+            stmt = stmt.where(Order.created_at >= start)
         if key != "total":
             stmt = stmt.where(Order.sales_channel == key)
         if key == "fiscal":
@@ -477,7 +512,7 @@ def close_shift(
             detail="Registre el fondo de caja antes de cerrar el turno",
         )
 
-    closed = now_ve()
+    closed = close_boundary(now_ve())
     shift.closed_at = format_ve(closed)
     summary = build_shift_summary(session, shift, end_ve=closed)
     apply_summary_to_shift(shift, summary)
@@ -539,7 +574,7 @@ def close_cash_shift(
     if shift.status != "OPEN":
         raise HTTPException(status_code=409, detail="La caja ya está cerrada")
 
-    closed = now_ve()
+    closed = close_boundary(now_ve())
     shift.closed_at = format_ve(closed)
     summary = build_shift_summary(session, shift, end_ve=closed)
     apply_summary_to_shift(shift, summary)
