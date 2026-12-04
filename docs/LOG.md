@@ -9,6 +9,31 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-04（状态底色统一：`bg-{token}/10`，`-soft` 全部清除）
+
+- **问题**：`style.css` 的 `@theme` 里从未定义 `--color-*-soft`，全站 49 处 `bg-accent-soft` / `bg-success-soft` / `bg-warning-soft` / `bg-danger-soft`（10 个文件）构建后**不生成任何 CSS**，等于没有底色；同语义的 `bg-{token}/10` 已有 226 处且正常生效。
+- **口径**：状态底色只用半透明叠加 `bg-{token}/10`（更弱用 `/5`）；禁止 `-soft`。唯一例外 `wholesale-soft`（`@theme` 亮暗两套都真实定义，3 处引用保留）。
+- **代码**：49 处 `-soft` 全部替换为 `/10`，涉及 `PayrollView`、`UsersView`、`EmployeesView`、`ClientsView`、`ClientRepayModal`、`PayrollConceptsView`、`PayrollAdvancesView`、`PayrollSettlementsView`、`PayrollProfilesView`、`PayrollParametersView`。
+- **护栏**：`scripts/ui-check.mjs` 新增 `undef-soft-token` 规则（只匹配 `bg-` 前缀，`AppButton` 的 `variant="danger-soft"` 不受影响）；已用临时文件验证能命中且不误伤。
+- **文档**：`FRONTEND_GUIDELINES` §2 删除“用 `/10` 代替 `-soft`”的反向禁令，改写为“唯一写法 + 例外”；§14 记本条。
+- 验证：`npm run build` 通过；`ui:check` 该项为 0，其余仅剩既有的 `PartLabelModal` 2 处 `bg-white`；构建产物已确认生成 `.bg-success\/10{background-color:color-mix(in oklab,var(--color-success) 10%,transparent)}`，暗色主题跟随 `--color-success` 自动生效。
+
+## 2026-12-04（Terminal fiscal 重排：左操作 / 右说明）
+
+- **布局**：`BackupView` 的 `fiscal_terminal` 页签由单栏长卡改为 `xl:grid-cols-[1.25fr_0.75fr]`——左栏是全部操作（型号、模式、串口、连接状态、错误提示、高级选项、保存）；右栏是三张说明卡（`Guía rápida` / `Modo de operación` / `Si no detecta la máquina`），与 `impresora` 页签同构。
+- **抬头**：卡片标题右侧加状态徽标 `SIN PROBAR` / `LISTO` / `REVISAR`，与右栏「Estado de conexión」同源（`fiscalProbe` / `fiscalProbeOk`）。
+- **终端列表**：`Terminales registrados` 移出主卡，横跨两栏并按 `md:grid-cols-2` 双列排布，`Restablecer Mock` 保留在卡头。
+- **文案**：右栏新增 10 条西语文案已补 `phrasebook.js` 三语；顺手修 `Reporte D` 的 `es` 误写为 `Reporte d`（缩写不随句式变小写）。
+- 验证：`npm run build` 通过；`ui:check` 无新增告警；Chrome 实机看过展开/收起高级选项与终端列表，无溢出。
+
+## 2026-12-04（打印状态改为“队列就绪”，WS open 不再等于可打印）
+
+- **代理 `print-agent/agent.js`**：`hello` 与新增的 `status` 消息都带 `printer / printerState / printerReady / checkedAt`；macOS 用 `lpstat -p` 判 `offline`、`disabled`、`printing`、`idle`。打印、位图、开钱箱前先校验队列，离线直接返回 `Impresora no disponible (offline)`，不再把任务塞进离线队列后干等超时。
+- **前端 `usePrintAgent`**：消费 `hello/status`，新增 `printerReady / printerName / printerState`；`checkConnection()` 只表示代理可达，`refreshStatus()` 才拿队列真实状态。
+- **界面**：`BackupView` 诊断卡与 POS 头部灯改为三态——`OFFLINE` / `SIN IMPRESORA`（代理在线但队列不可用）/ `ONLINE`（就绪）。只有 `printerReady` 才显示绿色；点击“Verificar Estado”时，未就绪会提示具体 `printerState`。
+- **判定口径**：WebSocket `open` 只代表 8899 有进程，不再作为 `ONLINE` 依据；`lp` 接受任务也不等于出纸。
+- 验证：`npm run build` 通过；`ui:check` 仅剩既有 `PartLabelModal` 的 2 处 `bg-white`。代理由 launchd 重启后，8899 实测返回 `printerState=offline / printerReady=false`。
+
 ## 2026-12-04（文档与代码对齐第二轮：审计脚本发现 7 处漂移）
 
 - **HANDBOOK**：红线「`log_action()` 内部 commit」已失效。`app/services/audit.py` 早改为 `session.add` + `flush()`、不 commit，改为“放在业务写之后、commit 之前，审计与业务同生共死”。
