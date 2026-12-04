@@ -41,9 +41,9 @@
 1. **数据库**：云端 API 使用独立账号 `tos_mirror_ro`，只给 `CONNECT`、`USAGE`、`SELECT`。
 2. **API**：`DEPLOY_MODE=mirror` 时只注册只读路由白名单；写路由不注册。
    - 不能简单按 `GET` 全部放开：现有 `GET /api/pos/cash-close`、`GET /api/payroll/profiles`、工资条/银行 TXT 等 GET 会写库。
-3. **UI**：前端按服务端 `GET /api/capabilities` 隐藏写入口、打印、开钱箱和导出。
+3. **UI（规划）**：前端按计划新增的 `GET /api/capabilities` 隐藏写入口、打印、开钱箱和导出；该接口当前尚未实现。
 
-`GET /api/capabilities` 返回：
+规划中的 `GET /api/capabilities`（当前代码尚未实现）将返回：
 
 ```json
 { "readonly": true, "data_as_of": "2026-11-30T10:05:00-04:00", "stale": false, "can_export": false }

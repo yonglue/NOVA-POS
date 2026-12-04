@@ -24,19 +24,19 @@
 
 - **D-01 字体资源路径不一致**：frozen 模式原先只认 `_MEIPASS/assets`，安装器却把 assets 放在 `{app}\assets`，导致 `quotation_pdf.register_fonts()` 在 import 阶段抛 `FileNotFoundError`，服务进程活着但 8000 不监听。已在 `dcd074b` 改为“优先 exe 同级 assets，缺失回退 `_MEIPASS`”；干净安装验证 `APP_FONT=True`、`INTERNAL_ASSETS=False`、`/api/health` 返回 4.11.1。
 - **D-02 License 签发/激活文档**：`docs/deploy-guide.md` §5 已扩成 5.1–5.7，覆盖取码、Sources 三种形态、交互向导、批量参数、两种激活方式、状态验证、失败排查、运维注意。提交 `7b2a56e`。
-- **D-03 安装包全链路**：PostgreSQL 16 静默安装、建库/建角色、Alembic 48 个迁移、NSSM 服务、防火墙 8000、每日备份任务均已在干净机验证；30 天试用与 365 天正式 License 均激活成功。
+- **D-03 安装包全链路**：PostgreSQL 16 静默安装、建库/建角色、Alembic 48 个迁移（2026-11-24 验收时点数；当前 81 个，HEAD `e7f1a2b3c4d5`）、NSSM 服务、防火墙 8000、每日备份任务均已在干净机验证；30 天试用与 365 天正式 License 均激活成功。
 - **D-04 机器码取码**：`scripts/get_machine_id.ps1` 与后端指纹算法一致；实测输出 `A981BF80FC4C0AAA` / `machine_guid,cpu`，并落盘 `machine_id.txt`。
 
 ## P0
 
-### P0-01 Windows 版 print-agent 未随安装包下发
+### P0-01 Windows 版 print-agent 安装包集成（已完成）
 
-- 现状：安装包不含 `print-agent`，客户机也没有 Node。80mm 小票只能走浏览器打印对话框；代理未启动时前端按设计降级浏览器打印。
-- 影响：收银台无法静默出票，POS-80 体验不完整。
-- 建议：把 Node 运行时 + `print-agent` 打成免安装目录（或单 exe），安装器可选安装到 `C:\TOS-ERP\print-agent`，为当前用户写 Startup 快捷方式；`agent.config.json` 预置 `printerName`/`lineWidth=42`/`encoding=CP850`。
+- 原问题：安装包不含 `print-agent`，客户机也没有 Node。80mm 小票只能走浏览器打印对话框；代理未启动时前端按设计降级浏览器打印。
+- 当时影响：收银台无法静默出票，POS-80 体验不完整。
+- 原建议：把 Node 运行时 + `print-agent` 打成免安装目录（或单 exe），安装器可选安装到 `C:\TOS-ERP\print-agent`，为当前用户写 Startup 快捷方式；`agent.config.json` 预置 `printerName`/`lineWidth=42`/`encoding=CP850`。
 - **2026-11-29 已实现**：新增 `packaging/build-print-agent.ps1`，把 `node.exe + ws + iconv-lite + agent.js` 打成 `dist\win\tos-print-agent-win64`；`build_setup.bat` 自动构建；`TOSERP.iss` 新增默认勾选的 `printagent` 任务、安装到 `{app}\print-agent`、用原用户身份写 Startup 并 `-StartNow`；`agent.config.json` 仍是 `lineWidth=42` / `CP850` / 自动匹配 `POS-80`。
 - **2026-11-29 Windows 实测**：安装后 `node` 进程路径为 `C:\TOS-ERP\print-agent\node\node.exe`，客户机不需要系统 Node；`ws://127.0.0.1:8899` 可连，Startup 生成 `TOS Print Agent.lnk`，`agent.log` 识别 `POS-80`。
-- 验收：全新客户机不装 Node，`ws://127.0.0.1:8899` 可连；POS 小票静默出纸；代理关闭后能降级浏览器打印且不静默失败。
+- 验收结果：全新客户机不装 Node，`ws://127.0.0.1:8899` 可连；POS 小票静默出纸；代理关闭后能降级浏览器打印且不静默失败。
 
 ### P0-02 安装器没有预检现有 PostgreSQL 密码
 
@@ -216,11 +216,11 @@
 - 建议：按两种情况分别复现：快捷方式图标 → 换 `.ico`；页面 → 查 `_internal/frontend/dist/logo.svg` 与 `/logo.svg` 响应。
 - 验收：明确根因并关闭；若是打包缺资源，补 E2E/构建断言。
 
-### P3-05 打印代理文档路径不一致
+### P3-05 打印代理自启动文档路径（已核对）
 
-- 现状：`print-agent/README.md` 前文写 `install-autostart.bat`，Windows 小节写 `print-agent/windows/install-autostart.ps1`。
-- 建议：统一为一个入口，补充“当前交付包未内置代理”的显式说明。
-- 验收：文档命令可直接复制执行。
+- `print-agent/README.md` 的 Windows 说明统一使用 `install-autostart.bat` / `uninstall-autostart.bat`；包装脚本再调用 `windows/` 下的 PowerShell 实现。安装器也会在选中 print-agent 任务时调用 PowerShell 脚本。
+- 安装器集成已在 P0-01 记录；此项不是待修复问题。
+- 结论：README 中的批处理入口与安装器调用的 PowerShell 实现分工明确，无路径冲突。
 
 ## 交付操作提醒（非代码，但每次装机都要遵守）
 

@@ -1,6 +1,6 @@
 # TOS ERP — 技术上下文简报（给 Gemini）
 
-最后更新：2026-11-28  
+最后更新：2026-12-04
 代码版本：`4.11.1`  
 仓库：`github.com/yonglue/TOS-ERP`，主分支 `main`
 
@@ -27,11 +27,11 @@
 | 前端 | Vue 3.5、Vite 8、Tailwind CSS 4、reka-ui、ECharts 6、lucide-vue-next |
 | 后端 | FastAPI 0.143、SQLModel 0.0.48、SQLAlchemy 2.1、Pydantic 2.14 |
 | 数据库 | PostgreSQL 16；开发兼容 SQLite，但 SQL 必须跨方言 |
-| 迁移 | Alembic，当前 53 个版本，HEAD `c3d4e5f6a7b8` |
+| 迁移 | Alembic，当前 81 个版本，HEAD `e7f1a2b3c4d5` |
 | 桌面壳 | pywebview + PyInstaller onedir |
 | Windows 服务 | NSSM |
 | 授权 | RSA-4096 PSS SHA-256 + 机器指纹 |
-| 测试 | pytest 83 个测试文件；当前 421 passed / 4 skipped |
+| 测试 | 测试结果以最新 CI 运行为准；不在简报中固定通过数量 |
 
 ## 3. 分层与请求流
 

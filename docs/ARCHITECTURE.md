@@ -50,7 +50,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 ## 数据库迁移
 
-- 单链 **68 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `d3e4f5a6b7c8`
+- 单链 **81 个**迁移；BASE `8d4738dec4d2`（baseline）；HEAD `e7f1a2b3c4d5`
 - 历史 revision 不得改名或改编号；只在 head 后追加
 - 老库（只有 baseline）：`alembic stamp 8d4738dec4d2`
 - 自查：`alembic heads` 必须只有一个 head；数量以 `ls alembic/versions/*.py | wc -l` 为准
@@ -73,7 +73,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 
 - 唯一出单源：`app/services/doc_pdf.py`，固定 A4
 - 已接入：销售订单、报价单、采购单、送货单、客户/供应商对账单、关账 ACTA、报表汇总
-- 前端只负责拉 PDF 并走 `PdfPreviewModal` 预览/打印，不得自绘 A4 表格
+- 前端只负责通过认证接口拉取 PDF 并用预览组件或窗口显示，不得自绘 A4 表格
 - 采购单金额以 `PurchaseOrder.bcv_rate` 下单汇率快照为准
 
 ### POS 纸型路由
@@ -89,7 +89,7 @@ IndexedDB + `online` 事件 + `request_id` 幂等。财务交易禁止自动合�
 - 前端开关：`frontend/src/composables/usePrintAgent.js` 的 `PRINT_ENABLED = true`。
 - 打印路径：`usePosPrint` 先走代理静默打印；代理未连接或打印失败时 toast 提示，降级 `window.print()` 浏览器打印，离线也能出票。
 - 自启动脚本：`print-agent/macos/`、`print-agent/windows/`；运行日志 `agent.log`（1 MB 轮转），PID 写 `agent.pid`。
-- 交付包：旧 print-agent 二进制包已随 `dist/` 删除，Windows 安装包未内置代理，需在收银机手动部署源码版或后续重建安装包。
+- Windows 安装器构建时会生成并打包 print-agent payload；安装器提供可选安装任务（默认勾选），安装后使用随包 Node 运行时。源码手动部署仍可作为替代方式。
 - 后端兼容端点 `app/routers/printer.py` + `app/services/printer.py` 保留，但新代码不要依赖它们。
 
 ## 应收、赊账与批发

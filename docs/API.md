@@ -11,8 +11,8 @@
 ## 入口
 
 - 应用：`app.main:app`
-- OpenAPI：`GET /openapi.json`
-- Swagger UI：`GET /docs`
+- OpenAPI：`GET /openapi.json`（严格安全模式默认关闭；需启用 `TK_ENABLE_API_DOCS=1`）
+- Swagger UI：`GET /docs`（严格安全模式默认关闭；需启用 `TK_ENABLE_API_DOCS=1`）
 - 健康检查：`GET /api/health`
 - 版本：`GET /api/system/version`
 

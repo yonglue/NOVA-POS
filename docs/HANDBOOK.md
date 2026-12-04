@@ -76,10 +76,10 @@ if claimed.rowcount == 0:
 
 ### 3. `seed` 的 profile 名字会骗人
 
-`db_data.py seed --profile standard` 默认是 45 万销售 / 3.2 万采购 / 600 SKU / 6 万客户；`huge` 是 3 万销售 / 2.2 万采购 / 1200 SKU / 4.5 万客户。做 UI/接口 smoke 不要直接跑默认规模，显式覆盖：
+`python -m scripts.db_data seed --profile standard` 默认是 45 万销售 / 3.2 万采购 / 600 SKU / 6 万客户；`huge` 是 3 万销售 / 2.2 万采购 / 1200 SKU / 4.5 万客户。做 UI/接口 smoke 不要直接跑默认规模，显式覆盖：
 
 ```bash
-.venv/bin/python scripts/db_data.py seed \
+.venv/bin/python -m scripts.db_data seed \
   --profile standard \
   --orders 120 \
   --purchase-orders 30 \
@@ -88,7 +88,7 @@ if claimed.rowcount == 0:
   --yes
 ```
 
-`seed` 会先 TRUNCATE 22 张业务表；不会再跑 `clear`。
+`seed` 会清理未与税控记录外键连通的业务行；若存在关联业务行则拒绝执行。配置/身份表和税控记录保留，避免重复跑 `clear`；范围见 `DATA_TOOLS.md`。
 
 ## 踩坑总表（25 条）
 
@@ -162,4 +162,4 @@ if claimed.rowcount == 0:
 2. 只在 head 后追加
 3. `alembic check` 必须干净
 4. 方言兼容用 `sa.inspect` 先探针
-5. 当前 HEAD `d3e4f5a6b7c8`（68 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`
+5. 当前 HEAD `e7f1a2b3c4d5`（81 个迁移）；改迁移后同步 `ARCHITECTURE.md` / `README.md`

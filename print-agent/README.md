@@ -54,7 +54,7 @@ uninstall-autostart.bat   # 移除快捷方式并停止代理
 ```
 
 不装 Windows 服务：服务运行在 Session 0，无法可靠访问登录用户的 USB 打印队列。
-免安装打包（把 node 运行时一起下发）仍在待办；旧二进制包已随 `dist/` 删除，需重新构建。
+Windows 安装器构建会生成包含 Node 运行时的 print-agent payload，并提供可选安装任务；独立手动运行源码仍需本机安装 Node。构建产物位于 `dist/`，不会随源码仓库保存。
 
 ## macOS 自启动
 

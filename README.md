@@ -2,7 +2,7 @@
 
 面向委内瑞拉市场的**行业通用**零售与批发 ERP。桌面端、移动端 Web、POS 开单/收款、库存、采购、客户欠款、财务、报表、权限和 License 授权共用一套代码。
 
-> 文档最后核对：2026-11-23
+> 文档最后核对：2026-12-04
 >
 > 当前版本：`4.11.1`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
@@ -15,7 +15,7 @@
 - 前端：Vue 3 + Vite + Tailwind CSS v4 + reka-ui + ECharts + lucide-vue-next
 - 后端：FastAPI + SQLModel + Pydantic
 - 数据库：PostgreSQL 16（开发环境也支持 SQLite，SQL 必须跨方言）
-- 迁移：Alembic；当前 68 个版本，BASE `8d4738dec4d2`，HEAD `d3e4f5a6b7c8`
+- 迁移：Alembic；当前 81 个版本，BASE `8d4738dec4d2`，HEAD `e7f1a2b3c4d5`
 - 桌面端：pywebview + PyInstaller（onedir）
 - Windows 服务：NSSM 注册 `TOS-ERP-Backend`
 - 授权：RSA-4096 PSS SHA-256 + 机器指纹（MachineGuid + 主板 + CPU）
@@ -64,12 +64,12 @@ npm run build
 
 # 数据库状态 / 注入演示数据
 cd /Users/elias/tos-erp
-.venv/bin/python scripts/db_data.py status
-.venv/bin/python scripts/db_data.py seed --profile standard
-.venv/bin/python scripts/db_data.py seed --profile standard --yes
+.venv/bin/python -m scripts.db_data status
+.venv/bin/python -m scripts.db_data seed --profile standard
+.venv/bin/python -m scripts.db_data seed --profile standard --yes
 ```
 
-`seed` 默认会先清空 22 张业务表，保留管理员、员工、系统设置、分类和单位。详细参数、规模和恢复方式见 `docs/DATA_TOOLS.md`。
+`seed` 保留管理员、员工、基础配置、税控记录及其外键关联行；若存在税控关联业务行则拒绝生成，避免重复数据或破坏票据来源。清库范围见 `docs/DATA_TOOLS.md`。
 
 ## Windows 构建 / 装机
 
@@ -104,7 +104,7 @@ assets/fonts/        PDF 使用的 Noto Sans 字体
 - `docs/USER_GUIDE.md`：业务用户操作
 - `docs/DATA_TOOLS.md`：清库与注入数据
 - `docs/OPERATIONS.md` / `docs/deploy-guide.md`：交付、装机、备份、License
-- `docs/API.md`：接口分组与鉴权；精确契约看运行后的 `/docs`
+- `docs/API.md`：接口分组与鉴权；启用 API 文档时，精确契约看运行后的 `/docs`
 
 ## 安全与交付红线
 

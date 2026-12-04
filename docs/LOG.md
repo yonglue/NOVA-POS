@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-03
+最后核对：2026-12-04
 
 ## 当前版本
 - 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -9,7 +9,32 @@
 
 ## 变更流水（按日期倒序）
 
+## 2026-12-04（税控 v5 代码落地：开票只在 Facturación，Detal / Mayor 解绑）
+
+- **前端拆分**：`PosView.vue` 不再直接调 `POST /api/fiscal/orders/{id}/invoice`，改为接收 Facturación 壳层注入的 `requestFiscalInvoice`；缺注入时明确报「No se pudo emitir la factura fiscal」，不静默留在 `PENDING`。
+- **壳层承接**：`FiscalCashierView.vue` 新增 `requestFiscalInvoice`，失败仍保留订单 `PENDING`，由开票队列重试或人工回填。开票入口只剩 `Facturación` 一处。
+- **后端解绑**：`app/routers/pos.py` 删除 `fiscal_mode_enabled` 对 `INTERNAL_SALE` 的 400 拦截。收银员在税控模式下也能正常开 Detal / Mayor 内部单，税控票仍只在 `document_kind=FISCAL_INVOICE` 时产生。
+- **修一个真实白屏**：`PosPaymentPanel.vue` 模板 3 处 `formatBsAmount` 未导入，打开 Facturación 收款面板即 `_ctx.formatBsAmount is not a function` 整块渲染失败；补导入。与 2026-12-03 `WholesaleOrderView` 那次同类。
+- **测试**：`tests/test_fiscal_semantics.py` 13 条通过，新增 `test_three_entries_fiscal_boundary`（Detal / Mayor 不产生 `FiscalDocument`，Facturación 开票后 `INVOICED`），旧的「fiscal 模式拒绝内部单」用例改写为「不拦截」。新增 `frontend/e2e/fiscal-entry-boundary.spec.js` 2 条通过；`pos-shortcuts` + `pos-quote` 26 条、`pos-wholesale-print` + `pos-tiered-pricing` 4 条全绿，`npm run build` 通过。
+- **未做**：`fiscal:internal_sale` 权限码目前不参与结账判断，是否清理待定。
+
+## 2026-12-04（结账不再自动进待开票队列；`fiscal:internal_sale` 降级为历史权限）
+
+- **`billing_status` 收敛**：`app/routers/pos.py` 只在 `document_kind=FISCAL_INVOICE` 时落 `PENDING`，内部单结账一律 `NOT_REQUIRED`。此前 `invoice_requested=true` 会自动进队列，与 §0.2「`PENDING` 只作人工标记」冲突。
+- **兼容**：`app/schemas.py` 保留 `invoice_requested` 字段但标注废弃、不再影响状态，旧客户端传了也不报错。人工打标仍走 `POST /api/fiscal/orders/{id}/request`，`Pendientes de factura` 队列不变。
+- **权限降级**：`fiscal:internal_sale` 保留在 `ALL_PERMISSIONS`，`app/models.py` 加注「历史兼容、已无判定点」；`UsersView` 文案改为「Emitir recibos internos (histórico, sin efecto)」并补 phrasebook 中/英。员工页仍可勾选，只是不产生任何效果。
+- **测试**：`tests/test_fiscal_semantics.py` 13 条通过；原「传 `invoice_requested` 即进队列」用例改写为「结账不落 `PENDING`、传旧字段也不落，`/request` 打标后才进队列」，失败/超时/赊销几条用例改为显式先打标。全量 712 passed, 4 skipped。
+
+## 2026-12-04（Mayor 结账改出 A4 PDF，停用 80mm 热敏）
+
+- **出票口径**：`WholesaleOrderView.vue` 结账后不再调用 `usePosPrint` 打 80mm 热敏票，改为先开新窗口，再拉取 `GET /api/quotations/download/{orderId}?source=order` 的 A4 PDF 并内嵌预览/打印；服务端仍由 `app/services/doc_pdf.py` 出单，前端不自绘 A4。
+- **降级**：弹窗被浏览器拦截时提示 `Habilite las ventanas emergentes para imprimir.`，订单已落库不重复提交。
+- **参考号**：打印改到提交后异步拉取，`payment_reference` 直接用提交时的 `payReference.value`，不再依赖会被 `resetPayment()` 清空的快照。
+- **测试**：仅完成代码改动与构建检查；客户端 A4 实印待有打印机的环境复验。旧的热敏条目保留为历史，不改写。
+
 ## 2026-12-03（税控口径 v5 文档对齐，未改代码）
+
+> 2026-12-04 注：本节是**目标口径**，不是已实现状态。代码仍保留旧流程（POS 仍自动调开票接口、`fiscal_mode_enabled` 仍拦截内部单），按 §0 改造完成前以本节为准、不要回写旧行为。
 - **税控票只在 Facturación 出**：Detal / Mayor 结账一律不出税控票，只打普通 80mm 小票；摘掉 `PosView.vue` 自动调 `/api/fiscal/orders/{id}/invoice` 的计划已定，代码待改。
 - **`billing_status` 默认 `NOT_REQUIRED`**：结账不再自动进待开票队列；`PENDING` 保留但只作人工标记；事后补开走 Facturación 拉单，落 `INVOICED_LATER`。
 - **Detal / Mayor 不计 IGTF**：不保留开关，现存代码只在 `document_kind=FISCAL` 时计 3%，与口径一致。

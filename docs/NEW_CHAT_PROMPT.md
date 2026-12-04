@@ -15,7 +15,7 @@
 项目位置：/Users/elias/tos-erp
 当前主分支：main（最新提交以 git log -1 为准）
 当前版本：4.11.1
-迁移：48 个版本，BASE 8d4738dec4d2，HEAD e9f3b7c1a5d2
+迁移：81 个版本，BASE 8d4738dec4d2，HEAD e7f1a2b3c4d5（2026-12-04 核对）
 
 技术栈：Vue 3 + Vite + Tailwind v4 + reka-ui / FastAPI + SQLModel + PostgreSQL 16 / PyInstaller + NSSM + Inno Setup。
 
@@ -46,6 +46,7 @@
 - 不要擅自改 License 私钥、机器指纹算法、数据库初始化流程。
 - 不要全局把 Facturación 改成 Detal；入口保留 Facturación，只有 POS 页面用 Detal。
 - 不要重新实现 Detal / Mayor 辨识：先读 docs/FRONTEND_GUIDELINES.md 9.1；共享摘要、模式徽标、价格标签、切模确认已经落地。
+- 税控 v5 是**目标口径**（Detal / Mayor 不出税控票，只在 Facturación 开票）；代码尚未完全落实前，不要按旧行为回写文档，也不要新增“结账自动开票”入口。
 - 不要把 Mayor 的 wholesale 色改回 warning；两者语义不同。
 - 不要改客户类型内部值 Mayorista；它被后端定价和客户数据依赖。
 - 采购 IVA 不可抵扣是已确认口径，不要再加“采购 IVA 冲减销售 IVA”的抵扣逻辑。

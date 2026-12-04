@@ -55,7 +55,7 @@
 - 业务操作 → `USER_GUIDE.md`
 - 数据清空 / 注入 → `DATA_TOOLS.md`
 - 版本 / 变更 → `LOG.md`
-- 接口 → 运行后的 `/docs`、`/openapi.json`；分组说明见 `API.md`
+- 接口 → 启用 API 文档后的 `/docs`、`/openapi.json`（严格安全模式默认关闭）；分组说明见 `API.md`
 - 税控机协议口径 → `FISCAL_RIGAZSA.md` §9/§10、`FISCAL_PROTOCOLS.md`；跨品牌判断标准 → `FISCAL_UNDERSTANDING.md`
 - 定价规则实现 → `frontend/src/utils/pricing.js`，口径说明见 `ARCHITECTURE.md`
 
