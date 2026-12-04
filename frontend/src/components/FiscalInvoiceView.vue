@@ -434,7 +434,7 @@ import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import { apiFetch } from "../utils/api";
-import { formatMoney } from "../utils/money";
+import { formatBsAmount, formatMoney } from "../utils/money";
 import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 
