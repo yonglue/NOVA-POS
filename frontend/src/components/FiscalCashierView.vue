@@ -5,6 +5,7 @@ import { X } from "lucide-vue-next";
 import PosView from "./PosView.vue";
 import FiscalInvoiceView from "./FiscalInvoiceView.vue";
 import { useNotifications } from "../composables/useNotifications";
+import { localize } from "../composables/useI18n";
 import { apiFetch } from "../utils/api";
 
 defineProps({
@@ -42,6 +43,32 @@ const openFiscalQueue = async () => {
   queueVisible.value = true;
 };
 
+// 唯一税控出票入口在 Facturación：共享 POS 只下单，这里负责请求开票。
+// 失败时订单保持 PENDING，可在弹层队列里重试或回填。
+const requestFiscalInvoice = async ({ orderId, consumidorFinal }) => {
+  try {
+    const res = await apiFetch(`/api/fiscal/orders/${orderId}/invoice`, {
+      method: "POST",
+      body: JSON.stringify({
+        reason: "Facturación checkout",
+        consumidor_final: Boolean(consumidorFinal),
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) return { document: body.document || null };
+    const detail = body?.detail;
+    const message =
+      (detail && typeof detail === "object" && detail.message) ||
+      (typeof detail === "string" ? detail : "") ||
+      localize("No se pudo emitir la factura fiscal. Revise Facturación.");
+    return { error: message };
+  } catch (err) {
+    return {
+      error: err?.message || localize("No se pudo emitir la factura fiscal. Revise Facturación."),
+    };
+  }
+};
+
 // 开票队列弹层补 Esc：和 POS 其它弹窗一致，不必去找右上角关闭
 const onEsc = (e) => {
   if (e.key === "Escape" && queueVisible.value) {
@@ -58,6 +85,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onEsc, true));
   <PosView
     mode="detal"
     :fiscalCheckout="true"
+    :requestFiscalInvoice="requestFiscalInvoice"
     :partsList="partsList"
     :clientsList="clientsList"
     :cartItems="cartItems"

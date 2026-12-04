@@ -2902,7 +2902,7 @@ Object.assign(PHRASEBOOK, {
   "Registrar número de factura": { zh: "登记发票号", en: "Register invoice number" },
   "Guardar número": { zh: "保存编号", en: "Save number" },
   "Solo registre números que existan en la máquina fiscal.": { zh: "只能登记税控机里真实存在的号码。", en: "Only register numbers that actually exist on the fiscal machine." },
-  "Emitir recibos internos en modo fiscal": { zh: "在税控模式下开内部收据", en: "Issue internal receipts in fiscal mode" },
+  "Emitir recibos internos (histórico, sin efecto)": { zh: "开内部收据（历史权限，已不生效）", en: "Issue internal receipts (legacy, no effect)" },
   "Gestionar modo fiscal y terminales": { zh: "管理税控模式与终端", en: "Manage fiscal mode and terminals" },
   "Administrador: puede dejarlo vacío. Otros usuarios deben escribir la contraseña de administrador.": { zh: "管理员可留空；其他用户需填写管理员密码。", en: "Admins can leave it blank; other users must enter the admin password." },
   "Escriba la contraseña de administrador para autorizar.": { zh: "请输入管理员密码授权。", en: "Enter the admin password to authorize." },

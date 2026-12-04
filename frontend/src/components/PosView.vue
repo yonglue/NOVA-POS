@@ -809,6 +809,8 @@ const props = defineProps({
   currentDateTime: String,
   currentUser: Object,
   fiscalCheckout: { type: Boolean, default: false },
+  // 税控开票由 Facturación 壳层注入；共享 POS 不认识税控接口。
+  requestFiscalInvoice: { type: Function, default: null },
   canViewSalesHistory: { type: Boolean, default: true },
   canCloseCash: { type: Boolean, default: true },
   canViewCashClose: { type: Boolean, default: true },
@@ -2757,30 +2759,32 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
 
     const data = await res.json();
 
-    // 正单收银台：订单落库后立即请求税控机开票。Mock 成功才写发票号/控制号；
-    // 失败/超时保留订单为 PENDING，交给 Facturación 重试或人工回填。
+    // 税控正单的开票请求由 Facturación 壳层注入；POS 只负责下单。
+    // 开票失败/超时保留订单 PENDING，由 Facturación 队列重试或人工回填。
     let fiscalDoc = null;
     let fiscalIssueFailed = false;
     let fiscalIssueError = "";
-    if (isFiscalCheckout.value) {
-      const invoiceRes = await apiFetch(`/api/fiscal/orders/${data.order_id}/invoice`, {
-        method: "POST",
-        body: JSON.stringify({
-          reason: "POS fiscal checkout",
-          consumidor_final: !quoteClientId.value && walkInChosen.value,
-        }),
-      });
-      const invoiceBody = await invoiceRes.json().catch(() => ({}));
-      if (invoiceRes.ok) {
-        fiscalDoc = invoiceBody.document || null;
-      } else {
+    if (isFiscalCheckout.value && typeof props.requestFiscalInvoice === "function") {
+      try {
+        const invoiceResult = await props.requestFiscalInvoice({
+          orderId: data.order_id,
+          order: data,
+          consumidorFinal: !quoteClientId.value && walkInChosen.value,
+        });
+        fiscalDoc = invoiceResult?.document || null;
+        if (invoiceResult?.error) {
+          fiscalIssueFailed = true;
+          fiscalIssueError = invoiceResult.error;
+        }
+      } catch (err) {
         fiscalIssueFailed = true;
-        const detail = invoiceBody?.detail;
         fiscalIssueError =
-          (detail && typeof detail === "object" && detail.message) ||
-          (typeof detail === "string" ? detail : "") ||
-          localize("No se pudo emitir la factura fiscal. Revise Facturación.");
+          err?.message || localize("No se pudo emitir la factura fiscal. Revise Facturación.");
       }
+    } else if (isFiscalCheckout.value) {
+      // 正单入口必须由 Facturación 壳层注入开票函数；缺失时宁可报错也不静默留在 PENDING。
+      fiscalIssueFailed = true;
+      fiscalIssueError = localize("No se pudo emitir la factura fiscal. Revise Facturación.");
     }
 
     const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || props.bcvRate || 0);

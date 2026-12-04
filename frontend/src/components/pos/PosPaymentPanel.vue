@@ -10,7 +10,7 @@ import {
 } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
-import { formatBs, formatMoney, formatNumber, formatPlainNumber, toMoney } from "../../utils/money";
+import { formatBs, formatBsAmount, formatMoney, formatNumber, formatPlainNumber, toMoney } from "../../utils/money";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },

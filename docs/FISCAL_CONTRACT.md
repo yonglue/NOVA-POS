@@ -1,15 +1,17 @@
 # FISCAL CONTRACT — 税控机接入契约（草案）
 
-最后核对：2026-12-03（口径 v5：税控票只在 Facturación 出，Detal / Mayor 不开票）
+最后核对：2026-12-04（口径 v5 已落地到代码：开票只在 Facturación 壳层）
 状态：Draft v5；Mock 正单可运行，HKA80 原始驱动已接入 `FiscalService`（真实开票待机器解锁）
 
-> **读法**：§0 是 2026-12-03 定稿的口径变更。下文 §2.1、§2.2、§17 里“结账自动开票 / 收银台勾选待开票”的描述是旧方案，与 §0 冲突时一律以 §0 为准；代码尚未按 §0 改造。
+> **读法**：§0 是 2026-12-03 定稿的目标口径。下文 §2.1、§2.2、§16、§17 里“结账自动开票 / 收银台勾选待开票”的描述是旧方案，与 §0 冲突时一律以 §0 为准。
+>
+> **落地状态（2026-12-04）**：前端开票调用已从共享 `PosView` 移到 `FiscalCashierView`，Detal / Mayor 结账不再请求 `/api/fiscal/orders/{id}/invoice`；后端删除 `fiscal_mode_enabled` 对内部单的 400 拦截，并且 `billing_status` 只在 `document_kind=FISCAL_INVOICE` 时落 `PENDING`——内部单结账一律 `NOT_REQUIRED`，要开票走 `/api/fiscal/orders/{id}/request` 人工打标（符合 §0.2）。`invoice_requested` 字段保留但已废弃、不再影响状态。回归见 `tests/test_fiscal_semantics.py` 与 `frontend/e2e/fiscal-entry-boundary.spec.js`。
 
 ## 0. 口径变更（2026-12-03 定稿，取代旧描述）
 
 ### 0.1 税控票只在 Facturación 出
 
-- **唯一出票入口 = Facturación**。Detal（零售）与 Mayor（批发）结账一律**不出税控票**，只打普通 80mm 小票。
+- **唯一税控出票入口 = Facturación**。Detal（零售）与 Mayor（批发）结账一律**不出税控票**；Detal 打普通 80mm 小票，Mayor 打 A4 送货单/订单 PDF。
 - 摘掉 `frontend/src/components/PosView.vue` 里 `isFiscalCheckout` 时自动调 `POST /api/fiscal/orders/{id}/invoice` 的整段逻辑，**不保留“当场开票”开关**。
 - 维护中心保留 X 报告、补打（`/api/fiscal/terminals/{id}/report-x`、`/reprint`）作为运维入口，不算销售出票入口。
 
@@ -40,7 +42,7 @@
 | 作废 | 任意当班收银员可作废，必须写审计（操作员、时间、单号、金额、明细行数） |
 | 跨班次 | 上一班挂的单下一班可见可取 |
 | Facturación 结款 | 需收银 + 财政双权限，且必须有开着的钱箱 |
-| 结款产物 | `TK-` / `MY-` 单、扣库存、进当前班次、只打普通小票 |
+| 结款产物 | `TK-` / `MY-` 单、扣库存、进当前班次；Detal 打普通 80mm 小票，Mayor 打 A4 送货单/订单 PDF |
 
 排除项：客户赊账单（批发挂账已进应收）不进挂单池。
 
@@ -83,7 +85,7 @@
 │           ├── Detal / Mayor
 │           ├── 商品 / 购物车 / 定价
 │           ├── 收款 / 扣库存 / 班次
-│           └── 80mm 内部单
+│           └── Detal：80mm 内部单；Mayor：A4 送货单/订单 PDF
 │                 └── 订单详情 → 后续补开正单
 │
 └── Facturación（正单入口）
@@ -141,10 +143,11 @@
     │           └── 可选 80mm「COPIA NO FISCAL」
     └── 失败 → FAILED / UNKNOWN → 重试 / 待开票 / 管理员回填
 
-Detal / Mayor 结账不含上面的分支：收款 → 扣库存 → 80mm 小票（或 A4 送货单），结束。
+Detal 结账不含上面的分支：收款 → 扣库存 → 80mm 小票，结束。
+Mayor 结账不含上面的分支：收款 → 扣库存 → A4 送货单/订单 PDF，结束。
 ```
 
-内部单打印规则：
+Detal 内部单打印规则：
 
 - 标题只能是 `RECIBO INTERNO` / `DOCUMENTO INTERNO` / `NOTA DE ENTREGA`，不能出现 `FACTURA`。
 - 必须有 `NO VÁLIDO COMO FACTURA` 标识。

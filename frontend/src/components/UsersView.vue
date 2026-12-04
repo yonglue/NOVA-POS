@@ -715,7 +715,7 @@ const permissionGroups = computed(() => {
       permissions: [
         { key: "fiscal:manage", label: localize("Gestionar modo fiscal y terminales") },
         { key: "fiscal:manual", label: localize("Registrar facturas fiscales manualmente") },
-        { key: "fiscal:internal_sale", label: localize("Emitir recibos internos en modo fiscal") },
+        { key: "fiscal:internal_sale", label: localize("Emitir recibos internos (histórico, sin efecto)") },
       ],
     },
     {

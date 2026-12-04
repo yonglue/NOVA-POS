@@ -56,7 +56,6 @@ import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
 from app.services.audit import log_action
-from app.services.config_service import get_system_settings
 from app.security import verify_password
 from app.services.data_visibility import can_read_cost
 from app.fiscal.constants import (
@@ -194,22 +193,8 @@ def create_pos_order(
     if cached is not None:
         return cached
 
-    # 税控模式开启时，POS 收款只允许税控正单；内部销售/自用单必须走独立入口，
-    # 不能靠客户端传 document_kind 绕过税控开票。
-    system_settings = get_system_settings(session)
-    if (
-        bool(getattr(system_settings, "fiscal_mode_enabled", False))
-        and payload.document_kind != DOCUMENT_KIND_FISCAL
-        and not has_permission(actor, "fiscal:internal_sale")
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Modo fiscal activo: el POS solo puede emitir facturas fiscales. "
-                "Use el flujo de recibo interno fuera del POS."
-            ),
-        )
-
+    # 税控口径 v5：Detal / Mayor 只是内部销售，不再因 fiscal_mode_enabled 被拦截；
+    # 税控票只在 Facturación（document_kind=FISCAL_INVOICE）出。
     try:
         # 1. 查客户
         client, client_name = pos_checkout.resolve_client(session, payload)
@@ -437,12 +422,13 @@ def create_pos_order(
             except ValueError:
                 delivery_day = None
 
-        # 单据性质：内部销售单默认不要求开票；客户明确要补开正单才进队列。
-        # 正单入口当前也先落 PENDING，等 Mock/真机驱动回传发票号后再闭环。
+        # 单据性质：内部销售单一律 NOT_REQUIRED，结账不产生“待开票”。
+        # 需要开票时在 Facturación 按单号拉单，或调用 /api/fiscal/orders/{id}/request
+        # 人工打标（口径 v5 §0.2）；正单入口仍先落 PENDING，回传发票号后转 INVOICED。
         document_kind = payload.document_kind
         billing_status = (
             BILLING_PENDING
-            if payload.invoice_requested or document_kind == DOCUMENT_KIND_FISCAL
+            if document_kind == DOCUMENT_KIND_FISCAL
             else BILLING_NOT_REQUIRED
         )
 

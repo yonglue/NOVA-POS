@@ -25,6 +25,8 @@ ALL_PERMISSIONS = [
     "data:cost_view", "data:profit_view", "sales:history_all", "clients:pii",
     "settings:manage", "settings:rate_manage", "db:maintenance", "users:manage",
     "audit:view",
+    # fiscal:internal_sale 仅历史兼容：口径 v5 起结账不再拦截内部单，该权限已无判定点。
+    # 保留在权限表里，避免既有员工档案与已签发角色丢权限。
     "fiscal:manage", "fiscal:manual", "fiscal:internal_sale",
     "payroll:view", "payroll:manage", "payroll:approve", "payroll:pay"
 ]

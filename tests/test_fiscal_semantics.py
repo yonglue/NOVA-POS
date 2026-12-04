@@ -77,16 +77,80 @@ def test_internal_sale_defaults_to_not_required(client: TestClient, session: Ses
     assert order.billing_status == "NOT_REQUIRED"
 
 
-def test_invoice_requested_enters_queue_and_mock_invoice_closes_it(
+def test_three_entries_fiscal_boundary(client: TestClient, session: Session):
+    """三个入口的税控边界：Detal / Mayor 不开票，Facturación 才开票。"""
+    _setup(session)
+
+    detal = client.post("/api/pos/orders", json=_payload())
+    assert detal.status_code == 200, detal.text
+    detal_data = detal.json()
+    assert detal_data["document_kind"] == "INTERNAL_SALE"
+    assert detal_data["billing_status"] == "NOT_REQUIRED"
+
+    mayor_body = _payload()
+    mayor_body["sale_mode"] = "mayor"
+    mayor = client.post("/api/pos/orders", json=mayor_body)
+    assert mayor.status_code == 200, mayor.text
+    mayor_data = mayor.json()
+    assert mayor_data["document_kind"] == "INTERNAL_SALE"
+    assert mayor_data["billing_status"] == "NOT_REQUIRED"
+
+    fiscal = client.post(
+        "/api/pos/orders",
+        json=_payload(document_kind="FISCAL_INVOICE", client_rif="J-12345678-9"),
+    )
+    assert fiscal.status_code == 200, fiscal.text
+    fiscal_data = fiscal.json()
+    assert fiscal_data["document_kind"] == "FISCAL_INVOICE"
+    assert fiscal_data["billing_status"] == "PENDING"
+
+    issued = client.post(
+        f"/api/fiscal/orders/{fiscal_data['order_id']}/invoice",
+        json={"consumidor_final": True},
+    )
+    assert issued.status_code == 200, issued.text
+    assert issued.json()["document"]["fiscal_invoice_no"].startswith("MOCK-")
+
+    session.expire_all()
+    assert session.get(Order, detal_data["order_id"]).billing_status == "NOT_REQUIRED"
+    assert session.get(Order, mayor_data["order_id"]).billing_status == "NOT_REQUIRED"
+    assert session.get(Order, fiscal_data["order_id"]).billing_status == "INVOICED"
+
+    # Detal / Mayor 不产生任何税控单据；只有 Facturación 的单有。
+    for order_id in (detal_data["order_id"], mayor_data["order_id"]):
+        rows = session.exec(
+            select(FiscalDocument).where(FiscalDocument.order_id == order_id)
+        ).all()
+        assert rows == []
+    assert session.exec(
+        select(FiscalDocument).where(FiscalDocument.order_id == fiscal_data["order_id"])
+    ).first() is not None
+
+
+def test_checkout_never_enters_queue_manual_request_then_invoice(
     client: TestClient, session: Session
 ):
+    """口径 v5 §0.2：结账不产生 PENDING；人工打标后才进队列，开票后转 INVOICED_LATER。"""
     part = _setup(session)
-    res = client.post("/api/pos/orders", json=_payload(invoice_requested=True))
+    res = client.post("/api/pos/orders", json=_payload())
     assert res.status_code == 200, res.text
     order_data = res.json()
     order_id = order_data["order_id"]
     assert order_data["document_kind"] == "INTERNAL_SALE"
-    assert order_data["billing_status"] == "PENDING"
+    assert order_data["billing_status"] == "NOT_REQUIRED"
+
+    # 旧客户端仍可能传 invoice_requested，但不得再让订单进待开票队列。
+    legacy = client.post("/api/pos/orders", json=_payload(invoice_requested=True))
+    assert legacy.status_code == 200, legacy.text
+    assert legacy.json()["billing_status"] == "NOT_REQUIRED"
+
+    pending = client.get("/api/fiscal/pending-invoices")
+    assert not any(row["order_id"] == order_id for row in pending.json()["items"])
+
+    # 人工标记（前端/后台按钮）才落 PENDING。
+    req = client.post(f"/api/fiscal/orders/{order_id}/request")
+    assert req.status_code == 200, req.text
+    assert req.json()["billing_status"] == "PENDING"
 
     pending = client.get("/api/fiscal/pending-invoices")
     assert pending.status_code == 200, pending.text
@@ -179,7 +243,8 @@ def test_fiscal_mode_toggle_requires_fiscal_manage(client: TestClient):
     assert allowed.status_code == 200, allowed.text
 
 
-def test_fiscal_mode_rejects_internal_pos_order(client: TestClient, session: Session):
+def test_fiscal_mode_does_not_block_internal_pos_order(client: TestClient, session: Session):
+    """口径 v5：fiscal_mode_enabled 只控制 Facturación 入口，不再拦截 Detal / Mayor。"""
     _setup(session)
     enabled = client.post(
         "/api/settings",
@@ -193,27 +258,21 @@ def test_fiscal_mode_rejects_internal_pos_order(client: TestClient, session: Ses
     )
     assert enabled.status_code == 200, enabled.text
 
-    # 收银员没有 fiscal:internal_sale，不能靠 document_kind 绕过税控。
+    # 税控模式开着、收银员也没有 fiscal:internal_sale（已不再参与判定），仍可开内部单。
     _use_actor(["pos:access", "pos:checkout"])
-    rejected = client.post("/api/pos/orders", json=_payload())
-    assert rejected.status_code == 400, rejected.text
-    assert "Modo fiscal activo" in rejected.text
-
-    allowed = client.post(
-        "/api/pos/orders",
-        json=_payload(document_kind="FISCAL_INVOICE", client_rif="J-12345678-9"),
-    )
-    assert allowed.status_code == 200, allowed.text
-    assert allowed.json()["document_kind"] == "FISCAL_INVOICE"
-
-    # 店长保留显式例外：可以走内部销售单，但仍必须拥有专用权限。
-    _use_actor(
-        ["pos:access", "pos:checkout", "fiscal:internal_sale"],
-        role="manager",
-    )
     internal = client.post("/api/pos/orders", json=_payload())
     assert internal.status_code == 200, internal.text
     assert internal.json()["document_kind"] == "INTERNAL_SALE"
+    assert internal.json()["billing_status"] == "NOT_REQUIRED"
+
+    # Facturación 正单仍按 FISCAL_INVOICE 走。
+    fiscal = client.post(
+        "/api/pos/orders",
+        json=_payload(document_kind="FISCAL_INVOICE", client_rif="J-12345678-9"),
+    )
+    assert fiscal.status_code == 200, fiscal.text
+    assert fiscal.json()["document_kind"] == "FISCAL_INVOICE"
+    assert fiscal.json()["billing_status"] == "PENDING"
 
 
 def test_fiscal_invoice_requires_and_snapshots_client_rif(client: TestClient, session: Session):
@@ -252,7 +311,9 @@ def test_fiscal_invoice_requires_and_snapshots_client_rif(client: TestClient, se
 
 def test_mock_failure_is_retryable_and_keeps_order_pending(client: TestClient, session: Session):
     _setup(session)
-    order_id = client.post("/api/pos/orders", json=_payload(invoice_requested=True)).json()["order_id"]
+    order_id = client.post("/api/pos/orders", json=_payload()).json()["order_id"]
+    # 结账不产生待开票；开票前先人工打标（与 Facturación 前台一致）。
+    assert client.post(f"/api/fiscal/orders/{order_id}/request").status_code == 200
 
     failed = client.post(
         f"/api/fiscal/orders/{order_id}/invoice",
@@ -282,7 +343,8 @@ def test_mock_failure_is_retryable_and_keeps_order_pending(client: TestClient, s
 
 def test_mock_timeout_requires_manual_registration(client: TestClient, session: Session):
     _setup(session)
-    order_id = client.post("/api/pos/orders", json=_payload(invoice_requested=True)).json()["order_id"]
+    order_id = client.post("/api/pos/orders", json=_payload()).json()["order_id"]
+    assert client.post(f"/api/fiscal/orders/{order_id}/request").status_code == 200
 
     timeout = client.post(
         f"/api/fiscal/orders/{order_id}/invoice",
@@ -365,7 +427,7 @@ def test_credit_sale_cannot_be_invoiced(client: TestClient, session: Session):
     session.commit()
     session.refresh(buyer)
 
-    body = _payload(invoice_requested=True)
+    body = _payload()
     body.update(
         {
             "client_id": buyer.id,
@@ -379,6 +441,8 @@ def test_credit_sale_cannot_be_invoiced(client: TestClient, session: Session):
     created = client.post("/api/pos/orders", json=body)
     assert created.status_code == 200, created.text
     order_id = created.json()["order_id"]
+    # 结账不再自动进队列，人工打标后再补开。
+    assert client.post(f"/api/fiscal/orders/{order_id}/request").status_code == 200
 
     blocked = client.post(
         f"/api/fiscal/orders/{order_id}/invoice", json={"consumidor_final": False}
@@ -432,7 +496,7 @@ def test_partial_refund_shrinks_invoice_totals(client: TestClient, session: Sess
     session.commit()
     session.refresh(buyer)
 
-    body = _payload(invoice_requested=True)
+    body = _payload()
     body["items"][0]["quantity"] = 2
     body["items"][0]["price"] = 5.0
     body.update(
@@ -448,6 +512,7 @@ def test_partial_refund_shrinks_invoice_totals(client: TestClient, session: Sess
     created = client.post("/api/pos/orders", json=body)
     assert created.status_code == 200, created.text
     order_id = created.json()["order_id"]
+    assert client.post(f"/api/fiscal/orders/{order_id}/request").status_code == 200
 
     session.expire_all()
     order = session.get(Order, order_id)

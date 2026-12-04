@@ -114,6 +114,8 @@ def test_override_requires_discount_permission(concurrent_client, concurrent_eng
     cid = _create_client(concurrent_engine, name="Cliente Sin Permiso", percent=10.0)
 
     def _limited_actor():
+        # 这里只是凑一个“能结账、但没有折扣覆盖权”的收银员；
+        # fiscal:internal_sale 已是历史权限，顺带覆盖“带着它也不放行折扣覆盖”。
         return Actor(
             username="cashier",
             role="cashier",

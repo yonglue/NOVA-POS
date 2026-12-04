@@ -19,6 +19,7 @@ def test_new_codes_are_registered():
         "settings:rate_manage",
         "fiscal:manage",
         "fiscal:manual",
+        # 历史兼容：口径 v5 起已无判定点，但权限码必须仍在，避免老员工档案丢权限。
         "fiscal:internal_sale",
         "sales:history_all",
         "clients:pii",

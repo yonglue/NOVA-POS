@@ -177,7 +177,8 @@ class POSOrderCreatePayload(BaseModel):
     sales_channel: Optional[Literal["detal", "mayor", "fiscal"]] = None
     # 单据性质：内部销售单（默认）或税控正单。第一刀只落语义，不接真机协议。
     document_kind: Literal["INTERNAL_SALE", "FISCAL_INVOICE"] = "INTERNAL_SALE"
-    # 内部销售时客户要求“以后补开正单”，进待开票队列。
+    # 已废弃（口径 v5 §0.2）：不再影响 billing_status，结账不会产生待开票；
+    # 需要开票请调用 POST /api/fiscal/orders/{id}/request 人工打标。保留字段仅为兼容旧客户端。
     invoice_requested: bool = False
     # 税控正单不选客户时必须显式声明是散客（Consumidor final），不允许默认兜底。
     consumidor_final: bool = False
