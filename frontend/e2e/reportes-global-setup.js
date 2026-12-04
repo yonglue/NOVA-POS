@@ -157,8 +157,8 @@ export default async function globalSetup() {
     method: 'POST', token: cashierToken,
     body: {
       client_name: 'Consumidor final', payment_method: 'Cash_USD',
-      payment_splits: { cashUsd: 10.3, cardPos: 0, pagoMovil: 0, cashBs: 0 },
-      igtf_amount: 0.3,
+      // 内部销售不计 IGTF（fiscal_mode 已在上面显式关闭），按货款实收即可。
+      payment_splits: { cashUsd: 10, cardPos: 0, pagoMovil: 0, cashBs: 0 },
       request_id: 'e2e-report-cash-001',
       items: [{ oem: OEM, name: 'E2E PART', brand: 'E2E', quantity: 1, price: 10 }],
     },

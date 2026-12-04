@@ -151,7 +151,7 @@ test.describe('Reportes 精简模块筛选、钻取与导出', () => {
     await page.click('[data-testid="report-subtab-suppliers"]');
     await page.locator('table tbody tr').first().click();
     dialog = await visibleDialog(page);
-    await expect(dialog).toContainText(/Documentos Pendientes|Detalle/);
+    await expect(dialog).toContainText(/Documentos pendientes|Detalle/i);
     await closeModal(page, dialog);
   });
 
