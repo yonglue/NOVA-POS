@@ -14,8 +14,22 @@ export function usePosPrint(showToast, systemConfig) {
   const receiptPreviewVisible = ref(false);
   const previewIframe = ref(null);
 
+  /**
+   * window.print 需要文档焦点，所以隐藏 iframe 会抢走 activeElement。
+   * 打印完必须把焦点还回页面：否则收银台所有快捷键（F1/F2/F3…）都会打进 iframe，
+   * 必须先用鼠标点一下页面才恢复——没装打印代理的店每次结账都会踩。
+   */
+  const restorePageFocus = (previous) => {
+    if (previous && typeof previous.focus === "function" && document.contains(previous)) {
+      previous.focus({ preventScroll: true });
+      return;
+    }
+    if (typeof window !== "undefined" && typeof window.focus === "function") window.focus();
+  };
+
   /** 统一用 iframe 渲染 + 浏览器打印；离线下线也能出票。 */
   const printHtml = (html) => {
+    const previousFocus = document.activeElement;
     const iframe = document.createElement("iframe");
     iframe.style.position = "fixed";
     iframe.style.width = "0";
@@ -30,7 +44,11 @@ export function usePosPrint(showToast, systemConfig) {
 
     setTimeout(() => {
       iframe.contentWindow.focus();
-      iframe.contentWindow.print();
+      try {
+        iframe.contentWindow.print();
+      } finally {
+        restorePageFocus(previousFocus);
+      }
       setTimeout(() => {
         if (document.body.contains(iframe)) document.body.removeChild(iframe);
       }, 3000);
@@ -129,8 +147,13 @@ export function usePosPrint(showToast, systemConfig) {
 
   const printFromPreview = () => {
     if (previewIframe.value) {
+      const previousFocus = document.activeElement;
       previewIframe.value.contentWindow.focus();
-      previewIframe.value.contentWindow.print();
+      try {
+        previewIframe.value.contentWindow.print();
+      } finally {
+        restorePageFocus(previousFocus);
+      }
     }
   };
 

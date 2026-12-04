@@ -279,6 +279,18 @@ test('结账成功遮罩：任意键跳过且不误触后台', async ({ page }) 
   await expect(page.getByRole('dialog').filter({ hasText: 'F2' })).toBeVisible()
 })
 
+// 没装 print agent 时结账会退回浏览器打印，隐藏 iframe 会抢走键盘焦点。
+// 这条盯着「打印完焦点必须还给页面」，否则收银员每单结完都要用鼠标点一下才能再用快捷键。
+test('无打印代理时结账后快捷键仍可用', async ({ page }) => {
+  await page.routeWebSocket('ws://127.0.0.1:8899', (ws) => ws.close())
+  await openPosWithOneLine(page)
+  await page.keyboard.press('F12')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr')).toHaveCount(0, { timeout: 15000 })
+  await expect(page.locator('.erp-modal-overlay')).toHaveCount(0, { timeout: 10000 })
+  await page.keyboard.press('F1')
+  await expect(page.getByRole('dialog').filter({ hasText: 'F2' })).toBeVisible()
+})
+
 test('F8 空车必开挂单池窗口（含空态）', async ({ page }) => {
   await login(page)
   await page.locator('[data-testid="nav-pos"]').click()
