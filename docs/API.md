@@ -73,6 +73,8 @@
 >
 > 期初备用金以显式开班为准。第一笔销售仍会为该收银员自动开班兜底，但会标记 `opened_automatically=true`、`opening_float_pending=true`，并写 `SHIFT_AUTO_OPEN` 审计；补录期初前 `POST /shifts/current/close` 返回 409。
 >
+> 关班是两阶段：请求先把班次置为 `CLOSING` 再算账落库，失败自动退回 `OPEN`（`closed_at` 清空）；`CLOSING` 超过 120 秒会被下一次开班/取当前班次自动释放。并发关班时后来者返回 409 `El turno se está cerrando`，已关班再关返回 409 `La caja ya está cerrada`。`CLOSING` 期间该收银员无法再结账，前端显示「Cerrando…」。
+>
 > 后台代管需要 `shift:manage`（admin/super_admin 角色自动具备）；它同时可读 OPEN 列表、班次历史、理论账、逐笔流水和关账 PDF，并允许只有该权限的账号进入 Caja。只读 `shift:report` 不能代开班、代补、代记、代关或生成日汇总。
 >
 > 代开班也需 `shift:manage`：目标必须是具备 `pos:checkout` 的账号；钱箱 `operator` 仍是该收银员，`opened_by` 记录实际执行管理员，期初备用金由代开管理员录入并视为已确认。目标已有 OPEN 班次时返回 409。
