@@ -1,6 +1,6 @@
 # TOS ERP — Copilot 全量审计手册
 
-> 适用版本：`4.11.1`（2026-12-01）
+> 适用版本：`4.11.2`（2026-12-04）
 >
 > 用途：把本文件作为 VS Code Copilot Chat 的上下文，让 Copilot 对 TOS ERP 做**全量代码审查、安全审计、业务一致性核对和回归测试建议**，而不是只做局部补全。
 >
@@ -260,7 +260,7 @@ npm run ui:check
 ```
 
 - 后端端口 `8000`，前端 `5173`。
-- 当前基线：后端 `580 passed / 4 skipped`；前端 build 通过；`ui:check` 可能仍有 `PartLabelModal.vue` 的历史 `bg-white` 告警。
+- 当前基线：后端 `721 passed / 4 skipped`；前端 build、`ui:check` 通过；主 E2E `75 passed`、报表 E2E `7 passed`。
 - 不要依赖 `npm run dev` 的热更新做验收；关键 UI 变更要重新 build 或强制刷新。
 
 ### 6.2 推荐新增回归
@@ -281,7 +281,7 @@ npm run ui:check
 - `superadmin` 账号已在本机创建；`admin` 已降为 `admin`；审计前端和后端都只认 `super_admin`。
 - `/api/auth/reset-admin` 支持可选 `username` 与 `new_password`；忘记密码可用安全 PIN 重置指定管理员。
 - 主安全 PIN 在本机 `.env` 的 `TK_MASTER_PIN` 中维护；**不要把值写进仓库或文档**。
-- IGTF 改为服务端权威计算：`TK_IGTF_RATE` 默认 `0.03`，只对 `cashUsd`（外币现金）部分计 3%，Bs/卡/移动支付不计；客户端传的 `igtf_amount` 只做一致性校验，不一致 400。
+- IGTF 改为服务端权威计算：`TK_IGTF_RATE` 默认 `0.03`，只对 `cashUsd`（外币现金）部分计 3%，Bs/卡/移动支付不计；且只有 `document_kind=FISCAL_INVOICE` 才算，Detal/Mayor 内部销售恒为 0；客户端传的 `igtf_amount` 只做一致性校验，不一致 400。
 - 前端 IGTF 只读展示，按 `systemConfig.igtf_rate` 自动算，不再允许手工改写税。
 - 盘点与批量出入库支持 `request_id`/`X-Request-Id` 幂等；同键同请求回放，同键不同请求 409。迁移 `9c1d2e3f4a5b` 新增 `operation_requests`。
 - 数据库恢复的 uploads 替换失败会标记 `partial=true`/`uploads_ok=false`，前端显示“部分成功”，不再报完整成功。
@@ -301,7 +301,7 @@ npm run ui:check
 口径已确认（2026-12-01）：盘点采用冲突检测（1B）；生产 CORS 只允许精确来源（2A）；退款仅 Bs/卡/Pago 强制原订单快照，老订单无快照取当前但拒绝 stale（3B）；备份加密失败永远失败并删除明文（4A）。
 
 - 本轮提交：`5beb5ca`（`fix: 收口 CORS、明文备份、移动入库并发与退款汇率`）；`641848f`（`fix: 盘点提交检测并发库存变更`）。
-- 当前断点（2026-12-01）：PR #17 已合并到 `main`，merge commit `f67b7a2`；后续审计文档提交 `ddd3c09`、`06153a1`；P1 修复提交 `b8a35e7`；审计日志全量同事务提交 `45bff33`；P2/P3 收口提交 `4640ce1`。基线 `601 passed / 4 skipped`，前端 build、`ui:check`、主 E2E `41 passed`、报表 E2E `7 passed`、`main` CI 全绿。第 10.5/10.6/税控打印补充审计的三个 P1 已修复：Mock 小票标识、工资付款行锁+`request_id` 幂等、客户回款订单行锁。P2-1 审计日志已按“全量同事务”完成：92 个调用点迁移，审计失败业务回滚，新增回滚回归测试。P2-2 金额已建立统一 4 位写入口径与对账脚本（历史列仍为 Float，全表 `Numeric` 迁移待独立评估）；P2-3 工资期唯一约束、P3 幂等键/迁移自包含/SQLite 外键、报表入口 `users:manage` 均已收口。主 E2E/报表 E2E 已用独立 SQLite 后端重跑通过。物理验收仍待完成。
+- 当前断点（2026-12-01 历史快照，最新状态看 `docs/LOG.md` 顶部）：PR #17 已合并到 `main`，merge commit `f67b7a2`；后续审计文档提交 `ddd3c09`、`06153a1`；P1 修复提交 `b8a35e7`；审计日志全量同事务提交 `45bff33`；P2/P3 收口提交 `4640ce1`。基线 `601 passed / 4 skipped`，前端 build、`ui:check`、主 E2E `41 passed`、报表 E2E `7 passed`、`main` CI 全绿。第 10.5/10.6/税控打印补充审计的三个 P1 已修复：Mock 小票标识、工资付款行锁+`request_id` 幂等、客户回款订单行锁。P2-1 审计日志已按“全量同事务”完成：92 个调用点迁移，审计失败业务回滚，新增回滚回归测试。P2-2 金额已建立统一 4 位写入口径与对账脚本（历史列仍为 Float，全表 `Numeric` 迁移待独立评估）；P2-3 工资期唯一约束、P3 幂等键/迁移自包含/SQLite 外键、报表入口 `users:manage` 均已收口。主 E2E/报表 E2E 已用独立 SQLite 后端重跑通过。物理验收仍待完成。
 - 下次对话开场提醒：先说“继续 TOS ERP 审计收口”，再读本节与 `docs/LOG.md` 最新条目，不要重新全量审计。
 
 ---
@@ -459,7 +459,7 @@ F. 一段“本轮不建议改”的清单，避免过度重构。
 
 ## 12. 人工验收清单
 
-> 截至 2026-12-01：自动回归 `595 passed / 4 skipped`、前端 build、主 E2E `41 passed`、报表 E2E `7 passed` 已通过；下面人工项仍需逐项勾选，自动测试不能代替现场验收。
+> 截至 2026-12-04：自动回归 `721 passed / 4 skipped`、前端 build、主 E2E `75 passed`、报表 E2E `7 passed` 已通过；下面人工项仍需逐项勾选，自动测试不能代替现场验收。
 
 - [ ] `pytest` 全量通过；新增测试覆盖审计、重置、收款、标签。
 - [ ] `npm run build` 通过。
