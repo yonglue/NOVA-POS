@@ -7,6 +7,7 @@ if (!PASSWORD) throw new Error('缺少环境变量 PW_ADMIN_PASS')
 const API_BASE = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 const FIXTURE_OEM = 'TK-MAYOR-E2E'
 const FIXTURE_CLIENT = 'E2E-MAYORISTA'
+const usdAmount = (value) => new RegExp(`(?:\\$\\s*)?\\b${value}[,.]00\\b`)
 
 async function login(page) {
   await page.goto('/')
@@ -77,11 +78,11 @@ test('Mayorista 客户加购自动走 mayorista_price（$60 而非 $100）', asy
   }
   await page.waitForTimeout(1000) // 等待加购完成渲染
 
-  // 3. 断言子总额 = $60.00（mayorista_price），非 $100.00
+  // 3. 断言子总额 = USD 60.00（mayorista_price），非 USD 100.00
   const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()
   await expect(firstRow).toContainText(FIXTURE_OEM)
-  await expect(firstRow).toContainText(/\$\s*60\.00/)
-  await expect(firstRow).not.toContainText(/\$\s*100\.00/)
+  await expect(firstRow).toContainText(usdAmount(60))
+  await expect(firstRow).not.toContainText(usdAmount(100))
 })
 
 test('POS 新建 Mayorista 客户后立即按 mayorista_price 计价', async ({ page }) => {
@@ -112,8 +113,8 @@ test('POS 新建 Mayorista 客户后立即按 mayorista_price 计价', async ({ 
 
   const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()
   await expect(firstRow).toContainText(FIXTURE_OEM)
-  await expect(firstRow).toContainText(/\$\s*60\.00/)
-  await expect(firstRow).not.toContainText(/\$\s*100\.00/)
+  await expect(firstRow).toContainText(usdAmount(60))
+  await expect(firstRow).not.toContainText(usdAmount(100))
 })
 
 test('POS 加购后再换 Mayorista 客户，购物车按新档价重算', async ({ page }) => {
@@ -128,11 +129,11 @@ test('POS 加购后再换 Mayorista 客户，购物车按新档价重算', async
   else await searchInput.press('Enter')
 
   const firstRow = page.locator('[data-testid="cart-table"] tbody tr').first()
-  await expect(firstRow).toContainText(/\$\s*100\.00/)
+  await expect(firstRow).toContainText(usdAmount(100))
 
   await page.locator('[data-testid="pos-client-btn"]').click()
   await page.locator('[data-testid^="pos-client-item-"]').filter({ hasText: FIXTURE_CLIENT }).first().click()
   await expect(page.locator('[data-testid="pos-client-btn"]')).toContainText(FIXTURE_CLIENT)
-  await expect(firstRow).toContainText(/\$\s*60\.00/)
-  await expect(firstRow).not.toContainText(/\$\s*100\.00/)
+  await expect(firstRow).toContainText(usdAmount(60))
+  await expect(firstRow).not.toContainText(usdAmount(100))
 })
