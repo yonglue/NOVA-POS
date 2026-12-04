@@ -10,13 +10,12 @@ import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import PosMoneyInput from './PosMoneyInput.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { Banknote, CreditCard, Smartphone, Wallet, X } from 'lucide-vue-next';
-import { apiFetch } from '../../utils/api';
+import { apiFetch, readApiError } from '../../utils/api';
 import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
 import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize } from '../../composables/useI18n';
-import { usePosPrint } from '../../composables/usePosPrint';
 
 const { hasPermission } = usePermissions();
 const toastText = ref('');
@@ -28,8 +27,6 @@ const toastNotify = (message, type = 'success') => {
   toastTimerRef.value = setTimeout(() => (toastText.value = ''), 4000);
 };
 const toastTimerRef = ref(null);
-const configRef = computed(() => props.systemConfig || {});
-const { autoPrintReceipt } = usePosPrint(toastNotify, configRef);
 const canViewQuotations = computed(() => hasPermission('quotations:export'));
 
 const props = defineProps({
@@ -674,36 +671,21 @@ const handlePriceApproval = ({ pin, reason }) => {
 const submitting = ref(false);
 const notify = (msg) => toastNotify(msg, 'error');
 
-const printThermalVoucher = async (data, items, payment, reference = '') => {
-  const cfg = props.systemConfig || {};
-  const rate = Number(cfg.bcv_rate || props.bcvRate || 0);
-  await autoPrintReceipt({
-    company_name: cfg.company_name || 'TOS ERP',
-    rif: cfg.rif || '',
-    address: cfg.address || '',
-    phone: cfg.phone || '',
-    document_title: 'NOTA DE ENTREGA',
-    order_no: data.order_no || '-',
-    date: props.currentDateTime || new Date().toLocaleString('es-VE'),
-    print_time: new Date().toLocaleString('es-VE'),
-    client_name: data.client_name || client.value?.name || '',
-    client_rif: client.value?.rif_or_cedula || '',
-    cashier: props.currentUser?.username || 'Admin',
-    exchange_rate: rate,
-    items: items.map((r) => ({
-      name: r.name,
-      oem: r.oem || '',
-      quantity: r.quantity,
-      price: Number(r.price) || 0,
-      tax_rate: r.tax_rate ?? 0.16,
-    })),
-    total_usd: Number(data.total_usd || 0),
-    total_bs: Number(data.total_bs || 0),
-    paid_amount_usd: Number(data.paid_amount_usd || 0),
-    due_date: data.due_date || '',
-    payment,
-    reference: reference || '',
-  });
+const loadOrderA4Pdf = async (win, orderId) => {
+  const res = await apiFetch(`/api/quotations/download/${orderId}?source=order`);
+  if (!res.ok) throw new Error(await readApiError(res));
+  const url = URL.createObjectURL(await res.blob());
+  if (win.closed) {
+    URL.revokeObjectURL(url);
+    return;
+  }
+  const frame = win.document.createElement('iframe');
+  frame.title = 'Vista previa A4';
+  frame.style.cssText = 'width:100%;height:100vh;border:0;display:block';
+  win.document.body.style.margin = '0';
+  win.document.body.replaceChildren(frame);
+  frame.src = url;
+  setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
 };
 
 const submit = () => {
@@ -752,16 +734,17 @@ const confirmPayment = () => {
 const performSubmit = async (approvalPin = null, priceReason = '') => {
   if (submitting.value) return;
 
-  // 出票交给本地 print-agent（ESC/POS 静默打印），不再打开浏览器打印框。
-  const soldItems = cartItems.value.map((r) => ({ ...r }));
-  // resetPayment() 会清空参考号，打印前先留住这一单的参考号。
-  const saleReference = payReference.value || '';
-  const payment = {
-    cashUsd: Number(paySplit.value.cashUsd) || 0,
-    cashBs: Number(paySplit.value.cashBs) || 0,
-    pagoMovil: Number(paySplit.value.pagoMovil) || 0,
-    cardPos: Number(paySplit.value.cardPos) || 0,
-  };
+  const pdfWindow = window.open('about:blank', '_blank');
+  if (!pdfWindow) {
+    notify(localize('Habilite las ventanas emergentes para imprimir.'));
+    return;
+  }
+  try {
+    pdfWindow.document.title = 'Cargando PDF...';
+    pdfWindow.document.body.textContent = 'Cargando PDF...';
+  } catch (_) {
+    // about:blank can be unavailable while the browser is creating the window.
+  }
 
   submitting.value = true;
   try {
@@ -777,7 +760,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         cashUsd: Number(paySplit.value.cashUsd) || 0,
       },
       igtf_amount: 0,
-      payment_reference: saleReference || null,
+      payment_reference: payReference.value || null,
       request_id: `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
       items: cartItems.value.map((r) => ({
         oem: r.oem,
@@ -812,6 +795,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
             ? detail.overrides
             : manualPriceLines.value;
         priceApprovalError.value = detail.message || 'Cambio de precio requiere autorización.';
+        if (!pdfWindow.closed) pdfWindow.close();
         priceApprovalVisible.value = true;
         return;
       }
@@ -832,10 +816,16 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     priceApprovalItems.value = [];
     priceApprovalError.value = '';
     emit('refresh');
-    await printThermalVoucher(data, soldItems, payment, saleReference).catch((err) => {
-      notify(err?.message || 'Pedido creado, pero no se pudo imprimir.');
-    });
+    try {
+      await loadOrderA4Pdf(pdfWindow, data.order_id);
+    } catch (err) {
+      if (!pdfWindow.closed) pdfWindow.close();
+      notify(
+        `${localize('Pedido creado, pero no se pudo abrir el documento A4.')}${err?.message ? ` ${err.message}` : ''}`,
+      );
+    }
   } catch (err) {
+    if (!pdfWindow.closed) pdfWindow.close();
     notify(err?.message || 'No se pudo crear el pedido.');
   } finally {
     submitting.value = false;

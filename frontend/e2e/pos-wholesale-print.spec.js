@@ -78,7 +78,10 @@ test('Mayor 确认单只走 A4，历史不出现热敏补打', async ({ page }) 
   await searchInput.press('Enter')
   await expect(view.locator('[data-testid="cart-table"] tbody tr').first()).toContainText(PRODUCT_OEM)
 
-  // 提交并等待 A4 PDF 在新窗口加载
+  // 打开收款弹窗后确认订单；批发单必须在新窗口加载 A4 PDF
+  await view.locator('[data-testid="pos-open-checkout"]').click()
+  const checkoutButton = page.locator('[data-testid="mayor-checkout-btn"]')
+  await expect(checkoutButton).toBeVisible()
   const popupPromise = page.waitForEvent('popup', { timeout: 15_000 })
   const orderPromise = page.waitForResponse(
     (res) => res.url().includes('/api/pos/orders') && res.request().method() === 'POST' && res.status() === 200,
@@ -88,7 +91,7 @@ test('Mayor 确认单只走 A4，历史不出现热敏补打', async ({ page }) 
     (res) => res.url().includes('/api/quotations/download/') && res.status() === 200,
     { timeout: 15_000 },
   )
-  await view.locator('[data-testid="pos-open-checkout"]').click()
+  await checkoutButton.click()
   const [popup, orderRes, pdfRes] = await Promise.all([popupPromise, orderPromise, pdfPromise])
   expect(orderRes.status()).toBe(200)
   expect(pdfRes.headers()['content-type']).toContain('application/pdf')
