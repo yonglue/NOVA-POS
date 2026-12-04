@@ -32,8 +32,11 @@ def test_fiscal_tables_are_counted_but_protected_from_data_resets():
 
 
 def test_reset_preserves_fiscal_records_and_fk_connected_rows(session: Session):
-    session.connection().exec_driver_sql("PRAGMA foreign_keys=ON")
-    assert session.execute(text("PRAGMA foreign_keys")).scalar_one() == 1
+    # 外键在 SQLite 里默认关闭，这里显式打开再断言；PostgreSQL 一直强制外键，
+    # 而且不认 PRAGMA 语法，所以只在 SQLite 上做这一步。
+    if session.get_bind().dialect.name == "sqlite":
+        session.connection().exec_driver_sql("PRAGMA foreign_keys=ON")
+        assert session.execute(text("PRAGMA foreign_keys")).scalar_one() == 1
 
     session.execute(
         text('CREATE TABLE "_db_data_fiscal_retained_keys" (sentinel TEXT NOT NULL)')
