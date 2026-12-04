@@ -4,10 +4,43 @@
     :title="$tv('Cierre de caja')"
     size="standard"
     body-class="p-0 overflow-hidden"
-    panel-class="!h-[90vh] !w-[95vw] !max-w-[1280px] !max-h-[90vh]"
-    @close="closeModal"
+    :panel-class="authOpen ? '!w-[560px] !max-w-[95vw] !h-auto !max-h-[90vh]' : '!h-[90vh] !w-[95vw] !max-w-[1280px] !max-h-[90vh]'"
+    @close="authOpen ? cancelAuth() : closeModal()"
   >
-    <div class="flex h-full min-h-0 flex-col">
+    <div v-if="authOpen" class="px-5 py-6">
+      <div class="mx-auto w-full max-w-[460px] space-y-4">
+        <div>
+          <h3 class="text-xl font-black text-primary">{{ $tv("Autorización de cierre") }}</h3>
+          <p class="mt-1.5 text-sm font-semibold text-secondary">
+            {{ $tv("Ingrese la contraseña de administrador para cerrar esta caja.") }}
+          </p>
+        </div>
+
+        <div v-if="current" class="rounded-lg border border-line bg-surface-raised px-4 py-3">
+          <p class="text-[11px] font-black uppercase tracking-wide text-muted">{{ $tv("Caja a cerrar") }}</p>
+          <p class="mt-1 text-sm font-bold text-primary">
+            #{{ current.shift.id }} · {{ cashierName }}
+          </p>
+        </div>
+
+        <label class="block">
+          <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Contraseña de administrador") }}</span>
+          <input
+            ref="authPasswordRef"
+            v-model="authPassword"
+            type="password"
+            autocomplete="off"
+            data-testid="shift-auth-password"
+            class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-base font-semibold text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/10"
+            @keydown.enter.prevent="submitAuth"
+          />
+        </label>
+
+        <p v-if="authError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ authError }}</p>
+      </div>
+    </div>
+
+    <div v-else class="flex h-full min-h-0 flex-col">
       <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div class="space-y-3">
           <AppSegmented v-model="tab" :items="tabs" size="lg" />
@@ -271,7 +304,11 @@
     </div>
 
     <template #footer>
-      <div class="flex w-full flex-wrap items-center justify-between gap-3">
+      <div v-if="authOpen" class="flex w-full items-center justify-end gap-3">
+        <AppButton variant="secondary" size="lg" :disabled="busy" @click="cancelAuth">{{ $tv("Cancelar") }}</AppButton>
+        <AppButton variant="primary" size="lg" data-testid="shift-auth-submit" :loading="busy" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
+      </div>
+      <div v-else class="flex w-full flex-wrap items-center justify-between gap-3">
         <p v-if="current && tab === 'current'" class="text-sm font-bold" :class="actionState.tone">
           {{ actionState.text }}
         </p>
@@ -300,54 +337,6 @@
       </div>
     </template>
 
-    <Teleport to="body">
-      <div
-        v-if="authOpen"
-        data-erp-floating-layer
-        class="pointer-events-auto fixed inset-0 z-[400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
-        @click.self="cancelAuth"
-      >
-        <div class="w-full max-w-[520px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
-          <div class="border-b border-line px-6 py-4">
-            <h3 class="text-lg font-black text-primary">{{ $tv("Autorización de cierre") }}</h3>
-            <p class="mt-1 text-sm font-semibold text-secondary">
-              {{ $tv("Ingrese la contraseña de administrador o escanee el código del empleado.") }}
-            </p>
-          </div>
-          <div class="space-y-4 px-6 py-5">
-            <label class="block">
-              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Contraseña de administrador") }}</span>
-              <input
-                ref="authPasswordRef"
-                v-model="authPassword"
-                type="password"
-                autocomplete="off"
-                data-testid="shift-auth-password"
-                class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 text-base font-semibold outline-none focus:border-accent"
-                @keydown.enter.prevent="submitAuth"
-              />
-            </label>
-            <div class="flex items-center gap-3 text-[11px] font-black uppercase tracking-wide text-muted">
-              <span class="h-px flex-1 bg-line"></span>{{ $tv("o") }}<span class="h-px flex-1 bg-line"></span>
-            </div>
-            <label class="block">
-              <span class="mb-1.5 block text-[12px] font-black uppercase tracking-wide text-muted">{{ $tv("Código / barra del empleado") }}</span>
-              <input
-                v-model="authBarcode"
-                autocomplete="off"
-                class="h-12 w-full rounded-lg border border-line bg-surface-raised px-3 font-mono text-base font-bold outline-none focus:border-accent"
-                @keydown.enter.prevent="submitAuth"
-              />
-            </label>
-            <p v-if="authError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{{ authError }}</p>
-          </div>
-          <div class="flex justify-end gap-3 border-t border-line px-6 py-4">
-            <AppButton variant="secondary" size="lg" :disabled="busy" @click="cancelAuth">{{ $tv("Cancelar") }}</AppButton>
-            <AppButton variant="primary" size="lg" data-testid="shift-auth-submit" :loading="busy" @click="submitAuth">{{ $tv("Autorizar y cerrar") }}</AppButton>
-          </div>
-        </div>
-      </div>
-    </Teleport>
   </BaseModal>
 </template>
 
@@ -382,7 +371,6 @@ const differenceReason = ref("");
 const note = ref("");
 const authOpen = ref(false);
 const authPassword = ref("");
-const authBarcode = ref("");
 const authError = ref("");
 const authPasswordRef = ref(null);
 
@@ -625,18 +613,15 @@ function cancelAuth() {
   authOpen.value = false;
   authError.value = "";
   authPassword.value = "";
-  authBarcode.value = "";
 }
 
 async function submitAuth() {
   const password = authPassword.value.trim();
-  const barcode = authBarcode.value.trim();
-  if (!password && !barcode) {
-    authError.value = localize("Ingrese contraseña o código de empleado");
+  if (!password) {
+    authError.value = localize("Ingrese la contraseña de administrador");
     return;
   }
-  const mode = barcode ? "barcode" : "password";
-  await performClose({ auth_mode: mode, authorization: barcode || password });
+  await performClose({ auth_mode: "password", authorization: password });
 }
 
 async function closeCash() {
@@ -645,7 +630,6 @@ async function closeCash() {
     authOpen.value = true;
     authError.value = "";
     authPassword.value = "";
-    authBarcode.value = "";
     nextTick(() => authPasswordRef.value?.focus?.());
     return;
   }
