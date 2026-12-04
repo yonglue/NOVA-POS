@@ -3,11 +3,19 @@
 最后核对：2026-12-04
 
 ## 当前版本
-- 后端 `4.11.1`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json` 的 version 已对齐为 `4.11.1`
+- 后端 `4.11.2`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json` 的 version 已对齐为 `4.11.2`
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+## 2026-12-04（4.11.2：打印回退不再吞键盘 + E2E 全绿）
+
+- **缺陷**：没装打印代理时，结账走 `iframe + window.print()` 降级，`iframe.contentWindow.focus()` 把 `activeElement` 留在隐藏 iframe 里。之后 F1/F2/F3 等全局快捷键都打进 iframe，页面收不到，必须用鼠标点一下页面才恢复。装了代理的机器走 ESC/POS 直打，永远踩不到；所以本地（代理在跑）一直绿，CI 一直红。
+- **修复**：`usePosPrint.js` 打印前记住焦点、打印后（含 `print()` 抛错）归还给页面；预览打印同样处理。
+- **E2E**：`pos-shortcuts.spec.js` 新增「无打印代理时结账后快捷键仍可用」，用 `routeWebSocket` 掐断 `ws://127.0.0.1:8899`，让这条分支在本地也能被测到；主套件 74 passed。
+- **连带修复**：主套件红时 `Run reportes and cashier E2E` 一直被 skipped，恢复后暴露两处陈旧——现金单仍按「现金美元计 IGTF」下单（10.3/0.3），而夹具已显式关掉 `fiscal_mode`，服务端 expected=0 直接 400，改为实收 10 不带 IGTF；应付单据弹层断言写 `Documentos Pendientes`，实际渲染 `Documentos pendientes`，改为不区分大小写。reportes 7 passed。
+- **版本**：`4.11.1 → 4.11.2`（后端 `__version__` 与前端 `package.json` 同步）。
 
 ## 2026-12-04（关账两阶段：先占坑再算账，堵住并发成交）
 
