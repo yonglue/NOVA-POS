@@ -55,6 +55,7 @@ from app.services.numbering import make_order_no
 import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
+import app.services.shift_audit as shift_audit
 from app.services.audit import log_action
 from app.security import verify_password
 from app.services.data_visibility import can_read_cost
@@ -1877,6 +1878,20 @@ def get_shift_summary(
     if not shift:
         raise HTTPException(status_code=404, detail="Cierre no encontrado")
     return _shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at))
+
+
+@router.get("/api/pos/shifts/{shift_id}/audit")
+def get_shift_audit(
+    shift_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("pos:checkout", "shift:report", "shift:manage")),
+):
+    """班次只读审计：签账值、重算值、实盘值并排，并标出归属异常的单据。
+
+    回答的是「差的钱从哪来」，不改任何数据。收银员只能看本人班次。
+    """
+    record = _authorized_shift_flow(shift_id, session, actor)
+    return shift_audit.build_shift_audit(session, record)
 
 
 @router.post("/api/pos/shift-handover", deprecated=True)

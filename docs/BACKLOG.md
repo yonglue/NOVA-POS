@@ -24,6 +24,7 @@
 ## 已完成（本轮已修/已验证，勿重复开单）
 
 - **关账并发临界区**：已改为两阶段关账（`CLOSING` 占坑 + 失败退回 + 卡死回收 + 结账复检），2026-12-04，见 `docs/LOG.md` 同日条目。
+- **班次审计视图**：`GET /api/pos/shifts/{id}/audit` + `Caja → Historial` 盾牌按钮，签账/重算/实盘三方对照与归属异常清单，只读，2026-12-04，见 `docs/LOG.md` 同日条目。
 
 
 - **D-01 字体资源路径不一致**：frozen 模式原先只认 `_MEIPASS/assets`，安装器却把 assets 放在 `{app}\assets`，导致 `quotation_pdf.register_fonts()` 在 import 阶段抛 `FileNotFoundError`，服务进程活着但 8000 不监听。已在 `dcd074b` 改为“优先 exe 同级 assets，缺失回退 `_MEIPASS`”；干净安装验证 `APP_FONT=True`、`INTERNAL_ASSETS=False`、`/api/health` 返回 4.11.1。

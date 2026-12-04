@@ -429,15 +429,26 @@
             </span>
           </template>
           <template #cell-actions="{ row }">
-            <AppButton
-              v-if="row.status === 'CLOSED'"
-              variant="secondary"
-              size="xs"
-              icon-only
-              :icon="FileText"
-              :tooltip="$tv('Ver PDF del cierre')"
-              @click="openPdf(row.id)"
-            />
+            <div v-if="row.status !== 'OPEN'" class="flex items-center gap-1">
+              <AppButton
+                variant="secondary"
+                size="xs"
+                icon-only
+                data-testid="shift-audit-btn"
+                :icon="ShieldCheck"
+                :tooltip="$tv('Auditoría del turno')"
+                @click="openAudit(row.id)"
+              />
+              <AppButton
+                v-if="row.status === 'CLOSED'"
+                variant="secondary"
+                size="xs"
+                icon-only
+                :icon="FileText"
+                :tooltip="$tv('Ver PDF del cierre')"
+                @click="openPdf(row.id)"
+              />
+            </div>
             <span v-else class="text-[11px] font-bold text-muted">{{ $tv("Pendiente") }}</span>
           </template>
         </BaseTable>
@@ -505,6 +516,8 @@
         </div>
       </div>
     </Teleport>
+
+    <ShiftAuditModal v-model:visible="auditVisible" :shift-id="auditShiftId" />
 
     <PdfPreviewModal
       v-model:visible="pdfVisible"
@@ -582,6 +595,7 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
+import ShiftAuditModal from "./pos/ShiftAuditModal.vue";
 import {
   Banknote,
   ChevronDown,
@@ -593,6 +607,7 @@ import {
   Download,
   FileText,
   Search,
+  ShieldCheck,
   Smartphone,
 } from "lucide-vue-next";
 import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../utils/money";
@@ -831,6 +846,8 @@ const historySummary = ref(null);
 const pdfVisible = ref(false);
 const pdfUrl = ref("");
 const pdfTitle = ref("");
+const auditVisible = ref(false);
+const auditShiftId = ref(null);
 const pdfName = ref("");
 
 function resetCount() {
@@ -1007,6 +1024,11 @@ function historyDiff(record) {
     Number(record.actual_cash_usd || 0) - Number(record.system_cash_usd || 0)
       + (Number(record.actual_cash_bs || 0) - Number(record.system_cash_bs || 0)) / recordRate,
   );
+}
+
+function openAudit(recordId) {
+  auditShiftId.value = recordId;
+  auditVisible.value = true;
 }
 
 async function openPdf(recordId) {

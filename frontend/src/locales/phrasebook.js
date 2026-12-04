@@ -3034,4 +3034,44 @@ Object.assign(PHRASEBOOK, {
   "Resumen de pagos": { zh: "付款汇总", en: "Payment summary" },
   "Total asignado:": { zh: "已分配合计：", en: "Total allocated:" },
   "Entradas": { zh: "入库", en: "Stock-in" },
+  // 班次审计（ShiftAuditModal）
+  "Auditoría del turno": { zh: "班次审计", en: "Shift audit" },
+  "Registrado": { zh: "签账", en: "Booked" },
+  "Recalculado": { zh: "重算", en: "Recomputed" },
+  "Contado": { zh: "实盘", en: "Counted" },
+  "Canales": { zh: "收款渠道", en: "Channels" },
+  "Dif. registro/recalculo": { zh: "差（重算−签账）", en: "Gap (recomputed − booked)" },
+  "Atribución de documentos": { zh: "单据归属", en: "Document attribution" },
+  "En este turno": { zh: "挂在本班", en: "In this shift" },
+  "Sin turno (por horario)": { zh: "未挂班次（按时间窗）", en: "No shift (time window)" },
+  "Después del cierre": { zh: "关账之后", en: "After close" },
+  "Otro turno": { zh: "其它班次", en: "Other shift" },
+  "Hallazgos": { zh: "检查项", en: "Findings" },
+  "Sin hallazgos": { zh: "没有发现异常", en: "No findings" },
+  "Documentos después del cierre": { zh: "关账之后的单据", en: "Documents after close" },
+  "Solo lectura: la auditoría no modifica el turno": { zh: "只读：审计不会改动班次数据", en: "Read-only: the audit does not modify the shift" },
+  "El canal {canal} no cuadra: registrado {registrado}, recalculado {recalculado}": {
+    zh: "渠道 {canal} 对不上：签账 {registrado}，重算 {recalculado}",
+    en: "Channel {canal} does not add up: booked {registrado}, recomputed {recalculado}",
+  },
+  "{n} documento(s) de {tipo} por {monto} siguen colgados de este turno pero quedaron después del cierre": {
+    zh: "{tipo} 有 {n} 笔、共 {monto} 仍挂在本次班次上，但发生在关账之后",
+    en: "{n} {tipo} document(s) worth {monto} still belong to this shift but happened after the close",
+  },
+  "{n} documento(s) de {tipo} sin turno, contados solo por horario ({monto})": {
+    zh: "{tipo} 有 {n} 笔未挂班次，仅按时间窗计入（{monto}）",
+    en: "{n} {tipo} document(s) without a shift, counted only by time window ({monto})",
+  },
+  "Los ingresos registrados ({registrado}) no coinciden con el recálculo ({recalculado})": {
+    zh: "签账收入 {registrado} 与重算 {recalculado} 不一致",
+    en: "Booked revenue ({registrado}) does not match the recomputation ({recalculado})",
+  },
+  "El turno está en cierre (CLOSING); espere o revise el bloqueo": {
+    zh: "该班次正在关账（CLOSING），请等待或检查是否卡住",
+    en: "The shift is closing (CLOSING); wait or check for a stuck lock",
+  },
+  "El fondo de apertura sigue pendiente": {
+    zh: "开班备用金仍未登记",
+    en: "The opening float is still pending",
+  },
 });
