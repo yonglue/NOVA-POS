@@ -1,0 +1,153 @@
+{
+  "started": "2026-12-05T04:14:23.412Z",
+  "base": "http://127.0.0.1:5173",
+  "results": [
+    {
+      "name": "登录并进入默认主页",
+      "status": "PASS",
+      "detail": "admin 登录成功，侧边栏出现；全权限默认落 Resumen",
+      "shot": null
+    },
+    {
+      "name": "页面 dashboard",
+      "status": "PASS",
+      "detail": "title=Resumen；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-dashboard.png"
+    },
+    {
+      "name": "页面 financial",
+      "status": "PASS",
+      "detail": "title=Finanzas；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-financial.png"
+    },
+    {
+      "name": "页面 expenses",
+      "status": "PASS",
+      "detail": "title=Gastos；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-expenses.png"
+    },
+    {
+      "name": "页面 payroll",
+      "status": "PASS",
+      "detail": "title=Nómina；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-payroll.png"
+    },
+    {
+      "name": "页面 reports",
+      "status": "PASS",
+      "detail": "title=Reportes；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-reports.png"
+    },
+    {
+      "name": "页面 parts",
+      "status": "PASS",
+      "detail": "title=Inventario；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-parts.png"
+    },
+    {
+      "name": "页面 procurement",
+      "status": "PASS",
+      "detail": "title=Compras；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-procurement.png"
+    },
+    {
+      "name": "页面 clients",
+      "status": "PASS",
+      "detail": "title=Clientes；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-clients.png"
+    },
+    {
+      "name": "页面 quotations",
+      "status": "PASS",
+      "detail": "title=Cotizaciones；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-quotations.png"
+    },
+    {
+      "name": "页面 cash_register",
+      "status": "PASS",
+      "detail": "title=Cierre de caja；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-cash_register.png"
+    },
+    {
+      "name": "页面 audit_logs",
+      "status": "PASS",
+      "detail": "title=Auditoría；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-audit_logs.png"
+    },
+    {
+      "name": "页面 backup",
+      "status": "PASS",
+      "detail": "title=Sistema；内容命中",
+      "shot": "/tmp/tos-ui-smoke/10-backup.png"
+    },
+    {
+      "name": "Sistema › Empresa",
+      "status": "PASS",
+      "detail": "内容命中 Empresa",
+      "shot": "/tmp/tos-ui-smoke/20-sistema-empresa.png"
+    },
+    {
+      "name": "Sistema › Tasas BCV",
+      "status": "PASS",
+      "detail": "内容命中 Tasas BCV",
+      "shot": "/tmp/tos-ui-smoke/21-sistema-tasas.png"
+    },
+    {
+      "name": "Sistema › Usuarios",
+      "status": "PASS",
+      "detail": "内容命中 Usuarios",
+      "shot": "/tmp/tos-ui-smoke/22-sistema-usuarios.png"
+    },
+    {
+      "name": "Sistema › Respaldos",
+      "status": "PASS",
+      "detail": "内容命中 Respaldos",
+      "shot": "/tmp/tos-ui-smoke/23-sistema-respaldos.png"
+    },
+    {
+      "name": "Sistema › Exportación",
+      "status": "PASS",
+      "detail": "内容命中 Exportación",
+      "shot": "/tmp/tos-ui-smoke/24-sistema-exportacion.png"
+    },
+    {
+      "name": "Sistema › Terminal fiscal",
+      "status": "PASS",
+      "detail": "内容命中 Terminal fiscal",
+      "shot": "/tmp/tos-ui-smoke/25-sistema-terminal.png"
+    },
+    {
+      "name": "页面 pos",
+      "status": "PASS",
+      "detail": "整屏渲染；命中 Detal",
+      "shot": "/tmp/tos-ui-smoke/30-pos.png"
+    },
+    {
+      "name": "页面 fiscal",
+      "status": "PASS",
+      "detail": "整屏渲染；命中 Facturación",
+      "shot": "/tmp/tos-ui-smoke/31-fiscal.png"
+    },
+    {
+      "name": "浏览器 Console 错误",
+      "status": "PASS",
+      "detail": "无业务相关 console error",
+      "shot": null
+    },
+    {
+      "name": "未捕获页面异常",
+      "status": "PASS",
+      "detail": "无 pageerror",
+      "shot": null
+    },
+    {
+      "name": "API 5xx",
+      "status": "PASS",
+      "detail": "页面操作期间无 5xx",
+      "shot": null
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "apiErrors": []
+}

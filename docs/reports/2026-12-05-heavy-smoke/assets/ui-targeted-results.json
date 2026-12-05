@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Usuarios 账号详情抽屉",
+    "status": "PASS",
+    "detail": "点击账号行后右侧抽屉打开",
+    "shot": "/tmp/tos-ui-smoke/26-users-drawer.png"
+  },
+  {
+    "name": "Empresa 企业邮箱字段",
+    "status": "PASS",
+    "detail": "Correo de la empresa 可见",
+    "shot": null
+  },
+  {
+    "name": "Respaldos 数据库压缩文案",
+    "status": "PASS",
+    "detail": "出现 Compactación",
+    "shot": "/tmp/tos-ui-smoke/27-respaldos-compactacion.png"
+  },
+  {
+    "name": "Caja del día 含 Biopago 渠道",
+    "status": "PASS",
+    "detail": "Biopago 可见",
+    "shot": "/tmp/tos-ui-smoke/28-caja-biopago.png"
+  },
+  {
+    "name": "POS 含 F2 快捷键",
+    "status": "PASS",
+    "detail": "F2 提示可见",
+    "shot": null
+  },
+  {
+    "name": "POS 扫码加购",
+    "status": "PASS",
+    "detail": "商品已加入购物车",
+    "shot": null
+  },
+  {
+    "name": "POS 付款面板含 Biopago",
+    "status": "PASS",
+    "detail": "Biopago 可见",
+    "shot": "/tmp/tos-ui-smoke/29-pos-biopago.png"
+  },
+  {
+    "name": "Facturación 客户与正单界面",
+    "status": "PASS",
+    "detail": "Facturación + Cliente 可见",
+    "shot": "/tmp/tos-ui-smoke/32-fiscal-client.png"
+  },
+  {
+    "name": "关键 UI 页面无 JS 异常",
+    "status": "PASS",
+    "detail": "无",
+    "shot": null
+  }
+]

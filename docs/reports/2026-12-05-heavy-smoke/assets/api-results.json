@@ -1,0 +1,377 @@
+{
+  "started": "2026-12-05T00:11:16",
+  "finished": "2026-12-05T00:11:18",
+  "tag": "1205001116",
+  "base": "http://127.0.0.1:8000",
+  "today": "2026-12-05",
+  "results": [
+    {
+      "name": "健康检查 /api/health",
+      "status": "PASS",
+      "seconds": 0.05,
+      "detail": "{\"message\": \"TOS ERP API is running\", \"version\": \"4.11.2\"}"
+    },
+    {
+      "name": "管理员登录与会话",
+      "status": "PASS",
+      "seconds": 0.0,
+      "detail": "role=super_admin permissions=['*']"
+    },
+    {
+      "name": "员工列表与种子账号",
+      "status": "PASS",
+      "seconds": 0.01,
+      "detail": "staff=3"
+    },
+    {
+      "name": "创建全权限 manager 并登录",
+      "status": "PASS",
+      "seconds": 0.06,
+      "detail": "user=smoke_mgr_1205001116 perms=['*']"
+    },
+    {
+      "name": "创建受限收银员并验证权限拒绝",
+      "status": "PASS",
+      "seconds": 0.08,
+      "detail": "user=smoke_cash_1205001116 403 staff=403 settings=403"
+    },
+    {
+      "name": "Sistema 企业设置保存与回读",
+      "status": "PASS",
+      "seconds": 0.01,
+      "detail": "company=TOS ERP SMOKE 1205001116 C.A. fiscal=True"
+    },
+    {
+      "name": "BCV 每日锁定与历史",
+      "status": "PASS",
+      "seconds": 0.01,
+      "detail": "rate=300 today_rows=1"
+    },
+    {
+      "name": "分类与单位 CRUD",
+      "status": "PASS",
+      "seconds": 0.03,
+      "detail": "categories=12 units=3 new_cat=13 new_unit=4"
+    },
+    {
+      "name": "创建库存商品与销售商品",
+      "status": "PASS",
+      "seconds": 0.08,
+      "detail": "inventory_part=601 sale_part=602 total_parts=564"
+    },
+    {
+      "name": "商品编辑、入库、手工/批量出入库、盘点、批量调价",
+      "status": "PASS",
+      "seconds": 0.16,
+      "detail": "stock=150 price=13.12 tx_rows=5"
+    },
+    {
+      "name": "供应商、采购单、分次收货、采购 PDF、凭证上传与付款核销",
+      "status": "PASS",
+      "seconds": 0.12,
+      "detail": "supplier=26 po=151 debt_after=0 payments=3"
+    },
+    {
+      "name": "开班并设置期初备用金",
+      "status": "PASS",
+      "seconds": 0.02,
+      "detail": "shift_id=312 expected={'cashUsd': 200.0, 'cashBs': 0.0, 'cardPos': 0.0, 'biopago': 0.0, 'pagoMovil': 0.0, 'transfer': 0.0, 'zelle': 0.0, 'usdt': 0.0, 'other': 0.0, 'transferBs': 0.0}"
+    },
+    {
+      "name": "客户建档、列表与选客查询",
+      "status": "PASS",
+      "seconds": 0.02,
+      "detail": "credit_client=81 retail_client=82 total=82"
+    },
+    {
+      "name": "POS Detal 现金、Biopago 空参考号、Mayor 赊账",
+      "status": "PASS",
+      "seconds": 0.06,
+      "detail": "cash=4501 biopago=4502 credit=4503 listed=200"
+    },
+    {
+      "name": "税控正单强制建档客户（反向用例）",
+      "status": "PASS",
+      "seconds": 0.0,
+      "detail": "无建档客户税控单被 400 CLIENT_REQUIRED_FOR_FISCAL 拦截"
+    },
+    {
+      "name": "税控 MOCK 成功、失败重试、超时 UNKNOWN 人工回填",
+      "status": "PASS",
+      "seconds": 0.11,
+      "detail": "success_order=4504 failed_retry=4505 unknown_manual=4506 terminals=1 docs=2"
+    },
+    {
+      "name": "全店共享挂单池 Detal/Mayor/Facturación + 删除",
+      "status": "PASS",
+      "seconds": 0.02,
+      "detail": "created=[16, 17, 18] shared_total=18 channels=['detal', 'fiscal', 'mayor'] deleted=18"
+    },
+    {
+      "name": "POS Biopago 整单退款",
+      "status": "PASS",
+      "seconds": 0.01,
+      "detail": "refunded order=4502 amount=None"
+    },
+    {
+      "name": "客户混合回款（Biopago+现金）、对账单 PDF、账龄",
+      "status": "PASS",
+      "seconds": 0.09,
+      "detail": "repaid=27.0 biopago_usd=12.0 cash_usd=15.0 debt=0 aging_keys=['as_of', 'current', 'overdue_1_30', 'overdue_31_60', 'overdue_60_plus']"
+    },
+    {
+      "name": "日常开支新增、修改、删除、月度列表",
+      "status": "PASS",
+      "seconds": 0.03,
+      "detail": "created=250,251 kept=251 deleted=250 listed=5"
+    },
+    {
+      "name": "报价单生成、PDF、历史列表、转订单",
+      "status": "PASS",
+      "seconds": 0.03,
+      "detail": "quotation=QT-20261205-0259 record=181 pdf_bytes=12365 converted_to=4501"
+    },
+    {
+      "name": "工资档案批量补银行账户（10 人）",
+      "status": "PASS",
+      "seconds": 0.06,
+      "detail": "profiles=12 updated_bank=10"
+    },
+    {
+      "name": "工资预支登记与列表",
+      "status": "PASS",
+      "seconds": 0.01,
+      "detail": "advance=1 employee=1 amount=VES 20"
+    },
+    {
+      "name": "工资 prestaciones 季度计提与台账",
+      "status": "PASS",
+      "seconds": 0.03,
+      "detail": "created=10 ledger=10"
+    },
+    {
+      "name": "工资期间创建与逐人明细生成",
+      "status": "PASS",
+      "seconds": 0.17,
+      "detail": "period=1 mode=VE_LEGAL items=10 total=360.0"
+    },
+    {
+      "name": "工资明细编辑：LOTTT 门禁 + LEGACY 奖金/扣款",
+      "status": "PASS",
+      "seconds": 0.1,
+      "detail": "legal_edit_blocked=400 legacy_period=2 item=11 bonus=5 manual_deductions=2"
+    },
+    {
+      "name": "工资期间审批与成本过账",
+      "status": "PASS",
+      "seconds": 0.03,
+      "detail": "period=1 status=APPROVED cost=POSTED"
+    },
+    {
+      "name": "工资银行 TXT、A4/80mm 工资单、期间 PDF、导出历史",
+      "status": "PASS",
+      "seconds": 0.05,
+      "detail": "bank_txt=1236B payslip=13496B payslip80=11963B period_pdf=15511B exports=1"
+    },
+    {
+      "name": "工资逐人转账付款并自动关期",
+      "status": "PASS",
+      "seconds": 0.18,
+      "detail": "paid_legs=15 period_status=PAID"
+    },
+    {
+      "name": "关班实盘、零差异、班次汇总与流水 PDF",
+      "status": "PASS",
+      "seconds": 0.05,
+      "detail": "shift=312 expected={'cashUsd': 230.0, 'cashBs': 0.0, 'cardPos': 0.0, 'biopago': 15600.0, 'pagoMovil': 0.0, 'transfer': 0.0, 'zelle': 0.0, 'usdt': 0.0, 'other': 0.0, 'transferBs': 0.0} difference=0.0 flow_pdf=14243B"
+    },
+    {
+      "name": "日关账 ACTA 生成与 PDF",
+      "status": "PASS",
+      "seconds": 0.02,
+      "detail": "shifts=1 revenue=87.0 diff=0.0 pdf=12982B"
+    },
+    {
+      "name": "Dashboard、财务/销售/日结/报表中心与 CSV/XLSX 导出",
+      "status": "PASS",
+      "seconds": 0.24,
+      "detail": "endpoints={'dashboard': 698, 'collections': 3966, 'financial': 582, 'sales': 117422, 'summary': 845, 'trend': 598, 'daily': 861, 'available': 534, 'center_daily': 1069} export_bytes={'parts_csv': 85103, 'clients_xlsx': 12592, 'financial_xlsx': 8872}"
+    },
+    {
+      "name": "审计日志查询",
+      "status": "PASS",
+      "seconds": 0.01,
+      "detail": "audit_rows=100"
+    },
+    {
+      "name": "备份状态、手动备份、列表与下载",
+      "status": "PASS",
+      "seconds": 0.5,
+      "detail": "file=backup_20261205_001118.zip.enc size_mb=10.23 downloaded=10721725B"
+    },
+    {
+      "name": "数据库压缩 VACUUM（不删除业务数据）",
+      "status": "PASS",
+      "seconds": 0.06,
+      "detail": "Compactación completada. No se eliminaron ventas, clientes ni inventario."
+    },
+    {
+      "name": "最终数据库表计数",
+      "status": "PASS",
+      "seconds": 0.15,
+      "detail": "{\"products\": 602, \"suppliers\": 26, \"client\": 82, \"orders\": 4506, \"order_items\": 10855, \"inventorytransaction\": 13546, \"purchase_orders\": 151, \"cashregistersession\": 312, \"clientpaymentrecord\": 302, \"client_payment_allocations\": 599, \"expenses\": 250, \"quotationrecord\": 181, \"held_orders\": 17, \"fiscal_document\": 3, \"fiscal_terminal\": 1, \"payroll_period\": 2, \"payroll_item\": 20, \"payroll_payment\": 15, \"payroll_advance\": 1, \"auditlog\": 1324, \"staffuser\": 5, \"daily_exchange_rate\": 1}"
+    }
+  ],
+  "findings": [
+    {
+      "title": "PUT /api/units/{id} 返回空对象",
+      "detail": "unit=4 response={}；改为回读列表确认更新"
+    }
+  ],
+  "context": {
+    "manager_username": "smoke_mgr_1205001116",
+    "cashier_username": "smoke_cash_1205001116",
+    "part_inv_id": 601,
+    "part_sale_id": 602,
+    "supplier_id": 26,
+    "po_id": 151,
+    "client_id": 81,
+    "client2_id": 82,
+    "shift_id": 312,
+    "cash_order": {
+      "status": "success",
+      "order_no": "TK-1447-4118",
+      "order_id": 4501,
+      "total_usd": 20.0,
+      "total_bs": 6000.0,
+      "bcv_rate": 300.0,
+      "gross_amount_usd": 20.0,
+      "discount_amount_usd": 0.0,
+      "client_discount_percent": 0.0,
+      "has_manual_price": false,
+      "manual_price_approved_by": null,
+      "manual_price_reason": null,
+      "base_amount_usd": 17.24,
+      "tax_amount_usd": 2.76,
+      "igtf_amount_usd": 0.0,
+      "paid_amount_usd": 20.0,
+      "tendered_usd": 20.0,
+      "change_usd": 0.0,
+      "payment_status": "PAID",
+      "sale_mode": "detal",
+      "document_kind": "INTERNAL_SALE",
+      "billing_status": "NOT_REQUIRED",
+      "due_date": null,
+      "payment_terms": 0,
+      "client_debt_after": 0.0,
+      "delivery_date": null,
+      "delivery_address": null,
+      "client_ref": null,
+      "client_rif": "V-12345678",
+      "shift_id": 312,
+      "shift_opened_automatically": false,
+      "shift_opening_float_pending": false
+    },
+    "bio_order": {
+      "status": "success",
+      "order_no": "TK-4754-6647",
+      "order_id": 4502,
+      "total_usd": 10.0,
+      "total_bs": 3000.0,
+      "bcv_rate": 300.0,
+      "gross_amount_usd": 10.0,
+      "discount_amount_usd": 0.0,
+      "client_discount_percent": 0.0,
+      "has_manual_price": false,
+      "manual_price_approved_by": null,
+      "manual_price_reason": null,
+      "base_amount_usd": 8.62,
+      "tax_amount_usd": 1.38,
+      "igtf_amount_usd": 0.0,
+      "paid_amount_usd": 10.0,
+      "tendered_usd": 10.0,
+      "change_usd": 0.0,
+      "payment_status": "PAID",
+      "sale_mode": "detal",
+      "document_kind": "INTERNAL_SALE",
+      "billing_status": "NOT_REQUIRED",
+      "due_date": null,
+      "payment_terms": 0,
+      "client_debt_after": 0.0,
+      "delivery_date": null,
+      "delivery_address": null,
+      "client_ref": null,
+      "client_rif": "V-12345678",
+      "shift_id": 312,
+      "shift_opened_automatically": false,
+      "shift_opening_float_pending": false
+    },
+    "credit_order": {
+      "status": "success",
+      "order_no": "MY-6356-5186",
+      "order_id": 4503,
+      "total_usd": 27.0,
+      "total_bs": 8100.0,
+      "bcv_rate": 300.0,
+      "gross_amount_usd": 27.0,
+      "discount_amount_usd": 0.0,
+      "client_discount_percent": 0.0,
+      "has_manual_price": false,
+      "manual_price_approved_by": null,
+      "manual_price_reason": null,
+      "base_amount_usd": 23.28,
+      "tax_amount_usd": 3.72,
+      "igtf_amount_usd": 0.0,
+      "paid_amount_usd": 0.0,
+      "tendered_usd": 0.0,
+      "change_usd": 0.0,
+      "payment_status": "UNPAID",
+      "sale_mode": "mayor",
+      "document_kind": "INTERNAL_SALE",
+      "billing_status": "NOT_REQUIRED",
+      "due_date": "2027-01-04",
+      "payment_terms": 30,
+      "client_debt_after": 27.0,
+      "delivery_date": null,
+      "delivery_address": null,
+      "client_ref": null,
+      "client_rif": "J-40777888-9",
+      "shift_id": 312,
+      "shift_opened_automatically": false,
+      "shift_opening_float_pending": false
+    },
+    "fiscal_ids": {
+      "issued_order": 4504,
+      "issued_doc": 1,
+      "retried_doc": 2,
+      "manual_doc": 3
+    },
+    "period_id": 1,
+    "payroll_mode": "VE_LEGAL",
+    "db_counts": {
+      "products": 602,
+      "suppliers": 26,
+      "client": 82,
+      "orders": 4506,
+      "order_items": 10855,
+      "inventorytransaction": 13546,
+      "purchase_orders": 151,
+      "cashregistersession": 312,
+      "clientpaymentrecord": 302,
+      "client_payment_allocations": 599,
+      "expenses": 250,
+      "quotationrecord": 181,
+      "held_orders": 17,
+      "fiscal_document": 3,
+      "fiscal_terminal": 1,
+      "payroll_period": 2,
+      "payroll_item": 20,
+      "payroll_payment": 15,
+      "payroll_advance": 1,
+      "auditlog": 1324,
+      "staffuser": 5,
+      "daily_exchange_rate": 1
+    },
+    "backup_file": "backup_20261205_001118.zip.enc"
+  }
+}
