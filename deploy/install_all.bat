@@ -258,9 +258,20 @@ REM ---------- Clear superuser password (security) ----------
 set "PGPASSWORD="
 set "PG_SUPER_PWD="
 
-REM ---------- Force first-run Setup ----------
+REM ---------- First-run Setup only on a fresh install ----------
+set "ADMIN_COUNT=0"
+call "%CRED_FILE%"
+for /f "delims=" %%c in ('"%PG_BIN%\psql.exe" -h %PGHOST% -p %PGPORT% -U %PGUSER% -d %PGDATABASE% -tAc "select count(*) from adminuser" 2^>nul') do set "ADMIN_COUNT=%%c"
+if not defined ADMIN_COUNT set "ADMIN_COUNT=0"
+set "PGPASSWORD="
 if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
-type nul > "%INSTALL_DIR%\instance\setup_required"
+if "!ADMIN_COUNT!"=="0" (
+    type nul > "%INSTALL_DIR%\instance\setup_required"
+    echo [OK] Fresh install: customer sets the account on first launch
+) else (
+    del /q "%INSTALL_DIR%\instance\setup_required" 2>nul
+    echo [OK] Existing accounts found: keep normal login (no Setup)
+)
 
 REM ---------- Install service ----------
 echo.

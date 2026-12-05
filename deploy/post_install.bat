@@ -118,6 +118,10 @@ if errorlevel 1 (
     if defined PGPASS_FILE del /q "!PGPASS_FILE!" >nul 2>&1
     exit /b 1
 )
+REM Existing accounts mean this is an upgrade: do NOT force Setup again.
+set "ADMIN_COUNT="
+for /f "delims=" %%c in ('"%PG_BIN%\psql.exe" -h %PGHOST% -p %PGPORT% -U %PGUSER% -d %PGDATABASE% -tAc "select count(*) from adminuser" 2^>nul') do set "ADMIN_COUNT=%%c"
+if not defined ADMIN_COUNT set "ADMIN_COUNT=0"
 set "PGPASSWORD="
 
 REM Tighten file permissions.
@@ -158,10 +162,15 @@ if exist "%INSTALL_DIR%\deploy\backup_daily.bat" (
     schtasks /Create /TN "TOS-ERP-Backup" /TR "\"%INSTALL_DIR%\deploy\backup_daily.bat\"" /SC DAILY /ST 03:00 /RL HIGHEST /F >nul 2>&1
 )
 
-REM ---------- Force first-run Setup on the customer machine ----------
+REM ---------- First-run Setup only on a fresh install ----------
 if not exist "%INSTALL_DIR%\instance" mkdir "%INSTALL_DIR%\instance"
-type nul > "%INSTALL_DIR%\instance\setup_required"
->> "%LOG_FILE%" echo [INFO] setup_required marker written
+if "!ADMIN_COUNT!"=="0" (
+    type nul > "%INSTALL_DIR%\instance\setup_required"
+    >> "%LOG_FILE%" echo [INFO] fresh install: setup_required marker written
+) else (
+    del /q "%INSTALL_DIR%\instance\setup_required" 2>nul
+    >> "%LOG_FILE%" echo [INFO] existing accounts (!ADMIN_COUNT!): normal login, no Setup
+)
 
 echo [INFO] Starting service...
 "%NSSM%" start "%SERVICE_NAME%" >nul 2>&1

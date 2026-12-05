@@ -34,6 +34,8 @@
 | `DATA_TOOLS.md` | `status`、`clear`、`seed` 的命令、规模与安全边界 |
 | `OPERATIONS.md` | 打包、装机、License、备份、服务运维 |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
+| `MANUAL_INSTALADOR.md` | 给自己：打包、装机、首装、救场、升级、清库（一页） |
+| `MANUAL_CLIENTE.md` | 给客户（西语）：第一次打开、日常登录、superadmin.txt、备份、故障 |
 | `LOG.md` | 版本与变更流水（只追加） |
 | `AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 六批审计 39 项修复清单、未验证项、上线前动作 |
 | `FRONTEND_SMOKE_2026-12-06.md` | 装机当天 5 分钟前端冒烟清单（W1/W2/W3/W5，含不过怎么办） |
