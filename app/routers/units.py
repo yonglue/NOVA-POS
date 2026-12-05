@@ -30,6 +30,7 @@ def update_unit(unit_id: int, payload: UnitPayload, session: Session = Depends(g
     u.name = payload.name
     session.add(u)
     session.commit()
+    session.refresh(u)
     return u
 
 @router.delete("/api/units/{unit_id}", dependencies=[Depends(RequirePermission("parts:manage"))])
