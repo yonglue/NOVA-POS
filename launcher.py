@@ -1,4 +1,4 @@
-"""TOS ERP - 自包含桌面窗口入口。
+"""NOVA POS - 自包含桌面窗口入口。
 
 - 启动 uvicorn 到 daemon 线程
 - 等待 8000 就绪
@@ -15,6 +15,9 @@ import logging
 import threading
 import time
 from pathlib import Path
+
+from desktop_lock import build_js as _build_lock_js
+from desktop_lock import load_config as _load_lock_config
 
 
 def _get_base_dir() -> Path:
@@ -71,7 +74,7 @@ def _show_error(msg: str):
     if sys.platform == "win32":
         try:
             import ctypes
-            ctypes.windll.user32.MessageBoxW(0, msg, "TOS ERP - Error", 0x10)
+            ctypes.windll.user32.MessageBoxW(0, msg, "NOVA POS - Error", 0x10)
             return
         except Exception:
             pass
@@ -99,7 +102,7 @@ def _bootstrap(service_mode: bool):
     logger = logging.getLogger("tos.launcher")
     logger.info("=" * 60)
     logger.info(
-        "TOS ERP 启动 (mode=%s, frozen=%s, base=%s)",
+        "NOVA POS 启动 (mode=%s, frozen=%s, base=%s)",
         "service" if service_mode else "desktop",
         getattr(sys, "frozen", False),
         base_dir,
@@ -142,12 +145,31 @@ def main():
 
     logger.info("后端就绪，正在打开窗口...")
     import webview
-    webview.create_window(
-        "TOS ERP - Punto de Venta",
+
+    lock = _load_lock_config(_base_dir)
+    if lock.get("block_devtools"):
+        # pywebview 5.x：devtools 与远程调试端口都在这个全局设置里
+        webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
+        webview.settings["REMOTE_DEBUGGING_PORT"] = None
+
+    window = webview.create_window(
+        "NOVA POS - Punto de Venta",
         f"http://{HOST}:{PORT}",
         width=1440, height=900, min_size=(1024, 700), resizable=True,
     )
-    webview.start()
+
+    lock_js = _build_lock_js(lock)
+    if lock_js:
+        def _apply_lock():
+            try:
+                window.evaluate_js(lock_js)
+                logger.info("桌面锁定脚本已注入")
+            except Exception as exc:
+                logger.warning("桌面锁定脚本注入失败: %s", exc)
+
+        window.events.loaded += _apply_lock
+
+    webview.start(debug=False)
     logger.info("窗口已关闭，退出")
     os._exit(0)
 
