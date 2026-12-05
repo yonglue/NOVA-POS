@@ -14,8 +14,11 @@
     </div>
 
     <!-- ==================== EMPRESA ==================== -->
-    <div v-if="activeTab === 'empresa'" class="space-y-6">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
+    <div
+      v-if="activeTab === 'empresa'"
+      class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
+    >
+      <div class="min-w-0 bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-warning/10 text-warning flex items-center justify-center font-bold text-lg shadow-sm">
             <Building2 :size="20" />
@@ -44,6 +47,11 @@
             <input v-model="settings.issuer_phone" type="text" placeholder="+58 412-0000000" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
           </div>
           <div class="md:col-span-6">
+            <label class="block text-xs font-bold text-muted mb-1.5">{{ $tv("Correo de la empresa") }}</label>
+            <input v-model="settings.email" type="email" placeholder="ventas@empresa.com" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent font-mono transition-colors" />
+            <p class="mt-1 text-[11px] text-muted">{{ $tv("Se usa como correo de contacto en documentos y respaldos.") }}</p>
+          </div>
+          <div class="md:col-span-6">
             <label class="block text-xs font-bold text-muted mb-1.5">{{ tExt.labelAddress }}</label>
             <input v-model="settings.address" type="text" class="w-full bg-surface-raised border border-line rounded-xl px-4 py-2.5 text-sm outline-none focus:border-accent transition-colors" />
           </div>
@@ -52,17 +60,9 @@
         <div class="border-t border-line pt-5 space-y-4">
           <div>
             <h4 class="text-sm font-black text-primary">{{ $tv("Seguridad operativa") }}</h4>
-            <p class="mt-1 text-xs text-muted">{{ $tv("Estos límites se aplican a devoluciones y recepciones de compra.") }}</p>
+            <p class="mt-1 text-xs text-muted">{{ $tv("Estos límites controlan las alertas de precio al recibir compras.") }}</p>
           </div>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Límite de devolución (USD)") }}</label>
-              <input v-model.number="settings.refund_approval_amount_usd" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
-            </div>
-            <div>
-              <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Devolución: % mínimo de la orden") }}</label>
-              <input v-model.number="settings.refund_approval_ratio_pct" type="number" min="0" max="100" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
-            </div>
             <div>
               <label class="mb-1.5 block text-xs font-bold text-muted">{{ $tv("Alerta de precio de compra (%)") }}</label>
               <input v-model.number="settings.purchase_price_alert_pct" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
@@ -72,6 +72,9 @@
               <input v-model.number="settings.purchase_price_admin_pct" type="number" min="0" step="1" class="w-full rounded-xl border border-line bg-surface-raised px-4 py-2.5 font-mono text-sm outline-none transition-colors focus:border-accent" />
             </div>
           </div>
+          <p class="text-[11px] leading-relaxed text-muted">
+            {{ $tv("Las devoluciones no usan estos límites: toda devolución requiere autorización de un administrador.") }}
+          </p>
         </div>
 
         <div class="flex justify-end pt-4 border-t border-line">
@@ -80,6 +83,28 @@
           </AppButton>
         </div>
       </div>
+
+      <aside class="min-w-0 space-y-4">
+        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
+          <h3 class="text-base font-bold text-primary">{{ $tv("Guía rápida") }}</h3>
+          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Complete la razón social y el RIF tal como aparecen en el registro fiscal.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Ajuste las alertas de precio de compra; las devoluciones siempre piden autorización admin.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Guarde los cambios para aplicarlos en las próximas facturas y tickets.") }}</span></li>
+          </ol>
+        </div>
+        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+          <p class="font-bold text-primary">{{ $tv("Dónde se usa") }}</p>
+          <ul class="mt-2 space-y-2">
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La razón social y el RIF salen en la factura fiscal.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("El correo de la empresa se usa como contacto en documentos y respaldos.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Las alertas de precio se validan al recibir mercancía.") }}</span></li>
+          </ul>
+        </div>
+        <div class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs leading-relaxed text-warning">
+          {{ $tv("Cambiar estos datos no altera las facturas ya emitidas; solo aplica a documentos nuevos.") }}
+        </div>
+      </aside>
     </div>
 
     <!-- ==================== USUARIOS ==================== -->
@@ -88,125 +113,170 @@
     </div>
 
     <!-- ==================== TASAS BCV ==================== -->
-    <div v-if="activeTab === 'tasas'" class="space-y-6">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
-        <div class="flex items-center gap-3 border-b border-line pb-4">
-          <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
-            <TrendingUp :size="20" />
-          </div>
-          <div>
-            <h3 class="font-bold text-primary text-base">{{ $tv("Configuración de Tasa") }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ $tv('Gestione la tasa de cambio local.') }}</p>
-          </div>
-        </div>
-
-        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
-          <div class="bg-accent/5 p-5 rounded-xl border border-accent/20 flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between mb-3">
-                <label class="block text-sm font-black text-primary">{{ tExt.rateTitle }}</label>
-                <span class="bg-accent/10 text-accent px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-wider uppercase">{{ tExt.offlineMode }}</span>
-              </div>
-              <p class="text-xs text-secondary mb-4 leading-relaxed">{{ tExt.rateDesc }}</p>
-              <div class="flex items-center gap-3">
-                <div class="relative flex-1">
-                  <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-muted">{{ $tv('Bs.') }}</span>
-                  <input v-model.number="rateInput" type="number" step="0.0001" :disabled="!canManageRate" class="w-full bg-surface border border-line rounded-xl pl-12 pr-4 py-4 text-2xl outline-none focus:border-accent font-black font-mono text-primary transition-colors disabled:opacity-60 disabled:cursor-not-allowed" />
-                </div>
-                <div class="text-xs font-bold text-muted whitespace-nowrap">/ 1 USD</div>
-              </div>
-              <div class="mt-4 grid grid-cols-2 gap-3">
-                <div class="rounded-lg border border-line bg-surface px-4 py-3">
-                  <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Fuente") }}</p>
-                  <p class="mt-1 text-sm font-black text-primary">{{ rateSourceLabel }}</p>
-                </div>
-                <div class="rounded-lg border border-line bg-surface px-4 py-3">
-                  <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Última actualización") }}</p>
-                  <p class="mt-1 text-sm font-black text-primary">{{ rateUpdatedLabel }}</p>
-                </div>
-              </div>
+    <div
+      v-if="activeTab === 'tasas'"
+      class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
+    >
+      <div class="min-w-0 space-y-4">
+        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
+          <div class="flex items-start gap-3 border-b border-line pb-4">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent">
+              <TrendingUp :size="20" />
             </div>
-
-            <div class="flex gap-2 mt-5 pt-4 border-t border-line">
-              <AppButton v-if="canManageRate" variant="primary" size="md" class="flex-1" :icon="Save" write-action @click="saveRate">
-                {{ tExt.btnSaveRate }}
-              </AppButton>
-              <AppButton
-                v-if="canManageRate"
-                variant="secondary"
-                size="md"
-                :loading="isFetchingRate"
-                :icon="RefreshCw"
-                @click="autoFetchRate"
-              >
-                {{ isFetchingRate ? tExt.fetching : tExt.btnFetchOnline }}
-              </AppButton>
+            <div class="min-w-0">
+              <h3 class="text-base font-bold text-primary">{{ $tv("Configuración de Tasa") }}</h3>
+              <p class="mt-0.5 text-xs text-muted">{{ $tv('Gestione la tasa de cambio local.') }}</p>
             </div>
+            <span
+              class="ml-auto shrink-0 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider"
+              :class="rateMeta.locked ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
+            >
+              {{ rateMeta.locked ? $tv("Bloqueada hoy") : $tv("Sin bloqueo") }}
+            </span>
           </div>
 
-          <div class="space-y-4">
-            <div class="rounded-xl border border-line bg-surface-raised p-5">
-              <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Tasa vigente") }}</p>
-              <p class="mt-1 font-mono text-3xl font-black text-primary">{{ formattedRate }}</p>
-              <p class="text-xs font-bold text-muted">Bs / USD</p>
-              <div class="mt-4 flex items-center gap-2">
-                <span class="rounded-md px-2 py-1 text-[10px] font-black uppercase" :class="rateMeta.stale ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'">
-                  {{ rateMeta.stale ? $tv("Desactualizada") : $tv("Actualizada") }}
-                </span>
-                <span class="text-[11px] font-bold text-muted">{{ rateSourceLabel }}</span>
-              </div>
-            </div>
-
-            <!-- Paralelo：每日手填一条，收款面板的第三个快捷值 -->
-            <div class="rounded-xl border border-line bg-surface-raised p-5">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Tasa Paralelo (hoy)") }}</p>
-                <span class="rounded-md px-2 py-1 text-[10px] font-black uppercase" :class="paraleloToday ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'">
-                  {{ paraleloToday ? $tv("Hoy") : $tv("Sin tasa hoy") }}
-                </span>
-              </div>
-              <p class="mt-1 font-mono text-3xl font-black text-primary">{{ formattedParalelo }}</p>
-              <p class="text-xs font-bold text-muted">Bs / USD</p>
-              <p v-if="paraleloMeta.operator" class="mt-2 text-[11px] font-bold text-muted">
-                {{ paraleloMeta.operator }} · {{ paraleloMeta.date }}
-              </p>
-              <div class="mt-3 flex items-center gap-2">
+          <div class="mt-5">
+            <label class="text-sm font-black text-primary">{{ tExt.rateTitle }}</label>
+            <p class="mt-1 text-xs leading-relaxed text-secondary">{{ tExt.rateDesc }}</p>
+            <div class="mt-3 flex items-center gap-3">
+              <div class="relative flex-1">
+                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-muted">Bs.</span>
                 <input
-                  v-model.number="paraleloInput"
+                  v-model.number="rateInput"
                   type="number"
                   step="0.0001"
                   :disabled="!canManageRate"
-                  class="h-10 w-full rounded-lg border border-line bg-surface px-3 font-mono text-base font-bold text-primary outline-none transition-colors focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+                  class="w-full rounded-xl border border-line bg-surface py-4 pl-12 pr-4 text-2xl font-black font-mono text-primary outline-none transition-colors focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
                 />
-                <AppButton
-                  v-if="canManageRate"
-                  variant="primary"
-                  size="sm"
-                  write-action
-                  :loading="isSavingParalelo"
-                  @click="saveParalelo"
-                >{{ $tv("Guardar") }}</AppButton>
               </div>
-              <p class="mt-2 text-[11px] leading-relaxed text-muted">
-                {{ $tv("Precio de mercado paralelo. Se usa como referencia al cobrar en Bs.") }}
-              </p>
+              <div class="whitespace-nowrap text-xs font-bold text-muted">/ 1 USD</div>
             </div>
+          </div>
 
-            <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
-              <p class="font-bold text-primary">{{ $tv("Cómo se aplica") }}</p>
-              <ul class="mt-2 space-y-2">
-                <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La tasa manual se usa de inmediato en caja y finanzas.") }}</span></li>
-                <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Las ventas ya guardadas conservan su tasa histórica.") }}</span></li>
-                <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Obtener Online cambia el modo a automático.") }}</span></li>
-              </ul>
+          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="rounded-lg border border-line bg-surface px-4 py-3">
+              <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Fuente") }}</p>
+              <p class="mt-1 text-sm font-black text-primary">{{ rateSourceLabel }}</p>
             </div>
+            <div class="rounded-lg border border-line bg-surface px-4 py-3">
+              <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Última actualización") }}</p>
+              <p class="mt-1 text-sm font-black text-primary">{{ rateUpdatedLabel }}</p>
+            </div>
+            <div class="rounded-lg border border-line bg-surface px-4 py-3">
+              <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Bloqueada para") }}</p>
+              <p class="mt-1 font-mono text-sm font-black text-primary">{{ rateMeta.lock_date || "—" }}</p>
+            </div>
+          </div>
+
+          <p v-if="referenceRateLabel" class="mt-3 text-[11px] font-bold text-muted">
+            {{ referenceRateLabel }}
+          </p>
+
+          <div v-if="canManageRate" class="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+            <AppButton
+              variant="secondary"
+              class="h-11 min-w-[150px]"
+              :loading="isFetchingRate"
+              :icon="RefreshCw"
+              @click="autoFetchRate"
+            >
+              {{ isFetchingRate ? tExt.fetching : tExt.btnFetchOnline }}
+            </AppButton>
+            <AppButton
+              variant="primary"
+              class="h-11 min-w-[150px]"
+              :icon="Save"
+              write-action
+              @click="saveRate"
+            >
+              {{ tExt.btnSaveRate }}
+            </AppButton>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+            <div>
+              <h3 class="text-base font-bold text-primary">{{ $tv("Historial de tasa BCV") }}</h3>
+              <p class="mt-0.5 text-xs text-muted">{{ $tv("Un valor por día; las ventas guardan su propia tasa.") }}</p>
+            </div>
+            <AppButton variant="secondary" size="sm" :icon="RefreshCw" :loading="isLoadingRateHistory" @click="loadRateHistory">
+              {{ $tv("Actualizar") }}
+            </AppButton>
+          </div>
+
+          <div v-if="isLoadingRateHistory && rateHistory.length === 0" class="py-8 text-center text-sm text-muted">
+            {{ $tv("Cargando...") }}
+          </div>
+          <div v-else-if="rateHistory.length === 0" class="py-8 text-center text-sm text-muted">
+            {{ $tv("Todavía no hay tasas registradas.") }}
+          </div>
+          <div v-else class="mt-3 overflow-x-auto">
+            <table class="w-full min-w-[520px] text-left">
+              <thead>
+                <tr class="border-b border-line text-[10px] font-black uppercase tracking-wider text-muted">
+                  <th class="px-2 py-2">{{ $tv("Fecha") }}</th>
+                  <th class="px-2 py-2 text-right">{{ $tv("Tasa") }}</th>
+                  <th class="px-2 py-2">{{ $tv("Origen") }}</th>
+                  <th class="px-2 py-2">{{ $tv("Registrado por") }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in rateHistory" :key="row.date" class="border-b border-line/60 last:border-b-0">
+                  <td class="px-2 py-2.5 font-mono text-[13px] font-bold text-primary">{{ row.date }}</td>
+                  <td class="px-2 py-2.5 text-right font-mono text-[13px] font-black text-primary tabular-nums">
+                    {{ formatNumber(row.rate, 4) }}
+                  </td>
+                  <td class="px-2 py-2.5">
+                    <span
+                      class="rounded px-1.5 py-0.5 text-[10px] font-black uppercase"
+                      :class="row.source === 'manual' ? 'bg-warning/10 text-warning' : 'bg-accent/10 text-accent'"
+                    >
+                      {{ row.source === 'manual' ? $tv("Manual") : $tv("Oficial") }}
+                    </span>
+                  </td>
+                  <td class="px-2 py-2.5 text-[13px] text-secondary">{{ row.operator || "—" }}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
+
+      <aside class="min-w-0 space-y-4">
+        <div class="rounded-xl border border-line bg-surface-raised p-5">
+          <p class="text-[10px] font-black uppercase tracking-wider text-muted">{{ $tv("Tasa vigente") }}</p>
+          <p class="mt-1 font-mono text-3xl font-black text-primary">{{ formattedRate }}</p>
+          <p class="text-xs font-bold text-muted">Bs / USD</p>
+          <div class="mt-4 flex flex-wrap items-center gap-2">
+            <span
+              class="rounded-md px-2 py-1 text-[10px] font-black uppercase"
+              :class="rateMeta.stale ? 'bg-warning/10 text-warning' : 'bg-success/10 text-success'"
+            >
+              {{ rateMeta.stale ? $tv("Desactualizada") : $tv("Actualizada") }}
+            </span>
+            <span class="text-[11px] font-bold text-muted">{{ rateSourceLabel }}</span>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+          <p class="font-bold text-primary">{{ $tv("Cómo se aplica") }}</p>
+          <ul class="mt-2 space-y-2">
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La tasa se bloquea una vez al día; la actualización automática no la cambia.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Obtener Online cambia a modo automático; si el día ya está bloqueado, no lo reemplaza.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Las ventas ya guardadas conservan su tasa histórica.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Caja y reportes del día usan la tasa bloqueada.") }}</span></li>
+          </ul>
+        </div>
+      </aside>
     </div>
 
     <!-- ==================== RESPALDOS & 数据库清理 ==================== -->
-    <div v-if="activeTab === 'respaldos'" class="space-y-6">
+    <div
+      v-if="activeTab === 'respaldos'"
+      class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
+    >
+      <div class="min-w-0 space-y-4">
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-success/10 text-success flex items-center justify-center font-bold text-lg shadow-sm">
@@ -266,96 +336,144 @@
         </div>
       </div>
 
-      <!-- 危险操作 -->
-      <div class="bg-surface p-6 rounded-xl border border-danger/20 shadow-sm space-y-4">
-        <div class="flex items-center gap-3 border-b border-line pb-4">
-          <div class="w-10 h-10 rounded-xl bg-danger/10 text-danger flex items-center justify-center font-bold text-lg shadow-sm">
-            <Eraser :size="20" />
-          </div>
-          <div>
-            <h3 class="font-bold text-danger text-base">{{ tExt.cleanupTitle }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ tExt.cleanupSub }}</p>
-          </div>
-        </div>
-        <div class="bg-danger/5 p-4 rounded-xl border border-danger/10">
-          <p class="text-[11px] text-danger leading-relaxed font-medium flex items-start gap-2">
-            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ tExt.cleanupWarning }}
-          </p>
-        </div>
-        <AppButton variant="danger" size="lg" block class="mt-auto" write-action @click="showCleanupModal = true">
-          {{ tExt.btnCleanup }}
-        </AppButton>
-      </div>
-    </div>
-
-    <!-- ==================== EXPORTAR / IMPORTAR ==================== -->
-    <div v-if="activeTab === 'exportar'" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5 flex flex-col">
-        <div class="flex items-center gap-3 border-b border-line pb-4">
-          <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
-            <FileSpreadsheet :size="20" />
-          </div>
-          <div>
-            <h3 class="font-bold text-primary text-base">{{ tExt.exportTitle }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ tExt.exportSub }}</p>
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <AppButton variant="secondary" size="lg" block :icon="FileSpreadsheet" @click="$emit('export-parts')">
-            {{ tExt.btnExportParts }}
-          </AppButton>
-          <AppButton variant="secondary" size="lg" block :icon="FileSpreadsheet" @click="$emit('export-clients')">
-            {{ tExt.btnExportClients }}
-          </AppButton>
-        </div>
-        <AppButton variant="secondary" size="lg" block class="mt-auto" :icon="Database" @click="$emit('download-db')">
-          {{ tExt.btnDownloadDb }}
-        </AppButton>
-      </div>
-
+      <!-- 维护操作：VACUUM 只回收内部空间，不删除业务数据 -->
       <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
         <div class="flex items-center gap-3 border-b border-line pb-4">
           <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
-            <UploadCloud :size="20" />
+            <Eraser :size="20" />
           </div>
           <div>
-            <h3 class="font-bold text-primary text-base">{{ tExt.importTitle }}</h3>
-            <p class="text-xs text-muted mt-0.5">{{ tExt.importSub }}</p>
+            <h3 class="font-bold text-primary text-base">{{ tExt.cleanupTitle }}</h3>
+            <p class="text-xs text-muted mt-0.5">{{ tExt.cleanupSub }}</p>
           </div>
         </div>
-        <div class="flex gap-2">
-          <AppButton variant="ghost" size="md" class="flex-1 text-success bg-success/10 hover:bg-success/15 ring-1 ring-success/25" :icon="Download" @click="downloadTemplate">
-            {{ tExt.btnDownloadTemplate }}
+        <div class="bg-warning/5 p-4 rounded-xl border border-warning/20">
+          <p class="text-[11px] text-warning leading-relaxed font-medium flex items-start gap-2">
+            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ tExt.cleanupWarning }}
+          </p>
+        </div>
+        <AppButton variant="secondary" size="lg" block class="mt-auto" write-action @click="showCleanupModal = true">
+          {{ tExt.btnCleanup }}
+        </AppButton>
+      </div>
+      </div>
+
+      <aside class="min-w-0 space-y-4">
+        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
+          <h3 class="text-base font-bold text-primary">{{ $tv("Guía rápida") }}</h3>
+          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Descargue un respaldo antes de restaurar o compactar la base.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Use .zip para base + imágenes; .sql solo reemplaza la base.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Tras restaurar, verifique caja, inventario y últimas ventas.") }}</span></li>
+          </ol>
+        </div>
+        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+          <p class="font-bold text-primary">{{ $tv("Qué hace la compactación") }}</p>
+          <ul class="mt-2 space-y-2">
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Reorganiza el espacio interno que PostgreSQL ya no usa.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("No elimina ventas, clientes, productos ni movimientos.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Puede no reducir el tamaño del archivo; solo deja espacio reutilizable.") }}</span></li>
+          </ul>
+        </div>
+        <div class="rounded-xl border border-danger/20 bg-danger/5 p-4 text-xs leading-relaxed text-danger">
+          {{ $tv("Restaurar reemplaza los datos actuales. Confirme que el archivo corresponde a este negocio.") }}
+        </div>
+      </aside>
+    </div>
+
+    <!-- ==================== EXPORTAR / IMPORTAR ==================== -->
+    <div v-if="activeTab === 'exportar'" class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div class="min-w-0 space-y-4">
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5 flex flex-col">
+          <div class="flex items-center gap-3 border-b border-line pb-4">
+            <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
+              <FileSpreadsheet :size="20" />
+            </div>
+            <div>
+              <h3 class="font-bold text-primary text-base">{{ tExt.exportTitle }}</h3>
+              <p class="text-xs text-muted mt-0.5">{{ tExt.exportSub }}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <AppButton variant="secondary" size="lg" block :icon="FileSpreadsheet" @click="$emit('export-parts')">
+              {{ tExt.btnExportParts }}
+            </AppButton>
+            <AppButton variant="secondary" size="lg" block :icon="FileSpreadsheet" @click="$emit('export-clients')">
+              {{ tExt.btnExportClients }}
+            </AppButton>
+          </div>
+          <AppButton variant="secondary" size="lg" block class="mt-auto" :icon="Database" @click="$emit('download-db')">
+            {{ tExt.btnDownloadDb }}
           </AppButton>
         </div>
-        <div class="border-2 border-dashed border-line rounded-xl p-6 text-center hover:bg-surface-raised transition-colors flex-1 flex flex-col justify-center">
-          <input type="file" ref="fileInputRef" accept=".csv, .xlsx, .xls" @change="handleFileSelect" class="w-full text-xs text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-accent/10 file:text-accent hover:file:bg-accent/20 cursor-pointer" />
-          <p class="text-[11px] text-muted mt-3">{{ tExt.fileHint }}</p>
-        </div>
-        <label v-if="selectedFile" class="mt-3 flex items-start gap-2 text-xs text-muted cursor-pointer">
-          <input type="checkbox" v-model="syncStock" class="mt-0.5 accent-accent" />
-          <span>{{ tExt.stockSyncLabel }}</span>
-        </label>
-        <div v-if="selectedFile" class="mt-2 flex gap-2">
-          <AppButton variant="secondary" size="md" block :icon="Eye" @click="uploadCsv(true)">
-            {{ tExt.btnPreviewImport }}
-          </AppButton>
-          <AppButton variant="primary" size="md" block :icon="UploadCloud" write-action @click="uploadCsv(false)">
-            {{ tExt.btnConfirmImport }}
-          </AppButton>
-        </div>
-        <div v-if="previewResult" class="mt-2 rounded-lg border border-line bg-surface-raised p-3 text-xs text-muted space-y-1">
-          <p class="font-semibold text-primary">{{ tExt.previewTitle }}</p>
-          <p>{{ tExt.previewCreate }}: {{ previewResult.created_count }} · {{ tExt.previewUpdate }}: {{ previewResult.updated_count }} · {{ tExt.previewSkip }}: {{ previewResult.skipped_count }} · {{ tExt.previewStock }}: {{ previewResult.stock_adjusted_count }}</p>
+
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-4">
+          <div class="flex items-center gap-3 border-b border-line pb-4">
+            <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">
+              <UploadCloud :size="20" />
+            </div>
+            <div>
+              <h3 class="font-bold text-primary text-base">{{ tExt.importTitle }}</h3>
+              <p class="text-xs text-muted mt-0.5">{{ tExt.importSub }}</p>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <AppButton variant="ghost" size="md" class="flex-1 text-success bg-success/10 hover:bg-success/15 ring-1 ring-success/25" :icon="Download" @click="downloadTemplate">
+              {{ tExt.btnDownloadTemplate }}
+            </AppButton>
+          </div>
+          <div class="border-2 border-dashed border-line rounded-xl p-6 text-center hover:bg-surface-raised transition-colors flex-1 flex flex-col justify-center">
+            <input type="file" ref="fileInputRef" accept=".csv, .xlsx, .xls" @change="handleFileSelect" class="w-full text-xs text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-accent/10 file:text-accent hover:file:bg-accent/20 cursor-pointer" />
+            <p class="text-[11px] text-muted mt-3">{{ tExt.fileHint }}</p>
+          </div>
+          <label v-if="selectedFile" class="mt-3 flex items-start gap-2 text-xs text-muted cursor-pointer">
+            <input type="checkbox" v-model="syncStock" class="mt-0.5 accent-accent" />
+            <span>{{ tExt.stockSyncLabel }}</span>
+          </label>
+          <div v-if="selectedFile" class="mt-2 flex gap-2">
+            <AppButton variant="secondary" size="md" block :icon="Eye" @click="uploadCsv(true)">
+              {{ tExt.btnPreviewImport }}
+            </AppButton>
+            <AppButton variant="primary" size="md" block :icon="UploadCloud" write-action @click="uploadCsv(false)">
+              {{ tExt.btnConfirmImport }}
+            </AppButton>
+          </div>
+          <div v-if="previewResult" class="mt-2 rounded-lg border border-line bg-surface-raised p-3 text-xs text-muted space-y-1">
+            <p class="font-semibold text-primary">{{ tExt.previewTitle }}</p>
+            <p>{{ tExt.previewCreate }}: {{ previewResult.created_count }} · {{ tExt.previewUpdate }}: {{ previewResult.updated_count }} · {{ tExt.previewSkip }}: {{ previewResult.skipped_count }} · {{ tExt.previewStock }}: {{ previewResult.stock_adjusted_count }}</p>
+          </div>
         </div>
       </div>
+
+      <aside class="min-w-0 space-y-4" data-testid="export-guide">
+        <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
+          <h3 class="text-base font-bold text-primary">{{ $tv("Guía rápida") }}</h3>
+          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Descargue primero una copia de seguridad antes de importar en masa.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("Use la plantilla y revise que las columnas coincidan antes de subir el archivo.") }}</span></li>
+            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Ejecute Vista previa y confirme solo si los conteos son correctos.") }}</span></li>
+          </ol>
+        </div>
+        <div class="rounded-xl border border-line bg-surface-raised p-5 text-xs leading-relaxed text-muted">
+          <p class="font-bold text-primary">{{ $tv("Buenas prácticas") }}</p>
+          <ul class="mt-2 space-y-2">
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Exportar productos y clientes no modifica datos.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("La importación actualiza por OEM/marca; no borra los productos que no aparecen en el archivo.") }}</span></li>
+            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Si activa sincronizar stock, se generarán movimientos de ajuste.") }}</span></li>
+          </ul>
+        </div>
+        <div class="rounded-xl border border-warning/20 bg-warning/10 p-4 text-xs leading-relaxed text-warning">
+          {{ $tv("No cierre la pestaña durante una importación. Si algo falla, restaure el respaldo descargado.") }}
+        </div>
+      </aside>
     </div>
 
     <!-- ==================== TERMINAL FISCAL ==================== -->
     <div v-if="activeTab === 'fiscal_terminal' && canSettings" class="space-y-6">
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-        <!-- 左栏：操作 -->
-        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
+        <!-- 左栏：操作 + 终端列表（同宽） -->
+        <div class="min-w-0 space-y-6">
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5" data-testid="terminal-main-card">
           <div class="flex items-start gap-3 border-b border-line pb-4">
             <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-sm">
               <Usb :size="20" />
@@ -671,6 +789,52 @@
           </div>
         </div>
 
+        <!-- 终端列表：与上方 Terminal fiscal 卡片同宽 -->
+        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-3" data-testid="terminal-list-card">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 class="text-sm font-black text-primary">{{ $tv("Terminales registrados") }}</h4>
+              <p class="text-[11px] text-muted mt-0.5">{{ $tv("Puede volver a Mock sin apagar la máquina fiscal.") }}</p>
+            </div>
+            <AppButton variant="secondary" size="sm" :icon="RotateCcw" :loading="isSettingFiscalDefault" @click="restoreMockTerminal">
+              {{ $tv("Restablecer Mock") }}
+            </AppButton>
+          </div>
+
+          <div v-if="fiscalTerminals.length" class="grid gap-2">
+            <div
+              v-for="terminal in fiscalTerminals"
+              :key="terminal.id"
+              class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised px-4 py-3"
+            >
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-primary text-sm">{{ terminal.code }}</span>
+                  <span class="rounded-md bg-surface px-2 py-0.5 text-[10px] font-bold text-muted uppercase">{{ terminal.driver_key }}</span>
+                  <span v-if="terminal.is_default" class="rounded-md bg-success/10 px-2 py-0.5 text-[10px] font-black text-success uppercase">{{ $tv("Predeterminado") }}</span>
+                  <span v-if="!terminal.enabled" class="rounded-md bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning uppercase">{{ $tv("Deshabilitado") }}</span>
+                </div>
+                <p class="mt-1 text-[11px] text-muted break-all">
+                  {{ terminal.name || terminal.code }}
+                  <span v-if="terminal.port"> · {{ terminal.port }}</span>
+                  <span v-if="terminal.last_invoice_no"> · {{ $tv("Última factura") }} {{ terminal.last_invoice_no }}</span>
+                </p>
+              </div>
+              <AppButton
+                v-if="!terminal.is_default && terminal.enabled"
+                variant="secondary"
+                size="sm"
+                :loading="isSettingFiscalDefault"
+                @click="makeFiscalDefault(terminal)"
+              >
+                {{ $tv("Usar este") }}
+              </AppButton>
+            </div>
+          </div>
+          <p v-else class="text-xs text-muted">{{ $tv("Todavía no hay terminales registrados.") }}</p>
+        </div>
+        </div>
+
         <!-- 右栏：说明 -->
         <div class="space-y-6">
           <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
@@ -700,51 +864,6 @@
             </ul>
           </div>
         </div>
-      </div>
-
-      <!-- 终端列表：横跨两栏 -->
-      <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h4 class="text-sm font-black text-primary">{{ $tv("Terminales registrados") }}</h4>
-            <p class="text-[11px] text-muted mt-0.5">{{ $tv("Puede volver a Mock sin apagar la máquina fiscal.") }}</p>
-          </div>
-          <AppButton variant="secondary" size="sm" :icon="RotateCcw" :loading="isSettingFiscalDefault" @click="restoreMockTerminal">
-            {{ $tv("Restablecer Mock") }}
-          </AppButton>
-        </div>
-
-        <div v-if="fiscalTerminals.length" class="grid gap-2 md:grid-cols-2">
-          <div
-            v-for="terminal in fiscalTerminals"
-            :key="terminal.id"
-            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised px-4 py-3"
-          >
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-bold text-primary text-sm">{{ terminal.code }}</span>
-                <span class="rounded-md bg-surface px-2 py-0.5 text-[10px] font-bold text-muted uppercase">{{ terminal.driver_key }}</span>
-                <span v-if="terminal.is_default" class="rounded-md bg-success/10 px-2 py-0.5 text-[10px] font-black text-success uppercase">{{ $tv("Predeterminado") }}</span>
-                <span v-if="!terminal.enabled" class="rounded-md bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning uppercase">{{ $tv("Deshabilitado") }}</span>
-              </div>
-              <p class="mt-1 text-[11px] text-muted break-all">
-                {{ terminal.name || terminal.code }}
-                <span v-if="terminal.port"> · {{ terminal.port }}</span>
-                <span v-if="terminal.last_invoice_no"> · {{ $tv("Última factura") }} {{ terminal.last_invoice_no }}</span>
-              </p>
-            </div>
-            <AppButton
-              v-if="!terminal.is_default && terminal.enabled"
-              variant="secondary"
-              size="sm"
-              :loading="isSettingFiscalDefault"
-              @click="makeFiscalDefault(terminal)"
-            >
-              {{ $tv("Usar este") }}
-            </AppButton>
-          </div>
-        </div>
-        <p v-else class="text-xs text-muted">{{ $tv("Todavía no hay terminales registrados.") }}</p>
       </div>
     </div>
 
@@ -1043,7 +1162,7 @@ const emit = defineEmits([
 
 const { t } = useI18n();
 const { showToast } = useNotifications();
-const { bcvRate, bcvRateMeta, paraleloRate, paraleloMeta, updateBcvRate, updateParaleloRate, fetchBcvRate, fetchParaleloRate } = useInventory();
+const { bcvRate, bcvRateMeta, updateBcvRate, fetchBcvRate } = useInventory();
 const { hasPermission } = usePermissions();
 const { setFiscalMode } = useFiscalMode();
 const { isConnected: printAgentConnected, printerReady, refreshStatus, printReceipt } = usePrintAgent();
@@ -1092,12 +1211,24 @@ const backupTabItems = computed(() =>
 
 const rateInput = ref(0);
 const isFetchingRate = ref(false);
-const paraleloInput = ref(0);
-const isSavingParalelo = ref(false);
+const rateHistory = ref([]);
+const isLoadingRateHistory = ref(false);
 const formattedRate = computed(() => formatNumber(Number(bcvRate.value) || 0, 4));
-const formattedParalelo = computed(() => formatNumber(Number(paraleloRate.value) || 0, 4));
-const paraleloToday = computed(() => paraleloMeta.value?.is_today === true);
-const rateMeta = computed(() => bcvRateMeta.value || { source: "", stale: true });
+const rateMeta = computed(() => bcvRateMeta.value || {
+  source: "",
+  stale: true,
+  locked: false,
+  lock_date: null,
+  reference_rate: null,
+  reference_at: null,
+});
+const referenceRateLabel = computed(() => {
+  const rate = Number(rateMeta.value.reference_rate) || 0;
+  if (rate <= 0) return "";
+  const at = rateMeta.value.reference_at;
+  const when = at ? new Date(at).toLocaleString("es-VE", { dateStyle: "short", timeStyle: "short" }) : "";
+  return `${localize("Última consulta BCV")}: ${formatNumber(rate, 4)}${when ? " · " + when : ""}`;
+});
 const rateUpdatedLabel = computed(() => {
   const raw = rateMeta.value.updated_at;
   if (!raw) return localize("Sin datos");
@@ -1106,13 +1237,13 @@ const rateUpdatedLabel = computed(() => {
   return d.toLocaleString("es-VE", { dateStyle: "short", timeStyle: "short" });
 });
 const rateSourceLabel = computed(() => {
-  const labels = {
-    manual_override: localize("Manual"),
-    auto: localize("Automática"),
-    fallback: localize("Respaldo"),
-    cache: localize("Caché"),
-  };
-  return labels[rateMeta.value.source] || localize("Sin datos");
+  const source = String(rateMeta.value.source || "");
+  if (source === "manual_override" || source === "manual") return localize("Manual");
+  if (source === "official" || source === "auto" || source.startsWith("cache:official")) {
+    return localize("Oficial (BCV)");
+  }
+  if (source === "fallback" || source.startsWith("cache:")) return localize("Respaldo");
+  return localize("Sin datos");
 });
 const settings = ref({
   company_name: "",
@@ -1121,8 +1252,6 @@ const settings = ref({
   phone: "",
   issuer_phone: "",
   email: "",
-  refund_approval_amount_usd: 100,
-  refund_approval_ratio_pct: 30,
   purchase_price_alert_pct: 30,
   purchase_price_admin_pct: 50,
   fiscal_mode_enabled: true,
@@ -1756,12 +1885,12 @@ const tExt = computed(() => {
     previewUpdate: "Actualizados",
     previewSkip: "Omitidos",
     previewStock: "Ajustes de stock",
-    cleanupTitle: "Limpieza de Base de Datos",
-    cleanupSub: "Ejecute VACUUM para liberar espacio y optimizar",
-    cleanupWarning: "Nota: La limpieza optimiza el archivo. No cierre el servidor durante el proceso.",
-    btnCleanup: "Iniciar Limpieza",
-    confirmCleanupTitle: "Confirmar Limpieza",
-    confirmCleanupMsg: "Esta acción liberará espacio en disco. No cierre el servicio.",
+    cleanupTitle: "Compactación de base de datos",
+    cleanupSub: "Reorganiza el espacio interno de PostgreSQL; no borra datos de negocio",
+    cleanupWarning: "VACUUM no elimina ventas, clientes ni inventario. Tampoco garantiza que el archivo se haga más pequeño: solo marca espacio reutilizable. No cierre el servidor durante el proceso.",
+    btnCleanup: "Ejecutar compactación",
+    confirmCleanupTitle: "Confirmar compactación",
+    confirmCleanupMsg: "Se ejecutará VACUUM en PostgreSQL. No se borrarán datos; el sistema puede responder más lento mientras termina.",
     toastSettingsSaved: "¡Configuración guardada!",
     toastSettingsFail: "Error al guardar",
     toastRateInvalid: "Ingrese una tasa válida",
@@ -1770,7 +1899,7 @@ const tExt = computed(() => {
     toastFetchSuccess: "¡Tasa obtenida y aplicada!",
     toastFetchFail: "Error al obtener, ingrese manualmente",
     toastNetworkError: "Error de conexión",
-    toastCleanupSuccess: "¡Limpieza completada!",
+    toastCleanupSuccess: "Compactación completada. No se borraron datos.",
     toastCleanupFail: "Error en la limpieza",
     toastImportSuccess: "¡Importación exitosa! Procesados:",
     toastImportFail: "Error de importación, revise el archivo.",
@@ -1797,11 +1926,13 @@ const tExt = computed(() => {
 });
 
 watch(bcvRate, (newVal) => { rateInput.value = newVal || 0; }, { immediate: true });
-watch(paraleloRate, (newVal) => { paraleloInput.value = newVal || 0; }, { immediate: true });
 
 watch(activeTab, (tab) => {
   if (tab === "fiscal_terminal") loadFiscalSetup();
-  if (tab === "tasas") fetchParaleloRate();
+  if (tab === "tasas") {
+    fetchBcvRate();
+    loadRateHistory();
+  }
 });
 
 const fetchSettings = async () => {
@@ -1829,19 +1960,6 @@ const saveRate = async () => {
   else showToast(tExt.value.toastRateFail, "error");
 };
 
-const saveParalelo = async () => {
-  const val = parseFloat(paraleloInput.value);
-  if (isNaN(val) || val <= 0) return showToast(tExt.value.toastRateInvalid, "error");
-  isSavingParalelo.value = true;
-  try {
-    const ok = await updateParaleloRate(val);
-    if (ok) showToast(localize("Tasa paralelo actualizada"), "success");
-    else showToast(tExt.value.toastRateFail, "error");
-  } finally {
-    isSavingParalelo.value = false;
-  }
-};
-
 const autoFetchRate = async () => {
   isFetchingRate.value = true;
   try {
@@ -1866,6 +1984,21 @@ const autoFetchRate = async () => {
   }
 };
 
+const loadRateHistory = async () => {
+  isLoadingRateHistory.value = true;
+  try {
+    const res = await apiFetch("/api/settings/bcv-rate/history?days=60");
+    if (res.ok) {
+      const data = await res.json();
+      rateHistory.value = Array.isArray(data.items) ? data.items : [];
+    }
+  } catch (e) {
+    // 历史读失败不阻塞汇率设置
+  } finally {
+    isLoadingRateHistory.value = false;
+  }
+};
+
 const runCleanup = async () => {
   showCleanupModal.value = false;
   try {
@@ -1885,7 +2018,7 @@ onMounted(() => {
   activeTab.value = initial;
   if (requested) emit("initial-tab-consumed");
   if (canSettings) fetchSettings();
-  if (canRate) fetchParaleloRate();
+  if (canRate) fetchBcvRate();
   if (canDb) {
     fetchBackups();
     fetchBackupStatus();

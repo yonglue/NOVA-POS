@@ -699,6 +699,8 @@ class SystemSettings(SQLModel, table=True):
         default=None, sa_column=Column(DateTime, nullable=True)
     )
     # 安全阈值（可在“Respaldos > Empresa”中调整，不能写死在前端）
+    # refund_approval_* 是历史列：退款实际走管理员密码红线，不再读这两个值。
+    # 保留列是为了旧备份可恢复；新前端和 API 已不再暴露。
     refund_approval_amount_usd: float = Field(default=100.0)
     refund_approval_ratio_pct: float = Field(default=30.0)
     purchase_price_alert_pct: float = Field(default=30.0)

@@ -53,7 +53,7 @@
         <div class="mt-2 text-xs text-muted font-mono truncate">{{ card.sub }}</div>
         <div v-if="card.sub2" class="mt-0.5 text-[11px] text-muted font-mono truncate">{{ card.sub2 }}</div>
         <div v-if="card.warning" class="mt-1 text-[10px] leading-snug text-warning line-clamp-2" :title="card.warning">{{ card.warning }}</div>
-        <div class="mt-3 flex items-center gap-2">
+        <div v-if="card.key !== 'receivable'" class="mt-3 flex items-center gap-2">
           <span class="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" :class="deltaPillClass(card.delta)">{{ formatDelta(card.delta) }}</span>
           <span class="text-[11px] text-muted">{{ tExt.vsPrev }}</span>
         </div>
@@ -136,7 +136,6 @@ import {
   Zap,
   Boxes,
   Wallet,
-  Receipt,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
@@ -207,6 +206,9 @@ const summary = ref({
   profit_usd: 0,
   profit_margin_pct: 0,
   cost_missing_count: 0,
+  receivable_usd: 0,
+  overdue_usd: 0,
+  overdue_clients: 0,
   order_count: 0,
   avg_ticket_usd: 0,
   sales_delta_pct: null,
@@ -260,36 +262,22 @@ const deltaPillClass = (value) => {
   return n > 0 ? "bg-success/10 text-success" : "bg-danger/10 text-danger";
 };
 
-// 四张 KPI 卡片的唯一数据源：模板只负责排版，避免四段复制粘贴走样
+// 四张 KPI 卡片的唯一数据源：销售、单数、回款、欠款/逾期。
+// 利润与客单价下沉到报表，不在主页摘要占位。
 const kpiCards = computed(() => {
-  const costMissing = Number(summary.value.cost_missing_count || 0);
-  const marginPct = summary.value.profit_margin_pct;
-  const cards = [
+  const overdue = Number(summary.value.overdue_usd || 0);
+  const overdueClients = Number(summary.value.overdue_clients || 0);
+  return [
   {
     key: "sales",
     label: tExt.value.salesPeriod,
     value: formatMoney(summary.value.net_sales_usd),
     sub: formatBsAmount(summary.value.net_sales_bs),
-    sub2: `${tExt.value.collected}: ${formatMoney(summary.value.collected_usd)}`,
     delta: summary.value.net_sales_delta_pct,
     icon: TrendingUp,
     barClass: "bg-accent",
     iconClass: "bg-accent/10 text-accent",
     valueClass: "text-primary",
-  },
-  {
-    key: "profit",
-    label: tExt.value.profitPeriod,
-    value: formatMoney(summary.value.profit_usd),
-    sub: marginPct == null ? `${tExt.value.margin}: —` : `${formatNumber(marginPct, 1)}% ${tExt.value.margin}`,
-    warning: costMissing > 0
-      ? localizeTemplate("Costo incompleto: {n} líneas; margen s/ costo no calculado.", { n: costMissing })
-      : "",
-    delta: summary.value.profit_delta_pct,
-    icon: Wallet,
-    barClass: "bg-success",
-    iconClass: "bg-success/10 text-success",
-    valueClass: "text-success",
   },
   {
     key: "orders",
@@ -303,21 +291,31 @@ const kpiCards = computed(() => {
     valueClass: "text-primary",
   },
   {
-    key: "ticket",
-    label: tExt.value.avgTicketPeriod,
-    value: formatMoney(summary.value.avg_ticket_usd),
-    sub: tExt.value.avgTicketSub,
-    delta: summary.value.avg_ticket_delta_pct,
-    icon: Receipt,
-    barClass: "bg-accent/40",
-    iconClass: "bg-accent/10 text-accent",
+    key: "collected",
+    label: tExt.value.collected,
+    value: formatMoney(summary.value.collected_usd),
+    sub: formatBsAmount(summary.value.collected_bs),
+    delta: summary.value.collected_delta_pct,
+    icon: Wallet,
+    barClass: "bg-success",
+    iconClass: "bg-success/10 text-success",
+    valueClass: "text-success",
+  },
+  {
+    key: "receivable",
+    label: tExt.value.receivablePeriod,
+    value: formatMoney(summary.value.receivable_usd),
+    sub: `${overdueClients} ${tExt.value.overdueClientsUnit}`,
+    warning: overdue > 0
+      ? localizeTemplate("Vencido: {amount}", { amount: formatMoney(overdue) })
+      : "",
+    delta: null,
+    icon: AlertTriangle,
+    barClass: "bg-danger/70",
+    iconClass: "bg-danger/10 text-danger",
     valueClass: "text-primary",
   },
   ];
-
-  return cards.filter(
-    (card) => card.key !== "profit" || hasPermission("data:profit_view"),
-  );
 });
 
 const loadTrend = async () => {
@@ -350,6 +348,8 @@ const tExt = computed(() => {
     daysUnit: "días",
     salesPeriod: "Ventas Netas",
     profitPeriod: "Beneficio Bruto",
+    receivablePeriod: "Cuentas por Cobrar",
+    overdueClientsUnit: "clientes con saldo",
     ordersPeriod: "Pedidos",
     ordersSub: "completados en el periodo",
     avgTicketPeriod: "Ticket Promedio",
