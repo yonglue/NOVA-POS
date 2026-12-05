@@ -36,6 +36,7 @@
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `LOG.md` | 版本与变更流水（只追加） |
 | `AUDIT_2026-12-05_FINDINGS.md` | 2026-12-05 六批审计 39 项修复清单、未验证项、上线前动作 |
+| `FRONTEND_SMOKE_2026-12-06.md` | 装机当天 5 分钟前端冒烟清单（W1/W2/W3/W5，含不过怎么办） |
 | `BACKLOG.md` | Windows 交付后待办、优先级与验收口径（代码 4.11.3，安装包仍为 4.11.1） |
 | `ui-audit-2026-11-30.md` | 2026-11-30 前端 UI 审计：768–1023 桌面壳、标题折行、Tab 溢出、移动端滚动/日期/键盘 |
 | `ui-audit-2026-11-24.md` | 报表重复性、全站日期选择、Cotizaciones/Nóminas 布局核查结论 |
