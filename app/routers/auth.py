@@ -4,6 +4,7 @@ import hmac
 import ipaddress
 import json
 import logging
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.i18n import t
@@ -452,5 +453,12 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
     )
     session.add(admin)
     session.commit()
+
+    # 首次 Setup 完成：删掉出厂重建标记，恢复正常启动流程（下次启动可再按 .env 兜底）
+    marker = Path(__file__).resolve().parents[2] / "instance" / "setup_required"
+    try:
+        marker.unlink(missing_ok=True)
+    except OSError:
+        pass
 
     return {"status": "success", "message": "Administrador creado"}

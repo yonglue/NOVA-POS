@@ -62,6 +62,11 @@ from app.routers import printer
 from app.routers import system as system_router
 
 
+# 出厂重建标记：`db_data clear --scope hard` 后写这个文件。
+# 存在时启动不再按 .env 自动建管理员，让首次 Setup 真正出现；Setup 成功后由接口删除。
+SETUP_REQUIRED_MARKER = Path(__file__).resolve().parent.parent / "instance" / "setup_required"
+
+
 def bootstrap() -> None:
     from alembic.config import Config
     from alembic import command
@@ -117,7 +122,12 @@ def bootstrap() -> None:
 
         if admin_user is None:
             any_admin = session.exec(select(AdminUser)).first()
-            if (
+            if any_admin is None and SETUP_REQUIRED_MARKER.exists():
+                print(
+                    "🔐 检测到出厂重建标记：跳过按 .env 自动建管理员，"
+                    "请在浏览器完成首次 Setup。"
+                )
+            elif (
                 any_admin is None
                 and ADMIN_PASSWORD_IS_EXPLICIT
                 and DEFAULT_ADMIN_PASSWORD
