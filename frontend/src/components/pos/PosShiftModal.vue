@@ -53,7 +53,7 @@
             <select
               v-model.number="selectedShiftId"
               data-testid="shift-selector"
-              class="h-9 min-w-[240px] flex-1 rounded-lg border border-line bg-surface px-2 text-sm font-bold text-primary outline-none focus:border-accent"
+              class="h-9 min-w-0 w-full flex-1 rounded-lg border border-line bg-surface px-2 text-sm font-bold text-primary outline-none focus:border-accent sm:max-w-[320px]"
               @change="changeShift"
             >
               <option v-for="shift in openShifts" :key="shift.id" :value="shift.id">
@@ -347,10 +347,10 @@ import BaseLabel from "../ui/BaseLabel.vue";
 import AppButton from "../ui/AppButton.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 import PosShiftHistory from "./PosShiftHistory.vue";
-import { Banknote, CreditCard, DollarSign, FileText, Smartphone } from "lucide-vue-next";
+import { Banknote, CreditCard, DollarSign, FileText, Fingerprint, Smartphone } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../../utils/money";
-import { getLanguage, localize } from "../../composables/useI18n";
+import { getLanguage, localize, localizeTemplate } from "../../composables/useI18n";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -376,6 +376,7 @@ const authPasswordRef = ref(null);
 
 const CHANNEL_DEFS = [
   { key: "cardPos", label: "Punto de venta", currency: "Bs", icon: CreditCard, iconTone: "bg-accent/10 text-accent" },
+  { key: "biopago", label: "Biopago", currency: "Bs", icon: Fingerprint, iconTone: "bg-accent/10 text-accent" },
   { key: "pagoMovil", label: "Pago Móvil", currency: "Bs", icon: Smartphone, iconTone: "bg-success/10 text-success" },
   { key: "cashBs", label: "Efectivo Bs", currency: "Bs", icon: Banknote, iconTone: "bg-warning/10 text-warning" },
   { key: "cashUsd", label: "Efectivo USD", currency: "USD", icon: DollarSign, iconTone: "bg-surface-muted text-secondary" },
@@ -506,7 +507,12 @@ const statusPill = computed(() => {
 const actionState = computed(() => {
   if (isClosed.value) return { text: localize("Cierre guardado"), tone: "text-success" };
   if (!props.canCloseCash) return { text: localize("Cierre requiere autorización de administrador"), tone: "text-warning" };
-  if (diff.value === null) return { text: localize("Complete el contado de los 4 canales"), tone: "text-warning" };
+  if (diff.value === null) {
+    return {
+      text: localizeTemplate("Complete el contado de los {count} canales", { count: CHANNEL_DEFS.length }),
+      tone: "text-warning",
+    };
+  }
   if (hasDiff.value && !differenceReason.value.trim()) {
     return { text: localize("Falta el motivo de la diferencia"), tone: "text-warning" };
   }
@@ -646,6 +652,7 @@ async function performClose(auth = null) {
         actual_cash_usd: parseMoneyInput(actualCounts.value.cashUsd),
         actual_cash_bs: parseMoneyInput(actualCounts.value.cashBs),
         actual_card_pos: parseMoneyInput(actualCounts.value.cardPos),
+        actual_biopago: parseMoneyInput(actualCounts.value.biopago),
         actual_pago_movil: parseMoneyInput(actualCounts.value.pagoMovil),
         difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
         notes: note.value.trim(),

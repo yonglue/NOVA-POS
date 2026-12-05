@@ -70,8 +70,6 @@ def _igtf_payload(**overrides):
         }],
     }
     payload.update(overrides)
-    if payload.get("document_kind") == "FISCAL_INVOICE":
-        payload.setdefault("consumidor_final", True)
     return payload
 
 
@@ -98,12 +96,24 @@ def test_fiscal_invoice_charges_igtf(client, session, monkeypatch):
     """只有税控财政发票对现金美元计征 3% IGTF。"""
     import app.config as config
 
+    from app.models import Client
+
     monkeypatch.setattr(config, "IGTF_RATE", 0.03)
     _seed_igtf_product(session)
+    buyer = Client(name="Cliente IGTF", rif_or_cedula="J-12345678-9")
+    session.add(buyer)
+    session.commit()
+    session.refresh(buyer)
 
     res = client.post(
         "/api/pos/orders",
-        json=_igtf_payload(document_kind="FISCAL_INVOICE", igtf_amount=3),
+        json=_igtf_payload(
+            document_kind="FISCAL_INVOICE",
+            igtf_amount=3,
+            client_id=buyer.id,
+            client_name=buyer.name,
+            client_rif="J-12345678-9",
+        ),
     )
     assert res.status_code == 200, res.text
     data = res.json()

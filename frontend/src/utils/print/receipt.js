@@ -15,6 +15,7 @@ const PAY_META = {
   cashUsd: { label: "Efectivo", symbol: "Bs.", usd: true },
   cashBs: { label: "Efectivo Bs", symbol: "Bs." },
   cardPos: { label: "Punto de Venta", symbol: "Bs." },
+  biopago: { label: "Biopago", symbol: "Bs." },
   pagoMovil: { label: "Pago Móvil", symbol: "Bs." },
   transferBs: { label: "Transferencia Bs", symbol: "Bs." },
   zelle: { label: "Zelle", symbol: "Bs.", usd: true },

@@ -32,6 +32,7 @@ CHANNELS = (
     ("cashUsd", "USD", "cash_usd"),
     ("cashBs", "Bs", "cash_bs"),
     ("cardPos", "Bs", "card_pos"),
+    ("biopago", "Bs", "biopago"),
     ("pagoMovil", "Bs", "pago_movil"),
     ("transfer", "Bs", "transfer_bs"),
     ("zelle", "USD", "zelle"),

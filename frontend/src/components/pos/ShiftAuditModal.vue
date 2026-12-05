@@ -166,6 +166,7 @@ const CHANNEL_LABEL = {
   cashUsd: "Efectivo USD",
   cashBs: "Efectivo Bs",
   cardPos: "Punto de Venta",
+  biopago: "Biopago",
   pagoMovil: "Pago Móvil",
   transfer: "Transferencia Bs",
   zelle: "Zelle",

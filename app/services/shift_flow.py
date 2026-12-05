@@ -33,7 +33,7 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
     rate = float(getattr(shift, "bcv_rate_snapshot", 0) or 0)
     # 营业中的班次必须跟当前有效汇率走，避免开班时旧快照把当日流水按错误汇率折算。
     if rate <= 0 or getattr(shift, "status", "") == "OPEN":
-        rate = float(fx.get_effective_rate().rate)
+        rate = float(fx.get_effective_rate(session=session).rate)
 
     rows = []
     if shift.opening_float_usd or shift.opening_float_bs:

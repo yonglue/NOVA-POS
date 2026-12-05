@@ -694,7 +694,7 @@ def client_repayment(
                 raise HTTPException(status_code=400, detail="La tasa indicada es inválida.")
             bcv_rate = manual_rate
         else:
-            rate_snapshot = fx.get_effective_rate()
+            rate_snapshot = fx.get_effective_rate(session=session)
             if rate_snapshot.rate <= 0 or getattr(rate_snapshot, "stale", False):
                 raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
             bcv_rate = rate_snapshot.rate

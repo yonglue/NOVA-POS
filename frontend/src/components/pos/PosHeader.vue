@@ -132,9 +132,24 @@ defineEmits([
         </button>
       </div>
 
-      <!-- 旧静态徽标：Facturación 不再显示左上角 FISCAL 标识 -->
+      <!-- Facturación 内部左上角标识：与 Detal / Mayor 的胶囊保持一致 -->
       <div
-        v-else-if="mode !== 'fiscal'"
+        v-if="mode === 'fiscal'"
+        class="hidden md:flex h-10 shrink-0 items-center gap-2 rounded-lg border border-accent/30 bg-accent/5 px-3 text-accent"
+        data-testid="pos-fiscal-indicator"
+        data-mode="fiscal"
+      >
+        <FileText :size="14" />
+        <div class="leading-none">
+          <span class="block text-[11px] font-black tracking-[0.08em]">
+            {{ $tv('Facturación') }}
+          </span>
+        </div>
+      </div>
+
+      <!-- 静态徽标：Detal / Mayor（有模式切换时不重复显示） -->
+      <div
+        v-if="!allowModeSwitch && mode !== 'fiscal'"
         class="hidden md:flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3"
         :class="
           mode === 'pos'

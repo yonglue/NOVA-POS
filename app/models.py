@@ -553,6 +553,7 @@ class CashRegisterSession(SQLModel, table=True):
     system_usdt: float = Field(default=0.0)
     system_card_pos: float = Field(default=0.0)     # Bs
     system_cash_bs: float = Field(default=0.0)      # Bs
+    system_biopago: float = Field(default=0.0)      # Bs
     actual_cash_usd: float = Field(default=0.0)
     actual_zelle: float = Field(default=0.0)
     actual_pago_movil: float = Field(default=0.0)   # Bs
@@ -560,6 +561,7 @@ class CashRegisterSession(SQLModel, table=True):
     actual_usdt: float = Field(default=0.0)
     actual_card_pos: float = Field(default=0.0)     # Bs
     actual_cash_bs: float = Field(default=0.0)      # Bs
+    actual_biopago: float = Field(default=0.0)      # Bs
     total_revenue_usd: float = Field(default=0.0)
     notes: Optional[str] = Field(default="")
 
@@ -622,6 +624,17 @@ class HeldOrder(SQLModel, table=True):
     sale_mode: str = Field(
         default="detal", max_length=20,
         sa_column_kwargs={"server_default": "detal"},
+    )
+    # 挂单来源：detal / mayor / fiscal。sale_mode 只保留历史兼容，
+    # 新挂单池不再按它隔离；这个字段用于在列表里标明“这单从哪来”。
+    sales_channel: str = Field(
+        default="detal", max_length=20,
+        sa_column_kwargs={"server_default": "detal"},
+    )
+    # 谁挂的单。全店共享一个池后，至少能追溯来源操作员。
+    created_by: str = Field(
+        default="", max_length=50,
+        sa_column_kwargs={"server_default": ""},
     )
     items_json: str
     total_amount: float

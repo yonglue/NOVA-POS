@@ -199,26 +199,15 @@ def create_pos_order(
     try:
         # 1. 查客户
         client, client_name = pos_checkout.resolve_client(session, payload)
-        # 税控正单必须有买家：要么选客户，要么显式选择散客（Consumidor final）。
-        if payload.document_kind == DOCUMENT_KIND_FISCAL:
-            generic_name = (client_name or "").strip().lower() in {
-                "",
-                "cliente general",
-                "consumidor final",
-            }
-            if generic_name and not payload.consumidor_final:
-                raise HTTPException(
-                    status_code=400,
-                    detail={
-                        "code": "CLIENT_REQUIRED_FOR_FISCAL",
-                        "message": (
-                            "Seleccione un cliente o marque «Consumidor final» "
-                            "antes de facturar."
-                        ),
-                    },
-                )
-            if payload.consumidor_final and not client:
-                client_name = "Consumidor final"
+        # 税控正单必须落到建档客户：散客（Consumidor final）不再允许开税务单。
+        if payload.document_kind == DOCUMENT_KIND_FISCAL and client is None:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "CLIENT_REQUIRED_FOR_FISCAL",
+                    "message": "Seleccione un cliente registrado antes de facturar.",
+                },
+            )
 
         # 2. 合并购物车
         deduped_items = pos_checkout.merge_cart_items(payload.items)
@@ -286,7 +275,7 @@ def create_pos_order(
         is_legacy_debt_payment = pos_checkout.is_debt_payment(payload.payment_method)
 
         # 5. 汇率校验与计算 Bs 总额
-        rate_snapshot = fx.get_effective_rate()
+        rate_snapshot = fx.get_effective_rate(session=session)
         d_bcv_rate = rate_snapshot.rate
         if d_bcv_rate <= 0 or getattr(rate_snapshot, "stale", False):
             raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
@@ -299,6 +288,7 @@ def create_pos_order(
             normalized_splits = {
                 "cashUsd": 0,
                 "cardPos": 0,
+                "biopago": 0,
                 "pagoMovil": 0,
                 "cashBs": 0,
             }
@@ -309,19 +299,7 @@ def create_pos_order(
                 )
             )
         tendered_usd = pos_checkout.money(collected_usd + change_usd)
-        # 卡/Pago Móvil 必须留下可追溯的参考号；现金不强制。
-        non_cash_received = Decimal(
-            str((normalized_splits or {}).get("cardPos") or 0)
-        ) + Decimal(str((normalized_splits or {}).get("pagoMovil") or 0))
-        if (
-            not is_legacy_debt_payment
-            and non_cash_received > Decimal("0.009")
-            and not str(payload.payment_reference or "").strip()
-        ):
-            raise HTTPException(
-                status_code=400,
-                detail=t("PAYMENT_REFERENCE_REQUIRED"),
-            )
+        # 参考号统一改为选填：电子支付不再强制，收银员可按客户提供的凭证填写。
         debt_amount = pos_checkout.money(total_usd - collected_usd)
 
         # 分币舍入残差（≤0.009）不能留成欠款，否则客户档案里冒出 1 分钱永远清不掉。
@@ -807,7 +785,7 @@ def refund_pos_order(
         refund_reference = (payload.refund_reference if payload else None) or None
         if refund_method:
             refund_method = refund_method.strip()
-            if refund_method not in {"Cash_USD", "Cash_BS", "Card_POS", "Pago_Movil"}:
+            if refund_method not in {"Cash_USD", "Cash_BS", "Card_POS", "Biopago", "Pago_Movil"}:
                 raise HTTPException(status_code=400, detail=t("REFUND_METHOD_INVALID"))
 
         # 现金退款必须落到当班钱箱；上一营业日未关的钱箱不能继续退现金。
@@ -825,14 +803,14 @@ def refund_pos_order(
         if cash_refund and shift is None:
             shift = shifts.current_shift_for_sale(session, actor.username)
         refund_bcv_rate = None
-        if refund_method in {"Cash_BS", "Card_POS", "Pago_Movil"}:
+        if refund_method in {"Cash_BS", "Card_POS", "Biopago", "Pago_Movil"}:
             # 优先用原订单汇率快照；老订单没有快照时才取当前有效汇率。
             # 当前汇率不可用或已陈旧时必须拒绝，不能悄悄按另一个汇率退款。
             order_rate = float(order.bcv_rate or 0.0)
             if order_rate > 0:
                 refund_bcv_rate = order_rate
             else:
-                rate_snapshot = fx.get_effective_rate()
+                rate_snapshot = fx.get_effective_rate(session=session)
                 if rate_snapshot.rate <= 0 or rate_snapshot.stale:
                     raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
                 refund_bcv_rate = float(rate_snapshot.rate)
@@ -900,9 +878,9 @@ def get_held_orders(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:hold"))
 ):
+    # 全店共享一个挂单池：Detal / Mayor / Facturación 互相可见、可取。
+    # sale_mode 参数保留只为兼容旧客户端，不再参与过滤。
     stmt = select(HeldOrder).order_by(HeldOrder.id.desc())
-    if sale_mode:
-        stmt = stmt.where(HeldOrder.sale_mode == sale_mode)
     return session.exec(stmt).all()
 
 
@@ -935,6 +913,8 @@ def create_held_order(
         client_name=payload.client_name.strip() or "Cliente general",
         payment_method=payload.payment_method,
         sale_mode=payload.sale_mode,
+        sales_channel=payload.sales_channel or payload.sale_mode,
+        created_by=actor.username,
         items_json=json.dumps(items_payload, ensure_ascii=False),
         total_amount=float(total_amount),
         timestamp=now.strftime("%Y-%m-%d %H:%M:%S"),
@@ -969,6 +949,7 @@ def _shift_totals(shift: CashRegisterSession) -> tuple[float, float, float]:
             float(shift.system_pago_movil or 0.0)
             + float(shift.system_transfer_bs or 0.0)
             + float(shift.system_card_pos or 0.0)
+            + float(shift.system_biopago or 0.0)
             + float(shift.system_cash_bs or 0.0)
         ) / rate
     )
@@ -980,6 +961,7 @@ def _shift_totals(shift: CashRegisterSession) -> tuple[float, float, float]:
             float(shift.actual_pago_movil or 0.0)
             + float(shift.actual_transfer_bs or 0.0)
             + float(shift.actual_card_pos or 0.0)
+            + float(shift.actual_biopago or 0.0)
             + float(shift.actual_cash_bs or 0.0)
         ) / rate
     )
@@ -1104,6 +1086,7 @@ def _daily_cash_payload(
         ("cashUsd", "USD", "actual_cash_usd"),
         ("cashBs", "Bs", "actual_cash_bs"),
         ("cardPos", "Bs", "actual_card_pos"),
+        ("biopago", "Bs", "actual_biopago"),
         ("pagoMovil", "Bs", "actual_pago_movil"),
         ("transfer", "Bs", "actual_transfer_bs"),
         ("zelle", "USD", "actual_zelle"),
@@ -1283,6 +1266,7 @@ def close_daily_cash(
         actual_cash_usd=float(payload.actual_cash_usd),
         actual_cash_bs=float(payload.actual_cash_bs),
         actual_card_pos=None if payload.actual_card_pos is None else float(payload.actual_card_pos),
+        actual_biopago=None if payload.actual_biopago is None else float(payload.actual_biopago),
         actual_pago_movil=None if payload.actual_pago_movil is None else float(payload.actual_pago_movil),
         notes=payload.notes,
         difference_reason=payload.difference_reason,
@@ -1310,6 +1294,7 @@ def _actual_map(payload: ShiftClosePayload) -> dict:
         "cashUsd": payload.actual_cash_usd,
         "cashBs": payload.actual_cash_bs,
         "cardPos": payload.actual_card_pos_bs,
+        "biopago": payload.actual_biopago_bs,
         "pagoMovil": payload.actual_pago_movil_bs,
         "transfer": payload.actual_transfer_bs,
         "zelle": payload.actual_zelle_usd,
@@ -1327,6 +1312,7 @@ def _actual_total_usd(actuals: dict, rate: float) -> float:
         + (
             float(actuals.get("cashBs", 0) or 0)
             + float(actuals.get("cardPos", 0) or 0)
+            + float(actuals.get("biopago", 0) or 0)
             + float(actuals.get("pagoMovil", 0) or 0)
             + float(actuals.get("transfer", 0) or 0)
         ) / rate,
@@ -1917,6 +1903,7 @@ def create_shift_handover(
         total_iva_amount_usd=float(payload.system_tax_amount_usd),
         total_igtf_amount_usd=float(payload.system_igtf_amount_usd),
         system_card_pos=float(payload.system_card_pos_bs),
+        system_biopago=float(payload.system_biopago_bs),
         system_pago_movil=float(payload.system_pago_movil_bs),
         system_cash_bs=float(payload.system_cash_bs),
         system_cash_usd=float(payload.system_cash_usd),
@@ -1924,6 +1911,7 @@ def create_shift_handover(
         system_transfer_bs=float(payload.system_transfer_bs),
         system_usdt=float(payload.system_usdt_usd),
         actual_card_pos=float(payload.actual_card_pos_bs),
+        actual_biopago=float(payload.actual_biopago_bs),
         actual_pago_movil=float(payload.actual_pago_movil_bs),
         actual_cash_bs=float(payload.actual_cash_bs),
         actual_cash_usd=float(payload.actual_cash_usd),

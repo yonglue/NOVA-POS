@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from app.models import CashRegisterSession, Order, Product, _VENEZUELA_TZ
+from app.models import CashRegisterSession, Client, Order, Product, _VENEZUELA_TZ
 from app.services import shifts
 
 
@@ -25,6 +25,15 @@ def _setup(session: Session) -> None:
     session.commit()
 
 
+def _fiscal_client(session: Session) -> Client:
+    """税控正单必须落建档客户，测试统一建一个带 RIF 的买家。"""
+    buyer = Client(name="Cliente canal fiscal", rif_or_cedula="J-12345678-9")
+    session.add(buyer)
+    session.commit()
+    session.refresh(buyer)
+    return buyer
+
+
 def _payload(
     oem: str,
     *,
@@ -32,9 +41,11 @@ def _payload(
     document_kind: str = "INTERNAL_SALE",
     price: float = 10.0,
     cash_usd: float = 10.0,
+    client_id: int | None = None,
 ):
     body = {
-        "client_name": "Consumidor final",
+        "client_name": "Consumidor final" if client_id is None else "Cliente canal fiscal",
+        "client_id": client_id,
         "document_kind": document_kind,
         "payment_method": "Cash_USD",
         "sale_mode": sale_mode,
@@ -52,7 +63,6 @@ def _payload(
     }
     if document_kind == "FISCAL_INVOICE":
         body["client_rif"] = "J-12345678-9"
-        body["consumidor_final"] = True
     return body
 
 
@@ -62,7 +72,11 @@ def test_channel_is_inferred_and_history_scopes_are_separate(
     _setup(session)
     fiscal = client.post(
         "/api/pos/orders",
-        json=_payload("CH-FIS-1", document_kind="FISCAL_INVOICE"),
+        json=_payload(
+            "CH-FIS-1",
+            document_kind="FISCAL_INVOICE",
+            client_id=_fiscal_client(session).id,
+        ),
     )
     detal = client.post("/api/pos/orders", json=_payload("CH-DET-1"))
     mayor = client.post("/api/pos/orders", json=_payload("CH-MAY-1", sale_mode="mayor"))
@@ -105,7 +119,15 @@ def test_cierre_scope_subtotals_do_not_overlap(client: TestClient, session: Sess
         ("CH-DET-1", "detal", "INTERNAL_SALE"),
         ("CH-MAY-1", "mayor", "INTERNAL_SALE"),
     ):
-        res = client.post("/api/pos/orders", json=_payload(oem, sale_mode=mode, document_kind=kind))
+        res = client.post(
+            "/api/pos/orders",
+            json=_payload(
+                oem,
+                sale_mode=mode,
+                document_kind=kind,
+                client_id=_fiscal_client(session).id if kind == "FISCAL_INVOICE" else None,
+            ),
+        )
         assert res.status_code == 200, res.text
 
     now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
@@ -140,7 +162,11 @@ def test_cierre_fiscal_scope_skips_internal_receipts(
     _setup(session)
     fiscal = client.post(
         "/api/pos/orders",
-        json=_payload("CH-FIS-1", document_kind="FISCAL_INVOICE"),
+        json=_payload(
+            "CH-FIS-1",
+            document_kind="FISCAL_INVOICE",
+            client_id=_fiscal_client(session).id,
+        ),
     )
     assert fiscal.status_code == 200, fiscal.text
     body = _payload("CH-DET-1")

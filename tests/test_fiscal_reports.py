@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from app.deps import Actor, get_current_actor
 from app.fiscal.models import FiscalDocument, FiscalTerminal
 from app.main import app
-from app.models import AdminUser, Order, Product
+from app.models import AdminUser, Client, Order, Product
 from app.security import hash_password
 
 
@@ -94,9 +94,13 @@ def _pending_order(client: TestClient, session: Session) -> int:
             cost_price=5.0,
         )
     )
+    buyer = Client(name="Cliente cola", rif_or_cedula="J-12345678-9")
+    session.add(buyer)
     session.commit()
+    session.refresh(buyer)
     payload = {
         "client_name": "Cliente cola",
+        "client_id": buyer.id,
         "document_kind": "FISCAL_INVOICE",
         "client_rif": "J-12345678-9",
         "payment_method": "Cash_USD",

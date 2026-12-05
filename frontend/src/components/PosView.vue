@@ -3,17 +3,18 @@
   <div
     class="pos-soft fixed inset-0 bg-surface-raised z-40 flex flex-col overflow-hidden text-primary font-sans transition-all"
   >
-    <!-- 正在出单的进度条遮罩层 -->
+    <!-- 正在出单的进度条遮罩层：中性色，避免被误读为成功 -->
     <Teleport to="body">
       <div
         v-if="isProcessingCheckout"
+        data-testid="pos-checkout-processing"
         class="fixed inset-0 z-[999] erp-modal-overlay flex items-center justify-center"
       >
         <div
           class="bg-surface p-8 rounded-xl shadow-2xl flex flex-col items-center gap-4 border border-line animate-in zoom-in-95 duration-200"
         >
           <div
-            class="w-12 h-12 border-4 border-success border-t-transparent rounded-full animate-spin"
+            class="w-12 h-12 border-4 border-accent border-t-transparent rounded-full animate-spin"
           ></div>
           <div class="text-primary font-black text-lg">
             {{ $tv("Emitiendo factura...") }}
@@ -22,7 +23,7 @@
             class="w-56 h-2.5 bg-surface-muted rounded-full overflow-hidden mt-2"
           >
             <div
-              class="h-full bg-success rounded-full animate-progress"
+              class="h-full bg-accent rounded-full animate-progress"
             ></div>
           </div>
         </div>
@@ -32,6 +33,7 @@
     <!-- 结账成功的全屏绿色对勾遮罩 -->
     <div
       v-if="checkoutSuccessVisible"
+      data-testid="pos-checkout-success"
       class="fixed inset-0 z-[100] erp-modal-overlay flex items-center justify-center flex-col transition-all duration-300"
     >
       <div
@@ -202,6 +204,7 @@
             :checkoutLabel="checkoutButtonLabel"
             :fiscalCheckout="isFiscalCheckout"
             :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
+            :checkoutError="checkoutError"
             @update:primaryCurrency="primaryCurrency = $event"
             @checkout="confirmAndPrint"
             @update:reference="paymentReference = $event"
@@ -278,6 +281,7 @@
       :selected-client="selectedClientDetails"
       :selected-name="quoteClientName"
       allow-create
+      :allow-walk-in="!isFiscalCheckout"
       :create-label="tExt.createThisClient"
       :not-found-label="tExt.clientNotFound"
       :search-clients="searchClientsForPicker"
@@ -922,6 +926,7 @@ const toggleMainCurrency = () => {
 };
 
 const cardPosInputRef = ref(null);
+const biopagoInputRef = ref(null);
 const pagoMovilInputRef = ref(null);
 const cashBsInputRef = ref(null);
 const cashUsdInputRef = ref(null);
@@ -929,6 +934,7 @@ const referenceInputRef = ref(null);
 
 const paymentSplit = ref({
   cardPos: 0,
+  biopago: 0,
   pagoMovil: 0,
   cashBs: 0,
   cashUsd: 0,
@@ -1077,6 +1083,7 @@ const handlePaymentPanelKeydown = (e) => {
 const handlePaymentKeydown = (e, channelKey) => {
   const orderSequence = [
     "cardPos",
+    "biopago",
     "pagoMovil",
     "cashBs",
     "cashUsd",
@@ -1162,6 +1169,7 @@ const focusPaymentChannel = (channel) => {
   if (!paymentPanelRef.value) return;
   const refMap = {
     cardPos: 'cardPosInputRef',
+    biopago: 'biopagoInputRef',
     pagoMovil: 'pagoMovilInputRef',
     cashBs: 'cashBsInputRef',
     cashUsd: 'cashUsdInputRef',
@@ -1179,13 +1187,14 @@ const focusPaymentChannel = (channel) => {
 
 const blankPaymentSplit = () => ({
   cardPos: 0,
+  biopago: 0,
   pagoMovil: 0,
   cashBs: 0,
   cashUsd: 0,
 });
 
 const allPaymentSplitsZero = computed(() =>
-  ["cardPos", "pagoMovil", "cashBs", "cashUsd"].every(
+  ["cardPos", "biopago", "pagoMovil", "cashBs", "cashUsd"].every(
     (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
   ),
 );
@@ -1193,7 +1202,7 @@ const allPaymentSplitsZero = computed(() =>
 const onlyCardSplitHasValue = computed(
   () =>
     Math.round((Number(paymentSplit.value.cardPos) || 0) * 100) !== 0 &&
-    ["pagoMovil", "cashBs", "cashUsd"].every(
+    ["biopago", "pagoMovil", "cashBs", "cashUsd"].every(
       (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
     ),
 );
@@ -1290,7 +1299,8 @@ const fetchHeldOrders = async () => {
     return;
   }
   try {
-    const res = await apiFetch(`/api/held-orders?sale_mode=${props.mode}`);
+    // 全店一个挂单池：不再按当前 sale_mode 过滤；列表自己标明来源。
+    const res = await apiFetch("/api/held-orders");
     if (res.ok) heldOrders.value = await res.json();
   } catch (e) {
     console.error(e);
@@ -1930,6 +1940,7 @@ const holdCurrentOrder = async () => {
         client_name: selectedClientDetails.value?.name || "Cliente general",
         payment_method: "Pago_Mixto",
         sale_mode: props.mode,
+        sales_channel: isFiscalCheckout.value ? "fiscal" : props.mode,
         items: props.cartItems,
         total_amount: totalUsd.value,
       }),
@@ -2399,12 +2410,14 @@ const openCheckoutPanel = async () => {
   lastFocusBeforeCheckout.value =
     document.activeElement instanceof HTMLElement ? document.activeElement : null;
   if (allPaymentSplitsZero.value) applyDefaultCardSplit();
+  checkoutError.value = "";
   checkoutModalVisible.value = true;
 };
 
 const closeCheckoutPanel = () => {
   if (isProcessingCheckout.value || isSubmitting.value) return;
   checkoutModalVisible.value = false;
+  checkoutError.value = "";
   const target = lastFocusBeforeCheckout.value;
   lastFocusBeforeCheckout.value = null;
   if (target && typeof target.focus === "function") {
@@ -2489,22 +2502,24 @@ const handleCheckout = async () => {
     !isSubmitting.value &&
     !isProcessingCheckout.value
   ) {
-    isProcessingCheckout.value = true;
-
-    const delay = new Promise((resolve) => setTimeout(resolve, 1400));
+    // 真正的提交遮罩由 confirmAndPrint 在全部前置校验通过后再打开，
+    // 避免“客户/RIF 不合法也先闪一层处理中”的误导。
     try {
       await confirmAndPrint();
     } catch (error) {
       console.error("Checkout error:", error);
-    } finally {
-      await delay;
-      isProcessingCheckout.value = false;
     }
   }
 };
 
 const isSubmitting = ref(false)
 const isProcessingCheckout = ref(false);
+const checkoutError = ref("");
+
+// 客户/RIF 变化后，旧的校验提示应立即失效，避免用户改完还看到红字。
+watch([quoteClientId, quoteClientRif], () => {
+  checkoutError.value = "";
+});
 const printData = ref(null);
 const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
 const belowCostApprovalError = ref("");
@@ -2558,8 +2573,25 @@ const handlePriceApproval = ({ pin, reason }) => {
   confirmAndPrint(pin || null, true, reason || "");
 };
 
+const getFiscalCheckoutError = () => {
+  if (!isFiscalCheckout.value) return "";
+  // 税控正单必须选建档客户，散客不能开票。
+  if (!quoteClientId.value) {
+    return localize("Seleccione un cliente registrado para emitir la factura fiscal.");
+  }
+  const rif = (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim();
+  if (!rif) {
+    return localize("La factura fiscal requiere RIF del cliente.");
+  }
+  if (!/^[JGVEP]-?\d{8,9}(-\d)?$/i.test(rif)) {
+    return localize("RIF inválido para factura fiscal.");
+  }
+  return "";
+};
+
 const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, priceReason = "") => {
-  if (isSubmitting.value) return;
+  if (isSubmitting.value || isProcessingCheckout.value) return;
+  checkoutError.value = "";
 
   // 手工改价：整单一次管理员确认。落后端由服务端目录价再次强制校验。
   if (!skipPriceCheck && manualPriceLines.value.length > 0) {
@@ -2616,26 +2648,16 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     };
   });
 
-  if (isFiscalCheckout.value) {
-    // 先要买家：选客户，或者明确按散客开（Consumidor final）。
-    if (!quoteClientId.value && !walkInChosen.value) {
-      showToast(
-        localize("Seleccione un cliente o pulse «Consumidor final» para emitir la factura."),
-        "error",
-      );
-      return;
-    }
-    const rif = (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim();
-    if (quoteClientId.value && !rif) {
-      showToast(localize("La factura fiscal requiere RIF del cliente."), "error");
-      return;
-    }
-    if (rif && !/^[JGVEP]-?\d{8,9}(-\d)?$/i.test(rif)) {
-      showToast(localize("RIF inválido para factura fiscal."), "error");
-      return;
-    }
+  const fiscalError = getFiscalCheckoutError();
+  if (fiscalError) {
+    // 留在付款弹层就地报错；不打开处理中遮罩，也不发请求。
+    checkoutError.value = fiscalError;
+    return;
   }
 
+  // 所有前置校验通过后，才进入“处理中”。遮罩用中性色，
+  // 绿色只留给后端成功后的成功对勾。
+  isProcessingCheckout.value = true;
   isSubmitting.value = true;
 
   try {
@@ -2645,6 +2667,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     );
     const channelMethods = {
       cardPos: "Card_POS",
+      biopago: "Biopago",
       pagoMovil: "Pago_Movil",
       cashBs: "Cash_Bs",
       cashUsd: "Cash_USD",
@@ -2654,13 +2677,10 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         ? "Pago_Mixto"
         : channelMethods[activeChannels[0][0]];
 
-    const isWalkIn = isFiscalCheckout.value && !quoteClientId.value && walkInChosen.value;
     const payload = {
-      client_name: isWalkIn
-        ? "Consumidor final"
-        : quoteClientName.value || "Cliente general",
+      client_name: quoteClientName.value || "Cliente general",
       client_id: quoteClientId.value || null,
-      consumidor_final: isWalkIn,
+      consumidor_final: false,
       payment_method: dominantMethod,
       sale_mode: props.mode,
       sales_channel: isFiscalCheckout.value ? "fiscal" : props.mode,
@@ -2772,7 +2792,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
         const invoiceResult = await props.requestFiscalInvoice({
           orderId: data.order_id,
           order: data,
-          consumidorFinal: !quoteClientId.value && walkInChosen.value,
+          consumidorFinal: false,
         });
         fiscalDoc = invoiceResult?.document || null;
         if (invoiceResult?.error) {
@@ -2902,7 +2922,7 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
     emit("clear-cart"); // 通知父组件清空状态
     
     // 重置所有支付和客户状态
-    paymentSplit.value = { cardPos: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
+    paymentSplit.value = { cardPos: 0, biopago: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
     igtfAmountUsd.value = 0;
     paymentReference.value = "";
     quoteClientName.value = "Cliente general";
@@ -2942,6 +2962,8 @@ const confirmAndPrint = async (overridePin = null, skipPriceCheck = false, price
   } catch (err) {
     showToast(err.message || tExt.value.toastCheckoutError, "error");
   } finally {
+    // 先撤处理中遮罩，避免它盖住后面的绿色成功对勾。
+    isProcessingCheckout.value = false;
     setTimeout(() => {
       isSubmitting.value = false;
     }, 300);
@@ -3166,6 +3188,19 @@ const handleGlobalKeydown = (e) => {
       }
       return;
     }
+    // Shift+F2：直接跳到 Biopago。F1~F8 已被单键占用，Biopago 用组合键。
+    if (
+      e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      e.key === "F2"
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      focusPaymentChannel("biopago");
+      return;
+    }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       const channelMap = {
         F1: "cardPos",
@@ -3335,6 +3370,7 @@ const handleGlobalKeydown = (e) => {
     igtfAmountUsd.value = igtf;
     const cashUsd = toMoney(goods + igtf);
     paymentSplit.value.cardPos = 0;
+    paymentSplit.value.biopago = 0;
     paymentSplit.value.pagoMovil = 0;
     paymentSplit.value.cashBs = 0;
     paymentSplit.value.cashUsd = cashUsd;

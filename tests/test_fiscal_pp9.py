@@ -23,7 +23,7 @@ from app.fiscal.drivers.pp9 import (
     Pp9Driver,
 )
 from app.fiscal.models import FiscalDocument, FiscalTerminal
-from app.models import Order, Product
+from app.models import Order, Product, Client
 
 STATUS_TRAINING_IDLE = bytes([STX, 0x40, 0x40, ETX, lrc(bytes([0x40, 0x40, ETX]))])
 STATUS_FISCAL_IDLE = bytes([STX, 0x60, 0x40, ETX, lrc(bytes([0x60, 0x40, ETX]))])
@@ -386,7 +386,7 @@ class _TrainingDriver:
         pass
 
 
-def _setup_product(session: Session) -> None:
+def _setup_product(session: Session) -> int:
     session.add(
         Product(
             oem="PP9-FISCAL-1",
@@ -398,12 +398,17 @@ def _setup_product(session: Session) -> None:
             cost_price=5.0,
         )
     )
+    buyer = Client(name="Cliente fiscal PP9", rif_or_cedula="J-12345678-9")
+    session.add(buyer)
     session.commit()
+    session.refresh(buyer)
+    return buyer.id
 
 
-def _order_payload() -> dict:
+def _order_payload(client_id: int) -> dict:
     return {
         "client_name": "Cliente fiscal PP9",
+        "client_id": client_id,
         "document_kind": "FISCAL_INVOICE",
         "client_rif": "J-12345678-9",
         "payment_method": "Cash_USD",
@@ -443,8 +448,8 @@ def _register_pp9(client: TestClient) -> dict:
 def test_training_invoice_is_stored_as_test_issued(
     client: TestClient, session: Session, monkeypatch
 ):
-    _setup_product(session)
-    order_id = client.post("/api/pos/orders", json=_order_payload()).json()["order_id"]
+    buyer_id = _setup_product(session)
+    order_id = client.post("/api/pos/orders", json=_order_payload(buyer_id)).json()["order_id"]
 
     monkeypatch.setattr(
         "app.fiscal.service.build_driver", lambda terminal: _TrainingDriver()
@@ -466,8 +471,8 @@ def test_training_invoice_is_stored_as_test_issued(
 def test_real_invoice_after_test_creates_new_document(
     client: TestClient, session: Session, monkeypatch
 ):
-    _setup_product(session)
-    order_id = client.post("/api/pos/orders", json=_order_payload()).json()["order_id"]
+    buyer_id = _setup_product(session)
+    order_id = client.post("/api/pos/orders", json=_order_payload(buyer_id)).json()["order_id"]
 
     monkeypatch.setattr(
         "app.fiscal.service.build_driver", lambda terminal: _TrainingDriver("00000001")

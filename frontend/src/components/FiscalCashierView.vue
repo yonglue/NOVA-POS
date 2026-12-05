@@ -44,14 +44,14 @@ const openFiscalQueue = async () => {
 };
 
 // 唯一税控出票入口在 Facturación：共享 POS 只下单，这里负责请求开票。
-// 失败时订单保持 PENDING，可在弹层队列里重试或回填。
-const requestFiscalInvoice = async ({ orderId, consumidorFinal }) => {
+// 税控单必须选建档客户，consumidor_final 仅为旧客户端兼容字段，恒为 false。
+const requestFiscalInvoice = async ({ orderId }) => {
   try {
     const res = await apiFetch(`/api/fiscal/orders/${orderId}/invoice`, {
       method: "POST",
       body: JSON.stringify({
         reason: "Facturación checkout",
-        consumidor_final: Boolean(consumidorFinal),
+        consumidor_final: false,
       }),
     });
     const body = await res.json().catch(() => ({}));

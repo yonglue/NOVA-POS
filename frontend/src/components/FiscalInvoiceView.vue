@@ -16,30 +16,6 @@
       </AppButton>
     </div>
 
-    <div
-      v-if="showPrintHelp"
-      class="rounded-xl border border-line/80 bg-surface-raised px-4 py-3"
-    >
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-xs font-black text-primary">{{ $tv("Cómo imprimir la factura") }}</p>
-          <ol class="mt-1.5 space-y-1 text-[11px] leading-relaxed text-muted">
-            <li>1. {{ $tv("El pedido entra aquí cuando se cobra en Facturación (o queda pendiente si la máquina falló).") }}</li>
-            <li>2. {{ $tv("Pulse «Emitir factura» en la fila del pedido y confirme: la impresora saca el ticket y el número vuelve a TOS.") }}</li>
-            <li>3. {{ $tv("Si faltó papel o salió mal, no re-emita: vaya a Configuración del terminal → Reimpresión y reimprima ese número.") }}</li>
-            <li>4. {{ $tv("Al terminar, pulse FEED en la impresora para avanzar el papel antes de cortarlo.") }}</li>
-          </ol>
-        </div>
-        <button
-          type="button"
-          class="shrink-0 text-[11px] font-bold text-muted hover:text-primary"
-          @click="showPrintHelp = false"
-        >
-          {{ $tv("Ocultar") }}
-        </button>
-      </div>
-    </div>
-
     <div class="rounded-xl border border-line/80 bg-surface shadow-xs">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div class="w-64">
@@ -385,15 +361,12 @@
         <p v-else class="text-xs text-danger">
           {{ $tv("No hay terminal fiscal configurado.") }}
         </p>
-        <label
-          v-if="needsConsumidor"
-          class="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-warning"
+        <p
+          v-if="needsClient"
+          class="rounded-lg border border-danger/30 bg-danger/5 p-3 text-xs text-danger"
         >
-          <input v-model="consumidorConfirmed" type="checkbox" class="mt-0.5 h-4 w-4" />
-          <span>
-            {{ $tv("Este pedido no tiene cliente registrado: confirmo facturarlo a Consumidor final.") }}
-          </span>
-        </label>
+          {{ $tv("Este pedido no tiene cliente registrado. La factura fiscal exige un cliente: asígnelo antes de facturar.") }}
+        </p>
         <label
           v-if="terminalStatus === 'real'"
           class="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 p-3 text-xs text-danger"
@@ -410,10 +383,11 @@
           <AppButton
             v-if="terminalStatus !== 'unknown'"
             :variant="isMockTerminal ? 'success' : 'danger'"
-            size="md"
+            size="xl"
+            class="min-w-[240px]"
             :icon="Receipt"
             :loading="Boolean(issuingId)"
-            :disabled="(!isMockTerminal && !realConfirmed) || (needsConsumidor && !consumidorConfirmed)"
+            :disabled="(!isMockTerminal && !realConfirmed) || needsClient"
             write-action
             @click="confirmIssue"
           >
@@ -446,7 +420,6 @@ const { hasPermission } = usePermissions();
 
 const activeTab = ref(props.defaultTab === "issued" ? "issued" : "pending");
 const loading = ref(false);
-const showPrintHelp = ref(true);
 const query = ref("");
 const pending = ref([]);
 const documents = ref([]);
@@ -722,12 +695,11 @@ const submitManual = async () => {
   }
 };
 
-// 没有买家档案的单：必须显式确认为散客，否则不开票。
+// 税控正单必须落到建档客户：没有买家档案的单不能开票。
 const GENERIC_CLIENT_NAMES = new Set(["", "cliente general", "consumidor final"]);
-const needsConsumidor = computed(() =>
+const needsClient = computed(() =>
   GENERIC_CLIENT_NAMES.has(String(selected.value?.client_name || "").trim().toLowerCase()),
 );
-const consumidorConfirmed = ref(false);
 
 const openConfirm = (row) => {
   // 赊销未收清不能开税控正单：这里兜一层，避免队列/快捷键绕过按钮的禁用。
@@ -740,20 +712,19 @@ const openConfirm = (row) => {
   }
   selected.value = row;
   realConfirmed.value = false;
-  consumidorConfirmed.value = false;
   confirmVisible.value = true;
 };
 
 const confirmIssue = async () => {
   if (!selected.value) return;
   if (terminalStatus.value === "loading" || terminalStatus.value === "unknown") return;
+  if (needsClient.value) return;
   if (terminalStatus.value === "real" && !realConfirmed.value) return;
-  if (needsConsumidor.value && !consumidorConfirmed.value) return;
   issuingId.value = selected.value.order_id;
   try {
     const res = await apiFetch(`/api/fiscal/orders/${selected.value.order_id}/invoice`, {
       method: "POST",
-      body: JSON.stringify({ consumidor_final: consumidorConfirmed.value }),
+      body: JSON.stringify({}),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

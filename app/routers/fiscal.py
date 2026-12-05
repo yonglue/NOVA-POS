@@ -61,7 +61,7 @@ def _is_generic_client(name: Optional[str]) -> bool:
 
 class FiscalInvoicePayload(BaseModel):
     reason: Optional[str] = Field(default=None, max_length=300)
-    # 没有买家档案时，必须显式确认这单开给散客（Consumidor final）。
+    # 已废弃：税控正单必须选建档客户，散客确认不再生效；字段仅兼容旧客户端。
     consumidor_final: bool = False
     # 不传则用默认终端；指定真实终端后 outcome 只能是 success。
     terminal_id: Optional[int] = Field(default=None, ge=1)
@@ -948,15 +948,15 @@ def issue_order_invoice(
     if not order:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
     _assert_order_in_fiscal_scope(order, actor)
-    # 税控正单必须落到具体买家；散客要显式勾选，不能靠默认值悄悄开出去。
-    if _is_generic_client(order.client_name) and not (payload and payload.consumidor_final):
+    # 税控正单必须落到建档客户档案：不接受 Consumidor final 散客。
+    if order.client_id is None or _is_generic_client(order.client_name):
         raise HTTPException(
             status_code=400,
             detail={
                 "code": "CLIENT_REQUIRED_FOR_FISCAL",
                 "message": (
-                    "El pedido no tiene cliente. Seleccione un cliente o confirme "
-                    "«Consumidor final» antes de facturar."
+                    "El pedido no tiene un cliente registrado. Asocie un cliente "
+                    "antes de facturar."
                 ),
             },
         )

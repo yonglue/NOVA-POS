@@ -32,14 +32,15 @@ CHANNEL_KEYS = (
     "cashUsd",
     "cashBs",
     "cardPos",
+    "biopago",
     "pagoMovil",
     "transfer",
     "zelle",
     "usdt",
     "other",
 )
-SPLIT_KEYS = ("cashUsd", "cashBs", "cardPos", "pagoMovil", "transfer", "zelle", "usdt")
-BS_CHANNELS = {"cashBs", "cardPos", "pagoMovil", "transfer"}
+SPLIT_KEYS = ("cashUsd", "cashBs", "cardPos", "biopago", "pagoMovil", "transfer", "zelle", "usdt")
+BS_CHANNELS = {"cashBs", "cardPos", "biopago", "pagoMovil", "transfer"}
 
 
 def empty_channels() -> dict[str, float]:
@@ -62,6 +63,8 @@ def add_to_channel(
         channels["cashBs"] += amount_bs or (amount_usd * fallback_rate)
     elif "CARD" in m or "POS" in m:
         channels["cardPos"] += amount_bs or (amount_usd * fallback_rate)
+    elif "BIOPAGO" in m:
+        channels["biopago"] += amount_bs or (amount_usd * fallback_rate)
     elif "PAGO_MOVIL" in m:
         channels["pagoMovil"] += amount_bs or (amount_usd * fallback_rate)
     elif "TRANSFER" in m:

@@ -431,6 +431,7 @@ def _cash_total(session_obj: CashRegisterSession) -> tuple[float, float, float]:
             float(session_obj.system_pago_movil or 0.0)
             + float(session_obj.system_transfer_bs or 0.0)
             + float(session_obj.system_card_pos or 0.0)
+            + float(session_obj.system_biopago or 0.0)
             + float(session_obj.system_cash_bs or 0.0)
         ) / rate
     )
@@ -442,6 +443,7 @@ def _cash_total(session_obj: CashRegisterSession) -> tuple[float, float, float]:
             float(session_obj.actual_pago_movil or 0.0)
             + float(session_obj.actual_transfer_bs or 0.0)
             + float(session_obj.actual_card_pos or 0.0)
+            + float(session_obj.actual_biopago or 0.0)
             + float(session_obj.actual_cash_bs or 0.0)
         ) / rate
     )
@@ -696,7 +698,7 @@ def collect_section(
         try:
             from app.services.fx import get_effective_rate
 
-            summary["bcv_rate"] = round(float(get_effective_rate().rate), 2)
+            summary["bcv_rate"] = round(float(get_effective_rate(session=session).rate), 2)
         except Exception:
             summary["bcv_rate"] = 0.0
 

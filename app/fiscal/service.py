@@ -376,6 +376,8 @@ _DEFAULT_PAYMENT_CODES = {
 
 def _payment_bucket(value: str | None) -> str:
     text = (value or "").strip().lower()
+    if "biopago" in text or "bio_pago" in text or "bio pago" in text:
+        return "card"
     if "pago" in text or "movil" in text or "móvil" in text:
         return "pago_movil"
     if "card" in text or "tarjeta" in text or "punto" in text or "pos" in text:
@@ -426,15 +428,19 @@ def _payment_entries(order: Order, terminal: FiscalTerminal, total_bs: Decimal) 
             cash_usd = Decimal(str(splits.get("cashUsd", 0) or 0))
             cash_bs = Decimal(str(splits.get("cashBs", 0) or 0))
             card_bs = Decimal(str(splits.get("cardPos", 0) or 0))
+            bio_bs = Decimal(str(splits.get("biopago", 0) or 0))
             pago_bs = Decimal(str(splits.get("pagoMovil", 0) or 0))
         except (InvalidOperation, TypeError, ValueError):
-            cash_usd = cash_bs = card_bs = pago_bs = Decimal("0.00")
+            cash_usd = cash_bs = card_bs = bio_bs = pago_bs = Decimal("0.00")
         if cash_usd > 0:
             buckets.append(("cash_usd", _dec(cash_usd * rate)))
         if cash_bs > 0:
             buckets.append(("cash_bs", _dec(cash_bs)))
         if card_bs > 0:
             buckets.append(("card", _dec(card_bs)))
+        if bio_bs > 0:
+            # Biopago 是生物识别卡支付，税控机按 tarjeta 渠道入账。
+            buckets.append(("card", _dec(bio_bs)))
         if pago_bs > 0:
             buckets.append(("pago_movil", _dec(pago_bs)))
         for bucket, amount in buckets:

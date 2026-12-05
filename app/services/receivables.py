@@ -44,8 +44,9 @@ def overdue_summary(
     """按客户聚合逾期单，返回可直接喂给前端看板的结构。"""
     today = as_of or business_today()
     orders = _open_orders(session, today)
+    all_open = _open_orders(session, today, include_not_due=True)
 
-    order_ids = [o.id for o in orders]
+    order_ids = [o.id for o in all_open]
     refund_debt = {}
     if order_ids:
         for record in session.exec(
@@ -118,8 +119,17 @@ def overdue_summary(
         key=lambda b: (-b["max_days_overdue"], -b["overdue_amount"], b["client_name"] or ""),
     )
 
+    total_receivable = 0.0
+    for order in all_open:
+        total_receivable += (
+            float(order.total_usd)
+            - float(order.paid_amount_usd or 0)
+            - float(refund_debt.get(order.id, 0.0))
+        )
+
     return {
         "as_of": today.isoformat(),
+        "total_receivable_usd": round(max(total_receivable, 0.0), 2),
         "total_overdue_usd": round(sum(b["overdue_amount"] for b in rows), 2),
         "clients_count": len(rows),
         "orders_count": sum(len(b["orders"]) for b in rows),

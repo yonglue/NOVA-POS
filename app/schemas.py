@@ -180,7 +180,7 @@ class POSOrderCreatePayload(BaseModel):
     # 已废弃（口径 v5 §0.2）：不再影响 billing_status，结账不会产生待开票；
     # 需要开票请调用 POST /api/fiscal/orders/{id}/request 人工打标。保留字段仅为兼容旧客户端。
     invoice_requested: bool = False
-    # 税控正单不选客户时必须显式声明是散客（Consumidor final），不允许默认兜底。
+    # 已废弃：税控正单必须选建档客户，散客不再允许开票；字段仅为兼容旧客户端保留。
     consumidor_final: bool = False
     payment_reference: Optional[str] = ""
     payment_splits: Optional[dict] = None  # 各渠道实收金额；未提供时兼容旧客户端的全额实收
@@ -247,6 +247,7 @@ class ShiftHandoverPayload(BaseModel):
     system_igtf_amount_usd: NonNegativeMoney
 
     system_card_pos_bs: NonNegativeMoney
+    system_biopago_bs: NonNegativeMoney = Decimal("0.00")
     system_pago_movil_bs: NonNegativeMoney
     system_cash_bs: NonNegativeMoney
     system_cash_usd: NonNegativeMoney
@@ -256,6 +257,7 @@ class ShiftHandoverPayload(BaseModel):
     system_total_usd: NonNegativeMoney
 
     actual_card_pos_bs: NonNegativeMoney
+    actual_biopago_bs: NonNegativeMoney = Decimal("0.00")
     actual_pago_movil_bs: NonNegativeMoney
     actual_cash_bs: NonNegativeMoney
     actual_cash_usd: NonNegativeMoney
@@ -305,6 +307,7 @@ class ShiftClosePayload(BaseModel):
     actual_cash_usd: Optional[NonNegativeMoney] = None
     actual_cash_bs: Optional[NonNegativeMoney] = None
     actual_card_pos_bs: Optional[NonNegativeMoney] = None
+    actual_biopago_bs: Optional[NonNegativeMoney] = None
     actual_pago_movil_bs: Optional[NonNegativeMoney] = None
     actual_transfer_bs: Optional[NonNegativeMoney] = None
     actual_zelle_usd: Optional[NonNegativeMoney] = None
@@ -320,6 +323,7 @@ class DailyCashClosePayload(BaseModel):
     actual_cash_usd: NonNegativeMoney = Decimal("0.00")
     actual_cash_bs: NonNegativeMoney = Decimal("0.00")
     actual_card_pos: Optional[NonNegativeMoney] = None
+    actual_biopago: Optional[NonNegativeMoney] = None
     actual_pago_movil: Optional[NonNegativeMoney] = None
     difference_reason: str = ""
     notes: str = ""

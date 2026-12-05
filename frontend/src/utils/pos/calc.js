@@ -61,6 +61,7 @@ export function paidTotalUsd(split, rate) {
   // 避免每个渠道先舍入造成 1+1+1 Bs @ rate=3 得到 0.99 而不是 1.00。
   const totalUsd =
     (Number(split.cardPos) || 0) / r +
+    (Number(split.biopago) || 0) / r +
     (Number(split.pagoMovil) || 0) / r +
     (Number(split.cashBs) || 0) / r +
     (Number(split.cashUsd) || 0);

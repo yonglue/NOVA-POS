@@ -64,7 +64,7 @@ async function fillCardWithReference(page) {
     await page.waitForTimeout(300)
   }
 
-  // 非现金渠道必须带参考号。
+  // 参考号选填；这里仍填一笔，验证会原样落库。
   const reference = page.locator('[data-testid="pay-reference"]')
   await expect(reference).toBeVisible()
   await reference.fill('E2E-0001')
@@ -98,17 +98,64 @@ test.describe('税控入口边界（v5）', () => {
     expect(invoiceCalls).toHaveLength(0)
   })
 
+  test('Facturación 缺建档客户时就地报错，不显示处理中遮罩', async ({ page }) => {
+    let orderCalls = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/api/pos/orders')) {
+        orderCalls += 1;
+      }
+    });
+
+    await page.locator('[data-testid="nav-fiscal"]').click();
+    await addItem(page);
+    await page.locator('[data-testid="pos-open-checkout"]').click();
+    await fillCardWithReference(page);
+
+    const checkoutBtn = page.locator('[data-testid="pos-checkout-btn"]');
+    await checkoutBtn.click();
+
+    const inlineError = page.locator('[data-testid="pos-checkout-error"]');
+    await expect(inlineError).toBeVisible();
+    await expect(inlineError).toContainText('Seleccione un cliente registrado');
+    await expect(page.locator('[data-testid="pos-checkout-processing"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="pos-checkout-success"]')).toHaveCount(0);
+    await expect(checkoutBtn).toBeVisible();
+    expect(orderCalls).toBe(0);
+  });
+
+  test('Facturación 税务汇总使用大字号', async ({ page }) => {
+    await page.locator('[data-testid="nav-fiscal"]').click();
+    await addItem(page);
+    await page.locator('[data-testid="pos-open-checkout"]').click();
+
+    const summary = page.locator('[data-testid="pos-fiscal-summary"]');
+    await expect(summary).toBeVisible();
+    const sizes = await summary.evaluate((el) => {
+      const label = el.querySelector("span");
+      const value = el.querySelector("span.font-mono");
+      return {
+        label: parseFloat(getComputedStyle(label).fontSize),
+        value: parseFloat(getComputedStyle(value).fontSize),
+      };
+    });
+    expect(sizes.label).toBeGreaterThanOrEqual(13);
+    expect(sizes.value).toBeGreaterThanOrEqual(17);
+  });
+
   test('Facturación 结账调用税控开票', async ({ page }) => {
     const invoiceCalls = collectInvoiceCalls(page)
 
     await page.locator('[data-testid="nav-fiscal"]').click()
     await addItem(page)
 
-    // F3 打开客户选择器，选散客（Consumidor final）。
+    // F3 打开客户选择器，选建档客户（税控单不再允许散客）。
     await page.keyboard.press('F3')
     await expect(page.getByRole('heading', { name: 'Seleccionar cliente' })).toBeVisible()
-    // 西语界面下散客按钮显示「General」，数据侧仍是 Consumidor final。
-    await page.getByRole('dialog').getByRole('button', { name: 'General', exact: true }).click()
+    await page
+      .locator('[data-testid^="pos-client-item-"]')
+      .filter({ hasText: 'elias' })
+      .first()
+      .click()
     await expect(page.getByRole('heading', { name: 'Seleccionar cliente' })).toBeHidden()
 
     await page.locator('[data-testid="pos-open-checkout"]').click()

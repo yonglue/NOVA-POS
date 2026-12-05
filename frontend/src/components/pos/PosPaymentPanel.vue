@@ -4,6 +4,7 @@ import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue"
 import {
   Banknote,
   CreditCard,
+  Fingerprint,
   Smartphone,
   Wallet,
   X,
@@ -36,6 +37,7 @@ const props = defineProps({
   checkoutLabel: { type: String, default: "" },
   fiscalCheckout: { type: Boolean, default: false },
   clientRif: { type: String, default: "" },
+  checkoutError: { type: String, default: "" },
 });
 const emit = defineEmits([
   "update:primaryCurrency",
@@ -71,17 +73,6 @@ const paymentProgress = computed(() => {
   if (!totalCents.value) return 0;
   return Math.min(100, Math.round((paidCents.value / totalCents.value) * 100));
 });
-// 非现金渠道必须留下可追溯的参考号，现金不强制。
-const needsPaymentReference = computed(() => {
-  const card = Number(props.paymentSplit?.cardPos) || 0;
-  const pagoMovil = Number(props.paymentSplit?.pagoMovil) || 0;
-  return card > 0.009 || pagoMovil > 0.009;
-});
-const missingPaymentReference = computed(
-  () =>
-    needsPaymentReference.value &&
-    !String(props.paymentReference || "").trim(),
-);
 const canCheckout = computed(
   () =>
     props.cartItems.length > 0 &&
@@ -89,7 +80,6 @@ const canCheckout = computed(
     isFullyPaid.value &&
     overpayCovered.value &&
     effectiveRateReady.value &&
-    !missingPaymentReference.value &&
     !props.isSubmitting &&
     !props.isProcessingCheckout,
 );
@@ -130,6 +120,7 @@ watch([totalAmountText, () => props.totalUsd, () => props.bcvRate], () =>
 );
 
 const cardPosInputRef = ref(null);
+const biopagoInputRef = ref(null);
 const pagoMovilInputRef = ref(null);
 const cashBsInputRef = ref(null);
 const cashUsdInputRef = ref(null);
@@ -160,6 +151,7 @@ onBeforeUnmount(() => {
 const focusChannel = (channel) => {
   const map = {
     cardPos: cardPosInputRef.value,
+    biopago: biopagoInputRef.value,
     pagoMovil: pagoMovilInputRef.value,
     cashBs: cashBsInputRef.value,
     cashUsd: cashUsdInputRef.value,
@@ -187,6 +179,7 @@ const focusDiscount = () => {
 
 defineExpose({
   cardPosInputRef,
+  biopagoInputRef,
   pagoMovilInputRef,
   cashBsInputRef,
   cashUsdInputRef,
@@ -220,7 +213,7 @@ const onlyDefaultCardSplit = computed(() => {
   const card = Number(props.paymentSplit.cardPos) || 0;
   return (
     card > 0 &&
-    ["pagoMovil", "cashBs", "cashUsd"].every(
+    ["biopago", "pagoMovil", "cashBs", "cashUsd"].every(
       (key) => Math.round((Number(props.paymentSplit[key]) || 0) * 100) === 0,
     )
   );
@@ -381,23 +374,24 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
 
         <div
           v-if="fiscalCheckout"
-          class="space-y-1 rounded-lg border border-success/25 bg-success/5 px-3 py-2 font-mono text-[10px] font-bold"
+          data-testid="pos-fiscal-summary"
+          class="space-y-2 rounded-xl border border-success/25 bg-success/5 px-4 py-3.5 text-[14px] font-bold"
         >
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-muted">{{ $tv("RIF") }}</span>
-            <span class="truncate text-primary">{{ clientRif || $tv("Cliente general") }}</span>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[13px] font-black uppercase tracking-wide text-muted">{{ $tv("RIF") }}</span>
+            <span class="truncate font-mono text-[17px] font-black text-primary">{{ clientRif || $tv("Cliente general") }}</span>
           </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-muted">{{ $tv("Base imponible") }}</span>
-            <span class="text-primary">{{ formatBsAmount(totalBaseBs, { withSymbol: false }) }}</span>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[13px] font-black uppercase tracking-wide text-muted">{{ $tv("Base imponible") }}</span>
+            <span class="font-mono text-[17px] font-black text-primary">{{ formatBsAmount(totalBaseBs, { withSymbol: false }) }}</span>
           </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-muted">{{ $tv("IVA") }}</span>
-            <span class="text-primary">{{ formatBsAmount(totalTaxBs, { withSymbol: false }) }}</span>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[13px] font-black uppercase tracking-wide text-muted">{{ $tv("IVA") }}</span>
+            <span class="font-mono text-[17px] font-black text-primary">{{ formatBsAmount(totalTaxBs, { withSymbol: false }) }}</span>
           </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-muted">{{ $tv("IGTF") }}</span>
-            <span class="text-primary">{{ formatBsAmount(igtfBs, { withSymbol: false }) }}</span>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[13px] font-black uppercase tracking-wide text-muted">{{ $tv("IGTF") }}</span>
+            <span class="font-mono text-[17px] font-black text-primary">{{ formatBsAmount(igtfBs, { withSymbol: false }) }}</span>
           </div>
         </div>
 
@@ -480,7 +474,28 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
-                <PosMoneyInput class="flex-1" ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="updateCardAmount($event)" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('pagoMovil')" @enter="handlePaymentEnter" />
+                <PosMoneyInput class="flex-1" ref="cardPosInputRef" data-channel="cardPos" :model-value="paymentSplit.cardPos" @update:model-value="updateCardAmount($event)" :step="10" @space="fillRemaining('cardPos', true)" @up="focusChannel('cashUsd')" @down="focusChannel('biopago')" @enter="handlePaymentEnter" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Biopago -->
+          <div
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+            @click="$emit('focus-channel', 'biopago')"
+          >
+            <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Fingerprint :size="17" /></span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv("Biopago") }}</span>
+                <span class="ml-1.5 flex shrink-0 items-center gap-0.5">
+                  <kbd class="pos-keycap inline-flex h-[18px] items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted shadow-sm">Shift</kbd>
+                  <kbd class="pos-keycap inline-flex h-[18px] items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted shadow-sm">F2</kbd>
+                </span>
+              </div>
+              <div class="flex items-baseline justify-end gap-1">
+                <span class="text-xs font-bold text-muted">Bs</span>
+                <PosMoneyInput class="flex-1" ref="biopagoInputRef" data-channel="biopago" :model-value="paymentSplit.biopago" @update:model-value="updatePaymentAmount('biopago', $event)" :step="10" @space="fillRemaining('biopago', true)" @up="focusChannel('cardPos')" @down="focusChannel('pagoMovil')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>
@@ -497,7 +512,7 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
               </div>
               <div class="flex items-baseline justify-end gap-1">
                 <span class="text-xs font-bold text-muted">Bs</span>
-                <PosMoneyInput class="flex-1" ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="updatePaymentAmount('pagoMovil', $event)" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('cardPos')" @down="focusChannel('cashBs')" @enter="handlePaymentEnter" />
+                <PosMoneyInput class="flex-1" ref="pagoMovilInputRef" data-channel="pagoMovil" :model-value="paymentSplit.pagoMovil" @update:model-value="updatePaymentAmount('pagoMovil', $event)" :step="10" @space="fillRemaining('pagoMovil', true)" @up="focusChannel('biopago')" @down="focusChannel('cashBs')" @enter="handlePaymentEnter" />
               </div>
             </div>
           </div>
@@ -548,20 +563,23 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
                 type="text"
                 :placeholder="t.pos.refPlaceholder"
                 class="w-2/3 border-b bg-transparent pb-1.5 text-right text-base font-bold text-primary outline-none transition-colors placeholder:text-muted"
-                :class="missingPaymentReference ? 'border-danger' : 'border-line focus:border-accent'"
+                :class="'border-line focus:border-accent'"
               />
             </div>
-            <p
-              v-if="missingPaymentReference"
-              data-testid="pay-reference-required"
-              class="mt-1 text-right text-[11px] font-bold text-danger"
-            >
-              {{ $tv("Nro. referencia requerido para pagos no en efectivo") }}
-            </p>
           </div>
 
         </div>
       </section>
+    </div>
+
+    <div
+      v-if="checkoutError"
+      data-testid="pos-checkout-error"
+      role="alert"
+      aria-live="polite"
+      class="shrink-0 border-t border-danger/30 bg-danger/10 px-6 py-2.5 text-xs font-bold leading-snug text-danger"
+    >
+      {{ checkoutError }}
     </div>
 
     <!-- 底部确认：金额详情占主位，按钮收窄 -->

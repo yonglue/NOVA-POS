@@ -755,11 +755,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '对账错误：付款总额 (${paid:.2f}) 与发票总额 (${total:.2f}) 不一致',
         "en": 'Reconciliation error: total payments (${paid:.2f}) do not match invoice total (${total:.2f})',
     },
-    'PAYMENT_REFERENCE_REQUIRED': {
-        "es": 'Nro. de referencia requerido para pagos con tarjeta o Pago Móvil',
-        "zh": '刷卡或 Pago Móvil 付款必须填写参考号',
-        "en": 'Reference No. required for card or Pago Móvil payments',
-    },
     'PURCHASE_PRICE_ANOMALY': {
         "es": 'Hay precios de compra fuera del rango normal ({count}). Confirme para continuar.',
         "zh": '检测到 {count} 条采购价异常，请确认后继续。',

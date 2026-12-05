@@ -9,7 +9,7 @@ import PosRecallModal from './PosRecallModal.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
 import PosMoneyInput from './PosMoneyInput.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
-import { Banknote, CreditCard, Smartphone, Wallet, X } from 'lucide-vue-next';
+import { Banknote, CreditCard, Fingerprint, Smartphone, Wallet, X } from 'lucide-vue-next';
 import { apiFetch, readApiError } from '../../utils/api';
 import { pickPrice } from '../../utils/pricing';
 import { goodsTotalUsd, baseTotalUsd, taxTotalUsd } from '../../utils/pos/calc';
@@ -88,7 +88,8 @@ const fetchHoldList = async () => {
     return;
   }
   try {
-    const res = await apiFetch('/api/held-orders?sale_mode=mayor');
+    // 全店一个挂单池：Mayor 也能看到并取回 Detal / Facturación 的挂单。
+    const res = await apiFetch('/api/held-orders');
     holdList.value = res.ok ? await res.json() : [];
   } catch (e) {
     holdList.value = [];
@@ -110,6 +111,7 @@ const holdCurrentOrder = async () => {
         client_name: client.value?.name || 'Cliente general',
         payment_method: 'Pago_Mixto',
         sale_mode: 'mayor',
+        sales_channel: 'mayor',
         items: cartItems.value,
         total_amount: totalUsd.value,
       }),
@@ -514,7 +516,7 @@ const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 /* ───────── 当场收款 ───────── */
 // Mayor 允许当场收款，余额才挂账；没有收款入口时大额单会被信用额度直接挡住。
 const payVisible = ref(false);
-const paySplit = ref({ cashUsd: 0, cashBs: 0, pagoMovil: 0, cardPos: 0 });
+const paySplit = ref({ cashUsd: 0, cashBs: 0, pagoMovil: 0, biopago: 0, cardPos: 0 });
 const payRate = computed(() => Number(props.bcvRate) || 0);
 const payTotal = computed(() => Math.round(Number(totalUsd.value || 0) * 100) / 100);
 const payTotalBs = computed(() => Math.round(payTotal.value * payRate.value * 100) / 100);
@@ -522,7 +524,11 @@ const paidBs = computed(() => Math.round(paidUsd.value * payRate.value * 100) / 
 const paidUsd = computed(() => {
   const s = paySplit.value;
   const rate = payRate.value;
-  const bs = (Number(s.cashBs) || 0) + (Number(s.pagoMovil) || 0) + (Number(s.cardPos) || 0);
+  const bs =
+    (Number(s.cashBs) || 0) +
+    (Number(s.pagoMovil) || 0) +
+    (Number(s.biopago) || 0) +
+    (Number(s.cardPos) || 0);
   // 汇率未就绪时不能拿 1 冒充；Bs 渠道一律视为 0，由支付校验拦住。
   if (rate <= 0) {
     return Math.round((Number(s.cashUsd) || 0) * 100) / 100;
@@ -539,15 +545,6 @@ const cashCoverUsd = computed(() => {
   ) / 100;
 });
 const payValid = computed(() => payChangeUsd.value <= cashCoverUsd.value + 0.009);
-// 卡 / Pago Móvil 必须填参考号；现金不强制。
-const payNeedsReference = computed(
-  () =>
-    (Number(paySplit.value.cardPos) || 0) > 0.009 ||
-    (Number(paySplit.value.pagoMovil) || 0) > 0.009,
-);
-const payReferenceMissing = computed(
-  () => payNeedsReference.value && !String(payReference.value || '').trim(),
-);
 // 空格是单渠道开关：有金额先清空，再按一次补足剩余应收（与 Detal 同口径）。
 const fillPayRemaining = (channel) => {
   const current = Number(paySplit.value[channel]) || 0;
@@ -564,6 +561,7 @@ const fillPayRemaining = (channel) => {
 const payCurrency = ref('BS');
 const payReference = ref('');
 const cardPosRef = ref(null);
+const biopagoRef = ref(null);
 const pagoMovilRef = ref(null);
 const cashBsRef = ref(null);
 const cashUsdRef = ref(null);
@@ -576,6 +574,7 @@ const togglePayCurrency = () => setPayCurrency(payCurrency.value === 'USD' ? 'BS
 const focusPayChannel = (channel) => {
   const map = {
     cardPos: cardPosRef,
+    biopago: biopagoRef,
     pagoMovil: pagoMovilRef,
     cashBs: cashBsRef,
     cashUsd: cashUsdRef,
@@ -622,7 +621,7 @@ const openPayment = () => {
   nextTick(() => focusPayChannel('cashBs'));
 };
 const resetPayment = () => {
-  paySplit.value = { cashUsd: 0, cashBs: 0, pagoMovil: 0, cardPos: 0 };
+  paySplit.value = { cashUsd: 0, cashBs: 0, pagoMovil: 0, biopago: 0, cardPos: 0 };
   payReference.value = '';
 };
 
@@ -713,11 +712,6 @@ const confirmPayment = () => {
     notify('El vuelto solo puede salir del efectivo.');
     return;
   }
-  if (payReferenceMissing.value) {
-    notify('Nro. de referencia requerido para pagos con tarjeta o Pago Móvil.');
-    nextTick(() => referenceRef.value?.focus());
-    return;
-  }
   if (creditUsd.value > 0 && !Number(client.value?.payment_terms || 0)) {
     notify('El saldo queda a crédito y el cliente no tiene plazo configurado.');
     return;
@@ -756,6 +750,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       sale_mode: 'mayor',
       payment_splits: {
         cardPos: Number(paySplit.value.cardPos) || 0,
+        biopago: Number(paySplit.value.biopago) || 0,
         pagoMovil: Number(paySplit.value.pagoMovil) || 0,
         cashBs: Number(paySplit.value.cashBs) || 0,
         cashUsd: Number(paySplit.value.cashUsd) || 0,
@@ -869,7 +864,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       @open-recall="openRecallModal"
     />
 
-    <!-- 挂单池（Mayor 与 Detal 各看各的单，按 sale_mode 隔离） -->
+    <!-- 挂单池：Detal / Mayor / Facturación 共用，同一张单可在任意收银台取回 -->
     <PosRecallModal
       v-model:visible="recallModalVisible"
       :heldOrders="holdList"
@@ -1097,7 +1092,24 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                     </div>
                     <div class="flex items-baseline justify-end gap-1">
                       <span class="text-xs font-bold text-muted">Bs</span>
-                      <PosMoneyInput ref="cardPosRef" data-channel="cardPos" class="flex-1" :model-value="paySplit.cardPos" @update:model-value="paySplit.cardPos = $event" :step="10" @space="fillPayRemaining('cardPos')" @up="focusPayChannel('cashUsd')" @down="focusPayChannel('pagoMovil')" @enter="handlePayEnter" />
+                      <PosMoneyInput ref="cardPosRef" data-channel="cardPos" class="flex-1" :model-value="paySplit.cardPos" @update:model-value="paySplit.cardPos = $event" :step="10" @space="fillPayRemaining('cardPos')" @up="focusPayChannel('cashUsd')" @down="focusPayChannel('biopago')" @enter="handlePayEnter" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Biopago -->
+                <div
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-4 transition-all hover:bg-surface-raised"
+                  @click="focusPayChannel('biopago')"
+                >
+                  <div class="grid grid-cols-[minmax(0,1fr)_170px] items-center gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent"><Fingerprint :size="17" /></span>
+                      <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ $tv('Biopago') }}</span>
+                    </div>
+                    <div class="flex items-baseline justify-end gap-1">
+                      <span class="text-xs font-bold text-muted">Bs</span>
+                      <PosMoneyInput ref="biopagoRef" data-channel="biopago" class="flex-1" :model-value="paySplit.biopago" @update:model-value="paySplit.biopago = $event" :step="10" @space="fillPayRemaining('biopago')" @up="focusPayChannel('cardPos')" @down="focusPayChannel('pagoMovil')" @enter="handlePayEnter" />
                     </div>
                   </div>
                 </div>
@@ -1114,7 +1126,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                     </div>
                     <div class="flex items-baseline justify-end gap-1">
                       <span class="text-xs font-bold text-muted">Bs</span>
-                      <PosMoneyInput ref="pagoMovilRef" data-channel="pagoMovil" class="flex-1" :model-value="paySplit.pagoMovil" @update:model-value="paySplit.pagoMovil = $event" :step="10" @space="fillPayRemaining('pagoMovil')" @up="focusPayChannel('cardPos')" @down="focusPayChannel('cashBs')" @enter="handlePayEnter" />
+                      <PosMoneyInput ref="pagoMovilRef" data-channel="pagoMovil" class="flex-1" :model-value="paySplit.pagoMovil" @update:model-value="paySplit.pagoMovil = $event" :step="10" @space="fillPayRemaining('pagoMovil')" @up="focusPayChannel('biopago')" @down="focusPayChannel('cashBs')" @enter="handlePayEnter" />
                     </div>
                   </div>
                 </div>
@@ -1164,16 +1176,9 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                       type="text"
                       :placeholder="t.pos.refPlaceholder"
                       class="w-2/3 border-b bg-transparent pb-1.5 text-right text-base font-bold text-primary outline-none transition-colors placeholder:text-muted"
-                      :class="payReferenceMissing ? 'border-danger' : 'border-line focus:border-accent'"
+                      :class="'border-line focus:border-accent'"
                     />
                   </div>
-                  <p
-                    v-if="payReferenceMissing"
-                    data-testid="mayor-pay-reference-required"
-                    class="mt-1 text-right text-[11px] font-bold text-danger"
-                  >
-                    {{ $tv('Nro. referencia requerido para pagos no en efectivo') }}
-                  </p>
                 </div>
               </div>
             </section>
@@ -1192,7 +1197,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
               type="button"
               data-testid="mayor-checkout-btn"
               class="inline-flex min-h-[52px] min-w-[240px] shrink-0 items-center justify-center rounded-lg bg-success px-6 text-base font-black text-white disabled:opacity-50"
-              :disabled="submitting || !payValid || payReferenceMissing"
+              :disabled="submitting || !payValid"
               @click="confirmPayment"
             >
               {{ submitting ? $tv('Procesando…') : $tv('Facturar') }}

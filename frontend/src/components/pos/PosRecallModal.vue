@@ -6,6 +6,7 @@ import AppButton from "../ui/AppButton.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import { formatMoney } from "../../utils/money";
+import { localize } from "../../composables/useI18n";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -48,6 +49,19 @@ watch(rows, () => {
 });
 
 const activeOrder = () => rows.value[activeIndex.value] || null;
+
+const channelLabel = (order) => {
+  const channel = order?.sales_channel || order?.sale_mode || "detal";
+  if (channel === "fiscal") return localize("Facturación");
+  if (channel === "mayor") return localize("Mayor");
+  return localize("Detal");
+};
+const channelClass = (order) => {
+  const channel = order?.sales_channel || order?.sale_mode || "detal";
+  if (channel === "fiscal") return "border-accent/30 bg-accent/10 text-accent";
+  if (channel === "mayor") return "border-wholesale/40 bg-wholesale-soft text-wholesale";
+  return "border-line bg-surface text-secondary";
+};
 
 const onKeydown = (e) => {
   if (!props.visible) return;
@@ -117,12 +131,16 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
           <div class="min-w-0 space-y-1">
             <div class="flex items-center gap-2 text-sm font-bold text-primary">
               <span class="font-mono font-black text-accent">{{ order.hold_no }}</span>
+              <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide" :class="channelClass(order)">
+                {{ channelLabel(order) }}
+              </span>
               <span class="truncate text-secondary">
                 {{ order.client_name === 'Cliente General' ? $tv('Cliente general') : (order.client_name || $tv('Cliente general')) }}
               </span>
             </div>
             <div class="font-mono text-xs text-muted">
               {{ tExt.recallTime }} {{ order.timestamp }}
+              <span v-if="order.created_by"> · {{ $tv('Operador') }}: {{ order.created_by }}</span>
             </div>
           </div>
           <div class="flex shrink-0 items-center gap-3">

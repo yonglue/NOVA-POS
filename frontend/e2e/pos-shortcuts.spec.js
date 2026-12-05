@@ -178,7 +178,7 @@ test('Mayor 收款面板与 Detal 同版式：F1~F4 渠道、F5 币种、F8 参�
   // 面板内的功能键不冒到外层（不会弹出挂单池 / 帮助）
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // 全额现金美元结账，参考号必须写进订单
+  // 全额现金美元结账，已填的参考号应原样写进订单
   await page.keyboard.press('F4')
   await page.locator('input[data-channel="cashUsd"]').fill('77')
   await page.locator('[data-testid="mayor-checkout-btn"]').click()
@@ -240,6 +240,9 @@ test('收款面板内 F1~F8 只服务面板，外层键位让位', async ({ page
   // F2 = Pago móvil，F3 = 现金 Bs（不再触发外层的"打开客户"）
   await page.keyboard.press('F2')
   await expect(page.locator('input[data-channel="pagoMovil"]')).toBeFocused()
+  // Shift+F2 = Biopago，不占用已有单键
+  await page.keyboard.press('Shift+F2')
+  await expect(page.locator('input[data-channel="biopago"]')).toBeFocused()
   await page.keyboard.press('F3')
   await expect(page.locator('input[data-channel="cashBs"]')).toBeFocused()
   await page.keyboard.press('F1')
@@ -437,14 +440,57 @@ test('收款面板空格清空/填满后输入框立即刷新', async ({ page })
   await expect(cashUsd).not.toHaveValue('1')
 })
 
-test('非现金付款必须填写 Nro. Referencia 才能结账', async ({ page }) => {
+test('电子支付参考号选填，不填也能结账', async ({ page }) => {
   await openPosWithOneLine(page)
   await page.keyboard.press('F9')
   await expect(page.getByRole('dialog', { name: 'Facturar' })).toBeVisible()
   const checkout = page.locator('[data-testid="pos-checkout-btn"]')
-  await expect(page.locator('[data-testid="pay-reference-required"]')).toBeVisible()
-  await expect(checkout).toBeDisabled()
-  await page.locator('[data-testid="pay-reference"]').fill('PM-E2E-001')
+  const reference = page.locator('[data-testid="pay-reference"]')
+  await expect(reference).toBeVisible()
   await expect(page.locator('[data-testid="pay-reference-required"]')).toHaveCount(0)
   await expect(checkout).toBeEnabled()
+  await reference.fill('PM-E2E-001')
+  await expect(reference).toHaveValue('PM-E2E-001')
+  await expect(checkout).toBeEnabled()
+})
+
+test('挂单池全店互通：Mayor 挂单在 Detal 可见并标注来源', async ({ page, request }) => {
+  await login(page)
+  const token = await page.evaluate(
+    () => localStorage.getItem('tostiyk_token') || sessionStorage.getItem('tostiyk_token') || '',
+  )
+  const headers = { Authorization: `Bearer ${token}` }
+  const createdIds = []
+
+  try {
+    for (const [channel, clientName] of [
+      ['mayor', 'Mayor cross pool'],
+      ['fiscal', 'Factura cross pool'],
+    ]) {
+      const res = await request.post('/api/held-orders', {
+        headers,
+        data: {
+          client_name: clientName,
+          payment_method: 'Pago_Mixto',
+          sale_mode: channel === 'mayor' ? 'mayor' : 'detal',
+          sales_channel: channel,
+          items: [{ oem: FIXTURE_OEM, name: 'Cross pool', quantity: 1, price: 10 }],
+          total_amount: 10,
+        },
+      })
+      expect(res.ok()).toBeTruthy()
+      createdIds.push((await res.json()).held_order.id)
+    }
+
+    await page.locator('[data-testid="nav-pos"]').click()
+    await page.locator('[data-testid="pos-recall-btn"]').click()
+    const mayorRow = page.locator('[data-active]').filter({ hasText: 'Mayor cross pool' })
+    const fiscalRow = page.locator('[data-active]').filter({ hasText: 'Factura cross pool' })
+    await expect(mayorRow).toContainText('Mayor')
+    await expect(fiscalRow).toContainText('Facturación')
+  } finally {
+    for (const id of createdIds) {
+      await request.delete(`/api/held-orders/${id}`, { headers })
+    }
+  }
 })

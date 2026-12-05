@@ -152,7 +152,7 @@ def test_pos_checkout_uses_authoritative_rate_not_payload(
 
     monkeypatch.setattr(
         "app.services.fx.get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("37.1250")),
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("37.1250")),
     )
     part = Product(
         oem="TEST-POS-FX",

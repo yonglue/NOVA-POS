@@ -174,7 +174,7 @@ def collect_financial_report(
     start, end = _parse_range(start_date, end_date)
     start_dt = datetime.combine(start, datetime.min.time())
     end_dt = datetime.combine(end + timedelta(days=1), datetime.min.time())
-    bcv = float(get_effective_rate().rate)
+    bcv = float(get_effective_rate(session=session).rate)
 
     orders = session.exec(
         select(Order)

@@ -8,7 +8,7 @@ from sqlmodel import Session
 from app.fiscal.drivers.base import FiscalProtocolError, FiscalResult
 from app.fiscal.drivers.factory import build_driver
 from app.fiscal.models import FiscalDocument, FiscalTerminal
-from app.models import Order, Product
+from app.models import Client, Order, Product
 
 
 class _FakeDriver:
@@ -30,7 +30,7 @@ class _FakeDriver:
         self.closed = True
 
 
-def _setup(session: Session) -> Product:
+def _setup(session: Session) -> int:
     part = Product(
         oem="REAL-FISCAL-1",
         name="Harina de maíz 1kg",
@@ -43,12 +43,17 @@ def _setup(session: Session) -> Product:
     session.add(part)
     session.commit()
     session.refresh(part)
-    return part
+    buyer = Client(name="Cliente fiscal real", rif_or_cedula="J-12345678-9")
+    session.add(buyer)
+    session.commit()
+    session.refresh(buyer)
+    return buyer.id
 
 
-def _order_payload():
+def _order_payload(client_id: int):
     return {
         "client_name": "Cliente fiscal real",
+        "client_id": client_id,
         "document_kind": "FISCAL_INVOICE",
         "client_rif": "J-12345678-9",
         "payment_method": "Cash_USD",
@@ -88,8 +93,8 @@ def _register_hka(client: TestClient) -> dict:
 def test_real_driver_issue_persists_issued_document(
     client: TestClient, session: Session, monkeypatch
 ):
-    _setup(session)
-    order_id = client.post("/api/pos/orders", json=_order_payload()).json()["order_id"]
+    buyer_id = _setup(session)
+    order_id = client.post("/api/pos/orders", json=_order_payload(buyer_id)).json()["order_id"]
 
     driver = _FakeDriver()
     monkeypatch.setattr("app.fiscal.service.build_driver", lambda terminal: driver)
@@ -123,8 +128,8 @@ def test_real_driver_issue_persists_issued_document(
 def test_real_driver_nak_becomes_unknown_and_blocks_retry(
     client: TestClient, session: Session, monkeypatch
 ):
-    _setup(session)
-    order_id = client.post("/api/pos/orders", json=_order_payload()).json()["order_id"]
+    buyer_id = _setup(session)
+    order_id = client.post("/api/pos/orders", json=_order_payload(buyer_id)).json()["order_id"]
 
     class _NakDriver(_FakeDriver):
         def issue_invoice(self, document):

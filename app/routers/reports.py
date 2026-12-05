@@ -42,6 +42,7 @@ from app.services.fx import get_effective_rate
 from app.services.profit_summary import compute_profit_summary
 from app.services.order_money import effective_collected_usd, order_collected_expr
 from app.services.shift_summary import compute_period_summary
+from app.services.receivables import overdue_summary
 
 router = APIRouter(tags=["看板与财务"])
 
@@ -135,7 +136,7 @@ def get_dashboard_stats(
     session: Session = Depends(get_session),
     actor: Actor = Depends(get_current_actor),
 ):
-    bcv = float(get_effective_rate().rate)
+    bcv = float(get_effective_rate(session=session).rate)
 
     # 🌟 新增：获取今日的起止时间
     from datetime import datetime, timedelta
@@ -292,7 +293,7 @@ def get_financial_analytics(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("financial:view", "data:profit_view")),
 ):
-    bcv = float(get_effective_rate().rate)
+    bcv = float(get_effective_rate(session=session).rate)
 
     base, tax, igtf, _total, order_count = _order_totals(session)
     collected_total = _order_collected_total(session)
@@ -374,7 +375,7 @@ def get_sales_overview(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequireAnyPermission("financial:view", "data:profit_view")),
 ):
-    bcv = float(get_effective_rate().rate)
+    bcv = float(get_effective_rate(session=session).rate)
 
     start = end = None
     if target_date:
@@ -393,7 +394,8 @@ def get_sales_overview(
         pay_stmt = pay_stmt.where(Order.created_at >= start, Order.created_at < end)
 
     payment_breakdown = {
-        key: 0.0 for key in ("Cash_USD", "Zelle", "Pago_Movil", "Transfer_Bs", "USDT")
+        key: 0.0
+        for key in ("Cash_USD", "Zelle", "Pago_Movil", "Biopago", "Transfer_Bs", "USDT")
     }
     for method, amount in session.execute(pay_stmt).all():
         key = method or "Unknown"
@@ -520,7 +522,8 @@ def get_dashboard_summary(
             return None
         return round((current_value - previous_value) / previous_value * 100, 1)
 
-    bcv = float(get_effective_rate().rate)
+    bcv = float(get_effective_rate(session=session).rate)
+    receivables = overdue_summary(session)
     payload = {
         "start_date": start.strftime("%Y-%m-%d"),
         "end_date": end_inclusive.strftime("%Y-%m-%d"),
@@ -537,6 +540,9 @@ def get_dashboard_summary(
         "cost_missing_count": current["cost_missing_count"],
         "order_count": current["orders"],
         "avg_ticket_usd": current["avg_ticket"],
+        "receivable_usd": receivables["total_receivable_usd"],
+        "overdue_usd": receivables["total_overdue_usd"],
+        "overdue_clients": receivables["clients_count"],
         "expenses_usd": current["operating_expenses"],
         "payroll_usd": current["payroll"],
         "net_profit_usd": current["net_profit"],
@@ -640,7 +646,7 @@ def get_daily_close(
     except ValueError:
         raise HTTPException(status_code=400, detail=t("DATE_FORMAT_INVALID"))
 
-    rate = float(get_effective_rate().rate)
+    rate = float(get_effective_rate(session=session).rate)
     return compute_period_summary(
         session,
         start_ve=start_ve,

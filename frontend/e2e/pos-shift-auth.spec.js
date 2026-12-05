@@ -25,7 +25,7 @@ test('收银员用管理员密码授权关账', async ({ page, request }) => {
   await login(page, 'cajero_auth_e2e', 'CajeroAuth2026');
   await expect(page.locator('[data-testid="pos-shift-btn"]')).toBeVisible();
   await page.locator('[data-testid="pos-shift-btn"]').click();
-  for (const key of ['usd', 'bs', 'cardPos', 'pagoMovil']) {
+  for (const key of ['usd', 'bs', 'cardPos', 'biopago', 'pagoMovil']) {
     await page.locator(`[data-testid="daily-cash-actual-${key}"]`).fill('0');
   }
   await page.getByText('Cerrar con autorización', { exact: true }).click();

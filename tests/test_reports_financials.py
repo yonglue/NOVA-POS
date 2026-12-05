@@ -7,7 +7,7 @@ _VE_TZ = _VENEZUELA_TZ
 class FakeRate: rate = 10.0
 
 def test_dashboard_stats(concurrent_client, concurrent_engine, monkeypatch):
-    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda: FakeRate())
+    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda session=None, force_refresh=False: FakeRate())
 
     with Session(concurrent_engine) as session:
         p1 = Product(oem="T1", name="P1", stock=10, cost_price=5.0, price=10.0)
@@ -41,7 +41,7 @@ def test_dashboard_stats(concurrent_client, concurrent_engine, monkeypatch):
 
 
 def test_dashboard_summary_uses_net_sales(concurrent_client, concurrent_engine, monkeypatch):
-    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda: FakeRate())
+    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda session=None, force_refresh=False: FakeRate())
 
     with Session(concurrent_engine) as session:
         order = Order(
@@ -84,7 +84,7 @@ def test_dashboard_summary_uses_net_sales(concurrent_client, concurrent_engine, 
 
 
 def test_dashboard_summary_collected_excludes_unpaid_fiado(concurrent_client, concurrent_engine, monkeypatch):
-    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda: FakeRate())
+    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda session=None, force_refresh=False: FakeRate())
 
     with Session(concurrent_engine) as session:
         order = Order(
@@ -127,7 +127,7 @@ def test_dashboard_summary_collected_excludes_unpaid_fiado(concurrent_client, co
 
 def test_dashboard_legacy_paid_order_falls_back_to_total(concurrent_client, concurrent_engine, monkeypatch):
     """迁移前的老 PAID 单没有 paid_amount，不能被新口径误算成 0。"""
-    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda: FakeRate())
+    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda session=None, force_refresh=False: FakeRate())
 
     with Session(concurrent_engine) as session:
         session.add(Order(
@@ -152,7 +152,7 @@ def test_dashboard_legacy_paid_order_falls_back_to_total(concurrent_client, conc
 
 
 def test_financial_analytics(concurrent_client, concurrent_engine, monkeypatch):
-    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda: FakeRate())
+    monkeypatch.setattr("app.routers.reports.get_effective_rate", lambda session=None, force_refresh=False: FakeRate())
 
     with Session(concurrent_engine) as session:
         p1 = Product(oem="T1", name="P1", stock=10, cost_price=5.0, price=10.0)

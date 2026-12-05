@@ -13,6 +13,7 @@ const props = defineProps({
   selectedClient: { type: Object, default: null },
   selectedName: { type: String, default: "" },
   allowCreate: { type: Boolean, default: false },
+  allowWalkIn: { type: Boolean, default: true },
   createLabel: { type: String, default: "Crear este cliente" },
   notFoundLabel: { type: String, default: "" },
   searchClients: { type: Function, default: null },
@@ -168,6 +169,7 @@ watch(query, (value) => {
 
         <div class="flex items-center justify-between px-1">
           <AppButton
+            v-if="allowWalkIn"
             variant="ghost"
             size="sm"
             class="bg-success/10 text-success ring-1 ring-success/25 hover:bg-success/15"
@@ -175,6 +177,7 @@ watch(query, (value) => {
           >
             {{ $tv("Consumidor final") }}
           </AppButton>
+          <span v-else class="text-xs font-bold text-muted">{{ $tv("Factura fiscal: cliente registrado obligatorio") }}</span>
 
           <div v-if="hasSelection" class="flex items-center gap-2 text-sm">
             <span class="font-medium text-muted">

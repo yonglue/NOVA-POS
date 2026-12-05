@@ -1,4 +1,4 @@
-"""非现金收款必须落参考号：卡/Pago Móvil 没有参考号直接拒绝。"""
+"""电子支付参考号改为选填：不填可正常结账，填了要原样落库。"""
 
 from decimal import Decimal
 from types import SimpleNamespace
@@ -33,7 +33,7 @@ def _payload(reference=""):
     }
 
 
-def test_non_cash_payment_requires_reference(client, session, monkeypatch):
+def _setup(session, monkeypatch):
     part = Product(
         oem="TEST-REF-001",
         name="参考号测试件",
@@ -45,19 +45,33 @@ def test_non_cash_payment_requires_reference(client, session, monkeypatch):
     )
     session.add(part)
     session.commit()
-
     monkeypatch.setattr(
         pos_router.fx,
         "get_effective_rate",
-        lambda: SimpleNamespace(rate=Decimal("40.0000"), stale=False),
+        lambda session=None, force_refresh=False: SimpleNamespace(
+            rate=Decimal("40.0000"), stale=False
+        ),
     )
 
-    rejected = client.post("/api/pos/orders", json=_payload(""))
-    assert rejected.status_code == 400, rejected.text
-    assert "referencia" in rejected.json()["detail"].lower()
 
-    accepted = client.post("/api/pos/orders", json=_payload("CARD-E2E-001"))
-    assert accepted.status_code == 200, accepted.text
+def test_non_cash_payment_allows_missing_reference(client, session, monkeypatch):
+    _setup(session, monkeypatch)
+
+    response = client.post("/api/pos/orders", json=_payload(""))
+    assert response.status_code == 200, response.text
+
+    session.expire_all()
+    order = session.exec(select(Order).order_by(Order.id.desc())).first()
+    assert order is not None
+    assert order.payment_reference is None
+
+
+def test_non_cash_payment_keeps_reference_when_provided(client, session, monkeypatch):
+    _setup(session, monkeypatch)
+
+    response = client.post("/api/pos/orders", json=_payload("CARD-E2E-001"))
+    assert response.status_code == 200, response.text
+
     session.expire_all()
     order = session.exec(
         select(Order).where(Order.payment_reference == "CARD-E2E-001")

@@ -18,7 +18,7 @@
         class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
       >
         <section class="min-w-0 rounded-xl border border-line bg-surface shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-line px-4 py-4 md:px-5">
+          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-line px-4 py-3 md:px-5">
             <div class="min-w-0">
               <p class="text-[11px] font-bold uppercase tracking-wide" :class="isClosed ? 'text-success' : 'text-accent'">
                 {{ isClosed ? $tv("Cierre") : $tv("Caja") }}
@@ -39,7 +39,7 @@
             </span>
           </div>
 
-          <div class="grid grid-cols-2 gap-x-5 gap-y-4 border-b border-line px-4 py-4 md:grid-cols-3 md:px-5">
+          <div class="grid grid-cols-2 gap-x-5 gap-y-3 border-b border-line px-4 py-3 md:grid-cols-3 md:px-5">
             <div>
               <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Cajero") }}</p>
               <p class="mt-0.5 truncate text-[13px] font-bold text-primary">{{ cashierName }}</p>
@@ -63,7 +63,7 @@
             {{ $tv("Esta caja viene de un día anterior sin cerrar. Ciérrela antes de continuar con el nuevo día.") }}
           </div>
 
-          <div class="border-b border-line px-4 py-4 md:px-5">
+          <div class="border-b border-line px-4 py-3 md:px-5">
             <div class="mb-3 flex items-center justify-between gap-3">
               <h2 class="text-[15px] font-black text-primary">{{ $tv("Resumen por módulo") }}</h2>
               <span class="text-[11px] font-bold text-muted">{{ $tv("Solo lectura") }}</span>
@@ -72,7 +72,7 @@
               <div
                 v-for="scope in scopeSummary"
                 :key="scope.key"
-                class="rounded-xl border px-3.5 py-3"
+                class="rounded-xl border px-3 py-2.5"
                 :class="scope.key === 'total' ? 'border-accent/30 bg-accent/5' : 'border-line bg-surface-muted'"
               >
                 <div class="flex items-baseline justify-between gap-2">
@@ -81,7 +81,7 @@
                   </span>
                   <span class="shrink-0 text-[11px] font-bold text-muted">{{ scope.tickets }} {{ $tv("fact.") }}</span>
                 </div>
-                <p class="mt-1 font-mono text-[19px] font-black text-primary">{{ formatMoney(scope.net_sales_usd) }}</p>
+                <p class="mt-1 font-mono text-[18px] font-black text-primary">{{ formatMoney(scope.net_sales_usd) }}</p>
                 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-muted">
                   <span>{{ $tv("Cobrado") }} <span class="font-mono text-secondary">{{ formatMoney(scope.collected_usd) }}</span></span>
                   <span v-if="scope.refunds_usd > 0">{{ $tv("Devuelto") }} <span class="font-mono text-danger">{{ formatMoney(scope.refunds_usd) }}</span></span>
@@ -97,7 +97,7 @@
             </p>
           </div>
 
-          <div class="px-4 pb-4 pt-4 md:px-5 md:pb-5">
+          <div class="px-4 pb-3 pt-3 md:px-5 md:pb-4">
             <h2 class="mb-3 text-[15px] font-black text-primary">{{ $tv("Formas de pago · arqueo") }}</h2>
 
             <div class="overflow-hidden rounded-xl border border-line">
@@ -113,7 +113,7 @@
               <div
                 v-for="row in channelRows"
                 :key="row.key"
-                class="grid grid-cols-1 gap-3 border-b border-line px-3 py-3.5 last:border-b-0 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.85fr)] md:items-center md:gap-3 md:px-4"
+                class="grid grid-cols-1 gap-2.5 border-b border-line px-3 py-2.5 last:border-b-0 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.85fr)] md:items-center md:gap-3 md:px-4"
               >
                 <div class="flex min-w-0 items-center gap-2.5">
                   <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" :class="row.iconTone">
@@ -131,7 +131,7 @@
                   <span class="text-[11px] font-bold uppercase text-muted md:hidden">{{ $tv("Contado") }}</span>
                   <div
                     v-if="!isClosed"
-                    class="flex h-10 w-[220px] max-w-[64%] items-center rounded-lg border border-line-strong bg-surface pl-2.5 transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/10 md:w-full md:max-w-none"
+                    class="flex h-9 w-[220px] max-w-[64%] items-center rounded-lg border border-line-strong bg-surface pl-2.5 transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/10 md:w-full md:max-w-none"
                   >
                     <span class="shrink-0 text-[11px] font-bold text-muted">
                       {{ row.currency === "USD" ? "$" : "Bs" }}
@@ -169,7 +169,7 @@
                 </BaseLabel>
                 <textarea
                   v-model="differenceReason"
-                  class="min-h-[76px] w-full resize-y rounded-lg border bg-surface px-3 py-2 text-[13px] leading-relaxed text-primary outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/10"
+                  class="min-h-[64px] w-full resize-y rounded-lg border bg-surface px-3 py-2 text-[13px] leading-relaxed text-primary outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/10"
                   :class="needsReason ? 'border-warning/60' : 'border-line-strong'"
                   :placeholder="$tv('Describe la diferencia')"
                   data-testid="daily-cash-difference-reason"
@@ -179,7 +179,7 @@
                 <BaseLabel>{{ $tv("Observaciones") }}</BaseLabel>
                 <textarea
                   v-model="note"
-                  class="min-h-[76px] w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[13px] leading-relaxed text-primary outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/10"
+                  class="min-h-[64px] w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[13px] leading-relaxed text-primary outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/10"
                   :placeholder="$tv('Observaciones adicionales')"
                   data-testid="daily-cash-notes"
                 ></textarea>
@@ -318,6 +318,30 @@
                 <span class="font-bold text-primary">{{ $tv("Ventas totales") }}</span>
                 <span class="font-mono font-black text-primary">{{ formatMoney(day.total_sales_usd) }}</span>
               </div>
+            </div>
+          </details>
+
+          <details class="group rounded-xl border border-line bg-surface shadow-sm">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+              <span class="text-sm font-bold text-primary">{{ $tv("Guía de cierre") }}</span>
+              <ChevronDown :size="14" class="text-muted transition-transform group-open:rotate-180" />
+            </summary>
+            <div class="space-y-3 border-t border-line px-4 py-3 text-xs leading-relaxed text-muted">
+              <div class="flex gap-2.5">
+                <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent/10 text-[10px] font-black text-accent">1</span>
+                <span>{{ $tv("Cuente cada forma de pago y escriba el monto real; el esperado ya está calculado.") }}</span>
+              </div>
+              <div class="flex gap-2.5">
+                <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent/10 text-[10px] font-black text-accent">2</span>
+                <span>{{ $tv("Si hay diferencia, indique el motivo antes de cerrar.") }}</span>
+              </div>
+              <div class="flex gap-2.5">
+                <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent/10 text-[10px] font-black text-accent">3</span>
+                <span>{{ $tv("El cierre se hace una sola vez; los módulos son subtotales de la misma caja.") }}</span>
+              </div>
+              <p class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-[11px]">
+                {{ $tv("La tasa BCV queda bloqueada al abrir el día; el cierre usa ese mismo valor.") }}
+              </p>
             </div>
           </details>
         </aside>
@@ -609,11 +633,12 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  Fingerprint,
 } from "lucide-vue-next";
 import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
-import { localize, getLanguage } from "../composables/useI18n";
+import { localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 
 const { showToast } = useNotifications();
 
@@ -637,6 +662,7 @@ const authPasswordRef = ref(null);
 
 const CHANNEL_DEFS = [
   { key: "cardPos", label: "Punto de venta", currency: "Bs", icon: CreditCard, iconTone: "bg-accent/10 text-accent" },
+  { key: "biopago", label: "Biopago", currency: "Bs", icon: Fingerprint, iconTone: "bg-accent/10 text-accent" },
   { key: "pagoMovil", label: "Pago Móvil", currency: "Bs", icon: Smartphone, iconTone: "bg-success/10 text-success" },
   { key: "cashBs", label: "Efectivo Bs", currency: "Bs", icon: Banknote, iconTone: "bg-warning/10 text-warning" },
   { key: "cashUsd", label: "Efectivo USD", currency: "USD", icon: DollarSign, iconTone: "bg-surface-muted text-secondary" },
@@ -776,7 +802,10 @@ const statusPill = computed(() => {
 const actionState = computed(() => {
   if (isClosed.value) return { text: localize("Cierre guardado"), tone: "text-success" };
   if (!props.canCloseCash) return { text: localize("Cierre requiere autorización de administrador"), tone: "text-warning" };
-  if (diff.value === null) return { text: localize("Complete el contado de los 4 canales"), tone: "text-warning" };
+  if (diff.value === null) return {
+    text: localizeTemplate("Complete el contado de los {count} canales", { count: CHANNEL_DEFS.length }),
+    tone: "text-warning",
+  };
   if (hasDiff.value && !differenceReason.value.trim()) {
     return { text: localize("Falta el motivo de la diferencia"), tone: "text-warning" };
   }
@@ -921,6 +950,7 @@ async function performClose(auth = null) {
         actual_cash_usd: parseMoneyInput(actuals.value.cashUsd),
         actual_cash_bs: parseMoneyInput(actuals.value.cashBs),
         actual_card_pos: parseMoneyInput(actuals.value.cardPos),
+        actual_biopago: parseMoneyInput(actuals.value.biopago),
         actual_pago_movil: parseMoneyInput(actuals.value.pagoMovil),
         difference_reason: hasDiff.value ? differenceReason.value.trim() : "",
         notes: note.value.trim(),

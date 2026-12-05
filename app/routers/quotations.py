@@ -133,7 +133,7 @@ def generate_and_save_quotation(
     actor: Actor = Depends(RequirePermission("pos:access")),
     session: Session = Depends(get_session),
 ):
-    bcv_rate = fx.get_effective_rate().rate
+    bcv_rate = fx.get_effective_rate(session=session).rate
     
     # 🌟 核心修复：把数量校验提到最前面，防止负数污染后续的金额计算
     for item in payload.items:

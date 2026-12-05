@@ -87,6 +87,7 @@ const tExt = computed(() =>
     priceEdit: "Editar precio de la línea",
     channel1: "Punto de venta (Bs)",
     channel2: "Pago móvil (Bs)",
+    channelBiopago: "Biopago (Bs)",
     channel3: "Efectivo Bs",
     channel4: "Efectivo USD",
     autoFill: "Completar monto que falta",
@@ -140,6 +141,7 @@ const groups = computed(() => [
     items: [
       { label: tExt.value.channel1, keys: "F1" },
       { label: tExt.value.channel2, keys: "F2" },
+      { label: tExt.value.channelBiopago, keys: "Shift + F2" },
       { label: tExt.value.channel3, keys: "F3" },
       { label: tExt.value.channel4, keys: "F4" },
       { label: tExt.value.payCurrency, keys: "F5" },

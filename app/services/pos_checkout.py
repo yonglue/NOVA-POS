@@ -653,16 +653,18 @@ def derive_payment_method(
         cash_usd = Decimal(str(payment_splits.get("cashUsd", 0) or 0))
         cash_bs = Decimal(str(payment_splits.get("cashBs", 0) or 0))
         card = Decimal(str(payment_splits.get("cardPos", 0) or 0))
+        biopago = Decimal(str(payment_splits.get("biopago", 0) or 0))
         movil = Decimal(str(payment_splits.get("pagoMovil", 0) or 0))
     except (InvalidOperation, TypeError, ValueError):
         return fallback or "Cash_USD"
-    if not all(v.is_finite() and v >= 0 for v in (cash_usd, cash_bs, card, movil)):
+    if not all(v.is_finite() and v >= 0 for v in (cash_usd, cash_bs, card, biopago, movil)):
         return fallback or "Cash_USD"
 
     equivalents = {
         "Cash_USD": money(cash_usd),
         "Cash_BS": money(cash_bs / rate) if rate > 0 else Decimal("0.00"),
         "Card_POS": money(card),
+        "Biopago": money(biopago),
         "Pago_Movil": money(movil),
     }
     active = [name for name, value in equivalents.items() if value > 0]
@@ -690,7 +692,7 @@ def validate_and_sum_payment_splits(
     try:
         amounts = {
             key: Decimal(str(splits.get(key, 0)))
-            for key in ("cashUsd", "cardPos", "pagoMovil", "cashBs")
+            for key in ("cashUsd", "cardPos", "biopago", "pagoMovil", "cashBs")
         }
     except (InvalidOperation, TypeError, ValueError):
         raise HTTPException(
@@ -706,7 +708,13 @@ def validate_and_sum_payment_splits(
 
     tendered_usd = money(
         amounts["cashUsd"]
-        + (amounts["cardPos"] + amounts["pagoMovil"] + amounts["cashBs"]) / bcv_rate
+        + (
+            amounts["cardPos"]
+            + amounts["biopago"]
+            + amounts["pagoMovil"]
+            + amounts["cashBs"]
+        )
+        / bcv_rate
     )
     collected_usd = min(tendered_usd, total_usd)
     change_usd = money(max(Decimal("0.00"), tendered_usd - total_usd))

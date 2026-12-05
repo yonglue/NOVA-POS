@@ -230,9 +230,9 @@
         />
       </div>
 
-      <!-- 汇率快捷值：开票价 / BCV / paralelo，点一下即用 -->
+      <!-- 汇率快捷值：开票价 / BCV，点一下即用 -->
       <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
-        <div class="grid gap-2 sm:grid-cols-3">
+        <div class="grid gap-2 sm:grid-cols-2">
           <button
             v-for="option in rateOptions"
             :key="option.key"
@@ -290,7 +290,8 @@
         <AppButton variant="secondary" size="md" @click="$emit('close')">{{ t.common.cancel }}</AppButton>
         <AppButton
           variant="primary"
-          size="md"
+          size="xl"
+          class="min-w-[220px]"
           data-testid="btn-repay-submit"
           write-action
           :loading="submitting"
@@ -318,9 +319,6 @@ const props = defineProps({
   client: Object,
   bcvRate: { type: [Number, String], default: 0 },
   bcvRateMeta: Object,
-  // paralelo（黑市价）：管理员/店长每日手填，收银员只读。is_today=false 时置灰。
-  paraleloRate: { type: [Number, String], default: 0 },
-  paraleloMeta: { type: Object, default: () => ({}) },
   // 从某张欠单发起收款时带进来：默认用该单开票汇率，并定向核销。
   targetOrder: { type: Object, default: null },
   // 该客户的未付单据：用来做冲抵预览，收银员能看到这笔钱具体冲哪几张单。
@@ -349,6 +347,7 @@ const CHANNELS = [
   { value: "CASH_BS", label: "Efectivo Bs.", currency: "BS" },
   { value: "PAGO_MOVIL", label: "Pago Móvil", currency: "BS" },
   { value: "CARD_POS", label: "Punto de Venta", currency: "BS" },
+  { value: "BIOPAGO", label: "Biopago", currency: "BS" },
   {
     value: "TRANSFER_BS",
     label: "Transferencia Bs.",
@@ -421,20 +420,6 @@ const rateOptions = computed(() => {
     hint: localize("Tasa oficial del día."),
     meta: props.bcvRateMeta?.stale ? localize("Desactualizada") : "",
     disabled: false,
-  });
-  const paralelo = rateOf(props.paraleloRate);
-  const paraleloToday = props.paraleloMeta?.is_today === true;
-  options.push({
-    key: "paralelo",
-    label: localize("Paralelo hoy"),
-    value: paralelo,
-    hint: paraleloToday
-      ? localize("Precio paralelo registrado hoy.")
-      : localize("Sin precio paralelo de hoy."),
-    meta: paraleloToday
-      ? [props.paraleloMeta?.operator, props.paraleloMeta?.date].filter(Boolean).join(" · ")
-      : localize("Sin tasa"),
-    disabled: !paraleloToday || paralelo <= 0,
   });
   return options;
 });

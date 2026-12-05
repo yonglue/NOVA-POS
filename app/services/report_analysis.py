@@ -725,12 +725,16 @@ def _payment_rows(orders: list[Order]) -> list[dict]:
                     splits = parsed
             except (TypeError, ValueError):
                 splits = None
-        if splits and any(float(splits.get(key) or 0) > 0 for key in ("cashUsd", "cashBs", "cardPos", "pagoMovil", "zelle", "usdt")):
+        if splits and any(
+            float(splits.get(key) or 0) > 0
+            for key in ("cashUsd", "cashBs", "cardPos", "biopago", "pagoMovil", "zelle", "usdt")
+        ):
             rate = float(order.bcv_rate or 1.0) or 1.0
             channels = {
                 "CASH_USD": float(splits.get("cashUsd") or 0),
                 "CASH_BS": float(splits.get("cashBs") or 0) / rate,
                 "CARD_POS": float(splits.get("cardPos") or 0) / rate,
+                "BIOPAGO": float(splits.get("biopago") or 0) / rate,
                 "PAGO_MOVIL": float(splits.get("pagoMovil") or 0) / rate,
                 "ZELLE": float(splits.get("zelle") or 0),
                 "USDT": float(splits.get("usdt") or 0),
@@ -936,14 +940,16 @@ def _cash_amounts(cash_session: CashRegisterSession) -> tuple[float, float, floa
         + float(cash_session.system_zelle or 0.0)
         + float(cash_session.system_usdt or 0.0)
         + (float(cash_session.system_pago_movil or 0.0) + float(cash_session.system_transfer_bs or 0.0)
-           + float(cash_session.system_card_pos or 0.0) + float(cash_session.system_cash_bs or 0.0)) / rate
+           + float(cash_session.system_card_pos or 0.0) + float(cash_session.system_biopago or 0.0)
+           + float(cash_session.system_cash_bs or 0.0)) / rate
     )
     actual = (
         float(cash_session.actual_cash_usd or 0.0)
         + float(cash_session.actual_zelle or 0.0)
         + float(cash_session.actual_usdt or 0.0)
         + (float(cash_session.actual_pago_movil or 0.0) + float(cash_session.actual_transfer_bs or 0.0)
-           + float(cash_session.actual_card_pos or 0.0) + float(cash_session.actual_cash_bs or 0.0)) / rate
+           + float(cash_session.actual_card_pos or 0.0) + float(cash_session.actual_biopago or 0.0)
+           + float(cash_session.actual_cash_bs or 0.0)) / rate
     )
     return round(system, 2), round(actual, 2), round(actual - system, 2)
 

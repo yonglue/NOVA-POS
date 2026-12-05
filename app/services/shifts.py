@@ -84,7 +84,7 @@ def _create_shift(
     operator_name: Optional[str] = None,
     pending_float: Optional[bool] = None,
 ) -> CashRegisterSession:
-    rate = float(fx.get_effective_rate().rate)
+    rate = float(fx.get_effective_rate(session=session).rate)
     opened = now_ve()
     pending = auto if pending_float is None else bool(pending_float)
     shift = CashRegisterSession(
@@ -336,7 +336,7 @@ def build_shift_summary(
         end = end_ve or now_ve()
     if end <= start:
         end = start + timedelta(minutes=1)
-    rate = float(fx.get_effective_rate().rate)
+    rate = float(fx.get_effective_rate(session=session).rate)
     summary = compute_period_summary(
         session,
         start_ve=start,
@@ -511,6 +511,7 @@ def apply_summary_to_shift(shift: CashRegisterSession, summary: dict) -> None:
     shift.system_cash_usd = float(channels["cashUsd"])
     shift.system_cash_bs = float(channels["cashBs"])
     shift.system_card_pos = float(channels["cardPos"])
+    shift.system_biopago = float(channels["biopago"])
     shift.system_pago_movil = float(channels["pagoMovil"])
     shift.system_transfer_bs = float(channels["transfer"])
     shift.system_zelle = float(channels["zelle"])
@@ -614,7 +615,11 @@ def close_shift(
         for key, actual in actuals.items():
             system = float(channels.get(key, 0) or 0)
             diff = float(actual or 0) - system
-            difference_usd += diff / rate if key in ("cashBs", "cardPos", "pagoMovil", "transfer") else diff
+            difference_usd += (
+                diff / rate
+                if key in ("cashBs", "cardPos", "biopago", "pagoMovil", "transfer")
+                else diff
+            )
 
         if abs(difference_usd) > 0.01 and not (authorized_by or "").strip():
             raise HTTPException(
@@ -625,6 +630,7 @@ def close_shift(
         shift.actual_cash_usd = float(actuals.get("cashUsd", 0))
         shift.actual_cash_bs = float(actuals.get("cashBs", 0))
         shift.actual_card_pos = float(actuals.get("cardPos", 0))
+        shift.actual_biopago = float(actuals.get("biopago", 0))
         shift.actual_pago_movil = float(actuals.get("pagoMovil", 0))
         shift.actual_transfer_bs = float(actuals.get("transfer", 0))
         shift.actual_zelle = float(actuals.get("zelle", 0))
@@ -655,6 +661,7 @@ def close_cash_shift(
     actual_cash_usd: float,
     actual_cash_bs: float,
     actual_card_pos: Optional[float] = None,
+    actual_biopago: Optional[float] = None,
     actual_pago_movil: Optional[float] = None,
     notes: str = "",
     difference_reason: str = "",
@@ -678,6 +685,7 @@ def close_cash_shift(
             "cashUsd": float(channels.get("cashUsd", 0) or 0),
             "cashBs": float(channels.get("cashBs", 0) or 0),
             "cardPos": float(channels.get("cardPos", 0) or 0),
+            "biopago": float(channels.get("biopago", 0) or 0),
             "pagoMovil": float(channels.get("pagoMovil", 0) or 0),
             "transfer": float(channels.get("transfer", 0) or 0),
             "zelle": float(channels.get("zelle", 0) or 0),
@@ -687,6 +695,7 @@ def close_cash_shift(
             "cashUsd": float(actual_cash_usd or 0),
             "cashBs": float(actual_cash_bs or 0),
             "cardPos": expected["cardPos"] if actual_card_pos is None else float(actual_card_pos or 0),
+            "biopago": expected["biopago"] if actual_biopago is None else float(actual_biopago or 0),
             "pagoMovil": expected["pagoMovil"] if actual_pago_movil is None else float(actual_pago_movil or 0),
             "transfer": expected["transfer"],
             "zelle": expected["zelle"],
@@ -696,6 +705,7 @@ def close_cash_shift(
             (actual["cashUsd"] - expected["cashUsd"])
             + (actual["cashBs"] - expected["cashBs"]) / rate
             + (actual["cardPos"] - expected["cardPos"]) / rate
+            + (actual["biopago"] - expected["biopago"]) / rate
             + (actual["pagoMovil"] - expected["pagoMovil"]) / rate
             + (actual["transfer"] - expected["transfer"]) / rate
             + (actual["zelle"] - expected["zelle"])
@@ -712,6 +722,7 @@ def close_cash_shift(
         shift.actual_cash_usd = actual["cashUsd"]
         shift.actual_cash_bs = actual["cashBs"]
         shift.actual_card_pos = actual["cardPos"]
+        shift.actual_biopago = actual["biopago"]
         shift.actual_pago_movil = actual["pagoMovil"]
         shift.actual_transfer_bs = actual["transfer"]
         shift.actual_zelle = actual["zelle"]
