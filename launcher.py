@@ -95,6 +95,53 @@ def _resolve_port() -> int:
         return 8000
 
 
+SPLASH_MIN_SECONDS = 1.2   # 再快也要看满这么久，避免一闪而过像故障
+SPLASH_MAX_SECONDS = 15.0  # 页面一直没就绪也别让启动页挡着
+SPLASH_WIDTH = 620         # 显示宽度；高度按图片比例算
+
+
+def _pick_splash_file(base_dir: Path):
+    """按屏幕分辨率选启动图；一张都没有就返回 None（启动页只是装饰，不能挡启动）。"""
+    brand_dir = base_dir / "frontend" / "dist" / "brand"
+    wide = brand_dir / "novapos_splash_1920x1080.svg"
+    narrow = brand_dir / "novapos_splash_1280x760.svg"
+
+    # 一张都没有就别去碰 GUI 屏幕接口
+    if not wide.exists() and not narrow.exists():
+        return None
+
+    screen_width = 0
+    try:
+        import webview
+        screens = webview.screens
+        if screens:
+            screen_width = int(getattr(screens[0], "width", 0) or 0)
+    except Exception:
+        screen_width = 0
+
+    if screen_width >= 1600 and wide.exists():
+        return wide
+    if narrow.exists():
+        return narrow
+    if wide.exists():
+        return wide
+    return None
+
+
+def _build_splash_html(svg_path: Path) -> str:
+    """把 SVG 直接嵌进 HTML，免得启动页还要依赖本地 HTTP 服务。"""
+    import base64
+    payload = base64.b64encode(svg_path.read_bytes()).decode("ascii")
+    return (
+        "<!doctype html><html><head><meta charset=\"utf-8\"><style>"
+        "html,body{margin:0;padding:0;height:100%;background:#14264A;overflow:hidden}"
+        "img{display:block;width:100vw;height:100vh;object-fit:contain}"
+        "</style></head><body>"
+        f"<img src=\"data:image/svg+xml;base64,{payload}\" alt=\"NOVA POS\">"
+        "</body></html>"
+    )
+
+
 def _bootstrap(service_mode: bool):
     base_dir = _get_base_dir()
     os.chdir(base_dir)
@@ -123,29 +170,6 @@ def main():
     _base_dir, log_file, logger = _bootstrap(service_mode=False)
 
     HOST, PORT = "127.0.0.1", 8000
-
-    # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
-    started_local = False
-    if _wait_server_ready(HOST, PORT, timeout=2):
-        logger.info("检测到后台服务已在运行，跳过内置启动。")
-    else:
-        t = threading.Thread(target=_start_uvicorn, args=(HOST, PORT, log_file), daemon=True)
-        t.start()
-        started_local = True
-
-    logger.info("等待后端就绪...")
-    if not _wait_server_ready(HOST, PORT, timeout=60):
-        _show_error(
-            f"后台服务 60 秒内未就绪。\n\n"
-            f"可能原因：\n"
-            f"  1. License 无效或已过期\n"
-            f"  2. PostgreSQL 未运行\n"
-            f"  3. 端口 8000 被占用\n\n"
-            f"请查看日志：{log_file}"
-        )
-        sys.exit(1)
-
-    logger.info("后端就绪，正在打开窗口...")
     import webview
 
     lock = _load_lock_config(_base_dir)
@@ -154,8 +178,49 @@ def main():
         webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
         webview.settings["REMOTE_DEBUGGING_PORT"] = None
 
+    # 启动页先铺上：后端冷启动那几秒由它挡着，而不是等后端就绪了才出现
+    splash = None
+    splash_started_at = time.time()
+    splash_file = _pick_splash_file(_base_dir)
+    if splash_file is not None:
+        ratio = (1080 / 1920) if "1920x1080" in splash_file.name else (760 / 1280)
+        try:
+            splash = webview.create_window(
+                "",
+                html=_build_splash_html(splash_file),
+                width=SPLASH_WIDTH,
+                height=max(240, round(SPLASH_WIDTH * ratio)),
+                frameless=True,
+                easy_drag=False,
+                on_top=True,
+                focus=False,
+                resizable=False,
+                background_color="#14264A",
+            )
+            logger.info("启动页已创建：%s", splash_file.name)
+        except Exception as exc:
+            logger.warning("启动页创建失败，直接进主界面: %s", exc)
+            splash = None
+
+    splash_closed = {"done": False}
+
+    def _close_splash():
+        if splash is None or splash_closed["done"]:
+            return
+        splash_closed["done"] = True
+        try:
+            splash.destroy()
+            logger.info("启动页已关闭")
+        except Exception as exc:
+            logger.warning("关闭启动页失败: %s", exc)
+
+    if splash is not None:
+        # 页面始终没就绪也不能让启动页一直挡着
+        threading.Timer(SPLASH_MAX_SECONDS, _close_splash).start()
+
     # 前端"退出软件"走这里：只销毁窗口，不停后端服务
     _holders = {}
+    state = {"started_local": False}
 
     class _DesktopBridge:
         def quit_app(self):
@@ -168,29 +233,75 @@ def main():
                 logger.warning("关闭窗口失败: %s", exc)
             return True
 
-    window = webview.create_window(
-        "NOVA POS - Punto de Venta",
-        f"http://{HOST}:{PORT}",
-        width=1440, height=900, min_size=(1024, 700), resizable=True,
-        js_api=_DesktopBridge(),
-    )
-
-    _holders["window"] = window
-
     lock_js = _build_lock_js(lock)
-    if lock_js:
-        def _apply_lock():
-            try:
-                window.evaluate_js(lock_js)
-                logger.info("桌面锁定脚本已注入")
-            except Exception as exc:
-                logger.warning("桌面锁定脚本注入失败: %s", exc)
 
-        window.events.loaded += _apply_lock
+    def _on_main_loaded(*_args):
+        """主界面 loaded 才收启动页，最短 1.2 秒，避免一闪而过。
 
-    webview.start(debug=False)
+        不在这里 sleep：loaded 的处理器是串行调用的，睡 1 秒会把后面的
+        桌面锁定脚本一起拖慢。
+        """
+        remaining = SPLASH_MIN_SECONDS - (time.time() - splash_started_at)
+        if remaining > 0:
+            threading.Timer(remaining, _close_splash).start()
+        else:
+            _close_splash()
 
-    if started_local:
+    def _apply_lock():
+        try:
+            _holders["window"].evaluate_js(lock_js)
+            logger.info("桌面锁定脚本已注入")
+        except Exception as exc:
+            logger.warning("桌面锁定脚本注入失败: %s", exc)
+
+    def _boot():
+        # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
+        started_local = False
+        if _wait_server_ready(HOST, PORT, timeout=2):
+            logger.info("检测到后台服务已在运行，跳过内置启动。")
+        else:
+            threading.Thread(
+                target=_start_uvicorn, args=(HOST, PORT, log_file), daemon=True
+            ).start()
+            started_local = True
+        state["started_local"] = started_local
+
+        logger.info("等待后端就绪...")
+        if not _wait_server_ready(HOST, PORT, timeout=60):
+            _show_error(
+                f"后台服务 60 秒内未就绪。\n\n"
+                f"可能原因：\n"
+                f"  1. License 无效或已过期\n"
+                f"  2. PostgreSQL 未运行\n"
+                f"  3. 端口 8000 被占用\n\n"
+                f"请查看日志：{log_file}"
+            )
+            _close_splash()
+            os._exit(1)
+
+        logger.info("后端就绪，正在打开窗口...")
+        try:
+            window = webview.create_window(
+                "NOVA POS - Punto de Venta",
+                f"http://{HOST}:{PORT}",
+                width=1440, height=900, min_size=(1024, 700), resizable=True,
+                js_api=_DesktopBridge(),
+            )
+        except Exception as exc:
+            logger.error("主窗口创建失败: %s", exc)
+            _show_error(f"窗口创建失败：{exc}\n\n请查看日志：{log_file}")
+            _close_splash()
+            os._exit(1)
+
+        _holders["window"] = window
+        if splash is not None:
+            window.events.loaded += _on_main_loaded
+        if lock_js:
+            window.events.loaded += _apply_lock
+
+    webview.start(func=_boot, debug=False)
+
+    if state["started_local"]:
         # 服务是本进程起的：窗口关掉后继续托管 uvicorn，做到"只关窗口不停服务"。
         # 再次双击 exe 会探测到 8000 已就绪，直接接管已有服务开窗，不会再起一个。
         logger.info("窗口已关闭；本进程继续托管后端服务，服务不会中断")
