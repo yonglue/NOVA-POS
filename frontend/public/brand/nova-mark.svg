@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="NOVA POS Icon">
+  <rect width="512" height="512" rx="112" fill="#08142E"/>
+  <g transform="translate(64 64) scale(4.000000)">
+    <path d="M48.00 3.40 56.80 36.60 48.00 45.40 39.20 36.60Z" fill="#FFFFFF"/>
+    <path d="M48.00 3.40 56.80 36.60 48.00 45.40 39.20 36.60Z" fill="#00E0FF" transform="rotate(90 48 48)"/>
+    <path d="M48.00 3.40 56.80 36.60 48.00 45.40 39.20 36.60Z" fill="#FFFFFF" transform="rotate(180 48 48)"/>
+    <path d="M48.00 3.40 56.80 36.60 48.00 45.40 39.20 36.60Z" fill="#FFFFFF" transform="rotate(270 48 48)"/>
+  </g>
+</svg>

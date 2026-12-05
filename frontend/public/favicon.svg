@@ -1,17 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#1d4ed8"/>
-  <g fill="none" stroke="#ffffff" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
-    <!-- T -->
-    <path d="M76 188 H160"/>
-    <path d="M118 188 V312"/>
-    <!-- O -->
-    <circle cx="264" cy="256" r="56"/>
-    <!-- S -->
-    <path d="M436 200
-             C420 188 394 186 378 198
-             C366 210 370 226 390 234
-             L418 246
-             C438 254 442 272 430 288
-             C414 304 390 304 374 290"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="NOVA POS Icon">
+  <rect width="512" height="512" rx="112" fill="#08142E"/>
+  <g transform="translate(64 64) scale(4.000000)">
+    <path d="M48.00 3.40 56.80 36.60 48.00 45.40 39.20 36.60Z" fill="#FFFFFF"/>
+    <path d="M48.00 3.40 56.80 36.60 48.00 45.40 39.20 36.60Z" fill="#00E0FF" transform="rotate(90 48 48)"/>
+    <path d="M48.00 3.40 56.80 36.60 48.00 45.40 39.20 36.60Z" fill="#FFFFFF" transform="rotate(180 48 48)"/>
+    <path d="M48.00 3.40 56.80 36.60 48.00 45.40 39.20 36.60Z" fill="#FFFFFF" transform="rotate(270 48 48)"/>
   </g>
 </svg>
