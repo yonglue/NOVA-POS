@@ -30,8 +30,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=..\frontend\public\brand\windows\nova-desktop.ico
-; 安装向导左侧竖图（164x314 的 2 倍，随 DPI 缩放不糊）
+; 安装向导左侧竖图与小图（都是 2 倍尺寸，Inno 按 DPI 缩放）
 WizardImageFile=novapos-wizard.bmp
+WizardSmallImageFile=novapos-wizard-small.bmp
 DisableWelcomePage=no
 CloseApplications=yes
 RestartApplications=no
