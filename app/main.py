@@ -199,7 +199,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="TOS ERP API",
+    title="NOVA POS API",
     version=__version__,
     lifespan=lifespan,
     docs_url="/docs" if API_DOCS_ENABLED else None,
@@ -399,7 +399,7 @@ _plugin_registry.install_routes(app)
 
 @app.get("/api/health")
 def read_root():
-    return {"message": "TOS ERP API is running", "version": __version__}
+    return {"message": "NOVA POS API is running", "version": __version__}
 
 
 @app.middleware("http")

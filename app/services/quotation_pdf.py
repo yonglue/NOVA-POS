@@ -168,5 +168,5 @@ def build_quotation_pdf(
             for item in items
         ],
         totals=totals,
-        footer_note="Cotización generada por TOS ERP — precios sujetos a disponibilidad",
+        footer_note="Cotización generada por NOVA POS — precios sujetos a disponibilidad",
     )

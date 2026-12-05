@@ -366,7 +366,7 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
     story = [
         Paragraph(xml_escape(title), style_title),
         Paragraph(
-            f"{datetime.now().strftime('%Y-%m-%d %H:%M')} · TOS ERP · {LANG_TAG[lang]}",
+            f"{datetime.now().strftime('%Y-%m-%d %H:%M')} · NOVA POS · {LANG_TAG[lang]}",
             style_meta,
         ),
         Spacer(1, 5),
@@ -387,7 +387,7 @@ def _pdf_bytes(entity: str, lang: str, headers: Sequence[str], matrix: Sequence[
         canvas.saveState()
         canvas.setFont(FONT_FAMILY, 7)
         canvas.setFillColor(colors.HexColor("#94A3B8"))
-        canvas.drawString(margin, 7 * mm, "TOS ERP")
+        canvas.drawString(margin, 7 * mm, "NOVA POS")
         canvas.drawRightString(page_w - margin, 7 * mm, str(canvas.getPageNumber()))
         canvas.restoreState()
 
